@@ -983,8 +983,57 @@ timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output /
 # is forge pgtest's, shared by every test process of the user on the host;
 # v1.57.0-rc.1's lane lost it at 02:06 and every DB-backed test still running
 # failed on it, in 51 packages, while the 38 of them rerun alone (for a
-# timeout) all passed.
-pg_lost_packages() { attributed_failure_packages 'SQLSTATE 57P0[13]|pgtest-check: FAILED' "$@"; }
+# timeout) all passed. Once it is gone, pgtest's connects are refused or reset
+# and a clone's pool is closed under it: main at 7ca6ee2ed lost it at 21:28 and
+# its failed tests named all four, while two packages' binaries panicked in
+# pgtest on the server's nil *sql.DB (pg_panicked_packages).
+pg_lost_packages() {
+  local re='SQLSTATE 57P0[13]|pgtest-check: FAILED|pgtest: .*failed to connect to .*: (connect: connection refused|read: connection reset by peer)|test database \(template [^)]*\): sql: database is closed'
+  { attributed_failure_packages "$re" "$@"
+    pg_panicked_packages "$re" "$@"; } | sort -u
+}
+# pg_panicked_packages <loss regex> <lane dir>...: a pgtest nil-DB panic
+# explains interrupted tests, not independently completed failures. tRunner
+# flushes --- FAIL: for the panic victim and its parents immediately before the
+# panic output; other running tests get synthetic fail events without that
+# output. Earlier completed failures must carry their own database-loss evidence
+# (possibly from a failed descendant). Only the final contiguous FAIL-output
+# chain (the victim and its ancestors, in either order) belongs to the panic;
+# a preceding sibling failure is independent even if it printed nothing else.
+pg_panicked_packages() {
+  local re=$1 d; shift
+  for d in "$@"; do
+    [ -s "$d/results.json" ] || continue
+    jq -srR --arg re "$re" '
+      [split("\n")[] | fromjson? | select(type == "object")]
+      | group_by(.Package)[]
+      | . as $events
+      | select(any(.[]; .Action == "output" and ((.Output // "") | test("^database/sql\\.\\(\\*DB\\)\\.[A-Za-z]+\\(0x0,"))))
+      | select(any(.[]; .Action == "output" and ((.Output // "") | startswith("github.com/reliant-labs/forge/pkg/pgtest."))))
+      | [range(0; length) as $i | select(.[$i].Action == "output" and
+          ((.[$i].Output // "") | startswith("panic:"))) | $i][0] as $panic
+      | select($panic != null)
+      | (reduce $events[0:$panic][] as $e ([];
+          if $e.Action == "run" then []
+          elif $e.Action != "output" then .
+          elif (($e.Output // "") | test("^\\s*--- FAIL:")) then
+            if length > 0 and all(.[]; . as $t |
+                startswith($e.Test + "/") or ($e.Test | startswith($t + "/")))
+            then . + [$e.Test]
+            else [$e.Test] end
+          else [] end)) as $victims
+      | [$events[] | select(.Action == "fail" and (.Test // "") != "") | .Test] | unique as $failed
+      | [$events[] | select(.Action == "output" and ((.Output // "") | test($re)))
+         | .Test as $t | select($failed | index($t)) | $t] as $hit
+      | select(all($failed[]; . as $t |
+          any($hit[]; . == $t or startswith($t + "/")) or
+          (any($events[]; .Action == "run" and .Test == $t) and
+           (any($victims[]; . == $t) or
+            (any($events[]; .Action == "output" and .Test == $t and
+              ((.Output // "") | test("^\\s*--- FAIL:"))) | not)))))
+      | $events[0].Package' "$d/results.json" 2>/dev/null
+  done | sort -u
+}
 # A package whose output says a scenario's wall-clock budget ran out with no
 # loop spinning: the host's time, not the workflow (the scenario runner's
 # HostTimeBudgetMarker, internal/workflow/scenario/runner). Rerun once, alone,
@@ -1083,7 +1132,8 @@ go_test_lane() {
 #   3. A package whose failed tests all report the shared test Postgres
 #      going away (pg_lost_packages) is a host failure too: it is rerun once,
 #      alone, like a timeout, on a server that answers. Its rerun must pass.
-#      Mixed or unattributable failures are retained without a rerun.
+#      So is one whose binary panicked in pgtest on the lost server's nil
+#      *sql.DB. Mixed or unattributable failures are retained without a rerun.
 #   4. A package whose output carries the scenario runner's [host-time-budget]
 #      marker (a scenario cut off by its wall-clock budget with no loop
 #      spinning: host_budget_packages) is rerun once, alone, the same way.

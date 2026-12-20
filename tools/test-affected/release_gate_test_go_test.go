@@ -45,6 +45,54 @@ for p in "$@"; do
     pglost) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestDB\",\"Output\":\"    db_test.go:9: pgtest: ping forge_test_1: server error: FATAL: the database system is shutting down (SQLSTATE 57P03)\\n\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
+    pgrefused|pgreset|pgclosed)
+            case "$o" in
+              pgrefused) msg='pgtest: clone template t into d: failed to connect to user=forge database=postgres: 127.0.0.1:1 (localhost): dial error: dial tcp 127.0.0.1:1: connect: connection refused' ;;
+              pgreset) msg='pgtest: clone template t into d: failed to connect to user=forge database=postgres: 127.0.0.1:1 (localhost): failed to receive message: read tcp 127.0.0.1:2->127.0.0.1:1: read: connection reset by peer' ;;
+              pgclosed) msg='test database (template reliant_1): sql: database is closed' ;;
+            esac
+            echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestDB\",\"Output\":\"    db_test.go:9: $msg\\n\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
+    pgpanic|nilpanic|pgpanic-mixed|pgpanic-attributed|pgpanic-subtest|pgpanic-nested|pgpanic-nested-sibling)
+            # A completed failure is not explained by a later panic. A DB
+            # failure can carry its own evidence, including from a subtest.
+            case "$o" in
+              pgpanic-mixed|pgpanic-attributed|pgpanic-subtest)
+                test=TestBroken
+                [ "$o" != pgpanic-subtest ] || test=TestBroken/assertion
+                echo "{\"Action\":\"run\",\"Package\":\"$p\",\"Test\":\"$test\"}" >>"$out"
+                msg='assertion failed'
+                [ "$o" != pgpanic-attributed ] || msg='SQLSTATE 57P03'
+                echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"$test\",\"Output\":\"$msg\\n\"}" >>"$out"
+                echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"$test\",\"Output\":\"    --- FAIL: $test (0.00s)\\n\"}" >>"$out"
+                echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"$test\"}" >>"$out" ;;
+            esac
+            # tRunner flushes the panic victim's FAIL output before printing
+            # the stack. test2json emits its fail event only after the stack.
+            # A parent may still be running after a subtest already failed.
+            [ "$o" != pgpanic-subtest ] || echo "{\"Action\":\"run\",\"Package\":\"$p\",\"Test\":\"TestBroken\"}" >>"$out"
+            echo "{\"Action\":\"run\",\"Package\":\"$p\",\"Test\":\"TestRunning\"}" >>"$out"
+            echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"    2026/12/20 DEBUG an unrelated log line\\n\"}" >>"$out"
+            case "$o" in pgpanic-nested*)
+              echo "{\"Action\":\"run\",\"Package\":\"$p\",\"Test\":\"TestRunning/child\"}" >>"$out" ;;
+            esac
+            echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"--- FAIL: TestRunning (0.00s)\\n\"}" >>"$out"
+            if [ "$o" = pgpanic-nested-sibling ]; then
+              echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning/sibling\",\"Output\":\"    --- FAIL: TestRunning/sibling (0.00s)\\n\"}" >>"$out"
+              echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestRunning/sibling\"}" >>"$out"
+            fi
+            # Go flushes the enclosing parent before the buffered child report.
+            case "$o" in pgpanic-nested*)
+              echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning/child\",\"Output\":\"    --- FAIL: TestRunning/child (0.00s)\\n\"}" >>"$out"
+              echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestRunning/child\"}" >>"$out" ;;
+            esac
+            echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]\\n\"}" >>"$out"
+            echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"database/sql.(*DB).conn(0x0, {0x3f8cc30, 0x265f0a636d20}, 0x1)\\n\"}" >>"$out"
+            [ "$o" = nilpanic ] || echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"github.com/reliant-labs/forge/pkg/pgtest.cloneTemplate(0x265f0a87de40, {0x265f09f16528, 0x14})\\n\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestRunning\"}" >>"$out"
+            [ "$o" != pgpanic-subtest ] || echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestBroken\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
     budget) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestLoop\",\"Output\":\"    loop_test.go:9: scenario did not terminate within the run budget (cut off after 20s) — no loop was iterating [host-time-budget]\\n\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestLoop\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
@@ -142,6 +190,39 @@ func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
 		{"a lost shared test Postgres does not hide an unrelated failure",
 			map[string]string{slow: "pglost pass", a: "pass", c: "fail"}, false,
 			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=600s pkgs=" + slow}, "", `{"` + slow + `":"PASS"}`, `{"` + c + `":["TestBroken"]}`},
+		{"a refused connect to the gone server is a lost Postgres: rerun once, and its passing rerun is green",
+			map[string]string{slow: "pass", a: "pgrefused pass", c: "pass"}, true,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a connect reset by the gone server is a lost Postgres",
+			map[string]string{slow: "pass", a: "pgreset pass", c: "pass"}, true,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a test database closed under its test is a lost Postgres",
+			map[string]string{slow: "pass", a: "pgclosed pass", c: "pass"}, true,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a binary that panicked in pgtest on the lost server's nil DB is rerun once, and its passing rerun is green",
+			map[string]string{slow: "pass", a: "pgpanic pass", c: "pass"}, true,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a panicking subtest and its parent's FAIL output are both explained by the pgtest panic",
+			map[string]string{slow: "pass", a: "pgpanic-nested pass", c: "pass"}, true,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a nested panic does not explain an independent sibling's buffered FAIL output",
+			map[string]string{slow: "pass", a: "pgpanic-nested-sibling pass", c: "pass"}, false,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestRunning"]}`},
+		{"a completed unrelated failure before a pgtest panic is never rerun, even if a rerun would pass",
+			map[string]string{slow: "pass", a: "pgpanic-mixed pass", c: "pass"}, false,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken","TestRunning"]}`},
+		{"a completed subtest failure before a pgtest panic is never rerun",
+			map[string]string{slow: "pass", a: "pgpanic-subtest pass", c: "pass"}, false,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken","TestRunning"]}`},
+		{"a completed DB failure and interrupted tests are both attributed to the outage",
+			map[string]string{slow: "pass", a: "pgpanic-attributed pass", c: "pass"}, true,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a pgtest panic whose rerun fails stays red",
+			map[string]string{slow: "pass", a: "pgpanic fail", c: "pass"}, false,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestBroken","TestRunning"]}`},
+		{"a nil DB panic outside pgtest is a test failure, never rerun",
+			map[string]string{slow: "pass", a: "nilpanic pass", c: "pass"}, false,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestRunning"]}`},
 		{"a scenario that ran out of its wall-clock budget on host load is rerun once, and its passing rerun is green",
 			map[string]string{slow: "pass", a: "budget pass", c: "pass"}, true,
 			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
@@ -215,7 +296,7 @@ func runGateStep(t *testing.T, step, budgets string, outcomes map[string]string,
 		t.Fatal(err)
 	}
 	var fns []string
-	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "host_budget_packages", "attributed_failure_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_run", "go_test_lane", "test_go_failed", "test_go", "test_rerun_pg_lost", "test_integration", "test_e2e"} {
+	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "pg_panicked_packages", "host_budget_packages", "attributed_failure_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_run", "go_test_lane", "test_go_failed", "test_go", "test_rerun_pg_lost", "test_integration", "test_e2e"} {
 		fn := regexp.MustCompile(`(?s)\n` + name + `\(\) \{[^\n]*\}\n|\n` + name + `\(\) \{\n.*?\n\}\n`).FindString(string(b))
 		if fn == "" {
 			t.Fatalf("release-gate.sh has no %s function", name)
@@ -308,6 +389,12 @@ func TestReleaseGateIntegrationRerunsALostPostgres(t *testing.T) {
 		{"mixed failures in one package are never rerun",
 			map[string]string{a: "mixed pass", c: "pass"}, false,
 			[]string{"run=run lane=integration timeout=300s pkgs=" + a + " " + c}, ""},
+		{"a pgtest panic with FAIL output is rerun once and its passing retry is green",
+			map[string]string{a: "pgpanic pass", c: "pass"}, true,
+			[]string{"run=run lane=integration timeout=300s pkgs=" + a + " " + c, "run=run-rerun-integration-1 lane=integration timeout=300s pkgs=" + a}, `{"` + a + `":"PASS"}`},
+		{"a completed failure before a pgtest panic is never rerun",
+			map[string]string{a: "pgpanic-mixed pass", c: "pass"}, false,
+			[]string{"run=run lane=integration timeout=300s pkgs=" + a + " " + c}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, out, err := runGateStep(t, "test_integration", "", tc.outcomes, a, c)
@@ -347,6 +434,10 @@ func TestReleaseGateE2ERerunsALostPostgres(t *testing.T) {
 		{"a lost Postgres whose rerun fails stays red", "pglost fail", false,
 			[]string{"run=run lane=e2e timeout=300s pkgs=" + a, "run=run-rerun-e2e-1 lane=e2e timeout=300s pkgs=" + a}, `{"` + a + `":"FAIL"}`},
 		{"a real failure is never rerun", "mixed pass", false,
+			[]string{"run=run lane=e2e timeout=300s pkgs=" + a}, ""},
+		{"a pgtest panic with FAIL output is rerun once and its passing retry is green", "pgpanic pass", true,
+			[]string{"run=run lane=e2e timeout=300s pkgs=" + a, "run=run-rerun-e2e-1 lane=e2e timeout=300s pkgs=" + a}, `{"` + a + `":"PASS"}`},
+		{"a completed failure before a pgtest panic is never rerun", "pgpanic-mixed pass", false,
 			[]string{"run=run lane=e2e timeout=300s pkgs=" + a}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
