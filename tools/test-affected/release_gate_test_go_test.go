@@ -25,7 +25,7 @@ import (
 const fakeTask = `#!/usr/bin/env bash
 set -u
 lane=; to=300s
-for a in "$@"; do case "$a" in TEST_LANE=*) lane=${a#TEST_LANE=} ;; test:integration) lane=integration ;; --) break ;; esac; done
+for a in "$@"; do case "$a" in TEST_LANE=*) lane=${a#TEST_LANE=} ;; test:integration) lane=integration ;; test:e2e) lane=e2e ;; --) break ;; esac; done
 while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; [ $# -eq 0 ] || shift
 [ "${1:-}" = -timeout ] && { to=$2; shift 2; }
 # test:integration with no packages runs every one there is.
@@ -207,7 +207,7 @@ func runTestGo(t *testing.T, budgets string, outcomes map[string]string, pkgs ..
 }
 
 // runGateStep is runTestGo for any of release-gate.sh's Go test steps
-// (test_go, test_integration), called with pkgs as its arguments.
+// (test_go, test_integration, test_e2e), called with pkgs as its arguments.
 func runGateStep(t *testing.T, step, budgets string, outcomes map[string]string, pkgs ...string) (string, []byte, error) {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "release-gate.sh"))
@@ -215,7 +215,7 @@ func runGateStep(t *testing.T, step, budgets string, outcomes map[string]string,
 		t.Fatal(err)
 	}
 	var fns []string
-	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "host_budget_packages", "attributed_failure_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_run", "go_test_lane", "test_go_failed", "test_go", "test_integration"} {
+	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "host_budget_packages", "attributed_failure_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_run", "go_test_lane", "test_go_failed", "test_go", "test_rerun_pg_lost", "test_integration", "test_e2e"} {
 		fn := regexp.MustCompile(`(?s)\n` + name + `\(\) \{[^\n]*\}\n|\n` + name + `\(\) \{\n.*?\n\}\n`).FindString(string(b))
 		if fn == "" {
 			t.Fatalf("release-gate.sh has no %s function", name)
@@ -313,6 +313,48 @@ func TestReleaseGateIntegrationRerunsALostPostgres(t *testing.T) {
 			dir, out, err := runGateStep(t, "test_integration", "", tc.outcomes, a, c)
 			if (err == nil) != tc.wantOK {
 				t.Fatalf("test_integration: err=%v, want ok=%v:\n%s", err, tc.wantOK, out)
+			}
+			log, _ := os.ReadFile(filepath.Join(dir, "state", "log"))
+			if got := strings.TrimSpace(string(log)); got != strings.Join(tc.wantLog, "\n") {
+				t.Fatalf("invocations:\n%s\nwant:\n%s\noutput:\n%s", got, strings.Join(tc.wantLog, "\n"), out)
+			}
+			b, _ := os.ReadFile(filepath.Join(dir, "L", "go-reruns"))
+			if got := strings.TrimSpace(string(b)); got != tc.reruns {
+				t.Errorf("go-reruns = %q, want %q", got, tc.reruns)
+			}
+		})
+	}
+}
+
+// test_e2e (the e2e step) judges a lost shared test Postgres as
+// test_integration does: e2e/stories lost it at main b6da5bfd4 (57P03 in
+// every failed story) and the step went red unrerun.
+func TestReleaseGateE2ERerunsALostPostgres(t *testing.T) {
+	testkit.Slow(t, "runs release-gate.sh's test_e2e in bash against a fake task",
+		testkit.Inputs("scripts/release-gate.sh"))
+	const a = "example.com/e2e/stories"
+	for _, tc := range []struct {
+		name    string
+		outcome string
+		wantOK  bool
+		wantLog []string
+		reruns  string
+	}{
+		{"green: nothing is rerun", "pass", true,
+			[]string{"run=run lane=e2e timeout=300s pkgs=" + a}, ""},
+		{"a lost Postgres is rerun once, and its passing rerun is green", "pglost pass", true,
+			[]string{"run=run lane=e2e timeout=300s pkgs=" + a, "run=run-rerun-e2e-1 lane=e2e timeout=300s pkgs=" + a}, `{"` + a + `":"PASS"}`},
+		{"a lost Postgres whose rerun fails stays red", "pglost fail", false,
+			[]string{"run=run lane=e2e timeout=300s pkgs=" + a, "run=run-rerun-e2e-1 lane=e2e timeout=300s pkgs=" + a}, `{"` + a + `":"FAIL"}`},
+		{"a real failure is never rerun", "mixed pass", false,
+			[]string{"run=run lane=e2e timeout=300s pkgs=" + a}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// test_e2e takes no arguments: fakeTask runs every package in
+			// state/names, as `task test:e2e` runs ./e2e/stories/.
+			dir, out, err := runGateStep(t, "test_e2e", "", map[string]string{a: tc.outcome}, a)
+			if (err == nil) != tc.wantOK {
+				t.Fatalf("test_e2e: err=%v, want ok=%v:\n%s", err, tc.wantOK, out)
 			}
 			log, _ := os.ReadFile(filepath.Join(dir, "state", "log"))
 			if got := strings.TrimSpace(string(log)); got != strings.Join(tc.wantLog, "\n") {

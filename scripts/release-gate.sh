@@ -110,7 +110,9 @@
 #   integration  task test:integration  (packages with integration-tagged
 #                tests). A package that only lost the shared test Postgres
 #                is rerun once, alone, as in test-go (test_integration)
-#   e2e          task test:e2e  (e2e/stories, ephemeral Temporal dev server)
+#   e2e          task test:e2e  (e2e/stories, ephemeral Temporal dev server).
+#                A package that only lost the shared test Postgres is rerun
+#                once, alone, as in integration (test_e2e)
 #   coverage     total Go statement coverage of the run, held to the floor in
 #                coverage-floor.txt (scripts/coverage-floor.sh check): the union
 #                of every Go lane's cover profile (test-go's unit, integration,
@@ -910,7 +912,7 @@ run_step() {
     test-web) npm_unjudged test-web frontends/web && return 3; task test:web ;;
     test-electron) npm_unjudged test-electron electron && return 3; task test:electron ;;
     integration) test_integration ;;
-    e2e) task test:e2e ;;
+    e2e) test_e2e ;;
     coverage)
       # Every Go lane this run recorded (scripts/test-capture.sh: test-go's
       # unit, integration, e2e), and test-go's runs beside it (go_test_run),
@@ -1166,23 +1168,34 @@ test_go_failed() {
 # its rerun must pass. Any other failure is the step's and is never rerun
 # (main at c45047e12: the server shut down under internal/gtm/assetstore's
 # integration tests, 57P03, and only test-go knew to rerun that).
-test_integration() {
-  task test:integration && return 0
+test_integration() { test_rerun_pg_lost integration test:integration; }
+
+# test_e2e: the e2e step, judged as test_integration (main at b6da5bfd4: the
+# shared server shut down under e2e/stories, 57P03, as the parallel lint part
+# exited, at a commit that changed no code the stories run).
+test_e2e() { test_rerun_pg_lost e2e test:e2e; }
+
+# test_rerun_pg_lost <lane> <task>: `task <task>`, recorded as lane <lane>;
+# a package whose failed tests all lost the shared test Postgres is rerun
+# once, alone (go_test_run rerun-<lane>-<n>), and its rerun must pass.
+test_rerun_pg_lost() {
+  local lane=$1 tsk=$2
+  task "$tsk" && return 0
   [ -n "${FORGE_TEST_RUN:-}" ] || return 1
-  local dir="$FORGE_TEST_RUN/integration" p r i=0 rc=0 reruns='{}'
+  local dir="$FORGE_TEST_RUN/$lane" p r i=0 rc=0 reruns='{}'
   local -a failed=() lost=()
   mapfile -t failed < <(failed_packages "$dir")
   mapfile -t lost < <(comm -12 <(printf '%s\n' "${failed[@]}") <(pg_lost_packages "$dir") | grep -v '^$')
   # Nothing failed by name (the task itself), or a failure the server does not explain.
   [ "${#failed[@]}" -gt 0 ] && [ "${#lost[@]}" -eq "${#failed[@]}" ] || return 1
-  echo "integration: LOST THE SHARED TEST POSTGRES (host, not a test failure): ${lost[*]}"
+  echo "$lane: LOST THE SHARED TEST POSTGRES (host, not a test failure): ${lost[*]}"
   for p in "${lost[@]}"; do
     i=$((i + 1))
-    echo "integration: rerunning $p once, alone"
-    if FORGE_TEST_RUN=$(go_test_run "rerun-integration-$i") task test:integration -- "$p"; then
-      r=PASS; echo "integration: $p passed its one rerun"
+    echo "$lane: rerunning $p once, alone"
+    if FORGE_TEST_RUN=$(go_test_run "rerun-$lane-$i") task "$tsk" -- "$p"; then
+      r=PASS; echo "$lane: $p passed its one rerun"
     else
-      r=FAIL; rc=1; echo "integration: $p FAILED on its rerun"
+      r=FAIL; rc=1; echo "$lane: $p FAILED on its rerun"
     fi
     reruns=$(jq -c --arg p "$p" --arg r "$r" '. + {($p): $r}' <<<"$reruns")
   done
