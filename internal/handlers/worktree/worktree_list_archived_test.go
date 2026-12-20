@@ -127,8 +127,8 @@ func TestListWorktrees_ArchivedRowsPreventRepair(t *testing.T) {
 	assert.Empty(t, resp.Msg.Worktrees)
 }
 
-// legacyListRepository keeps the daemon read on the store, including when
-// the repository facade no longer exposes it.
+// legacyListRepository serves the daemon, worktree and repo reads straight
+// from the generated stores over rowreads.Repo's handle.
 type legacyListRepository struct {
 	rowreads.Repo
 }

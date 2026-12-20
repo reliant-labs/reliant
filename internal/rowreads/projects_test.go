@@ -118,7 +118,7 @@ func TestProjectDaemonWritesJoinTheCallersTransaction(t *testing.T) {
 	require.Empty(t, rows, "every checkout write rolled back with the caller's transaction")
 }
 
-// The guards of the facade methods they replace: an empty key is refused
+// The guards of the facade methods they replaced: an empty key is refused
 // before any query, and a handle with no database fails every call.
 func TestProjectRowsGuards(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)

@@ -58,18 +58,18 @@ func mockDeps(repo Repository) Deps {
 // realStorage is the sweep's store over a real repository, as the composition
 // root wires it.
 func realStorage(repo Repository) worktreesweep.Stores {
-	type sweepFacade interface {
+	type sweepRows interface {
 		orm.Context
 		ListAttachedDaemonIDsForUser(context.Context, string, time.Duration) ([]string, error)
 		ListDaemonStorageState(context.Context, string) (map[string]string, error)
 	}
 	// The lease and disk-state reads are rowreads', as the composition root
 	// wires them.
-	var r sweepFacade
-	if facade, ok := any(repo).(*db.TestDB); ok {
-		r = rowreads.WithRepo(facade)
+	var r sweepRows
+	if tdb, ok := any(repo).(*db.TestDB); ok {
+		r = rowreads.WithRepo(tdb)
 	} else {
-		r = repo.(sweepFacade)
+		r = repo.(sweepRows)
 	}
 	return worktreesweep.NewStores(r, store.NewWorktreeExtStore(r))
 }

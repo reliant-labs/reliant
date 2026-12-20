@@ -3,8 +3,8 @@
 // Package pipelinestore is the PR pipeline's enrolment, projection and status
 // queries (pipeline_repos and the PR records and queue rows read beside it),
 // served by the generated stores over one database handle, for a consumer
-// whose store role names these queries and, through Repo, the repository
-// facade's remaining methods too.
+// whose store role names these queries and, through Repo, the shared row
+// reads (rowreads.Repo) too.
 //
 // Each query is the internal/store function of the same name; its doc there
 // says what it locks and which errors it returns. Every Set* is a

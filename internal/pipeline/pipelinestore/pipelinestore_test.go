@@ -13,7 +13,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
-// The pipeline's queries this package serves, which the facade gave up.
+// The pipeline's queries this package serves, which the deleted facade once
+// carried.
 var pipelineQueries = []string{
 	"GetPipelineRepo", "GetPipelineRepoByRepository", "ListEnrolledPipelineRepos", "UpsertPipelineRepo",
 	"SetPipelineRepoMode", "SetPipelineRepoQueueState", "SetPipelineRepoConfig",
@@ -27,7 +28,7 @@ var pipelineQueries = []string{
 // keeps every method it had with the same signature, and gains the
 // pipeline's queries; of *db.TestDB's it keeps all but the pool's, which
 // rowreads.Repo does not carry either.
-func TestRepoKeepsTheFacadeAndAddsThePipelineQueries(t *testing.T) {
+func TestRepoKeepsTheRowReadsAndAddsThePipelineQueries(t *testing.T) {
 	wrapped := reflect.TypeOf(Repo{})
 	rows := reflect.TypeOf(rowreads.Repo{})
 	for _, from := range []reflect.Type{reflect.TypeOf(&db.TestDB{}), rows} {
@@ -48,23 +49,23 @@ func TestRepoKeepsTheFacadeAndAddsThePipelineQueries(t *testing.T) {
 			}
 		}
 	}
-	facade := reflect.TypeOf(&db.TestDB{})
+	bare := reflect.TypeOf(&db.TestDB{})
 	for _, name := range pipelineQueries {
 		_, ok := wrapped.MethodByName(name)
 		require.True(t, ok, "pipelinestore.Repo has no %s", name)
-		_, ok = facade.MethodByName(name)
-		require.False(t, ok, "the facade still has %s: delete it", name)
+		_, ok = bare.MethodByName(name)
+		require.False(t, ok, "*db.TestDB has %s: the pipeline's queries are this package's", name)
 	}
 }
 
 // The wrapped repository enrols a repository and reads it back through the
-// generated stores, and the facade's own methods still answer beside them.
+// generated stores, and the shared row reads still answer beside them.
 func TestWithRepoEnrolsAndReads(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 	ctx := context.Background()
 	r := WithRepo(repo)
-	// Through the embedded Stores by name: were the facade to regain these
+	// Through the embedded Stores by name: were rowreads.Repo to gain these
 	// methods, r.UpsertPipelineRepo would stop compiling (an ambiguous
 	// selector) before the method-set test above could say why.
 	stores := r.Stores

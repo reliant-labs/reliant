@@ -86,9 +86,9 @@ type testPR struct {
 func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	t.Helper()
 	ctx := t.Context()
-	facade, raw, cleanup := db.SetupTestDBWithRawDB(t)
+	tdb, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
-	repo := pipelinestore.WithRepo(facade)
+	repo := pipelinestore.WithRepo(tdb)
 	g := fakegithub.New(t)
 	r := g.NewRepo("acme/widgets")
 	r.Commit("main", "base", map[string]string{"README.md": "widgets\n", "shared.txt": "one\n"})

@@ -10,7 +10,7 @@
 // project". Handlers that held *db.Repo got this from
 // Repo.GetProjectWithUserCheck; a handler that calls the store directly would
 // skip it, so they take this package instead and the check-plus-read stays one
-// call (facade plan §1.1).
+// call.
 //
 // Every refusal is core.ErrProjectNotFound, so a caller cannot probe which ids
 // exist. When the refusal has a reason that is an answer or an outage

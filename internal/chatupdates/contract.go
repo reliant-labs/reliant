@@ -1,8 +1,8 @@
 // Copyright (c) 2025 Reliant Labs
 
 // Package chatupdates is the one writer and reader of the chat_updates and
-// user_updates logs and of the hub publication that follows each write (facade
-// plan: side effects and emission). An update is appended in a transaction of
+// user_updates logs and of the hub publication that follows each write (both
+// once the deleted *db.Repo's side effects). An update is appended in a transaction of
 // its own, or in the caller's when ctx carries one, and published to the hubs
 // with orm.AfterCommit: a client is told only after the row it should read has
 // committed, and an attempt that rolls back publishes nothing. The publisher is
