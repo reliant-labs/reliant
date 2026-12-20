@@ -13,6 +13,37 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.71.0" description="December 20, 2026">
+### 4 new features, 2 fixes and 9 other changes
+
+Every pull request merged since v1.70.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **electron: the desktop app links the status page and watches it (STATUS_PAGE_URL in its release config)** [#4855](https://github.com/reliant-labs/reliant/pull/4855)
+- **console: an Actions area to run an app's admin actions (works once the control plane serves them)** [#4784](https://github.com/reliant-labs/reliant/pull/4784)
+- **web: Observability › Uptime & Status page — post, update and resolve status page incidents** [#4857](https://github.com/reliant-labs/reliant/pull/4857)
+- **console: run admin actions from data-browser rows and saved views, and approve them from the Admin actions page** [#4823](https://github.com/reliant-labs/reliant/pull/4823)
+
+#### Changed
+
+- **hosting: the status page measures workflows too** [#4850](https://github.com/reliant-labs/reliant/pull/4850)
+- **pin: @reliantlabs/forge-web-runtime@0.14.7, as promoted in v1.63.0-rc.2** [#4851](https://github.com/reliant-labs/reliant/pull/4851)
+- **pin: forge@04df57829699 (newest full-green forge main)** [#4854](https://github.com/reliant-labs/reliant/pull/4854)
+- **db: describe the storage layer after the facade's removal** [#4856](https://github.com/reliant-labs/reliant/pull/4856)
+- **Go tests are selected by forge's affected gate, not tools/test-affected** [#4862](https://github.com/reliant-labs/reliant/pull/4862)
+- **pin: forge@6c552eeabd91 (newest full-green forge main)** [#4858](https://github.com/reliant-labs/reliant/pull/4858)
+- **forgetest: regenerate preview runtime_config golden for ADMIN_ACTIONS_UI** [#4865](https://github.com/reliant-labs/reliant/pull/4865)
+- **pin: forge@cac665f31d18 (newest full-green forge main)** [#4866](https://github.com/reliant-labs/reliant/pull/4866)
+- **Go tests are selected by forge's affected gate, SDK manifests included** [#4864](https://github.com/reliant-labs/reliant/pull/4864)
+
+#### Fixed
+
+- **cli: reliant secret list|exec load CLIConfig, so they run instead of failing before they start** [#4853](https://github.com/reliant-labs/reliant/pull/4853)
+- **rc: pin the Go SDK for v1.63.1-rc.2 and remove the flaky sidebar-geometry e2e** [#4859](https://github.com/reliant-labs/reliant/pull/4859)
+
+</Update>
+
 <Update label="v1.70.0" description="December 19, 2026">
 ### 1 new feature and 7 other changes
 
