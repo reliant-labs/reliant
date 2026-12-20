@@ -67,6 +67,10 @@
  *   /forge/p/:project/tests/flaky[/:test]     Tests › Flaky tests, and one test (its id as base64url:
  *                                             encodeTestIdSegment)
  *   /forge/p/:project/tests/cost              Tests › Cost: where CI time goes (`window`, `event`)
+ *   /forge/p/:project/actions                 Admin actions: the scoped environment's actions (`view=runs`:
+ *                                             its runs, `status` narrows them)
+ *   /forge/p/:project/actions/:action         one action: its form and its runs; the procedure
+ *                                             `/pkg.Service/Method` as `pkg.Service.Method`
  *
  * Retired, and redirected by the route tree: `/observability` (its home was
  * the Overview twice over) → the Overview; `/monitoring` (a placeholder) →
@@ -307,7 +311,31 @@ export type ConsolePage =
   /** One runbook page, by its name: a slash path (`alerts/error-rate`), one segment per part. */
   | { kind: "runbook"; name: string }
   /** Observability › Uptime & Status page: one environment's status page and its incidents (Observability/StatusPage). */
-  | { kind: "status-page" };
+  | { kind: "status-page" }
+  /** Admin actions: the scoped environment's actions and runs (Actions/AdminActionsPages.tsx). */
+  | { kind: "admin-actions" }
+  /** One admin action, by its procedure (`/pkg.Service/Method`). */
+  | { kind: "admin-action"; procedure: string };
+
+/** The Admin actions pages' segment: `/forge/p/<app>/actions[/<pkg.Service.Method>]`. */
+export const ADMIN_ACTIONS_SEGMENT = "actions";
+
+/**
+ * An admin action's path segment: `/orders.v1.OrderService/RefundOrder` as
+ * `orders.v1.OrderService.RefundOrder`. A method name has no dot, so the last
+ * dot splits it back, and no slash (encoded or not) reaches the path.
+ */
+export function adminActionSegment(procedure: string): string {
+  const [service = "", method = ""] = procedure.replace(/^\//, "").split("/");
+  return method ? `${service}.${method}` : service;
+}
+
+/** The procedure an admin action segment names, or null when it names none. */
+export function adminActionProcedureOf(segment: string): string | null {
+  const at = segment.lastIndexOf(".");
+  if (at <= 0 || at === segment.length - 1) return null;
+  return `/${segment.slice(0, at)}/${segment.slice(at + 1)}`;
+}
 
 /** The Runbooks pages' segment under Observability: `/forge/p/<app>/observability/runbooks[/<name>]`. */
 export const RUNBOOKS_SEGMENT = "runbooks";
@@ -506,6 +534,10 @@ export function consolePath(project: string, target: ConsoleTarget, ctx?: PathCo
       return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.flaky}/${encodeTestIdSegment(page.test)}`;
     case "tests-cost":
       return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.cost}`;
+    case "admin-actions":
+      return `${base}/${ADMIN_ACTIONS_SEGMENT}`;
+    case "admin-action":
+      return `${base}/${ADMIN_ACTIONS_SEGMENT}/${encodeURIComponent(adminActionSegment(page.procedure))}`;
     case "runbooks":
       return `${base}/observability/${RUNBOOKS_SEGMENT}`;
     case "runbook":
@@ -565,6 +597,10 @@ export const runbooksPath = (app: string, ctx?: PathContext) => consolePath(app,
 export const runbookPath = (app: string, name: string, ctx?: PathContext) => consolePath(app, { kind: "runbook", name }, ctx);
 /** Observability › Uptime & Status page. */
 export const statusPagePath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "status-page" }, ctx);
+/** Admin actions: the scoped environment's actions. */
+export const adminActionsPath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "admin-actions" }, ctx);
+/** One admin action, by its procedure (`/pkg.Service/Method`). */
+export const adminActionPath = (app: string, procedure: string, ctx?: PathContext) => consolePath(app, { kind: "admin-action", procedure }, ctx);
 
 // ── A test id in a path segment ─────────────────────────────────────────────
 //
@@ -657,6 +693,11 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
       case "analytics":
         if (!sub) return { kind: "analytics" };
         return isAnalyticsTab(sub) && !dashKind ? { kind: "analytics", tab: sub } : null;
+      case ADMIN_ACTIONS_SEGMENT: {
+        if (!sub) return { kind: "admin-actions" };
+        const procedure = dashKind ? null : adminActionProcedureOf(safeDecode(sub));
+        return procedure ? { kind: "admin-action", procedure } : null;
+      }
       case "experiments":
         if (dashKind) return null;
         return sub ? { kind: "experiment", changeId: safeDecode(sub) } : { kind: "experiments" };

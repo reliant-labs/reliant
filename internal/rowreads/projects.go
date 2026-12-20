@@ -12,9 +12,9 @@ import (
 
 // A project's row and where it is checked out (projects, project_daemons).
 // Most handlers, the workflow runtime and the tool daemon's reconcile name
-// these in their store roles beside the facade's remaining methods, so they
+// these in their store roles beside the other shared row reads, so they
 // ride with the by-id reads, the writes included. Each keeps the guards of the
-// repository method it replaces, and each runs on the ctx it is given: a
+// deleted repository method it replaced, and each runs on the ctx it is given: a
 // write inside a caller's transaction joins it. The checkout writes that lock
 // (AttachProjectDaemon and the *InScope writes) open a READ COMMITTED
 // transaction of their own when ctx carries none (store/project_daemon_repo_ext.go).

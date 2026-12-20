@@ -15,12 +15,13 @@ import (
 
 // ─── handlers never reach tenant data through an unscoped store call ───────
 //
-// internal/db is being retired (dev-docs: facade plan). Its methods carry the
-// tenant scoping handlers rely on: "WithUserCheck" reads, empty-owner guards,
-// owner invariants on writes. A handler that calls internal/store directly
-// skips all of it: store.GetChatRow plus a forgotten authz check is a
-// cross-tenant read, and a generated store List with an empty owner returns
-// every row. This guard keeps that door shut while the facade is dismantled.
+// The tenant scoping handlers rely on ("WithUserCheck" reads, empty-owner
+// guards, owner invariants on writes) lived on the *db.Repo facade, which is
+// deleted; it now lives in the services that own it (chataccess,
+// projectaccess, rowreads, the credential packages). A handler that calls
+// internal/store directly skips all of it: store.GetChatRow plus a forgotten
+// authz check is a cross-tenant read, and a generated store List with an
+// empty owner returns every row. This guard keeps that door shut.
 //
 // For code under internal/handlers/** and internal/llm/tools/** (non-test,
 // non-generated files):

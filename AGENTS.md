@@ -57,5 +57,5 @@ Bad codegen, a lint false positive, a scaffold quirk: fix it in forge when you c
 Corrections to the generic guide above, for this repo:
 
 - **Shipping.** reliant declares no staging or prod env: `deploy/kcl/` holds `dev`, the deprecated `demo`, and `desktop`, which only files the desktop app's source maps. control-plane deploys it, and releases are control-plane's `rc-train` workflow, never a chat's (`reliant.md`, "Merging to main").
-- **Layout.** Protos are `proto/reliant/v1/` (an owner decision), not `proto/services/<svc>/v1/`; the forge ORM is projected into `internal/store/`, behind the hand `internal/db` Repository facade (`internal/db/SCHEMA.md`).
+- **Layout.** Protos are `proto/reliant/v1/` (an owner decision), not `proto/services/<svc>/v1/`; the forge ORM is projected into `internal/store/`, where every query lives; callers reach it through forge's handle, `orm.Context`, with no repository facade in between (`internal/db/SCHEMA.md`).
 - **The forge to run** is the one `forge.yaml` pins: every `task` runs it, and `reliant forge …` hands off to it.

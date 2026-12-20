@@ -29,5 +29,5 @@ type WorktreeFilters = core.WorktreeFilters
 type BackgroundProcessFilters = core.BackgroundProcessFilters
 
 // Attachment represents a file attachment.
-// Kept as a facade alias for external API compatibility.
+// Kept as an alias of core.Attachment for callers that name it through db.
 type Attachment = core.Attachment

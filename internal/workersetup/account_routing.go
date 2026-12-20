@@ -152,7 +152,7 @@ func (m credentialMarker) notifyOrgAdmins(ctx context.Context, orgID string, acc
 }
 
 // markStore is what credentialMarker writes: the account mark (credentials/provideraccounts) and
-// the confirmation that a rejected org key's notice started (the facade, until orgaccounts).
+// the confirmation that a rejected org key's notice started (orgaccounts).
 type markStore struct {
 	AccountStore
 	notices interface {

@@ -1,5 +1,6 @@
 // Package store holds reliant's queries over the forge ORM projection of the
-// applied schema; internal/db is the Repository facade over it.
+// applied schema. Callers reach it through forge's handle (orm.Context) and
+// declare the store role they need; there is no repository facade over it.
 //
 // # Lock order
 //

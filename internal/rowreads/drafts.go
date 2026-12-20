@@ -15,10 +15,10 @@ import (
 )
 
 // Drafts is the saved-workflow reads that the launch, trigger, chat and
-// streaming store roles name beside the repository facade, served by
+// streaming store roles name beside the shared row reads, served by
 // workflowdrafts over the repository's database and transactions. Unlike
-// Reads, each is scoped to what the caller may see, exactly as the facade's
-// reads were: they are the drafts service's own. The zero value reads nothing.
+// Reads, each is scoped to what the caller may see, exactly as the deleted
+// facade's reads were: they are the drafts service's own. The zero value reads nothing.
 type Drafts struct {
 	svc workflowdrafts.Service
 	err error

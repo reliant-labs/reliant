@@ -14,18 +14,18 @@ import (
 )
 
 // The handler's firings and webhook-secret stores are required roles. The
-// repository facade no longer carries those two methods, so it cannot stand in
+// bare database handle (*db.TestDB) carries neither method, so it cannot stand in
 // for them, and a Deps without either is refused at construction, rather than
 // a list view or a secret write finding out at run time.
 func TestDepsRefuseAMissingFiringsOrWebhookSecretStore(t *testing.T) {
-	var facade any = (*db.TestDB)(nil)
-	_, firings := facade.(Firings)
-	_, secrets := facade.(WebhookSecrets)
+	var bare any = (*db.TestDB)(nil)
+	_, firings := bare.(Firings)
+	_, secrets := bare.(WebhookSecrets)
 	require.False(t, firings || secrets, "*db.TestDB must not satisfy Firings or WebhookSecrets")
-	_, rows := facade.(Triggers)
-	_, reads := facade.(FiringReads)
-	_, regs := facade.(RegistrationReads)
-	_, writes := facade.(TriggerWrites)
+	_, rows := bare.(Triggers)
+	_, reads := bare.(FiringReads)
+	_, regs := bare.(RegistrationReads)
+	_, writes := bare.(TriggerWrites)
 	require.False(t, rows || reads || regs || writes, "*db.TestDB must not satisfy the trigger row, firing, registration or write roles")
 
 	// Every other required dependency present: only the role under test is missing.
