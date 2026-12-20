@@ -10,7 +10,7 @@
  *
  * The chain composes forge's web runtime (`@reliantlabs/forge-web-runtime`)
  * with reliant's own interceptors. The order is:
- *   error-normalize → org-snapshot → observability reads → timeout → auth
+ *   error-normalize → release → org-snapshot → observability reads → timeout → auth
  *     → missing-token → client-version → daemon-last-seen → trace
  *     → error-logging → upgrade-modal → machine-wake → 401-signout → write-owner
  * (error-normalize and auth are the runtime's; client-version and
@@ -72,6 +72,7 @@ import type { ContextValues, Interceptor } from "@connectrpc/connect";
 import {
   authInterceptor as runtimeAuthInterceptor,
   errorNormalizeInterceptor,
+  releaseInterceptor,
   traceInterceptor,
 } from "@reliantlabs/forge-web-runtime/interceptors";
 import { reportError, reportFailure, reportTypedFailure } from "../lib/errorReporting";
@@ -209,6 +210,25 @@ const missingTokenInterceptor: Interceptor = (next) => async (req) => {
 // Every failure leaves the chain as the runtime's typed ConnectClientError —
 // see the module comment for why this is outermost.
 const normalizeInterceptor: Interceptor = errorNormalizeInterceptor({});
+
+/**
+ * The release handshake (the forge runtime's releaseInterceptor): sends the
+ * release this page loaded (config.js FORGE_RELEASE, x-forge-release) to a
+ * forge service, so the environment's Live client releases card counts it,
+ * and reloads once when a service refuses it as older than its floor
+ * (client_outdated). Directly inside error-normalize, where the runtime's own
+ * chain puts it, so it reads the service's raw error metadata.
+ *
+ * reload "off": a release mismatch is only recorded. NewBuildPrompt and the
+ * out-of-date modal (api/versionSkew.ts) already own "a newer Reliant is
+ * out"; a second prompt would say it twice. Same-origin only (the runtime's
+ * default): a production build calls both servers cross-origin, and a header
+ * a server's CORS preflight does not admit blocks every RPC
+ * (x-daemon-last-seen did, transport.test.ts). Sending it cross-origin waits
+ * on every server this page calls admitting X-Forge-Release.
+ * Exported for the chain-shape test.
+ */
+export const releaseStage: Interceptor = releaseInterceptor({ reload: "off" });
 
 /** The observability read stage (obsInterceptors.ts), on control-plane transports only. Exported for the chain-shape test. */
 export const obsReadStage: Interceptor = obsReadInterceptor();
@@ -1098,6 +1118,7 @@ export function buildInterceptors(
 
   const chain: Interceptor[] = [
     normalizeInterceptor,
+    releaseStage,
     ...(withAuth ? [orgInterceptor] : []),
     ...(backend === "control-plane" ? [obsReadStage] : []),
     timeoutInterceptor,

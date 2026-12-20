@@ -91,6 +91,7 @@ import { ProfilesView } from "./ProfilesView";
 import { ReleaseComparison } from "./ReleaseComparison";
 import { useReleaseMarkers } from "./releaseMarkers";
 import { ReleaseStrip } from "./ReleaseStrip";
+import { ReleaseSkewChart } from "./ReleaseSkewChart";
 import { useNothingArrived } from "./serviceSignals";
 import { SessionsView } from "./Sessions/SessionsView";
 import { TracesView } from "./TracesView";
@@ -318,6 +319,11 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
           rangeLabel={RANGE_LABELS[range].toLowerCase()}
           onCompare={openCompare}
         />
+      )}
+
+      {/* One environment in view: which releases its browsers still run. */}
+      {marked && scope && scope.envIds.length === 1 && (
+        <ReleaseSkewChart orgId={scope.orgId} projectId={scope.projectId} envId={scope.envIds[0]!} />
       )}
 
       <div id="obs-view-panel">

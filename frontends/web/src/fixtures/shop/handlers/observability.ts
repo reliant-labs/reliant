@@ -58,6 +58,7 @@ import {
 } from "@/gen/controlplane/services/observability/v1/observability_pb";
 import { DeclaredSpecGap as WireDeclaredSpecGap, DeploySuspendReason as WireDeploySuspendReason, WorkloadKind as WireWorkloadKind } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import type { ReleaseFindingCode, ReleaseHealth, ServiceWindowStats } from "@/services/controlPlane/observability/deliveryTypes";
+import type { ReleaseSkew } from "@/services/controlPlane/observability/releaseSkewApi";
 import type { GraphEdge, GraphNode, GraphQuality } from "@/services/controlPlane/observability/graphTypes";
 import type { MetricCatalogEntry, MetricKind } from "@/services/controlPlane/observability/metricsTypes";
 import type { ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
@@ -893,8 +894,43 @@ export function wireReleaseHealth(h: ReleaseHealth) {
   };
 }
 
+/** The console's ReleaseSkew on the wire (releaseSkewApi.ts toReleaseSkew, run backwards). */
+export function wireReleaseSkew(s: ReleaseSkew) {
+  return {
+    envId: s.envId,
+    envName: s.envName,
+    liveRelease: s.liveRelease,
+    liveSince: s.liveSinceMs === null ? undefined : ts(s.liveSinceMs),
+    clients: s.clients.map((c) => ({
+      release: c.release,
+      sessions: int64(c.sessions),
+      requests: c.requests,
+      share: c.share,
+      skewedRequests: c.skewedRequests,
+      outdatedRequests: c.outdatedRequests,
+      mismatchRate: c.mismatchRate,
+      firstSeen: ts(c.firstSeenMs),
+      lastSeen: ts(c.lastSeenMs),
+      live: c.live,
+      releasesBehind: c.releasesBehind ?? undefined,
+    })),
+    backends: s.backends.map((b) => ({ service: b.service, release: b.release, requests: b.requests, lastSeen: ts(b.lastSeenMs) })),
+    requests: s.requests,
+    unattributedRequests: s.unattributedRequests,
+    mismatchRate: s.mismatchRate,
+    truncated: s.truncated,
+  };
+}
+
+const HOUR_MS = 3_600_000;
+
 function releaseHealthHandlers(fixtures: ObservabilityApi) {
   return completed(ObservabilityService, mockService(ObservabilityService, {
+    getReleaseSkew: async (req) => {
+      const scope = req.scope;
+      const lastMs = msOfDuration(scope?.timeRange?.relative?.last) ?? HOUR_MS;
+      return wireReleaseSkew(await fixtures.getReleaseSkew({ orgId: scope?.orgId ?? "", projectId: scope?.projectId, envId: scope?.envIds[0] ?? "", lastMs }));
+    },
     getReleaseHealth: async (req) => {
       const res = await fixtures.getReleaseHealth({
         orgId: req.scope?.orgId ?? "",

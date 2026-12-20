@@ -35,7 +35,7 @@ export type TelemetryKeys = "searchLogs" | "listTraces" | "getTrace" | "getServi
 export type GraphKeys = "getServiceGraph" | "getServiceGraphCatalog";
 export type WorkloadKeys = "listWorkloads" | "getWorkload";
 export type PanelKeys = "queryPanel" | "listAttributeValues" | "getObservabilityUsage";
-export type DeliveryKeys = "listReleases" | "getDoraMetrics";
+export type DeliveryKeys = "listReleases" | "getDoraMetrics" | "getReleaseSkew";
 export type IssueKeys =
   | "listIssues"
   | "getIssue"

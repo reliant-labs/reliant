@@ -79,6 +79,7 @@ import { IdentityTab } from "./IdentityTab";
 import { QueuedDeployBanner } from "./QueuedDeployBanner";
 import { EnvPromotions } from "./EnvPromotions";
 import { EnvServices } from "./EnvServices";
+import { EnvClientReleases } from "./EnvClientReleases";
 import { OverviewTab, RunningTab } from "./EnvTabPanels";
 import { MACHINE_FORGE_TOO_OLD_TITLE } from "../DaemonCommandFailure";
 import { daemonCommandFailure } from "@/lib/daemonFailure";
@@ -413,6 +414,14 @@ function EnvPageContent() {
             services={
               liveEnv && projectName.name && lifecycle !== "local" ? (
                 <EnvServices project={projectName.name} envName={envName} href={href} />
+              ) : undefined
+            }
+            clientReleases={
+              liveEnv && lifecycle !== "local" ? (
+                <EnvClientReleases
+                  env={{ id: liveEnv.id, name: envName }}
+                  releaseHref={(version) => href({ kind: "release", version }, { env: envName })}
+                />
               ) : undefined
             }
           />

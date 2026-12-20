@@ -35,6 +35,7 @@ import {
   useGetFlamegraph,
   useGetMetric,
   useGetReleaseHealth,
+  useGetReleaseSkew,
   useGetServiceGraph,
   useGetServiceGraphCatalog,
   useGetServiceOverview,
@@ -87,6 +88,7 @@ import {
 import { serviceGraphCatalogRequest, serviceGraphRequest, toServiceGraph, toServiceGraphCatalog } from "@/services/controlPlane/observability/graphApi";
 import type { CatalogRequest, GraphRequest } from "@/services/controlPlane/observability/graphTypes";
 import { doraMetricsRequest, mapReleaseHealth, releaseHealthRequest, releasesRequest, toDoraMetrics, toPromotionList } from "@/services/controlPlane/observability/deliveryApi";
+import { releaseSkewRequest, toReleaseSkew } from "@/services/controlPlane/observability/releaseSkewApi";
 import {
   getIssueRequest,
   type IssueTimeRangeInit,
@@ -1110,6 +1112,27 @@ export function useReleaseHealth(scope: DeliveryScope | null, promotionId: strin
     callOptions: obsRead,
   });
   usePolled(observabilityServiceKeys.getReleaseHealth(request), query.data && !query.data.afterComplete ? 60_000 : false, enabled);
+  return query;
+}
+
+/**
+ * Which releases one environment's browsers still run over the last `lastMs`
+ * (GetReleaseSkew): the env page's Live client releases card and
+ * Observability's skew chart read the same cache entry. A server without the
+ * read (an older control plane) answers Unimplemented, which is not retried
+ * (releaseHealthErrorKind's "not-available").
+ */
+export function useReleaseSkew(orgId: string | null, projectId: string | undefined, envId: string | null, lastMs: number) {
+  const request = releaseSkewRequest({ orgId: orgId ?? "", projectId, envId: envId ?? "", lastMs });
+  const enabled = !!orgId && !!envId;
+  const query = useGetReleaseSkew(request, {
+    select: toReleaseSkew,
+    enabled,
+    staleTime: 60_000,
+    retry: releaseHealthRetry, retryDelay: obsRetryDelay,
+    callOptions: obsRead,
+  });
+  usePolled(observabilityServiceKeys.getReleaseSkew(request), query.error && !releaseHealthRetry(0, query.error) ? false : 60_000, enabled);
   return query;
 }
 

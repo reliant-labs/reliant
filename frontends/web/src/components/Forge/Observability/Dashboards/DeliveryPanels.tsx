@@ -28,6 +28,7 @@ import { ArrowRight, CheckCircle2, CircleHelp, RotateCcw, XCircle } from "lucide
 import Link from "@/components/forge-ui/link";
 import Mono from "@/components/forge-ui/mono";
 import Tag from "@/components/forge-ui/tag";
+import { ClientReleasesLine } from "../ReleaseSkewChart";
 import { useCurrentReleaseHealths, useDoraMetrics, useReleases } from "@/hooks/observability-queries";
 import { DEFAULT_HEALTH_WINDOW, HEALTH_WINDOW_MS, type DeliveryScope, type DoraMetrics, type Promotion, type ReleaseHealth, type ReleaseVerdict, type ServiceWindowStats } from "@/services/controlPlane/observability/deliveryTypes";
 import { obsErrorMessage } from "@/services/controlPlane/observability/errors";
@@ -150,7 +151,7 @@ function ReleaseHealthPanel({ context }: { context: DeliveryPanelContext }) {
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="release-health-panel">
       {envs.map((env) => {
         const check = checks.get(env.id);
-        return <ReleaseHealthCard key={env.id} env={env} check={check} releaseHref={context.releaseHref} />;
+        return <ReleaseHealthCard key={env.id} env={env} check={check} releaseHref={context.releaseHref} scope={context.scope} />;
       })}
     </div>
   );
@@ -160,10 +161,13 @@ function ReleaseHealthCard({
   env,
   check,
   releaseHref,
+  scope,
 }: {
   env: ObsEnvironment;
   check: { data?: ReleaseHealth; isLoading: boolean; error: unknown } | undefined;
   releaseHref?: DeliveryPanelContext["releaseHref"];
+  /** For the browsers' release mix under the verdict (ClientReleasesLine); none without it. */
+  scope?: DeliveryScope | null;
 }) {
   const frame = (children: ReactNode, verdict?: ReleaseVerdict) => (
     <section
@@ -224,6 +228,7 @@ function ReleaseHealthCard({
           </dd>
         </div>
       </dl>
+      {scope?.orgId && <ClientReleasesLine orgId={scope.orgId} projectId={scope.projectId} envId={env.id} />}
       {h.verdict === "inconclusive" && !h.afterComplete && <p className="mt-2 text-xs text-ink-muted">The after window is still open: the verdict can change as traffic arrives.</p>}
       {shown.length > 0 && (
         <ul className="mt-2 space-y-1 text-xs">

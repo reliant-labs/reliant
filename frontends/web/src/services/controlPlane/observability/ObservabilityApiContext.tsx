@@ -25,6 +25,7 @@ import * as alerting from "./alertingApi";
 import * as appDatabase from "./appDatabaseApi";
 import * as rpc from "./api";
 import * as frontendReplay from "./frontendReplayApi";
+import * as releaseSkew from "./releaseSkewApi";
 import * as genaiContent from "./genaiContentApi";
 import * as graph from "./graphApi";
 import * as dashboards from "./dashboardsApi";
@@ -72,6 +73,8 @@ export interface ObservabilityApi {
   getDoraMetrics: typeof delivery.getDoraMetrics;
   // Release health (ObservabilityService.GetReleaseHealth): the server's verdict on one promotion.
   getReleaseHealth: typeof delivery.getReleaseHealth;
+  // Release skew (ObservabilityService.GetReleaseSkew): which releases one environment's browsers still run.
+  getReleaseSkew: typeof releaseSkew.getReleaseSkew;
   // Issues (IssuesService): the error inbox, browser and server; triage needs obs:triage.
   listIssues: typeof issues.listIssues;
   getIssue: typeof issues.getIssue;
@@ -157,6 +160,7 @@ function apiOn(transport: Transport | undefined): ObservabilityApi {
     listReleases: (req) => delivery.listReleases(req, transport),
     getDoraMetrics: (req) => delivery.getDoraMetrics(req, transport),
     getReleaseHealth: (req, options) => delivery.getReleaseHealth(req, options, transport),
+    getReleaseSkew: (req, options) => releaseSkew.getReleaseSkew(req, options, transport),
     listIssues: (req, options) => issues.listIssues(req, options, transport),
     getIssue: (req, options) => issues.getIssue(req, options, transport),
     listIssueEvents: (req, options) => issues.listIssueEvents(req, options, transport),
@@ -244,6 +248,7 @@ export type GeneratedObservabilityReads =
   | "listWorkloads"
   | "getWorkload"
   | "getReleaseHealth"
+  | "getReleaseSkew"
   | "listFrontendReplay";
 
 /**
