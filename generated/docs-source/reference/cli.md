@@ -8764,7 +8764,11 @@ Exit codes (release deploys):
      Also deploy_frozen (the env is in a deploy freeze: retry after
      .refusal.eligible_at, or a PERSON overrides with --override-freeze
      "<why>", recorded) and promotion_soak_pending (the release has not been
-     live long enough in an env this one follows: retry after eligible_at)
+     live long enough in an env this one follows: retry after eligible_at).
+     Also the env's delivery_policy.error_budget: slo_budget_exhausted,
+     slo_burning, slo_thin (on_thin = "fail") — roll back, --slo-fix "<why>"
+     or a person's --override-error-budget "<why>" — and slo_status_stale
+     (the control plane has no fresh budget yet: retry shortly)
   5  plan_unconfirmed — the plan was printed and nobody approved it: no
      terminal to prompt on and no --yes. NOTHING was promoted. Add --yes
   6  superseded — the env was promoted past the promotion being waited on
@@ -8940,7 +8944,7 @@ reliant forge env deploy <environment> [version] [flags]
 | `--offline-ledger` | `bool` | - | Break-glass for a control plane that is down: deploy the env's cached CURRENT release by its recorded digests (nothing is built, the ledger is not contacted) and queue the promotion record, replayed idempotently on the next successful ledger contact. Refuses a hosted tier and a hub-converged env, and a move to any other release. Prints the cache's age; the cache is refreshed by every successful ledger read or write |
 | `--option`, `-D` | `stringArray` | `[]` | REFUSED on deploy: a deploy renders from the repo alone, and a release records no render options. Use it on 'forge env up' or 'forge env build', or declare the value in the env's KCL. |
 | `--org` | `string` | - | Owner organization for the first unbound hosted deployment; never changes an existing project's owner |
-| `--override-error-budget` | `string` | - | Promote even though the env's delivery_policy.error_budget refuses (slo_budget_exhausted, slo_burning). Give the reason; the control plane records it on the promotion with who overrode the budget. Judged, and so honoured, only by a control plane that advertises enforces-error-budget |
+| `--override-error-budget` | `string` | - | Promote even though the env's delivery_policy.error_budget refuses (slo_budget_exhausted, slo_burning, slo_thin, slo_status_stale). Give the reason; the control plane records it on the promotion with who overrode the budget. Judged, and so honoured, only by a control plane that advertises enforces-error-budget |
 | `--override-freeze` | `string` | - | Promote even though the env is in a deploy freeze (delivery_policy.freeze, or forge env freeze set). Give the reason; it is recorded on the promotion with who overrode it. A person only: refused under CI, --actor or a machine token. For incidents; a rollback to a release the env ran needs none while allow_rollback holds |
 | `--override-health-gate` | `string` | - | Promote even though the env's health gate (delivery_policy.health_gate) refuses: an env it follows has not proved this release good. Give the reason; it is recorded on the promotion with who overrode it. For incidents — the gate's refusal says what is missing |
 | `--override-vuln-gate` | `string` | - | Promote even though the env's vuln_gate (a blocking advisory, or an artifact nobody scanned) or provenance_sbom (an artifact with no SBOM) refuses. Give the reason; it is recorded on the promotion with who overrode it and which findings. For one promotion: the durable answer is an exemption (forge vuln exempt) |
@@ -22746,10 +22750,15 @@ delivery_policy.error_budget would reach on it.
   cli forge obs slo check prod                    exit 0 pass, 1 spent or burning, 2 cannot tell
   cli forge obs slo suggest prod --workload api   targets from 28 days of traffic, as KCL
 
-The objectives are the env's declaration in this checkout. The counts are the
-env's rpc.server.* metrics (never spans: they are sampled), read the way
-`obs query --sql` reads: the local ClickStack, or the control plane's QueryPanel.
---explain prints the statements.
+The objectives are the env's declaration in this checkout. A hosted env whose
+control plane advertises serves-slo-status is read from the budgets it
+records (its SloService) while they are fresh (computed in the last 10
+minutes) and describe the SLOs this checkout declares; otherwise the counts
+are the env's rpc.server.* metrics (never spans: they are sampled), read the
+way `obs query --sql` reads: the local ClickStack, or the control plane's
+QueryPanel. Every document's source says which (control_plane or
+rpc_metrics), and source_detail why the control plane's was not read.
+--explain prints the metrics statements.
 
 ```
 reliant forge obs slo [flags]
@@ -22823,6 +22832,7 @@ JSON schema forge.obs.slo.check/v1. --fields takes dotted paths of:
   slos.burn_windows.severity
   slos.burn_windows.short
   slos.burn_windows.short_burn_rate
+  slos.computed_at
   slos.description
   slos.exclude_procedures
   slos.gate
@@ -22843,6 +22853,7 @@ JSON schema forge.obs.slo.check/v1. --fields takes dotted paths of:
   slos.window
   slos.workload
   source
+  source_detail
   statements
   statements.params.*
   statements.purpose
@@ -22909,6 +22920,7 @@ JSON schema forge.obs.slo.list/v1. --fields takes dotted paths of:
   slos.burn_windows.severity
   slos.burn_windows.short
   slos.burn_windows.short_burn_rate
+  slos.computed_at
   slos.description
   slos.exclude_procedures
   slos.gate
@@ -22926,6 +22938,7 @@ JSON schema forge.obs.slo.list/v1. --fields takes dotted paths of:
   slos.window
   slos.workload
   source
+  source_detail
   statements
   statements.params.*
   statements.purpose
@@ -22987,6 +23000,7 @@ JSON schema forge.obs.slo.show/v1. --fields takes dotted paths of:
   slo.burn_windows.severity
   slo.burn_windows.short
   slo.burn_windows.short_burn_rate
+  slo.computed_at
   slo.description
   slo.exclude_procedures
   slo.gate
@@ -23004,6 +23018,7 @@ JSON schema forge.obs.slo.show/v1. --fields takes dotted paths of:
   slo.window
   slo.workload
   source
+  source_detail
   statements
   statements.params.*
   statements.purpose
