@@ -23,6 +23,7 @@ import { obsReadInterceptor } from "../obsInterceptors";
 import { resetObsQuotaStore, runAsPoll } from "../quotaStore";
 import { READ_SLOT_RPCS } from "../readSlots";
 import { resetObsReadScheduler } from "../readScheduler";
+import * as releaseSkew from "../releaseSkewApi";
 import * as rum from "../rumApi";
 
 const window = { startMs: 0, endMs: 60_000 };
@@ -48,6 +49,8 @@ const req = {
   panel: { id: "p", title: "p", kind: "number", signal: "traces", series: [{ label: "p", agg: "count" }] },
   release: { version: "v1", promotedAtMs: 0 },
   environmentId: "env",
+  envId: "env",
+  lastMs: 3_600_000,
   version: "v1",
 } as never;
 
@@ -72,6 +75,7 @@ const READS: Record<string, Read> = {
   getServiceGraphCatalog: (t) => graph.getServiceGraphCatalog(req, {}, t),
   getReleaseHealth: (t) => delivery.getReleaseHealth(req, {}, t),
   listFrontendReplay: (t) => frontendReplay.listFrontendReplay(req, {}, t),
+  getReleaseSkew: (t) => releaseSkew.getReleaseSkew(req, {}, t),
   listIssues: (t) => issues.listIssues(req, {}, t),
   getIssue: (t) => issues.getIssue(req, {}, t),
   listIssueEvents: (t) => issues.listIssueEvents(req, {}, t),

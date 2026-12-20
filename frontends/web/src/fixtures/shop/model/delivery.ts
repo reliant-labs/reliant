@@ -10,9 +10,10 @@
 
 import type { DoraMetrics, Promotion } from "@/services/controlPlane/observability/deliveryTypes";
 import type { ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
+import type { ClientRelease, ReleaseSkew } from "@/services/controlPlane/observability/releaseSkewApi";
 import type { TimeWindow } from "@/services/controlPlane/observability/types";
 
-import { commitAgeMs, DAY, DEMO_ENV_IDS, demoLedger, demoRelease, HOUR, type DemoLedgerEntry } from "../shopStory";
+import { commitAgeMs, DAY, DEMO_ENV_IDS, demoLedger, demoRelease, HOUR, MINUTE, type DemoLedgerEntry } from "../shopStory";
 import type { DeliveryKeys } from "./shopApi";
 
 /** The ledger as DeliveryInsights answers it, oldest first. Scoped (targeted) deploys are not whole-release promotions there. */
@@ -124,6 +125,60 @@ export function shopDora(now: number, envIds: string[], window: TimeWindow, fail
   };
 }
 
+/**
+ * Which releases shop's browsers still run in one environment (GetReleaseSkew),
+ * told from its ledger: most tabs on the running release, a tail on the one
+ * before it that has not reloaded yet, and a few on the release before that,
+ * which the environment's floor turns away. The services all run the current
+ * release (a rollout is long finished in the demo).
+ */
+export function shopReleaseSkew(now: number, envId: string, lastMs: number): ReleaseSkew {
+  const ledger = demoLedger(now).filter((p) => p.envId === envId && !p.targets.length);
+  const releases: string[] = [];
+  for (const p of [...ledger].reverse()) if (!releases.includes(p.version)) releases.push(p.version);
+  const live = ledger.find((p) => p.current) ?? ledger.at(-1);
+  const hours = Math.max(1, lastMs / HOUR);
+  // [share of requests, sessions per hour, skewed share, outdated share] for the newest three releases.
+  const mix: [number, number, number, number][] = [
+    [0.86, 140, 0, 0],
+    [0.12, 9, 0.9, 0],
+    [0.02, 2, 0, 1],
+  ];
+  const total = Math.round(1800 * hours);
+  const clients: ClientRelease[] = releases.slice(0, mix.length).map((release, i) => {
+    const [share, sessions, skewed, outdated] = mix[i];
+    const requests = Math.round(total * share);
+    return {
+      release,
+      sessions: Math.round(sessions * hours),
+      requests,
+      share,
+      skewedRequests: Math.round(requests * skewed),
+      outdatedRequests: Math.round(requests * outdated),
+      mismatchRate: skewed + outdated,
+      firstSeenMs: now - lastMs,
+      lastSeenMs: now - (i === 0 ? 0 : i * 7 * MINUTE),
+      live: release === live?.version,
+      releasesBehind: i,
+    };
+  });
+  const attributed = clients.reduce((n, c) => n + c.requests, 0);
+  const mismatched = clients.reduce((n, c) => n + c.skewedRequests + c.outdatedRequests, 0);
+  const unattributed = Math.round(total * 0.04);
+  return {
+    envId,
+    envName: live?.envName ?? "",
+    liveRelease: live?.version ?? "",
+    liveSinceMs: live?.atMs ?? null,
+    clients,
+    backends: live ? ["shop-api", "shop-web"].map((service) => ({ service, release: live.version, requests: Math.round((attributed + unattributed) / 2), lastSeenMs: now })) : [],
+    requests: attributed + unattributed,
+    unattributedRequests: unattributed,
+    mismatchRate: attributed ? mismatched / attributed : 0,
+    truncated: false,
+  };
+}
+
 export function shopDelivery(now: number): Pick<ObservabilityApi, DeliveryKeys> {
   return {
     listReleases: async (req) => {
@@ -135,5 +190,6 @@ export function shopDelivery(now: number): Pick<ObservabilityApi, DeliveryKeys> 
       const window = req.window ?? { startMs: now - 30 * DAY, endMs: now };
       return shopDora(now, req.envIds, window, req.failureWindowHours || 24);
     },
+    getReleaseSkew: async (req) => shopReleaseSkew(now, req.envId, req.lastMs),
   };
 }

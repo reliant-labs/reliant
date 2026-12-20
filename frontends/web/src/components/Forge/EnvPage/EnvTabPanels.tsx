@@ -111,6 +111,8 @@ export interface OverviewTabProps {
   promotions?: ReactNode;
   /** The Services card (EnvServices), under Promotions; omitted for a local env. */
   services?: ReactNode;
+  /** The Live client releases card (EnvClientReleases), under Services; omitted for a local env. */
+  clientReleases?: ReactNode;
 }
 
 export function OverviewTab(props: OverviewTabProps) {
@@ -213,6 +215,9 @@ export function OverviewTab(props: OverviewTabProps) {
 
       {/* What runs here: the Services page's table, scoped to this env. */}
       {props.services}
+
+      {/* Which releases the browsers on this env still run. */}
+      {props.clientReleases}
 
       {/* Frontends: the sites people open. Each is live at its generated
           address already; a custom domain only adds a second one. Omitted for

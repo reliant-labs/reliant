@@ -43,6 +43,9 @@ export const READ_SLOT_RPCS: ReadonlySet<string> = new Set([
   "getWorkload",
   "getDashboards",
   "getReleaseHealth",
+  // A ClickHouse read over the env's server spans (control-plane
+  // rpc_get_release_skew.go opens a read slot).
+  "getReleaseSkew",
   // A ClickHouse read over the env's user events (control-plane
   // rpc_get_user_activity.go opens a read slot); the web does not call it yet.
   "getUserActivity",
