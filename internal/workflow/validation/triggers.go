@@ -139,6 +139,8 @@ func validateTriggers(wf *reliantv1.Workflow, opts *ValidationOptions, integrati
 	}
 	declaredInputs := wf.GetInputs()
 	seen := make(map[string]int, len(triggers))
+	validateTriggerDeprecations(wf, result)
+	replacements := replacementNames(wf)
 
 	for i, wt := range triggers {
 		name := strings.TrimSpace(wt.GetName())
@@ -175,7 +177,7 @@ func validateTriggers(wf *reliantv1.Workflow, opts *ValidationOptions, integrati
 		var payloads []map[string]any
 		declaredBy := ""
 		if src != nil && wt.GetIntegration() != nil {
-			validateTriggerIntegration(wt, declaredInputs, path, integrations, result)
+			validateTriggerIntegration(wt, declaredInputs, path, integrations, replacements[name], result)
 			warnLegacyScopeFilter(wt, declaredInputs, path, integrations, result)
 			payloads, declaredBy = integrationPayloads(wt.GetIntegration(), integrations)
 		}
@@ -214,6 +216,18 @@ func validateTriggers(wf *reliantv1.Workflow, opts *ValidationOptions, integrati
 			}
 		}
 	}
+}
+
+// replacementNames are the triggers a deprecated trigger of wf names as its
+// replaced_by.
+func replacementNames(wf *reliantv1.Workflow) map[string]bool {
+	out := map[string]bool{}
+	for _, wt := range wf.GetTriggers() {
+		if r := strings.TrimSpace(wt.GetReplacedBy()); r != "" && strings.TrimSpace(wt.GetDeprecated()) != "" {
+			out[r] = true
+		}
+	}
+	return out
 }
 
 // payloadShape is a trigger's typed `trigger` root, with
@@ -368,7 +382,7 @@ func asConfigError(err error, target **triggerspec.ConfigError) bool {
 	return ok
 }
 
-func validateTriggerIntegration(wt *reliantv1.WorkflowTrigger, wfInputs map[string]*reliantv1.Input, path []string, integrations IntegrationIndex, result *Result) {
+func validateTriggerIntegration(wt *reliantv1.WorkflowTrigger, wfInputs map[string]*reliantv1.Input, path []string, integrations IntegrationIndex, replaces bool, result *Result) {
 	src := wt.GetIntegration()
 	id := strings.TrimSpace(src.GetIntegration())
 	types, attrs, ok := integrations.TriggerTypes(id)
@@ -390,7 +404,7 @@ func validateTriggerIntegration(wt *reliantv1.WorkflowTrigger, wfInputs map[stri
 		return
 	}
 	if len(types) == 0 {
-		validateTriggerScope(wt, wfInputs, path, id, nil, integrations, result)
+		validateTriggerScope(wt, wfInputs, path, id, nil, integrations, replaces, result)
 		return
 	}
 	var unknown []string
@@ -435,7 +449,7 @@ func validateTriggerIntegration(wt *reliantv1.WorkflowTrigger, wfInputs map[stri
 			}
 		}
 	}
-	validateTriggerScope(wt, wfInputs, path, id, uniqueSorted(delivered), integrations, result)
+	validateTriggerScope(wt, wfInputs, path, id, uniqueSorted(delivered), integrations, replaces, result)
 }
 
 // validateTriggerScope checks `match: {attribute: {input: name}}` (match_input).
@@ -450,7 +464,7 @@ func validateTriggerIntegration(wt *reliantv1.WorkflowTrigger, wfInputs map[stri
 //
 // events are the concrete event types the source's patterns name; none when
 // the integration declares none.
-func validateTriggerScope(wt *reliantv1.WorkflowTrigger, declared map[string]*reliantv1.Input, path []string, integration string, events []string, integrations IntegrationIndex, result *Result) {
+func validateTriggerScope(wt *reliantv1.WorkflowTrigger, declared map[string]*reliantv1.Input, path []string, integration string, events []string, integrations IntegrationIndex, replaces bool, result *Result) {
 	scope := wt.GetIntegration().GetMatchInput()
 	attrs := make([]string, 0, len(scope))
 	for attr := range scope {
@@ -507,7 +521,11 @@ func validateTriggerScope(wt *reliantv1.WorkflowTrigger, declared map[string]*re
 		// An activation that leaves the input unset is scoped to its default
 		// (triggers.Declaration.ProjectedConfig applies defaults), so only an
 		// optional input with no value to fall back on matches nothing.
-		if !model.IsInputRequired(input) && scopeDefaultIsEmpty(model.GetInputDefault(input)) {
+		// Not for a trigger that replaces a deprecated one: the activations
+		// of that one predate the input, and a required input would turn
+		// every one of them NEEDS_SETUP; the move onto this trigger fills it
+		// (triggers.Upgrader).
+		if !replaces && !model.IsInputRequired(input) && scopeDefaultIsEmpty(model.GetInputDefault(input)) {
 			result.AddWarning(CategoryTrigger, path, field,
 				fmt.Sprintf("input %q is optional with an empty default, and while it is unset this trigger matches nothing; mark it required: true (and drop its default) so it must be chosen when the automation is turned on, or give it a non-empty default", name))
 		}

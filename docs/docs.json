@@ -100,6 +100,7 @@
               "automations/overview",
               "automations/schedules",
               "automations/webhooks",
+              "automations/platform-events",
               "automations/workflow-events",
               "automations/no-machine-runs",
               {
@@ -114,6 +115,7 @@
                   "integrations/google-workspace",
                   "integrations/slack",
                   "integrations/http",
+                  "integrations/reliant-cloud",
                   "integrations/twilio"
                 ]
               }

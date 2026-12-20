@@ -1197,6 +1197,7 @@ func (g *Graph) newTriggerReconciler() (*TriggerReconciler, error) {
 		Alerting:    g.TriggerAlerting(),
 		DB:          g.ORM(),
 		Publisher:   g.UpdatePublisher(),
+		Tokens:      g.TokenAuthority(),
 	})
 }
 

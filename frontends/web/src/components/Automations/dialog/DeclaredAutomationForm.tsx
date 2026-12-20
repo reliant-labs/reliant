@@ -56,7 +56,7 @@ import { useEnableWorkflow, useProjectDaemonInstalls, useTriggers } from "@/hook
 import { useCatalogEntry, useDeclaredTriggerRef, useDeclaredTriggerRefState, useIntegrationEventNaming } from "@/hooks/catalog-queries";
 import { useWorkflowLibrary } from "@/hooks/workflow-library-queries";
 import { describeSchedule } from "@/lib/cronText";
-import { describeDeclaredSource, integrationOf, isAlertingWebhook, promptOf, type DeclaredTrigger } from "@/lib/declaredTriggers";
+import { deprecationOf, describeDeclaredSource, enabledByDefault, integrationOf, isAlertingWebhook, promptOf, type DeclaredTrigger } from "@/lib/declaredTriggers";
 import { useListRepos } from "@/hooks/repo-service-hooks_gen";
 import { DEFAULT_REPO_INPUT, singleGitHubRepo, withDefaultRepo } from "../oncallSetup";
 import { inputDefToSchema } from "@/lib/nodeFieldAdapter";
@@ -211,7 +211,7 @@ export function DeclaredAutomationForm({
   onClose,
   workflowRef,
   workflowTitle,
-  declared,
+  declared: allDeclared,
   defaultProjectId,
   mode: forcedMode,
   focus,
@@ -230,15 +230,17 @@ export function DeclaredAutomationForm({
   const naming = useIntegrationEventNaming();
   const title = workflowTitle || workflowRef;
 
-  const plan = useMemo(() => planEnable(declared), [declared]);
-  const needPrompt = useMemo(() => triggersNeedingPrompt(declared), [declared]);
-
   const [projectId, setProjectId] = useState(defaultProjectId ?? currentProjectId ?? projects[0]?.id ?? "");
   const triggersQuery = useTriggers(projectId || undefined, { enabled: !!projectId });
   const existing = useMemo(
     () => (triggersQuery.data ?? []).filter((t) => t.workflowTrigger && t.projectId === projectId && triggerRunsWorkflow(t, workflowRef)),
     [triggersQuery.data, projectId, workflowRef],
   );
+  // What turning it on enables, as the server decides it: a deprecated
+  // trigger only where this setup still runs on it.
+  const declared = useMemo(() => enabledByDefault(allDeclared, existing), [allDeclared, existing]);
+  const plan = useMemo(() => planEnable(declared), [declared]);
+  const needPrompt = useMemo(() => triggersNeedingPrompt(declared), [declared]);
   const mode: SetupMode = forcedMode ?? inferSetupMode(existing);
   const projectName = projects.find((p) => p.id === projectId)?.name ?? existing[0]?.projectName ?? "this project";
 
@@ -333,7 +335,14 @@ export function DeclaredAutomationForm({
   // service maps to in default_repo: with one GitHub repository in the
   // project, that is the repository, so the one click needs no other input.
   const alerting = useMemo(() => declared.some(isAlertingWebhook), [declared]);
-  const wantsDefaultRepo = alerting && !!projectId && schemaByName.has(DEFAULT_REPO_INPUT);
+  const alertingDeprecation = useMemo(() => {
+    const t = declared.find(isAlertingWebhook);
+    return t ? deprecationOf(t) : undefined;
+  }, [declared]);
+  // On-call on platform events too: the workflow still declares its
+  // Alertmanager trigger, deprecated.
+  const oncall = useMemo(() => allDeclared.some(isAlertingWebhook), [allDeclared]);
+  const wantsDefaultRepo = oncall && !!projectId && schemaByName.has(DEFAULT_REPO_INPUT);
   const projectRepos = useListRepos({ projectId }, { enabled: wantsDefaultRepo, staleTime: 60_000 });
   const defaultRepo = wantsDefaultRepo ? singleGitHubRepo(projectRepos.data?.repos.map((r) => r.remoteUrl) ?? []) : undefined;
   const fillsDefaultRepo = withDefaultRepo(value.params, defaultRepo) !== value.params;
@@ -656,12 +665,24 @@ export function DeclaredAutomationForm({
             )}
           </section>
 
+          {oncall && !alerting && fillsDefaultRepo && defaultRepo && (
+            <p role="note" className="text-xs text-muted-foreground" data-testid="oncall-default-repo">
+              Alerts no service is mapped to are filed in <span className="font-mono">{defaultRepo}</span>, this project&apos;s repository. Set
+              default_repo under More settings to choose another.
+            </p>
+          )}
+
           {alerting && (
             <div role="note" className="space-y-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm" data-testid="oncall-note">
               <p className="text-foreground">
                 On Reliant&apos;s hosted platform, turning this on connects it to your organization&apos;s alerts: the critical and error
                 alerts of {projectName}&apos;s environments, and new, regressed or spiking errors. There is no token to copy and no alert route to write.
               </p>
+              {alertingDeprecation && (
+                <p className="text-xs text-muted-foreground" data-testid="oncall-deprecated">
+                  <span className="font-medium text-foreground">Deprecated.</span> {alertingDeprecation.message}
+                </p>
+              )}
               {fillsDefaultRepo && defaultRepo && (
                 <p className="text-xs text-muted-foreground">
                   Alerts no service is mapped to are filed in <span className="font-mono">{defaultRepo}</span>, this project&apos;s repository.

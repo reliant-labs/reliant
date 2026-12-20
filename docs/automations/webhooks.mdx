@@ -47,6 +47,10 @@ The token is stored hashed and shown once: `reliant trigger activate` prints it 
 
 ## Your organization's alerts
 
+<Warning>
+**Deprecated.** Alerts and errors are [platform events](/automations/platform-events) now: `integration: {integration: reliant_cloud, events: [alert.firing, issue.new, ...]}`. Their fields are typed and filterable in CEL, a silenced alert is marked rather than dropped, and they need no Alertmanager route. `source: alerting` keeps working, and validation warns on it. A trigger you keep only for the activations made of it can say so with `deprecated:` and `replaced_by:` (below); the built-in Autopilot on-call and runbook ingest workflows do.
+</Warning>
+
 A webhook declared with `source: alerting` is delivered to by Reliant's own alerting rather than by a sender you configure:
 
 ```yaml
@@ -67,6 +71,30 @@ triggers:
 ```
 
 `severities` is only valid with `source: alerting`. Each value is an alert's `severity` label, lowercased: letters, digits, `_` and `-`, at most 10 of them. Enabling, editing or rotating the automation applies a changed list at once; after you edit the workflow's YAML of an automation that is already on, the receiver picks up the new list within about fifteen minutes.
+
+
+### Moving a trigger to platform events
+
+Keep the old trigger declared, mark it deprecated, and name the one that replaces it:
+
+```yaml
+triggers:
+  - name: platform-events
+    integration:
+      integration: reliant_cloud
+      events: [alert.firing, issue.new, issue.regressed, issue.spiking]
+      match: {project: {input: forge_projects}}
+    filter: trigger.payload.data.silenced != true
+  - name: alertmanager
+    deprecated: Alerts now arrive as Reliant Cloud platform events.
+    replaced_by: platform-events
+    webhook: {source: alerting}
+```
+
+- Every activation of `alertmanager` keeps firing as before: none goes broken. Its row in the app says it is deprecated and shows the `deprecated:` text.
+- Turning the workflow on enables `platform-events` and leaves `alertmanager` off; a setup that still runs on `alertmanager` keeps it until it moves.
+- Reliant moves each activation onto `platform-events` in place (same automation, history and settings) once it can: its owner has a Reliant Cloud connection whose token Reliant minted, that is still live, reads every family the replacement listens to (`obs:read` or `events:read` for alerts and issues) and is not bound to one environment, and the project has a forge project to follow. A `reliant_cloud.project` input the activation does not set takes the project's forge project name. A pasted token is never moved onto, because Reliant cannot tell which events it reads. Until then the activation stays on the webhook. To switch sooner, remove it and turn the workflow on again.
+- `replaced_by` must name a current trigger of the same workflow, and needs `deprecated:`.
 
 ## What the run sees
 

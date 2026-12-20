@@ -1048,6 +1048,12 @@ type WebhookSource struct {
 	// Only a workflow's declared trigger may set it; an ad hoc trigger is
 	// refused, because Reliant reconciles provisioned receivers against
 	// activations.
+	//
+	// DEPRECATED: "alerting". Alerts and issues are Reliant Cloud platform
+	// events now: `integration: {integration: reliant_cloud, events:
+	// [alert.firing, issue.new, ...]}`, typed, filterable and delivered by poll
+	// plus doorbell. "alerting" keeps working (validation warns) for
+	// deployments that have no Reliant Cloud connection.
 	Source string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
 	// The alert severities (the alert's `severity` label) delivered, with
 	// source "alerting" only; anything else refuses it. Empty keeps the
@@ -1465,6 +1471,22 @@ type WorkflowTrigger struct {
 	// The lineage depth cap (5 hops) is a loop guard no expression overrides: a
 	// run whose chain is already that deep launches nothing, whatever this says.
 	OriginFilter string `protobuf:"bytes,8,opt,name=origin_filter,json=originFilter,proto3" json:"origin_filter,omitempty"`
+	// Set on a trigger kept only so the activations already made of it keep
+	// working: what to use instead, for the person who sees it, e.g. "Alerts
+	// now arrive as Reliant Cloud platform events". Empty: a current trigger.
+	//
+	// Enabling the workflow (EnableWorkflow with no `triggers`) skips a
+	// deprecated trigger, unless the caller already has an activation of it in
+	// the project and none of its replaced_by: that setup keeps the trigger it
+	// has. Naming it in `triggers` still enables it. An activation of it keeps
+	// firing; the console marks it deprecated with this text.
+	Deprecated string `protobuf:"bytes,10,opt,name=deprecated,proto3" json:"deprecated,omitempty"`
+	// With deprecated: the name of the trigger, declared in the same workflow
+	// and not itself deprecated, that replaces this one. An activation of this
+	// trigger is moved onto that one in place (same id, history and settings)
+	// once it can follow it: for an integration replacement, when its owner has
+	// a connection the move can verify reaches the replacement's events.
+	ReplacedBy string `protobuf:"bytes,11,opt,name=replaced_by,json=replacedBy,proto3" json:"replaced_by,omitempty"`
 	// What makes it fire.
 	//
 	// Types that are valid to be assigned to Source:
@@ -1568,6 +1590,20 @@ func (x *WorkflowTrigger) GetRateLimit() *TriggerRateLimit {
 func (x *WorkflowTrigger) GetOriginFilter() string {
 	if x != nil {
 		return x.OriginFilter
+	}
+	return ""
+}
+
+func (x *WorkflowTrigger) GetDeprecated() string {
+	if x != nil {
+		return x.Deprecated
+	}
+	return ""
+}
+
+func (x *WorkflowTrigger) GetReplacedBy() string {
+	if x != nil {
+		return x.ReplacedBy
 	}
 	return ""
 }
@@ -6713,7 +6749,7 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x05table\x18\x01 \x01(\tR\x05table\"O\n" +
 	"\x13WorkflowEventSource\x12\x1c\n" +
 	"\tworkflows\x18\x01 \x03(\tR\tworkflows\x12\x1a\n" +
-	"\boutcomes\x18\x02 \x03(\tR\boutcomes\"\xdf\x05\n" +
+	"\boutcomes\x18\x02 \x03(\tR\boutcomes\"\xa0\x06\n" +
 	"\x0fWorkflowTrigger\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x16\n" +
@@ -6725,7 +6761,13 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\rdedupe_window\x18\a \x01(\tR\fdedupeWindow\x12;\n" +
 	"\n" +
 	"rate_limit\x18\t \x01(\v2\x1c.reliant.v1.TriggerRateLimitR\trateLimit\x12#\n" +
-	"\rorigin_filter\x18\b \x01(\tR\foriginFilter\x128\n" +
+	"\rorigin_filter\x18\b \x01(\tR\foriginFilter\x12\x1e\n" +
+	"\n" +
+	"deprecated\x18\n" +
+	" \x01(\tR\n" +
+	"deprecated\x12\x1f\n" +
+	"\vreplaced_by\x18\v \x01(\tR\n" +
+	"replacedBy\x128\n" +
 	"\bschedule\x18\x14 \x01(\v2\x1a.reliant.v1.ScheduleSourceH\x00R\bschedule\x125\n" +
 	"\awebhook\x18\x15 \x01(\v2\x19.reliant.v1.WebhookSourceH\x00R\awebhook\x12A\n" +
 	"\vintegration\x18\x16 \x01(\v2\x1d.reliant.v1.IntegrationSourceH\x00R\vintegration\x12H\n" +

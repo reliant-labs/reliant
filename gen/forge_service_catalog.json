@@ -90114,6 +90114,14 @@
               "kind": "string"
             },
             {
+              "name": "deprecated",
+              "kind": "string"
+            },
+            {
+              "name": "replaced_by",
+              "kind": "string"
+            },
+            {
               "name": "schedule",
               "kind": "message",
               "type_name": "reliant.v1.ScheduleSource",
@@ -103468,6 +103476,19 @@
       ],
       "providers": [
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerReconciler",
+      "field": "Tokens",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
       ],
       "resolution": "composition_expression"
     },

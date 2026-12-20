@@ -1556,6 +1556,12 @@ type TriggerReconcilerDeps struct {
 	// nil without a control plane.
 	// forge:optional-dep
 	Alerting *triggers.Alerting
+	// Tokens lists a person's access tokens, which is how a reliant_cloud
+	// connection is verified to read the events an activation of a
+	// deprecated trigger would move onto (triggers.Upgrader). Nil moves
+	// none onto reliant_cloud.
+	// forge:optional-dep
+	Tokens tokenauthority.Authority
 }
 
 // NewTriggerReconciler is the reconciler loop.
@@ -1563,7 +1569,39 @@ type TriggerReconcilerDeps struct {
 //forge:root-only api
 func NewTriggerReconciler(d TriggerReconcilerDeps) (*TriggerReconciler, error) {
 	repo := d.DB
-	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStoresPublishing(repo, d.Publisher), launchWorkflows(repo, d.Publisher, d.CatalogPins), d.Syncer).WithAlerting(d.Alerting)}, nil
+	stores := triggers.NewStoresPublishing(repo, d.Publisher)
+	workflows := launchWorkflows(repo, d.Publisher, d.CatalogPins)
+	reach := map[string]triggers.IntegrationReach{}
+	if d.Tokens != nil {
+		reach[reliantcloud.ID] = reliantCloudReach{tokens: d.Tokens}
+	}
+	return &TriggerReconciler{triggers.NewReconciler(stores, workflows, d.Syncer).
+		WithAlerting(d.Alerting).
+		WithUpgrader(triggers.NewUpgrader(stores, workflows, d.Syncer, reach))}, nil
+}
+
+// reliantCloudReach verifies a reliant_cloud connection for the Upgrader: a
+// connection whose token Reliant minted (Connection.MintedTokenID), still
+// live, bound to no single environment, and carrying a read scope of every
+// event family the trigger follows. The control plane leaves out, without an
+// error, a family the token cannot read, so a pasted token (whose scopes
+// Reliant never learns) is never moved onto.
+type reliantCloudReach struct{ tokens tokenauthority.Authority }
+
+func (r reliantCloudReach) Reaches(ctx context.Context, userID string, conn *core.Connection, cfg core.IntegrationConfig) (bool, error) {
+	if conn == nil || conn.MintedTokenID == nil || *conn.MintedTokenID == "" {
+		return false, nil
+	}
+	infos, err := r.tokens.ListForUser(ctx, userID, "")
+	if err != nil {
+		return false, err
+	}
+	for _, info := range infos {
+		if info.ID == *conn.MintedTokenID {
+			return info.Resource == nil && reliantcloud.ScopesReadEvents(info.Scopes, cfg.Events), nil
+		}
+	}
+	return false, nil // revoked or expired: the connection reads nothing
 }
 
 // Run reconciles until ctx ends.
