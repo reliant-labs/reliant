@@ -17,7 +17,7 @@ import (
 
 // The chat row's plain writes: creating, saving and deleting a chat, and the
 // person's turn that marks it attended. The chat, launch, run and activity
-// store roles name them beside the facade; each runs on the ctx it is given,
+// store roles name them beside the other shared row reads; each runs on the ctx it is given,
 // so a chat created inside the transaction that launches it joins it.
 
 // CreateChat inserts a chat row (store.InsertChat).

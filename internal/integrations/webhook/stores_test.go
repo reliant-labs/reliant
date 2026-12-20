@@ -14,7 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
-// A bare repository facade no longer owns the delivery inbox or the
+// A bare database handle (db.TestDB) owns neither the delivery inbox nor the
 // integration routes, so it must not satisfy the receivers' store roles: a
 // receiver wired over it would compile and then lose deliveries.
 func TestRepoAloneIsNotAWebhookStore(t *testing.T) {

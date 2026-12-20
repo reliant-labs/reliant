@@ -101,6 +101,7 @@ import {
   type ObsNavView,
 } from "../../../Forge/Console/paths";
 import { isAt, isAtOrBelow } from "../navLocation";
+import { adminActions } from "./adminActions";
 import { isChatPage } from "../shellProject";
 import { BrandMark } from "../../../icons/BrandMark";
 import type { NavArea, NavBadgeOf, NavCtx, NavGroup, NavHeading, NavItem, NavRow, NavSlot } from "./types";
@@ -207,7 +208,7 @@ export const auth: NavRow = {
   available: hasApp,
 };
 
-/** Data ▾ (U17): the app's database, its buckets, and who signs in to it. */
+/** Data ▾ (U17): the app's database, its buckets, who signs in to it, and its admin actions (behind ADMIN_ACTIONS_UI). */
 export const dataGroup: NavGroup = {
   kind: "group",
   id: "data",
@@ -215,7 +216,7 @@ export const dataGroup: NavGroup = {
   label: "Data",
   icon: icon(Database),
   available: hasApp,
-  children: [databases, storage, auth],
+  children: [databases, storage, auth, adminActions],
 };
 
 /**
@@ -412,7 +413,9 @@ const isObsOverview = (ctx: NavCtx) => ctx.page?.kind === "obs-overview" || ctx.
  * Observability ▾ (U17, owner 2026-12-17; was a drill-in): it opens in place.
  * Its label opens its Overview (the app's, or the org-wide page across
  * several projects) and carries the firing-alerts count, open or folded.
- * Beneath it Dashboards, the five views used most, then "More views".
+ * Beneath it Dashboards, the five views used most, the pages registered
+ * into it (consoleNavRegistry.ts `group: "observability"`: the Uptime &
+ * Status page), then "More views".
  */
 export const observabilityGroup: NavGroup = {
   kind: "group",
@@ -426,7 +429,7 @@ export const observabilityGroup: NavGroup = {
   page: "obs-overview",
   available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
   badge: firingBadge,
-  children: [dashboards, obsRow("logs"), obsRow("traces"), obsRow("errors"), alertsRow, runbooksRow, moreViewsGroup],
+  children: (ctx) => [dashboards, obsRow("logs"), obsRow("traces"), obsRow("errors"), alertsRow, runbooksRow, ...registeredRows(ctx, "observability"), moreViewsGroup],
 };
 
 // ── ML ──────────────────────────────────────────────────────────────────────
@@ -484,13 +487,13 @@ export const mlArea: NavArea = {
 const analyticsTabOf = (ctx: NavCtx): AnalyticsTab | null =>
   ctx.page?.kind === "analytics" ? (ctx.page.tab ?? "overview") : ctx.page?.kind === "events" ? "events" : null;
 
-/** Which nav group a registered entry joins: Security's, or Insights (every other entry). */
-const groupOf = (entry: ConsoleNavEntry): ConsoleNavGroup => (entry.group === "security" ? "security" : "product-analytics");
+/** Which nav group a registered entry joins: Security's, Observability's, or Insights (every other entry). */
+const groupOf = (entry: ConsoleNavEntry): ConsoleNavGroup => (entry.group === "security" || entry.group === "observability" ? entry.group : "product-analytics");
 
 /**
  * The rows other modules register (consoleNavRegistry.ts; Experiments, first)
- * into `group`, each while the app has it: after Experiments in Insights, or
- * first in Security.
+ * into `group`, each while the app has it: after Experiments in Insights,
+ * before "More views" in Observability, or first in Security.
  */
 function registeredRows(ctx: NavCtx, group: ConsoleNavGroup): NavRow[] {
   const model = ctx.console;

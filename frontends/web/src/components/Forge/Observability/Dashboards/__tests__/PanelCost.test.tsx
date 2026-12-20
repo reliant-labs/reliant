@@ -87,13 +87,15 @@ describe("a dashboard with a costly panel", () => {
     dashboard: (ref) => `/d/${ref.kind}/${ref.key}`,
   };
 
-  it("badges the panel and re-reads it on demand", async () => {
+  it("refreshes a costly panel exactly once per badge click with comparison off and no trend or subtitle", async () => {
     const base = createFixtureApi();
     const queried = vi.fn();
     let costly = "";
     const api = {
       ...base,
       queryPanel: async (req: Parameters<typeof base.queryPanel>[0]) => {
+        expect(req.panel.trendSql).toBeFalsy();
+        expect(req.panel.subtitleSql).toBeFalsy();
         queried(req.panel.id);
         costly ||= req.panel.id;
         const result = await base.queryPanel(req);
@@ -102,15 +104,19 @@ describe("a dashboard with a costly panel", () => {
     };
     renderWithApi(
       api,
-      <DashboardView project={FIXTURE_PROJECT} dashRef={{ kind: "release", projectId: FIXTURE_PROJECT, key: "checkout" }} env="prod" environments={FIXTURE_ENVS} search={{}} onSearch={vi.fn()}
+      <DashboardView project={FIXTURE_PROJECT} dashRef={{ kind: "release", projectId: FIXTURE_PROJECT, key: "checkout" }} env="prod" environments={FIXTURE_ENVS} search={{ compare: "off" }} onSearch={vi.fn()}
         onEnvChange={vi.fn()} hrefs={hrefs} navigateTo={vi.fn()} />
     );
     await waitFor(() => expect(costly).not.toBe(""));
     const badge = await screen.findByTestId(`dashboard-panel-cost-${costly}`);
     expect(badge).toHaveTextContent("Slow panel");
     expect(screen.getAllByText(/Slow panel|Heavy panel/)).toHaveLength(1);
-    const before = queried.mock.calls.filter(([id]) => id === costly).length;
-    await userEvent.click(screen.getByTestId(`dashboard-panel-cost-${costly}-refresh`));
-    await waitFor(() => expect(queried.mock.calls.filter(([id]) => id === costly).length).toBeGreaterThan(before));
+    const refresh = screen.getByTestId(`dashboard-panel-cost-${costly}-refresh`);
+    for (let click = 0; click < 2; click++) {
+      const before = queried.mock.calls.filter(([id]) => id === costly).length;
+      await userEvent.click(refresh);
+      await waitFor(() => expect(refresh).toBeEnabled());
+      expect(queried.mock.calls.filter(([id]) => id === costly)).toHaveLength(before + 1);
+    }
   });
 });

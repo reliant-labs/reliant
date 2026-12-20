@@ -10,6 +10,10 @@
  * Each Related count is its own BrowseTable (`limit 1`, `count ESTIMATED`),
  * fired through one gate of RELATED_CONCURRENCY so a table referenced by
  * thirty others does not send thirty audited reads at once.
+ *
+ * ACTIONS: when an admin action names the table as its subject, the row's
+ * title has an Actions menu (behind ADMIN_ACTIONS_UI) opening the action's
+ * form prefilled from this row (Actions/RowActionDialog.tsx).
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -43,6 +47,10 @@ import {
 import { DataError, DataLoading, DataNote, DataWaking } from "./DataStates";
 import type { DataSearch } from "./dataUrl-model";
 import { useBrowseTable, useRelatedCount } from "./useDataBrowser";
+import { useOfferedAdminActions } from "@/hooks/admin-action-queries";
+import { RowActionDialog, type RowActionTarget } from "../Actions/RowActionDialog";
+import { RowActionsMenu } from "../Actions/RowActionsMenu";
+import { actionsForTable } from "../Actions/rowActionsModel";
 
 export interface RowPageProps {
   env: { id: string; name: string };
@@ -84,6 +92,9 @@ export function RowPage({ env, database, table, tables, rowParam, access, gridHr
   useEffect(() => {
     if (query.error && dataBrowserErrorKind(query.error) === "confirmation") onConfirmationLost();
   }, [query.error, onConfirmationLost]);
+  const offered = useOfferedAdminActions(env.id);
+  const rowActions = useMemo(() => actionsForTable(offered.actions, table), [offered.actions, table]);
+  const [acting, setActing] = useState<RowActionTarget | null>(null);
 
   const back = (
     <Link href={gridHref} className="inline-flex items-center gap-1 text-xs text-ink-muted hover:text-ink" data-testid="data-row-back">
@@ -123,10 +134,18 @@ export function RowPage({ env, database, table, tables, rowParam, access, gridHr
     <section className="space-y-4" data-testid="data-row-page" data-state={record ? "ready" : query.error ? "error" : query.data ? "missing" : "loading"}>
       <div className="space-y-1">
         {back}
-        <h2 className="font-mono text-base font-medium text-ink" data-testid="data-row-title">
-          {title}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-mono text-base font-medium text-ink" data-testid="data-row-title">
+            {title}
+          </h2>
+          {record && (
+            <RowActionsMenu actions={rowActions} variant="button" label={`Admin actions for ${title}`} onPick={(action) => setActing({ action, record, rowParam, truncatedColumns: query.data!.columns.filter((_, i) => query.data!.truncatedCells[0]?.includes(i)).map((column) => column.name) })} />
+          )}
+        </div>
       </div>
+      {acting && (
+        <RowActionDialog env={env} database={database} table={table} target={acting} releaseId={offered.releaseId} access={access} onClose={() => setActing(null)} />
+      )}
 
       {query.error ? (
         <DataError error={query.error} env={env.name} subject={name} onRetry={() => void query.refetch()} retrying={query.isFetching} testId="data-row-error" />

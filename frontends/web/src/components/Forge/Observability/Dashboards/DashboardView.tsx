@@ -46,7 +46,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { ConnectError, Code } from "@connectrpc/connect";
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, GripVertical, History, LayoutDashboard, LayoutGrid, Lock, Maximize2, MoreHorizontal, Plus, RefreshCw, Share2, Trash2, X } from "lucide-react";
 
@@ -65,7 +65,7 @@ import {
   useToggleDashboardStar,
 } from "@/hooks/dashboard-queries";
 import { useArchiveDashboard, usePromoteDashboardToCode, useRestoreDashboardVersion, useSaveAsCopy, useSaveDashboard } from "@/hooks/controlplane/dashboard-service-hooks_gen";
-import { panelRead, useAlertHistory, useObservabilityOrg, usePanelQuery, useReleases, useServiceOverview } from "@/hooks/observability-queries";
+import { panelQueryKey, panelRead, useAlertHistory, useObservabilityOrg, usePanelQuery, useReleases, useServiceOverview } from "@/hooks/observability-queries";
 import { useEscapeLayer } from "@/hooks/useEscapeLayer";
 import {
   dashboardRefRequest,
@@ -1302,10 +1302,11 @@ function DashboardPanelCard({
   });
   // A sql figure's sparkline: its trendSql, over the same window.
   const trendPanel = useMemo(() => sqlTrendPanel(queryPanel), [queryPanel]);
+  // A bar list's trend is a sparkline per row.
+  const trendEnabled = !!trendPanel && near && (drawsSqlFigures(queryPanel, rawQuery.data) || queryPanel.display?.style === "barlist");
   const trendQuery = usePanelQuery(scope, range, trendPanel ?? queryPanel, services, [], {
     refetchInterval: companionEvery,
-    // A bar list's trend is a sparkline per row.
-    enabled: !!trendPanel && near && (drawsSqlFigures(queryPanel, rawQuery.data) || queryPanel.display?.style === "barlist"),
+    enabled: trendEnabled,
     // Labelled like the figure's own read (Forge-Panel: <dashboard>/<panel>.trend), so query_log names the sparkline's statement too.
     dashboardId,
   });
@@ -1318,9 +1319,24 @@ function DashboardPanelCard({
     dashboardId,
   });
   const subtitle = subtitlePanel ? subtitleOf(subtitleQuery.data) : null;
-  // On demand: the reads this card shows, each only when it has run (refetch would run a disabled one).
+  // Disabled observers may expose the primary read's cached data. Refresh only
+  // enabled reads, once per cache key, without restarting an in-flight request.
   const refreshCard = () => {
-    for (const q of [rawQuery, compareQuery, trendQuery, subtitleQuery]) if (q.data) void q.refetch();
+    if (!scope || !near || !panelRunsQuery(queryPanel.kind)) return;
+    const seen = new Set<string>();
+    const reads = [
+      { query: rawQuery, panel: queryPanel, enabled: true, offset: undefined },
+      { query: compareQuery, panel: queryPanel, enabled: comparable, offset: read.compare?.offset },
+      { query: trendQuery, panel: trendPanel ?? queryPanel, enabled: trendEnabled, offset: undefined },
+      { query: subtitleQuery, panel: subtitlePanel ?? queryPanel, enabled: !!subtitlePanel, offset: undefined },
+    ];
+    for (const entry of reads) {
+      if (!entry.enabled) continue;
+      const key = hashKey(panelQueryKey(scope, range, entry.panel, services, [], entry.offset, dashboardId));
+      if (seen.has(key)) continue;
+      seen.add(key);
+      void entry.query.refetch({ cancelRefetch: false });
+    }
   };
   const span = spanOf(panel);
   // The chart shifts the comparison by what the read went back by (cardRead), not the dashboard's range.

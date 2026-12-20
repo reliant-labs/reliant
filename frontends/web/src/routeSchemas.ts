@@ -32,6 +32,7 @@ import { ISSUE_PLATFORMS, ISSUE_SORTS } from "./services/controlPlane/observabil
 import { RANGE_PRESETS } from "./services/controlPlane/observability/window";
 import { RUNBOOK_KINDS, RUNBOOK_TRUSTS } from "./services/controlPlane/observability/runbooksTypes";
 import type { RunbooksSearch } from "./components/Forge/Observability/Runbooks/runbookModel";
+import { ADMIN_RUN_STATUSES } from "./services/controlPlane/adminActions/adminActionsTypes";
 
 // The onboarding journey's active step lives in the URL as
 // `?tour=<journey>:<step>` (grammar: components/Onboarding/tourParam.ts) —
@@ -1150,6 +1151,29 @@ export type _RunbooksSearchCoversSchema = AssertNoDrift<Exclude<Exclude<keyof z.
 export const forgeConsoleRunbookSearchSchema = z.object({
   env: envScopeParam,
   rev: z.string().optional().catch(undefined),
+});
+
+/**
+ * Observability › Uptime & Status page (Observability/StatusPage): the
+ * incident open in its detail (`incident`, an id) and whether the incidents
+ * list includes resolved ones (`resolved`). `env` is the scope: a status page
+ * is one environment's.
+ */
+export const forgeConsoleStatusPageSearchSchema = z.object({
+  env: envScopeParam,
+  incident: z.string().optional().catch(undefined),
+  resolved: z.boolean().optional().catch(undefined),
+});
+
+/**
+ * Admin actions (Actions/AdminActionsPages.tsx): the Actions tab (no `view`)
+ * or the environment's runs (`view=runs`), narrowed to one status (`status`).
+ * One action's page reads `status` for its runs too.
+ */
+export const forgeConsoleAdminActionsSearchSchema = z.object({
+  env: envScopeParam,
+  view: z.enum(["runs"]).optional().catch(undefined),
+  status: z.enum(ADMIN_RUN_STATUSES).optional().catch(undefined),
 });
 
 /**

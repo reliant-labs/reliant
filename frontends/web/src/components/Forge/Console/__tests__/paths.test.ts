@@ -12,6 +12,8 @@ import { describe, expect, it } from "vitest";
 import { defaultParseSearch } from "@tanstack/react-router";
 
 import {
+  adminActionProcedureOf,
+  adminActionSegment,
   carriedObsSearch,
   carriedOrgSearch,
   consolePageOf,
@@ -123,6 +125,20 @@ describe("console paths", () => {
     expect(consolePageOf("/forge/p/shop/security")).toBeNull();
     expect(consolePageOf("/forge/p/shop/security/vulnerabilities/CVE-1/x")).toBeNull();
     expect(consolePageOf("/forge/p/shop/security/sboms/x")).toBeNull();
+  });
+
+  it("puts Admin actions at /actions, one action by its procedure with the slash as a dot", () => {
+    expect(consolePath("shop", { kind: "admin-actions" })).toBe("/forge/p/shop/actions");
+    const page = consolePath("shop", { kind: "admin-action", procedure: "/orders.v1.OrderService/RefundOrder" });
+    // No slash, encoded or not, in the segment: the method's last dot splits it back.
+    expect(page).toBe("/forge/p/shop/actions/orders.v1.OrderService.RefundOrder");
+    expect(consolePageOf(page)).toEqual({ project: "shop", page: { kind: "admin-action", procedure: "/orders.v1.OrderService/RefundOrder" } });
+    expect(consolePageOf("/forge/p/shop/actions")).toEqual({ project: "shop", page: { kind: "admin-actions" } });
+    expect(consolePageOf("/forge/p/shop/actions/nodot")).toBeNull();
+    expect(consolePageOf("/forge/p/shop/actions/a.B.C/extra")).toBeNull();
+    expect(adminActionSegment("/Svc/Do")).toBe("Svc.Do");
+    expect(adminActionProcedureOf("Svc.Do")).toBe("/Svc/Do");
+    expect(adminActionProcedureOf("trailing.")).toBeNull();
   });
 
   it("puts Runbooks under Observability, a page by its slash-path name, one segment per part", () => {

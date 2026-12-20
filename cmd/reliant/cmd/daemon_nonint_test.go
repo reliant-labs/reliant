@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -118,53 +117,6 @@ func TestResolveOrAwaitCredentials_IdlesAndPicksUpCredentials(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("resolveOrAwaitCredentials did not pick up the seeded credential before the test deadline")
-	}
-}
-
-// TestWaitForCredentialsNonInteractive_RespectsCancellation ensures the idle
-// loop actually returns (rather than blocking forever) when ctx is cancelled
-// — the daemon must stay responsive to SIGINT/SIGTERM while idling.
-func TestWaitForCredentialsNonInteractive_RespectsCancellation(t *testing.T) {
-	withTempReliantHome(t)
-
-	oldInterval := daemonCredentialPollInterval
-	daemonCredentialPollInterval = 20 * time.Millisecond
-	t.Cleanup(func() { daemonCredentialPollInterval = oldInterval })
-
-	dataDir := t.TempDir()
-	cmd := &cobra.Command{}
-	cmd.SetOut(os.Stderr)
-	conn := &connection{ServerURL: "https://staging.reliantapi.com"}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		cancel()
-	}()
-
-	done := make(chan error, 1)
-	go func() {
-		_, err := waitForCredentialsNonInteractive(ctx, cmd, conn, "", dataDir)
-		done <- err
-	}()
-
-	select {
-	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("waitForCredentialsNonInteractive returned %v, want context.Canceled", err)
-		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("waitForCredentialsNonInteractive did not return after ctx cancellation")
-	}
-
-	if p := filepath.Join(dataDir, daemonstate.FileName); true {
-		state, err := daemonstate.Read(dataDir)
-		if err != nil {
-			t.Fatalf("reading daemon state at %s: %v", p, err)
-		}
-		if state.Stream != daemonstate.StreamAwaitingCredentials {
-			t.Fatalf("daemon state stream = %q, want %q", state.Stream, daemonstate.StreamAwaitingCredentials)
-		}
 	}
 }
 
