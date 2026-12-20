@@ -158,7 +158,7 @@ describe("one incident", () => {
     expect(screen.getByTestId("status-access-note")).toHaveTextContent("You can read this page");
   });
 
-  it("publishes a draft as written, after a preview of exactly what goes public, with the incident's revision", async () => {
+  it("publishes the previewed text, after a preview of exactly what goes public, with the incident's revision", async () => {
     const user = userEvent.setup();
     const fake = statusFake();
     mount(fake, <Harness initialIncident="si-1" />);
@@ -176,9 +176,8 @@ describe("one incident", () => {
     expect(preview).not.toHaveTextContent("Agent");
     await user.click(screen.getByTestId("status-publish-submit"));
     expect(await screen.findByTestId("status-write-notice")).toHaveTextContent("Published");
-    const req = fake.callsOf("PublishStatusUpdate")[0].req;
-    expect(req).toMatchObject({ incidentId: "si-1", expectedRevision: 1n, updateId: "su-1" });
-    expect(req.body).toBeUndefined();
+    // The previewed text, always: never "whatever the draft says by then".
+    expect(fake.callsOf("PublishStatusUpdate")[0].req).toMatchObject({ incidentId: "si-1", expectedRevision: 1n, updateId: "su-1", body: "Some payments fail.\n\nYou are not charged." });
     await waitFor(() => expect(screen.getByTestId("status-update-su-1")).toHaveAttribute("data-phase", "published"));
     expect(fake.incident("si-1")!.updates[0].state).toBe(StatusUpdateState.PUBLISHED);
   });
@@ -217,6 +216,73 @@ describe("one incident", () => {
     await waitFor(() => expect(fake.callsOf("DraftStatusUpdate")).toHaveLength(2));
     expect(fake.callsOf("DraftStatusUpdate")[1].req).toMatchObject({ expectedRevision: 2n, body: "We found it." });
     expect(await screen.findByTestId("status-write-notice")).toHaveTextContent("Draft saved");
+  });
+
+  it("never publishes a draft someone else changed since the preview: it shows the new one and asks again", async () => {
+    const user = userEvent.setup();
+    const fake = statusFake();
+    mount(fake, <Harness initialIncident="si-1" />);
+    await user.click(within(await screen.findByTestId("status-update-su-1")).getByTestId("status-publish"));
+    expect(screen.getByTestId("status-public-preview")).toHaveTextContent("Investigating");
+    // Another author rewrites the draft, and resolves it, while the dialog is open.
+    fake.editDraft("si-1", "su-1", { body: "All fixed.", status: StatusIncidentStatus.RESOLVED });
+    await user.click(screen.getByTestId("status-publish-submit"));
+    expect(await screen.findByTestId("status-write-error")).toHaveTextContent("Someone else changed this incident");
+    // Refetched: the dialog shows the draft as it now is, says so, and published nothing.
+    expect(await screen.findByTestId("status-publish-changed")).toBeInTheDocument();
+    expect(screen.getByTestId("status-publish-body")).toHaveValue("All fixed.");
+    expect(screen.getByTestId("status-public-preview")).toHaveTextContent("Resolved");
+    expect(screen.getByTestId("status-public-preview")).toHaveTextContent("All fixed.");
+    expect(fake.incident("si-1")!.updates[0].state).toBe(StatusUpdateState.DRAFT);
+    // Publishing now sends exactly what is previewed, at the new revision.
+    await user.click(screen.getByTestId("status-publish-submit"));
+    await waitFor(() => expect(fake.callsOf("PublishStatusUpdate")).toHaveLength(2));
+    expect(fake.callsOf("PublishStatusUpdate")[1].req).toMatchObject({ expectedRevision: 2n, body: "All fixed." });
+  });
+
+  it("keeps the person's own edit when someone else changes the draft, and still asks again", async () => {
+    const user = userEvent.setup();
+    const fake = statusFake();
+    mount(fake, <Harness initialIncident="si-1" />);
+    await user.click(within(await screen.findByTestId("status-update-su-1")).getByTestId("status-publish"));
+    await user.clear(screen.getByTestId("status-publish-body"));
+    await user.type(screen.getByTestId("status-publish-body"), "My words.");
+    fake.editDraft("si-1", "su-1", { body: "Their words.", status: StatusIncidentStatus.IDENTIFIED });
+    await user.click(screen.getByTestId("status-publish-submit"));
+    expect(await screen.findByTestId("status-publish-changed")).toBeInTheDocument();
+    expect(screen.getByTestId("status-publish-body")).toHaveValue("My words.");
+    expect(screen.getByTestId("status-public-preview")).toHaveTextContent("Identified");
+    expect(fake.callsOf("PublishStatusUpdate")).toHaveLength(1);
+  });
+
+  it("says so, and offers no publish, when the draft was published or discarded meanwhile", async () => {
+    const user = userEvent.setup();
+    const fake = statusFake();
+    mount(fake, <Harness initialIncident="si-1" />);
+    await user.click(within(await screen.findByTestId("status-update-su-1")).getByTestId("status-publish"));
+    fake.incident("si-1")!.updates[0].state = StatusUpdateState.DISCARDED;
+    fake.touch("si-1");
+    await user.click(screen.getByTestId("status-publish-submit"));
+    expect(await screen.findByTestId("status-publish-gone")).toBeInTheDocument();
+    expect(screen.getByTestId("status-publish-submit")).toBeDisabled();
+  });
+
+  it("opens a link to an incident past the first page of history", async () => {
+    const old = Array.from({ length: 5 }, (_, i) =>
+      fakeIncident({ id: `si-old-${i}`, title: `Old incident ${i}`, status: StatusIncidentStatus.RESOLVED, publishedAt: timestampFromMs(NOW - (i + 2) * 86_400_000), updates: [] })
+    );
+    const fake = statusFake({ incidents: [fakeIncident(), ...old], pageSize: 2 });
+    mount(fake, <Harness initialIncident="si-old-4" />);
+    expect(await screen.findByTestId("status-incident-detail")).toHaveTextContent("Old incident 4");
+    expect(fake.callsOf("ListStatusIncidents").map((call) => call.req.pageToken)).toEqual(["", "2", "4"]);
+  });
+
+  it("says an incident is not there only once the whole history was read", async () => {
+    const old = Array.from({ length: 3 }, (_, i) => fakeIncident({ id: `si-old-${i}`, status: StatusIncidentStatus.RESOLVED, updates: [] }));
+    const fake = statusFake({ incidents: [fakeIncident(), ...old], pageSize: 2 });
+    mount(fake, <Harness initialIncident="si-nope" />);
+    expect(await screen.findByText("Couldn't find that incident")).toBeInTheDocument();
+    expect(fake.callsOf("ListStatusIncidents")).toHaveLength(2);
   });
 
   it("says a publish must come from a person in the console when the session is not one", async () => {

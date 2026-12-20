@@ -77,9 +77,11 @@ export interface StatusFakeOptions {
   canDraft?: boolean;
   canPublish?: boolean;
   incidents?: StatusIncident[];
+  /** ListStatusIncidents' page size (the server's default is 50). */
+  pageSize?: number;
 }
 
-export function statusFake({ declared = true, canDraft = true, canPublish = true, incidents = [fakeIncident()] }: StatusFakeOptions = {}) {
+export function statusFake({ declared = true, canDraft = true, canPublish = true, incidents = [fakeIncident()], pageSize = 50 }: StatusFakeOptions = {}) {
   const calls: { rpc: string; req: Record<string, unknown> }[] = [];
   const refusals = new Map<string, Error>();
   let store = incidents.map((incident) => clone(StatusIncidentSchema, incident));
@@ -133,9 +135,12 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
 
   const handlers: MockHandlers = {
     [`${SVC}/GetStatusPage`]: handle<GetStatusPageRequest>("GetStatusPage", () => page()),
-    [`${SVC}/ListStatusIncidents`]: handle<ListStatusIncidentsRequest>("ListStatusIncidents", (req) => ({
-      incidents: store.filter((incident) => req.includeResolved || incident.status !== StatusIncidentStatus.RESOLVED).map((incident) => clone(StatusIncidentSchema, incident)),
-    })),
+    [`${SVC}/ListStatusIncidents`]: handle<ListStatusIncidentsRequest>("ListStatusIncidents", (req) => {
+      const all = store.filter((incident) => req.includeResolved || incident.status !== StatusIncidentStatus.RESOLVED);
+      const from = Number(req.pageToken || "0");
+      const next = from + pageSize;
+      return { incidents: all.slice(from, next).map((incident) => clone(StatusIncidentSchema, incident)), nextPageToken: next < all.length ? String(next) : "" };
+    }),
     [`${SVC}/CreateStatusIncident`]: handle<CreateStatusIncidentRequest>("CreateStatusIncident", (req) => {
       const id = `si-new-${++seq}`;
       const incident = create(StatusIncidentSchema, {
@@ -217,6 +222,14 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
       incident.revision = BigInt(incident.revision) + 1n;
     },
     incident: (incidentId: string) => store.find((i) => i.id === incidentId),
+    /** Another author edits a draft: its text and step change, and the incident's revision moves on. */
+    editDraft: (incidentId: string, updateId: string, change: { body: string; status: StatusIncidentStatus }) => {
+      const incident = store.find((i) => i.id === incidentId)!;
+      const draft = incident.updates.find((u) => u.id === updateId)!;
+      draft.body = change.body;
+      draft.status = change.status;
+      incident.revision = BigInt(incident.revision) + 1n;
+    },
     callsOf: (rpc: string) => calls.filter((c) => c.rpc === rpc),
   };
 }

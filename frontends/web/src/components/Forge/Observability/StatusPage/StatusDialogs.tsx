@@ -7,8 +7,11 @@
  *                       update. Nothing is public until a person publishes.
  *   UpdateDialog        DraftStatusUpdate: a new update, an edit of a draft
  *                       (update_id), or the resolution (status RESOLVED).
- *   PublishDialog       PublishStatusUpdate, optionally with the text edited,
- *                       beside a preview of exactly what goes public.
+ *   PublishDialog       PublishStatusUpdate, beside a preview of exactly what
+ *                       goes public. It always sends the previewed text, and
+ *                       follows the draft as the incident now holds it: when
+ *                       someone else changed it (a conflict refetches), the
+ *                       dialog shows the current draft and asks again.
  *   HideDialog          HideStatusUpdate: a published update off the page,
  *                       with a reason; it stays in the ledger.
  *
@@ -25,6 +28,7 @@ import Modal from "@/components/forge-ui/modal";
 import {
   StatusIncidentImpact,
   StatusIncidentStatus,
+  StatusUpdateState,
   type StatusIncident,
   type StatusPageComponent,
   type StatusUpdate,
@@ -305,30 +309,49 @@ export interface PublishDialogProps {
   onPublished: (incident: StatusIncident) => void;
 }
 
-export function PublishDialog({ update, onClose, incident, components, onPublished }: PublishDialogProps) {
+export function PublishDialog({ update: opened, onClose, incident, components, onPublished }: PublishDialogProps) {
   const id = useId();
   const write = useStatusWrite();
   const [body, setBody] = useState("");
+  // The draft as the person last saw it: what the preview showed when they chose to publish.
+  const [seen, setSeen] = useState<Pick<StatusUpdate, "status" | "body"> | null>(null);
+  const [changed, setChanged] = useState(false);
+  // The draft as the incident now holds it (a conflict refetches the incident): never the object the dialog opened with.
+  const update = opened ? (incident.updates.find((candidate) => candidate.id === opened.id) ?? null) : null;
+  const stillDraft = update?.state === StatusUpdateState.DRAFT;
 
   useEffect(() => {
-    if (!update) return;
-    setBody(update.body);
+    if (!opened) return;
+    setBody(opened.body);
+    setSeen({ status: opened.status, body: opened.body });
+    setChanged(false);
     write.clearError();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [update]);
+  }, [opened]);
+
+  // Someone else edited the draft since the person saw it: show the current one and ask again. A
+  // local edit of the text is kept; an untouched text follows the draft.
+  useEffect(() => {
+    if (!update || !seen || (update.status === seen.status && update.body === seen.body)) return;
+    setBody((current) => (current.trim() === seen.body.trim() ? update.body : current));
+    setSeen({ status: update.status, body: update.body });
+    setChanged(true);
+  }, [update, seen]);
 
   const preview = useMemo(() => (update ? publicPreview(incident, update, body, components) : null), [incident, update, body, components]);
-  if (!update || !preview) return null;
-  const edited = body.trim() !== update.body.trim();
-  const canSubmit = body.trim() !== "" && !write.pending;
+  if (!opened) return null;
+  const canSubmit = !!update && stillDraft && body.trim() !== "" && !write.pending;
   const submit = async () => {
+    if (!update) return;
+    setChanged(false);
     const res = await write.run((calls) =>
       calls.publishStatusUpdate({
         incidentId: incident.id,
+        // The revision the preview was drawn from: if the draft moves again, the server refuses and the dialog shows it.
         expectedRevision: incident.revision,
         updateId: update.id,
-        // Unset publishes the draft as written; the person's edit replaces it.
-        ...(edited ? { body: body.trim() } : {}),
+        // Always the text in the preview, never "the draft as written": that may have changed since.
+        body: body.trim(),
       })
     );
     if (res?.incident) onPublished(res.incident);
@@ -338,7 +361,7 @@ export function PublishDialog({ update, onClose, incident, components, onPublish
     <Modal
       open
       onClose={onClose}
-      title={update.status === StatusIncidentStatus.RESOLVED ? "Publish the resolution" : "Publish update"}
+      title={update?.status === StatusIncidentStatus.RESOLVED ? "Publish the resolution" : "Publish update"}
       size="lg"
       footer={
         <>
@@ -352,10 +375,23 @@ export function PublishDialog({ update, onClose, incident, components, onPublish
       }
     >
       <div className="space-y-4">
-        <FieldRow id={`${id}-body`} label={`${STATUS_LABELS[update.status]}: the text`} hint="Edit it before it goes out if you need to; the draft keeps what was written.">
-          <textarea id={`${id}-body`} value={body} onChange={(event) => setBody(event.target.value)} rows={5} maxLength={BODY_MAX} className={TEXTAREA} data-testid="status-publish-body" />
-        </FieldRow>
-        <PublicPreviewBox preview={preview} />
+        {!update || !stillDraft ? (
+          <p role="alert" className="text-ui text-ink" data-testid="status-publish-gone">
+            This draft is no longer waiting to be published: someone published or discarded it. Close this and check the incident.
+          </p>
+        ) : (
+          <>
+            {changed && (
+              <p role="status" className="text-meta text-warning-ink" data-testid="status-publish-changed">
+                Someone changed this draft while you had it open. Below is what it says now: check the preview, then publish again.
+              </p>
+            )}
+            <FieldRow id={`${id}-body`} label={`${STATUS_LABELS[update.status]}: the text`} hint="Edit it before it goes out if you need to; the draft keeps what was written.">
+              <textarea id={`${id}-body`} value={body} onChange={(event) => setBody(event.target.value)} rows={5} maxLength={BODY_MAX} className={TEXTAREA} data-testid="status-publish-body" />
+            </FieldRow>
+            {preview && <PublicPreviewBox preview={preview} />}
+          </>
+        )}
         <FormError message={write.error} />
       </div>
     </Modal>

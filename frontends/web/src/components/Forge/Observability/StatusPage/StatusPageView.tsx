@@ -19,7 +19,7 @@
  * what lets the tests mount it on a mock StatusService.
  */
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Activity, Plus } from "lucide-react";
 
 import Card from "@/components/forge-ui/card";
@@ -72,6 +72,13 @@ export function StatusPageView({ environmentId, envName, incidentId, includeReso
   // The list holds what the open incident is not among the page's open ones (a resolved one).
   const openIncident = data?.openIncidents.find((incident) => incident.id === incidentId);
   const list = useStatusIncidents(environmentId, includeResolved || (!!incidentId && !openIncident), !!data);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
+  const loaded = list.data?.incidents ?? [];
+  const listed = !!incidentId && loaded.some((incident) => incident.id === incidentId);
+  // Keyed on how many are loaded: a page can land without a render that saw it fetching.
+  useEffect(() => {
+    if (incidentId && !openIncident && !listed && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [incidentId, openIncident, listed, hasNextPage, isFetchingNextPage, fetchNextPage, loaded.length]);
 
   const header = (actions = false) => (
     <Header
@@ -115,6 +122,8 @@ export function StatusPageView({ environmentId, envName, incidentId, includeReso
 
   const incidents = list.data?.incidents ?? [];
   const selected = incidentId ? (openIncident ?? incidents.find((incident) => incident.id === incidentId)) : undefined;
+  // A link to an older incident: read on through the history until it is found or there is no more.
+  const seeking = !!incidentId && !selected && !list.error && (list.isLoading || !!list.hasNextPage || list.isFetchingNextPage);
 
   return (
     <>
@@ -125,10 +134,12 @@ export function StatusPageView({ environmentId, envName, incidentId, includeReso
       {incidentId ? (
         selected ? (
           <IncidentDetail incident={selected} components={data.components} canDraft={canDraft} canPublish={canPublish} backHref={hrefs.list} />
-        ) : list.isLoading ? (
+        ) : seeking ? (
           <Card padding="none" aria-label="Loading" aria-busy="true">
             <SkeletonLoader variant="table-row" count={3} />
           </Card>
+        ) : list.error ? (
+          <EmptyState icon={<Activity className="h-7 w-7" aria-hidden="true" />} title="Couldn't load the incident" description={describeStatusError(list.error)} />
         ) : (
           <EmptyState
             icon={<Activity className="h-7 w-7" aria-hidden="true" />}
