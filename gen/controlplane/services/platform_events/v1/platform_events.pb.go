@@ -380,6 +380,9 @@ type PlatformEvent struct {
 	//	*PlatformEvent_AdminActionApprovalRequested
 	//	*PlatformEvent_AdminActionDecided
 	//	*PlatformEvent_SiteAuditCompleted
+	//	*PlatformEvent_FreezeSet
+	//	*PlatformEvent_FreezeLifted
+	//	*PlatformEvent_FreezeOverridden
 	Payload       isPlatformEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -754,6 +757,33 @@ func (x *PlatformEvent) GetSiteAuditCompleted() *SiteAuditCompletedEvent {
 	return nil
 }
 
+func (x *PlatformEvent) GetFreezeSet() *DeployFreezeEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_FreezeSet); ok {
+			return x.FreezeSet
+		}
+	}
+	return nil
+}
+
+func (x *PlatformEvent) GetFreezeLifted() *DeployFreezeEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_FreezeLifted); ok {
+			return x.FreezeLifted
+		}
+	}
+	return nil
+}
+
+func (x *PlatformEvent) GetFreezeOverridden() *DeployFreezeOverriddenEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_FreezeOverridden); ok {
+			return x.FreezeOverridden
+		}
+	}
+	return nil
+}
+
 type isPlatformEvent_Payload interface {
 	isPlatformEvent_Payload()
 }
@@ -862,6 +892,18 @@ type PlatformEvent_SiteAuditCompleted struct {
 	SiteAuditCompleted *SiteAuditCompletedEvent `protobuf:"bytes,170,opt,name=site_audit_completed,json=siteAuditCompleted,proto3,oneof"`
 }
 
+type PlatformEvent_FreezeSet struct {
+	FreezeSet *DeployFreezeEvent `protobuf:"bytes,180,opt,name=freeze_set,json=freezeSet,proto3,oneof"`
+}
+
+type PlatformEvent_FreezeLifted struct {
+	FreezeLifted *DeployFreezeEvent `protobuf:"bytes,181,opt,name=freeze_lifted,json=freezeLifted,proto3,oneof"`
+}
+
+type PlatformEvent_FreezeOverridden struct {
+	FreezeOverridden *DeployFreezeOverriddenEvent `protobuf:"bytes,182,opt,name=freeze_overridden,json=freezeOverridden,proto3,oneof"`
+}
+
 func (*PlatformEvent_ReleaseCut) isPlatformEvent_Payload() {}
 
 func (*PlatformEvent_ReleasePromoted) isPlatformEvent_Payload() {}
@@ -913,6 +955,12 @@ func (*PlatformEvent_AdminActionApprovalRequested) isPlatformEvent_Payload() {}
 func (*PlatformEvent_AdminActionDecided) isPlatformEvent_Payload() {}
 
 func (*PlatformEvent_SiteAuditCompleted) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_FreezeSet) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_FreezeLifted) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_FreezeOverridden) isPlatformEvent_Payload() {}
 
 // PlatformEventEnvironment is the environment an event happened in, as it
 // was when the event was recorded.
@@ -2710,6 +2758,232 @@ func (x *VulnerabilityScanCompletedEvent) GetResolved() int32 {
 	return 0
 }
 
+// DeployFreezeEvent: an ad-hoc deploy freeze of the envelope's environment
+// was set (freeze.set) or lifted (freeze.lifted). The subject is the freeze.
+type DeployFreezeEvent struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	FreezeId string                 `protobuf:"bytes,1,opt,name=freeze_id,json=freezeId,proto3" json:"freeze_id,omitempty"`
+	StartsAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=starts_at,json=startsAt,proto3" json:"starts_at,omitempty"`
+	EndsAt   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ends_at,json=endsAt,proto3" json:"ends_at,omitempty"`
+	// Why it was set. UNTRUSTED: written by an org member.
+	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// freeze.lifted: why it was lifted. UNTRUSTED: written by an org member.
+	LiftReason    string `protobuf:"bytes,5,opt,name=lift_reason,json=liftReason,proto3" json:"lift_reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeployFreezeEvent) Reset() {
+	*x = DeployFreezeEvent{}
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeployFreezeEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeployFreezeEvent) ProtoMessage() {}
+
+func (x *DeployFreezeEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeployFreezeEvent.ProtoReflect.Descriptor instead.
+func (*DeployFreezeEvent) Descriptor() ([]byte, []int) {
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *DeployFreezeEvent) GetFreezeId() string {
+	if x != nil {
+		return x.FreezeId
+	}
+	return ""
+}
+
+func (x *DeployFreezeEvent) GetStartsAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartsAt
+	}
+	return nil
+}
+
+func (x *DeployFreezeEvent) GetEndsAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndsAt
+	}
+	return nil
+}
+
+func (x *DeployFreezeEvent) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *DeployFreezeEvent) GetLiftReason() string {
+	if x != nil {
+		return x.LiftReason
+	}
+	return ""
+}
+
+// DeployFreezeOverriddenEvent: a person promoted into the envelope's
+// environment through the deploy freezes in force (freeze.overridden). The
+// subject is the promotion; the envelope's release is the one promoted.
+type DeployFreezeOverriddenEvent struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	PromotionId string                 `protobuf:"bytes,1,opt,name=promotion_id,json=promotionId,proto3" json:"promotion_id,omitempty"`
+	// Why. UNTRUSTED: written by an org member.
+	OverrideReason string `protobuf:"bytes,2,opt,name=override_reason,json=overrideReason,proto3" json:"override_reason,omitempty"`
+	// The freezes overridden.
+	Freezes       []*PlatformEventFreezePeriod `protobuf:"bytes,3,rep,name=freezes,proto3" json:"freezes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeployFreezeOverriddenEvent) Reset() {
+	*x = DeployFreezeOverriddenEvent{}
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeployFreezeOverriddenEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeployFreezeOverriddenEvent) ProtoMessage() {}
+
+func (x *DeployFreezeOverriddenEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeployFreezeOverriddenEvent.ProtoReflect.Descriptor instead.
+func (*DeployFreezeOverriddenEvent) Descriptor() ([]byte, []int) {
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *DeployFreezeOverriddenEvent) GetPromotionId() string {
+	if x != nil {
+		return x.PromotionId
+	}
+	return ""
+}
+
+func (x *DeployFreezeOverriddenEvent) GetOverrideReason() string {
+	if x != nil {
+		return x.OverrideReason
+	}
+	return ""
+}
+
+func (x *DeployFreezeOverriddenEvent) GetFreezes() []*PlatformEventFreezePeriod {
+	if x != nil {
+		return x.Freezes
+	}
+	return nil
+}
+
+// PlatformEventFreezePeriod is one freeze in force: an occurrence of a
+// declared window, or an ad-hoc freeze.
+type PlatformEventFreezePeriod struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The declared window's name; empty for an ad-hoc freeze.
+	Window string `protobuf:"bytes,1,opt,name=window,proto3" json:"window,omitempty"`
+	// The ad-hoc freeze's id; empty for a declared window.
+	FreezeId string `protobuf:"bytes,2,opt,name=freeze_id,json=freezeId,proto3" json:"freeze_id,omitempty"`
+	// UNTRUSTED: written by an org member.
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	StartsAt      *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=starts_at,json=startsAt,proto3" json:"starts_at,omitempty"`
+	EndsAt        *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=ends_at,json=endsAt,proto3" json:"ends_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlatformEventFreezePeriod) Reset() {
+	*x = PlatformEventFreezePeriod{}
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlatformEventFreezePeriod) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlatformEventFreezePeriod) ProtoMessage() {}
+
+func (x *PlatformEventFreezePeriod) ProtoReflect() protoreflect.Message {
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlatformEventFreezePeriod.ProtoReflect.Descriptor instead.
+func (*PlatformEventFreezePeriod) Descriptor() ([]byte, []int) {
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *PlatformEventFreezePeriod) GetWindow() string {
+	if x != nil {
+		return x.Window
+	}
+	return ""
+}
+
+func (x *PlatformEventFreezePeriod) GetFreezeId() string {
+	if x != nil {
+		return x.FreezeId
+	}
+	return ""
+}
+
+func (x *PlatformEventFreezePeriod) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PlatformEventFreezePeriod) GetStartsAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartsAt
+	}
+	return nil
+}
+
+func (x *PlatformEventFreezePeriod) GetEndsAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndsAt
+	}
+	return nil
+}
+
 // PlatformEventSeverityCounts counts findings by severity.
 type PlatformEventSeverityCounts struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2724,7 +2998,7 @@ type PlatformEventSeverityCounts struct {
 
 func (x *PlatformEventSeverityCounts) Reset() {
 	*x = PlatformEventSeverityCounts{}
-	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[23]
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2736,7 +3010,7 @@ func (x *PlatformEventSeverityCounts) String() string {
 func (*PlatformEventSeverityCounts) ProtoMessage() {}
 
 func (x *PlatformEventSeverityCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[23]
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2749,7 +3023,7 @@ func (x *PlatformEventSeverityCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlatformEventSeverityCounts.ProtoReflect.Descriptor instead.
 func (*PlatformEventSeverityCounts) Descriptor() ([]byte, []int) {
-	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{23}
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *PlatformEventSeverityCounts) GetCritical() int32 {
@@ -2818,7 +3092,7 @@ type AdminActionRunEvent struct {
 
 func (x *AdminActionRunEvent) Reset() {
 	*x = AdminActionRunEvent{}
-	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[24]
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2830,7 +3104,7 @@ func (x *AdminActionRunEvent) String() string {
 func (*AdminActionRunEvent) ProtoMessage() {}
 
 func (x *AdminActionRunEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[24]
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2843,7 +3117,7 @@ func (x *AdminActionRunEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminActionRunEvent.ProtoReflect.Descriptor instead.
 func (*AdminActionRunEvent) Descriptor() ([]byte, []int) {
-	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{24}
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *AdminActionRunEvent) GetRunId() string {
@@ -2944,7 +3218,7 @@ type AdminActionApprovalEvent struct {
 
 func (x *AdminActionApprovalEvent) Reset() {
 	*x = AdminActionApprovalEvent{}
-	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[25]
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2956,7 +3230,7 @@ func (x *AdminActionApprovalEvent) String() string {
 func (*AdminActionApprovalEvent) ProtoMessage() {}
 
 func (x *AdminActionApprovalEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[25]
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2969,7 +3243,7 @@ func (x *AdminActionApprovalEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminActionApprovalEvent.ProtoReflect.Descriptor instead.
 func (*AdminActionApprovalEvent) Descriptor() ([]byte, []int) {
-	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{25}
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *AdminActionApprovalEvent) GetApprovalRequestId() string {
@@ -3074,7 +3348,7 @@ type SBOMRecordedEvent struct {
 
 func (x *SBOMRecordedEvent) Reset() {
 	*x = SBOMRecordedEvent{}
-	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[26]
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3086,7 +3360,7 @@ func (x *SBOMRecordedEvent) String() string {
 func (*SBOMRecordedEvent) ProtoMessage() {}
 
 func (x *SBOMRecordedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[26]
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3099,7 +3373,7 @@ func (x *SBOMRecordedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SBOMRecordedEvent.ProtoReflect.Descriptor instead.
 func (*SBOMRecordedEvent) Descriptor() ([]byte, []int) {
-	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{26}
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SBOMRecordedEvent) GetDigest() string {
@@ -3202,7 +3476,7 @@ type SiteAuditCompletedEvent struct {
 
 func (x *SiteAuditCompletedEvent) Reset() {
 	*x = SiteAuditCompletedEvent{}
-	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[27]
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3214,7 +3488,7 @@ func (x *SiteAuditCompletedEvent) String() string {
 func (*SiteAuditCompletedEvent) ProtoMessage() {}
 
 func (x *SiteAuditCompletedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[27]
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3227,7 +3501,7 @@ func (x *SiteAuditCompletedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SiteAuditCompletedEvent.ProtoReflect.Descriptor instead.
 func (*SiteAuditCompletedEvent) Descriptor() ([]byte, []int) {
-	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{27}
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SiteAuditCompletedEvent) GetAuditId() string {
@@ -3372,7 +3646,7 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
 	"\a_org_id\"P\n" +
 	"\x18GetPlatformEventResponse\x124\n" +
-	"\x05event\x18\x01 \x01(\v2\x1e.controlplane.v1.PlatformEventR\x05event\"\xfc\x1a\n" +
+	"\x05event\x18\x01 \x01(\v2\x1e.controlplane.v1.PlatformEventR\x05event\"\xa6\x1d\n" +
 	"\rPlatformEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x12\x12\n" +
@@ -3418,7 +3692,12 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\x13admin_action_failed\x18\xa2\x01 \x01(\v2$.controlplane.v1.AdminActionRunEventB\x17ʥ\x19\x13admin_action.failedH\x00R\x11adminActionFailed\x12\x98\x01\n" +
 	"\x1fadmin_action_approval_requested\x18\xa3\x01 \x01(\v2).controlplane.v1.AdminActionApprovalEventB#ʥ\x19\x1fadmin_action.approval_requestedH\x00R\x1cadminActionApprovalRequested\x12x\n" +
 	"\x14admin_action_decided\x18\xa4\x01 \x01(\v2).controlplane.v1.AdminActionApprovalEventB\x18ʥ\x19\x14admin_action.decidedH\x00R\x12adminActionDecided\x12w\n" +
-	"\x14site_audit_completed\x18\xaa\x01 \x01(\v2(.controlplane.v1.SiteAuditCompletedEventB\x18ʥ\x19\x14site_audit.completedH\x00R\x12siteAuditCompletedB\t\n" +
+	"\x14site_audit_completed\x18\xaa\x01 \x01(\v2(.controlplane.v1.SiteAuditCompletedEventB\x18ʥ\x19\x14site_audit.completedH\x00R\x12siteAuditCompleted\x12T\n" +
+	"\n" +
+	"freeze_set\x18\xb4\x01 \x01(\v2\".controlplane.v1.DeployFreezeEventB\x0eʥ\x19\n" +
+	"freeze.setH\x00R\tfreezeSet\x12]\n" +
+	"\rfreeze_lifted\x18\xb5\x01 \x01(\v2\".controlplane.v1.DeployFreezeEventB\x11ʥ\x19\rfreeze.liftedH\x00R\ffreezeLifted\x12s\n" +
+	"\x11freeze_overridden\x18\xb6\x01 \x01(\v2,.controlplane.v1.DeployFreezeOverriddenEventB\x15ʥ\x19\x11freeze.overriddenH\x00R\x10freezeOverriddenB\t\n" +
 	"\apayload\"R\n" +
 	"\x18PlatformEventEnvironment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -3591,7 +3870,24 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\n" +
 	"open_total\x18\x04 \x01(\x05R\topenTotal\x12\x1a\n" +
 	"\breopened\x18\x05 \x01(\x05R\breopened\x12\x1a\n" +
-	"\bresolved\x18\x06 \x01(\x05R\bresolved\"\x91\x01\n" +
+	"\bresolved\x18\x06 \x01(\x05R\bresolved\"\xd7\x01\n" +
+	"\x11DeployFreezeEvent\x12\x1b\n" +
+	"\tfreeze_id\x18\x01 \x01(\tR\bfreezeId\x127\n" +
+	"\tstarts_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bstartsAt\x123\n" +
+	"\aends_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x06endsAt\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1f\n" +
+	"\vlift_reason\x18\x05 \x01(\tR\n" +
+	"liftReason\"\xaf\x01\n" +
+	"\x1bDeployFreezeOverriddenEvent\x12!\n" +
+	"\fpromotion_id\x18\x01 \x01(\tR\vpromotionId\x12'\n" +
+	"\x0foverride_reason\x18\x02 \x01(\tR\x0eoverrideReason\x12D\n" +
+	"\afreezes\x18\x03 \x03(\v2*.controlplane.v1.PlatformEventFreezePeriodR\afreezes\"\xd6\x01\n" +
+	"\x19PlatformEventFreezePeriod\x12\x16\n" +
+	"\x06window\x18\x01 \x01(\tR\x06window\x12\x1b\n" +
+	"\tfreeze_id\x18\x02 \x01(\tR\bfreezeId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x127\n" +
+	"\tstarts_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bstartsAt\x123\n" +
+	"\aends_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x06endsAt\"\x91\x01\n" +
 	"\x1bPlatformEventSeverityCounts\x12\x1a\n" +
 	"\bcritical\x18\x01 \x01(\x05R\bcritical\x12\x12\n" +
 	"\x04high\x18\x02 \x01(\x05R\x04high\x12\x16\n" +
@@ -3678,7 +3974,7 @@ func file_services_platform_events_v1_platform_events_proto_rawDescGZIP() []byte
 	return file_services_platform_events_v1_platform_events_proto_rawDescData
 }
 
-var file_services_platform_events_v1_platform_events_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_services_platform_events_v1_platform_events_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_services_platform_events_v1_platform_events_proto_goTypes = []any{
 	(*ListPlatformEventsRequest)(nil),       // 0: controlplane.v1.ListPlatformEventsRequest
 	(*ListPlatformEventsResponse)(nil),      // 1: controlplane.v1.ListPlatformEventsResponse
@@ -3703,22 +3999,25 @@ var file_services_platform_events_v1_platform_events_proto_goTypes = []any{
 	(*TestRunRecordedEvent)(nil),            // 20: controlplane.v1.TestRunRecordedEvent
 	(*FlakeDetectedEvent)(nil),              // 21: controlplane.v1.FlakeDetectedEvent
 	(*VulnerabilityScanCompletedEvent)(nil), // 22: controlplane.v1.VulnerabilityScanCompletedEvent
-	(*PlatformEventSeverityCounts)(nil),     // 23: controlplane.v1.PlatformEventSeverityCounts
-	(*AdminActionRunEvent)(nil),             // 24: controlplane.v1.AdminActionRunEvent
-	(*AdminActionApprovalEvent)(nil),        // 25: controlplane.v1.AdminActionApprovalEvent
-	(*SBOMRecordedEvent)(nil),               // 26: controlplane.v1.SBOMRecordedEvent
-	(*SiteAuditCompletedEvent)(nil),         // 27: controlplane.v1.SiteAuditCompletedEvent
-	nil,                                     // 28: controlplane.v1.AlertTransitionEvent.LabelsEntry
-	nil,                                     // 29: controlplane.v1.AlertTransitionEvent.AnnotationsEntry
-	nil,                                     // 30: controlplane.v1.SiteAuditCompletedEvent.FindingsBySeverityEntry
-	(*timestamppb.Timestamp)(nil),           // 31: google.protobuf.Timestamp
-	(*descriptorpb.FieldOptions)(nil),       // 32: google.protobuf.FieldOptions
+	(*DeployFreezeEvent)(nil),               // 23: controlplane.v1.DeployFreezeEvent
+	(*DeployFreezeOverriddenEvent)(nil),     // 24: controlplane.v1.DeployFreezeOverriddenEvent
+	(*PlatformEventFreezePeriod)(nil),       // 25: controlplane.v1.PlatformEventFreezePeriod
+	(*PlatformEventSeverityCounts)(nil),     // 26: controlplane.v1.PlatformEventSeverityCounts
+	(*AdminActionRunEvent)(nil),             // 27: controlplane.v1.AdminActionRunEvent
+	(*AdminActionApprovalEvent)(nil),        // 28: controlplane.v1.AdminActionApprovalEvent
+	(*SBOMRecordedEvent)(nil),               // 29: controlplane.v1.SBOMRecordedEvent
+	(*SiteAuditCompletedEvent)(nil),         // 30: controlplane.v1.SiteAuditCompletedEvent
+	nil,                                     // 31: controlplane.v1.AlertTransitionEvent.LabelsEntry
+	nil,                                     // 32: controlplane.v1.AlertTransitionEvent.AnnotationsEntry
+	nil,                                     // 33: controlplane.v1.SiteAuditCompletedEvent.FindingsBySeverityEntry
+	(*timestamppb.Timestamp)(nil),           // 34: google.protobuf.Timestamp
+	(*descriptorpb.FieldOptions)(nil),       // 35: google.protobuf.FieldOptions
 }
 var file_services_platform_events_v1_platform_events_proto_depIdxs = []int32{
 	4,  // 0: controlplane.v1.ListPlatformEventsResponse.events:type_name -> controlplane.v1.PlatformEvent
 	4,  // 1: controlplane.v1.GetPlatformEventResponse.event:type_name -> controlplane.v1.PlatformEvent
-	31, // 2: controlplane.v1.PlatformEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	31, // 3: controlplane.v1.PlatformEvent.recorded_at:type_name -> google.protobuf.Timestamp
+	34, // 2: controlplane.v1.PlatformEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	34, // 3: controlplane.v1.PlatformEvent.recorded_at:type_name -> google.protobuf.Timestamp
 	5,  // 4: controlplane.v1.PlatformEvent.environment:type_name -> controlplane.v1.PlatformEventEnvironment
 	6,  // 5: controlplane.v1.PlatformEvent.release:type_name -> controlplane.v1.PlatformEventRelease
 	7,  // 6: controlplane.v1.PlatformEvent.actor:type_name -> controlplane.v1.PlatformEventActor
@@ -3742,36 +4041,44 @@ var file_services_platform_events_v1_platform_events_proto_depIdxs = []int32{
 	20, // 24: controlplane.v1.PlatformEvent.test_run_recorded:type_name -> controlplane.v1.TestRunRecordedEvent
 	21, // 25: controlplane.v1.PlatformEvent.test_flake_detected:type_name -> controlplane.v1.FlakeDetectedEvent
 	22, // 26: controlplane.v1.PlatformEvent.vulnerability_scan_completed:type_name -> controlplane.v1.VulnerabilityScanCompletedEvent
-	26, // 27: controlplane.v1.PlatformEvent.sbom_recorded:type_name -> controlplane.v1.SBOMRecordedEvent
-	24, // 28: controlplane.v1.PlatformEvent.admin_action_invoked:type_name -> controlplane.v1.AdminActionRunEvent
-	24, // 29: controlplane.v1.PlatformEvent.admin_action_completed:type_name -> controlplane.v1.AdminActionRunEvent
-	24, // 30: controlplane.v1.PlatformEvent.admin_action_failed:type_name -> controlplane.v1.AdminActionRunEvent
-	25, // 31: controlplane.v1.PlatformEvent.admin_action_approval_requested:type_name -> controlplane.v1.AdminActionApprovalEvent
-	25, // 32: controlplane.v1.PlatformEvent.admin_action_decided:type_name -> controlplane.v1.AdminActionApprovalEvent
-	27, // 33: controlplane.v1.PlatformEvent.site_audit_completed:type_name -> controlplane.v1.SiteAuditCompletedEvent
-	6,  // 34: controlplane.v1.ReleasePromotionEvent.previous_release:type_name -> controlplane.v1.PlatformEventRelease
-	11, // 35: controlplane.v1.ReleasePromotionEvent.gates:type_name -> controlplane.v1.PlatformEventGate
-	6,  // 36: controlplane.v1.PromotionRefusedEvent.rollback_floor:type_name -> controlplane.v1.PlatformEventRelease
-	14, // 37: controlplane.v1.ReleaseHealthVerdictEvent.findings:type_name -> controlplane.v1.PlatformEventFinding
-	31, // 38: controlplane.v1.PreviewEvent.expires_at:type_name -> google.protobuf.Timestamp
-	28, // 39: controlplane.v1.AlertTransitionEvent.labels:type_name -> controlplane.v1.AlertTransitionEvent.LabelsEntry
-	29, // 40: controlplane.v1.AlertTransitionEvent.annotations:type_name -> controlplane.v1.AlertTransitionEvent.AnnotationsEntry
-	31, // 41: controlplane.v1.AlertTransitionEvent.started_at:type_name -> google.protobuf.Timestamp
-	31, // 42: controlplane.v1.AlertTransitionEvent.resolved_at:type_name -> google.protobuf.Timestamp
-	31, // 43: controlplane.v1.IssueTransitionEvent.first_seen_at:type_name -> google.protobuf.Timestamp
-	23, // 44: controlplane.v1.VulnerabilityScanCompletedEvent.new_by_severity:type_name -> controlplane.v1.PlatformEventSeverityCounts
-	31, // 45: controlplane.v1.AdminActionApprovalEvent.expires_at:type_name -> google.protobuf.Timestamp
-	30, // 46: controlplane.v1.SiteAuditCompletedEvent.findings_by_severity:type_name -> controlplane.v1.SiteAuditCompletedEvent.FindingsBySeverityEntry
-	32, // 47: controlplane.v1.platform_event_type:extendee -> google.protobuf.FieldOptions
-	0,  // 48: controlplane.v1.PlatformEventsService.ListPlatformEvents:input_type -> controlplane.v1.ListPlatformEventsRequest
-	2,  // 49: controlplane.v1.PlatformEventsService.GetPlatformEvent:input_type -> controlplane.v1.GetPlatformEventRequest
-	1,  // 50: controlplane.v1.PlatformEventsService.ListPlatformEvents:output_type -> controlplane.v1.ListPlatformEventsResponse
-	3,  // 51: controlplane.v1.PlatformEventsService.GetPlatformEvent:output_type -> controlplane.v1.GetPlatformEventResponse
-	50, // [50:52] is the sub-list for method output_type
-	48, // [48:50] is the sub-list for method input_type
-	48, // [48:48] is the sub-list for extension type_name
-	47, // [47:48] is the sub-list for extension extendee
-	0,  // [0:47] is the sub-list for field type_name
+	29, // 27: controlplane.v1.PlatformEvent.sbom_recorded:type_name -> controlplane.v1.SBOMRecordedEvent
+	27, // 28: controlplane.v1.PlatformEvent.admin_action_invoked:type_name -> controlplane.v1.AdminActionRunEvent
+	27, // 29: controlplane.v1.PlatformEvent.admin_action_completed:type_name -> controlplane.v1.AdminActionRunEvent
+	27, // 30: controlplane.v1.PlatformEvent.admin_action_failed:type_name -> controlplane.v1.AdminActionRunEvent
+	28, // 31: controlplane.v1.PlatformEvent.admin_action_approval_requested:type_name -> controlplane.v1.AdminActionApprovalEvent
+	28, // 32: controlplane.v1.PlatformEvent.admin_action_decided:type_name -> controlplane.v1.AdminActionApprovalEvent
+	30, // 33: controlplane.v1.PlatformEvent.site_audit_completed:type_name -> controlplane.v1.SiteAuditCompletedEvent
+	23, // 34: controlplane.v1.PlatformEvent.freeze_set:type_name -> controlplane.v1.DeployFreezeEvent
+	23, // 35: controlplane.v1.PlatformEvent.freeze_lifted:type_name -> controlplane.v1.DeployFreezeEvent
+	24, // 36: controlplane.v1.PlatformEvent.freeze_overridden:type_name -> controlplane.v1.DeployFreezeOverriddenEvent
+	6,  // 37: controlplane.v1.ReleasePromotionEvent.previous_release:type_name -> controlplane.v1.PlatformEventRelease
+	11, // 38: controlplane.v1.ReleasePromotionEvent.gates:type_name -> controlplane.v1.PlatformEventGate
+	6,  // 39: controlplane.v1.PromotionRefusedEvent.rollback_floor:type_name -> controlplane.v1.PlatformEventRelease
+	14, // 40: controlplane.v1.ReleaseHealthVerdictEvent.findings:type_name -> controlplane.v1.PlatformEventFinding
+	34, // 41: controlplane.v1.PreviewEvent.expires_at:type_name -> google.protobuf.Timestamp
+	31, // 42: controlplane.v1.AlertTransitionEvent.labels:type_name -> controlplane.v1.AlertTransitionEvent.LabelsEntry
+	32, // 43: controlplane.v1.AlertTransitionEvent.annotations:type_name -> controlplane.v1.AlertTransitionEvent.AnnotationsEntry
+	34, // 44: controlplane.v1.AlertTransitionEvent.started_at:type_name -> google.protobuf.Timestamp
+	34, // 45: controlplane.v1.AlertTransitionEvent.resolved_at:type_name -> google.protobuf.Timestamp
+	34, // 46: controlplane.v1.IssueTransitionEvent.first_seen_at:type_name -> google.protobuf.Timestamp
+	26, // 47: controlplane.v1.VulnerabilityScanCompletedEvent.new_by_severity:type_name -> controlplane.v1.PlatformEventSeverityCounts
+	34, // 48: controlplane.v1.DeployFreezeEvent.starts_at:type_name -> google.protobuf.Timestamp
+	34, // 49: controlplane.v1.DeployFreezeEvent.ends_at:type_name -> google.protobuf.Timestamp
+	25, // 50: controlplane.v1.DeployFreezeOverriddenEvent.freezes:type_name -> controlplane.v1.PlatformEventFreezePeriod
+	34, // 51: controlplane.v1.PlatformEventFreezePeriod.starts_at:type_name -> google.protobuf.Timestamp
+	34, // 52: controlplane.v1.PlatformEventFreezePeriod.ends_at:type_name -> google.protobuf.Timestamp
+	34, // 53: controlplane.v1.AdminActionApprovalEvent.expires_at:type_name -> google.protobuf.Timestamp
+	33, // 54: controlplane.v1.SiteAuditCompletedEvent.findings_by_severity:type_name -> controlplane.v1.SiteAuditCompletedEvent.FindingsBySeverityEntry
+	35, // 55: controlplane.v1.platform_event_type:extendee -> google.protobuf.FieldOptions
+	0,  // 56: controlplane.v1.PlatformEventsService.ListPlatformEvents:input_type -> controlplane.v1.ListPlatformEventsRequest
+	2,  // 57: controlplane.v1.PlatformEventsService.GetPlatformEvent:input_type -> controlplane.v1.GetPlatformEventRequest
+	1,  // 58: controlplane.v1.PlatformEventsService.ListPlatformEvents:output_type -> controlplane.v1.ListPlatformEventsResponse
+	3,  // 59: controlplane.v1.PlatformEventsService.GetPlatformEvent:output_type -> controlplane.v1.GetPlatformEventResponse
+	58, // [58:60] is the sub-list for method output_type
+	56, // [56:58] is the sub-list for method input_type
+	56, // [56:56] is the sub-list for extension type_name
+	55, // [55:56] is the sub-list for extension extendee
+	0,  // [0:55] is the sub-list for field type_name
 }
 
 func init() { file_services_platform_events_v1_platform_events_proto_init() }
@@ -3808,16 +4115,19 @@ func file_services_platform_events_v1_platform_events_proto_init() {
 		(*PlatformEvent_AdminActionApprovalRequested)(nil),
 		(*PlatformEvent_AdminActionDecided)(nil),
 		(*PlatformEvent_SiteAuditCompleted)(nil),
+		(*PlatformEvent_FreezeSet)(nil),
+		(*PlatformEvent_FreezeLifted)(nil),
+		(*PlatformEvent_FreezeOverridden)(nil),
 	}
 	file_services_platform_events_v1_platform_events_proto_msgTypes[20].OneofWrappers = []any{}
-	file_services_platform_events_v1_platform_events_proto_msgTypes[27].OneofWrappers = []any{}
+	file_services_platform_events_v1_platform_events_proto_msgTypes[30].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_platform_events_v1_platform_events_proto_rawDesc), len(file_services_platform_events_v1_platform_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   31,
+			NumMessages:   34,
 			NumExtensions: 1,
 			NumServices:   1,
 		},

@@ -11,8 +11,20 @@ import type { PanelReadCost } from "./types";
 /** A read this slow is a slow panel: under a quarter of the console's 14s read budget is left for the rest of the page. */
 export const SLOW_PANEL_MS = 3_000;
 
-/** A read this heavy (1 GiB) is a heavy panel: it spends the org's hourly read quota, and the shared ClickHouse, fast. */
-export const HEAVY_PANEL_BYTES = 1024 ** 3;
+/**
+ * A heavy panel spends the org's hourly read quota, and the shared ClickHouse, fast. Judged on rows first:
+ * the console's panels read under 33M rows each, the heaviest dashboards (Speed Insights) ~125M, and nothing
+ * between (prod system.query_log, 2026-12-05..19). Rows do not depend on how ClickHouse counts bytes.
+ */
+export const HEAVY_PANEL_ROWS = 100_000_000;
+
+/**
+ * Bytes catch what rows cannot: a panel that reads an ordinary number of rows but looks a map key up on every
+ * one (the 2026-12-17 product-errors panels: 25M rows, 4-4.5 GiB, cancelled at 14s). Set high because
+ * ClickHouse 26.8.37+ counts a Map subscript as the whole map's uncompressed size (ClickHouse#124553): the
+ * same query reports 2.7-6.6x more bytes, up to 35x. Ordinary panels read at most 235 MiB before that change.
+ */
+export const HEAVY_PANEL_BYTES = 10 * 1024 ** 3;
 
 /** Why a read is costly: slow, heavy, or both. */
 export interface PanelCostVerdict {
@@ -24,7 +36,7 @@ export interface PanelCostVerdict {
 export function costVerdict(cost: PanelReadCost | undefined): PanelCostVerdict | null {
   if (!cost) return null;
   const slow = cost.elapsedMs > SLOW_PANEL_MS;
-  const heavy = cost.readBytes > HEAVY_PANEL_BYTES;
+  const heavy = cost.readRows > HEAVY_PANEL_ROWS || cost.readBytes > HEAVY_PANEL_BYTES;
   return slow || heavy ? { slow, heavy } : null;
 }
 

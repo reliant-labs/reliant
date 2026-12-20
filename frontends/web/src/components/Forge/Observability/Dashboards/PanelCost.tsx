@@ -8,13 +8,16 @@
 
 import { Gauge, RotateCw } from "lucide-react";
 import type { PanelReadCost } from "@/services/controlPlane/observability/types";
-import { costVerdict, HEAVY_PANEL_BYTES, SLOW_PANEL_MS, type PanelCostVerdict } from "@/services/controlPlane/observability/panelCost";
+import { costVerdict, HEAVY_PANEL_BYTES, HEAVY_PANEL_ROWS, SLOW_PANEL_MS, type PanelCostVerdict } from "@/services/controlPlane/observability/panelCost";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatCount, formatDuration } from "../format";
 
-/** "4.2 GB (31M rows) in 21s", and "· cached" when the server answered from its cache. */
+/**
+ * "31M rows (4.2 GB) in 21s", and "· cached" when the server answered from its cache. Rows lead: ClickHouse's byte
+ * count of a map lookup is the whole map's size (ClickHouse#124553), so bytes overstate what a panel really read.
+ */
 export function costSummary(cost: PanelReadCost): string {
-  return `${formatBytes(cost.readBytes)} (${formatCount(cost.readRows)} rows) in ${formatDuration(cost.elapsedMs)}${cost.cached ? " · cached" : ""}`;
+  return `${formatCount(cost.readRows)} rows (${formatBytes(cost.readBytes)}) in ${formatDuration(cost.elapsedMs)}${cost.cached ? " · cached" : ""}`;
 }
 
 function verdictLabel(verdict: PanelCostVerdict): string {
@@ -25,7 +28,7 @@ function verdictLabel(verdict: PanelCostVerdict): string {
 export function costAdvice(cost: PanelReadCost, verdict: PanelCostVerdict): string {
   const why = [
     verdict.slow ? `took over ${formatDuration(SLOW_PANEL_MS)}` : "",
-    verdict.heavy ? `read over ${formatBytes(HEAVY_PANEL_BYTES)}` : "",
+    verdict.heavy ? (cost.readRows > HEAVY_PANEL_ROWS ? `read over ${formatCount(HEAVY_PANEL_ROWS)} rows` : `read over ${formatBytes(HEAVY_PANEL_BYTES)}`) : "",
   ].filter(Boolean).join(" and ");
   return (
     `This panel read ${costSummary(cost)}: it ${why}. Narrow the range or rewrite the query ` +
