@@ -988,23 +988,34 @@ timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output /
 # its failed tests named all four, while two packages' binaries panicked in
 # pgtest on the server's nil *sql.DB (pg_panicked_packages).
 pg_lost_packages() {
-  { attributed_failure_packages 'SQLSTATE 57P0[13]|pgtest-check: FAILED|pgtest: .*failed to connect to .*: (connect: connection refused|read: connection reset by peer)|test database \(template [^)]*\): sql: database is closed' "$@"
-    pg_panicked_packages "$@"; } | sort -u
+  local re='SQLSTATE 57P0[13]|pgtest-check: FAILED|pgtest: .*failed to connect to .*: (connect: connection refused|read: connection reset by peer)|test database \(template [^)]*\): sql: database is closed'
+  { attributed_failure_packages "$re" "$@"
+    pg_panicked_packages "$re" "$@"; } | sort -u
 }
-# pg_panicked_packages <lane dir>...: the packages whose test binary panicked
-# in forge pgtest on a nil *sql.DB, the shared server gone under it. The panic
-# ends every test still running, whatever each had logged, so like a timeout
-# it explains the whole package; its rerun must pass.
+# pg_panicked_packages <loss regex> <lane dir>...: a pgtest nil-DB panic
+# explains interrupted tests, not independently completed failures. test2json
+# emits synthetic fail events for running tests when the binary panics; unlike
+# completed failures, those have no --- FAIL: output. Completed failures must
+# carry their own database-loss evidence (possibly from a failed descendant).
 pg_panicked_packages() {
-  local d
+  local re=$1 d; shift
   for d in "$@"; do
     [ -s "$d/results.json" ] || continue
-    jq -srR '
-      [split("\n")[] | fromjson? | select(type == "object" and .Action == "output")]
+    jq -srR --arg re "$re" '
+      [split("\n")[] | fromjson? | select(type == "object")]
       | group_by(.Package)[]
-      | select(any(.[]; (.Output // "") | test("^database/sql\\.\\(\\*DB\\)\\.[A-Za-z]+\\(0x0,")))
-      | select(any(.[]; (.Output // "") | startswith("github.com/reliant-labs/forge/pkg/pgtest.")))
-      | .[0].Package' "$d/results.json" 2>/dev/null
+      | . as $events
+      | select(any(.[]; .Action == "output" and ((.Output // "") | test("^database/sql\\.\\(\\*DB\\)\\.[A-Za-z]+\\(0x0,"))))
+      | select(any(.[]; .Action == "output" and ((.Output // "") | startswith("github.com/reliant-labs/forge/pkg/pgtest."))))
+      | [.[] | select(.Action == "fail" and (.Test // "") != "") | .Test] | unique as $failed
+      | [$events[] | select(.Action == "output" and ((.Output // "") | test($re)))
+         | .Test as $t | select($failed | index($t)) | $t] as $hit
+      | select(all($failed[]; . as $t |
+          any($hit[]; . == $t or startswith($t + "/")) or
+          (any($events[]; .Action == "run" and .Test == $t) and
+           (any($events[]; .Action == "output" and .Test == $t and
+             ((.Output // "") | test("^\\s*--- FAIL:"))) | not))))
+      | $events[0].Package' "$d/results.json" 2>/dev/null
   done | sort -u
 }
 # A package whose output says a scenario's wall-clock budget ran out with no
