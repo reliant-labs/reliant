@@ -9,6 +9,14 @@
  * environment (confirmation_required), a required reason must be given, an
  * action that needs approval answers PENDING_APPROVAL, and the response's
  * redacted fields arrive cleared.
+ *
+ * Batches, approvals and withdrawals keep the rules the data browser's bulk
+ * flow and the approval card depend on: a batch over the action's cap, of a
+ * dangerous action or of one not batch-runnable is batch_too_large; a batch
+ * shares one approval; a queued run has ended by the next read (the
+ * background executor, done at once); the requester may not decide their own
+ * run unless the rule counts them (approval_not_allowed); a run that no
+ * longer waits is run_not_pending; only its requester withdraws it.
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -41,6 +49,7 @@ export interface FakeAction {
   idempotent: boolean;
   dangerous: boolean;
   supportsDryRun: boolean;
+  bulkMaxRows: number;
   mutating: boolean;
   requestSchemaJson: string;
   responseSchemaJson: string;
@@ -89,6 +98,7 @@ export function fakeAction(method: string, over: Partial<FakeAction> = {}): Fake
     idempotent: false,
     dangerous: false,
     supportsDryRun: false,
+    bulkMaxRows: 0,
     mutating: true,
     requestSchemaJson: JSON.stringify({ type: "object", properties: {} }),
     responseSchemaJson: JSON.stringify({ type: "object", properties: {} }),
@@ -121,8 +131,20 @@ export interface FakeRun {
   status: AdminActionRunStatus;
   reason: string;
   dryRun?: boolean;
+  /** The requester's email (AdminActionActor.name). */
   actor?: string;
-  approval?: { required: number; approvals: number; expiresAtMs?: number };
+  /** The requester's id (AdminActionActor.id). */
+  actorId?: string;
+  batchId?: string;
+  idempotencyKey?: string;
+  /** `approvals` approve decisions by a0@…, a1@…; `decisions` are more, by name. */
+  approval?: {
+    required: number;
+    approvals: number;
+    expiresAtMs?: number;
+    requesterCounts?: boolean;
+    decisions?: { userId: string; email: string; decision: "approve" | "decline"; reason: string }[];
+  };
   connectCode?: string;
   errorMessage?: string;
   createdAtMs?: number;
@@ -141,7 +163,13 @@ export interface FakeOptions {
   response?: Record<string, unknown>;
   /** The next invocations fail with these, in order, before any succeeds. */
   invokeErrors?: ConnectError[];
+  /** Who is calling (deciding, withdrawing, invoking). Default: viewer@acme.test, id u-viewer. */
+  caller?: { id: string; email: string };
+  /** How a queued batch run ends, by its place in the batch. Default: succeeded. */
+  batchOutcome?: (index: number, dryRun: boolean) => AdminActionRunStatus;
 }
+
+export const VIEWER = { id: "u-viewer", email: "viewer@acme.test" };
 
 function wireRun(r: FakeRun) {
   return {
@@ -151,9 +179,11 @@ function wireRun(r: FakeRun) {
     workload: "api",
     procedure: r.procedure,
     label: r.label,
-    actor: { kind: "user", id: "u1", name: r.actor ?? "ana@acme.test" },
+    actor: { kind: "user", id: r.actorId ?? "u1", name: r.actor ?? "ana@acme.test" },
     via: "console",
     reason: r.reason,
+    batchId: r.batchId ?? "",
+    idempotencyKey: r.idempotencyKey ?? "",
     dryRun: r.dryRun ?? false,
     status: r.status,
     connectCode: r.connectCode ?? "",
@@ -162,9 +192,13 @@ function wireRun(r: FakeRun) {
       ? {
           id: `appr-${r.id}`,
           required: r.approval.required,
+          requesterCounts: r.approval.requesterCounts ?? false,
           status: "pending",
           expiresAt: ts(r.approval.expiresAtMs ?? Date.now() + 3 * 3600_000),
-          decisions: Array.from({ length: r.approval.approvals }, (_, i) => ({ userId: `a${i}`, email: `a${i}@acme.test`, decision: 1, reason: "ok", decidedAt: ts(Date.now()) })),
+          decisions: [
+            ...Array.from({ length: r.approval.approvals }, (_, i) => ({ userId: `a${i}`, email: `a${i}@acme.test`, decision: 1, reason: "ok", decidedAt: ts(Date.now()) })),
+            ...(r.approval.decisions ?? []).map((d) => ({ ...d, decision: d.decision === "approve" ? 1 : 2, decidedAt: ts(Date.now()) })),
+          ],
         }
       : undefined,
     createdAt: ts(r.createdAtMs ?? Date.now() - 5 * 60_000),
@@ -192,6 +226,22 @@ export function adminActionsFake(initial: FakeAction[], opts: FakeOptions = {}) 
   const unimplemented = () => {
     throw new ConnectError("not implemented", Code.Unimplemented);
   };
+  const caller = opts.caller ?? VIEWER;
+  const pendingOnly = (run: FakeRun | undefined) => {
+    if (!run) throw new ConnectError("run", Code.NotFound);
+    if (run.status !== AdminActionRunStatus.PENDING_APPROVAL) throw new ConnectError("the run does not wait for approval", Code.FailedPrecondition, reasonHeader("run_not_pending"));
+    return run;
+  };
+  /** The runs one approval covers: the batch's, or the run alone. */
+  const covered = (run: FakeRun) => (run.batchId ? runs.filter((other) => other.batchId === run.batchId) : [run]);
+  /** The background executor, done at once: every queued run ends by the next read. */
+  const executeQueued = () => {
+    for (const run of runs) {
+      if (run.status !== AdminActionRunStatus.QUEUED) continue;
+      const index = run.batchId ? runs.filter((other) => other.batchId === run.batchId).reverse().indexOf(run) : 0;
+      run.status = opts.batchOutcome?.(index, !!run.dryRun) ?? AdminActionRunStatus.SUCCEEDED;
+    }
+  };
 
   const handlers: MockHandlers = {
     "AdminActionsService.ListAdminActions": (req: unknown) => {
@@ -207,10 +257,13 @@ export function adminActionsFake(initial: FakeAction[], opts: FakeOptions = {}) 
       };
     },
     "AdminActionsService.ListAdminActionRuns": (req: unknown) => {
-      const r = req as { procedure?: string; statuses: AdminActionRunStatus[]; cursor: string; pageSize: number };
+      const r = req as { procedure?: string; batchId?: string; statuses: AdminActionRunStatus[]; cursor: string; pageSize: number };
       calls.push({ rpc: "ListAdminActionRuns", req: r as unknown as Record<string, unknown> });
       if (opts.unimplemented) unimplemented();
-      const matching = runs.filter((run) => (!r.procedure || run.procedure === r.procedure) && (r.statuses.length === 0 || r.statuses.includes(run.status)));
+      executeQueued();
+      const matching = runs.filter(
+        (run) => (!r.procedure || run.procedure === r.procedure) && (!r.batchId || run.batchId === r.batchId) && (r.statuses.length === 0 || r.statuses.includes(run.status))
+      );
       const size = opts.pageSize ?? r.pageSize ?? 50;
       const start = r.cursor ? Number(r.cursor) : 0;
       const page = matching.slice(start, start + size);
@@ -256,9 +309,82 @@ export function adminActionsFake(initial: FakeAction[], opts: FakeOptions = {}) 
     },
   };
 
+  handlers["AdminActionsService.InvokeAdminActionBatch"] = (req: unknown) => {
+    const r = req as {
+      environmentId: string;
+      procedure: string;
+      items: { requestJson: string; idempotencyKey: string }[];
+      reason: string;
+      confirmEnv: string;
+      dryRun: boolean;
+      releaseId: string;
+      via: string;
+    };
+    calls.push({ rpc: "InvokeAdminActionBatch", req: r as unknown as Record<string, unknown> });
+    if (opts.unimplemented) unimplemented();
+    const action = actions.find((a) => a.procedure === r.procedure);
+    if (!action || r.releaseId !== state.releaseId) throw new ConnectError("the release changed", Code.FailedPrecondition, reasonHeader("release_changed"));
+    if (action.dangerous) throw new ConnectError("a dangerous action is never run in a batch", Code.InvalidArgument, reasonHeader("batch_too_large"));
+    if (action.bulkMaxRows === 0) throw new ConnectError("this action is not batch-runnable in this environment", Code.InvalidArgument, reasonHeader("batch_too_large"));
+    if (r.items.length > action.bulkMaxRows) throw new ConnectError(`a batch of this action carries at most ${action.bulkMaxRows} requests`, Code.InvalidArgument, reasonHeader("batch_too_large"));
+    if (action.reason !== AdminActionReason.OPTIONAL && !r.reason) throw new ConnectError("a reason is required", Code.FailedPrecondition, reasonHeader("confirmation_required"));
+    const batchId = `batch-${++state.seq}`;
+    const pending = action.requiresApproval && !r.dryRun;
+    const created = r.items.map((item): FakeRun => ({
+      id: `run-${++state.seq}`,
+      procedure: action.procedure,
+      label: action.label,
+      status: pending ? AdminActionRunStatus.PENDING_APPROVAL : AdminActionRunStatus.QUEUED,
+      reason: r.reason,
+      dryRun: r.dryRun,
+      actor: caller.email,
+      actorId: caller.id,
+      batchId,
+      idempotencyKey: item.idempotencyKey,
+      approval: pending ? { required: action.approvalsRequired, approvals: 0 } : undefined,
+      createdAtMs: Date.now(),
+    }));
+    runs.unshift(...[...created].reverse());
+    return { batchId, runs: created.map(wireRun) };
+  };
+
+  handlers["AdminActionsService.DecideAdminActionRun"] = (req: unknown) => {
+    const r = req as { runId: string; decision: number; reason: string };
+    calls.push({ rpc: "DecideAdminActionRun", req: r as unknown as Record<string, unknown> });
+    if (opts.unimplemented) unimplemented();
+    const run = pendingOnly(runs.find((candidate) => candidate.id === r.runId));
+    const approval = run.approval ?? { required: 1, approvals: 0 };
+    if (!approval.requesterCounts && run.actorId === caller.id) {
+      throw new ConnectError("the requester may not decide their own request", Code.PermissionDenied, reasonHeader("approval_not_allowed"));
+    }
+    const decision = r.decision === 1 ? ("approve" as const) : ("decline" as const);
+    for (const one of covered(run)) {
+      const a = (one.approval ??= { required: 1, approvals: 0 });
+      a.decisions = [...(a.decisions ?? []), { userId: caller.id, email: caller.email, decision, reason: r.reason }];
+      if (decision === "decline") one.status = AdminActionRunStatus.DECLINED;
+      else if (a.approvals + a.decisions.filter((d) => d.decision === "approve").length >= a.required) {
+        one.status = one.batchId ? AdminActionRunStatus.QUEUED : AdminActionRunStatus.SUCCEEDED;
+      }
+    }
+    return { run: wireRun(run), responseJson: "" };
+  };
+
+  handlers["AdminActionsService.CancelAdminActionRun"] = (req: unknown) => {
+    const r = req as { runId: string; reason: string };
+    calls.push({ rpc: "CancelAdminActionRun", req: r as unknown as Record<string, unknown> });
+    if (opts.unimplemented) unimplemented();
+    const run = pendingOnly(runs.find((candidate) => candidate.id === r.runId));
+    if (run.actorId !== caller.id) throw new ConnectError("only the run's operator withdraws it", Code.PermissionDenied, reasonHeader("not_run_actor"));
+    for (const one of covered(run)) one.status = AdminActionRunStatus.CANCELLED;
+    return { run: wireRun(run) };
+  };
+
   return {
     handlers,
     calls,
+    /** The runs as the fake holds them now, newest first. */
+    runs: () => runs,
+    rpcCalls: (rpc: string) => calls.filter((c) => c.rpc === rpc).map((c) => c.req),
     invocations: () => calls.filter((c) => c.rpc === "InvokeAdminAction").map((c) => c.req),
     /** Deploy another release: the next ListAdminActions answers it. */
     release: (id: string) => {

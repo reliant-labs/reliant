@@ -83,6 +83,7 @@ describe("Security ▾", () => {
   it("is registered by the module that mounts the console's routes", async () => {
     expect(consoleNavEntries().map((entry) => entry.id)).toEqual([]);
     await import("../../../../forgeConsoleRoutes");
-    expect(consoleNavEntries().map((entry) => entry.id)).toEqual(["vulnerabilities", "sboms"]);
+    // Security's rows, then Observability › Uptime & Status page (registerStatusPageNav), registered beside it.
+    expect(consoleNavEntries().map((entry) => entry.id)).toEqual(["vulnerabilities", "sboms", "status-page"]);
   });
 });

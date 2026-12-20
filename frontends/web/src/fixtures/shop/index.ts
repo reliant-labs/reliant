@@ -33,6 +33,7 @@ import { MlEarlyAccessService } from "@/gen/controlplane/services/ml_early_acces
 import { ScoresService } from "@/gen/controlplane/services/scores/v1/scores_pb";
 import { GenAIContentService } from "@/gen/controlplane/services/genai_content/v1/genai_content_pb";
 import { OrganizationService } from "@/gen/controlplane/services/organization/v1/organization_pb";
+import { StatusService } from "@/gen/controlplane/services/status/v1/status_pb";
 import { StorageBrowserService } from "@/gen/controlplane/services/storage_browser/v1/storage_browser_pb";
 import { TestsService } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { UserService } from "@/gen/controlplane/services/user/v1/user_pb";
@@ -58,6 +59,7 @@ import { securityHandlers } from "./handlers/security";
 import { siteAuditScenarioHandlers } from "./handlers/siteAudit";
 import { withSpeedInsights } from "./handlers/speedInsights";
 import { staticSiteScenarioHandlers } from "./handlers/staticSite";
+import { statusHandlers } from "./handlers/status";
 import { storageScenarioHandlers } from "./handlers/storage";
 import { testsHandlers } from "./handlers/tests";
 import { withAiAssistant } from "./model/aiAssistant";
@@ -80,7 +82,7 @@ export const SHOP_SERVE = { now: demoNow, readOnly: true, readOnlyMessage: SHOP_
  * the ones whose handlers scope themselves. The id prefix reads and writes
  * exactly these (__tests__/scope.test.tsx holds the list to the handlers).
  */
-export const SHOP_PACK_SERVICES: readonly DescService[] = [...DEMO_DEFAULT_SERVICES, OrganizationService, UserService, VulnerabilityService, TestsService, MlEarlyAccessService, CoverageSourceService, ChangesService, ScoresService, GenAIContentService];
+export const SHOP_PACK_SERVICES: readonly DescService[] = [...DEMO_DEFAULT_SERVICES, OrganizationService, UserService, VulnerabilityService, TestsService, MlEarlyAccessService, CoverageSourceService, ChangesService, ScoresService, GenAIContentService, StatusService];
 
 /** Who the story is told for, and how its ids are minted (ShopPackOptions). */
 export interface ShopScenarioOptions {
@@ -108,7 +110,7 @@ export function shopScenario(fixtures?: ObservabilityApi, { scope = DEMO_SCOPE, 
   // first (handlers/scope.ts), defaults included, which is why the pack composes its own
   // defaults rather than declaring them as the pack's `defaults`.
   // The id prefix is the outermost layer: a request loses it before the scope check reads it, and an answer gains it last.
-  const handlers = withSpeedInsights({ ...defaultHandlers(), ...consoleScenarioHandlers(scope), ...configScenarioHandlers(), ...inventoryScenarioHandlers(), ...storageScenarioHandlers(), ...organizationScenarioHandlers(undefined, scope), ...observabilityHandlers(story), ...siteAuditScenarioHandlers(scope), ...staticSiteScenarioHandlers(scope), ...securityHandlers(undefined, scope), ...testsHandlers(undefined, scope), ...mlHandlers(undefined, scope), ...coverageSourceHandlers(scope), ...changesHandlers(undefined, scope), ...aiAssistantHandlers({ clock: demoNow }), ...annotationQueueHandlers({ clock: demoNow }) });
+  const handlers = withSpeedInsights({ ...defaultHandlers(), ...consoleScenarioHandlers(scope), ...configScenarioHandlers(), ...inventoryScenarioHandlers(), ...storageScenarioHandlers(), ...organizationScenarioHandlers(undefined, scope), ...observabilityHandlers(story), ...siteAuditScenarioHandlers(scope), ...staticSiteScenarioHandlers(scope), ...securityHandlers(undefined, scope), ...testsHandlers(undefined, scope), ...mlHandlers(undefined, scope), ...coverageSourceHandlers(scope), ...changesHandlers(undefined, scope), ...statusHandlers(undefined, scope), ...aiAssistantHandlers({ clock: demoNow }), ...annotationQueueHandlers({ clock: demoNow }) });
   // ScoresService scopes by the same org, project and environment fields as the console's services.
   // So does GenAIContentService (GetGenAIContent's QueryScope).
   const scoped = withMessageRequests(scopedToDemo(handlers, [...DEMO_DEFAULT_SERVICES, ScoresService, GenAIContentService], scope));

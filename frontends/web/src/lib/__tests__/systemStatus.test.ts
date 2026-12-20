@@ -86,6 +86,46 @@ describe("parseStatusSummary", () => {
     const doc = summaryDoc({ incidents: [{ component: "llm-gateway", status: "outage", started_at: "2026-12-17T14:00:00Z" }] });
     expect(parseStatusSummary(doc)?.postedIncidents).toEqual([]);
   });
+
+  it("reads posted_incidents: each incident's step, and its newest update's text and time", () => {
+    const doc = summaryDoc({
+      posted_incidents: [
+        {
+          id: "si_1",
+          title: "Deploys are queued",
+          impact: "major",
+          status: "identified",
+          components: ["hosted-deploys"],
+          started_at: "2026-12-17T14:00:00Z",
+          updates: [
+            { at: "2026-12-17T14:05:00Z", status: "investigating", body: "Deploys are waiting." },
+            { at: "2026-12-17T14:40:00Z", status: "identified", body: "A stuck queue; restarting it." },
+          ],
+        },
+        { id: "si_0", title: "Docs were down", impact: "minor", status: "resolved", components: ["docs"], started_at: "2026-12-10T09:00:00Z", resolved_at: "2026-12-10T10:00:00Z", updates: [] },
+      ],
+    });
+    expect(parseStatusSummary(doc)?.postedIncidents).toEqual([
+      { id: "si_1", title: "Deploys are queued", status: "identified", latestUpdate: "A stuck queue; restarting it.", updatedAt: "2026-12-17T14:40:00Z" },
+      { id: "si_0", title: "Docs were down", status: "resolved" },
+    ]);
+  });
+
+  it("reads a summary without posted_incidents (a control plane before them) as having none", () => {
+    expect(parseStatusSummary(summaryDoc())?.postedIncidents).toEqual([]);
+  });
+
+  it("tolerates a malformed posted_incidents: not a list, or entries without an id and title", () => {
+    expect(parseStatusSummary(summaryDoc({ posted_incidents: { id: "si_1" } }))?.postedIncidents).toEqual([]);
+    expect(parseStatusSummary(summaryDoc({ posted_incidents: "none" }))?.postedIncidents).toEqual([]);
+    const doc = summaryDoc({
+      posted_incidents: [null, "si_2", { id: 3, title: "x" }, { id: "si_4" }, { title: "no id" }, { id: "si_5", title: "Kept", status: 7, updates: "not a list" }, { id: "si_6", title: "Odd update", updates: [{ at: 5, body: null }] }],
+    });
+    expect(parseStatusSummary(doc)?.postedIncidents).toEqual([
+      { id: "si_5", title: "Kept", status: "" },
+      { id: "si_6", title: "Odd update", status: "" },
+    ]);
+  });
 });
 
 describe("statusNoticeFor", () => {
@@ -132,6 +172,14 @@ describe("statusNoticeFor", () => {
     expect(first).toMatchObject({ severity: "degraded", affected: [], postedIncidents: [posted] });
     const updated = statusNoticeFor({ ...base, postedIncidents: [{ ...posted, updatedAt: "2026-12-17T15:30:00Z" }] })!;
     expect(updated.key).not.toBe(first.key);
+  });
+
+  it("says nothing of a resolved posted incident (the page keeps them 90 days)", () => {
+    const base = summary("operational", [["api", "operational"]]);
+    const resolved = { id: "inc-0", title: "Docs were down", status: "resolved", updatedAt: "2026-12-10T10:00:00Z" };
+    expect(statusNoticeFor({ ...base, postedIncidents: [resolved] })).toBeNull();
+    const open = { id: "inc-1", title: "Slow chat responses", status: "monitoring" };
+    expect(statusNoticeFor({ ...base, postedIncidents: [open, resolved] })?.postedIncidents).toEqual([open]);
   });
 });
 

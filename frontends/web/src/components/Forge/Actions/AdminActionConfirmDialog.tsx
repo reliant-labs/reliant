@@ -39,6 +39,8 @@ export function AdminActionConfirmDialog({
   pending,
   onConfirm,
   onCancel,
+  count,
+  initialReason = "",
 }: {
   open: boolean;
   action: AdminActionView;
@@ -49,9 +51,13 @@ export function AdminActionConfirmDialog({
   pending: boolean;
   onConfirm: (answers: ConfirmAnswers) => void;
   onCancel: () => void;
+  /** A batch: how many rows it runs on (`requestJson` is then its first request). */
+  count?: number;
+  /** The reason given for the same batch's dry run, to start from. */
+  initialReason?: string;
 }) {
   const policy = confirmPolicy(action);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(initialReason);
   const [typed, setTyped] = useState("");
   const reasonId = useId();
   const typedId = useId();
@@ -60,7 +66,8 @@ export function AdminActionConfirmDialog({
     if (ready) onConfirm({ reason: reason.trim(), confirmEnv: policy.typed ? typed.trim() : "" });
   };
   const verb = dryRun ? "Dry run" : action.requiresApproval ? "Request approval for" : "Run";
-  const title = `${verb} ${action.label} on ${env}?`;
+  const rows = count !== undefined ? ` on ${count.toLocaleString("en-US")} ${count === 1 ? "row" : "rows"}` : "";
+  const title = count !== undefined ? `${verb} ${action.label}${rows} in ${env}?` : `${verb} ${action.label} on ${env}?`;
   return (
     <Modal
       open={open}
@@ -85,7 +92,17 @@ export function AdminActionConfirmDialog({
             loading={pending}
             data-testid="admin-action-confirm-run"
           >
-            {dryRun ? `Dry run on ${env}` : action.requiresApproval ? "Request approval" : `Run on ${env}`}
+            {count !== undefined
+              ? dryRun
+                ? `Dry run${rows}`
+                : action.requiresApproval
+                  ? "Request approval"
+                  : `Run${rows}`
+              : dryRun
+                ? `Dry run on ${env}`
+                : action.requiresApproval
+                  ? "Request approval"
+                  : `Run on ${env}`}
           </Button>
         </div>
       }
@@ -105,7 +122,7 @@ export function AdminActionConfirmDialog({
           </p>
         )}
         <details className="text-meta text-ink-muted">
-          <summary className="cursor-pointer text-ui text-ink">The request</summary>
+          <summary className="cursor-pointer text-ui text-ink">{count !== undefined && count > 1 ? `The first request, of ${count.toLocaleString("en-US")}` : "The request"}</summary>
           <pre className="mt-2 max-h-48 overflow-auto rounded-md border border-border bg-surface-sunken px-3 py-2 font-mono text-code text-ink" data-testid="admin-action-confirm-request">
             {prettyJson(requestJson)}
           </pre>

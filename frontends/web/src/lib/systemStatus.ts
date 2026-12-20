@@ -85,21 +85,39 @@ export function parseStatusSummary(doc: unknown): StatusSummary | null {
 }
 
 /**
- * THE SEAM FOR WRITTEN INCIDENTS. Today summary.json's `incidents[]` is only
- * the components the probes see down (`{component, status, started_at}`),
- * which `components[]` already says, so nothing here reads it. Incidents a
- * person posts are joining the document as an ADDITIVE field (forge
- * docs/proposals/status-page.md §4, rollout slice 5); its name and shape are
- * not published yet, and guessing them would show nothing or the wrong thing.
+ * The incidents people posted (summary.json `posted_incidents`, contract v1,
+ * additive: control-plane docs/observability/status-page.md; forge
+ * docs/proposals/status-page.md §4), as PostedIncident. The control plane
+ * lists them open first, then newest started, at most 50, each with its
+ * published updates oldest first:
  *
- * When the control plane publishes them, map that field to PostedIncident
- * here, skipping any entry without an id and a title, and add a case to
- * systemStatus.test.ts. Nothing else changes: statusNoticeFor already puts
- * posted incidents first, keys dismissal on their id, state and newest update,
- * and SystemStatusWatch already shows their title and latest update.
+ *   {id, title, impact, status, components[], started_at, resolved_at?,
+ *    updates: [{at, status, body}]}
+ *
+ * The newest update (the last) is `latestUpdate` and its `at` is
+ * `updatedAt`, so a new update brings a dismissed notice back. An entry
+ * without a string id and title is skipped; a document without the field (a
+ * control plane before it), or with anything but a list there, has none.
+ * Resolved incidents are read too (the page keeps them 90 days);
+ * statusNoticeFor speaks only of the open ones.
  */
-export function parsePostedIncidents(_doc: Record<string, unknown>): PostedIncident[] {
-  return [];
+export function parsePostedIncidents(doc: Record<string, unknown>): PostedIncident[] {
+  const raw = doc.posted_incidents;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry): PostedIncident[] => {
+    if (!isRecord(entry) || typeof entry.id !== "string" || entry.id === "" || typeof entry.title !== "string" || entry.title === "") return [];
+    const updates = Array.isArray(entry.updates) ? entry.updates.filter(isRecord) : [];
+    const newest = updates.at(-1);
+    return [
+      {
+        id: entry.id,
+        title: entry.title,
+        status: typeof entry.status === "string" ? entry.status : "",
+        ...(newest && typeof newest.body === "string" && newest.body !== "" ? { latestUpdate: newest.body } : {}),
+        ...(newest && typeof newest.at === "string" && newest.at !== "" ? { updatedAt: newest.at } : {}),
+      },
+    ];
+  });
 }
 
 /** What the app tells the person while the service is not fully operational. */
@@ -119,14 +137,15 @@ export interface StatusNotice {
 
 /**
  * The notice for `summary`, or null when there is nothing to say: every
- * component operational or unknown, no posted incident, and an overall state
+ * component operational or unknown, no open posted incident, and an overall state
  * of operational or unknown. "unknown" alone never raises a notice: it means
  * the summary cannot see its probes, not that anything is down.
  */
 export function statusNoticeFor(summary: StatusSummary | null): StatusNotice | null {
   if (!summary) return null;
   const affected = summary.components.filter((c) => c.status === "degraded" || c.status === "outage");
-  const posted = summary.postedIncidents;
+  // A resolved incident stays on the page for 90 days; the app speaks only of the open ones.
+  const posted = summary.postedIncidents.filter((incident) => incident.status !== "resolved");
   const overallBad = summary.status === "degraded" || summary.status === "outage";
   if (affected.length === 0 && posted.length === 0 && !overallBad) return null;
   const severity = summary.status === "outage" || affected.some((c) => c.status === "outage") ? "outage" : "degraded";
