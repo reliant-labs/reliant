@@ -1,0 +1,2 @@
+--- FAIL: TestPastedTokensFromTwoAccountsGetSeparateIdentities
+FAIL github.com/reliant-labs/reliant/cmd/reliant/cmd

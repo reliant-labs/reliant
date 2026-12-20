@@ -1,0 +1,4 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/d2cab1ec85d9.20261220T230159Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-d2cab1ec85d9.20261220T230200Z.go.QSeQt7/test-go.log
+=== FAIL go TestPastedTokensFromTwoAccountsGetSeparateIdentities (test-go.log)
+--- FAIL: TestPastedTokensFromTwoAccountsGetSeparateIdentities (0.15s)
+    testing.go:1619: TempDir RemoveAll cleanup: unlinkat /tmp/TestPastedTokensFromTwoAccountsGetSeparateIdentities3141943890: directory not empty
