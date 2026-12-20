@@ -327,7 +327,7 @@ func classifyPlatform(err error) error {
 	case connect.CodeUnauthenticated, connect.CodePermissionDenied:
 		return &httpaction.CredentialError{
 			Code:    httpaction.CodeNeedsReauth,
-			Message: "Reliant Cloud refused the access token for its platform event log: reconnect Reliant Cloud with a current token carrying the read scope of the events the trigger follows (deploy:read, obs:read, tests:read or vuln:read)",
+			Message: "Reliant Cloud refused the access token for its platform event log: reconnect Reliant Cloud with a current token carrying the read scope of the events the trigger follows (events:read, or deploy:read, obs:read, tests:read or vuln:read)",
 			Err:     err,
 		}
 	case connect.CodeUnimplemented:

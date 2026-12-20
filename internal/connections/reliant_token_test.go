@@ -348,13 +348,15 @@ func TestCreateReliantToken_OptionalScopesRespectTheEnvironmentBinding(t *testin
 		t.Run(map[bool]string{false: "required granted", true: "required clipped"}[missingRequired], func(t *testing.T) {
 			e := newEnv(t)
 			manifest := strings.Replace(rcloudManifest, "reliant_token: { scopes: [vuln:read] }",
-				"reliant_token: { scopes: [vuln:read], optional_scopes: [deploy:read, tests:read, billing:read, obs:read] }", 1)
+				"reliant_token: { scopes: [vuln:read], optional_scopes: [events:read, deploy:read, tests:read, billing:read, obs:read] }", 1)
 			providers, err := connections.ProvidersFromCatalog(testManifests(t, manifest), nil)
 			require.NoError(t, err)
 			minter := &connections.MockTokenMinter{
 				MintForUserFunc: func(_ context.Context, req accesstokenclient.MintRequest) (accesstokenclient.Minted, error) {
 					require.Equal(t, &fat.Resource{Kind: fat.ResourceEnvironment, ID: "env-prod"}, req.Resource)
-					require.Equal(t, []fat.Scope{fat.ScopeVulnRead, fat.ScopeTestsRead, fat.ScopeObsRead}, req.Scopes)
+					// events:read may bind to one environment, so an env
+					// token reads that environment's platform events by it.
+					require.Equal(t, []fat.Scope{fat.ScopeVulnRead, fat.ScopeEventsRead, fat.ScopeTestsRead, fat.ScopeObsRead}, req.Scopes)
 					grant := fat.Grant{
 						OrgID: "org-alice", Name: req.Name, ActingUserID: req.UserID,
 						Scopes: fat.SetOf(req.Scopes...), Resource: req.Resource,
