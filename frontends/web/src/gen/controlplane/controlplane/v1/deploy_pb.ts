@@ -2800,8 +2800,10 @@ export type DeployPromoteRefusal = Message<"controlplane.v1.DeployPromoteRefusal
 
   /**
    * When waiting fixes the refusal: for `deploy_frozen`, the first instant
-   * no freeze holds (back-to-back freezes followed). Unset on every reason
-   * waiting does not fix by a known time.
+   * no freeze holds (back-to-back freezes followed); for
+   * `promotion_soak_pending`, when the release will have run min_soak in
+   * every env its health gate follows. Unset on every reason waiting does
+   * not fix by a known time.
    *
    * @generated from field: google.protobuf.Timestamp eligible_at = 11;
    */

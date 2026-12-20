@@ -5523,8 +5523,10 @@ type DeployPromoteRefusal struct {
 	// older than the field, which reads as "do not wait".
 	VulnScanPending bool `protobuf:"varint,10,opt,name=vuln_scan_pending,json=vulnScanPending,proto3" json:"vuln_scan_pending,omitempty"`
 	// When waiting fixes the refusal: for `deploy_frozen`, the first instant
-	// no freeze holds (back-to-back freezes followed). Unset on every reason
-	// waiting does not fix by a known time.
+	// no freeze holds (back-to-back freezes followed); for
+	// `promotion_soak_pending`, when the release will have run min_soak in
+	// every env its health gate follows. Unset on every reason waiting does
+	// not fix by a known time.
 	EligibleAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=eligible_at,json=eligibleAt,proto3" json:"eligible_at,omitempty"`
 	// For `deploy_frozen`: the freezes in force, declared windows and ad-hoc
 	// freezes alike.
