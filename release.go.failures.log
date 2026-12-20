@@ -1,0 +1,23 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/fb937604f81b.20261220T045322Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-fb937604f81b.20261220T045322Z.go.JD9QH0/test-go.log
+=== FAIL go TestThePreviewEnvRendersFixtureMode (test-go.log)
+--- FAIL: TestThePreviewEnvRendersFixtureMode (1.13s)
+    fixtures_env_test.go:148: forge: /tmp/release-gate-forge.9oi8GeL0/forge (FORGE_BIN)
+    fixtures_env_test.go:191: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/forgetest/fixtures_env_test.go:191
+        	Error:      	Not equal: 
+        	            	expected: "{\n  \"ADMIN_ACTIONS_UI\": \"\",\n  \"API_URL\": \"https://api.preview.invalid\",\n  \"APP_URL\": \"\",\n  \"AUTH_COOKIE_DOMAIN\": \"\",\n  \"AUTH_MODE\": \"cloud\",\n  \"AUTH_PROVIDER\": \"supabase\",\n  \"AUTO_ANON_SIGN_IN\": \"\",\n  \"CANONICAL_APP_HOST\": \"\",\n  \"CHANGES_UI\": \"\",\n  \"CLI_DEFAULTS_BAKED\": \"\",\n  \"CONTROL_PLANE_API_URL\": \"https://cp.preview.invalid\",\n  \"DEMO_DATA_SOURCE\": \"fixtures\",\n  \"DEMO_DATA_URL\": \"\",\n  \"DEMO_LAYER\": \"true\",\n  \"DEMO_SIGNUP_URL\": \"https://app.reliantlabs.io/auth\",\n  \"DEMO_TELEMETRY\": \"replay\",\n  \"DEMO_TOUR\": \"short\",\n  \"DISABLE_TLS\": \"\",\n  \"DOWNLOAD_BASE_URL\": \"https://downloads.preview.invalid\",\n  \"FIXTURES_READ_ONLY\": \"true\",\n  \"FIXTURES_SCENARIO\": \"shop\",\n  \"FORGE_APP_HOST\": \"forge.reliantlabs.io\",\n  \"GATEWAY_URL\": \"https://gw.preview.invalid\",\n  \"GTM_ASSETS_ORIGIN\": \"\",\n  \"IDENTITY_DATA_LINKS\": \"\",\n  \"ORG_ROUTES\": \"\",\n  \"OTEL_ENDPOINT\": \"/_otel\",\n  \"OTEL_REPLAY\": \"true\",\n  \"OTEL_REPLAY_SAMPLE_POLICY\": \"\",\n  \"OTEL_REPLAY_SAMPLE_RATE\": \"\",\n  \"RUNBOOKS_UI\": \"\",\n  \"STATUS_PAGE_URL\": \"\",\n  \"STRIPE_PUBLISHABLE_KEY\": \"\",\n  \"SUPABASE_ANON_KEY\": \"preview-fixtures\",\n  \"SUPABASE_URL\": \"https://supabase.preview.invalid\"\n}\n"
+        	            	actual  : "{\n  \"API_URL\": \"https://api.preview.invalid\",\n  \"APP_URL\": \"\",\n  \"AUTH_COOKIE_DOMAIN\": \"\",\n  \"AUTH_MODE\": \"cloud\",\n  \"AUTH_PROVIDER\": \"supabase\",\n  \"AUTO_ANON_SIGN_IN\": \"\",\n  \"CANONICAL_APP_HOST\": \"\",\n  \"CHANGES_UI\": \"\",\n  \"CLI_DEFAULTS_BAKED\": \"\",\n  \"CONTROL_PLANE_API_URL\": \"https://cp.preview.invalid\",\n  \"DEMO_DATA_SOURCE\": \"fixtures\",\n  \"DEMO_DATA_URL\": \"\",\n  \"DEMO_LAYER\": \"true\",\n  \"DEMO_SIGNUP_URL\": \"https://app.reliantlabs.io/auth\",\n  \"DEMO_TELEMETRY\": \"replay\",\n  \"DEMO_TOUR\": \"short\",\n  \"DISABLE_TLS\": \"\",\n  \"DOWNLOAD_BASE_URL\": \"https://downloads.preview.invalid\",\n  \"FIXTURES_READ_ONLY\": \"true\",\n  \"FIXTURES_SCENARIO\": \"shop\",\n  \"FORGE_APP_HOST\": \"forge.reliantlabs.io\",\n  \"GATEWAY_URL\": \"https://gw.preview.invalid\",\n  \"GTM_ASSETS_ORIGIN\": \"\",\n  \"IDENTITY_DATA_LINKS\": \"\",\n  \"ORG_ROUTES\": \"\",\n  \"OTEL_ENDPOINT\": \"/_otel\",\n  \"OTEL_REPLAY\": \"true\",\n  \"OTEL_REPLAY_SAMPLE_POLICY\": \"\",\n  \"OTEL_REPLAY_SAMPLE_RATE\": \"\",\n  \"RUNBOOKS_UI\": \"\",\n  \"STATUS_PAGE_URL\": \"\",\n  \"STRIPE_PUBLISHABLE_KEY\": \"\",\n  \"SUPABASE_ANON_KEY\": \"preview-fixtures\",\n  \"SUPABASE_URL\": \"https://supabase.preview.invalid\"\n}\n"
+        	            	
+        	            	Diff:
+        	            	--- Expected
+        	            	+++ Actual
+        	            	@@ -1,3 +1,2 @@
+        	            	 {
+        	            	-  "ADMIN_ACTIONS_UI": "",
+        	            	   "API_URL": "https://api.preview.invalid",
+        	Test:       	TestThePreviewEnvRendersFixtureMode
+        	Messages:   	deploy/kcl/preview/runtime_config.golden.json is not env preview's render: run this test with UPDATE_PREVIEW_CONFIG=1
+=== FAIL go package github.com/reliant-labs/reliant/internal/forgetest (test-go.log)
+FAIL
+coverage: 85.1% of statements
+FAIL	github.com/reliant-labs/reliant/internal/forgetest	93.267s
