@@ -69,7 +69,7 @@ export function adminActionForm(action: Pick<AdminActionView, "requestSchema" | 
     const fromRow = lookup(action.fromRow, field.name);
     const rowValue = fromRow && row ? row[fromRow] : undefined;
     if (rowValue !== undefined && rowValue !== null) {
-      fixed[field.name] = rowValue;
+      fixed[field.name] = asSchemaValue(properties.get(field.name), rowValue);
       if (hidden.has(fieldKey(field.name))) continue;
     } else if (hidden.has(fieldKey(field.name)) && !fromRow) {
       // Hidden and filled by no row: optional by lint, so its default applies.
@@ -84,6 +84,23 @@ export function adminActionForm(action: Pick<AdminActionView, "requestSchema" | 
     });
   }
   return { fields, fixed, unrenderable: false };
+}
+
+/**
+ * A row's value as the request field's JSON type: a Postgres bigint may read
+ * as a number where the request's int64 is a JSON string, and a numeric text
+ * column may fill an integer field. Anything that does not convert cleanly is
+ * sent as it is, for the control plane's schema check to refuse by name.
+ */
+export function asSchemaValue(property: JsonSchema | undefined, value: unknown): unknown {
+  const type = property ? schemaType(property) : undefined;
+  if (type === "string" && (typeof value === "number" || typeof value === "boolean")) return String(value);
+  if ((type === "integer" || type === "number") && typeof value === "string" && value.trim() !== "") {
+    const n = Number(value);
+    // A bigint past 2^53 stays text: a number would round it to another id.
+    if (type === "integer" ? Number.isSafeInteger(n) : Number.isFinite(n)) return n;
+  }
+  return value;
 }
 
 function describe(field: ActionParamField, fromRow: string | undefined): string | undefined {

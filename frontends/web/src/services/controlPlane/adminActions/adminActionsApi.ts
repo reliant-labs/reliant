@@ -28,6 +28,12 @@ import {
   AdminActionUnavailableReason as WireUnavailable,
   type AdminAction as WireAction,
   type AdminActionRun as WireRun,
+  type CancelAdminActionRunRequestSchema,
+  type CancelAdminActionRunResponse,
+  type DecideAdminActionRunRequestSchema,
+  type DecideAdminActionRunResponse,
+  type InvokeAdminActionBatchRequestSchema,
+  type InvokeAdminActionBatchResponse,
   type InvokeAdminActionRequestSchema,
   type InvokeAdminActionResponse,
   type ListAdminActionRunsRequestSchema,
@@ -40,6 +46,8 @@ import { asJsonSchema, type JsonSchema } from "@/lib/jsonSchema";
 import type {
   AdminActionsListing,
   AdminActionView,
+  AdminBatchResult,
+  AdminDecisionKind,
   AdminInvokeResult,
   AdminRunsPage,
   AdminRunStatus,
@@ -193,6 +201,8 @@ export function listAdminActionsRequest(environmentId: string): MessageInitShape
 
 export interface AdminRunsFilter {
   procedure?: string;
+  /** Only one batch's runs (InvokeAdminActionBatch's batch_id). */
+  batchId?: string;
   statuses?: readonly AdminRunStatus[];
 }
 
@@ -208,6 +218,7 @@ export function listAdminActionRunsRequest(
   return {
     environmentId,
     ...(filter.procedure ? { procedure: filter.procedure } : {}),
+    ...(filter.batchId ? { batchId: filter.batchId } : {}),
     statuses: (filter.statuses ?? []).filter((s) => s !== "unknown").map((s) => WIRE_STATUS[s]),
     cursor,
     pageSize,
@@ -241,4 +252,55 @@ export function invokeAdminActionRequest(input: AdminInvokeInput): MessageInitSh
     releaseId: input.releaseId,
     via: "console",
   };
+}
+
+export function toBatchResult(res: InvokeAdminActionBatchResponse): AdminBatchResult {
+  return { batchId: res.batchId, runs: res.runs.map(mapRun) };
+}
+
+export function toDecideResult(res: DecideAdminActionRunResponse): AdminInvokeResult {
+  return { run: res.run ? mapRun(res.run) : null, responseJson: res.responseJson };
+}
+
+export function toCancelResult(res: CancelAdminActionRunResponse): AdminRunView | null {
+  return res.run ? mapRun(res.run) : null;
+}
+
+/** One request of a batch: its body and the key that makes a retry of it answer the same run. */
+export interface AdminBatchItemInput {
+  requestJson: string;
+  idempotencyKey: string;
+}
+
+export interface AdminBatchInput {
+  environmentId: string;
+  procedure: string;
+  /** One run per item, in order. At most the action's bulk_max_rows. */
+  items: readonly AdminBatchItemInput[];
+  /** One reason for the whole batch. */
+  reason: string;
+  confirmEnv: string;
+  dryRun: boolean;
+  releaseId: string;
+}
+
+export function invokeAdminActionBatchRequest(input: AdminBatchInput): MessageInitShape<typeof InvokeAdminActionBatchRequestSchema> {
+  return {
+    environmentId: input.environmentId,
+    procedure: input.procedure,
+    items: input.items.map((item) => ({ requestJson: item.requestJson, idempotencyKey: item.idempotencyKey })),
+    reason: input.reason,
+    confirmEnv: input.confirmEnv,
+    dryRun: input.dryRun,
+    releaseId: input.releaseId,
+    via: "console",
+  };
+}
+
+export function decideAdminActionRunRequest(runId: string, decision: AdminDecisionKind, reason: string): MessageInitShape<typeof DecideAdminActionRunRequestSchema> {
+  return { runId, decision: decision === "approve" ? WireDecision.APPROVE : WireDecision.DECLINE, reason };
+}
+
+export function cancelAdminActionRunRequest(runId: string, reason: string): MessageInitShape<typeof CancelAdminActionRunRequestSchema> {
+  return { runId, reason };
 }

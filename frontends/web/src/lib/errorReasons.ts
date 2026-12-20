@@ -278,6 +278,16 @@ export const ERROR_REASONS = [
   "admin_actions_disabled",
   /** The environment's admin signing keys are not delivered to the app yet (FailedPrecondition). */
   "admin_keys_unavailable",
+  /** InvokeAdminActionBatch over the action's bulk cap, of a dangerous action, or of one not batch-runnable (InvalidArgument). */
+  "batch_too_large",
+  /** InvokeAdminAction or a batch on an environment only `forge admin call` reaches (FailedPrecondition). */
+  "cli_delivered",
+  /** DecideAdminActionRun or CancelAdminActionRun on a run that no longer waits for approval (FailedPrecondition). */
+  "run_not_pending",
+  /** DecideAdminActionRun by someone the approval's rule does not admit, the requester included unless it counts them (PermissionDenied). */
+  "approval_not_allowed",
+  /** CancelAdminActionRun by someone other than the run's requester or an org admin (PermissionDenied). */
+  "not_run_actor",
   // ── control-plane: runbooks (RunbooksService; handlers/runbooks/service.go) ──
   /** PutPage/RevertPage named a base revision the page has moved past (Aborted); nothing was written. */
   "runbook_revision_conflict",
