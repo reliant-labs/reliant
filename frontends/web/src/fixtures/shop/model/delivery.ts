@@ -126,24 +126,44 @@ export function shopDora(now: number, envIds: string[], window: TimeWindow, fail
 }
 
 /**
- * Which releases shop's browsers still run in one environment (GetReleaseSkew),
- * told from its ledger: most tabs on the running release, a tail on the one
- * before it that has not reloaded yet, and a few on the release before that,
- * which the environment's floor turns away. The services all run the current
- * release (a rollout is long finished in the demo).
+ * How shop's browsers are spread over releases (GetReleaseSkew):
+ *   settling   the story: most tabs on the running release, a tail on the one
+ *              before it that has not reloaded yet, a few on the release
+ *              before that, which the floor turns away.
+ *   none       every tab reloaded: all on the running release.
+ *   sustained  long after the promotion a third of the traffic is still on
+ *              older pages (tabs that never reload), and one service still
+ *              answers from the previous release.
  */
-export function shopReleaseSkew(now: number, envId: string, lastMs: number): ReleaseSkew {
+export type ShopSkewStory = "settling" | "none" | "sustained";
+
+/** [share of requests, sessions per hour, skewed share, outdated share] for the newest releases. */
+const SKEW_MIX: Record<ShopSkewStory, [number, number, number, number][]> = {
+  settling: [
+    [0.86, 140, 0, 0],
+    [0.12, 9, 0.9, 0],
+    [0.02, 2, 0, 1],
+  ],
+  none: [[1, 152, 0, 0]],
+  sustained: [
+    [0.64, 96, 0.04, 0],
+    [0.27, 31, 0.96, 0],
+    [0.09, 11, 0, 1],
+  ],
+};
+
+/**
+ * Which releases shop's browsers still run in one environment (GetReleaseSkew),
+ * told from its ledger as `story` says (ShopSkewStory). The services run the
+ * current release, except in the sustained story, where shop-worker lags.
+ */
+export function shopReleaseSkew(now: number, envId: string, lastMs: number, story: ShopSkewStory = "settling"): ReleaseSkew {
   const ledger = demoLedger(now).filter((p) => p.envId === envId && !p.targets.length);
   const releases: string[] = [];
   for (const p of [...ledger].reverse()) if (!releases.includes(p.version)) releases.push(p.version);
   const live = ledger.find((p) => p.current) ?? ledger.at(-1);
   const hours = Math.max(1, lastMs / HOUR);
-  // [share of requests, sessions per hour, skewed share, outdated share] for the newest three releases.
-  const mix: [number, number, number, number][] = [
-    [0.86, 140, 0, 0],
-    [0.12, 9, 0.9, 0],
-    [0.02, 2, 0, 1],
-  ];
+  const mix = SKEW_MIX[story];
   const total = Math.round(1800 * hours);
   const clients: ClientRelease[] = releases.slice(0, mix.length).map((release, i) => {
     const [share, sessions, skewed, outdated] = mix[i];
@@ -171,7 +191,12 @@ export function shopReleaseSkew(now: number, envId: string, lastMs: number): Rel
     liveRelease: live?.version ?? "",
     liveSinceMs: live?.atMs ?? null,
     clients,
-    backends: live ? ["shop-api", "shop-web"].map((service) => ({ service, release: live.version, requests: Math.round((attributed + unattributed) / 2), lastSeenMs: now })) : [],
+    backends: live
+      ? [
+          ...["shop-api", "shop-web"].map((service) => ({ service, release: live.version, requests: Math.round((attributed + unattributed) / 2), lastSeenMs: now })),
+          ...(story === "sustained" && releases[1] ? [{ service: "shop-worker", release: releases[1], requests: Math.round(attributed * 0.05), lastSeenMs: now - 2 * MINUTE }] : []),
+        ]
+      : [],
     requests: attributed + unattributed,
     unattributedRequests: unattributed,
     mismatchRate: attributed ? mismatched / attributed : 0,

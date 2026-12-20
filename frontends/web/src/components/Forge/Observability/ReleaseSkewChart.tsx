@@ -6,6 +6,9 @@
  * one bar of their shares, with the mismatch rate and a way to the
  * environment page's Live client releases card, which lists them.
  *
+ * ClientReleasesLine is the same read, compact, for the Releases dashboard's
+ * release-health card of each environment (Dashboards/DeliveryPanels.tsx).
+ *
  * Quiet by design. An environment no page reports a release for, or a control
  * plane without the read, shows nothing here: the card on the environment
  * page is where that is explained.
@@ -68,6 +71,34 @@ export function ReleaseSkewChart({ orgId, projectId, envId, envHref }: ReleaseSk
         )}
       </p>
       <ClientReleaseMix skew={data} />
+    </div>
+  );
+}
+
+/**
+ * One environment's client releases in two lines, for its release-health
+ * card: the mix bar, and how much of the traffic comes from pages on the live
+ * release, older ones and ones the floor turns away. Nothing while loading,
+ * on an error or when no page sent a release.
+ */
+export function ClientReleasesLine({ orgId, projectId, envId }: Omit<ReleaseSkewChartProps, "envHref">) {
+  const skew = useReleaseSkew(orgId, projectId, envId, CLIENT_RELEASES_WINDOW_MS);
+  const data = skew.data;
+  if (!data || data.clients.length === 0) return null;
+  const clients = data.clients;
+  const share = (pick: (c: (typeof clients)[number]) => boolean) => clients.filter(pick).reduce((n, c) => n + c.share, 0);
+  const live = share((c) => c.live);
+  const outdated = share((c) => !c.live && c.requests > 0 && c.outdatedRequests >= c.requests / 2);
+  const older = Math.max(0, 1 - live - outdated);
+  const parts = [`${pct(live)} on the live release`];
+  if (older > 0.0005) parts.push(`${pct(older)} on older pages`);
+  if (outdated > 0.0005) parts.push(`${pct(outdated)} turned away`);
+  return (
+    <div className="mt-3 space-y-1.5" data-testid="release-health-clients">
+      <p className="text-xs text-ink-muted">
+        <span className="font-medium text-ink">Browsers</span> · {parts.join(" · ")}
+      </p>
+      <ClientReleaseMix skew={data} className="h-1.5" />
     </div>
   );
 }

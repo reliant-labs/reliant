@@ -22,6 +22,7 @@ import { databaseOverlays } from "./databases";
 import { databaseSleepOverlays } from "./databaseSleep";
 import { keyValueStoreOverlays } from "./keyValueStores";
 import { DEMO_PROJECT } from "../handlers/scope";
+import { releaseSkewOverlays } from "./releaseSkew";
 import { sleepOverlays } from "./sleep";
 import { testsCostOverlays } from "./testsCost";
 import { demoNow, MINUTE } from "../shopStory";
@@ -76,4 +77,5 @@ export const consoleOverlays = {
   ...keyValueStoreOverlays,
   // Tests › Cost's states: GetTestCost and the test features beside it (./testsCost.ts).
   ...testsCostOverlays,
+  ...releaseSkewOverlays,
 } satisfies Record<string, FixturePack | readonly FixturePack[]>;
