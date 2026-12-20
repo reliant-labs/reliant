@@ -375,13 +375,125 @@ ci:
                 Transitive from go.temporal.io/api via nexus-rpc/sdk-go. Delete
                 once upstream tags a release containing 835bd8d4.
     gate:
-        # `task ci` = forge's checks + these. Files no Go test reads.
-        affected_ignore: ["*.md", "docs/**", "research/**", "dev-docs/**"]
+        # `task ci` = forge's checks + these. Keep tools/test-affected's Go
+        # row until forge preserves root readers for nested-module manifests.
+        # The prepared affected rules mirror tools/test-affected's rules.go;
+        # the web, electron and docs-generate rows also use that selector
+        # (dev-docs/testing-affected.md).
+        #
+        # Files no Go test reads unless its sources name them. With
+        # affected_ignore_keeps_readers an ignored file still selects the
+        # packages the reader scan finds naming it (a SKILL.md, a docs
+        # release file): only a file nobody names selects nothing. No glob
+        # here may cover a Go package's source, which ignoring would orphan.
+        affected_ignore:
+            # Docs, lint config and CI plumbing (rules.go "inert").
+            - "*.md"
+            - "*.mdx"
+            - "docs/**"
+            - "research/**"
+            - "dev-docs/**"
+            - "contributing/**"
+            - LICENSE
+            - LICENSES.txt
+            - .license-allowlist-npm
+            - ".githooks/**"
+            - ".github/**"
+            - ".reliant/**"
+            - .golangci.yml
+            - .goreleaser.yml
+            - .gitignore
+            - .dockerignore
+            - ".air*.toml"
+            - "Dockerfile*"
+            - "docker-compose*.yml"
+            - "tools/protoc-gen-es/**"
+            - "tmp/**"
+            # Data (rules.go "data"); scripts/ holds only a `go:build ignore` file.
+            - "deploy/**"
+            - "config/**"
+            - "scripts/**"
+            - "docker/**"
+            - "assets/**"
+            - "generated/**"
+            - "examples/**"
+            - gen/forge_descriptor.json
+            - gen/forge_service_catalog.json
+            - ".forge/**"
+            - proto/public-api.txt
+            - proto-vendor/controlplane/SOURCE
+            - "ci/quarantine/**"
+            # The web, electron and codegen lanes' inputs: the rows below
+            # (and forge-generate) judge them, the Go lane only through readers.
+            - "frontends/**"
+            - "electron/**"
+            - "sdk/ts/**"
+            - package.json
+            - package-lock.json
+            - pnpm-lock.yaml
+            - .nvmrc
+            - .npmrc
+            - buf.yaml
+            - "buf.gen*.yaml"
+            - changes.yaml
+            - Taskfile.yml
+        affected_ignore_keeps_readers: true
+        # Every Go test package is scanned for the repo paths it names.
+        affected_readers: true
+        # Defer affected_modules: auto until forge preserves root readers
+        # for nested-module manifests. The Go row below keeps the previous
+        # selector, including SDK publishing guards and nested-module tests.
+        affected_rules:
+            # Tests that read every Go file of the module run on any Go
+            # change: `go run ./tools/test-affected walkers` lists them, and
+            # TestForgeGateListsEveryTreeWalker fails when this list drifts.
+            - on: go-source
+              reason: walks every Go file of the module
+              packages:
+                - ./internal/architecture
+                - ./internal/authz
+                - ./internal/buildmode
+                - ./internal/db
+                - ./internal/grpc/interceptors
+                - ./internal/handlers/chat
+                - ./internal/handlers/trigger
+                - ./internal/llm/drivers
+                - ./internal/memory
+                - ./internal/temporal/temporaltest
+                - ./internal/toolexec
+                - ./internal/viewertest
+                - ./internal/workflow
+                - ./internal/workflow/runtime/activities/handlers
+                - ./internal/workflow/workflowref
+                - ./tools/test-affected
+            # A proto regenerates gen/<dir>: its tests and everything
+            # importing it run, even before the regenerated Go is committed.
+            # (proto-vendor/controlplane/<dir> generates gen/controlplane/<dir>.)
+            - paths: ["proto/**", "proto-vendor/**"]
+              except: ["*.md", "*.yaml", "*.txt", proto-vendor/controlplane/SOURCE]
+              reason: regenerates its Go client under gen/
+              packages: ["./gen/{dir}/..."]
+              importers: true
+            - paths: [proto/buf.yaml, proto-vendor/controlplane/buf.yaml, proto/engine-public-api.txt]
+              full: true
+              reason: proto tooling configuration changed (it regenerates every client)
+            # A migration reaches the DB-backed tests: the reader scan finds
+            # the packages naming db/migrations; the stories run every one.
+            - paths: ["db/migrations/**"]
+              reason: a migration reaches DB-backed tests
+              packages: [./e2e/stories]
+            # A dependency or toolchain pin: a subset cannot judge a new
+            # version. (Claimed here because a test that names go.mod is a
+            # reader of it, which would otherwise narrow the change to that test.)
+            - paths: [go.mod, go.sum, go.work, go.work.sum, tools/tools.go]
+              full: true
+              reason: a Go dependency or toolchain pin changed
+            # The forge pin and forge's configuration reach every Go package
+            # forge generates or wires.
+            - paths: [forge.yaml]
+              full: true
+              reason: the forge pin or forge's configuration changed
         extra_checks:
-            # tools/test-affected in place of forge's unit-tests: it selects
-            # web, electron and codegen lanes too, and maps a migration to the
-            # DB-backed packages (forge's affected mode is Go-only and runs the
-            # whole suite on any non-Go change). Each lane is its own row.
             - name: test-affected
               replaces: unit-tests
               command: [go, run, ./tools/test-affected, run, -lanes, go]

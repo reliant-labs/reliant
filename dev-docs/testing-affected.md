@@ -327,6 +327,15 @@ release, the two gates run (`dev-docs/merge-and-release-gates.md`):
 Nothing the merge gate skips is deleted; it runs in the release gate, and a
 release can only be cut from a commit the release gate recorded green.
 
+`task ci` (`forge ci gate`, the local whole-project gate) retains this
+selector for its Go row until forge preserves root reader selection for
+nested-module manifests. In particular, an SDK manifest change must run the
+root publishing guards as well as the SDK tests. The prepared `ci.gate`
+reader and path rules remain in forge.yaml, but `affected_modules: auto` is
+not enabled yet. `TestForgeGateListsEveryTreeWalker` keeps the walker list
+in step with `go run ./tools/test-affected walkers`. This selector also runs
+`task ci`'s web, electron and docs-generate rows.
+
 GitHub CI (`.github/workflows/ci.yml`) is a thin wrapper over the same tasks,
 so it cannot disagree with a local run:
 

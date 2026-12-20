@@ -270,6 +270,14 @@ export const ERROR_REASONS = [
   "metric_missing",
   /** GetChangeReadout of a run whose split has no control and treatment to compare (FailedPrecondition). */
   "readout_plan_invalid",
+  // ── control-plane: admin actions (AdminActionsService; proto/services/admin_actions/v1) ──
+  // confirmation_required and rate_limited above are its refusals too.
+  /** InvokeAdminAction's release_id is not the environment's running release, or the action is gone or disabled (FailedPrecondition). */
+  "release_changed",
+  /** The environment's KCL does not enable admin actions (FailedPrecondition). */
+  "admin_actions_disabled",
+  /** The environment's admin signing keys are not delivered to the app yet (FailedPrecondition). */
+  "admin_keys_unavailable",
   // ── control-plane: runbooks (RunbooksService; handlers/runbooks/service.go) ──
   /** PutPage/RevertPage named a base revision the page has moved past (Aborted); nothing was written. */
   "runbook_revision_conflict",
@@ -309,6 +317,15 @@ export const ERROR_REASONS = [
    * feature is not CORS-exposed, so a reader never depends on it.
    */
   "FEATURE_NOT_ENTITLED",
+  // ── control-plane: status pages (StatusService; services/status/v1/status.proto) ──
+  /** NotFound: the environment's current release declares no forge.StatusPage, so it has no page (opt-in). */
+  "status_page_not_declared",
+  /** InvalidArgument: a component id the environment's current declaration does not have. */
+  "component_not_declared",
+  /** FailedPrecondition: the incident moved past the revision the caller read; nothing was written. */
+  "status_revision_conflict",
+  /** PermissionDenied: publishing, an override or hiding needs a person in a browser session of the console. */
+  "console_session_required",
 ] as const;
 
 export type ErrorReason = (typeof ERROR_REASONS)[number];

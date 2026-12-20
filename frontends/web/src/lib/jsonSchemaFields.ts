@@ -129,13 +129,19 @@ function orderProperties(entries: Array<[string, JsonSchema]>, required: Set<str
     .map(({ entry }) => entry);
 }
 
-export function actionParamFields(paramsSchema: JsonSchema | undefined, order: readonly string[] = []): ActionParamField[] {
+export function actionParamFields(
+  paramsSchema: JsonSchema | undefined,
+  order: readonly string[] = [],
+  options: { reservedParams?: ReadonlySet<string>; numericArraysAsJson?: boolean } = {},
+): ActionParamField[] {
   const required = new Set(paramsSchema?.required ?? []);
   return orderProperties(schemaProperties(paramsSchema), required, order)
-    .filter(([name]) => !RESERVED_PARAMS.has(name))
+    .filter(([name]) => !(options.reservedParams ?? RESERVED_PARAMS).has(name))
     .map(([name, property]) => {
       const isRequired = required.has(name);
-      const valueKind = valueKindOf(property);
+      const itemType = schemaType(property.items);
+      const valueKind = options.numericArraysAsJson && schemaType(property) === "array" && (itemType === "integer" || itemType === "number")
+        ? "json" : valueKindOf(property);
       const example = exampleFor(property, valueKind);
       const base = {
         key: name,

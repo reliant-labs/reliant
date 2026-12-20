@@ -8,7 +8,7 @@
  *   Overview · Inbox (count) · Agents › ·
  *   Services ▾ (Releases, Environments, Previews) ·
  *   Observability ▾ (Dashboards, Logs, Traces, Errors, Alerts, Runbooks, More views ▾) ·
- *   Tests ▾ · Data ▾ (Databases, Storage, Auth) ·
+ *   Tests ▾ · Data ▾ (Databases, Storage, Auth, Admin actions behind ADMIN_ACTIONS_UI) ·
  *   Insights ▾ (Product analytics, Experiments, ML ›, Sessions, Site insights) ·
  *   Security ▾ (Vulnerabilities, SBOMs, Secrets, Activity) ·
  *   GTM › (org-gated) · Configure ▾ (Domains, Usage)
