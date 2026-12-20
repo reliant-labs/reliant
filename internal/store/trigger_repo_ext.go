@@ -199,6 +199,7 @@ var triggerDefinitionColumns = []string{
 	TriggerFieldFilter, TriggerFieldConnectionID, TriggerFieldWorkflowTrigger, TriggerFieldNoMachine,
 	TriggerFieldMachinePoolID, TriggerFieldActingIdentity, TriggerFieldPlacementPriority,
 	TriggerFieldConcurrencyMaxRunning, TriggerFieldConcurrencyMaxRunningPerKey, TriggerFieldConcurrencyPerMember,
+	TriggerFieldRateLimitRuns, TriggerFieldRateLimitPerSeconds,
 }
 
 // ReplaceTrigger rewrites a trigger's definition and stamps updated_at, or
@@ -601,6 +602,11 @@ func triggerFromCore(t *core.Trigger) (*Trigger, error) {
 		ConcurrencyMaxRunningPerKey: concurrencyColumn(t.Concurrency.MaxRunningPerKey),
 		ConcurrencyPerMember:        concurrencyColumn(t.Concurrency.PerMember),
 	}
+	// No limit of its own is NULL in both, which
+	// triggers_rate_limit_override_bounds pairs.
+	if rl := t.RateLimit; rl != nil {
+		row.RateLimitRuns, row.RateLimitPerSeconds = rateLimitColumns(rl)
+	}
 	// A no-machine trigger's empty daemon is NULL, which is what
 	// triggers_no_machine_names_no_daemon_check pairs with no_machine.
 	if t.DaemonID != "" {
@@ -663,6 +669,7 @@ func triggerToCore(row *Trigger) (*core.Trigger, error) {
 			MaxRunningPerKey: concurrencyValue(row.ConcurrencyMaxRunningPerKey),
 			PerMember:        concurrencyValue(row.ConcurrencyPerMember),
 		},
+		RateLimit: rateLimitValue(row.RateLimitRuns, row.RateLimitPerSeconds),
 	}
 	if row.DaemonID != nil {
 		t.DaemonID = *row.DaemonID
@@ -703,6 +710,24 @@ func concurrencyValue(v *int32) uint32 {
 		return 0
 	}
 	return uint32(*v)
+}
+
+// rateLimitColumns stores a trigger's own rate_limit: runs, and its window in
+// whole seconds (the handler parsed it within triggerspec's bounds, which the
+// CHECK repeats).
+func rateLimitColumns(rl *core.TriggerRateLimit) (runs, perSeconds *int32) {
+	r := int32(min(max(rl.Runs, 0), math.MaxInt32))
+	p := int32(min(max(int64(rl.Per/time.Second), 0), math.MaxInt32))
+	return &r, &p
+}
+
+// rateLimitValue reads a trigger's own rate_limit back: nil unless both
+// columns are set (the CHECK refuses one without the other).
+func rateLimitValue(runs, perSeconds *int32) *core.TriggerRateLimit {
+	if runs == nil || perSeconds == nil || *runs <= 0 || *perSeconds <= 0 {
+		return nil
+	}
+	return &core.TriggerRateLimit{Runs: int(*runs), Per: time.Duration(*perSeconds) * time.Second}
 }
 
 func triggersToCore(rows []*Trigger) ([]*core.Trigger, error) {

@@ -741,7 +741,8 @@ message WorkflowTrigger {
   // detail starting "rate_limited:", launches nothing, and can be replayed.
   // Unset means no limit. Applied after origin_filter, filter and
   // dedupe_key, so an event they turn away never counts; a manual run is
-  // never limited, but counts.
+  // never limited, but counts. An activation may replace it with its own
+  // (Trigger.rate_limit), narrower or wider.
   TriggerRateLimit rate_limit = 9;
 
   // CEL bool over `trigger`, evaluated BEFORE `filter`, that decides whether an
@@ -775,6 +776,11 @@ message WorkflowTrigger {
 // the firings that launched or are about to (a firing that failed to launch
 // does not count). It holds across every server replica: the count and the
 // firing's record are one transaction, taken in turn per activation.
+//
+// As an activation's own limit (TriggerDefinition.rate_limit,
+// WorkflowTriggerOverride.rate_limit) it replaces the declared one whole, and
+// on a write the zero value (runs 0, per empty) clears it back to the
+// workflow's.
 message TriggerRateLimit {
   // At most this many runs, 1 to 1000.
   int32 runs = 1;
@@ -858,6 +864,11 @@ message Trigger {
   // TriggerDefinition.concurrency. Unset when it sets none (it shares the
   // workflow's pool and caps).
   TriggerConcurrency concurrency = 40;
+
+  // This trigger's own rate_limit; see TriggerDefinition.rate_limit. Unset
+  // when it sets none: an activation then runs under its declaration's
+  // rate_limit (WorkflowTrigger.rate_limit), if any.
+  TriggerRateLimit rate_limit = 41;
 
   // Read-only: how this trigger's recent firings went.
   TriggerHealth health = 15;
@@ -1262,6 +1273,17 @@ message TriggerDefinition {
   // absent); 0 clears it back to the workflow's; above 0 sets it.
   TriggerConcurrency concurrency = 30;
 
+  // Event-driven triggers only: this trigger's own rate_limit
+  // (TriggerRateLimit). On an activation it replaces its declaration's
+  // rate_limit whole, narrower or wider, or sets one where the declaration
+  // has none; on an ad hoc trigger it is the trigger's limit. Unlike the rest
+  // of this message, it is a patch on UpdateTrigger: absent keeps the stored
+  // value (a client that predates the field sends it absent); the zero value
+  // (runs 0, per empty) clears it back to the declaration's; anything else
+  // must be a valid limit (runs 1 to 1000, per 1m to 168h) and replaces it.
+  // Refused with InvalidArgument on a schedule trigger.
+  TriggerRateLimit rate_limit = 31;
+
   // Send an OS notification when a run completes successfully
   // (Trigger.notify_on_complete); never an Inbox item. Replaced on update, like every
   // other field here, so a client editing a trigger must send the current
@@ -1594,6 +1616,11 @@ message WorkflowTriggerOverride {
   // (EnableWorkflowRequest.concurrency): a field set here wins over the
   // shared one, with the same meaning (0 clears, above 0 sets).
   TriggerConcurrency concurrency = 11;
+
+  // This trigger's own rate_limit, as TriggerDefinition.rate_limit: absent
+  // keeps an existing activation's stored value (a new one gets none: the
+  // declaration's), the zero value clears it, anything else replaces it.
+  TriggerRateLimit rate_limit = 12;
 
   // Replaces the shared connection for this integration trigger.
   optional string connection_id = 5;

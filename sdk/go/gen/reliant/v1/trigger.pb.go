@@ -1450,7 +1450,8 @@ type WorkflowTrigger struct {
 	// detail starting "rate_limited:", launches nothing, and can be replayed.
 	// Unset means no limit. Applied after origin_filter, filter and
 	// dedupe_key, so an event they turn away never counts; a manual run is
-	// never limited, but counts.
+	// never limited, but counts. An activation may replace it with its own
+	// (Trigger.rate_limit), narrower or wider.
 	RateLimit *TriggerRateLimit `protobuf:"bytes,9,opt,name=rate_limit,json=rateLimit,proto3" json:"rate_limit,omitempty"`
 	// CEL bool over `trigger`, evaluated BEFORE `filter`, that decides whether an
 	// event is wanted given WHO CAUSED IT: it reads trigger.origin, which says
@@ -1665,6 +1666,11 @@ func (*WorkflowTrigger_RecordDue) isWorkflowTrigger_Source() {}
 // the firings that launched or are about to (a firing that failed to launch
 // does not count). It holds across every server replica: the count and the
 // firing's record are one transaction, taken in turn per activation.
+//
+// As an activation's own limit (TriggerDefinition.rate_limit,
+// WorkflowTriggerOverride.rate_limit) it replaces the declared one whole, and
+// on a write the zero value (runs 0, per empty) clears it back to the
+// workflow's.
 type TriggerRateLimit struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// At most this many runs, 1 to 1000.
@@ -1777,6 +1783,10 @@ type Trigger struct {
 	// TriggerDefinition.concurrency. Unset when it sets none (it shares the
 	// workflow's pool and caps).
 	Concurrency *TriggerConcurrency `protobuf:"bytes,40,opt,name=concurrency,proto3" json:"concurrency,omitempty"`
+	// This trigger's own rate_limit; see TriggerDefinition.rate_limit. Unset
+	// when it sets none: an activation then runs under its declaration's
+	// rate_limit (WorkflowTrigger.rate_limit), if any.
+	RateLimit *TriggerRateLimit `protobuf:"bytes,41,opt,name=rate_limit,json=rateLimit,proto3" json:"rate_limit,omitempty"`
 	// Read-only: how this trigger's recent firings went.
 	Health *TriggerHealth `protobuf:"bytes,15,opt,name=health,proto3" json:"health,omitempty"`
 	// Read-only: name of the project the runs execute in. Empty if it was
@@ -2040,6 +2050,13 @@ func (x *Trigger) GetPlacementPriority() int32 {
 func (x *Trigger) GetConcurrency() *TriggerConcurrency {
 	if x != nil {
 		return x.Concurrency
+	}
+	return nil
+}
+
+func (x *Trigger) GetRateLimit() *TriggerRateLimit {
+	if x != nil {
+		return x.RateLimit
 	}
 	return nil
 }
@@ -3054,6 +3071,16 @@ type TriggerDefinition struct {
 	// keeps the stored value (a client that predates the field sends it
 	// absent); 0 clears it back to the workflow's; above 0 sets it.
 	Concurrency *TriggerConcurrency `protobuf:"bytes,30,opt,name=concurrency,proto3" json:"concurrency,omitempty"`
+	// Event-driven triggers only: this trigger's own rate_limit
+	// (TriggerRateLimit). On an activation it replaces its declaration's
+	// rate_limit whole, narrower or wider, or sets one where the declaration
+	// has none; on an ad hoc trigger it is the trigger's limit. Unlike the rest
+	// of this message, it is a patch on UpdateTrigger: absent keeps the stored
+	// value (a client that predates the field sends it absent); the zero value
+	// (runs 0, per empty) clears it back to the declaration's; anything else
+	// must be a valid limit (runs 1 to 1000, per 1m to 168h) and replaces it.
+	// Refused with InvalidArgument on a schedule trigger.
+	RateLimit *TriggerRateLimit `protobuf:"bytes,31,opt,name=rate_limit,json=rateLimit,proto3" json:"rate_limit,omitempty"`
 	// Send an OS notification when a run completes successfully
 	// (Trigger.notify_on_complete); never an Inbox item. Replaced on update, like every
 	// other field here, so a client editing a trigger must send the current
@@ -3216,6 +3243,13 @@ func (x *TriggerDefinition) GetPlacementPriority() int32 {
 func (x *TriggerDefinition) GetConcurrency() *TriggerConcurrency {
 	if x != nil {
 		return x.Concurrency
+	}
+	return nil
+}
+
+func (x *TriggerDefinition) GetRateLimit() *TriggerRateLimit {
+	if x != nil {
+		return x.RateLimit
 	}
 	return nil
 }
@@ -4595,6 +4629,10 @@ type WorkflowTriggerOverride struct {
 	// (EnableWorkflowRequest.concurrency): a field set here wins over the
 	// shared one, with the same meaning (0 clears, above 0 sets).
 	Concurrency *TriggerConcurrency `protobuf:"bytes,11,opt,name=concurrency,proto3" json:"concurrency,omitempty"`
+	// This trigger's own rate_limit, as TriggerDefinition.rate_limit: absent
+	// keeps an existing activation's stored value (a new one gets none: the
+	// declaration's), the zero value clears it, anything else replaces it.
+	RateLimit *TriggerRateLimit `protobuf:"bytes,12,opt,name=rate_limit,json=rateLimit,proto3" json:"rate_limit,omitempty"`
 	// Replaces the shared connection for this integration trigger.
 	ConnectionId *string `protobuf:"bytes,5,opt,name=connection_id,json=connectionId,proto3,oneof" json:"connection_id,omitempty"`
 	// Replaces the shared prompt for this trigger.
@@ -4686,6 +4724,13 @@ func (x *WorkflowTriggerOverride) GetPlacementPriority() int32 {
 func (x *WorkflowTriggerOverride) GetConcurrency() *TriggerConcurrency {
 	if x != nil {
 		return x.Concurrency
+	}
+	return nil
+}
+
+func (x *WorkflowTriggerOverride) GetRateLimit() *TriggerRateLimit {
+	if x != nil {
+		return x.RateLimit
 	}
 	return nil
 }
@@ -6738,7 +6783,7 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x06source\"8\n" +
 	"\x10TriggerRateLimit\x12\x12\n" +
 	"\x04runs\x18\x01 \x01(\x05R\x04runs\x12\x10\n" +
-	"\x03per\x18\x02 \x01(\tR\x03per\"\xa4\x10\n" +
+	"\x03per\x18\x02 \x01(\tR\x03per\"\xe1\x10\n" +
 	"\aTrigger\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -6767,7 +6812,9 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x0fmachine_pool_id\x18! \x01(\tR\rmachinePoolId\x12*\n" +
 	"\x11machine_pool_name\x18\" \x01(\tR\x0fmachinePoolName\x122\n" +
 	"\x12placement_priority\x18' \x01(\x05H\x04R\x11placementPriority\x88\x01\x01\x12@\n" +
-	"\vconcurrency\x18( \x01(\v2\x1e.reliant.v1.TriggerConcurrencyR\vconcurrency\x121\n" +
+	"\vconcurrency\x18( \x01(\v2\x1e.reliant.v1.TriggerConcurrencyR\vconcurrency\x12;\n" +
+	"\n" +
+	"rate_limit\x18) \x01(\v2\x1c.reliant.v1.TriggerRateLimitR\trateLimit\x121\n" +
 	"\x06health\x18\x0f \x01(\v2\x19.reliant.v1.TriggerHealthR\x06health\x12!\n" +
 	"\fproject_name\x18\x10 \x01(\tR\vprojectName\x12\x1f\n" +
 	"\vdaemon_name\x18\x11 \x01(\tR\n" +
@@ -6888,7 +6935,7 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12\x1a\n" +
-	"\bverified\x18\x04 \x01(\bR\bverified\"\xbb\v\n" +
+	"\bverified\x18\x04 \x01(\bR\bverified\"\xf8\v\n" +
 	"\x11TriggerDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
@@ -6905,7 +6952,9 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"no_machine\x18\x0e \x01(\bR\tnoMachine\x12&\n" +
 	"\x0fmachine_pool_id\x18\x1a \x01(\tR\rmachinePoolId\x122\n" +
 	"\x12placement_priority\x18\x1d \x01(\x05H\x03R\x11placementPriority\x88\x01\x01\x12@\n" +
-	"\vconcurrency\x18\x1e \x01(\v2\x1e.reliant.v1.TriggerConcurrencyR\vconcurrency\x12,\n" +
+	"\vconcurrency\x18\x1e \x01(\v2\x1e.reliant.v1.TriggerConcurrencyR\vconcurrency\x12;\n" +
+	"\n" +
+	"rate_limit\x18\x1f \x01(\v2\x1c.reliant.v1.TriggerRateLimitR\trateLimit\x12,\n" +
 	"\x12notify_on_complete\x18\n" +
 	" \x01(\bR\x10notifyOnComplete\x12\x16\n" +
 	"\x06filter\x18\v \x01(\tR\x06filter\x12(\n" +
@@ -7022,7 +7071,7 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0e\n" +
 	"\f_worktree_idB\x15\n" +
-	"\x13_placement_priority\"\xd6\x05\n" +
+	"\x13_placement_priority\"\x93\x06\n" +
 	"\x17WorkflowTriggerOverride\x12\x18\n" +
 	"\atrigger\x18\x01 \x01(\tR\atrigger\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12 \n" +
@@ -7032,7 +7081,9 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x0fmachine_pool_id\x18\b \x01(\tH\x03R\rmachinePoolId\x88\x01\x01\x122\n" +
 	"\x12placement_priority\x18\n" +
 	" \x01(\x05H\x04R\x11placementPriority\x88\x01\x01\x12@\n" +
-	"\vconcurrency\x18\v \x01(\v2\x1e.reliant.v1.TriggerConcurrencyR\vconcurrency\x12(\n" +
+	"\vconcurrency\x18\v \x01(\v2\x1e.reliant.v1.TriggerConcurrencyR\vconcurrency\x12;\n" +
+	"\n" +
+	"rate_limit\x18\f \x01(\v2\x1c.reliant.v1.TriggerRateLimitR\trateLimit\x12(\n" +
 	"\rconnection_id\x18\x05 \x01(\tH\x05R\fconnectionId\x88\x01\x01\x12\x1d\n" +
 	"\amessage\x18\x06 \x01(\tH\x06R\amessage\x88\x01\x01\x12G\n" +
 	"\x06params\x18\a \x03(\v2/.reliant.v1.WorkflowTriggerOverride.ParamsEntryR\x06params\x123\n" +
@@ -7453,132 +7504,135 @@ var file_reliant_v1_trigger_proto_depIdxs = []int32{
 	24,  // 19: reliant.v1.Trigger.last_event:type_name -> reliant.v1.TriggerEvent
 	23,  // 20: reliant.v1.Trigger.changes:type_name -> reliant.v1.TriggerChange
 	21,  // 21: reliant.v1.Trigger.concurrency:type_name -> reliant.v1.TriggerConcurrency
-	9,   // 22: reliant.v1.Trigger.health:type_name -> reliant.v1.TriggerHealth
-	12,  // 23: reliant.v1.Trigger.schedule:type_name -> reliant.v1.ScheduleSource
-	13,  // 24: reliant.v1.Trigger.webhook:type_name -> reliant.v1.WebhookSource
-	15,  // 25: reliant.v1.Trigger.integration:type_name -> reliant.v1.IntegrationSource
-	17,  // 26: reliant.v1.Trigger.workflow_event:type_name -> reliant.v1.WorkflowEventSource
-	16,  // 27: reliant.v1.Trigger.record_due:type_name -> reliant.v1.RecordDueSource
-	3,   // 28: reliant.v1.Trigger.acting_identity:type_name -> reliant.v1.ActingIdentity
-	22,  // 29: reliant.v1.Trigger.definition_source:type_name -> reliant.v1.TriggerDefinitionSource
-	4,   // 30: reliant.v1.Trigger.unattended_funding:type_name -> reliant.v1.UnattendedFunding
-	1,   // 31: reliant.v1.TriggerEvent.kind:type_name -> reliant.v1.TriggerEventKind
-	2,   // 32: reliant.v1.TriggerEvent.outcome:type_name -> reliant.v1.TriggerEventOutcome
-	95,  // 33: reliant.v1.TriggerEvent.payload:type_name -> google.protobuf.Struct
-	11,  // 34: reliant.v1.TriggerEvent.run:type_name -> reliant.v1.TriggerEventRun
-	26,  // 35: reliant.v1.TriggerEvent.sender:type_name -> reliant.v1.TriggerSender
-	25,  // 36: reliant.v1.TriggerEvent.definition:type_name -> reliant.v1.TriggerEventDefinition
-	83,  // 37: reliant.v1.TriggerDefinition.presets:type_name -> reliant.v1.TriggerDefinition.PresetsEntry
-	84,  // 38: reliant.v1.TriggerDefinition.params:type_name -> reliant.v1.TriggerDefinition.ParamsEntry
-	21,  // 39: reliant.v1.TriggerDefinition.concurrency:type_name -> reliant.v1.TriggerConcurrency
-	12,  // 40: reliant.v1.TriggerDefinition.schedule:type_name -> reliant.v1.ScheduleSource
-	13,  // 41: reliant.v1.TriggerDefinition.webhook:type_name -> reliant.v1.WebhookSource
-	15,  // 42: reliant.v1.TriggerDefinition.integration:type_name -> reliant.v1.IntegrationSource
-	17,  // 43: reliant.v1.TriggerDefinition.workflow_event:type_name -> reliant.v1.WorkflowEventSource
-	16,  // 44: reliant.v1.TriggerDefinition.record_due:type_name -> reliant.v1.RecordDueSource
-	3,   // 45: reliant.v1.TriggerDefinition.acting_identity:type_name -> reliant.v1.ActingIdentity
-	4,   // 46: reliant.v1.TriggerDefinition.unattended_funding:type_name -> reliant.v1.UnattendedFunding
-	27,  // 47: reliant.v1.CreateTriggerRequest.trigger:type_name -> reliant.v1.TriggerDefinition
-	20,  // 48: reliant.v1.CreateTriggerResponse.trigger:type_name -> reliant.v1.Trigger
-	28,  // 49: reliant.v1.CreateTriggerResponse.webhook:type_name -> reliant.v1.WebhookCredential
-	31,  // 50: reliant.v1.CreateTriggerResponse.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
-	20,  // 51: reliant.v1.RotateWebhookTokenResponse.trigger:type_name -> reliant.v1.Trigger
-	28,  // 52: reliant.v1.RotateWebhookTokenResponse.webhook:type_name -> reliant.v1.WebhookCredential
-	20,  // 53: reliant.v1.GetTriggerResponse.trigger:type_name -> reliant.v1.Trigger
-	20,  // 54: reliant.v1.ListTriggersResponse.triggers:type_name -> reliant.v1.Trigger
-	27,  // 55: reliant.v1.UpdateTriggerRequest.trigger:type_name -> reliant.v1.TriggerDefinition
-	20,  // 56: reliant.v1.UpdateTriggerResponse.trigger:type_name -> reliant.v1.Trigger
-	31,  // 57: reliant.v1.UpdateTriggerResponse.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
-	20,  // 58: reliant.v1.ChooseDailyBriefResponse.trigger:type_name -> reliant.v1.Trigger
-	20,  // 59: reliant.v1.SetTriggerEnabledResponse.trigger:type_name -> reliant.v1.Trigger
-	31,  // 60: reliant.v1.SetTriggerEnabledResponse.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
-	21,  // 61: reliant.v1.EnableWorkflowRequest.concurrency:type_name -> reliant.v1.TriggerConcurrency
-	85,  // 62: reliant.v1.EnableWorkflowRequest.connection_ids:type_name -> reliant.v1.EnableWorkflowRequest.ConnectionIdsEntry
-	86,  // 63: reliant.v1.EnableWorkflowRequest.params:type_name -> reliant.v1.EnableWorkflowRequest.ParamsEntry
-	87,  // 64: reliant.v1.EnableWorkflowRequest.presets:type_name -> reliant.v1.EnableWorkflowRequest.PresetsEntry
-	47,  // 65: reliant.v1.EnableWorkflowRequest.overrides:type_name -> reliant.v1.WorkflowTriggerOverride
-	3,   // 66: reliant.v1.EnableWorkflowRequest.acting_identity:type_name -> reliant.v1.ActingIdentity
-	4,   // 67: reliant.v1.EnableWorkflowRequest.unattended_funding:type_name -> reliant.v1.UnattendedFunding
-	21,  // 68: reliant.v1.WorkflowTriggerOverride.concurrency:type_name -> reliant.v1.TriggerConcurrency
-	88,  // 69: reliant.v1.WorkflowTriggerOverride.params:type_name -> reliant.v1.WorkflowTriggerOverride.ParamsEntry
-	7,   // 70: reliant.v1.WorkflowTriggerResult.outcome:type_name -> reliant.v1.WorkflowTriggerOutcome
-	20,  // 71: reliant.v1.WorkflowTriggerResult.activation:type_name -> reliant.v1.Trigger
-	28,  // 72: reliant.v1.WorkflowTriggerResult.webhook:type_name -> reliant.v1.WebhookCredential
-	31,  // 73: reliant.v1.WorkflowTriggerResult.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
-	48,  // 74: reliant.v1.EnableWorkflowResponse.results:type_name -> reliant.v1.WorkflowTriggerResult
-	50,  // 75: reliant.v1.EnableWorkflowResponse.secret_requests:type_name -> reliant.v1.WorkflowSecretRequest
-	20,  // 76: reliant.v1.DisableWorkflowResponse.paused:type_name -> reliant.v1.Trigger
-	53,  // 77: reliant.v1.DisableWorkflowResponse.failed:type_name -> reliant.v1.TriggerFailure
-	96,  // 78: reliant.v1.GetActivationCarryResponse.carry:type_name -> reliant.v1.ActivationCarry
-	96,  // 79: reliant.v1.ResetActivationCarryResponse.carry:type_name -> reliant.v1.ActivationCarry
-	2,   // 80: reliant.v1.ListTriggerEventsRequest.outcomes:type_name -> reliant.v1.TriggerEventOutcome
-	24,  // 81: reliant.v1.ListTriggerEventsResponse.events:type_name -> reliant.v1.TriggerEvent
-	24,  // 82: reliant.v1.GetLaunchEventResponse.event:type_name -> reliant.v1.TriggerEvent
-	65,  // 83: reliant.v1.ResolveTriggerSendersResponse.senders:type_name -> reliant.v1.ResolvedTriggerSender
-	24,  // 84: reliant.v1.ReplayCandidate.event:type_name -> reliant.v1.TriggerEvent
-	68,  // 85: reliant.v1.ListReplayEventsResponse.events:type_name -> reliant.v1.ReplayCandidate
-	97,  // 86: reliant.v1.PreviewReplayRequest.replay:type_name -> reliant.v1.ReplayEvent
-	26,  // 87: reliant.v1.PreviewReplayRequest.sender:type_name -> reliant.v1.TriggerSender
-	89,  // 88: reliant.v1.PreviewReplayResponse.inputs:type_name -> reliant.v1.PreviewReplayResponse.InputsEntry
-	15,  // 89: reliant.v1.PreviewTriggerMatchesRequest.source:type_name -> reliant.v1.IntegrationSource
-	90,  // 90: reliant.v1.TriggerMatch.attributes:type_name -> reliant.v1.TriggerMatch.AttributesEntry
-	2,   // 91: reliant.v1.TriggerMatch.outcome:type_name -> reliant.v1.TriggerEventOutcome
-	8,   // 92: reliant.v1.TriggerMatch.stage:type_name -> reliant.v1.TriggerMatchStage
-	95,  // 93: reliant.v1.TriggerMatch.payload:type_name -> google.protobuf.Struct
-	24,  // 94: reliant.v1.TriggerMatch.recorded:type_name -> reliant.v1.TriggerEvent
-	73,  // 95: reliant.v1.PreviewTriggerMatchesResponse.events:type_name -> reliant.v1.TriggerMatch
-	77,  // 96: reliant.v1.DraftAutomationResponse.draft:type_name -> reliant.v1.AutomationDraft
-	27,  // 97: reliant.v1.AutomationDraft.definition:type_name -> reliant.v1.TriggerDefinition
-	98,  // 98: reliant.v1.Trigger.ParamsEntry.value:type_name -> google.protobuf.Value
-	98,  // 99: reliant.v1.TriggerDefinition.ParamsEntry.value:type_name -> google.protobuf.Value
-	98,  // 100: reliant.v1.EnableWorkflowRequest.ParamsEntry.value:type_name -> google.protobuf.Value
-	98,  // 101: reliant.v1.WorkflowTriggerOverride.ParamsEntry.value:type_name -> google.protobuf.Value
-	98,  // 102: reliant.v1.PreviewReplayResponse.InputsEntry.value:type_name -> google.protobuf.Value
-	29,  // 103: reliant.v1.TriggerService.CreateTrigger:input_type -> reliant.v1.CreateTriggerRequest
-	34,  // 104: reliant.v1.TriggerService.GetTrigger:input_type -> reliant.v1.GetTriggerRequest
-	36,  // 105: reliant.v1.TriggerService.ListTriggers:input_type -> reliant.v1.ListTriggersRequest
-	38,  // 106: reliant.v1.TriggerService.UpdateTrigger:input_type -> reliant.v1.UpdateTriggerRequest
-	40,  // 107: reliant.v1.TriggerService.DeleteTrigger:input_type -> reliant.v1.DeleteTriggerRequest
-	42,  // 108: reliant.v1.TriggerService.ChooseDailyBrief:input_type -> reliant.v1.ChooseDailyBriefRequest
-	44,  // 109: reliant.v1.TriggerService.SetTriggerEnabled:input_type -> reliant.v1.SetTriggerEnabledRequest
-	54,  // 110: reliant.v1.TriggerService.FireTrigger:input_type -> reliant.v1.FireTriggerRequest
-	60,  // 111: reliant.v1.TriggerService.ListTriggerEvents:input_type -> reliant.v1.ListTriggerEventsRequest
-	56,  // 112: reliant.v1.TriggerService.GetActivationCarry:input_type -> reliant.v1.GetActivationCarryRequest
-	58,  // 113: reliant.v1.TriggerService.ResetActivationCarry:input_type -> reliant.v1.ResetActivationCarryRequest
-	62,  // 114: reliant.v1.TriggerService.GetLaunchEvent:input_type -> reliant.v1.GetLaunchEventRequest
-	32,  // 115: reliant.v1.TriggerService.RotateWebhookToken:input_type -> reliant.v1.RotateWebhookTokenRequest
-	46,  // 116: reliant.v1.TriggerService.EnableWorkflow:input_type -> reliant.v1.EnableWorkflowRequest
-	51,  // 117: reliant.v1.TriggerService.DisableWorkflow:input_type -> reliant.v1.DisableWorkflowRequest
-	64,  // 118: reliant.v1.TriggerService.ResolveTriggerSenders:input_type -> reliant.v1.ResolveTriggerSendersRequest
-	67,  // 119: reliant.v1.TriggerService.ListReplayEvents:input_type -> reliant.v1.ListReplayEventsRequest
-	70,  // 120: reliant.v1.TriggerService.PreviewReplay:input_type -> reliant.v1.PreviewReplayRequest
-	72,  // 121: reliant.v1.TriggerService.PreviewTriggerMatches:input_type -> reliant.v1.PreviewTriggerMatchesRequest
-	75,  // 122: reliant.v1.TriggerService.DraftAutomation:input_type -> reliant.v1.DraftAutomationRequest
-	30,  // 123: reliant.v1.TriggerService.CreateTrigger:output_type -> reliant.v1.CreateTriggerResponse
-	35,  // 124: reliant.v1.TriggerService.GetTrigger:output_type -> reliant.v1.GetTriggerResponse
-	37,  // 125: reliant.v1.TriggerService.ListTriggers:output_type -> reliant.v1.ListTriggersResponse
-	39,  // 126: reliant.v1.TriggerService.UpdateTrigger:output_type -> reliant.v1.UpdateTriggerResponse
-	41,  // 127: reliant.v1.TriggerService.DeleteTrigger:output_type -> reliant.v1.DeleteTriggerResponse
-	43,  // 128: reliant.v1.TriggerService.ChooseDailyBrief:output_type -> reliant.v1.ChooseDailyBriefResponse
-	45,  // 129: reliant.v1.TriggerService.SetTriggerEnabled:output_type -> reliant.v1.SetTriggerEnabledResponse
-	55,  // 130: reliant.v1.TriggerService.FireTrigger:output_type -> reliant.v1.FireTriggerResponse
-	61,  // 131: reliant.v1.TriggerService.ListTriggerEvents:output_type -> reliant.v1.ListTriggerEventsResponse
-	57,  // 132: reliant.v1.TriggerService.GetActivationCarry:output_type -> reliant.v1.GetActivationCarryResponse
-	59,  // 133: reliant.v1.TriggerService.ResetActivationCarry:output_type -> reliant.v1.ResetActivationCarryResponse
-	63,  // 134: reliant.v1.TriggerService.GetLaunchEvent:output_type -> reliant.v1.GetLaunchEventResponse
-	33,  // 135: reliant.v1.TriggerService.RotateWebhookToken:output_type -> reliant.v1.RotateWebhookTokenResponse
-	49,  // 136: reliant.v1.TriggerService.EnableWorkflow:output_type -> reliant.v1.EnableWorkflowResponse
-	52,  // 137: reliant.v1.TriggerService.DisableWorkflow:output_type -> reliant.v1.DisableWorkflowResponse
-	66,  // 138: reliant.v1.TriggerService.ResolveTriggerSenders:output_type -> reliant.v1.ResolveTriggerSendersResponse
-	69,  // 139: reliant.v1.TriggerService.ListReplayEvents:output_type -> reliant.v1.ListReplayEventsResponse
-	71,  // 140: reliant.v1.TriggerService.PreviewReplay:output_type -> reliant.v1.PreviewReplayResponse
-	74,  // 141: reliant.v1.TriggerService.PreviewTriggerMatches:output_type -> reliant.v1.PreviewTriggerMatchesResponse
-	76,  // 142: reliant.v1.TriggerService.DraftAutomation:output_type -> reliant.v1.DraftAutomationResponse
-	123, // [123:143] is the sub-list for method output_type
-	103, // [103:123] is the sub-list for method input_type
-	103, // [103:103] is the sub-list for extension type_name
-	103, // [103:103] is the sub-list for extension extendee
-	0,   // [0:103] is the sub-list for field type_name
+	19,  // 22: reliant.v1.Trigger.rate_limit:type_name -> reliant.v1.TriggerRateLimit
+	9,   // 23: reliant.v1.Trigger.health:type_name -> reliant.v1.TriggerHealth
+	12,  // 24: reliant.v1.Trigger.schedule:type_name -> reliant.v1.ScheduleSource
+	13,  // 25: reliant.v1.Trigger.webhook:type_name -> reliant.v1.WebhookSource
+	15,  // 26: reliant.v1.Trigger.integration:type_name -> reliant.v1.IntegrationSource
+	17,  // 27: reliant.v1.Trigger.workflow_event:type_name -> reliant.v1.WorkflowEventSource
+	16,  // 28: reliant.v1.Trigger.record_due:type_name -> reliant.v1.RecordDueSource
+	3,   // 29: reliant.v1.Trigger.acting_identity:type_name -> reliant.v1.ActingIdentity
+	22,  // 30: reliant.v1.Trigger.definition_source:type_name -> reliant.v1.TriggerDefinitionSource
+	4,   // 31: reliant.v1.Trigger.unattended_funding:type_name -> reliant.v1.UnattendedFunding
+	1,   // 32: reliant.v1.TriggerEvent.kind:type_name -> reliant.v1.TriggerEventKind
+	2,   // 33: reliant.v1.TriggerEvent.outcome:type_name -> reliant.v1.TriggerEventOutcome
+	95,  // 34: reliant.v1.TriggerEvent.payload:type_name -> google.protobuf.Struct
+	11,  // 35: reliant.v1.TriggerEvent.run:type_name -> reliant.v1.TriggerEventRun
+	26,  // 36: reliant.v1.TriggerEvent.sender:type_name -> reliant.v1.TriggerSender
+	25,  // 37: reliant.v1.TriggerEvent.definition:type_name -> reliant.v1.TriggerEventDefinition
+	83,  // 38: reliant.v1.TriggerDefinition.presets:type_name -> reliant.v1.TriggerDefinition.PresetsEntry
+	84,  // 39: reliant.v1.TriggerDefinition.params:type_name -> reliant.v1.TriggerDefinition.ParamsEntry
+	21,  // 40: reliant.v1.TriggerDefinition.concurrency:type_name -> reliant.v1.TriggerConcurrency
+	19,  // 41: reliant.v1.TriggerDefinition.rate_limit:type_name -> reliant.v1.TriggerRateLimit
+	12,  // 42: reliant.v1.TriggerDefinition.schedule:type_name -> reliant.v1.ScheduleSource
+	13,  // 43: reliant.v1.TriggerDefinition.webhook:type_name -> reliant.v1.WebhookSource
+	15,  // 44: reliant.v1.TriggerDefinition.integration:type_name -> reliant.v1.IntegrationSource
+	17,  // 45: reliant.v1.TriggerDefinition.workflow_event:type_name -> reliant.v1.WorkflowEventSource
+	16,  // 46: reliant.v1.TriggerDefinition.record_due:type_name -> reliant.v1.RecordDueSource
+	3,   // 47: reliant.v1.TriggerDefinition.acting_identity:type_name -> reliant.v1.ActingIdentity
+	4,   // 48: reliant.v1.TriggerDefinition.unattended_funding:type_name -> reliant.v1.UnattendedFunding
+	27,  // 49: reliant.v1.CreateTriggerRequest.trigger:type_name -> reliant.v1.TriggerDefinition
+	20,  // 50: reliant.v1.CreateTriggerResponse.trigger:type_name -> reliant.v1.Trigger
+	28,  // 51: reliant.v1.CreateTriggerResponse.webhook:type_name -> reliant.v1.WebhookCredential
+	31,  // 52: reliant.v1.CreateTriggerResponse.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
+	20,  // 53: reliant.v1.RotateWebhookTokenResponse.trigger:type_name -> reliant.v1.Trigger
+	28,  // 54: reliant.v1.RotateWebhookTokenResponse.webhook:type_name -> reliant.v1.WebhookCredential
+	20,  // 55: reliant.v1.GetTriggerResponse.trigger:type_name -> reliant.v1.Trigger
+	20,  // 56: reliant.v1.ListTriggersResponse.triggers:type_name -> reliant.v1.Trigger
+	27,  // 57: reliant.v1.UpdateTriggerRequest.trigger:type_name -> reliant.v1.TriggerDefinition
+	20,  // 58: reliant.v1.UpdateTriggerResponse.trigger:type_name -> reliant.v1.Trigger
+	31,  // 59: reliant.v1.UpdateTriggerResponse.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
+	20,  // 60: reliant.v1.ChooseDailyBriefResponse.trigger:type_name -> reliant.v1.Trigger
+	20,  // 61: reliant.v1.SetTriggerEnabledResponse.trigger:type_name -> reliant.v1.Trigger
+	31,  // 62: reliant.v1.SetTriggerEnabledResponse.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
+	21,  // 63: reliant.v1.EnableWorkflowRequest.concurrency:type_name -> reliant.v1.TriggerConcurrency
+	85,  // 64: reliant.v1.EnableWorkflowRequest.connection_ids:type_name -> reliant.v1.EnableWorkflowRequest.ConnectionIdsEntry
+	86,  // 65: reliant.v1.EnableWorkflowRequest.params:type_name -> reliant.v1.EnableWorkflowRequest.ParamsEntry
+	87,  // 66: reliant.v1.EnableWorkflowRequest.presets:type_name -> reliant.v1.EnableWorkflowRequest.PresetsEntry
+	47,  // 67: reliant.v1.EnableWorkflowRequest.overrides:type_name -> reliant.v1.WorkflowTriggerOverride
+	3,   // 68: reliant.v1.EnableWorkflowRequest.acting_identity:type_name -> reliant.v1.ActingIdentity
+	4,   // 69: reliant.v1.EnableWorkflowRequest.unattended_funding:type_name -> reliant.v1.UnattendedFunding
+	21,  // 70: reliant.v1.WorkflowTriggerOverride.concurrency:type_name -> reliant.v1.TriggerConcurrency
+	19,  // 71: reliant.v1.WorkflowTriggerOverride.rate_limit:type_name -> reliant.v1.TriggerRateLimit
+	88,  // 72: reliant.v1.WorkflowTriggerOverride.params:type_name -> reliant.v1.WorkflowTriggerOverride.ParamsEntry
+	7,   // 73: reliant.v1.WorkflowTriggerResult.outcome:type_name -> reliant.v1.WorkflowTriggerOutcome
+	20,  // 74: reliant.v1.WorkflowTriggerResult.activation:type_name -> reliant.v1.Trigger
+	28,  // 75: reliant.v1.WorkflowTriggerResult.webhook:type_name -> reliant.v1.WebhookCredential
+	31,  // 76: reliant.v1.WorkflowTriggerResult.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
+	48,  // 77: reliant.v1.EnableWorkflowResponse.results:type_name -> reliant.v1.WorkflowTriggerResult
+	50,  // 78: reliant.v1.EnableWorkflowResponse.secret_requests:type_name -> reliant.v1.WorkflowSecretRequest
+	20,  // 79: reliant.v1.DisableWorkflowResponse.paused:type_name -> reliant.v1.Trigger
+	53,  // 80: reliant.v1.DisableWorkflowResponse.failed:type_name -> reliant.v1.TriggerFailure
+	96,  // 81: reliant.v1.GetActivationCarryResponse.carry:type_name -> reliant.v1.ActivationCarry
+	96,  // 82: reliant.v1.ResetActivationCarryResponse.carry:type_name -> reliant.v1.ActivationCarry
+	2,   // 83: reliant.v1.ListTriggerEventsRequest.outcomes:type_name -> reliant.v1.TriggerEventOutcome
+	24,  // 84: reliant.v1.ListTriggerEventsResponse.events:type_name -> reliant.v1.TriggerEvent
+	24,  // 85: reliant.v1.GetLaunchEventResponse.event:type_name -> reliant.v1.TriggerEvent
+	65,  // 86: reliant.v1.ResolveTriggerSendersResponse.senders:type_name -> reliant.v1.ResolvedTriggerSender
+	24,  // 87: reliant.v1.ReplayCandidate.event:type_name -> reliant.v1.TriggerEvent
+	68,  // 88: reliant.v1.ListReplayEventsResponse.events:type_name -> reliant.v1.ReplayCandidate
+	97,  // 89: reliant.v1.PreviewReplayRequest.replay:type_name -> reliant.v1.ReplayEvent
+	26,  // 90: reliant.v1.PreviewReplayRequest.sender:type_name -> reliant.v1.TriggerSender
+	89,  // 91: reliant.v1.PreviewReplayResponse.inputs:type_name -> reliant.v1.PreviewReplayResponse.InputsEntry
+	15,  // 92: reliant.v1.PreviewTriggerMatchesRequest.source:type_name -> reliant.v1.IntegrationSource
+	90,  // 93: reliant.v1.TriggerMatch.attributes:type_name -> reliant.v1.TriggerMatch.AttributesEntry
+	2,   // 94: reliant.v1.TriggerMatch.outcome:type_name -> reliant.v1.TriggerEventOutcome
+	8,   // 95: reliant.v1.TriggerMatch.stage:type_name -> reliant.v1.TriggerMatchStage
+	95,  // 96: reliant.v1.TriggerMatch.payload:type_name -> google.protobuf.Struct
+	24,  // 97: reliant.v1.TriggerMatch.recorded:type_name -> reliant.v1.TriggerEvent
+	73,  // 98: reliant.v1.PreviewTriggerMatchesResponse.events:type_name -> reliant.v1.TriggerMatch
+	77,  // 99: reliant.v1.DraftAutomationResponse.draft:type_name -> reliant.v1.AutomationDraft
+	27,  // 100: reliant.v1.AutomationDraft.definition:type_name -> reliant.v1.TriggerDefinition
+	98,  // 101: reliant.v1.Trigger.ParamsEntry.value:type_name -> google.protobuf.Value
+	98,  // 102: reliant.v1.TriggerDefinition.ParamsEntry.value:type_name -> google.protobuf.Value
+	98,  // 103: reliant.v1.EnableWorkflowRequest.ParamsEntry.value:type_name -> google.protobuf.Value
+	98,  // 104: reliant.v1.WorkflowTriggerOverride.ParamsEntry.value:type_name -> google.protobuf.Value
+	98,  // 105: reliant.v1.PreviewReplayResponse.InputsEntry.value:type_name -> google.protobuf.Value
+	29,  // 106: reliant.v1.TriggerService.CreateTrigger:input_type -> reliant.v1.CreateTriggerRequest
+	34,  // 107: reliant.v1.TriggerService.GetTrigger:input_type -> reliant.v1.GetTriggerRequest
+	36,  // 108: reliant.v1.TriggerService.ListTriggers:input_type -> reliant.v1.ListTriggersRequest
+	38,  // 109: reliant.v1.TriggerService.UpdateTrigger:input_type -> reliant.v1.UpdateTriggerRequest
+	40,  // 110: reliant.v1.TriggerService.DeleteTrigger:input_type -> reliant.v1.DeleteTriggerRequest
+	42,  // 111: reliant.v1.TriggerService.ChooseDailyBrief:input_type -> reliant.v1.ChooseDailyBriefRequest
+	44,  // 112: reliant.v1.TriggerService.SetTriggerEnabled:input_type -> reliant.v1.SetTriggerEnabledRequest
+	54,  // 113: reliant.v1.TriggerService.FireTrigger:input_type -> reliant.v1.FireTriggerRequest
+	60,  // 114: reliant.v1.TriggerService.ListTriggerEvents:input_type -> reliant.v1.ListTriggerEventsRequest
+	56,  // 115: reliant.v1.TriggerService.GetActivationCarry:input_type -> reliant.v1.GetActivationCarryRequest
+	58,  // 116: reliant.v1.TriggerService.ResetActivationCarry:input_type -> reliant.v1.ResetActivationCarryRequest
+	62,  // 117: reliant.v1.TriggerService.GetLaunchEvent:input_type -> reliant.v1.GetLaunchEventRequest
+	32,  // 118: reliant.v1.TriggerService.RotateWebhookToken:input_type -> reliant.v1.RotateWebhookTokenRequest
+	46,  // 119: reliant.v1.TriggerService.EnableWorkflow:input_type -> reliant.v1.EnableWorkflowRequest
+	51,  // 120: reliant.v1.TriggerService.DisableWorkflow:input_type -> reliant.v1.DisableWorkflowRequest
+	64,  // 121: reliant.v1.TriggerService.ResolveTriggerSenders:input_type -> reliant.v1.ResolveTriggerSendersRequest
+	67,  // 122: reliant.v1.TriggerService.ListReplayEvents:input_type -> reliant.v1.ListReplayEventsRequest
+	70,  // 123: reliant.v1.TriggerService.PreviewReplay:input_type -> reliant.v1.PreviewReplayRequest
+	72,  // 124: reliant.v1.TriggerService.PreviewTriggerMatches:input_type -> reliant.v1.PreviewTriggerMatchesRequest
+	75,  // 125: reliant.v1.TriggerService.DraftAutomation:input_type -> reliant.v1.DraftAutomationRequest
+	30,  // 126: reliant.v1.TriggerService.CreateTrigger:output_type -> reliant.v1.CreateTriggerResponse
+	35,  // 127: reliant.v1.TriggerService.GetTrigger:output_type -> reliant.v1.GetTriggerResponse
+	37,  // 128: reliant.v1.TriggerService.ListTriggers:output_type -> reliant.v1.ListTriggersResponse
+	39,  // 129: reliant.v1.TriggerService.UpdateTrigger:output_type -> reliant.v1.UpdateTriggerResponse
+	41,  // 130: reliant.v1.TriggerService.DeleteTrigger:output_type -> reliant.v1.DeleteTriggerResponse
+	43,  // 131: reliant.v1.TriggerService.ChooseDailyBrief:output_type -> reliant.v1.ChooseDailyBriefResponse
+	45,  // 132: reliant.v1.TriggerService.SetTriggerEnabled:output_type -> reliant.v1.SetTriggerEnabledResponse
+	55,  // 133: reliant.v1.TriggerService.FireTrigger:output_type -> reliant.v1.FireTriggerResponse
+	61,  // 134: reliant.v1.TriggerService.ListTriggerEvents:output_type -> reliant.v1.ListTriggerEventsResponse
+	57,  // 135: reliant.v1.TriggerService.GetActivationCarry:output_type -> reliant.v1.GetActivationCarryResponse
+	59,  // 136: reliant.v1.TriggerService.ResetActivationCarry:output_type -> reliant.v1.ResetActivationCarryResponse
+	63,  // 137: reliant.v1.TriggerService.GetLaunchEvent:output_type -> reliant.v1.GetLaunchEventResponse
+	33,  // 138: reliant.v1.TriggerService.RotateWebhookToken:output_type -> reliant.v1.RotateWebhookTokenResponse
+	49,  // 139: reliant.v1.TriggerService.EnableWorkflow:output_type -> reliant.v1.EnableWorkflowResponse
+	52,  // 140: reliant.v1.TriggerService.DisableWorkflow:output_type -> reliant.v1.DisableWorkflowResponse
+	66,  // 141: reliant.v1.TriggerService.ResolveTriggerSenders:output_type -> reliant.v1.ResolveTriggerSendersResponse
+	69,  // 142: reliant.v1.TriggerService.ListReplayEvents:output_type -> reliant.v1.ListReplayEventsResponse
+	71,  // 143: reliant.v1.TriggerService.PreviewReplay:output_type -> reliant.v1.PreviewReplayResponse
+	74,  // 144: reliant.v1.TriggerService.PreviewTriggerMatches:output_type -> reliant.v1.PreviewTriggerMatchesResponse
+	76,  // 145: reliant.v1.TriggerService.DraftAutomation:output_type -> reliant.v1.DraftAutomationResponse
+	126, // [126:146] is the sub-list for method output_type
+	106, // [106:126] is the sub-list for method input_type
+	106, // [106:106] is the sub-list for extension type_name
+	106, // [106:106] is the sub-list for extension extendee
+	0,   // [0:106] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_trigger_proto_init() }

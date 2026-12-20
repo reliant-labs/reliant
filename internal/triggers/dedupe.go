@@ -48,10 +48,11 @@ func (in *Intake) declaredDedupeKeyAt(ctx context.Context, trigger *core.Trigger
 
 // admissionFor is what recording ev must check beyond its key: whether its
 // declared dedupe_key already ran (dedupeKey differs from the receiver's key)
-// and the declaration's rate_limit. A manual run is a person's deliberate
-// start, so it is neither deduplicated against nor limited; it keeps the plain
+// and the rate_limit trigger runs under: its own, else its declaration's
+// (EffectiveRateLimit). A manual run is a person's deliberate start, so it is
+// neither deduplicated against nor limited; it keeps the plain
 // insert-if-absent it always had.
-func admissionFor(decl *Declaration, ev InboundEvent, dedupeKey string, manual bool) core.TriggerEventAdmission {
+func admissionFor(trigger *core.Trigger, decl *Declaration, ev InboundEvent, dedupeKey string, manual bool) core.TriggerEventAdmission {
 	var adm core.TriggerEventAdmission
 	if manual {
 		return adm
@@ -59,8 +60,8 @@ func admissionFor(decl *Declaration, ev InboundEvent, dedupeKey string, manual b
 	if dedupeKey != ev.DedupeKey {
 		adm.DeliveryKey = ev.DedupeKey
 	}
-	if decl != nil && decl.RateLimit != nil {
-		adm.MaxRuns, adm.Window = decl.RateLimit.Runs, decl.RateLimit.Per
+	if rl := EffectiveRateLimit(trigger, decl); rl != nil {
+		adm.MaxRuns, adm.Window = rl.Runs, rl.Per
 	}
 	return adm
 }

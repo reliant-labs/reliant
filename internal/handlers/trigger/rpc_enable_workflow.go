@@ -303,6 +303,7 @@ func sameActivationSettings(a, b *core.Trigger) bool {
 		a.MachinePoolID == b.MachinePoolID &&
 		ptrEqual(a.PlacementPriority, b.PlacementPriority) &&
 		a.Concurrency == b.Concurrency &&
+		ptrEqual(a.RateLimit, b.RateLimit) &&
 		a.NotifyOnComplete == b.NotifyOnComplete &&
 		a.ActingIdentity.OrOwner() == b.ActingIdentity.OrOwner() &&
 		// Unstamped reads as any (§11.3), so only org_only differs.
@@ -577,6 +578,9 @@ func (s *Service) workflowActivationDefinition(
 			def.PlacementPriority = override.PlacementPriority
 		}
 		def.Concurrency = triggers.MergeConcurrency(def.Concurrency, override.Concurrency)
+		if override.RateLimit != nil {
+			def.RateLimit = override.RateLimit
+		}
 		if override.ConnectionId != nil {
 			def.ConnectionId = override.ConnectionId
 		}

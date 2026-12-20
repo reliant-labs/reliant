@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
 
 const stormWorkflow = `name: storm
@@ -220,11 +222,101 @@ func TestRateLimit_ManualRunsAreNotLimited(t *testing.T) {
 // insert: no admission at all.
 func TestAdmissionFor(t *testing.T) {
 	ev := InboundEvent{DedupeKey: "t:delivery"}
-	assert.False(t, admissionFor(nil, ev, ev.DedupeKey, false).Active())
-	assert.False(t, admissionFor(&Declaration{}, ev, ev.DedupeKey, false).Active())
+	assert.False(t, admissionFor(nil, nil, ev, ev.DedupeKey, false).Active())
+	assert.False(t, admissionFor(&core.Trigger{}, &Declaration{}, ev, ev.DedupeKey, false).Active())
 
 	decl := &Declaration{}
-	adm := admissionFor(decl, ev, "t:dk:1:abc", false)
+	adm := admissionFor(&core.Trigger{}, decl, ev, "t:dk:1:abc", false)
 	assert.Equal(t, core.TriggerEventAdmission{DeliveryKey: "t:delivery"}, adm, "a declared key keeps the receiver's to fall back on")
-	assert.False(t, admissionFor(decl, ev, "t:dk:1:abc", true).Active(), "a manual run is admitted plainly")
+	assert.False(t, admissionFor(&core.Trigger{}, decl, ev, "t:dk:1:abc", true).Active(), "a manual run is admitted plainly")
+
+	// A trigger's own rate_limit replaces its declaration's whole, and
+	// limits an ad hoc trigger (no declaration) too.
+	declared := &Declaration{RateLimit: &triggerspec.RateLimit{Runs: 6, Per: time.Hour}}
+	own := &core.Trigger{RateLimit: &core.TriggerRateLimit{Runs: 2, Per: 10 * time.Minute}}
+	for _, tc := range []struct {
+		name    string
+		trigger *core.Trigger
+		decl    *Declaration
+		want    core.TriggerEventAdmission
+	}{
+		{"the declaration's", &core.Trigger{}, declared, core.TriggerEventAdmission{MaxRuns: 6, Window: time.Hour}},
+		{"the trigger's over the declaration's", own, declared, core.TriggerEventAdmission{MaxRuns: 2, Window: 10 * time.Minute}},
+		{"the trigger's where none is declared", own, &Declaration{}, core.TriggerEventAdmission{MaxRuns: 2, Window: 10 * time.Minute}},
+		{"an ad hoc trigger's", own, nil, core.TriggerEventAdmission{MaxRuns: 2, Window: 10 * time.Minute}},
+	} {
+		assert.Equal(t, tc.want, admissionFor(tc.trigger, tc.decl, ev, ev.DedupeKey, false), tc.name)
+		assert.False(t, admissionFor(tc.trigger, tc.decl, ev, ev.DedupeKey, true).Active(), "%s: a manual run is admitted plainly", tc.name)
+	}
+}
+
+// An activation's own rate_limit replaces the declared one in the intake:
+// narrower stops a burst sooner, wider lets more through. The declaration
+// (`limited`) allows 3 runs per 10m.
+func TestRateLimit_ActivationOverride(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		own     *core.TriggerRateLimit
+		pending int
+		detail  string
+	}{
+		{"declared", nil, 3, core.RateLimitedDetail(3, 10*time.Minute)},
+		{"narrowed", &core.TriggerRateLimit{Runs: 1, Per: 10 * time.Minute}, 1, core.RateLimitedDetail(1, 10*time.Minute)},
+		{"widened", &core.TriggerRateLimit{Runs: 5, Per: time.Hour}, 5, core.RateLimitedDetail(5, time.Hour)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			trig := stormActivation("limited", core.TriggerKindWebhook)
+			trig.RateLimit = tc.own
+			now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+			intake, starter, _ := newStormIntake(t, trig, &now)
+			pending := 0
+			for i := range 8 {
+				now = now.Add(time.Minute)
+				res, err := intake.Accept(context.Background(), trig, hookEvent(trig, fmt.Sprint("d", i)), AcceptOptions{})
+				require.NoError(t, err)
+				if res.Outcome == core.TriggerEventPending {
+					pending++
+					continue
+				}
+				require.Equal(t, core.TriggerEventSkipped, res.Outcome)
+				assert.Equal(t, tc.detail, res.Detail)
+			}
+			assert.Equal(t, tc.pending, pending)
+			assert.Equal(t, tc.pending, distinctFires(starter))
+		})
+	}
+}
+
+func TestApplyRateLimit(t *testing.T) {
+	stored := &core.TriggerRateLimit{Runs: 6, Per: time.Hour}
+	for _, tc := range []struct {
+		name    string
+		patch   *reliantv1.TriggerRateLimit
+		want    *core.TriggerRateLimit
+		wantErr string
+	}{
+		{name: "absent keeps", patch: nil, want: stored},
+		{name: "zero clears", patch: &reliantv1.TriggerRateLimit{}, want: nil},
+		{name: "a limit replaces", patch: &reliantv1.TriggerRateLimit{Runs: 20, Per: "24h"}, want: &core.TriggerRateLimit{Runs: 20, Per: 24 * time.Hour}},
+		{name: "runs 0 with a window", patch: &reliantv1.TriggerRateLimit{Per: "1h"}, wantErr: "rate_limit: runs is 0"},
+		{name: "runs over 1000", patch: &reliantv1.TriggerRateLimit{Runs: 1001, Per: "1h"}, wantErr: "runs is 1001"},
+		{name: "no window", patch: &reliantv1.TriggerRateLimit{Runs: 3}, wantErr: "per is required"},
+		{name: "a window under a minute", patch: &reliantv1.TriggerRateLimit{Runs: 3, Per: "30s"}, wantErr: "outside"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ApplyRateLimit(stored, tc.patch)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				var ce *ConfigError
+				require.ErrorAs(t, err, &ce)
+				assert.Equal(t, stored, got, "a refused patch keeps the stored limit")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+	assert.Equal(t, &reliantv1.TriggerRateLimit{Runs: 6, Per: "1h"}, RateLimitToProto(stored))
+	assert.Equal(t, &reliantv1.TriggerRateLimit{Runs: 2, Per: "1h30m"}, RateLimitToProto(&core.TriggerRateLimit{Runs: 2, Per: 90 * time.Minute}))
+	assert.Nil(t, RateLimitToProto(nil))
 }

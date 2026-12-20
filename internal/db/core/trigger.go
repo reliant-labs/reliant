@@ -284,6 +284,14 @@ type TriggerConcurrency struct {
 // workflow's capacity pool and caps.
 func (c TriggerConcurrency) IsZero() bool { return c == TriggerConcurrency{} }
 
+// TriggerRateLimit is a trigger's own rate_limit (reliant.v1.TriggerRateLimit):
+// at most Runs runs in any sliding window of Per. On an activation it replaces
+// its declaration's rate_limit whole.
+type TriggerRateLimit struct {
+	Runs int
+	Per  time.Duration
+}
+
 // Trigger is a stored trigger definition. UserID is the owner, and the
 // identity every run it launches executes as.
 type Trigger struct {
@@ -330,6 +338,10 @@ type Trigger struct {
 	// capacity pool (store.ActivationCapacityPool); the zero value shares
 	// the workflow's pool and caps.
 	Concurrency TriggerConcurrency
+	// RateLimit is this trigger's own rate_limit: on an activation it
+	// replaces its declaration's, narrower or wider. Nil: the declaration's
+	// (none for an ad hoc trigger).
+	RateLimit *TriggerRateLimit
 	// CatalogDaemonID is not stored. For a pool-bound trigger the fire paths
 	// set it to a member on the pool's agreed catalog, so the declaration,
 	// filter, inputs and concurrency are read from the catalog its runs are

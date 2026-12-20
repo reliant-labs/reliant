@@ -948,6 +948,9 @@ func printTriggerDetailWith(out io.Writer, t *reliantv1.Trigger, connection stri
 	if c := concurrencyLabel(t.GetConcurrency()); c != "" {
 		fmt.Fprintf(w, "Concurrency:\t%s\n", c)
 	}
+	if rl := t.GetRateLimit(); rl != nil {
+		fmt.Fprintf(w, "Rate limit:\t%d runs per %s (its own, over the workflow's)\n", rl.GetRuns(), rl.GetPer())
+	}
 	fmt.Fprintf(w, "Acting as:\t%s\n", actingIdentityLabel(t.GetActingIdentity()))
 	if connection != "" {
 		fmt.Fprintf(w, "Connection:\t%s\n", connection)

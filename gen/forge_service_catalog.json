@@ -6976,6 +6976,11 @@
               "type_name": "reliant.v1.TriggerConcurrency"
             },
             {
+              "name": "rate_limit",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerRateLimit"
+            },
+            {
               "name": "health",
               "kind": "message",
               "type_name": "reliant.v1.TriggerHealth"
@@ -7394,6 +7399,16 @@
               "repeated": true
             }
           ],
+          "reliant.v1.TriggerRateLimit": [
+            {
+              "name": "runs",
+              "kind": "int32"
+            },
+            {
+              "name": "per",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.TriggerRebinding": [
             {
               "name": "project_id",
@@ -7555,6 +7570,7 @@
           "reliant.v1.TriggerEventRun": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerHealth": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerOffer": "reliant/v1/automation_takeover.proto",
+          "reliant.v1.TriggerRateLimit": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerRebinding": "reliant/v1/automation_takeover.proto",
           "reliant.v1.TriggerSender": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerSetupIssue": "reliant/v1/trigger.proto",
@@ -83640,6 +83656,11 @@
               "type_name": "reliant.v1.TriggerConcurrency"
             },
             {
+              "name": "rate_limit",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerRateLimit"
+            },
+            {
               "name": "health",
               "kind": "message",
               "type_name": "reliant.v1.TriggerHealth"
@@ -83868,6 +83889,11 @@
               "name": "concurrency",
               "kind": "message",
               "type_name": "reliant.v1.TriggerConcurrency"
+            },
+            {
+              "name": "rate_limit",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerRateLimit"
             },
             {
               "name": "notify_on_complete",
@@ -84208,6 +84234,16 @@
               "optional": true
             }
           ],
+          "reliant.v1.TriggerRateLimit": [
+            {
+              "name": "runs",
+              "kind": "int32"
+            },
+            {
+              "name": "per",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.TriggerSender": [
             {
               "name": "kind",
@@ -84377,6 +84413,11 @@
               "type_name": "reliant.v1.TriggerConcurrency"
             },
             {
+              "name": "rate_limit",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerRateLimit"
+            },
+            {
               "name": "connection_id",
               "kind": "string",
               "optional": true
@@ -84494,6 +84535,7 @@
           "reliant.v1.TriggerFundingWarning": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerHealth": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerMatch": "reliant/v1/trigger.proto",
+          "reliant.v1.TriggerRateLimit": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerSender": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerSetupIssue": "reliant/v1/trigger.proto",
           "reliant.v1.UpdateTriggerRequest": "reliant/v1/trigger.proto",

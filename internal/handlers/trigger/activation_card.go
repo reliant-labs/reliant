@@ -431,6 +431,9 @@ func (c activationCard) details() []string {
 		out = append(out, "Concurrency: "+activationConcurrencySummary(triggers.ConcurrencyToProto(c.Row.Concurrency)).String()+
 			" (its own capacity pool; the rest from the workflow's concurrency block)")
 	}
+	if rl := c.Row.RateLimit; rl != nil {
+		out = append(out, fmt.Sprintf("Rate limit: %d runs per %s (over the workflow's rate_limit)", rl.Runs, rl.WindowString()))
+	}
 	out = append(out, "Integration identity: "+string(c.Row.ActingIdentity.OrOwner()))
 	if c.Connection != nil {
 		account := "unknown"

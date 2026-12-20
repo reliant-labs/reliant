@@ -208,10 +208,11 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 		CreatedAt:         in.now().UTC(),
 		PlacementPriority: ev.PlacementPriority,
 	}
-	// The declaration's dedupe window and rate limit are checked as the row
-	// is written, in its transaction: a repeat or an event over the limit is
-	// still recorded, skipped with the reason, never dropped.
-	adm := admissionFor(decl, ev, dedupeKey, opts.Manual)
+	// The declaration's dedupe window and the trigger's rate limit are
+	// checked as the row is written, in its transaction: a repeat or an
+	// event over the limit is still recorded, skipped with the reason, never
+	// dropped.
+	adm := admissionFor(trigger, decl, ev, dedupeKey, opts.Manual)
 	var created bool
 	if opts.Receipt != nil {
 		row, created, err = in.repo.RecordDeliveryTriggerEvent(ctx, opts.Receipt.ID, opts.Receipt.LeaseToken, row, adm)

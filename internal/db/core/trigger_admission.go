@@ -55,6 +55,9 @@ func RateLimitedDetail(limit int, window time.Duration) string {
 		TriggerSkipRateLimited, limit, w, limit, w)
 }
 
+// WindowString is the limit's window as an author writes it: 1h, 90m, 1h30m.
+func (r TriggerRateLimit) WindowString() string { return shortDuration(r.Per) }
+
 // shortDuration writes d as an author writes it: 1h, 90m, 1h30m, not 1h0m0s.
 func shortDuration(d time.Duration) string {
 	s := d.String()

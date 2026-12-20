@@ -59,7 +59,7 @@ func savedDefinition(existing *core.Trigger) (*pb.TriggerDefinition, error) {
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
-	return &pb.TriggerDefinition{Name: rendered.Name, ProjectId: rendered.ProjectId, WorktreeId: rendered.WorktreeId, Enabled: proto.Bool(rendered.Enabled), Workflow: rendered.Workflow, Presets: rendered.Presets, Params: rendered.Params, Message: rendered.Message, DaemonId: rendered.DaemonId, NoMachine: rendered.NoMachine, MachinePoolId: rendered.MachinePoolId, PlacementPriority: rendered.PlacementPriority, Concurrency: rendered.Concurrency, NotifyOnComplete: rendered.NotifyOnComplete, ConnectionId: rendered.ConnectionId, ActingIdentity: rendered.ActingIdentity, Source: &pb.TriggerDefinition_WorkflowTrigger{WorkflowTrigger: rendered.GetWorkflowTrigger()}}, nil
+	return &pb.TriggerDefinition{Name: rendered.Name, ProjectId: rendered.ProjectId, WorktreeId: rendered.WorktreeId, Enabled: proto.Bool(rendered.Enabled), Workflow: rendered.Workflow, Presets: rendered.Presets, Params: rendered.Params, Message: rendered.Message, DaemonId: rendered.DaemonId, NoMachine: rendered.NoMachine, MachinePoolId: rendered.MachinePoolId, PlacementPriority: rendered.PlacementPriority, Concurrency: rendered.Concurrency, RateLimit: rendered.RateLimit, NotifyOnComplete: rendered.NotifyOnComplete, ConnectionId: rendered.ConnectionId, ActingIdentity: rendered.ActingIdentity, Source: &pb.TriggerDefinition_WorkflowTrigger{WorkflowTrigger: rendered.GetWorkflowTrigger()}}, nil
 }
 
 // agentConcurrency is the agent's max_running / max_running_per_key /

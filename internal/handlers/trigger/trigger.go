@@ -231,6 +231,18 @@ func (s *Service) triggerFromDefinition(
 	if trigger.Concurrency, err = triggers.ApplyConcurrency(stored, def.Concurrency); err != nil {
 		return nil, svcerr.InvalidArgument(err.Error())
 	}
+	// Also a patch: absent keeps the stored limit, the zero value clears it
+	// back to the declaration's, a limit replaces it.
+	var storedLimit *core.TriggerRateLimit
+	if existing != nil {
+		storedLimit = existing.RateLimit
+	}
+	if trigger.RateLimit, err = triggers.ApplyRateLimit(storedLimit, def.RateLimit); err != nil {
+		return nil, svcerr.InvalidArgument(err.Error())
+	}
+	if trigger.RateLimit != nil && !src.Kind.IsEventDriven() {
+		return nil, svcerr.InvalidArgument("rate_limit: a schedule fires on time, not on events; its overlap policy governs its fires")
+	}
 	if src.Kind.IsEventDriven() {
 		if err := s.applyInboundDefinition(ctx, userID, def, src, trigger, existing); err != nil {
 			return nil, err

@@ -56,7 +56,7 @@ import { useEnableWorkflow, useProjectDaemonInstalls, useTriggers } from "@/hook
 import { useCatalogEntry, useDeclaredTriggerRef, useDeclaredTriggerRefState, useIntegrationEventNaming } from "@/hooks/catalog-queries";
 import { useWorkflowLibrary } from "@/hooks/workflow-library-queries";
 import { describeSchedule } from "@/lib/cronText";
-import { describeDeclaredSource, integrationOf, isAlertingWebhook, promptOf, type DeclaredTrigger } from "@/lib/declaredTriggers";
+import { describeDeclaredSource, integrationOf, isAlertingWebhook, promptOf, sourceCase, type DeclaredTrigger } from "@/lib/declaredTriggers";
 import { useListRepos } from "@/hooks/repo-service-hooks_gen";
 import { DEFAULT_REPO_INPUT, singleGitHubRepo, withDefaultRepo } from "../oncallSetup";
 import { inputDefToSchema } from "@/lib/nodeFieldAdapter";
@@ -81,7 +81,7 @@ import { TypedInputField, TypedInputsProvider } from "../../workflow/inputs/Type
 import { integrationDisplayName, inputTypeNouns } from "../../workflow/inputs/inputTypeNouns";
 import { RunNowDialog } from "../../workflow/run/RunNowDialog";
 import { RunWorkflowForm } from "../../workflow/run/RunWorkflowForm";
-import { errorTextClass, hintClass, labelClass, textareaClass } from "../../workflow/run/runFormStyles";
+import { errorTextClass, fieldClass, hintClass, labelClass, textareaClass } from "../../workflow/run/runFormStyles";
 import {
   coerceInputValue,
   flattenParams,
@@ -135,6 +135,30 @@ interface Override {
   machine?: string;
   connectionId?: string;
   message?: string;
+  /**
+   * This trigger's own rate_limit, as typed. Present once stored or edited:
+   * an empty `runs` then clears it back to the workflow's.
+   */
+  rateLimit?: { runs: string; per: string };
+}
+
+/** Whether the person set a rate_limit of this trigger's own. */
+function hasOwnRateLimit(o: Override): boolean {
+  return !!o.rateLimit?.runs.trim();
+}
+
+/** An override's rate_limit as sent: unset when untouched, zero to clear. */
+export function rateLimitInput(o: Override): WorkflowTriggerOverrideInput["rateLimit"] {
+  if (!o.rateLimit) return undefined;
+  const runs = Number(o.rateLimit.runs.trim());
+  if (!o.rateLimit.runs.trim() || !Number.isFinite(runs)) return { runs: 0, per: "" };
+  return { runs: Math.trunc(runs), per: o.rateLimit.per.trim() };
+}
+
+/** A schedule fires on time, so it has no rate_limit. */
+function takesRateLimit(trigger: DeclaredTrigger): boolean {
+  const kind = sourceCase(trigger);
+  return !!kind && kind !== "schedule";
 }
 
 interface FieldError {
@@ -175,7 +199,8 @@ export function prefillFromActivations(existing: readonly Trigger[], declared: r
     if (integration && t.connectionId && t.connectionId !== connections[integration]) o.connectionId = t.connectionId;
     const ownPrompt = own ? !!promptOf(own) : false;
     if (ownPrompt ? !!t.message : t.message !== sharedMessage) o.message = t.message;
-    if (o.machine || o.connectionId || o.message) overrides[name] = o;
+    if (t.rateLimit) o.rateLimit = { runs: String(t.rateLimit.runs), per: t.rateLimit.per };
+    if (o.machine || o.connectionId || o.message || o.rateLimit) overrides[name] = o;
   }
   return {
     machine: machineOf(first),
@@ -449,7 +474,8 @@ export function DeclaredAutomationForm({
       }
       if (o.connectionId) entry.connectionId = o.connectionId;
       if (o.message?.trim()) entry.message = o.message.trim();
-      if (entry.name || entry.noMachine !== undefined || entry.connectionId || entry.message) overrideInputs.push(entry);
+      entry.rateLimit = rateLimitInput(o);
+      if (entry.name || entry.noMachine !== undefined || entry.connectionId || entry.message || entry.rateLimit) overrideInputs.push(entry);
     }
     return {
       workflow: workflowRef,
@@ -1022,7 +1048,7 @@ function PerTriggerOverrides({
   const [shown, setShown] = useState(Object.keys(overrides).length > 0);
   const customised = declared.filter((t) => {
     const o = overrides[t.name ?? ""] ?? {};
-    return !!(o.machine || o.connectionId || o.message?.trim());
+    return !!(o.machine || o.connectionId || o.message?.trim() || hasOwnRateLimit(o));
   }).length;
   return (
     <fieldset className="space-y-2">
@@ -1045,7 +1071,8 @@ function PerTriggerOverrides({
               const name = trigger.name ?? "";
               const o = overrides[name] ?? {};
               const expanded = !!open[name];
-              const changed = !!(o.machine || o.connectionId || o.message?.trim());
+              const changed = !!(o.machine || o.connectionId || o.message?.trim() || hasOwnRateLimit(o));
+              const declaredLimit = trigger.rateLimit;
               const integration = integrationOf(trigger)?.integration;
               const panel = `${ids}-${name}`;
               return (
@@ -1100,6 +1127,45 @@ function PerTriggerOverrides({
                           />
                           <p className={hintClass}>Empty follows the prompt above, or the one the workflow declares.</p>
                         </div>
+                        {takesRateLimit(trigger) && (
+                          <fieldset>
+                            <legend className={labelClass}>Rate limit</legend>
+                            <div className="flex items-center gap-2 text-sm text-foreground">
+                              <label htmlFor={`${panel}-rate-runs`} className="sr-only">
+                                Runs
+                              </label>
+                              <input
+                                id={`${panel}-rate-runs`}
+                                type="number"
+                                min={1}
+                                max={1000}
+                                inputMode="numeric"
+                                className={cn(fieldClass, "w-24")}
+                                value={o.rateLimit?.runs ?? ""}
+                                placeholder={declaredLimit ? String(declaredLimit.runs) : ""}
+                                onChange={(e) => onPatch(name, { rateLimit: { runs: e.target.value, per: o.rateLimit?.per ?? declaredLimit?.per ?? "1h" } })}
+                              />
+                              <span>runs per</span>
+                              <label htmlFor={`${panel}-rate-per`} className="sr-only">
+                                Window
+                              </label>
+                              <input
+                                id={`${panel}-rate-per`}
+                                type="text"
+                                className={cn(fieldClass, "w-24")}
+                                value={o.rateLimit?.per ?? ""}
+                                placeholder={declaredLimit?.per || "1h"}
+                                onChange={(e) => onPatch(name, { rateLimit: { runs: o.rateLimit?.runs ?? "", per: e.target.value } })}
+                              />
+                            </div>
+                            <p className={hintClass}>
+                              {declaredLimit
+                                ? `Empty follows the workflow's ${declaredLimit.runs} runs per ${declaredLimit.per}. `
+                                : "Empty: no limit, as the workflow declares none. "}
+                              Events over it are recorded skipped, and you can replay them.
+                            </p>
+                          </fieldset>
+                        )}
                       </div>
                     )}
                   </CardInset>

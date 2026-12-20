@@ -204,6 +204,12 @@ export interface TriggerHealth {
   lastFailureDetail: string;
 }
 
+/** A rate_limit: at most `runs` runs in any sliding window of `per` ("1h"). */
+export interface TriggerRateLimitValue {
+  runs: number;
+  per: string;
+}
+
 export interface Trigger {
   id: string;
   name: string;
@@ -237,6 +243,11 @@ export interface Trigger {
   workflowTrigger?: string;
   /** The connection an integration trigger listens through. */
   connectionId?: string;
+  /**
+   * This trigger's own rate_limit, over its declaration's: at most `runs`
+   * runs in any window of `per` ("1h"). Unset: the declaration's, if any.
+   */
+  rateLimit?: TriggerRateLimitValue;
   /**
    * The CEL filter an event must pass. An activation's is its declaration's,
    * shown here as the server last projected it and never sent back.
@@ -471,6 +482,7 @@ export function triggerFromProto(proto: ProtoTrigger): Trigger {
     source: sourceFromProto(proto.source, proto.workflowTrigger || undefined),
     workflowTrigger: proto.workflowTrigger || undefined,
     connectionId: proto.connectionId || undefined,
+    rateLimit: proto.rateLimit ? { runs: proto.rateLimit.runs, per: proto.rateLimit.per } : undefined,
     filter: proto.filter || undefined,
     webhookUrl: proto.webhookUrl || undefined,
     webhookManaged: proto.webhookManaged,
@@ -712,6 +724,11 @@ export interface WorkflowTriggerOverrideInput {
   connectionId?: string;
   message?: string;
   params?: Record<string, unknown>;
+  /**
+   * This trigger's own rate_limit. Unset keeps an existing activation's;
+   * `{ runs: 0, per: "" }` clears it back to the workflow's.
+   */
+  rateLimit?: TriggerRateLimitValue;
 }
 
 export interface EnableWorkflowInput {
@@ -772,6 +789,7 @@ export function enableWorkflowRequest(input: EnableWorkflowInput): MessageInitSh
       connectionId: o.connectionId,
       message: o.message,
       params: paramsToProto(o.params),
+      rateLimit: o.rateLimit,
     })),
   };
 }
