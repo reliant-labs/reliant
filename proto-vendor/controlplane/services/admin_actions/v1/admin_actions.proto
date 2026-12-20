@@ -39,6 +39,10 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/admin_ac
 // Reading runs (GetAdminActionRun, ListAdminActionRuns) needs admin:read or
 // admin:invoke on the environment.
 //
+// ADDRESSED BY ORG: ListAdminActionApprovals alone names an org_id, not an
+// environment: the approvals waiting on the caller across the org's
+// environments (an inbox), each filtered by DecideAdminActionRun's checks.
+//
 // INVOCATION ORDER (InvokeAdminAction; the first failure refuses and the app
 // is never called):
 //   1. authentication: a person, or a token with admin:invoke.
@@ -270,6 +274,30 @@ service AdminActionsService {
         ]
         writer: ACTIVITY_WRITER_HANDLER
       }
+    };
+  }
+
+  // ListAdminActionApprovals lists the approval requests waiting on the
+  // caller across every environment of one org, newest first: the inbox of
+  // runs the caller may decide now with DecideAdminActionRun. An item is
+  // listed only when all of DecideAdminActionRun's checks would admit the
+  // caller: a person (never a token, which decides nothing: PermissionDenied,
+  // reason "approval_not_allowed"), a member of the org, holding
+  // admin:read or admin:invoke on the item's environment, admitted by the request's rule
+  // (their email or org role), not its requester unless requester_counts,
+  // not decided by them yet, and the request pending and not past expiry. A
+  // batch is one item covering its runs. Membership is the only org-wide
+  // check (PermissionDenied for a non-member); an environment the caller
+  // holds no grant on simply contributes nothing.
+  //
+  // forge:custom — the inbox is a projection of approval requests and runs,
+  // not the CRUD of a table.
+  rpc ListAdminActionApprovals(ListAdminActionApprovalsRequest) returns (ListAdminActionApprovalsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "a read: lists the approvals waiting on the caller and changes nothing"}
     };
   }
 
@@ -744,6 +772,72 @@ message DecideAdminActionRunResponse {
   // The app's redacted response, when this decision executed the run and it
   // SUCCEEDED. Never stored.
   string response_json = 2;
+}
+
+message ListAdminActionApprovalsRequest {
+  // The org whose environments' approvals are listed.
+  string org_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // Items per page. Default 50, max 200.
+  int32 page_size = 2 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 200
+  ];
+  // next_cursor of an earlier page. Empty: the newest.
+  string cursor = 3 [(buf.validate.field).string.max_len = 256];
+}
+
+message ListAdminActionApprovalsResponse {
+  // Newest first. A page may hold fewer than page_size items while more
+  // follow: keep reading while next_cursor is set.
+  repeated PendingAdminActionApproval approvals = 1;
+  // Where the next page starts; "" when this is the last.
+  string next_cursor = 2;
+}
+
+// PendingAdminActionApproval is one approval request waiting on the caller:
+// a run, or a batch's runs, of one action in one environment. It never
+// carries a request body or the requester's reason (GetAdminActionRun reads
+// the run).
+message PendingAdminActionApproval {
+  // The approval request (AdminActionApproval.id).
+  string approval_id = 1;
+  // The run DecideAdminActionRun takes: for a batch, its first waiting run
+  // (the decision covers the batch).
+  string run_id = 2;
+  string environment_id = 3;
+  // The environment's name, e.g. "prod".
+  string environment_name = 4;
+  // The action's procedure, "/pkg.Service/Method", and its label when the
+  // run was made.
+  string procedure = 5;
+  string label = 6;
+  // Who asked.
+  AdminActionActor requester = 7;
+  // Whether the requester gave a reason.
+  bool reason_present = 8;
+  // Approvals so far, and the approvals needed.
+  int32 approvals_received = 9;
+  int32 approvals_required = 10;
+  // Whether the requester's own approval counts.
+  bool requester_counts = 11;
+  google.protobuf.Timestamp created_at = 12;
+  // After this the request expires and its runs with it.
+  google.protobuf.Timestamp expires_at = 13;
+  // The batch it belongs to, "" for a single run.
+  string batch_id = 14;
+  // The runs waiting on it: 1, or a batch's runs.
+  int32 run_count = 15;
+  bool dry_run = 16;
+  // "console", "cli", "workflow" or "agent".
+  string via = 17;
+  // The app user it would run as, "" for none.
+  string act_as_user_id = 18;
+  string workload = 19;
+  // The release whose manifest offered the action.
+  string release_id = 20;
 }
 
 message CancelAdminActionRunRequest {

@@ -373,6 +373,36 @@ service ObservabilityService {
       idempotent: true
     };
   }
+
+  // GetReleaseSkew answers "which releases are the browsers still running":
+  // for one environment over scope.time_range, one row per release the
+  // callers sent (the x-forge-release handshake, forge serverkit
+  // ReleaseInterceptor), with the sessions and requests on it, its share of
+  // the traffic, how many of its requests reached a service running another
+  // release (skewed) or were refused as older than the service's floor
+  // (outdated, `skew.min_client_release`), when it was last seen, and how
+  // many releases behind the environment's current one it is. Beside them,
+  // the release each service answered with: the backend release in force.
+  //
+  // Read from the server spans forge records the handshake on
+  // (forge.client_release, forge.release, forge.release.skew), weighted for
+  // tail sampling, so requests are estimates; sessions count the browser
+  // session ids those spans carry (none when browser telemetry is off).
+  // The releases-behind count comes from the environment's promotion ledger.
+  //
+  // scope must name exactly one environment (scope.env_ids has one id);
+  // scope.filters is refused. Max range 7 days. Same admission as every
+  // read here: a member of the org, or a machine credential with obs:read.
+  //
+  // forge:custom — a read over spans and the promotion ledger; a release row
+  // is not a stored entity.
+  rpc GetReleaseSkew(GetReleaseSkewRequest) returns (GetReleaseSkewResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
 }
 
 // === Shared ===
@@ -2974,4 +3004,80 @@ message EnvUserActivity {
   // new_decided_from for previous (the window of the range's length before
   // the current one).
   google.protobuf.Timestamp previous_new_decided_from = 12;
+}
+
+// === Release skew (GetReleaseSkew) ===
+
+message GetReleaseSkewRequest {
+  // Must name exactly one environment in env_ids; time_range is the window
+  // read (e.g. relative {last: 1h}), at most 7 days.
+  QueryScope scope = 1 [(buf.validate.field).required = true];
+}
+
+message GetReleaseSkewResponse {
+  string env_id = 1;
+  string env_name = 2;
+  // The window read, absolute.
+  TimeRange range = 3;
+  // The release of the environment's current promotion; empty when the
+  // ledger records none (an app whose deploys nothing records).
+  string live_release = 4;
+  // When that promotion was made; unset with live_release.
+  google.protobuf.Timestamp live_since = 5;
+  // One row per release the callers sent, most recently seen first.
+  repeated ClientReleaseSkew clients = 6;
+  // One row per (service, release) the services answered with, by service,
+  // most recently seen first within one: the backend release in force is
+  // each service's first row.
+  repeated BackendReleaseServed backends = 7;
+  // Every request in the window that a forge service classified (the sum of
+  // the clients' requests plus unattributed_requests). Estimated.
+  double requests = 8;
+  // Requests whose caller named no release (an older runtime, curl, another
+  // service): classified unknown, never skewed. Estimated.
+  double unattributed_requests = 9;
+  // (skewed + outdated) / the requests whose caller named a release; 0 when
+  // there were none.
+  double mismatch_rate = 10;
+  // True when more releases were seen than the response lists (100 clients,
+  // 200 backend rows).
+  bool truncated = 11;
+}
+
+// ClientReleaseSkew is one release the callers ran in the window.
+message ClientReleaseSkew {
+  // The release id the caller sent (x-forge-release): the release its page
+  // was loaded from.
+  string release = 1;
+  // Distinct browser sessions seen on it (session.id). 0 when the browser
+  // sends no session (browser telemetry off).
+  int64 sessions = 2;
+  // Requests from it, estimated from weighted server spans.
+  double requests = 3;
+  // requests / the requests whose caller named a release (0..1).
+  double share = 4;
+  // Requests answered by a service running another release.
+  double skewed_requests = 5;
+  // Requests refused as older than the service's floor (client_outdated).
+  double outdated_requests = 6;
+  // (skewed_requests + outdated_requests) / requests (0..1).
+  double mismatch_rate = 7;
+  google.protobuf.Timestamp first_seen = 8;
+  google.protobuf.Timestamp last_seen = 9;
+  // True when release is live_release.
+  bool live = 10;
+  // How many releases the environment was promoted to since this one was
+  // last live: 0 for the live release, 1 for the one before it. Unset when
+  // the ledger never promoted this release to the environment (or it is
+  // older than the 50 promotions read).
+  optional int32 releases_behind = 11;
+}
+
+// BackendReleaseServed is one release one service answered with.
+message BackendReleaseServed {
+  string service = 1;
+  string release = 2;
+  // Requests it answered on that release, estimated.
+  double requests = 3;
+  google.protobuf.Timestamp last_seen = 4;
 }

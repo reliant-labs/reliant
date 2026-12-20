@@ -14,9 +14,9 @@
  * they cannot decide their own run and may withdraw it instead.
  *
  * Free of where it is listed: the Admin actions page lists an environment's
- * waiting runs with it (AdminApprovalsSection.tsx), and the Inbox will list
- * them across environments with it once the control plane answers that
- * question in one read.
+ * waiting runs with it (AdminApprovalsSection.tsx), and the Inbox lists the
+ * ones the person may decide across every environment of their orgs
+ * (inbox/AdminActionApprovalInbox.tsx).
  */
 
 import { useId, useState } from "react";
@@ -37,6 +37,7 @@ export function AdminActionApproval({
   env,
   viewer,
   onDone,
+  reasonPending = false,
 }: {
   item: PendingApproval;
   /** The environment's name. */
@@ -44,6 +45,8 @@ export function AdminActionApproval({
   viewer: AdminViewer;
   /** The request was decided or withdrawn (by the viewer, or by someone first): what came of it, for the list to say. */
   onDone: (text: string) => void;
+  /** The requester gave a reason the card has not read yet (the Inbox reads the run for it). */
+  reasonPending?: boolean;
 }) {
   const { run, runs } = item;
   const decider = useDecideAdminRun();
@@ -109,7 +112,7 @@ export function AdminActionApproval({
       </header>
 
       <p className="whitespace-pre-line break-words text-ui text-ink" data-testid="admin-approval-reason">
-        {run.reason || <span className="italic text-ink-muted">No reason given</span>}
+        {run.reason || <span className="italic text-ink-muted">{reasonPending ? "Reading the reason…" : "No reason given"}</span>}
       </p>
 
       {approval && (
