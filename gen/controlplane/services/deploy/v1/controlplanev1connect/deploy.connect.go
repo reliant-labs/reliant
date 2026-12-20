@@ -151,6 +151,24 @@ const (
 	// DeployServiceListDeployFreezesProcedure is the fully-qualified name of the DeployService's
 	// ListDeployFreezes RPC.
 	DeployServiceListDeployFreezesProcedure = "/controlplane.v1.DeployService/ListDeployFreezes"
+	// DeployServiceGetDeployProtectionProcedure is the fully-qualified name of the DeployService's
+	// GetDeployProtection RPC.
+	DeployServiceGetDeployProtectionProcedure = "/controlplane.v1.DeployService/GetDeployProtection"
+	// DeployServiceCreateProtectionBypassTokenProcedure is the fully-qualified name of the
+	// DeployService's CreateProtectionBypassToken RPC.
+	DeployServiceCreateProtectionBypassTokenProcedure = "/controlplane.v1.DeployService/CreateProtectionBypassToken"
+	// DeployServiceListProtectionBypassTokensProcedure is the fully-qualified name of the
+	// DeployService's ListProtectionBypassTokens RPC.
+	DeployServiceListProtectionBypassTokensProcedure = "/controlplane.v1.DeployService/ListProtectionBypassTokens"
+	// DeployServiceRevokeProtectionBypassTokenProcedure is the fully-qualified name of the
+	// DeployService's RevokeProtectionBypassToken RPC.
+	DeployServiceRevokeProtectionBypassTokenProcedure = "/controlplane.v1.DeployService/RevokeProtectionBypassToken"
+	// DeployServiceRotateProtectionBypassTokenProcedure is the fully-qualified name of the
+	// DeployService's RotateProtectionBypassToken RPC.
+	DeployServiceRotateProtectionBypassTokenProcedure = "/controlplane.v1.DeployService/RotateProtectionBypassToken"
+	// DeployServiceCreateProtectionShareLinkProcedure is the fully-qualified name of the
+	// DeployService's CreateProtectionShareLink RPC.
+	DeployServiceCreateProtectionShareLinkProcedure = "/controlplane.v1.DeployService/CreateProtectionShareLink"
 	// DeployServiceGetTelemetryExportStatusProcedure is the fully-qualified name of the DeployService's
 	// GetTelemetryExportStatus RPC.
 	DeployServiceGetTelemetryExportStatusProcedure = "/controlplane.v1.DeployService/GetTelemetryExportStatus"
@@ -459,6 +477,33 @@ type DeployServiceClient interface {
 	// freezes, the periods in force, when they clear, and the next one.
 	// forge:custom
 	ListDeployFreezes(context.Context, *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error)
+	// GetDeployProtection returns the effective gate of each protected hosted
+	// workload and frontend of an environment, from its current release. A
+	// ledger read of that environment.
+	GetDeployProtection(context.Context, *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error)
+	// CreateProtectionBypassToken mints a bypass token for one environment and
+	// returns its plaintext once. A PERSON's act (an org admin, or a member
+	// holding deploy:write for the environment): machine credentials are
+	// refused, so no automation mints its own way past a gate.
+	CreateProtectionBypassToken(context.Context, *connect.Request[v1.CreateProtectionBypassTokenRequest]) (*connect.Response[v1.CreateProtectionBypassTokenResponse], error)
+	// ListProtectionBypassTokens lists an environment's bypass tokens and share
+	// links, live ones only unless include_inactive. Never a plaintext.
+	ListProtectionBypassTokens(context.Context, *connect.Request[v1.ListProtectionBypassTokensRequest]) (*connect.Response[v1.ListProtectionBypassTokensResponse], error)
+	// RevokeProtectionBypassToken revokes a bypass token or share link at once.
+	// Idempotent. A person who may mint one may revoke it, and so may a
+	// machine credential holding deploy:write for the environment: revoking a
+	// leaked token is never harder than minting it.
+	RevokeProtectionBypassToken(context.Context, *connect.Request[v1.RevokeProtectionBypassTokenRequest]) (*connect.Response[v1.RevokeProtectionBypassTokenResponse], error)
+	// RotateProtectionBypassToken mints a replacement for a live token (same
+	// name and lifetime) and keeps the old one working for a grace window
+	// (default 24h, at most 7d), so the pipeline holding it can be updated
+	// first. A person's act, like minting.
+	RotateProtectionBypassToken(context.Context, *connect.Request[v1.RotateProtectionBypassTokenRequest]) (*connect.Response[v1.RotateProtectionBypassTokenResponse], error)
+	// CreateProtectionShareLink returns url with a short-lived (default 24h,
+	// at most 7d) bypass credential for the environment in its query, for a
+	// person without an account to open. Any member may share, as a person.
+	// The link is listed and revocable like a token.
+	CreateProtectionShareLink(context.Context, *connect.Request[v1.CreateProtectionShareLinkRequest]) (*connect.Response[v1.CreateProtectionShareLinkResponse], error)
 	// GetTelemetryExportStatus reports the health of each hosted telemetry
 	// export the environment's current deploy shape declares (forge
 	// Observability.exports): what the export tier delivered and dropped in
@@ -1119,6 +1164,44 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getDeployProtection: connect.NewClient[v1.GetDeployProtectionRequest, v1.GetDeployProtectionResponse](
+			httpClient,
+			baseURL+DeployServiceGetDeployProtectionProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("GetDeployProtection")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		createProtectionBypassToken: connect.NewClient[v1.CreateProtectionBypassTokenRequest, v1.CreateProtectionBypassTokenResponse](
+			httpClient,
+			baseURL+DeployServiceCreateProtectionBypassTokenProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("CreateProtectionBypassToken")),
+			connect.WithClientOptions(opts...),
+		),
+		listProtectionBypassTokens: connect.NewClient[v1.ListProtectionBypassTokensRequest, v1.ListProtectionBypassTokensResponse](
+			httpClient,
+			baseURL+DeployServiceListProtectionBypassTokensProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("ListProtectionBypassTokens")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		revokeProtectionBypassToken: connect.NewClient[v1.RevokeProtectionBypassTokenRequest, v1.RevokeProtectionBypassTokenResponse](
+			httpClient,
+			baseURL+DeployServiceRevokeProtectionBypassTokenProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("RevokeProtectionBypassToken")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateProtectionBypassToken: connect.NewClient[v1.RotateProtectionBypassTokenRequest, v1.RotateProtectionBypassTokenResponse](
+			httpClient,
+			baseURL+DeployServiceRotateProtectionBypassTokenProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("RotateProtectionBypassToken")),
+			connect.WithClientOptions(opts...),
+		),
+		createProtectionShareLink: connect.NewClient[v1.CreateProtectionShareLinkRequest, v1.CreateProtectionShareLinkResponse](
+			httpClient,
+			baseURL+DeployServiceCreateProtectionShareLinkProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("CreateProtectionShareLink")),
+			connect.WithClientOptions(opts...),
+		),
 		getTelemetryExportStatus: connect.NewClient[v1.GetTelemetryExportStatusRequest, v1.GetTelemetryExportStatusResponse](
 			httpClient,
 			baseURL+DeployServiceGetTelemetryExportStatusProcedure,
@@ -1414,6 +1497,12 @@ type deployServiceClient struct {
 	setDeployFreeze                 *connect.Client[v1.SetDeployFreezeRequest, v1.SetDeployFreezeResponse]
 	liftDeployFreeze                *connect.Client[v1.LiftDeployFreezeRequest, v1.LiftDeployFreezeResponse]
 	listDeployFreezes               *connect.Client[v1.ListDeployFreezesRequest, v1.ListDeployFreezesResponse]
+	getDeployProtection             *connect.Client[v1.GetDeployProtectionRequest, v1.GetDeployProtectionResponse]
+	createProtectionBypassToken     *connect.Client[v1.CreateProtectionBypassTokenRequest, v1.CreateProtectionBypassTokenResponse]
+	listProtectionBypassTokens      *connect.Client[v1.ListProtectionBypassTokensRequest, v1.ListProtectionBypassTokensResponse]
+	revokeProtectionBypassToken     *connect.Client[v1.RevokeProtectionBypassTokenRequest, v1.RevokeProtectionBypassTokenResponse]
+	rotateProtectionBypassToken     *connect.Client[v1.RotateProtectionBypassTokenRequest, v1.RotateProtectionBypassTokenResponse]
+	createProtectionShareLink       *connect.Client[v1.CreateProtectionShareLinkRequest, v1.CreateProtectionShareLinkResponse]
 	getTelemetryExportStatus        *connect.Client[v1.GetTelemetryExportStatusRequest, v1.GetTelemetryExportStatusResponse]
 	checkTelemetryExportCredentials *connect.Client[v1.CheckTelemetryExportCredentialsRequest, v1.CheckTelemetryExportCredentialsResponse]
 	scale                           *connect.Client[v1.ScaleDeploymentRequest, v1.ScaleDeploymentResponse]
@@ -1647,6 +1736,36 @@ func (c *deployServiceClient) LiftDeployFreeze(ctx context.Context, req *connect
 // ListDeployFreezes calls controlplane.v1.DeployService.ListDeployFreezes.
 func (c *deployServiceClient) ListDeployFreezes(ctx context.Context, req *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error) {
 	return c.listDeployFreezes.CallUnary(ctx, req)
+}
+
+// GetDeployProtection calls controlplane.v1.DeployService.GetDeployProtection.
+func (c *deployServiceClient) GetDeployProtection(ctx context.Context, req *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error) {
+	return c.getDeployProtection.CallUnary(ctx, req)
+}
+
+// CreateProtectionBypassToken calls controlplane.v1.DeployService.CreateProtectionBypassToken.
+func (c *deployServiceClient) CreateProtectionBypassToken(ctx context.Context, req *connect.Request[v1.CreateProtectionBypassTokenRequest]) (*connect.Response[v1.CreateProtectionBypassTokenResponse], error) {
+	return c.createProtectionBypassToken.CallUnary(ctx, req)
+}
+
+// ListProtectionBypassTokens calls controlplane.v1.DeployService.ListProtectionBypassTokens.
+func (c *deployServiceClient) ListProtectionBypassTokens(ctx context.Context, req *connect.Request[v1.ListProtectionBypassTokensRequest]) (*connect.Response[v1.ListProtectionBypassTokensResponse], error) {
+	return c.listProtectionBypassTokens.CallUnary(ctx, req)
+}
+
+// RevokeProtectionBypassToken calls controlplane.v1.DeployService.RevokeProtectionBypassToken.
+func (c *deployServiceClient) RevokeProtectionBypassToken(ctx context.Context, req *connect.Request[v1.RevokeProtectionBypassTokenRequest]) (*connect.Response[v1.RevokeProtectionBypassTokenResponse], error) {
+	return c.revokeProtectionBypassToken.CallUnary(ctx, req)
+}
+
+// RotateProtectionBypassToken calls controlplane.v1.DeployService.RotateProtectionBypassToken.
+func (c *deployServiceClient) RotateProtectionBypassToken(ctx context.Context, req *connect.Request[v1.RotateProtectionBypassTokenRequest]) (*connect.Response[v1.RotateProtectionBypassTokenResponse], error) {
+	return c.rotateProtectionBypassToken.CallUnary(ctx, req)
+}
+
+// CreateProtectionShareLink calls controlplane.v1.DeployService.CreateProtectionShareLink.
+func (c *deployServiceClient) CreateProtectionShareLink(ctx context.Context, req *connect.Request[v1.CreateProtectionShareLinkRequest]) (*connect.Response[v1.CreateProtectionShareLinkResponse], error) {
+	return c.createProtectionShareLink.CallUnary(ctx, req)
 }
 
 // GetTelemetryExportStatus calls controlplane.v1.DeployService.GetTelemetryExportStatus.
@@ -2039,6 +2158,33 @@ type DeployServiceHandler interface {
 	// freezes, the periods in force, when they clear, and the next one.
 	// forge:custom
 	ListDeployFreezes(context.Context, *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error)
+	// GetDeployProtection returns the effective gate of each protected hosted
+	// workload and frontend of an environment, from its current release. A
+	// ledger read of that environment.
+	GetDeployProtection(context.Context, *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error)
+	// CreateProtectionBypassToken mints a bypass token for one environment and
+	// returns its plaintext once. A PERSON's act (an org admin, or a member
+	// holding deploy:write for the environment): machine credentials are
+	// refused, so no automation mints its own way past a gate.
+	CreateProtectionBypassToken(context.Context, *connect.Request[v1.CreateProtectionBypassTokenRequest]) (*connect.Response[v1.CreateProtectionBypassTokenResponse], error)
+	// ListProtectionBypassTokens lists an environment's bypass tokens and share
+	// links, live ones only unless include_inactive. Never a plaintext.
+	ListProtectionBypassTokens(context.Context, *connect.Request[v1.ListProtectionBypassTokensRequest]) (*connect.Response[v1.ListProtectionBypassTokensResponse], error)
+	// RevokeProtectionBypassToken revokes a bypass token or share link at once.
+	// Idempotent. A person who may mint one may revoke it, and so may a
+	// machine credential holding deploy:write for the environment: revoking a
+	// leaked token is never harder than minting it.
+	RevokeProtectionBypassToken(context.Context, *connect.Request[v1.RevokeProtectionBypassTokenRequest]) (*connect.Response[v1.RevokeProtectionBypassTokenResponse], error)
+	// RotateProtectionBypassToken mints a replacement for a live token (same
+	// name and lifetime) and keeps the old one working for a grace window
+	// (default 24h, at most 7d), so the pipeline holding it can be updated
+	// first. A person's act, like minting.
+	RotateProtectionBypassToken(context.Context, *connect.Request[v1.RotateProtectionBypassTokenRequest]) (*connect.Response[v1.RotateProtectionBypassTokenResponse], error)
+	// CreateProtectionShareLink returns url with a short-lived (default 24h,
+	// at most 7d) bypass credential for the environment in its query, for a
+	// person without an account to open. Any member may share, as a person.
+	// The link is listed and revocable like a token.
+	CreateProtectionShareLink(context.Context, *connect.Request[v1.CreateProtectionShareLinkRequest]) (*connect.Response[v1.CreateProtectionShareLinkResponse], error)
 	// GetTelemetryExportStatus reports the health of each hosted telemetry
 	// export the environment's current deploy shape declares (forge
 	// Observability.exports): what the export tier delivered and dropped in
@@ -2695,6 +2841,44 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	deployServiceGetDeployProtectionHandler := connect.NewUnaryHandler(
+		DeployServiceGetDeployProtectionProcedure,
+		svc.GetDeployProtection,
+		connect.WithSchema(deployServiceMethods.ByName("GetDeployProtection")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceCreateProtectionBypassTokenHandler := connect.NewUnaryHandler(
+		DeployServiceCreateProtectionBypassTokenProcedure,
+		svc.CreateProtectionBypassToken,
+		connect.WithSchema(deployServiceMethods.ByName("CreateProtectionBypassToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceListProtectionBypassTokensHandler := connect.NewUnaryHandler(
+		DeployServiceListProtectionBypassTokensProcedure,
+		svc.ListProtectionBypassTokens,
+		connect.WithSchema(deployServiceMethods.ByName("ListProtectionBypassTokens")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceRevokeProtectionBypassTokenHandler := connect.NewUnaryHandler(
+		DeployServiceRevokeProtectionBypassTokenProcedure,
+		svc.RevokeProtectionBypassToken,
+		connect.WithSchema(deployServiceMethods.ByName("RevokeProtectionBypassToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceRotateProtectionBypassTokenHandler := connect.NewUnaryHandler(
+		DeployServiceRotateProtectionBypassTokenProcedure,
+		svc.RotateProtectionBypassToken,
+		connect.WithSchema(deployServiceMethods.ByName("RotateProtectionBypassToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceCreateProtectionShareLinkHandler := connect.NewUnaryHandler(
+		DeployServiceCreateProtectionShareLinkProcedure,
+		svc.CreateProtectionShareLink,
+		connect.WithSchema(deployServiceMethods.ByName("CreateProtectionShareLink")),
+		connect.WithHandlerOptions(opts...),
+	)
 	deployServiceGetTelemetryExportStatusHandler := connect.NewUnaryHandler(
 		DeployServiceGetTelemetryExportStatusProcedure,
 		svc.GetTelemetryExportStatus,
@@ -3026,6 +3210,18 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceLiftDeployFreezeHandler.ServeHTTP(w, r)
 		case DeployServiceListDeployFreezesProcedure:
 			deployServiceListDeployFreezesHandler.ServeHTTP(w, r)
+		case DeployServiceGetDeployProtectionProcedure:
+			deployServiceGetDeployProtectionHandler.ServeHTTP(w, r)
+		case DeployServiceCreateProtectionBypassTokenProcedure:
+			deployServiceCreateProtectionBypassTokenHandler.ServeHTTP(w, r)
+		case DeployServiceListProtectionBypassTokensProcedure:
+			deployServiceListProtectionBypassTokensHandler.ServeHTTP(w, r)
+		case DeployServiceRevokeProtectionBypassTokenProcedure:
+			deployServiceRevokeProtectionBypassTokenHandler.ServeHTTP(w, r)
+		case DeployServiceRotateProtectionBypassTokenProcedure:
+			deployServiceRotateProtectionBypassTokenHandler.ServeHTTP(w, r)
+		case DeployServiceCreateProtectionShareLinkProcedure:
+			deployServiceCreateProtectionShareLinkHandler.ServeHTTP(w, r)
 		case DeployServiceGetTelemetryExportStatusProcedure:
 			deployServiceGetTelemetryExportStatusHandler.ServeHTTP(w, r)
 		case DeployServiceCheckTelemetryExportCredentialsProcedure:
@@ -3265,6 +3461,30 @@ func (UnimplementedDeployServiceHandler) LiftDeployFreeze(context.Context, *conn
 
 func (UnimplementedDeployServiceHandler) ListDeployFreezes(context.Context, *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListDeployFreezes is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) GetDeployProtection(context.Context, *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetDeployProtection is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) CreateProtectionBypassToken(context.Context, *connect.Request[v1.CreateProtectionBypassTokenRequest]) (*connect.Response[v1.CreateProtectionBypassTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.CreateProtectionBypassToken is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) ListProtectionBypassTokens(context.Context, *connect.Request[v1.ListProtectionBypassTokensRequest]) (*connect.Response[v1.ListProtectionBypassTokensResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListProtectionBypassTokens is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) RevokeProtectionBypassToken(context.Context, *connect.Request[v1.RevokeProtectionBypassTokenRequest]) (*connect.Response[v1.RevokeProtectionBypassTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.RevokeProtectionBypassToken is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) RotateProtectionBypassToken(context.Context, *connect.Request[v1.RotateProtectionBypassTokenRequest]) (*connect.Response[v1.RotateProtectionBypassTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.RotateProtectionBypassToken is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) CreateProtectionShareLink(context.Context, *connect.Request[v1.CreateProtectionShareLinkRequest]) (*connect.Response[v1.CreateProtectionShareLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.CreateProtectionShareLink is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) GetTelemetryExportStatus(context.Context, *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error) {
