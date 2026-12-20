@@ -45,6 +45,24 @@ for p in "$@"; do
     pglost) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestDB\",\"Output\":\"    db_test.go:9: pgtest: ping forge_test_1: server error: FATAL: the database system is shutting down (SQLSTATE 57P03)\\n\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
+    pgrefused|pgreset|pgclosed)
+            case "$o" in
+              pgrefused) msg='pgtest: clone template t into d: failed to connect to user=forge database=postgres: 127.0.0.1:1 (localhost): dial error: dial tcp 127.0.0.1:1: connect: connection refused' ;;
+              pgreset) msg='pgtest: clone template t into d: failed to connect to user=forge database=postgres: 127.0.0.1:1 (localhost): failed to receive message: read tcp 127.0.0.1:2->127.0.0.1:1: read: connection reset by peer' ;;
+              pgclosed) msg='test database (template reliant_1): sql: database is closed' ;;
+            esac
+            echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestDB\",\"Output\":\"    db_test.go:9: $msg\\n\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
+    pgpanic|nilpanic)
+            # The binary panics: a test still running fails, whatever it
+            # logged, and the stack is the package's output.
+            echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"    2026/12/20 DEBUG an unrelated log line\\n\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestRunning\"}" >>"$out"
+            echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Output\":\"panic: runtime error: invalid memory address or nil pointer dereference\\n\"}" >>"$out"
+            echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Output\":\"database/sql.(*DB).conn(0x0, {0x3f8cc30, 0x265f0a636d20}, 0x1)\\n\"}" >>"$out"
+            [ "$o" != pgpanic ] || echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Output\":\"github.com/reliant-labs/forge/pkg/pgtest.cloneTemplate(0x265f0a87de40, {0x265f09f16528, 0x14})\\n\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
     budget) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestLoop\",\"Output\":\"    loop_test.go:9: scenario did not terminate within the run budget (cut off after 20s) — no loop was iterating [host-time-budget]\\n\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestLoop\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
@@ -142,6 +160,24 @@ func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
 		{"a lost shared test Postgres does not hide an unrelated failure",
 			map[string]string{slow: "pglost pass", a: "pass", c: "fail"}, false,
 			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=600s pkgs=" + slow}, "", `{"` + slow + `":"PASS"}`, `{"` + c + `":["TestBroken"]}`},
+		{"a refused connect to the gone server is a lost Postgres: rerun once, and its passing rerun is green",
+			map[string]string{slow: "pass", a: "pgrefused pass", c: "pass"}, true,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a connect reset by the gone server is a lost Postgres",
+			map[string]string{slow: "pass", a: "pgreset pass", c: "pass"}, true,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a test database closed under its test is a lost Postgres",
+			map[string]string{slow: "pass", a: "pgclosed pass", c: "pass"}, true,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a binary that panicked in pgtest on the lost server's nil DB is rerun once, and its passing rerun is green",
+			map[string]string{slow: "pass", a: "pgpanic pass", c: "pass"}, true,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a pgtest panic whose rerun fails stays red",
+			map[string]string{slow: "pass", a: "pgpanic fail", c: "pass"}, false,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestBroken","TestRunning"]}`},
+		{"a nil DB panic outside pgtest is a test failure, never rerun",
+			map[string]string{slow: "pass", a: "nilpanic pass", c: "pass"}, false,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestRunning"]}`},
 		{"a scenario that ran out of its wall-clock budget on host load is rerun once, and its passing rerun is green",
 			map[string]string{slow: "pass", a: "budget pass", c: "pass"}, true,
 			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
@@ -215,7 +251,7 @@ func runGateStep(t *testing.T, step, budgets string, outcomes map[string]string,
 		t.Fatal(err)
 	}
 	var fns []string
-	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "host_budget_packages", "attributed_failure_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_run", "go_test_lane", "test_go_failed", "test_go", "test_rerun_pg_lost", "test_integration", "test_e2e"} {
+	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "pg_panicked_packages", "host_budget_packages", "attributed_failure_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_run", "go_test_lane", "test_go_failed", "test_go", "test_rerun_pg_lost", "test_integration", "test_e2e"} {
 		fn := regexp.MustCompile(`(?s)\n` + name + `\(\) \{[^\n]*\}\n|\n` + name + `\(\) \{\n.*?\n\}\n`).FindString(string(b))
 		if fn == "" {
 			t.Fatalf("release-gate.sh has no %s function", name)

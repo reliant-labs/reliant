@@ -983,8 +983,30 @@ timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output /
 # is forge pgtest's, shared by every test process of the user on the host;
 # v1.57.0-rc.1's lane lost it at 02:06 and every DB-backed test still running
 # failed on it, in 51 packages, while the 38 of them rerun alone (for a
-# timeout) all passed.
-pg_lost_packages() { attributed_failure_packages 'SQLSTATE 57P0[13]|pgtest-check: FAILED' "$@"; }
+# timeout) all passed. Once it is gone, pgtest's connects are refused or reset
+# and a clone's pool is closed under it: main at 7ca6ee2ed lost it at 21:28 and
+# its failed tests named all four, while two packages' binaries panicked in
+# pgtest on the server's nil *sql.DB (pg_panicked_packages).
+pg_lost_packages() {
+  { attributed_failure_packages 'SQLSTATE 57P0[13]|pgtest-check: FAILED|pgtest: .*failed to connect to .*: (connect: connection refused|read: connection reset by peer)|test database \(template [^)]*\): sql: database is closed' "$@"
+    pg_panicked_packages "$@"; } | sort -u
+}
+# pg_panicked_packages <lane dir>...: the packages whose test binary panicked
+# in forge pgtest on a nil *sql.DB, the shared server gone under it. The panic
+# ends every test still running, whatever each had logged, so like a timeout
+# it explains the whole package; its rerun must pass.
+pg_panicked_packages() {
+  local d
+  for d in "$@"; do
+    [ -s "$d/results.json" ] || continue
+    jq -srR '
+      [split("\n")[] | fromjson? | select(type == "object" and .Action == "output")]
+      | group_by(.Package)[]
+      | select(any(.[]; (.Output // "") | test("^database/sql\\.\\(\\*DB\\)\\.[A-Za-z]+\\(0x0,")))
+      | select(any(.[]; (.Output // "") | startswith("github.com/reliant-labs/forge/pkg/pgtest.")))
+      | .[0].Package' "$d/results.json" 2>/dev/null
+  done | sort -u
+}
 # A package whose output says a scenario's wall-clock budget ran out with no
 # loop spinning: the host's time, not the workflow (the scenario runner's
 # HostTimeBudgetMarker, internal/workflow/scenario/runner). Rerun once, alone,
@@ -1083,7 +1105,8 @@ go_test_lane() {
 #   3. A package whose failed tests all report the shared test Postgres
 #      going away (pg_lost_packages) is a host failure too: it is rerun once,
 #      alone, like a timeout, on a server that answers. Its rerun must pass.
-#      Mixed or unattributable failures are retained without a rerun.
+#      So is one whose binary panicked in pgtest on the lost server's nil
+#      *sql.DB. Mixed or unattributable failures are retained without a rerun.
 #   4. A package whose output carries the scenario runner's [host-time-budget]
 #      marker (a scenario cut off by its wall-clock budget with no loop
 #      spinning: host_budget_packages) is rerun once, alone, the same way.
