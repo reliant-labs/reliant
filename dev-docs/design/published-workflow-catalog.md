@@ -21,7 +21,8 @@ records what was built and the choices the design left open.
 `Resolve` returns a catalog pin, `published:<version id>`
 (`db.PublishedCatalogPin`). A run starts with `launch.Spec.CatalogPin` set to
 it and `Spec.Workflow` set to `Resolved.RootRef`. Every reader of a pin goes
-through `db.Repo.GetPinnedProjectCatalog`, which reads a published pin from
+through `GetPinnedProjectCatalog` (`internal/workflow/catalogpin`, which
+caches it; `*db.Repo` served it when this was written), which reads a published pin from
 the version row instead of `workflow_catalog_snapshots`. So launch admission,
 the runtime's loads (root, children, presets, loop bodies, restarts from a
 checkpoint) and the run's recorded source all read that version's bundle. No

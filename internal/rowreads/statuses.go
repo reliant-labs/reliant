@@ -17,7 +17,7 @@ import (
 // (internal/statuswrite): a workflow's status, its subtree's terminal
 // cascades and reapers, the revivals, and a thread's own status. The run,
 // pause, reconciler, chat and workflow-status store roles all name them
-// beside the repository facade. Each write runs on the ctx it is given, so
+// beside forge's handle (orm.Context). Each write runs on the ctx it is given, so
 // one inside a transaction joins it; a thread that finishes closes its
 // pending questions in the same write. The zero value writes nothing.
 type Statuses struct {

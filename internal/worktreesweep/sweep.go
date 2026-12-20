@@ -110,7 +110,8 @@ type KeepFilesSetting interface {
 // ListLiveWorktreePathsForUser, AdoptWorktreeDaemon, and StorageStore's
 // ListHeldWorktreesForUser and MergeUnownedWorktreeCleanupMetadata),
 // store.RepoExtStore ListReposByProject; the rest
-// are reads other areas make too, which the repository facade still answers.
+// are reads other areas make too, which the shared row reads (rowreads.Repo)
+// answer.
 type Store interface {
 	ListWorktreesForReclaim(ctx context.Context) ([]*core.ReclaimCandidate, error)
 	ListLiveWorktreePathsForUser(ctx context.Context, userID string) ([]core.WorktreePath, error)
@@ -1620,9 +1621,9 @@ func ptrString(p *string) string {
 	return *p
 }
 
-// facade is the sweep's reads that only the shared row reads answer, and
+// sharedRows is the sweep's reads that only the shared row reads answer, and
 // the database handle NewStores builds the repos role over.
-type facade interface {
+type sharedRows interface {
 	orm.Context
 	ListAttachedDaemonIDsForUser(ctx context.Context, userID string, staleThreshold time.Duration) ([]string, error)
 	ListDaemonStorageState(ctx context.Context, userID string) (map[string]string, error)
@@ -1630,17 +1631,17 @@ type facade interface {
 
 // Stores is the sweep's Store (and StorageStore): the worktree rows through
 // store.WorktreeExtStore, a project's repos through store.RepoExtStore, and
-// the reads other areas share through the repository facade.
+// the reads other areas share through rowreads.
 type Stores struct {
-	facade
+	sharedRows
 	store.WorktreeExtStore
 	repos store.RepoExtStore
 }
 
-// NewStores joins the repository facade's shared reads with the worktree rows
-// and the repos role over the facade's ORM.
-func NewStores(shared facade, rows store.WorktreeExtStore) Stores {
-	return Stores{facade: shared, WorktreeExtStore: rows, repos: store.NewRepoExtStore(shared)}
+// NewStores joins the shared row reads with the worktree rows and the repos
+// role over the shared reads' database handle.
+func NewStores(shared sharedRows, rows store.WorktreeExtStore) Stores {
+	return Stores{sharedRows: shared, WorktreeExtStore: rows, repos: store.NewRepoExtStore(shared)}
 }
 
 // UpdateWorktreeCleanupMetadata replaces a worktree's cleanup metadata (nil
@@ -1649,7 +1650,7 @@ func (s Stores) UpdateWorktreeCleanupMetadata(ctx context.Context, id string, me
 	if id == "" {
 		return fmt.Errorf("worktree ID cannot be empty")
 	}
-	return store.SetWorktreeCleanupMetadata(ctx, s.facade, id, metadata)
+	return store.SetWorktreeCleanupMetadata(ctx, s.sharedRows, id, metadata)
 }
 
 // ListReposByProject is the project's nested repos (store.RepoExtStore).

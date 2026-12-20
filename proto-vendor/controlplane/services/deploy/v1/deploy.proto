@@ -681,6 +681,68 @@ service DeployService {
     option (forge.v1.method) = {auth_required: true};
   }
 
+  // --- Deploy freezes -------------------------------------------------
+  //
+  // A deploy freeze refuses promotions into an environment for a while
+  // (controlplane.v1.DeployFreeze): its declared windows
+  // (delivery_policy.freeze, recorded in its declared shape) and its ad-hoc
+  // freezes, judged together by Promote with this server's clock, refusal
+  // `deploy_frozen` with eligible_at. A redeploy of what the environment runs
+  // is never frozen, and with allow_rollback (the default) a rollback to a
+  // release it ran with a PASS verdict is admitted. A person promotes
+  // through one with PromoteReleaseRequest.freeze_override_reason, recorded
+  // on the promotion. Setting, lifting and overriding a freeze are a
+  // PERSON's acts, each with a reason and an activity event: a machine
+  // credential is refused (PermissionDenied). A server that enforces freezes
+  // advertises the capability `enforces-deploy-freeze`.
+
+  // SetDeployFreeze sets an ad-hoc freeze on an environment, from starts_at
+  // (unset: now) until ends_at, at most 31 days (`forge env freeze set`).
+  rpc SetDeployFreeze(SetDeployFreezeRequest) returns (SetDeployFreezeResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_freeze"
+        target: {
+          kind: "deploy_freeze"
+          id: "response.freeze.id"
+        }
+        env: "environment_id"
+        detail: [
+          "reason",
+          "response.freeze.id"
+        ]
+      }
+    };
+  }
+  // LiftDeployFreeze lifts ad-hoc freezes, named or every standing one
+  // (`forge env freeze lift`), in one transaction. Each lifted freeze is its
+  // own activity event. A declared window is lifted by changing the
+  // environment's KCL.
+  rpc LiftDeployFreeze(LiftDeployFreezeRequest) returns (LiftDeployFreezeResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "lift_freeze"
+        target: {
+          kind: "environment"
+          id: "environment_id"
+        }
+        env: "environment_id"
+        detail: ["reason"]
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+  // ListDeployFreezes returns an environment's freezes and what they add up
+  // to now (`forge env freeze show`): the declared policy, the ad-hoc
+  // freezes, the periods in force, when they clear, and the next one.
+  // forge:custom
+  rpc ListDeployFreezes(ListDeployFreezesRequest) returns (ListDeployFreezesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+
   // GetTelemetryExportStatus reports the health of each hosted telemetry
   // export the environment's current deploy shape declares (forge
   // Observability.exports): what the export tier delivered and dropped in
@@ -2689,6 +2751,18 @@ message PromoteReleaseRequest {
   // this one promotion; the durable answer is an exemption in the env's KCL.
   // Empty: no override. A value that is only whitespace is refused.
   string vuln_gate_override_reason = 18;
+
+  // Promote through the deploy freezes in force (`forge env deploy <env> <v>
+  // --override-freeze "<why>"`): the environment's declared windows and its
+  // ad-hoc freezes (reason `deploy_frozen`). A PERSON's act: a machine
+  // credential sending it is refused (PermissionDenied), whether or not a
+  // freeze is in force. Admitted only where the environment's
+  // delivery_policy.freeze.override is "reason" (the default); the reason is
+  // recorded on the promotion's @forge/deploy_freeze gate with who overrode,
+  // and as an override_freeze activity event. It relaxes the freeze only, for
+  // this one promotion. A field of its own, as vuln_gate_override_reason is:
+  // the note is shared. Empty: no override. Only whitespace is refused.
+  string freeze_override_reason = 19;
 }
 
 message PromoteReleaseResponse {
@@ -2776,6 +2850,74 @@ message ListRollbackFloorsRequest {
 
 message ListRollbackFloorsResponse {
   repeated controlplane.v1.DeployRollbackFloor floors = 1;
+}
+
+message SetDeployFreezeRequest {
+  string environment_id = 1 [(buf.validate.field).string.min_len = 1];
+  // When it starts; unset (or already past) is now, by the server's clock.
+  google.protobuf.Timestamp starts_at = 2;
+  // When it ends: after starts_at, at most 31 days later (a freeze with no
+  // end in sight is the PINNED reconcile policy). Required.
+  google.protobuf.Timestamp ends_at = 3 [(buf.validate.field).required = true];
+  // Why. Required; shown to whoever the freeze refuses, and recorded.
+  string reason = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+  // The client's name for itself, recorded beside the person.
+  string set_by_actor = 5;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it.
+  optional string org_id = 6;
+}
+
+message SetDeployFreezeResponse {
+  controlplane.v1.DeployFreeze freeze = 1;
+}
+
+message LiftDeployFreezeRequest {
+  string environment_id = 1 [(buf.validate.field).string.min_len = 1];
+  // Ad-hoc freezes to lift, by id.
+  repeated string freeze_ids = 2;
+  // Lift every standing ad-hoc freeze (in force or yet to start).
+  bool all = 3;
+  // Why. Required; recorded on every lift and in the activity stream.
+  string reason = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+  string lifted_by_actor = 5;
+  optional string org_id = 6;
+}
+
+message LiftDeployFreezeResponse {
+  // The freezes lifted, as they read after the lift.
+  repeated controlplane.v1.DeployFreeze lifted = 1;
+}
+
+message ListDeployFreezesRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // Also return ad-hoc freezes that ended or were lifted. Unset: standing
+  // ones only (in force, or yet to start).
+  optional bool include_ended = 2;
+  optional string org_id = 3;
+}
+
+message ListDeployFreezesResponse {
+  // The environment's declared delivery_policy.freeze; unset when it
+  // declares none (it is then judged by the defaults: enforce, rollbacks
+  // allowed, a person's reason overrides).
+  controlplane.v1.DeployFreezePolicy declared = 1;
+  // Its ad-hoc freezes, oldest first.
+  repeated controlplane.v1.DeployFreeze freezes = 2;
+  // The periods in force now, declared and ad hoc, whatever the mode.
+  repeated controlplane.v1.DeployFreezePeriod active = 3;
+  // When every period in force will have cleared; unset when none is.
+  google.protobuf.Timestamp clears_at = 4;
+  // The next period to start; unset when none is scheduled.
+  controlplane.v1.DeployFreezePeriod next = 5;
+  // The server's clock, which judges every freeze.
+  google.protobuf.Timestamp now = 6;
 }
 
 // === Hosted telemetry exports ===

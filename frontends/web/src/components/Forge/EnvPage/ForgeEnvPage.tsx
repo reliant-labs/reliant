@@ -44,6 +44,7 @@ import type { z } from "zod";
 import type { forgeConsoleEnvSearchSchema } from "@/routeSchemas";
 
 import { cn } from "@/lib/utils";
+import { adminActionsUIEnabled } from "@/lib/adminActionsFeature";
 import { useForgeDomains } from "@/hooks/forge-domain-queries";
 import {
   useCloudEnvStatus,
@@ -517,6 +518,8 @@ function ScopedPages({
     { kind: "secrets", label: "Secrets" },
     { kind: "domains", label: "Domains" },
     { kind: "activity", label: "Activity" },
+    // Behind ADMIN_ACTIONS_UI until the control plane serves admin actions.
+    ...(adminActionsUIEnabled() ? [{ kind: "admin-actions", label: "Admin actions" } as const] : []),
   ] as const;
   const pages = local ? all.filter((page) => page.kind === "secrets") : all;
   return (

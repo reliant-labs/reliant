@@ -38,7 +38,7 @@ import (
 // each one declares.
 type Repo struct {
 	*db.TestDB
-	// Reads are the by-id reads the facade no longer carries; the zero value
+	// Reads are the by-id reads *db.TestDB does not carry; the zero value
 	// fails every one, as the nil *db.TestDB above panics.
 	rowreads.Reads
 

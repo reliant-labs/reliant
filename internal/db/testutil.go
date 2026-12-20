@@ -755,7 +755,7 @@ func SeedProviderAccount(t *testing.T, repo *TestDB, userID, provider, secret st
 }
 
 // TestAccounts is the provider-account store over repo's database and a throwaway vault: what a
-// test uses to seed or read accounts now that the facade does not.
+// test uses to seed or read accounts (TestDB has no account methods).
 func TestAccounts(tb testing.TB, repo *TestDB) provideraccounts.Service {
 	tb.Helper()
 	accounts, err := provideraccounts.NewInstrumented(provideraccounts.Deps{DB: repo.ORM(), Sealer: repo.Vault})
@@ -766,7 +766,7 @@ func TestAccounts(tb testing.TB, repo *TestDB) provideraccounts.Service {
 }
 
 // TestOrgAccounts is the org-credential store over repo's database and a throwaway vault: what a
-// test uses to administer an org's accounts, grants and seats now that the facade does not.
+// test uses to administer an org's accounts, grants and seats (TestDB has no such methods).
 func TestOrgAccounts(tb testing.TB, repo *TestDB) orgaccounts.Service {
 	tb.Helper()
 	org, err := orgaccounts.NewInstrumented(orgaccounts.Deps{DB: repo.ORM(), Sealer: repo.Vault})
@@ -777,7 +777,7 @@ func TestOrgAccounts(tb testing.TB, repo *TestDB) orgaccounts.Service {
 }
 
 // TestConnections is the connection store over repo's database: what a test uses to read and
-// write connections now that the facade does not.
+// write connections (TestDB has no connection methods).
 func TestConnections(tb testing.TB, repo *TestDB) connectionvault.Service {
 	tb.Helper()
 	conns, err := connectionvault.NewInstrumented(connectionvault.Deps{DB: repo.ORM()})

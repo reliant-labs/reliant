@@ -101,6 +101,7 @@ import {
   type ObsNavView,
 } from "../../../Forge/Console/paths";
 import { isAt, isAtOrBelow } from "../navLocation";
+import { adminActions } from "./adminActions";
 import { isChatPage } from "../shellProject";
 import { BrandMark } from "../../../icons/BrandMark";
 import type { NavArea, NavBadgeOf, NavCtx, NavGroup, NavHeading, NavItem, NavRow, NavSlot } from "./types";
@@ -207,7 +208,7 @@ export const auth: NavRow = {
   available: hasApp,
 };
 
-/** Data ▾ (U17): the app's database, its buckets, and who signs in to it. */
+/** Data ▾ (U17): the app's database, its buckets, who signs in to it, and its admin actions (behind ADMIN_ACTIONS_UI). */
 export const dataGroup: NavGroup = {
   kind: "group",
   id: "data",
@@ -215,7 +216,7 @@ export const dataGroup: NavGroup = {
   label: "Data",
   icon: icon(Database),
   available: hasApp,
-  children: [databases, storage, auth],
+  children: [databases, storage, auth, adminActions],
 };
 
 /**

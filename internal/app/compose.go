@@ -2040,8 +2040,9 @@ func (g *Graph) newWorkflowCatalogpin() (catalogpin.Service, error) {
 
 // newWorkflowdrafts constructs the workflowdrafts package
 // (internal/workflowdrafts): the one writer of saved workflows, which reads
-// them scoped to what a caller may see. The Repo is its transaction runner, so
-// each write runs in the Repo's retry ladder, as it did on the facade; its org
+// them scoped to what a caller may see. The app's ORM client is its
+// transaction runner, at the policy workflowdrafts sets (the retry budget the
+// deleted facade gave it); its org
 // lock is the locks package's; its user updates publish to the hubs (UpdatePublisher).
 func (g *Graph) newWorkflowdrafts() (workflowdrafts.Service, error) {
 	repo := g.ORM()

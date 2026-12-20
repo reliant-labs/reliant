@@ -12,8 +12,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// forge's affected gate (forge.yaml ci.gate) selects the Go tests for
-// `task ci`. It cannot tell a test that reads every Go file of the module
+// forge's affected gate rules (forge.yaml ci.gate) are prepared to select
+// Go tests for `task ci`. It cannot tell a test that reads every Go file of the module
 // from one that reads its own package, so forge.yaml names those packages in
 // an `on: go-source` rule. This keeps that list equal to the walkers this
 // planner detects (`go run ./tools/test-affected walkers`): a new walking
@@ -77,6 +77,74 @@ func TestForgeGateListsEveryTreeWalker(t *testing.T) {
 	slices.Sort(listed)
 	if !slices.Equal(walkers, listed) {
 		t.Errorf("forge.yaml's go-source rule lists %q,\nbut these packages walk every Go file: %q\n(update ci.gate.affected_rules in forge.yaml to the second list)", listed, walkers)
+	}
+}
+
+// Keep the previous selector until forge can route nested manifests to root
+// readers too. SDK tests alone do not enforce the publishing contract.
+func TestForgeGateSDKManifestReaders(t *testing.T) {
+	root := filepath.Join("..", "..")
+	raw, err := os.ReadFile(filepath.Join(root, "forge.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		CI struct {
+			Gate struct {
+				AffectedModules string `yaml:"affected_modules"`
+				ExtraChecks     []struct {
+					Replaces string   `yaml:"replaces"`
+					Command  []string `yaml:"command"`
+				} `yaml:"extra_checks"`
+			} `yaml:"gate"`
+		} `yaml:"ci"`
+	}
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CI.Gate.AffectedModules == "auto" {
+		t.Fatal("nested manifests must keep root reader selection before enabling affected_modules")
+	}
+	found := false
+	for _, check := range cfg.CI.Gate.ExtraChecks {
+		if check.Replaces == "unit-tests" {
+			found = slices.Equal(check.Command, []string{"go", "run", "./tools/test-affected", "run", "-lanes", "go"})
+		}
+	}
+	if !found {
+		t.Fatal("Go gate must retain the selector that preserves SDK manifest readers")
+	}
+
+	// Scan the actual root readers, without spawning go list or a child that
+	// reads the repository, so this regression runs in the short lane too.
+	g := testGraph()
+	pkgDirs := map[string]string{}
+	for _, dir := range []string{"internal/buildmode", "tools/test-affected"} {
+		pkg := mod + "/" + dir
+		g.DirPkg[dir] = pkg
+		g.TestDeps[pkg] = map[string]bool{pkg: true}
+		pkgDirs[pkg] = filepath.Join(root, dir)
+	}
+	manifests := []string{"sdk/go/go.mod", "sdk/go/go.sum"}
+	scanSources(g, pkgDirs, manifests)
+	for pkg := range pkgDirs {
+		if !slices.Contains(g.Readers[pkg], "sdk/go/go.mod") {
+			t.Fatalf("reader scan lost %s's SDK manifest dependency", pkg)
+		}
+	}
+	for _, manifest := range manifests {
+		t.Run(manifest, func(t *testing.T) {
+			plan := classifyIn(g, manifest)
+			selected := goPkgs(plan)
+			for pkg, reads := range g.Readers {
+				if slices.Contains(reads, manifest) && !slices.Contains(selected, "./"+strings.TrimPrefix(pkg, mod+"/")) {
+					t.Errorf("%s did not select root reader %s: %v", manifest, pkg, selected)
+				}
+			}
+			if !slices.Contains(selected, "./internal/buildmode") {
+				t.Errorf("%s skipped SDK publishing guards: %v", manifest, selected)
+			}
+		})
 	}
 }
 
