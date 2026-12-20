@@ -106,9 +106,9 @@ func TestDelegatedMethodIsScopedToWhatTheBrokerMints(t *testing.T) {
 	assert.Equal(t, []string{"vuln:read"}, connect[0].GetApiKey().GetReliantToken().GetScopes())
 }
 
-// Nothing is written: every action is one List/Get rpc run by the read
-// executor, declares no mutation, needs only scopes the broker mints, and is
-// a workflow step only, never an agent tool. The trigger needs vuln:read,
+// Nothing is written: every action but the admin actions is one List/Get rpc
+// run by the read executor, declares no mutation, needs only scopes the
+// broker mints, and is a workflow step only, never an agent tool. The trigger needs vuln:read,
 // which the broker does not grant, so the broker never serves it.
 func TestEveryActionIsARead(t *testing.T) {
 	m := shipped(t)
@@ -117,6 +117,12 @@ func TestEveryActionIsARead(t *testing.T) {
 	seenIDs := map[string]bool{}
 	for _, a := range m.GetActions() {
 		where := "reliant_cloud/" + a.GetId()
+		if a.GetExecutor() == "go:"+reliantcloud.AdminExecutor {
+			// The admin actions are pinned by admin_actions_test.go.
+			_, known := adminRPCs[a.GetId()]
+			require.True(t, known, "%s: a new admin action needs a row in adminRPCs", where)
+			continue
+		}
 		want, known := rpcs[a.GetId()]
 		require.True(t, known, "%s: a new action needs a row in rpcs (and must be a read)", where)
 		seenIDs[a.GetId()] = true

@@ -1,0 +1,10 @@
+type: string
+minLength: 1
+maxLength: 512
+title: Action
+description: >-
+  The admin action, as List admin actions returns it: its procedure
+  ("/shop.v1.OrderService/RefundOrder"), or "OrderService.RefundOrder", or
+  its method name ("RefundOrder") when only one service of the environment
+  offers it.
+examples: [/shop.v1.OrderService/RefundOrder, OrderService.RefundOrder]

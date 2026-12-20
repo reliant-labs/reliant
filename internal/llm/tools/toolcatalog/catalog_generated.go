@@ -5252,6 +5252,41 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"reliant_cloud__admin_action_describe": {
+		Bindable: map[string]struct{}{
+			"action":     {},
+			"connection": {},
+			"env_id":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"reliant_cloud__admin_action_invoke": {
+		Bindable: map[string]struct{}{
+			"action":          {},
+			"confirm_env":     {},
+			"connection":      {},
+			"dry_run":         {},
+			"env_id":          {},
+			"idempotency_key": {},
+			"input":           {},
+			"reason":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"reliant_cloud__admin_action_list": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"env_id":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"reliant_cloud__admin_action_run_get": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"run_id":     {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"remember": {
 		Bindable: map[string]struct{}{
 			"citations":         {},

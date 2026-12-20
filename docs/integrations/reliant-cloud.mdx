@@ -1,9 +1,9 @@
 ---
 title: "Reliant Cloud"
-description: "Start workflows on your forge projects' platform events (releases, verdicts, alerts, errors, tests, vulnerabilities) and read their issues, alerts, traces and releases from a workflow"
+description: "Start workflows on your forge projects' platform events (releases, verdicts, alerts, errors, tests, vulnerabilities), read their issues, alerts, traces and releases from a workflow, and run their admin actions from a workflow or an agent"
 ---
 
-The Reliant Cloud integration connects a workflow to the forge projects you deploy on [Reliant Cloud](/hosting/overview). It **listens** for [platform events](/automations/platform-events), from a release promoted to a new error, and it **reads** what Reliant Cloud knows about them: issues, alerts, traces, release health, promotions, coverage and flaky tests.
+The Reliant Cloud integration connects a workflow to the forge projects you deploy on [Reliant Cloud](/hosting/overview). It **listens** for [platform events](/automations/platform-events), from a release promoted to a new error, it **reads** what Reliant Cloud knows about them: issues, alerts, traces, release health, promotions, coverage and flaky tests, and it **runs** their admin actions.
 
 ## Connect
 
@@ -17,6 +17,8 @@ The token carries:
 | `deploy:read` | Releases, promotions, gates, deploys, previews, health verdicts, site audits | When you hold it in the organization |
 | `obs:read` | Alerts and issues | When you hold it |
 | `tests:read` | Test runs and flakes | When you hold it |
+| `admin:read` | Admin actions and their runs; the `admin_action.*` events | When you hold it |
+| `admin:invoke` | Running admin actions (and everything `admin:read` reads) | When you hold it |
 
 A scope you do not hold is left off and the connection still saves; the control plane then leaves that family's events out of what the connection reads, **without an error**. An automation that listens for alerts through a connection without `obs:read` hears nothing, so check the token's scopes in **Settings → Access tokens** if one stays quiet. To read every family but security and admin actions with one scope, paste a token you made yourself with `events:read`.
 
@@ -59,6 +61,53 @@ Read actions are workflow steps (they are not offered to agents as tools). Each 
 | `reliant_cloud/user_activity.get@1` | Product analytics for a user |
 
 Issue, alert, trace and release-health output carries text whoever makes your application fail can choose. Wrap it with `untrustedText()` or `untrustedJson()` before a model reads it.
+
+## Run admin actions
+
+An admin action is an rpc your forge app declares with `(forge.v1.method).admin` (refund an order, resend an invite, unlock an account). Reliant Cloud offers an environment the admin actions of the release it runs, once the environment's `forge.AdminActions` enables them. Four actions of this integration run them, as workflow steps and as agent tools:
+
+| Action | Agent tool | Does |
+|--------|------------|------|
+| `reliant_cloud/admin_action.list@1` | `reliant_cloud__admin_action_list` | An environment's admin actions, and whether you may run each now (`invocable`, `why_not`) |
+| `reliant_cloud/admin_action.describe@1` | `reliant_cloud__admin_action_describe` | One action, with the JSON Schema of its input (`request_schema`) and output |
+| `reliant_cloud/admin_action.invoke@1` | `reliant_cloud__admin_action_invoke` | Runs one action |
+| `reliant_cloud/admin_action_run.get@1` | `reliant_cloud__admin_action_run_get` | One run: its status, approval and outcome |
+
+They run through a saved connection whose token holds `admin:read` (`admin:invoke` to run one): connect Reliant Cloud with your Reliant account while you hold the grant, or save an access token you made, bound to the environment. The token stays in Reliant's vault; neither a workflow nor an agent ever sees it.
+
+```yaml
+nodes:
+  - id: refund
+    type: action
+    uses: reliant_cloud/admin_action.invoke@1
+    with:
+      env_id: env-3f2a
+      action: OrderService.RefundOrder
+      input: "{{ {'orderId': inputs.order_id, 'amountCents': 500} }}"
+      reason: "{{ 'Refund requested in ticket ' + inputs.ticket }}"
+```
+
+`invoke@1` takes:
+
+| Param | |
+|-------|--|
+| `env_id` | The environment's id (`reliant_cloud/environment.list@1` returns them) |
+| `action` | The action's procedure (`/shop.v1.OrderService/RefundOrder`), `OrderService.RefundOrder`, or its method name when only one service offers it |
+| `input` | The rpc's request message as Connect JSON, checked against the action's request schema before anything is sent |
+| `reason` | Why. Required by every action that changes anything |
+| `confirm_env` | The environment's name, for an action whose confirmation is typed (every dangerous action) |
+| `dry_run` | Ask for a dry run, for an action that supports one |
+| `idempotency_key` | Optional. Reliant derives one per run and step, so a retried step never runs the action twice |
+
+Its output is `run_id`, `status`, `pending_approval`, `run`, and `response`, the app's redacted response when the run succeeded.
+
+Reliant Cloud makes every decision: your `admin:invoke` grant on the environment, one of the action's roles, its reason and confirmation, its rate limit and its approvals. It audits the run before it calls your app. A step cannot skip any of them.
+
+- **An action that needs approval is not run by the step.** The step succeeds with `status: pending_approval` and the run to follow; the app is not called. The run executes when its approvers approve it on the environment's **Admin actions** page or with `forge admin approve`. Branch on `nodes.refund.data.status`, follow the run with `admin_action_run.get@1`, or end the workflow and continue from an `admin_action.completed` or `admin_action.failed` [trigger](/automations/platform-events). A step does not wait for approvers because the approval is decided on Reliant Cloud and can take days; Reliant's own approval nodes wait only for decisions made in Reliant.
+- **A run the app refuses** fails the step, with the app's Connect code and error in `run`.
+- **An agent** asks you to confirm every `admin_action.invoke` call before it is made, and never runs a dangerous action. Runs record whether a workflow (`via: workflow`) or an agent (`via: agent`) made them.
+
+The action's label and help, the schemas' descriptions, a run's reason and error, and the app's response are written by people and by your app. Wrap them with `untrustedText()` or `untrustedJson()` before a model reads them.
 
 ## Built-ins that use it
 

@@ -396,6 +396,8 @@ var AllToolNames = []string{
 	"growth__inbox_status", "growth__agent_run_list", "growth__agent_run_create",
 	"apollo__people_search", "apollo__organizations_search", "apollo__people_enrich", "apollo__profile_get",
 	"attio__self_get",
+	"reliant_cloud__admin_action_list", "reliant_cloud__admin_action_describe", "reliant_cloud__admin_action_invoke",
+	"reliant_cloud__admin_action_run_get",
 	// Derived from the cogny MCP snapshot (agent tools only, gated behind gtm).
 	"cogny__cogny_status", "cogny__list_integrations", "cogny__list_integration_tools", "cogny__call_integration_tool",
 	"cogny__call_integration_write_tool", "cogny__get_integration_task", "cogny__search_targeting",

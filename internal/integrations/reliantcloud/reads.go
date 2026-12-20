@@ -99,51 +99,71 @@ func executeRead(ctx context.Context, call httpaction.ExecutorCall) (*httpaction
 	if err != nil {
 		return nil, err
 	}
-	body, err := protojson.Marshal(msg)
-	if err != nil {
-		return nil, fmt.Errorf("reliant_cloud/%s: encoding the request: %w", call.Action.GetId(), err)
+	ans, stop, err := post(ctx, call, origin, client, op.procedure, msg, callTimeout)
+	if err != nil || stop != nil {
+		return stop, err
 	}
-	u := *origin
-	u.Path = strings.TrimRight(u.Path, "/") + op.procedure
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Connect-Protocol-Version", "1")
-	if err := call.Credential.Apply(req); err != nil {
-		return nil, err
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return &httpaction.Result{IsError: true, Retryable: true, Host: u.Host,
-			Content: "could not reach Reliant Cloud: " + call.Credential.Scrub(err.Error())}, nil
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReadBytes+1))
-	if err != nil {
-		return &httpaction.Result{IsError: true, Retryable: true, Host: u.Host, StatusCode: resp.StatusCode,
-			Content: "Reliant Cloud's answer could not be read; retry"}, nil
-	}
-	if len(raw) > maxReadBytes {
-		return &httpaction.Result{IsError: true, Host: u.Host, StatusCode: resp.StatusCode,
-			Content: "Reliant Cloud's answer is larger than 5 MiB: narrow the read (fewer environments, a smaller page)"}, nil
-	}
-	if resp.StatusCode != http.StatusOK {
-		return refusal(resp.StatusCode, raw, u.Host), nil
+	if ans.status != http.StatusOK {
+		return refusal(ans.status, ans.raw, ans.host), nil
 	}
 	out := op.response()
-	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(raw, out); err != nil {
-		return &httpaction.Result{IsError: true, Host: u.Host, StatusCode: resp.StatusCode,
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(ans.raw, out); err != nil {
+		return &httpaction.Result{IsError: true, Host: ans.host, StatusCode: ans.status,
 			Content: "Reliant Cloud's answer was not the " + op.procedure + " response"}, nil
 	}
 	data, err := shape(out, op.output)
 	if err != nil {
 		return nil, err
 	}
-	return &httpaction.Result{Data: data, StatusCode: resp.StatusCode, Host: u.Host, Pages: 1}, nil
+	return &httpaction.Result{Data: data, StatusCode: ans.status, Host: ans.host, Pages: 1}, nil
+}
+
+// answer is a control-plane rpc's HTTP answer, read whole.
+type answer struct {
+	status int
+	header http.Header
+	raw    []byte
+	host   string
+}
+
+// post sends msg, as Connect JSON, to procedure at origin through client,
+// authenticated by the call's credential, within timeout. It returns the
+// answer whatever its status, or a Result that ends the call (Reliant Cloud
+// unreachable, its answer unreadable or over 5 MiB).
+func post(ctx context.Context, call httpaction.ExecutorCall, origin *url.URL, client *http.Client, procedure string, msg proto.Message, timeout time.Duration) (*answer, *httpaction.Result, error) {
+	body, err := protojson.Marshal(msg)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reliant_cloud/%s: encoding the request: %w", call.Action.GetId(), err)
+	}
+	u := *origin
+	u.Path = strings.TrimRight(u.Path, "/") + procedure
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
+	if err != nil {
+		return nil, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Connect-Protocol-Version", "1")
+	if err := call.Credential.Apply(req); err != nil {
+		return nil, nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, &httpaction.Result{IsError: true, Retryable: true, Host: u.Host,
+			Content: "could not reach Reliant Cloud: " + call.Credential.Scrub(err.Error())}, nil
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReadBytes+1))
+	if err != nil {
+		return nil, &httpaction.Result{IsError: true, Retryable: true, Host: u.Host, StatusCode: resp.StatusCode,
+			Content: "Reliant Cloud's answer could not be read; retry"}, nil
+	}
+	if len(raw) > maxReadBytes {
+		return nil, &httpaction.Result{IsError: true, Host: u.Host, StatusCode: resp.StatusCode,
+			Content: "Reliant Cloud's answer is larger than 5 MiB: narrow the read (fewer environments, a smaller page)"}, nil
+	}
+	return &answer{status: resp.StatusCode, header: resp.Header, raw: raw, host: u.Host}, nil, nil
 }
 
 // target is where a call goes and what carries it: the configured control

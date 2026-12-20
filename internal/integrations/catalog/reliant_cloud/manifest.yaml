@@ -36,6 +36,20 @@
 # application fail chooses: a workflow wraps it (untrustedText,
 # untrustedJson) before a model reads it.
 #
+# Admin actions (actions/admin_action*.yaml), authored from
+# controlplane.v1.AdminActionsService: list an environment's admin actions,
+# describe one (its request schema), invoke one, and read a run. They run in
+# a second Go executor, go:reliant_cloud.admin
+# (internal/integrations/reliantcloud/admin_actions.go), and, unlike the
+# reads, are agent tools too (tool.expose: true). They need admin:read or
+# admin:invoke, which the delegated broker never mints, so they always go
+# through a saved connection, at the base_url below; the token stays in the
+# vault and never reaches a model. Invoke mutates and confirms every agent
+# call with the run's owner (confirm: always); every decision past that
+# (grant, role, reason, typed confirmation, rate, approvals, audit) is
+# Reliant Cloud's, and a run that needs approval answers pending_approval
+# without the app being called.
+#
 # FIXED BASE URL, like growth: the credential is a Reliant Cloud access token,
 # and this integration exists so that it is only ever sent to Reliant Cloud's
 # public API. The origin is a literal here, the poller reads it from this
@@ -55,7 +69,9 @@
 #     `reliant forge` with the scope) can still be pasted instead. The mint
 #     also asks for the read scopes of the other platform event families
 #     (deploy:read: releases, promotions, gates, deploys, previews; obs:read:
-#     alerts, issues; tests:read: test runs, flakes) as optional scopes: a
+#     alerts, issues; tests:read: test runs, flakes) and the admin action
+#     scopes (admin:read: list actions, read runs, the admin_action events;
+#     admin:invoke: run them) as optional scopes: a
 #     person who holds one gets it, one who does not still connects, and the
 #     control plane leaves that family's events out. No identity probe: the
 #     API has no "who am I" a vuln:read token may call, so a connection is
@@ -76,13 +92,14 @@ id: reliant_cloud
 version: 1
 display_name: Reliant Cloud
 description: >-
-  Read your forge apps' issues, alerts, latency, releases, coverage and usage on Reliant Cloud, and
-  start runs when its daily rescan finds a new vulnerability in a deployed forge environment and on
+  Read your forge apps' issues, alerts, latency, releases, coverage and usage on Reliant Cloud, run
+  their admin actions (refund an order, unlock an account) through Reliant Cloud's approvals and
+  audit, and start runs when its daily rescan finds a new vulnerability in a deployed forge environment and on
   every platform event a forge project records, such as a release promoted, a failed health
   verdict, a gate, an alert firing or a new issue.
 icon: reliant
 category: engineering
-keywords: [reliant cloud, forge, vulnerabilities, cve, security, rescan, sbom, patch, deploy, advisories, issues, errors, alerts, latency, traces, releases, coverage, analytics, platform events]
+keywords: [reliant cloud, forge, vulnerabilities, cve, security, rescan, sbom, patch, deploy, advisories, issues, errors, alerts, latency, traces, releases, coverage, analytics, platform events, admin actions]
 
 connection:
   base_url: https://admin.reliantapi.com
@@ -97,7 +114,12 @@ connection:
           # TODO(forge#3728): add events:read, the umbrella read scope of the
           # deploy, obs and tests families, once forge's scope vocabulary
           # carries it and reliant and control-plane pin that forge.
-          optional_scopes: [deploy:read, obs:read, tests:read]
+          # admin:read and admin:invoke: the admin actions
+          # (actions/admin_action*.yaml) and the admin_action events. Both
+          # bind to one environment when the connection does; admin:invoke
+          # admits to the gateway only, and the action's roles, policy and
+          # approvals decide the rest on Reliant Cloud.
+          optional_scopes: [deploy:read, obs:read, tests:read, admin:read, admin:invoke]
     - delegated: { broker: controlplane-user, scopes: ["obs:read", "deploy:read", "tests:read"] }
 
 # The value type a workflow input scoping the trigger is typed as: the forge

@@ -160,7 +160,7 @@ func TestUnusableIntegrationsAreWithheldByTheResolver(t *testing.T) {
 	}
 
 	everything := map[string]bool{
-		"github": true, "slack": true, "gmail": true, "twilio": true, "sentry": true, "growth": true, "attio": true, "apollo": true, "cogny": true,
+		"github": true, "slack": true, "gmail": true, "twilio": true, "sentry": true, "growth": true, "attio": true, "apollo": true, "cogny": true, "reliant_cloud": true,
 		"google_calendar": true, "google_sheets": true, "google_drive": true, "google_docs": true,
 		"google_slides": true, "google_tasks": true, "google_chat": true,
 	}
