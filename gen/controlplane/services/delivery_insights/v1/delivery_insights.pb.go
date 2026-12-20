@@ -24,6 +24,1209 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// DeliveryBucket is the width of one GetDeliveryTrend point. Buckets are UTC
+// calendar days, or ISO weeks starting Monday 00:00 UTC; the first and last
+// are clipped to the window.
+type DeliveryBucket int32
+
+const (
+	// DAY when the window is at most 92 days, else WEEK.
+	DeliveryBucket_DELIVERY_BUCKET_UNSPECIFIED DeliveryBucket = 0
+	DeliveryBucket_DELIVERY_BUCKET_DAY         DeliveryBucket = 1
+	DeliveryBucket_DELIVERY_BUCKET_WEEK        DeliveryBucket = 2
+)
+
+// Enum value maps for DeliveryBucket.
+var (
+	DeliveryBucket_name = map[int32]string{
+		0: "DELIVERY_BUCKET_UNSPECIFIED",
+		1: "DELIVERY_BUCKET_DAY",
+		2: "DELIVERY_BUCKET_WEEK",
+	}
+	DeliveryBucket_value = map[string]int32{
+		"DELIVERY_BUCKET_UNSPECIFIED": 0,
+		"DELIVERY_BUCKET_DAY":         1,
+		"DELIVERY_BUCKET_WEEK":        2,
+	}
+)
+
+func (x DeliveryBucket) Enum() *DeliveryBucket {
+	p := new(DeliveryBucket)
+	*p = x
+	return p
+}
+
+func (x DeliveryBucket) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DeliveryBucket) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_delivery_insights_v1_delivery_insights_proto_enumTypes[0].Descriptor()
+}
+
+func (DeliveryBucket) Type() protoreflect.EnumType {
+	return &file_services_delivery_insights_v1_delivery_insights_proto_enumTypes[0]
+}
+
+func (x DeliveryBucket) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DeliveryBucket.Descriptor instead.
+func (DeliveryBucket) EnumDescriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{0}
+}
+
+// DeliveryGroupBy is what GetDeliveryTrend draws one series per.
+type DeliveryGroupBy int32
+
+const (
+	// One series for the whole scope (group_key "").
+	DeliveryGroupBy_DELIVERY_GROUP_BY_UNSPECIFIED DeliveryGroupBy = 0
+	// One series per environment in scope (group_key = environment id), every
+	// environment in scope included, deployed in the window or not.
+	DeliveryGroupBy_DELIVERY_GROUP_BY_ENVIRONMENT DeliveryGroupBy = 1
+	// One series per workload (group_key = the workload's name), summed across
+	// the environments in scope. See GetDeliveryTrendRequest.workloads for what
+	// a workload's deployment is.
+	DeliveryGroupBy_DELIVERY_GROUP_BY_WORKLOAD DeliveryGroupBy = 2
+)
+
+// Enum value maps for DeliveryGroupBy.
+var (
+	DeliveryGroupBy_name = map[int32]string{
+		0: "DELIVERY_GROUP_BY_UNSPECIFIED",
+		1: "DELIVERY_GROUP_BY_ENVIRONMENT",
+		2: "DELIVERY_GROUP_BY_WORKLOAD",
+	}
+	DeliveryGroupBy_value = map[string]int32{
+		"DELIVERY_GROUP_BY_UNSPECIFIED": 0,
+		"DELIVERY_GROUP_BY_ENVIRONMENT": 1,
+		"DELIVERY_GROUP_BY_WORKLOAD":    2,
+	}
+)
+
+func (x DeliveryGroupBy) Enum() *DeliveryGroupBy {
+	p := new(DeliveryGroupBy)
+	*p = x
+	return p
+}
+
+func (x DeliveryGroupBy) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DeliveryGroupBy) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_delivery_insights_v1_delivery_insights_proto_enumTypes[1].Descriptor()
+}
+
+func (DeliveryGroupBy) Type() protoreflect.EnumType {
+	return &file_services_delivery_insights_v1_delivery_insights_proto_enumTypes[1]
+}
+
+func (x DeliveryGroupBy) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DeliveryGroupBy.Descriptor instead.
+func (DeliveryGroupBy) EnumDescriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{1}
+}
+
+// DeliveryChangeKind is what one DeliveryChange is.
+type DeliveryChangeKind int32
+
+const (
+	DeliveryChangeKind_DELIVERY_CHANGE_KIND_UNSPECIFIED DeliveryChangeKind = 0
+	// A pull request the release's commit range merged (pr_number), recognised
+	// from a commit subject: a squash merge's "(#123)" or "Merge pull request
+	// #123". Its commits are the ones whose subject names it.
+	DeliveryChangeKind_DELIVERY_CHANGE_KIND_PULL_REQUEST DeliveryChangeKind = 1
+	// A commit of the range whose subject names no pull request: a direct push,
+	// or (with merge commits rather than squash merges) a pull request's branch
+	// commit, which a cut cannot tell apart.
+	DeliveryChangeKind_DELIVERY_CHANGE_KIND_COMMIT DeliveryChangeKind = 2
+	// A release that recorded no commit range: the change is its own commit
+	// (or nothing, for a non-git cut).
+	DeliveryChangeKind_DELIVERY_CHANGE_KIND_RELEASE DeliveryChangeKind = 3
+)
+
+// Enum value maps for DeliveryChangeKind.
+var (
+	DeliveryChangeKind_name = map[int32]string{
+		0: "DELIVERY_CHANGE_KIND_UNSPECIFIED",
+		1: "DELIVERY_CHANGE_KIND_PULL_REQUEST",
+		2: "DELIVERY_CHANGE_KIND_COMMIT",
+		3: "DELIVERY_CHANGE_KIND_RELEASE",
+	}
+	DeliveryChangeKind_value = map[string]int32{
+		"DELIVERY_CHANGE_KIND_UNSPECIFIED":  0,
+		"DELIVERY_CHANGE_KIND_PULL_REQUEST": 1,
+		"DELIVERY_CHANGE_KIND_COMMIT":       2,
+		"DELIVERY_CHANGE_KIND_RELEASE":      3,
+	}
+)
+
+func (x DeliveryChangeKind) Enum() *DeliveryChangeKind {
+	p := new(DeliveryChangeKind)
+	*p = x
+	return p
+}
+
+func (x DeliveryChangeKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DeliveryChangeKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_delivery_insights_v1_delivery_insights_proto_enumTypes[2].Descriptor()
+}
+
+func (DeliveryChangeKind) Type() protoreflect.EnumType {
+	return &file_services_delivery_insights_v1_delivery_insights_proto_enumTypes[2]
+}
+
+func (x DeliveryChangeKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DeliveryChangeKind.Descriptor instead.
+func (DeliveryChangeKind) EnumDescriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{2}
+}
+
+// DeliveryChangeStageKind is one step of a change's value stream. Stages that
+// need data the ledger does not record yet (a pull request opened, first
+// reviewed, merged) will be added as new values.
+type DeliveryChangeStageKind int32
+
+const (
+	DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_UNSPECIFIED DeliveryChangeStageKind = 0
+	// The change's oldest recorded commit time (the release's commit time for
+	// a RELEASE change). Absent when none was recorded.
+	DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_COMMITTED DeliveryChangeStageKind = 1
+	// The release carrying the change was cut.
+	DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_RELEASE_CUT DeliveryChangeStageKind = 2
+	// The change first reached environment_id: the first deployment there of
+	// the release that carried it or of a later release cut on top of it (by
+	// the releases' recorded base_release chain).
+	DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_PROMOTED DeliveryChangeStageKind = 3
+	// That promotion's release-health verdict was pass, at the end of its
+	// after window.
+	DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_VERIFIED DeliveryChangeStageKind = 4
+	// That promotion's release-health verdict was fail (the ReleaseRegressed
+	// verdict), at the end of its after window.
+	DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_REGRESSED DeliveryChangeStageKind = 5
+	// That deployment was rolled back within the failure window: the change
+	// failed there, by the definition GetDoraMetrics counts.
+	DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK DeliveryChangeStageKind = 6
+)
+
+// Enum value maps for DeliveryChangeStageKind.
+var (
+	DeliveryChangeStageKind_name = map[int32]string{
+		0: "DELIVERY_CHANGE_STAGE_KIND_UNSPECIFIED",
+		1: "DELIVERY_CHANGE_STAGE_KIND_COMMITTED",
+		2: "DELIVERY_CHANGE_STAGE_KIND_RELEASE_CUT",
+		3: "DELIVERY_CHANGE_STAGE_KIND_PROMOTED",
+		4: "DELIVERY_CHANGE_STAGE_KIND_VERIFIED",
+		5: "DELIVERY_CHANGE_STAGE_KIND_REGRESSED",
+		6: "DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK",
+	}
+	DeliveryChangeStageKind_value = map[string]int32{
+		"DELIVERY_CHANGE_STAGE_KIND_UNSPECIFIED": 0,
+		"DELIVERY_CHANGE_STAGE_KIND_COMMITTED":   1,
+		"DELIVERY_CHANGE_STAGE_KIND_RELEASE_CUT": 2,
+		"DELIVERY_CHANGE_STAGE_KIND_PROMOTED":    3,
+		"DELIVERY_CHANGE_STAGE_KIND_VERIFIED":    4,
+		"DELIVERY_CHANGE_STAGE_KIND_REGRESSED":   5,
+		"DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK": 6,
+	}
+)
+
+func (x DeliveryChangeStageKind) Enum() *DeliveryChangeStageKind {
+	p := new(DeliveryChangeStageKind)
+	*p = x
+	return p
+}
+
+func (x DeliveryChangeStageKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DeliveryChangeStageKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_delivery_insights_v1_delivery_insights_proto_enumTypes[3].Descriptor()
+}
+
+func (DeliveryChangeStageKind) Type() protoreflect.EnumType {
+	return &file_services_delivery_insights_v1_delivery_insights_proto_enumTypes[3]
+}
+
+func (x DeliveryChangeStageKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DeliveryChangeStageKind.Descriptor instead.
+func (DeliveryChangeStageKind) EnumDescriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{3}
+}
+
+type GetDeliveryTrendRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Scope *DeliveryScope         `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Unset = DAY up to 92 days, WEEK beyond.
+	Bucket  DeliveryBucket  `protobuf:"varint,2,opt,name=bucket,proto3,enum=controlplane.v1.DeliveryBucket" json:"bucket,omitempty"`
+	GroupBy DeliveryGroupBy `protobuf:"varint,3,opt,name=group_by,json=groupBy,proto3,enum=controlplane.v1.DeliveryGroupBy" json:"group_by,omitempty"`
+	// Narrows the figures to these workloads: component names as the
+	// environment declares them (forge's workload, frontend or group names, the
+	// names a scoped deploy's targets carry). Empty = not narrowed.
+	//
+	// A WORKLOAD'S DEPLOYMENT. When workloads are named, or group_by is
+	// WORKLOAD, each workload is measured on its own: its promotions are the
+	// whole-release promotions of its environment plus the scoped ones whose
+	// targets name it, classified against what THAT workload was running. A
+	// whole-release promotion therefore counts once for every workload it
+	// moved, so these figures do not sum to the environment's.
+	Workloads []string `protobuf:"bytes,4,rep,name=workloads,proto3" json:"workloads,omitempty"`
+	// N, as GetDoraMetricsRequest.failure_window_hours: unset or 0 = 24, max 168.
+	FailureWindowHours int32 `protobuf:"varint,5,opt,name=failure_window_hours,json=failureWindowHours,proto3" json:"failure_window_hours,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *GetDeliveryTrendRequest) Reset() {
+	*x = GetDeliveryTrendRequest{}
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDeliveryTrendRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDeliveryTrendRequest) ProtoMessage() {}
+
+func (x *GetDeliveryTrendRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDeliveryTrendRequest.ProtoReflect.Descriptor instead.
+func (*GetDeliveryTrendRequest) Descriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *GetDeliveryTrendRequest) GetScope() *DeliveryScope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *GetDeliveryTrendRequest) GetBucket() DeliveryBucket {
+	if x != nil {
+		return x.Bucket
+	}
+	return DeliveryBucket_DELIVERY_BUCKET_UNSPECIFIED
+}
+
+func (x *GetDeliveryTrendRequest) GetGroupBy() DeliveryGroupBy {
+	if x != nil {
+		return x.GroupBy
+	}
+	return DeliveryGroupBy_DELIVERY_GROUP_BY_UNSPECIFIED
+}
+
+func (x *GetDeliveryTrendRequest) GetWorkloads() []string {
+	if x != nil {
+		return x.Workloads
+	}
+	return nil
+}
+
+func (x *GetDeliveryTrendRequest) GetFailureWindowHours() int32 {
+	if x != nil {
+		return x.FailureWindowHours
+	}
+	return 0
+}
+
+type GetDeliveryTrendResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The window actually measured (the default is filled in).
+	WindowStart *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=window_start,json=windowStart,proto3" json:"window_start,omitempty"`
+	WindowEnd   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=window_end,json=windowEnd,proto3" json:"window_end,omitempty"`
+	// The bucket actually used (UNSPECIFIED is resolved).
+	Bucket  DeliveryBucket  `protobuf:"varint,3,opt,name=bucket,proto3,enum=controlplane.v1.DeliveryBucket" json:"bucket,omitempty"`
+	GroupBy DeliveryGroupBy `protobuf:"varint,4,opt,name=group_by,json=groupBy,proto3,enum=controlplane.v1.DeliveryGroupBy" json:"group_by,omitempty"`
+	// The N used for change failure.
+	FailureWindowHours int32 `protobuf:"varint,5,opt,name=failure_window_hours,json=failureWindowHours,proto3" json:"failure_window_hours,omitempty"`
+	// Series, by group_key ascending (group_by NONE: exactly one). At most 50:
+	// when more workloads deployed, the 50 with the most deployments in the
+	// window are returned and truncated is set.
+	Series    []*DeliveryTrendSeries `protobuf:"bytes,6,rep,name=series,proto3" json:"series,omitempty"`
+	Truncated bool                   `protobuf:"varint,7,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// What each figure means, in words. The same strings GetDoraMetrics ships.
+	Definitions   *DeliveryDefinitions `protobuf:"bytes,8,opt,name=definitions,proto3" json:"definitions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDeliveryTrendResponse) Reset() {
+	*x = GetDeliveryTrendResponse{}
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDeliveryTrendResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDeliveryTrendResponse) ProtoMessage() {}
+
+func (x *GetDeliveryTrendResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDeliveryTrendResponse.ProtoReflect.Descriptor instead.
+func (*GetDeliveryTrendResponse) Descriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetDeliveryTrendResponse) GetWindowStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.WindowStart
+	}
+	return nil
+}
+
+func (x *GetDeliveryTrendResponse) GetWindowEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.WindowEnd
+	}
+	return nil
+}
+
+func (x *GetDeliveryTrendResponse) GetBucket() DeliveryBucket {
+	if x != nil {
+		return x.Bucket
+	}
+	return DeliveryBucket_DELIVERY_BUCKET_UNSPECIFIED
+}
+
+func (x *GetDeliveryTrendResponse) GetGroupBy() DeliveryGroupBy {
+	if x != nil {
+		return x.GroupBy
+	}
+	return DeliveryGroupBy_DELIVERY_GROUP_BY_UNSPECIFIED
+}
+
+func (x *GetDeliveryTrendResponse) GetFailureWindowHours() int32 {
+	if x != nil {
+		return x.FailureWindowHours
+	}
+	return 0
+}
+
+func (x *GetDeliveryTrendResponse) GetSeries() []*DeliveryTrendSeries {
+	if x != nil {
+		return x.Series
+	}
+	return nil
+}
+
+func (x *GetDeliveryTrendResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *GetDeliveryTrendResponse) GetDefinitions() *DeliveryDefinitions {
+	if x != nil {
+		return x.Definitions
+	}
+	return nil
+}
+
+// DeliveryDefinitions are the definition strings of the four figures.
+type DeliveryDefinitions struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	DeploymentFrequency string                 `protobuf:"bytes,1,opt,name=deployment_frequency,json=deploymentFrequency,proto3" json:"deployment_frequency,omitempty"`
+	LeadTime            string                 `protobuf:"bytes,2,opt,name=lead_time,json=leadTime,proto3" json:"lead_time,omitempty"`
+	// The definition of a failed change the series were counted by. Every
+	// environment is counted by the platform default today (a rollback within
+	// failure_window_hours); an environment's declared DORA policy will refine
+	// it, and then each series names its own (DeliveryTrendSeries).
+	ChangeFailureRate string `protobuf:"bytes,3,opt,name=change_failure_rate,json=changeFailureRate,proto3" json:"change_failure_rate,omitempty"`
+	TimeToRestore     string `protobuf:"bytes,4,opt,name=time_to_restore,json=timeToRestore,proto3" json:"time_to_restore,omitempty"`
+	// Set when workloads were named or grouped by: how a workload's deployment
+	// is counted.
+	Workloads     string `protobuf:"bytes,5,opt,name=workloads,proto3" json:"workloads,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeliveryDefinitions) Reset() {
+	*x = DeliveryDefinitions{}
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeliveryDefinitions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeliveryDefinitions) ProtoMessage() {}
+
+func (x *DeliveryDefinitions) ProtoReflect() protoreflect.Message {
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeliveryDefinitions.ProtoReflect.Descriptor instead.
+func (*DeliveryDefinitions) Descriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *DeliveryDefinitions) GetDeploymentFrequency() string {
+	if x != nil {
+		return x.DeploymentFrequency
+	}
+	return ""
+}
+
+func (x *DeliveryDefinitions) GetLeadTime() string {
+	if x != nil {
+		return x.LeadTime
+	}
+	return ""
+}
+
+func (x *DeliveryDefinitions) GetChangeFailureRate() string {
+	if x != nil {
+		return x.ChangeFailureRate
+	}
+	return ""
+}
+
+func (x *DeliveryDefinitions) GetTimeToRestore() string {
+	if x != nil {
+		return x.TimeToRestore
+	}
+	return ""
+}
+
+func (x *DeliveryDefinitions) GetWorkloads() string {
+	if x != nil {
+		return x.Workloads
+	}
+	return ""
+}
+
+type DeliveryTrendSeries struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "" for group_by NONE; the environment id; the workload name.
+	GroupKey string `protobuf:"bytes,1,opt,name=group_key,json=groupKey,proto3" json:"group_key,omitempty"`
+	// What a person reads: the environment's name, the workload's name, "".
+	Label string `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	// ENVIRONMENT only: the environment's forge project ("" = project-less).
+	Project string `protobuf:"bytes,3,opt,name=project,proto3" json:"project,omitempty"`
+	// Oldest first, one per bucket of the window, empty buckets included.
+	Points []*DoraPoint `protobuf:"bytes,4,rep,name=points,proto3" json:"points,omitempty"`
+	// The series over the whole window. Its start and end are the window's.
+	Total *DoraPoint `protobuf:"bytes,5,opt,name=total,proto3" json:"total,omitempty"`
+	// The failed-change definition this series was counted by (today always
+	// definitions.change_failure_rate).
+	FailureDefinition string `protobuf:"bytes,6,opt,name=failure_definition,json=failureDefinition,proto3" json:"failure_definition,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *DeliveryTrendSeries) Reset() {
+	*x = DeliveryTrendSeries{}
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeliveryTrendSeries) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeliveryTrendSeries) ProtoMessage() {}
+
+func (x *DeliveryTrendSeries) ProtoReflect() protoreflect.Message {
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeliveryTrendSeries.ProtoReflect.Descriptor instead.
+func (*DeliveryTrendSeries) Descriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *DeliveryTrendSeries) GetGroupKey() string {
+	if x != nil {
+		return x.GroupKey
+	}
+	return ""
+}
+
+func (x *DeliveryTrendSeries) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *DeliveryTrendSeries) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *DeliveryTrendSeries) GetPoints() []*DoraPoint {
+	if x != nil {
+		return x.Points
+	}
+	return nil
+}
+
+func (x *DeliveryTrendSeries) GetTotal() *DoraPoint {
+	if x != nil {
+		return x.Total
+	}
+	return nil
+}
+
+func (x *DeliveryTrendSeries) GetFailureDefinition() string {
+	if x != nil {
+		return x.FailureDefinition
+	}
+	return ""
+}
+
+// DoraPoint is the four DORA figures over [start, end). A change, rollback or
+// failure belongs to the point by the time of the promotion that made it; a
+// failure is the change's, so a rollback after the point closes still counts
+// against a change inside it.
+type DoraPoint struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Start *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
+	End   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end,proto3" json:"end,omitempty"`
+	// Deployments (DeploymentFrequency.deployments); per day is
+	// deployments / (end - start) in days.
+	Deployments int32 `protobuf:"varint,3,opt,name=deployments,proto3" json:"deployments,omitempty"`
+	Rollbacks   int32 `protobuf:"varint,4,opt,name=rollbacks,proto3" json:"rollbacks,omitempty"`
+	Reapplies   int32 `protobuf:"varint,5,opt,name=reapplies,proto3" json:"reapplies,omitempty"`
+	// Of the deployments, those that failed (ChangeFailureRate.failed_changes).
+	FailedChanges int32 `protobuf:"varint,6,opt,name=failed_changes,json=failedChanges,proto3" json:"failed_changes,omitempty"`
+	// failed_changes / deployments; unset when there were none.
+	ChangeFailureRate *float64 `protobuf:"fixed64,7,opt,name=change_failure_rate,json=changeFailureRate,proto3,oneof" json:"change_failure_rate,omitempty"`
+	// Lead time over the deployments whose commit time is known (LeadTime):
+	// median unset when lead_time_measured is 0.
+	LeadTimeMeasured int32                `protobuf:"varint,8,opt,name=lead_time_measured,json=leadTimeMeasured,proto3" json:"lead_time_measured,omitempty"`
+	LeadTimeUnknown  int32                `protobuf:"varint,9,opt,name=lead_time_unknown,json=leadTimeUnknown,proto3" json:"lead_time_unknown,omitempty"`
+	LeadTimeMedian   *durationpb.Duration `protobuf:"bytes,10,opt,name=lead_time_median,json=leadTimeMedian,proto3" json:"lead_time_median,omitempty"`
+	// Time to restore from the release ledger over the failed changes
+	// (TimeToRestore, source "release_ledger"): unset when failed_changes is 0.
+	TimeToRestoreMedian *durationpb.Duration `protobuf:"bytes,11,opt,name=time_to_restore_median,json=timeToRestoreMedian,proto3" json:"time_to_restore_median,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *DoraPoint) Reset() {
+	*x = DoraPoint{}
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DoraPoint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DoraPoint) ProtoMessage() {}
+
+func (x *DoraPoint) ProtoReflect() protoreflect.Message {
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DoraPoint.ProtoReflect.Descriptor instead.
+func (*DoraPoint) Descriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DoraPoint) GetStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Start
+	}
+	return nil
+}
+
+func (x *DoraPoint) GetEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.End
+	}
+	return nil
+}
+
+func (x *DoraPoint) GetDeployments() int32 {
+	if x != nil {
+		return x.Deployments
+	}
+	return 0
+}
+
+func (x *DoraPoint) GetRollbacks() int32 {
+	if x != nil {
+		return x.Rollbacks
+	}
+	return 0
+}
+
+func (x *DoraPoint) GetReapplies() int32 {
+	if x != nil {
+		return x.Reapplies
+	}
+	return 0
+}
+
+func (x *DoraPoint) GetFailedChanges() int32 {
+	if x != nil {
+		return x.FailedChanges
+	}
+	return 0
+}
+
+func (x *DoraPoint) GetChangeFailureRate() float64 {
+	if x != nil && x.ChangeFailureRate != nil {
+		return *x.ChangeFailureRate
+	}
+	return 0
+}
+
+func (x *DoraPoint) GetLeadTimeMeasured() int32 {
+	if x != nil {
+		return x.LeadTimeMeasured
+	}
+	return 0
+}
+
+func (x *DoraPoint) GetLeadTimeUnknown() int32 {
+	if x != nil {
+		return x.LeadTimeUnknown
+	}
+	return 0
+}
+
+func (x *DoraPoint) GetLeadTimeMedian() *durationpb.Duration {
+	if x != nil {
+		return x.LeadTimeMedian
+	}
+	return nil
+}
+
+func (x *DoraPoint) GetTimeToRestoreMedian() *durationpb.Duration {
+	if x != nil {
+		return x.TimeToRestoreMedian
+	}
+	return nil
+}
+
+type ListDeliveryChangesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Scope *DeliveryScope         `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Changes per page. Unset or 0 = 50; max 200.
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// next_page_token from the previous page, with the same scope.
+	PageToken string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// N for the rolled-back stage, as GetDoraMetricsRequest.failure_window_hours:
+	// unset or 0 = 24, max 168.
+	FailureWindowHours int32 `protobuf:"varint,4,opt,name=failure_window_hours,json=failureWindowHours,proto3" json:"failure_window_hours,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ListDeliveryChangesRequest) Reset() {
+	*x = ListDeliveryChangesRequest{}
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDeliveryChangesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDeliveryChangesRequest) ProtoMessage() {}
+
+func (x *ListDeliveryChangesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDeliveryChangesRequest.ProtoReflect.Descriptor instead.
+func (*ListDeliveryChangesRequest) Descriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListDeliveryChangesRequest) GetScope() *DeliveryScope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *ListDeliveryChangesRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListDeliveryChangesRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+func (x *ListDeliveryChangesRequest) GetFailureWindowHours() int32 {
+	if x != nil {
+		return x.FailureWindowHours
+	}
+	return 0
+}
+
+type ListDeliveryChangesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Newest release first; within a release, in its recorded commit order
+	// (newest first), a pull request at the position of its newest commit.
+	Changes []*DeliveryChange `protobuf:"bytes,1,rep,name=changes,proto3" json:"changes,omitempty"`
+	// Empty on the last page.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	// What a change is and how each stage is read, in words.
+	Definition    string `protobuf:"bytes,3,opt,name=definition,proto3" json:"definition,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDeliveryChangesResponse) Reset() {
+	*x = ListDeliveryChangesResponse{}
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDeliveryChangesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDeliveryChangesResponse) ProtoMessage() {}
+
+func (x *ListDeliveryChangesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDeliveryChangesResponse.ProtoReflect.Descriptor instead.
+func (*ListDeliveryChangesResponse) Descriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ListDeliveryChangesResponse) GetChanges() []*DeliveryChange {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+func (x *ListDeliveryChangesResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+func (x *ListDeliveryChangesResponse) GetDefinition() string {
+	if x != nil {
+		return x.Definition
+	}
+	return ""
+}
+
+// DeliveryChange is one change as it flowed to each environment in scope.
+type DeliveryChange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Stable across pages and calls: the release id, then the change within it.
+	Id   string             `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Kind DeliveryChangeKind `protobuf:"varint,2,opt,name=kind,proto3,enum=controlplane.v1.DeliveryChangeKind" json:"kind,omitempty"`
+	// PULL_REQUEST only.
+	PrNumber int32 `protobuf:"varint,3,opt,name=pr_number,json=prNumber,proto3" json:"pr_number,omitempty"`
+	// The repository the release was cut from, as its provenance recorded it
+	// (source_repo); empty when it recorded none. With pr_number it names the
+	// pull request.
+	Repository string `protobuf:"bytes,4,opt,name=repository,proto3" json:"repository,omitempty"`
+	// The subject of the change's newest commit, and its author's name.
+	Title  string `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	Author string `protobuf:"bytes,6,opt,name=author,proto3" json:"author,omitempty"`
+	// The change's commits as the cut recorded them, newest first. Empty for a
+	// pull request named only by the range's pull_requests (its subject was cut
+	// short at the cut), and for a non-git release.
+	Commits []*DeliveryChangeCommit `protobuf:"bytes,7,rep,name=commits,proto3" json:"commits,omitempty"`
+	// The forge project, and the release that first carried the change: the
+	// release whose recorded range holds it.
+	Project        string `protobuf:"bytes,8,opt,name=project,proto3" json:"project,omitempty"`
+	ReleaseId      string `protobuf:"bytes,9,opt,name=release_id,json=releaseId,proto3" json:"release_id,omitempty"`
+	ReleaseVersion string `protobuf:"bytes,10,opt,name=release_version,json=releaseVersion,proto3" json:"release_version,omitempty"`
+	// Oldest first. COMMITTED and RELEASE_CUT once; then, per environment the
+	// change reached, PROMOTED and what followed it. An environment in scope
+	// that has no PROMOTED stage has not run the change.
+	Stages []*DeliveryChangeStage `protobuf:"bytes,11,rep,name=stages,proto3" json:"stages,omitempty"`
+	// A ROLLED_BACK or REGRESSED stage is among stages.
+	Failed        bool `protobuf:"varint,12,opt,name=failed,proto3" json:"failed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeliveryChange) Reset() {
+	*x = DeliveryChange{}
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeliveryChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeliveryChange) ProtoMessage() {}
+
+func (x *DeliveryChange) ProtoReflect() protoreflect.Message {
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeliveryChange.ProtoReflect.Descriptor instead.
+func (*DeliveryChange) Descriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *DeliveryChange) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *DeliveryChange) GetKind() DeliveryChangeKind {
+	if x != nil {
+		return x.Kind
+	}
+	return DeliveryChangeKind_DELIVERY_CHANGE_KIND_UNSPECIFIED
+}
+
+func (x *DeliveryChange) GetPrNumber() int32 {
+	if x != nil {
+		return x.PrNumber
+	}
+	return 0
+}
+
+func (x *DeliveryChange) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+func (x *DeliveryChange) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *DeliveryChange) GetAuthor() string {
+	if x != nil {
+		return x.Author
+	}
+	return ""
+}
+
+func (x *DeliveryChange) GetCommits() []*DeliveryChangeCommit {
+	if x != nil {
+		return x.Commits
+	}
+	return nil
+}
+
+func (x *DeliveryChange) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *DeliveryChange) GetReleaseId() string {
+	if x != nil {
+		return x.ReleaseId
+	}
+	return ""
+}
+
+func (x *DeliveryChange) GetReleaseVersion() string {
+	if x != nil {
+		return x.ReleaseVersion
+	}
+	return ""
+}
+
+func (x *DeliveryChange) GetStages() []*DeliveryChangeStage {
+	if x != nil {
+		return x.Stages
+	}
+	return nil
+}
+
+func (x *DeliveryChange) GetFailed() bool {
+	if x != nil {
+		return x.Failed
+	}
+	return false
+}
+
+type DeliveryChangeCommit struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Sha     string                 `protobuf:"bytes,1,opt,name=sha,proto3" json:"sha,omitempty"`
+	Subject string                 `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
+	Author  string                 `protobuf:"bytes,3,opt,name=author,proto3" json:"author,omitempty"`
+	// The committer date as recorded; unset when not recorded.
+	Time          *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=time,proto3" json:"time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeliveryChangeCommit) Reset() {
+	*x = DeliveryChangeCommit{}
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeliveryChangeCommit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeliveryChangeCommit) ProtoMessage() {}
+
+func (x *DeliveryChangeCommit) ProtoReflect() protoreflect.Message {
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeliveryChangeCommit.ProtoReflect.Descriptor instead.
+func (*DeliveryChangeCommit) Descriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *DeliveryChangeCommit) GetSha() string {
+	if x != nil {
+		return x.Sha
+	}
+	return ""
+}
+
+func (x *DeliveryChangeCommit) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *DeliveryChangeCommit) GetAuthor() string {
+	if x != nil {
+		return x.Author
+	}
+	return ""
+}
+
+func (x *DeliveryChangeCommit) GetTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Time
+	}
+	return nil
+}
+
+type DeliveryChangeStage struct {
+	state protoimpl.MessageState  `protogen:"open.v1"`
+	Kind  DeliveryChangeStageKind `protobuf:"varint,1,opt,name=kind,proto3,enum=controlplane.v1.DeliveryChangeStageKind" json:"kind,omitempty"`
+	At    *timestamppb.Timestamp  `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
+	// The environment, for the per-environment stages; empty otherwise.
+	EnvironmentId   string `protobuf:"bytes,3,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	EnvironmentName string `protobuf:"bytes,4,opt,name=environment_name,json=environmentName,proto3" json:"environment_name,omitempty"`
+	// The release whose promotion carried the change there: the change's own
+	// release or a later one.
+	ReleaseVersion string `protobuf:"bytes,5,opt,name=release_version,json=releaseVersion,proto3" json:"release_version,omitempty"`
+	// The promotion the stage is about; empty for COMMITTED and RELEASE_CUT.
+	PromotionId string `protobuf:"bytes,6,opt,name=promotion_id,json=promotionId,proto3" json:"promotion_id,omitempty"`
+	// The components the promotion moved when it was a scoped deploy; empty
+	// when the whole release moved. A change that arrived with a scoped deploy
+	// runs only in those components.
+	Targets       []string `protobuf:"bytes,7,rep,name=targets,proto3" json:"targets,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeliveryChangeStage) Reset() {
+	*x = DeliveryChangeStage{}
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeliveryChangeStage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeliveryChangeStage) ProtoMessage() {}
+
+func (x *DeliveryChangeStage) ProtoReflect() protoreflect.Message {
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeliveryChangeStage.ProtoReflect.Descriptor instead.
+func (*DeliveryChangeStage) Descriptor() ([]byte, []int) {
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *DeliveryChangeStage) GetKind() DeliveryChangeStageKind {
+	if x != nil {
+		return x.Kind
+	}
+	return DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_UNSPECIFIED
+}
+
+func (x *DeliveryChangeStage) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *DeliveryChangeStage) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *DeliveryChangeStage) GetEnvironmentName() string {
+	if x != nil {
+		return x.EnvironmentName
+	}
+	return ""
+}
+
+func (x *DeliveryChangeStage) GetReleaseVersion() string {
+	if x != nil {
+		return x.ReleaseVersion
+	}
+	return ""
+}
+
+func (x *DeliveryChangeStage) GetPromotionId() string {
+	if x != nil {
+		return x.PromotionId
+	}
+	return ""
+}
+
+func (x *DeliveryChangeStage) GetTargets() []string {
+	if x != nil {
+		return x.Targets
+	}
+	return nil
+}
+
 // DeliveryTimeRange is a half-open range [start, end): when present, either
 // both absolute ends, with end after start, or a window relative to the
 // server's clock (relative, ObservabilityService's TimeRange.relative), which
@@ -39,7 +1242,7 @@ type DeliveryTimeRange struct {
 
 func (x *DeliveryTimeRange) Reset() {
 	*x = DeliveryTimeRange{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[0]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51,7 +1254,7 @@ func (x *DeliveryTimeRange) String() string {
 func (*DeliveryTimeRange) ProtoMessage() {}
 
 func (x *DeliveryTimeRange) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[0]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -64,7 +1267,7 @@ func (x *DeliveryTimeRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeliveryTimeRange.ProtoReflect.Descriptor instead.
 func (*DeliveryTimeRange) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{0}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DeliveryTimeRange) GetStart() *timestamppb.Timestamp {
@@ -116,7 +1319,7 @@ type DeliveryScope struct {
 
 func (x *DeliveryScope) Reset() {
 	*x = DeliveryScope{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[1]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -128,7 +1331,7 @@ func (x *DeliveryScope) String() string {
 func (*DeliveryScope) ProtoMessage() {}
 
 func (x *DeliveryScope) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[1]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -141,7 +1344,7 @@ func (x *DeliveryScope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeliveryScope.ProtoReflect.Descriptor instead.
 func (*DeliveryScope) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{1}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DeliveryScope) GetOrgId() string {
@@ -190,7 +1393,7 @@ type ListReleasesRequest struct {
 
 func (x *ListReleasesRequest) Reset() {
 	*x = ListReleasesRequest{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[2]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -202,7 +1405,7 @@ func (x *ListReleasesRequest) String() string {
 func (*ListReleasesRequest) ProtoMessage() {}
 
 func (x *ListReleasesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[2]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -215,7 +1418,7 @@ func (x *ListReleasesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReleasesRequest.ProtoReflect.Descriptor instead.
 func (*ListReleasesRequest) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{2}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListReleasesRequest) GetScope() *DeliveryScope {
@@ -244,7 +1447,7 @@ type ListReleasesResponse struct {
 
 func (x *ListReleasesResponse) Reset() {
 	*x = ListReleasesResponse{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[3]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -256,7 +1459,7 @@ func (x *ListReleasesResponse) String() string {
 func (*ListReleasesResponse) ProtoMessage() {}
 
 func (x *ListReleasesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[3]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -269,7 +1472,7 @@ func (x *ListReleasesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReleasesResponse.ProtoReflect.Descriptor instead.
 func (*ListReleasesResponse) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{3}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListReleasesResponse) GetReleases() []*ReleaseMarker {
@@ -323,7 +1526,7 @@ type ReleaseMarker struct {
 
 func (x *ReleaseMarker) Reset() {
 	*x = ReleaseMarker{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[4]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -335,7 +1538,7 @@ func (x *ReleaseMarker) String() string {
 func (*ReleaseMarker) ProtoMessage() {}
 
 func (x *ReleaseMarker) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[4]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -348,7 +1551,7 @@ func (x *ReleaseMarker) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseMarker.ProtoReflect.Descriptor instead.
 func (*ReleaseMarker) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{4}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ReleaseMarker) GetPromotionId() string {
@@ -454,7 +1657,7 @@ type GetDoraMetricsRequest struct {
 
 func (x *GetDoraMetricsRequest) Reset() {
 	*x = GetDoraMetricsRequest{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[5]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -466,7 +1669,7 @@ func (x *GetDoraMetricsRequest) String() string {
 func (*GetDoraMetricsRequest) ProtoMessage() {}
 
 func (x *GetDoraMetricsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[5]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -479,7 +1682,7 @@ func (x *GetDoraMetricsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDoraMetricsRequest.ProtoReflect.Descriptor instead.
 func (*GetDoraMetricsRequest) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{5}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetDoraMetricsRequest) GetScope() *DeliveryScope {
@@ -522,7 +1725,7 @@ type GetDoraMetricsResponse struct {
 
 func (x *GetDoraMetricsResponse) Reset() {
 	*x = GetDoraMetricsResponse{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[6]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -534,7 +1737,7 @@ func (x *GetDoraMetricsResponse) String() string {
 func (*GetDoraMetricsResponse) ProtoMessage() {}
 
 func (x *GetDoraMetricsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[6]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -547,7 +1750,7 @@ func (x *GetDoraMetricsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDoraMetricsResponse.ProtoReflect.Descriptor instead.
 func (*GetDoraMetricsResponse) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{6}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetDoraMetricsResponse) GetWindowStart() *timestamppb.Timestamp {
@@ -631,7 +1834,7 @@ type DeploymentFrequency struct {
 
 func (x *DeploymentFrequency) Reset() {
 	*x = DeploymentFrequency{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[7]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -643,7 +1846,7 @@ func (x *DeploymentFrequency) String() string {
 func (*DeploymentFrequency) ProtoMessage() {}
 
 func (x *DeploymentFrequency) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[7]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -656,7 +1859,7 @@ func (x *DeploymentFrequency) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeploymentFrequency.ProtoReflect.Descriptor instead.
 func (*DeploymentFrequency) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{7}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DeploymentFrequency) GetDefinition() string {
@@ -715,7 +1918,7 @@ type LeadTime struct {
 
 func (x *LeadTime) Reset() {
 	*x = LeadTime{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[8]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -727,7 +1930,7 @@ func (x *LeadTime) String() string {
 func (*LeadTime) ProtoMessage() {}
 
 func (x *LeadTime) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[8]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -740,7 +1943,7 @@ func (x *LeadTime) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeadTime.ProtoReflect.Descriptor instead.
 func (*LeadTime) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{8}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *LeadTime) GetDefinition() string {
@@ -800,7 +2003,7 @@ type ChangeFailureRate struct {
 
 func (x *ChangeFailureRate) Reset() {
 	*x = ChangeFailureRate{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[9]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -812,7 +2015,7 @@ func (x *ChangeFailureRate) String() string {
 func (*ChangeFailureRate) ProtoMessage() {}
 
 func (x *ChangeFailureRate) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[9]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -825,7 +2028,7 @@ func (x *ChangeFailureRate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeFailureRate.ProtoReflect.Descriptor instead.
 func (*ChangeFailureRate) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{9}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ChangeFailureRate) GetDefinition() string {
@@ -881,7 +2084,7 @@ type TimeToRestore struct {
 
 func (x *TimeToRestore) Reset() {
 	*x = TimeToRestore{}
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[10]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -893,7 +2096,7 @@ func (x *TimeToRestore) String() string {
 func (*TimeToRestore) ProtoMessage() {}
 
 func (x *TimeToRestore) ProtoReflect() protoreflect.Message {
-	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[10]
+	mi := &file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -906,7 +2109,7 @@ func (x *TimeToRestore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimeToRestore.ProtoReflect.Descriptor instead.
 func (*TimeToRestore) Descriptor() ([]byte, []int) {
-	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{10}
+	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TimeToRestore) GetDefinition() string {
@@ -955,7 +2158,92 @@ var File_services_delivery_insights_v1_delivery_insights_proto protoreflect.File
 
 const file_services_delivery_insights_v1_delivery_insights_proto_rawDesc = "" +
 	"\n" +
-	"5services/delivery_insights/v1/delivery_insights.proto\x12\x0fcontrolplane.v1\x1a!controlplane/v1/time_window.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb0\x01\n" +
+	"5services/delivery_insights/v1/delivery_insights.proto\x12\x0fcontrolplane.v1\x1a!controlplane/v1/time_window.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x95\x02\n" +
+	"\x17GetDeliveryTrendRequest\x124\n" +
+	"\x05scope\x18\x01 \x01(\v2\x1e.controlplane.v1.DeliveryScopeR\x05scope\x127\n" +
+	"\x06bucket\x18\x02 \x01(\x0e2\x1f.controlplane.v1.DeliveryBucketR\x06bucket\x12;\n" +
+	"\bgroup_by\x18\x03 \x01(\x0e2 .controlplane.v1.DeliveryGroupByR\agroupBy\x12\x1c\n" +
+	"\tworkloads\x18\x04 \x03(\tR\tworkloads\x120\n" +
+	"\x14failure_window_hours\x18\x05 \x01(\x05R\x12failureWindowHours\"\xe0\x03\n" +
+	"\x18GetDeliveryTrendResponse\x12=\n" +
+	"\fwindow_start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\vwindowStart\x129\n" +
+	"\n" +
+	"window_end\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\twindowEnd\x127\n" +
+	"\x06bucket\x18\x03 \x01(\x0e2\x1f.controlplane.v1.DeliveryBucketR\x06bucket\x12;\n" +
+	"\bgroup_by\x18\x04 \x01(\x0e2 .controlplane.v1.DeliveryGroupByR\agroupBy\x120\n" +
+	"\x14failure_window_hours\x18\x05 \x01(\x05R\x12failureWindowHours\x12<\n" +
+	"\x06series\x18\x06 \x03(\v2$.controlplane.v1.DeliveryTrendSeriesR\x06series\x12\x1c\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncated\x12F\n" +
+	"\vdefinitions\x18\b \x01(\v2$.controlplane.v1.DeliveryDefinitionsR\vdefinitions\"\xdb\x01\n" +
+	"\x13DeliveryDefinitions\x121\n" +
+	"\x14deployment_frequency\x18\x01 \x01(\tR\x13deploymentFrequency\x12\x1b\n" +
+	"\tlead_time\x18\x02 \x01(\tR\bleadTime\x12.\n" +
+	"\x13change_failure_rate\x18\x03 \x01(\tR\x11changeFailureRate\x12&\n" +
+	"\x0ftime_to_restore\x18\x04 \x01(\tR\rtimeToRestore\x12\x1c\n" +
+	"\tworkloads\x18\x05 \x01(\tR\tworkloads\"\xf7\x01\n" +
+	"\x13DeliveryTrendSeries\x12\x1b\n" +
+	"\tgroup_key\x18\x01 \x01(\tR\bgroupKey\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x18\n" +
+	"\aproject\x18\x03 \x01(\tR\aproject\x122\n" +
+	"\x06points\x18\x04 \x03(\v2\x1a.controlplane.v1.DoraPointR\x06points\x120\n" +
+	"\x05total\x18\x05 \x01(\v2\x1a.controlplane.v1.DoraPointR\x05total\x12-\n" +
+	"\x12failure_definition\x18\x06 \x01(\tR\x11failureDefinition\"\xac\x04\n" +
+	"\tDoraPoint\x120\n" +
+	"\x05start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05start\x12,\n" +
+	"\x03end\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x03end\x12 \n" +
+	"\vdeployments\x18\x03 \x01(\x05R\vdeployments\x12\x1c\n" +
+	"\trollbacks\x18\x04 \x01(\x05R\trollbacks\x12\x1c\n" +
+	"\treapplies\x18\x05 \x01(\x05R\treapplies\x12%\n" +
+	"\x0efailed_changes\x18\x06 \x01(\x05R\rfailedChanges\x123\n" +
+	"\x13change_failure_rate\x18\a \x01(\x01H\x00R\x11changeFailureRate\x88\x01\x01\x12,\n" +
+	"\x12lead_time_measured\x18\b \x01(\x05R\x10leadTimeMeasured\x12*\n" +
+	"\x11lead_time_unknown\x18\t \x01(\x05R\x0fleadTimeUnknown\x12C\n" +
+	"\x10lead_time_median\x18\n" +
+	" \x01(\v2\x19.google.protobuf.DurationR\x0eleadTimeMedian\x12N\n" +
+	"\x16time_to_restore_median\x18\v \x01(\v2\x19.google.protobuf.DurationR\x13timeToRestoreMedianB\x16\n" +
+	"\x14_change_failure_rate\"\xc0\x01\n" +
+	"\x1aListDeliveryChangesRequest\x124\n" +
+	"\x05scope\x18\x01 \x01(\v2\x1e.controlplane.v1.DeliveryScopeR\x05scope\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\x120\n" +
+	"\x14failure_window_hours\x18\x04 \x01(\x05R\x12failureWindowHours\"\xa0\x01\n" +
+	"\x1bListDeliveryChangesResponse\x129\n" +
+	"\achanges\x18\x01 \x03(\v2\x1f.controlplane.v1.DeliveryChangeR\achanges\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1e\n" +
+	"\n" +
+	"definition\x18\x03 \x01(\tR\n" +
+	"definition\"\xbd\x03\n" +
+	"\x0eDeliveryChange\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x127\n" +
+	"\x04kind\x18\x02 \x01(\x0e2#.controlplane.v1.DeliveryChangeKindR\x04kind\x12\x1b\n" +
+	"\tpr_number\x18\x03 \x01(\x05R\bprNumber\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x04 \x01(\tR\n" +
+	"repository\x12\x14\n" +
+	"\x05title\x18\x05 \x01(\tR\x05title\x12\x16\n" +
+	"\x06author\x18\x06 \x01(\tR\x06author\x12?\n" +
+	"\acommits\x18\a \x03(\v2%.controlplane.v1.DeliveryChangeCommitR\acommits\x12\x18\n" +
+	"\aproject\x18\b \x01(\tR\aproject\x12\x1d\n" +
+	"\n" +
+	"release_id\x18\t \x01(\tR\treleaseId\x12'\n" +
+	"\x0frelease_version\x18\n" +
+	" \x01(\tR\x0ereleaseVersion\x12<\n" +
+	"\x06stages\x18\v \x03(\v2$.controlplane.v1.DeliveryChangeStageR\x06stages\x12\x16\n" +
+	"\x06failed\x18\f \x01(\bR\x06failed\"\x8a\x01\n" +
+	"\x14DeliveryChangeCommit\x12\x10\n" +
+	"\x03sha\x18\x01 \x01(\tR\x03sha\x12\x18\n" +
+	"\asubject\x18\x02 \x01(\tR\asubject\x12\x16\n" +
+	"\x06author\x18\x03 \x01(\tR\x06author\x12.\n" +
+	"\x04time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\"\xb7\x02\n" +
+	"\x13DeliveryChangeStage\x12<\n" +
+	"\x04kind\x18\x01 \x01(\x0e2(.controlplane.v1.DeliveryChangeStageKindR\x04kind\x12*\n" +
+	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12%\n" +
+	"\x0eenvironment_id\x18\x03 \x01(\tR\renvironmentId\x12)\n" +
+	"\x10environment_name\x18\x04 \x01(\tR\x0fenvironmentName\x12'\n" +
+	"\x0frelease_version\x18\x05 \x01(\tR\x0ereleaseVersion\x12!\n" +
+	"\fpromotion_id\x18\x06 \x01(\tR\vpromotionId\x12\x18\n" +
+	"\atargets\x18\a \x03(\tR\atargets\"\xb0\x01\n" +
 	"\x11DeliveryTimeRange\x120\n" +
 	"\x05start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05start\x12,\n" +
 	"\x03end\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x03end\x12;\n" +
@@ -1042,10 +2330,33 @@ const file_services_delivery_insights_v1_delivery_insights_proto_rawDesc = "" +
 	"\bfailures\x18\x03 \x01(\x05R\bfailures\x121\n" +
 	"\x06median\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\x06median\x12-\n" +
 	"\x04mean\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\x04mean\x12\x18\n" +
-	"\aongoing\x18\x06 \x01(\x05R\aongoing2\xe3\x01\n" +
+	"\aongoing\x18\x06 \x01(\x05R\aongoing*d\n" +
+	"\x0eDeliveryBucket\x12\x1f\n" +
+	"\x1bDELIVERY_BUCKET_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13DELIVERY_BUCKET_DAY\x10\x01\x12\x18\n" +
+	"\x14DELIVERY_BUCKET_WEEK\x10\x02*w\n" +
+	"\x0fDeliveryGroupBy\x12!\n" +
+	"\x1dDELIVERY_GROUP_BY_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dDELIVERY_GROUP_BY_ENVIRONMENT\x10\x01\x12\x1e\n" +
+	"\x1aDELIVERY_GROUP_BY_WORKLOAD\x10\x02*\xa4\x01\n" +
+	"\x12DeliveryChangeKind\x12$\n" +
+	" DELIVERY_CHANGE_KIND_UNSPECIFIED\x10\x00\x12%\n" +
+	"!DELIVERY_CHANGE_KIND_PULL_REQUEST\x10\x01\x12\x1f\n" +
+	"\x1bDELIVERY_CHANGE_KIND_COMMIT\x10\x02\x12 \n" +
+	"\x1cDELIVERY_CHANGE_KIND_RELEASE\x10\x03*\xc3\x02\n" +
+	"\x17DeliveryChangeStageKind\x12*\n" +
+	"&DELIVERY_CHANGE_STAGE_KIND_UNSPECIFIED\x10\x00\x12(\n" +
+	"$DELIVERY_CHANGE_STAGE_KIND_COMMITTED\x10\x01\x12*\n" +
+	"&DELIVERY_CHANGE_STAGE_KIND_RELEASE_CUT\x10\x02\x12'\n" +
+	"#DELIVERY_CHANGE_STAGE_KIND_PROMOTED\x10\x03\x12'\n" +
+	"#DELIVERY_CHANGE_STAGE_KIND_VERIFIED\x10\x04\x12(\n" +
+	"$DELIVERY_CHANGE_STAGE_KIND_REGRESSED\x10\x05\x12*\n" +
+	"&DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK\x10\x062\xc8\x03\n" +
 	"\x17DeliveryInsightsService\x12`\n" +
 	"\fListReleases\x12$.controlplane.v1.ListReleasesRequest\x1a%.controlplane.v1.ListReleasesResponse\"\x03\x90\x02\x01\x12f\n" +
-	"\x0eGetDoraMetrics\x12&.controlplane.v1.GetDoraMetricsRequest\x1a'.controlplane.v1.GetDoraMetricsResponse\"\x03\x90\x02\x01B\xe8\x01\n" +
+	"\x0eGetDoraMetrics\x12&.controlplane.v1.GetDoraMetricsRequest\x1a'.controlplane.v1.GetDoraMetricsResponse\"\x03\x90\x02\x01\x12l\n" +
+	"\x10GetDeliveryTrend\x12(.controlplane.v1.GetDeliveryTrendRequest\x1a).controlplane.v1.GetDeliveryTrendResponse\"\x03\x90\x02\x01\x12u\n" +
+	"\x13ListDeliveryChanges\x12+.controlplane.v1.ListDeliveryChangesRequest\x1a,.controlplane.v1.ListDeliveryChangesResponse\"\x03\x90\x02\x01B\xe8\x01\n" +
 	"\x13com.controlplane.v1B\x15DeliveryInsightsProtoP\x01Z]github.com/reliant-labs/reliant/gen/controlplane/services/delivery_insights/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -1060,52 +2371,94 @@ func file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP() []
 	return file_services_delivery_insights_v1_delivery_insights_proto_rawDescData
 }
 
-var file_services_delivery_insights_v1_delivery_insights_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_services_delivery_insights_v1_delivery_insights_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_services_delivery_insights_v1_delivery_insights_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_services_delivery_insights_v1_delivery_insights_proto_goTypes = []any{
-	(*DeliveryTimeRange)(nil),      // 0: controlplane.v1.DeliveryTimeRange
-	(*DeliveryScope)(nil),          // 1: controlplane.v1.DeliveryScope
-	(*ListReleasesRequest)(nil),    // 2: controlplane.v1.ListReleasesRequest
-	(*ListReleasesResponse)(nil),   // 3: controlplane.v1.ListReleasesResponse
-	(*ReleaseMarker)(nil),          // 4: controlplane.v1.ReleaseMarker
-	(*GetDoraMetricsRequest)(nil),  // 5: controlplane.v1.GetDoraMetricsRequest
-	(*GetDoraMetricsResponse)(nil), // 6: controlplane.v1.GetDoraMetricsResponse
-	(*DeploymentFrequency)(nil),    // 7: controlplane.v1.DeploymentFrequency
-	(*LeadTime)(nil),               // 8: controlplane.v1.LeadTime
-	(*ChangeFailureRate)(nil),      // 9: controlplane.v1.ChangeFailureRate
-	(*TimeToRestore)(nil),          // 10: controlplane.v1.TimeToRestore
-	(*timestamppb.Timestamp)(nil),  // 11: google.protobuf.Timestamp
-	(*v1.RelativeWindow)(nil),      // 12: controlplane.v1.RelativeWindow
-	(*durationpb.Duration)(nil),    // 13: google.protobuf.Duration
+	(DeliveryBucket)(0),                 // 0: controlplane.v1.DeliveryBucket
+	(DeliveryGroupBy)(0),                // 1: controlplane.v1.DeliveryGroupBy
+	(DeliveryChangeKind)(0),             // 2: controlplane.v1.DeliveryChangeKind
+	(DeliveryChangeStageKind)(0),        // 3: controlplane.v1.DeliveryChangeStageKind
+	(*GetDeliveryTrendRequest)(nil),     // 4: controlplane.v1.GetDeliveryTrendRequest
+	(*GetDeliveryTrendResponse)(nil),    // 5: controlplane.v1.GetDeliveryTrendResponse
+	(*DeliveryDefinitions)(nil),         // 6: controlplane.v1.DeliveryDefinitions
+	(*DeliveryTrendSeries)(nil),         // 7: controlplane.v1.DeliveryTrendSeries
+	(*DoraPoint)(nil),                   // 8: controlplane.v1.DoraPoint
+	(*ListDeliveryChangesRequest)(nil),  // 9: controlplane.v1.ListDeliveryChangesRequest
+	(*ListDeliveryChangesResponse)(nil), // 10: controlplane.v1.ListDeliveryChangesResponse
+	(*DeliveryChange)(nil),              // 11: controlplane.v1.DeliveryChange
+	(*DeliveryChangeCommit)(nil),        // 12: controlplane.v1.DeliveryChangeCommit
+	(*DeliveryChangeStage)(nil),         // 13: controlplane.v1.DeliveryChangeStage
+	(*DeliveryTimeRange)(nil),           // 14: controlplane.v1.DeliveryTimeRange
+	(*DeliveryScope)(nil),               // 15: controlplane.v1.DeliveryScope
+	(*ListReleasesRequest)(nil),         // 16: controlplane.v1.ListReleasesRequest
+	(*ListReleasesResponse)(nil),        // 17: controlplane.v1.ListReleasesResponse
+	(*ReleaseMarker)(nil),               // 18: controlplane.v1.ReleaseMarker
+	(*GetDoraMetricsRequest)(nil),       // 19: controlplane.v1.GetDoraMetricsRequest
+	(*GetDoraMetricsResponse)(nil),      // 20: controlplane.v1.GetDoraMetricsResponse
+	(*DeploymentFrequency)(nil),         // 21: controlplane.v1.DeploymentFrequency
+	(*LeadTime)(nil),                    // 22: controlplane.v1.LeadTime
+	(*ChangeFailureRate)(nil),           // 23: controlplane.v1.ChangeFailureRate
+	(*TimeToRestore)(nil),               // 24: controlplane.v1.TimeToRestore
+	(*timestamppb.Timestamp)(nil),       // 25: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),         // 26: google.protobuf.Duration
+	(*v1.RelativeWindow)(nil),           // 27: controlplane.v1.RelativeWindow
 }
 var file_services_delivery_insights_v1_delivery_insights_proto_depIdxs = []int32{
-	11, // 0: controlplane.v1.DeliveryTimeRange.start:type_name -> google.protobuf.Timestamp
-	11, // 1: controlplane.v1.DeliveryTimeRange.end:type_name -> google.protobuf.Timestamp
-	12, // 2: controlplane.v1.DeliveryTimeRange.relative:type_name -> controlplane.v1.RelativeWindow
-	0,  // 3: controlplane.v1.DeliveryScope.time_range:type_name -> controlplane.v1.DeliveryTimeRange
-	1,  // 4: controlplane.v1.ListReleasesRequest.scope:type_name -> controlplane.v1.DeliveryScope
-	4,  // 5: controlplane.v1.ListReleasesResponse.releases:type_name -> controlplane.v1.ReleaseMarker
-	11, // 6: controlplane.v1.ReleaseMarker.promoted_at:type_name -> google.protobuf.Timestamp
-	1,  // 7: controlplane.v1.GetDoraMetricsRequest.scope:type_name -> controlplane.v1.DeliveryScope
-	11, // 8: controlplane.v1.GetDoraMetricsResponse.window_start:type_name -> google.protobuf.Timestamp
-	11, // 9: controlplane.v1.GetDoraMetricsResponse.window_end:type_name -> google.protobuf.Timestamp
-	7,  // 10: controlplane.v1.GetDoraMetricsResponse.deployment_frequency:type_name -> controlplane.v1.DeploymentFrequency
-	8,  // 11: controlplane.v1.GetDoraMetricsResponse.lead_time:type_name -> controlplane.v1.LeadTime
-	9,  // 12: controlplane.v1.GetDoraMetricsResponse.change_failure_rate:type_name -> controlplane.v1.ChangeFailureRate
-	10, // 13: controlplane.v1.GetDoraMetricsResponse.time_to_restore:type_name -> controlplane.v1.TimeToRestore
-	10, // 14: controlplane.v1.GetDoraMetricsResponse.alert_time_to_restore:type_name -> controlplane.v1.TimeToRestore
-	13, // 15: controlplane.v1.LeadTime.median:type_name -> google.protobuf.Duration
-	13, // 16: controlplane.v1.LeadTime.mean:type_name -> google.protobuf.Duration
-	13, // 17: controlplane.v1.TimeToRestore.median:type_name -> google.protobuf.Duration
-	13, // 18: controlplane.v1.TimeToRestore.mean:type_name -> google.protobuf.Duration
-	2,  // 19: controlplane.v1.DeliveryInsightsService.ListReleases:input_type -> controlplane.v1.ListReleasesRequest
-	5,  // 20: controlplane.v1.DeliveryInsightsService.GetDoraMetrics:input_type -> controlplane.v1.GetDoraMetricsRequest
-	3,  // 21: controlplane.v1.DeliveryInsightsService.ListReleases:output_type -> controlplane.v1.ListReleasesResponse
-	6,  // 22: controlplane.v1.DeliveryInsightsService.GetDoraMetrics:output_type -> controlplane.v1.GetDoraMetricsResponse
-	21, // [21:23] is the sub-list for method output_type
-	19, // [19:21] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	15, // 0: controlplane.v1.GetDeliveryTrendRequest.scope:type_name -> controlplane.v1.DeliveryScope
+	0,  // 1: controlplane.v1.GetDeliveryTrendRequest.bucket:type_name -> controlplane.v1.DeliveryBucket
+	1,  // 2: controlplane.v1.GetDeliveryTrendRequest.group_by:type_name -> controlplane.v1.DeliveryGroupBy
+	25, // 3: controlplane.v1.GetDeliveryTrendResponse.window_start:type_name -> google.protobuf.Timestamp
+	25, // 4: controlplane.v1.GetDeliveryTrendResponse.window_end:type_name -> google.protobuf.Timestamp
+	0,  // 5: controlplane.v1.GetDeliveryTrendResponse.bucket:type_name -> controlplane.v1.DeliveryBucket
+	1,  // 6: controlplane.v1.GetDeliveryTrendResponse.group_by:type_name -> controlplane.v1.DeliveryGroupBy
+	7,  // 7: controlplane.v1.GetDeliveryTrendResponse.series:type_name -> controlplane.v1.DeliveryTrendSeries
+	6,  // 8: controlplane.v1.GetDeliveryTrendResponse.definitions:type_name -> controlplane.v1.DeliveryDefinitions
+	8,  // 9: controlplane.v1.DeliveryTrendSeries.points:type_name -> controlplane.v1.DoraPoint
+	8,  // 10: controlplane.v1.DeliveryTrendSeries.total:type_name -> controlplane.v1.DoraPoint
+	25, // 11: controlplane.v1.DoraPoint.start:type_name -> google.protobuf.Timestamp
+	25, // 12: controlplane.v1.DoraPoint.end:type_name -> google.protobuf.Timestamp
+	26, // 13: controlplane.v1.DoraPoint.lead_time_median:type_name -> google.protobuf.Duration
+	26, // 14: controlplane.v1.DoraPoint.time_to_restore_median:type_name -> google.protobuf.Duration
+	15, // 15: controlplane.v1.ListDeliveryChangesRequest.scope:type_name -> controlplane.v1.DeliveryScope
+	11, // 16: controlplane.v1.ListDeliveryChangesResponse.changes:type_name -> controlplane.v1.DeliveryChange
+	2,  // 17: controlplane.v1.DeliveryChange.kind:type_name -> controlplane.v1.DeliveryChangeKind
+	12, // 18: controlplane.v1.DeliveryChange.commits:type_name -> controlplane.v1.DeliveryChangeCommit
+	13, // 19: controlplane.v1.DeliveryChange.stages:type_name -> controlplane.v1.DeliveryChangeStage
+	25, // 20: controlplane.v1.DeliveryChangeCommit.time:type_name -> google.protobuf.Timestamp
+	3,  // 21: controlplane.v1.DeliveryChangeStage.kind:type_name -> controlplane.v1.DeliveryChangeStageKind
+	25, // 22: controlplane.v1.DeliveryChangeStage.at:type_name -> google.protobuf.Timestamp
+	25, // 23: controlplane.v1.DeliveryTimeRange.start:type_name -> google.protobuf.Timestamp
+	25, // 24: controlplane.v1.DeliveryTimeRange.end:type_name -> google.protobuf.Timestamp
+	27, // 25: controlplane.v1.DeliveryTimeRange.relative:type_name -> controlplane.v1.RelativeWindow
+	14, // 26: controlplane.v1.DeliveryScope.time_range:type_name -> controlplane.v1.DeliveryTimeRange
+	15, // 27: controlplane.v1.ListReleasesRequest.scope:type_name -> controlplane.v1.DeliveryScope
+	18, // 28: controlplane.v1.ListReleasesResponse.releases:type_name -> controlplane.v1.ReleaseMarker
+	25, // 29: controlplane.v1.ReleaseMarker.promoted_at:type_name -> google.protobuf.Timestamp
+	15, // 30: controlplane.v1.GetDoraMetricsRequest.scope:type_name -> controlplane.v1.DeliveryScope
+	25, // 31: controlplane.v1.GetDoraMetricsResponse.window_start:type_name -> google.protobuf.Timestamp
+	25, // 32: controlplane.v1.GetDoraMetricsResponse.window_end:type_name -> google.protobuf.Timestamp
+	21, // 33: controlplane.v1.GetDoraMetricsResponse.deployment_frequency:type_name -> controlplane.v1.DeploymentFrequency
+	22, // 34: controlplane.v1.GetDoraMetricsResponse.lead_time:type_name -> controlplane.v1.LeadTime
+	23, // 35: controlplane.v1.GetDoraMetricsResponse.change_failure_rate:type_name -> controlplane.v1.ChangeFailureRate
+	24, // 36: controlplane.v1.GetDoraMetricsResponse.time_to_restore:type_name -> controlplane.v1.TimeToRestore
+	24, // 37: controlplane.v1.GetDoraMetricsResponse.alert_time_to_restore:type_name -> controlplane.v1.TimeToRestore
+	26, // 38: controlplane.v1.LeadTime.median:type_name -> google.protobuf.Duration
+	26, // 39: controlplane.v1.LeadTime.mean:type_name -> google.protobuf.Duration
+	26, // 40: controlplane.v1.TimeToRestore.median:type_name -> google.protobuf.Duration
+	26, // 41: controlplane.v1.TimeToRestore.mean:type_name -> google.protobuf.Duration
+	16, // 42: controlplane.v1.DeliveryInsightsService.ListReleases:input_type -> controlplane.v1.ListReleasesRequest
+	19, // 43: controlplane.v1.DeliveryInsightsService.GetDoraMetrics:input_type -> controlplane.v1.GetDoraMetricsRequest
+	4,  // 44: controlplane.v1.DeliveryInsightsService.GetDeliveryTrend:input_type -> controlplane.v1.GetDeliveryTrendRequest
+	9,  // 45: controlplane.v1.DeliveryInsightsService.ListDeliveryChanges:input_type -> controlplane.v1.ListDeliveryChangesRequest
+	17, // 46: controlplane.v1.DeliveryInsightsService.ListReleases:output_type -> controlplane.v1.ListReleasesResponse
+	20, // 47: controlplane.v1.DeliveryInsightsService.GetDoraMetrics:output_type -> controlplane.v1.GetDoraMetricsResponse
+	5,  // 48: controlplane.v1.DeliveryInsightsService.GetDeliveryTrend:output_type -> controlplane.v1.GetDeliveryTrendResponse
+	10, // 49: controlplane.v1.DeliveryInsightsService.ListDeliveryChanges:output_type -> controlplane.v1.ListDeliveryChangesResponse
+	46, // [46:50] is the sub-list for method output_type
+	42, // [42:46] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_services_delivery_insights_v1_delivery_insights_proto_init() }
@@ -1113,20 +2466,22 @@ func file_services_delivery_insights_v1_delivery_insights_proto_init() {
 	if File_services_delivery_insights_v1_delivery_insights_proto != nil {
 		return
 	}
-	file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[1].OneofWrappers = []any{}
-	file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[9].OneofWrappers = []any{}
+	file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[4].OneofWrappers = []any{}
+	file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[11].OneofWrappers = []any{}
+	file_services_delivery_insights_v1_delivery_insights_proto_msgTypes[19].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_delivery_insights_v1_delivery_insights_proto_rawDesc), len(file_services_delivery_insights_v1_delivery_insights_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   11,
+			NumEnums:      4,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_services_delivery_insights_v1_delivery_insights_proto_goTypes,
 		DependencyIndexes: file_services_delivery_insights_v1_delivery_insights_proto_depIdxs,
+		EnumInfos:         file_services_delivery_insights_v1_delivery_insights_proto_enumTypes,
 		MessageInfos:      file_services_delivery_insights_v1_delivery_insights_proto_msgTypes,
 	}.Build()
 	File_services_delivery_insights_v1_delivery_insights_proto = out.File

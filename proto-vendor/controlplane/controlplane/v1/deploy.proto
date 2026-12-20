@@ -2084,6 +2084,14 @@ message DeployCommitRange {
   repeated DeployCommit commits = 3;
   int32 total = 4;
   bool truncated = 5;
+  // The numbers of the pull requests `commits` merged, as GitHub writes them
+  // into a subject: a squash merge's trailing "(#123)" and a merge commit's
+  // "Merge pull request #123 from …" (forge's release.CommitRange.PullRequests,
+  // read at the cut from each whole subject). Ascending, each once, never more
+  // than there are commits. A claim like the subjects it comes from; when
+  // `truncated`, the unlisted commits may have merged more. Empty when no
+  // subject names one, and for every range recorded before this field.
+  repeated int32 pull_requests = 6;
 }
 
 // DeployCodeSource is where a release cut or a deploy came from: the app →

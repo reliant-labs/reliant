@@ -39,6 +39,12 @@ const (
 	// DeliveryInsightsServiceGetDoraMetricsProcedure is the fully-qualified name of the
 	// DeliveryInsightsService's GetDoraMetrics RPC.
 	DeliveryInsightsServiceGetDoraMetricsProcedure = "/controlplane.v1.DeliveryInsightsService/GetDoraMetrics"
+	// DeliveryInsightsServiceGetDeliveryTrendProcedure is the fully-qualified name of the
+	// DeliveryInsightsService's GetDeliveryTrend RPC.
+	DeliveryInsightsServiceGetDeliveryTrendProcedure = "/controlplane.v1.DeliveryInsightsService/GetDeliveryTrend"
+	// DeliveryInsightsServiceListDeliveryChangesProcedure is the fully-qualified name of the
+	// DeliveryInsightsService's ListDeliveryChanges RPC.
+	DeliveryInsightsServiceListDeliveryChangesProcedure = "/controlplane.v1.DeliveryInsightsService/ListDeliveryChanges"
 )
 
 // DeliveryInsightsServiceClient is a client for the controlplane.v1.DeliveryInsightsService
@@ -54,6 +60,27 @@ type DeliveryInsightsServiceClient interface {
 	// window; default the last 30 days when unset, max 366 days). Every value comes
 	// with the definition string that produced it.
 	GetDoraMetrics(context.Context, *connect.Request[v1.GetDoraMetricsRequest]) (*connect.Response[v1.GetDoraMetricsResponse], error)
+	// GetDeliveryTrend returns the DORA figures of scope.time_range (default the
+	// last 30 days, max 366) bucketed by day or week, as one series, or one per
+	// environment or per workload. Every series also carries its whole-window
+	// total, so a per-environment or per-workload table needs no second call.
+	// The figures are GetDoraMetrics', counted the same way: with no workloads
+	// named and no workload grouping, the series of group_by NONE totals exactly
+	// what GetDoraMetrics returns for the same scope and failure window.
+	GetDeliveryTrend(context.Context, *connect.Request[v1.GetDeliveryTrendRequest]) (*connect.Response[v1.GetDeliveryTrendResponse], error)
+	// ListDeliveryChanges is the value stream (not ChangesService's Changes,
+	// which are runtime flags): each change carried by the releases cut
+	// in scope.time_range (default the last 30 days, max 366), newest release
+	// first, with the stages it went through on its way to each environment in
+	// scope: committed, release cut, promoted, then verified, regressed or
+	// rolled back. A change is a pull request the release's recorded commit
+	// range merged, a commit of that range naming none, or, for a release that
+	// recorded no range, the release's own commit. The releases read are those
+	// of the forge projects of the environments in scope.
+	//
+	// forge:custom — derived from the release ledger on read; there is no
+	// delivery_changes table.
+	ListDeliveryChanges(context.Context, *connect.Request[v1.ListDeliveryChangesRequest]) (*connect.Response[v1.ListDeliveryChangesResponse], error)
 }
 
 // NewDeliveryInsightsServiceClient constructs a client for the
@@ -81,13 +108,29 @@ func NewDeliveryInsightsServiceClient(httpClient connect.HTTPClient, baseURL str
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getDeliveryTrend: connect.NewClient[v1.GetDeliveryTrendRequest, v1.GetDeliveryTrendResponse](
+			httpClient,
+			baseURL+DeliveryInsightsServiceGetDeliveryTrendProcedure,
+			connect.WithSchema(deliveryInsightsServiceMethods.ByName("GetDeliveryTrend")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listDeliveryChanges: connect.NewClient[v1.ListDeliveryChangesRequest, v1.ListDeliveryChangesResponse](
+			httpClient,
+			baseURL+DeliveryInsightsServiceListDeliveryChangesProcedure,
+			connect.WithSchema(deliveryInsightsServiceMethods.ByName("ListDeliveryChanges")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // deliveryInsightsServiceClient implements DeliveryInsightsServiceClient.
 type deliveryInsightsServiceClient struct {
-	listReleases   *connect.Client[v1.ListReleasesRequest, v1.ListReleasesResponse]
-	getDoraMetrics *connect.Client[v1.GetDoraMetricsRequest, v1.GetDoraMetricsResponse]
+	listReleases        *connect.Client[v1.ListReleasesRequest, v1.ListReleasesResponse]
+	getDoraMetrics      *connect.Client[v1.GetDoraMetricsRequest, v1.GetDoraMetricsResponse]
+	getDeliveryTrend    *connect.Client[v1.GetDeliveryTrendRequest, v1.GetDeliveryTrendResponse]
+	listDeliveryChanges *connect.Client[v1.ListDeliveryChangesRequest, v1.ListDeliveryChangesResponse]
 }
 
 // ListReleases calls controlplane.v1.DeliveryInsightsService.ListReleases.
@@ -98,6 +141,16 @@ func (c *deliveryInsightsServiceClient) ListReleases(ctx context.Context, req *c
 // GetDoraMetrics calls controlplane.v1.DeliveryInsightsService.GetDoraMetrics.
 func (c *deliveryInsightsServiceClient) GetDoraMetrics(ctx context.Context, req *connect.Request[v1.GetDoraMetricsRequest]) (*connect.Response[v1.GetDoraMetricsResponse], error) {
 	return c.getDoraMetrics.CallUnary(ctx, req)
+}
+
+// GetDeliveryTrend calls controlplane.v1.DeliveryInsightsService.GetDeliveryTrend.
+func (c *deliveryInsightsServiceClient) GetDeliveryTrend(ctx context.Context, req *connect.Request[v1.GetDeliveryTrendRequest]) (*connect.Response[v1.GetDeliveryTrendResponse], error) {
+	return c.getDeliveryTrend.CallUnary(ctx, req)
+}
+
+// ListDeliveryChanges calls controlplane.v1.DeliveryInsightsService.ListDeliveryChanges.
+func (c *deliveryInsightsServiceClient) ListDeliveryChanges(ctx context.Context, req *connect.Request[v1.ListDeliveryChangesRequest]) (*connect.Response[v1.ListDeliveryChangesResponse], error) {
+	return c.listDeliveryChanges.CallUnary(ctx, req)
 }
 
 // DeliveryInsightsServiceHandler is an implementation of the
@@ -113,6 +166,27 @@ type DeliveryInsightsServiceHandler interface {
 	// window; default the last 30 days when unset, max 366 days). Every value comes
 	// with the definition string that produced it.
 	GetDoraMetrics(context.Context, *connect.Request[v1.GetDoraMetricsRequest]) (*connect.Response[v1.GetDoraMetricsResponse], error)
+	// GetDeliveryTrend returns the DORA figures of scope.time_range (default the
+	// last 30 days, max 366) bucketed by day or week, as one series, or one per
+	// environment or per workload. Every series also carries its whole-window
+	// total, so a per-environment or per-workload table needs no second call.
+	// The figures are GetDoraMetrics', counted the same way: with no workloads
+	// named and no workload grouping, the series of group_by NONE totals exactly
+	// what GetDoraMetrics returns for the same scope and failure window.
+	GetDeliveryTrend(context.Context, *connect.Request[v1.GetDeliveryTrendRequest]) (*connect.Response[v1.GetDeliveryTrendResponse], error)
+	// ListDeliveryChanges is the value stream (not ChangesService's Changes,
+	// which are runtime flags): each change carried by the releases cut
+	// in scope.time_range (default the last 30 days, max 366), newest release
+	// first, with the stages it went through on its way to each environment in
+	// scope: committed, release cut, promoted, then verified, regressed or
+	// rolled back. A change is a pull request the release's recorded commit
+	// range merged, a commit of that range naming none, or, for a release that
+	// recorded no range, the release's own commit. The releases read are those
+	// of the forge projects of the environments in scope.
+	//
+	// forge:custom — derived from the release ledger on read; there is no
+	// delivery_changes table.
+	ListDeliveryChanges(context.Context, *connect.Request[v1.ListDeliveryChangesRequest]) (*connect.Response[v1.ListDeliveryChangesResponse], error)
 }
 
 // NewDeliveryInsightsServiceHandler builds an HTTP handler from the service implementation. It
@@ -136,12 +210,30 @@ func NewDeliveryInsightsServiceHandler(svc DeliveryInsightsServiceHandler, opts 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	deliveryInsightsServiceGetDeliveryTrendHandler := connect.NewUnaryHandler(
+		DeliveryInsightsServiceGetDeliveryTrendProcedure,
+		svc.GetDeliveryTrend,
+		connect.WithSchema(deliveryInsightsServiceMethods.ByName("GetDeliveryTrend")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deliveryInsightsServiceListDeliveryChangesHandler := connect.NewUnaryHandler(
+		DeliveryInsightsServiceListDeliveryChangesProcedure,
+		svc.ListDeliveryChanges,
+		connect.WithSchema(deliveryInsightsServiceMethods.ByName("ListDeliveryChanges")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.DeliveryInsightsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DeliveryInsightsServiceListReleasesProcedure:
 			deliveryInsightsServiceListReleasesHandler.ServeHTTP(w, r)
 		case DeliveryInsightsServiceGetDoraMetricsProcedure:
 			deliveryInsightsServiceGetDoraMetricsHandler.ServeHTTP(w, r)
+		case DeliveryInsightsServiceGetDeliveryTrendProcedure:
+			deliveryInsightsServiceGetDeliveryTrendHandler.ServeHTTP(w, r)
+		case DeliveryInsightsServiceListDeliveryChangesProcedure:
+			deliveryInsightsServiceListDeliveryChangesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -157,4 +249,12 @@ func (UnimplementedDeliveryInsightsServiceHandler) ListReleases(context.Context,
 
 func (UnimplementedDeliveryInsightsServiceHandler) GetDoraMetrics(context.Context, *connect.Request[v1.GetDoraMetricsRequest]) (*connect.Response[v1.GetDoraMetricsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeliveryInsightsService.GetDoraMetrics is not implemented"))
+}
+
+func (UnimplementedDeliveryInsightsServiceHandler) GetDeliveryTrend(context.Context, *connect.Request[v1.GetDeliveryTrendRequest]) (*connect.Response[v1.GetDeliveryTrendResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeliveryInsightsService.GetDeliveryTrend is not implemented"))
+}
+
+func (UnimplementedDeliveryInsightsServiceHandler) ListDeliveryChanges(context.Context, *connect.Request[v1.ListDeliveryChangesRequest]) (*connect.Response[v1.ListDeliveryChangesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeliveryInsightsService.ListDeliveryChanges is not implemented"))
 }

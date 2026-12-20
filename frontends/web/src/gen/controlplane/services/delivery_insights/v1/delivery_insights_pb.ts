@@ -3,8 +3,8 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
 import type { RelativeWindow } from "../../../controlplane/v1/time_window_pb";
 import { file_controlplane_v1_time_window } from "../../../controlplane/v1/time_window_pb";
@@ -17,7 +17,572 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/delivery_insights/v1/delivery_insights.proto.
  */
 export const file_services_delivery_insights_v1_delivery_insights: GenFile = /*@__PURE__*/
-  fileDesc("CjVzZXJ2aWNlcy9kZWxpdmVyeV9pbnNpZ2h0cy92MS9kZWxpdmVyeV9pbnNpZ2h0cy5wcm90bxIPY29udHJvbHBsYW5lLnYxIsYCChFEZWxpdmVyeVRpbWVSYW5nZRIpCgVzdGFydBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCghyZWxhdGl2ZRgDIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5SZWxhdGl2ZVdpbmRvdzqpAbpIpQEaogEKGmRlbGl2ZXJ5X3RpbWVfcmFuZ2UuYm91bmRzEihzZXQgc3RhcnQgYW5kIGVuZCwgb3IgcmVsYXRpdmUsIG5vdCBib3RoGlpoYXModGhpcy5yZWxhdGl2ZSkgPyAhaGFzKHRoaXMuc3RhcnQpICYmICFoYXModGhpcy5lbmQpIDogaGFzKHRoaXMuc3RhcnQpICYmIGhhcyh0aGlzLmVuZCkijQMKDURlbGl2ZXJ5U2NvcGUSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEjYKCnRpbWVfcmFuZ2UYBCABKAsyIi5jb250cm9scGxhbmUudjEuRGVsaXZlcnlUaW1lUmFuZ2USIQoKcHJvamVjdF9pZBgFIAEoCUIIukgFcgMYgAFIAIgBARIZCgdlbnZfaWRzGAYgAygJQgi6SAWSAQIQMhImCgtwcm9qZWN0X2lkcxgLIAMoCUIRukgOkgELEDIiB3IFEAEYgAE6iAG6SIQBGoEBCiBkZWxpdmVyeV9zY29wZS5wcm9qZWN0X2V4Y2x1c2l2ZRInc2V0IHByb2plY3RfaWQgb3IgcHJvamVjdF9pZHMsIG5vdCBib3RoGjQhaGFzKHRoaXMucHJvamVjdF9pZCkgfHwgc2l6ZSh0aGlzLnByb2plY3RfaWRzKSA9PSAwQg0KC19wcm9qZWN0X2lkSgQIAhADSgQIAxAESgQIBxAIUgZlbnZfaWRSCHNlcnZpY2VzUgdmaWx0ZXJzImcKE0xpc3RSZWxlYXNlc1JlcXVlc3QSNQoFc2NvcGUYASABKAsyHi5jb250cm9scGxhbmUudjEuRGVsaXZlcnlTY29wZUIGukgDyAEBEhkKBWxpbWl0GAIgASgFQgq6SAcaBRjQDygAIlsKFExpc3RSZWxlYXNlc1Jlc3BvbnNlEjAKCHJlbGVhc2VzGAEgAygLMh4uY29udHJvbHBsYW5lLnYxLlJlbGVhc2VNYXJrZXISEQoJdHJ1bmNhdGVkGAIgASgIIrsCCg1SZWxlYXNlTWFya2VyEhQKDHByb21vdGlvbl9pZBgBIAEoCRIWCg5lbnZpcm9ubWVudF9pZBgCIAEoCRIYChBlbnZpcm9ubWVudF9uYW1lGAMgASgJEhIKCnJlbGVhc2VfaWQYBCABKAkSDwoHdmVyc2lvbhgFIAEoCRISCgpnaXRfY29tbWl0GAYgASgJEg8KB2dpdF90YWcYByABKAkSLwoLcHJvbW90ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC3Byb21vdGVkX2J5GAkgASgJEhsKE3Byb21vdGVkX2J5X3VzZXJfaWQYCiABKAkSDAoEa2luZBgLIAEoCRIPCgd0YXJnZXRzGAwgAygJEhYKDmNvbW1pdF9zdWJqZWN0GA0gASgJIngKFUdldERvcmFNZXRyaWNzUmVxdWVzdBI1CgVzY29wZRgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVNjb3BlQga6SAPIAQESKAoUZmFpbHVyZV93aW5kb3dfaG91cnMYAiABKAVCCrpIBxoFGKgBKAAi3gMKFkdldERvcmFNZXRyaWNzUmVzcG9uc2USMAoMd2luZG93X3N0YXJ0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp3aW5kb3dfZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIcChRmYWlsdXJlX3dpbmRvd19ob3VycxgDIAEoBRIZChFlbnZpcm9ubWVudF9jb3VudBgEIAEoBRJCChRkZXBsb3ltZW50X2ZyZXF1ZW5jeRgFIAEoCzIkLmNvbnRyb2xwbGFuZS52MS5EZXBsb3ltZW50RnJlcXVlbmN5EiwKCWxlYWRfdGltZRgGIAEoCzIZLmNvbnRyb2xwbGFuZS52MS5MZWFkVGltZRI/ChNjaGFuZ2VfZmFpbHVyZV9yYXRlGAcgASgLMiIuY29udHJvbHBsYW5lLnYxLkNoYW5nZUZhaWx1cmVSYXRlEjcKD3RpbWVfdG9fcmVzdG9yZRgIIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5UaW1lVG9SZXN0b3JlEj0KFWFsZXJ0X3RpbWVfdG9fcmVzdG9yZRgJIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5UaW1lVG9SZXN0b3JlInUKE0RlcGxveW1lbnRGcmVxdWVuY3kSEgoKZGVmaW5pdGlvbhgBIAEoCRITCgtkZXBsb3ltZW50cxgCIAEoBRIPCgdwZXJfZGF5GAMgASgBEhEKCXJvbGxiYWNrcxgEIAEoBRIRCglyZWFwcGxpZXMYBSABKAUivwEKCExlYWRUaW1lEhIKCmRlZmluaXRpb24YASABKAkSGAoQbWVhc3VyZWRfY2hhbmdlcxgCIAEoBRIXCg91bmtub3duX2NoYW5nZXMYAyABKAUSGAoQdW5rbm93bl9yZWxlYXNlcxgEIAEoBRIpCgZtZWRpYW4YBSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SJwoEbWVhbhgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJsChFDaGFuZ2VGYWlsdXJlUmF0ZRISCgpkZWZpbml0aW9uGAEgASgJEg8KB2NoYW5nZXMYAiABKAUSFgoOZmFpbGVkX2NoYW5nZXMYAyABKAUSEQoEcmF0ZRgEIAEoAUgAiAEBQgcKBV9yYXRlIqoBCg1UaW1lVG9SZXN0b3JlEhIKCmRlZmluaXRpb24YASABKAkSDgoGc291cmNlGAIgASgJEhAKCGZhaWx1cmVzGAMgASgFEikKBm1lZGlhbhgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhInCgRtZWFuGAUgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEg8KB29uZ29pbmcYBiABKAUy1QIKF0RlbGl2ZXJ5SW5zaWdodHNTZXJ2aWNlEmgKDExpc3RSZWxlYXNlcxIkLmNvbnRyb2xwbGFuZS52MS5MaXN0UmVsZWFzZXNSZXF1ZXN0GiUuY29udHJvbHBsYW5lLnYxLkxpc3RSZWxlYXNlc1Jlc3BvbnNlIguQAgGiuxgECAEYARJuCg5HZXREb3JhTWV0cmljcxImLmNvbnRyb2xwbGFuZS52MS5HZXREb3JhTWV0cmljc1JlcXVlc3QaJy5jb250cm9scGxhbmUudjEuR2V0RG9yYU1ldHJpY3NSZXNwb25zZSILkAIBorsYBAgBGAEaYIK1GFwKF0RlbGl2ZXJ5SW5zaWdodHNTZXJ2aWNlEgUxLjAuMBo6UmVsZWFzZXMgYW5kIERPUkEgZGVsaXZlcnkgbWV0cmljcyBvdmVyIHRoZSByZWxlYXNlIGxlZGdlckLoAQoTY29tLmNvbnRyb2xwbGFuZS52MUIVRGVsaXZlcnlJbnNpZ2h0c1Byb3RvUAFaXWdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL2NvbnRyb2xwbGFuZS9zZXJ2aWNlcy9kZWxpdmVyeV9pbnNpZ2h0cy92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_controlplane_v1_time_window, file_forge_v1_forge, file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("CjVzZXJ2aWNlcy9kZWxpdmVyeV9pbnNpZ2h0cy92MS9kZWxpdmVyeV9pbnNpZ2h0cy5wcm90bxIPY29udHJvbHBsYW5lLnYxIoUCChdHZXREZWxpdmVyeVRyZW5kUmVxdWVzdBI1CgVzY29wZRgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVNjb3BlQga6SAPIAQESLwoGYnVja2V0GAIgASgOMh8uY29udHJvbHBsYW5lLnYxLkRlbGl2ZXJ5QnVja2V0EjIKCGdyb3VwX2J5GAMgASgOMiAuY29udHJvbHBsYW5lLnYxLkRlbGl2ZXJ5R3JvdXBCeRIkCgl3b3JrbG9hZHMYBCADKAlCEbpIDpIBCxBAIgdyBRABGP0BEigKFGZhaWx1cmVfd2luZG93X2hvdXJzGAUgASgFQgq6SAcaBRioASgAIoMDChhHZXREZWxpdmVyeVRyZW5kUmVzcG9uc2USMAoMd2luZG93X3N0YXJ0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp3aW5kb3dfZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgZidWNrZXQYAyABKA4yHy5jb250cm9scGxhbmUudjEuRGVsaXZlcnlCdWNrZXQSMgoIZ3JvdXBfYnkYBCABKA4yIC5jb250cm9scGxhbmUudjEuRGVsaXZlcnlHcm91cEJ5EhwKFGZhaWx1cmVfd2luZG93X2hvdXJzGAUgASgFEjQKBnNlcmllcxgGIAMoCzIkLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVRyZW5kU2VyaWVzEhEKCXRydW5jYXRlZBgHIAEoCBI5CgtkZWZpbml0aW9ucxgIIAEoCzIkLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeURlZmluaXRpb25zIo8BChNEZWxpdmVyeURlZmluaXRpb25zEhwKFGRlcGxveW1lbnRfZnJlcXVlbmN5GAEgASgJEhEKCWxlYWRfdGltZRgCIAEoCRIbChNjaGFuZ2VfZmFpbHVyZV9yYXRlGAMgASgJEhcKD3RpbWVfdG9fcmVzdG9yZRgEIAEoCRIRCgl3b3JrbG9hZHMYBSABKAkiuwEKE0RlbGl2ZXJ5VHJlbmRTZXJpZXMSEQoJZ3JvdXBfa2V5GAEgASgJEg0KBWxhYmVsGAIgASgJEg8KB3Byb2plY3QYAyABKAkSKgoGcG9pbnRzGAQgAygLMhouY29udHJvbHBsYW5lLnYxLkRvcmFQb2ludBIpCgV0b3RhbBgFIAEoCzIaLmNvbnRyb2xwbGFuZS52MS5Eb3JhUG9pbnQSGgoSZmFpbHVyZV9kZWZpbml0aW9uGAYgASgJIpMDCglEb3JhUG9pbnQSKQoFc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKA2VuZBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZGVwbG95bWVudHMYAyABKAUSEQoJcm9sbGJhY2tzGAQgASgFEhEKCXJlYXBwbGllcxgFIAEoBRIWCg5mYWlsZWRfY2hhbmdlcxgGIAEoBRIgChNjaGFuZ2VfZmFpbHVyZV9yYXRlGAcgASgBSACIAQESGgoSbGVhZF90aW1lX21lYXN1cmVkGAggASgFEhkKEWxlYWRfdGltZV91bmtub3duGAkgASgFEjMKEGxlYWRfdGltZV9tZWRpYW4YCiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SOQoWdGltZV90b19yZXN0b3JlX21lZGlhbhgLIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkIWChRfY2hhbmdlX2ZhaWx1cmVfcmF0ZSK6AQoaTGlzdERlbGl2ZXJ5Q2hhbmdlc1JlcXVlc3QSNQoFc2NvcGUYASABKAsyHi5jb250cm9scGxhbmUudjEuRGVsaXZlcnlTY29wZUIGukgDyAEBEh0KCXBhZ2Vfc2l6ZRgCIAEoBUIKukgHGgUYyAEoABIcCgpwYWdlX3Rva2VuGAMgASgJQgi6SAVyAxiABBIoChRmYWlsdXJlX3dpbmRvd19ob3VycxgEIAEoBUIKukgHGgUYqAEoACJ8ChtMaXN0RGVsaXZlcnlDaGFuZ2VzUmVzcG9uc2USMAoHY2hhbmdlcxgBIAMoCzIfLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeUNoYW5nZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEgoKZGVmaW5pdGlvbhgDIAEoCSLRAgoORGVsaXZlcnlDaGFuZ2USCgoCaWQYASABKAkSMQoEa2luZBgCIAEoDjIjLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeUNoYW5nZUtpbmQSEQoJcHJfbnVtYmVyGAMgASgFEhIKCnJlcG9zaXRvcnkYBCABKAkSDQoFdGl0bGUYBSABKAkSDgoGYXV0aG9yGAYgASgJEjYKB2NvbW1pdHMYByADKAsyJS5jb250cm9scGxhbmUudjEuRGVsaXZlcnlDaGFuZ2VDb21taXQSDwoHcHJvamVjdBgIIAEoCRISCgpyZWxlYXNlX2lkGAkgASgJEhcKD3JlbGVhc2VfdmVyc2lvbhgKIAEoCRI0CgZzdGFnZXMYCyADKAsyJC5jb250cm9scGxhbmUudjEuRGVsaXZlcnlDaGFuZ2VTdGFnZRIOCgZmYWlsZWQYDCABKAgibgoURGVsaXZlcnlDaGFuZ2VDb21taXQSCwoDc2hhGAEgASgJEg8KB3N1YmplY3QYAiABKAkSDgoGYXV0aG9yGAMgASgJEigKBHRpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIucBChNEZWxpdmVyeUNoYW5nZVN0YWdlEjYKBGtpbmQYASABKA4yKC5jb250cm9scGxhbmUudjEuRGVsaXZlcnlDaGFuZ2VTdGFnZUtpbmQSJgoCYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmVudmlyb25tZW50X2lkGAMgASgJEhgKEGVudmlyb25tZW50X25hbWUYBCABKAkSFwoPcmVsZWFzZV92ZXJzaW9uGAUgASgJEhQKDHByb21vdGlvbl9pZBgGIAEoCRIPCgd0YXJnZXRzGAcgAygJIsYCChFEZWxpdmVyeVRpbWVSYW5nZRIpCgVzdGFydBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCghyZWxhdGl2ZRgDIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5SZWxhdGl2ZVdpbmRvdzqpAbpIpQEaogEKGmRlbGl2ZXJ5X3RpbWVfcmFuZ2UuYm91bmRzEihzZXQgc3RhcnQgYW5kIGVuZCwgb3IgcmVsYXRpdmUsIG5vdCBib3RoGlpoYXModGhpcy5yZWxhdGl2ZSkgPyAhaGFzKHRoaXMuc3RhcnQpICYmICFoYXModGhpcy5lbmQpIDogaGFzKHRoaXMuc3RhcnQpICYmIGhhcyh0aGlzLmVuZCkijQMKDURlbGl2ZXJ5U2NvcGUSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEjYKCnRpbWVfcmFuZ2UYBCABKAsyIi5jb250cm9scGxhbmUudjEuRGVsaXZlcnlUaW1lUmFuZ2USIQoKcHJvamVjdF9pZBgFIAEoCUIIukgFcgMYgAFIAIgBARIZCgdlbnZfaWRzGAYgAygJQgi6SAWSAQIQMhImCgtwcm9qZWN0X2lkcxgLIAMoCUIRukgOkgELEDIiB3IFEAEYgAE6iAG6SIQBGoEBCiBkZWxpdmVyeV9zY29wZS5wcm9qZWN0X2V4Y2x1c2l2ZRInc2V0IHByb2plY3RfaWQgb3IgcHJvamVjdF9pZHMsIG5vdCBib3RoGjQhaGFzKHRoaXMucHJvamVjdF9pZCkgfHwgc2l6ZSh0aGlzLnByb2plY3RfaWRzKSA9PSAwQg0KC19wcm9qZWN0X2lkSgQIAhADSgQIAxAESgQIBxAIUgZlbnZfaWRSCHNlcnZpY2VzUgdmaWx0ZXJzImcKE0xpc3RSZWxlYXNlc1JlcXVlc3QSNQoFc2NvcGUYASABKAsyHi5jb250cm9scGxhbmUudjEuRGVsaXZlcnlTY29wZUIGukgDyAEBEhkKBWxpbWl0GAIgASgFQgq6SAcaBRjQDygAIlsKFExpc3RSZWxlYXNlc1Jlc3BvbnNlEjAKCHJlbGVhc2VzGAEgAygLMh4uY29udHJvbHBsYW5lLnYxLlJlbGVhc2VNYXJrZXISEQoJdHJ1bmNhdGVkGAIgASgIIrsCCg1SZWxlYXNlTWFya2VyEhQKDHByb21vdGlvbl9pZBgBIAEoCRIWCg5lbnZpcm9ubWVudF9pZBgCIAEoCRIYChBlbnZpcm9ubWVudF9uYW1lGAMgASgJEhIKCnJlbGVhc2VfaWQYBCABKAkSDwoHdmVyc2lvbhgFIAEoCRISCgpnaXRfY29tbWl0GAYgASgJEg8KB2dpdF90YWcYByABKAkSLwoLcHJvbW90ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC3Byb21vdGVkX2J5GAkgASgJEhsKE3Byb21vdGVkX2J5X3VzZXJfaWQYCiABKAkSDAoEa2luZBgLIAEoCRIPCgd0YXJnZXRzGAwgAygJEhYKDmNvbW1pdF9zdWJqZWN0GA0gASgJIngKFUdldERvcmFNZXRyaWNzUmVxdWVzdBI1CgVzY29wZRgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVNjb3BlQga6SAPIAQESKAoUZmFpbHVyZV93aW5kb3dfaG91cnMYAiABKAVCCrpIBxoFGKgBKAAi3gMKFkdldERvcmFNZXRyaWNzUmVzcG9uc2USMAoMd2luZG93X3N0YXJ0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp3aW5kb3dfZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIcChRmYWlsdXJlX3dpbmRvd19ob3VycxgDIAEoBRIZChFlbnZpcm9ubWVudF9jb3VudBgEIAEoBRJCChRkZXBsb3ltZW50X2ZyZXF1ZW5jeRgFIAEoCzIkLmNvbnRyb2xwbGFuZS52MS5EZXBsb3ltZW50RnJlcXVlbmN5EiwKCWxlYWRfdGltZRgGIAEoCzIZLmNvbnRyb2xwbGFuZS52MS5MZWFkVGltZRI/ChNjaGFuZ2VfZmFpbHVyZV9yYXRlGAcgASgLMiIuY29udHJvbHBsYW5lLnYxLkNoYW5nZUZhaWx1cmVSYXRlEjcKD3RpbWVfdG9fcmVzdG9yZRgIIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5UaW1lVG9SZXN0b3JlEj0KFWFsZXJ0X3RpbWVfdG9fcmVzdG9yZRgJIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5UaW1lVG9SZXN0b3JlInUKE0RlcGxveW1lbnRGcmVxdWVuY3kSEgoKZGVmaW5pdGlvbhgBIAEoCRITCgtkZXBsb3ltZW50cxgCIAEoBRIPCgdwZXJfZGF5GAMgASgBEhEKCXJvbGxiYWNrcxgEIAEoBRIRCglyZWFwcGxpZXMYBSABKAUivwEKCExlYWRUaW1lEhIKCmRlZmluaXRpb24YASABKAkSGAoQbWVhc3VyZWRfY2hhbmdlcxgCIAEoBRIXCg91bmtub3duX2NoYW5nZXMYAyABKAUSGAoQdW5rbm93bl9yZWxlYXNlcxgEIAEoBRIpCgZtZWRpYW4YBSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SJwoEbWVhbhgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJsChFDaGFuZ2VGYWlsdXJlUmF0ZRISCgpkZWZpbml0aW9uGAEgASgJEg8KB2NoYW5nZXMYAiABKAUSFgoOZmFpbGVkX2NoYW5nZXMYAyABKAUSEQoEcmF0ZRgEIAEoAUgAiAEBQgcKBV9yYXRlIqoBCg1UaW1lVG9SZXN0b3JlEhIKCmRlZmluaXRpb24YASABKAkSDgoGc291cmNlGAIgASgJEhAKCGZhaWx1cmVzGAMgASgFEikKBm1lZGlhbhgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhInCgRtZWFuGAUgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEg8KB29uZ29pbmcYBiABKAUqZAoORGVsaXZlcnlCdWNrZXQSHwobREVMSVZFUllfQlVDS0VUX1VOU1BFQ0lGSUVEEAASFwoTREVMSVZFUllfQlVDS0VUX0RBWRABEhgKFERFTElWRVJZX0JVQ0tFVF9XRUVLEAIqdwoPRGVsaXZlcnlHcm91cEJ5EiEKHURFTElWRVJZX0dST1VQX0JZX1VOU1BFQ0lGSUVEEAASIQodREVMSVZFUllfR1JPVVBfQllfRU5WSVJPTk1FTlQQARIeChpERUxJVkVSWV9HUk9VUF9CWV9XT1JLTE9BRBACKqQBChJEZWxpdmVyeUNoYW5nZUtpbmQSJAogREVMSVZFUllfQ0hBTkdFX0tJTkRfVU5TUEVDSUZJRUQQABIlCiFERUxJVkVSWV9DSEFOR0VfS0lORF9QVUxMX1JFUVVFU1QQARIfChtERUxJVkVSWV9DSEFOR0VfS0lORF9DT01NSVQQAhIgChxERUxJVkVSWV9DSEFOR0VfS0lORF9SRUxFQVNFEAMqwwIKF0RlbGl2ZXJ5Q2hhbmdlU3RhZ2VLaW5kEioKJkRFTElWRVJZX0NIQU5HRV9TVEFHRV9LSU5EX1VOU1BFQ0lGSUVEEAASKAokREVMSVZFUllfQ0hBTkdFX1NUQUdFX0tJTkRfQ09NTUlUVEVEEAESKgomREVMSVZFUllfQ0hBTkdFX1NUQUdFX0tJTkRfUkVMRUFTRV9DVVQQAhInCiNERUxJVkVSWV9DSEFOR0VfU1RBR0VfS0lORF9QUk9NT1RFRBADEicKI0RFTElWRVJZX0NIQU5HRV9TVEFHRV9LSU5EX1ZFUklGSUVEEAQSKAokREVMSVZFUllfQ0hBTkdFX1NUQUdFX0tJTkRfUkVHUkVTU0VEEAUSKgomREVMSVZFUllfQ0hBTkdFX1NUQUdFX0tJTkRfUk9MTEVEX0JBQ0sQBjLKBAoXRGVsaXZlcnlJbnNpZ2h0c1NlcnZpY2USaAoMTGlzdFJlbGVhc2VzEiQuY29udHJvbHBsYW5lLnYxLkxpc3RSZWxlYXNlc1JlcXVlc3QaJS5jb250cm9scGxhbmUudjEuTGlzdFJlbGVhc2VzUmVzcG9uc2UiC5ACAaK7GAQIARgBEm4KDkdldERvcmFNZXRyaWNzEiYuY29udHJvbHBsYW5lLnYxLkdldERvcmFNZXRyaWNzUmVxdWVzdBonLmNvbnRyb2xwbGFuZS52MS5HZXREb3JhTWV0cmljc1Jlc3BvbnNlIguQAgGiuxgECAEYARJ0ChBHZXREZWxpdmVyeVRyZW5kEiguY29udHJvbHBsYW5lLnYxLkdldERlbGl2ZXJ5VHJlbmRSZXF1ZXN0GikuY29udHJvbHBsYW5lLnYxLkdldERlbGl2ZXJ5VHJlbmRSZXNwb25zZSILkAIBorsYBAgBGAESfQoTTGlzdERlbGl2ZXJ5Q2hhbmdlcxIrLmNvbnRyb2xwbGFuZS52MS5MaXN0RGVsaXZlcnlDaGFuZ2VzUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5MaXN0RGVsaXZlcnlDaGFuZ2VzUmVzcG9uc2UiC5ACAaK7GAQIARgBGmCCtRhcChdEZWxpdmVyeUluc2lnaHRzU2VydmljZRIFMS4wLjAaOlJlbGVhc2VzIGFuZCBET1JBIGRlbGl2ZXJ5IG1ldHJpY3Mgb3ZlciB0aGUgcmVsZWFzZSBsZWRnZXJC6AEKE2NvbS5jb250cm9scGxhbmUudjFCFURlbGl2ZXJ5SW5zaWdodHNQcm90b1ABWl1naXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvZGVsaXZlcnlfaW5zaWdodHMvdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_controlplane_v1_time_window, file_forge_v1_forge, file_google_protobuf_duration, file_google_protobuf_timestamp]);
+
+/**
+ * @generated from message controlplane.v1.GetDeliveryTrendRequest
+ */
+export type GetDeliveryTrendRequest = Message<"controlplane.v1.GetDeliveryTrendRequest"> & {
+  /**
+   * @generated from field: controlplane.v1.DeliveryScope scope = 1;
+   */
+  scope?: DeliveryScope | undefined;
+
+  /**
+   * Unset = DAY up to 92 days, WEEK beyond.
+   *
+   * @generated from field: controlplane.v1.DeliveryBucket bucket = 2;
+   */
+  bucket: DeliveryBucket;
+
+  /**
+   * @generated from field: controlplane.v1.DeliveryGroupBy group_by = 3;
+   */
+  groupBy: DeliveryGroupBy;
+
+  /**
+   * Narrows the figures to these workloads: component names as the
+   * environment declares them (forge's workload, frontend or group names, the
+   * names a scoped deploy's targets carry). Empty = not narrowed.
+   *
+   * A WORKLOAD'S DEPLOYMENT. When workloads are named, or group_by is
+   * WORKLOAD, each workload is measured on its own: its promotions are the
+   * whole-release promotions of its environment plus the scoped ones whose
+   * targets name it, classified against what THAT workload was running. A
+   * whole-release promotion therefore counts once for every workload it
+   * moved, so these figures do not sum to the environment's.
+   *
+   * @generated from field: repeated string workloads = 4;
+   */
+  workloads: string[];
+
+  /**
+   * N, as GetDoraMetricsRequest.failure_window_hours: unset or 0 = 24, max 168.
+   *
+   * @generated from field: int32 failure_window_hours = 5;
+   */
+  failureWindowHours: number;
+};
+
+/**
+ * Describes the message controlplane.v1.GetDeliveryTrendRequest.
+ * Use `create(GetDeliveryTrendRequestSchema)` to create a new message.
+ */
+export const GetDeliveryTrendRequestSchema: GenMessage<GetDeliveryTrendRequest> = /*@__PURE__*/
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 0);
+
+/**
+ * @generated from message controlplane.v1.GetDeliveryTrendResponse
+ */
+export type GetDeliveryTrendResponse = Message<"controlplane.v1.GetDeliveryTrendResponse"> & {
+  /**
+   * The window actually measured (the default is filled in).
+   *
+   * @generated from field: google.protobuf.Timestamp window_start = 1;
+   */
+  windowStart?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp window_end = 2;
+   */
+  windowEnd?: Timestamp | undefined;
+
+  /**
+   * The bucket actually used (UNSPECIFIED is resolved).
+   *
+   * @generated from field: controlplane.v1.DeliveryBucket bucket = 3;
+   */
+  bucket: DeliveryBucket;
+
+  /**
+   * @generated from field: controlplane.v1.DeliveryGroupBy group_by = 4;
+   */
+  groupBy: DeliveryGroupBy;
+
+  /**
+   * The N used for change failure.
+   *
+   * @generated from field: int32 failure_window_hours = 5;
+   */
+  failureWindowHours: number;
+
+  /**
+   * Series, by group_key ascending (group_by NONE: exactly one). At most 50:
+   * when more workloads deployed, the 50 with the most deployments in the
+   * window are returned and truncated is set.
+   *
+   * @generated from field: repeated controlplane.v1.DeliveryTrendSeries series = 6;
+   */
+  series: DeliveryTrendSeries[];
+
+  /**
+   * @generated from field: bool truncated = 7;
+   */
+  truncated: boolean;
+
+  /**
+   * What each figure means, in words. The same strings GetDoraMetrics ships.
+   *
+   * @generated from field: controlplane.v1.DeliveryDefinitions definitions = 8;
+   */
+  definitions?: DeliveryDefinitions | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.GetDeliveryTrendResponse.
+ * Use `create(GetDeliveryTrendResponseSchema)` to create a new message.
+ */
+export const GetDeliveryTrendResponseSchema: GenMessage<GetDeliveryTrendResponse> = /*@__PURE__*/
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 1);
+
+/**
+ * DeliveryDefinitions are the definition strings of the four figures.
+ *
+ * @generated from message controlplane.v1.DeliveryDefinitions
+ */
+export type DeliveryDefinitions = Message<"controlplane.v1.DeliveryDefinitions"> & {
+  /**
+   * @generated from field: string deployment_frequency = 1;
+   */
+  deploymentFrequency: string;
+
+  /**
+   * @generated from field: string lead_time = 2;
+   */
+  leadTime: string;
+
+  /**
+   * The definition of a failed change the series were counted by. Every
+   * environment is counted by the platform default today (a rollback within
+   * failure_window_hours); an environment's declared DORA policy will refine
+   * it, and then each series names its own (DeliveryTrendSeries).
+   *
+   * @generated from field: string change_failure_rate = 3;
+   */
+  changeFailureRate: string;
+
+  /**
+   * @generated from field: string time_to_restore = 4;
+   */
+  timeToRestore: string;
+
+  /**
+   * Set when workloads were named or grouped by: how a workload's deployment
+   * is counted.
+   *
+   * @generated from field: string workloads = 5;
+   */
+  workloads: string;
+};
+
+/**
+ * Describes the message controlplane.v1.DeliveryDefinitions.
+ * Use `create(DeliveryDefinitionsSchema)` to create a new message.
+ */
+export const DeliveryDefinitionsSchema: GenMessage<DeliveryDefinitions> = /*@__PURE__*/
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 2);
+
+/**
+ * @generated from message controlplane.v1.DeliveryTrendSeries
+ */
+export type DeliveryTrendSeries = Message<"controlplane.v1.DeliveryTrendSeries"> & {
+  /**
+   * "" for group_by NONE; the environment id; the workload name.
+   *
+   * @generated from field: string group_key = 1;
+   */
+  groupKey: string;
+
+  /**
+   * What a person reads: the environment's name, the workload's name, "".
+   *
+   * @generated from field: string label = 2;
+   */
+  label: string;
+
+  /**
+   * ENVIRONMENT only: the environment's forge project ("" = project-less).
+   *
+   * @generated from field: string project = 3;
+   */
+  project: string;
+
+  /**
+   * Oldest first, one per bucket of the window, empty buckets included.
+   *
+   * @generated from field: repeated controlplane.v1.DoraPoint points = 4;
+   */
+  points: DoraPoint[];
+
+  /**
+   * The series over the whole window. Its start and end are the window's.
+   *
+   * @generated from field: controlplane.v1.DoraPoint total = 5;
+   */
+  total?: DoraPoint | undefined;
+
+  /**
+   * The failed-change definition this series was counted by (today always
+   * definitions.change_failure_rate).
+   *
+   * @generated from field: string failure_definition = 6;
+   */
+  failureDefinition: string;
+};
+
+/**
+ * Describes the message controlplane.v1.DeliveryTrendSeries.
+ * Use `create(DeliveryTrendSeriesSchema)` to create a new message.
+ */
+export const DeliveryTrendSeriesSchema: GenMessage<DeliveryTrendSeries> = /*@__PURE__*/
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 3);
+
+/**
+ * DoraPoint is the four DORA figures over [start, end). A change, rollback or
+ * failure belongs to the point by the time of the promotion that made it; a
+ * failure is the change's, so a rollback after the point closes still counts
+ * against a change inside it.
+ *
+ * @generated from message controlplane.v1.DoraPoint
+ */
+export type DoraPoint = Message<"controlplane.v1.DoraPoint"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp start = 1;
+   */
+  start?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp end = 2;
+   */
+  end?: Timestamp | undefined;
+
+  /**
+   * Deployments (DeploymentFrequency.deployments); per day is
+   * deployments / (end - start) in days.
+   *
+   * @generated from field: int32 deployments = 3;
+   */
+  deployments: number;
+
+  /**
+   * @generated from field: int32 rollbacks = 4;
+   */
+  rollbacks: number;
+
+  /**
+   * @generated from field: int32 reapplies = 5;
+   */
+  reapplies: number;
+
+  /**
+   * Of the deployments, those that failed (ChangeFailureRate.failed_changes).
+   *
+   * @generated from field: int32 failed_changes = 6;
+   */
+  failedChanges: number;
+
+  /**
+   * failed_changes / deployments; unset when there were none.
+   *
+   * @generated from field: optional double change_failure_rate = 7;
+   */
+  changeFailureRate?: number | undefined;
+
+  /**
+   * Lead time over the deployments whose commit time is known (LeadTime):
+   * median unset when lead_time_measured is 0.
+   *
+   * @generated from field: int32 lead_time_measured = 8;
+   */
+  leadTimeMeasured: number;
+
+  /**
+   * @generated from field: int32 lead_time_unknown = 9;
+   */
+  leadTimeUnknown: number;
+
+  /**
+   * @generated from field: google.protobuf.Duration lead_time_median = 10;
+   */
+  leadTimeMedian?: Duration | undefined;
+
+  /**
+   * Time to restore from the release ledger over the failed changes
+   * (TimeToRestore, source "release_ledger"): unset when failed_changes is 0.
+   *
+   * @generated from field: google.protobuf.Duration time_to_restore_median = 11;
+   */
+  timeToRestoreMedian?: Duration | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.DoraPoint.
+ * Use `create(DoraPointSchema)` to create a new message.
+ */
+export const DoraPointSchema: GenMessage<DoraPoint> = /*@__PURE__*/
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 4);
+
+/**
+ * @generated from message controlplane.v1.ListDeliveryChangesRequest
+ */
+export type ListDeliveryChangesRequest = Message<"controlplane.v1.ListDeliveryChangesRequest"> & {
+  /**
+   * @generated from field: controlplane.v1.DeliveryScope scope = 1;
+   */
+  scope?: DeliveryScope | undefined;
+
+  /**
+   * Changes per page. Unset or 0 = 50; max 200.
+   *
+   * @generated from field: int32 page_size = 2;
+   */
+  pageSize: number;
+
+  /**
+   * next_page_token from the previous page, with the same scope.
+   *
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
+
+  /**
+   * N for the rolled-back stage, as GetDoraMetricsRequest.failure_window_hours:
+   * unset or 0 = 24, max 168.
+   *
+   * @generated from field: int32 failure_window_hours = 4;
+   */
+  failureWindowHours: number;
+};
+
+/**
+ * Describes the message controlplane.v1.ListDeliveryChangesRequest.
+ * Use `create(ListDeliveryChangesRequestSchema)` to create a new message.
+ */
+export const ListDeliveryChangesRequestSchema: GenMessage<ListDeliveryChangesRequest> = /*@__PURE__*/
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 5);
+
+/**
+ * @generated from message controlplane.v1.ListDeliveryChangesResponse
+ */
+export type ListDeliveryChangesResponse = Message<"controlplane.v1.ListDeliveryChangesResponse"> & {
+  /**
+   * Newest release first; within a release, in its recorded commit order
+   * (newest first), a pull request at the position of its newest commit.
+   *
+   * @generated from field: repeated controlplane.v1.DeliveryChange changes = 1;
+   */
+  changes: DeliveryChange[];
+
+  /**
+   * Empty on the last page.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+
+  /**
+   * What a change is and how each stage is read, in words.
+   *
+   * @generated from field: string definition = 3;
+   */
+  definition: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ListDeliveryChangesResponse.
+ * Use `create(ListDeliveryChangesResponseSchema)` to create a new message.
+ */
+export const ListDeliveryChangesResponseSchema: GenMessage<ListDeliveryChangesResponse> = /*@__PURE__*/
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 6);
+
+/**
+ * DeliveryChange is one change as it flowed to each environment in scope.
+ *
+ * @generated from message controlplane.v1.DeliveryChange
+ */
+export type DeliveryChange = Message<"controlplane.v1.DeliveryChange"> & {
+  /**
+   * Stable across pages and calls: the release id, then the change within it.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: controlplane.v1.DeliveryChangeKind kind = 2;
+   */
+  kind: DeliveryChangeKind;
+
+  /**
+   * PULL_REQUEST only.
+   *
+   * @generated from field: int32 pr_number = 3;
+   */
+  prNumber: number;
+
+  /**
+   * The repository the release was cut from, as its provenance recorded it
+   * (source_repo); empty when it recorded none. With pr_number it names the
+   * pull request.
+   *
+   * @generated from field: string repository = 4;
+   */
+  repository: string;
+
+  /**
+   * The subject of the change's newest commit, and its author's name.
+   *
+   * @generated from field: string title = 5;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string author = 6;
+   */
+  author: string;
+
+  /**
+   * The change's commits as the cut recorded them, newest first. Empty for a
+   * pull request named only by the range's pull_requests (its subject was cut
+   * short at the cut), and for a non-git release.
+   *
+   * @generated from field: repeated controlplane.v1.DeliveryChangeCommit commits = 7;
+   */
+  commits: DeliveryChangeCommit[];
+
+  /**
+   * The forge project, and the release that first carried the change: the
+   * release whose recorded range holds it.
+   *
+   * @generated from field: string project = 8;
+   */
+  project: string;
+
+  /**
+   * @generated from field: string release_id = 9;
+   */
+  releaseId: string;
+
+  /**
+   * @generated from field: string release_version = 10;
+   */
+  releaseVersion: string;
+
+  /**
+   * Oldest first. COMMITTED and RELEASE_CUT once; then, per environment the
+   * change reached, PROMOTED and what followed it. An environment in scope
+   * that has no PROMOTED stage has not run the change.
+   *
+   * @generated from field: repeated controlplane.v1.DeliveryChangeStage stages = 11;
+   */
+  stages: DeliveryChangeStage[];
+
+  /**
+   * A ROLLED_BACK or REGRESSED stage is among stages.
+   *
+   * @generated from field: bool failed = 12;
+   */
+  failed: boolean;
+};
+
+/**
+ * Describes the message controlplane.v1.DeliveryChange.
+ * Use `create(DeliveryChangeSchema)` to create a new message.
+ */
+export const DeliveryChangeSchema: GenMessage<DeliveryChange> = /*@__PURE__*/
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 7);
+
+/**
+ * @generated from message controlplane.v1.DeliveryChangeCommit
+ */
+export type DeliveryChangeCommit = Message<"controlplane.v1.DeliveryChangeCommit"> & {
+  /**
+   * @generated from field: string sha = 1;
+   */
+  sha: string;
+
+  /**
+   * @generated from field: string subject = 2;
+   */
+  subject: string;
+
+  /**
+   * @generated from field: string author = 3;
+   */
+  author: string;
+
+  /**
+   * The committer date as recorded; unset when not recorded.
+   *
+   * @generated from field: google.protobuf.Timestamp time = 4;
+   */
+  time?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.DeliveryChangeCommit.
+ * Use `create(DeliveryChangeCommitSchema)` to create a new message.
+ */
+export const DeliveryChangeCommitSchema: GenMessage<DeliveryChangeCommit> = /*@__PURE__*/
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 8);
+
+/**
+ * @generated from message controlplane.v1.DeliveryChangeStage
+ */
+export type DeliveryChangeStage = Message<"controlplane.v1.DeliveryChangeStage"> & {
+  /**
+   * @generated from field: controlplane.v1.DeliveryChangeStageKind kind = 1;
+   */
+  kind: DeliveryChangeStageKind;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp at = 2;
+   */
+  at?: Timestamp | undefined;
+
+  /**
+   * The environment, for the per-environment stages; empty otherwise.
+   *
+   * @generated from field: string environment_id = 3;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: string environment_name = 4;
+   */
+  environmentName: string;
+
+  /**
+   * The release whose promotion carried the change there: the change's own
+   * release or a later one.
+   *
+   * @generated from field: string release_version = 5;
+   */
+  releaseVersion: string;
+
+  /**
+   * The promotion the stage is about; empty for COMMITTED and RELEASE_CUT.
+   *
+   * @generated from field: string promotion_id = 6;
+   */
+  promotionId: string;
+
+  /**
+   * The components the promotion moved when it was a scoped deploy; empty
+   * when the whole release moved. A change that arrived with a scoped deploy
+   * runs only in those components.
+   *
+   * @generated from field: repeated string targets = 7;
+   */
+  targets: string[];
+};
+
+/**
+ * Describes the message controlplane.v1.DeliveryChangeStage.
+ * Use `create(DeliveryChangeStageSchema)` to create a new message.
+ */
+export const DeliveryChangeStageSchema: GenMessage<DeliveryChangeStage> = /*@__PURE__*/
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 9);
 
 /**
  * DeliveryTimeRange is a half-open range [start, end): when present, either
@@ -49,7 +614,7 @@ export type DeliveryTimeRange = Message<"controlplane.v1.DeliveryTimeRange"> & {
  * Use `create(DeliveryTimeRangeSchema)` to create a new message.
  */
 export const DeliveryTimeRangeSchema: GenMessage<DeliveryTimeRange> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 0);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 10);
 
 /**
  * DeliveryScope is console contract K1 as this service reads it. Field numbers
@@ -107,7 +672,7 @@ export type DeliveryScope = Message<"controlplane.v1.DeliveryScope"> & {
  * Use `create(DeliveryScopeSchema)` to create a new message.
  */
 export const DeliveryScopeSchema: GenMessage<DeliveryScope> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 1);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 11);
 
 /**
  * @generated from message controlplane.v1.ListReleasesRequest
@@ -131,7 +696,7 @@ export type ListReleasesRequest = Message<"controlplane.v1.ListReleasesRequest">
  * Use `create(ListReleasesRequestSchema)` to create a new message.
  */
 export const ListReleasesRequestSchema: GenMessage<ListReleasesRequest> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 2);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 12);
 
 /**
  * @generated from message controlplane.v1.ListReleasesResponse
@@ -157,7 +722,7 @@ export type ListReleasesResponse = Message<"controlplane.v1.ListReleasesResponse
  * Use `create(ListReleasesResponseSchema)` to create a new message.
  */
 export const ListReleasesResponseSchema: GenMessage<ListReleasesResponse> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 3);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 13);
 
 /**
  * ReleaseMarker is one promotion: a release becoming an environment's running
@@ -258,7 +823,7 @@ export type ReleaseMarker = Message<"controlplane.v1.ReleaseMarker"> & {
  * Use `create(ReleaseMarkerSchema)` to create a new message.
  */
 export const ReleaseMarkerSchema: GenMessage<ReleaseMarker> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 4);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 14);
 
 /**
  * @generated from message controlplane.v1.GetDoraMetricsRequest
@@ -283,7 +848,7 @@ export type GetDoraMetricsRequest = Message<"controlplane.v1.GetDoraMetricsReque
  * Use `create(GetDoraMetricsRequestSchema)` to create a new message.
  */
 export const GetDoraMetricsRequestSchema: GenMessage<GetDoraMetricsRequest> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 5);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 15);
 
 /**
  * @generated from message controlplane.v1.GetDoraMetricsResponse
@@ -354,7 +919,7 @@ export type GetDoraMetricsResponse = Message<"controlplane.v1.GetDoraMetricsResp
  * Use `create(GetDoraMetricsResponseSchema)` to create a new message.
  */
 export const GetDoraMetricsResponseSchema: GenMessage<GetDoraMetricsResponse> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 6);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 16);
 
 /**
  * @generated from message controlplane.v1.DeploymentFrequency
@@ -400,7 +965,7 @@ export type DeploymentFrequency = Message<"controlplane.v1.DeploymentFrequency">
  * Use `create(DeploymentFrequencySchema)` to create a new message.
  */
 export const DeploymentFrequencySchema: GenMessage<DeploymentFrequency> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 7);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 17);
 
 /**
  * @generated from message controlplane.v1.LeadTime
@@ -452,7 +1017,7 @@ export type LeadTime = Message<"controlplane.v1.LeadTime"> & {
  * Use `create(LeadTimeSchema)` to create a new message.
  */
 export const LeadTimeSchema: GenMessage<LeadTime> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 8);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 18);
 
 /**
  * @generated from message controlplane.v1.ChangeFailureRate
@@ -490,7 +1055,7 @@ export type ChangeFailureRate = Message<"controlplane.v1.ChangeFailureRate"> & {
  * Use `create(ChangeFailureRateSchema)` to create a new message.
  */
 export const ChangeFailureRateSchema: GenMessage<ChangeFailureRate> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 9);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 19);
 
 /**
  * @generated from message controlplane.v1.TimeToRestore
@@ -547,7 +1112,188 @@ export type TimeToRestore = Message<"controlplane.v1.TimeToRestore"> & {
  * Use `create(TimeToRestoreSchema)` to create a new message.
  */
 export const TimeToRestoreSchema: GenMessage<TimeToRestore> = /*@__PURE__*/
-  messageDesc(file_services_delivery_insights_v1_delivery_insights, 10);
+  messageDesc(file_services_delivery_insights_v1_delivery_insights, 20);
+
+/**
+ * DeliveryBucket is the width of one GetDeliveryTrend point. Buckets are UTC
+ * calendar days, or ISO weeks starting Monday 00:00 UTC; the first and last
+ * are clipped to the window.
+ *
+ * @generated from enum controlplane.v1.DeliveryBucket
+ */
+export enum DeliveryBucket {
+  /**
+   * DAY when the window is at most 92 days, else WEEK.
+   *
+   * @generated from enum value: DELIVERY_BUCKET_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: DELIVERY_BUCKET_DAY = 1;
+   */
+  DAY = 1,
+
+  /**
+   * @generated from enum value: DELIVERY_BUCKET_WEEK = 2;
+   */
+  WEEK = 2,
+}
+
+/**
+ * Describes the enum controlplane.v1.DeliveryBucket.
+ */
+export const DeliveryBucketSchema: GenEnum<DeliveryBucket> = /*@__PURE__*/
+  enumDesc(file_services_delivery_insights_v1_delivery_insights, 0);
+
+/**
+ * DeliveryGroupBy is what GetDeliveryTrend draws one series per.
+ *
+ * @generated from enum controlplane.v1.DeliveryGroupBy
+ */
+export enum DeliveryGroupBy {
+  /**
+   * One series for the whole scope (group_key "").
+   *
+   * @generated from enum value: DELIVERY_GROUP_BY_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * One series per environment in scope (group_key = environment id), every
+   * environment in scope included, deployed in the window or not.
+   *
+   * @generated from enum value: DELIVERY_GROUP_BY_ENVIRONMENT = 1;
+   */
+  ENVIRONMENT = 1,
+
+  /**
+   * One series per workload (group_key = the workload's name), summed across
+   * the environments in scope. See GetDeliveryTrendRequest.workloads for what
+   * a workload's deployment is.
+   *
+   * @generated from enum value: DELIVERY_GROUP_BY_WORKLOAD = 2;
+   */
+  WORKLOAD = 2,
+}
+
+/**
+ * Describes the enum controlplane.v1.DeliveryGroupBy.
+ */
+export const DeliveryGroupBySchema: GenEnum<DeliveryGroupBy> = /*@__PURE__*/
+  enumDesc(file_services_delivery_insights_v1_delivery_insights, 1);
+
+/**
+ * DeliveryChangeKind is what one DeliveryChange is.
+ *
+ * @generated from enum controlplane.v1.DeliveryChangeKind
+ */
+export enum DeliveryChangeKind {
+  /**
+   * @generated from enum value: DELIVERY_CHANGE_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A pull request the release's commit range merged (pr_number), recognised
+   * from a commit subject: a squash merge's "(#123)" or "Merge pull request
+   * #123". Its commits are the ones whose subject names it.
+   *
+   * @generated from enum value: DELIVERY_CHANGE_KIND_PULL_REQUEST = 1;
+   */
+  PULL_REQUEST = 1,
+
+  /**
+   * A commit of the range whose subject names no pull request: a direct push,
+   * or (with merge commits rather than squash merges) a pull request's branch
+   * commit, which a cut cannot tell apart.
+   *
+   * @generated from enum value: DELIVERY_CHANGE_KIND_COMMIT = 2;
+   */
+  COMMIT = 2,
+
+  /**
+   * A release that recorded no commit range: the change is its own commit
+   * (or nothing, for a non-git cut).
+   *
+   * @generated from enum value: DELIVERY_CHANGE_KIND_RELEASE = 3;
+   */
+  RELEASE = 3,
+}
+
+/**
+ * Describes the enum controlplane.v1.DeliveryChangeKind.
+ */
+export const DeliveryChangeKindSchema: GenEnum<DeliveryChangeKind> = /*@__PURE__*/
+  enumDesc(file_services_delivery_insights_v1_delivery_insights, 2);
+
+/**
+ * DeliveryChangeStageKind is one step of a change's value stream. Stages that
+ * need data the ledger does not record yet (a pull request opened, first
+ * reviewed, merged) will be added as new values.
+ *
+ * @generated from enum controlplane.v1.DeliveryChangeStageKind
+ */
+export enum DeliveryChangeStageKind {
+  /**
+   * @generated from enum value: DELIVERY_CHANGE_STAGE_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The change's oldest recorded commit time (the release's commit time for
+   * a RELEASE change). Absent when none was recorded.
+   *
+   * @generated from enum value: DELIVERY_CHANGE_STAGE_KIND_COMMITTED = 1;
+   */
+  COMMITTED = 1,
+
+  /**
+   * The release carrying the change was cut.
+   *
+   * @generated from enum value: DELIVERY_CHANGE_STAGE_KIND_RELEASE_CUT = 2;
+   */
+  RELEASE_CUT = 2,
+
+  /**
+   * The change first reached environment_id: the first deployment there of
+   * the release that carried it or of a later release cut on top of it (by
+   * the releases' recorded base_release chain).
+   *
+   * @generated from enum value: DELIVERY_CHANGE_STAGE_KIND_PROMOTED = 3;
+   */
+  PROMOTED = 3,
+
+  /**
+   * That promotion's release-health verdict was pass, at the end of its
+   * after window.
+   *
+   * @generated from enum value: DELIVERY_CHANGE_STAGE_KIND_VERIFIED = 4;
+   */
+  VERIFIED = 4,
+
+  /**
+   * That promotion's release-health verdict was fail (the ReleaseRegressed
+   * verdict), at the end of its after window.
+   *
+   * @generated from enum value: DELIVERY_CHANGE_STAGE_KIND_REGRESSED = 5;
+   */
+  REGRESSED = 5,
+
+  /**
+   * That deployment was rolled back within the failure window: the change
+   * failed there, by the definition GetDoraMetrics counts.
+   *
+   * @generated from enum value: DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK = 6;
+   */
+  ROLLED_BACK = 6,
+}
+
+/**
+ * Describes the enum controlplane.v1.DeliveryChangeStageKind.
+ */
+export const DeliveryChangeStageKindSchema: GenEnum<DeliveryChangeStageKind> = /*@__PURE__*/
+  enumDesc(file_services_delivery_insights_v1_delivery_insights, 3);
 
 /**
  * === DeliveryInsightsService ===
@@ -602,6 +1348,43 @@ export const DeliveryInsightsService: GenService<{
     methodKind: "unary";
     input: typeof GetDoraMetricsRequestSchema;
     output: typeof GetDoraMetricsResponseSchema;
+  },
+  /**
+   * GetDeliveryTrend returns the DORA figures of scope.time_range (default the
+   * last 30 days, max 366) bucketed by day or week, as one series, or one per
+   * environment or per workload. Every series also carries its whole-window
+   * total, so a per-environment or per-workload table needs no second call.
+   * The figures are GetDoraMetrics', counted the same way: with no workloads
+   * named and no workload grouping, the series of group_by NONE totals exactly
+   * what GetDoraMetrics returns for the same scope and failure window.
+   *
+   * @generated from rpc controlplane.v1.DeliveryInsightsService.GetDeliveryTrend
+   */
+  getDeliveryTrend: {
+    methodKind: "unary";
+    input: typeof GetDeliveryTrendRequestSchema;
+    output: typeof GetDeliveryTrendResponseSchema;
+  },
+  /**
+   * ListDeliveryChanges is the value stream (not ChangesService's Changes,
+   * which are runtime flags): each change carried by the releases cut
+   * in scope.time_range (default the last 30 days, max 366), newest release
+   * first, with the stages it went through on its way to each environment in
+   * scope: committed, release cut, promoted, then verified, regressed or
+   * rolled back. A change is a pull request the release's recorded commit
+   * range merged, a commit of that range naming none, or, for a release that
+   * recorded no range, the release's own commit. The releases read are those
+   * of the forge projects of the environments in scope.
+   *
+   * forge:custom — derived from the release ledger on read; there is no
+   * delivery_changes table.
+   *
+   * @generated from rpc controlplane.v1.DeliveryInsightsService.ListDeliveryChanges
+   */
+  listDeliveryChanges: {
+    methodKind: "unary";
+    input: typeof ListDeliveryChangesRequestSchema;
+    output: typeof ListDeliveryChangesResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_delivery_insights_v1_delivery_insights, 0);

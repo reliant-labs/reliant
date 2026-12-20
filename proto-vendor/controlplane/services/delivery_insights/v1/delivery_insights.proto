@@ -63,6 +63,290 @@ service DeliveryInsightsService {
       idempotent: true
     };
   }
+
+  // GetDeliveryTrend returns the DORA figures of scope.time_range (default the
+  // last 30 days, max 366) bucketed by day or week, as one series, or one per
+  // environment or per workload. Every series also carries its whole-window
+  // total, so a per-environment or per-workload table needs no second call.
+  // The figures are GetDoraMetrics', counted the same way: with no workloads
+  // named and no workload grouping, the series of group_by NONE totals exactly
+  // what GetDoraMetrics returns for the same scope and failure window.
+  rpc GetDeliveryTrend(GetDeliveryTrendRequest) returns (GetDeliveryTrendResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // ListDeliveryChanges is the value stream (not ChangesService's Changes,
+  // which are runtime flags): each change carried by the releases cut
+  // in scope.time_range (default the last 30 days, max 366), newest release
+  // first, with the stages it went through on its way to each environment in
+  // scope: committed, release cut, promoted, then verified, regressed or
+  // rolled back. A change is a pull request the release's recorded commit
+  // range merged, a commit of that range naming none, or, for a release that
+  // recorded no range, the release's own commit. The releases read are those
+  // of the forge projects of the environments in scope.
+  //
+  // forge:custom — derived from the release ledger on read; there is no
+  // delivery_changes table.
+  rpc ListDeliveryChanges(ListDeliveryChangesRequest) returns (ListDeliveryChangesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+}
+
+// DeliveryBucket is the width of one GetDeliveryTrend point. Buckets are UTC
+// calendar days, or ISO weeks starting Monday 00:00 UTC; the first and last
+// are clipped to the window.
+enum DeliveryBucket {
+  // DAY when the window is at most 92 days, else WEEK.
+  DELIVERY_BUCKET_UNSPECIFIED = 0;
+  DELIVERY_BUCKET_DAY = 1;
+  DELIVERY_BUCKET_WEEK = 2;
+}
+
+// DeliveryGroupBy is what GetDeliveryTrend draws one series per.
+enum DeliveryGroupBy {
+  // One series for the whole scope (group_key "").
+  DELIVERY_GROUP_BY_UNSPECIFIED = 0;
+  // One series per environment in scope (group_key = environment id), every
+  // environment in scope included, deployed in the window or not.
+  DELIVERY_GROUP_BY_ENVIRONMENT = 1;
+  // One series per workload (group_key = the workload's name), summed across
+  // the environments in scope. See GetDeliveryTrendRequest.workloads for what
+  // a workload's deployment is.
+  DELIVERY_GROUP_BY_WORKLOAD = 2;
+}
+
+message GetDeliveryTrendRequest {
+  DeliveryScope scope = 1 [(buf.validate.field).required = true];
+  // Unset = DAY up to 92 days, WEEK beyond.
+  DeliveryBucket bucket = 2;
+  DeliveryGroupBy group_by = 3;
+  // Narrows the figures to these workloads: component names as the
+  // environment declares them (forge's workload, frontend or group names, the
+  // names a scoped deploy's targets carry). Empty = not narrowed.
+  //
+  // A WORKLOAD'S DEPLOYMENT. When workloads are named, or group_by is
+  // WORKLOAD, each workload is measured on its own: its promotions are the
+  // whole-release promotions of its environment plus the scoped ones whose
+  // targets name it, classified against what THAT workload was running. A
+  // whole-release promotion therefore counts once for every workload it
+  // moved, so these figures do not sum to the environment's.
+  repeated string workloads = 4 [
+    (buf.validate.field).repeated.max_items = 64,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 253
+  ];
+  // N, as GetDoraMetricsRequest.failure_window_hours: unset or 0 = 24, max 168.
+  int32 failure_window_hours = 5 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 168
+  ];
+}
+
+message GetDeliveryTrendResponse {
+  // The window actually measured (the default is filled in).
+  google.protobuf.Timestamp window_start = 1;
+  google.protobuf.Timestamp window_end = 2;
+  // The bucket actually used (UNSPECIFIED is resolved).
+  DeliveryBucket bucket = 3;
+  DeliveryGroupBy group_by = 4;
+  // The N used for change failure.
+  int32 failure_window_hours = 5;
+  // Series, by group_key ascending (group_by NONE: exactly one). At most 50:
+  // when more workloads deployed, the 50 with the most deployments in the
+  // window are returned and truncated is set.
+  repeated DeliveryTrendSeries series = 6;
+  bool truncated = 7;
+  // What each figure means, in words. The same strings GetDoraMetrics ships.
+  DeliveryDefinitions definitions = 8;
+}
+
+// DeliveryDefinitions are the definition strings of the four figures.
+message DeliveryDefinitions {
+  string deployment_frequency = 1;
+  string lead_time = 2;
+  // The definition of a failed change the series were counted by. Every
+  // environment is counted by the platform default today (a rollback within
+  // failure_window_hours); an environment's declared DORA policy will refine
+  // it, and then each series names its own (DeliveryTrendSeries).
+  string change_failure_rate = 3;
+  string time_to_restore = 4;
+  // Set when workloads were named or grouped by: how a workload's deployment
+  // is counted.
+  string workloads = 5;
+}
+
+message DeliveryTrendSeries {
+  // "" for group_by NONE; the environment id; the workload name.
+  string group_key = 1;
+  // What a person reads: the environment's name, the workload's name, "".
+  string label = 2;
+  // ENVIRONMENT only: the environment's forge project ("" = project-less).
+  string project = 3;
+  // Oldest first, one per bucket of the window, empty buckets included.
+  repeated DoraPoint points = 4;
+  // The series over the whole window. Its start and end are the window's.
+  DoraPoint total = 5;
+  // The failed-change definition this series was counted by (today always
+  // definitions.change_failure_rate).
+  string failure_definition = 6;
+}
+
+// DoraPoint is the four DORA figures over [start, end). A change, rollback or
+// failure belongs to the point by the time of the promotion that made it; a
+// failure is the change's, so a rollback after the point closes still counts
+// against a change inside it.
+message DoraPoint {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+  // Deployments (DeploymentFrequency.deployments); per day is
+  // deployments / (end - start) in days.
+  int32 deployments = 3;
+  int32 rollbacks = 4;
+  int32 reapplies = 5;
+  // Of the deployments, those that failed (ChangeFailureRate.failed_changes).
+  int32 failed_changes = 6;
+  // failed_changes / deployments; unset when there were none.
+  optional double change_failure_rate = 7;
+  // Lead time over the deployments whose commit time is known (LeadTime):
+  // median unset when lead_time_measured is 0.
+  int32 lead_time_measured = 8;
+  int32 lead_time_unknown = 9;
+  google.protobuf.Duration lead_time_median = 10;
+  // Time to restore from the release ledger over the failed changes
+  // (TimeToRestore, source "release_ledger"): unset when failed_changes is 0.
+  google.protobuf.Duration time_to_restore_median = 11;
+}
+
+message ListDeliveryChangesRequest {
+  DeliveryScope scope = 1 [(buf.validate.field).required = true];
+  // Changes per page. Unset or 0 = 50; max 200.
+  int32 page_size = 2 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 200
+  ];
+  // next_page_token from the previous page, with the same scope.
+  string page_token = 3 [(buf.validate.field).string.max_len = 512];
+  // N for the rolled-back stage, as GetDoraMetricsRequest.failure_window_hours:
+  // unset or 0 = 24, max 168.
+  int32 failure_window_hours = 4 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 168
+  ];
+}
+
+message ListDeliveryChangesResponse {
+  // Newest release first; within a release, in its recorded commit order
+  // (newest first), a pull request at the position of its newest commit.
+  repeated DeliveryChange changes = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+  // What a change is and how each stage is read, in words.
+  string definition = 3;
+}
+
+// DeliveryChangeKind is what one DeliveryChange is.
+enum DeliveryChangeKind {
+  DELIVERY_CHANGE_KIND_UNSPECIFIED = 0;
+  // A pull request the release's commit range merged (pr_number), recognised
+  // from a commit subject: a squash merge's "(#123)" or "Merge pull request
+  // #123". Its commits are the ones whose subject names it.
+  DELIVERY_CHANGE_KIND_PULL_REQUEST = 1;
+  // A commit of the range whose subject names no pull request: a direct push,
+  // or (with merge commits rather than squash merges) a pull request's branch
+  // commit, which a cut cannot tell apart.
+  DELIVERY_CHANGE_KIND_COMMIT = 2;
+  // A release that recorded no commit range: the change is its own commit
+  // (or nothing, for a non-git cut).
+  DELIVERY_CHANGE_KIND_RELEASE = 3;
+}
+
+// DeliveryChange is one change as it flowed to each environment in scope.
+message DeliveryChange {
+  // Stable across pages and calls: the release id, then the change within it.
+  string id = 1;
+  DeliveryChangeKind kind = 2;
+  // PULL_REQUEST only.
+  int32 pr_number = 3;
+  // The repository the release was cut from, as its provenance recorded it
+  // (source_repo); empty when it recorded none. With pr_number it names the
+  // pull request.
+  string repository = 4;
+  // The subject of the change's newest commit, and its author's name.
+  string title = 5;
+  string author = 6;
+  // The change's commits as the cut recorded them, newest first. Empty for a
+  // pull request named only by the range's pull_requests (its subject was cut
+  // short at the cut), and for a non-git release.
+  repeated DeliveryChangeCommit commits = 7;
+  // The forge project, and the release that first carried the change: the
+  // release whose recorded range holds it.
+  string project = 8;
+  string release_id = 9;
+  string release_version = 10;
+  // Oldest first. COMMITTED and RELEASE_CUT once; then, per environment the
+  // change reached, PROMOTED and what followed it. An environment in scope
+  // that has no PROMOTED stage has not run the change.
+  repeated DeliveryChangeStage stages = 11;
+  // A ROLLED_BACK or REGRESSED stage is among stages.
+  bool failed = 12;
+}
+
+message DeliveryChangeCommit {
+  string sha = 1;
+  string subject = 2;
+  string author = 3;
+  // The committer date as recorded; unset when not recorded.
+  google.protobuf.Timestamp time = 4;
+}
+
+// DeliveryChangeStageKind is one step of a change's value stream. Stages that
+// need data the ledger does not record yet (a pull request opened, first
+// reviewed, merged) will be added as new values.
+enum DeliveryChangeStageKind {
+  DELIVERY_CHANGE_STAGE_KIND_UNSPECIFIED = 0;
+  // The change's oldest recorded commit time (the release's commit time for
+  // a RELEASE change). Absent when none was recorded.
+  DELIVERY_CHANGE_STAGE_KIND_COMMITTED = 1;
+  // The release carrying the change was cut.
+  DELIVERY_CHANGE_STAGE_KIND_RELEASE_CUT = 2;
+  // The change first reached environment_id: the first deployment there of
+  // the release that carried it or of a later release cut on top of it (by
+  // the releases' recorded base_release chain).
+  DELIVERY_CHANGE_STAGE_KIND_PROMOTED = 3;
+  // That promotion's release-health verdict was pass, at the end of its
+  // after window.
+  DELIVERY_CHANGE_STAGE_KIND_VERIFIED = 4;
+  // That promotion's release-health verdict was fail (the ReleaseRegressed
+  // verdict), at the end of its after window.
+  DELIVERY_CHANGE_STAGE_KIND_REGRESSED = 5;
+  // That deployment was rolled back within the failure window: the change
+  // failed there, by the definition GetDoraMetrics counts.
+  DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK = 6;
+}
+
+message DeliveryChangeStage {
+  DeliveryChangeStageKind kind = 1;
+  google.protobuf.Timestamp at = 2;
+  // The environment, for the per-environment stages; empty otherwise.
+  string environment_id = 3;
+  string environment_name = 4;
+  // The release whose promotion carried the change there: the change's own
+  // release or a later one.
+  string release_version = 5;
+  // The promotion the stage is about; empty for COMMITTED and RELEASE_CUT.
+  string promotion_id = 6;
+  // The components the promotion moved when it was a scoped deploy; empty
+  // when the whole release moved. A change that arrived with a scoped deploy
+  // runs only in those components.
+  repeated string targets = 7;
 }
 
 // DeliveryTimeRange is a half-open range [start, end): when present, either

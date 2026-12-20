@@ -6375,11 +6375,19 @@ type DeployCommitRange struct {
 	// commit is an ancestor of this release's), and its commit. Empty when the
 	// cutting checkout held no such release in its history: the project's first
 	// release, or a shallow clone.
-	BaseRelease   string          `protobuf:"bytes,1,opt,name=base_release,json=baseRelease,proto3" json:"base_release,omitempty"`
-	BaseCommit    string          `protobuf:"bytes,2,opt,name=base_commit,json=baseCommit,proto3" json:"base_commit,omitempty"`
-	Commits       []*DeployCommit `protobuf:"bytes,3,rep,name=commits,proto3" json:"commits,omitempty"`
-	Total         int32           `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
-	Truncated     bool            `protobuf:"varint,5,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	BaseRelease string          `protobuf:"bytes,1,opt,name=base_release,json=baseRelease,proto3" json:"base_release,omitempty"`
+	BaseCommit  string          `protobuf:"bytes,2,opt,name=base_commit,json=baseCommit,proto3" json:"base_commit,omitempty"`
+	Commits     []*DeployCommit `protobuf:"bytes,3,rep,name=commits,proto3" json:"commits,omitempty"`
+	Total       int32           `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
+	Truncated   bool            `protobuf:"varint,5,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// The numbers of the pull requests `commits` merged, as GitHub writes them
+	// into a subject: a squash merge's trailing "(#123)" and a merge commit's
+	// "Merge pull request #123 from …" (forge's release.CommitRange.PullRequests,
+	// read at the cut from each whole subject). Ascending, each once, never more
+	// than there are commits. A claim like the subjects it comes from; when
+	// `truncated`, the unlisted commits may have merged more. Empty when no
+	// subject names one, and for every range recorded before this field.
+	PullRequests  []int32 `protobuf:"varint,6,rep,packed,name=pull_requests,json=pullRequests,proto3" json:"pull_requests,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6447,6 +6455,13 @@ func (x *DeployCommitRange) GetTruncated() bool {
 		return x.Truncated
 	}
 	return false
+}
+
+func (x *DeployCommitRange) GetPullRequests() []int32 {
+	if x != nil {
+		return x.PullRequests
+	}
+	return nil
 }
 
 // DeployCodeSource is where a release cut or a deploy came from: the app →
@@ -9658,14 +9673,15 @@ const file_controlplane_v1_deploy_proto_rawDesc = "" +
 	"\x03sha\x18\x01 \x01(\tR\x03sha\x12\x18\n" +
 	"\asubject\x18\x02 \x01(\tR\asubject\x12\x16\n" +
 	"\x06author\x18\x03 \x01(\tR\x06author\x12.\n" +
-	"\x04time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\"\xc4\x01\n" +
+	"\x04time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\"\xe9\x01\n" +
 	"\x11DeployCommitRange\x12!\n" +
 	"\fbase_release\x18\x01 \x01(\tR\vbaseRelease\x12\x1f\n" +
 	"\vbase_commit\x18\x02 \x01(\tR\n" +
 	"baseCommit\x127\n" +
 	"\acommits\x18\x03 \x03(\v2\x1d.controlplane.v1.DeployCommitR\acommits\x12\x14\n" +
 	"\x05total\x18\x04 \x01(\x05R\x05total\x12\x1c\n" +
-	"\ttruncated\x18\x05 \x01(\bR\ttruncated\"\x8a\x01\n" +
+	"\ttruncated\x18\x05 \x01(\bR\ttruncated\x12#\n" +
+	"\rpull_requests\x18\x06 \x03(\x05R\fpullRequests\"\x8a\x01\n" +
 	"\x10DeployCodeSource\x12\x16\n" +
 	"\x06remote\x18\x01 \x01(\tR\x06remote\x12\x18\n" +
 	"\asubpath\x18\x02 \x01(\tR\asubpath\x12\x16\n" +
