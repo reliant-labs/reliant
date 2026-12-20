@@ -56,6 +56,15 @@ service DeliveryInsightsService {
   // GetDoraMetrics returns the four DORA metrics over scope.time_range (the
   // window; default the last 30 days when unset, max 366 days). Every value comes
   // with the definition string that produced it.
+  //
+  // WHAT A FAILED CHANGE IS, IS EACH ENVIRONMENT'S. An environment is counted
+  // by the DORA policy it declares (forge's DeliveryPolicy.dora, recorded in
+  // its declared shape): the signals that fail a deployment (rollback,
+  // obs_check_regressed, alert:<Rule>; issue_regressed and issue_new_critical
+  // are declarable but not evaluated yet) and the window they count within.
+  // An environment that declares none is counted by the platform default, a
+  // rollback within 24h. GetDeliveryTrend and ListDeliveryChanges count by the
+  // same policies, so the three agree on every deployment.
   rpc GetDoraMetrics(GetDoraMetricsRequest) returns (GetDoraMetricsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
@@ -143,7 +152,8 @@ message GetDeliveryTrendRequest {
     (buf.validate.field).repeated.items.string.min_len = 1,
     (buf.validate.field).repeated.items.string.max_len = 253
   ];
-  // N, as GetDoraMetricsRequest.failure_window_hours: unset or 0 = 24, max 168.
+  // N, as GetDoraMetricsRequest.failure_window_hours: unset or 0 = each
+  // environment's own window; set overrides every environment's, max 168.
   int32 failure_window_hours = 5 [
     (buf.validate.field).int32.gte = 0,
     (buf.validate.field).int32.lte = 168
@@ -157,7 +167,7 @@ message GetDeliveryTrendResponse {
   // The bucket actually used (UNSPECIFIED is resolved).
   DeliveryBucket bucket = 3;
   DeliveryGroupBy group_by = 4;
-  // The N used for change failure.
+  // The N used for change failure, as GetDoraMetricsResponse's.
   int32 failure_window_hours = 5;
   // Series, by group_key ascending (group_by NONE: exactly one). At most 50:
   // when more workloads deployed, the 50 with the most deployments in the
@@ -172,10 +182,11 @@ message GetDeliveryTrendResponse {
 message DeliveryDefinitions {
   string deployment_frequency = 1;
   string lead_time = 2;
-  // The definition of a failed change the series were counted by. Every
-  // environment is counted by the platform default today (a rollback within
-  // failure_window_hours); an environment's declared DORA policy will refine
-  // it, and then each series names its own (DeliveryTrendSeries).
+  // The definition of a failed change the environments in scope were counted
+  // by, as GetDoraMetrics' change_failure_rate.definition: one definition when
+  // every environment's DORA policy agrees, else each with the environments
+  // counted by it ("Mixed definitions: ..."). Each series names its own
+  // (DeliveryTrendSeries.failure_definition).
   string change_failure_rate = 3;
   string time_to_restore = 4;
   // Set when workloads were named or grouped by: how a workload's deployment
@@ -194,8 +205,9 @@ message DeliveryTrendSeries {
   repeated DoraPoint points = 4;
   // The series over the whole window. Its start and end are the window's.
   DoraPoint total = 5;
-  // The failed-change definition this series was counted by (today always
-  // definitions.change_failure_rate).
+  // The failed-change definition this series was counted by: its
+  // environment's DORA policy (ENVIRONMENT), or the blend of the policies of
+  // the environments it sums (NONE, WORKLOAD), as definitions.change_failure_rate.
   string failure_definition = 6;
 }
 
@@ -220,8 +232,9 @@ message DoraPoint {
   int32 lead_time_measured = 8;
   int32 lead_time_unknown = 9;
   google.protobuf.Duration lead_time_median = 10;
-  // Time to restore from the release ledger over the failed changes
-  // (TimeToRestore, source "release_ledger"): unset when failed_changes is 0.
+  // Time to restore from the release ledger over the failed changes that
+  // have been replaced (TimeToRestore, source "release_ledger"): unset when
+  // none has.
   google.protobuf.Duration time_to_restore_median = 11;
 }
 
@@ -234,8 +247,9 @@ message ListDeliveryChangesRequest {
   ];
   // next_page_token from the previous page, with the same scope.
   string page_token = 3 [(buf.validate.field).string.max_len = 512];
-  // N for the rolled-back stage, as GetDoraMetricsRequest.failure_window_hours:
-  // unset or 0 = 24, max 168.
+  // N for whether a stage fails the change, as
+  // GetDoraMetricsRequest.failure_window_hours: unset or 0 = each
+  // environment's own window; set overrides every environment's, max 168.
   int32 failure_window_hours = 4 [
     (buf.validate.field).int32.gte = 0,
     (buf.validate.field).int32.lte = 168
@@ -250,6 +264,10 @@ message ListDeliveryChangesResponse {
   string next_page_token = 2;
   // What a change is and how each stage is read, in words.
   string definition = 3;
+  // The failed-change definition of each environment in scope, by
+  // environment id: the DORA policy that decides counts_as_failure on its
+  // stages, as GetDoraMetrics counts it.
+  map<string, string> failure_definitions = 4;
 }
 
 // DeliveryChangeKind is what one DeliveryChange is.
@@ -295,7 +313,10 @@ message DeliveryChange {
   // change reached, PROMOTED and what followed it. An environment in scope
   // that has no PROMOTED stage has not run the change.
   repeated DeliveryChangeStage stages = 11;
-  // A ROLLED_BACK or REGRESSED stage is among stages.
+  // A stage counts as failure (DeliveryChangeStage.counts_as_failure): the
+  // change failed in an environment by that environment's DORA policy, the
+  // definition GetDoraMetrics counts. A REGRESSED stage in an environment
+  // whose policy does not count obs_check_regressed does not fail it.
   bool failed = 12;
 }
 
@@ -327,9 +348,15 @@ enum DeliveryChangeStageKind {
   // That promotion's release-health verdict was fail (the ReleaseRegressed
   // verdict), at the end of its after window.
   DELIVERY_CHANGE_STAGE_KIND_REGRESSED = 5;
-  // That deployment was rolled back within the failure window: the change
-  // failed there, by the definition GetDoraMetrics counts.
+  // That deployment was rolled back within the environment's failure window.
+  // It fails the change when the environment's DORA policy counts rollbacks
+  // (counts_as_failure; the default policy does).
   DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK = 6;
+  // An alert rule the environment's DORA policy counts (alert:<Rule>,
+  // alert_rule) started firing there within the failure window, while that
+  // deployment was the running release: the rule's first such firing. Always
+  // counts as failure.
+  DELIVERY_CHANGE_STAGE_KIND_ALERT_FIRED = 7;
 }
 
 message DeliveryChangeStage {
@@ -347,6 +374,12 @@ message DeliveryChangeStage {
   // when the whole release moved. A change that arrived with a scoped deploy
   // runs only in those components.
   repeated string targets = 7;
+  // ALERT_FIRED only: the alert rule.
+  string alert_rule = 8;
+  // REGRESSED, ROLLED_BACK, ALERT_FIRED: the environment's DORA policy counts
+  // this stage as the change failing there (the signal is one it counts, and
+  // it followed the promotion within the failure window).
+  bool counts_as_failure = 9;
 }
 
 // DeliveryTimeRange is a half-open range [start, end): when present, either
@@ -448,8 +481,10 @@ message ReleaseMarker {
 
 message GetDoraMetricsRequest {
   DeliveryScope scope = 1 [(buf.validate.field).required = true];
-  // N: a change is failed when a rollback follows it within this many hours.
-  // Unset or 0 = 24; max 168.
+  // N: a change is failed when a signal its environment's DORA policy counts
+  // follows it within this many hours. Unset or 0 = each environment's own
+  // window (DoraPolicy.failure_window; 24h when it declares no policy); set
+  // overrides every environment's window, never its signals. Max 168.
   int32 failure_window_hours = 2 [
     (buf.validate.field).int32.gte = 0,
     (buf.validate.field).int32.lte = 168
@@ -460,7 +495,9 @@ message GetDoraMetricsResponse {
   // The window actually measured (the default is filled in).
   google.protobuf.Timestamp window_start = 1;
   google.protobuf.Timestamp window_end = 2;
-  // The N used for change failure.
+  // The N used for change failure: the request's, else the window every
+  // environment in scope counts by. 0 when they count by different windows,
+  // or one that is not whole hours: each definition names its own.
   int32 failure_window_hours = 3;
   // Environments the metrics span.
   int32 environment_count = 4;
@@ -468,7 +505,8 @@ message GetDoraMetricsResponse {
   LeadTime lead_time = 6;
   ChangeFailureRate change_failure_rate = 7;
   // The release-ledger figure (source "release_ledger"): failed change ->
-  // the rollback that restored it.
+  // the promotion that replaced it (under the default policy, the rollback
+  // that restored it).
   TimeToRestore time_to_restore = 8;
   // The alert-based figure (source "alert_events"): a platform DeployFailed
   // alert firing -> resolved, from alert history. A separate measurement, not
@@ -510,7 +548,8 @@ message ChangeFailureRate {
   string definition = 1;
   // Deployments in the window.
   int32 changes = 2;
-  // Of those, how many were followed by a rollback within failure_window_hours.
+  // Of those, how many failed by their environment's DORA policy (the
+  // definition says which signals, within which window).
   int32 failed_changes = 3;
   // failed_changes / changes. Unset when there were no changes.
   optional double rate = 4;
@@ -523,15 +562,19 @@ message TimeToRestore {
   // measurements of different events and are never blended.
   string source = 2;
   // Restored incidents in the window: for "release_ledger" the failed changes
-  // (the same set ChangeFailureRate counts), each restored by the promotion that
-  // rolled it back; for "alert_events" the alert incidents that started in the
-  // window and have resolved.
+  // (the set ChangeFailureRate counts) that have been replaced, each restored
+  // by the promotion that replaced it (its rollback, or the next deployment);
+  // for "alert_events" the alert incidents that started in the window and
+  // have resolved.
   int32 failures = 3;
   // Unset when failures is 0. Ongoing incidents are not in these.
   google.protobuf.Duration median = 4;
   google.protobuf.Duration mean = 5;
-  // "alert_events" only: incidents that started in the window and have not
-  // resolved yet. They have no restore time, so they are counted here and in
-  // neither the median nor the mean. Always 0 for "release_ledger".
+  // Incidents that started in the window and are not restored yet: for
+  // "alert_events" the alerts not resolved, for "release_ledger" the failed
+  // changes still running (not replaced by a later promotion; always 0 under
+  // the rollback-only default, where the rollback is the replacement). They
+  // have no restore time, so they are counted here and in neither the median
+  // nor the mean.
   int32 ongoing = 6;
 }

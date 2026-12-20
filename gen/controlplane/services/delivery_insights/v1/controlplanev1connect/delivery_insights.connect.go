@@ -59,6 +59,15 @@ type DeliveryInsightsServiceClient interface {
 	// GetDoraMetrics returns the four DORA metrics over scope.time_range (the
 	// window; default the last 30 days when unset, max 366 days). Every value comes
 	// with the definition string that produced it.
+	//
+	// WHAT A FAILED CHANGE IS, IS EACH ENVIRONMENT'S. An environment is counted
+	// by the DORA policy it declares (forge's DeliveryPolicy.dora, recorded in
+	// its declared shape): the signals that fail a deployment (rollback,
+	// obs_check_regressed, alert:<Rule>; issue_regressed and issue_new_critical
+	// are declarable but not evaluated yet) and the window they count within.
+	// An environment that declares none is counted by the platform default, a
+	// rollback within 24h. GetDeliveryTrend and ListDeliveryChanges count by the
+	// same policies, so the three agree on every deployment.
 	GetDoraMetrics(context.Context, *connect.Request[v1.GetDoraMetricsRequest]) (*connect.Response[v1.GetDoraMetricsResponse], error)
 	// GetDeliveryTrend returns the DORA figures of scope.time_range (default the
 	// last 30 days, max 366) bucketed by day or week, as one series, or one per
@@ -165,6 +174,15 @@ type DeliveryInsightsServiceHandler interface {
 	// GetDoraMetrics returns the four DORA metrics over scope.time_range (the
 	// window; default the last 30 days when unset, max 366 days). Every value comes
 	// with the definition string that produced it.
+	//
+	// WHAT A FAILED CHANGE IS, IS EACH ENVIRONMENT'S. An environment is counted
+	// by the DORA policy it declares (forge's DeliveryPolicy.dora, recorded in
+	// its declared shape): the signals that fail a deployment (rollback,
+	// obs_check_regressed, alert:<Rule>; issue_regressed and issue_new_critical
+	// are declarable but not evaluated yet) and the window they count within.
+	// An environment that declares none is counted by the platform default, a
+	// rollback within 24h. GetDeliveryTrend and ListDeliveryChanges count by the
+	// same policies, so the three agree on every deployment.
 	GetDoraMetrics(context.Context, *connect.Request[v1.GetDoraMetricsRequest]) (*connect.Response[v1.GetDoraMetricsResponse], error)
 	// GetDeliveryTrend returns the DORA figures of scope.time_range (default the
 	// last 30 days, max 366) bucketed by day or week, as one series, or one per

@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/delivery_insights/v1/delivery_insights.proto.
  */
 export const file_services_delivery_insights_v1_delivery_insights: GenFile = /*@__PURE__*/
-  fileDesc("CjVzZXJ2aWNlcy9kZWxpdmVyeV9pbnNpZ2h0cy92MS9kZWxpdmVyeV9pbnNpZ2h0cy5wcm90bxIPY29udHJvbHBsYW5lLnYxIoUCChdHZXREZWxpdmVyeVRyZW5kUmVxdWVzdBI1CgVzY29wZRgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVNjb3BlQga6SAPIAQESLwoGYnVja2V0GAIgASgOMh8uY29udHJvbHBsYW5lLnYxLkRlbGl2ZXJ5QnVja2V0EjIKCGdyb3VwX2J5GAMgASgOMiAuY29udHJvbHBsYW5lLnYxLkRlbGl2ZXJ5R3JvdXBCeRIkCgl3b3JrbG9hZHMYBCADKAlCEbpIDpIBCxBAIgdyBRABGP0BEigKFGZhaWx1cmVfd2luZG93X2hvdXJzGAUgASgFQgq6SAcaBRioASgAIoMDChhHZXREZWxpdmVyeVRyZW5kUmVzcG9uc2USMAoMd2luZG93X3N0YXJ0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp3aW5kb3dfZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgZidWNrZXQYAyABKA4yHy5jb250cm9scGxhbmUudjEuRGVsaXZlcnlCdWNrZXQSMgoIZ3JvdXBfYnkYBCABKA4yIC5jb250cm9scGxhbmUudjEuRGVsaXZlcnlHcm91cEJ5EhwKFGZhaWx1cmVfd2luZG93X2hvdXJzGAUgASgFEjQKBnNlcmllcxgGIAMoCzIkLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVRyZW5kU2VyaWVzEhEKCXRydW5jYXRlZBgHIAEoCBI5CgtkZWZpbml0aW9ucxgIIAEoCzIkLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeURlZmluaXRpb25zIo8BChNEZWxpdmVyeURlZmluaXRpb25zEhwKFGRlcGxveW1lbnRfZnJlcXVlbmN5GAEgASgJEhEKCWxlYWRfdGltZRgCIAEoCRIbChNjaGFuZ2VfZmFpbHVyZV9yYXRlGAMgASgJEhcKD3RpbWVfdG9fcmVzdG9yZRgEIAEoCRIRCgl3b3JrbG9hZHMYBSABKAkiuwEKE0RlbGl2ZXJ5VHJlbmRTZXJpZXMSEQoJZ3JvdXBfa2V5GAEgASgJEg0KBWxhYmVsGAIgASgJEg8KB3Byb2plY3QYAyABKAkSKgoGcG9pbnRzGAQgAygLMhouY29udHJvbHBsYW5lLnYxLkRvcmFQb2ludBIpCgV0b3RhbBgFIAEoCzIaLmNvbnRyb2xwbGFuZS52MS5Eb3JhUG9pbnQSGgoSZmFpbHVyZV9kZWZpbml0aW9uGAYgASgJIpMDCglEb3JhUG9pbnQSKQoFc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKA2VuZBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZGVwbG95bWVudHMYAyABKAUSEQoJcm9sbGJhY2tzGAQgASgFEhEKCXJlYXBwbGllcxgFIAEoBRIWCg5mYWlsZWRfY2hhbmdlcxgGIAEoBRIgChNjaGFuZ2VfZmFpbHVyZV9yYXRlGAcgASgBSACIAQESGgoSbGVhZF90aW1lX21lYXN1cmVkGAggASgFEhkKEWxlYWRfdGltZV91bmtub3duGAkgASgFEjMKEGxlYWRfdGltZV9tZWRpYW4YCiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SOQoWdGltZV90b19yZXN0b3JlX21lZGlhbhgLIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkIWChRfY2hhbmdlX2ZhaWx1cmVfcmF0ZSK6AQoaTGlzdERlbGl2ZXJ5Q2hhbmdlc1JlcXVlc3QSNQoFc2NvcGUYASABKAsyHi5jb250cm9scGxhbmUudjEuRGVsaXZlcnlTY29wZUIGukgDyAEBEh0KCXBhZ2Vfc2l6ZRgCIAEoBUIKukgHGgUYyAEoABIcCgpwYWdlX3Rva2VuGAMgASgJQgi6SAVyAxiABBIoChRmYWlsdXJlX3dpbmRvd19ob3VycxgEIAEoBUIKukgHGgUYqAEoACJ8ChtMaXN0RGVsaXZlcnlDaGFuZ2VzUmVzcG9uc2USMAoHY2hhbmdlcxgBIAMoCzIfLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeUNoYW5nZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEgoKZGVmaW5pdGlvbhgDIAEoCSLRAgoORGVsaXZlcnlDaGFuZ2USCgoCaWQYASABKAkSMQoEa2luZBgCIAEoDjIjLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeUNoYW5nZUtpbmQSEQoJcHJfbnVtYmVyGAMgASgFEhIKCnJlcG9zaXRvcnkYBCABKAkSDQoFdGl0bGUYBSABKAkSDgoGYXV0aG9yGAYgASgJEjYKB2NvbW1pdHMYByADKAsyJS5jb250cm9scGxhbmUudjEuRGVsaXZlcnlDaGFuZ2VDb21taXQSDwoHcHJvamVjdBgIIAEoCRISCgpyZWxlYXNlX2lkGAkgASgJEhcKD3JlbGVhc2VfdmVyc2lvbhgKIAEoCRI0CgZzdGFnZXMYCyADKAsyJC5jb250cm9scGxhbmUudjEuRGVsaXZlcnlDaGFuZ2VTdGFnZRIOCgZmYWlsZWQYDCABKAgibgoURGVsaXZlcnlDaGFuZ2VDb21taXQSCwoDc2hhGAEgASgJEg8KB3N1YmplY3QYAiABKAkSDgoGYXV0aG9yGAMgASgJEigKBHRpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIucBChNEZWxpdmVyeUNoYW5nZVN0YWdlEjYKBGtpbmQYASABKA4yKC5jb250cm9scGxhbmUudjEuRGVsaXZlcnlDaGFuZ2VTdGFnZUtpbmQSJgoCYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmVudmlyb25tZW50X2lkGAMgASgJEhgKEGVudmlyb25tZW50X25hbWUYBCABKAkSFwoPcmVsZWFzZV92ZXJzaW9uGAUgASgJEhQKDHByb21vdGlvbl9pZBgGIAEoCRIPCgd0YXJnZXRzGAcgAygJIsYCChFEZWxpdmVyeVRpbWVSYW5nZRIpCgVzdGFydBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCghyZWxhdGl2ZRgDIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5SZWxhdGl2ZVdpbmRvdzqpAbpIpQEaogEKGmRlbGl2ZXJ5X3RpbWVfcmFuZ2UuYm91bmRzEihzZXQgc3RhcnQgYW5kIGVuZCwgb3IgcmVsYXRpdmUsIG5vdCBib3RoGlpoYXModGhpcy5yZWxhdGl2ZSkgPyAhaGFzKHRoaXMuc3RhcnQpICYmICFoYXModGhpcy5lbmQpIDogaGFzKHRoaXMuc3RhcnQpICYmIGhhcyh0aGlzLmVuZCkijQMKDURlbGl2ZXJ5U2NvcGUSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEjYKCnRpbWVfcmFuZ2UYBCABKAsyIi5jb250cm9scGxhbmUudjEuRGVsaXZlcnlUaW1lUmFuZ2USIQoKcHJvamVjdF9pZBgFIAEoCUIIukgFcgMYgAFIAIgBARIZCgdlbnZfaWRzGAYgAygJQgi6SAWSAQIQMhImCgtwcm9qZWN0X2lkcxgLIAMoCUIRukgOkgELEDIiB3IFEAEYgAE6iAG6SIQBGoEBCiBkZWxpdmVyeV9zY29wZS5wcm9qZWN0X2V4Y2x1c2l2ZRInc2V0IHByb2plY3RfaWQgb3IgcHJvamVjdF9pZHMsIG5vdCBib3RoGjQhaGFzKHRoaXMucHJvamVjdF9pZCkgfHwgc2l6ZSh0aGlzLnByb2plY3RfaWRzKSA9PSAwQg0KC19wcm9qZWN0X2lkSgQIAhADSgQIAxAESgQIBxAIUgZlbnZfaWRSCHNlcnZpY2VzUgdmaWx0ZXJzImcKE0xpc3RSZWxlYXNlc1JlcXVlc3QSNQoFc2NvcGUYASABKAsyHi5jb250cm9scGxhbmUudjEuRGVsaXZlcnlTY29wZUIGukgDyAEBEhkKBWxpbWl0GAIgASgFQgq6SAcaBRjQDygAIlsKFExpc3RSZWxlYXNlc1Jlc3BvbnNlEjAKCHJlbGVhc2VzGAEgAygLMh4uY29udHJvbHBsYW5lLnYxLlJlbGVhc2VNYXJrZXISEQoJdHJ1bmNhdGVkGAIgASgIIrsCCg1SZWxlYXNlTWFya2VyEhQKDHByb21vdGlvbl9pZBgBIAEoCRIWCg5lbnZpcm9ubWVudF9pZBgCIAEoCRIYChBlbnZpcm9ubWVudF9uYW1lGAMgASgJEhIKCnJlbGVhc2VfaWQYBCABKAkSDwoHdmVyc2lvbhgFIAEoCRISCgpnaXRfY29tbWl0GAYgASgJEg8KB2dpdF90YWcYByABKAkSLwoLcHJvbW90ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC3Byb21vdGVkX2J5GAkgASgJEhsKE3Byb21vdGVkX2J5X3VzZXJfaWQYCiABKAkSDAoEa2luZBgLIAEoCRIPCgd0YXJnZXRzGAwgAygJEhYKDmNvbW1pdF9zdWJqZWN0GA0gASgJIngKFUdldERvcmFNZXRyaWNzUmVxdWVzdBI1CgVzY29wZRgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVNjb3BlQga6SAPIAQESKAoUZmFpbHVyZV93aW5kb3dfaG91cnMYAiABKAVCCrpIBxoFGKgBKAAi3gMKFkdldERvcmFNZXRyaWNzUmVzcG9uc2USMAoMd2luZG93X3N0YXJ0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp3aW5kb3dfZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIcChRmYWlsdXJlX3dpbmRvd19ob3VycxgDIAEoBRIZChFlbnZpcm9ubWVudF9jb3VudBgEIAEoBRJCChRkZXBsb3ltZW50X2ZyZXF1ZW5jeRgFIAEoCzIkLmNvbnRyb2xwbGFuZS52MS5EZXBsb3ltZW50RnJlcXVlbmN5EiwKCWxlYWRfdGltZRgGIAEoCzIZLmNvbnRyb2xwbGFuZS52MS5MZWFkVGltZRI/ChNjaGFuZ2VfZmFpbHVyZV9yYXRlGAcgASgLMiIuY29udHJvbHBsYW5lLnYxLkNoYW5nZUZhaWx1cmVSYXRlEjcKD3RpbWVfdG9fcmVzdG9yZRgIIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5UaW1lVG9SZXN0b3JlEj0KFWFsZXJ0X3RpbWVfdG9fcmVzdG9yZRgJIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5UaW1lVG9SZXN0b3JlInUKE0RlcGxveW1lbnRGcmVxdWVuY3kSEgoKZGVmaW5pdGlvbhgBIAEoCRITCgtkZXBsb3ltZW50cxgCIAEoBRIPCgdwZXJfZGF5GAMgASgBEhEKCXJvbGxiYWNrcxgEIAEoBRIRCglyZWFwcGxpZXMYBSABKAUivwEKCExlYWRUaW1lEhIKCmRlZmluaXRpb24YASABKAkSGAoQbWVhc3VyZWRfY2hhbmdlcxgCIAEoBRIXCg91bmtub3duX2NoYW5nZXMYAyABKAUSGAoQdW5rbm93bl9yZWxlYXNlcxgEIAEoBRIpCgZtZWRpYW4YBSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SJwoEbWVhbhgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiJsChFDaGFuZ2VGYWlsdXJlUmF0ZRISCgpkZWZpbml0aW9uGAEgASgJEg8KB2NoYW5nZXMYAiABKAUSFgoOZmFpbGVkX2NoYW5nZXMYAyABKAUSEQoEcmF0ZRgEIAEoAUgAiAEBQgcKBV9yYXRlIqoBCg1UaW1lVG9SZXN0b3JlEhIKCmRlZmluaXRpb24YASABKAkSDgoGc291cmNlGAIgASgJEhAKCGZhaWx1cmVzGAMgASgFEikKBm1lZGlhbhgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhInCgRtZWFuGAUgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEg8KB29uZ29pbmcYBiABKAUqZAoORGVsaXZlcnlCdWNrZXQSHwobREVMSVZFUllfQlVDS0VUX1VOU1BFQ0lGSUVEEAASFwoTREVMSVZFUllfQlVDS0VUX0RBWRABEhgKFERFTElWRVJZX0JVQ0tFVF9XRUVLEAIqdwoPRGVsaXZlcnlHcm91cEJ5EiEKHURFTElWRVJZX0dST1VQX0JZX1VOU1BFQ0lGSUVEEAASIQodREVMSVZFUllfR1JPVVBfQllfRU5WSVJPTk1FTlQQARIeChpERUxJVkVSWV9HUk9VUF9CWV9XT1JLTE9BRBACKqQBChJEZWxpdmVyeUNoYW5nZUtpbmQSJAogREVMSVZFUllfQ0hBTkdFX0tJTkRfVU5TUEVDSUZJRUQQABIlCiFERUxJVkVSWV9DSEFOR0VfS0lORF9QVUxMX1JFUVVFU1QQARIfChtERUxJVkVSWV9DSEFOR0VfS0lORF9DT01NSVQQAhIgChxERUxJVkVSWV9DSEFOR0VfS0lORF9SRUxFQVNFEAMqwwIKF0RlbGl2ZXJ5Q2hhbmdlU3RhZ2VLaW5kEioKJkRFTElWRVJZX0NIQU5HRV9TVEFHRV9LSU5EX1VOU1BFQ0lGSUVEEAASKAokREVMSVZFUllfQ0hBTkdFX1NUQUdFX0tJTkRfQ09NTUlUVEVEEAESKgomREVMSVZFUllfQ0hBTkdFX1NUQUdFX0tJTkRfUkVMRUFTRV9DVVQQAhInCiNERUxJVkVSWV9DSEFOR0VfU1RBR0VfS0lORF9QUk9NT1RFRBADEicKI0RFTElWRVJZX0NIQU5HRV9TVEFHRV9LSU5EX1ZFUklGSUVEEAQSKAokREVMSVZFUllfQ0hBTkdFX1NUQUdFX0tJTkRfUkVHUkVTU0VEEAUSKgomREVMSVZFUllfQ0hBTkdFX1NUQUdFX0tJTkRfUk9MTEVEX0JBQ0sQBjLKBAoXRGVsaXZlcnlJbnNpZ2h0c1NlcnZpY2USaAoMTGlzdFJlbGVhc2VzEiQuY29udHJvbHBsYW5lLnYxLkxpc3RSZWxlYXNlc1JlcXVlc3QaJS5jb250cm9scGxhbmUudjEuTGlzdFJlbGVhc2VzUmVzcG9uc2UiC5ACAaK7GAQIARgBEm4KDkdldERvcmFNZXRyaWNzEiYuY29udHJvbHBsYW5lLnYxLkdldERvcmFNZXRyaWNzUmVxdWVzdBonLmNvbnRyb2xwbGFuZS52MS5HZXREb3JhTWV0cmljc1Jlc3BvbnNlIguQAgGiuxgECAEYARJ0ChBHZXREZWxpdmVyeVRyZW5kEiguY29udHJvbHBsYW5lLnYxLkdldERlbGl2ZXJ5VHJlbmRSZXF1ZXN0GikuY29udHJvbHBsYW5lLnYxLkdldERlbGl2ZXJ5VHJlbmRSZXNwb25zZSILkAIBorsYBAgBGAESfQoTTGlzdERlbGl2ZXJ5Q2hhbmdlcxIrLmNvbnRyb2xwbGFuZS52MS5MaXN0RGVsaXZlcnlDaGFuZ2VzUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5MaXN0RGVsaXZlcnlDaGFuZ2VzUmVzcG9uc2UiC5ACAaK7GAQIARgBGmCCtRhcChdEZWxpdmVyeUluc2lnaHRzU2VydmljZRIFMS4wLjAaOlJlbGVhc2VzIGFuZCBET1JBIGRlbGl2ZXJ5IG1ldHJpY3Mgb3ZlciB0aGUgcmVsZWFzZSBsZWRnZXJC6AEKE2NvbS5jb250cm9scGxhbmUudjFCFURlbGl2ZXJ5SW5zaWdodHNQcm90b1ABWl1naXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvZGVsaXZlcnlfaW5zaWdodHMvdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_controlplane_v1_time_window, file_forge_v1_forge, file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("CjVzZXJ2aWNlcy9kZWxpdmVyeV9pbnNpZ2h0cy92MS9kZWxpdmVyeV9pbnNpZ2h0cy5wcm90bxIPY29udHJvbHBsYW5lLnYxIoUCChdHZXREZWxpdmVyeVRyZW5kUmVxdWVzdBI1CgVzY29wZRgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVNjb3BlQga6SAPIAQESLwoGYnVja2V0GAIgASgOMh8uY29udHJvbHBsYW5lLnYxLkRlbGl2ZXJ5QnVja2V0EjIKCGdyb3VwX2J5GAMgASgOMiAuY29udHJvbHBsYW5lLnYxLkRlbGl2ZXJ5R3JvdXBCeRIkCgl3b3JrbG9hZHMYBCADKAlCEbpIDpIBCxBAIgdyBRABGP0BEigKFGZhaWx1cmVfd2luZG93X2hvdXJzGAUgASgFQgq6SAcaBRioASgAIoMDChhHZXREZWxpdmVyeVRyZW5kUmVzcG9uc2USMAoMd2luZG93X3N0YXJ0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp3aW5kb3dfZW5kGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgZidWNrZXQYAyABKA4yHy5jb250cm9scGxhbmUudjEuRGVsaXZlcnlCdWNrZXQSMgoIZ3JvdXBfYnkYBCABKA4yIC5jb250cm9scGxhbmUudjEuRGVsaXZlcnlHcm91cEJ5EhwKFGZhaWx1cmVfd2luZG93X2hvdXJzGAUgASgFEjQKBnNlcmllcxgGIAMoCzIkLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVRyZW5kU2VyaWVzEhEKCXRydW5jYXRlZBgHIAEoCBI5CgtkZWZpbml0aW9ucxgIIAEoCzIkLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeURlZmluaXRpb25zIo8BChNEZWxpdmVyeURlZmluaXRpb25zEhwKFGRlcGxveW1lbnRfZnJlcXVlbmN5GAEgASgJEhEKCWxlYWRfdGltZRgCIAEoCRIbChNjaGFuZ2VfZmFpbHVyZV9yYXRlGAMgASgJEhcKD3RpbWVfdG9fcmVzdG9yZRgEIAEoCRIRCgl3b3JrbG9hZHMYBSABKAkiuwEKE0RlbGl2ZXJ5VHJlbmRTZXJpZXMSEQoJZ3JvdXBfa2V5GAEgASgJEg0KBWxhYmVsGAIgASgJEg8KB3Byb2plY3QYAyABKAkSKgoGcG9pbnRzGAQgAygLMhouY29udHJvbHBsYW5lLnYxLkRvcmFQb2ludBIpCgV0b3RhbBgFIAEoCzIaLmNvbnRyb2xwbGFuZS52MS5Eb3JhUG9pbnQSGgoSZmFpbHVyZV9kZWZpbml0aW9uGAYgASgJIpMDCglEb3JhUG9pbnQSKQoFc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKA2VuZBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZGVwbG95bWVudHMYAyABKAUSEQoJcm9sbGJhY2tzGAQgASgFEhEKCXJlYXBwbGllcxgFIAEoBRIWCg5mYWlsZWRfY2hhbmdlcxgGIAEoBRIgChNjaGFuZ2VfZmFpbHVyZV9yYXRlGAcgASgBSACIAQESGgoSbGVhZF90aW1lX21lYXN1cmVkGAggASgFEhkKEWxlYWRfdGltZV91bmtub3duGAkgASgFEjMKEGxlYWRfdGltZV9tZWRpYW4YCiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SOQoWdGltZV90b19yZXN0b3JlX21lZGlhbhgLIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbkIWChRfY2hhbmdlX2ZhaWx1cmVfcmF0ZSK6AQoaTGlzdERlbGl2ZXJ5Q2hhbmdlc1JlcXVlc3QSNQoFc2NvcGUYASABKAsyHi5jb250cm9scGxhbmUudjEuRGVsaXZlcnlTY29wZUIGukgDyAEBEh0KCXBhZ2Vfc2l6ZRgCIAEoBUIKukgHGgUYyAEoABIcCgpwYWdlX3Rva2VuGAMgASgJQgi6SAVyAxiABBIoChRmYWlsdXJlX3dpbmRvd19ob3VycxgEIAEoBUIKukgHGgUYqAEoACKaAgobTGlzdERlbGl2ZXJ5Q2hhbmdlc1Jlc3BvbnNlEjAKB2NoYW5nZXMYASADKAsyHy5jb250cm9scGxhbmUudjEuRGVsaXZlcnlDaGFuZ2USFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhIKCmRlZmluaXRpb24YAyABKAkSYQoTZmFpbHVyZV9kZWZpbml0aW9ucxgEIAMoCzJELmNvbnRyb2xwbGFuZS52MS5MaXN0RGVsaXZlcnlDaGFuZ2VzUmVzcG9uc2UuRmFpbHVyZURlZmluaXRpb25zRW50cnkaOQoXRmFpbHVyZURlZmluaXRpb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLRAgoORGVsaXZlcnlDaGFuZ2USCgoCaWQYASABKAkSMQoEa2luZBgCIAEoDjIjLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeUNoYW5nZUtpbmQSEQoJcHJfbnVtYmVyGAMgASgFEhIKCnJlcG9zaXRvcnkYBCABKAkSDQoFdGl0bGUYBSABKAkSDgoGYXV0aG9yGAYgASgJEjYKB2NvbW1pdHMYByADKAsyJS5jb250cm9scGxhbmUudjEuRGVsaXZlcnlDaGFuZ2VDb21taXQSDwoHcHJvamVjdBgIIAEoCRISCgpyZWxlYXNlX2lkGAkgASgJEhcKD3JlbGVhc2VfdmVyc2lvbhgKIAEoCRI0CgZzdGFnZXMYCyADKAsyJC5jb250cm9scGxhbmUudjEuRGVsaXZlcnlDaGFuZ2VTdGFnZRIOCgZmYWlsZWQYDCABKAgibgoURGVsaXZlcnlDaGFuZ2VDb21taXQSCwoDc2hhGAEgASgJEg8KB3N1YmplY3QYAiABKAkSDgoGYXV0aG9yGAMgASgJEigKBHRpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpYCChNEZWxpdmVyeUNoYW5nZVN0YWdlEjYKBGtpbmQYASABKA4yKC5jb250cm9scGxhbmUudjEuRGVsaXZlcnlDaGFuZ2VTdGFnZUtpbmQSJgoCYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmVudmlyb25tZW50X2lkGAMgASgJEhgKEGVudmlyb25tZW50X25hbWUYBCABKAkSFwoPcmVsZWFzZV92ZXJzaW9uGAUgASgJEhQKDHByb21vdGlvbl9pZBgGIAEoCRIPCgd0YXJnZXRzGAcgAygJEhIKCmFsZXJ0X3J1bGUYCCABKAkSGQoRY291bnRzX2FzX2ZhaWx1cmUYCSABKAgixgIKEURlbGl2ZXJ5VGltZVJhbmdlEikKBXN0YXJ0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBInCgNlbmQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKCHJlbGF0aXZlGAMgASgLMh8uY29udHJvbHBsYW5lLnYxLlJlbGF0aXZlV2luZG93OqkBukilARqiAQoaZGVsaXZlcnlfdGltZV9yYW5nZS5ib3VuZHMSKHNldCBzdGFydCBhbmQgZW5kLCBvciByZWxhdGl2ZSwgbm90IGJvdGgaWmhhcyh0aGlzLnJlbGF0aXZlKSA/ICFoYXModGhpcy5zdGFydCkgJiYgIWhhcyh0aGlzLmVuZCkgOiBoYXModGhpcy5zdGFydCkgJiYgaGFzKHRoaXMuZW5kKSKNAwoNRGVsaXZlcnlTY29wZRIXCgZvcmdfaWQYASABKAlCB7pIBHICEAESNgoKdGltZV9yYW5nZRgEIAEoCzIiLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVRpbWVSYW5nZRIhCgpwcm9qZWN0X2lkGAUgASgJQgi6SAVyAxiAAUgAiAEBEhkKB2Vudl9pZHMYBiADKAlCCLpIBZIBAhAyEiYKC3Byb2plY3RfaWRzGAsgAygJQhG6SA6SAQsQMiIHcgUQARiAATqIAbpIhAEagQEKIGRlbGl2ZXJ5X3Njb3BlLnByb2plY3RfZXhjbHVzaXZlEidzZXQgcHJvamVjdF9pZCBvciBwcm9qZWN0X2lkcywgbm90IGJvdGgaNCFoYXModGhpcy5wcm9qZWN0X2lkKSB8fCBzaXplKHRoaXMucHJvamVjdF9pZHMpID09IDBCDQoLX3Byb2plY3RfaWRKBAgCEANKBAgDEARKBAgHEAhSBmVudl9pZFIIc2VydmljZXNSB2ZpbHRlcnMiZwoTTGlzdFJlbGVhc2VzUmVxdWVzdBI1CgVzY29wZRgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5EZWxpdmVyeVNjb3BlQga6SAPIAQESGQoFbGltaXQYAiABKAVCCrpIBxoFGNAPKAAiWwoUTGlzdFJlbGVhc2VzUmVzcG9uc2USMAoIcmVsZWFzZXMYASADKAsyHi5jb250cm9scGxhbmUudjEuUmVsZWFzZU1hcmtlchIRCgl0cnVuY2F0ZWQYAiABKAgiuwIKDVJlbGVhc2VNYXJrZXISFAoMcHJvbW90aW9uX2lkGAEgASgJEhYKDmVudmlyb25tZW50X2lkGAIgASgJEhgKEGVudmlyb25tZW50X25hbWUYAyABKAkSEgoKcmVsZWFzZV9pZBgEIAEoCRIPCgd2ZXJzaW9uGAUgASgJEhIKCmdpdF9jb21taXQYBiABKAkSDwoHZ2l0X3RhZxgHIAEoCRIvCgtwcm9tb3RlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLcHJvbW90ZWRfYnkYCSABKAkSGwoTcHJvbW90ZWRfYnlfdXNlcl9pZBgKIAEoCRIMCgRraW5kGAsgASgJEg8KB3RhcmdldHMYDCADKAkSFgoOY29tbWl0X3N1YmplY3QYDSABKAkieAoVR2V0RG9yYU1ldHJpY3NSZXF1ZXN0EjUKBXNjb3BlGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLkRlbGl2ZXJ5U2NvcGVCBrpIA8gBARIoChRmYWlsdXJlX3dpbmRvd19ob3VycxgCIAEoBUIKukgHGgUYqAEoACLeAwoWR2V0RG9yYU1ldHJpY3NSZXNwb25zZRIwCgx3aW5kb3dfc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCndpbmRvd19lbmQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhwKFGZhaWx1cmVfd2luZG93X2hvdXJzGAMgASgFEhkKEWVudmlyb25tZW50X2NvdW50GAQgASgFEkIKFGRlcGxveW1lbnRfZnJlcXVlbmN5GAUgASgLMiQuY29udHJvbHBsYW5lLnYxLkRlcGxveW1lbnRGcmVxdWVuY3kSLAoJbGVhZF90aW1lGAYgASgLMhkuY29udHJvbHBsYW5lLnYxLkxlYWRUaW1lEj8KE2NoYW5nZV9mYWlsdXJlX3JhdGUYByABKAsyIi5jb250cm9scGxhbmUudjEuQ2hhbmdlRmFpbHVyZVJhdGUSNwoPdGltZV90b19yZXN0b3JlGAggASgLMh4uY29udHJvbHBsYW5lLnYxLlRpbWVUb1Jlc3RvcmUSPQoVYWxlcnRfdGltZV90b19yZXN0b3JlGAkgASgLMh4uY29udHJvbHBsYW5lLnYxLlRpbWVUb1Jlc3RvcmUidQoTRGVwbG95bWVudEZyZXF1ZW5jeRISCgpkZWZpbml0aW9uGAEgASgJEhMKC2RlcGxveW1lbnRzGAIgASgFEg8KB3Blcl9kYXkYAyABKAESEQoJcm9sbGJhY2tzGAQgASgFEhEKCXJlYXBwbGllcxgFIAEoBSK/AQoITGVhZFRpbWUSEgoKZGVmaW5pdGlvbhgBIAEoCRIYChBtZWFzdXJlZF9jaGFuZ2VzGAIgASgFEhcKD3Vua25vd25fY2hhbmdlcxgDIAEoBRIYChB1bmtub3duX3JlbGVhc2VzGAQgASgFEikKBm1lZGlhbhgFIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhInCgRtZWFuGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uImwKEUNoYW5nZUZhaWx1cmVSYXRlEhIKCmRlZmluaXRpb24YASABKAkSDwoHY2hhbmdlcxgCIAEoBRIWCg5mYWlsZWRfY2hhbmdlcxgDIAEoBRIRCgRyYXRlGAQgASgBSACIAQFCBwoFX3JhdGUiqgEKDVRpbWVUb1Jlc3RvcmUSEgoKZGVmaW5pdGlvbhgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEAoIZmFpbHVyZXMYAyABKAUSKQoGbWVkaWFuGAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEicKBG1lYW4YBSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SDwoHb25nb2luZxgGIAEoBSpkCg5EZWxpdmVyeUJ1Y2tldBIfChtERUxJVkVSWV9CVUNLRVRfVU5TUEVDSUZJRUQQABIXChNERUxJVkVSWV9CVUNLRVRfREFZEAESGAoUREVMSVZFUllfQlVDS0VUX1dFRUsQAip3Cg9EZWxpdmVyeUdyb3VwQnkSIQodREVMSVZFUllfR1JPVVBfQllfVU5TUEVDSUZJRUQQABIhCh1ERUxJVkVSWV9HUk9VUF9CWV9FTlZJUk9OTUVOVBABEh4KGkRFTElWRVJZX0dST1VQX0JZX1dPUktMT0FEEAIqpAEKEkRlbGl2ZXJ5Q2hhbmdlS2luZBIkCiBERUxJVkVSWV9DSEFOR0VfS0lORF9VTlNQRUNJRklFRBAAEiUKIURFTElWRVJZX0NIQU5HRV9LSU5EX1BVTExfUkVRVUVTVBABEh8KG0RFTElWRVJZX0NIQU5HRV9LSU5EX0NPTU1JVBACEiAKHERFTElWRVJZX0NIQU5HRV9LSU5EX1JFTEVBU0UQAyrvAgoXRGVsaXZlcnlDaGFuZ2VTdGFnZUtpbmQSKgomREVMSVZFUllfQ0hBTkdFX1NUQUdFX0tJTkRfVU5TUEVDSUZJRUQQABIoCiRERUxJVkVSWV9DSEFOR0VfU1RBR0VfS0lORF9DT01NSVRURUQQARIqCiZERUxJVkVSWV9DSEFOR0VfU1RBR0VfS0lORF9SRUxFQVNFX0NVVBACEicKI0RFTElWRVJZX0NIQU5HRV9TVEFHRV9LSU5EX1BST01PVEVEEAMSJwojREVMSVZFUllfQ0hBTkdFX1NUQUdFX0tJTkRfVkVSSUZJRUQQBBIoCiRERUxJVkVSWV9DSEFOR0VfU1RBR0VfS0lORF9SRUdSRVNTRUQQBRIqCiZERUxJVkVSWV9DSEFOR0VfU1RBR0VfS0lORF9ST0xMRURfQkFDSxAGEioKJkRFTElWRVJZX0NIQU5HRV9TVEFHRV9LSU5EX0FMRVJUX0ZJUkVEEAcyygQKF0RlbGl2ZXJ5SW5zaWdodHNTZXJ2aWNlEmgKDExpc3RSZWxlYXNlcxIkLmNvbnRyb2xwbGFuZS52MS5MaXN0UmVsZWFzZXNSZXF1ZXN0GiUuY29udHJvbHBsYW5lLnYxLkxpc3RSZWxlYXNlc1Jlc3BvbnNlIguQAgGiuxgECAEYARJuCg5HZXREb3JhTWV0cmljcxImLmNvbnRyb2xwbGFuZS52MS5HZXREb3JhTWV0cmljc1JlcXVlc3QaJy5jb250cm9scGxhbmUudjEuR2V0RG9yYU1ldHJpY3NSZXNwb25zZSILkAIBorsYBAgBGAESdAoQR2V0RGVsaXZlcnlUcmVuZBIoLmNvbnRyb2xwbGFuZS52MS5HZXREZWxpdmVyeVRyZW5kUmVxdWVzdBopLmNvbnRyb2xwbGFuZS52MS5HZXREZWxpdmVyeVRyZW5kUmVzcG9uc2UiC5ACAaK7GAQIARgBEn0KE0xpc3REZWxpdmVyeUNoYW5nZXMSKy5jb250cm9scGxhbmUudjEuTGlzdERlbGl2ZXJ5Q2hhbmdlc1JlcXVlc3QaLC5jb250cm9scGxhbmUudjEuTGlzdERlbGl2ZXJ5Q2hhbmdlc1Jlc3BvbnNlIguQAgGiuxgECAEYARpggrUYXAoXRGVsaXZlcnlJbnNpZ2h0c1NlcnZpY2USBTEuMC4wGjpSZWxlYXNlcyBhbmQgRE9SQSBkZWxpdmVyeSBtZXRyaWNzIG92ZXIgdGhlIHJlbGVhc2UgbGVkZ2VyQugBChNjb20uY29udHJvbHBsYW5lLnYxQhVEZWxpdmVyeUluc2lnaHRzUHJvdG9QAVpdZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vY29udHJvbHBsYW5lL3NlcnZpY2VzL2RlbGl2ZXJ5X2luc2lnaHRzL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_controlplane_v1_time_window, file_forge_v1_forge, file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message controlplane.v1.GetDeliveryTrendRequest
@@ -57,7 +57,8 @@ export type GetDeliveryTrendRequest = Message<"controlplane.v1.GetDeliveryTrendR
   workloads: string[];
 
   /**
-   * N, as GetDoraMetricsRequest.failure_window_hours: unset or 0 = 24, max 168.
+   * N, as GetDoraMetricsRequest.failure_window_hours: unset or 0 = each
+   * environment's own window; set overrides every environment's, max 168.
    *
    * @generated from field: int32 failure_window_hours = 5;
    */
@@ -100,7 +101,7 @@ export type GetDeliveryTrendResponse = Message<"controlplane.v1.GetDeliveryTrend
   groupBy: DeliveryGroupBy;
 
   /**
-   * The N used for change failure.
+   * The N used for change failure, as GetDoraMetricsResponse's.
    *
    * @generated from field: int32 failure_window_hours = 5;
    */
@@ -152,10 +153,11 @@ export type DeliveryDefinitions = Message<"controlplane.v1.DeliveryDefinitions">
   leadTime: string;
 
   /**
-   * The definition of a failed change the series were counted by. Every
-   * environment is counted by the platform default today (a rollback within
-   * failure_window_hours); an environment's declared DORA policy will refine
-   * it, and then each series names its own (DeliveryTrendSeries).
+   * The definition of a failed change the environments in scope were counted
+   * by, as GetDoraMetrics' change_failure_rate.definition: one definition when
+   * every environment's DORA policy agrees, else each with the environments
+   * counted by it ("Mixed definitions: ..."). Each series names its own
+   * (DeliveryTrendSeries.failure_definition).
    *
    * @generated from field: string change_failure_rate = 3;
    */
@@ -222,8 +224,9 @@ export type DeliveryTrendSeries = Message<"controlplane.v1.DeliveryTrendSeries">
   total?: DoraPoint | undefined;
 
   /**
-   * The failed-change definition this series was counted by (today always
-   * definitions.change_failure_rate).
+   * The failed-change definition this series was counted by: its
+   * environment's DORA policy (ENVIRONMENT), or the blend of the policies of
+   * the environments it sums (NONE, WORKLOAD), as definitions.change_failure_rate.
    *
    * @generated from field: string failure_definition = 6;
    */
@@ -307,8 +310,9 @@ export type DoraPoint = Message<"controlplane.v1.DoraPoint"> & {
   leadTimeMedian?: Duration | undefined;
 
   /**
-   * Time to restore from the release ledger over the failed changes
-   * (TimeToRestore, source "release_ledger"): unset when failed_changes is 0.
+   * Time to restore from the release ledger over the failed changes that
+   * have been replaced (TimeToRestore, source "release_ledger"): unset when
+   * none has.
    *
    * @generated from field: google.protobuf.Duration time_to_restore_median = 11;
    */
@@ -346,8 +350,9 @@ export type ListDeliveryChangesRequest = Message<"controlplane.v1.ListDeliveryCh
   pageToken: string;
 
   /**
-   * N for the rolled-back stage, as GetDoraMetricsRequest.failure_window_hours:
-   * unset or 0 = 24, max 168.
+   * N for whether a stage fails the change, as
+   * GetDoraMetricsRequest.failure_window_hours: unset or 0 = each
+   * environment's own window; set overrides every environment's, max 168.
    *
    * @generated from field: int32 failure_window_hours = 4;
    */
@@ -386,6 +391,15 @@ export type ListDeliveryChangesResponse = Message<"controlplane.v1.ListDeliveryC
    * @generated from field: string definition = 3;
    */
   definition: string;
+
+  /**
+   * The failed-change definition of each environment in scope, by
+   * environment id: the DORA policy that decides counts_as_failure on its
+   * stages, as GetDoraMetrics counts it.
+   *
+   * @generated from field: map<string, string> failure_definitions = 4;
+   */
+  failureDefinitions: { [key: string]: string };
 };
 
 /**
@@ -478,7 +492,10 @@ export type DeliveryChange = Message<"controlplane.v1.DeliveryChange"> & {
   stages: DeliveryChangeStage[];
 
   /**
-   * A ROLLED_BACK or REGRESSED stage is among stages.
+   * A stage counts as failure (DeliveryChangeStage.counts_as_failure): the
+   * change failed in an environment by that environment's DORA policy, the
+   * definition GetDoraMetrics counts. A REGRESSED stage in an environment
+   * whose policy does not count obs_check_regressed does not fail it.
    *
    * @generated from field: bool failed = 12;
    */
@@ -575,6 +592,22 @@ export type DeliveryChangeStage = Message<"controlplane.v1.DeliveryChangeStage">
    * @generated from field: repeated string targets = 7;
    */
   targets: string[];
+
+  /**
+   * ALERT_FIRED only: the alert rule.
+   *
+   * @generated from field: string alert_rule = 8;
+   */
+  alertRule: string;
+
+  /**
+   * REGRESSED, ROLLED_BACK, ALERT_FIRED: the environment's DORA policy counts
+   * this stage as the change failing there (the signal is one it counts, and
+   * it followed the promotion within the failure window).
+   *
+   * @generated from field: bool counts_as_failure = 9;
+   */
+  countsAsFailure: boolean;
 };
 
 /**
@@ -835,8 +868,10 @@ export type GetDoraMetricsRequest = Message<"controlplane.v1.GetDoraMetricsReque
   scope?: DeliveryScope | undefined;
 
   /**
-   * N: a change is failed when a rollback follows it within this many hours.
-   * Unset or 0 = 24; max 168.
+   * N: a change is failed when a signal its environment's DORA policy counts
+   * follows it within this many hours. Unset or 0 = each environment's own
+   * window (DoraPolicy.failure_window; 24h when it declares no policy); set
+   * overrides every environment's window, never its signals. Max 168.
    *
    * @generated from field: int32 failure_window_hours = 2;
    */
@@ -867,7 +902,9 @@ export type GetDoraMetricsResponse = Message<"controlplane.v1.GetDoraMetricsResp
   windowEnd?: Timestamp | undefined;
 
   /**
-   * The N used for change failure.
+   * The N used for change failure: the request's, else the window every
+   * environment in scope counts by. 0 when they count by different windows,
+   * or one that is not whole hours: each definition names its own.
    *
    * @generated from field: int32 failure_window_hours = 3;
    */
@@ -897,7 +934,8 @@ export type GetDoraMetricsResponse = Message<"controlplane.v1.GetDoraMetricsResp
 
   /**
    * The release-ledger figure (source "release_ledger"): failed change ->
-   * the rollback that restored it.
+   * the promotion that replaced it (under the default policy, the rollback
+   * that restored it).
    *
    * @generated from field: controlplane.v1.TimeToRestore time_to_restore = 8;
    */
@@ -1036,7 +1074,8 @@ export type ChangeFailureRate = Message<"controlplane.v1.ChangeFailureRate"> & {
   changes: number;
 
   /**
-   * Of those, how many were followed by a rollback within failure_window_hours.
+   * Of those, how many failed by their environment's DORA policy (the
+   * definition says which signals, within which window).
    *
    * @generated from field: int32 failed_changes = 3;
    */
@@ -1077,9 +1116,10 @@ export type TimeToRestore = Message<"controlplane.v1.TimeToRestore"> & {
 
   /**
    * Restored incidents in the window: for "release_ledger" the failed changes
-   * (the same set ChangeFailureRate counts), each restored by the promotion that
-   * rolled it back; for "alert_events" the alert incidents that started in the
-   * window and have resolved.
+   * (the set ChangeFailureRate counts) that have been replaced, each restored
+   * by the promotion that replaced it (its rollback, or the next deployment);
+   * for "alert_events" the alert incidents that started in the window and
+   * have resolved.
    *
    * @generated from field: int32 failures = 3;
    */
@@ -1098,9 +1138,12 @@ export type TimeToRestore = Message<"controlplane.v1.TimeToRestore"> & {
   mean?: Duration | undefined;
 
   /**
-   * "alert_events" only: incidents that started in the window and have not
-   * resolved yet. They have no restore time, so they are counted here and in
-   * neither the median nor the mean. Always 0 for "release_ledger".
+   * Incidents that started in the window and are not restored yet: for
+   * "alert_events" the alerts not resolved, for "release_ledger" the failed
+   * changes still running (not replaced by a later promotion; always 0 under
+   * the rollback-only default, where the rollback is the replacement). They
+   * have no restore time, so they are counted here and in neither the median
+   * nor the mean.
    *
    * @generated from field: int32 ongoing = 6;
    */
@@ -1281,12 +1324,23 @@ export enum DeliveryChangeStageKind {
   REGRESSED = 5,
 
   /**
-   * That deployment was rolled back within the failure window: the change
-   * failed there, by the definition GetDoraMetrics counts.
+   * That deployment was rolled back within the environment's failure window.
+   * It fails the change when the environment's DORA policy counts rollbacks
+   * (counts_as_failure; the default policy does).
    *
    * @generated from enum value: DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK = 6;
    */
   ROLLED_BACK = 6,
+
+  /**
+   * An alert rule the environment's DORA policy counts (alert:<Rule>,
+   * alert_rule) started firing there within the failure window, while that
+   * deployment was the running release: the rule's first such firing. Always
+   * counts as failure.
+   *
+   * @generated from enum value: DELIVERY_CHANGE_STAGE_KIND_ALERT_FIRED = 7;
+   */
+  ALERT_FIRED = 7,
 }
 
 /**
@@ -1341,6 +1395,15 @@ export const DeliveryInsightsService: GenService<{
    * GetDoraMetrics returns the four DORA metrics over scope.time_range (the
    * window; default the last 30 days when unset, max 366 days). Every value comes
    * with the definition string that produced it.
+   *
+   * WHAT A FAILED CHANGE IS, IS EACH ENVIRONMENT'S. An environment is counted
+   * by the DORA policy it declares (forge's DeliveryPolicy.dora, recorded in
+   * its declared shape): the signals that fail a deployment (rollback,
+   * obs_check_regressed, alert:<Rule>; issue_regressed and issue_new_critical
+   * are declarable but not evaluated yet) and the window they count within.
+   * An environment that declares none is counted by the platform default, a
+   * rollback within 24h. GetDeliveryTrend and ListDeliveryChanges count by the
+   * same policies, so the three agree on every deployment.
    *
    * @generated from rpc controlplane.v1.DeliveryInsightsService.GetDoraMetrics
    */

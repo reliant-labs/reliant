@@ -216,9 +216,15 @@ const (
 	// That promotion's release-health verdict was fail (the ReleaseRegressed
 	// verdict), at the end of its after window.
 	DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_REGRESSED DeliveryChangeStageKind = 5
-	// That deployment was rolled back within the failure window: the change
-	// failed there, by the definition GetDoraMetrics counts.
+	// That deployment was rolled back within the environment's failure window.
+	// It fails the change when the environment's DORA policy counts rollbacks
+	// (counts_as_failure; the default policy does).
 	DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK DeliveryChangeStageKind = 6
+	// An alert rule the environment's DORA policy counts (alert:<Rule>,
+	// alert_rule) started firing there within the failure window, while that
+	// deployment was the running release: the rule's first such firing. Always
+	// counts as failure.
+	DeliveryChangeStageKind_DELIVERY_CHANGE_STAGE_KIND_ALERT_FIRED DeliveryChangeStageKind = 7
 )
 
 // Enum value maps for DeliveryChangeStageKind.
@@ -231,6 +237,7 @@ var (
 		4: "DELIVERY_CHANGE_STAGE_KIND_VERIFIED",
 		5: "DELIVERY_CHANGE_STAGE_KIND_REGRESSED",
 		6: "DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK",
+		7: "DELIVERY_CHANGE_STAGE_KIND_ALERT_FIRED",
 	}
 	DeliveryChangeStageKind_value = map[string]int32{
 		"DELIVERY_CHANGE_STAGE_KIND_UNSPECIFIED": 0,
@@ -240,6 +247,7 @@ var (
 		"DELIVERY_CHANGE_STAGE_KIND_VERIFIED":    4,
 		"DELIVERY_CHANGE_STAGE_KIND_REGRESSED":   5,
 		"DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK": 6,
+		"DELIVERY_CHANGE_STAGE_KIND_ALERT_FIRED": 7,
 	}
 )
 
@@ -287,7 +295,8 @@ type GetDeliveryTrendRequest struct {
 	// whole-release promotion therefore counts once for every workload it
 	// moved, so these figures do not sum to the environment's.
 	Workloads []string `protobuf:"bytes,4,rep,name=workloads,proto3" json:"workloads,omitempty"`
-	// N, as GetDoraMetricsRequest.failure_window_hours: unset or 0 = 24, max 168.
+	// N, as GetDoraMetricsRequest.failure_window_hours: unset or 0 = each
+	// environment's own window; set overrides every environment's, max 168.
 	FailureWindowHours int32 `protobuf:"varint,5,opt,name=failure_window_hours,json=failureWindowHours,proto3" json:"failure_window_hours,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
@@ -366,7 +375,7 @@ type GetDeliveryTrendResponse struct {
 	// The bucket actually used (UNSPECIFIED is resolved).
 	Bucket  DeliveryBucket  `protobuf:"varint,3,opt,name=bucket,proto3,enum=controlplane.v1.DeliveryBucket" json:"bucket,omitempty"`
 	GroupBy DeliveryGroupBy `protobuf:"varint,4,opt,name=group_by,json=groupBy,proto3,enum=controlplane.v1.DeliveryGroupBy" json:"group_by,omitempty"`
-	// The N used for change failure.
+	// The N used for change failure, as GetDoraMetricsResponse's.
 	FailureWindowHours int32 `protobuf:"varint,5,opt,name=failure_window_hours,json=failureWindowHours,proto3" json:"failure_window_hours,omitempty"`
 	// Series, by group_key ascending (group_by NONE: exactly one). At most 50:
 	// when more workloads deployed, the 50 with the most deployments in the
@@ -470,10 +479,11 @@ type DeliveryDefinitions struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	DeploymentFrequency string                 `protobuf:"bytes,1,opt,name=deployment_frequency,json=deploymentFrequency,proto3" json:"deployment_frequency,omitempty"`
 	LeadTime            string                 `protobuf:"bytes,2,opt,name=lead_time,json=leadTime,proto3" json:"lead_time,omitempty"`
-	// The definition of a failed change the series were counted by. Every
-	// environment is counted by the platform default today (a rollback within
-	// failure_window_hours); an environment's declared DORA policy will refine
-	// it, and then each series names its own (DeliveryTrendSeries).
+	// The definition of a failed change the environments in scope were counted
+	// by, as GetDoraMetrics' change_failure_rate.definition: one definition when
+	// every environment's DORA policy agrees, else each with the environments
+	// counted by it ("Mixed definitions: ..."). Each series names its own
+	// (DeliveryTrendSeries.failure_definition).
 	ChangeFailureRate string `protobuf:"bytes,3,opt,name=change_failure_rate,json=changeFailureRate,proto3" json:"change_failure_rate,omitempty"`
 	TimeToRestore     string `protobuf:"bytes,4,opt,name=time_to_restore,json=timeToRestore,proto3" json:"time_to_restore,omitempty"`
 	// Set when workloads were named or grouped by: how a workload's deployment
@@ -560,8 +570,9 @@ type DeliveryTrendSeries struct {
 	Points []*DoraPoint `protobuf:"bytes,4,rep,name=points,proto3" json:"points,omitempty"`
 	// The series over the whole window. Its start and end are the window's.
 	Total *DoraPoint `protobuf:"bytes,5,opt,name=total,proto3" json:"total,omitempty"`
-	// The failed-change definition this series was counted by (today always
-	// definitions.change_failure_rate).
+	// The failed-change definition this series was counted by: its
+	// environment's DORA policy (ENVIRONMENT), or the blend of the policies of
+	// the environments it sums (NONE, WORKLOAD), as definitions.change_failure_rate.
 	FailureDefinition string `protobuf:"bytes,6,opt,name=failure_definition,json=failureDefinition,proto3" json:"failure_definition,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -661,8 +672,9 @@ type DoraPoint struct {
 	LeadTimeMeasured int32                `protobuf:"varint,8,opt,name=lead_time_measured,json=leadTimeMeasured,proto3" json:"lead_time_measured,omitempty"`
 	LeadTimeUnknown  int32                `protobuf:"varint,9,opt,name=lead_time_unknown,json=leadTimeUnknown,proto3" json:"lead_time_unknown,omitempty"`
 	LeadTimeMedian   *durationpb.Duration `protobuf:"bytes,10,opt,name=lead_time_median,json=leadTimeMedian,proto3" json:"lead_time_median,omitempty"`
-	// Time to restore from the release ledger over the failed changes
-	// (TimeToRestore, source "release_ledger"): unset when failed_changes is 0.
+	// Time to restore from the release ledger over the failed changes that
+	// have been replaced (TimeToRestore, source "release_ledger"): unset when
+	// none has.
 	TimeToRestoreMedian *durationpb.Duration `protobuf:"bytes,11,opt,name=time_to_restore_median,json=timeToRestoreMedian,proto3" json:"time_to_restore_median,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
@@ -782,8 +794,9 @@ type ListDeliveryChangesRequest struct {
 	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// next_page_token from the previous page, with the same scope.
 	PageToken string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	// N for the rolled-back stage, as GetDoraMetricsRequest.failure_window_hours:
-	// unset or 0 = 24, max 168.
+	// N for whether a stage fails the change, as
+	// GetDoraMetricsRequest.failure_window_hours: unset or 0 = each
+	// environment's own window; set overrides every environment's, max 168.
 	FailureWindowHours int32 `protobuf:"varint,4,opt,name=failure_window_hours,json=failureWindowHours,proto3" json:"failure_window_hours,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
@@ -855,9 +868,13 @@ type ListDeliveryChangesResponse struct {
 	// Empty on the last page.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	// What a change is and how each stage is read, in words.
-	Definition    string `protobuf:"bytes,3,opt,name=definition,proto3" json:"definition,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Definition string `protobuf:"bytes,3,opt,name=definition,proto3" json:"definition,omitempty"`
+	// The failed-change definition of each environment in scope, by
+	// environment id: the DORA policy that decides counts_as_failure on its
+	// stages, as GetDoraMetrics counts it.
+	FailureDefinitions map[string]string `protobuf:"bytes,4,rep,name=failure_definitions,json=failureDefinitions,proto3" json:"failure_definitions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ListDeliveryChangesResponse) Reset() {
@@ -911,6 +928,13 @@ func (x *ListDeliveryChangesResponse) GetDefinition() string {
 	return ""
 }
 
+func (x *ListDeliveryChangesResponse) GetFailureDefinitions() map[string]string {
+	if x != nil {
+		return x.FailureDefinitions
+	}
+	return nil
+}
+
 // DeliveryChange is one change as it flowed to each environment in scope.
 type DeliveryChange struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -939,7 +963,10 @@ type DeliveryChange struct {
 	// change reached, PROMOTED and what followed it. An environment in scope
 	// that has no PROMOTED stage has not run the change.
 	Stages []*DeliveryChangeStage `protobuf:"bytes,11,rep,name=stages,proto3" json:"stages,omitempty"`
-	// A ROLLED_BACK or REGRESSED stage is among stages.
+	// A stage counts as failure (DeliveryChangeStage.counts_as_failure): the
+	// change failed in an environment by that environment's DORA policy, the
+	// definition GetDoraMetrics counts. A REGRESSED stage in an environment
+	// whose policy does not count obs_check_regressed does not fail it.
 	Failed        bool `protobuf:"varint,12,opt,name=failed,proto3" json:"failed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1143,9 +1170,15 @@ type DeliveryChangeStage struct {
 	// The components the promotion moved when it was a scoped deploy; empty
 	// when the whole release moved. A change that arrived with a scoped deploy
 	// runs only in those components.
-	Targets       []string `protobuf:"bytes,7,rep,name=targets,proto3" json:"targets,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Targets []string `protobuf:"bytes,7,rep,name=targets,proto3" json:"targets,omitempty"`
+	// ALERT_FIRED only: the alert rule.
+	AlertRule string `protobuf:"bytes,8,opt,name=alert_rule,json=alertRule,proto3" json:"alert_rule,omitempty"`
+	// REGRESSED, ROLLED_BACK, ALERT_FIRED: the environment's DORA policy counts
+	// this stage as the change failing there (the signal is one it counts, and
+	// it followed the promotion within the failure window).
+	CountsAsFailure bool `protobuf:"varint,9,opt,name=counts_as_failure,json=countsAsFailure,proto3" json:"counts_as_failure,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DeliveryChangeStage) Reset() {
@@ -1225,6 +1258,20 @@ func (x *DeliveryChangeStage) GetTargets() []string {
 		return x.Targets
 	}
 	return nil
+}
+
+func (x *DeliveryChangeStage) GetAlertRule() string {
+	if x != nil {
+		return x.AlertRule
+	}
+	return ""
+}
+
+func (x *DeliveryChangeStage) GetCountsAsFailure() bool {
+	if x != nil {
+		return x.CountsAsFailure
+	}
+	return false
 }
 
 // DeliveryTimeRange is a half-open range [start, end): when present, either
@@ -1648,8 +1695,10 @@ func (x *ReleaseMarker) GetCommitSubject() string {
 type GetDoraMetricsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Scope *DeliveryScope         `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	// N: a change is failed when a rollback follows it within this many hours.
-	// Unset or 0 = 24; max 168.
+	// N: a change is failed when a signal its environment's DORA policy counts
+	// follows it within this many hours. Unset or 0 = each environment's own
+	// window (DoraPolicy.failure_window; 24h when it declares no policy); set
+	// overrides every environment's window, never its signals. Max 168.
 	FailureWindowHours int32 `protobuf:"varint,2,opt,name=failure_window_hours,json=failureWindowHours,proto3" json:"failure_window_hours,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
@@ -1704,7 +1753,9 @@ type GetDoraMetricsResponse struct {
 	// The window actually measured (the default is filled in).
 	WindowStart *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=window_start,json=windowStart,proto3" json:"window_start,omitempty"`
 	WindowEnd   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=window_end,json=windowEnd,proto3" json:"window_end,omitempty"`
-	// The N used for change failure.
+	// The N used for change failure: the request's, else the window every
+	// environment in scope counts by. 0 when they count by different windows,
+	// or one that is not whole hours: each definition names its own.
 	FailureWindowHours int32 `protobuf:"varint,3,opt,name=failure_window_hours,json=failureWindowHours,proto3" json:"failure_window_hours,omitempty"`
 	// Environments the metrics span.
 	EnvironmentCount    int32                `protobuf:"varint,4,opt,name=environment_count,json=environmentCount,proto3" json:"environment_count,omitempty"`
@@ -1712,7 +1763,8 @@ type GetDoraMetricsResponse struct {
 	LeadTime            *LeadTime            `protobuf:"bytes,6,opt,name=lead_time,json=leadTime,proto3" json:"lead_time,omitempty"`
 	ChangeFailureRate   *ChangeFailureRate   `protobuf:"bytes,7,opt,name=change_failure_rate,json=changeFailureRate,proto3" json:"change_failure_rate,omitempty"`
 	// The release-ledger figure (source "release_ledger"): failed change ->
-	// the rollback that restored it.
+	// the promotion that replaced it (under the default policy, the rollback
+	// that restored it).
 	TimeToRestore *TimeToRestore `protobuf:"bytes,8,opt,name=time_to_restore,json=timeToRestore,proto3" json:"time_to_restore,omitempty"`
 	// The alert-based figure (source "alert_events"): a platform DeployFailed
 	// alert firing -> resolved, from alert history. A separate measurement, not
@@ -1993,7 +2045,8 @@ type ChangeFailureRate struct {
 	Definition string                 `protobuf:"bytes,1,opt,name=definition,proto3" json:"definition,omitempty"`
 	// Deployments in the window.
 	Changes int32 `protobuf:"varint,2,opt,name=changes,proto3" json:"changes,omitempty"`
-	// Of those, how many were followed by a rollback within failure_window_hours.
+	// Of those, how many failed by their environment's DORA policy (the
+	// definition says which signals, within which window).
 	FailedChanges int32 `protobuf:"varint,3,opt,name=failed_changes,json=failedChanges,proto3" json:"failed_changes,omitempty"`
 	// failed_changes / changes. Unset when there were no changes.
 	Rate          *float64 `protobuf:"fixed64,4,opt,name=rate,proto3,oneof" json:"rate,omitempty"`
@@ -2067,16 +2120,20 @@ type TimeToRestore struct {
 	// measurements of different events and are never blended.
 	Source string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
 	// Restored incidents in the window: for "release_ledger" the failed changes
-	// (the same set ChangeFailureRate counts), each restored by the promotion that
-	// rolled it back; for "alert_events" the alert incidents that started in the
-	// window and have resolved.
+	// (the set ChangeFailureRate counts) that have been replaced, each restored
+	// by the promotion that replaced it (its rollback, or the next deployment);
+	// for "alert_events" the alert incidents that started in the window and
+	// have resolved.
 	Failures int32 `protobuf:"varint,3,opt,name=failures,proto3" json:"failures,omitempty"`
 	// Unset when failures is 0. Ongoing incidents are not in these.
 	Median *durationpb.Duration `protobuf:"bytes,4,opt,name=median,proto3" json:"median,omitempty"`
 	Mean   *durationpb.Duration `protobuf:"bytes,5,opt,name=mean,proto3" json:"mean,omitempty"`
-	// "alert_events" only: incidents that started in the window and have not
-	// resolved yet. They have no restore time, so they are counted here and in
-	// neither the median nor the mean. Always 0 for "release_ledger".
+	// Incidents that started in the window and are not restored yet: for
+	// "alert_events" the alerts not resolved, for "release_ledger" the failed
+	// changes still running (not replaced by a later promotion; always 0 under
+	// the rollback-only default, where the rollback is the replacement). They
+	// have no restore time, so they are counted here and in neither the median
+	// nor the mean.
 	Ongoing       int32 `protobuf:"varint,6,opt,name=ongoing,proto3" json:"ongoing,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2207,13 +2264,17 @@ const file_services_delivery_insights_v1_delivery_insights_proto_rawDesc = "" +
 	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\x120\n" +
-	"\x14failure_window_hours\x18\x04 \x01(\x05R\x12failureWindowHours\"\xa0\x01\n" +
+	"\x14failure_window_hours\x18\x04 \x01(\x05R\x12failureWindowHours\"\xde\x02\n" +
 	"\x1bListDeliveryChangesResponse\x129\n" +
 	"\achanges\x18\x01 \x03(\v2\x1f.controlplane.v1.DeliveryChangeR\achanges\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1e\n" +
 	"\n" +
 	"definition\x18\x03 \x01(\tR\n" +
-	"definition\"\xbd\x03\n" +
+	"definition\x12u\n" +
+	"\x13failure_definitions\x18\x04 \x03(\v2D.controlplane.v1.ListDeliveryChangesResponse.FailureDefinitionsEntryR\x12failureDefinitions\x1aE\n" +
+	"\x17FailureDefinitionsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xbd\x03\n" +
 	"\x0eDeliveryChange\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x127\n" +
 	"\x04kind\x18\x02 \x01(\x0e2#.controlplane.v1.DeliveryChangeKindR\x04kind\x12\x1b\n" +
@@ -2235,7 +2296,7 @@ const file_services_delivery_insights_v1_delivery_insights_proto_rawDesc = "" +
 	"\x03sha\x18\x01 \x01(\tR\x03sha\x12\x18\n" +
 	"\asubject\x18\x02 \x01(\tR\asubject\x12\x16\n" +
 	"\x06author\x18\x03 \x01(\tR\x06author\x12.\n" +
-	"\x04time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\"\xb7\x02\n" +
+	"\x04time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\"\x82\x03\n" +
 	"\x13DeliveryChangeStage\x12<\n" +
 	"\x04kind\x18\x01 \x01(\x0e2(.controlplane.v1.DeliveryChangeStageKindR\x04kind\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12%\n" +
@@ -2243,7 +2304,10 @@ const file_services_delivery_insights_v1_delivery_insights_proto_rawDesc = "" +
 	"\x10environment_name\x18\x04 \x01(\tR\x0fenvironmentName\x12'\n" +
 	"\x0frelease_version\x18\x05 \x01(\tR\x0ereleaseVersion\x12!\n" +
 	"\fpromotion_id\x18\x06 \x01(\tR\vpromotionId\x12\x18\n" +
-	"\atargets\x18\a \x03(\tR\atargets\"\xb0\x01\n" +
+	"\atargets\x18\a \x03(\tR\atargets\x12\x1d\n" +
+	"\n" +
+	"alert_rule\x18\b \x01(\tR\talertRule\x12*\n" +
+	"\x11counts_as_failure\x18\t \x01(\bR\x0fcountsAsFailure\"\xb0\x01\n" +
 	"\x11DeliveryTimeRange\x120\n" +
 	"\x05start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05start\x12,\n" +
 	"\x03end\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x03end\x12;\n" +
@@ -2343,7 +2407,7 @@ const file_services_delivery_insights_v1_delivery_insights_proto_rawDesc = "" +
 	" DELIVERY_CHANGE_KIND_UNSPECIFIED\x10\x00\x12%\n" +
 	"!DELIVERY_CHANGE_KIND_PULL_REQUEST\x10\x01\x12\x1f\n" +
 	"\x1bDELIVERY_CHANGE_KIND_COMMIT\x10\x02\x12 \n" +
-	"\x1cDELIVERY_CHANGE_KIND_RELEASE\x10\x03*\xc3\x02\n" +
+	"\x1cDELIVERY_CHANGE_KIND_RELEASE\x10\x03*\xef\x02\n" +
 	"\x17DeliveryChangeStageKind\x12*\n" +
 	"&DELIVERY_CHANGE_STAGE_KIND_UNSPECIFIED\x10\x00\x12(\n" +
 	"$DELIVERY_CHANGE_STAGE_KIND_COMMITTED\x10\x01\x12*\n" +
@@ -2351,7 +2415,8 @@ const file_services_delivery_insights_v1_delivery_insights_proto_rawDesc = "" +
 	"#DELIVERY_CHANGE_STAGE_KIND_PROMOTED\x10\x03\x12'\n" +
 	"#DELIVERY_CHANGE_STAGE_KIND_VERIFIED\x10\x04\x12(\n" +
 	"$DELIVERY_CHANGE_STAGE_KIND_REGRESSED\x10\x05\x12*\n" +
-	"&DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK\x10\x062\xc8\x03\n" +
+	"&DELIVERY_CHANGE_STAGE_KIND_ROLLED_BACK\x10\x06\x12*\n" +
+	"&DELIVERY_CHANGE_STAGE_KIND_ALERT_FIRED\x10\a2\xc8\x03\n" +
 	"\x17DeliveryInsightsService\x12`\n" +
 	"\fListReleases\x12$.controlplane.v1.ListReleasesRequest\x1a%.controlplane.v1.ListReleasesResponse\"\x03\x90\x02\x01\x12f\n" +
 	"\x0eGetDoraMetrics\x12&.controlplane.v1.GetDoraMetricsRequest\x1a'.controlplane.v1.GetDoraMetricsResponse\"\x03\x90\x02\x01\x12l\n" +
@@ -2372,7 +2437,7 @@ func file_services_delivery_insights_v1_delivery_insights_proto_rawDescGZIP() []
 }
 
 var file_services_delivery_insights_v1_delivery_insights_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_services_delivery_insights_v1_delivery_insights_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_services_delivery_insights_v1_delivery_insights_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_services_delivery_insights_v1_delivery_insights_proto_goTypes = []any{
 	(DeliveryBucket)(0),                 // 0: controlplane.v1.DeliveryBucket
 	(DeliveryGroupBy)(0),                // 1: controlplane.v1.DeliveryGroupBy
@@ -2399,66 +2464,68 @@ var file_services_delivery_insights_v1_delivery_insights_proto_goTypes = []any{
 	(*LeadTime)(nil),                    // 22: controlplane.v1.LeadTime
 	(*ChangeFailureRate)(nil),           // 23: controlplane.v1.ChangeFailureRate
 	(*TimeToRestore)(nil),               // 24: controlplane.v1.TimeToRestore
-	(*timestamppb.Timestamp)(nil),       // 25: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),         // 26: google.protobuf.Duration
-	(*v1.RelativeWindow)(nil),           // 27: controlplane.v1.RelativeWindow
+	nil,                                 // 25: controlplane.v1.ListDeliveryChangesResponse.FailureDefinitionsEntry
+	(*timestamppb.Timestamp)(nil),       // 26: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),         // 27: google.protobuf.Duration
+	(*v1.RelativeWindow)(nil),           // 28: controlplane.v1.RelativeWindow
 }
 var file_services_delivery_insights_v1_delivery_insights_proto_depIdxs = []int32{
 	15, // 0: controlplane.v1.GetDeliveryTrendRequest.scope:type_name -> controlplane.v1.DeliveryScope
 	0,  // 1: controlplane.v1.GetDeliveryTrendRequest.bucket:type_name -> controlplane.v1.DeliveryBucket
 	1,  // 2: controlplane.v1.GetDeliveryTrendRequest.group_by:type_name -> controlplane.v1.DeliveryGroupBy
-	25, // 3: controlplane.v1.GetDeliveryTrendResponse.window_start:type_name -> google.protobuf.Timestamp
-	25, // 4: controlplane.v1.GetDeliveryTrendResponse.window_end:type_name -> google.protobuf.Timestamp
+	26, // 3: controlplane.v1.GetDeliveryTrendResponse.window_start:type_name -> google.protobuf.Timestamp
+	26, // 4: controlplane.v1.GetDeliveryTrendResponse.window_end:type_name -> google.protobuf.Timestamp
 	0,  // 5: controlplane.v1.GetDeliveryTrendResponse.bucket:type_name -> controlplane.v1.DeliveryBucket
 	1,  // 6: controlplane.v1.GetDeliveryTrendResponse.group_by:type_name -> controlplane.v1.DeliveryGroupBy
 	7,  // 7: controlplane.v1.GetDeliveryTrendResponse.series:type_name -> controlplane.v1.DeliveryTrendSeries
 	6,  // 8: controlplane.v1.GetDeliveryTrendResponse.definitions:type_name -> controlplane.v1.DeliveryDefinitions
 	8,  // 9: controlplane.v1.DeliveryTrendSeries.points:type_name -> controlplane.v1.DoraPoint
 	8,  // 10: controlplane.v1.DeliveryTrendSeries.total:type_name -> controlplane.v1.DoraPoint
-	25, // 11: controlplane.v1.DoraPoint.start:type_name -> google.protobuf.Timestamp
-	25, // 12: controlplane.v1.DoraPoint.end:type_name -> google.protobuf.Timestamp
-	26, // 13: controlplane.v1.DoraPoint.lead_time_median:type_name -> google.protobuf.Duration
-	26, // 14: controlplane.v1.DoraPoint.time_to_restore_median:type_name -> google.protobuf.Duration
+	26, // 11: controlplane.v1.DoraPoint.start:type_name -> google.protobuf.Timestamp
+	26, // 12: controlplane.v1.DoraPoint.end:type_name -> google.protobuf.Timestamp
+	27, // 13: controlplane.v1.DoraPoint.lead_time_median:type_name -> google.protobuf.Duration
+	27, // 14: controlplane.v1.DoraPoint.time_to_restore_median:type_name -> google.protobuf.Duration
 	15, // 15: controlplane.v1.ListDeliveryChangesRequest.scope:type_name -> controlplane.v1.DeliveryScope
 	11, // 16: controlplane.v1.ListDeliveryChangesResponse.changes:type_name -> controlplane.v1.DeliveryChange
-	2,  // 17: controlplane.v1.DeliveryChange.kind:type_name -> controlplane.v1.DeliveryChangeKind
-	12, // 18: controlplane.v1.DeliveryChange.commits:type_name -> controlplane.v1.DeliveryChangeCommit
-	13, // 19: controlplane.v1.DeliveryChange.stages:type_name -> controlplane.v1.DeliveryChangeStage
-	25, // 20: controlplane.v1.DeliveryChangeCommit.time:type_name -> google.protobuf.Timestamp
-	3,  // 21: controlplane.v1.DeliveryChangeStage.kind:type_name -> controlplane.v1.DeliveryChangeStageKind
-	25, // 22: controlplane.v1.DeliveryChangeStage.at:type_name -> google.protobuf.Timestamp
-	25, // 23: controlplane.v1.DeliveryTimeRange.start:type_name -> google.protobuf.Timestamp
-	25, // 24: controlplane.v1.DeliveryTimeRange.end:type_name -> google.protobuf.Timestamp
-	27, // 25: controlplane.v1.DeliveryTimeRange.relative:type_name -> controlplane.v1.RelativeWindow
-	14, // 26: controlplane.v1.DeliveryScope.time_range:type_name -> controlplane.v1.DeliveryTimeRange
-	15, // 27: controlplane.v1.ListReleasesRequest.scope:type_name -> controlplane.v1.DeliveryScope
-	18, // 28: controlplane.v1.ListReleasesResponse.releases:type_name -> controlplane.v1.ReleaseMarker
-	25, // 29: controlplane.v1.ReleaseMarker.promoted_at:type_name -> google.protobuf.Timestamp
-	15, // 30: controlplane.v1.GetDoraMetricsRequest.scope:type_name -> controlplane.v1.DeliveryScope
-	25, // 31: controlplane.v1.GetDoraMetricsResponse.window_start:type_name -> google.protobuf.Timestamp
-	25, // 32: controlplane.v1.GetDoraMetricsResponse.window_end:type_name -> google.protobuf.Timestamp
-	21, // 33: controlplane.v1.GetDoraMetricsResponse.deployment_frequency:type_name -> controlplane.v1.DeploymentFrequency
-	22, // 34: controlplane.v1.GetDoraMetricsResponse.lead_time:type_name -> controlplane.v1.LeadTime
-	23, // 35: controlplane.v1.GetDoraMetricsResponse.change_failure_rate:type_name -> controlplane.v1.ChangeFailureRate
-	24, // 36: controlplane.v1.GetDoraMetricsResponse.time_to_restore:type_name -> controlplane.v1.TimeToRestore
-	24, // 37: controlplane.v1.GetDoraMetricsResponse.alert_time_to_restore:type_name -> controlplane.v1.TimeToRestore
-	26, // 38: controlplane.v1.LeadTime.median:type_name -> google.protobuf.Duration
-	26, // 39: controlplane.v1.LeadTime.mean:type_name -> google.protobuf.Duration
-	26, // 40: controlplane.v1.TimeToRestore.median:type_name -> google.protobuf.Duration
-	26, // 41: controlplane.v1.TimeToRestore.mean:type_name -> google.protobuf.Duration
-	16, // 42: controlplane.v1.DeliveryInsightsService.ListReleases:input_type -> controlplane.v1.ListReleasesRequest
-	19, // 43: controlplane.v1.DeliveryInsightsService.GetDoraMetrics:input_type -> controlplane.v1.GetDoraMetricsRequest
-	4,  // 44: controlplane.v1.DeliveryInsightsService.GetDeliveryTrend:input_type -> controlplane.v1.GetDeliveryTrendRequest
-	9,  // 45: controlplane.v1.DeliveryInsightsService.ListDeliveryChanges:input_type -> controlplane.v1.ListDeliveryChangesRequest
-	17, // 46: controlplane.v1.DeliveryInsightsService.ListReleases:output_type -> controlplane.v1.ListReleasesResponse
-	20, // 47: controlplane.v1.DeliveryInsightsService.GetDoraMetrics:output_type -> controlplane.v1.GetDoraMetricsResponse
-	5,  // 48: controlplane.v1.DeliveryInsightsService.GetDeliveryTrend:output_type -> controlplane.v1.GetDeliveryTrendResponse
-	10, // 49: controlplane.v1.DeliveryInsightsService.ListDeliveryChanges:output_type -> controlplane.v1.ListDeliveryChangesResponse
-	46, // [46:50] is the sub-list for method output_type
-	42, // [42:46] is the sub-list for method input_type
-	42, // [42:42] is the sub-list for extension type_name
-	42, // [42:42] is the sub-list for extension extendee
-	0,  // [0:42] is the sub-list for field type_name
+	25, // 17: controlplane.v1.ListDeliveryChangesResponse.failure_definitions:type_name -> controlplane.v1.ListDeliveryChangesResponse.FailureDefinitionsEntry
+	2,  // 18: controlplane.v1.DeliveryChange.kind:type_name -> controlplane.v1.DeliveryChangeKind
+	12, // 19: controlplane.v1.DeliveryChange.commits:type_name -> controlplane.v1.DeliveryChangeCommit
+	13, // 20: controlplane.v1.DeliveryChange.stages:type_name -> controlplane.v1.DeliveryChangeStage
+	26, // 21: controlplane.v1.DeliveryChangeCommit.time:type_name -> google.protobuf.Timestamp
+	3,  // 22: controlplane.v1.DeliveryChangeStage.kind:type_name -> controlplane.v1.DeliveryChangeStageKind
+	26, // 23: controlplane.v1.DeliveryChangeStage.at:type_name -> google.protobuf.Timestamp
+	26, // 24: controlplane.v1.DeliveryTimeRange.start:type_name -> google.protobuf.Timestamp
+	26, // 25: controlplane.v1.DeliveryTimeRange.end:type_name -> google.protobuf.Timestamp
+	28, // 26: controlplane.v1.DeliveryTimeRange.relative:type_name -> controlplane.v1.RelativeWindow
+	14, // 27: controlplane.v1.DeliveryScope.time_range:type_name -> controlplane.v1.DeliveryTimeRange
+	15, // 28: controlplane.v1.ListReleasesRequest.scope:type_name -> controlplane.v1.DeliveryScope
+	18, // 29: controlplane.v1.ListReleasesResponse.releases:type_name -> controlplane.v1.ReleaseMarker
+	26, // 30: controlplane.v1.ReleaseMarker.promoted_at:type_name -> google.protobuf.Timestamp
+	15, // 31: controlplane.v1.GetDoraMetricsRequest.scope:type_name -> controlplane.v1.DeliveryScope
+	26, // 32: controlplane.v1.GetDoraMetricsResponse.window_start:type_name -> google.protobuf.Timestamp
+	26, // 33: controlplane.v1.GetDoraMetricsResponse.window_end:type_name -> google.protobuf.Timestamp
+	21, // 34: controlplane.v1.GetDoraMetricsResponse.deployment_frequency:type_name -> controlplane.v1.DeploymentFrequency
+	22, // 35: controlplane.v1.GetDoraMetricsResponse.lead_time:type_name -> controlplane.v1.LeadTime
+	23, // 36: controlplane.v1.GetDoraMetricsResponse.change_failure_rate:type_name -> controlplane.v1.ChangeFailureRate
+	24, // 37: controlplane.v1.GetDoraMetricsResponse.time_to_restore:type_name -> controlplane.v1.TimeToRestore
+	24, // 38: controlplane.v1.GetDoraMetricsResponse.alert_time_to_restore:type_name -> controlplane.v1.TimeToRestore
+	27, // 39: controlplane.v1.LeadTime.median:type_name -> google.protobuf.Duration
+	27, // 40: controlplane.v1.LeadTime.mean:type_name -> google.protobuf.Duration
+	27, // 41: controlplane.v1.TimeToRestore.median:type_name -> google.protobuf.Duration
+	27, // 42: controlplane.v1.TimeToRestore.mean:type_name -> google.protobuf.Duration
+	16, // 43: controlplane.v1.DeliveryInsightsService.ListReleases:input_type -> controlplane.v1.ListReleasesRequest
+	19, // 44: controlplane.v1.DeliveryInsightsService.GetDoraMetrics:input_type -> controlplane.v1.GetDoraMetricsRequest
+	4,  // 45: controlplane.v1.DeliveryInsightsService.GetDeliveryTrend:input_type -> controlplane.v1.GetDeliveryTrendRequest
+	9,  // 46: controlplane.v1.DeliveryInsightsService.ListDeliveryChanges:input_type -> controlplane.v1.ListDeliveryChangesRequest
+	17, // 47: controlplane.v1.DeliveryInsightsService.ListReleases:output_type -> controlplane.v1.ListReleasesResponse
+	20, // 48: controlplane.v1.DeliveryInsightsService.GetDoraMetrics:output_type -> controlplane.v1.GetDoraMetricsResponse
+	5,  // 49: controlplane.v1.DeliveryInsightsService.GetDeliveryTrend:output_type -> controlplane.v1.GetDeliveryTrendResponse
+	10, // 50: controlplane.v1.DeliveryInsightsService.ListDeliveryChanges:output_type -> controlplane.v1.ListDeliveryChangesResponse
+	47, // [47:51] is the sub-list for method output_type
+	43, // [43:47] is the sub-list for method input_type
+	43, // [43:43] is the sub-list for extension type_name
+	43, // [43:43] is the sub-list for extension extendee
+	0,  // [0:43] is the sub-list for field type_name
 }
 
 func init() { file_services_delivery_insights_v1_delivery_insights_proto_init() }
@@ -2475,7 +2542,7 @@ func file_services_delivery_insights_v1_delivery_insights_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_delivery_insights_v1_delivery_insights_proto_rawDesc), len(file_services_delivery_insights_v1_delivery_insights_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   21,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
