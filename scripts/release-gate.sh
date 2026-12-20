@@ -993,10 +993,13 @@ pg_lost_packages() {
     pg_panicked_packages "$re" "$@"; } | sort -u
 }
 # pg_panicked_packages <loss regex> <lane dir>...: a pgtest nil-DB panic
-# explains interrupted tests, not independently completed failures. test2json
-# emits synthetic fail events for running tests when the binary panics; unlike
-# completed failures, those have no --- FAIL: output. Completed failures must
-# carry their own database-loss evidence (possibly from a failed descendant).
+# explains interrupted tests, not independently completed failures. tRunner
+# flushes --- FAIL: for the panic victim and its parents immediately before the
+# panic output; other running tests get synthetic fail events without that
+# output. Earlier completed failures must carry their own database-loss evidence
+# (possibly from a failed descendant). Only the final contiguous FAIL-output
+# chain (victim followed by its ancestors) belongs to the panic; a preceding
+# sibling failure is independent even if it printed nothing else.
 pg_panicked_packages() {
   local re=$1 d; shift
   for d in "$@"; do
@@ -1007,14 +1010,25 @@ pg_panicked_packages() {
       | . as $events
       | select(any(.[]; .Action == "output" and ((.Output // "") | test("^database/sql\\.\\(\\*DB\\)\\.[A-Za-z]+\\(0x0,"))))
       | select(any(.[]; .Action == "output" and ((.Output // "") | startswith("github.com/reliant-labs/forge/pkg/pgtest."))))
-      | [.[] | select(.Action == "fail" and (.Test // "") != "") | .Test] | unique as $failed
+      | [range(0; length) as $i | select(.[$i].Action == "output" and
+          ((.[$i].Output // "") | startswith("panic:"))) | $i][0] as $panic
+      | select($panic != null)
+      | (reduce $events[0:$panic][] as $e ([];
+          if $e.Action == "run" then []
+          elif $e.Action != "output" then .
+          elif (($e.Output // "") | test("^\\s*--- FAIL:")) then
+            if length > 0 and (.[-1] | startswith($e.Test + "/")) then . + [$e.Test]
+            else [$e.Test] end
+          else [] end)) as $victims
+      | [$events[] | select(.Action == "fail" and (.Test // "") != "") | .Test] | unique as $failed
       | [$events[] | select(.Action == "output" and ((.Output // "") | test($re)))
          | .Test as $t | select($failed | index($t)) | $t] as $hit
       | select(all($failed[]; . as $t |
           any($hit[]; . == $t or startswith($t + "/")) or
           (any($events[]; .Action == "run" and .Test == $t) and
-           (any($events[]; .Action == "output" and .Test == $t and
-             ((.Output // "") | test("^\\s*--- FAIL:"))) | not))))
+           (any($victims[]; . == $t) or
+            (any($events[]; .Action == "output" and .Test == $t and
+              ((.Output // "") | test("^\\s*--- FAIL:"))) | not)))))
       | $events[0].Package' "$d/results.json" 2>/dev/null
   done | sort -u
 }
