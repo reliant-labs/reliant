@@ -1770,8 +1770,10 @@ message DeployPromoteRefusal {
   bool vuln_scan_pending = 10;
 
   // When waiting fixes the refusal: for `deploy_frozen`, the first instant
-  // no freeze holds (back-to-back freezes followed). Unset on every reason
-  // waiting does not fix by a known time.
+  // no freeze holds (back-to-back freezes followed); for
+  // `promotion_soak_pending`, when the release will have run min_soak in
+  // every env its health gate follows. Unset on every reason waiting does
+  // not fix by a known time.
   google.protobuf.Timestamp eligible_at = 11;
 
   // For `deploy_frozen`: the freezes in force, declared windows and ad-hoc

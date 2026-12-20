@@ -48,7 +48,9 @@
 # call with the run's owner (confirm: always); every decision past that
 # (grant, role, reason, typed confirmation, rate, approvals, audit) is
 # Reliant Cloud's, and a run that needs approval answers pending_approval
-# without the app being called.
+# without the app being called. A dangerous action never runs through a
+# connection (Reliant Cloud runs one only for a person: the Forge console,
+# `forge admin`), so invoke refuses one before calling (person_required).
 #
 # FIXED BASE URL, like growth: the credential is a Reliant Cloud access token,
 # and this integration exists so that it is only ever sent to Reliant Cloud's

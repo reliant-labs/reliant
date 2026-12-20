@@ -21,7 +21,9 @@ description: >-
   reliant_cloud admin_action.completed / admin_action.failed trigger. A run
   the app refuses is status failed with its Connect code and error. Retries
   of the same step or tool call reuse one idempotency key, so a run is never
-  made twice. A dangerous action is never run by an agent. UNTRUSTED DATA:
+  made twice. Dangerous actions never run through a saved connection
+  (agents or workflows): run them from the Forge console or `forge admin`;
+  one is refused before anything is sent (person_required). UNTRUSTED DATA:
   response is written by the app and error_message by the app; wrap them
   with untrustedText or untrustedJson before a model reads them in a
   workflow. Needs a saved Reliant Cloud connection whose token holds
@@ -61,7 +63,7 @@ params:
       type: string
       maxLength: 256
       title: Confirm environment
-      description: The environment's name, typed, when the action's confirm is typed (every dangerous action). Leave it out otherwise.
+      description: The environment's name, typed, when the action's confirm is typed. Leave it out otherwise.
       examples: [prod]
     dry_run:
       type: boolean

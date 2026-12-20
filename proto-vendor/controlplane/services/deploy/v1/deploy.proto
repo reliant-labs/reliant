@@ -743,6 +743,108 @@ service DeployService {
     option (forge.v1.method) = {auth_required: true};
   }
 
+  // --- Access protection ----------------------------------------------
+  //
+  // An environment's access gate is declared in KCL (forge.Protection on a
+  // forge.OnHosted binding; previews are gated by default) and recorded in
+  // its release shape; the console never overrides it. These rpcs read the
+  // effective gate and manage the credentials that pass it: bypass tokens
+  // (CI, end-to-end tests, webhooks, probes) and share links (a short-lived
+  // URL for a person). A bypass token is NOT an API credential: it admits a
+  // request past one environment's gate and authenticates nothing else.
+  //
+  // DECLARED IS NOT ENFORCED until the control plane advertises the
+  // enforces-protection capability (GetDeployProtectionResponse.enforced):
+  // until then the gate is recorded and these credentials are minted, but
+  // the proxy serves every URL publicly.
+
+  // GetDeployProtection returns the effective gate of each protected hosted
+  // workload and frontend of an environment, from its current release. A
+  // ledger read of that environment.
+  rpc GetDeployProtection(GetDeployProtectionRequest) returns (GetDeployProtectionResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+  // CreateProtectionBypassToken mints a bypass token for one environment and
+  // returns its plaintext once. A PERSON's act (an org admin, or a member
+  // holding deploy:write for the environment): machine credentials are
+  // refused, so no automation mints its own way past a gate.
+  rpc CreateProtectionBypassToken(CreateProtectionBypassTokenRequest) returns (CreateProtectionBypassTokenResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "protection_bypass_token"
+          id: "response.token.id"
+          label: "response.token.name"
+        }
+        env: "environment_id"
+      }
+    };
+  }
+  // ListProtectionBypassTokens lists an environment's bypass tokens and share
+  // links, live ones only unless include_inactive. Never a plaintext.
+  rpc ListProtectionBypassTokens(ListProtectionBypassTokensRequest) returns (ListProtectionBypassTokensResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+  // RevokeProtectionBypassToken revokes a bypass token or share link at once.
+  // Idempotent. A person who may mint one may revoke it, and so may a
+  // machine credential holding deploy:write for the environment: revoking a
+  // leaked token is never harder than minting it.
+  rpc RevokeProtectionBypassToken(RevokeProtectionBypassTokenRequest) returns (RevokeProtectionBypassTokenResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {
+        verb: "revoke"
+        target: {
+          kind: "protection_bypass_token"
+          id: "id"
+          label: "response.token.name"
+        }
+        env: "environment_id"
+      }
+    };
+  }
+  // RotateProtectionBypassToken mints a replacement for a live token (same
+  // name and lifetime) and keeps the old one working for a grace window
+  // (default 24h, at most 7d), so the pipeline holding it can be updated
+  // first. A person's act, like minting.
+  rpc RotateProtectionBypassToken(RotateProtectionBypassTokenRequest) returns (RotateProtectionBypassTokenResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "rotate"
+        target: {
+          kind: "protection_bypass_token"
+          id: "id"
+          label: "response.token.name"
+        }
+        env: "environment_id"
+      }
+    };
+  }
+  // CreateProtectionShareLink returns url with a short-lived (default 24h,
+  // at most 7d) bypass credential for the environment in its query, for a
+  // person without an account to open. Any member may share, as a person.
+  // The link is listed and revocable like a token.
+  rpc CreateProtectionShareLink(CreateProtectionShareLinkRequest) returns (CreateProtectionShareLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "protection_share_link"
+          id: "response.link.id"
+          label: "response.link.name"
+        }
+        env: "environment_id"
+      }
+    };
+  }
+
   // GetTelemetryExportStatus reports the health of each hosted telemetry
   // export the environment's current deploy shape declares (forge
   // Observability.exports): what the export tier delivered and dropped in
@@ -2839,6 +2941,153 @@ message LiftRollbackFloorResponse {
   repeated controlplane.v1.DeployRollbackFloor lifted = 1;
   // The floor `lower` set, when it set one.
   controlplane.v1.DeployRollbackFloor set = 2;
+}
+
+message GetDeployProtectionRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 2;
+}
+
+message GetDeployProtectionResponse {
+  // targets is every PROTECTED hosted workload and frontend, sorted by
+  // target. One that is absent is public; empty means the whole environment
+  // is public.
+  repeated DeployProtectionTarget targets = 1;
+  // enforced is whether this control plane's proxy enforces the gates
+  // (it advertises enforces-protection). False: they are declared and
+  // recorded, and every URL is still served publicly.
+  bool enforced = 2;
+}
+
+// DeployProtectionTarget is one protected target's effective gate.
+message DeployProtectionTarget {
+  // target is the hosted frontend's or workload's name, as main.k names it.
+  string target = 1;
+  // modes admit a visitor, any one sufficing: org_members, bypass_token,
+  // password. Sorted.
+  repeated string modes = 2;
+  // exempt_paths are path prefixes served without the gate. Sorted.
+  repeated string exempt_paths = 3;
+  // session_hours is how long a visitor stays admitted after passing.
+  int32 session_hours = 4;
+  // source is "declared" (main.k declares it) or "preview_default" (an
+  // undeclared binding of a preview, which forge gates by default).
+  string source = 5;
+  // password_secret names the environment secret holding the shared
+  // password, when modes has password. A name, never a value.
+  string password_secret = 6;
+  // password_requires_paid_plan is true when modes has password and the
+  // org has no paid hosting: password mode is a paid-plan feature, and the
+  // gate then admits nobody by password (its other modes still apply).
+  bool password_requires_paid_plan = 7;
+}
+
+// ProtectionBypassToken is a bypass token's or share link's record. Never
+// its plaintext.
+message ProtectionBypassToken {
+  string id = 1;
+  string environment_id = 2;
+  // kind is "token" or "share_link".
+  string kind = 3;
+  string name = 4;
+  // display_prefix ("rlpb_A3f9Kd2") identifies the token without the secret.
+  string display_prefix = 5;
+  string created_by_user_id = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // Unset: does not expire.
+  google.protobuf.Timestamp expires_at = 8;
+  // Unset: never used. Sampled, at most once a minute.
+  google.protobuf.Timestamp last_used_at = 9;
+  // Unset: live (unless expired).
+  google.protobuf.Timestamp revoked_at = 10;
+  // The token this one replaced, when it was minted by a rotation.
+  string rotated_from_id = 11;
+}
+
+message CreateProtectionBypassTokenRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // name says what the token is for ("github-actions e2e"), 1..100 chars.
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  // ttl is the token's lifetime, up to 365 days. Unset: it does not expire
+  // (revocation, and last_used_at, bound its exposure).
+  google.protobuf.Duration ttl = 3;
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 4;
+}
+
+message CreateProtectionBypassTokenResponse {
+  ProtectionBypassToken token = 1;
+  // secret is the plaintext, returned exactly once. Send it as the
+  // X-Reliant-Protection-Bypass header, or once as the __reliant_bypass
+  // query parameter (which the proxy trades for a cookie).
+  string secret = 2;
+}
+
+message ListProtectionBypassTokensRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // Also list revoked and expired tokens and links.
+  bool include_inactive = 2;
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 3;
+}
+
+message ListProtectionBypassTokensResponse {
+  // Newest first.
+  repeated ProtectionBypassToken tokens = 1;
+}
+
+message RevokeProtectionBypassTokenRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 3;
+}
+
+message RevokeProtectionBypassTokenResponse {
+  ProtectionBypassToken token = 1;
+}
+
+message RotateProtectionBypassTokenRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  // grace is how long the old token keeps working beside the new one, up to
+  // 7 days. Unset: 24 hours.
+  google.protobuf.Duration grace = 3;
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 4;
+}
+
+message RotateProtectionBypassTokenResponse {
+  // token is the replacement; secret its plaintext, returned exactly once.
+  ProtectionBypassToken token = 1;
+  string secret = 2;
+  // previous is the rotated token, its expires_at now the end of its grace.
+  ProtectionBypassToken previous = 3;
+}
+
+message CreateProtectionShareLinkRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // url is the page to share: an absolute https URL on one of the
+  // environment's hosts. The link admits on this environment's hosts only.
+  string url = 2 [(buf.validate.field).required = true];
+  // ttl is the link's lifetime, up to 7 days. Unset: 24 hours.
+  google.protobuf.Duration ttl = 3;
+  // name labels the link in the token list. Unset: "share link".
+  string name = 4 [(buf.validate.field).string.max_len = 100];
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 5;
+}
+
+message CreateProtectionShareLinkResponse {
+  // url is the requested URL with the credential in its __reliant_bypass
+  // query parameter. Opening it sets the gate's cookie for the host.
+  string url = 1;
+  // link is the credential's record (kind share_link), to list or revoke.
+  ProtectionBypassToken link = 2;
 }
 
 message ListRollbackFloorsRequest {

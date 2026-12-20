@@ -36,6 +36,15 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/admin_ac
 //   2. one of the action's roles in this environment: the KCL
 //      forge.AdminActions roles map each role to member emails and org roles,
 //      and an org owner holds every role.
+// A DANGEROUS ACTION NEEDS A PERSON. An action the app marks dangerous runs
+// only for a person: their browser session of the Forge console, or their
+// own CLI login (`forge admin`). The CREDENTIAL decides: any access token (a
+// saved Reliant Cloud connection's, which a workflow step and an agent tool
+// share; a personal, org automation or daemon token), a request carrying
+// Reliant-Acting-For-User (Reliant's server acting for the person: an
+// agent), and a Reliant identity token sent as a bearer (software holding
+// the person's token) are software, whatever via says. via only ever
+// lowers: "workflow" or "agent" is software from any credential.
 // Reading runs (GetAdminActionRun, ListAdminActionRuns) needs admin:read or
 // admin:invoke on the environment.
 //
@@ -46,6 +55,8 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/admin_ac
 //   3. action: the procedure is in the running release's actions and enabled,
 //      and release_id matches: FailedPrecondition, reason "release_changed".
 //   4. role: the caller holds one of the action's roles: PermissionDenied.
+//      A dangerous action from software (above): PermissionDenied, reason
+//      "person_required", recorded in the activity stream and audit_log.
 //   5. policy: a reason when required, confirm_env when the action asks for a
 //      typed confirmation (FailedPrecondition, reason
 //      "confirmation_required"); act_as_user_id only when the action declares
@@ -84,7 +95,9 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/admin_ac
 //   - NotFound: no such environment or run, or one of another org.
 //   - PermissionDenied: no admin:invoke (or admin:read) for the environment
 //     (reason "no_grant"), none of the action's roles ("role_not_held"),
-//     impersonation not allowed ("impersonation_not_allowed"), a decision
+//     impersonation not allowed ("impersonation_not_allowed"), a dangerous
+//     action from an agent, a workflow or an access token
+//     ("person_required"), a decision
 //     the caller may not make ("approval_not_allowed"), a report or cancel by
 //     someone other than the run's operator ("not_run_actor").
 //   - FailedPrecondition: reason "release_changed" (the form was built from
@@ -411,6 +424,10 @@ enum AdminActionUnavailableReason {
   ADMIN_ACTION_UNAVAILABLE_REASON_KEYS_NOT_DELIVERED = 6;
   // No role of the action is held by anyone in the environment.
   ADMIN_ACTION_UNAVAILABLE_REASON_ROLE_UNHELD = 7;
+  // The action is dangerous and the caller's credential is software's (an
+  // access token, an agent acting for a person): only a person signed in to
+  // the Forge console or `forge admin` runs it.
+  ADMIN_ACTION_UNAVAILABLE_REASON_PERSON_REQUIRED = 8;
 }
 
 // === Invoking ===
@@ -449,7 +466,10 @@ message InvokeAdminActionRequest {
     (buf.validate.field).string.max_len = 128
   ];
   // Where the call came from, recorded on the run: "console", "cli",
-  // "workflow" or "agent". Informational; "" is "console".
+  // "workflow" or "agent". Informational; "" is "console". It never
+  // widens what the credential may do: "workflow" or "agent" refuses a
+  // dangerous action, and "console" or "cli" from an access token does not
+  // make it a person's.
   string via = 10 [(buf.validate.field).string = {
     in: [
       "",

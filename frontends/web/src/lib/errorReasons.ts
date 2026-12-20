@@ -288,6 +288,8 @@ export const ERROR_REASONS = [
   "approval_not_allowed",
   /** CancelAdminActionRun by someone other than the run's requester or an org admin (PermissionDenied). */
   "not_run_actor",
+  /** A dangerous action from software: an access token (a saved connection, a workflow, an agent) or Reliant acting for a person; only a person in the Forge console or `forge admin` runs it (PermissionDenied). */
+  "person_required",
   // ── control-plane: runbooks (RunbooksService; handlers/runbooks/service.go) ──
   /** PutPage/RevertPage named a base revision the page has moved past (Aborted); nothing was written. */
   "runbook_revision_conflict",

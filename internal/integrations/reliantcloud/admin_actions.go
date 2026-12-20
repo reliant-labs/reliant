@@ -37,6 +37,10 @@ import (
 //     rate, approvals and the audit. Nothing here can skip one: the token
 //     only admits the caller to the gateway (admin:invoke), and the app
 //     verifies the operator token the control plane mints, never ours.
+//   - A dangerous action is refused before anything is sent, from a workflow
+//     step and an agent tool alike: the control plane runs one only for a
+//     person (the Forge console, `forge admin`), never for an access token
+//     such as a saved connection's (reason person_required).
 //   - A run that needs approval answers pending_approval and is NOT run: a
 //     step never waits on the control plane's approvers. Reliant's own
 //     approvals are graph nodes (approval, ask_question) that wait on
@@ -59,6 +63,14 @@ const AdminExecutor = "reliant_cloud.admin"
 // with a 30s deadline and retries once on another pod when the first could
 // not be reached.
 const invokeTimeout = 75 * time.Second
+
+// reasonPersonRequired is the control plane's refusal of a dangerous action
+// to software (an access token, an agent): final, never retried.
+const reasonPersonRequired = "person_required"
+
+// personRequiredText says where a dangerous action runs instead.
+const personRequiredText = "dangerous actions never run through a saved connection, from an agent or a workflow; " +
+	"a person runs them from the Forge console, signed in as themselves, or with `forge admin call`"
 
 // Via values the control plane records on a run.
 const (
@@ -237,7 +249,7 @@ func (c adminCall) invoke(ctx context.Context, p params) (*httpaction.Result, er
 		if refused != nil {
 			return refused, nil
 		}
-		if refused := c.admissible(a, via, input); refused != nil {
+		if refused := c.admissible(a, input); refused != nil {
 			return refused, nil
 		}
 		out := &adminv1.InvokeAdminActionResponse{}
@@ -275,13 +287,19 @@ func (c adminCall) find(listed *adminv1.ListAdminActionsResponse, name string) (
 }
 
 // admissible refuses what the control plane would refuse anyway, with the
-// reason in words, before anything is sent: an action the caller may not
-// run now, a dangerous action from an agent, and input its request schema
-// rejects. The control plane checks all of it again.
-func (c adminCall) admissible(a *adminv1.AdminAction, via string, input map[string]any) *httpaction.Result {
-	if a.GetDangerous() && via == viaAgent {
-		return c.refuse("dangerous_action",
-			fmt.Sprintf("%s is a dangerous admin action: an agent never runs one; run it from the Forge console or a workflow step", a.GetProcedure()))
+// reason in words, before anything is sent: a dangerous action, an action
+// the caller may not run now, and input its request schema rejects. The
+// control plane checks all of it again.
+//
+// A dangerous action runs only for a person (the Forge console, their own
+// `forge admin` login): the control plane refuses it to every access token,
+// which a saved connection's is, whether a workflow step or an agent tool
+// sends it (reason person_required, why_not PERSON_REQUIRED). It is refused
+// here from the manifest's flag too, so a control plane that predates that
+// rule is never asked.
+func (c adminCall) admissible(a *adminv1.AdminAction, input map[string]any) *httpaction.Result {
+	if a.GetDangerous() {
+		return c.refuse(reasonPersonRequired, fmt.Sprintf("%s is a dangerous admin action: %s", a.GetProcedure(), personRequiredText))
 	}
 	if !a.GetInvocable() {
 		why := enumName(a.GetWhyNot().String(), "ADMIN_ACTION_UNAVAILABLE_REASON_")
@@ -423,6 +441,8 @@ func adminRefusal(ans *answer, reason string) *httpaction.Result {
 	switch {
 	case e.Code == "unauthenticated" || ans.status == http.StatusUnauthorized:
 		res.Content = "Reliant Cloud refused the connection's token (" + detail + "): it was revoked or expired. Reconnect Reliant Cloud."
+	case reason == reasonPersonRequired:
+		res.Content = "Reliant Cloud refused it (" + detail + "): " + personRequiredText + "."
 	case e.Code == "permission_denied" || ans.status == http.StatusForbidden:
 		res.Content = "Reliant Cloud refused it (" + detail + ")."
 		if reason == "" || reason == "no_grant" {
@@ -461,6 +481,8 @@ func whyNotText(why string) string {
 		return "the environment's operator signing keys are not delivered to its app yet"
 	case "role_unheld":
 		return "nobody holds any of its roles in this environment"
+	case reasonPersonRequired:
+		return personRequiredText
 	default:
 		return "Reliant Cloud says it is not invocable (" + why + ")"
 	}

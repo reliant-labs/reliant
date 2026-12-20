@@ -146,6 +146,10 @@ const (
 	AdminActionUnavailableReason_ADMIN_ACTION_UNAVAILABLE_REASON_KEYS_NOT_DELIVERED AdminActionUnavailableReason = 6
 	// No role of the action is held by anyone in the environment.
 	AdminActionUnavailableReason_ADMIN_ACTION_UNAVAILABLE_REASON_ROLE_UNHELD AdminActionUnavailableReason = 7
+	// The action is dangerous and the caller's credential is software's (an
+	// access token, an agent acting for a person): only a person signed in to
+	// the Forge console or `forge admin` runs it.
+	AdminActionUnavailableReason_ADMIN_ACTION_UNAVAILABLE_REASON_PERSON_REQUIRED AdminActionUnavailableReason = 8
 )
 
 // Enum value maps for AdminActionUnavailableReason.
@@ -159,6 +163,7 @@ var (
 		5: "ADMIN_ACTION_UNAVAILABLE_REASON_NO_CAPABILITY",
 		6: "ADMIN_ACTION_UNAVAILABLE_REASON_KEYS_NOT_DELIVERED",
 		7: "ADMIN_ACTION_UNAVAILABLE_REASON_ROLE_UNHELD",
+		8: "ADMIN_ACTION_UNAVAILABLE_REASON_PERSON_REQUIRED",
 	}
 	AdminActionUnavailableReason_value = map[string]int32{
 		"ADMIN_ACTION_UNAVAILABLE_REASON_UNSPECIFIED":          0,
@@ -169,6 +174,7 @@ var (
 		"ADMIN_ACTION_UNAVAILABLE_REASON_NO_CAPABILITY":        5,
 		"ADMIN_ACTION_UNAVAILABLE_REASON_KEYS_NOT_DELIVERED":   6,
 		"ADMIN_ACTION_UNAVAILABLE_REASON_ROLE_UNHELD":          7,
+		"ADMIN_ACTION_UNAVAILABLE_REASON_PERSON_REQUIRED":      8,
 	}
 )
 
@@ -746,7 +752,10 @@ type InvokeAdminActionRequest struct {
 	// "release_changed".
 	ReleaseId string `protobuf:"bytes,9,opt,name=release_id,json=releaseId,proto3" json:"release_id,omitempty"`
 	// Where the call came from, recorded on the run: "console", "cli",
-	// "workflow" or "agent". Informational; "" is "console".
+	// "workflow" or "agent". Informational; "" is "console". It never
+	// widens what the credential may do: "workflow" or "agent" refuses a
+	// dangerous action, and "console" or "cli" from an access token does not
+	// make it a person's.
 	Via           string `protobuf:"bytes,10,opt,name=via,proto3" json:"via,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2562,7 +2571,7 @@ const file_services_admin_actions_v1_admin_actions_proto_rawDesc = "" +
 	"\x11AdminActionReason\x12#\n" +
 	"\x1fADMIN_ACTION_REASON_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cADMIN_ACTION_REASON_REQUIRED\x10\x01\x12 \n" +
-	"\x1cADMIN_ACTION_REASON_OPTIONAL\x10\x02*\xb5\x03\n" +
+	"\x1cADMIN_ACTION_REASON_OPTIONAL\x10\x02*\xea\x03\n" +
 	"\x1cAdminActionUnavailableReason\x12/\n" +
 	"+ADMIN_ACTION_UNAVAILABLE_REASON_UNSPECIFIED\x10\x00\x12,\n" +
 	"(ADMIN_ACTION_UNAVAILABLE_REASON_NO_GRANT\x10\x01\x12+\n" +
@@ -2571,7 +2580,8 @@ const file_services_admin_actions_v1_admin_actions_proto_rawDesc = "" +
 	"4ADMIN_ACTION_UNAVAILABLE_REASON_ENVIRONMENT_DISABLED\x10\x04\x121\n" +
 	"-ADMIN_ACTION_UNAVAILABLE_REASON_NO_CAPABILITY\x10\x05\x126\n" +
 	"2ADMIN_ACTION_UNAVAILABLE_REASON_KEYS_NOT_DELIVERED\x10\x06\x12/\n" +
-	"+ADMIN_ACTION_UNAVAILABLE_REASON_ROLE_UNHELD\x10\a*\x9b\x03\n" +
+	"+ADMIN_ACTION_UNAVAILABLE_REASON_ROLE_UNHELD\x10\a\x123\n" +
+	"/ADMIN_ACTION_UNAVAILABLE_REASON_PERSON_REQUIRED\x10\b*\x9b\x03\n" +
 	"\x14AdminActionRunStatus\x12'\n" +
 	"#ADMIN_ACTION_RUN_STATUS_UNSPECIFIED\x10\x00\x12,\n" +
 	"(ADMIN_ACTION_RUN_STATUS_PENDING_APPROVAL\x10\x01\x12\"\n" +

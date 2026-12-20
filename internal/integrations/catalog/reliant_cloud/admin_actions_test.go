@@ -101,6 +101,10 @@ func listing() map[string]any {
 				"mutating": true, "invocable": false, "whyNot": "ADMIN_ACTION_UNAVAILABLE_REASON_NO_ROLE",
 			},
 			map[string]any{
+				"procedure": "/ops.v1.CacheService/WipeCache", "service": "ops.v1.CacheService", "method": "WipeCache",
+				"mutating": true, "invocable": false, "whyNot": "ADMIN_ACTION_UNAVAILABLE_REASON_PERSON_REQUIRED",
+			},
+			map[string]any{
 				"procedure": "/billing.v1.MailService/ResendInvite", "service": "billing.v1.MailService", "method": "ResendInvite",
 				"mutating": true, "invocable": true,
 			},
@@ -298,41 +302,42 @@ func TestAdminInvokeFailedRunIsAnError(t *testing.T) {
 }
 
 // What the control plane would refuse anyway is refused here first, and the
-// invoke is never sent: a dangerous action from an agent, an action the
-// caller may not run, and input its request schema rejects.
+// invoke is never sent: a dangerous action from a workflow step or an agent
+// (a saved connection is never a person), an action the caller may not run,
+// and input its request schema rejects.
 func TestAdminInvokeRefusesBeforeCalling(t *testing.T) {
 	agent := httpaction.CallSite{RunID: "thread-1", ToolCallID: "call-1"}
+	dangerous := map[string]any{"env_id": "env-1", "action": "DeleteUser", "reason": "r", "confirm_env": "prod"}
 	for name, tc := range map[string]struct {
 		params   map[string]any
 		site     httpaction.CallSite
 		reason   string
 		contains string
 	}{
-		"dangerous from an agent": {map[string]any{"env_id": "env-1", "action": "DeleteUser", "reason": "r", "confirm_env": "prod"}, agent, "dangerous_action", "never runs"},
-		"no role":                 {map[string]any{"env_id": "env-1", "action": "UserService.ResendInvite", "reason": "r"}, stepSite, "no_role", "none of its roles"},
-		"missing field":           {refund(map[string]any{"input": map[string]any{"amountCents": float64(1)}}), stepSite, "request_invalid", "request schema"},
-		"unknown field":           {refund(map[string]any{"input": map[string]any{"orderId": "o", "admin": true}}), stepSite, "request_invalid", "request schema"},
-		"wrong type":              {refund(map[string]any{"input": map[string]any{"orderId": float64(7)}}), stepSite, "request_invalid", "request schema"},
+		"dangerous from an agent":        {dangerous, agent, "person_required", "Forge console"},
+		"dangerous from a workflow step": {dangerous, stepSite, "person_required", "forge admin call"},
+		"person required (why_not)":      {map[string]any{"env_id": "env-1", "action": "WipeCache", "reason": "r"}, stepSite, "person_required", "saved connection"},
+		"no role":                        {map[string]any{"env_id": "env-1", "action": "UserService.ResendInvite", "reason": "r"}, stepSite, "no_role", "none of its roles"},
+		"missing field":                  {refund(map[string]any{"input": map[string]any{"amountCents": float64(1)}}), stepSite, "request_invalid", "request schema"},
+		"unknown field":                  {refund(map[string]any{"input": map[string]any{"orderId": "o", "admin": true}}), stepSite, "request_invalid", "request schema"},
+		"wrong type":                     {refund(map[string]any{"input": map[string]any{"orderId": float64(7)}}), stepSite, "request_invalid", "request schema"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newCloud(t, invokeAnswers(map[string]any{"id": "x", "status": "ADMIN_ACTION_RUN_STATUS_SUCCEEDED"}, ""))
 			res := c.run(t, "admin_action.invoke", tc.params, tc.site)
 			require.True(t, res.IsError)
+			assert.False(t, res.Retryable)
 			assert.Equal(t, tc.reason, res.Data["error_reason"])
 			assert.Contains(t, res.Content, tc.contains)
 			assert.Equal(t, []string{listProc}, c.paths(), "the invoke was never sent")
 		})
 	}
 
-	// The same dangerous action from a workflow step reaches the control
-	// plane, which applies its typed confirmation; an agent's call is
-	// recorded via agent.
+	// An agent's call is recorded via agent.
 	c := newCloud(t, invokeAnswers(map[string]any{"id": "x", "status": "ADMIN_ACTION_RUN_STATUS_SUCCEEDED"}, ""))
-	res := c.run(t, "admin_action.invoke", map[string]any{"env_id": "env-1", "action": "DeleteUser", "reason": "r", "confirm_env": "prod"}, stepSite)
+	res := c.run(t, "admin_action.invoke", refund(nil), agent)
 	require.False(t, res.IsError, res.Content)
-	assert.Equal(t, "prod", c.bodies(invokeProc)[0]["confirmEnv"])
-	c.run(t, "admin_action.invoke", refund(nil), agent)
-	assert.Equal(t, "agent", c.bodies(invokeProc)[1]["via"])
+	assert.Equal(t, "agent", c.bodies(invokeProc)[0]["via"])
 }
 
 // A release that rolls out between the list and the invoke is settled by one
@@ -383,6 +388,8 @@ func TestAdminRefusalsAreClassified(t *testing.T) {
 		"confirmation": {400, "failed_precondition", "confirmation_required", false, "this action needs a reason"},
 		"rate limited": {429, "resource_exhausted", "rate_limited", true, "rate limit"},
 		"no ready pod": {503, "unavailable", "no_ready_pod", true, "retry"},
+		// A control plane that refuses what this list did not mark dangerous.
+		"person required": {403, "permission_denied", "person_required", false, "forge admin call"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newCloud(t, func(path string, _ map[string]any) (int, http.Header, any) {
@@ -412,7 +419,7 @@ func TestAdminListAndDescribe(t *testing.T) {
 	assert.Equal(t, "", res.Data["unavailable_reason"])
 	assert.Equal(t, []any{"support"}, res.Data["caller_roles"])
 	actions, _ := res.Data["actions"].([]any)
-	require.Len(t, actions, 4)
+	require.Len(t, actions, 5)
 	first, _ := actions[0].(map[string]any)
 	assert.Equal(t, "click", first["confirm"])
 	assert.Equal(t, "required", first["reason"])

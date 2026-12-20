@@ -59,6 +59,8 @@ export function whyNotText(reason: AdminUnavailable, env: string, roles: readonl
       return roles.length > 0
         ? `No one holds the ${list(roles)} role in ${env}. Give it to someone in ${env}'s KCL (forge.AdminActions roles).`
         : `No one holds any of its roles in ${env}.`;
+    case "person_required":
+      return `It is dangerous, so only a person runs it: from the Forge console signed in as yourself, or with \`forge admin call\`. Access tokens, workflows and agents never do.`;
     case "action_disabled":
       return `${env}'s KCL turns this action off (forge.AdminActions actions).`;
     case "environment_disabled":
@@ -143,6 +145,9 @@ export function invokeFailure(error: unknown, env: string): InvokeFailure {
   }
   if (hasErrorReason(error, "confirmation_required")) {
     return { title: "The confirmation didn't match", detail: `Type ${env} exactly, and give a reason if the action asks for one.`, refetch: false };
+  }
+  if (hasErrorReason(error, "person_required")) {
+    return { title: "Only a person runs this action", detail: whyNotText("person_required", env), refetch: false };
   }
   if (hasErrorReason(error, "rate_limited") || code === Code.ResourceExhausted) {
     return { title: "Too many runs in a short time", detail: "Wait a minute and run it again.", refetch: false };

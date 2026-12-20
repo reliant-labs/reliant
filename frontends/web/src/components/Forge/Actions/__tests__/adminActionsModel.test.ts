@@ -220,6 +220,7 @@ describe("words", () => {
     expect(whyNotText("keys_not_delivered", "prod")).toContain("next deploy");
     expect(whyNotText("no_capability", "prod")).toContain("can't run admin actions");
     expect(whyNotText("unknown", "prod")).toContain("can't be run in prod");
+    expect(whyNotText("person_required", "prod")).toContain("forge admin call");
   });
 
   it("groups by service in the server's order and summarises help", () => {
@@ -246,6 +247,10 @@ describe("words", () => {
     expect(invokeFailure(new ConnectError("slow down", Code.ResourceExhausted, reasonHeader("rate_limited")), "prod").title).toBe("Too many runs in a short time");
     expect(invokeFailure(new ConnectError("bad field", Code.InvalidArgument), "prod")).toMatchObject({ detail: "bad field", refetch: false });
     expect(invokeFailure(new ConnectError("no", Code.PermissionDenied), "prod").refetch).toBe(true);
+    expect(invokeFailure(new ConnectError("no", Code.PermissionDenied, reasonHeader("person_required")), "prod")).toMatchObject({
+      title: "Only a person runs this action",
+      refetch: false,
+    });
   });
 
   it("asks the server for runs by status, never an unknown one", () => {

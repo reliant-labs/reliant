@@ -95,7 +95,7 @@ nodes:
 | `action` | The action's procedure (`/shop.v1.OrderService/RefundOrder`), `OrderService.RefundOrder`, or its method name when only one service offers it |
 | `input` | The rpc's request message as Connect JSON, checked against the action's request schema before anything is sent |
 | `reason` | Why. Required by every action that changes anything |
-| `confirm_env` | The environment's name, for an action whose confirmation is typed (every dangerous action) |
+| `confirm_env` | The environment's name, for an action whose confirmation is typed |
 | `dry_run` | Ask for a dry run, for an action that supports one |
 | `idempotency_key` | Optional. Reliant derives one per run and step, so a retried step never runs the action twice |
 
@@ -105,7 +105,8 @@ Reliant Cloud makes every decision: your `admin:invoke` grant on the environment
 
 - **An action that needs approval is not run by the step.** The step succeeds with `status: pending_approval` and the run to follow; the app is not called. The run executes when its approvers approve it on the environment's **Admin actions** page or with `forge admin approve`. Branch on `nodes.refund.data.status`, follow the run with `admin_action_run.get@1`, or end the workflow and continue from an `admin_action.completed` or `admin_action.failed` [trigger](/automations/platform-events). A step does not wait for approvers because the approval is decided on Reliant Cloud and can take days; Reliant's own approval nodes wait only for decisions made in Reliant.
 - **A run the app refuses** fails the step, with the app's Connect code and error in `run`.
-- **An agent** asks you to confirm every `admin_action.invoke` call before it is made, and never runs a dangerous action. Runs record whether a workflow (`via: workflow`) or an agent (`via: agent`) made them.
+- **Dangerous actions never run through a saved connection (agents or workflows).** Run them from the Forge console or `forge admin`. Reliant Cloud runs a dangerous action only for a person signed in as themselves, so the step and the tool refuse one before anything is sent (`person_required`), and List admin actions shows it with `why_not: person_required`.
+- **An agent** asks you to confirm every `admin_action.invoke` call before it is made. Runs record whether a workflow (`via: workflow`) or an agent (`via: agent`) made them.
 
 The action's label and help, the schemas' descriptions, a run's reason and error, and the app's response are written by people and by your app. Wrap them with `untrustedText()` or `untrustedJson()` before a model reads them.
 
