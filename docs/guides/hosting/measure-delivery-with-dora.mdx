@@ -1,13 +1,13 @@
 ---
 title: "Measure delivery with DORA metrics from your release ledger"
 sidebarTitle: "Measure delivery (DORA)"
-description: "Read deployment frequency, lead time, change failure rate and time to restore for your environments in the Reliant app, and learn exactly what each figure counts and what it leaves out."
-keywords: ["DORA metrics", "deployment frequency", "lead time for changes", "change failure rate", "time to restore service", "MTTR", "release ledger", "engineering metrics", "forge delivery metrics"]
+description: "Read deployment frequency, lead time, change failure rate and time to restore for your environments in the Reliant app, as a trend per environment or workload, follow each change from commit to production, and declare per environment what counts as a failed change."
+keywords: ["DORA metrics", "deployment frequency", "lead time for changes", "change failure rate", "time to restore service", "MTTR", "value stream", "release ledger", "engineering metrics", "forge delivery metrics", "DoraPolicy", "delivery_policy"]
 ---
 
-{/* verified: 2026-12-17 · sources: control-plane proto/services/delivery_insights/v1/delivery_insights.proto (GetDoraMetrics), internal/dora/dora.go (Classify, Compute, the Definition* strings), internal/dora/alert_restore.go, internal/handlers/delivery_insights/rpc_get_dora_metrics.go and scope.go, internal/deploystore/insights.go; reliant frontends/web Forge/Releases/ReleasesList.tsx (DeliveryFactsOf), Releases/ReleasesBlendedPage.tsx, Observability/Dashboards/DeliveryPanels.tsx (DoraFigures); forge internal/obsdash/releases.go (BuildReleases), pkg/dashspec/delivery.go */}
+{/* verified: 2026-12-20 · sources: control-plane proto/services/delivery_insights/v1/delivery_insights.proto (GetDoraMetrics, GetDeliveryTrend, ListDeliveryChanges; control-plane#5633, #5634, #5636), internal/dora/dora.go, trend.go, policy.go, internal/handlers/delivery_insights/policy.go, rpc_get_delivery_trend.go, rpc_list_delivery_changes.go; forge kcl/dora.k (DoraPolicy), kcl/render.k (delivery_policy.dora); reliant frontends/web Forge/Releases/ReleasesList.tsx (DeliveryStrip), Releases/DeliveryTab.tsx, Releases/deliveryModel.ts, Observability/Dashboards/DeliveryPanels.tsx; forge internal/obsdash/releases.go, pkg/dashspec/delivery.go */}
 
-By the end of this guide you will know where the four DORA metrics appear for an app deployed through Reliant, how each one is computed from the release ledger, and which kinds of bad deploy it does and does not notice. The numbers need no integration: every deploy and promotion already lands in the ledger, so the metrics are a view of data Reliant has. That also means their definitions are fixed by what the ledger records, and a few of them are narrower than the definitions you may know from the DORA research. This guide says where.
+By the end of this guide you will know where the four DORA metrics appear for an app deployed through Reliant, how to read them over time for each environment and each workload, how to follow a single change from its commit to production, and how to declare, per environment, what counts as a failed change. The numbers need no integration: every deploy and promotion already lands in the ledger, so the metrics are a view of data Reliant has. That also means their definitions are fixed by what the ledger records, and a few of them are narrower than the definitions you may know from the DORA research. This guide says where.
 
 ## Before you begin
 
@@ -16,45 +16,112 @@ By the end of this guide you will know where the four DORA metrics appear for an
 
 ## Where to read them
 
-The figures appear in two places in the Reliant app today.
+**The Releases page of an app** opens with a strip of the four figures for the environment you have scoped (or every environment) over the last 30 days, each with the server's own definition when you hover over its label. Its **Trend and value stream** link opens the page's **Delivery** tab.
 
-The first is the **Releases** dashboard that forge generates for every project and cuts into every release ([Dashboards and alerts](/hosting/observability/dashboards-and-alerts)). Its **Delivery performance** panel shows four tiles: deployment frequency (per day, or per week when it is under one a day), median lead time, change failure rate, and median time to restore. Beside it, a **Promotions** panel lists every promotion and rollback in the range, newest first, with the release, its commit and who promoted it. The panels cover the time range and environments you pick on the dashboard, and every tile shows the server's own definition when you hover over it. Because `delivery` is a dashboard panel kind, you can also place the same tile on a dashboard of your own, as described in [Build a dashboard in the UI and keep it as code](/guides/observability/dashboard-ui-to-code).
+**The Delivery tab** (Releases → Delivery) draws the same figures over time:
 
-The second is the header of the **Releases** page when it spans several apps at once. It states the figures over the last 30 days as a sentence ("23 deployments to prod in the last 30 days", "Lead time, median 32m", "Change failure 2 of 23"), again with each definition in its tooltip. The Releases page of a single app leads with a summary of what each environment runs instead, so for one app use the dashboard.
+- **Four charts**, one per figure: deployments per day or per week, median lead time, change failure rate and median time to restore. Pick the window (30 days, 90 days or a year), the bucket (day or week; the default is a day up to 92 days and a week beyond) and what one line is: an **environment** or a **workload**. A bucket with nothing to measure is a gap in the line, never a zero: a day with no deployments has no failure rate, and a day whose deployments recorded no commit time has no lead time.
+- **A table** with one row per environment or workload over the whole window: deployments and how often, median lead time with how many deployments it measured, change failure rate as a share and a count, median time to restore, and the rollbacks and re-applies the deployment count left out. Hover a row's change failure rate for the definition that environment was counted by.
+- **The value stream**, described [below](#follow-a-change-from-commit-to-production).
 
-There is no `reliant forge` command and no KCL setting for these figures today. You cannot declare what counts as a deployment or a failure; the definitions below are the only ones.
+The tab follows the console's environment scope. Buckets are UTC calendar days, or ISO weeks starting Monday 00:00 UTC.
+
+**The Releases dashboard** that forge generates for every project and cuts into every release ([Dashboards and alerts](/hosting/observability/dashboards-and-alerts)) has a **Delivery performance** panel with the four figures as tiles and a **Promotions** panel listing every promotion and rollback in the range. Because `delivery` is a dashboard panel kind, you can also place the tile on a dashboard of your own ([Build a dashboard in the UI and keep it as code](/guides/observability/dashboard-ui-to-code)).
+
+**The Releases page across several apps** states the four figures for all of them as one sentence, with each definition in its tooltip.
+
+There is no `reliant forge` command for these figures today.
 
 ## What each metric counts
 
 The ledger records each **promotion**: a release becoming an environment's running release. Everything below is derived from the sequence of promotions in each environment, then summed across the environments in scope.
 
-**Deployment frequency** counts promotions that put a different release into an environment. Two kinds of promotion are not deployments: a *rollback*, and a *re-apply* of the release that is already running. A rollback is a promotion recorded as one, or the promotion of a release that ran in that environment before the one running now. Forge has no rollback command ([Recover from a bad deploy](/guides/hosting/recover-from-bad-deploy) explains why), so in practice a rollback is you deploying an earlier release, and the ledger recognises it from the order of promotions, never from the version string. Putting the newer release back afterwards is a new deployment, not a second rollback. The tile shows the rollbacks and re-applies it left out.
+**Deployment frequency** counts promotions that put a different release into an environment. Two kinds of promotion are not deployments: a *rollback*, and a *re-apply* of the release that is already running. A rollback is a promotion recorded as one, or the promotion of a release that ran in that environment before the one running now. Forge has no rollback command ([Recover from a bad deploy](/guides/hosting/recover-from-bad-deploy) explains why), so in practice a rollback is you deploying an earlier release, and the ledger recognises it from the order of promotions, never from the version string. Putting the newer release back afterwards is a new deployment, not a second rollback.
 
-**Lead time** is the time from the release's source commit to its promotion, as a median over the deployments whose commit time is known. A release records its commit time when forge cut it from a clean git checkout. A release cut from a dirty or non-git tree, by an older forge, or before the field existed has no commit time, and its deployments are counted as *unknown* and left out, never estimated. A window can therefore be partly measured, and the tile says how many deployments were measured. Note what the start of the clock is: the commit the *release* was cut from, not when the change was first committed, when its pull request opened or when it merged. A change that sat in review for three days and then shipped from a fresh commit reads as a short lead time.
+**Lead time** is the time from the release's source commit to its promotion, as a median over the deployments whose commit time is known. A release records its commit time when forge cut it from a clean git checkout. A release cut from a dirty or non-git tree, by an older forge, or before the field existed has no commit time, and its deployments are counted as *unknown* and left out, never estimated. Note what the start of the clock is: the commit the *release* was cut from, not when the change was first committed, when its pull request opened or when it merged. The [value stream](#follow-a-change-from-commit-to-production) shows the earlier part of a change's path.
 
-**Change failure rate** is the share of deployments that were rolled back within a window of being promoted. The console asks for 24 hours, so a deployment counts as failed when an older release replaced it within 24 hours; one younger than 24 hours that has not been rolled back counts as not failed. A deployment fails at most once, and a rollback that reverts a state an earlier rollback established has no deployment to blame. The service accepts a failure window from 1 to 168 hours for callers that ask for another, but the console always uses 24.
+**Change failure rate** is the share of deployments that failed. What fails a deployment is decided by each environment's DORA policy ([next section](#declare-what-counts-as-a-failed-change)). Without one, a deployment fails when it is rolled back within 24 hours of being promoted; one younger than that which has not been rolled back counts as not failed. A deployment fails at most once.
 
-**Time to restore** comes from two sources that are measured separately and never blended. The ledger figure is the time from a failed change's promotion to the rollback that restored the previous release, over the failed changes in the range. The alert-based figure is the time from Reliant's `DeployFailed` platform alert firing to it resolving, which describes a rollout that did not converge; firings that flap within a short gap are merged into one incident, and incidents still open are counted as ongoing and kept out of the median. The alert figure is present only where alert history is available. The dashboard tile shows the ledger figure; the sentence on the Releases page shows the ledger figure too, and falls back to the alert figure when the ledger has no failed change.
+**Time to restore** comes from two sources that are measured separately and never blended. The ledger figure is the time from a failed change's promotion to the promotion that replaced it, over the failed changes in the range. Under the default policy that replacement is always the rollback. Under a policy that also counts regressions or alerts, a failed change can still be running: it is counted as **ongoing** and kept out of the median until a later promotion replaces it, and the Releases strip says how many are ongoing. The alert-based figure is the time from Reliant's `DeployFailed` platform alert firing to it resolving; firings that flap within a short gap are merged into one incident, incidents still open are counted as ongoing, and the figure is present only where alert history is available. The strip shows the ledger figure and falls back to the alert figure when the ledger has no failed change; the Delivery tab's chart and table show the ledger figure.
+
+### Per environment and per workload
+
+Grouped by **environment**, each environment is one line and one row, every environment in scope included whether it deployed in the window or not.
+
+Grouped by **workload**, each workload (a component name as the environment declares it: a forge workload, frontend or group) is measured on its own. Its deployments are the whole-release promotions of its environment plus the scoped deploys whose targets name it, each classified against what *that workload* was running. A whole-release promotion therefore counts once for every workload it moved, so the workload rows do not add up to the environment's figures. When more than 50 workloads deployed, the 50 with the most deployments are shown and the table says so.
+
+## Declare what counts as a failed change
+
+What counts as a failure belongs to the environment: prod's bar is rarely dev's. Declare it in the environment's KCL as `dora` on its `delivery_policy`:
+
+```kcl deploy/kcl/prod/main.k
+_bundle = forge.Bundle {
+    project = "shop"
+    # ...
+    delivery_policy = forge.DeliveryPolicy {
+        dora = forge.DoraPolicy {
+            count_as_failure = ["rollback", "obs_check_regressed", "alert:CheckoutErrors"]
+            failure_window = "48h"
+        }
+    }
+}
+```
+
+A deployment is a failed change when one of the `count_as_failure` signals follows it within `failure_window` (a duration, at most `168h`; `24h` when unset). The signals the control plane evaluates are:
+
+| Signal | A deployment fails when |
+|---|---|
+| `rollback` | a rollback follows it (the default, and the only signal without a policy) |
+| `obs_check_regressed` | its own release-health verdict is FAIL, the same verdict `forge obs check` and the health gate read ([How release verdicts work](/deep-dives/how-release-verdicts-work)) |
+| `alert:<RuleName>` | that alert rule of the environment starts firing while the deployment is still the running release |
+
+`issue_regressed` and `issue_new_critical` are accepted in KCL but **not evaluated yet**: an environment that names them is counted by its other signals, and its definition says which signals were not evaluated. `restore_sources` and `exclude_from_dora` are recorded but not yet honoured either: time to restore still uses the release ledger and `DeployFailed`, and an excluded environment is still counted in blended figures.
+
+The policy rides the environment's declaration to the control plane on the next `reliant forge env deploy`. The Releases strip, the Delivery tab and the dashboard tile all count by it, so they agree on every deployment. The console never sends a failure window of its own, which would override every environment's.
+
+### Mixed definitions
+
+Once environments declare different policies, their failure rates are no longer counted alike. Every figure carries the definition it was counted by: an environment's row and line carry its own, and a figure summed across environments (the strip across every environment, a workload's row) says **Mixed definitions** and lists each definition with the environments counted by it. The Delivery tab notes it under the table. Read a blended failure rate with that in mind, or group by environment.
+
+## Follow a change from commit to production
+
+The Delivery tab's **Value stream** lists the changes carried by the releases cut in the window, newest release first, a page at a time. A change is:
+
+- a **pull request** the release's commit range merged, recognised from its commit subjects (a squash merge's trailing `(#123)` or `Merge pull request #123`), linked to GitHub when the release recorded a `github.com` repository;
+- a **commit** of the range whose subject names no pull request, such as a direct push; or
+- for a release that recorded no commit range, the **release** itself.
+
+Each row shows the environments the change reached, in order, each with how long after the change it got there and a dot for how it went: green when the promotion's health check passed, red when the change failed there by that environment's DORA policy, neutral otherwise. It also says where the change waited longest. Open a row for its timeline:
+
+- **Committed**: its oldest recorded commit.
+- **Release cut**: the release that first carried it.
+- **Promoted to** each environment: the first deployment there of that release or of a later one cut on top of it, with the release that carried it and the components, when it arrived in a scoped deploy.
+- **Verified** or **Regressed**: that promotion's release-health verdict, at the end of its after window.
+- **Rolled back**: a rollback within the environment's failure window.
+- **`<Rule>` fired**: an alert rule the environment's policy counts, firing while the change was running there.
+
+A regression, rollback or alert is shown in red only when the environment's policy counts it. A regression in an environment whose policy does not count `obs_check_regressed` (the default) is shown in neutral and says it is not a failure there, and the change is marked **failed** only when some environment counted one of its stages. When environments declare different policies, the list names each environment's definition below it.
+
+Stages the ledger does not record are not shown: when a pull request opened, was first reviewed or merged. A release carrying several changes fails all of them when it fails: attribution is by inclusion.
 
 ## What it does not notice
 
-Because a failed change means a rollback, the metrics see only the failures you answered by deploying an older release. These are not counted as failures:
+- With no policy declared, only rollbacks fail a deployment. A release that `forge obs check` judged regressed, or that set off an alert, is not a failure until you declare that signal for the environment.
+- A bad release you fixed by shipping a newer one, under the default policy. Rolling forward is a deployment with no failure; declare `obs_check_regressed` or an alert signal to count it.
+- Issues: `issue_regressed` and `issue_new_critical` are not evaluated yet.
+- Previews, unless you narrow the scope: they are environments in the ledger, and `exclude_from_dora` is not honoured yet.
 
-- A release that `forge obs check` judged regressed, or that raised new or regressed issues, if you never rolled it back ([How release verdicts work](/deep-dives/how-release-verdicts-work) covers those verdicts).
-- A bad release you fixed by shipping a newer one. Rolling forward is a deployment with no failure.
-- Any alert other than `DeployFailed`, including critical latency or error alerts.
+The window can be at most 366 days.
 
-A scoped deploy, one that moves a single component of a release, counts as the whole environment deploying: the ledger keeps the components a promotion moved, but the DORA computation does not read them, so there is no per-service or per-workload figure. Likewise there is no per-environment breakdown or trend over time; each tile is one number over the range. Nothing excludes preview environments: they are environments in the ledger, so a project that deploys many previews counts those deploys unless you narrow the dashboard to the environments you care about. The range can be at most 366 days.
-
-If you want a stricter signal than rollbacks today, gate promotion on release health instead of waiting for the metric to show it ([Gate a production deploy on release health](/guides/hosting/gate-production-deploy-release-health)).
+If you want to stop a bad release rather than count it, gate promotion on release health ([Gate a production deploy on release health](/guides/hosting/gate-production-deploy-release-health)).
 
 ## Reading the numbers honestly
 
-Treat the four figures as a way to see direction and to ask better questions, not as a score. A deployment frequency that falls off after a policy change is real. A change failure rate of zero means no rollback followed a deploy within the failure window; it does not mean every release was healthy. A lead time with many unknown deployments describes only the clean-checkout releases, which is the reason to cut releases from CI rather than from a working tree with uncommitted edits ([Deploy from GitHub Actions](/guides/hosting/deploy-from-github-actions)).
+Treat the four figures as a way to see direction and to ask better questions, not as a score. A deployment frequency that falls off after a policy change is real. A change failure rate of zero means no signal the environment counts followed a deploy within its failure window; it does not mean every release was healthy. A lead time with many unknown deployments describes only the clean-checkout releases, which is the reason to cut releases from CI rather than from a working tree with uncommitted edits ([Deploy from GitHub Actions](/guides/hosting/deploy-from-github-actions)). Compare failure rates only between environments counted by the same definition.
 
 ## Next steps
 
-- [Gate a production deploy on release health](/guides/hosting/gate-production-deploy-release-health): stop a regressed release before it reaches prod, which the metric would not catch
+- [Gate a production deploy on release health](/guides/hosting/gate-production-deploy-release-health): stop a regressed release before it reaches prod
 - [Recover from a bad deploy](/guides/hosting/recover-from-bad-deploy): the rollback this metric counts, and the floors that bound it
 - [Release promotion](/forge/deploy/releases-and-promotion): the ledger these figures come from
 - [Track test runs, coverage and flaky tests](/guides/forge/track-test-runs-coverage-and-flaky-tests): the other delivery-health view in the app

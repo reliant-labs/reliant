@@ -15,9 +15,19 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { DurationSchema, type Duration } from "@bufbuild/protobuf/wkt";
 
 import {
+  DeliveryBucket as WireBucket,
+  DeliveryChangeKind as WireChangeKind,
+  DeliveryChangeStageKind as WireStageKind,
+  DeliveryGroupBy as WireGroupBy,
   DeliveryInsightsService,
+  type DeliveryChange as WireDeliveryChange,
+  type DoraPoint as WireDoraPoint,
+  type GetDeliveryTrendRequestSchema,
+  type GetDeliveryTrendResponse,
   type GetDoraMetricsRequestSchema,
   type GetDoraMetricsResponse,
+  type ListDeliveryChangesRequestSchema,
+  type ListDeliveryChangesResponse,
   type ListReleasesRequestSchema,
   type ListReleasesResponse,
   type ReleaseMarker as WirePromotion,
@@ -37,8 +47,16 @@ import { obsCall } from "./obsInterceptors";
 import { msOf, relativeWindow, wireTimeRange, type ObsWindow } from "./api";
 import {
   RELEASES_LIMIT,
+  type DeliveryBucket,
+  type DeliveryChange,
+  type DeliveryChangeKind,
+  type DeliveryChangesPage,
+  type DeliveryGroupBy,
   type DeliveryScope,
+  type DeliveryStageKind,
+  type DeliveryTrend,
   type DoraMetrics,
+  type DoraPoint,
   type Promotion,
   type PromotionList,
   type ReleaseFindingCode,
@@ -169,6 +187,161 @@ export function toDoraMetrics(res: GetDoraMetricsResponse): DoraMetrics {
     // Unset is "no figure", not zero incidents: only a present message is mapped.
     alertTimeToRestore: res.alertTimeToRestore ? restore(res.alertTimeToRestore) : null,
   };
+}
+
+// ── The trend ────────────────────────────────────────────────────────────────
+
+const WIRE_BUCKET: Record<DeliveryBucket, WireBucket> = { day: WireBucket.DAY, week: WireBucket.WEEK };
+const WIRE_GROUP_BY: Record<DeliveryGroupBy, WireGroupBy> = {
+  none: WireGroupBy.UNSPECIFIED,
+  environment: WireGroupBy.ENVIRONMENT,
+  workload: WireGroupBy.WORKLOAD,
+};
+
+export interface DeliveryTrendRequest extends DeliveryScope {
+  /** Absent: the server's default, the last 30 days. */
+  window?: ObsWindow;
+  /** Absent: the server picks (day up to 92 days, week beyond). */
+  bucket?: DeliveryBucket;
+  groupBy: DeliveryGroupBy;
+  /** Narrows the figures to these workloads (each measured on its own). */
+  workloads?: string[];
+  /** 0 or absent: the server's 24. */
+  failureWindowHours?: number;
+}
+
+/** The DORA figures bucketed by day or week, as one series or one per environment or workload. */
+export function deliveryTrendRequest(req: DeliveryTrendRequest): MessageInitShape<typeof GetDeliveryTrendRequestSchema> {
+  return {
+    scope: wireDeliveryScope(req, req.window),
+    bucket: req.bucket ? WIRE_BUCKET[req.bucket] : WireBucket.UNSPECIFIED,
+    groupBy: WIRE_GROUP_BY[req.groupBy],
+    workloads: req.workloads?.length ? [...new Set(req.workloads)].sort() : [],
+    failureWindowHours: req.failureWindowHours ?? 0,
+  };
+}
+
+function mapDoraPoint(p: WireDoraPoint | undefined): DoraPoint {
+  return {
+    startMs: msOf(p?.start),
+    endMs: msOf(p?.end),
+    deployments: p?.deployments ?? 0,
+    rollbacks: p?.rollbacks ?? 0,
+    reapplies: p?.reapplies ?? 0,
+    failedChanges: p?.failedChanges ?? 0,
+    // Unset is "no deployments", not a 0% rate.
+    changeFailureRate: p?.changeFailureRate ?? null,
+    leadTimeMeasured: p?.leadTimeMeasured ?? 0,
+    leadTimeUnknown: p?.leadTimeUnknown ?? 0,
+    leadTimeMedianMs: durationMs(p?.leadTimeMedian),
+    timeToRestoreMedianMs: durationMs(p?.timeToRestoreMedian),
+  };
+}
+
+const BUCKET_OF: Record<WireBucket, DeliveryBucket> = { [WireBucket.UNSPECIFIED]: "day", [WireBucket.DAY]: "day", [WireBucket.WEEK]: "week" };
+const GROUP_BY_OF: Record<WireGroupBy, DeliveryGroupBy> = {
+  [WireGroupBy.UNSPECIFIED]: "none",
+  [WireGroupBy.ENVIRONMENT]: "environment",
+  [WireGroupBy.WORKLOAD]: "workload",
+};
+
+export function toDeliveryTrend(res: GetDeliveryTrendResponse): DeliveryTrend {
+  const d = res.definitions;
+  return {
+    windowStartMs: msOf(res.windowStart),
+    windowEndMs: msOf(res.windowEnd),
+    bucket: BUCKET_OF[res.bucket] ?? "day",
+    groupBy: GROUP_BY_OF[res.groupBy] ?? "none",
+    failureWindowHours: res.failureWindowHours,
+    series: res.series.map((s) => ({
+      groupKey: s.groupKey,
+      label: s.label || s.groupKey,
+      project: s.project,
+      points: s.points.map(mapDoraPoint),
+      total: mapDoraPoint(s.total),
+      failureDefinition: s.failureDefinition || d?.changeFailureRate || "",
+    })),
+    truncated: res.truncated,
+    definitions: {
+      deploymentFrequency: d?.deploymentFrequency ?? "",
+      leadTime: d?.leadTime ?? "",
+      changeFailureRate: d?.changeFailureRate ?? "",
+      timeToRestore: d?.timeToRestore ?? "",
+      workloads: d?.workloads ?? "",
+    },
+  };
+}
+
+// ── The value stream ─────────────────────────────────────────────────────────
+
+/** ListDeliveryChanges' page size: 50 by default, at most 200. */
+export const DELIVERY_CHANGES_PAGE = { default: 50, max: 200 } as const;
+
+export interface DeliveryChangesRequest extends DeliveryScope {
+  /** Releases cut in this window; absent: the server's default, the last 30 days. */
+  window?: ObsWindow;
+  pageSize?: number;
+  /** 0 or absent: the server's 24. */
+  failureWindowHours?: number;
+}
+
+/** The first page's request; the infinite read adds each next page's token. */
+export function deliveryChangesRequest(req: DeliveryChangesRequest): MessageInitShape<typeof ListDeliveryChangesRequestSchema> {
+  return {
+    scope: wireDeliveryScope(req, req.window),
+    pageSize: Math.min(req.pageSize ?? DELIVERY_CHANGES_PAGE.default, DELIVERY_CHANGES_PAGE.max),
+    failureWindowHours: req.failureWindowHours ?? 0,
+  };
+}
+
+const CHANGE_KIND_OF: Record<WireChangeKind, DeliveryChangeKind> = {
+  [WireChangeKind.UNSPECIFIED]: "unknown",
+  [WireChangeKind.PULL_REQUEST]: "pull_request",
+  [WireChangeKind.COMMIT]: "commit",
+  [WireChangeKind.RELEASE]: "release",
+};
+
+const STAGE_KIND_OF: Record<WireStageKind, DeliveryStageKind> = {
+  [WireStageKind.UNSPECIFIED]: "unknown",
+  [WireStageKind.COMMITTED]: "committed",
+  [WireStageKind.RELEASE_CUT]: "release_cut",
+  [WireStageKind.PROMOTED]: "promoted",
+  [WireStageKind.VERIFIED]: "verified",
+  [WireStageKind.REGRESSED]: "regressed",
+  [WireStageKind.ROLLED_BACK]: "rolled_back",
+  [WireStageKind.ALERT_FIRED]: "alert_fired",
+};
+
+function mapChange(c: WireDeliveryChange): DeliveryChange {
+  return {
+    id: c.id,
+    // A kind a newer server adds reads as unknown, never as a pull request.
+    kind: CHANGE_KIND_OF[c.kind] ?? "unknown",
+    prNumber: c.prNumber,
+    repository: c.repository,
+    title: c.title,
+    author: c.author,
+    commits: c.commits.map((k) => ({ sha: k.sha, subject: k.subject, author: k.author, timeMs: k.time ? msOf(k.time) : null })),
+    project: c.project,
+    releaseId: c.releaseId,
+    releaseVersion: c.releaseVersion,
+    stages: c.stages.map((s) => ({
+      kind: STAGE_KIND_OF[s.kind] ?? "unknown",
+      atMs: s.at ? msOf(s.at) : null,
+      envId: s.environmentId,
+      envName: s.environmentName,
+      releaseVersion: s.releaseVersion,
+      promotionId: s.promotionId,
+      targets: [...s.targets],
+      alertRule: s.alertRule,
+      countsAsFailure: s.countsAsFailure,
+    })),
+    failed: c.failed,
+  };
+}
+
+export function toDeliveryChangesPage(res: ListDeliveryChangesResponse): DeliveryChangesPage {
+  return { changes: res.changes.map(mapChange), nextPageToken: res.nextPageToken, definition: res.definition, failureDefinitions: { ...res.failureDefinitions } };
 }
 
 // ── Release health ───────────────────────────────────────────────────────────

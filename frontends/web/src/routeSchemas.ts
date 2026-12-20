@@ -18,6 +18,7 @@ import type { LaunchPlan } from "./components/OnboardingFlow/types";
 import { DASHBOARD_GROUPS } from "./components/Forge/Observability/Dashboards/dashboardGroups";
 import { COMPARE_MODES, REFRESH_INTERVALS } from "./components/Forge/Observability/Dashboards/dashboardModel";
 import { RELEASE_TABS, STATUS_FILTERS } from "./components/Forge/Releases/releaseModel";
+import { DELIVERY_GROUPINGS, DELIVERY_RANGES, RELEASES_TABS } from "./components/Forge/Releases/deliveryModel";
 import { OVERVIEW_KIND_FILTERS, OVERVIEW_STATUS_FILTERS, WORKLOAD_TABS } from "./components/Forge/Workloads/workloadModel";
 import { AI_GROUPINGS, ALERTS_TABS, OBS_VIEWS, type ObsSearch } from "./components/Forge/Observability/obsSearch";
 import { isBucketName, isSendableKey, MAX_TOKEN_LENGTH, type StorageSearch } from "./components/Forge/Storage/storageUrl-model";
@@ -761,6 +762,11 @@ export const forgeConsoleReleasesSearchSchema = z.object({
   every: z.boolean().optional().catch(undefined),
   /** The deploy whose output is open in the Deploys section (the Overview's banner links here). */
   deploy: textParam,
+  /** The tab: the list (absent) or Delivery, and Delivery's window, bucket and grouping (Releases/deliveryModel.ts). */
+  tab: z.enum(RELEASES_TABS).optional().catch(undefined),
+  range: z.enum(DELIVERY_RANGES).optional().catch(undefined),
+  bucket: z.enum(["day", "week"]).optional().catch(undefined),
+  by: z.enum(DELIVERY_GROUPINGS).optional().catch(undefined),
 });
 
 /** Activity: the console scope and every audit filter, validated by the URL model. */

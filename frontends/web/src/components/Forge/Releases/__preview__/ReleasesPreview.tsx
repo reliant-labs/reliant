@@ -11,6 +11,7 @@
  * deliveryOverlays.releases). The harness's URL says where it opens:
  *
  *   /forge-releases-preview                                   the list, scoped to prod
+ *   /forge-releases-preview?tab=delivery                      the Delivery tab (&range=90d|365d &bucket=week &by=workload)
  *   /forge-releases-preview?version=v1.8.3                    a release
  *   …&tab=rollout|checks|artifacts|health   &env=all|staging|dev
  *   …&case=empty|error|loading|ledger-failed|compare-fails
@@ -38,14 +39,34 @@ const CASES = [
   { id: "compare-fails", label: "CompareReleases fails", overlay: overlays["compare-fails"] },
 ] as const;
 
-type PreviewSearch = { version?: string; env?: string; tab?: string; base?: string; in?: string; case?: string; dark?: boolean | string | number; scheme?: string };
+type PreviewSearch = {
+  version?: string;
+  env?: string;
+  tab?: string;
+  base?: string;
+  in?: string;
+  range?: string;
+  bucket?: string;
+  by?: string;
+  case?: string;
+  dark?: boolean | string | number;
+  scheme?: string;
+};
 
 export default function ReleasesPreview() {
   const search = useSearch({ strict: false }) as PreviewSearch;
   const caseId = search.case ?? "data";
   const active = CASES.find((c) => c.id === caseId) ?? CASES[0];
   const page = search.version ? ({ kind: "release", version: search.version } as const) : ({ kind: "releases" } as const);
-  const path = withSearch(consolePath(DEMO_PROJECT, page), { env: search.env ?? "prod", tab: search.tab, base: search.base, in: search.in });
+  const path = withSearch(consolePath(DEMO_PROJECT, page), {
+    env: search.env ?? "prod",
+    tab: search.tab,
+    base: search.base,
+    in: search.in,
+    range: search.range,
+    bucket: search.bucket,
+    by: search.by,
+  });
   return (
     <ConsoleFixturePreview
       key={`${caseId}|${path}`}

@@ -93,7 +93,12 @@ export interface TimeToRestore {
   source: string;
   /** Restored incidents: the ones the median and mean cover. */
   failures: number;
-  /** Alert-based only: incidents that started in the window and have not resolved. In neither median nor mean; always 0 for the ledger. */
+  /**
+   * Incidents that started in the window and are not restored yet, in neither
+   * the median nor the mean: alerts not resolved, or (the ledger) failed
+   * changes still running because nothing has replaced them yet. Always 0 for
+   * the ledger under the rollback-only default, where the rollback is the replacement.
+   */
   ongoing: number;
   medianMs: number | null;
   meanMs: number | null;
@@ -116,6 +121,140 @@ export interface DoraMetrics {
    * a set figure with zero counts means alert history was read and nothing fired.
    */
   alertTimeToRestore: TimeToRestore | null;
+}
+
+// ── The trend (DeliveryInsightsService.GetDeliveryTrend) ─────────────────────
+
+/** A trend point's width: UTC calendar days, or ISO weeks from Monday 00:00 UTC. */
+export type DeliveryBucket = "day" | "week";
+/** What one series is: the whole scope, one environment, or one workload. */
+export type DeliveryGroupBy = "none" | "environment" | "workload";
+
+/**
+ * The four figures over [startMs, endMs): one bucket of a series, or its
+ * whole-window total. As in DoraMetrics, a figure with nothing to measure is
+ * null, never 0.
+ */
+export interface DoraPoint {
+  startMs: number;
+  endMs: number;
+  deployments: number;
+  rollbacks: number;
+  reapplies: number;
+  failedChanges: number;
+  /** failedChanges / deployments; null when there were no deployments. */
+  changeFailureRate: number | null;
+  leadTimeMeasured: number;
+  leadTimeUnknown: number;
+  /** Null when no deployment's commit time is known. */
+  leadTimeMedianMs: number | null;
+  /** Ledger time to restore over the failed changes; null when none failed. */
+  timeToRestoreMedianMs: number | null;
+}
+
+export interface DeliveryTrendSeries {
+  /** "" for no grouping; the environment id; the workload name. */
+  groupKey: string;
+  /** What a person reads: the environment's or workload's name ("" for no grouping). */
+  label: string;
+  /** Environment grouping only: the environment's forge project. */
+  project: string;
+  /** Oldest first, one per bucket, empty buckets included. */
+  points: DoraPoint[];
+  /** The series over the whole window. */
+  total: DoraPoint;
+  /** The failed-change definition this series was counted by. */
+  failureDefinition: string;
+}
+
+export interface DeliveryDefinitions {
+  deploymentFrequency: string;
+  leadTime: string;
+  changeFailureRate: string;
+  timeToRestore: string;
+  /** Set when grouped by, or narrowed to, workloads: how a workload's deployment is counted. */
+  workloads: string;
+}
+
+export interface DeliveryTrend {
+  windowStartMs: number;
+  windowEndMs: number;
+  /** The bucket the server used (it picks one when none was asked for). */
+  bucket: DeliveryBucket;
+  groupBy: DeliveryGroupBy;
+  failureWindowHours: number;
+  /** By group key ascending. */
+  series: DeliveryTrendSeries[];
+  /** More workloads deployed than the server returns (50): these are the busiest. */
+  truncated: boolean;
+  definitions: DeliveryDefinitions;
+}
+
+// ── The value stream (DeliveryInsightsService.ListDeliveryChanges) ───────────
+
+/** A merged pull request, a commit naming none, or a release with no recorded commit range. */
+export type DeliveryChangeKind = "pull_request" | "commit" | "release" | "unknown";
+
+/** One step of a change on its way to each environment. */
+export type DeliveryStageKind = "committed" | "release_cut" | "promoted" | "verified" | "regressed" | "rolled_back" | "alert_fired" | "unknown";
+
+export interface DeliveryChangeStage {
+  kind: DeliveryStageKind;
+  /** Null when the server sent no time. */
+  atMs: number | null;
+  /** The environment, for the per-environment stages; "" otherwise. */
+  envId: string;
+  envName: string;
+  /** The release whose promotion carried the change there. */
+  releaseVersion: string;
+  promotionId: string;
+  /** The components a scoped deploy moved; empty when the whole release moved. */
+  targets: string[];
+  /** alert_fired only: the alert rule that fired. */
+  alertRule: string;
+  /**
+   * regressed, rolled_back, alert_fired: the environment's DORA policy counts
+   * this stage as the change failing there. A regression in an environment
+   * whose policy does not count obs_check_regressed is shown, not counted.
+   */
+  countsAsFailure: boolean;
+}
+
+export interface DeliveryChangeCommit {
+  sha: string;
+  subject: string;
+  author: string;
+  timeMs: number | null;
+}
+
+export interface DeliveryChange {
+  id: string;
+  kind: DeliveryChangeKind;
+  /** Pull requests only; 0 otherwise. */
+  prNumber: number;
+  /** The repository the release was cut from ("github.com/acme/shop"); "" when none was recorded. */
+  repository: string;
+  title: string;
+  author: string;
+  /** Newest first. */
+  commits: DeliveryChangeCommit[];
+  project: string;
+  releaseId: string;
+  releaseVersion: string;
+  /** Oldest first. */
+  stages: DeliveryChangeStage[];
+  /** A stage counts as failure: the change failed somewhere by that environment's DORA policy. */
+  failed: boolean;
+}
+
+export interface DeliveryChangesPage {
+  changes: DeliveryChange[];
+  /** "" on the last page. */
+  nextPageToken: string;
+  /** What a change is and how each stage is read, in the server's words. */
+  definition: string;
+  /** Each environment's failed-change definition (its DORA policy), by environment id. */
+  failureDefinitions: Record<string, string>;
 }
 
 /** ListReleases' own bounds: the newest `limit` (max 2000) over at most 366 days. */

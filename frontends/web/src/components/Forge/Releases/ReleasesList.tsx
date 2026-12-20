@@ -21,7 +21,7 @@
  * (or the footer's one click) shows the rest.
  */
 
-import { useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, Tag as TagIcon } from "lucide-react";
 
 import Card from "@/components/forge-ui/card";
@@ -29,9 +29,11 @@ import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_tabl
 import { FilterBar, FilterMenu, FilterSearch } from "@/components/forge-ui/filter_bar";
 import Link from "@/components/forge-ui/link";
 import type { StatusTone } from "@/components/forge-ui/status";
+import Tabs from "@/components/forge-ui/tabs";
 import { DOCS, GettingStarted } from "@/components/Forge/GettingStarted";
 import { ConsolePageHeader } from "../Console/severalSectionContext";
 import { useDoraMetrics, useObservabilityOrg } from "@/hooks/observability-queries";
+import { isChunkLoadError, staleChunkModule } from "@/lib/lazyRoute";
 import { cn } from "@/lib/utils";
 import type { DeliveryScope } from "@/services/controlPlane/observability/deliveryTypes";
 
@@ -70,8 +72,19 @@ import {
 import { releasesSummary } from "./releasesSummary";
 import { useReleaseData } from "./useReleaseData";
 import { useReleaseTestsColumn } from "../Tests/surfaces/ReleaseTestsColumn";
+import { RELEASES_TAB_LABELS, RELEASES_TABS, type DeliverySearch, type ReleasesTab } from "./deliveryModel";
 
-export interface ReleasesSearch {
+// Its own chunk: uPlot and the Delivery tab load only when the tab is opened.
+const DeliveryTab = lazy(() =>
+  import("./DeliveryTab")
+    .then((module) => ({ default: module.DeliveryTab }))
+    .catch((error: unknown) => {
+      if (!isChunkLoadError(error)) throw error;
+      return staleChunkModule(error, "default") as unknown as { default: typeof import("./DeliveryTab").DeliveryTab };
+    })
+);
+
+export interface ReleasesSearch extends DeliverySearch {
   q?: string;
   author?: string;
   status?: StatusFilter;
@@ -106,6 +119,8 @@ export interface ReleasesListProps {
   promote: PromoteControl;
   /** The scope names a local environment, which runs the working tree and has no releases by design. */
   scopeIsLocal?: boolean;
+  /** This page's Delivery tab, for the DORA strip's link to it. */
+  deliveryHref?: string;
 }
 
 /** The environment a mutating action targets when the scope is not one long-lived environment. */
@@ -114,7 +129,7 @@ function actionEnvOf(env: string, model: ReleaseModel): string | null {
   return referenceEnv(model.longEnvs)?.name ?? null;
 }
 
-export function ReleasesList({ project, env, envs, envsLoading, search, onSearch, releaseHref, promote, scopeIsLocal = false }: ReleasesListProps) {
+export function ReleasesList({ project, env, envs, envsLoading, search, onSearch, releaseHref, promote, scopeIsLocal = false, deliveryHref }: ReleasesListProps) {
   const data = useReleaseData(project, envs);
   const [promoting, setPromoting] = useState<string | null>(null);
   const model = data.model;
@@ -142,6 +157,7 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
   // console flow that cuts without deploying (the mockup's button only says so
   // in a toast). Deploying lives on each environment's page.
   const { subtitle, intro, led, releasesExplainer } = useConsoleNavExtras();
+  const tab: ReleasesTab = search.tab === "delivery" ? "delivery" : "releases";
   // The led console's one sentence: what the scope runs, who promoted it, and what its checks said.
   const summary = led && model ? releasesSummary(model, env === ENV_ALL ? null : env) : null;
   const header = (
@@ -167,8 +183,25 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
         className="mb-0"
       />
       {intro?.("releases")}
+      <Tabs
+        tabs={RELEASES_TABS.map((id) => ({ id, label: RELEASES_TAB_LABELS[id] }))}
+        activeTab={tab}
+        onChange={(id) => onSearch({ tab: id === "delivery" ? "delivery" : undefined })}
+        ariaLabel="Releases"
+      />
     </>
   );
+
+  if (tab === "delivery") {
+    return (
+      <div className="space-y-4" data-testid="releases" data-state="delivery">
+        {header}
+        <Suspense fallback={<p className="text-meta text-ink-muted" data-testid="delivery-loading">Loading delivery figures…</p>}>
+          <DeliveryTab project={project} env={env} envs={envs} search={search} onSearch={onSearch} releaseHref={releaseHref} />
+        </Suspense>
+      </div>
+    );
+  }
 
   if (data.releases.error) {
     return (
@@ -235,7 +268,7 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
     <div className="space-y-4" data-testid="releases" data-state={loading ? "loading" : "ready"}>
       {header}
 
-      <DeliveryFacts project={project} env={env} scopedEnv={scopedEnv} />
+      <DeliveryFacts project={project} env={env} scopedEnv={scopedEnv} trendHref={deliveryHref} />
 
       {loading || !model ? <PipelineSkeleton /> : <Pipeline model={model} env={env} releaseHref={releaseHref} promote={promote} />}
 
@@ -385,13 +418,13 @@ function rowMenu(
 
 const DORA_DAYS = 30;
 
-function DeliveryFacts({ project, env, scopedEnv }: { project: string; env: string; scopedEnv: ReleaseEnv | null }) {
+function DeliveryFacts({ project, env, scopedEnv, trendHref }: { project: string; env: string; scopedEnv: ReleaseEnv | null; trendHref?: string }) {
   const org = useObservabilityOrg();
   const scope = useMemo(
     () => (org.orgId ? { orgId: org.orgId, projectId: project, envIds: env === ENV_ALL || !scopedEnv ? [] : [scopedEnv.id] } : null),
     [org.orgId, project, env, scopedEnv]
   );
-  return <DeliveryStrip scope={scope} where={env === ENV_ALL ? "all environments" : env} loading={org.isLoading} />;
+  return <DeliveryStrip scope={scope} where={env === ENV_ALL ? "all environments" : env} loading={org.isLoading} trendHref={trendHref} />;
 }
 
 const percent = (rate: number) => `${rate < 0.1 && rate > 0 ? (rate * 100).toFixed(1) : Math.round(rate * 100)}%`;
@@ -401,8 +434,20 @@ const percent = (rate: number) => `${rate < 0.1 && rate > 0 ? (rate * 100).toFix
  * (above), or several apps' at once (DeliveryScope.projectIds: the blended
  * Releases page). Each label carries the server's own definition on hover.
  */
-export function DeliveryStrip({ scope, where, loading = false }: { scope: DeliveryScope | null; where: string; loading?: boolean }) {
-  const dora = useDoraMetrics(scope, DORA_DAYS, 24);
+export function DeliveryStrip({
+  scope,
+  where,
+  loading = false,
+  trendHref,
+}: {
+  scope: DeliveryScope | null;
+  where: string;
+  loading?: boolean;
+  /** The Delivery tab, where these figures are drawn over time: the strip links there when set. */
+  trendHref?: string;
+}) {
+  // 0: each environment's own failure window (its DORA policy's; 24 hours without one). A number would override them all.
+  const dora = useDoraMetrics(scope, DORA_DAYS, 0);
   const pending = loading || dora.isLoading;
   if (!pending && !dora.data) {
     return (
@@ -419,7 +464,9 @@ export function DeliveryStrip({ scope, where, loading = false }: { scope: Delive
   const alerts = data?.alertTimeToRestore ?? null;
   // What the deployment count leaves out, said where the count is.
   const notCounted = df ? [df.rollbacks && `${df.rollbacks} rollback${df.rollbacks === 1 ? "" : "s"}`, df.reapplies && `${df.reapplies} re-apply`].filter(Boolean) : [];
-  const restored = !!ttr && (ttr.failures > 0 || (!!alerts && alerts.failures > 0));
+  const restored = !!ttr && (ttr.failures > 0 || ttr.ongoing > 0 || (!!alerts && alerts.failures > 0));
+  // A failed change nothing has replaced yet (a policy counting regressions or alerts) is ongoing, kept out of the median.
+  const ongoing = [ttr?.ongoing && `${ttr.ongoing} failed change${ttr.ongoing === 1 ? "" : "s"} still running`, alerts?.ongoing && `${alerts.ongoing} alert${alerts.ongoing === 1 ? "" : "s"} ongoing`].filter(Boolean);
   const cells: StatCell[] = [
     {
       id: "deployments",
@@ -427,6 +474,7 @@ export function DeliveryStrip({ scope, where, loading = false }: { scope: Delive
       hint: `to ${where}, ${DORA_DAYS} days`,
       figure: df ? df.deployments : null,
       detail: df ? `${formatPerDay(df.perDay)}${notCounted.length ? `; not counted: ${notCounted.join(", ")}` : ""}` : undefined,
+      link: trendHref ? { label: "Trend and value stream", href: trendHref } : undefined,
     },
     {
       id: "lead-time",
@@ -448,7 +496,7 @@ export function DeliveryStrip({ scope, where, loading = false }: { scope: Delive
       label: <span title={[ttr!.definition, alerts && `From alerts: ${alerts.failures ? formatSpan(alerts.medianMs) : "nothing resolved"}${alerts.ongoing ? `, ${alerts.ongoing} ongoing` : ""}.`].filter(Boolean).join(" ")}>Time to restore</span>,
       hint: "median",
       figure: formatSpan(ttr!.failures > 0 ? ttr!.medianMs : (alerts?.medianMs ?? null)),
-      detail: alerts?.ongoing ? `${alerts.ongoing} ongoing` : undefined,
+      detail: ongoing.length ? ongoing.join(", ") : undefined,
     });
   }
   return <StatStrip cells={cells} label={`Delivery to ${where}, last ${DORA_DAYS} days`} testId="releases-dora" />;

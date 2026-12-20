@@ -11,17 +11,29 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { create, fromJson } from "@bufbuild/protobuf";
 
 import { GetReleaseHealthResponseSchema, ReleaseFindingCode } from "@/gen/controlplane/services/observability/v1/observability_pb";
+import {
+  DeliveryBucket,
+  DeliveryChangeKind,
+  DeliveryChangeStageKind,
+  DeliveryGroupBy,
+  GetDeliveryTrendResponseSchema,
+  ListDeliveryChangesResponseSchema,
+} from "@/gen/controlplane/services/delivery_insights/v1/delivery_insights_pb";
 import { DurationSchema, TimestampSchema } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { msOf } from "../api";
 import {
+  deliveryChangesRequest,
+  deliveryTrendRequest,
   durationMs,
   findingCodeOf,
   getDoraMetrics,
   getReleaseHealth,
   listReleases,
   mapReleaseHealth,
+  toDeliveryChangesPage,
+  toDeliveryTrend,
 } from "../deliveryApi";
 import { deliveryErrorKind } from "../errors";
 
@@ -240,5 +252,95 @@ describe("GetReleaseHealth", () => {
     const h = mapReleaseHealth(fromJson(GetReleaseHealthResponseSchema, { services: [{ service: "worker" }] }));
     expect(h).toMatchObject({ promotion: null, before: null, after: null, verdict: "unknown", notEvaluated: [] });
     expect(h.services[0]).toMatchObject({ before: null, after: null });
+  });
+});
+
+describe("GetDeliveryTrend", () => {
+  it("sends the scope, the bucket and grouping as the wire's enums, and the workloads once each, sorted", () => {
+    const req = deliveryTrendRequest({ orgId: "org-1", projectId: "shop", envIds: ["env-prod"], groupBy: "workload", bucket: "week", workloads: ["worker", "api", "worker"], failureWindowHours: 48 });
+    expect(req).toMatchObject({ bucket: DeliveryBucket.WEEK, groupBy: DeliveryGroupBy.WORKLOAD, workloads: ["api", "worker"], failureWindowHours: 48 });
+    expect(req.scope).toMatchObject({ orgId: "org-1", projectId: "shop", envIds: ["env-prod"] });
+    // No bucket asked for: the server picks; no grouping: one series.
+    expect(deliveryTrendRequest({ orgId: "org-1", envIds: [], groupBy: "none" })).toMatchObject({ bucket: DeliveryBucket.UNSPECIFIED, groupBy: DeliveryGroupBy.UNSPECIFIED, workloads: [], failureWindowHours: 0 });
+  });
+
+  it("keeps a figure the server left unset as null, never 0", () => {
+    const t = toDeliveryTrend(
+      create(GetDeliveryTrendResponseSchema, {
+        windowStart: ts(T - 86_400_000),
+        windowEnd: ts(T),
+        bucket: DeliveryBucket.DAY,
+        groupBy: DeliveryGroupBy.ENVIRONMENT,
+        failureWindowHours: 24,
+        truncated: true,
+        definitions: { changeFailureRate: "rolled back within 24h", workloads: "" },
+        series: [
+          {
+            groupKey: "env-prod",
+            label: "prod",
+            project: "shop",
+            points: [{ start: ts(T - 86_400_000), end: ts(T), deployments: 0, leadTimeUnknown: 1 }],
+            total: { start: ts(T - 86_400_000), end: ts(T), deployments: 4, failedChanges: 1, changeFailureRate: 0.25, leadTimeMedian: dur(90_000), timeToRestoreMedian: dur(1_800_000) },
+          },
+          // A series a server labels with its key only.
+          { groupKey: "api" },
+        ],
+      })
+    );
+    expect(t).toMatchObject({ windowStartMs: T - 86_400_000, windowEndMs: T, bucket: "day", groupBy: "environment", truncated: true });
+    expect(t.series[0]!.points[0]).toMatchObject({ deployments: 0, changeFailureRate: null, leadTimeMedianMs: null, timeToRestoreMedianMs: null, leadTimeUnknown: 1 });
+    expect(t.series[0]!.total).toMatchObject({ deployments: 4, failedChanges: 1, changeFailureRate: 0.25, leadTimeMedianMs: 90_000, timeToRestoreMedianMs: 1_800_000 });
+    // The series' own failure definition falls back to the response's.
+    expect(t.series[0]!.failureDefinition).toBe("rolled back within 24h");
+    expect(t.series[1]).toMatchObject({ label: "api", total: { deployments: 0, changeFailureRate: null } });
+  });
+});
+
+describe("ListDeliveryChanges", () => {
+  it("asks for a page inside the server's bound", () => {
+    expect(deliveryChangesRequest({ orgId: "org-1", envIds: [] })).toMatchObject({ pageSize: 50, failureWindowHours: 0 });
+    expect(deliveryChangesRequest({ orgId: "org-1", envIds: [], pageSize: 1000 }).pageSize).toBe(200);
+  });
+
+  it("maps each change and its stages, a kind it does not know as unknown", () => {
+    const page = toDeliveryChangesPage(
+      create(ListDeliveryChangesResponseSchema, {
+        nextPageToken: "n",
+        definition: "A change is…",
+        failureDefinitions: { "env-prod": "rollback or alert:HighErrorRate within 4h" },
+        changes: [
+          {
+            id: "rel-1/pr-7",
+            kind: DeliveryChangeKind.PULL_REQUEST,
+            prNumber: 7,
+            repository: "github.com/acme/shop",
+            title: "feat",
+            author: "ada",
+            commits: [{ sha: "abc", subject: "feat", author: "ada", time: ts(T - 1000) }, { sha: "def" }],
+            releaseVersion: "v1",
+            stages: [
+              { kind: DeliveryChangeStageKind.PROMOTED, at: ts(T), environmentId: "env-prod", environmentName: "prod", releaseVersion: "v2", promotionId: "p1", targets: ["api"] },
+              { kind: 42 as DeliveryChangeStageKind },
+              { kind: DeliveryChangeStageKind.ALERT_FIRED, at: ts(T + 1000), environmentId: "env-prod", alertRule: "HighErrorRate", countsAsFailure: true },
+            ],
+            failed: true,
+          },
+          { id: "x", kind: 9 as DeliveryChangeKind },
+        ],
+      })
+    );
+    expect(page.nextPageToken).toBe("n");
+    expect(page.definition).toBe("A change is…");
+    const [c, odd] = page.changes;
+    expect(c).toMatchObject({ kind: "pull_request", prNumber: 7, repository: "github.com/acme/shop", failed: true });
+    expect(c!.commits).toEqual([
+      { sha: "abc", subject: "feat", author: "ada", timeMs: T - 1000 },
+      { sha: "def", subject: "", author: "", timeMs: null },
+    ]);
+    expect(c!.stages[0]).toEqual({ kind: "promoted", atMs: T, envId: "env-prod", envName: "prod", releaseVersion: "v2", promotionId: "p1", targets: ["api"], alertRule: "", countsAsFailure: false });
+    expect(c!.stages[1]).toMatchObject({ kind: "unknown", atMs: null });
+    expect(c!.stages[2]).toMatchObject({ kind: "alert_fired", alertRule: "HighErrorRate", countsAsFailure: true });
+    expect(page.failureDefinitions).toEqual({ "env-prod": "rollback or alert:HighErrorRate within 4h" });
+    expect(odd!.kind).toBe("unknown");
   });
 });

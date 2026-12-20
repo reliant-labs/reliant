@@ -86,7 +86,18 @@ import {
 } from "@/services/controlPlane/observability/api";
 import { serviceGraphCatalogRequest, serviceGraphRequest, toServiceGraph, toServiceGraphCatalog } from "@/services/controlPlane/observability/graphApi";
 import type { CatalogRequest, GraphRequest } from "@/services/controlPlane/observability/graphTypes";
-import { doraMetricsRequest, mapReleaseHealth, releaseHealthRequest, releasesRequest, toDoraMetrics, toPromotionList } from "@/services/controlPlane/observability/deliveryApi";
+import {
+  deliveryChangesRequest,
+  deliveryTrendRequest,
+  doraMetricsRequest,
+  mapReleaseHealth,
+  releaseHealthRequest,
+  releasesRequest,
+  toDeliveryChangesPage,
+  toDeliveryTrend,
+  toDoraMetrics,
+  toPromotionList,
+} from "@/services/controlPlane/observability/deliveryApi";
 import {
   getIssueRequest,
   type IssueTimeRangeInit,
@@ -115,9 +126,16 @@ import { useGetObservabilityUsage } from "@/hooks/controlplane/observability-bil
 import { useObsQuota } from "@/services/controlPlane/observability/ObsQuotaContext";
 import type { ListActivityResponse } from "@/gen/controlplane/services/activity/v1/activity_pb";
 import { activityServiceKeys, useListActivityFacets, useListActivityInfinite } from "@/hooks/controlplane/activity-service-hooks_gen";
-import { deliveryInsightsServiceKeys, useGetDoraMetrics, useListReleases } from "@/hooks/controlplane/delivery-insights-service-hooks_gen";
+import {
+  deliveryInsightsServiceKeys,
+  useGetDeliveryTrend,
+  useGetDoraMetrics,
+  useListDeliveryChangesInfinite,
+  useListReleases,
+} from "@/hooks/controlplane/delivery-insights-service-hooks_gen";
+import type { ListDeliveryChangesResponse } from "@/gen/controlplane/services/delivery_insights/v1/delivery_insights_pb";
 import { activityFacetsRequest, activityRequest, toActivityFacets, toActivityList, type ActivityFilters, type ActivityList } from "@/services/controlPlane/observability/activityApi";
-import type { DeliveryScope, ReleaseHealth } from "@/services/controlPlane/observability/deliveryTypes";
+import type { DeliveryBucket, DeliveryChangesPage, DeliveryGroupBy, DeliveryScope, ReleaseHealth } from "@/services/controlPlane/observability/deliveryTypes";
 import { alertingRetry, FilterUnsupportedError, issuesRetry, obsRetry, obsRetryDelay, releaseHealthRetry } from "@/services/controlPlane/observability/errors";
 import type {
   AddIssueCommentRequest,
@@ -1082,6 +1100,52 @@ export function useDoraMetrics(scope: DeliveryScope | null, days: number, failur
     staleTime: 60_000,
     retry: obsRetry, retryDelay: obsRetryDelay,
   });
+}
+
+/**
+ * DORA over the last `days` as a trend (GetDeliveryTrend): bucketed by day or
+ * week (absent: the server picks), one series per environment or workload.
+ * A control plane from before the rpc answers Unimplemented
+ * (isDeliveryTrendUnsupported), which the Delivery tab says in words.
+ */
+export function useDeliveryTrend(
+  scope: DeliveryScope | null,
+  query: { days: number; bucket?: DeliveryBucket; groupBy: DeliveryGroupBy; failureHours: number }
+) {
+  return useGetDeliveryTrend(
+    deliveryTrendRequest({ ...(scope ?? NO_DELIVERY_SCOPE), window: relativeWindow(query.days * 86_400_000), bucket: query.bucket, groupBy: query.groupBy, failureWindowHours: query.failureHours }),
+    {
+      select: toDeliveryTrend,
+      enabled: !!scope,
+      staleTime: 60_000,
+      retry: deliveryReadRetry, retryDelay: obsRetryDelay,
+    }
+  );
+}
+
+const deliveryChangesPages = (data: InfiniteData<ListDeliveryChangesResponse, string>): InfiniteData<DeliveryChangesPage, string> => ({
+  ...data,
+  pages: data.pages.map(toDeliveryChangesPage),
+});
+
+/** The value stream (ListDeliveryChanges): the changes of the releases cut in the last `days`, newest release first, a page at a time. */
+export function useDeliveryChanges(scope: DeliveryScope | null, days: number, failureHours: number) {
+  return useListDeliveryChangesInfinite(deliveryChangesRequest({ ...(scope ?? NO_DELIVERY_SCOPE), window: relativeWindow(days * 86_400_000), failureWindowHours: failureHours }), {
+    select: deliveryChangesPages,
+    enabled: !!scope,
+    staleTime: 60_000,
+    retry: deliveryReadRetry, retryDelay: obsRetryDelay,
+  });
+}
+
+/** A control plane from before GetDeliveryTrend / ListDeliveryChanges: Unimplemented, or the 404 Connect reads as it. */
+export function isDeliveryReadUnsupported(error: unknown): boolean {
+  return error instanceof ConnectError && error.code === Code.Unimplemented;
+}
+
+/** obsRetry, except that an rpc this control plane does not serve is not retried: it will not start serving it in a second. */
+function deliveryReadRetry(failureCount: number, error: unknown): boolean {
+  return !isDeliveryReadUnsupported(error) && obsRetry(failureCount, error);
 }
 
 /**
