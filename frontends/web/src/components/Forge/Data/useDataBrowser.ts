@@ -123,6 +123,7 @@ const BROWSE_MAX_LIMIT = 500;
 export interface BoundedRows {
   columns: { name: string; pgType: string }[];
   rows: DbCell[][];
+  truncatedCells: number[][];
   more: boolean;
 }
 
@@ -141,6 +142,7 @@ export function useBrowseRows(input: BrowseInput | null, max: number) {
       forReader(reader, async (): Promise<BoundedRows> => {
         const reads = readsOf(context);
         const rows: DbCell[][] = [];
+        const truncatedCells: number[][] = [];
         let columns: BoundedRows["columns"] = [];
         let offset = input!.offset;
         for (;;) {
@@ -148,10 +150,11 @@ export function useBrowseRows(input: BrowseInput | null, max: number) {
           const page = await reads.browseTable({ ...input!, limit: Math.min(BROWSE_MAX_LIMIT, want), offset, count: "none" }, { signal: context.signal });
           columns = page.columns;
           rows.push(...page.rows);
+          truncatedCells.push(...page.rows.map((_, i) => page.truncatedCells[i] ?? []));
           if (!page.hasMore || rows.length > max || page.rows.length === 0) break;
           offset = page.nextOffset;
         }
-        return { columns, rows: rows.slice(0, max), more: rows.length > max };
+        return { columns, rows: rows.slice(0, max), truncatedCells: truncatedCells.slice(0, max), more: rows.length > max };
       }),
     enabled: !!input && !!reader.principalId && max >= 0,
     staleTime: 60_000,

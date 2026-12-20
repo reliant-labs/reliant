@@ -147,11 +147,34 @@ export function useAdminBatchRuns(environmentId: string, batchId: string, settle
   });
 }
 
-/** The environment's runs waiting for approval, newest first (the first page: a person decides the recent ones). */
+/** All pending requests and each batch's full scope, published only after every page is read. */
 export function usePendingAdminRuns(environmentId: string) {
-  return useListAdminActionRuns(listAdminActionRunsRequest(environmentId, { statuses: ["pending_approval"] }, "", RUNS_MAX_PAGE), {
+  return useQuery({
+    queryKey: [...adminActionsServiceKeys.all, "pending-runs", environmentId],
+    queryFn: async (context) => {
+      const readAll = async (filter: AdminRunsFilter): Promise<AdminRunView[]> => {
+        const runs: AdminRunView[] = [];
+        const cursors = new Set<string>();
+        let cursor = "";
+        do {
+          if (cursors.has(cursor)) throw new Error("The runs cursor repeated; approval scope could not be read.");
+          cursors.add(cursor);
+          const response = await context.client.fetchQuery({
+            ...adminActionsServiceQueries.listAdminActionRuns(listAdminActionRunsRequest(environmentId, filter, cursor, RUNS_MAX_PAGE)),
+            staleTime: 0,
+          });
+          const page = toRunsPage(response);
+          runs.push(...page.runs);
+          cursor = page.nextCursor;
+        } while (cursor);
+        return runs;
+      };
+      const pending = await readAll({ statuses: ["pending_approval"] });
+      const batches = [...new Set(pending.map((run) => run.batchId).filter(Boolean))];
+      const members = await Promise.all(batches.map((batchId) => readAll({ batchId })));
+      return { runs: [...pending.filter((run) => !run.batchId), ...members.flat()], nextCursor: "" };
+    },
     ...READ,
-    select: toRunsPage,
     enabled: !!environmentId,
   });
 }

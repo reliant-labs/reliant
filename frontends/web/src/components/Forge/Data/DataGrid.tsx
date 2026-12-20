@@ -178,7 +178,7 @@ export function DataGrid({ env, database, table, tables, search, access, onSearc
             // A row opens on the grid's whole view, so the row page's Back returns to it.
             rowHref={(row) => linkTo(patchSearch(search, { row }))}
             rowActions={rowActions}
-            onRowAction={(action, record, rowParam) => setActing({ action, record, rowParam })}
+            onRowAction={(action, record, rowParam, truncatedColumns) => setActing({ action, record, rowParam, truncatedColumns })}
           />
           {page.truncated && (
             <p className="text-xs text-ink-muted" data-testid="data-page-cut">
@@ -285,7 +285,7 @@ function GridTable({
   rowHref: (row: string) => string;
   /** The admin actions each row offers; empty for none. */
   rowActions: readonly AdminActionView[];
-  onRowAction: (action: AdminActionView, record: ReadonlyMap<string, DbCell>, rowParam: string | null) => void;
+  onRowAction: (action: AdminActionView, record: ReadonlyMap<string, DbCell>, rowParam: string | null, truncatedColumns: string[]) => void;
 }) {
   const [open, setOpen] = useState<OpenCell | null>(null);
   const meta = useMemo(() => new Map(table.columns.map((c) => [c.name, c])), [table.columns]);
@@ -381,7 +381,7 @@ function GridTable({
                           <RowActionsMenu
                             actions={rowActions}
                             label={`Admin actions for ${hasKey ? table.primaryKey.map((k) => `${k} ${record.get(k)}`).join(", ") : `row ${rowIndex + 1}`}`}
-                            onPick={(action) => onRowAction(action, record, rowParam)}
+                            onPick={(action) => onRowAction(action, record, rowParam, page.columns.filter((_, i) => cutCells.has(i)).map((column) => column.name))}
                           />
                         </span>
                       )}

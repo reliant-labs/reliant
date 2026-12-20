@@ -18,6 +18,7 @@ import { hasErrorReason } from "@/lib/errorReasons";
 import type { AdminActionView, AdminRunStatus, AdminRunView } from "@/services/controlPlane/adminActions/adminActionsApi";
 import type { DbCell } from "@/services/controlPlane/observability/appDatabaseApi";
 
+import { cellCut } from "../Data/dataCells-model";
 import { adminActionForm, newIdempotencyKey, requestJson } from "./adminActionForm";
 import { invokeFailure, type InvokeFailure } from "./adminActionsModel";
 
@@ -42,15 +43,19 @@ export function actionsForTable(actions: readonly AdminActionView[], table: { sc
 
 // ── A row ───────────────────────────────────────────────────────────────────
 
-/** A row's values by column, as the form reads them. */
-export function rowObject(record: ReadonlyMap<string, DbCell>): Record<string, unknown> {
-  return Object.fromEntries(record);
+/** Only complete values may prefill an action; cut cells are unavailable, not prefixes. */
+export function rowObject(record: ReadonlyMap<string, DbCell>, truncatedColumns: readonly string[] = []): Record<string, unknown> {
+  return Object.fromEntries([...record].map(([column, value]) => [column, truncatedColumns.includes(column) || isCutValue(value) ? undefined : value]));
+}
+
+function isCutValue(value: unknown): boolean {
+  return cellCut(value as DbCell, false).cut !== null || (typeof value === "string" && /(?:…|\.\.\.)\s*\[truncated(?:: \d+ of \d+ bytes shown)?\]$/.test(value));
 }
 
 /** The subject-row columns the action prefills from that `row` does not hold (not read, or NULL). */
 export function missingRowColumns(action: Pick<AdminActionView, "fromRow">, row: Record<string, unknown>): string[] {
   const columns = [...new Set(Object.values(action.fromRow))];
-  return columns.filter((column) => row[column] === undefined || row[column] === null);
+  return columns.filter((column) => row[column] === undefined || row[column] === null || isCutValue(row[column]));
 }
 
 /** What the row gives each prefilled request field, for the operator to see before running: `order_id = 1042`. */

@@ -31,6 +31,7 @@ export interface RowActionTarget {
   action: AdminActionView;
   /** The row as the grid (or the row page) read it. */
   record: ReadonlyMap<string, DbCell>;
+  truncatedColumns?: readonly string[];
   /** The row's `row` param (its primary key), null for a table without one. */
   rowParam: string | null;
 }
@@ -55,7 +56,7 @@ export function RowActionDialog({
   const { action, record, rowParam } = target;
   const name = qualifiedName(table);
   const values = rowParam ? rowValuesOf(table, rowParam) : null;
-  const shown = useMemo(() => rowObject(record), [record]);
+  const shown = useMemo(() => rowObject(record, target.truncatedColumns), [record, target.truncatedColumns]);
   const needsWholeRow = missingRowColumns(action, shown).length > 0 && !!values;
   const request: BrowseInput | null = useMemo(
     () =>
@@ -67,7 +68,7 @@ export function RowActionDialog({
   );
   const whole = useBrowseTable(request);
   const wholeRow = whole.data?.rows[0];
-  const row = useMemo(() => (wholeRow && whole.data ? rowObject(rowRecord(whole.data.columns, wholeRow)) : shown), [wholeRow, whole.data, shown]);
+  const row = useMemo(() => (wholeRow && whole.data ? rowObject(rowRecord(whole.data.columns, wholeRow), whole.data.columns.filter((_, i) => whole.data!.truncatedCells[0]?.includes(i)).map((column) => column.name)) : shown), [wholeRow, whole.data, shown]);
   const [outcome, setOutcome] = useState<AdminActionOutcome>(null);
   const queryClient = useQueryClient();
   const where = values ? `${name} · ${rowLabel(table, values)}` : name;
@@ -95,6 +96,8 @@ export function RowActionDialog({
           ) : (
             <DataLoading rows={3} testId="row-action-row-loading" label="Reading the whole row" />
           )
+        ) : missingRowColumns(action, row).length > 0 ? (
+          <p data-testid="row-action-incomplete">This action cannot run: required row columns are missing, empty or truncated: {missingRowColumns(action, row).join(", ")}.</p>
         ) : (
           <AdminActionForm
             key={`${releaseId}/${action.schemaDigest}`}

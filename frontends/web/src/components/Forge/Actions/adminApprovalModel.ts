@@ -47,6 +47,9 @@ export function pendingApprovals(runs: readonly AdminRunView[]): PendingApproval
     if (seen) seen.runs += 1;
     else out.set(key, { key, run, runs: 1 });
   }
+  for (const item of out.values()) {
+    if (item.run.batchId) item.runs = new Set(runs.filter((run) => run.batchId === item.run.batchId).map((run) => run.id)).size;
+  }
   return [...out.values()];
 }
 

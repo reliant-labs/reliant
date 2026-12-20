@@ -138,7 +138,7 @@ function BulkRows({ env, database, table, search, access, action, releaseId, onC
     [search, table, env.id, database, access]
   );
   const read = useBrowseRows(input, cap);
-  const rows = useMemo(() => (read.data ? read.data.rows.map((row) => rowObject(rowRecord(read.data!.columns, row))) : []), [read.data]);
+  const rows = useMemo(() => (read.data ? read.data.rows.map((row, index) => rowObject(rowRecord(read.data!.columns, row), read.data!.columns.filter((_, i) => read.data!.truncatedCells[index]?.includes(i)).map((column) => column.name))) : []), [read.data]);
   if (read.error) {
     return <DataError error={read.error} env={env.name} subject={qualifiedName(table)} onRetry={() => void read.refetch()} retrying={read.isFetching} testId="bulk-rows-error" />;
   }
@@ -275,7 +275,7 @@ function BulkRun({
       {plan.skipped.length > 0 && (
         <div className="space-y-1 text-ui" data-testid="bulk-skipped">
           <p className="text-ink">
-            {plan.skipped.length.toLocaleString("en-US")} {plan.skipped.length === 1 ? "row is" : "rows are"} skipped: the action fills a field from a column that is empty there.
+            {plan.skipped.length.toLocaleString("en-US")} {plan.skipped.length === 1 ? "row is" : "rows are"} skipped: the action fills a field from a column that is empty, missing or truncated there.
           </p>
           <ul className="max-h-24 overflow-auto text-meta text-ink-muted">
             {plan.skipped.slice(0, 50).map((skip) => (

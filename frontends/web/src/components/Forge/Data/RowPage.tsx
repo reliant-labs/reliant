@@ -139,7 +139,7 @@ export function RowPage({ env, database, table, tables, rowParam, access, gridHr
             {title}
           </h2>
           {record && (
-            <RowActionsMenu actions={rowActions} variant="button" label={`Admin actions for ${title}`} onPick={(action) => setActing({ action, record, rowParam })} />
+            <RowActionsMenu actions={rowActions} variant="button" label={`Admin actions for ${title}`} onPick={(action) => setActing({ action, record, rowParam, truncatedColumns: query.data!.columns.filter((_, i) => query.data!.truncatedCells[0]?.includes(i)).map((column) => column.name) })} />
           )}
         </div>
       </div>

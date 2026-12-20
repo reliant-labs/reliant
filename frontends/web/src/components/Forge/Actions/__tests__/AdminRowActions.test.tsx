@@ -159,6 +159,26 @@ describe("a row's actions", () => {
     expect(rowRead).toMatchObject({ columns: [], filters: [{ column: "id", op: "eq", values: ["1000"] }], limit: 1 });
   });
 
+  it.each(["grid", "row", "reread"])("refuses flagged cut from_row cells on the %s path", async (path) => {
+    const user = userEvent.setup();
+    const fixture = openApi();
+    const api = {
+      ...fixture,
+      browseTable: async (...args: Parameters<typeof fixture.browseTable>) => {
+        const page = await fixture.browseTable(...args);
+        const index = page.columns.findIndex((column) => column.name === "user_id");
+        return { ...page, truncatedCells: page.rows.map(() => index < 0 ? [] : [index]) };
+      },
+    };
+    const fake = adminActionsFake([creditUser()]);
+    renderBrowser(fake, api, { db: "shop", table: "public.orders", ...(path === "row" ? { row: "1000" } : path === "reread" ? { cols: ["status"] } : {}) });
+    await user.click((await screen.findAllByRole("button", { name: "Admin actions for id 1000" }))[0]!);
+    await user.click(screen.getByRole("menuitem", { name: "Credit customer" }));
+    expect(await screen.findByTestId("row-action-incomplete")).toHaveTextContent("user_id");
+    expect(screen.queryByTestId("admin-action-review")).toBeNull();
+    expect(fake.invocations()).toHaveLength(0);
+  });
+
   it("offers a row page an Actions menu", async () => {
     const user = userEvent.setup();
     renderBrowser(adminActionsFake([rowRefund()]), openApi(), { db: "shop", table: "public.orders", row: "1003" });
@@ -196,6 +216,28 @@ describe("an action over a saved view's rows", () => {
     );
     return { onClose, api };
   }
+
+  it.each(["flag", "marker", "legacy"])("skips cut bulk inputs (%s) without invoking them", async (kind) => {
+    const fixture = openApi();
+    const api = {
+      ...fixture,
+      browseTable: async (...args: Parameters<typeof fixture.browseTable>) => {
+        const page = await fixture.browseTable(...args);
+        const index = page.columns.findIndex((column) => column.name === "id");
+        return {
+          ...page,
+          rows: page.rows.map((row) => row.map((cell, i) => i === index && kind !== "flag" ? `${cell}${kind === "marker" ? "…[truncated: 4096 of 5000 bytes shown]" : "…[truncated]"}` : cell)),
+          truncatedCells: page.rows.map(() => kind === "flag" ? [index] : []),
+        };
+      },
+    };
+    const action = rowRefund({ bulkMaxRows: 1000 });
+    const fake = adminActionsFake([action]);
+    renderBulk(fake, [action], paid, api);
+    expect(await screen.findByTestId("bulk-skipped")).toHaveTextContent("truncated");
+    expect(screen.getByTestId("bulk-run-button")).toBeDisabled();
+    expect(fake.rpcCalls("InvokeAdminActionBatch")).toHaveLength(0);
+  });
 
   it("refuses a view over the action's cap before anything is sent", async () => {
     const action = rowRefund({ bulkMaxRows: 100, supportsDryRun: true });
@@ -343,6 +385,19 @@ describe("approving a waiting run", () => {
     renderApprovals([waiting({ actor: VIEWER.email, actorId: VIEWER.id, approval: { required: 1, approvals: 0, requesterCounts: true } })]);
     const card = await screen.findByTestId(`admin-approval-${waiting().id}`);
     expect(within(card).getByTestId("admin-approval-approve")).toBeInTheDocument();
+  });
+
+  it("reads multiple pending pages and the complete 1000-row batch before offering a decision", async () => {
+    const batch = Array.from({ length: 1000 }, (_, index) => waiting({ id: `batch-run-${index}`, batchId: "large-batch" }));
+    // Include a non-pending member: the decision's scope is not just the pending subset.
+    batch[999]!.status = AdminActionRunStatus.SUCCEEDED;
+    const fake = renderApprovals([...batch, waiting({ id: "older-request" })]);
+    const card = await screen.findByTestId("admin-approval-large-batch");
+    expect(card).toHaveTextContent("Refund order on 1,000 rows");
+    expect(await screen.findByTestId("admin-approval-older-request")).toBeInTheDocument();
+    const reads = fake.rpcCalls("ListAdminActionRuns");
+    expect(reads.filter((read) => (read as { batchId?: string }).batchId === "large-batch")).toHaveLength(5);
+    expect(reads.length).toBe(10);
   });
 
   it("folds a batch into one card, and leaves when someone else decided it first", async () => {
