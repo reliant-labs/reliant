@@ -613,6 +613,16 @@ export function toPanelResult(res: QueryPanelResponse, window: TimeWindow): Pane
     seriesTotal: res.seriesTotal ?? 0,
     warnings: [...(res.warnings ?? [])],
     compiledSql: (res.compiledSql ?? []).map((st) => ({ sql: st.sql, params: { ...st.params } })),
+    cost: res.cost
+      ? {
+          readRows: Number(res.cost.readRows),
+          readBytes: Number(res.cost.readBytes),
+          elapsedMs: Number(res.cost.elapsedMs),
+          statements: res.cost.statements,
+          cached: res.cost.cached,
+          computedAtMs: msOf(res.cost.computedAt),
+        }
+      : undefined,
   };
 }
 
