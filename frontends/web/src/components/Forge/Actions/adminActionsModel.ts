@@ -103,8 +103,10 @@ export const RUN_STATUS_TONES: Record<AdminRunStatus, StatusTone> = {
 };
 
 /** "1 of 2 approvals" for a run waiting on approvers. */
-export function approvalProgress(approval: { required: number; decisions: readonly { decision: string }[] }): string {
-  const approvals = approval.decisions.filter((d) => d.decision === "approve").length;
+export function approvalProgress(approval: { required: number; received?: number; decisions: readonly { decision: string }[] }): string {
+  const listed = approval.decisions.filter((d) => d.decision === "approve").length;
+  // A count without the decisions (the Inbox's item) is the source's word; never fewer than are listed.
+  const approvals = Math.max(listed, approval.received ?? 0);
   const noun = approval.required === 1 ? "approval" : "approvals";
   return `${Math.min(approvals, approval.required)} of ${approval.required} ${noun}`;
 }

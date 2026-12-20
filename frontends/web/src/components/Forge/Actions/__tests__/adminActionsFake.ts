@@ -369,6 +369,15 @@ export function adminActionsFake(initial: FakeAction[], opts: FakeOptions = {}) 
     return { run: wireRun(run), responseJson: "" };
   };
 
+  handlers["AdminActionsService.GetAdminActionRun"] = (req: unknown) => {
+    const r = req as { runId: string };
+    calls.push({ rpc: "GetAdminActionRun", req: r as unknown as Record<string, unknown> });
+    if (opts.unimplemented) unimplemented();
+    const run = runs.find((candidate) => candidate.id === r.runId);
+    if (!run) throw new ConnectError("run", Code.NotFound);
+    return { run: wireRun(run) };
+  };
+
   handlers["AdminActionsService.CancelAdminActionRun"] = (req: unknown) => {
     const r = req as { runId: string; reason: string };
     calls.push({ rpc: "CancelAdminActionRun", req: r as unknown as Record<string, unknown> });

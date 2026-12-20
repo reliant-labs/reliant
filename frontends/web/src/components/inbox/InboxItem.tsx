@@ -36,7 +36,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { AlertTriangle, Bell, CalendarX, CheckCircle2, ChevronDown, Cpu, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
+import { AlertTriangle, Bell, CalendarX, CheckCircle2, ChevronDown, Cpu, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, SquareTerminal, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -82,6 +82,7 @@ import { MarkedWorktreeAction, markedDetail, markedTitle } from "./MarkedWorktre
 import { RecoveryAction } from "./RecoveryAction";
 import { NoticeBody } from "./NoticeBody";
 import { MlRemediationAction, mlRemediationDetail, mlRemediationSubject } from "./MlRemediationAction";
+import { AdminActionApprovalInbox, adminApprovalDetail, adminApprovalSubject } from "./AdminActionApprovalInbox";
 import { mobileChatPath, runPath, settingsPath } from "@/lib/paths";
 
 /** How long "Already handled" shows before the row leaves. */
@@ -267,6 +268,11 @@ export function InboxItem({ item, showProject, onDismiss, nested, apartReason }:
       {item.payload.case === "mlRemediation" && !handled && (
         <div className="mt-2 pl-7 max-sm:pl-0">
           <MlRemediationAction key={item.itemId} itemId={item.itemId} proposal={item.payload.value} />
+        </div>
+      )}
+      {item.payload.case === "adminActionApproval" && !handled && (
+        <div className="mt-2 pl-7 max-sm:pl-0">
+          <AdminActionApprovalInbox key={item.itemId} itemId={item.itemId} approval={item.payload.value} waitingSince={item.waitingSince} />
         </div>
       )}
       {expanded && !handled && (
@@ -516,6 +522,8 @@ function KindIcon({ kind, task = false }: { kind: InboxItemKind; task?: boolean 
       return <Bell className={className} aria-label="Notice" />;
     case InboxItemKind.ML_REMEDIATION:
       return <Cpu className={cn(className, "text-warning-ink")} aria-label="ML remediation proposal" />;
+    case InboxItemKind.ADMIN_ACTION_APPROVAL:
+      return <SquareTerminal className={cn(className, "text-warning-ink")} aria-label="Admin action waiting for your approval" />;
     default:
       return <CheckCircle2 className={className} aria-hidden="true" />;
   }
@@ -540,6 +548,7 @@ export function subjectName(item: InboxItemData): string {
   if (item.payload.case === "automationsOnPersonalAccounts") return "Automations on your own AI accounts";
   if (item.payload.case === "notice") return item.payload.value.title || "Notice";
   if (item.payload.case === "mlRemediation") return mlRemediationSubject(item.payload.value) || "ML remediation";
+  if (item.payload.case === "adminActionApproval") return adminApprovalSubject(item.payload.value);
   const incidentKey = item.payload.case === "automationFailing" ? item.payload.value.incidentKey : "";
   return item.chatTitle || item.triggerName || incidentKey || "Untitled run";
 }
@@ -768,6 +777,10 @@ function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | nu
       const from = item.chatTitle || item.workflowName;
       return from ? { node: `from ${from}`, title: `Sent by ${from}` } : null;
     }
+    case "adminActionApproval": {
+      const text = adminApprovalDetail(payload.value);
+      return text ? { node: text, title: text } : null;
+    }
     case "mlRemediation": {
       const text = mlRemediationDetail(payload.value);
       return text ? { node: text, title: payload.value.reason ? `${text}. ${payload.value.reason}` : text } : null;
@@ -960,6 +973,7 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
       );
     case "recovery":
     case "mlRemediation":
+    case "adminActionApproval":
       // The full-width action lives below the row, not inside its nonwrapping controls.
       return null;
     case "storage":

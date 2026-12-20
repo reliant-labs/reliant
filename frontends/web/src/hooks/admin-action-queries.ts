@@ -12,13 +12,14 @@
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import {
   adminActionsServiceKeys,
   adminActionsServiceQueries,
   useCancelAdminActionRun,
   useDecideAdminActionRun,
+  useGetAdminActionRun,
   useInvokeAdminAction,
   useInvokeAdminActionBatch,
   useListAdminActionRuns,
@@ -32,6 +33,7 @@ import {
   invokeAdminActionRequest,
   listAdminActionRunsRequest,
   listAdminActionsRequest,
+  mapRun,
   toBatchResult,
   toCancelResult,
   toDecideResult,
@@ -147,28 +149,31 @@ export function useAdminBatchRuns(environmentId: string, batchId: string, settle
   });
 }
 
+/** Every run matching `filter`, following every cursor; a repeated cursor refuses rather than publish a partial scope. */
+async function readAllRuns(client: QueryClient, environmentId: string, filter: AdminRunsFilter): Promise<AdminRunView[]> {
+  const runs: AdminRunView[] = [];
+  const cursors = new Set<string>();
+  let cursor = "";
+  do {
+    if (cursors.has(cursor)) throw new Error("The runs cursor repeated; approval scope could not be read.");
+    cursors.add(cursor);
+    const response = await client.fetchQuery({
+      ...adminActionsServiceQueries.listAdminActionRuns(listAdminActionRunsRequest(environmentId, filter, cursor, RUNS_MAX_PAGE)),
+      staleTime: 0,
+    });
+    const page = toRunsPage(response);
+    runs.push(...page.runs);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return runs;
+}
+
 /** All pending requests and each batch's full scope, published only after every page is read. */
 export function usePendingAdminRuns(environmentId: string) {
   return useQuery({
     queryKey: [...adminActionsServiceKeys.all, "pending-runs", environmentId],
     queryFn: async (context) => {
-      const readAll = async (filter: AdminRunsFilter): Promise<AdminRunView[]> => {
-        const runs: AdminRunView[] = [];
-        const cursors = new Set<string>();
-        let cursor = "";
-        do {
-          if (cursors.has(cursor)) throw new Error("The runs cursor repeated; approval scope could not be read.");
-          cursors.add(cursor);
-          const response = await context.client.fetchQuery({
-            ...adminActionsServiceQueries.listAdminActionRuns(listAdminActionRunsRequest(environmentId, filter, cursor, RUNS_MAX_PAGE)),
-            staleTime: 0,
-          });
-          const page = toRunsPage(response);
-          runs.push(...page.runs);
-          cursor = page.nextCursor;
-        } while (cursor);
-        return runs;
-      };
+      const readAll = (filter: AdminRunsFilter) => readAllRuns(context.client, environmentId, filter);
       const pending = await readAll({ statuses: ["pending_approval"] });
       const batches = [...new Set(pending.map((run) => run.batchId).filter(Boolean))];
       const members = await Promise.all(batches.map((batchId) => readAll({ batchId })));
@@ -196,4 +201,28 @@ export function useCancelAdminRun() {
     ...mutation,
     cancel: (runId: string, reason: string): Promise<AdminRunView | null> => mutation.mutateAsync(cancelAdminActionRunRequest(runId, reason)).then(toCancelResult),
   };
+}
+
+/**
+ * One run, read once (it does not change while a person looks at its
+ * approval: a decision invalidates every AdminActionsService read). The
+ * Inbox's item carries no reason or decisions; this fills them in. A failed
+ * read leaves the card as the item drew it.
+ */
+export function useAdminRun(runId: string) {
+  return useGetAdminActionRun({ runId }, { ...READ, select: (res) => (res.run ? mapRun(res.run) : null), enabled: !!runId });
+}
+
+/**
+ * How many runs a batch's decision covers: every member of the batch, read
+ * across every cursor (as the Admin actions page sizes it), not only the ones
+ * an Inbox item counts as waiting. `batchId` "" (a single run) waits.
+ */
+export function useAdminBatchScope(environmentId: string, batchId: string) {
+  return useQuery({
+    queryKey: [...adminActionsServiceKeys.all, "batch-scope", environmentId, batchId],
+    queryFn: async (context) => new Set((await readAllRuns(context.client, environmentId, { batchId })).map((run) => run.id)).size,
+    ...READ,
+    enabled: !!environmentId && !!batchId,
+  });
 }

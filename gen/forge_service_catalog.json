@@ -48686,6 +48686,100 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.InboxAdminActionApproval": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "approval_id",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "environment_id",
+              "kind": "string"
+            },
+            {
+              "name": "environment_name",
+              "kind": "string"
+            },
+            {
+              "name": "procedure",
+              "kind": "string"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            },
+            {
+              "name": "requester_kind",
+              "kind": "string"
+            },
+            {
+              "name": "requester_id",
+              "kind": "string"
+            },
+            {
+              "name": "requester_name",
+              "kind": "string"
+            },
+            {
+              "name": "reason_present",
+              "kind": "bool"
+            },
+            {
+              "name": "approvals_received",
+              "kind": "int32"
+            },
+            {
+              "name": "approvals_required",
+              "kind": "int32"
+            },
+            {
+              "name": "requester_counts",
+              "kind": "bool"
+            },
+            {
+              "name": "expires_at",
+              "kind": "string"
+            },
+            {
+              "name": "batch_id",
+              "kind": "string"
+            },
+            {
+              "name": "run_count",
+              "kind": "int32"
+            },
+            {
+              "name": "dry_run",
+              "kind": "bool"
+            },
+            {
+              "name": "via",
+              "kind": "string"
+            },
+            {
+              "name": "act_as_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "workload",
+              "kind": "string"
+            },
+            {
+              "name": "release_id",
+              "kind": "string"
+            },
+            {
+              "name": "org_slug",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.InboxApproval": [
             {
               "name": "approval_id",
@@ -48997,6 +49091,12 @@
               "name": "secret_request",
               "kind": "message",
               "type_name": "reliant.v1.InboxSecretRequest",
+              "oneof": "payload"
+            },
+            {
+              "name": "admin_action_approval",
+              "kind": "message",
+              "type_name": "reliant.v1.InboxAdminActionApproval",
               "oneof": "payload"
             }
           ],
@@ -49724,6 +49824,7 @@
           "reliant.v1.ForgetStorageWorktreeRequest": "reliant/v1/inbox.proto",
           "reliant.v1.ForgetStorageWorktreeResponse": "reliant/v1/inbox.proto",
           "reliant.v1.HeldWorktree": "reliant/v1/inbox.proto",
+          "reliant.v1.InboxAdminActionApproval": "reliant/v1/inbox.proto",
           "reliant.v1.InboxApproval": "reliant/v1/inbox.proto",
           "reliant.v1.InboxAutomationDefinitionBroken": "reliant/v1/inbox.proto",
           "reliant.v1.InboxAutomationFailing": "reliant/v1/inbox.proto",
@@ -49806,7 +49907,8 @@
             "INBOX_ITEM_KIND_ML_REMEDIATION",
             "INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST",
             "INBOX_ITEM_KIND_SECRET_REQUEST",
-            "INBOX_ITEM_KIND_NOTICE"
+            "INBOX_ITEM_KIND_NOTICE",
+            "INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL"
           ],
           "reliant.v1.SecretRequestCardStatus": [
             "SECRET_REQUEST_CARD_STATUS_UNSPECIFIED",
@@ -49871,7 +49973,8 @@
             19,
             18,
             21,
-            20
+            20,
+            22
           ],
           "reliant.v1.SecretRequestCardStatus": [
             0,
@@ -99148,6 +99251,21 @@
       ],
       "providers": [
         "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Inbox",
+      "field": "AdminActionApprovals",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.AdminActionApprovals",
+      "methods": [],
+      "candidates": [
+        "CallerControlPlane",
+        "ControlPlaneAccounts",
+        "InternalControlPlane"
+      ],
+      "providers": [
+        "CallerControlPlane"
       ],
       "resolution": "composition_expression"
     },
