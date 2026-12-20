@@ -15,9 +15,9 @@ import (
 
 // EventStores is the generated stores behind the event, registration and
 // root-status reads of this package. They are forwarded one by one rather than
-// embedded: the stores also carry GetTriggerEventByDedupe, which the repository
-// facade still serves for other areas, and two embedded copies would make
-// that selector ambiguous.
+// embedded: the stores also carry GetTriggerEventByDedupe, which the embedded
+// rowreads.Reads serves for other areas too, and two embedded copies would
+// make that selector ambiguous.
 type EventStores struct {
 	events        store.TriggerEventExtStore
 	registrations store.TriggerRegistrationExtStore
@@ -131,7 +131,7 @@ type Stores struct {
 	rowreads.Workflows
 }
 
-// NewStores joins the repository facade with the generated trigger stores,
+// NewStores joins the test database's handle with the generated trigger stores,
 // the workflow writes publishing through the test database's publisher (db.TestDB.Pub):
 // the tests' form. Production passes the app's publisher (NewStoresPublishing).
 func NewStores(repo *db.TestDB) Stores {

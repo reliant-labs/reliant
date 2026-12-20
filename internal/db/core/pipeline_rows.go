@@ -7,7 +7,8 @@ import (
 )
 
 // The pipeline's rows, as the store reads and writes them
-// (internal/store/pipeline_*_repo_ext.go, the internal/db facade over them).
+// (internal/store/pipeline_*_repo_ext.go, served to the pipeline by
+// internal/pipeline/pipelinestore).
 // The vocabularies are the closed sets beside this file.
 
 // Errors the pipeline store returns. Each is returned wrapped; test with

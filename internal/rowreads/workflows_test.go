@@ -16,9 +16,9 @@ import (
 )
 
 // The workflow reads and writes left the facade for Workflows: the wrapper
-// answers each, and the facade answers none.
+// answers each, and the bare test database (*db.TestDB) none.
 func TestRepoAnswersTheWorkflowRows(t *testing.T) {
-	facade := reflect.ValueOf(&db.TestDB{})
+	bare := reflect.ValueOf(&db.TestDB{})
 	wrapped := reflect.ValueOf(Repo{})
 	for _, name := range []string{"CreateWorkflow", "GetWorkflowByThread", "ListWorkflowsByChat", "ListChildWorkflows",
 		"ListRootWorkflows", "CancelStoppedSpawn", "AbandonFailedWorkflowStart", "ListStrandedWorkflowStarts",
@@ -26,7 +26,7 @@ func TestRepoAnswersTheWorkflowRows(t *testing.T) {
 		"GetWorkflowCheckpoint", "DeleteWorkflowCheckpoint",
 		"CompareAndSwapWorkflowStatus", "MarkWorkflowStartFailed", "ClaimWorkflowStart", "UpdateWorkflowName"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
-		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
+		require.False(t, bare.MethodByName(name).IsValid(), "*db.TestDB has %s: the workflow rows are rowreads'", name)
 	}
 }
 

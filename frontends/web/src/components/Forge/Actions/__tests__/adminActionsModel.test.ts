@@ -60,6 +60,20 @@ describe("the form", () => {
     expect(requestJson(form, { connection: "primary" })).toBe('{"connection":"primary"}');
   });
 
+  it.each(["integer", "number"])("validates literal %s input without truncating or accepting nonfinite values", (type) => {
+    const form = adminActionForm(refund({ requestSchemaJson: JSON.stringify({ type: "object", properties: { amount: { type } } }) }));
+    const field = form.fields[0];
+    for (const value of [NaN, Infinity, -Infinity, "1e999", "{{amount}}", "1invalid"]) {
+      expect(fieldError(field, value)).toBe("Enter a number.");
+    }
+    for (const value of [1.5, "1.5", "15e-1"]) {
+      expect(fieldError(field, value)).toBe(type === "integer" ? "Enter a whole number." : null);
+    }
+    expect(fieldError(field, "1e3")).toBeNull();
+    expect(JSON.parse(requestJson(form, { amount: "1e3" }))).toEqual({ amount: 1000 });
+    if (type === "number") expect(JSON.parse(requestJson(form, { amount: "1.5" }))).toEqual({ amount: 1.5 });
+  });
+
   it.each(["integer", "number"])("uses typed JSON for %s arrays and rejects invalid items", (type) => {
     const form = adminActionForm(refund({ requestSchemaJson: JSON.stringify({ type: "object", properties: { counts: { type: "array", items: { type, minimum: 0 }, default: [1, 2] } } }) }));
     const field = form.fields[0];

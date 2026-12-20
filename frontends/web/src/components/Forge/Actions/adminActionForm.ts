@@ -23,7 +23,7 @@
  * without `from_row` stays hidden and is left to its default.
  */
 
-import { actionParamFields, fieldValueToParam, paramToFieldValue, type ActionParamField } from "@/lib/jsonSchemaFields";
+import { actionParamFields, paramToFieldValue, type ActionParamField } from "@/lib/jsonSchemaFields";
 import { resolveLocalSchema, schemaProperties, schemaType, type JsonSchema } from "@/lib/jsonSchema";
 import type { AdminActionView } from "@/services/controlPlane/adminActions/adminActionsApi";
 
@@ -106,6 +106,29 @@ export function initialValues(form: AdminForm, row?: Record<string, unknown>): R
 
 const isBlank = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
 
+/** Admin inputs are literals, never workflow templates. Do not round numbers. */
+function literalParam(field: AdminFormField, value: unknown): unknown {
+  if (value === undefined || value === null || value === "") return undefined;
+  switch (field.valueKind) {
+    case "integer":
+    case "number":
+      return Number(value);
+    case "boolean":
+      return typeof value === "boolean" ? value : value === "true";
+    case "list":
+      return String(value).split(",").map((entry) => entry.trim()).filter(Boolean);
+    case "json":
+      try {
+        return JSON.parse(String(value));
+      } catch {
+        // Keep incomplete input while editing; fieldError prevents submission.
+        return String(value);
+      }
+    default:
+      return String(value);
+  }
+}
+
 function patternFails(pattern: string, value: string): boolean {
   try {
     return !new RegExp(pattern, "u").test(value);
@@ -153,11 +176,11 @@ function structuredError(schema: JsonSchema, value: unknown, depth = 0): string 
 export function fieldError(field: AdminFormField, value: unknown): string | null {
   if (isBlank(value)) return field.required ? "Required." : null;
   const property = field.property;
-  const param = fieldValueToParam(field, value);
+  const param = literalParam(field, value);
   switch (field.valueKind) {
     case "integer":
     case "number": {
-      if (typeof param !== "number") return "Enter a number.";
+      if (typeof param !== "number" || !Number.isFinite(param)) return "Enter a number.";
       if (field.valueKind === "integer" && !Number.isInteger(param)) return "Enter a whole number.";
       if (property.minimum !== undefined && param < property.minimum) return `At least ${property.minimum}.`;
       if (property.maximum !== undefined && param > property.maximum) return `At most ${property.maximum}.`;
@@ -202,7 +225,7 @@ export function formErrors(form: AdminForm, values: Record<string, unknown>): Re
 export function requestJson(form: AdminForm, values: Record<string, unknown>): string {
   const body: Record<string, unknown> = { ...form.fixed };
   for (const field of form.fields) {
-    const param = fieldValueToParam(field, values[field.name]);
+    const param = literalParam(field, values[field.name]);
     if (param !== undefined) body[field.name] = param;
   }
   return JSON.stringify(body);

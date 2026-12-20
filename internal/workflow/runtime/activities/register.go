@@ -184,7 +184,7 @@ func pinnedRows(deps *Activities) catalogpin.Repo {
 // Activity types and metadata are registered in init() for static analysis.
 // This function registers activity instances with their runtime dependencies.
 func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
-	// repoRows is the facade plus the by-id row reads the activities' stores
+	// repoRows is the database handle with the by-id row reads the activities' stores
 	// name, and the catalog pins every store that resolves workflows reads.
 	repoRows := pinnedRows(deps)
 	var workflowRuns handlers.WorkflowRuns

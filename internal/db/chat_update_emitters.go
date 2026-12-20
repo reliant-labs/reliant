@@ -1,10 +1,11 @@
-// This is the persistence layer: the exported surface is concrete data types
-// and their store methods, consumed through the interfaces the calling
-// services declare for themselves (the narrow-consumer-interface pattern, as
-// in internal/runs/contract.go). A contract.go here would be one wide
-// interface over every query, which no caller consumes.
+// This is the database component: the exported surface is concrete data types
+// (the core aliases, the typed update emitters, the pools and the test
+// harness), and the queries live in internal/store, consumed through the
+// interfaces the calling services declare for themselves (the
+// narrow-consumer-interface pattern, as in internal/runs/contract.go). A
+// contract.go here would be one wide interface no caller consumes.
 //
-//forge:exclude-contract: the hand data layer facade (Repository) over internal/store; split per aggregate is its own project (P6)
+//forge:exclude-contract: the database component (pools, migrator, core aliases, test harness); the queries are internal/store's, behind roles each consumer declares
 package db
 
 import (

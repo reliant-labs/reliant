@@ -31,7 +31,7 @@
 
 name: reliant
 module_path: github.com/reliant-labs/reliant
-forge_version: v1.41.1-0.20261219155617-e86382c2d30d
+forge_version: v1.41.2-0.20261219210157-04df57829699
 harness: reliant
 config:
     # Every process setting is typed config (proto/reliant/config/v1, read through
@@ -157,10 +157,10 @@ database:
         require_compat_declaration: true
     orm:
         # The generated data layer (entities, <Entity>Store, the _repo_ext.go
-        # seams) lands in internal/store, beside the hand-owned internal/db
-        # Repository, whose names (Chat, Message, Repo, …) it would otherwise
-        # collide with. Every statement runs here: the hand Repository's SQL
-        # lives in its _repo_ext.go files (P5b,
+        # seams) lands in internal/store, beside internal/db, whose core
+        # aliases (Chat, Message, …) it would otherwise collide with. Every
+        # statement runs here: the SQL the deleted hand Repository ran lives
+        # in its _repo_ext.go files (P5b,
         # research/forge-migration/08-p5b-spike.md; rules in
         # internal/db/SCHEMA.md).
         package: internal/store

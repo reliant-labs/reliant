@@ -227,6 +227,7 @@ function ActionForm({
                   onChange={(next) => setValues((current) => ({ ...current, [field.name]: next }))}
                   disabled={blocked}
                   hideCELToggle
+                  preserveNumericInput
                 />
                 {touched && errors[field.name] && (
                   <p role="alert" className="cpv2-field-error !mt-1" data-testid={`admin-action-field-error-${field.name}`}>

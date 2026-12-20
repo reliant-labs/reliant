@@ -448,7 +448,7 @@ func TestCompleteClaudeOAuth_SignInInABoundWorkspaceIsTheOrgsSeat(t *testing.T) 
 	require.NoError(t, err)
 }
 
-// seatStore is the accounts joined with the org administration the facade still holds.
+// seatStore is the accounts joined with the org administration (orgaccounts).
 type seatStore struct {
 	accounts provideraccounts.Service
 	org      orgaccounts.Service

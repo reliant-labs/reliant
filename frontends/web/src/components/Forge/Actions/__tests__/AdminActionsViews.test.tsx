@@ -8,7 +8,7 @@
  */
 
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -139,6 +139,50 @@ describe("an action", () => {
     await user.type(screen.getByLabelText("Amount cents *"), "0");
     expect(screen.getByTestId("admin-action-field-error-amount_cents")).toHaveTextContent("At least 1.");
     expect(fake.invocations()).toHaveLength(0);
+  });
+
+  it("rejects fractional integers without changing them, and sends exponent input at its actual value", async () => {
+    const user = userEvent.setup();
+    const fake = adminActionsFake([refundOrder()]);
+    mount(fake, panel(REFUND));
+    await user.type(await screen.findByLabelText("Order id *"), "ord_42");
+    const amount = screen.getByLabelText("Amount cents *");
+    fireEvent.change(amount, { target: { value: "1.5" } });
+    await user.click(screen.getByTestId("admin-action-review"));
+    expect(amount).toHaveValue(1.5);
+    expect(screen.getByTestId("admin-action-field-error-amount_cents")).toHaveTextContent("Enter a whole number.");
+    expect(screen.queryByTestId("admin-action-confirm-dialog")).toBeNull();
+    expect(fake.invocations()).toHaveLength(0);
+
+    fireEvent.change(amount, { target: { value: "1e3" } });
+    expect(amount).toHaveValue(1000);
+    await user.click(screen.getByTestId("admin-action-review"));
+    await confirmWith(user, { reason: "Customer requested" });
+    await screen.findByTestId("admin-run-result");
+    expect(JSON.parse(fake.invocations()[0].requestJson as string)).toEqual({ order_id: "ord_42", amount_cents: 1000 });
+  });
+
+  it("sends template-looking text inside nested JSON as literal structured values", async () => {
+    const user = userEvent.setup();
+    const fake = adminActionsFake([refundOrder({
+      requestSchemaJson: JSON.stringify({
+        type: "object",
+        properties: {
+          payload: { type: "object", properties: { nested: { type: "object", properties: { note: { type: "string" } } } } },
+          entries: { type: "array", items: { type: "object", properties: { note: { type: "string" } } } },
+        },
+      }),
+    })]);
+    mount(fake, panel(REFUND));
+    fireEvent.change(await screen.findByLabelText("Payload"), { target: { value: '{"nested":{"note":"{{literal}}"}}' } });
+    fireEvent.change(screen.getByLabelText("Entries"), { target: { value: '[{"note":"{{literal}}"}]' } });
+    await user.click(screen.getByTestId("admin-action-review"));
+    await confirmWith(user, { reason: "Literal data" });
+    await screen.findByTestId("admin-run-result");
+    expect(JSON.parse(fake.invocations()[0].requestJson as string)).toEqual({
+      payload: { nested: { note: "{{literal}}" } },
+      entries: [{ note: "{{literal}}" }],
+    });
   });
 
   it("runs on a click with a required reason, and sends the release, an idempotency key and the exact body", async () => {
