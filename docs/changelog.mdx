@@ -13,6 +13,46 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.71.0" description="December 20, 2026">
+### 6 new features, 3 fixes and 15 other changes
+
+Every pull request merged since v1.70.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **electron: the desktop app links the status page and watches it (STATUS_PAGE_URL in its release config)** [#4855](https://github.com/reliant-labs/reliant/pull/4855)
+- **console: an Actions area to run an app's admin actions (works once the control plane serves them)** [#4784](https://github.com/reliant-labs/reliant/pull/4784)
+- **web: Observability › Uptime & Status page — post, update and resolve status page incidents** [#4857](https://github.com/reliant-labs/reliant/pull/4857)
+- **console: run admin actions from data-browser rows and saved views, and approve them from the Admin actions page** [#4823](https://github.com/reliant-labs/reliant/pull/4823)
+- **console: a slow or heavy dashboard panel says so, and refreshes on demand instead of on a timer** [#4783](https://github.com/reliant-labs/reliant/pull/4783)
+- **autopilot: on-call runs on platform events; investigate an issue from the console** [#4863](https://github.com/reliant-labs/reliant/pull/4863)
+
+#### Changed
+
+- **hosting: the status page measures workflows too** [#4850](https://github.com/reliant-labs/reliant/pull/4850)
+- **pin: @reliantlabs/forge-web-runtime@0.14.7, as promoted in v1.63.0-rc.2** [#4851](https://github.com/reliant-labs/reliant/pull/4851)
+- **pin: forge@04df57829699 (newest full-green forge main)** [#4854](https://github.com/reliant-labs/reliant/pull/4854)
+- **db: describe the storage layer after the facade's removal** [#4856](https://github.com/reliant-labs/reliant/pull/4856)
+- **Go tests are selected by forge's affected gate, not tools/test-affected** [#4862](https://github.com/reliant-labs/reliant/pull/4862)
+- **pin: forge@6c552eeabd91 (newest full-green forge main)** [#4858](https://github.com/reliant-labs/reliant/pull/4858)
+- **forgetest: regenerate preview runtime_config golden for ADMIN_ACTIONS_UI** [#4865](https://github.com/reliant-labs/reliant/pull/4865)
+- **pin: forge@cac665f31d18 (newest full-green forge main)** [#4866](https://github.com/reliant-labs/reliant/pull/4866)
+- **Go tests are selected by forge's affected gate, SDK manifests included** [#4864](https://github.com/reliant-labs/reliant/pull/4864)
+- **flake: delete overdue quarantined flaky TestResolveDataDir_AllFourCommandsAgree (cmd/reliant/cmd)** [#4867](https://github.com/reliant-labs/reliant/pull/4867)
+- **flake: delete overdue quarantined flaky TestMergeGateRecordsEveryPhaseAsALane (tools/test-affected)** [#4869](https://github.com/reliant-labs/reliant/pull/4869)
+- **flake: delete overdue quarantined flaky TestTestCaptureScript (tools/test-affected)** [#4870](https://github.com/reliant-labs/reliant/pull/4870)
+- **flake: delete overdue quarantined flaky TestWaitForCredentialsNonInteractive_RespectsCancellation (cmd/reliant/cmd)** [#4868](https://github.com/reliant-labs/reliant/pull/4868)
+- **pin: forge@5b3c35a8a3d6 (newest full-green forge main)** [#4873](https://github.com/reliant-labs/reliant/pull/4873)
+- **pin: forge@bb3ace047846 (newest full-green forge main)** [#4875](https://github.com/reliant-labs/reliant/pull/4875)
+
+#### Fixed
+
+- **cli: reliant secret list|exec load CLIConfig, so they run instead of failing before they start** [#4853](https://github.com/reliant-labs/reliant/pull/4853)
+- **rc: pin the Go SDK for v1.63.1-rc.2 and remove the flaky sidebar-geometry e2e** [#4859](https://github.com/reliant-labs/reliant/pull/4859)
+- **grpc: CORS admits and exposes forge's x-forge-release handshake headers** [#4871](https://github.com/reliant-labs/reliant/pull/4871)
+
+</Update>
+
 <Update label="v1.70.0" description="December 19, 2026">
 ### 1 new feature and 7 other changes
 
