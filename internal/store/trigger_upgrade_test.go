@@ -4,13 +4,94 @@ package store_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
+
+func TestUpgradeTriggerActivation_ConcurrentSettingsWin(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	act := newStoreTrigger("settings", "settings", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	act.WorkflowTrigger = strp("legacy")
+	require.NoError(t, store.InsertTrigger(ctx, env.ORM, act))
+	snapshot, err := store.GetTrigger(ctx, env.ORM, act.ID)
+	require.NoError(t, err)
+	up := core.TriggerUpgrade{ExpectedUpdatedAt: snapshot.UpdatedAt, WorkflowTrigger: "replacement", Kind: act.Kind,
+		Params: map[string]any{"setting": "old"}}
+	_, err = env.SQL.ExecContext(ctx, `UPDATE triggers SET params = '{"setting":"saved"}', updated_at = updated_at + interval '1 second' WHERE id = $1`, act.ID)
+	require.NoError(t, err)
+	moved, err := store.UpgradeTriggerActivation(ctx, env.ORM, act.ID, "legacy", up)
+	require.NoError(t, err)
+	require.False(t, moved)
+	fresh, err := store.GetTrigger(ctx, env.ORM, act.ID)
+	require.NoError(t, err)
+	require.Equal(t, "saved", fresh.Params["setting"])
+	require.Equal(t, "legacy", *fresh.WorkflowTrigger)
+	// The next pass replans from the saved settings and can adopt safely.
+	up.ExpectedUpdatedAt, up.Params = fresh.UpdatedAt, fresh.Params
+	moved, err = store.UpgradeTriggerActivation(ctx, env.ORM, act.ID, "legacy", up)
+	require.NoError(t, err)
+	require.True(t, moved)
+}
+
+func TestUpgradeTriggerActivation_SerializesWithCreation(t *testing.T) {
+	t.Parallel()
+	for _, create := range []bool{false, true} {
+		t.Run(fmt.Sprint("create=", create), func(t *testing.T) {
+			env := storetest.New(t)
+			ctx := context.Background()
+			base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			// Distinct legacy declarations can converge on one replacement.
+			for i := 0; i < 2; i++ {
+				act := newStoreTrigger(fmt.Sprint("legacy-", i), fmt.Sprint("legacy-", i), base)
+				act.WorkflowTrigger = strp(fmt.Sprint("legacy-", i))
+				require.NoError(t, store.InsertTrigger(ctx, env.ORM, act))
+			}
+			start := make(chan struct{})
+			errs := make(chan error, 2)
+			var wg sync.WaitGroup
+			for i := 0; i < 2; i++ {
+				wg.Add(1)
+				go func(i int) {
+					defer wg.Done()
+					<-start
+					if create && i == 1 {
+						act := newStoreTrigger("new", "new", base)
+						act.WorkflowTrigger = strp("replacement")
+						err := store.InsertTrigger(ctx, env.ORM, act)
+						if svcerr.Code(err) == svcerr.Code(svcerr.AlreadyExists("")) {
+							err = nil
+						}
+						errs <- err
+						return
+					}
+					_, err := store.UpgradeTriggerActivation(ctx, env.ORM, fmt.Sprint("legacy-", i), fmt.Sprint("legacy-", i),
+						core.TriggerUpgrade{ExpectedUpdatedAt: base, WorkflowTrigger: "replacement", Kind: core.TriggerKindSchedule})
+					errs <- err
+				}(i)
+			}
+			close(start)
+			wg.Wait()
+			close(errs)
+			for err := range errs {
+				require.NoError(t, err)
+			}
+			var count int
+			require.NoError(t, env.SQL.QueryRowContext(ctx, `SELECT count(*) FROM triggers WHERE workflow_trigger = 'replacement'`).Scan(&count))
+			require.Equal(t, 1, count)
+		})
+	}
+}
 
 // UpgradeTriggerActivation moves an activation of a deprecated declared
 // trigger onto its replacement in place, and only while the row still
@@ -35,8 +116,9 @@ func TestUpgradeTriggerActivation_MovesInPlaceOnce(t *testing.T) {
 	}
 
 	up := core.TriggerUpgrade{
-		WorkflowTrigger: "platform-events",
-		Kind:            core.TriggerKindIntegration,
+		ExpectedUpdatedAt: act.UpdatedAt,
+		WorkflowTrigger:   "platform-events",
+		Kind:              core.TriggerKindIntegration,
 		Projection: core.TriggerProjection{
 			Config: json.RawMessage(`{"integration":"reliant_cloud","events":["alert.firing"],"match_any":{"project":["shop"]}}`),
 			Filter: "trigger.payload.data.agent_eligible != false",

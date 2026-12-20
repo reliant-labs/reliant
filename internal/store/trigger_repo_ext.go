@@ -42,6 +42,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -51,6 +52,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
 
 // InsertTrigger stores a new trigger definition. The caller's CreatedAt and
@@ -62,7 +64,51 @@ func InsertTrigger(ctx context.Context, db orm.Context, t *core.Trigger) error {
 	}
 	// A trigger in a project scheduled for deletion is refused
 	// (project_schedule.go).
-	return projectDeletedError(CreateTrigger(ctx, db, row))
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if t.WorkflowTrigger != nil {
+			free, err := lockActivationSlot(ctx, db, t, *t.WorkflowTrigger)
+			if err != nil {
+				return err
+			}
+			if !free {
+				return svcerr.AlreadyExists("this workflow trigger already has an activation in this project")
+			}
+		}
+		return projectDeletedError(CreateTrigger(ctx, db, row))
+	})
+}
+
+// activationWorkflowKey matches the workflow identity used by EnableWorkflow.
+func activationWorkflowKey(ref string) string {
+	ref = strings.TrimSpace(ref)
+	if strings.HasPrefix(ref, "builtin://") {
+		return strings.ToLower(ref)
+	}
+	return workflowref.ProjectSlug(ref)
+}
+
+// lockActivationSlot serializes both adoption and creation, including callers
+// whose activation snapshot predates another replica's commit. READ COMMITTED
+// lets the existence check see the winner after waiting for the lock.
+func lockActivationSlot(ctx context.Context, db orm.Context, t *core.Trigger, name string) (bool, error) {
+	key, err := json.Marshal([]string{"activation-slot", t.UserID, t.ProjectID, activationWorkflowKey(t.Workflow), name})
+	if err != nil {
+		return false, err
+	}
+	if _, err := db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, string(key)).Exec(ctx); err != nil {
+		return false, err
+	}
+	rows, err := ListTrigger(ctx, db, orm.WhereEq(TriggerFieldUserID, t.UserID),
+		orm.WhereEq(TriggerFieldProjectID, t.ProjectID), orm.WhereEq(TriggerFieldWorkflowTrigger, name))
+	if err != nil {
+		return false, err
+	}
+	for _, row := range rows {
+		if row.ID != t.ID && activationWorkflowKey(row.Workflow) == activationWorkflowKey(t.Workflow) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // namedTrigger is a triggers row with the display names its reads join in.
@@ -429,27 +475,45 @@ func UpgradeTriggerActivation(ctx context.Context, db orm.Context, id, from stri
 	if up.ConnectionID != "" {
 		conn = &up.ConnectionID
 	}
-	cfg := string(triggerConfigJSON(up.Projection.Config))
-	res, err := db.Bun().NewUpdate().Model((*Trigger)(nil)).
-		Set(projectionConfigSQL, cfg, cfg, core.ActivationInstallationKey, core.ActivationInstallationKey,
-			core.ActivationInstallationKey, core.ActivationInstallationKey, cfg).
-		Set("filter = ?", up.Projection.Filter).
-		Set("workflow_trigger = ?", up.WorkflowTrigger).
-		Set("kind = ?", up.Kind).
-		Set("connection_id = ?", conn).
-		Set("params = ?::jsonb", string(params)).
-		Set("updated_at = NOW()").
-		Where("id = ?", id).
-		Where("workflow_trigger = ?", from).
-		Exec(ctx)
-	if err != nil {
-		return false, fmt.Errorf("failed to upgrade trigger activation: %w", err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
+	var moved bool
+	err = db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		moved = false
+		t, err := GetTrigger(ctx, db, id)
+		if errors.Is(err, core.ErrTriggerNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		free, err := lockActivationSlot(ctx, db, t, up.WorkflowTrigger)
+		if err != nil || !free {
+			return err
+		}
+		cfg := string(triggerConfigJSON(up.Projection.Config))
+		res, err := db.Bun().NewUpdate().Model((*Trigger)(nil)).
+			Set(projectionConfigSQL, cfg, cfg, core.ActivationInstallationKey, core.ActivationInstallationKey,
+				core.ActivationInstallationKey, core.ActivationInstallationKey, cfg).
+			Set("filter = ?", up.Projection.Filter).
+			Set("workflow_trigger = ?", up.WorkflowTrigger).
+			Set("kind = ?", up.Kind).
+			Set("connection_id = ?", conn).
+			Set("params = ?::jsonb", string(params)).
+			Set("updated_at = NOW()").
+			Where("id = ?", id).
+			Where("workflow_trigger = ?", from).
+			Where("updated_at = ?", up.ExpectedUpdatedAt).
+			Exec(ctx)
+		if err != nil {
+			return fmt.Errorf("failed to upgrade trigger activation: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		moved = n > 0
+		return nil
+	})
+	return moved, err
 }
 
 // projectionConfigSQL is the new config: the projection without any

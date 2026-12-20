@@ -28,7 +28,9 @@ func TestAgentActivationConcurrentPausesAllApply(t *testing.T) {
 	const n = 4
 	ids := make([]string, n)
 	for i := range ids {
-		create := tools.ActivationParams{Name: fmt.Sprintf("nightly-%d", i), Workflow: "triage", WorkflowTrigger: "nightly", ProjectID: env.projectID, MachineID: &machine, Message: &message}
+		workflow := fmt.Sprintf("triage-%d", i)
+		env.saveWorkflow(t, workflow, declaringWorkflowYAML)
+		create := tools.ActivationParams{Name: fmt.Sprintf("nightly-%d", i), Workflow: workflow, WorkflowTrigger: "nightly", ProjectID: env.projectID, MachineID: &machine, Message: &message}
 		created, err := env.svc.ManageActivation(env.ctx, env.userID, tools.ToolCreateTriggerActivation, create, "")
 		require.NoError(t, err)
 		ids[i] = created.ID
@@ -73,7 +75,9 @@ func TestAgentActivationConcurrentDeletesAllApply(t *testing.T) {
 	ids := make([]string, n)
 	hashes := make([]string, n)
 	for i := range ids {
-		create := tools.ActivationParams{Name: fmt.Sprintf("nightly-%d", i), Workflow: "triage", WorkflowTrigger: "nightly", ProjectID: env.projectID, MachineID: &machine, Message: &message}
+		workflow := fmt.Sprintf("triage-%d", i)
+		env.saveWorkflow(t, workflow, declaringWorkflowYAML)
+		create := tools.ActivationParams{Name: fmt.Sprintf("nightly-%d", i), Workflow: workflow, WorkflowTrigger: "nightly", ProjectID: env.projectID, MachineID: &machine, Message: &message}
 		created, err := env.svc.ManageActivation(env.ctx, env.userID, tools.ToolCreateTriggerActivation, create, "")
 		require.NoError(t, err)
 		ids[i] = created.ID

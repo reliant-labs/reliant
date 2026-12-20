@@ -20,6 +20,10 @@
  *   /forge/p/:project/observability/runbooks/:name
  *                                             one page; its name is a slash path
  *                                             (`alerts/error-rate`), so it takes as many segments
+ *   /forge/p/:project/observability/status-page
+ *                                             Uptime & Status page: the scoped environment's
+ *                                             declared page, its incidents and overrides
+ *                                             (`incident` opens one, `resolved` lists closed ones)
  *   /forge/p/:project/storage                 Storage: the scoped environment's buckets, read-only (buckets only, U6e)
  *                                             (`bucket`, `prefix`, `object`, `token`: Storage/storageUrl-model.ts)
  *   /forge/p/:project/data                    Data: the database's home (U6e): each managed Postgres in scope,
@@ -306,6 +310,8 @@ export type ConsolePage =
   | { kind: "runbooks" }
   /** One runbook page, by its name: a slash path (`alerts/error-rate`), one segment per part. */
   | { kind: "runbook"; name: string }
+  /** Observability › Uptime & Status page: one environment's status page and its incidents (Observability/StatusPage). */
+  | { kind: "status-page" }
   /** Admin actions: the scoped environment's actions and runs (Actions/AdminActionsPages.tsx). */
   | { kind: "admin-actions" }
   /** One admin action, by its procedure (`/pkg.Service/Method`). */
@@ -333,6 +339,9 @@ export function adminActionProcedureOf(segment: string): string | null {
 
 /** The Runbooks pages' segment under Observability: `/forge/p/<app>/observability/runbooks[/<name>]`. */
 export const RUNBOOKS_SEGMENT = "runbooks";
+
+/** The status page's segment under Observability: `/forge/p/<app>/observability/status-page`. */
+export const STATUS_PAGE_SEGMENT = "status-page";
 
 /**
  * The Security section's path segments: `/forge/p/<app>/security/<page>`. The
@@ -533,6 +542,8 @@ export function consolePath(project: string, target: ConsoleTarget, ctx?: PathCo
       return `${base}/observability/${RUNBOOKS_SEGMENT}`;
     case "runbook":
       return `${base}/observability/${RUNBOOKS_SEGMENT}/${runbookNameSegments(page.name)}`;
+    case "status-page":
+      return `${base}/observability/${STATUS_PAGE_SEGMENT}`;
   }
 }
 
@@ -584,6 +595,8 @@ export const flakyTestPath = (app: string, testId: string, ctx?: PathContext) =>
 export const runbooksPath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "runbooks" }, ctx);
 /** One runbook page, by its name (`alerts/error-rate`). */
 export const runbookPath = (app: string, name: string, ctx?: PathContext) => consolePath(app, { kind: "runbook", name }, ctx);
+/** Observability › Uptime & Status page. */
+export const statusPagePath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "status-page" }, ctx);
 /** Admin actions: the scoped environment's actions. */
 export const adminActionsPath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "admin-actions" }, ctx);
 /** One admin action, by its procedure (`/pkg.Service/Method`). */
@@ -667,6 +680,7 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
           const name = [dashKind, dashKey, ...rest].filter((part): part is string => !!part).map(safeDecode).join("/");
           return name ? { kind: "runbook", name } : { kind: "runbooks" };
         }
+        if (sub === STATUS_PAGE_SEGMENT) return dashKind ? null : { kind: "status-page" };
         return isObsNavView(sub) && !dashKind ? { kind: "obs-view", view: sub } : null;
       case "environments":
         return sub ? { kind: "environment", env: safeDecode(sub) } : { kind: "environments" };

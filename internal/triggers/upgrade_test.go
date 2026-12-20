@@ -89,11 +89,33 @@ func (r reachIf) Reaches(_ context.Context, _ string, conn *core.Connection, _ c
 	return r[conn.ID], nil
 }
 
-type recordingSyncer struct{ synced []string }
+type recordingSyncer struct {
+	synced   []string
+	failOnce bool
+}
 
 func (s *recordingSyncer) Sync(_ context.Context, id string) error {
 	s.synced = append(s.synced, id)
+	if s.failOnce {
+		s.failOnce = false
+		return errors.New("schedule backend unavailable")
+	}
 	return nil
+}
+
+func TestUpgrader_RetriesScheduleOnLaterPassWithoutRestart(t *testing.T) {
+	store := newUpgradeStore(oncallActivation("t1", "alertmanager"))
+	syncer := &recordingSyncer{failOnce: true}
+	u := NewUpgrader(store, builtinWorkflows{}, syncer, map[string]IntegrationReach{"reliant_cloud": reachIf{"c1": true}})
+	first, err := u.UpgradeAll(context.Background())
+	require.Error(t, err)
+	require.Equal(t, 1, first.Upgraded)
+	require.Equal(t, "platform-events", *store.triggers["t1"].WorkflowTrigger)
+	second, err := u.UpgradeAll(context.Background())
+	require.NoError(t, err)
+	require.Zero(t, second.Upgraded)
+	require.Equal(t, []string{"t1", "t1"}, syncer.synced)
+	require.Equal(t, 1, store.writes)
 }
 
 func oncallActivation(id, trigger string) *core.Trigger {

@@ -156,3 +156,14 @@ export interface AdminInvokeResult {
   /** The app's response as Connect JSON, redacted by the app and the control plane. "" unless the run SUCCEEDED in this call. */
   responseJson: string;
 }
+
+/** What InvokeAdminActionBatch accepted: the batch's runs, in the order of its items. */
+export interface AdminBatchResult {
+  /** Groups the runs (AdminRunView.batchId); ListAdminActionRuns follows them by it. */
+  batchId: string;
+  /** PENDING_APPROVAL or QUEUED as accepted; an item that repeated an earlier run's key answers that run. */
+  runs: AdminRunView[];
+}
+
+/** A decision on a run waiting for approval. */
+export type AdminDecisionKind = "approve" | "decline";

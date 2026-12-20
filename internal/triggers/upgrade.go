@@ -129,6 +129,14 @@ func (u *Upgrader) UpgradeAll(ctx context.Context) (UpgradeReport, error) {
 		}
 		old := FindDeclaredTrigger(wf, *t.WorkflowTrigger)
 		if !IsDeprecated(old) || strings.TrimSpace(old.GetReplacedBy()) == "" {
+			// Converge current activations too: a previous pass may have
+			// committed adoption but failed to create its poll schedule.
+			// Sync is idempotent and must not depend on projection changes.
+			if u.syncer != nil && syncs(t.Kind) {
+				if err := u.syncer.Sync(ctx, t.ID); err != nil {
+					errs = append(errs, fmt.Errorf("trigger %s: converge its schedule: %w", t.ID, err))
+				}
+			}
 			continue
 		}
 		report.Deprecated++
@@ -192,7 +200,7 @@ func (u *Upgrader) plan(ctx context.Context, wf *reliantv1.Workflow, old *relian
 	for k, v := range t.Params {
 		params[k] = v
 	}
-	up := &core.TriggerUpgrade{WorkflowTrigger: name, Kind: decl.Source.Kind}
+	up := &core.TriggerUpgrade{ExpectedUpdatedAt: t.UpdatedAt, WorkflowTrigger: name, Kind: decl.Source.Kind}
 
 	if decl.Source.Kind == core.TriggerKindIntegration {
 		var cfg core.IntegrationConfig

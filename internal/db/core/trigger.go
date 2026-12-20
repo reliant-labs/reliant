@@ -841,9 +841,11 @@ type TriggerProjection struct {
 // takes the replacement's name, kind, projection, connection and the params
 // it needs. See triggers.Upgrader.
 type TriggerUpgrade struct {
-	WorkflowTrigger string
-	Kind            TriggerKind
-	Projection      TriggerProjection
+	// ExpectedUpdatedAt is the activation snapshot used to plan this move.
+	ExpectedUpdatedAt time.Time
+	WorkflowTrigger   string
+	Kind              TriggerKind
+	Projection        TriggerProjection
 	// ConnectionID is the connection an integration replacement listens
 	// through; "" for another kind (the row's is cleared).
 	ConnectionID string
