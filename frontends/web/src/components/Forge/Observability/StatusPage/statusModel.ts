@@ -384,7 +384,7 @@ export function describeStatusError(error: unknown, subject: StatusWriteSubject 
     case "not-declared":
       return "This environment's current release declares no status page.";
     case "not-available":
-      return "This control plane doesn't run status pages yet.";
+      return subject === "maintenance" ? "This control plane doesn't run maintenance windows yet." : "This control plane doesn't run status pages yet.";
     case "conflict":
       return `Someone else changed this ${noun} while you were working on it, so nothing was saved. It now shows the latest: check it, then try again.`;
     case "session-required":

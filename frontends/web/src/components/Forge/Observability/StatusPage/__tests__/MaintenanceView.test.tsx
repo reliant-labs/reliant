@@ -42,19 +42,26 @@ const HREFS: StatusPageHrefs = {
   dashboards: "/forge/p/shop/observability/dashboards?env=prod",
 };
 
+/** The page as the console mounts it, with a control that switches the environment and keeps the URL's window. */
 function Harness({ initialMaintenance }: { initialMaintenance?: string }) {
   const [maintenanceId, setMaintenanceId] = useState(initialMaintenance);
+  const [environmentId, setEnvironmentId] = useState("env-prod");
   return (
-    <StatusPageView
-      environmentId="env-prod"
-      envName="prod"
-      maintenanceId={maintenanceId}
-      includeResolved={false}
-      onIncludeResolved={() => {}}
-      onOpened={() => {}}
-      onScheduled={(maintenance) => setMaintenanceId(maintenance.id)}
-      hrefs={HREFS}
-    />
+    <>
+      <button type="button" onClick={() => setEnvironmentId("env-staging")}>
+        Switch to staging
+      </button>
+      <StatusPageView
+        environmentId={environmentId}
+        envName={environmentId === "env-prod" ? "prod" : "staging"}
+        maintenanceId={maintenanceId}
+        includeResolved={false}
+        onIncludeResolved={() => {}}
+        onOpened={() => {}}
+        onScheduled={(maintenance) => setMaintenanceId(maintenance.id)}
+        hrefs={HREFS}
+      />
+    </>
   );
 }
 
@@ -133,6 +140,18 @@ describe("the maintenance card", () => {
   });
 });
 
+describe("a control plane without maintenance windows", () => {
+  it("offers no maintenance, and incidents as before", async () => {
+    const fake = statusFake({ maintenanceServed: false });
+    mount(fake);
+    expect(await screen.findByTestId("status-incident-si-1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Open incident/ })).toBeEnabled();
+    await waitFor(() => expect(fake.callsOf("ListStatusMaintenance").length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: /Schedule maintenance/ })).toBeNull();
+    expect(screen.queryByTestId("status-maintenance-card")).toBeNull();
+  });
+});
+
 describe("scheduling", () => {
   it("drafts a window and its first update from the declared components, then opens it", async () => {
     const user = userEvent.setup();
@@ -141,7 +160,7 @@ describe("scheduling", () => {
     await user.click(await screen.findByRole("button", { name: /Schedule maintenance/ }));
     await user.type(screen.getByTestId("status-maintenance-title"), "Upgrading search");
     await user.click(within(screen.getByTestId("status-maintenance-components")).getByLabelText(/Storefront/));
-    const start = Math.ceil(Date.now() / HOUR) * HOUR + 24 * HOUR;
+    const start = Math.ceil(NOW / HOUR) * HOUR + 24 * HOUR;
     fireEvent.change(screen.getByTestId("status-maintenance-start"), { target: { value: toLocalInput(start) } });
     fireEvent.change(screen.getByTestId("status-maintenance-end"), { target: { value: toLocalInput(start + 2 * HOUR) } });
     await user.type(screen.getByTestId("status-maintenance-body"), "Search may be slow for a while.");
@@ -167,7 +186,7 @@ describe("scheduling", () => {
     await user.type(screen.getByTestId("status-maintenance-title"), "Too long");
     await user.click(within(screen.getByTestId("status-maintenance-components")).getByLabelText(/Checkout/));
     await user.type(screen.getByTestId("status-maintenance-body"), "x");
-    const start = Date.now() + 24 * HOUR;
+    const start = NOW + 24 * HOUR;
     fireEvent.change(screen.getByTestId("status-maintenance-start"), { target: { value: toLocalInput(start) } });
     fireEvent.change(screen.getByTestId("status-maintenance-end"), { target: { value: toLocalInput(start + 8 * 24 * HOUR) } });
     expect(screen.getByTestId("status-maintenance-times-hint")).toHaveTextContent("at most 7 days long");
@@ -287,6 +306,47 @@ describe("one window", () => {
     await waitFor(() => expect(fake.callsOf("UpdateMaintenance")).toHaveLength(2));
     expect(fake.callsOf("UpdateMaintenance")[1].req).toMatchObject({ expectedRevision: 2n, title: "Checkout database, take two" });
     expect(await screen.findByTestId("status-write-notice")).toHaveTextContent("Saved");
+  });
+
+  it("sends only what the person edited after a conflict: another writer's change to other fields stays", async () => {
+    const user = userEvent.setup();
+    const fake = statusFake({ incidents: [], maintenance: [fakeMaintenance()] });
+    mount(fake, <Harness initialMaintenance="sm-1" />);
+    await user.click(await screen.findByTestId("status-maintenance-edit"));
+    const title = screen.getByTestId("status-maintenance-title");
+    await user.clear(title);
+    await user.type(title, "Checkout database, take two");
+    // Another writer adds Storefront, extends the end and turns the silence off while the dialog is open.
+    fake.changeMaintenance("sm-1", { componentIds: ["checkout", "storefront"], endsAt: NOW + 5 * HOUR, silenceAlerts: false });
+    await user.click(screen.getByTestId("status-edit-maintenance-submit"));
+    expect(await screen.findByTestId("status-write-error")).toHaveTextContent("Someone else changed this maintenance window");
+    // The untouched fields now show the other writer's values; the person's title stays.
+    await waitFor(() => expect(within(screen.getByTestId("status-maintenance-components")).getByLabelText(/Storefront/)).toBeChecked());
+    expect(screen.getByTestId("status-maintenance-end")).toHaveValue(toLocalInput(NOW + 5 * HOUR));
+    expect(screen.getByTestId("status-maintenance-silence")).not.toBeChecked();
+    expect(screen.getByTestId("status-maintenance-title")).toHaveValue("Checkout database, take two");
+    await user.click(screen.getByTestId("status-edit-maintenance-submit"));
+    await waitFor(() => expect(fake.callsOf("UpdateMaintenance")).toHaveLength(2));
+    const retry = fake.callsOf("UpdateMaintenance")[1].req;
+    expect(retry).toMatchObject({ expectedRevision: 2n, title: "Checkout database, take two", componentIds: [] });
+    expect(retry.endsAt).toBeUndefined();
+    expect(retry.silenceAlerts).toBeUndefined();
+    const stored = fake.maintenance("sm-1")!;
+    expect(stored.componentIds).toEqual(["checkout", "storefront"]);
+    expect(stored.silenceAlerts).toBe(false);
+    expect(timestampMs(stored.endsAt!)).toBe(NOW + 5 * HOUR);
+  });
+
+  it("never shows a window in another environment: switching keeps the URL's window, and the page says it is not there", async () => {
+    const user = userEvent.setup();
+    const fake = statusFake({ incidents: [], maintenance: [fakeMaintenance()] });
+    mount(fake, <Harness initialMaintenance="sm-1" />);
+    expect(await screen.findByTestId("status-maintenance-detail")).toHaveTextContent("Upgrading the checkout database");
+    await user.click(screen.getByRole("button", { name: "Switch to staging" }));
+    expect(await screen.findByText("Couldn't find that maintenance window")).toBeInTheDocument();
+    expect(screen.queryByTestId("status-maintenance-detail")).toBeNull();
+    expect(screen.queryByTestId("status-maintenance-edit")).toBeNull();
+    expect(fake.callsOf("ListStatusMaintenance").at(-1)!.req).toMatchObject({ environmentId: "env-staging", includePast: true });
   });
 
   it("cancels a window before it starts", async () => {

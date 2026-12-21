@@ -87,7 +87,9 @@ export function StatusPagePage() {
   }
   return (
     <Page testId="console-status-page">
+      {/* Keyed by environment: nothing one environment's page holds (an open window, a dialog) carries into another's. */}
       <StatusPageView
+        key={environmentId}
         environmentId={environmentId}
         envName={env}
         incidentId={incidentId}

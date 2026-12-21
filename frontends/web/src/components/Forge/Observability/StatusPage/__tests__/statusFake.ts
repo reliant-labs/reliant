@@ -82,6 +82,8 @@ export function fakeIncident(overrides: Partial<Omit<StatusIncident, "$typeName"
 
 export const HOUR = 3_600_000;
 
+const MAINTENANCE_RPCS = new Set(["ListStatusMaintenance", "ScheduleMaintenance", "UpdateMaintenance", "CancelMaintenance"]);
+
 /** A window scheduled by an agent, two hours ahead, its first update a draft: nothing public yet. */
 export function fakeMaintenance(overrides: Partial<Omit<StatusMaintenance, "$typeName">> = {}): StatusMaintenance {
   const id = overrides.id ?? "sm-1";
@@ -125,9 +127,11 @@ export interface StatusFakeOptions {
   maintenance?: StatusMaintenance[];
   /** false: the caller is not a person in a browser session (a CLI login, a token), so what publishing needs is refused. */
   consoleSession?: boolean;
+  /** false: a control plane from before maintenance windows (control-plane#5698): their rpcs are Unimplemented. */
+  maintenanceServed?: boolean;
 }
 
-export function statusFake({ declared = true, canDraft = true, canPublish = true, incidents = [fakeIncident()], pageSize = 50, maintenance = [], consoleSession = true }: StatusFakeOptions = {}) {
+export function statusFake({ declared = true, canDraft = true, canPublish = true, incidents = [fakeIncident()], pageSize = 50, maintenance = [], consoleSession = true, maintenanceServed = true }: StatusFakeOptions = {}) {
   const calls: { rpc: string; req: Record<string, unknown> }[] = [];
   const refusals = new Map<string, Error>();
   // ListStatusIncidents pages that fail every time they are asked for, by page token.
@@ -137,14 +141,16 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
   let clock = NOW;
   let seq = 0;
 
-  const page = (): GetStatusPageResponse => {
+  // Every environment's page shows its own windows only.
+  const page = (environmentId: string): GetStatusPageResponse => {
+    const envWindows = windows.filter((win) => win.environmentId === environmentId);
     const overrides = new Map<string, { state: StatusComponentState; incident: string }>();
     for (const incident of store) {
       if (!incident.publishedAt || incident.status === StatusIncidentStatus.RESOLVED) continue;
       for (const c of incident.components) if (c.overrideState) overrides.set(c.componentId, { state: c.overrideState, incident: incident.id });
     }
     const covering = new Map<string, string>();
-    for (const win of windows) {
+    for (const win of envWindows) {
       if (win.publishedAt && statusOf(win) === StatusMaintenanceStatus.IN_PROGRESS) for (const id of win.componentIds) covering.set(id, win.id);
     }
     const component = (id: string, name: string, measured: StatusComponentState) => {
@@ -159,7 +165,7 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
       openIncidents: store.filter((incident) => incident.status !== StatusIncidentStatus.RESOLVED).map((incident) => clone(StatusIncidentSchema, incident)),
       canDraft,
       canPublish,
-      maintenance: windows.filter((win) => statusOf(win) !== StatusMaintenanceStatus.CANCELLED && (statusOf(win) !== StatusMaintenanceStatus.COMPLETED || clock - timestampMs(win.endsAt!) <= 7 * 24 * HOUR)).map(read),
+      maintenance: envWindows.filter((win) => statusOf(win) !== StatusMaintenanceStatus.CANCELLED && (statusOf(win) !== StatusMaintenanceStatus.COMPLETED || clock - timestampMs(win.endsAt!) <= 7 * 24 * HOUR)).map(read),
     });
   };
 
@@ -266,6 +272,7 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
       refusals.delete(name);
       throw refusal;
     }
+    if (!maintenanceServed && MAINTENANCE_RPCS.has(name)) throw new ConnectError("unimplemented", Code.Unimplemented);
     const pageRefusal = name === "ListStatusIncidents" ? pageRefusals.get(String((input as ListStatusIncidentsRequest).pageToken)) : undefined;
     if (pageRefusal) throw pageRefusal;
     if (!declared) throw reasonError(Code.NotFound, "status_page_not_declared");
@@ -273,7 +280,7 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
   };
 
   const handlers: MockHandlers = {
-    [`${SVC}/GetStatusPage`]: handle<GetStatusPageRequest>("GetStatusPage", () => page()),
+    [`${SVC}/GetStatusPage`]: handle<GetStatusPageRequest>("GetStatusPage", (req) => page(req.environmentId)),
     [`${SVC}/ListStatusIncidents`]: handle<ListStatusIncidentsRequest>("ListStatusIncidents", (req) => {
       const all = store.filter((incident) => req.includeResolved || incident.status !== StatusIncidentStatus.RESOLVED);
       const from = Number(req.pageToken || "0");
@@ -354,6 +361,7 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
     }),
     [`${SVC}/ListStatusMaintenance`]: handle<ListStatusMaintenanceRequest>("ListStatusMaintenance", (req) => {
       const all = windows
+        .filter((win) => win.environmentId === req.environmentId)
         .filter((win) => req.includePast || statusOf(win) === StatusMaintenanceStatus.SCHEDULED || statusOf(win) === StatusMaintenanceStatus.IN_PROGRESS)
         .sort((a, b) => timestampMs(b.startsAt!) - timestampMs(a.startsAt!));
       const from = Number(req.pageToken || "0");
@@ -429,6 +437,14 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
     },
     callsOf: (rpc: string) => calls.filter((c) => c.rpc === rpc),
     maintenance: (maintenanceId: string) => windows.find((w) => w.id === maintenanceId),
+    /** Another writer changes the window's other fields: they change, and its revision moves on. */
+    changeMaintenance: (maintenanceId: string, change: { componentIds?: string[]; endsAt?: number; silenceAlerts?: boolean }) => {
+      const win = windows.find((w) => w.id === maintenanceId)!;
+      if (change.componentIds) win.componentIds = [...change.componentIds];
+      if (change.endsAt !== undefined) win.endsAt = ts(change.endsAt);
+      if (change.silenceAlerts !== undefined) win.silenceAlerts = change.silenceAlerts;
+      win.revision = BigInt(win.revision) + 1n;
+    },
     /** Someone else changes the window: its revision moves on. */
     touchMaintenance: (maintenanceId: string) => {
       const win = windows.find((w) => w.id === maintenanceId)!;

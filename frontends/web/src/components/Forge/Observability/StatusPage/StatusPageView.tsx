@@ -100,6 +100,12 @@ export function StatusPageView({ environmentId, envName, incidentId: incidentPar
     if (incidentId && !openIncident && !listed && !listFailed && hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [incidentId, openIncident, listed, listFailed, hasNextPage, isFetchingNextPage, fetchNextPage, loaded.length]);
 
+  // Whether this control plane serves maintenance windows at all: one that predates them (control-plane#5698)
+  // answers Unimplemented, and the page then offers none of it. The current list is the probe.
+  const current = useStatusMaintenance(environmentId, false, !!data);
+  const maintenanceServed =
+    (data?.maintenance.length ?? 0) > 0 || current.isSuccess || (!!current.error && statusErrorKind(current.error) !== "not-available");
+
   // The page holds the windows not cancelled and not over a week ago; the full list (include_past) the rest, read
   // when the person asks for the past or a link names a window the page does not hold.
   const pageWindow = data?.maintenance.find((candidate) => candidate.id === maintenanceId);
@@ -108,12 +114,13 @@ export function StatusPageView({ environmentId, envName, incidentId: incidentPar
   const windowListed = !!maintenanceId && loadedWindows.some((candidate) => candidate.id === maintenanceId);
   const windowsFailed = !!windows.error || windows.isFetchNextPageError;
   const { hasNextPage: moreWindows, isFetchingNextPage: fetchingWindows, fetchNextPage: fetchWindows } = windows;
-  // The open window as last read: a write that takes it off the page (a cancel) keeps it shown while the list is read.
+  // The open window as last read in THIS environment: a write that takes it off the page (a cancel) keeps it
+  // shown while the list that holds it is read, and only then; another environment never shows it.
   const foundWindow = maintenanceId ? (pageWindow ?? loadedWindows.find((candidate) => candidate.id === maintenanceId)) : undefined;
-  const [lastWindow, setLastWindow] = useState<StatusMaintenance>();
+  const [lastWindow, setLastWindow] = useState<{ environmentId: string; maintenance: StatusMaintenance }>();
   useEffect(() => {
-    if (foundWindow) setLastWindow(foundWindow);
-  }, [foundWindow]);
+    if (foundWindow) setLastWindow({ environmentId, maintenance: foundWindow });
+  }, [foundWindow, environmentId]);
   useEffect(() => {
     if (maintenanceId && !pageWindow && !windowListed && !windowsFailed && moreWindows && !fetchingWindows) void fetchWindows();
   }, [maintenanceId, pageWindow, windowListed, windowsFailed, moreWindows, fetchingWindows, fetchWindows, loadedWindows.length]);
@@ -126,7 +133,9 @@ export function StatusPageView({ environmentId, envName, incidentId: incidentPar
         actions && canDraft
           ? [
               { label: "Open incident", onClick: () => setOpening(true), variant: "primary", disabled: readOnly, icon: <Plus className="h-4 w-4" aria-hidden="true" /> },
-              { label: "Schedule maintenance", onClick: () => setScheduling(true), variant: "secondary", disabled: readOnly, icon: <CalendarClock className="h-4 w-4" aria-hidden="true" /> },
+              ...(maintenanceServed
+                ? [{ label: "Schedule maintenance", onClick: () => setScheduling(true), variant: "secondary" as const, disabled: readOnly, icon: <CalendarClock className="h-4 w-4" aria-hidden="true" /> }]
+                : []),
             ]
           : undefined
       }
@@ -165,8 +174,10 @@ export function StatusPageView({ environmentId, envName, incidentId: incidentPar
   const selected = incidentId ? (openIncident ?? incidents.find((incident) => incident.id === incidentId)) : undefined;
   // A link to an older incident: read on through the history until it is found or there is no more.
   const seeking = !!incidentId && !selected && !list.error && (list.isLoading || !!list.hasNextPage || list.isFetchingNextPage);
-  const selectedWindow = foundWindow ?? (maintenanceId && lastWindow?.id === maintenanceId ? lastWindow : undefined);
-  const seekingWindow = !!maintenanceId && !selectedWindow && !windows.error && (windows.isLoading || !!windows.hasNextPage || windows.isFetchingNextPage);
+  const readingWindows = !windows.error && (windows.isPending || windows.isFetching || !!windows.hasNextPage);
+  const retained = maintenanceId && lastWindow?.environmentId === environmentId && lastWindow.maintenance.id === maintenanceId ? lastWindow.maintenance : undefined;
+  const selectedWindow = foundWindow ?? (readingWindows ? retained : undefined);
+  const seekingWindow = !!maintenanceId && !selectedWindow && readingWindows;
 
   return (
     <>
@@ -233,18 +244,20 @@ export function StatusPageView({ environmentId, envName, incidentId: incidentPar
             onMore={() => void list.fetchNextPage()}
             incidentHref={hrefs.incident}
           />
-          <MaintenanceCard
-            windows={showPast ? loadedWindows : data.maintenance}
-            components={data.components}
-            showPast={showPast}
-            onShowPast={setShowPast}
-            loading={showPast && windows.isLoading}
-            error={showPast ? windows.error : null}
-            hasMore={showPast && !!windows.hasNextPage}
-            loadingMore={windows.isFetchingNextPage}
-            onMore={() => void windows.fetchNextPage()}
-            maintenanceHref={hrefs.maintenance}
-          />
+          {maintenanceServed && (
+            <MaintenanceCard
+              windows={showPast ? loadedWindows : data.maintenance}
+              components={data.components}
+              showPast={showPast}
+              onShowPast={setShowPast}
+              loading={showPast && windows.isLoading}
+              error={showPast ? windows.error : null}
+              hasMore={showPast && !!windows.hasNextPage}
+              loadingMore={windows.isFetchingNextPage}
+              onMore={() => void windows.fetchNextPage()}
+              maintenanceHref={hrefs.maintenance}
+            />
+          )}
         </>
       )}
 

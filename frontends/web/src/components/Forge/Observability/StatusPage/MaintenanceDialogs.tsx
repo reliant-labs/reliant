@@ -9,9 +9,12 @@
  *                              its uptime alerts) and its first update, a
  *                              draft. Nothing is public until a person
  *                              publishes that update.
- *   EditMaintenanceDialog      UpdateMaintenance with only what changed: the
- *                              title, the times (the start only before it
- *                              starts), the components, the silence. Once
+ *   EditMaintenanceDialog      UpdateMaintenance with only what the person
+ *                              edited: the title, the times (the start only
+ *                              before it starts), the components, the
+ *                              silence. A field they did not touch follows
+ *                              the window as it is refetched (another
+ *                              writer's change is never sent back). Once
  *                              the window is published this needs what
  *                              publishing does; the server says so
  *                              (console_session_required), and the dialog
@@ -112,6 +115,9 @@ function WindowFields({ idPrefix: id, title, onTitle, components, picked, onTogg
     </>
   );
 }
+
+/** The fields of a window the edit dialog changes. */
+type WindowField = "title" | "components" | "start" | "end" | "silence";
 
 const toggleIn = (componentId: string) => (current: string[]) => (current.includes(componentId) ? current.filter((c) => c !== componentId) : [...current, componentId]);
 
@@ -239,18 +245,32 @@ export function EditMaintenanceDialog({ open, onClose, maintenance, components, 
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [silence, setSilence] = useState(false);
+  // What the person edited since the dialog opened: only these are sent, and only these survive a refetch.
+  const [edited, setEdited] = useState<ReadonlySet<WindowField>>(() => new Set());
+  const touch = (field: WindowField) => setEdited((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
 
-  // From the window as it is when the dialog opens; a refetch while it is open keeps what the person wrote.
+  // Each field the person has not edited shows the window as it now is: on opening, and after a refetch (a
+  // conflict reads the window another writer changed), so a retry never sends back the values it replaced.
+  const follow = (skip: ReadonlySet<WindowField>) => {
+    if (!skip.has("title")) setTitle(maintenance.title);
+    if (!skip.has("components")) setPicked([...maintenance.componentIds]);
+    if (!skip.has("start")) setStart(toLocalInput(tsMs(maintenance.startsAt) ?? Date.now()));
+    if (!skip.has("end")) setEnd(toLocalInput(tsMs(maintenance.endsAt) ?? Date.now()));
+    if (!skip.has("silence")) setSilence(maintenance.silenceAlerts);
+  };
   useEffect(() => {
     if (!open) return;
-    setTitle(maintenance.title);
-    setPicked([...maintenance.componentIds]);
-    setStart(toLocalInput(tsMs(maintenance.startsAt) ?? Date.now()));
-    setEnd(toLocalInput(tsMs(maintenance.endsAt) ?? Date.now()));
-    setSilence(maintenance.silenceAlerts);
+    setEdited(new Set());
+    follow(new Set());
     write.clearError();
+    // Once per opening; the refetch effect below follows the window after that.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+  useEffect(() => {
+    if (open) follow(edited);
+    // Only when the window itself changes: an edit of a field must not re-read the others.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [maintenance]);
 
   const started = maintenance.status !== StatusMaintenanceStatus.SCHEDULED;
   const startMs = fromLocalInput(start);
@@ -258,12 +278,14 @@ export function EditMaintenanceDialog({ open, onClose, maintenance, components, 
   // The inputs hold minutes: a time is changed only when its minute is.
   const minute = (ms: number | null) => (ms === null ? null : Math.floor(ms / 60_000));
   const was = { start: minute(tsMs(maintenance.startsAt)), end: minute(tsMs(maintenance.endsAt)) };
+  // Only what the person edited, and only where it differs from the window as it now is.
   const change = {
-    title: title.trim() !== maintenance.title ? title.trim() : undefined,
-    startsAt: !started && minute(startMs) !== was.start && startMs !== null ? startMs : undefined,
-    endsAt: minute(endMs) !== was.end && endMs !== null ? endMs : undefined,
-    componentIds: picked.length !== maintenance.componentIds.length || picked.some((c) => !maintenance.componentIds.includes(c)) ? picked : undefined,
-    silenceAlerts: silence !== maintenance.silenceAlerts ? silence : undefined,
+    title: edited.has("title") && title.trim() !== maintenance.title ? title.trim() : undefined,
+    startsAt: edited.has("start") && !started && minute(startMs) !== was.start && startMs !== null ? startMs : undefined,
+    endsAt: edited.has("end") && minute(endMs) !== was.end && endMs !== null ? endMs : undefined,
+    componentIds:
+      edited.has("components") && (picked.length !== maintenance.componentIds.length || picked.some((c) => !maintenance.componentIds.includes(c))) ? picked : undefined,
+    silenceAlerts: edited.has("silence") && silence !== maintenance.silenceAlerts ? silence : undefined,
   };
   const changed = Object.values(change).some((value) => value !== undefined);
   const timesChanged = change.startsAt !== undefined || change.endsAt !== undefined;
@@ -317,18 +339,33 @@ export function EditMaintenanceDialog({ open, onClose, maintenance, components, 
         <WindowFields
           idPrefix={id}
           title={title}
-          onTitle={setTitle}
+          onTitle={(value) => {
+            touch("title");
+            setTitle(value);
+          }}
           components={components}
           picked={picked}
-          onToggle={(componentId) => setPicked(toggleIn(componentId))}
+          onToggle={(componentId) => {
+            touch("components");
+            setPicked(toggleIn(componentId));
+          }}
           start={start}
-          onStart={setStart}
+          onStart={(value) => {
+            touch("start");
+            setStart(value);
+          }}
           startLocked={started ? "It has started, so its start no longer moves. To stop early, end it now." : undefined}
           end={end}
-          onEnd={setEnd}
+          onEnd={(value) => {
+            touch("end");
+            setEnd(value);
+          }}
           problem={problem}
           silence={silence}
-          onSilence={setSilence}
+          onSilence={(value) => {
+            touch("silence");
+            setSilence(value);
+          }}
         />
         <FormError message={write.error} />
       </form>
