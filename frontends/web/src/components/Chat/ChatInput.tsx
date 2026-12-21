@@ -50,6 +50,7 @@ import { getMessagesFromCache } from "../../hooks/message-queries";
 import { formatTranscript } from "../../lib/transcript";
 import { toast } from "../../lib/toast-manager";
 import { ComposerActionSlot } from "./ChatActionButtons";
+import { VoiceMicButton } from "../Voice/VoiceMicButton";
 import { useChatInputState } from "./useChatInputState";
 import { useDragAndDrop } from "../../hooks/useDragAndDrop";
 import { DragDropOverlay } from "./DragDropOverlay";
@@ -1162,6 +1163,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
 
     const chatForStatusQuery = useChat(chatId || undefined);
     const chatForStatus = chatForStatusQuery.data;
+    // A voice call started here works in the chat's project.
+    const voiceProjectId = chatForStatus?.projectId ?? currentProjectFromStore?.id;
 
     // Thread color for border - non-main threads get their color
     const threadBorderColor = useMemo(() => {
@@ -2210,16 +2213,24 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                       </div>
                     </>}
                     action={
-                      <ComposerActionSlot
-                        onSend={handleSend}
-                        onStop={handleStop}
-                        onQueue={handleQueue}
-                        isStreaming={effectiveStreaming}
-                        hasContent={hasContent}
-                        hasText={hasText || attachments.length > 0 || machineUploadsDone}
-                        disabled={sendDisabled}
-                        sendKeyHint={sendKeyHint}
-                      />
+                      <div className="flex items-center gap-1">
+                        <VoiceMicButton
+                          chatId={chatId}
+                          projectId={voiceProjectId}
+                          projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined}
+                          disabled={disabled || !isMessagingAllowed}
+                        />
+                        <ComposerActionSlot
+                          onSend={handleSend}
+                          onStop={handleStop}
+                          onQueue={handleQueue}
+                          isStreaming={effectiveStreaming}
+                          hasContent={hasContent}
+                          hasText={hasText || attachments.length > 0 || machineUploadsDone}
+                          disabled={sendDisabled}
+                          sendKeyHint={sendKeyHint}
+                        />
+                      </div>
                     }
                   />
                   )}

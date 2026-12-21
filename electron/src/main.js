@@ -72,6 +72,7 @@ const BrowserManager = require("./browser-manager");
 const { FIND_BAR_CHANNELS, createFindBarController } = require("./find-bar");
 const windowConfig = require("./window-config");
 const { shouldOpenExternally } = require("./navigation-policy");
+const { installMediaPermissions } = require("./media-permissions");
 const {
   APP_INDEX_URL,
   APP_ORIGIN,
@@ -4132,6 +4133,10 @@ app.whenReady().then(async () => {
     });
     log.info("[App] ✓ app:// protocol registered for", webRoot);
   }
+
+  // The microphone, for voice calls: audio only, the app's own origin only
+  // (media-permissions.js). Before the first window loads.
+  installMediaPermissions(session.defaultSession, () => [app.isPackaged ? APP_ORIGIN : DEV_URL], log);
 
   // Ensure required directories exist
   const dirStart = Date.now();

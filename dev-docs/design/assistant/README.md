@@ -16,7 +16,7 @@ is only a prototype.
 |---|---|---|
 | [memory.md](memory.md) | The memory store: scopes, namespaces, the core block, agent tools, consolidation, the weekly review, and the no-leak rules | Core shipped; Memory page, importer and org-membership fix in review |
 | [daily-brief.md](daily-brief.md) | The weekday brief: sources, synthesis, delivery, and the continuation that handles replies, snoozes and approved fixes | Chat and Inbox shipped; Slack and SMS in review; ops sections not built |
-| [voice.md](voice.md) | The streaming voice pipeline (Deepgram STT, a `fast` model, Deepgram TTS) behind one WebSocket | Prototype only; a LiteLLM upgrade is merged; Flux support is in review; parked |
+| [voice.md](voice.md) | Voice calls: the composer's mic, the call bar, the voice chat behind each call, its saved transcript, and the streaming pipeline (Deepgram STT, a `fast` model, Deepgram TTS) behind one WebSocket | Reliant side in review (transcript RPC; call UI); control-plane session being productionised; a LiteLLM upgrade is merged; Flux support is in review |
 
 Read memory first: the brief stores its state in memory, and voice is meant to
 use memory's rpcs, so the other two docs lean on it.
@@ -56,10 +56,10 @@ in the docs as in review.
 | control-plane #5313 | Tracking issue for the Flux patch | [voice](voice.md#the-flux-patch-merged-infrastructure-open-patch) | Open |
 | BerriAI/litellm #59585 | Upstream Flux `/v2/listen` route and prices | [voice](voice.md#the-flux-patch-merged-infrastructure-open-patch) | Draft until a live call is recorded |
 
-The voice prototype is not a PR. It is two unmerged branches named
-`proto/voice-front-agent`, one in reliant (head `befc78329`) and one in
-control-plane (head `00bb619af7`), each marked "not for merge" until the owner
-tries it.
+Voice's reliant side is two stacked PRs: the transcript RPC
+(`feat/voice-transcript`) and the call UI on top of it (`feat/voice-call-ui`).
+The prototype they came from (`proto/voice-front-agent` in reliant and
+control-plane) is not for merge.
 
 ## Where the code and the record disagree
 

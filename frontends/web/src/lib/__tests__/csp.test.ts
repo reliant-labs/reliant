@@ -88,6 +88,13 @@ describe("runtime connect-src (from config.js)", () => {
     );
   });
 
+  it("allows a voice call's socket to the control plane, over wss:// or (plain-http self-hosted) ws://", () => {
+    expect(directive(runtimePolicy(PROD_CONFIG), "connect-src")).toContain("wss://admin.reliantapi.com");
+    const plain = directive(runtimePolicy({ CONTROL_PLANE_API_URL: "http://cp.internal:8090" }), "connect-src");
+    expect(plain).toContain("http://cp.internal:8090");
+    expect(plain).toContain("ws://cp.internal:8090");
+  });
+
   it("allows loopback on any port for the packaged daemon and auth serve", () => {
     const connect = directive(runtimePolicy(PROD_CONFIG), "connect-src");
 

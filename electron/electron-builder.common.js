@@ -105,6 +105,12 @@ const config = {
     gatekeeperAssess: false,
     entitlements: "build/entitlements.mac.plist",
     entitlementsInherit: "build/entitlements.mac.plist",
+    // The text of macOS's microphone prompt, shown the first time a voice
+    // call opens the mic (src/media-permissions.js); without it the hardened
+    // runtime refuses the capture.
+    extendInfo: {
+      NSMicrophoneUsageDescription: "Reliant uses the microphone for voice calls with its agents."
+    },
     target: [
       { target: "dmg", arch: ["arm64", "x64"] },
       { target: "zip", arch: ["arm64", "x64"] }

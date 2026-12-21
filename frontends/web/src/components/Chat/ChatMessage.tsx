@@ -10,7 +10,8 @@ import {
   type JSX,
 } from "react";
 import Tooltip from "../forge-ui/tooltip";
-import { ContentBlockType, MessageRole } from "../../gen/reliant/v1/chat_pb";
+import { ContentBlockType, DisplayStyle, MessageRole } from "../../gen/reliant/v1/chat_pb";
+import { SpokenMarker } from "../Voice/SpokenMarker";
 import { GitBranch, FolderSync, Copy, Check, MoreHorizontal, ThumbsUp, ThumbsDown } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { tabSwitchProfiler } from "../../lib/tabSwitchProfiler";
@@ -284,6 +285,8 @@ function ChatMessageComponent({
   turnEnd = true,
 }: ChatMessageProps) {
   const isUser = message.role === MessageRole.USER;
+  // A voice call's spoken turn (AppendVoiceTranscript): a normal turn, marked.
+  const spoken = message.displayStyle === DisplayStyle.TRANSCRIPT;
   // A slice only ever cuts an assistant message.
   const slice = isUser ? undefined : sliceProp;
   const sliceRole = slice?.role;
@@ -1148,6 +1151,7 @@ function ChatMessageComponent({
   ) : (
     // A neutral bubble on the right: no border, shadow, tint or avatar.
     <div className="flex flex-col items-end gap-2">
+      {spoken && <SpokenMarker />}
       {hasAttachments && (
         <MessageAttachments attachments={message.attachments} isUser={isUser} className="justify-end" />
       )}
@@ -1241,6 +1245,7 @@ function ChatMessageComponent({
           {/* Ordered content: text and tool runs interleaved exactly as
               they occurred in the message, so a mid-message tool call
               renders between paragraphs, not after all the prose. */}
+          {spoken && !pinned && <SpokenMarker className="mb-1" />}
           {visibleSegments.map(({ segment, segIdx }) => renderSegment(segment, segIdx))}
 
           {hasAttachments && hasChrome && (
