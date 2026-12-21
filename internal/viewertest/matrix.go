@@ -121,6 +121,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.ChatService/RetryUsageLimitWait":            AsOutsider,
 	"reliant.v1.ChatService/RunNow":                         AsOutsider,
 	"reliant.v1.ChatService/SearchChats":                    AsOutsider,
+	"reliant.v1.ChatService/AppendVoiceTranscript":          AsOutsider,
 	"reliant.v1.ChatService/SendAgentMessage":               AsOutsider,
 	"reliant.v1.ChatService/SendMessage":                    AsOutsider,
 	"reliant.v1.ChatService/SetChatDaemon":                  AsOutsider,
