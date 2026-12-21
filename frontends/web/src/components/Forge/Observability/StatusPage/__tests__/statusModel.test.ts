@@ -46,9 +46,10 @@ describe("publicPreview", () => {
     const incident = fakeIncident();
     const preview = publicPreview(incident, incident.updates[0], "First.\n\nSecond.", components);
     expect(preview).toEqual({
+      kind: "incident",
       firstPublish: true,
       title: "Checkout is failing",
-      impact: "Major",
+      detail: "Major impact",
       components: ["Checkout"],
       status: "Investigating",
       paragraphs: ["First.", "Second."],

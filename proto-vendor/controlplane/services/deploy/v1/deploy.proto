@@ -2607,6 +2607,57 @@ message EnsureDeployEnvironmentRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 2;
+
+  // Why this declaration LOOSENS the environment's delivery_policy, admin
+  // actions or URL protection (`forge env deploy <env> --policy-change-reason
+  // "<why>"`). Read only when spec.shape weakens what the stored declaration
+  // enforces: a control's mode lowered, an env dropped from health_gate.after,
+  // a freeze window removed, approvals.required lowered or its approvers
+  // widened, admin actions enabled, a protected URL made public, and the rest
+  // of the table in docs/design/delivery-policy-ratchet.md. Such a
+  // declaration is refused, with a DeliveryPolicyWeakenings error detail,
+  // unless the caller is a PERSON (signed in, or through their own personal
+  // token; never an org automation token) who is an org owner or admin, and
+  // this reason is set. The reason and the diff are recorded as the
+  // weaken_delivery_policy activity event. Strengthening needs nothing.
+  // Empty: no reason. A value that is only whitespace is no reason.
+  string policy_change_reason = 3 [(buf.validate.field).string.max_len = 1024];
+}
+
+// DeliveryPolicyWeakenings is the error detail (svcerr.WithDetail) on an
+// EnsureEnvironment refused because its shape LOOSENS the environment's stored
+// controls (reasons delivery_policy_change_reason_required,
+// delivery_policy_change_quorum_required, person_login_required,
+// admin_required). The message text names the same loosenings, in the same
+// order, for a client that ignores details: `loosening the delivery policy of
+// environment "<name>" (<summary>; <summary>) needs …`.
+message DeliveryPolicyWeakenings {
+  // The environment whose stored declaration the shape loosens.
+  string environment_id = 1;
+  string environment_name = 2;
+  // Every loosening, in the ratchet's order (delivery_policy's controls,
+  // then admin_actions, then protection).
+  repeated DeliveryPolicyWeakening weakenings = 3;
+  // The number of approvers whose sign-off the change needs: the stored
+  // delivery_policy.approvals.required while approvals are enforced, else 1.
+  int32 required_approvals = 4;
+}
+
+// DeliveryPolicyWeakening is one way a declaration loosens an environment's
+// stored controls.
+message DeliveryPolicyWeakening {
+  // The control or block: "health_gate", "freeze", "approvals",
+  // "admin_actions", "protection", …
+  string control = 1;
+  // The field within it: "after", "windows", "required", "<target>.modes", …
+  string field = 2;
+  // Display values. An empty from is something added (an approver, a mode);
+  // an empty to is something removed (an env from health_gate.after).
+  string from = 3;
+  string to = 4;
+  // The loosening as the message names it: "health_gate.after: removed
+  // staging", "approvals.required: 2 → 1".
+  string summary = 5;
 }
 
 message EnsureDeployEnvironmentResponse {
@@ -2981,6 +3032,12 @@ message DeployProtectionTarget {
   // org has no paid hosting: password mode is a paid-plan feature, and the
   // gate then admits nobody by password (its other modes still apply).
   bool password_requires_paid_plan = 7;
+  // password_set is true when modes has password and the platform holds a
+  // hash of the secret password_secret names. The hash is taken when the
+  // secret is written while the gate is declared, so a secret set before
+  // the first deploy that declares the gate must be set again: until then
+  // the gate admits nobody by password.
+  bool password_set = 8;
 }
 
 // ProtectionBypassToken is a bypass token's or share link's record. Never

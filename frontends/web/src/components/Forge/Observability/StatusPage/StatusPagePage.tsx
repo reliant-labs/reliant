@@ -5,6 +5,7 @@
  *
  *   /forge/p/:project/observability/status-page?env=<env>          the page and its incidents
  *   /forge/p/:project/observability/status-page?env=<env>&incident=<id>   one incident
+ *   /forge/p/:project/observability/status-page?env=<env>&maintenance=<id>   one maintenance window
  *
  * A status page is ONE environment's (its release declares it), so the page
  * follows the top bar's environment scope: "All" asks for one, and a scope
@@ -18,7 +19,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import Button from "@/components/forge-ui/button";
 import Card from "@/components/forge-ui/card";
-import type { StatusIncident } from "@/gen/controlplane/services/status/v1/status_pb";
+import type { StatusIncident, StatusMaintenance } from "@/gen/controlplane/services/status/v1/status_pb";
 
 import { useForgeConsole } from "../../Console/consoleContext";
 import { PAGE_SUBTITLES } from "../../Console/consoleCrumbs";
@@ -31,12 +32,14 @@ export function StatusPagePage() {
   const { envs } = useDeployedInScope();
   const raw = useSearch({ strict: false }) as Record<string, unknown>;
   const incidentId = typeof raw.incident === "string" && raw.incident ? raw.incident : undefined;
+  const maintenanceId = typeof raw.maintenance === "string" && raw.maintenance ? raw.maintenance : undefined;
   const includeResolved = raw.resolved === true;
   const navigate = useNavigate();
 
   const hrefs = useMemo<StatusPageHrefs>(
     () => ({
       incident: (id: string) => href({ kind: "status-page" }, { incident: id }),
+      maintenance: (id: string) => href({ kind: "status-page" }, { maintenance: id }),
       list: href({ kind: "status-page" }),
       dashboards: href({ kind: "obs-view", view: "dashboards" }),
     }),
@@ -48,6 +51,7 @@ export function StatusPagePage() {
     [navigate]
   );
   const onOpened = useCallback((incident: StatusIncident) => void navigate({ href: hrefs.incident(incident.id) }), [navigate, hrefs]);
+  const onScheduled = useCallback((maintenance: StatusMaintenance) => void navigate({ href: hrefs.maintenance(maintenance.id) }), [navigate, hrefs]);
 
   const scoped = env === ENV_ALL ? null : roster.envs.find((candidate) => candidate.name === env);
   const environmentId = scoped?.live && scoped.live.kind !== "local" ? scoped.live.id : null;
@@ -87,9 +91,11 @@ export function StatusPagePage() {
         environmentId={environmentId}
         envName={env}
         incidentId={incidentId}
+        maintenanceId={maintenanceId}
         includeResolved={includeResolved}
         onIncludeResolved={onIncludeResolved}
         onOpened={onOpened}
+        onScheduled={onScheduled}
         hrefs={hrefs}
       />
     </Page>

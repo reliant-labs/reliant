@@ -336,6 +336,8 @@ export const ERROR_REASONS = [
   "status_revision_conflict",
   /** PermissionDenied: publishing, an override or hiding needs a person in a browser session of the console. */
   "console_session_required",
+  /** FailedPrecondition: a maintenance window that has started cannot be cancelled (or its start moved); end it instead. */
+  "maintenance_started",
 ] as const;
 
 export type ErrorReason = (typeof ERROR_REASONS)[number];

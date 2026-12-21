@@ -22,7 +22,7 @@
  *       /observability/dashboards, /observability/dashboards/$kind/$key
  *       /observability/runbooks, /observability/runbooks/$
  *                                           Runbooks (`?alert=&env=` an alert's pages); one page by its slash-path name
- *       /observability/status-page          Uptime & Status page: the scope's status page and its incidents (`?incident=`)
+ *       /observability/status-page          Uptime & Status page: the scope's status page, its incidents and maintenance (`?incident=`, `?maintenance=`)
  *       /storage                            the storage browser (the scope's buckets; buckets only, U6e)
  *       /data                               the database's home and the data browser (U6e)
  *       /auth, /auth/$tab                   Auth: who can sign in to the scope, and how (U6d)
