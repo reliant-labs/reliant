@@ -13,6 +13,23 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.73.2" description="December 21, 2026">
+### 2 fixes and 2 other changes
+
+Every pull request merged since v1.73.1, grouped by its conventional-commit type.
+
+#### Changed
+
+- **quarantine flaky TestListMessages_ThreadScoped_Bounded (internal/handlers/chat)** [#4895](https://github.com/reliant-labs/reliant/pull/4895)
+- **quarantine flaky TestToolPairing_CrashBetweenAssistantAndResults (internal/workflow/runtime/activities/handlers)** [#4897](https://github.com/reliant-labs/reliant/pull/4897)
+
+#### Fixed
+
+- **release-gate: rerun a Go package whose failures all trace to the lost shared test Postgres** [#4890](https://github.com/reliant-labs/reliant/pull/4890)
+- **rc: re-apply the v1.73.1-rc.1 Go SDK pin onto main** [#4891](https://github.com/reliant-labs/reliant/pull/4891)
+
+</Update>
+
 <Update label="v1.73.0" description="December 20, 2026">
 ### 2 new features and 3 other changes
 
