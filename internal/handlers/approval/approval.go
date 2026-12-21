@@ -501,10 +501,11 @@ func (s *Service) createDenialMessage(ctx context.Context, chatID string, denial
 		return fmt.Errorf("failed to list messages: %w", err)
 	}
 
-	// Find the last assistant message
+	// Find the last assistant message the agent wrote (a voice call's spoken
+	// turn, TRANSCRIPT, carries no tool calls to deny)
 	var lastAssistantMsg *db.Message
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role == reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT {
+		if msgs[i].Role == reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT && !msgs[i].TranscriptOnly() {
 			lastAssistantMsg = msgs[i]
 			break
 		}

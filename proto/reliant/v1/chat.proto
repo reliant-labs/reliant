@@ -84,6 +84,9 @@ enum DisplayStyle {
   DISPLAY_STYLE_WARNING = 2;
   DISPLAY_STYLE_SUCCESS = 3;
   DISPLAY_STYLE_HIDDEN = 4;
+  // Shown in the transcript, never sent to a model: a voice call's spoken
+  // turns (AppendVoiceTranscript). The inverse of HIDDEN.
+  DISPLAY_STYLE_TRANSCRIPT = 5;
 }
 
 // AgentMessageKind identifies what a mailbox (agent_messages) row carries and,
@@ -303,6 +306,18 @@ service ChatService {
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse) {
     option (forge.v1.method) = {
       activity: {none: "per-turn conversation traffic: the chat's own message history records every send"}
+    };
+  }
+
+  // AppendVoiceTranscript saves a voice call's spoken turns into the chat's
+  // root thread as messages the person reads, without starting, waking or
+  // queueing a run: no workflow is signalled and no mailbox row is written.
+  // The rows carry display_style TRANSCRIPT, which prompt assembly skips, so
+  // the chat's agent never reads them and they may land between a tool call
+  // and its result. Idempotent per turn (client_turn_id). Owner-only.
+  rpc AppendVoiceTranscript(AppendVoiceTranscriptRequest) returns (AppendVoiceTranscriptResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "per-turn conversation traffic: the chat's own message history records every turn"}
     };
   }
 
@@ -1472,6 +1487,31 @@ message SendMessageResponse {
   // True when the message was queued in the target thread's mailbox (the
   // thread's run was executing) rather than written to its history.
   bool queued = 7;
+}
+
+enum VoiceSpeaker {
+  VOICE_SPEAKER_UNSPECIFIED = 0;
+  VOICE_SPEAKER_PERSON = 1; // saved as role USER
+  VOICE_SPEAKER_AGENT = 2; // saved as role ASSISTANT
+}
+
+message VoiceTranscriptTurn {
+  // Client-chosen UUID naming this turn; a repeat saves nothing again.
+  string client_turn_id = 1;
+  VoiceSpeaker speaker = 2;
+  // What was said. For an agent turn the person cut off, what they heard.
+  string text = 3;
+  // The person interrupted the agent mid-reply (agent turns only).
+  bool cut = 4;
+}
+
+message AppendVoiceTranscriptRequest {
+  string chat_id = 1;
+  repeated VoiceTranscriptTurn turns = 2; // 1..50, in spoken order
+}
+
+message AppendVoiceTranscriptResponse {
+  repeated string message_ids = 1; // one per turn, in request order (the existing row on a repeat)
 }
 
 // SendAgentMessageRequest queues a human message into a specific running

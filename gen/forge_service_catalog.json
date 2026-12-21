@@ -9992,6 +9992,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ChatService/AppendVoiceTranscript",
+          "name": "AppendVoiceTranscript",
+          "input": "reliant.v1.AppendVoiceTranscriptRequest",
+          "output": "reliant.v1.AppendVoiceTranscriptResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ChatService/AttachProjectToChat",
           "name": "AttachProjectToChat",
           "input": "reliant.v1.AttachProjectToChatRequest",
@@ -10661,6 +10671,28 @@
               "None": "per-turn conversation traffic: the chat's own message history records every send"
             },
             "Description": "SendMessage sends a user message to a chat and continues workflow"
+          },
+          {
+            "Name": "AppendVoiceTranscript",
+            "InputType": "AppendVoiceTranscriptRequest",
+            "OutputType": "AppendVoiceTranscriptResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AppendVoiceTranscriptRequest",
+            "OutputTypeFQ": "reliant.v1.AppendVoiceTranscriptResponse",
+            "InputProtoFile": "reliant/v1/chat.proto",
+            "OutputProtoFile": "reliant/v1/chat.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "per-turn conversation traffic: the chat's own message history records every turn"
+            },
+            "Description": "AppendVoiceTranscript saves a voice call's spoken turns into the chat's\nroot thread as messages the person reads, without starting, waking or\nqueueing a run: no workflow is signalled and no mailbox row is written.\nThe rows carry display_style TRANSCRIPT, which prompt assembly skips, so\nthe chat's agent never reads them and they may land between a tool call\nand its result. Idempotent per turn (client_turn_id). Owner-only."
           },
           {
             "Name": "SendAgentMessage",
@@ -11376,6 +11408,26 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.Chat"
+            }
+          ],
+          "AppendVoiceTranscriptRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "turns",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.VoiceTranscriptTurn"
+            }
+          ],
+          "AppendVoiceTranscriptResponse": [
+            {
+              "Name": "message_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "AttachProjectToChatRequest": [
@@ -12764,6 +12816,25 @@
               "name": "chat",
               "kind": "message",
               "type_name": "reliant.v1.Chat"
+            }
+          ],
+          "reliant.v1.AppendVoiceTranscriptRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "turns",
+              "kind": "message",
+              "type_name": "reliant.v1.VoiceTranscriptTurn",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.AppendVoiceTranscriptResponse": [
+            {
+              "name": "message_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ArchivedChat": [
@@ -14832,6 +14903,25 @@
               "type_name": "reliant.v1.ChatSelection"
             }
           ],
+          "reliant.v1.VoiceTranscriptTurn": [
+            {
+              "name": "client_turn_id",
+              "kind": "string"
+            },
+            {
+              "name": "speaker",
+              "kind": "enum",
+              "type_name": "reliant.v1.VoiceSpeaker"
+            },
+            {
+              "name": "text",
+              "kind": "string"
+            },
+            {
+              "name": "cut",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.WorkflowExecution": [
             {
               "name": "id",
@@ -14981,6 +15071,8 @@
         "SchemaFiles": {
           "reliant.v1.AdoptChatRequest": "reliant/v1/chat.proto",
           "reliant.v1.AdoptChatResponse": "reliant/v1/chat.proto",
+          "reliant.v1.AppendVoiceTranscriptRequest": "reliant/v1/chat.proto",
+          "reliant.v1.AppendVoiceTranscriptResponse": "reliant/v1/chat.proto",
           "reliant.v1.ArchivedChat": "reliant/v1/chat.proto",
           "reliant.v1.AttachProjectToChatRequest": "reliant/v1/chat.proto",
           "reliant.v1.AttachProjectToChatResponse": "reliant/v1/chat.proto",
@@ -15081,6 +15173,7 @@
           "reliant.v1.UpdateChatStateResponse": "reliant/v1/chat.proto",
           "reliant.v1.UpdateWorkflowParamsRequest": "reliant/v1/chat.proto",
           "reliant.v1.UpdateWorkflowParamsResponse": "reliant/v1/chat.proto",
+          "reliant.v1.VoiceTranscriptTurn": "reliant/v1/chat.proto",
           "reliant.v1.WorkflowExecution": "reliant/v1/chat.proto",
           "reliant.v1.WorkspaceBranchContext": "reliant/v1/chat.proto",
           "reliant.v1.WorktreeSummary": "reliant/v1/worktree.proto"
@@ -15136,7 +15229,8 @@
             "DISPLAY_STYLE_INFO",
             "DISPLAY_STYLE_WARNING",
             "DISPLAY_STYLE_SUCCESS",
-            "DISPLAY_STYLE_HIDDEN"
+            "DISPLAY_STYLE_HIDDEN",
+            "DISPLAY_STYLE_TRANSCRIPT"
           ],
           "reliant.v1.MessageRole": [
             "MESSAGE_ROLE_UNSPECIFIED",
@@ -15192,6 +15286,11 @@
             "TOOL_CALL_STATUS_FAILED",
             "TOOL_CALL_STATUS_CANCELLED",
             "TOOL_CALL_STATUS_BACKGROUNDED"
+          ],
+          "reliant.v1.VoiceSpeaker": [
+            "VOICE_SPEAKER_UNSPECIFIED",
+            "VOICE_SPEAKER_PERSON",
+            "VOICE_SPEAKER_AGENT"
           ],
           "reliant.v1.WorkflowExecutionView": [
             "WORKFLOW_EXECUTION_VIEW_BASIC",
@@ -15271,7 +15370,8 @@
             1,
             2,
             3,
-            4
+            4,
+            5
           ],
           "reliant.v1.MessageRole": [
             0,
@@ -15327,6 +15427,11 @@
             4,
             5,
             6
+          ],
+          "reliant.v1.VoiceSpeaker": [
+            0,
+            1,
+            2
           ],
           "reliant.v1.WorkflowExecutionView": [
             0,
@@ -15415,6 +15520,10 @@
           "reliant.v1.ToolCallStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ToolCallStatus"
+          },
+          "reliant.v1.VoiceSpeaker": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "VoiceSpeaker"
           },
           "reliant.v1.WorkflowExecutionView": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -53696,7 +53805,8 @@
             "DISPLAY_STYLE_INFO",
             "DISPLAY_STYLE_WARNING",
             "DISPLAY_STYLE_SUCCESS",
-            "DISPLAY_STYLE_HIDDEN"
+            "DISPLAY_STYLE_HIDDEN",
+            "DISPLAY_STYLE_TRANSCRIPT"
           ],
           "reliant.v1.MessageRole": [
             "MESSAGE_ROLE_UNSPECIFIED",
@@ -53753,7 +53863,8 @@
             1,
             2,
             3,
-            4
+            4,
+            5
           ],
           "reliant.v1.MessageRole": [
             0,
@@ -68262,7 +68373,8 @@
             "DISPLAY_STYLE_INFO",
             "DISPLAY_STYLE_WARNING",
             "DISPLAY_STYLE_SUCCESS",
-            "DISPLAY_STYLE_HIDDEN"
+            "DISPLAY_STYLE_HIDDEN",
+            "DISPLAY_STYLE_TRANSCRIPT"
           ],
           "reliant.v1.MessageRole": [
             "MESSAGE_ROLE_UNSPECIFIED",
@@ -68324,7 +68436,8 @@
             1,
             2,
             3,
-            4
+            4,
+            5
           ],
           "reliant.v1.MessageRole": [
             0,
@@ -76226,7 +76339,8 @@
             "DISPLAY_STYLE_INFO",
             "DISPLAY_STYLE_WARNING",
             "DISPLAY_STYLE_SUCCESS",
-            "DISPLAY_STYLE_HIDDEN"
+            "DISPLAY_STYLE_HIDDEN",
+            "DISPLAY_STYLE_TRANSCRIPT"
           ],
           "reliant.v1.EntityType": [
             "ENTITY_TYPE_UNSPECIFIED",
@@ -76371,7 +76485,8 @@
             1,
             2,
             3,
-            4
+            4,
+            5
           ],
           "reliant.v1.EntityType": [
             0,

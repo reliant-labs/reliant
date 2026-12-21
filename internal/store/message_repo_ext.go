@@ -223,6 +223,14 @@ func notTranscriptHidden(q *bun.SelectQuery) {
 	q.Where("? IS DISTINCT FROM ?", bun.Ident(MessageFieldDisplayStyle), int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN))
 }
 
+// notTranscriptOnly leaves out the DISPLAY_STYLE_TRANSCRIPT rows: a voice
+// call's spoken turns, shown to people and never sent to a model
+// (core.Message.TranscriptOnly). A read about what a model saw or said must
+// not mistake one for a turn of its conversation.
+func notTranscriptOnly(q *bun.SelectQuery) {
+	q.Where("? IS DISTINCT FROM ?", bun.Ident(MessageFieldDisplayStyle), int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT))
+}
+
 // ListRecentTranscriptSiblingMessages is the chat snapshot's sibling-thread
 // rows, ascending: the newest limit messages at or above fromSeq that belong
 // to neither the main thread nor any spawn thread (see
@@ -290,6 +298,8 @@ func LatestMessageInThread(ctx context.Context, db orm.Context, threadID string)
 // is not a system note — or nil. Notes the server posts about a run, and the
 // hidden "params changed" note a send can write after the user's message,
 // are not turns, so they never make an unanswered message look answered.
+// Nor is a voice call's spoken turn (TRANSCRIPT): the thread's agent never
+// reads one, so one saved after a message does not answer it.
 func LatestTurnInThread(ctx context.Context, db orm.Context, threadID string) (*core.Message, error) {
 	if threadID == "" {
 		return nil, fmt.Errorf("thread ID cannot be empty")
@@ -297,6 +307,7 @@ func LatestTurnInThread(ctx context.Context, db orm.Context, threadID string) (*
 	return firstMessage(ListMessage(ctx, db,
 		orm.WhereEq(MessageFieldThreadID, threadID),
 		orm.WhereNotEq(MessageFieldRole, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
+		notTranscriptOnly,
 		orm.WithOrderBy(MessageFieldSeq, orm.Desc),
 		orm.WithLimit(1)))
 }
@@ -306,7 +317,8 @@ func LatestTurnInThread(ctx context.Context, db orm.Context, threadID string) (*
 // call produced, found from its span's time window. A non-empty runID or
 // nodeID also keeps out a message that names another run or node; a message
 // that names none still matches. Hidden rows are not left out: the caller
-// decides on the message the call produced, not on a later one. Read against
+// decides on the message the call produced, not on a later one. TRANSCRIPT
+// rows are: no LLM call produced one. Read against
 // idx_messages_chat_created_at: the window is bounded (an hour and a minute
 // at most), so it is a short range of the chat whatever its thread's length.
 func FirstAssistantMessageInWindow(ctx context.Context, db orm.Context, chatID, threadID, runID, nodeID string, from, to time.Time) (*core.Message, error) {
@@ -318,6 +330,7 @@ func FirstAssistantMessageInWindow(ctx context.Context, db orm.Context, chatID, 
 		Where("chat_id = ?", chatID).
 		Where("thread_id = ?", threadID).
 		Where("role = ?", reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT).
+		Where("display_style IS DISTINCT FROM ?", int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT)).
 		Where("created_at >= ?", from).
 		Where("created_at <= ?", to)
 	if runID != "" {
@@ -337,7 +350,8 @@ func FirstAssistantMessageInWindow(ctx context.Context, db orm.Context, chatID, 
 
 // ListRecentTurnsBeforeSeq is the newest limit user and assistant messages
 // of threadID strictly before beforeSeq that the transcript renders (no
-// HIDDEN rows), newest first: the conversation that led to one reply. Read
+// HIDDEN rows) and the model read (no TRANSCRIPT rows), newest first: the
+// conversation that led to one reply. Read
 // against idx_messages_thread_seq walked backward.
 func ListRecentTurnsBeforeSeq(ctx context.Context, db orm.Context, threadID string, beforeSeq int64, limit int) ([]*core.Message, error) {
 	if threadID == "" {
@@ -351,6 +365,7 @@ func ListRecentTurnsBeforeSeq(ctx context.Context, db orm.Context, threadID stri
 		orm.WhereLt(MessageFieldSeq, beforeSeq),
 		orm.WhereIn(MessageFieldRole, []reliantv1.MessageRole{reliantv1.MessageRole_MESSAGE_ROLE_USER, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT}),
 		notTranscriptHidden,
+		notTranscriptOnly,
 		orm.WithOrderBy(MessageFieldSeq, orm.Desc),
 		orm.WithLimit(limit))
 	if err != nil {

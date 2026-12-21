@@ -138,7 +138,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.ChatService
-  // forge:hash=eb8f95e4cb269efb0ddeef0f1290c2bc3fa2e5c9dd3dc6c2598eeedfb5fff788
+  // forge:hash=c302ab412107eadc92cb5eefa2f7fcb6352754b16e72b86bc956e907fd5c9a07
   & {
     "reliant.v1.ChatService/StartChat"?: (req: import("@/gen/reliant/v1/chat_pb").StartChatRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").StartChatResponseSchema>>;
     "reliant.v1.ChatService/RunNow"?: (req: import("@/gen/reliant/v1/chat_pb").RunNowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").RunNowResponseSchema>>;
@@ -151,6 +151,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.ChatService/SearchChats"?: (req: import("@/gen/reliant/v1/chat_pb").SearchChatsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").SearchChatsResponseSchema>>;
     "reliant.v1.ChatService/ListArchivedChats"?: (req: import("@/gen/reliant/v1/chat_pb").ListArchivedChatsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ListArchivedChatsResponseSchema>>;
     "reliant.v1.ChatService/SendMessage"?: (req: import("@/gen/reliant/v1/chat_pb").SendMessageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").SendMessageResponseSchema>>;
+    "reliant.v1.ChatService/AppendVoiceTranscript"?: (req: import("@/gen/reliant/v1/chat_pb").AppendVoiceTranscriptRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").AppendVoiceTranscriptResponseSchema>>;
     "reliant.v1.ChatService/SendAgentMessage"?: (req: import("@/gen/reliant/v1/chat_pb").SendAgentMessageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").SendAgentMessageResponseSchema>>;
     "reliant.v1.ChatService/ListQueuedAgentMessages"?: (req: import("@/gen/reliant/v1/chat_pb").ListQueuedAgentMessagesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ListQueuedAgentMessagesResponseSchema>>;
     "reliant.v1.ChatService/CancelQueuedAgentMessage"?: (req: import("@/gen/reliant/v1/chat_pb").CancelQueuedAgentMessageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").CancelQueuedAgentMessageResponseSchema>>;

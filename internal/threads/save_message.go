@@ -359,7 +359,8 @@ func validateSaveMessageOpts(opts SaveMessageOpts) error {
 		case reliantv1.DisplayStyle_DISPLAY_STYLE_INFO,
 			reliantv1.DisplayStyle_DISPLAY_STYLE_WARNING,
 			reliantv1.DisplayStyle_DISPLAY_STYLE_SUCCESS,
-			reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN:
+			reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN,
+			reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT:
 			// valid
 		default:
 			return fmt.Errorf("invalid display_style value: %d", opts.DisplayStyle)

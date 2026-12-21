@@ -13,6 +13,8 @@ type (
 	AdoptChatRequest                         = sdk.AdoptChatRequest
 	AdoptChatResponse                        = sdk.AdoptChatResponse
 	AgentMessageKind                         = sdk.AgentMessageKind
+	AppendVoiceTranscriptRequest             = sdk.AppendVoiceTranscriptRequest
+	AppendVoiceTranscriptResponse            = sdk.AppendVoiceTranscriptResponse
 	Approval                                 = sdk.Approval
 	ApprovalOption                           = sdk.ApprovalOption
 	ApprovalStatus                           = sdk.ApprovalStatus
@@ -503,6 +505,8 @@ type (
 	UpdateWorkflowParamsResponse             = sdk.UpdateWorkflowParamsResponse
 	UpdateWorktreeRequest                    = sdk.UpdateWorktreeRequest
 	UpdateWorktreeResponse                   = sdk.UpdateWorktreeResponse
+	VoiceSpeaker                             = sdk.VoiceSpeaker
+	VoiceTranscriptTurn                      = sdk.VoiceTranscriptTurn
 	WatchProjectConfigsRequest               = sdk.WatchProjectConfigsRequest
 	WebhookCredential                        = sdk.WebhookCredential
 	WebhookHmac                              = sdk.WebhookHmac
@@ -619,6 +623,7 @@ const (
 	DisplayStyle_DISPLAY_STYLE_HIDDEN                                          = sdk.DisplayStyle_DISPLAY_STYLE_HIDDEN
 	DisplayStyle_DISPLAY_STYLE_INFO                                            = sdk.DisplayStyle_DISPLAY_STYLE_INFO
 	DisplayStyle_DISPLAY_STYLE_SUCCESS                                         = sdk.DisplayStyle_DISPLAY_STYLE_SUCCESS
+	DisplayStyle_DISPLAY_STYLE_TRANSCRIPT                                      = sdk.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT
 	DisplayStyle_DISPLAY_STYLE_UNSPECIFIED                                     = sdk.DisplayStyle_DISPLAY_STYLE_UNSPECIFIED
 	DisplayStyle_DISPLAY_STYLE_WARNING                                         = sdk.DisplayStyle_DISPLAY_STYLE_WARNING
 	FileChangeStatus_FILE_CHANGE_STATUS_DELETED                                = sdk.FileChangeStatus_FILE_CHANGE_STATUS_DELETED
@@ -789,6 +794,9 @@ const (
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_FAILED      = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_FAILED
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_SKIPPED     = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_SKIPPED
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_UNSPECIFIED = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_UNSPECIFIED
+	VoiceSpeaker_VOICE_SPEAKER_AGENT                                           = sdk.VoiceSpeaker_VOICE_SPEAKER_AGENT
+	VoiceSpeaker_VOICE_SPEAKER_PERSON                                          = sdk.VoiceSpeaker_VOICE_SPEAKER_PERSON
+	VoiceSpeaker_VOICE_SPEAKER_UNSPECIFIED                                     = sdk.VoiceSpeaker_VOICE_SPEAKER_UNSPECIFIED
 	WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_BASIC                        = sdk.WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_BASIC
 	WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_FULL                         = sdk.WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_FULL
 	WorkflowState_WORKFLOW_STATE_ACTIVE                                        = sdk.WorkflowState_WORKFLOW_STATE_ACTIVE
@@ -921,6 +929,8 @@ var (
 	UnattendedFunding_value              = sdk.UnattendedFunding_value
 	UnlaunchedTriggerEventOutcome_name   = sdk.UnlaunchedTriggerEventOutcome_name
 	UnlaunchedTriggerEventOutcome_value  = sdk.UnlaunchedTriggerEventOutcome_value
+	VoiceSpeaker_name                    = sdk.VoiceSpeaker_name
+	VoiceSpeaker_value                   = sdk.VoiceSpeaker_value
 	WorkflowExecutionView_name           = sdk.WorkflowExecutionView_name
 	WorkflowExecutionView_value          = sdk.WorkflowExecutionView_value
 	WorkflowState_name                   = sdk.WorkflowState_name
