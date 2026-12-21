@@ -128,3 +128,36 @@ func TestGatewayModelIDsAreUnique(t *testing.T) {
 		seen[id] = true
 	}
 }
+
+// GatewayTagModels walks the tag in resolution order and keeps only what the
+// gateway serves: the result is a subsequence of the tag's entries, every one
+// on the roster.
+func TestGatewayTagModelsFollowsTagOrderOnTheGateway(t *testing.T) {
+	registry, err := models.ParseRegistry()
+	require.NoError(t, err)
+
+	fast, err := llmcatalog.GatewayTagModels(models.TagFast)
+	require.NoError(t, err)
+	require.NotEmpty(t, fast, "the gateway serves at least one fast model")
+
+	onGateway := map[string]bool{}
+	for _, id := range llmcatalog.GatewayModelIDs() {
+		onGateway[id] = true
+	}
+	var want []string
+	for _, entry := range registry.TagEntries(models.TagFast) {
+		if onGateway[entry.Model] {
+			want = append(want, entry.Model)
+		}
+	}
+	got := make([]string, 0, len(fast))
+	for _, m := range fast {
+		got = append(got, m.ID)
+		assert.NotEmpty(t, m.APIModel)
+	}
+	assert.Equal(t, want, got)
+
+	none, err := llmcatalog.GatewayTagModels("no-such-tag")
+	require.NoError(t, err)
+	assert.Empty(t, none)
+}
