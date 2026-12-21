@@ -23,12 +23,12 @@ func TestTierResolutions_ReportModelAndEffortPerTag(t *testing.T) {
 
 	flagship, ok := tiers["flagship"]
 	require.True(t, ok, "flagship must resolve on anthropic")
-	assert.Equal(t, "claude-5.5-opus@anthropic", flagship.ModelId)
+	assert.Equal(t, "claude-5.6-opus@anthropic", flagship.ModelId)
 	assert.Equal(t, "high", flagship.ThinkingLevel)
 
 	moderate, ok := tiers["moderate"]
 	require.True(t, ok, "moderate must resolve on anthropic")
-	assert.Equal(t, "claude-5.5-sonnet@anthropic", moderate.ModelId)
+	assert.Equal(t, "claude-5.6-sonnet@anthropic", moderate.ModelId)
 	assert.Equal(t, "high", moderate.ThinkingLevel)
 }
 
@@ -39,7 +39,7 @@ func TestTierResolutions_DefaultProviderChoosesBetweenConnectedProviders(t *test
 	providers := []string{"claude", "codex"}
 
 	auto := tiersByTag(tierResolutions(models.MustGetRegistry(), providers, nil, modelprefs.ProviderPreference{}, nil))
-	assert.Equal(t, "claude-5.5-opus@claude", auto["flagship"].ModelId, "Auto keeps the built-in order")
+	assert.Equal(t, "claude-5.6-opus@claude", auto["flagship"].ModelId, "Auto keeps the built-in order")
 
 	codexFirst := modelprefs.ProviderPreference{Providers: []string{"codex"}}
 	tiers := tiersByTag(tierResolutions(models.MustGetRegistry(), providers, nil, codexFirst, nil))

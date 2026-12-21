@@ -30,6 +30,11 @@ import (
 // known: its entry leaves the catalog and its id redirects to Google's
 // replacement.
 var documentedVertexModelIDs = map[string]string{
+	// Anthropic's opus-5-6 / sonnet-5-6 migration guides, "Claude Models on
+	// Google Cloud (Google managed)" row (checked 2026-12-21).
+	"claude-5.6-opus":          "claude-opus-5-6",
+	"vertex-claude-5.6-opus":   "claude-opus-5-6",
+	"vertex-claude-5.6-sonnet": "claude-sonnet-5-6",
 	// partner-models/claude/opus-5-5
 	"claude-5.5-opus":        "claude-opus-5-5",
 	"vertex-claude-5.5-opus": "claude-opus-5-5",

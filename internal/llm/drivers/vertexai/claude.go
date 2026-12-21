@@ -120,6 +120,14 @@ type claudeToolChoice struct {
 type claudeThinking struct {
 	Type         string `json:"type"`
 	BudgetTokens int    `json:"budget_tokens,omitempty"`
+	// Display and BlockBinding are the catalog's thinking_display and
+	// thinking_block_binding, sent on adaptive requests only.
+	Display      string                      `json:"display,omitempty"`
+	BlockBinding *claudeThinkingBlockBinding `json:"block_binding,omitempty"`
+}
+
+type claudeThinkingBlockBinding struct {
+	PrefixMismatchBehavior string `json:"prefix_mismatch_behavior"`
 }
 
 type claudeOutputConfig struct {
@@ -127,16 +135,19 @@ type claudeOutputConfig struct {
 }
 
 type claudeRequest struct {
-	AnthropicVersion string               `json:"anthropic_version"`
-	Messages         []claudeMessage      `json:"messages"`
-	MaxTokens        int                  `json:"max_tokens"`
-	System           []claudeSystemPrompt `json:"system,omitempty"`
-	Tools            []claudeTool         `json:"tools,omitempty"`
-	ToolChoice       *claudeToolChoice    `json:"tool_choice,omitempty"`
-	Temperature      *float64             `json:"temperature,omitempty"`
-	Thinking         *claudeThinking      `json:"thinking,omitempty"`
-	OutputConfig     *claudeOutputConfig  `json:"output_config,omitempty"`
-	Stream           bool                 `json:"stream,omitempty"`
+	AnthropicVersion string `json:"anthropic_version"`
+	// AnthropicBeta is Vertex's spelling of the anthropic-beta header: Vertex
+	// takes betas in the body.
+	AnthropicBeta []string             `json:"anthropic_beta,omitempty"`
+	Messages      []claudeMessage      `json:"messages"`
+	MaxTokens     int                  `json:"max_tokens"`
+	System        []claudeSystemPrompt `json:"system,omitempty"`
+	Tools         []claudeTool         `json:"tools,omitempty"`
+	ToolChoice    *claudeToolChoice    `json:"tool_choice,omitempty"`
+	Temperature   *float64             `json:"temperature,omitempty"`
+	Thinking      *claudeThinking      `json:"thinking,omitempty"`
+	OutputConfig  *claudeOutputConfig  `json:"output_config,omitempty"`
+	Stream        bool                 `json:"stream,omitempty"`
 }
 
 type claudeResponse struct {
@@ -293,7 +304,11 @@ func (c *VertexAIClient) claudeThinkingConfig() (*claudeThinking, *claudeOutputC
 		case "low", "medium", "high", "xhigh", "max":
 			level = effort
 		}
-		return &claudeThinking{Type: "adaptive"}, &claudeOutputConfig{Effort: level}
+		thinking := &claudeThinking{Type: "adaptive", Display: c.options.Model.ThinkingDisplay}
+		if binding := c.options.Model.ThinkingBlockBinding; binding != "" {
+			thinking.BlockBinding = &claudeThinkingBlockBinding{PrefixMismatchBehavior: binding}
+		}
+		return thinking, &claudeOutputConfig{Effort: level}
 	}
 
 	if !c.options.Model.CanReason || effort == "" || c.options.MaxTokens <= 1024 {
@@ -321,6 +336,9 @@ func (c *VertexAIClient) buildClaudeRequest(prompts []string, messages []message
 	}
 
 	req.Thinking, req.OutputConfig = c.claudeThinkingConfig()
+	if req.Thinking != nil && req.Thinking.BlockBinding != nil {
+		req.AnthropicBeta = append(req.AnthropicBeta, thinkingBindingBeta)
+	}
 
 	// Temperature is only sent when it cannot break the request: adaptive
 	// models reject it outright, and extended thinking requires it unset (1).
@@ -573,17 +591,33 @@ func (c *VertexAIClient) convertSchemaToMap(schema interface{}) map[string]inter
 	return result
 }
 
-// getClaudeEndpoint returns the Vertex AI Claude API endpoint
+// thinkingBindingBeta is the beta that admits thinking.block_binding.
+const thinkingBindingBeta = "thinking-binding-controls-2026-08-01"
+
+// globalLocation is Vertex AI's global endpoint, served from
+// aiplatform.googleapis.com rather than a <region>-aiplatform host.
+const globalLocation = "global"
+
+// getClaudeEndpoint returns the Vertex AI Claude API endpoint: the model's own
+// vertex_location when the catalog sets one (Claude Opus/Sonnet 5.6, which no
+// regional endpoint serves), else the configured location.
 func (c *VertexAIClient) getClaudeEndpoint(stream bool) string {
 	project, location := targetProject(c.account), vertexLocation()
+	if l := c.options.Model.VertexLocation; l != "" {
+		location = l
+	}
 
 	action := "rawPredict"
 	if stream {
 		action = "streamRawPredict"
 	}
 
-	return fmt.Sprintf("https://%s-aiplatform.googleapis.com/v1/projects/%s/locations/%s/publishers/anthropic/models/%s:%s",
-		location, project, location, c.options.Model.APIModel, action)
+	host := location + "-aiplatform.googleapis.com"
+	if location == globalLocation {
+		host = "aiplatform.googleapis.com"
+	}
+	return fmt.Sprintf("https://%s/v1/projects/%s/locations/%s/publishers/anthropic/models/%s:%s",
+		host, project, location, c.options.Model.APIModel, action)
 }
 
 // getAccessToken gets an access token for the connected account's

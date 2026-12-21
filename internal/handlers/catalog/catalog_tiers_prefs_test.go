@@ -29,14 +29,14 @@ func TestTierResolutions_ReflectTagPreferences(t *testing.T) {
 	t.Run("thinking_level alone keeps the tier's model", func(t *testing.T) {
 		prefs := map[string]modelprefs.TagPrefs{"moderate": {ThinkingLevel: "high"}}
 		tier := tiersByTag(tierResolutions(registry, providers, prefs, modelprefs.ProviderPreference{}, nil))["moderate"]
-		assert.Equal(t, "claude-5.5-sonnet@anthropic", tier.ModelId)
+		assert.Equal(t, "claude-5.6-sonnet@anthropic", tier.ModelId)
 		assert.Equal(t, "high", tier.ThinkingLevel)
 	})
 
 	t.Run("unavailable model_id falls back to the tier", func(t *testing.T) {
 		prefs := map[string]modelprefs.TagPrefs{"moderate": {ModelID: "gpt-6-sol"}}
 		tier := tiersByTag(tierResolutions(registry, providers, prefs, modelprefs.ProviderPreference{}, nil))["moderate"]
-		assert.Equal(t, "claude-5.5-sonnet@anthropic", tier.ModelId)
+		assert.Equal(t, "claude-5.6-sonnet@anthropic", tier.ModelId)
 		assert.Equal(t, "high", tier.ThinkingLevel)
 	})
 }
@@ -53,5 +53,5 @@ func TestTierResolutions_PinnedLocalModel(t *testing.T) {
 
 	offline := local.Synthesize(local.DaemonInventory{DaemonID: "gpu", Machine: "GPU box", Online: false, Inventory: inv})
 	tier = tiersByTag(tierResolutions(registry, []string{"anthropic"}, prefs, modelprefs.ProviderPreference{}, offline))["moderate"]
-	assert.Equal(t, "claude-5.5-sonnet@anthropic", tier.ModelId, "offline machine falls back to the tier")
+	assert.Equal(t, "claude-5.6-sonnet@anthropic", tier.ModelId, "offline machine falls back to the tier")
 }

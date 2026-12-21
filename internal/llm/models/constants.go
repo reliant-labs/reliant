@@ -16,6 +16,8 @@ const (
 	Claude51Fable  ModelID = "claude-5.1-fable"
 	Claude5Opus    ModelID = "claude-5-opus"
 	Claude55Opus   ModelID = "claude-5.5-opus"
+	Claude56Opus   ModelID = "claude-5.6-opus"
+	Claude56Sonnet ModelID = "claude-5.6-sonnet"
 )
 
 // OpenAI/GPT model IDs
@@ -71,6 +73,8 @@ const (
 	VertexClaude51Fable  ModelID = "vertex-claude-5.1-fable"
 	VertexClaude5Opus    ModelID = "vertex-claude-5-opus"
 	VertexClaude55Opus   ModelID = "vertex-claude-5.5-opus"
+	VertexClaude56Opus   ModelID = "vertex-claude-5.6-opus"
+	VertexClaude56Sonnet ModelID = "vertex-claude-5.6-sonnet"
 )
 
 // Test/Mock model IDs

@@ -13,7 +13,7 @@
 #
 # The same model may appear under several tags at different efforts — that is
 # how one model serves several tiers. Each tier is tuned independently:
-# [flagship] is claude-5.5-opus at high, [moderate] is claude-5.5-sonnet at
+# [flagship] is claude-5.6-opus at high, [moderate] is claude-5.6-sonnet at
 # high. No entry runs below high: output quality drops sharply under it (#649).
 # Retuning a tier is an edit HERE, never in a preset.
 #
@@ -67,10 +67,12 @@ tags:
     - {model: claude-5-sonnet, thinking_level: xhigh}   # copilot
 
   flagship:
+    - {model: claude-5.6-opus, thinking_level: high}
     - {model: claude-5.5-opus, thinking_level: high}
     - {model: claude-5-opus, thinking_level: high}
     - {model: claude-5.1-fable, thinking_level: xhigh}
     - {model: claude-4.8-opus, thinking_level: high}
+    - {model: claude-5.6-sonnet, thinking_level: high}
     - {model: claude-5.5-sonnet, thinking_level: high}
     - {model: claude-5-sonnet, thinking_level: high}
     - {model: claude-5-fable, thinking_level: high}
@@ -88,9 +90,11 @@ tags:
     - {model: gemini-3.8-flash, thinking_level: high}
     - {model: gemini-3.7-flash, thinking_level: high}
     - {model: gemini-3.1-pro-preview, thinking_level: high}
+    - {model: vertex-claude-5.6-opus, thinking_level: high}
     - {model: vertex-claude-5.5-opus, thinking_level: high}
     - {model: vertex-claude-5-opus, thinking_level: high}
     - {model: vertex-claude-4.8-opus, thinking_level: high}
+    - {model: vertex-claude-5.6-sonnet, thinking_level: high}
     - {model: vertex-claude-5.5-sonnet, thinking_level: high}
     - {model: vertex-claude-5-sonnet, thinking_level: high}
     - {model: vertex-claude-5.1-fable, thinking_level: xhigh}
@@ -104,9 +108,10 @@ tags:
     - {model: veo-3.1-fast-generate}
 
   moderate:
-    # Implementation tier (the implementer preset). Sonnet 5.5 is the primary
+    # Implementation tier (the implementer preset). Sonnet 5.6 is the primary
     # Anthropic moderate model; Opus remains above it in flagship for orchestration
     # and below it here as a fallback.
+    - {model: claude-5.6-sonnet, thinking_level: high}
     - {model: claude-5.5-sonnet, thinking_level: high}
     - {model: claude-5-opus, thinking_level: high}
     - {model: claude-5-sonnet, thinking_level: high}
@@ -128,6 +133,7 @@ tags:
     - {model: gemini-3.6-flash, thinking_level: high}
     - {model: gemini-3.5-flash, thinking_level: high}
     - {model: gemini-2.5-pro, thinking_level: high}
+    - {model: vertex-claude-5.6-sonnet, thinking_level: high}
     - {model: vertex-claude-5.5-sonnet, thinking_level: high}
     - {model: vertex-claude-5-opus, thinking_level: high}
     - {model: vertex-claude-5-sonnet, thinking_level: high}
@@ -221,10 +227,12 @@ tags:
     - {model: gemini-3.8-flash, thinking_level: high}     # antigravity
 
   reasoning:
+    - {model: claude-5.6-opus, thinking_level: xhigh}
     - {model: claude-5.5-opus, thinking_level: xhigh}
     - {model: claude-5-opus, thinking_level: high}
     - {model: claude-5.1-fable, thinking_level: xhigh}
     - {model: claude-4.8-opus, thinking_level: high}
+    - {model: claude-5.6-sonnet, thinking_level: high}
     - {model: claude-5.5-sonnet, thinking_level: high}
     - {model: claude-5-sonnet, thinking_level: high}
     - {model: claude-5-fable, thinking_level: high}
@@ -259,9 +267,11 @@ tags:
     - {model: gemini-3.6-flash, thinking_level: high}
     - {model: gemini-3.5-flash, thinking_level: high}
     - {model: gemini-2.5-pro, thinking_level: high}
+    - {model: vertex-claude-5.6-opus, thinking_level: xhigh}
     - {model: vertex-claude-5.5-opus, thinking_level: xhigh}
     - {model: vertex-claude-5-opus, thinking_level: high}
     - {model: vertex-claude-4.8-opus, thinking_level: high}
+    - {model: vertex-claude-5.6-sonnet, thinking_level: high}
     - {model: vertex-claude-5.5-sonnet, thinking_level: high}
     - {model: vertex-claude-5-sonnet, thinking_level: high}
     - {model: vertex-claude-5.1-fable, thinking_level: xhigh}
@@ -353,13 +363,104 @@ models:
   # max_tokens claude-cli sends (claudeCodeMaxTokens), not these maxima.
   # TestCatalogContextLimitsMatchProviders pins every value.
   #
-  # Claude 5.5 Opus leads [flagship] (at high) in the tags section above: the
-  # general agent and orchestrators ask for flagship. It is deliberately NOT
-  # in [moderate] — implementation runs on Sonnet 5.5 at high. Nor is it
+  # Claude 5.6 Opus leads [flagship] (at high) in the tags section above, with
+  # 5.5 Opus right behind it: the general agent and orchestrators ask for
+  # flagship. Neither Opus is in [moderate] — implementation runs on Sonnet
+  # (5.6, then 5.5) at high. Nor is either
   # listed under `powerful` — that would collapse the powerful tier onto the
   # flagship model; `powerful` stays on Fable (5.2, then 5.1) until that is an
   # explicit decision.
   #
+  # Claude Opus 5.6 and Sonnet 5.6 (2026-12). Figures are from Anthropic's
+  # model pages (platform.claude.com/docs/en/models/opus-5-6/overview and
+  # sonnet-5-6/overview, checked 2026-12-21): 1M window, 128K max output,
+  # adaptive thinking always on (between_tools and disabled both 400), forced
+  # tool_choice 400s, sampling parameters 400. Opus 5.6 leads [flagship] and
+  # [reasoning]; Sonnet 5.6 leads [moderate]. Each sits directly above its 5.5
+  # predecessor everywhere else that predecessor appears.
+  #
+  # Three API differences from 5.5 that the driver_settings below answer:
+  #   - thinking blocks come back EMPTY by default, and so does any text the
+  #     model writes between tool calls that is longer than a sentence or two
+  #     (it moved into thinking blocks). thinking_display: summarized brings
+  #     both back, so the chat still shows the model's narration.
+  #   - replayed thinking blocks are bound to the exact prefix (system, tools,
+  #     earlier turns) they were produced under; a mismatch 400s "bound to a
+  #     different conversation". Reliant changes tools mid-chat (load_tool)
+  #     and compacts history, so thinking_block_binding: drop_block has the API
+  #     drop only the blocks whose prefix moved instead of refusing the turn.
+  #   - regional Vertex endpoints do not serve them (vertex_location: global).
+  #
+  # Opus 5.6 additionally requires 30-day data retention: an org on zero data
+  # retention gets a 400 (a 403 on Google-managed Vertex until data sharing is
+  # turned on). Sonnet 5.6 has no such requirement.
+  #
+  # Copilot: no mapping until its /models is seen serving them.
+  #
+  # Reliant gateway: no `reliant` mapping until control-plane's LiteLLM config
+  # prices and routes them, and they join pkg/llmcatalog's gatewayRoster in the
+  # same change. The gateway driver reports no availability of its own, so a
+  # mapping alone would make [flagship] and [moderate] resolve to a model the
+  # gateway refuses; without one, gateway users stay on 5.5.
+  - id: claude-5.6-opus
+    name: Claude 5.6 Opus
+    visibility: user
+    capabilities:
+      can_reason: true
+      supports_tools: true
+      supports_attachments: true
+      supports_streaming: true
+      supports_caching: true
+      max_context_window: 1000000
+      max_output_tokens: 128000
+      thinking_levels: [low, medium, high, xhigh]
+      supported_file_types: [image, pdf, text]
+    providers:
+      - driver: claude
+        api_model: claude-opus-5-6
+      - driver: anthropic
+        api_model: claude-opus-5-6
+      - driver: openrouter
+        api_model: anthropic/claude-opus-5.6
+      # No `reliant` mapping yet: see the note above claude-5.6-opus.
+      - driver: vertexai
+        api_model: claude-opus-5-6
+    driver_settings:
+      temperature_mode: omit
+      thinking_mode: adaptive
+      thinking_display: summarized
+      thinking_block_binding: drop_block
+      vertex_location: global
+
+  - id: claude-5.6-sonnet
+    name: Claude 5.6 Sonnet
+    visibility: user
+    capabilities:
+      can_reason: true
+      supports_tools: true
+      supports_attachments: true
+      supports_streaming: true
+      supports_caching: true
+      max_context_window: 1000000
+      max_output_tokens: 128000
+      thinking_levels: [low, medium, high, xhigh]
+      supported_file_types: [image, pdf, text]
+    providers:
+      - driver: claude
+        api_model: claude-sonnet-5-6
+      - driver: anthropic
+        api_model: claude-sonnet-5-6
+      - driver: openrouter
+        api_model: anthropic/claude-sonnet-5.6
+      # No `reliant` mapping yet: see the note above claude-5.6-opus.
+      # No vertexai mapping, as for claude-5.5-sonnet: Vertex users get
+      # vertex-claude-5.6-sonnet.
+    driver_settings:
+      temperature_mode: omit
+      thinking_mode: adaptive
+      thinking_display: summarized
+      thinking_block_binding: drop_block
+
   # Its 2.1.280 capture sends max_tokens 128000, twice every other Claude entry.
   - id: claude-5.5-opus
     name: Claude 5.5 Opus
@@ -1986,6 +2087,56 @@ models:
   # mapping and so is what tag selectors actually reach). Its tier entries
   # mirror claude-5.5-opus exactly — flagship @ high, not moderate or
   # powerful — so the two spellings of one model can never disagree on effort.
+  #
+  # The 5.6 twins mirror claude-5.6-opus / claude-5.6-sonnet the same way. No
+  # regional Vertex endpoint serves them, so they go to the global endpoint
+  # (vertex_location: global) whatever region the deployment is configured for.
+  - id: vertex-claude-5.6-opus
+    name: Vertex Claude 5.6 Opus
+    visibility: user
+    capabilities:
+      can_reason: true
+      supports_tools: true
+      supports_attachments: true
+      supports_streaming: true
+      supports_caching: true
+      max_context_window: 1000000
+      max_output_tokens: 128000
+      thinking_levels: [low, medium, high, xhigh]
+      supported_file_types: [image, pdf, text]
+    providers:
+      - driver: vertexai
+        api_model: claude-opus-5-6
+    driver_settings:
+      temperature_mode: omit
+      thinking_mode: adaptive
+      thinking_display: summarized
+      thinking_block_binding: drop_block
+      vertex_location: global
+
+  - id: vertex-claude-5.6-sonnet
+    name: Vertex Claude 5.6 Sonnet
+    visibility: user
+    capabilities:
+      can_reason: true
+      supports_tools: true
+      supports_attachments: true
+      supports_streaming: true
+      supports_caching: true
+      max_context_window: 1000000
+      max_output_tokens: 128000
+      thinking_levels: [low, medium, high, xhigh]
+      supported_file_types: [image, pdf, text]
+    providers:
+      - driver: vertexai
+        api_model: claude-sonnet-5-6
+    driver_settings:
+      temperature_mode: omit
+      thinking_mode: adaptive
+      thinking_display: summarized
+      thinking_block_binding: drop_block
+      vertex_location: global
+
   - id: vertex-claude-5.5-opus
     name: Vertex Claude 5.5 Opus
     visibility: user

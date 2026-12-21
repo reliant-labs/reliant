@@ -718,20 +718,49 @@ func (b *baseClient) isAdaptiveThinking() bool {
 	return b.options.Model.ThinkingMode == "adaptive"
 }
 
+// thinkingBindingBeta is the beta that admits thinking.block_binding.
+const thinkingBindingBeta = "thinking-binding-controls-2026-08-01"
+
+// thinkingBlockBinding is the thinking.block_binding.prefix_mismatch_behavior
+// an adaptive request carries, "" for none: the catalog's
+// thinking_block_binding (models whose replayed thinking blocks are bound to
+// the prefix they were produced under — Claude Opus/Sonnet 5.6).
+//
+// Reliant does not keep a conversation append-only: load_tool changes the
+// tool list mid-chat, and compaction rewrites history. On those models a
+// replayed block from before such a change 400s "bound to a different
+// conversation" unless the API is told to drop it.
+func (b *baseClient) thinkingBlockBinding() string {
+	if !b.isAdaptiveThinking() {
+		return ""
+	}
+	return b.options.Model.ThinkingBlockBinding
+}
+
 // getThinkingConfig returns the thinking configuration for extended thinking.
 //
 // Two tiers:
 //   - adaptive (opus-4.8/sonnet-5/fable-5): thinking:{type:"adaptive"}. These
 //     models reject budget_tokens and temperature. Effort is carried separately in
 //     output_config (see getOutputConfig). Adaptive thinking is always on for these
-//     models, matching real Claude Code traffic.
+//     models, matching real Claude Code traffic. The catalog's thinking_display
+//     and thinking_block_binding ride along when set.
 //   - budget (haiku-4.5 and all older models, ThinkingMode "budget"/unset):
 //     thinking:{type:"enabled",budget_tokens:N}, gated by isThinkingEnabled.
 func (b *baseClient) getThinkingConfig() anthropic.ThinkingConfigParamUnion {
 	var thinkingParam anthropic.ThinkingConfigParamUnion
 
 	if b.isAdaptiveThinking() {
-		thinkingParam.OfAdaptive = &anthropic.ThinkingConfigAdaptiveParam{Type: "adaptive"}
+		adaptive := &anthropic.ThinkingConfigAdaptiveParam{
+			Type:    "adaptive",
+			Display: anthropic.ThinkingConfigAdaptiveDisplay(b.options.Model.ThinkingDisplay),
+		}
+		if binding := b.thinkingBlockBinding(); binding != "" {
+			adaptive.SetExtraFields(map[string]any{
+				"block_binding": map[string]any{"prefix_mismatch_behavior": binding},
+			})
+		}
+		thinkingParam.OfAdaptive = adaptive
 		return thinkingParam
 	}
 

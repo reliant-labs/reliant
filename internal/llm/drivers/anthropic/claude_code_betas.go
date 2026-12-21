@@ -48,6 +48,14 @@ const (
 	// included: fable-5.2 is served at its 1M window.
 	betaFable52 = betaOpus55
 
+	// opus-5.6 / sonnet-5.6 (api_models claude-opus-5-6, claude-sonnet-5-6) —
+	// no capture; they send the 2.1.280 header verbatim under 2.1.354
+	// metadata (see profile56), as fable-5.2 does under 2.1.321. It carries
+	// context-1m-2025-08-07 (both are served at 1M) and
+	// thinking-binding-controls-2026-08-01, which admits the
+	// thinking.block_binding these models' requests carry.
+	beta56 = betaOpus55
+
 	// betaDefault is retained for OLDER models not present in the captures
 	// (opus-4.5/4.6, sonnet-4.5/4.6). They still work with this set.
 	betaDefault = "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,context-management-2025-06-27,prompt-caching-scope-2026-01-05,advanced-tool-use-2025-11-20,effort-2025-11-24"
@@ -64,7 +72,7 @@ func claudeCodeMaxTokens(apiModel string) int64 {
 		return 32000
 	case "claude-sonnet-5", "claude-opus-4-8", "claude-opus-5", "claude-fable-5", apiModelFable51:
 		return 64000
-	case apiModelOpus55, apiModelFable52:
+	case apiModelOpus55, apiModelFable52, apiModelOpus56, apiModelSonnet56:
 		return 128000
 	default:
 		return 0
@@ -91,6 +99,8 @@ func claudeCodeBetaHeader(apiModel string) string {
 		return betaOpus55
 	case apiModelFable52:
 		return betaFable52
+	case apiModelOpus56, apiModelSonnet56:
+		return beta56
 	default:
 		return betaDefault
 	}

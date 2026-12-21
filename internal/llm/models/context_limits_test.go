@@ -39,6 +39,13 @@ var catalogContextLimits = []struct {
 	window, maxOutput int
 	source            string
 }{
+	{"claude-5.6-opus", "anthropic", 1000000, 128000, "Anthropic opus-5-6"},
+	{"claude-5.6-opus", "claude", 1000000, 128000, "Claude subscription opus-5-6"},
+	{"claude-5.6-opus", "openrouter", 1000000, 128000, "OpenRouter"},
+	{"claude-5.6-opus", "vertexai", 1000000, 128000, "Anthropic opus-5-6 (Google Cloud)"},
+	{"claude-5.6-sonnet", "anthropic", 1000000, 128000, "Anthropic sonnet-5-6"},
+	{"claude-5.6-sonnet", "claude", 1000000, 128000, "Claude subscription sonnet-5-6"},
+	{"claude-5.6-sonnet", "openrouter", 1000000, 128000, "OpenRouter"},
 	{"claude-5.5-opus", "anthropic", 1000000, 128000, "Anthropic opus-5-5"},
 	{"claude-5.5-opus", "claude", 1000000, 128000, "Claude subscription opus-5-5"},
 	{"claude-5.5-opus", "openrouter", 1000000, 128000, "OpenRouter"},
@@ -174,6 +181,8 @@ var catalogContextLimits = []struct {
 	{"kimi-k3", "copilot", 1048576, 131072, "Copilot (prompt 917,504)"},
 	{"mai-code-1.1-flash", "copilot", 256000, 128000, "Copilot (prompt 128,000)"},
 	{"gpt-5.4-nano", "copilot", 400000, 128000, "Copilot (prompt 272,000)"},
+	{"vertex-claude-5.6-opus", "vertexai", 1000000, 128000, "Anthropic opus-5-6 (Google Cloud)"},
+	{"vertex-claude-5.6-sonnet", "vertexai", 1000000, 128000, "Anthropic sonnet-5-6 (Google Cloud)"},
 	{"vertex-claude-5.5-opus", "vertexai", 1000000, 128000, "Vertex claude/opus-5-5"},
 	{"vertex-claude-5-opus", "vertexai", 1000000, 128000, "Vertex claude/opus-5"},
 	{"vertex-claude-4.8-opus", "vertexai", 1000000, 128000, "Vertex claude/opus-4-8"},
