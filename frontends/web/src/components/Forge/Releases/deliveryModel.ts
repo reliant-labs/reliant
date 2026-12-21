@@ -2,14 +2,15 @@
 
 /**
  * The pure rules of the Releases page's Delivery tab (DeliveryTab.tsx): what
- * its URL says, how a GetDeliveryTrend answer becomes four charts and a table,
- * and how one ListDeliveryChanges change reads as a timeline.
+ * its URL says, how GetDeliveryTrend answers become the four KPI tiles and the
+ * per-environment or per-workload table, and how one ListDeliveryChanges
+ * change reads as a timeline.
  *
  * The figures are the server's (control-plane's internal/dora): the console
  * buckets nothing, recomputes nothing, and never turns an unmeasured figure
  * into 0. A bucket with no deployments has no change failure rate, and a
  * bucket with no measured commit has no lead time: those points are gaps in
- * the line, not dips to zero.
+ * a sparkline, not dips to zero, and a period with no figure is not compared.
  */
 
 import type {
@@ -20,9 +21,8 @@ import type {
   DeliveryTrendSeries,
   DoraPoint,
 } from "@/services/controlPlane/observability/deliveryTypes";
-import type { ChartSeries } from "../Observability/charts/UPlotChart";
-import { CHART_PALETTE } from "../Observability/charts/chartPalette";
 import { formatSpan } from "../Observability/deliveryScope";
+import { formatPercent } from "../Observability/format";
 import type { TimelineEntry } from "./releaseModel";
 
 const DAY_MS = 86_400_000;
@@ -40,7 +40,7 @@ export type DeliveryRange = (typeof DELIVERY_RANGES)[number];
 export const DELIVERY_RANGE_DAYS: Record<DeliveryRange, number> = { "30d": 30, "90d": 90, "365d": 365 };
 export const DELIVERY_RANGE_LABELS: Record<DeliveryRange, string> = { "30d": "30 days", "90d": "90 days", "365d": "1 year" };
 
-/** What the tab draws one series per. */
+/** What the table breaks the scope's figures down by (the tiles stay scope-wide). */
 export const DELIVERY_GROUPINGS = ["environment", "workload"] as const;
 export type DeliveryGrouping = (typeof DELIVERY_GROUPINGS)[number];
 export const DELIVERY_GROUPING_LABELS: Record<DeliveryGrouping, string> = { environment: "Environment", workload: "Workload" };
@@ -80,9 +80,9 @@ export function deliveryQueryOf(search: DeliverySearch): DeliveryQuery {
   return { range, days, bucket, groupBy };
 }
 
-// ── The charts ──────────────────────────────────────────────────────────────
+// ── The tiles ───────────────────────────────────────────────────────────────
 
-/** The four DORA figures, in the order the tab draws them. */
+/** The four DORA figures, in the order the tiles show them. */
 export const DELIVERY_METRICS = ["deployments", "lead-time", "change-failure", "restore"] as const;
 export type DeliveryMetric = (typeof DELIVERY_METRICS)[number];
 
@@ -100,6 +100,9 @@ const METRIC_VALUE: Record<DeliveryMetric, (point: DoraPoint) => number | null> 
   restore: (p) => p.timeToRestoreMedianMs,
 };
 
+/** More deployments is good news; for the other three figures, less is. */
+const UP_IS_GOOD: Record<DeliveryMetric, boolean> = { deployments: true, "lead-time": false, "change-failure": false, restore: false };
+
 /** The UTC midnight a bucket's day starts at (the first bucket is clipped to the window, so its start is not one). */
 function bucketAnchor(startMs: number, bucket: DeliveryBucket): number {
   const day = Math.floor(startMs / DAY_MS) * DAY_MS;
@@ -109,16 +112,81 @@ function bucketAnchor(startMs: number, bucket: DeliveryBucket): number {
   return day - sinceMonday * DAY_MS;
 }
 
-export interface DeliveryChart {
-  metric: DeliveryMetric;
-  /** Epoch seconds, each bucket's UTC midnight. */
-  timestamps: number[];
-  series: ChartSeries[];
-  /** Whether any bucket of any series has a value: a chart of only gaps says so instead. */
-  hasData: boolean;
+/** A figure in its own words: a count, a span, a share; "—" for one with nothing measured. */
+export function formatMetric(metric: DeliveryMetric, value: number | null): string {
+  if (value === null) return "—";
+  switch (metric) {
+    case "deployments":
+      return String(value);
+    case "change-failure":
+      return formatPercent(value);
+    default:
+      return formatSpan(value);
+  }
 }
 
-/** The series in the order the tab lists them, each with a colour that stays its own across the four charts. */
+/** The change against the period before, as a tile says it. */
+export interface TileDelta {
+  /** "+11", "−2h 5m", "+8pt"; "no change" when the two are equal. */
+  text: string;
+  direction: "up" | "down" | null;
+  /** Whether the move is good news for this figure (more deployments, less of the rest); null for no change. */
+  good: boolean | null;
+  /**
+   * The move is large enough to colour: a figure that appeared from nothing,
+   * a change of a fifth or more, or five points of failure rate. A small
+   * wobble stays grey (StatStrip's rule).
+   */
+  significant: boolean;
+}
+
+export interface DeliveryTile {
+  metric: DeliveryMetric;
+  value: number | null;
+  /** Null when the period before had no figure (or was not read): no comparison is made. */
+  delta: TileDelta | null;
+  /** One value per bucket (null a gap), each at its bucket's UTC midnight in epoch seconds. */
+  timestamps: number[];
+  spark: (number | null)[];
+  /** Whether the sparkline has anything to draw. */
+  hasSpark: boolean;
+}
+
+function deltaOf(metric: DeliveryMetric, value: number, prior: number): TileDelta {
+  if (value === prior) return { text: "no change", direction: null, good: null, significant: false };
+  const up = value > prior;
+  const diff = Math.abs(value - prior);
+  const sign = up ? "+" : "−";
+  const text = metric === "deployments" ? `${sign}${diff}` : metric === "change-failure" ? `${sign}${Math.round(diff * 100)}pt` : `${sign}${formatSpan(diff)}`;
+  const significant = metric === "change-failure" ? diff >= 0.05 : prior === 0 || diff / Math.abs(prior) >= 0.2;
+  return { text, direction: up ? "up" : "down", good: up === UP_IS_GOOD[metric], significant };
+}
+
+/**
+ * The four tiles of the scope's figures: this period's value, its change
+ * against the period before when that period has the figure too, and a
+ * sparkline over the buckets. `current` and `previous` are the scope's one
+ * series (group_by NONE) of this window and of the one before it.
+ */
+export function deliveryTiles(current: DeliveryTrendSeries | undefined, previous: DoraPoint | undefined, bucket: DeliveryBucket): DeliveryTile[] {
+  const timestamps = (current?.points ?? []).map((p) => bucketAnchor(p.startMs, bucket) / 1000);
+  return DELIVERY_METRICS.map((metric) => {
+    const read = METRIC_VALUE[metric];
+    const value = current ? read(current.total) : null;
+    const prior = previous ? read(previous) : null;
+    const spark = (current?.points ?? []).map(read);
+    return {
+      metric,
+      value,
+      delta: value !== null && prior !== null ? deltaOf(metric, value, prior) : null,
+      timestamps,
+      spark,
+      hasSpark: spark.some((v) => v !== null && (metric !== "deployments" || v > 0)),
+    };
+  });
+}
+
+/** The series in the order the table lists them: environments in the console's order, workloads busiest first. */
 export function orderedSeries(trend: DeliveryTrend, envOrder: readonly string[] = []): DeliveryTrendSeries[] {
   const rank = (s: DeliveryTrendSeries) => {
     const at = envOrder.indexOf(s.label);
@@ -129,23 +197,6 @@ export function orderedSeries(trend: DeliveryTrend, envOrder: readonly string[] 
       ? rank(a) - rank(b) || a.label.localeCompare(b.label)
       : b.total.deployments - a.total.deployments || a.label.localeCompare(b.label)
   );
-}
-
-/** One chart per figure, one line (or, for deployments, one stacked bar) per series. */
-export function deliveryCharts(trend: DeliveryTrend, series: readonly DeliveryTrendSeries[]): DeliveryChart[] {
-  // Every series carries every bucket, in order; the first names the buckets.
-  const buckets = series[0]?.points ?? [];
-  const timestamps = buckets.map((p) => bucketAnchor(p.startMs, trend.bucket) / 1000);
-  return DELIVERY_METRICS.map((metric) => {
-    const lines: ChartSeries[] = series.map((s, index) => ({
-      label: s.label || "All environments",
-      values: s.points.map(METRIC_VALUE[metric]),
-      color: CHART_PALETTE[index % CHART_PALETTE.length],
-      dotted: index >= CHART_PALETTE.length,
-    }));
-    const hasData = lines.some((line) => line.values.some((v) => v !== null && (metric !== "deployments" || v > 0)));
-    return { metric, timestamps, series: lines, hasData };
-  });
 }
 
 // ── The table ───────────────────────────────────────────────────────────────

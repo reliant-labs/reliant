@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Reliant Labs
 
-/** The Delivery tab's pure rules: its URL, the charts' gaps, the table's rows and a change's timeline. */
+/** The Delivery tab's pure rules: its URL, the tiles (sparkline gaps, the previous-period comparison), the table's rows and a change's timeline. */
 
 import { describe, expect, it } from "vitest";
 
@@ -11,9 +11,10 @@ import {
   changeHref,
   changeRef,
   changeTimeline,
-  deliveryCharts,
   deliveryQueryOf,
   deliveryRows,
+  deliveryTiles,
+  formatMetric,
   longestWait,
   mixedDefinitions,
   orderedSeries,
@@ -74,34 +75,69 @@ describe("deliveryQueryOf", () => {
   });
 });
 
-describe("deliveryCharts", () => {
-  it("keeps an unmeasured bucket a gap, never a zero, and anchors each bucket at its UTC midnight", () => {
-    const prod = series("prod", [
+describe("deliveryTiles", () => {
+  const prod = series(
+    "prod",
+    [
       point({ startMs: T, deployments: 2, leadTimeMedianMs: 30 * 60_000, changeFailureRate: 0.5, timeToRestoreMedianMs: HOUR }),
       point({ startMs: T + DAY, deployments: 0 }),
-    ]);
-    const charts = deliveryCharts(trend(), [prod]);
-    const byMetric = Object.fromEntries(charts.map((c) => [c.metric, c]));
-    expect(byMetric.deployments!.series[0]!.values).toEqual([2, 0]);
-    expect(byMetric["lead-time"]!.series[0]!.values).toEqual([30 * 60_000, null]);
-    expect(byMetric["change-failure"]!.series[0]!.values).toEqual([0.5, null]);
-    expect(byMetric.restore!.series[0]!.values).toEqual([HOUR, null]);
-    expect(byMetric.deployments!.timestamps).toEqual([Date.UTC(2026, 11, 2) / 1000, Date.UTC(2026, 11, 3) / 1000]);
+    ],
+    { deployments: 2, failedChanges: 1, changeFailureRate: 0.5, leadTimeMedianMs: 30 * 60_000, timeToRestoreMedianMs: HOUR }
+  );
+  const byMetric = (tiles: ReturnType<typeof deliveryTiles>) => Object.fromEntries(tiles.map((t) => [t.metric, t]));
+
+  it("keeps an unmeasured bucket a gap in the sparkline, never a zero, anchored at its UTC midnight", () => {
+    const tiles = byMetric(deliveryTiles(prod, undefined, "day"));
+    expect(tiles.deployments!.spark).toEqual([2, 0]);
+    expect(tiles["lead-time"]!.spark).toEqual([30 * 60_000, null]);
+    expect(tiles["change-failure"]!.spark).toEqual([0.5, null]);
+    expect(tiles.restore!.spark).toEqual([HOUR, null]);
+    expect(tiles.deployments!.timestamps).toEqual([Date.UTC(2026, 11, 2) / 1000, Date.UTC(2026, 11, 3) / 1000]);
   });
 
   it("anchors a week bucket at its Monday", () => {
-    const charts = deliveryCharts(trend({ bucket: "week" }), [series("prod", [point({ startMs: T })])]);
-    expect(charts[0]!.timestamps).toEqual([Date.UTC(2026, 10, 30) / 1000]);
+    expect(deliveryTiles(series("prod", [point({ startMs: T })]), undefined, "week")[0]!.timestamps).toEqual([Date.UTC(2026, 10, 30) / 1000]);
   });
 
-  it("says a chart of only gaps (or only zero deployments) has no data", () => {
-    const charts = deliveryCharts(trend(), [series("prod", [point(), point()])]);
-    expect(charts.map((c) => c.hasData)).toEqual([false, false, false, false]);
+  it("compares with the period before only when that period has the figure", () => {
+    // The period before: 1 deployment, none failed (a 0% rate), its lead time measured, nothing restored.
+    const before = point({ deployments: 1, failedChanges: 0, changeFailureRate: 0, leadTimeMedianMs: HOUR });
+    const tiles = byMetric(deliveryTiles(prod, before, "day"));
+    expect(tiles.deployments!.delta).toEqual({ text: "+1", direction: "up", good: true, significant: true });
+    expect(tiles["lead-time"]!.delta).toEqual({ text: "−30m", direction: "down", good: true, significant: true });
+    expect(tiles["change-failure"]!.delta).toEqual({ text: "+50pt", direction: "up", good: false, significant: true });
+    // The period before restored nothing: no figure, so no comparison.
+    expect(tiles.restore!.delta).toBeNull();
   });
 
-  it("gives each series the same colour on every chart", () => {
-    const charts = deliveryCharts(trend(), [series("prod", [point()]), series("dev", [point()])]);
-    for (const chart of charts) expect(chart.series.map((s) => s.color)).toEqual(["--chart-1", "--chart-2"]);
+  it("makes no comparison without a period before, nor for a figure this period lacks", () => {
+    expect(deliveryTiles(prod, undefined, "day").every((t) => t.delta === null)).toBe(true);
+    const quiet = series("prod", [point()], { deployments: 0 });
+    const tiles = byMetric(deliveryTiles(quiet, point({ deployments: 3, changeFailureRate: 0 }), "day"));
+    expect(tiles["change-failure"]!.value).toBeNull();
+    expect(tiles["change-failure"]!.delta).toBeNull();
+    expect(tiles.deployments!.delta).toMatchObject({ text: "−3", direction: "down", good: false });
+  });
+
+  it("leaves a small change grey and says when nothing moved", () => {
+    const tiles = byMetric(deliveryTiles(series("prod", [], { deployments: 11, changeFailureRate: 0.1 }), point({ deployments: 10, changeFailureRate: 0.08 }), "day"));
+    expect(tiles.deployments!.delta).toMatchObject({ text: "+1", significant: false });
+    expect(tiles["change-failure"]!.delta).toMatchObject({ text: "+2pt", significant: false });
+    const same = byMetric(deliveryTiles(series("prod", [], { deployments: 4 }), point({ deployments: 4 }), "day"));
+    expect(same.deployments!.delta).toEqual({ text: "no change", direction: null, good: null, significant: false });
+  });
+
+  it("says a sparkline of only gaps (or only zero deployments) has nothing to draw", () => {
+    expect(deliveryTiles(series("prod", [point(), point()]), undefined, "day").map((t) => t.hasSpark)).toEqual([false, false, false, false]);
+  });
+
+  it("writes each figure in its own words", () => {
+    expect([formatMetric("deployments", 11), formatMetric("lead-time", 90 * 60_000), formatMetric("change-failure", 0.25), formatMetric("restore", null)]).toEqual([
+      "11",
+      "1h 30m",
+      "25%",
+      "—",
+    ]);
   });
 });
 

@@ -1104,19 +1104,28 @@ export function useDoraMetrics(scope: DeliveryScope | null, days: number, failur
 
 /**
  * DORA over the last `days` as a trend (GetDeliveryTrend): bucketed by day or
- * week (absent: the server picks), one series per environment or workload.
+ * week (absent: the server picks), one series for the scope or one per
+ * environment or workload. `endsAgoDays` moves the window back (the period
+ * before, for a comparison), relative to the server's clock like the rest.
  * A control plane from before the rpc answers Unimplemented
- * (isDeliveryTrendUnsupported), which the Delivery tab says in words.
+ * (isDeliveryReadUnsupported), which the Delivery tab says in words.
  */
 export function useDeliveryTrend(
   scope: DeliveryScope | null,
-  query: { days: number; bucket?: DeliveryBucket; groupBy: DeliveryGroupBy; failureHours: number }
+  query: { days: number; bucket?: DeliveryBucket; groupBy: DeliveryGroupBy; failureHours: number; endsAgoDays?: number },
+  options: { enabled?: boolean } = {}
 ) {
   return useGetDeliveryTrend(
-    deliveryTrendRequest({ ...(scope ?? NO_DELIVERY_SCOPE), window: relativeWindow(query.days * 86_400_000), bucket: query.bucket, groupBy: query.groupBy, failureWindowHours: query.failureHours }),
+    deliveryTrendRequest({
+      ...(scope ?? NO_DELIVERY_SCOPE),
+      window: relativeWindow(query.days * 86_400_000, (query.endsAgoDays ?? 0) * 86_400_000),
+      bucket: query.bucket,
+      groupBy: query.groupBy,
+      failureWindowHours: query.failureHours,
+    }),
     {
       select: toDeliveryTrend,
-      enabled: !!scope,
+      enabled: !!scope && (options.enabled ?? true),
       staleTime: 60_000,
       retry: deliveryReadRetry, retryDelay: obsRetryDelay,
     }

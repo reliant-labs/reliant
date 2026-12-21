@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * Releases › Delivery: the tab reached from the Releases page, its trend and
- * table over GetDeliveryTrend and its value stream over ListDeliveryChanges,
- * each through the real generated hooks and wire mapping.
+ * Releases › Delivery: the tab reached from the Releases page, its KPI tiles
+ * and collapsed breakdown table over GetDeliveryTrend and its value stream
+ * over ListDeliveryChanges, each through the real generated hooks and wire
+ * mapping.
  *
  * The first block runs the whole Releases page over the shop fixture pack's
  * DeliveryInsightsService (fixtures/shop/model/deliveryTrend.ts), so what the
@@ -23,7 +24,7 @@ import { createTransportScope, TransportScopeProvider } from "@/lib/transportSco
 import { ObservabilityApiProvider } from "@/services/controlPlane/observability/ObservabilityApiContext";
 import { createTestQueryClient } from "@/test/renderWithQuery";
 import { DeliveryChangeKind, DeliveryChangeStageKind, DeliveryGroupBy } from "@/gen/controlplane/services/delivery_insights/v1/delivery_insights_pb";
-import { ts } from "@/fixtures/shop/handlers/wire";
+import { dur, ts } from "@/fixtures/shop/handlers/wire";
 
 import { createFixtureApi } from "../../Observability/__fixtures__/fixtureApi";
 import { DeliveryTab } from "../DeliveryTab";
@@ -50,17 +51,37 @@ describe("the Delivery tab on the Releases page", () => {
     expect(screen.queryByTestId("releases-toolbar")).not.toBeInTheDocument();
   });
 
-  it("charts and tabulates the scoped environment from the same ledger as the strip", async () => {
+  it("leads with the scope's four figures, compared with the period before only where it has one", async () => {
     renderList(createReleasesFixtureApi(), { env: "prod", search: { tab: "delivery" } });
-    await waitFor(() => expect(screen.getByTestId("delivery-trend")).toHaveAttribute("data-state", "ready"));
     // shop's prod: v1.8.1, v1.8.2 and v1.8.3 promoted in the last 30 days, none rolled back.
+    await waitFor(() => expect(screen.getByTestId("delivery-tiles-deployments-figure")).toHaveTextContent("3"));
+    // The 30 days before held no deployment: 0 is a figure, so deployments compare.
+    await waitFor(() => expect(screen.getByTestId("delivery-tiles-deployments")).toHaveTextContent("+3 vs the 30 days before"));
+    expect(screen.getByTestId("delivery-tiles-deployments")).toHaveTextContent("1 every 10 days");
+    // No lead time or failure rate before, so no comparison is made for them.
+    expect(screen.getByTestId("delivery-tiles-lead-time")).not.toHaveTextContent("before");
+    expect(screen.getByTestId("delivery-tiles-change-failure-figure")).toHaveTextContent("0%");
+    expect(screen.getByTestId("delivery-tiles-change-failure")).not.toHaveTextContent("before");
+    // Nothing failed in prod, so there is no time to restore to draw.
+    expect(screen.getByTestId("delivery-tiles-restore-figure")).toHaveTextContent("—");
+    expect(screen.getByTestId("delivery-tiles-restore-empty")).toHaveTextContent("Nothing failed and was replaced");
+    expect(within(screen.getByTestId("delivery-tiles")).getByText("Lead time")).toHaveAttribute("title", expect.stringContaining("source commit time"));
+  });
+
+  it("keeps the per-environment table collapsed at the bottom until it is opened", async () => {
+    const user = userEvent.setup();
+    renderList(createReleasesFixtureApi(), { env: "prod", search: { tab: "delivery" } });
+    const toggle = await screen.findByTestId("delivery-table-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveTextContent("By environment");
+    expect(screen.queryByTestId("delivery-row-prod")).not.toBeInTheDocument();
+    await user.click(toggle);
     const row = await screen.findByTestId("delivery-row-prod");
-    expect(row).toHaveTextContent("3");
     expect(row).toHaveTextContent("1 every 10 days");
     expect(row).toHaveTextContent("0%0 of 3");
-    // Nothing failed in prod, so there is no time to restore to draw.
-    expect(screen.getByTestId("delivery-chart-restore-empty")).toHaveTextContent("No failed deployment in this window has been replaced.");
-    expect(within(screen.getByTestId("delivery-chart-lead-time")).getByText("Lead time")).toHaveAttribute("title", expect.stringContaining("source commit time"));
+    expect(screen.getByTestId("delivery-failure-definition")).toHaveTextContent("Failed change:");
+    await user.click(toggle);
+    expect(screen.queryByTestId("delivery-row-prod")).not.toBeInTheDocument();
   });
 
   it("lists the value stream: each change, where it went, and its timeline on demand", async () => {
@@ -96,9 +117,14 @@ describe("the Delivery tab on the Releases page", () => {
     expect(screen.getByTestId("delivery-changes-definition")).toHaveTextContent("A change is a pull request");
   });
 
-  it("groups by workload and says how a workload's deployment is counted", async () => {
-    renderList(createReleasesFixtureApi(), { env: "all", search: { tab: "delivery", by: "workload" } });
+  it("breaks the table down by workload once picked, and says how a workload's deployment is counted", async () => {
+    const user = userEvent.setup();
+    renderList(createReleasesFixtureApi(), { env: "all", search: { tab: "delivery" } });
+    // Picking a grouping opens the table it drives; the tiles stay the scope's.
+    await user.click(within(await screen.findByTestId("delivery-by")).getByRole("button", { name: "Workload" }));
+    expect(screen.getByTestId("delivery-table-toggle")).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByTestId("delivery-row-api")).toBeInTheDocument();
+    expect(screen.getByTestId("delivery-scope-note")).toHaveTextContent("breaks them down by workload");
     expect(screen.getByTestId("delivery-workloads-definition")).toHaveTextContent("whole-release promotion counts once for every workload");
   });
 });
@@ -164,33 +190,48 @@ describe("the Delivery tab against its control plane", () => {
     expect(await screen.findByTestId("delivery-changes-unsupported")).toBeInTheDocument();
   });
 
-  it("asks for the picked window, bucket and grouping, and pages the changes", async () => {
+  it("asks for the scope's figures and the period before, the grouping only for the table, and pages the changes", async () => {
     const user = userEvent.setup();
     const requests = renderTab({
-      [TREND]: (req: { groupBy: number }) => ({
-        windowStart: ts(T - 2 * 24 * HOUR),
-        windowEnd: ts(T),
-        bucket: 1,
-        groupBy: req.groupBy,
-        failureWindowHours: 24,
-        series: [
-          {
-            groupKey: "env-prod",
-            label: "prod",
-            points: [point(T - 48 * HOUR, T - 24 * HOUR, 2), point(T - 24 * HOUR, T, 0)],
-            total: { ...point(T - 48 * HOUR, T, 2), failedChanges: 1, changeFailureRate: 0.5 },
-            failureDefinition: "prod: rollback or obs_check_regressed within 4h",
-          },
-          {
-            groupKey: "env-dev",
-            label: "dev",
-            points: [point(T - 48 * HOUR, T - 24 * HOUR, 0), point(T - 24 * HOUR, T, 0)],
-            total: point(T - 48 * HOUR, T, 0),
-            failureDefinition: "dev: rollback within 24h",
-          },
-        ],
-        definitions: { changeFailureRate: "Mixed definitions: prod: rollback or obs_check_regressed within 4h; dev: rollback within 24h" },
-      }),
+      [TREND]: (req: { groupBy: number; scope: { timeRange: { relative?: { endsAgo?: unknown } } } }) =>
+        req.groupBy === DeliveryGroupBy.UNSPECIFIED
+          ? {
+              bucket: 1,
+              definitions: { leadTime: "commit to promotion" },
+              series: [
+                req.scope.timeRange.relative?.endsAgo
+                  ? // The period before: one deployment, measured in 4h.
+                    { total: { ...point(T - 96 * HOUR, T - 48 * HOUR, 1), leadTimeMedian: dur(4 * HOUR) } }
+                  : {
+                      points: [point(T - 48 * HOUR, T - 24 * HOUR, 2), point(T - 24 * HOUR, T, 0)],
+                      total: { ...point(T - 48 * HOUR, T, 2), failedChanges: 1, changeFailureRate: 0.5, leadTimeMedian: dur(HOUR) },
+                    },
+              ],
+            }
+          : {
+              windowStart: ts(T - 2 * 24 * HOUR),
+              windowEnd: ts(T),
+              bucket: 1,
+              groupBy: req.groupBy,
+              failureWindowHours: 24,
+              series: [
+                {
+                  groupKey: "env-prod",
+                  label: "prod",
+                  points: [point(T - 48 * HOUR, T - 24 * HOUR, 2), point(T - 24 * HOUR, T, 0)],
+                  total: { ...point(T - 48 * HOUR, T, 2), failedChanges: 1, changeFailureRate: 0.5 },
+                  failureDefinition: "prod: rollback or obs_check_regressed within 4h",
+                },
+                {
+                  groupKey: "env-dev",
+                  label: "dev",
+                  points: [point(T - 48 * HOUR, T - 24 * HOUR, 0), point(T - 24 * HOUR, T, 0)],
+                  total: point(T - 48 * HOUR, T, 0),
+                  failureDefinition: "dev: rollback within 24h",
+                },
+              ],
+              definitions: { changeFailureRate: "Mixed definitions: prod: rollback or obs_check_regressed within 4h; dev: rollback within 24h" },
+            },
       [CHANGES]: (req: { pageToken: string }) =>
         req.pageToken
           ? { changes: [{ id: "r2/c", kind: DeliveryChangeKind.COMMIT, title: "second page", commits: [{ sha: "abcdef1234567" }], stages: [] }] }
@@ -210,6 +251,16 @@ describe("the Delivery tab against its control plane", () => {
               ],
             },
     });
+    // The tiles: this period against the one before, a figure the period before lacks left uncompared.
+    await waitFor(() => expect(screen.getByTestId("delivery-tiles-deployments")).toHaveTextContent("+1 vs the 30 days before"));
+    expect(screen.getByTestId("delivery-tiles-lead-time")).toHaveTextContent("−3h vs the 30 days before");
+    expect(screen.getByTestId("delivery-tiles-change-failure-figure")).toHaveTextContent("50%");
+    expect(screen.getByTestId("delivery-tiles-change-failure")).not.toHaveTextContent("before");
+    expect(requests.trend).toHaveLength(2);
+    expect(requests.trend.every((req) => (req as { groupBy: number }).groupBy === DeliveryGroupBy.UNSPECIFIED)).toBe(true);
+
+    // The breakdown is read only once opened.
+    await user.click(screen.getByTestId("delivery-table-toggle"));
     const row = await screen.findByTestId("delivery-row-prod");
     // A rate the server sends is shown as sent; the console computes none of it.
     expect(row).toHaveTextContent("50%1 of 2");

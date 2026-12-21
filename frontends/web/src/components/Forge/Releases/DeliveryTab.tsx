@@ -1,20 +1,24 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * RELEASES › DELIVERY — the project's DORA figures over time, and the path
- * each change took to every environment.
+ * RELEASES › DELIVERY — what shipped and where it waited, with the project's
+ * DORA figures above it.
  *
- *   controls      the window (30 days, 90 days, a year), the bucket (day,
- *                 week) and what one series is (an environment, a workload).
- *   trend         four charts, one per DORA figure (GetDeliveryTrend), one
- *                 series per environment or workload; each heading carries
- *                 the server's definition on hover.
- *   table         one row per series from its whole-window total: the
- *                 per-environment or per-workload figures.
- *   value stream  the changes of the releases cut in the window
- *                 (ListDeliveryChanges), newest release first, each with the
- *                 environments it reached and how it went there; a row opens
- *                 its whole timeline. A page at a time.
+ *   controls      the window (30 days, 90 days, a year), the bucket the
+ *                 sparklines draw (day, week), and what the table at the
+ *                 bottom breaks the figures down by (environment, workload).
+ *   tiles         the four DORA figures for the whole scope (GetDeliveryTrend,
+ *                 no grouping): the value, its change against the period
+ *                 before when that period has the figure too, and a sparkline
+ *                 per bucket; each label carries the server's definition.
+ *   value stream  the main body: the changes of the releases cut in the
+ *                 window (ListDeliveryChanges), newest release first, each
+ *                 with the environments it reached and how it went there; a
+ *                 row opens its whole timeline. A page at a time.
+ *   table         collapsed at the bottom: one row per environment or
+ *                 workload from its whole-window total, with the failure
+ *                 definition, mixed definitions and truncation noted under
+ *                 it. Read only once opened; picking a grouping opens it.
  *
  * The scope is the console's: the top-bar environment, or every environment
  * of the project. What fails a deployment is each environment's own DORA
@@ -36,6 +40,7 @@ import { cn } from "@/lib/utils";
 import type { DeliveryChange, DeliveryScope, DeliveryTrend } from "@/services/controlPlane/observability/deliveryTypes";
 
 import { ENV_ALL } from "../Console/envScope";
+import StatStrip, { type StatCell } from "../Console/parts/StatStrip";
 import ConsoleSection from "../Console/parts/ConsoleSection";
 import { Segmented } from "../Observability/Dashboards/parts";
 import { UPlotChart } from "../Observability/charts/UPlotChart";
@@ -53,17 +58,19 @@ import {
   changeHref,
   changeRef,
   changeTimeline,
-  deliveryCharts,
   deliveryQueryOf,
   deliveryRows,
+  deliveryTiles,
+  formatMetric,
   longestWait,
   mixedDefinitions,
   orderedSeries,
   type ChangeEnvStep,
-  type DeliveryChart,
   type DeliveryMetric,
+  type DeliveryQuery,
   type DeliveryRow,
   type DeliverySearch,
+  type DeliveryTile,
 } from "./deliveryModel";
 import { Ago, BUTTON_SECONDARY, Chain, INK_BUTTON, INK_LINK, Note } from "./releaseParts";
 import type { ReleaseEnv } from "./releaseModel";
@@ -88,60 +95,71 @@ export function DeliveryTab({ project, env, envs, search, onSearch, releaseHref 
   );
   const where = env === ENV_ALL || !scopedEnv ? "every environment" : env;
   const window = DELIVERY_RANGE_LABELS[query.range];
+  // The breakdown is collapsed until asked for; picking a grouping is asking.
+  const [tableOpen, setTableOpen] = useState(false);
+  const envOrder = useMemo(() => envs.map((candidate) => candidate.name), [envs]);
 
   return (
     <div className="space-y-4" data-testid="delivery" role="tabpanel" aria-label="Delivery">
-      <div className="flex flex-wrap items-center gap-2" data-testid="delivery-controls">
-        <Segmented
-          label="Last"
-          value={query.range}
-          options={DELIVERY_RANGES.map((range) => ({ value: range, label: DELIVERY_RANGE_LABELS[range] }))}
-          onChange={(range) => onSearch({ range: range === "30d" ? undefined : range, bucket: undefined })}
-          testId="delivery-range"
-        />
-        <Segmented
-          label="Per"
-          value={query.bucket}
-          options={[
-            { value: "day", label: "Day" },
-            { value: "week", label: "Week" },
-          ]}
-          onChange={(bucket) => onSearch({ bucket })}
-          testId="delivery-bucket"
-        />
-        <Segmented
-          label="By"
-          value={query.groupBy}
-          options={DELIVERY_GROUPINGS.map((by) => ({ value: by, label: DELIVERY_GROUPING_LABELS[by] }))}
-          onChange={(by) => onSearch({ by: by === "environment" ? undefined : by })}
-          testId="delivery-by"
-        />
-        <span className="text-meta text-ink-muted">
-          {project} in {where}; a failed change is what each environment&apos;s DORA policy counts (a rollback within 24 hours by default).
-        </span>
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2" data-testid="delivery-controls">
+          <Segmented
+            label="Last"
+            value={query.range}
+            options={DELIVERY_RANGES.map((range) => ({ value: range, label: DELIVERY_RANGE_LABELS[range] }))}
+            onChange={(range) => onSearch({ range: range === "30d" ? undefined : range, bucket: undefined })}
+            testId="delivery-range"
+          />
+          <Segmented
+            label="Per"
+            value={query.bucket}
+            options={[
+              { value: "day", label: "Day" },
+              { value: "week", label: "Week" },
+            ]}
+            onChange={(bucket) => onSearch({ bucket })}
+            testId="delivery-bucket"
+          />
+          <Segmented
+            label="Table by"
+            value={query.groupBy}
+            options={DELIVERY_GROUPINGS.map((by) => ({ value: by, label: DELIVERY_GROUPING_LABELS[by] }))}
+            onChange={(by) => {
+              onSearch({ by: by === "environment" ? undefined : by });
+              setTableOpen(true);
+            }}
+            testId="delivery-by"
+          />
+        </div>
+        <p className="text-meta text-ink-muted" data-testid="delivery-scope-note">
+          The tiles are {project} in {where} as a whole; the table at the bottom breaks them down by {DELIVERY_GROUPING_LABELS[query.groupBy].toLowerCase()}. A failed
+          change is what each environment&apos;s DORA policy counts (a rollback within 24 hours by default).
+        </p>
       </div>
 
-      <DeliveryTrendSections scope={scope} loading={org.isLoading} query={query} envOrder={envs.map((candidate) => candidate.name)} window={window} />
+      <DeliveryTiles scope={scope} loading={org.isLoading} query={query} window={window} />
 
       <ValueStream scope={scope} loading={org.isLoading} days={query.days} window={window} releaseHref={releaseHref} />
+
+      <BreakdownTable scope={scope} query={query} envOrder={envOrder} window={window} open={tableOpen} onToggle={() => setTableOpen((was) => !was)} />
     </div>
   );
 }
 
-// ── Trend ───────────────────────────────────────────────────────────────────
+// ── Tiles ───────────────────────────────────────────────────────────────────
 
-const METRIC_HINT: Record<DeliveryMetric, string> = {
-  deployments: "per bucket",
-  "lead-time": "median, commit to promotion",
+const TILE_HINT: Record<DeliveryMetric, string> = {
+  deployments: "",
+  "lead-time": "median",
   "change-failure": "share of deployments",
-  restore: "median, failure to the promotion that replaced it",
+  restore: "median",
 };
 
-const METRIC_EMPTY: Record<DeliveryMetric, string> = {
-  deployments: "No deployment in this window.",
-  "lead-time": "No deployment in this window recorded its commit time.",
-  "change-failure": "No deployment in this window, so no failure rate.",
-  restore: "No failed deployment in this window has been replaced.",
+const SPARK_EMPTY: Record<DeliveryMetric, string> = {
+  deployments: "No deployment in this window",
+  "lead-time": "No commit time recorded",
+  "change-failure": "No deployment to judge",
+  restore: "Nothing failed and was replaced",
 };
 
 function definitionOf(trend: DeliveryTrend, metric: DeliveryMetric): string {
@@ -158,26 +176,18 @@ function definitionOf(trend: DeliveryTrend, metric: DeliveryMetric): string {
   }
 }
 
-function DeliveryTrendSections({
-  scope,
-  loading,
-  query,
-  envOrder,
-  window,
-}: {
-  scope: DeliveryScope | null;
-  loading: boolean;
-  query: ReturnType<typeof deliveryQueryOf>;
-  envOrder: string[];
-  window: string;
-}) {
-  const trend = useDeliveryTrend(scope, { days: query.days, bucket: query.bucket, groupBy: query.groupBy, failureHours: DELIVERY_FAILURE_HOURS });
-  const series = useMemo(() => (trend.data ? orderedSeries(trend.data, envOrder) : []), [trend.data, envOrder]);
-  const charts = useMemo(() => (trend.data ? deliveryCharts(trend.data, series) : []), [trend.data, series]);
-  const rows = useMemo(() => (trend.data ? deliveryRows(trend.data, series) : []), [trend.data, series]);
+/** The four figures for the whole scope: this window, compared with the one before it. */
+function DeliveryTiles({ scope, loading, query, window }: { scope: DeliveryScope | null; loading: boolean; query: DeliveryQuery; window: string }) {
+  const trendQuery = { days: query.days, bucket: query.bucket, groupBy: "none" as const, failureHours: DELIVERY_FAILURE_HOURS };
+  const now = useDeliveryTrend(scope, trendQuery);
+  const before = useDeliveryTrend(scope, { ...trendQuery, endsAgoDays: query.days }, { enabled: !!now.data });
+  const current = now.data?.series[0];
+  // A period before that could not be read is not compared, as one with no figure is not.
+  const previous = before.data?.series[0]?.total;
+  const tiles = useMemo(() => deliveryTiles(current, previous, query.bucket), [current, previous, query.bucket]);
 
-  if (trend.error) {
-    if (isDeliveryReadUnsupported(trend.error)) {
+  if (now.error) {
+    if (isDeliveryReadUnsupported(now.error)) {
       return (
         <Note testId="delivery-trend-unsupported">
           This control plane does not chart delivery over time yet. The figures for the last 30 days are on the Releases tab&apos;s strip.
@@ -186,96 +196,159 @@ function DeliveryTrendSections({
     }
     return (
       <Note tone="warning" testId="delivery-trend-error">
-        The delivery trend could not be read: {(trend.error as Error).message || "the control plane did not answer"}.{" "}
-        <button type="button" className={INK_BUTTON} onClick={() => void trend.refetch()}>
-          {trend.isFetching ? "Retrying…" : "Try again"}
+        The delivery figures could not be read: {(now.error as Error).message || "the control plane did not answer"}.{" "}
+        <button type="button" className={INK_BUTTON} onClick={() => void now.refetch()}>
+          {now.isFetching ? "Retrying…" : "Try again"}
         </button>
       </Note>
     );
   }
 
-  const data = trend.data;
-  const pending = loading || trend.isLoading || !data;
+  const pending = loading || now.isLoading || !now.data;
   const bucketSeconds = query.bucket === "week" ? 7 * 86_400 : 86_400;
-  const grouping = DELIVERY_GROUPING_LABELS[query.groupBy].toLowerCase();
+  const cells: StatCell[] = tiles.map((tile) => ({
+    id: tile.metric,
+    label: <span title={now.data ? definitionOf(now.data, tile.metric) : undefined}>{DELIVERY_METRIC_LABELS[tile.metric]}</span>,
+    hint: tile.metric === "deployments" ? `last ${window}` : TILE_HINT[tile.metric],
+    figure: pending ? null : formatMetric(tile.metric, tile.value),
+    delta: pending || !tile.delta
+      ? null
+      : {
+          text: tile.delta.direction ? `${tile.delta.text} vs the ${window} before` : `no change vs the ${window} before`,
+          direction: tile.delta.direction,
+          significant: tile.delta.significant,
+          tone: tile.delta.good ? "success" : "danger",
+        },
+    detail: pending ? undefined : <TileDetail tile={tile} current={current} days={query.days} bucket={query.bucket} bucketSeconds={bucketSeconds} />,
+  }));
+  return <StatStrip cells={cells} label={`Delivery, last ${window}`} testId="delivery-tiles" />;
+}
 
+function TileDetail({
+  tile,
+  current,
+  days,
+  bucket,
+  bucketSeconds,
+}: {
+  tile: DeliveryTile;
+  current: DeliveryTrend["series"][number] | undefined;
+  days: number;
+  bucket: string;
+  bucketSeconds: number;
+}) {
+  const total = current?.total;
+  const words =
+    tile.metric === "deployments" && total
+      ? formatPerDay(total.deployments / days)
+      : tile.metric === "change-failure" && total?.deployments
+        ? `${total.failedChanges} of ${total.deployments} deployments`
+        : tile.metric === "lead-time" && total?.leadTimeUnknown
+          ? `${total.leadTimeMeasured} of ${total.leadTimeMeasured + total.leadTimeUnknown} measured`
+          : "";
   return (
-    <>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" data-testid="delivery-trend" data-state={pending ? "loading" : "ready"}>
-        {pending
-          ? Object.entries(DELIVERY_METRIC_LABELS).map(([metric, label]) => (
-              <ConsoleSection key={metric} title={label} meta={METRIC_HINT[metric as DeliveryMetric]} testId={`delivery-chart-${metric}`}>
-                <ObsLoadingRows rows={4} testId={`delivery-chart-${metric}-loading`} />
-              </ConsoleSection>
-            ))
-          : charts.map((chart) => (
-              <TrendChart key={chart.metric} chart={chart} definition={definitionOf(data, chart.metric)} bucketSeconds={bucketSeconds} window={window} />
-            ))}
-      </div>
-
-      <ConsoleSection
-        title={`By ${grouping}`}
-        meta={`last ${window}`}
-        flush
-        testId="delivery-table"
-      >
-        <DataTable<DeliveryRow>
-          flush
-          stacked
-          columns={rowColumns(query.groupBy === "workload" ? "Workload" : "Environment")}
-          data={pending ? [] : rows}
-          loading={pending}
-          getRowKey={(row) => row.key}
-          getRowProps={(row) => ({ "data-testid": `delivery-row-${row.label}` })}
-          emptyMessage={query.groupBy === "workload" ? "No workload was deployed in this window." : "No environment in scope."}
+    <span className="block space-y-1 pt-1">
+      {tile.hasSpark ? (
+        <UPlotChart
+          compact
+          className="w-full"
+          height={28}
+          timestamps={tile.timestamps}
+          series={[{ label: DELIVERY_METRIC_LABELS[tile.metric], values: tile.spark, color: "--chart-1" }]}
+          bars={tile.metric === "deployments"}
+          format={tile.metric === "deployments" ? undefined : tile.metric === "change-failure" ? (v: number) => formatPercent(v) : (v: number) => formatSpan(v)}
+          calendar={{ timezone: "UTC", bucketSeconds }}
+          label={`${DELIVERY_METRIC_LABELS[tile.metric]} per ${bucket}`}
         />
-        {data && (
-          <div className="space-y-1 border-t border-border-subtle px-4 py-3 text-meta text-ink-muted" data-testid="delivery-table-notes">
-            {data.truncated && <p>More workloads deployed than one view holds: these are the busiest by deployments.</p>}
-            {mixedDefinitions(series) && (
-              <p data-testid="delivery-mixed-definitions">
-                The environments declare different DORA policies, so their change failure rates are not counted alike: hover a rate for its own definition.
-              </p>
-            )}
-            {data.definitions.changeFailureRate && <p data-testid="delivery-failure-definition">Failed change: {data.definitions.changeFailureRate}</p>}
-            {query.groupBy === "workload" && data.definitions.workloads && <p data-testid="delivery-workloads-definition">{data.definitions.workloads}</p>}
-          </div>
-        )}
-      </ConsoleSection>
-    </>
+      ) : (
+        <span className="flex h-7 items-center text-ink-muted" data-testid={`delivery-tiles-${tile.metric}-empty`}>
+          {SPARK_EMPTY[tile.metric]}
+        </span>
+      )}
+      {words && <span className="block">{words}</span>}
+    </span>
   );
 }
 
-function TrendChart({ chart, definition, bucketSeconds, window }: { chart: DeliveryChart; definition: string; bucketSeconds: number; window: string }) {
-  const label = DELIVERY_METRIC_LABELS[chart.metric];
-  const format =
-    chart.metric === "deployments" ? undefined : chart.metric === "change-failure" ? (value: number) => formatPercent(value) : (value: number) => formatSpan(value);
+// ── The breakdown table ─────────────────────────────────────────────────────
+
+/** One row per environment or workload, collapsed at the bottom; read only once opened. */
+function BreakdownTable({
+  scope,
+  query,
+  envOrder,
+  window,
+  open,
+  onToggle,
+}: {
+  scope: DeliveryScope | null;
+  query: DeliveryQuery;
+  envOrder: string[];
+  window: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const trend = useDeliveryTrend(scope, { days: query.days, bucket: query.bucket, groupBy: query.groupBy, failureHours: DELIVERY_FAILURE_HOURS }, { enabled: open });
+  const series = useMemo(() => (trend.data ? orderedSeries(trend.data, envOrder) : []), [trend.data, envOrder]);
+  const rows = useMemo(() => (trend.data ? deliveryRows(trend.data, series) : []), [trend.data, series]);
+  const grouping = DELIVERY_GROUPING_LABELS[query.groupBy].toLowerCase();
+  const data = trend.data;
+  const bodyId = "delivery-table-body";
   return (
-    <ConsoleSection
-      title={<span title={definition}>{label}</span>}
-      meta={METRIC_HINT[chart.metric]}
-      testId={`delivery-chart-${chart.metric}`}
-    >
-      {chart.hasData ? (
-        <UPlotChart
-          height={180}
-          timestamps={chart.timestamps}
-          series={chart.series}
-          unit={chart.metric === "deployments" ? "count" : undefined}
-          format={format}
-          bars={chart.metric === "deployments"}
-          // Every figure is read against zero (a 0% failure rate sits on the axis, not mid-chart): deployments stack, the rest fill.
-          area={chart.metric === "deployments" ? "stacked" : "fill"}
-          calendar={{ timezone: "UTC", bucketSeconds }}
-          syncKey="delivery-trend"
-          label={`${label} over the last ${window}`}
-        />
-      ) : (
-        <p className="flex h-[180px] items-center justify-center text-sm text-ink-muted" data-testid={`delivery-chart-${chart.metric}-empty`}>
-          {METRIC_EMPTY[chart.metric]}
-        </p>
+    <section className="overflow-hidden rounded-xl border border-border bg-surface" data-testid="delivery-table" data-open={open || undefined}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={onToggle}
+        className="flex w-full flex-wrap items-baseline gap-x-2 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        data-testid="delivery-table-toggle"
+      >
+        {open ? (
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 self-center text-ink-muted" aria-hidden="true" />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 self-center text-ink-muted" aria-hidden="true" />
+        )}
+        <span className="text-section text-ink">By {grouping}</span>
+        <span className="text-meta text-ink-muted">the figures above for each {grouping}, last {window}</span>
+      </button>
+      {open && (
+        <div id={bodyId}>
+          {trend.error ? (
+            <p className="border-t border-border-subtle px-4 py-3 text-sm text-ink-muted" data-testid="delivery-table-error">
+              {isDeliveryReadUnsupported(trend.error)
+                ? "This control plane does not break delivery down by environment or workload yet."
+                : `The breakdown could not be read: ${(trend.error as Error).message || "the control plane did not answer"}.`}
+            </p>
+          ) : (
+            <>
+              <DataTable<DeliveryRow>
+                flush
+                stacked
+                columns={rowColumns(DELIVERY_GROUPING_LABELS[query.groupBy])}
+                data={rows}
+                loading={trend.isLoading}
+                getRowKey={(row) => row.key}
+                getRowProps={(row) => ({ "data-testid": `delivery-row-${row.label}` })}
+                emptyMessage={query.groupBy === "workload" ? "No workload was deployed in this window." : "No environment in scope."}
+              />
+              {data && (
+                <div className="space-y-1 border-t border-border-subtle px-4 py-3 text-meta text-ink-muted" data-testid="delivery-table-notes">
+                  {data.truncated && <p>More workloads deployed than one view holds: these are the busiest by deployments.</p>}
+                  {mixedDefinitions(series) && (
+                    <p data-testid="delivery-mixed-definitions">
+                      The environments declare different DORA policies, so their change failure rates are not counted alike: hover a rate for its own definition.
+                    </p>
+                  )}
+                  {data.definitions.changeFailureRate && <p data-testid="delivery-failure-definition">Failed change: {data.definitions.changeFailureRate}</p>}
+                  {query.groupBy === "workload" && data.definitions.workloads && <p data-testid="delivery-workloads-definition">{data.definitions.workloads}</p>}
+                </div>
+              )}
+            </>
+          )}
+        </div>
       )}
-    </ConsoleSection>
+    </section>
   );
 }
 
