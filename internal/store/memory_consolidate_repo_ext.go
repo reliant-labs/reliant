@@ -33,9 +33,10 @@ import (
 // memoryOwnerMessage is a message its chat's owner typed: a user message, not
 // written by another person (author_user_id) or another agent
 // (sender_thread_id), and not one hidden from the chat (display_style 4,
-// DISPLAY_STYLE_HIDDEN: workflow-injected context such as a brief's facts).
-// Over messages aliased m.
-const memoryOwnerMessage = "m.role = 1 AND m.author_user_id IS NULL AND m.sender_thread_id IS NULL AND COALESCE(m.display_style, 0) <> 4"
+// DISPLAY_STYLE_HIDDEN: workflow-injected context such as a brief's facts)
+// or a voice call's spoken turn (5, DISPLAY_STYLE_TRANSCRIPT: never model
+// input, so never learned from). Over messages aliased m.
+const memoryOwnerMessage = "m.role = 1 AND m.author_user_id IS NULL AND m.sender_thread_id IS NULL AND COALESCE(m.display_style, 0) NOT IN (4, 5)"
 
 // memoryOwnerScope refuses a scope that is not one owner's (ScopeFor's Review
 // mode): the consolidation queries act for exactly one person.
@@ -221,7 +222,7 @@ ORDER BY m.seq DESC LIMIT ?4`, threadID, chatID, cut, out.SummarySeq, memoryLimi
 	}
 	var final []*MemoryThreadMessage
 	if err := db.Bun().NewRaw(`SELECT m.id, m.seq, `+memoryMessageText+` AS text FROM messages m
-WHERE m.thread_id = ?0 AND m.chat_id = ?1 AND m.role = 2 AND m.created_at <= ?2 AND `+memoryMessageText+` IS NOT NULL
+WHERE m.thread_id = ?0 AND m.chat_id = ?1 AND m.role = 2 AND COALESCE(m.display_style, 0) <> 5 AND m.created_at <= ?2 AND `+memoryMessageText+` IS NOT NULL
 ORDER BY m.seq DESC LIMIT 1`, threadID, chatID, cut).Scan(ctx, &final); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("thread final reply: %w", err)
 	}

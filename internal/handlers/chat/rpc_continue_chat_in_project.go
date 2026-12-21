@@ -159,7 +159,14 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 			if text.Len() == 0 {
 				continue
 			}
-			if _, err := s.deps.Writer.SaveMessageToThread(tx, id, id, int32(m.Role), text.String(), &id, nil, nil); err != nil {
+			// A voice call's spoken turn stays TRANSCRIPT in the copy: shown,
+			// never the new chat's model input.
+			var style *int32
+			if m.TranscriptOnly() {
+				transcript := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT)
+				style = &transcript
+			}
+			if _, err := s.deps.Writer.SaveMessageToThread(tx, id, id, int32(m.Role), text.String(), &id, nil, style); err != nil {
 				return err
 			}
 		}

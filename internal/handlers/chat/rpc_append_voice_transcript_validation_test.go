@@ -1,17 +1,12 @@
-// yours: scaffolded once, never touched again — forge will not overwrite this file.
-// Rename it freely once it holds real tests (e.g. to rpc_append_voice_transcript_test.go, beside the handler), or delete it:
-// .forge/scaffolded/ records that forge wrote it, so forge never writes it again, even if AppendVoiceTranscript is re-stubbed.
-// ONE RPC PER FILE, no package-level identifiers, so two RPCs' owners never collide; CRUD RPCs are
-// tested in handlers_crud_test.go.
-// TestAppendVoiceTranscript_Generated: rows for `tdd.RunRPCCases`. The scaffold row is SELF-DESTRUCTING: it matches only
-// forge's stub sentinel (not a bare CodeUnimplemented), so it fails once you implement AppendVoiceTranscript —
-// replace it then with Check / WantErr rows. Depth: `forge skill load testing/patterns`.
+// Copyright (c) 2025 Reliant Labs
 package chat_test
 
 import (
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 
 	"github.com/reliant-labs/forge/pkg/tdd"
 
@@ -20,24 +15,79 @@ import (
 	chat "github.com/reliant-labs/reliant/internal/handlers/chat"
 )
 
-// TestAppendVoiceTranscript_Generated runs the canonical scaffold rows for AppendVoiceTranscript.
-// Add more rows by appending tdd.RPCCase entries — never write a new
-// Test<X> function for what is really a new row in this table.
+// TestAppendVoiceTranscript_Generated: AppendVoiceTranscript refuses a
+// malformed request before it reads the chat. What it saves, and that it
+// starts nothing, is in rpc_append_voice_transcript_test.go.
 func TestAppendVoiceTranscript_Generated(t *testing.T) {
 	t.Parallel()
 
-	// chat.NewTestChat (helpers_gen_test.go) returns the
-	// chat *Service wired with stubbed dependencies. Override one
-	// with chat.WithChatDeps(...), or per-row via Case.Setup.
 	svc := chat.NewTestChat(t)
+	person := func(text string) *pb.VoiceTranscriptTurn {
+		return &pb.VoiceTranscriptTurn{ClientTurnId: uuid.NewString(), Speaker: pb.VoiceSpeaker_VOICE_SPEAKER_PERSON, Text: text}
+	}
+	req := func(turns ...*pb.VoiceTranscriptTurn) *connect.Request[pb.AppendVoiceTranscriptRequest] {
+		return connect.NewRequest(&pb.AppendVoiceTranscriptRequest{ChatId: "chat-1", Turns: turns})
+	}
+	tooMany := make([]*pb.VoiceTranscriptTurn, 51)
+	for i := range tooMany {
+		tooMany[i] = person("hi")
+	}
+	repeated := person("hello")
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.AppendVoiceTranscriptRequest, pb.AppendVoiceTranscriptResponse]{
 		{
-			Name: "unimplemented_scaffold", // delete this row once you implement AppendVoiceTranscript; it only asserts nobody has
-			Req:  connect.NewRequest(&pb.AppendVoiceTranscriptRequest{}),
-			Ctx:  chat.AuthedContext(t), // authenticated test claims (UserID "test-user", role "admin")
-			// replace with Check: func(t *testing.T, resp *connect.Response[pb.AppendVoiceTranscriptResponse]) {...}, or WantErr: connect.CodeInvalidArgument
-			WantScaffoldStub: true,
+			Name:    "chat_id is required",
+			Req:     connect.NewRequest(&pb.AppendVoiceTranscriptRequest{Turns: []*pb.VoiceTranscriptTurn{person("hi")}}),
+			Ctx:     chat.AuthedContext(t),
+			WantErr: connect.CodeInvalidArgument,
+		},
+		{
+			Name:    "at least one turn",
+			Req:     req(),
+			Ctx:     chat.AuthedContext(t),
+			WantErr: connect.CodeInvalidArgument,
+		},
+		{
+			Name:    "at most 50 turns",
+			Req:     req(tooMany...),
+			Ctx:     chat.AuthedContext(t),
+			WantErr: connect.CodeInvalidArgument,
+		},
+		{
+			Name:    "client_turn_id is a UUID",
+			Req:     req(&pb.VoiceTranscriptTurn{ClientTurnId: "turn-1", Speaker: pb.VoiceSpeaker_VOICE_SPEAKER_PERSON, Text: "hi"}),
+			Ctx:     chat.AuthedContext(t),
+			WantErr: connect.CodeInvalidArgument,
+		},
+		{
+			Name:    "client_turn_id is not repeated in one call",
+			Req:     req(repeated, repeated),
+			Ctx:     chat.AuthedContext(t),
+			WantErr: connect.CodeInvalidArgument,
+		},
+		{
+			Name:    "text is required",
+			Req:     req(person("   ")),
+			Ctx:     chat.AuthedContext(t),
+			WantErr: connect.CodeInvalidArgument,
+		},
+		{
+			Name:    "text is at most 8000 characters",
+			Req:     req(person(strings.Repeat("é", 8001))),
+			Ctx:     chat.AuthedContext(t),
+			WantErr: connect.CodeInvalidArgument,
+		},
+		{
+			Name:    "speaker is required",
+			Req:     req(&pb.VoiceTranscriptTurn{ClientTurnId: uuid.NewString(), Text: "hi"}),
+			Ctx:     chat.AuthedContext(t),
+			WantErr: connect.CodeInvalidArgument,
+		},
+		{
+			Name:    "cut is for agent turns only",
+			Req:     req(&pb.VoiceTranscriptTurn{ClientTurnId: uuid.NewString(), Speaker: pb.VoiceSpeaker_VOICE_SPEAKER_PERSON, Text: "hi", Cut: true}),
+			Ctx:     chat.AuthedContext(t),
+			WantErr: connect.CodeInvalidArgument,
 		},
 	}, svc.AppendVoiceTranscript)
 }
