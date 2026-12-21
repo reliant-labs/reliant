@@ -593,6 +593,17 @@ func processRegistryReadCommand(name string) bool {
 	}
 }
 
+// homeDirCommand names skills.get_home_dir, which answers $HOME and opens no
+// file, so no worktree finalization can conflict with it and it needs no
+// admission. The file viewer asks it first for every "~/..." path
+// (file_system's resolveForView): admitted with unknown scope, viewing a file
+// in the home directory failed with the recovery refusal for as long as any
+// reclaim on the machine held a lease, which on a machine short of disk is
+// most of the time (2026-12-21, a screenshot in a chat's scratch directory).
+func homeDirCommand(name string) bool {
+	return name == "skills.get_home_dir"
+}
+
 // settlesOwnWorkspaceCommand names the commands whose handler, while admitted,
 // takes recovery leases of its own over the workspace it puts back:
 // worktree.ensure and worktree.recreate settle what an interrupted reclaim
@@ -653,7 +664,7 @@ func beginRecoveryCommand(ctx context.Context, name string, payload []byte) (con
 	if usesPathsCommand(name) {
 		noteWorktreeUse(string(payload))
 	}
-	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) || processRegistryReadCommand(name) {
+	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) || processRegistryReadCommand(name) || homeDirCommand(name) {
 		return ctx, func() {}, nil
 	}
 	id, release, err := recoveryAdmissions.beginID(recoveryCommandPaths(name, payload), insideOnlyCommand(name))
