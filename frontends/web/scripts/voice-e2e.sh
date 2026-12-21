@@ -4,7 +4,13 @@
 # against a RUNNING control-plane dev stack (`forge env up dev` in the
 # control-plane checkout, with this reliant checkout beside it as ../reliant).
 #
-#   frontends/web/scripts/voice-e2e.sh [control-plane-dir] [--voice-chat-only]
+#   frontends/web/scripts/voice-e2e.sh [control-plane-dir] [--voice-chat-only | --limits]
+#
+# --limits runs the server's limits instead (voiceLimitsLive.live.ts): the
+# concurrent-call limit, and a live call cut off when its wallet is set to a
+# tiny balance in the stack's dev database (restored afterwards). After every
+# run the script prints the user's voice_sessions rows and their wallet
+# charges, and checks each charge against the rates and markup.
 #
 # It signs in as the dev owner (a dev HS256 token from control-plane's
 # `auth mint-dev-token`, the sign-in dev accepts: docs/runbooks/deploy-e2e.md),
@@ -35,9 +41,26 @@ token=$(cd "$cp_dir" && go run ./cmd/control-plane auth mint-dev-token --sub "$s
 curl -s -o /dev/null -X POST "http://localhost:$api_port/reliant.v1.SettingsService/SyncReliantProvider" \
   -H 'Content-Type: application/json' -H "Authorization: Bearer $token" -d '{}'
 
+# The stack's control-plane database (dev's compose Postgres), for the
+# limits run's wallet and the metering summary.
+cp_db=$(reliant forge env config dev -C "$cp_dir" --workload admin-server 2>/dev/null | awk '$1 == "DATABASE_URL" {print $2}' | sed -E 's|.*/([^/?]+)\?.*|\1|')
+psqlq() { docker exec -i control-plane-postgres-1 psql -U postgres -d "$cp_db" -v ON_ERROR_STOP=1 -At "$@"; }
+org=$(psqlq -c "SELECT m.org_id FROM controlplane.users u JOIN controlplane.org_memberships m ON m.user_id = u.id WHERE u.external_id = '$sub' ORDER BY m.created_at LIMIT 1")
+since=$(psqlq -c "SELECT now()")
+
 files=(src/components/Voice/__live__/voiceChatLive.live.ts)
 key=""
-if [ "$only" != "--voice-chat-only" ]; then
+if [ "$only" = "--limits" ]; then
+  files=(src/components/Voice/__live__/voiceLimitsLive.live.ts)
+  [ -n "$org" ] || { echo "voice-e2e: no org for $sub in $cp_db" >&2; exit 1; }
+  saved=$(psqlq -c "SELECT balance_cents || ' ' || balance_usd_micros || ' ' || balance_usd_nanos FROM controlplane.wallets WHERE org_id = '$org'")
+  read -r c0 m0 n0 <<<"$saved"
+  # $0.0001: enough to admit the call, drained by its first speech charge.
+  export VOICE_E2E_DRAIN="docker exec control-plane-postgres-1 psql -U postgres -d $cp_db -qAtc \"UPDATE controlplane.wallets SET balance_cents = 0, balance_usd_micros = 100, balance_usd_nanos = 100000 WHERE org_id = '$org'\""
+  restore() { psqlq -c "UPDATE controlplane.wallets SET balance_cents = $c0, balance_usd_micros = $m0, balance_usd_nanos = $n0 WHERE org_id = '$org'" >/dev/null && echo "wallet restored"; }
+  trap restore EXIT
+  export VOICE_E2E_MAX_CONCURRENT=$(cfg admin-server VOICE_MAX_CONCURRENT_SESSIONS)
+elif [ "$only" != "--voice-chat-only" ]; then
   files=(src/components/Voice/__live__/voiceLive.live.ts)
   master=$(docker inspect control-plane-litellm-1 --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^LITELLM_MASTER_KEY=//p')
   [ -n "$master" ] || { echo "voice-e2e: no LiteLLM master key on the compose litellm" >&2; exit 1; }
@@ -55,4 +78,22 @@ if [ -n "$key" ]; then
   curl -s -o /dev/null -X POST "$litellm_url/key/delete" -H "Authorization: Bearer $master" -H 'Content-Type: application/json' -d "{\"keys\":[\"$key\"]}" || true
 fi
 echo "report: $report"
+
+# Metering: every voice session this run started, and what it charged. The
+# cost is recomputed from the row's recorded usage and its own rates
+# (internal/db VoiceSpeechCostUSDNanos): (ms × per-minute / 60000 + chars ×
+# per-1K / 1000) × (1 + markup).
+if [ -n "$org" ]; then
+  echo "voice_sessions since $since (usd):"
+  psqlq -F ' | ' -c "
+    SELECT s.id, s.stt_model, s.end_reason, s.stt_audio_ms, s.tts_characters, s.markup_basis_points,
+           round(((s.stt_audio_ms::numeric * s.stt_usd_nanos_per_minute / 60000 + s.tts_characters::numeric * s.tts_usd_nanos_per_1k_chars / 1000)
+                  * (10000 + s.markup_basis_points) / 10000) / 1e9, 9) AS expected,
+           s.billed_usd_nanos / 1e9 AS billed, s.charged_usd_nanos / 1e9 AS charged, s.charges,
+           coalesce((SELECT -sum(e.amount_usd_nanos) FROM controlplane.wallet_ledger_entries e
+                     WHERE e.org_id = s.org_id AND e.metadata->>'session_id' = s.id), 0) / 1e9 AS ledger
+      FROM controlplane.voice_sessions s
+     WHERE s.org_id = '$org' AND s.started_at >= '$since'
+     ORDER BY s.started_at"
+fi
 exit $rc

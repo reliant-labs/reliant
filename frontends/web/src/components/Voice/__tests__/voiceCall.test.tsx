@@ -9,7 +9,7 @@
  * audio and the Connect clients.
  */
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import {
@@ -28,6 +28,7 @@ import { configureVoiceCall, resetVoiceCallForTests, useVoiceCallStore, type Voi
 import type { VoiceChatClients } from "../voiceChat";
 import { initialVoiceState } from "../voiceSession";
 import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory } from "./fakes";
+import { SurfaceProvider } from "../../../lib/surfaceContext";
 
 const navigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
@@ -90,12 +91,12 @@ function harness(opts: { url?: string | null } = {}) {
   return { audio, sockets, appended, watched, chat, deps, clock };
 }
 
-function renderCall(props: { chatId?: string } = {}) {
+function renderCall(props: { chatId?: string; surface?: "desktop" | "mobile" } = {}) {
   return render(
-    <>
+    <SurfaceProvider surface={props.surface ?? "desktop"}>
       <VoiceMicButton chatId={props.chatId} projectId="p1" projectName="landing" />
       <VoiceCallDock />
-    </>,
+    </SurfaceProvider>,
   );
 }
 
@@ -184,6 +185,23 @@ describe("the call UI", () => {
     expect(screen.getByTestId("voice-cut")).toHaveTextContent("cut off");
     expect(screen.getByLabelText("not heard")).toHaveTextContent("Second thing.");
     expect(screen.queryByTestId("voice-partial")).toBeNull();
+  });
+
+  it("the call bar's transcript scrolls in its own box", async () => {
+    const h = harness();
+    renderCall();
+    await goLive(h);
+    expect(screen.getByTestId("voice-transcript")).toHaveClass("max-h-64", "overflow-y-auto");
+  });
+
+  it("the mobile call sheet's transcript fills the sheet (the sheet scrolls), not a short box", async () => {
+    const h = harness();
+    renderCall({ surface: "mobile" });
+    await goLive(h);
+    act(() => useVoiceCallStore.getState().setSheetOpen(true));
+    const transcript = within(screen.getByRole("dialog")).getByTestId("voice-transcript");
+    expect(transcript).not.toHaveClass("max-h-64");
+    expect(transcript).not.toHaveClass("overflow-y-auto");
   });
 
   it("pins the voice chat's pending approvals (the existing approval panel) in the call bar", async () => {
