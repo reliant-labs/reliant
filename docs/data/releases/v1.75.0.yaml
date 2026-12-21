@@ -1,0 +1,15 @@
+version: "v1.75.0"
+date: "2026-12-21"
+title: "2 new features and 1 other change"
+summary: "Every pull request merged since v1.74.0 (set v1.67.0-rc.2, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "voice: voice calls from the composer, backed by a voice chat"
+        description: "[#4914](https://github.com/reliant-labs/reliant/pull/4914)"
+      - title: "web: schedule, edit and cancel status page maintenance on the Uptime & Status page"
+        description: "[#4917](https://github.com/reliant-labs/reliant/pull/4917)"
+  - title: "Changed"
+    items:
+      - title: "pin: forge@8077dea97626 (newest full-green forge main)"
+        description: "[#4919](https://github.com/reliant-labs/reliant/pull/4919)"
