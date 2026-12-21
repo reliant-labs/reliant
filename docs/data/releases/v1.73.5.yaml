@@ -1,0 +1,9 @@
+version: "v1.73.5"
+date: "2026-12-21"
+title: "1 other change"
+summary: "Every pull request merged since v1.73.4, grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "rc: pin forge@e1e2fe694b4b and @reliantlabs/forge-web-runtime@0.14.7 and the Go SDK@d53e77627d97 for v1.73.5-rc.1"
+        description: ""
