@@ -17812,8 +17812,8 @@ What a control-plane credential needs (a person's `forge login` is elevated as
 needed; a CI or agent token must carry the scope):
   reads                    obs:read
   issue triage             obs:triage (obs:read does not imply it)
-  status page drafts       status:write (maintenance publication is unavailable;
-                           drafts remain unpublished)
+  status page drafts       status:write (a published maintenance window is a
+                           person's to change, in the console)
   init, tokens, receivers  a person who is a member of the org holding the
                            obs:write permission; never a machine credential
                            for init and tokens
@@ -23293,10 +23293,9 @@ the env's release (forge.StatusPage, opt-in; cli forge skill load
 observability/status-page) and its component states are measured by the
 uptime checks.
 
-Forge drafts and never publishes. An incident written here is a DRAFT:
-nothing is public until a person publishes it in the Reliant console: Observability › Uptime & Status page.
-Maintenance publication is unavailable until console support lands; drafts remain unpublished.
-A cloud env only (its control plane
+Forge drafts and never publishes. An incident or maintenance window written
+here is a DRAFT: nothing is public until a person publishes it in
+the Reliant console: Observability › Uptime & Status page. A cloud env only (its control plane
 holds them).
 
   cli forge obs statuspage incident open prod --title "Deploys are queued" --impact major \
@@ -23649,14 +23648,14 @@ downtime of some components, from a start to an end.
 
 schedule writes a DRAFT window and its draft first update (status:write; a
 person's `forge login` is elevated for it, a CI or agent token must carry
-it). Maintenance publication is unavailable until console support lands; drafts remain unpublished.
-A window's status is read from the clock: scheduled before its start,
-in_progress until its end, completed after.
+it). Nothing is public until a person publishes that update in
+the Reliant console: Observability › Uptime & Status page. A window's status is read from the
+clock: scheduled before its start, in_progress until its end, completed after.
 
 update changes an unpublished window's title, times, components or alert
 silencing, and with --body drafts its next update; cancel cancels a window
-that has not started. Published windows cannot be changed or cancelled with
-CLI credentials; their updates are still drafted here. A
+that has not started. Once a person has published a window, only a person in
+the console may change or cancel it; its updates are still drafted here. A
 started window is ended, never cancelled: update --end now. list reads
 (obs:read).
 
@@ -23695,8 +23694,8 @@ reliant forge obs statuspage maintenance [flags]
 Cancel a draft maintenance window that has not started
 
 Cancel a maintenance window that has not started; the page stops showing it.
-A started window is ended instead (update --end now). Published windows cannot
-be cancelled with CLI credentials. Maintenance publication is unavailable until console support lands; drafts remain unpublished.
+A started window is ended instead (update --end now). A window a person has
+published is cancelled only by a person, in the Reliant console: Observability › Uptime & Status page.
 
   cli forge obs statuspage maintenance cancel prod sm_123
 
@@ -23764,8 +23763,8 @@ List an env's maintenance windows, drafts included
 List an env's maintenance windows, newest start first: the ones not completed
 and not cancelled (drafts included), and with --all every other too. STATUS
 is read from the clock (scheduled, in_progress, completed) or cancelled;
-PUBLIC says whether the page shows it; DRAFTS counts unpublished updates.
-Maintenance publication is unavailable until console support lands; drafts remain unpublished.
+PUBLIC says whether the page shows it; DRAFTS counts updates waiting for a
+person to publish them in the Reliant console: Observability › Uptime & Status page.
 
   cli forge obs statuspage maintenance list prod
   cli forge obs statuspage maintenance list prod --all --json
@@ -23828,8 +23827,8 @@ reliant forge obs statuspage maintenance list <env> [flags]
 
 Draft a maintenance window and its first update
 
-Draft a maintenance window and its first update (step scheduled).
-Maintenance publication is unavailable until console support lands; drafts remain unpublished.
+Draft a maintenance window and its first update (step scheduled). Nothing is
+public: a person publishes the draft in the Reliant console: Observability › Uptime & Status page.
 
 --start and --end are RFC 3339 times or now; --duration instead of --end
 makes the window that long. A window is at most 7 days long, starts at most a
@@ -23914,8 +23913,9 @@ Change a draft maintenance window, or draft its next update
 Change a maintenance window's title, times, components or alert silencing,
 and with --body draft its next update. Only flags given change anything.
 
-Published windows cannot be changed with CLI credentials. Their next update
-is still drafted here (--body). Maintenance publication is unavailable until console support lands; drafts remain unpublished.
+A window a person has published is changed only by a person, in
+the Reliant console: Observability › Uptime & Status page: forge is refused, and says so. Its
+next update is still drafted here (--body), and a person publishes it there.
 
 --end now ends a window early; a later --end extends it. --duration sets the
 end from the window's start (or --start). --start moves a window that has not
