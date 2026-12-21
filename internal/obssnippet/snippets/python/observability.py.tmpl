@@ -1,0 +1,67 @@
+"""OpenTelemetry bootstrap for Reliant: traces and logs over OTLP.
+
+Call setup_observability() once, before the app serves anything. Every
+logger.exception(...) / logger.error(..., exc_info=True) then becomes an ERROR
+log record carrying exception.type, exception.message, exception.stacktrace,
+code.function.name and the active trace_id, which is what Reliant groups into
+issues. The root logger's level decides what else is exported (the default,
+WARNING, exports warnings and errors; logging.basicConfig(level=logging.INFO)
+adds INFO).
+
+The endpoint and credentials come from the standard OTEL_EXPORTER_OTLP_*
+variables that `forge obs init <env>` prints; nothing secret belongs here.
+"""
+
+import logging
+import os
+
+from opentelemetry import trace
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+try:  # opentelemetry-sdk >= 1.46 moved the log API out of _logs
+    from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
+    from opentelemetry.instrumentation.logging.handler import LoggingHandler
+    from opentelemetry.logs import set_logger_provider
+    from opentelemetry.sdk.logs import LoggerProvider
+    from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
+except ImportError:
+    from opentelemetry._logs import set_logger_provider
+    from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+
+
+class _CodeFunctionName(logging.Filter):
+    """Stamp code.function.name on every record: issues group on it."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.__dict__["code.function.name"] = f"{record.module}.{record.funcName}"
+        return True
+
+
+def setup_observability() -> None:
+    attributes = {"service.name": os.getenv("OTEL_SERVICE_NAME") or "@@SERVICE@@"}
+    # What you deploy: a git SHA or release tag, set by CI. Release health and
+    # "first seen in" key on it.
+    version = os.getenv("SERVICE_VERSION") or os.getenv("GIT_SHA") or os.getenv("GITHUB_SHA")
+    if version:
+        attributes["service.version"] = version
+    # Must equal the forge env name given to `forge obs init`; when unset,
+    # OTEL_RESOURCE_ATTRIBUTES (printed by `forge obs init`) supplies it.
+    if os.getenv("DEPLOYMENT_ENVIRONMENT"):
+        attributes["deployment.environment.name"] = os.environ["DEPLOYMENT_ENVIRONMENT"]
+    resource = Resource.create(attributes)
+
+    tracer_provider = TracerProvider(resource=resource)
+    tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+    trace.set_tracer_provider(tracer_provider)
+
+    logger_provider = LoggerProvider(resource=resource)
+    logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
+    set_logger_provider(logger_provider)
+    handler = LoggingHandler(level=logging.NOTSET, logger_provider=logger_provider)
+    handler.addFilter(_CodeFunctionName())
+    logging.getLogger().addHandler(handler)
