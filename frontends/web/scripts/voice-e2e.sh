@@ -23,8 +23,22 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cp_dir="$(cd "${1:-$here/../../../control-plane}" && pwd)"
-only=${2:-}
+cp_dir="$here/../../../control-plane"
+only=""
+dir_set=""
+for arg in "$@"; do
+  case "$arg" in
+    --voice-chat-only|--limits)
+      [ -z "$only" ] || { echo "voice-e2e: specify only one mode" >&2; exit 1; }
+      only=$arg ;;
+    -*) echo "voice-e2e: unknown option $arg" >&2; exit 1 ;;
+    *)
+      [ -z "$dir_set" ] || { echo "voice-e2e: specify only one directory" >&2; exit 1; }
+      cp_dir=$arg
+      dir_set=1 ;;
+  esac
+done
+cp_dir="$(cd "$cp_dir" && pwd)"
 sub=${VOICE_E2E_SUB:-27fc6b17-0d71-4684-9643-2c337b91b4a0} # grants.yaml's dev owner: has a machine plan
 
 cfg() { # cfg <workload> <VAR>
@@ -47,6 +61,18 @@ cp_db=$(reliant forge env config dev -C "$cp_dir" --workload admin-server 2>/dev
 psqlq() { docker exec -i control-plane-postgres-1 psql -U postgres -d "$cp_db" -v ON_ERROR_STOP=1 -At "$@"; }
 org=$(psqlq -c "SELECT m.org_id FROM controlplane.users u JOIN controlplane.org_memberships m ON m.user_id = u.id WHERE u.external_id = '$sub' ORDER BY m.created_at LIMIT 1")
 since=$(psqlq -c "SELECT now()")
+# Socket closure precedes the final checkpoint. Observe durable teardown,
+# not a handshake or an assumed cleanup duration (also used before billing).
+wait_sessions() {
+  local deadline=$((SECONDS + 60))
+  while [ "$(psqlq -c "SELECT count(*) FROM controlplane.voice_sessions WHERE org_id = '$org' AND started_at >= '$since' AND ended_at IS NULL")" != "0" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || { echo "voice-e2e: sessions did not finalize" >&2; return 1; }
+    sleep 0.1
+  done
+}
+export cp_db org since
+export -f psqlq wait_sessions
+export VOICE_E2E_WAIT_RELEASE=wait_sessions
 
 files=(src/components/Voice/__live__/voiceChatLive.live.ts)
 key=""
@@ -83,17 +109,20 @@ echo "report: $report"
 # cost is recomputed from the row's recorded usage and its own rates
 # (internal/db VoiceSpeechCostUSDNanos): (ms × per-minute / 60000 + chars ×
 # per-1K / 1000) × (1 + markup).
-if [ -n "$org" ]; then
-  echo "voice_sessions since $since (usd):"
-  psqlq -F ' | ' -c "
-    SELECT s.id, s.stt_model, s.end_reason, s.stt_audio_ms, s.tts_characters, s.markup_basis_points,
-           round(((s.stt_audio_ms::numeric * s.stt_usd_nanos_per_minute / 60000 + s.tts_characters::numeric * s.tts_usd_nanos_per_1k_chars / 1000)
-                  * (10000 + s.markup_basis_points) / 10000) / 1e9, 9) AS expected,
-           s.billed_usd_nanos / 1e9 AS billed, s.charged_usd_nanos / 1e9 AS charged, s.charges,
-           coalesce((SELECT -sum(e.amount_usd_nanos) FROM controlplane.wallet_ledger_entries e
-                     WHERE e.org_id = s.org_id AND e.metadata->>'session_id' = s.id), 0) / 1e9 AS ledger
+[ -n "$org" ] || { echo "voice-e2e: no billing org" >&2; exit 1; }
+wait_sessions
+# Preserve integer nanos as strings for exact reconciliation, and distinguish
+# an absent ledger sample from a legitimate zero charge.
+psqlq -c "
+  SELECT coalesce(json_agg(r), '[]'::json) FROM (
+    SELECT s.id, s.end_reason, s.ended_at, s.waived,
+           round((s.stt_audio_ms::numeric * s.stt_usd_nanos_per_minute / 60000 + s.tts_characters::numeric * s.tts_usd_nanos_per_1k_chars / 1000)
+                  * (10000 + s.markup_basis_points) / 10000)::text AS expected,
+           s.billed_usd_nanos::text AS billed, s.charged_usd_nanos::text AS charged, s.charges,
+           (SELECT (-sum(e.amount_usd_nanos))::text FROM controlplane.wallet_ledger_entries e
+             WHERE e.org_id = s.org_id AND e.metadata->>'session_id' = s.id) AS ledger
       FROM controlplane.voice_sessions s
      WHERE s.org_id = '$org' AND s.started_at >= '$since'
-     ORDER BY s.started_at"
-fi
+     ORDER BY s.started_at
+  ) r" | node scripts/voice-reconcile.mjs "$only" || rc=1
 exit $rc

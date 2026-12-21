@@ -18,8 +18,9 @@
  * The script restores the wallet afterwards (VOICE_E2E_RESTORE).
  */
 
-import { execSync } from "node:child_process";
+import { execFile, execSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TUNING, bearerProtocols, buildSettings, type ServerEvent } from "../voiceProtocol";
 
@@ -101,8 +102,10 @@ describe.skipIf(!live)("voice session limits, live against the dev stack", () =>
       for (let i = 0; i < 50 && !extra.closed; i++) await sleep(100);
       report.concurrent = { live: max, refused: refused, close: extra.closed };
       for (const c of calls) c.close();
+      // The close handshake is not server-side teardown. The runner waits
+      // for these sessions' durable final checkpoints before admitting more.
+      await promisify(execFile)("/bin/bash", ["-ec", env.VOICE_E2E_WAIT_RELEASE!], { timeout: 65_000 });
       calls.length = 0;
-      await sleep(1500);
 
       // ── 2: the budget cut-off mid-call ──
       const call = new RawCall("Hello.");

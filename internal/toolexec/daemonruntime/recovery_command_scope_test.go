@@ -390,6 +390,25 @@ func TestProcessRegistryReadsAreAnsweredDuringARecoveryFinalization(t *testing.T
 	}
 }
 
+// Asking the machine for its home directory reads $HOME and touches no file,
+// so a worktree finalizing anywhere on the machine does not refuse it.
+// Admitted as unknown scope, every viewer read of a "~/..." path (the file
+// viewer resolves one with skills.get_home_dir first) failed with the recovery
+// refusal for as long as any reclaim held a lease.
+func TestHomeDirIsAnsweredDuringARecoveryFinalization(t *testing.T) {
+	lease, err := recoveryAdmissions.acquireFor([]string{t.TempDir()}, time.Time{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+
+	_, release, err := beginRecoveryCommand(context.Background(), "skills.get_home_dir", []byte(`{}`))
+	if err != nil {
+		t.Fatalf("skills.get_home_dir was refused during a recovery finalization: %v", err)
+	}
+	release()
+}
+
 // worktree.ensure and worktree.recreate are scoped to the workspace they check
 // or rebuild and the repositories they add its checkouts from, so a reclaim
 // finalizing ANOTHER worktree on the machine does not refuse them. Admitted

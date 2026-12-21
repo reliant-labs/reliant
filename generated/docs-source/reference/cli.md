@@ -29361,8 +29361,15 @@ forge-add-worker-runs-full-pipeline). Pass --no-generate when staging
 scaffold-only changes in a multi-lane round and follow up with an explicit
 `forge generate` at a coordination point.
 
+--dry-run prints every file the scaffold would write or edit (the worker's
+package, go.mod for a cron worker, the cmd/<bin> subcommand and main.go
+wiring, deploy/kcl) and the generate run that would follow, and writes
+nothing. It makes the same checks a real run does, so a name that is taken
+fails it too.
+
 Example:
   forge scaffold worker email_sender
+  forge scaffold worker email_sender --dry-run
   forge scaffold worker order_processor
   forge scaffold worker cleanup --kind cron --schedule "*/5 * * * *"
   forge scaffold worker engine_shadow --kind cron --schedule "0 3 * * *" --no-generate
@@ -29376,6 +29383,7 @@ reliant forge scaffold worker <name> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | print the files and edits the scaffold would make (worker package, go.mod, cmd main.go wiring, deploy/kcl), and write nothing |
 | `--kind` | `string` | - | worker kind (use cron for scheduled workers) |
 | `--no-generate` | `bool` | - | skip the post-scaffold 'forge generate' run (scaffold-only mode for parallel-agent rounds) |
 | `--schedule` | `string` | - | cron schedule for --kind cron workers |
