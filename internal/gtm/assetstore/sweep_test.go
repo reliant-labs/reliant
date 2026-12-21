@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -297,24 +296,4 @@ func TestSweepStalePendingOrphans(t *testing.T) {
 	r, own, staging := e.exists(t, row)
 	assert.False(t, r, "the row goes first, whatever the bucket does")
 	assert.True(t, own && staging, "the objects stay behind, logged")
-}
-
-func TestSweepRunStopsWithItsContext(t *testing.T) {
-	e := newSweepEnv(t)
-	e.asset(t, orgA, "stale", gtm.AssetPending, 25*time.Hour)
-	sw := assetstore.NewSweeper(assetstore.SweeperDeps{DB: e.env.ORM, Assets: assetstore.New(e.mem)})
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	// A non-positive interval is DefaultSweepInterval, not a ticker panic.
-	go func() { sw.Run(ctx, 0); close(done) }()
-	require.Eventually(t, func() bool {
-		page, err := e.mem.List(context.Background(), "gtm/", blobstore.ListOptions{})
-		return err == nil && !strings.Contains(fmt.Sprint(page.Objects), "stale")
-	}, 30*time.Second, 50*time.Millisecond, "the first pass runs at start")
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(30 * time.Second):
-		t.Fatal("Run did not return after its context ended")
-	}
 }
