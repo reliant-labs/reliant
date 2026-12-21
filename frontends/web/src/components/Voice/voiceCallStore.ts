@@ -73,6 +73,8 @@ export interface VoiceCallState {
   start(opts: StartCallOptions): Promise<void>;
   /** Hang up; resolves once the transcript is saved. */
   hangUp(): Promise<void>;
+  /** Retry saving retained turns without starting another call. */
+  retrySave(): Promise<void>;
   /** Start the last call again (a retryable failure). */
   retry(): Promise<void>;
   /** Clear an ended or failed call. */
@@ -140,7 +142,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     // A chat still being created gets the turns when it exists.
     if (call.chatReady) await call.chatReady.catch(() => undefined);
     await call.writer.flush();
-    if (current === call) set({ saving: false });
+    if (current === call) set({ saving: false, saveError: call.writer.pending() ? get().saveError ?? "Some of the call is not saved. Retry saving before closing or starting another call." : null });
   }
 
   function finishOnce(call: Call): Promise<void> {
@@ -161,7 +163,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
 
     async start(opts) {
       const phase = get().phase;
-      if (phase === "starting" || phase === "live") return;
+      if (phase === "starting" || phase === "live" || get().saving || current?.writer.pending()) return;
       const d = deps();
       const url = d.sessionUrl();
       if (url === null) {
@@ -241,6 +243,26 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       await finishOnce(call);
     },
 
+    async retrySave() {
+      const call = current;
+      if (!call || get().saving || get().phase === "starting" || get().phase === "live") return;
+      await finishOnce(call);
+      set({ saving: true });
+      try {
+        if (!get().chatId && call.writer.pending()) {
+          const chatId = call.opts.continueChatId ? await call.voiceChat.resume(call.opts.continueChatId) : await call.voiceChat.start(call.opts.projectId);
+          call.writer.setChat(chatId);
+          set({ chatId, chatError: null });
+        }
+        await call.writer.flush();
+        if (!call.writer.pending()) set({ saveError: null });
+      } catch (err) {
+        set({ saveError: `The call could not be saved: ${errorText(err)}` });
+      } finally {
+        set({ saving: false });
+      }
+    },
+
     async retry() {
       const call = current;
       if (!call) return;
@@ -252,7 +274,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
 
     dismiss() {
       const phase = get().phase;
-      if (phase === "starting" || phase === "live") return;
+      if (phase === "starting" || phase === "live" || get().saving || current?.writer.pending()) return;
       current = null;
       set({ phase: "idle", voice: initialVoiceState(), chatError: null, saveError: null, sheetOpen: false });
     },

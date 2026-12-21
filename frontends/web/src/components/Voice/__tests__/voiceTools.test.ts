@@ -234,6 +234,26 @@ describe("voice chat", () => {
     expect(JSON.parse(await tools.run("spawn_status", "{}"))).toMatchObject({ ok: true, pending: true });
   });
 
+  it("waits past spoken acknowledgements for the delegate's actual tool response", async () => {
+    const f = fakeReliant();
+    const vc = await started(f);
+    f.setAgent(() => {
+      f.add({ role: MessageRole.ASSISTANT, displayStyle: DisplayStyle.TRANSCRIPT, blocks: [{ type: ContentBlockType.TEXT, content: "I'll get started." }] });
+    });
+    const list = f.chat.listMessages.getMockImplementation()!;
+    let reads = 0;
+    f.chat.listMessages.mockImplementation(async (req) => {
+      if (req.recent !== 1 && ++reads === 2) {
+        f.add({ role: MessageRole.ASSISTANT, blocks: [{ type: ContentBlockType.TOOL_CALL, toolName: "spawn", toolCallId: "actual" }] });
+        f.add({ role: MessageRole.TOOL, blocks: [{ type: ContentBlockType.TOOL_RESULT, toolCallId: "actual", content: "Spawned the reviewer" }] });
+      }
+      return list(req);
+    });
+    expect(JSON.parse(await createVoiceTools(vc).run("spawn", '{"preset":"general","prompt":"Review"}'))).toMatchObject({ ok: true, result: "Spawned the reviewer" });
+    expect(reads).toBe(2);
+    expect(await vc.earlierInCall(CHAT)).toEqual(["Reliant: I'll get started."]);
+  });
+
   it("call_status digests this call's work from existing RPCs, with no model turn", async () => {
     const f = fakeReliant();
     const tools = createVoiceTools(await started(f));
@@ -301,6 +321,8 @@ describe("voice chat", () => {
     const vc = await started(f, (t) => news.push(t));
 
     f.add({ role: MessageRole.SYSTEM, blocks: [{ type: ContentBlockType.TEXT, content: 'spawn "ocean poem" completed' }] });
+    f.add({ role: MessageRole.ASSISTANT, displayStyle: DisplayStyle.TRANSCRIPT, blocks: [{ type: ContentBlockType.TEXT, content: "Still working on it." }] });
+    await vc.poll();
     await vc.poll();
     expect(news).toEqual([]);
 

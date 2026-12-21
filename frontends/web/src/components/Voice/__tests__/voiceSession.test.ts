@@ -74,6 +74,29 @@ describe("VoiceSession", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
+  it("releases capture acquired after hang-up during the permission prompt", async () => {
+    const t = setup();
+    let grant!: () => void;
+    let trackLive = false;
+    let contextsOpen = false;
+    t.audio.startCapture = async () => {
+      await new Promise<void>((resolve) => { grant = resolve; });
+      trackLive = true;
+      contextsOpen = true;
+    };
+    t.audio.stopCapture = () => { trackLive = false; };
+    t.audio.close = () => { contextsOpen = false; };
+    const starting = t.session.start();
+    t.session.stop();
+    grant();
+    await starting;
+    expect(trackLive).toBe(false);
+    expect(contextsOpen).toBe(false);
+    expect(t.onMicReady).not.toHaveBeenCalled();
+    expect(t.sockets).toHaveLength(0);
+    expect(t.session.getState().status).toBe("ended");
+  });
+
   it("opens the mic first, then authenticates with the bearer subprotocol, sends settings, and streams the mic once ready", async () => {
     const t = setup();
     await t.session.start();

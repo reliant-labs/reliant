@@ -213,6 +213,37 @@ describe("the call UI", () => {
     expect(h.chat.sendMessage).not.toHaveBeenCalled();
   });
 
+  it("retains a failed hang-up write across dismissal and call replacement, then retries the same turns", async () => {
+    const h = harness();
+    const attempts: TranscriptTurnInput[][] = [];
+    let failing = true;
+    h.deps.transcriptSink.append = async (_chat, turns) => {
+      attempts.push([...turns]);
+      if (failing) throw new Error("offline");
+    };
+    renderCall();
+    const ws = await goLive(h);
+    act(() => ws.server({ type: "user_turn", turn_id: 2, text: "Keep this turn", eager: false }));
+    await act(async () => { await useVoiceCallStore.getState().hangUp(); });
+    expect(useVoiceCallStore.getState().saveError).toContain("offline");
+    act(() => useVoiceCallStore.getState().dismiss());
+    expect(useVoiceCallStore.getState().phase).toBe("ended");
+    await act(async () => {
+      await useVoiceCallStore.getState().start({ projectId: "other", projectName: "other" });
+      await useVoiceCallStore.getState().retry();
+    });
+    expect(h.sockets).toHaveLength(1);
+    failing = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry saving" }));
+    await act(flush);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toEqual(attempts[0]);
+    expect(attempts[1][0].text).toBe("Keep this turn");
+    expect(useVoiceCallStore.getState().saveError).toBeNull();
+    act(() => useVoiceCallStore.getState().dismiss());
+    expect(useVoiceCallStore.getState().phase).toBe("idle");
+  });
+
   it("a refused microphone says how to allow it, creates nothing, and offers to try again", async () => {
     const h = harness();
     h.audio.refuse = deniedError();

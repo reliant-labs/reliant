@@ -298,7 +298,12 @@ export class VoiceSession {
       );
       return;
     }
-    if (this.state.status !== "connecting") return; // stopped while asking for the mic
+    if (this.state.status !== "connecting") {
+      // Permission may resolve after teardown already ran, acquiring new resources.
+      this.d.audio.stopCapture();
+      this.d.audio.close();
+      return;
+    }
     this.d.onMicReady?.();
     let protocols: string[];
     try {

@@ -76,7 +76,7 @@ func TestLoadMessagesForLLM_LeavesOutVoiceTranscript(t *testing.T) {
 
 	// The thread's outcome is its agent's last reply, not what the voice
 	// agent said aloud after it.
-	last, err := threads.New(threads.Deps{Repo: rowreads.WithRepo(repo)}).LastAssistantMessage(ctx, threadID)
+	last, err := threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Chats: nil, Messages: nil, Senders: nil, Signaler: nil, ToolCanceler: nil}).LastAssistantMessage(ctx, threadID)
 	require.NoError(t, err)
 	require.True(t, last.Found)
 	assert.Equal(t, "Reviewer started.", last.Content)

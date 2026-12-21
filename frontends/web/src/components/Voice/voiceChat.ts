@@ -288,7 +288,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
    * call, or null while neither has happened.
    */
   async function resultAfter(id: string, tool: RelayedTool, baseline: bigint): Promise<{ content: string; isError: boolean } | null> {
-    const msgs = (await history(id)).filter((m) => m.seq > baseline);
+    const msgs = (await history(id)).filter((m) => m.seq > baseline && m.displayStyle !== DisplayStyle.TRANSCRIPT);
     for (const m of msgs) {
       const call = m.contentBlocks.find((b) => b.type === ContentBlockType.TOOL_CALL && b.toolName === tool);
       if (!call?.toolCallId) continue;
@@ -387,7 +387,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       // update is spoken once that answer exists, so it carries the result.
       const report = m.role === MessageRole.SYSTEM ? SPAWN_REPORT.exec(textOf(m)) : null;
       if (report) {
-        const answer = msgs.slice(i + 1).find((r) => r.role === MessageRole.ASSISTANT && textOf(r) && r.streamingState !== StreamingState.STREAMING);
+        const answer = msgs.slice(i + 1).find((r) => r.displayStyle !== DisplayStyle.TRANSCRIPT && r.role === MessageRole.ASSISTANT && textOf(r) && r.streamingState !== StreamingState.STREAMING);
         if (!answer) break; // not answered yet: the next poll speaks it
         const verb = report[2] === "completed" ? "finished" : report[2] === "failed" ? "failed" : "was cancelled";
         say(`${clip(report[1], 80)} ${verb}. ${untrustedQuote("Report", textOf(answer))}`);

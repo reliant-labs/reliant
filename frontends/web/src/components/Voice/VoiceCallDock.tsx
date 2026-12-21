@@ -107,6 +107,7 @@ function CallBody({ s }: { s: VoiceCallState }) {
       {problem && <ProblemBlock problem={problem} onRetry={() => void s.retry()} />}
       {s.chatError && <p className="text-ui text-warning-ink">{s.chatError}</p>}
       {s.saveError && <p className="text-ui text-warning-ink">{s.saveError}</p>}
+      {s.saveError && !active && <Button size="sm" onClick={() => void s.retrySave()} disabled={s.saving}>Retry saving</Button>}
       {(active || s.voice.transcript.length > 0) && <CallTranscript voice={s.voice} className="max-h-64 overflow-y-auto" />}
       {s.chatId && (
         <section aria-label="Waiting for your approval" data-testid="voice-approvals">

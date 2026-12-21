@@ -273,6 +273,43 @@ the gateway after a machine restart; `~/.config/gcloud/application_default_crede
 must be a file, not a directory docker created; `forge env up dev --target …`
 leaves out the Gateway objects.
 
+## Post-deploy acceptance and recovery
+
+The synthetic harness above does not verify macOS permissions or physical audio.
+The release operator must run this smoke check on the installed, signed packaged
+macOS app against the deployed service, with a funded test account and a real
+microphone and speaker (no fake audio or speech-service substitutes):
+
+1. Record the app version and deployed release. With microphone permission not
+   yet granted, start a call: the OS prompt must name Reliant. Deny it: no call
+   should start, and the app must explain how to allow access. Allow access in
+   System Settings → Privacy & Security → Microphone and retry; capture must work.
+2. Start another call with the permission prompt pending, hang up, then grant
+   permission. The microphone indicator must turn off and no call may connect.
+3. Say a unique sentence, hear a relevant spoken answer, interrupt it with a
+   second sentence, and request a harmless sub-agent task. Accept only if real
+   speech recognition, model responses and audible speech work, interruption
+   stops playback, and the task's actual completion is announced once.
+4. Hang up and confirm the macOS microphone indicator turns off immediately.
+   Open the voice chat: spoken turns must appear once, in order. Continue the
+   chat and confirm earlier spoken context is available. Repeat start/hang-up
+   and a service-ended call; neither may leave capture active.
+5. Interrupt connectivity before hang-up. Confirm an unsaved-transcript error,
+   restore connectivity, and use **Retry saving**. Accept only if the original
+   turns are saved once and the error clears before dismissal/new-call creation.
+
+Record pass/fail for each step and the release identifiers in the release's
+post-deploy check. A synthetic-harness pass alone is not acceptance. Never record
+credentials or private spoken content in release evidence.
+
+If either packaged microphone handling or real speech-service operation fails,
+stop voice acceptance/promotion and use text chat instead. If the microphone
+stays active, quit the app and revoke its microphone permission in System Settings
+until a fixed build is installed. The release operator opens a fix-forward issue
+with the failing step and release identifiers, ships a corrected app/service
+release, and reruns the complete smoke check before declaring voice healthy.
+Do not roll back production or assume a runtime voice-disable switch exists.
+
 ## The Flux patch (merged infrastructure, open patch)
 
 LiteLLM v1.114.0 (#5300, merged) relays Deepgram's v1 listen and speak
