@@ -95,4 +95,8 @@ export interface ServerLatency {
   llm_total_ms?: number | null;
   llm_streamed?: boolean;
   tts_first_audio_before_llm_end?: boolean;
+  /** Think, split: request sent vs end of turn (negative when eager), gateway time to headers, headers to first token. */
+  eot_to_think_request_ms?: number | null;
+  think_request_to_headers_ms?: number | null;
+  think_headers_to_first_token_ms?: number | null;
 }

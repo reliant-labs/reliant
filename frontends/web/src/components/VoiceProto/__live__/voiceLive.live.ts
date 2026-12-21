@@ -76,6 +76,13 @@ async function synthesize(text: string): Promise<Buffer> {
   return pcm;
 }
 
+/** Trailing silence of a 16 kHz linear16 clip, in ms (|sample| under ~1% of full scale). */
+function trailingSilenceMs(pcm: Buffer): number {
+  let i = pcm.length - 2;
+  while (i >= 0 && Math.abs(pcm.readInt16LE(i)) < 330) i -= 2;
+  return ((pcm.length - 2 - i) / 2 / INPUT_SAMPLE_RATE) * 1000;
+}
+
 /**
  * A microphone that streams in real time, as getUserMedia does: silence
  * always, speech when said; and a speaker that records when agent audio
@@ -234,8 +241,11 @@ describe.skipIf(!live)("voice prototype, live against the dev stack", () => {
     });
 
     const utterances = {
-      question: "What is the capital of France? Answer in one short sentence.",
-      long: "Tell me a long story about a lighthouse keeper and a storm, in at least ten sentences.",
+      question: "What is the capital of France?",
+      question2: "And what is the capital of Japan?",
+      // A reply of several clauses the front agent gives itself (its prompt
+      // refuses long stories and would delegate them): what it can do for me.
+      long: "Hi there. Tell me, in a couple of sentences, what kinds of things you can do for me?",
       stop: "Stop, stop. Wait a second.",
       spawn: `Please start a general sub-agent in the ${projects[0]} project to write a two line poem about the ocean, and tell me when it is done.`,
     };
@@ -249,38 +259,51 @@ describe.skipIf(!live)("voice prototype, live against the dev stack", () => {
       await firstAudioAfter(greeting.at, 10_000);
       await sleep(2500); // let the greeting finish "playing"
 
-      // ── 1–3: a question; transcript, streamed think, early TTS, latency ──
-      const qStart = now();
-      const qEnd = await audio.say(pcm.question);
-      const qTurn = await waitFor("the question's user_turn", (e): e is Extract<ServerEvent, { type: "user_turn" }> => e.type === "user_turn", 20_000, qStart);
-      expect(qTurn.ev.text.toLowerCase()).toContain("capital");
-      expect(qTurn.ev.text.toLowerCase()).toContain("france");
-      const qAudioStart = await waitFor("the answer's audio_start", (e): e is Extract<ServerEvent, { type: "audio_start" }> => e.type === "audio_start" && e.turn_id === qTurn.ev.turn_id, 20_000, qStart);
-      const qFirstAudio = await firstAudioAfter(qAudioStart.at, 10_000);
-      const qLatency = await waitFor("the answer's latency", (e): e is Extract<ServerEvent, { type: "latency" }> => e.type === "latency" && e.turn_id === qTurn.ev.turn_id, 30_000, qStart);
-      expect(qLatency.ev.llm_streamed, "think must be a streamed request").toBe(true);
-      expect(qLatency.ev.tts_first_audio_before_llm_end, "the first TTS audio must arrive before the LLM finishes").toBe(true);
-      const answer = events()
-        .filter((l) => l.ev.type === "agent_text" && (l.ev as { turn_id: number }).turn_id === qTurn.ev.turn_id)
-        .map((l) => (l.ev as { text: string }).text)
-        .join("");
-      expect(answer.toLowerCase()).toContain("paris");
-      report.question = {
-        transcript: qTurn.ev.text,
-        answer,
-        client_speech_end_to_first_audio_ms: Math.round(qFirstAudio - qEnd),
-        client_eot_event_to_first_audio_ms: Math.round(qFirstAudio - qTurn.at),
-        server: qLatency.ev,
+      // ── 1–3: short questions; transcript, streamed think, per-turn latency ──
+      // A one-sentence answer is generated before its first clause is
+      // synthesized, so TTS-before-LLM-end is checked on the long story below.
+      const ask = async (key: "question" | "question2", mustHear: string[], mustSay: string) => {
+        const start = now();
+        // End of SPEECH, not of the clip: Aura's audio ends in silence.
+        const speechEnd = (await audio.say(pcm[key])) - trailingSilenceMs(pcm[key]);
+        const turn = await waitFor(`${key}'s user_turn`, (e): e is Extract<ServerEvent, { type: "user_turn" }> => e.type === "user_turn" && mustHear.every((w) => e.text.toLowerCase().includes(w)), 20_000, start);
+        for (const w of mustHear) expect(turn.ev.text.toLowerCase()).toContain(w);
+        const audioStart = await waitFor(`${key}'s audio_start`, (e): e is Extract<ServerEvent, { type: "audio_start" }> => e.type === "audio_start" && e.turn_id === turn.ev.turn_id, 20_000, start);
+        const firstAudio = await firstAudioAfter(audioStart.at, 10_000);
+        const latency = await waitFor(`${key}'s latency`, (e): e is Extract<ServerEvent, { type: "latency" }> => e.type === "latency" && e.turn_id === turn.ev.turn_id, 30_000, start);
+        expect(latency.ev.llm_streamed, "think must be a streamed request").toBe(true);
+        const answer = events()
+          .filter((l) => l.ev.type === "agent_text" && (l.ev as { turn_id: number }).turn_id === turn.ev.turn_id)
+          .map((l) => (l.ev as { text: string }).text)
+          .join("");
+        expect(answer.toLowerCase()).toContain(mustSay);
+        await sleep(4000);
+        return {
+          transcript: turn.ev.text,
+          answer,
+          eager: turn.ev.eager,
+          // The headline number: the user stops talking → the first agent audio byte arrives here.
+          client_speech_end_to_first_audio_ms: Math.round(firstAudio - speechEnd),
+          // Its STT share: end of speech → the server's end-of-turn event here.
+          client_speech_end_to_eot_ms: Math.round(turn.at - speechEnd),
+          server: latency.ev,
+        };
       };
-      await sleep(4000);
+      report.question = await ask("question", ["capital", "france"], "paris");
+      report.question2 = await ask("question2", ["japan"], "tokyo");
 
       // ── 4: barge-in over a long answer ──
       const lStart = now();
       await audio.say(pcm.long);
-      const lTurn = await waitFor("the long request's user_turn", (e): e is Extract<ServerEvent, { type: "user_turn" }> => e.type === "user_turn", 20_000, lStart);
+      const lTurn = await waitFor("the long request's user_turn", (e): e is Extract<ServerEvent, { type: "user_turn" }> => e.type === "user_turn" && /can do/i.test(e.text), 20_000, lStart);
       const lAudio = await waitFor("the story's audio_start", (e): e is Extract<ServerEvent, { type: "audio_start" }> => e.type === "audio_start" && e.turn_id === lTurn.ev.turn_id, 20_000, lStart);
       await firstAudioAfter(lAudio.at, 10_000);
-      await sleep(2500); // the agent is mid-story
+      // A multi-clause reply: its first audio must come back while the model is still writing.
+      const lLatency = await waitFor("the story's latency", (e): e is Extract<ServerEvent, { type: "latency" }> => e.type === "latency" && e.turn_id === lTurn.ev.turn_id, 30_000, lStart);
+      expect(lLatency.ev.llm_streamed, "think must be a streamed request").toBe(true);
+      expect(lLatency.ev.tts_first_audio_before_llm_end, "the story's first TTS audio must arrive before the LLM finishes").toBe(true);
+      report.story = { server: lLatency.ev };
+      await sleep(400); // the agent is mid-reply
       const sStart = now();
       await audio.say(pcm.stop);
       const barge = await waitFor("barge_in", (e): e is Extract<ServerEvent, { type: "barge_in" }> => e.type === "barge_in" && e.turn_id === lTurn.ev.turn_id, 15_000, sStart);
