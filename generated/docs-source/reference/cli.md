@@ -487,12 +487,17 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs slo show`](#reliant-forge-obs-slo-show) | One SLO: its definition, budget, every burn-rate window, and which releases spent the budget |
 | [`reliant forge obs slo suggest`](#reliant-forge-obs-slo-suggest) | Propose SLOs per rpc from what each achieved over the last 28 days, as KCL to paste |
 | [`reliant forge obs status`](#reliant-forge-obs-status) | What is wrong right now? Services, open issues, alerts, telemetry and the release in force |
-| [`reliant forge obs statuspage`](#reliant-forge-obs-statuspage) | Draft the incidents an env's status page shows |
+| [`reliant forge obs statuspage`](#reliant-forge-obs-statuspage) | Draft the incidents and maintenance windows an env's status page shows |
 | [`reliant forge obs statuspage incident`](#reliant-forge-obs-statuspage-incident) | Open, update, resolve and list an env's status incidents (drafts) |
 | [`reliant forge obs statuspage incident list`](#reliant-forge-obs-statuspage-incident-list) | List an env's status incidents, drafts included |
 | [`reliant forge obs statuspage incident open`](#reliant-forge-obs-statuspage-incident-open) | Draft a status incident and its first update |
 | [`reliant forge obs statuspage incident resolve`](#reliant-forge-obs-statuspage-incident-resolve) | Draft the update that resolves a status incident |
 | [`reliant forge obs statuspage incident update`](#reliant-forge-obs-statuspage-incident-update) | Draft the next update of a status incident |
+| [`reliant forge obs statuspage maintenance`](#reliant-forge-obs-statuspage-maintenance) | Schedule, update, cancel and list an env's maintenance windows (drafts) |
+| [`reliant forge obs statuspage maintenance cancel`](#reliant-forge-obs-statuspage-maintenance-cancel) | Cancel a draft maintenance window that has not started |
+| [`reliant forge obs statuspage maintenance list`](#reliant-forge-obs-statuspage-maintenance-list) | List an env's maintenance windows, drafts included |
+| [`reliant forge obs statuspage maintenance schedule`](#reliant-forge-obs-statuspage-maintenance-schedule) | Draft a maintenance window and its first update |
+| [`reliant forge obs statuspage maintenance update`](#reliant-forge-obs-statuspage-maintenance-update) | Change a draft maintenance window, or draft its next update |
 | [`reliant forge obs telemetry`](#reliant-forge-obs-telemetry) | The systems the env declares forge.Telemetry for, and whether their telemetry is arriving |
 | [`reliant forge obs tokens`](#reliant-forge-obs-tokens) | List, create, rotate and revoke an env's telemetry ingest tokens |
 | [`reliant forge obs tokens create`](#reliant-forge-obs-tokens-create) | Mint an ingest token for an env (printed once) |
@@ -17801,12 +17806,14 @@ Every verb reads, except these, which change state:
   obs dashboards add-panel                    writes a dashboard file in this checkout
   obs checkin                                 sends a heartbeat's check-in on the env's telemetry
   obs statuspage incident open|update|resolve drafts status page incidents (a person publishes)
+  obs statuspage maintenance schedule|update|cancel  drafts status page maintenance windows
 
 What a control-plane credential needs (a person's `forge login` is elevated as
 needed; a CI or agent token must carry the scope):
   reads                    obs:read
   issue triage             obs:triage (obs:read does not imply it)
-  status page drafts       status:write
+  status page drafts       status:write (maintenance publication is unavailable;
+                           drafts remain unpublished)
   init, tokens, receivers  a person who is a member of the org holding the
                            obs:write permission; never a machine credential
                            for init and tokens
@@ -17845,7 +17852,7 @@ reliant forge obs [flags]
 | [`sessions`](#reliant-forge-obs-sessions) | Real-user browser sessions: who hit errors, and which have a replay |
 | [`slo`](#reliant-forge-obs-slo) | SLOs: attainment, remaining error budget and burn; the error-budget verdict; suggested targets |
 | [`status`](#reliant-forge-obs-status) | What is wrong right now? Services, open issues, alerts, telemetry and the release in force |
-| [`statuspage`](#reliant-forge-obs-statuspage) | Draft the incidents an env's status page shows |
+| [`statuspage`](#reliant-forge-obs-statuspage) | Draft the incidents and maintenance windows an env's status page shows |
 | [`telemetry`](#reliant-forge-obs-telemetry) | The systems the env declares forge.Telemetry for, and whether their telemetry is arriving |
 | [`tokens`](#reliant-forge-obs-tokens) | List, create, rotate and revoke an env's telemetry ingest tokens |
 | [`trace`](#reliant-forge-obs-trace) | One trace as a tree, with its errors and logs |
@@ -23278,22 +23285,28 @@ reliant forge obs status [env] [flags]
 
 #### reliant forge obs statuspage
 
-Draft the incidents an env's status page shows
+Draft the incidents and maintenance windows an env's status page shows
 
-The written half of an env's status page: the incidents people post about it.
-The page itself is declared by the env's release (forge.StatusPage, opt-in;
-cli forge skill load observability/status-page) and its component states are
-measured by the uptime checks.
+The written half of an env's status page: the incidents people post about it,
+and its maintenance windows (planned downtime). The page itself is declared by
+the env's release (forge.StatusPage, opt-in; cli forge skill load
+observability/status-page) and its component states are measured by the
+uptime checks.
 
-Forge drafts and never publishes. An incident opened or updated here is a
-DRAFT: nothing is public until a person publishes it in the Reliant console: Observability › Uptime & Status page.
-A cloud env only (its control plane holds the incidents).
+Forge drafts and never publishes. An incident written here is a DRAFT:
+nothing is public until a person publishes it in the Reliant console: Observability › Uptime & Status page.
+Maintenance publication is unavailable until console support lands; drafts remain unpublished.
+A cloud env only (its control plane
+holds them).
 
   cli forge obs statuspage incident open prod --title "Deploys are queued" --impact major \
       --component hosted-deploys --body "Deploys are waiting longer than usual; we are looking into it."
   cli forge obs statuspage incident list prod
   cli forge obs statuspage incident update prod si_123 --status identified --body "A stuck worker; restarting it."
   cli forge obs statuspage incident resolve prod si_123
+  cli forge obs statuspage maintenance schedule prod --title "Database upgrade" --component api \
+      --start 2026-12-20T02:00:00Z --duration 2h --body "The API is read-only during the upgrade."
+  cli forge obs statuspage maintenance list prod
 
 ```
 reliant forge obs statuspage [flags]
@@ -23304,6 +23317,7 @@ reliant forge obs statuspage [flags]
 | Command | Description |
 |---------|-------------|
 | [`incident`](#reliant-forge-obs-statuspage-incident) | Open, update, resolve and list an env's status incidents (drafts) |
+| [`maintenance`](#reliant-forge-obs-statuspage-maintenance) | Schedule, update, cancel and list an env's maintenance windows (drafts) |
 
 **Flags:**
 
@@ -23623,6 +23637,358 @@ reliant forge obs statuspage incident update <env> <incident-id> [flags]
 | `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
 | `--json` | `bool` | - | print one JSON document on stdout |
 | `--status` | `string` | - | investigating | identified | monitoring | resolved (required) |
+
+---
+
+#### reliant forge obs statuspage maintenance
+
+Schedule, update, cancel and list an env's maintenance windows (drafts)
+
+Schedule, update, cancel and list an env's maintenance windows: planned
+downtime of some components, from a start to an end.
+
+schedule writes a DRAFT window and its draft first update (status:write; a
+person's `forge login` is elevated for it, a CI or agent token must carry
+it). Maintenance publication is unavailable until console support lands; drafts remain unpublished.
+A window's status is read from the clock: scheduled before its start,
+in_progress until its end, completed after.
+
+update changes an unpublished window's title, times, components or alert
+silencing, and with --body drafts its next update; cancel cancels a window
+that has not started. Published windows cannot be changed or cancelled with
+CLI credentials; their updates are still drafted here. A
+started window is ended, never cancelled: update --end now. list reads
+(obs:read).
+
+Every write names the window's revision it read; when the window changed in
+between, it is read again and the write retried once.
+
+Exit codes: 1 the request is wrong (a flag, an unknown window or component, a
+published or started window, an env that declares no forge.StatusPage, a
+second revision conflict); 2 forge could not look (no credential, an
+unreachable control plane, or one that does not serve maintenance windows
+yet).
+
+```
+reliant forge obs statuspage maintenance [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`cancel`](#reliant-forge-obs-statuspage-maintenance-cancel) | Cancel a draft maintenance window that has not started |
+| [`list`](#reliant-forge-obs-statuspage-maintenance-list) | List an env's maintenance windows, drafts included |
+| [`schedule`](#reliant-forge-obs-statuspage-maintenance-schedule) | Draft a maintenance window and its first update |
+| [`update`](#reliant-forge-obs-statuspage-maintenance-update) | Change a draft maintenance window, or draft its next update |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge obs statuspage maintenance cancel
+
+Cancel a draft maintenance window that has not started
+
+Cancel a maintenance window that has not started; the page stops showing it.
+A started window is ended instead (update --end now). Published windows cannot
+be cancelled with CLI credentials. Maintenance publication is unavailable until console support lands; drafts remain unpublished.
+
+  cli forge obs statuspage maintenance cancel prod sm_123
+
+JSON schema forge.obs.statuspage.maintenance/v1. --fields takes dotted paths of:
+  action
+  changed
+  maintenance
+  maintenance.cancelled_at
+  maintenance.components
+  maintenance.created_by_kind
+  maintenance.drafts_pending
+  maintenance.ends_at
+  maintenance.id
+  maintenance.public
+  maintenance.published_at
+  maintenance.revision
+  maintenance.silence_alerts
+  maintenance.silence_error
+  maintenance.silenced
+  maintenance.starts_at
+  maintenance.status
+  maintenance.title
+  maintenance.updates
+  maintenance.updates.author_kind
+  maintenance.updates.body
+  maintenance.updates.created_at
+  maintenance.updates.hidden_at
+  maintenance.updates.id
+  maintenance.updates.published_at
+  maintenance.updates.state
+  maintenance.updates.status
+  publish
+  publish.url
+  publish.where
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+  update_id
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs statuspage maintenance cancel <env> <maintenance-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout |
+
+---
+
+#### reliant forge obs statuspage maintenance list
+
+List an env's maintenance windows, drafts included
+
+List an env's maintenance windows, newest start first: the ones not completed
+and not cancelled (drafts included), and with --all every other too. STATUS
+is read from the clock (scheduled, in_progress, completed) or cancelled;
+PUBLIC says whether the page shows it; DRAFTS counts unpublished updates.
+Maintenance publication is unavailable until console support lands; drafts remain unpublished.
+
+  cli forge obs statuspage maintenance list prod
+  cli forge obs statuspage maintenance list prod --all --json
+
+JSON schema forge.obs.statuspage.maintenances/v1. --fields takes dotted paths of:
+  include_past
+  maintenance
+  maintenance.cancelled_at
+  maintenance.components
+  maintenance.created_by_kind
+  maintenance.drafts_pending
+  maintenance.ends_at
+  maintenance.id
+  maintenance.public
+  maintenance.published_at
+  maintenance.revision
+  maintenance.silence_alerts
+  maintenance.silence_error
+  maintenance.silenced
+  maintenance.starts_at
+  maintenance.status
+  maintenance.title
+  maintenance.updates
+  maintenance.updates.author_kind
+  maintenance.updates.body
+  maintenance.updates.created_at
+  maintenance.updates.hidden_at
+  maintenance.updates.id
+  maintenance.updates.published_at
+  maintenance.updates.state
+  maintenance.updates.status
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs statuspage maintenance list <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all` | `bool` | - | also list completed and cancelled windows |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout |
+| `--limit` | `int` | `50` | most windows to list |
+
+---
+
+#### reliant forge obs statuspage maintenance schedule
+
+Draft a maintenance window and its first update
+
+Draft a maintenance window and its first update (step scheduled).
+Maintenance publication is unavailable until console support lands; drafts remain unpublished.
+
+--start and --end are RFC 3339 times or now; --duration instead of --end
+makes the window that long. A window is at most 7 days long, starts at most a
+year ahead, and ends in the future. --component names a covered component by
+id: the declared component's name slugged ("Hosted deploys" is
+hosted-deploys; cli forge env render <env> shows status_page). Repeat it for
+each. --silence-alerts silences the components' uptime alerts for the window
+once a person publishes it.
+
+  cli forge obs statuspage maintenance schedule prod --title "Database upgrade" \
+      --component api --start 2026-12-20T02:00:00Z --duration 2h \
+      --body "The API is read-only while we upgrade its database." --silence-alerts
+
+JSON schema forge.obs.statuspage.maintenance/v1. --fields takes dotted paths of:
+  action
+  changed
+  maintenance
+  maintenance.cancelled_at
+  maintenance.components
+  maintenance.created_by_kind
+  maintenance.drafts_pending
+  maintenance.ends_at
+  maintenance.id
+  maintenance.public
+  maintenance.published_at
+  maintenance.revision
+  maintenance.silence_alerts
+  maintenance.silence_error
+  maintenance.silenced
+  maintenance.starts_at
+  maintenance.status
+  maintenance.title
+  maintenance.updates
+  maintenance.updates.author_kind
+  maintenance.updates.body
+  maintenance.updates.created_at
+  maintenance.updates.hidden_at
+  maintenance.updates.id
+  maintenance.updates.published_at
+  maintenance.updates.state
+  maintenance.updates.status
+  publish
+  publish.url
+  publish.where
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+  update_id
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs statuspage maintenance schedule <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--body` | `string` | - | the first update's text, plain text (required) |
+| `--component` | `stringArray` | `[]` | a covered component's id (required; repeatable) |
+| `--duration` | `duration` | `0s` | how long it lasts, from --start (or --end) |
+| `--end` | `string` | - | when it ends: RFC 3339 (or --duration) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout |
+| `--silence-alerts` | `bool` | - | silence the components' uptime alerts for the window once it is published |
+| `--start` | `string` | - | when it starts: RFC 3339, or now (required) |
+| `--title` | `string` | - | the window's title, as the page shows it (required) |
+
+---
+
+#### reliant forge obs statuspage maintenance update
+
+Change a draft maintenance window, or draft its next update
+
+Change a maintenance window's title, times, components or alert silencing,
+and with --body draft its next update. Only flags given change anything.
+
+Published windows cannot be changed with CLI credentials. Their next update
+is still drafted here (--body). Maintenance publication is unavailable until console support lands; drafts remain unpublished.
+
+--end now ends a window early; a later --end extends it. --duration sets the
+end from the window's start (or --start). --start moves a window that has not
+started. --component replaces the covered components. --status is the step
+the drafted update announces (scheduled, in_progress, completed); without it,
+the window's status after the change.
+
+  cli forge obs statuspage maintenance update prod sm_123 --end now \
+      --body "The upgrade is done; the API accepts writes again." --status completed
+  cli forge obs statuspage maintenance update prod sm_123 --start 2026-12-21T02:00:00Z --duration 3h
+
+JSON schema forge.obs.statuspage.maintenance/v1. --fields takes dotted paths of:
+  action
+  changed
+  maintenance
+  maintenance.cancelled_at
+  maintenance.components
+  maintenance.created_by_kind
+  maintenance.drafts_pending
+  maintenance.ends_at
+  maintenance.id
+  maintenance.public
+  maintenance.published_at
+  maintenance.revision
+  maintenance.silence_alerts
+  maintenance.silence_error
+  maintenance.silenced
+  maintenance.starts_at
+  maintenance.status
+  maintenance.title
+  maintenance.updates
+  maintenance.updates.author_kind
+  maintenance.updates.body
+  maintenance.updates.created_at
+  maintenance.updates.hidden_at
+  maintenance.updates.id
+  maintenance.updates.published_at
+  maintenance.updates.state
+  maintenance.updates.status
+  publish
+  publish.url
+  publish.where
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+  update_id
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs statuspage maintenance update <env> <maintenance-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--body` | `string` | - | draft the window's next update with this text, plain text |
+| `--component` | `stringArray` | `[]` | the covered components' ids, replacing them (repeatable) |
+| `--duration` | `duration` | `0s` | a new length, from the window's start (or --start); instead of --end |
+| `--end` | `string` | - | a new end: RFC 3339, or now to end it early |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout |
+| `--silence-alerts` | `bool` | - | whether publishing silences the components' uptime alerts (--silence-alerts=false stops) |
+| `--start` | `string` | - | a new start: RFC 3339, or now; only before the window starts |
+| `--status` | `string` | - | with --body: scheduled | in_progress | completed (default: the window's status) |
+| `--title` | `string` | - | a new title |
 
 ---
 
