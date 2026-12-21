@@ -18,9 +18,15 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { statusServiceKeys, statusServiceMutations, useGetStatusPage, useListStatusIncidentsInfinite } from "@/hooks/controlplane/status-service-hooks_gen";
+import {
+  statusServiceKeys,
+  statusServiceMutations,
+  useGetStatusPage,
+  useListStatusIncidentsInfinite,
+  useListStatusMaintenanceInfinite,
+} from "@/hooks/controlplane/status-service-hooks_gen";
 import { obsRetry, obsRetryDelay } from "@/services/controlPlane/observability/errors";
-import { describeStatusError, statusErrorKind } from "@/components/Forge/Observability/StatusPage/statusModel";
+import { describeStatusError, statusErrorKind, type StatusErrorKind, type StatusWriteSubject } from "@/components/Forge/Observability/StatusPage/statusModel";
 
 /** An answer that will not change on a retry (not declared, not here, not allowed, not served) is never retried. */
 export function statusRetry(failureCount: number, error: unknown): boolean {
@@ -47,37 +53,52 @@ export function useStatusIncidents(environmentId: string | null, includeResolved
   );
 }
 
+/** The environment's maintenance windows, newest start first: not over and not cancelled, and every other with `includePast`. */
+export function useStatusMaintenance(environmentId: string | null, includePast: boolean, enabled = true) {
+  return useListStatusMaintenanceInfinite(
+    { environmentId: environmentId ?? "", includePast },
+    {
+      ...READ,
+      enabled: !!environmentId && enabled,
+      select: (data) => ({ maintenance: data.pages.flatMap((page) => page.maintenance), nextPageToken: data.pages.at(-1)?.nextPageToken ?? "" }),
+    }
+  );
+}
+
 export type StatusWriteCalls = ReturnType<typeof statusServiceMutations>;
 
 /**
  * Run one StatusService write. Resolves with its answer, or null when it
- * failed; `error` then says why in the page's words. On a revision conflict
- * every StatusService read is refetched before `error` is set, so the next
- * attempt reads the current revision.
+ * failed; `error` then says why in the page's words (naming `subject`, the
+ * incident or the maintenance window it was about), and `errorKind` what it
+ * means. When the read was stale (a revision conflict; a window that started
+ * meanwhile) every StatusService read is refetched before `error` is set, so
+ * the next attempt reads the current revision.
  */
-export function useStatusWrite() {
+export function useStatusWrite(subject: StatusWriteSubject = "incident") {
   const queryClient = useQueryClient();
   const calls = useMemo(() => statusServiceMutations(queryClient), [queryClient]);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ message: string; kind: StatusErrorKind } | null>(null);
   const [pending, setPending] = useState(false);
 
   const run = useCallback(
     async <T,>(call: (calls: StatusWriteCalls) => Promise<T>): Promise<T | null> => {
       setPending(true);
-      setError(null);
+      setFailure(null);
       try {
         return await call(calls);
       } catch (err) {
-        if (statusErrorKind(err) === "conflict") await queryClient.invalidateQueries({ queryKey: statusServiceKeys.all });
-        setError(describeStatusError(err));
+        const kind = statusErrorKind(err);
+        if (kind === "conflict" || kind === "started") await queryClient.invalidateQueries({ queryKey: statusServiceKeys.all });
+        setFailure({ message: describeStatusError(err, subject), kind });
         return null;
       } finally {
         setPending(false);
       }
     },
-    [calls, queryClient]
+    [calls, queryClient, subject]
   );
 
-  const clearError = useCallback(() => setError(null), []);
-  return { run, error, pending, clearError };
+  const clearError = useCallback(() => setFailure(null), []);
+  return { run, error: failure?.message ?? null, errorKind: failure?.kind ?? null, pending, clearError };
 }

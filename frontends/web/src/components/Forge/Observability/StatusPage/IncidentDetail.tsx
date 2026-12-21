@@ -18,7 +18,7 @@
  */
 
 import { useState } from "react";
-import { ArrowLeft, Bot, User } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
 import Card from "@/components/forge-ui/card";
@@ -35,9 +35,9 @@ import { useStatusWrite } from "@/hooks/status-queries";
 
 import { FIELD } from "../../controlStyles";
 import { useObsReadOnly } from "../obsReadOnly";
-import { ComponentStateLabel, FormError, IncidentStep, PhaseTag, UpdateBody, When } from "./StatusBits";
+import { ComponentStateLabel, FormError, IncidentStep, UpdateRow, When } from "./StatusBits";
 import { HideDialog, PublishDialog, UpdateDialog, type UpdateDialogMode } from "./StatusDialogs";
-import { authorLabel, COMPONENT_STATES, componentNames, draftsOf, IMPACT_LABELS, isResolved, newerIncident, OVERRIDE_STATES, STATUS_LABELS, tsMs, updatePhase } from "./statusModel";
+import { COMPONENT_STATES, componentNames, draftsOf, IMPACT_LABELS, isResolved, newerIncident, OVERRIDE_STATES, tsMs } from "./statusModel";
 
 export interface IncidentDetailProps {
   incident: StatusIncident;
@@ -231,15 +231,15 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
         </ol>
       </section>
 
-      <UpdateDialog mode={editing} onClose={() => setEditing(null)} incident={incident} onSaved={(next) => done(next, "Draft saved. Nothing is public until it is published.")} />
+      <UpdateDialog mode={editing} onClose={() => setEditing(null)} subject={incident} onSaved={(next) => done(next, "Draft saved. Nothing is public until it is published.")} />
       <PublishDialog
         update={publishing}
         onClose={() => setPublishing(null)}
-        incident={incident}
+        subject={incident}
         components={components}
         onPublished={(next) => done(next, "Published. The status page shows it within about a minute.")}
       />
-      <HideDialog update={hiding} onClose={() => setHiding(null)} incident={incident} onHidden={(next) => done(next, "Hidden. It leaves the status page within about a minute.")} />
+      <HideDialog update={hiding} onClose={() => setHiding(null)} subject={incident} onHidden={(next) => done(next, "Hidden. It leaves the status page within about a minute.")} />
       <ConfirmationDialog
         open={!!discarding}
         title="Discard this draft?"
@@ -251,74 +251,5 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
         onCancel={() => setDiscarding(null)}
       />
     </div>
-  );
-}
-
-interface UpdateRowProps {
-  update: StatusUpdate;
-  canDraft: boolean;
-  canPublish: boolean;
-  locked: boolean;
-  lockTitle?: string;
-  onEdit: () => void;
-  onDiscard: () => void;
-  onPublish: () => void;
-  onHide: () => void;
-}
-
-function UpdateRow({ update, canDraft, canPublish, locked, lockTitle, onEdit, onDiscard, onPublish, onHide }: UpdateRowProps) {
-  const phase = updatePhase(update);
-  const author = authorLabel(update);
-  const AuthorIcon = update.authorKind === "agent" ? Bot : User;
-  const quiet = phase === "discarded" || phase === "hidden";
-  return (
-    <li
-      className={`rounded-xl border p-3 ${phase === "draft" ? "border-dashed border-border-strong" : "border-border"} ${quiet ? "bg-surface-sunken" : "bg-surface"}`}
-      data-testid={`status-update-${update.id}`}
-      data-phase={phase}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={`text-ui font-medium ${quiet ? "text-ink-muted" : "text-ink"}`}>{STATUS_LABELS[update.status]}</span>
-        <PhaseTag phase={phase} />
-        <span className="inline-flex items-center gap-1 text-meta text-ink-muted" data-testid="status-update-author">
-          <AuthorIcon className="h-3 w-3" aria-hidden="true" />
-          {author.kind} · {author.who}
-        </span>
-        <When ms={tsMs(update.publishedAt) ?? tsMs(update.updatedAt) ?? tsMs(update.createdAt)} />
-      </div>
-      <div className={`mt-2 ${phase === "discarded" ? "line-through decoration-ink-muted/60" : ""}`}>
-        <UpdateBody body={update.body} muted={quiet} />
-      </div>
-      {phase === "hidden" && (
-        <p className="mt-2 text-meta text-warning-ink" data-testid="status-update-hidden-reason">
-          Hidden from the public page by {update.hiddenBy || "a person"}: {update.hiddenReason}
-        </p>
-      )}
-      {phase === "discarded" && <p className="mt-2 text-meta text-ink-muted">Discarded{update.discardedBy ? ` by ${update.discardedBy}` : ""}; never published.</p>}
-      {(phase === "draft" || phase === "published") && (canDraft || canPublish) && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {phase === "draft" && canPublish && (
-            <Button variant="primary" size="sm" disabled={locked} title={lockTitle} onClick={onPublish} data-testid="status-publish">
-              Publish…
-            </Button>
-          )}
-          {phase === "draft" && canDraft && (
-            <>
-              <Button variant="ghost" size="sm" disabled={locked} title={lockTitle} onClick={onEdit} data-testid="status-edit-draft">
-                Edit
-              </Button>
-              <Button variant="ghost" size="sm" disabled={locked} title={lockTitle} onClick={onDiscard} data-testid="status-discard">
-                Discard
-              </Button>
-            </>
-          )}
-          {phase === "published" && canPublish && (
-            <Button variant="ghost" size="sm" disabled={locked} title={lockTitle} onClick={onHide} data-testid="status-hide">
-              Hide…
-            </Button>
-          )}
-        </div>
-      )}
-    </li>
   );
 }

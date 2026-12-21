@@ -6,9 +6,7 @@
 // StatusService is the written half of an environment's status page: the
 // incidents people and agents post about it, and the labelled overrides of a
 // component's measured state. Design: forge docs/proposals/status-page.md
-// (sections 3, 4 and 8; slice 5 of section 12). Maintenance windows
-// (ScheduleMaintenance, UpdateMaintenance) are a later addition to this
-// service.
+// (sections 3, 4 and 8; slice 5 of section 12).
 //
 // THE RELEASE DECLARES THE PAGE; THIS SERVICE HOLDS WHAT PEOPLE SAY ON IT. An
 // environment has a status page only when the release deployed to it declares
@@ -26,11 +24,15 @@
 // WHO MAY DO WHAT. Every rpc names its environment or incident; a caller who
 // is not a member of the environment's org, or a credential of another org,
 // gets NotFound, so ids are no existence oracle.
-//   - GetStatusPage, ListStatusIncidents: obs:read (every member holds it; a
-//     token must carry it, or status:write / status:publish).
-//   - CreateStatusIncident, DraftStatusUpdate, DiscardStatusDraft:
-//     status:write (org-wide or bound to the environment). People and agents
-//     both draft.
+//   - GetStatusPage, ListStatusIncidents, ListStatusMaintenance: obs:read
+//     (every member holds it; a token must carry it, or status:write /
+//     status:publish).
+//   - CreateStatusIncident, DraftStatusUpdate, DiscardStatusDraft,
+//     ScheduleMaintenance: status:write (org-wide or bound to the
+//     environment). People and agents both draft.
+//   - UpdateMaintenance, CancelMaintenance: status:write while the window is
+//     unpublished; once published (its words and times are public), what
+//     publishing needs (below).
 //   - PublishStatusUpdate, SetComponentOverride, HideStatusUpdate:
 //     status:publish (which implies status:write), AND a person's browser
 //     session of the console or the Reliant app. A CLI login, any token (a
@@ -65,6 +67,24 @@
 //
 // AUDIT. Every mutation writes the incident and one audit event (who, which
 // kind of author, what) in one transaction.
+//
+// MAINTENANCE WINDOWS. A window is planned downtime of some components, from
+// starts_at to ends_at. ScheduleMaintenance makes it with a DRAFT first update
+// (step SCHEDULED); nothing is public until a person publishes that update
+// (PublishStatusUpdate with maintenance_id), which publishes the window.
+// Its updates are drafted, discarded, published and hidden by the same rpcs
+// as an incident's, naming maintenance_id instead of incident_id (exactly one
+// of the two). Its status is read from the clock: SCHEDULED before starts_at,
+// IN_PROGRESS until ends_at, COMPLETED after, CANCELLED once cancelled. End
+// it early with UpdateMaintenance(ends_at = now), extend it with a later
+// ends_at; CancelMaintenance only before it starts (FailedPrecondition,
+// reason "maintenance_started", after). A window is at most 7 days long and
+// starts at most a year ahead. A window has its own revision, named and
+// bumped like an incident's. With silence_alerts, publishing the window
+// silences its components' uptime alerts for the window (an Alertmanager
+// silence, recreated when a published window's times or components change,
+// expired when it is cancelled); a silence that cannot be made never fails
+// the call: silence_error says why.
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
@@ -78,7 +98,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/status/v1/status.proto.
  */
 export const file_services_status_v1_status: GenFile = /*@__PURE__*/
-  fileDesc("Ch9zZXJ2aWNlcy9zdGF0dXMvdjEvc3RhdHVzLnByb3RvEg9jb250cm9scGxhbmUudjEilgIKE1N0YXR1c1BhZ2VDb21wb25lbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRI9Cg5tZWFzdXJlZF9zdGF0ZRgEIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNDb21wb25lbnRTdGF0ZRI9Cg5vdmVycmlkZV9zdGF0ZRgFIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNDb21wb25lbnRTdGF0ZRIcChRvdmVycmlkZV9pbmNpZGVudF9pZBgGIAEoCRI0CgVzdGF0ZRgHIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNDb21wb25lbnRTdGF0ZSKMBQoOU3RhdHVzSW5jaWRlbnQSCgoCaWQYASABKAkSDgoGb3JnX2lkGAIgASgJEhYKDmVudmlyb25tZW50X2lkGAMgASgJEg0KBXRpdGxlGAQgASgJEjUKBmltcGFjdBgFIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudEltcGFjdBI1CgZzdGF0dXMYBiABKA4yJS5jb250cm9scGxhbmUudjEuU3RhdHVzSW5jaWRlbnRTdGF0dXMSPAoKY29tcG9uZW50cxgHIAMoCzIoLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudENvbXBvbmVudBIuCgpzdGFydGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZXNvbHZlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMcHVibGlzaGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwdWJsaWMYCyABKAgSLgoHdXBkYXRlcxgMIAMoCzIdLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNVcGRhdGUSEAoIcmV2aXNpb24YDSABKAMSLgoKY3JlYXRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPY3JlYXRlZF9ieV9raW5kGBAgASgJEhIKCmNyZWF0ZWRfYnkYESABKAkSGQoRYWxlcnRfZmluZ2VycHJpbnQYEiABKAkivAEKF1N0YXR1c0luY2lkZW50Q29tcG9uZW50EhQKDGNvbXBvbmVudF9pZBgBIAEoCRI9Cg5vdmVycmlkZV9zdGF0ZRgCIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNDb21wb25lbnRTdGF0ZRIzCg9vdmVycmlkZV9zZXRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD292ZXJyaWRlX3NldF9ieRgEIAEoCSKuBAoMU3RhdHVzVXBkYXRlEgoKAmlkGAEgASgJEhMKC2luY2lkZW50X2lkGAIgASgJEjUKBnN0YXR1cxgDIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudFN0YXR1cxIMCgRib2R5GAQgASgJEjEKBXN0YXRlGAUgASgOMiIuY29udHJvbHBsYW5lLnYxLlN0YXR1c1VwZGF0ZVN0YXRlEhMKC2F1dGhvcl9raW5kGAYgASgJEhEKCWF1dGhvcl9pZBgHIAEoCRIUCgxhdXRob3JfZW1haWwYCCABKAkSLgoKY3JlYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMcHVibGlzaGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxwdWJsaXNoZWRfYnkYDCABKAkSMAoMZGlzY2FyZGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxkaXNjYXJkZWRfYnkYDiABKAkSLQoJaGlkZGVuX2F0GA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgloaWRkZW5fYnkYECABKAkSFQoNaGlkZGVuX3JlYXNvbhgRIAEoCSI6ChRHZXRTdGF0dXNQYWdlUmVxdWVzdBIiCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIKukgHcgUQARiAASLZAQoVR2V0U3RhdHVzUGFnZVJlc3BvbnNlEhYKDmVudmlyb25tZW50X2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEjgKCmNvbXBvbmVudHMYAyADKAsyJC5jb250cm9scGxhbmUudjEuU3RhdHVzUGFnZUNvbXBvbmVudBI3Cg5vcGVuX2luY2lkZW50cxgEIAMoCzIfLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudBIRCgljYW5fZHJhZnQYBSABKAgSEwoLY2FuX3B1Ymxpc2gYBiABKAgilwEKGkxpc3RTdGF0dXNJbmNpZGVudHNSZXF1ZXN0EiIKDmVudmlyb25tZW50X2lkGAEgASgJQgq6SAdyBRABGIABEhgKEGluY2x1ZGVfcmVzb2x2ZWQYAiABKAgSHQoJcGFnZV9zaXplGAMgASgFQgq6SAcaBRjIASgAEhwKCnBhZ2VfdG9rZW4YBCABKAlCCLpIBXIDGIAEImoKG0xpc3RTdGF0dXNJbmNpZGVudHNSZXNwb25zZRIyCglpbmNpZGVudHMYASADKAsyHy5jb250cm9scGxhbmUudjEuU3RhdHVzSW5jaWRlbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIv8CChtDcmVhdGVTdGF0dXNJbmNpZGVudFJlcXVlc3QSIgoOZW52aXJvbm1lbnRfaWQYASABKAlCCrpIB3IFEAEYgAESGQoFdGl0bGUYAiABKAlCCrpIB3IFEAEYyAESQQoGaW1wYWN0GAMgASgOMiUuY29udHJvbHBsYW5lLnYxLlN0YXR1c0luY2lkZW50SW1wYWN0Qgq6SAeCAQQQASAAEiwKDWNvbXBvbmVudF9pZHMYBCADKAlCFbpIEpIBDwgBEDIYASIHcgUQARiAARIuCgpzdGFydGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBJBCgZzdGF0dXMYBiABKA4yJS5jb250cm9scGxhbmUudjEuU3RhdHVzSW5jaWRlbnRTdGF0dXNCCrpIB4IBBBABIAQSGAoEYm9keRgHIAEoCUIKukgHcgUQARiIJxIjChFhbGVydF9maW5nZXJwcmludBgIIAEoCUIIukgFcgMYgAIiZAocQ3JlYXRlU3RhdHVzSW5jaWRlbnRSZXNwb25zZRIxCghpbmNpZGVudBgBIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudBIRCgl1cGRhdGVfaWQYAiABKAki2QEKGERyYWZ0U3RhdHVzVXBkYXRlUmVxdWVzdBIfCgtpbmNpZGVudF9pZBgBIAEoCUIKukgHcgUQARiAARIiChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoA0IHukgEIgIoARIbCgl1cGRhdGVfaWQYAyABKAlCCLpIBXIDGIABEkEKBnN0YXR1cxgEIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudFN0YXR1c0IKukgHggEEEAEgABIYCgRib2R5GAUgASgJQgq6SAdyBRABGIgnImEKGURyYWZ0U3RhdHVzVXBkYXRlUmVzcG9uc2USMQoIaW5jaWRlbnQYASABKAsyHy5jb250cm9scGxhbmUudjEuU3RhdHVzSW5jaWRlbnQSEQoJdXBkYXRlX2lkGAIgASgJIn8KGURpc2NhcmRTdGF0dXNEcmFmdFJlcXVlc3QSHwoLaW5jaWRlbnRfaWQYASABKAlCCrpIB3IFEAEYgAESIgoRZXhwZWN0ZWRfcmV2aXNpb24YAiABKANCB7pIBCICKAESHQoJdXBkYXRlX2lkGAMgASgJQgq6SAdyBRABGIABIk8KGkRpc2NhcmRTdGF0dXNEcmFmdFJlc3BvbnNlEjEKCGluY2lkZW50GAEgASgLMh8uY29udHJvbHBsYW5lLnYxLlN0YXR1c0luY2lkZW50IqgBChpQdWJsaXNoU3RhdHVzVXBkYXRlUmVxdWVzdBIfCgtpbmNpZGVudF9pZBgBIAEoCUIKukgHcgUQARiAARIiChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoA0IHukgEIgIoARIdCgl1cGRhdGVfaWQYAyABKAlCCrpIB3IFEAEYgAESHQoEYm9keRgEIAEoCUIKukgHcgUQARiIJ0gAiAEBQgcKBV9ib2R5IlAKG1B1Ymxpc2hTdGF0dXNVcGRhdGVSZXNwb25zZRIxCghpbmNpZGVudBgBIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudCLMAQobU2V0Q29tcG9uZW50T3ZlcnJpZGVSZXF1ZXN0Eh8KC2luY2lkZW50X2lkGAEgASgJQgq6SAdyBRABGIABEiIKEWV4cGVjdGVkX3JldmlzaW9uGAIgASgDQge6SAQiAigBEiAKDGNvbXBvbmVudF9pZBgDIAEoCUIKukgHcgUQARiAARJGCgVzdGF0ZRgEIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNDb21wb25lbnRTdGF0ZUIQukgNggEKEAEYABgBGAIYAyJRChxTZXRDb21wb25lbnRPdmVycmlkZVJlc3BvbnNlEjEKCGluY2lkZW50GAEgASgLMh8uY29udHJvbHBsYW5lLnYxLlN0YXR1c0luY2lkZW50IpkBChdIaWRlU3RhdHVzVXBkYXRlUmVxdWVzdBIfCgtpbmNpZGVudF9pZBgBIAEoCUIKukgHcgUQARiAARIiChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoA0IHukgEIgIoARIdCgl1cGRhdGVfaWQYAyABKAlCCrpIB3IFEAEYgAESGgoGcmVhc29uGAQgASgJQgq6SAdyBRABGPQDIk0KGEhpZGVTdGF0dXNVcGRhdGVSZXNwb25zZRIxCghpbmNpZGVudBgBIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudCqnAQoUU3RhdHVzSW5jaWRlbnRJbXBhY3QSJgoiU1RBVFVTX0lOQ0lERU5UX0lNUEFDVF9VTlNQRUNJRklFRBAAEiAKHFNUQVRVU19JTkNJREVOVF9JTVBBQ1RfTUlOT1IQARIgChxTVEFUVVNfSU5DSURFTlRfSU1QQUNUX01BSk9SEAISIwofU1RBVFVTX0lOQ0lERU5UX0lNUEFDVF9DUklUSUNBTBADKtsBChRTdGF0dXNJbmNpZGVudFN0YXR1cxImCiJTVEFUVVNfSU5DSURFTlRfU1RBVFVTX1VOU1BFQ0lGSUVEEAASKAokU1RBVFVTX0lOQ0lERU5UX1NUQVRVU19JTlZFU1RJR0FUSU5HEAESJQohU1RBVFVTX0lOQ0lERU5UX1NUQVRVU19JREVOVElGSUVEEAISJQohU1RBVFVTX0lOQ0lERU5UX1NUQVRVU19NT05JVE9SSU5HEAMSIwofU1RBVFVTX0lOQ0lERU5UX1NUQVRVU19SRVNPTFZFRBAEKp0BChFTdGF0dXNVcGRhdGVTdGF0ZRIjCh9TVEFUVVNfVVBEQVRFX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZU1RBVFVTX1VQREFURV9TVEFURV9EUkFGVBABEiEKHVNUQVRVU19VUERBVEVfU1RBVEVfUFVCTElTSEVEEAISIQodU1RBVFVTX1VQREFURV9TVEFURV9ESVNDQVJERUQQAyr6AQoUU3RhdHVzQ29tcG9uZW50U3RhdGUSJgoiU1RBVFVTX0NPTVBPTkVOVF9TVEFURV9VTlNQRUNJRklFRBAAEiYKIlNUQVRVU19DT01QT05FTlRfU1RBVEVfT1BFUkFUSU9OQUwQARIjCh9TVEFUVVNfQ09NUE9ORU5UX1NUQVRFX0RFR1JBREVEEAISIQodU1RBVFVTX0NPTVBPTkVOVF9TVEFURV9PVVRBR0UQAxImCiJTVEFUVVNfQ09NUE9ORU5UX1NUQVRFX01BSU5URU5BTkNFEAQSIgoeU1RBVFVTX0NPTVBPTkVOVF9TVEFURV9OT19EQVRBEAUywA8KDVN0YXR1c1NlcnZpY2USawoNR2V0U3RhdHVzUGFnZRIlLmNvbnRyb2xwbGFuZS52MS5HZXRTdGF0dXNQYWdlUmVxdWVzdBomLmNvbnRyb2xwbGFuZS52MS5HZXRTdGF0dXNQYWdlUmVzcG9uc2UiC5ACAaK7GAQIARgBEn0KE0xpc3RTdGF0dXNJbmNpZGVudHMSKy5jb250cm9scGxhbmUudjEuTGlzdFN0YXR1c0luY2lkZW50c1JlcXVlc3QaLC5jb250cm9scGxhbmUudjEuTGlzdFN0YXR1c0luY2lkZW50c1Jlc3BvbnNlIguQAgGiuxgECAEYARLxAQoUQ3JlYXRlU3RhdHVzSW5jaWRlbnQSLC5jb250cm9scGxhbmUudjEuQ3JlYXRlU3RhdHVzSW5jaWRlbnRSZXF1ZXN0Gi0uY29udHJvbHBsYW5lLnYxLkNyZWF0ZVN0YXR1c0luY2lkZW50UmVzcG9uc2UifKK7GHgIATp0CgZjcmVhdGUSQAoPc3RhdHVzX2luY2lkZW50EhRyZXNwb25zZS5pbmNpZGVudC5pZBoXcmVzcG9uc2UuaW5jaWRlbnQudGl0bGUaDmVudmlyb25tZW50X2lkIhhyZXNwb25zZS5pbmNpZGVudC5vcmdfaWQShQIKEURyYWZ0U3RhdHVzVXBkYXRlEikuY29udHJvbHBsYW5lLnYxLkRyYWZ0U3RhdHVzVXBkYXRlUmVxdWVzdBoqLmNvbnRyb2xwbGFuZS52MS5EcmFmdFN0YXR1c1VwZGF0ZVJlc3BvbnNlIpgBorsYkwEIATqOAQoMZHJhZnRfdXBkYXRlEjcKD3N0YXR1c19pbmNpZGVudBILaW5jaWRlbnRfaWQaF3Jlc3BvbnNlLmluY2lkZW50LnRpdGxlGiByZXNwb25zZS5pbmNpZGVudC5lbnZpcm9ubWVudF9pZCIYcmVzcG9uc2UuaW5jaWRlbnQub3JnX2lkKgl1cGRhdGVfaWQSiQIKEkRpc2NhcmRTdGF0dXNEcmFmdBIqLmNvbnRyb2xwbGFuZS52MS5EaXNjYXJkU3RhdHVzRHJhZnRSZXF1ZXN0GisuY29udHJvbHBsYW5lLnYxLkRpc2NhcmRTdGF0dXNEcmFmdFJlc3BvbnNlIpkBorsYlAEIATqPAQoNZGlzY2FyZF9kcmFmdBI3Cg9zdGF0dXNfaW5jaWRlbnQSC2luY2lkZW50X2lkGhdyZXNwb25zZS5pbmNpZGVudC50aXRsZRogcmVzcG9uc2UuaW5jaWRlbnQuZW52aXJvbm1lbnRfaWQiGHJlc3BvbnNlLmluY2lkZW50Lm9yZ19pZCoJdXBkYXRlX2lkEoYCChNQdWJsaXNoU3RhdHVzVXBkYXRlEisuY29udHJvbHBsYW5lLnYxLlB1Ymxpc2hTdGF0dXNVcGRhdGVSZXF1ZXN0GiwuY29udHJvbHBsYW5lLnYxLlB1Ymxpc2hTdGF0dXNVcGRhdGVSZXNwb25zZSKTAaK7GI4BCAE6iQEKB3B1Ymxpc2gSNwoPc3RhdHVzX2luY2lkZW50EgtpbmNpZGVudF9pZBoXcmVzcG9uc2UuaW5jaWRlbnQudGl0bGUaIHJlc3BvbnNlLmluY2lkZW50LmVudmlyb25tZW50X2lkIhhyZXNwb25zZS5pbmNpZGVudC5vcmdfaWQqCXVwZGF0ZV9pZBKYAgoUU2V0Q29tcG9uZW50T3ZlcnJpZGUSLC5jb250cm9scGxhbmUudjEuU2V0Q29tcG9uZW50T3ZlcnJpZGVSZXF1ZXN0Gi0uY29udHJvbHBsYW5lLnYxLlNldENvbXBvbmVudE92ZXJyaWRlUmVzcG9uc2UiogGiuxidAQgBOpgBCgxzZXRfb3ZlcnJpZGUSNwoPc3RhdHVzX2luY2lkZW50EgtpbmNpZGVudF9pZBoXcmVzcG9uc2UuaW5jaWRlbnQudGl0bGUaIHJlc3BvbnNlLmluY2lkZW50LmVudmlyb25tZW50X2lkIhhyZXNwb25zZS5pbmNpZGVudC5vcmdfaWQqDGNvbXBvbmVudF9pZCoFc3RhdGUSgQIKEEhpZGVTdGF0dXNVcGRhdGUSKC5jb250cm9scGxhbmUudjEuSGlkZVN0YXR1c1VwZGF0ZVJlcXVlc3QaKS5jb250cm9scGxhbmUudjEuSGlkZVN0YXR1c1VwZGF0ZVJlc3BvbnNlIpcBorsYkgEIATqNAQoLaGlkZV91cGRhdGUSNwoPc3RhdHVzX2luY2lkZW50EgtpbmNpZGVudF9pZBoXcmVzcG9uc2UuaW5jaWRlbnQudGl0bGUaIHJlc3BvbnNlLmluY2lkZW50LmVudmlyb25tZW50X2lkIhhyZXNwb25zZS5pbmNpZGVudC5vcmdfaWQqCXVwZGF0ZV9pZBqSAYK1GI0BCg1TdGF0dXNTZXJ2aWNlEgUxLjAuMBp1U3RhdHVzIHBhZ2VzOiBhbiBlbnZpcm9ubWVudCdzIGluY2lkZW50cyBhbmQgY29tcG9uZW50IG92ZXJyaWRlcywgZHJhZnRlZCBieSBwZW9wbGUgYW5kIGFnZW50cywgcHVibGlzaGVkIGJ5IGEgcGVyc29uQtMBChNjb20uY29udHJvbHBsYW5lLnYxQgtTdGF0dXNQcm90b1ABWlJnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvc3RhdHVzL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("Ch9zZXJ2aWNlcy9zdGF0dXMvdjEvc3RhdHVzLnByb3RvEg9jb250cm9scGxhbmUudjEirgIKE1N0YXR1c1BhZ2VDb21wb25lbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRI9Cg5tZWFzdXJlZF9zdGF0ZRgEIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNDb21wb25lbnRTdGF0ZRI9Cg5vdmVycmlkZV9zdGF0ZRgFIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNDb21wb25lbnRTdGF0ZRIcChRvdmVycmlkZV9pbmNpZGVudF9pZBgGIAEoCRI0CgVzdGF0ZRgHIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNDb21wb25lbnRTdGF0ZRIWCg5tYWludGVuYW5jZV9pZBgIIAEoCSKMBQoOU3RhdHVzSW5jaWRlbnQSCgoCaWQYASABKAkSDgoGb3JnX2lkGAIgASgJEhYKDmVudmlyb25tZW50X2lkGAMgASgJEg0KBXRpdGxlGAQgASgJEjUKBmltcGFjdBgFIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudEltcGFjdBI1CgZzdGF0dXMYBiABKA4yJS5jb250cm9scGxhbmUudjEuU3RhdHVzSW5jaWRlbnRTdGF0dXMSPAoKY29tcG9uZW50cxgHIAMoCzIoLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudENvbXBvbmVudBIuCgpzdGFydGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZXNvbHZlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMcHVibGlzaGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwdWJsaWMYCyABKAgSLgoHdXBkYXRlcxgMIAMoCzIdLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNVcGRhdGUSEAoIcmV2aXNpb24YDSABKAMSLgoKY3JlYXRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPY3JlYXRlZF9ieV9raW5kGBAgASgJEhIKCmNyZWF0ZWRfYnkYESABKAkSGQoRYWxlcnRfZmluZ2VycHJpbnQYEiABKAkivAEKF1N0YXR1c0luY2lkZW50Q29tcG9uZW50EhQKDGNvbXBvbmVudF9pZBgBIAEoCRI9Cg5vdmVycmlkZV9zdGF0ZRgCIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNDb21wb25lbnRTdGF0ZRIzCg9vdmVycmlkZV9zZXRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD292ZXJyaWRlX3NldF9ieRgEIAEoCSKMBQoMU3RhdHVzVXBkYXRlEgoKAmlkGAEgASgJEhMKC2luY2lkZW50X2lkGAIgASgJEjUKBnN0YXR1cxgDIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudFN0YXR1cxIMCgRib2R5GAQgASgJEjEKBXN0YXRlGAUgASgOMiIuY29udHJvbHBsYW5lLnYxLlN0YXR1c1VwZGF0ZVN0YXRlEhMKC2F1dGhvcl9raW5kGAYgASgJEhEKCWF1dGhvcl9pZBgHIAEoCRIUCgxhdXRob3JfZW1haWwYCCABKAkSLgoKY3JlYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMcHVibGlzaGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxwdWJsaXNoZWRfYnkYDCABKAkSMAoMZGlzY2FyZGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxkaXNjYXJkZWRfYnkYDiABKAkSLQoJaGlkZGVuX2F0GA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgloaWRkZW5fYnkYECABKAkSFQoNaGlkZGVuX3JlYXNvbhgRIAEoCRIWCg5tYWludGVuYW5jZV9pZBgSIAEoCRJEChJtYWludGVuYW5jZV9zdGF0dXMYEyABKA4yKC5jb250cm9scGxhbmUudjEuU3RhdHVzTWFpbnRlbmFuY2VTdGF0dXMiiQUKEVN0YXR1c01haW50ZW5hbmNlEgoKAmlkGAEgASgJEg4KBm9yZ19pZBgCIAEoCRIWCg5lbnZpcm9ubWVudF9pZBgDIAEoCRINCgV0aXRsZRgEIAEoCRIVCg1jb21wb25lbnRfaWRzGAUgAygJEi0KCXN0YXJ0c19hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHZW5kc19hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASOAoGc3RhdHVzGAggASgOMiguY29udHJvbHBsYW5lLnYxLlN0YXR1c01haW50ZW5hbmNlU3RhdHVzEjAKDGNhbmNlbGxlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMcHVibGlzaGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwdWJsaWMYCyABKAgSLgoHdXBkYXRlcxgMIAMoCzIdLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNVcGRhdGUSEAoIcmV2aXNpb24YDSABKAMSLgoKY3JlYXRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPY3JlYXRlZF9ieV9raW5kGBAgASgJEhIKCmNyZWF0ZWRfYnkYESABKAkSFgoOc2lsZW5jZV9hbGVydHMYEiABKAgSEgoKc2lsZW5jZV9pZBgTIAEoCRIVCg1zaWxlbmNlX2Vycm9yGBQgASgJIjoKFEdldFN0YXR1c1BhZ2VSZXF1ZXN0EiIKDmVudmlyb25tZW50X2lkGAEgASgJQgq6SAdyBRABGIABIpICChVHZXRTdGF0dXNQYWdlUmVzcG9uc2USFgoOZW52aXJvbm1lbnRfaWQYASABKAkSDQoFdGl0bGUYAiABKAkSOAoKY29tcG9uZW50cxgDIAMoCzIkLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNQYWdlQ29tcG9uZW50EjcKDm9wZW5faW5jaWRlbnRzGAQgAygLMh8uY29udHJvbHBsYW5lLnYxLlN0YXR1c0luY2lkZW50EhEKCWNhbl9kcmFmdBgFIAEoCBITCgtjYW5fcHVibGlzaBgGIAEoCBI3CgttYWludGVuYW5jZRgHIAMoCzIiLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNNYWludGVuYW5jZSKXAQoaTGlzdFN0YXR1c0luY2lkZW50c1JlcXVlc3QSIgoOZW52aXJvbm1lbnRfaWQYASABKAlCCrpIB3IFEAEYgAESGAoQaW5jbHVkZV9yZXNvbHZlZBgCIAEoCBIdCglwYWdlX3NpemUYAyABKAVCCrpIBxoFGMgBKAASHAoKcGFnZV90b2tlbhgEIAEoCUIIukgFcgMYgAQiagobTGlzdFN0YXR1c0luY2lkZW50c1Jlc3BvbnNlEjIKCWluY2lkZW50cxgBIAMoCzIfLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAki/wIKG0NyZWF0ZVN0YXR1c0luY2lkZW50UmVxdWVzdBIiCg5lbnZpcm9ubWVudF9pZBgBIAEoCUIKukgHcgUQARiAARIZCgV0aXRsZRgCIAEoCUIKukgHcgUQARjIARJBCgZpbXBhY3QYAyABKA4yJS5jb250cm9scGxhbmUudjEuU3RhdHVzSW5jaWRlbnRJbXBhY3RCCrpIB4IBBBABIAASLAoNY29tcG9uZW50X2lkcxgEIAMoCUIVukgSkgEPCAEQMhgBIgdyBRABGIABEi4KCnN0YXJ0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEkEKBnN0YXR1cxgGIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudFN0YXR1c0IKukgHggEEEAEgBBIYCgRib2R5GAcgASgJQgq6SAdyBRABGIgnEiMKEWFsZXJ0X2ZpbmdlcnByaW50GAggASgJQgi6SAVyAxiAAiJkChxDcmVhdGVTdGF0dXNJbmNpZGVudFJlc3BvbnNlEjEKCGluY2lkZW50GAEgASgLMh8uY29udHJvbHBsYW5lLnYxLlN0YXR1c0luY2lkZW50EhEKCXVwZGF0ZV9pZBgCIAEoCSK5BQoYRHJhZnRTdGF0dXNVcGRhdGVSZXF1ZXN0Eh0KC2luY2lkZW50X2lkGAEgASgJQgi6SAVyAxiAARIiChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoA0IHukgEIgIoARIbCgl1cGRhdGVfaWQYAyABKAlCCLpIBXIDGIABEj8KBnN0YXR1cxgEIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudFN0YXR1c0IIukgFggECEAESGAoEYm9keRgFIAEoCUIKukgHcgUQARiIJxIgCg5tYWludGVuYW5jZV9pZBgGIAEoCUIIukgFcgMYgAESUAoSbWFpbnRlbmFuY2Vfc3RhdHVzGAcgASgOMiguY29udHJvbHBsYW5lLnYxLlN0YXR1c01haW50ZW5hbmNlU3RhdHVzQgq6SAeCAQQQASAEOu0CukjpAhp/ChVzdGF0dXNfdXBkYXRlX3N1YmplY3QSLWV4YWN0bHkgb25lIG9mIGluY2lkZW50X2lkIGFuZCBtYWludGVuYW5jZV9pZBo3KHRoaXMuaW5jaWRlbnRfaWQgIT0gJycpICE9ICh0aGlzLm1haW50ZW5hbmNlX2lkICE9ICcnKRrlAQoSc3RhdHVzX3VwZGF0ZV9zdGVwEkxhbiBpbmNpZGVudCdzIHVwZGF0ZSBuYW1lcyBzdGF0dXMsIGEgbWFpbnRlbmFuY2Ugd2luZG93J3MgbWFpbnRlbmFuY2Vfc3RhdHVzGoABdGhpcy5pbmNpZGVudF9pZCAhPSAnJyA/ICh0aGlzLnN0YXR1cyAhPSAwICYmIHRoaXMubWFpbnRlbmFuY2Vfc3RhdHVzID09IDApIDogKHRoaXMubWFpbnRlbmFuY2Vfc3RhdHVzICE9IDAgJiYgdGhpcy5zdGF0dXMgPT0gMCkimgEKGURyYWZ0U3RhdHVzVXBkYXRlUmVzcG9uc2USMQoIaW5jaWRlbnQYASABKAsyHy5jb250cm9scGxhbmUudjEuU3RhdHVzSW5jaWRlbnQSEQoJdXBkYXRlX2lkGAIgASgJEjcKC21haW50ZW5hbmNlGAMgASgLMiIuY29udHJvbHBsYW5lLnYxLlN0YXR1c01haW50ZW5hbmNlIqcCChlEaXNjYXJkU3RhdHVzRHJhZnRSZXF1ZXN0Eh0KC2luY2lkZW50X2lkGAEgASgJQgi6SAVyAxiAARIiChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoA0IHukgEIgIoARIdCgl1cGRhdGVfaWQYAyABKAlCCrpIB3IFEAEYgAESIAoObWFpbnRlbmFuY2VfaWQYBCABKAlCCLpIBXIDGIABOoUBukiBARp/ChVzdGF0dXNfdXBkYXRlX3N1YmplY3QSLWV4YWN0bHkgb25lIG9mIGluY2lkZW50X2lkIGFuZCBtYWludGVuYW5jZV9pZBo3KHRoaXMuaW5jaWRlbnRfaWQgIT0gJycpICE9ICh0aGlzLm1haW50ZW5hbmNlX2lkICE9ICcnKSKIAQoaRGlzY2FyZFN0YXR1c0RyYWZ0UmVzcG9uc2USMQoIaW5jaWRlbnQYASABKAsyHy5jb250cm9scGxhbmUudjEuU3RhdHVzSW5jaWRlbnQSNwoLbWFpbnRlbmFuY2UYAiABKAsyIi5jb250cm9scGxhbmUudjEuU3RhdHVzTWFpbnRlbmFuY2Ui0AIKGlB1Ymxpc2hTdGF0dXNVcGRhdGVSZXF1ZXN0Eh0KC2luY2lkZW50X2lkGAEgASgJQgi6SAVyAxiAARIiChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoA0IHukgEIgIoARIdCgl1cGRhdGVfaWQYAyABKAlCCrpIB3IFEAEYgAESHQoEYm9keRgEIAEoCUIKukgHcgUQARiIJ0gAiAEBEiAKDm1haW50ZW5hbmNlX2lkGAUgASgJQgi6SAVyAxiAATqFAbpIgQEafwoVc3RhdHVzX3VwZGF0ZV9zdWJqZWN0Ei1leGFjdGx5IG9uZSBvZiBpbmNpZGVudF9pZCBhbmQgbWFpbnRlbmFuY2VfaWQaNyh0aGlzLmluY2lkZW50X2lkICE9ICcnKSAhPSAodGhpcy5tYWludGVuYW5jZV9pZCAhPSAnJylCBwoFX2JvZHkiiQEKG1B1Ymxpc2hTdGF0dXNVcGRhdGVSZXNwb25zZRIxCghpbmNpZGVudBgBIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNJbmNpZGVudBI3CgttYWludGVuYW5jZRgCIAEoCzIiLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNNYWludGVuYW5jZSLMAQobU2V0Q29tcG9uZW50T3ZlcnJpZGVSZXF1ZXN0Eh8KC2luY2lkZW50X2lkGAEgASgJQgq6SAdyBRABGIABEiIKEWV4cGVjdGVkX3JldmlzaW9uGAIgASgDQge6SAQiAigBEiAKDGNvbXBvbmVudF9pZBgDIAEoCUIKukgHcgUQARiAARJGCgVzdGF0ZRgEIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNDb21wb25lbnRTdGF0ZUIQukgNggEKEAEYABgBGAIYAyJRChxTZXRDb21wb25lbnRPdmVycmlkZVJlc3BvbnNlEjEKCGluY2lkZW50GAEgASgLMh8uY29udHJvbHBsYW5lLnYxLlN0YXR1c0luY2lkZW50IsECChdIaWRlU3RhdHVzVXBkYXRlUmVxdWVzdBIdCgtpbmNpZGVudF9pZBgBIAEoCUIIukgFcgMYgAESIgoRZXhwZWN0ZWRfcmV2aXNpb24YAiABKANCB7pIBCICKAESHQoJdXBkYXRlX2lkGAMgASgJQgq6SAdyBRABGIABEhoKBnJlYXNvbhgEIAEoCUIKukgHcgUQARj0AxIgCg5tYWludGVuYW5jZV9pZBgFIAEoCUIIukgFcgMYgAE6hQG6SIEBGn8KFXN0YXR1c191cGRhdGVfc3ViamVjdBItZXhhY3RseSBvbmUgb2YgaW5jaWRlbnRfaWQgYW5kIG1haW50ZW5hbmNlX2lkGjcodGhpcy5pbmNpZGVudF9pZCAhPSAnJykgIT0gKHRoaXMubWFpbnRlbmFuY2VfaWQgIT0gJycpIoYBChhIaWRlU3RhdHVzVXBkYXRlUmVzcG9uc2USMQoIaW5jaWRlbnQYASABKAsyHy5jb250cm9scGxhbmUudjEuU3RhdHVzSW5jaWRlbnQSNwoLbWFpbnRlbmFuY2UYAiABKAsyIi5jb250cm9scGxhbmUudjEuU3RhdHVzTWFpbnRlbmFuY2UilQEKHExpc3RTdGF0dXNNYWludGVuYW5jZVJlcXVlc3QSIgoOZW52aXJvbm1lbnRfaWQYASABKAlCCrpIB3IFEAEYgAESFAoMaW5jbHVkZV9wYXN0GAIgASgIEh0KCXBhZ2Vfc2l6ZRgDIAEoBUIKukgHGgUYyAEoABIcCgpwYWdlX3Rva2VuGAQgASgJQgi6SAVyAxiABCJxCh1MaXN0U3RhdHVzTWFpbnRlbmFuY2VSZXNwb25zZRI3CgttYWludGVuYW5jZRgBIAMoCzIiLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNNYWludGVuYW5jZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkipwIKGlNjaGVkdWxlTWFpbnRlbmFuY2VSZXF1ZXN0EiIKDmVudmlyb25tZW50X2lkGAEgASgJQgq6SAdyBRABGIABEhkKBXRpdGxlGAIgASgJQgq6SAdyBRABGMgBEiwKDWNvbXBvbmVudF9pZHMYAyADKAlCFbpIEpIBDwgBEDIYASIHcgUQARiAARI1CglzdGFydHNfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESMwoHZW5kc19hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARIYCgRib2R5GAYgASgJQgq6SAdyBRABGIgnEhYKDnNpbGVuY2VfYWxlcnRzGAcgASgIImkKG1NjaGVkdWxlTWFpbnRlbmFuY2VSZXNwb25zZRI3CgttYWludGVuYW5jZRgBIAEoCzIiLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNNYWludGVuYW5jZRIRCgl1cGRhdGVfaWQYAiABKAkixAIKGFVwZGF0ZU1haW50ZW5hbmNlUmVxdWVzdBIiCg5tYWludGVuYW5jZV9pZBgBIAEoCUIKukgHcgUQARiAARIiChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoA0IHukgEIgIoARIeCgV0aXRsZRgDIAEoCUIKukgHcgUQARjIAUgAiAEBEi0KCXN0YXJ0c19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHZW5kc19hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoNY29tcG9uZW50X2lkcxgGIAMoCUITukgQkgENEDIYASIHcgUQARiAARIbCg5zaWxlbmNlX2FsZXJ0cxgHIAEoCEgBiAEBQggKBl90aXRsZUIRCg9fc2lsZW5jZV9hbGVydHMiVAoZVXBkYXRlTWFpbnRlbmFuY2VSZXNwb25zZRI3CgttYWludGVuYW5jZRgBIAEoCzIiLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNNYWludGVuYW5jZSJiChhDYW5jZWxNYWludGVuYW5jZVJlcXVlc3QSIgoObWFpbnRlbmFuY2VfaWQYASABKAlCCrpIB3IFEAEYgAESIgoRZXhwZWN0ZWRfcmV2aXNpb24YAiABKANCB7pIBCICKAEiVAoZQ2FuY2VsTWFpbnRlbmFuY2VSZXNwb25zZRI3CgttYWludGVuYW5jZRgBIAEoCzIiLmNvbnRyb2xwbGFuZS52MS5TdGF0dXNNYWludGVuYW5jZSqnAQoUU3RhdHVzSW5jaWRlbnRJbXBhY3QSJgoiU1RBVFVTX0lOQ0lERU5UX0lNUEFDVF9VTlNQRUNJRklFRBAAEiAKHFNUQVRVU19JTkNJREVOVF9JTVBBQ1RfTUlOT1IQARIgChxTVEFUVVNfSU5DSURFTlRfSU1QQUNUX01BSk9SEAISIwofU1RBVFVTX0lOQ0lERU5UX0lNUEFDVF9DUklUSUNBTBADKtsBChRTdGF0dXNJbmNpZGVudFN0YXR1cxImCiJTVEFUVVNfSU5DSURFTlRfU1RBVFVTX1VOU1BFQ0lGSUVEEAASKAokU1RBVFVTX0lOQ0lERU5UX1NUQVRVU19JTlZFU1RJR0FUSU5HEAESJQohU1RBVFVTX0lOQ0lERU5UX1NUQVRVU19JREVOVElGSUVEEAISJQohU1RBVFVTX0lOQ0lERU5UX1NUQVRVU19NT05JVE9SSU5HEAMSIwofU1RBVFVTX0lOQ0lERU5UX1NUQVRVU19SRVNPTFZFRBAEKp0BChFTdGF0dXNVcGRhdGVTdGF0ZRIjCh9TVEFUVVNfVVBEQVRFX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZU1RBVFVTX1VQREFURV9TVEFURV9EUkFGVBABEiEKHVNUQVRVU19VUERBVEVfU1RBVEVfUFVCTElTSEVEEAISIQodU1RBVFVTX1VQREFURV9TVEFURV9ESVNDQVJERUQQAyr6AQoUU3RhdHVzQ29tcG9uZW50U3RhdGUSJgoiU1RBVFVTX0NPTVBPTkVOVF9TVEFURV9VTlNQRUNJRklFRBAAEiYKIlNUQVRVU19DT01QT05FTlRfU1RBVEVfT1BFUkFUSU9OQUwQARIjCh9TVEFUVVNfQ09NUE9ORU5UX1NUQVRFX0RFR1JBREVEEAISIQodU1RBVFVTX0NPTVBPTkVOVF9TVEFURV9PVVRBR0UQAxImCiJTVEFUVVNfQ09NUE9ORU5UX1NUQVRFX01BSU5URU5BTkNFEAQSIgoeU1RBVFVTX0NPTVBPTkVOVF9TVEFURV9OT19EQVRBEAUq6gEKF1N0YXR1c01haW50ZW5hbmNlU3RhdHVzEikKJVNUQVRVU19NQUlOVEVOQU5DRV9TVEFUVVNfVU5TUEVDSUZJRUQQABInCiNTVEFUVVNfTUFJTlRFTkFOQ0VfU1RBVFVTX1NDSEVEVUxFRBABEikKJVNUQVRVU19NQUlOVEVOQU5DRV9TVEFUVVNfSU5fUFJPR1JFU1MQAhInCiNTVEFUVVNfTUFJTlRFTkFOQ0VfU1RBVFVTX0NPTVBMRVRFRBADEicKI1NUQVRVU19NQUlOVEVOQU5DRV9TVEFUVVNfQ0FOQ0VMTEVEEAQy3BYKDVN0YXR1c1NlcnZpY2USawoNR2V0U3RhdHVzUGFnZRIlLmNvbnRyb2xwbGFuZS52MS5HZXRTdGF0dXNQYWdlUmVxdWVzdBomLmNvbnRyb2xwbGFuZS52MS5HZXRTdGF0dXNQYWdlUmVzcG9uc2UiC5ACAaK7GAQIARgBEn0KE0xpc3RTdGF0dXNJbmNpZGVudHMSKy5jb250cm9scGxhbmUudjEuTGlzdFN0YXR1c0luY2lkZW50c1JlcXVlc3QaLC5jb250cm9scGxhbmUudjEuTGlzdFN0YXR1c0luY2lkZW50c1Jlc3BvbnNlIguQAgGiuxgECAEYARLxAQoUQ3JlYXRlU3RhdHVzSW5jaWRlbnQSLC5jb250cm9scGxhbmUudjEuQ3JlYXRlU3RhdHVzSW5jaWRlbnRSZXF1ZXN0Gi0uY29udHJvbHBsYW5lLnYxLkNyZWF0ZVN0YXR1c0luY2lkZW50UmVzcG9uc2UifKK7GHgIATp0CgZjcmVhdGUSQAoPc3RhdHVzX2luY2lkZW50EhRyZXNwb25zZS5pbmNpZGVudC5pZBoXcmVzcG9uc2UuaW5jaWRlbnQudGl0bGUaDmVudmlyb25tZW50X2lkIhhyZXNwb25zZS5pbmNpZGVudC5vcmdfaWQShwIKEURyYWZ0U3RhdHVzVXBkYXRlEikuY29udHJvbHBsYW5lLnYxLkRyYWZ0U3RhdHVzVXBkYXRlUmVxdWVzdBoqLmNvbnRyb2xwbGFuZS52MS5EcmFmdFN0YXR1c1VwZGF0ZVJlc3BvbnNlIpoBorsYlQEIATqQAQoMZHJhZnRfdXBkYXRlEjcKD3N0YXR1c19pbmNpZGVudBILaW5jaWRlbnRfaWQaF3Jlc3BvbnNlLmluY2lkZW50LnRpdGxlGiByZXNwb25zZS5pbmNpZGVudC5lbnZpcm9ubWVudF9pZCIYcmVzcG9uc2UuaW5jaWRlbnQub3JnX2lkKgl1cGRhdGVfaWQwAhKLAgoSRGlzY2FyZFN0YXR1c0RyYWZ0EiouY29udHJvbHBsYW5lLnYxLkRpc2NhcmRTdGF0dXNEcmFmdFJlcXVlc3QaKy5jb250cm9scGxhbmUudjEuRGlzY2FyZFN0YXR1c0RyYWZ0UmVzcG9uc2UimwGiuxiWAQgBOpEBCg1kaXNjYXJkX2RyYWZ0EjcKD3N0YXR1c19pbmNpZGVudBILaW5jaWRlbnRfaWQaF3Jlc3BvbnNlLmluY2lkZW50LnRpdGxlGiByZXNwb25zZS5pbmNpZGVudC5lbnZpcm9ubWVudF9pZCIYcmVzcG9uc2UuaW5jaWRlbnQub3JnX2lkKgl1cGRhdGVfaWQwAhKIAgoTUHVibGlzaFN0YXR1c1VwZGF0ZRIrLmNvbnRyb2xwbGFuZS52MS5QdWJsaXNoU3RhdHVzVXBkYXRlUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5QdWJsaXNoU3RhdHVzVXBkYXRlUmVzcG9uc2UilQGiuxiQAQgBOosBCgdwdWJsaXNoEjcKD3N0YXR1c19pbmNpZGVudBILaW5jaWRlbnRfaWQaF3Jlc3BvbnNlLmluY2lkZW50LnRpdGxlGiByZXNwb25zZS5pbmNpZGVudC5lbnZpcm9ubWVudF9pZCIYcmVzcG9uc2UuaW5jaWRlbnQub3JnX2lkKgl1cGRhdGVfaWQwAhKYAgoUU2V0Q29tcG9uZW50T3ZlcnJpZGUSLC5jb250cm9scGxhbmUudjEuU2V0Q29tcG9uZW50T3ZlcnJpZGVSZXF1ZXN0Gi0uY29udHJvbHBsYW5lLnYxLlNldENvbXBvbmVudE92ZXJyaWRlUmVzcG9uc2UiogGiuxidAQgBOpgBCgxzZXRfb3ZlcnJpZGUSNwoPc3RhdHVzX2luY2lkZW50EgtpbmNpZGVudF9pZBoXcmVzcG9uc2UuaW5jaWRlbnQudGl0bGUaIHJlc3BvbnNlLmluY2lkZW50LmVudmlyb25tZW50X2lkIhhyZXNwb25zZS5pbmNpZGVudC5vcmdfaWQqDGNvbXBvbmVudF9pZCoFc3RhdGUSgwIKEEhpZGVTdGF0dXNVcGRhdGUSKC5jb250cm9scGxhbmUudjEuSGlkZVN0YXR1c1VwZGF0ZVJlcXVlc3QaKS5jb250cm9scGxhbmUudjEuSGlkZVN0YXR1c1VwZGF0ZVJlc3BvbnNlIpkBorsYlAEIATqPAQoLaGlkZV91cGRhdGUSNwoPc3RhdHVzX2luY2lkZW50EgtpbmNpZGVudF9pZBoXcmVzcG9uc2UuaW5jaWRlbnQudGl0bGUaIHJlc3BvbnNlLmluY2lkZW50LmVudmlyb25tZW50X2lkIhhyZXNwb25zZS5pbmNpZGVudC5vcmdfaWQqCXVwZGF0ZV9pZDACEoMBChVMaXN0U3RhdHVzTWFpbnRlbmFuY2USLS5jb250cm9scGxhbmUudjEuTGlzdFN0YXR1c01haW50ZW5hbmNlUmVxdWVzdBouLmNvbnRyb2xwbGFuZS52MS5MaXN0U3RhdHVzTWFpbnRlbmFuY2VSZXNwb25zZSILkAIBorsYBAgBGAES/wEKE1NjaGVkdWxlTWFpbnRlbmFuY2USKy5jb250cm9scGxhbmUudjEuU2NoZWR1bGVNYWludGVuYW5jZVJlcXVlc3QaLC5jb250cm9scGxhbmUudjEuU2NoZWR1bGVNYWludGVuYW5jZVJlc3BvbnNlIowBorsYhwEIATqCAQoIc2NoZWR1bGUSSQoSc3RhdHVzX21haW50ZW5hbmNlEhdyZXNwb25zZS5tYWludGVuYW5jZS5pZBoacmVzcG9uc2UubWFpbnRlbmFuY2UudGl0bGUaDmVudmlyb25tZW50X2lkIhtyZXNwb25zZS5tYWludGVuYW5jZS5vcmdfaWQSgwIKEVVwZGF0ZU1haW50ZW5hbmNlEikuY29udHJvbHBsYW5lLnYxLlVwZGF0ZU1haW50ZW5hbmNlUmVxdWVzdBoqLmNvbnRyb2xwbGFuZS52MS5VcGRhdGVNYWludGVuYW5jZVJlc3BvbnNlIpYBorsYkQEIATqMAQoGdXBkYXRlEkAKEnN0YXR1c19tYWludGVuYW5jZRIObWFpbnRlbmFuY2VfaWQaGnJlc3BvbnNlLm1haW50ZW5hbmNlLnRpdGxlGiNyZXNwb25zZS5tYWludGVuYW5jZS5lbnZpcm9ubWVudF9pZCIbcmVzcG9uc2UubWFpbnRlbmFuY2Uub3JnX2lkEoMCChFDYW5jZWxNYWludGVuYW5jZRIpLmNvbnRyb2xwbGFuZS52MS5DYW5jZWxNYWludGVuYW5jZVJlcXVlc3QaKi5jb250cm9scGxhbmUudjEuQ2FuY2VsTWFpbnRlbmFuY2VSZXNwb25zZSKWAaK7GJEBCAE6jAEKBmNhbmNlbBJAChJzdGF0dXNfbWFpbnRlbmFuY2USDm1haW50ZW5hbmNlX2lkGhpyZXNwb25zZS5tYWludGVuYW5jZS50aXRsZRojcmVzcG9uc2UubWFpbnRlbmFuY2UuZW52aXJvbm1lbnRfaWQiG3Jlc3BvbnNlLm1haW50ZW5hbmNlLm9yZ19pZBqSAYK1GI0BCg1TdGF0dXNTZXJ2aWNlEgUxLjAuMBp1U3RhdHVzIHBhZ2VzOiBhbiBlbnZpcm9ubWVudCdzIGluY2lkZW50cyBhbmQgY29tcG9uZW50IG92ZXJyaWRlcywgZHJhZnRlZCBieSBwZW9wbGUgYW5kIGFnZW50cywgcHVibGlzaGVkIGJ5IGEgcGVyc29uQtMBChNjb20uY29udHJvbHBsYW5lLnYxQgtTdGF0dXNQcm90b1ABWlJnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvc3RhdHVzL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * StatusPageComponent is one declared component of the page.
@@ -127,11 +147,20 @@ export type StatusPageComponent = Message<"controlplane.v1.StatusPageComponent">
   overrideIncidentId: string;
 
   /**
-   * What the page shows: override_state when set, else measured_state.
+   * What the page shows: override_state when set, else MAINTENANCE while
+   * maintenance_id is set, else measured_state.
    *
    * @generated from field: controlplane.v1.StatusComponentState state = 7;
    */
   state: StatusComponentState;
+
+  /**
+   * The published maintenance window in progress that covers it; "" when
+   * none.
+   *
+   * @generated from field: string maintenance_id = 8;
+   */
+  maintenanceId: string;
 };
 
 /**
@@ -300,7 +329,7 @@ export const StatusIncidentComponentSchema: GenMessage<StatusIncidentComponent> 
   messageDesc(file_services_status_v1_status, 2);
 
 /**
- * StatusUpdate is one update of an incident.
+ * StatusUpdate is one update of an incident or of a maintenance window.
  *
  * @generated from message controlplane.v1.StatusUpdate
  */
@@ -311,11 +340,15 @@ export type StatusUpdate = Message<"controlplane.v1.StatusUpdate"> & {
   id: string;
 
   /**
+   * The incident it is of; "" for a window's update.
+   *
    * @generated from field: string incident_id = 2;
    */
   incidentId: string;
 
   /**
+   * The step an incident's update announces; UNSPECIFIED for a window's.
+   *
    * @generated from field: controlplane.v1.StatusIncidentStatus status = 3;
    */
   status: StatusIncidentStatus;
@@ -401,6 +434,21 @@ export type StatusUpdate = Message<"controlplane.v1.StatusUpdate"> & {
    * @generated from field: string hidden_reason = 17;
    */
   hiddenReason: string;
+
+  /**
+   * The maintenance window it is of; "" for an incident's update.
+   *
+   * @generated from field: string maintenance_id = 18;
+   */
+  maintenanceId: string;
+
+  /**
+   * The step a window's update announces (SCHEDULED, IN_PROGRESS or
+   * COMPLETED); UNSPECIFIED for an incident's.
+   *
+   * @generated from field: controlplane.v1.StatusMaintenanceStatus maintenance_status = 19;
+   */
+  maintenanceStatus: StatusMaintenanceStatus;
 };
 
 /**
@@ -409,6 +457,142 @@ export type StatusUpdate = Message<"controlplane.v1.StatusUpdate"> & {
  */
 export const StatusUpdateSchema: GenMessage<StatusUpdate> = /*@__PURE__*/
   messageDesc(file_services_status_v1_status, 3);
+
+/**
+ * StatusMaintenance is one maintenance window of one environment, with
+ * every update.
+ *
+ * @generated from message controlplane.v1.StatusMaintenance
+ */
+export type StatusMaintenance = Message<"controlplane.v1.StatusMaintenance"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string org_id = 2;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string environment_id = 3;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: string title = 4;
+   */
+  title: string;
+
+  /**
+   * The components it covers, in the order listed.
+   *
+   * @generated from field: repeated string component_ids = 5;
+   */
+  componentIds: string[];
+
+  /**
+   * @generated from field: google.protobuf.Timestamp starts_at = 6;
+   */
+  startsAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp ends_at = 7;
+   */
+  endsAt?: Timestamp | undefined;
+
+  /**
+   * Read from the clock at the time of the call (and cancelled_at).
+   *
+   * @generated from field: controlplane.v1.StatusMaintenanceStatus status = 8;
+   */
+  status: StatusMaintenanceStatus;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp cancelled_at = 9;
+   */
+  cancelledAt?: Timestamp | undefined;
+
+  /**
+   * When its first update was published; unset while it is a draft.
+   *
+   * @generated from field: google.protobuf.Timestamp published_at = 10;
+   */
+  publishedAt?: Timestamp | undefined;
+
+  /**
+   * Whether the public page shows it: published, not cancelled, with at
+   * least one published update that is not hidden.
+   *
+   * @generated from field: bool public = 11;
+   */
+  public: boolean;
+
+  /**
+   * Every update, oldest first: drafts, discarded and hidden ones included.
+   *
+   * @generated from field: repeated controlplane.v1.StatusUpdate updates = 12;
+   */
+  updates: StatusUpdate[];
+
+  /**
+   * @generated from field: int64 revision = 13;
+   */
+  revision: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 14;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 15;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * Who scheduled it: "person" or "agent".
+   *
+   * @generated from field: string created_by_kind = 16;
+   */
+  createdByKind: string;
+
+  /**
+   * @generated from field: string created_by = 17;
+   */
+  createdBy: string;
+
+  /**
+   * Whether publishing it silences its components' uptime alerts for the
+   * window.
+   *
+   * @generated from field: bool silence_alerts = 18;
+   */
+  silenceAlerts: boolean;
+
+  /**
+   * The Alertmanager silence in force; "" when none.
+   *
+   * @generated from field: string silence_id = 19;
+   */
+  silenceId: string;
+
+  /**
+   * Why the last attempt to silence (or to end the silence) failed; ""
+   * when it did not.
+   *
+   * @generated from field: string silence_error = 20;
+   */
+  silenceError: string;
+};
+
+/**
+ * Describes the message controlplane.v1.StatusMaintenance.
+ * Use `create(StatusMaintenanceSchema)` to create a new message.
+ */
+export const StatusMaintenanceSchema: GenMessage<StatusMaintenance> = /*@__PURE__*/
+  messageDesc(file_services_status_v1_status, 4);
 
 /**
  * @generated from message controlplane.v1.GetStatusPageRequest
@@ -425,7 +609,7 @@ export type GetStatusPageRequest = Message<"controlplane.v1.GetStatusPageRequest
  * Use `create(GetStatusPageRequestSchema)` to create a new message.
  */
 export const GetStatusPageRequestSchema: GenMessage<GetStatusPageRequest> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 4);
+  messageDesc(file_services_status_v1_status, 5);
 
 /**
  * @generated from message controlplane.v1.GetStatusPageResponse
@@ -469,6 +653,15 @@ export type GetStatusPageResponse = Message<"controlplane.v1.GetStatusPageRespon
    * @generated from field: bool can_publish = 6;
    */
   canPublish: boolean;
+
+  /**
+   * The maintenance windows not cancelled and not completed more than 7
+   * days ago, drafts included: in progress first, then scheduled (soonest
+   * first), then completed (newest end first).
+   *
+   * @generated from field: repeated controlplane.v1.StatusMaintenance maintenance = 7;
+   */
+  maintenance: StatusMaintenance[];
 };
 
 /**
@@ -476,7 +669,7 @@ export type GetStatusPageResponse = Message<"controlplane.v1.GetStatusPageRespon
  * Use `create(GetStatusPageResponseSchema)` to create a new message.
  */
 export const GetStatusPageResponseSchema: GenMessage<GetStatusPageResponse> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 5);
+  messageDesc(file_services_status_v1_status, 6);
 
 /**
  * @generated from message controlplane.v1.ListStatusIncidentsRequest
@@ -514,7 +707,7 @@ export type ListStatusIncidentsRequest = Message<"controlplane.v1.ListStatusInci
  * Use `create(ListStatusIncidentsRequestSchema)` to create a new message.
  */
 export const ListStatusIncidentsRequestSchema: GenMessage<ListStatusIncidentsRequest> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 6);
+  messageDesc(file_services_status_v1_status, 7);
 
 /**
  * @generated from message controlplane.v1.ListStatusIncidentsResponse
@@ -536,7 +729,7 @@ export type ListStatusIncidentsResponse = Message<"controlplane.v1.ListStatusInc
  * Use `create(ListStatusIncidentsResponseSchema)` to create a new message.
  */
 export const ListStatusIncidentsResponseSchema: GenMessage<ListStatusIncidentsResponse> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 7);
+  messageDesc(file_services_status_v1_status, 8);
 
 /**
  * @generated from message controlplane.v1.CreateStatusIncidentRequest
@@ -598,7 +791,7 @@ export type CreateStatusIncidentRequest = Message<"controlplane.v1.CreateStatusI
  * Use `create(CreateStatusIncidentRequestSchema)` to create a new message.
  */
 export const CreateStatusIncidentRequestSchema: GenMessage<CreateStatusIncidentRequest> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 8);
+  messageDesc(file_services_status_v1_status, 9);
 
 /**
  * @generated from message controlplane.v1.CreateStatusIncidentResponse
@@ -622,13 +815,15 @@ export type CreateStatusIncidentResponse = Message<"controlplane.v1.CreateStatus
  * Use `create(CreateStatusIncidentResponseSchema)` to create a new message.
  */
 export const CreateStatusIncidentResponseSchema: GenMessage<CreateStatusIncidentResponse> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 9);
+  messageDesc(file_services_status_v1_status, 10);
 
 /**
  * @generated from message controlplane.v1.DraftStatusUpdateRequest
  */
 export type DraftStatusUpdateRequest = Message<"controlplane.v1.DraftStatusUpdateRequest"> & {
   /**
+   * The incident whose update it is; or maintenance_id (exactly one).
+   *
    * @generated from field: string incident_id = 1;
    */
   incidentId: string;
@@ -639,13 +834,15 @@ export type DraftStatusUpdateRequest = Message<"controlplane.v1.DraftStatusUpdat
   expectedRevision: bigint;
 
   /**
-   * A draft of this incident to edit; "" drafts a new update.
+   * A draft of this incident or window to edit; "" drafts a new update.
    *
    * @generated from field: string update_id = 3;
    */
   updateId: string;
 
   /**
+   * An incident's update's step.
+   *
    * @generated from field: controlplane.v1.StatusIncidentStatus status = 4;
    */
   status: StatusIncidentStatus;
@@ -654,6 +851,20 @@ export type DraftStatusUpdateRequest = Message<"controlplane.v1.DraftStatusUpdat
    * @generated from field: string body = 5;
    */
   body: string;
+
+  /**
+   * The maintenance window whose update it is; or incident_id.
+   *
+   * @generated from field: string maintenance_id = 6;
+   */
+  maintenanceId: string;
+
+  /**
+   * A window's update's step: SCHEDULED, IN_PROGRESS or COMPLETED.
+   *
+   * @generated from field: controlplane.v1.StatusMaintenanceStatus maintenance_status = 7;
+   */
+  maintenanceStatus: StatusMaintenanceStatus;
 };
 
 /**
@@ -661,13 +872,15 @@ export type DraftStatusUpdateRequest = Message<"controlplane.v1.DraftStatusUpdat
  * Use `create(DraftStatusUpdateRequestSchema)` to create a new message.
  */
 export const DraftStatusUpdateRequestSchema: GenMessage<DraftStatusUpdateRequest> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 10);
+  messageDesc(file_services_status_v1_status, 11);
 
 /**
  * @generated from message controlplane.v1.DraftStatusUpdateResponse
  */
 export type DraftStatusUpdateResponse = Message<"controlplane.v1.DraftStatusUpdateResponse"> & {
   /**
+   * The incident, when the update is an incident's.
+   *
    * @generated from field: controlplane.v1.StatusIncident incident = 1;
    */
   incident?: StatusIncident | undefined;
@@ -676,6 +889,13 @@ export type DraftStatusUpdateResponse = Message<"controlplane.v1.DraftStatusUpda
    * @generated from field: string update_id = 2;
    */
   updateId: string;
+
+  /**
+   * The window, when the update is a window's.
+   *
+   * @generated from field: controlplane.v1.StatusMaintenance maintenance = 3;
+   */
+  maintenance?: StatusMaintenance | undefined;
 };
 
 /**
@@ -683,13 +903,15 @@ export type DraftStatusUpdateResponse = Message<"controlplane.v1.DraftStatusUpda
  * Use `create(DraftStatusUpdateResponseSchema)` to create a new message.
  */
 export const DraftStatusUpdateResponseSchema: GenMessage<DraftStatusUpdateResponse> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 11);
+  messageDesc(file_services_status_v1_status, 12);
 
 /**
  * @generated from message controlplane.v1.DiscardStatusDraftRequest
  */
 export type DiscardStatusDraftRequest = Message<"controlplane.v1.DiscardStatusDraftRequest"> & {
   /**
+   * The incident whose update it is; or maintenance_id (exactly one).
+   *
    * @generated from field: string incident_id = 1;
    */
   incidentId: string;
@@ -703,6 +925,13 @@ export type DiscardStatusDraftRequest = Message<"controlplane.v1.DiscardStatusDr
    * @generated from field: string update_id = 3;
    */
   updateId: string;
+
+  /**
+   * The maintenance window whose update it is; or incident_id.
+   *
+   * @generated from field: string maintenance_id = 4;
+   */
+  maintenanceId: string;
 };
 
 /**
@@ -710,16 +939,25 @@ export type DiscardStatusDraftRequest = Message<"controlplane.v1.DiscardStatusDr
  * Use `create(DiscardStatusDraftRequestSchema)` to create a new message.
  */
 export const DiscardStatusDraftRequestSchema: GenMessage<DiscardStatusDraftRequest> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 12);
+  messageDesc(file_services_status_v1_status, 13);
 
 /**
  * @generated from message controlplane.v1.DiscardStatusDraftResponse
  */
 export type DiscardStatusDraftResponse = Message<"controlplane.v1.DiscardStatusDraftResponse"> & {
   /**
+   * The incident, when the update is an incident's.
+   *
    * @generated from field: controlplane.v1.StatusIncident incident = 1;
    */
   incident?: StatusIncident | undefined;
+
+  /**
+   * The window, when the update is a window's.
+   *
+   * @generated from field: controlplane.v1.StatusMaintenance maintenance = 2;
+   */
+  maintenance?: StatusMaintenance | undefined;
 };
 
 /**
@@ -727,13 +965,15 @@ export type DiscardStatusDraftResponse = Message<"controlplane.v1.DiscardStatusD
  * Use `create(DiscardStatusDraftResponseSchema)` to create a new message.
  */
 export const DiscardStatusDraftResponseSchema: GenMessage<DiscardStatusDraftResponse> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 13);
+  messageDesc(file_services_status_v1_status, 14);
 
 /**
  * @generated from message controlplane.v1.PublishStatusUpdateRequest
  */
 export type PublishStatusUpdateRequest = Message<"controlplane.v1.PublishStatusUpdateRequest"> & {
   /**
+   * The incident whose update it is; or maintenance_id (exactly one).
+   *
    * @generated from field: string incident_id = 1;
    */
   incidentId: string;
@@ -755,6 +995,13 @@ export type PublishStatusUpdateRequest = Message<"controlplane.v1.PublishStatusU
    * @generated from field: optional string body = 4;
    */
   body?: string | undefined;
+
+  /**
+   * The maintenance window whose update it is; or incident_id.
+   *
+   * @generated from field: string maintenance_id = 5;
+   */
+  maintenanceId: string;
 };
 
 /**
@@ -762,16 +1009,25 @@ export type PublishStatusUpdateRequest = Message<"controlplane.v1.PublishStatusU
  * Use `create(PublishStatusUpdateRequestSchema)` to create a new message.
  */
 export const PublishStatusUpdateRequestSchema: GenMessage<PublishStatusUpdateRequest> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 14);
+  messageDesc(file_services_status_v1_status, 15);
 
 /**
  * @generated from message controlplane.v1.PublishStatusUpdateResponse
  */
 export type PublishStatusUpdateResponse = Message<"controlplane.v1.PublishStatusUpdateResponse"> & {
   /**
+   * The incident, when the update is an incident's.
+   *
    * @generated from field: controlplane.v1.StatusIncident incident = 1;
    */
   incident?: StatusIncident | undefined;
+
+  /**
+   * The window, when the update is a window's.
+   *
+   * @generated from field: controlplane.v1.StatusMaintenance maintenance = 2;
+   */
+  maintenance?: StatusMaintenance | undefined;
 };
 
 /**
@@ -779,7 +1035,7 @@ export type PublishStatusUpdateResponse = Message<"controlplane.v1.PublishStatus
  * Use `create(PublishStatusUpdateResponseSchema)` to create a new message.
  */
 export const PublishStatusUpdateResponseSchema: GenMessage<PublishStatusUpdateResponse> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 15);
+  messageDesc(file_services_status_v1_status, 16);
 
 /**
  * @generated from message controlplane.v1.SetComponentOverrideRequest
@@ -813,7 +1069,7 @@ export type SetComponentOverrideRequest = Message<"controlplane.v1.SetComponentO
  * Use `create(SetComponentOverrideRequestSchema)` to create a new message.
  */
 export const SetComponentOverrideRequestSchema: GenMessage<SetComponentOverrideRequest> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 16);
+  messageDesc(file_services_status_v1_status, 17);
 
 /**
  * @generated from message controlplane.v1.SetComponentOverrideResponse
@@ -830,13 +1086,15 @@ export type SetComponentOverrideResponse = Message<"controlplane.v1.SetComponent
  * Use `create(SetComponentOverrideResponseSchema)` to create a new message.
  */
 export const SetComponentOverrideResponseSchema: GenMessage<SetComponentOverrideResponse> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 17);
+  messageDesc(file_services_status_v1_status, 18);
 
 /**
  * @generated from message controlplane.v1.HideStatusUpdateRequest
  */
 export type HideStatusUpdateRequest = Message<"controlplane.v1.HideStatusUpdateRequest"> & {
   /**
+   * The incident whose update it is; or maintenance_id (exactly one).
+   *
    * @generated from field: string incident_id = 1;
    */
   incidentId: string;
@@ -855,6 +1113,13 @@ export type HideStatusUpdateRequest = Message<"controlplane.v1.HideStatusUpdateR
    * @generated from field: string reason = 4;
    */
   reason: string;
+
+  /**
+   * The maintenance window whose update it is; or incident_id.
+   *
+   * @generated from field: string maintenance_id = 5;
+   */
+  maintenanceId: string;
 };
 
 /**
@@ -862,16 +1127,25 @@ export type HideStatusUpdateRequest = Message<"controlplane.v1.HideStatusUpdateR
  * Use `create(HideStatusUpdateRequestSchema)` to create a new message.
  */
 export const HideStatusUpdateRequestSchema: GenMessage<HideStatusUpdateRequest> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 18);
+  messageDesc(file_services_status_v1_status, 19);
 
 /**
  * @generated from message controlplane.v1.HideStatusUpdateResponse
  */
 export type HideStatusUpdateResponse = Message<"controlplane.v1.HideStatusUpdateResponse"> & {
   /**
+   * The incident, when the update is an incident's.
+   *
    * @generated from field: controlplane.v1.StatusIncident incident = 1;
    */
   incident?: StatusIncident | undefined;
+
+  /**
+   * The window, when the update is a window's.
+   *
+   * @generated from field: controlplane.v1.StatusMaintenance maintenance = 2;
+   */
+  maintenance?: StatusMaintenance | undefined;
 };
 
 /**
@@ -879,7 +1153,261 @@ export type HideStatusUpdateResponse = Message<"controlplane.v1.HideStatusUpdate
  * Use `create(HideStatusUpdateResponseSchema)` to create a new message.
  */
 export const HideStatusUpdateResponseSchema: GenMessage<HideStatusUpdateResponse> = /*@__PURE__*/
-  messageDesc(file_services_status_v1_status, 19);
+  messageDesc(file_services_status_v1_status, 20);
+
+/**
+ * @generated from message controlplane.v1.ListStatusMaintenanceRequest
+ */
+export type ListStatusMaintenanceRequest = Message<"controlplane.v1.ListStatusMaintenanceRequest"> & {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId: string;
+
+  /**
+   * Also list completed and cancelled windows.
+   *
+   * @generated from field: bool include_past = 2;
+   */
+  includePast: boolean;
+
+  /**
+   * Unset or 0 = 50; max 200.
+   *
+   * @generated from field: int32 page_size = 3;
+   */
+  pageSize: number;
+
+  /**
+   * next_page_token from the previous page.
+   *
+   * @generated from field: string page_token = 4;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ListStatusMaintenanceRequest.
+ * Use `create(ListStatusMaintenanceRequestSchema)` to create a new message.
+ */
+export const ListStatusMaintenanceRequestSchema: GenMessage<ListStatusMaintenanceRequest> = /*@__PURE__*/
+  messageDesc(file_services_status_v1_status, 21);
+
+/**
+ * @generated from message controlplane.v1.ListStatusMaintenanceResponse
+ */
+export type ListStatusMaintenanceResponse = Message<"controlplane.v1.ListStatusMaintenanceResponse"> & {
+  /**
+   * @generated from field: repeated controlplane.v1.StatusMaintenance maintenance = 1;
+   */
+  maintenance: StatusMaintenance[];
+
+  /**
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ListStatusMaintenanceResponse.
+ * Use `create(ListStatusMaintenanceResponseSchema)` to create a new message.
+ */
+export const ListStatusMaintenanceResponseSchema: GenMessage<ListStatusMaintenanceResponse> = /*@__PURE__*/
+  messageDesc(file_services_status_v1_status, 22);
+
+/**
+ * @generated from message controlplane.v1.ScheduleMaintenanceRequest
+ */
+export type ScheduleMaintenanceRequest = Message<"controlplane.v1.ScheduleMaintenanceRequest"> & {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * The covered components' ids, at least one.
+   *
+   * @generated from field: repeated string component_ids = 3;
+   */
+  componentIds: string[];
+
+  /**
+   * When it starts: at most a year ahead.
+   *
+   * @generated from field: google.protobuf.Timestamp starts_at = 4;
+   */
+  startsAt?: Timestamp | undefined;
+
+  /**
+   * When it ends: after starts_at, in the future, at most 7 days after
+   * starts_at.
+   *
+   * @generated from field: google.protobuf.Timestamp ends_at = 5;
+   */
+  endsAt?: Timestamp | undefined;
+
+  /**
+   * The first update's text, drafted (step SCHEDULED).
+   *
+   * @generated from field: string body = 6;
+   */
+  body: string;
+
+  /**
+   * Silence the components' uptime alerts for the window once it is
+   * published.
+   *
+   * @generated from field: bool silence_alerts = 7;
+   */
+  silenceAlerts: boolean;
+};
+
+/**
+ * Describes the message controlplane.v1.ScheduleMaintenanceRequest.
+ * Use `create(ScheduleMaintenanceRequestSchema)` to create a new message.
+ */
+export const ScheduleMaintenanceRequestSchema: GenMessage<ScheduleMaintenanceRequest> = /*@__PURE__*/
+  messageDesc(file_services_status_v1_status, 23);
+
+/**
+ * @generated from message controlplane.v1.ScheduleMaintenanceResponse
+ */
+export type ScheduleMaintenanceResponse = Message<"controlplane.v1.ScheduleMaintenanceResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.StatusMaintenance maintenance = 1;
+   */
+  maintenance?: StatusMaintenance | undefined;
+
+  /**
+   * The drafted first update.
+   *
+   * @generated from field: string update_id = 2;
+   */
+  updateId: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ScheduleMaintenanceResponse.
+ * Use `create(ScheduleMaintenanceResponseSchema)` to create a new message.
+ */
+export const ScheduleMaintenanceResponseSchema: GenMessage<ScheduleMaintenanceResponse> = /*@__PURE__*/
+  messageDesc(file_services_status_v1_status, 24);
+
+/**
+ * @generated from message controlplane.v1.UpdateMaintenanceRequest
+ */
+export type UpdateMaintenanceRequest = Message<"controlplane.v1.UpdateMaintenanceRequest"> & {
+  /**
+   * @generated from field: string maintenance_id = 1;
+   */
+  maintenanceId: string;
+
+  /**
+   * @generated from field: int64 expected_revision = 2;
+   */
+  expectedRevision: bigint;
+
+  /**
+   * Each field below is optional: unset leaves it as it is.
+   *
+   * @generated from field: optional string title = 3;
+   */
+  title?: string | undefined;
+
+  /**
+   * Only while the window has not started.
+   *
+   * @generated from field: google.protobuf.Timestamp starts_at = 4;
+   */
+  startsAt?: Timestamp | undefined;
+
+  /**
+   * now ends it early; a later time extends it.
+   *
+   * @generated from field: google.protobuf.Timestamp ends_at = 5;
+   */
+  endsAt?: Timestamp | undefined;
+
+  /**
+   * Replaces the covered components; empty leaves them as they are.
+   *
+   * @generated from field: repeated string component_ids = 6;
+   */
+  componentIds: string[];
+
+  /**
+   * @generated from field: optional bool silence_alerts = 7;
+   */
+  silenceAlerts?: boolean | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.UpdateMaintenanceRequest.
+ * Use `create(UpdateMaintenanceRequestSchema)` to create a new message.
+ */
+export const UpdateMaintenanceRequestSchema: GenMessage<UpdateMaintenanceRequest> = /*@__PURE__*/
+  messageDesc(file_services_status_v1_status, 25);
+
+/**
+ * @generated from message controlplane.v1.UpdateMaintenanceResponse
+ */
+export type UpdateMaintenanceResponse = Message<"controlplane.v1.UpdateMaintenanceResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.StatusMaintenance maintenance = 1;
+   */
+  maintenance?: StatusMaintenance | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.UpdateMaintenanceResponse.
+ * Use `create(UpdateMaintenanceResponseSchema)` to create a new message.
+ */
+export const UpdateMaintenanceResponseSchema: GenMessage<UpdateMaintenanceResponse> = /*@__PURE__*/
+  messageDesc(file_services_status_v1_status, 26);
+
+/**
+ * @generated from message controlplane.v1.CancelMaintenanceRequest
+ */
+export type CancelMaintenanceRequest = Message<"controlplane.v1.CancelMaintenanceRequest"> & {
+  /**
+   * @generated from field: string maintenance_id = 1;
+   */
+  maintenanceId: string;
+
+  /**
+   * @generated from field: int64 expected_revision = 2;
+   */
+  expectedRevision: bigint;
+};
+
+/**
+ * Describes the message controlplane.v1.CancelMaintenanceRequest.
+ * Use `create(CancelMaintenanceRequestSchema)` to create a new message.
+ */
+export const CancelMaintenanceRequestSchema: GenMessage<CancelMaintenanceRequest> = /*@__PURE__*/
+  messageDesc(file_services_status_v1_status, 27);
+
+/**
+ * @generated from message controlplane.v1.CancelMaintenanceResponse
+ */
+export type CancelMaintenanceResponse = Message<"controlplane.v1.CancelMaintenanceResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.StatusMaintenance maintenance = 1;
+   */
+  maintenance?: StatusMaintenance | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.CancelMaintenanceResponse.
+ * Use `create(CancelMaintenanceResponseSchema)` to create a new message.
+ */
+export const CancelMaintenanceResponseSchema: GenMessage<CancelMaintenanceResponse> = /*@__PURE__*/
+  messageDesc(file_services_status_v1_status, 28);
 
 /**
  * StatusIncidentImpact is how badly an incident affects users.
@@ -1019,7 +1547,7 @@ export enum StatusComponentState {
   OUTAGE = 3,
 
   /**
-   * A published maintenance window covers it (a later addition).
+   * A published maintenance window in progress covers it.
    *
    * @generated from enum value: STATUS_COMPONENT_STATE_MAINTENANCE = 4;
    */
@@ -1038,6 +1566,53 @@ export enum StatusComponentState {
  */
 export const StatusComponentStateSchema: GenEnum<StatusComponentState> = /*@__PURE__*/
   enumDesc(file_services_status_v1_status, 3);
+
+/**
+ * StatusMaintenanceStatus is a maintenance window's lifecycle step, and the
+ * step each of its updates announces (never CANCELLED).
+ *
+ * @generated from enum controlplane.v1.StatusMaintenanceStatus
+ */
+export enum StatusMaintenanceStatus {
+  /**
+   * @generated from enum value: STATUS_MAINTENANCE_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Announced; starts_at is ahead.
+   *
+   * @generated from enum value: STATUS_MAINTENANCE_STATUS_SCHEDULED = 1;
+   */
+  SCHEDULED = 1,
+
+  /**
+   * Between starts_at and ends_at.
+   *
+   * @generated from enum value: STATUS_MAINTENANCE_STATUS_IN_PROGRESS = 2;
+   */
+  IN_PROGRESS = 2,
+
+  /**
+   * ends_at has passed.
+   *
+   * @generated from enum value: STATUS_MAINTENANCE_STATUS_COMPLETED = 3;
+   */
+  COMPLETED = 3,
+
+  /**
+   * Cancelled before it started; not shown on the page.
+   *
+   * @generated from enum value: STATUS_MAINTENANCE_STATUS_CANCELLED = 4;
+   */
+  CANCELLED = 4,
+}
+
+/**
+ * Describes the enum controlplane.v1.StatusMaintenanceStatus.
+ */
+export const StatusMaintenanceStatusSchema: GenEnum<StatusMaintenanceStatus> = /*@__PURE__*/
+  enumDesc(file_services_status_v1_status, 4);
 
 /**
  * StatusService reads an environment's status page and posts its incidents.
@@ -1088,8 +1663,10 @@ export const StatusService: GenService<{
     output: typeof CreateStatusIncidentResponseSchema;
   },
   /**
-   * DraftStatusUpdate drafts an update of an incident, or with update_id
-   * edits a draft that is not yet published.
+   * DraftStatusUpdate drafts an update of an incident or a maintenance
+   * window, or with update_id edits a draft that is not yet published. The
+   * activity event names the incident (kind status_incident) or the window
+   * (kind status_maintenance) the update is of.
    *
    * @generated from rpc controlplane.v1.StatusService.DraftStatusUpdate
    */
@@ -1099,7 +1676,8 @@ export const StatusService: GenService<{
     output: typeof DraftStatusUpdateResponseSchema;
   },
   /**
-   * DiscardStatusDraft discards a draft update. It stays in the ledger.
+   * DiscardStatusDraft discards a draft update of an incident or a window.
+   * It stays in the ledger.
    *
    * @generated from rpc controlplane.v1.StatusService.DiscardStatusDraft
    */
@@ -1110,8 +1688,10 @@ export const StatusService: GenService<{
   },
   /**
    * PublishStatusUpdate publishes a draft update, optionally with its text
-   * edited first. The first published update makes the incident public; a
-   * RESOLVED one resolves it. A person in a browser session only.
+   * edited first. The first published update makes the incident (or the
+   * window) public; a RESOLVED one resolves an incident. Publishing a
+   * window with silence_alerts silences its alerts. A person in a browser
+   * session only.
    *
    * @generated from rpc controlplane.v1.StatusService.PublishStatusUpdate
    */
@@ -1143,6 +1723,60 @@ export const StatusService: GenService<{
     methodKind: "unary";
     input: typeof HideStatusUpdateRequestSchema;
     output: typeof HideStatusUpdateResponseSchema;
+  },
+  /**
+   * ListStatusMaintenance lists an environment's maintenance windows, newest
+   * start first: those not completed and not cancelled (drafts included),
+   * and every other with include_past.
+   *
+   * forge:custom — membership- and scope-checked read.
+   *
+   * @generated from rpc controlplane.v1.StatusService.ListStatusMaintenance
+   */
+  listStatusMaintenance: {
+    methodKind: "unary";
+    input: typeof ListStatusMaintenanceRequestSchema;
+    output: typeof ListStatusMaintenanceResponseSchema;
+  },
+  /**
+   * ScheduleMaintenance drafts a maintenance window and its first update
+   * (step SCHEDULED). Nothing is public until a person publishes that
+   * update.
+   *
+   * forge:custom — writes the audit event beside the rows and checks the scope.
+   *
+   * @generated from rpc controlplane.v1.StatusService.ScheduleMaintenance
+   */
+  scheduleMaintenance: {
+    methodKind: "unary";
+    input: typeof ScheduleMaintenanceRequestSchema;
+    output: typeof ScheduleMaintenanceResponseSchema;
+  },
+  /**
+   * UpdateMaintenance changes a window's title, times, components or
+   * silence_alerts (each optional). Ending early is ends_at = now;
+   * extending, a later ends_at. A published window needs what publishing
+   * does: a person in a browser session with status:publish.
+   *
+   * @generated from rpc controlplane.v1.StatusService.UpdateMaintenance
+   */
+  updateMaintenance: {
+    methodKind: "unary";
+    input: typeof UpdateMaintenanceRequestSchema;
+    output: typeof UpdateMaintenanceResponseSchema;
+  },
+  /**
+   * CancelMaintenance cancels a window that has not started; the page stops
+   * showing it and its silence is expired. A started window is ended
+   * instead (UpdateMaintenance). A published window needs what publishing
+   * does.
+   *
+   * @generated from rpc controlplane.v1.StatusService.CancelMaintenance
+   */
+  cancelMaintenance: {
+    methodKind: "unary";
+    input: typeof CancelMaintenanceRequestSchema;
+    output: typeof CancelMaintenanceResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_status_v1_status, 0);

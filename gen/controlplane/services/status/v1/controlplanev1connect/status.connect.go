@@ -5,9 +5,7 @@
 // StatusService is the written half of an environment's status page: the
 // incidents people and agents post about it, and the labelled overrides of a
 // component's measured state. Design: forge docs/proposals/status-page.md
-// (sections 3, 4 and 8; slice 5 of section 12). Maintenance windows
-// (ScheduleMaintenance, UpdateMaintenance) are a later addition to this
-// service.
+// (sections 3, 4 and 8; slice 5 of section 12).
 //
 // THE RELEASE DECLARES THE PAGE; THIS SERVICE HOLDS WHAT PEOPLE SAY ON IT. An
 // environment has a status page only when the release deployed to it declares
@@ -25,11 +23,15 @@
 // WHO MAY DO WHAT. Every rpc names its environment or incident; a caller who
 // is not a member of the environment's org, or a credential of another org,
 // gets NotFound, so ids are no existence oracle.
-//   - GetStatusPage, ListStatusIncidents: obs:read (every member holds it; a
-//     token must carry it, or status:write / status:publish).
-//   - CreateStatusIncident, DraftStatusUpdate, DiscardStatusDraft:
-//     status:write (org-wide or bound to the environment). People and agents
-//     both draft.
+//   - GetStatusPage, ListStatusIncidents, ListStatusMaintenance: obs:read
+//     (every member holds it; a token must carry it, or status:write /
+//     status:publish).
+//   - CreateStatusIncident, DraftStatusUpdate, DiscardStatusDraft,
+//     ScheduleMaintenance: status:write (org-wide or bound to the
+//     environment). People and agents both draft.
+//   - UpdateMaintenance, CancelMaintenance: status:write while the window is
+//     unpublished; once published (its words and times are public), what
+//     publishing needs (below).
 //   - PublishStatusUpdate, SetComponentOverride, HideStatusUpdate:
 //     status:publish (which implies status:write), AND a person's browser
 //     session of the console or the Reliant app. A CLI login, any token (a
@@ -64,6 +66,24 @@
 //
 // AUDIT. Every mutation writes the incident and one audit event (who, which
 // kind of author, what) in one transaction.
+//
+// MAINTENANCE WINDOWS. A window is planned downtime of some components, from
+// starts_at to ends_at. ScheduleMaintenance makes it with a DRAFT first update
+// (step SCHEDULED); nothing is public until a person publishes that update
+// (PublishStatusUpdate with maintenance_id), which publishes the window.
+// Its updates are drafted, discarded, published and hidden by the same rpcs
+// as an incident's, naming maintenance_id instead of incident_id (exactly one
+// of the two). Its status is read from the clock: SCHEDULED before starts_at,
+// IN_PROGRESS until ends_at, COMPLETED after, CANCELLED once cancelled. End
+// it early with UpdateMaintenance(ends_at = now), extend it with a later
+// ends_at; CancelMaintenance only before it starts (FailedPrecondition,
+// reason "maintenance_started", after). A window is at most 7 days long and
+// starts at most a year ahead. A window has its own revision, named and
+// bumped like an incident's. With silence_alerts, publishing the window
+// silences its components' uptime alerts for the window (an Alertmanager
+// silence, recreated when a published window's times or components change,
+// expired when it is cancelled); a silence that cannot be made never fails
+// the call: silence_error says why.
 package controlplanev1connect
 
 import (
@@ -119,6 +139,18 @@ const (
 	// StatusServiceHideStatusUpdateProcedure is the fully-qualified name of the StatusService's
 	// HideStatusUpdate RPC.
 	StatusServiceHideStatusUpdateProcedure = "/controlplane.v1.StatusService/HideStatusUpdate"
+	// StatusServiceListStatusMaintenanceProcedure is the fully-qualified name of the StatusService's
+	// ListStatusMaintenance RPC.
+	StatusServiceListStatusMaintenanceProcedure = "/controlplane.v1.StatusService/ListStatusMaintenance"
+	// StatusServiceScheduleMaintenanceProcedure is the fully-qualified name of the StatusService's
+	// ScheduleMaintenance RPC.
+	StatusServiceScheduleMaintenanceProcedure = "/controlplane.v1.StatusService/ScheduleMaintenance"
+	// StatusServiceUpdateMaintenanceProcedure is the fully-qualified name of the StatusService's
+	// UpdateMaintenance RPC.
+	StatusServiceUpdateMaintenanceProcedure = "/controlplane.v1.StatusService/UpdateMaintenance"
+	// StatusServiceCancelMaintenanceProcedure is the fully-qualified name of the StatusService's
+	// CancelMaintenance RPC.
+	StatusServiceCancelMaintenanceProcedure = "/controlplane.v1.StatusService/CancelMaintenance"
 )
 
 // StatusServiceClient is a client for the controlplane.v1.StatusService service.
@@ -141,14 +173,19 @@ type StatusServiceClient interface {
 	//
 	// forge:custom — writes the audit event beside the rows and checks the scope.
 	CreateStatusIncident(context.Context, *connect.Request[v1.CreateStatusIncidentRequest]) (*connect.Response[v1.CreateStatusIncidentResponse], error)
-	// DraftStatusUpdate drafts an update of an incident, or with update_id
-	// edits a draft that is not yet published.
+	// DraftStatusUpdate drafts an update of an incident or a maintenance
+	// window, or with update_id edits a draft that is not yet published. The
+	// activity event names the incident (kind status_incident) or the window
+	// (kind status_maintenance) the update is of.
 	DraftStatusUpdate(context.Context, *connect.Request[v1.DraftStatusUpdateRequest]) (*connect.Response[v1.DraftStatusUpdateResponse], error)
-	// DiscardStatusDraft discards a draft update. It stays in the ledger.
+	// DiscardStatusDraft discards a draft update of an incident or a window.
+	// It stays in the ledger.
 	DiscardStatusDraft(context.Context, *connect.Request[v1.DiscardStatusDraftRequest]) (*connect.Response[v1.DiscardStatusDraftResponse], error)
 	// PublishStatusUpdate publishes a draft update, optionally with its text
-	// edited first. The first published update makes the incident public; a
-	// RESOLVED one resolves it. A person in a browser session only.
+	// edited first. The first published update makes the incident (or the
+	// window) public; a RESOLVED one resolves an incident. Publishing a
+	// window with silence_alerts silences its alerts. A person in a browser
+	// session only.
 	PublishStatusUpdate(context.Context, *connect.Request[v1.PublishStatusUpdateRequest]) (*connect.Response[v1.PublishStatusUpdateResponse], error)
 	// SetComponentOverride sets (or, with state UNSPECIFIED, clears) a
 	// person's override of a component's state on an incident. A component the
@@ -158,6 +195,28 @@ type StatusServiceClient interface {
 	// HideStatusUpdate hides a published update from the page, with a reason.
 	// The update stays in the ledger. A person in a browser session only.
 	HideStatusUpdate(context.Context, *connect.Request[v1.HideStatusUpdateRequest]) (*connect.Response[v1.HideStatusUpdateResponse], error)
+	// ListStatusMaintenance lists an environment's maintenance windows, newest
+	// start first: those not completed and not cancelled (drafts included),
+	// and every other with include_past.
+	//
+	// forge:custom — membership- and scope-checked read.
+	ListStatusMaintenance(context.Context, *connect.Request[v1.ListStatusMaintenanceRequest]) (*connect.Response[v1.ListStatusMaintenanceResponse], error)
+	// ScheduleMaintenance drafts a maintenance window and its first update
+	// (step SCHEDULED). Nothing is public until a person publishes that
+	// update.
+	//
+	// forge:custom — writes the audit event beside the rows and checks the scope.
+	ScheduleMaintenance(context.Context, *connect.Request[v1.ScheduleMaintenanceRequest]) (*connect.Response[v1.ScheduleMaintenanceResponse], error)
+	// UpdateMaintenance changes a window's title, times, components or
+	// silence_alerts (each optional). Ending early is ends_at = now;
+	// extending, a later ends_at. A published window needs what publishing
+	// does: a person in a browser session with status:publish.
+	UpdateMaintenance(context.Context, *connect.Request[v1.UpdateMaintenanceRequest]) (*connect.Response[v1.UpdateMaintenanceResponse], error)
+	// CancelMaintenance cancels a window that has not started; the page stops
+	// showing it and its silence is expired. A started window is ended
+	// instead (UpdateMaintenance). A published window needs what publishing
+	// does.
+	CancelMaintenance(context.Context, *connect.Request[v1.CancelMaintenanceRequest]) (*connect.Response[v1.CancelMaintenanceResponse], error)
 }
 
 // NewStatusServiceClient constructs a client for the controlplane.v1.StatusService service. By
@@ -221,19 +280,48 @@ func NewStatusServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(statusServiceMethods.ByName("HideStatusUpdate")),
 			connect.WithClientOptions(opts...),
 		),
+		listStatusMaintenance: connect.NewClient[v1.ListStatusMaintenanceRequest, v1.ListStatusMaintenanceResponse](
+			httpClient,
+			baseURL+StatusServiceListStatusMaintenanceProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("ListStatusMaintenance")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		scheduleMaintenance: connect.NewClient[v1.ScheduleMaintenanceRequest, v1.ScheduleMaintenanceResponse](
+			httpClient,
+			baseURL+StatusServiceScheduleMaintenanceProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("ScheduleMaintenance")),
+			connect.WithClientOptions(opts...),
+		),
+		updateMaintenance: connect.NewClient[v1.UpdateMaintenanceRequest, v1.UpdateMaintenanceResponse](
+			httpClient,
+			baseURL+StatusServiceUpdateMaintenanceProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("UpdateMaintenance")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelMaintenance: connect.NewClient[v1.CancelMaintenanceRequest, v1.CancelMaintenanceResponse](
+			httpClient,
+			baseURL+StatusServiceCancelMaintenanceProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("CancelMaintenance")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // statusServiceClient implements StatusServiceClient.
 type statusServiceClient struct {
-	getStatusPage        *connect.Client[v1.GetStatusPageRequest, v1.GetStatusPageResponse]
-	listStatusIncidents  *connect.Client[v1.ListStatusIncidentsRequest, v1.ListStatusIncidentsResponse]
-	createStatusIncident *connect.Client[v1.CreateStatusIncidentRequest, v1.CreateStatusIncidentResponse]
-	draftStatusUpdate    *connect.Client[v1.DraftStatusUpdateRequest, v1.DraftStatusUpdateResponse]
-	discardStatusDraft   *connect.Client[v1.DiscardStatusDraftRequest, v1.DiscardStatusDraftResponse]
-	publishStatusUpdate  *connect.Client[v1.PublishStatusUpdateRequest, v1.PublishStatusUpdateResponse]
-	setComponentOverride *connect.Client[v1.SetComponentOverrideRequest, v1.SetComponentOverrideResponse]
-	hideStatusUpdate     *connect.Client[v1.HideStatusUpdateRequest, v1.HideStatusUpdateResponse]
+	getStatusPage         *connect.Client[v1.GetStatusPageRequest, v1.GetStatusPageResponse]
+	listStatusIncidents   *connect.Client[v1.ListStatusIncidentsRequest, v1.ListStatusIncidentsResponse]
+	createStatusIncident  *connect.Client[v1.CreateStatusIncidentRequest, v1.CreateStatusIncidentResponse]
+	draftStatusUpdate     *connect.Client[v1.DraftStatusUpdateRequest, v1.DraftStatusUpdateResponse]
+	discardStatusDraft    *connect.Client[v1.DiscardStatusDraftRequest, v1.DiscardStatusDraftResponse]
+	publishStatusUpdate   *connect.Client[v1.PublishStatusUpdateRequest, v1.PublishStatusUpdateResponse]
+	setComponentOverride  *connect.Client[v1.SetComponentOverrideRequest, v1.SetComponentOverrideResponse]
+	hideStatusUpdate      *connect.Client[v1.HideStatusUpdateRequest, v1.HideStatusUpdateResponse]
+	listStatusMaintenance *connect.Client[v1.ListStatusMaintenanceRequest, v1.ListStatusMaintenanceResponse]
+	scheduleMaintenance   *connect.Client[v1.ScheduleMaintenanceRequest, v1.ScheduleMaintenanceResponse]
+	updateMaintenance     *connect.Client[v1.UpdateMaintenanceRequest, v1.UpdateMaintenanceResponse]
+	cancelMaintenance     *connect.Client[v1.CancelMaintenanceRequest, v1.CancelMaintenanceResponse]
 }
 
 // GetStatusPage calls controlplane.v1.StatusService.GetStatusPage.
@@ -276,6 +364,26 @@ func (c *statusServiceClient) HideStatusUpdate(ctx context.Context, req *connect
 	return c.hideStatusUpdate.CallUnary(ctx, req)
 }
 
+// ListStatusMaintenance calls controlplane.v1.StatusService.ListStatusMaintenance.
+func (c *statusServiceClient) ListStatusMaintenance(ctx context.Context, req *connect.Request[v1.ListStatusMaintenanceRequest]) (*connect.Response[v1.ListStatusMaintenanceResponse], error) {
+	return c.listStatusMaintenance.CallUnary(ctx, req)
+}
+
+// ScheduleMaintenance calls controlplane.v1.StatusService.ScheduleMaintenance.
+func (c *statusServiceClient) ScheduleMaintenance(ctx context.Context, req *connect.Request[v1.ScheduleMaintenanceRequest]) (*connect.Response[v1.ScheduleMaintenanceResponse], error) {
+	return c.scheduleMaintenance.CallUnary(ctx, req)
+}
+
+// UpdateMaintenance calls controlplane.v1.StatusService.UpdateMaintenance.
+func (c *statusServiceClient) UpdateMaintenance(ctx context.Context, req *connect.Request[v1.UpdateMaintenanceRequest]) (*connect.Response[v1.UpdateMaintenanceResponse], error) {
+	return c.updateMaintenance.CallUnary(ctx, req)
+}
+
+// CancelMaintenance calls controlplane.v1.StatusService.CancelMaintenance.
+func (c *statusServiceClient) CancelMaintenance(ctx context.Context, req *connect.Request[v1.CancelMaintenanceRequest]) (*connect.Response[v1.CancelMaintenanceResponse], error) {
+	return c.cancelMaintenance.CallUnary(ctx, req)
+}
+
 // StatusServiceHandler is an implementation of the controlplane.v1.StatusService service.
 type StatusServiceHandler interface {
 	// GetStatusPage returns the environment's declared page: its components
@@ -296,14 +404,19 @@ type StatusServiceHandler interface {
 	//
 	// forge:custom — writes the audit event beside the rows and checks the scope.
 	CreateStatusIncident(context.Context, *connect.Request[v1.CreateStatusIncidentRequest]) (*connect.Response[v1.CreateStatusIncidentResponse], error)
-	// DraftStatusUpdate drafts an update of an incident, or with update_id
-	// edits a draft that is not yet published.
+	// DraftStatusUpdate drafts an update of an incident or a maintenance
+	// window, or with update_id edits a draft that is not yet published. The
+	// activity event names the incident (kind status_incident) or the window
+	// (kind status_maintenance) the update is of.
 	DraftStatusUpdate(context.Context, *connect.Request[v1.DraftStatusUpdateRequest]) (*connect.Response[v1.DraftStatusUpdateResponse], error)
-	// DiscardStatusDraft discards a draft update. It stays in the ledger.
+	// DiscardStatusDraft discards a draft update of an incident or a window.
+	// It stays in the ledger.
 	DiscardStatusDraft(context.Context, *connect.Request[v1.DiscardStatusDraftRequest]) (*connect.Response[v1.DiscardStatusDraftResponse], error)
 	// PublishStatusUpdate publishes a draft update, optionally with its text
-	// edited first. The first published update makes the incident public; a
-	// RESOLVED one resolves it. A person in a browser session only.
+	// edited first. The first published update makes the incident (or the
+	// window) public; a RESOLVED one resolves an incident. Publishing a
+	// window with silence_alerts silences its alerts. A person in a browser
+	// session only.
 	PublishStatusUpdate(context.Context, *connect.Request[v1.PublishStatusUpdateRequest]) (*connect.Response[v1.PublishStatusUpdateResponse], error)
 	// SetComponentOverride sets (or, with state UNSPECIFIED, clears) a
 	// person's override of a component's state on an incident. A component the
@@ -313,6 +426,28 @@ type StatusServiceHandler interface {
 	// HideStatusUpdate hides a published update from the page, with a reason.
 	// The update stays in the ledger. A person in a browser session only.
 	HideStatusUpdate(context.Context, *connect.Request[v1.HideStatusUpdateRequest]) (*connect.Response[v1.HideStatusUpdateResponse], error)
+	// ListStatusMaintenance lists an environment's maintenance windows, newest
+	// start first: those not completed and not cancelled (drafts included),
+	// and every other with include_past.
+	//
+	// forge:custom — membership- and scope-checked read.
+	ListStatusMaintenance(context.Context, *connect.Request[v1.ListStatusMaintenanceRequest]) (*connect.Response[v1.ListStatusMaintenanceResponse], error)
+	// ScheduleMaintenance drafts a maintenance window and its first update
+	// (step SCHEDULED). Nothing is public until a person publishes that
+	// update.
+	//
+	// forge:custom — writes the audit event beside the rows and checks the scope.
+	ScheduleMaintenance(context.Context, *connect.Request[v1.ScheduleMaintenanceRequest]) (*connect.Response[v1.ScheduleMaintenanceResponse], error)
+	// UpdateMaintenance changes a window's title, times, components or
+	// silence_alerts (each optional). Ending early is ends_at = now;
+	// extending, a later ends_at. A published window needs what publishing
+	// does: a person in a browser session with status:publish.
+	UpdateMaintenance(context.Context, *connect.Request[v1.UpdateMaintenanceRequest]) (*connect.Response[v1.UpdateMaintenanceResponse], error)
+	// CancelMaintenance cancels a window that has not started; the page stops
+	// showing it and its silence is expired. A started window is ended
+	// instead (UpdateMaintenance). A published window needs what publishing
+	// does.
+	CancelMaintenance(context.Context, *connect.Request[v1.CancelMaintenanceRequest]) (*connect.Response[v1.CancelMaintenanceResponse], error)
 }
 
 // NewStatusServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -372,6 +507,31 @@ func NewStatusServiceHandler(svc StatusServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(statusServiceMethods.ByName("HideStatusUpdate")),
 		connect.WithHandlerOptions(opts...),
 	)
+	statusServiceListStatusMaintenanceHandler := connect.NewUnaryHandler(
+		StatusServiceListStatusMaintenanceProcedure,
+		svc.ListStatusMaintenance,
+		connect.WithSchema(statusServiceMethods.ByName("ListStatusMaintenance")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	statusServiceScheduleMaintenanceHandler := connect.NewUnaryHandler(
+		StatusServiceScheduleMaintenanceProcedure,
+		svc.ScheduleMaintenance,
+		connect.WithSchema(statusServiceMethods.ByName("ScheduleMaintenance")),
+		connect.WithHandlerOptions(opts...),
+	)
+	statusServiceUpdateMaintenanceHandler := connect.NewUnaryHandler(
+		StatusServiceUpdateMaintenanceProcedure,
+		svc.UpdateMaintenance,
+		connect.WithSchema(statusServiceMethods.ByName("UpdateMaintenance")),
+		connect.WithHandlerOptions(opts...),
+	)
+	statusServiceCancelMaintenanceHandler := connect.NewUnaryHandler(
+		StatusServiceCancelMaintenanceProcedure,
+		svc.CancelMaintenance,
+		connect.WithSchema(statusServiceMethods.ByName("CancelMaintenance")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.StatusService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case StatusServiceGetStatusPageProcedure:
@@ -390,6 +550,14 @@ func NewStatusServiceHandler(svc StatusServiceHandler, opts ...connect.HandlerOp
 			statusServiceSetComponentOverrideHandler.ServeHTTP(w, r)
 		case StatusServiceHideStatusUpdateProcedure:
 			statusServiceHideStatusUpdateHandler.ServeHTTP(w, r)
+		case StatusServiceListStatusMaintenanceProcedure:
+			statusServiceListStatusMaintenanceHandler.ServeHTTP(w, r)
+		case StatusServiceScheduleMaintenanceProcedure:
+			statusServiceScheduleMaintenanceHandler.ServeHTTP(w, r)
+		case StatusServiceUpdateMaintenanceProcedure:
+			statusServiceUpdateMaintenanceHandler.ServeHTTP(w, r)
+		case StatusServiceCancelMaintenanceProcedure:
+			statusServiceCancelMaintenanceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -429,4 +597,20 @@ func (UnimplementedStatusServiceHandler) SetComponentOverride(context.Context, *
 
 func (UnimplementedStatusServiceHandler) HideStatusUpdate(context.Context, *connect.Request[v1.HideStatusUpdateRequest]) (*connect.Response[v1.HideStatusUpdateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.HideStatusUpdate is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) ListStatusMaintenance(context.Context, *connect.Request[v1.ListStatusMaintenanceRequest]) (*connect.Response[v1.ListStatusMaintenanceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.ListStatusMaintenance is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) ScheduleMaintenance(context.Context, *connect.Request[v1.ScheduleMaintenanceRequest]) (*connect.Response[v1.ScheduleMaintenanceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.ScheduleMaintenance is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) UpdateMaintenance(context.Context, *connect.Request[v1.UpdateMaintenanceRequest]) (*connect.Response[v1.UpdateMaintenanceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.UpdateMaintenance is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) CancelMaintenance(context.Context, *connect.Request[v1.CancelMaintenanceRequest]) (*connect.Response[v1.CancelMaintenanceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.CancelMaintenance is not implemented"))
 }

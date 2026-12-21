@@ -3,9 +3,7 @@ syntax = "proto3";
 // StatusService is the written half of an environment's status page: the
 // incidents people and agents post about it, and the labelled overrides of a
 // component's measured state. Design: forge docs/proposals/status-page.md
-// (sections 3, 4 and 8; slice 5 of section 12). Maintenance windows
-// (ScheduleMaintenance, UpdateMaintenance) are a later addition to this
-// service.
+// (sections 3, 4 and 8; slice 5 of section 12).
 //
 // THE RELEASE DECLARES THE PAGE; THIS SERVICE HOLDS WHAT PEOPLE SAY ON IT. An
 // environment has a status page only when the release deployed to it declares
@@ -23,11 +21,15 @@ syntax = "proto3";
 // WHO MAY DO WHAT. Every rpc names its environment or incident; a caller who
 // is not a member of the environment's org, or a credential of another org,
 // gets NotFound, so ids are no existence oracle.
-//   - GetStatusPage, ListStatusIncidents: obs:read (every member holds it; a
-//     token must carry it, or status:write / status:publish).
-//   - CreateStatusIncident, DraftStatusUpdate, DiscardStatusDraft:
-//     status:write (org-wide or bound to the environment). People and agents
-//     both draft.
+//   - GetStatusPage, ListStatusIncidents, ListStatusMaintenance: obs:read
+//     (every member holds it; a token must carry it, or status:write /
+//     status:publish).
+//   - CreateStatusIncident, DraftStatusUpdate, DiscardStatusDraft,
+//     ScheduleMaintenance: status:write (org-wide or bound to the
+//     environment). People and agents both draft.
+//   - UpdateMaintenance, CancelMaintenance: status:write while the window is
+//     unpublished; once published (its words and times are public), what
+//     publishing needs (below).
 //   - PublishStatusUpdate, SetComponentOverride, HideStatusUpdate:
 //     status:publish (which implies status:write), AND a person's browser
 //     session of the console or the Reliant app. A CLI login, any token (a
@@ -62,6 +64,24 @@ syntax = "proto3";
 //
 // AUDIT. Every mutation writes the incident and one audit event (who, which
 // kind of author, what) in one transaction.
+//
+// MAINTENANCE WINDOWS. A window is planned downtime of some components, from
+// starts_at to ends_at. ScheduleMaintenance makes it with a DRAFT first update
+// (step SCHEDULED); nothing is public until a person publishes that update
+// (PublishStatusUpdate with maintenance_id), which publishes the window.
+// Its updates are drafted, discarded, published and hidden by the same rpcs
+// as an incident's, naming maintenance_id instead of incident_id (exactly one
+// of the two). Its status is read from the clock: SCHEDULED before starts_at,
+// IN_PROGRESS until ends_at, COMPLETED after, CANCELLED once cancelled. End
+// it early with UpdateMaintenance(ends_at = now), extend it with a later
+// ends_at; CancelMaintenance only before it starts (FailedPrecondition,
+// reason "maintenance_started", after). A window is at most 7 days long and
+// starts at most a year ahead. A window has its own revision, named and
+// bumped like an incident's. With silence_alerts, publishing the window
+// silences its components' uptime alerts for the window (an Alertmanager
+// silence, recreated when a published window's times or components change,
+// expired when it is cancelled); a silence that cannot be made never fails
+// the call: silence_error says why.
 package controlplane.v1;
 
 import "buf/validate/validate.proto";
@@ -125,8 +145,10 @@ service StatusService {
     };
   }
 
-  // DraftStatusUpdate drafts an update of an incident, or with update_id
-  // edits a draft that is not yet published.
+  // DraftStatusUpdate drafts an update of an incident or a maintenance
+  // window, or with update_id edits a draft that is not yet published. The
+  // activity event names the incident (kind status_incident) or the window
+  // (kind status_maintenance) the update is of.
   rpc DraftStatusUpdate(DraftStatusUpdateRequest) returns (DraftStatusUpdateResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -140,11 +162,13 @@ service StatusService {
         env: "response.incident.environment_id"
         scope: "response.incident.org_id"
         detail: ["update_id"]
+        writer: ACTIVITY_WRITER_HANDLER
       }
     };
   }
 
-  // DiscardStatusDraft discards a draft update. It stays in the ledger.
+  // DiscardStatusDraft discards a draft update of an incident or a window.
+  // It stays in the ledger.
   rpc DiscardStatusDraft(DiscardStatusDraftRequest) returns (DiscardStatusDraftResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -158,13 +182,16 @@ service StatusService {
         env: "response.incident.environment_id"
         scope: "response.incident.org_id"
         detail: ["update_id"]
+        writer: ACTIVITY_WRITER_HANDLER
       }
     };
   }
 
   // PublishStatusUpdate publishes a draft update, optionally with its text
-  // edited first. The first published update makes the incident public; a
-  // RESOLVED one resolves it. A person in a browser session only.
+  // edited first. The first published update makes the incident (or the
+  // window) public; a RESOLVED one resolves an incident. Publishing a
+  // window with silence_alerts silences its alerts. A person in a browser
+  // session only.
   rpc PublishStatusUpdate(PublishStatusUpdateRequest) returns (PublishStatusUpdateResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -178,6 +205,7 @@ service StatusService {
         env: "response.incident.environment_id"
         scope: "response.incident.org_id"
         detail: ["update_id"]
+        writer: ACTIVITY_WRITER_HANDLER
       }
     };
   }
@@ -221,6 +249,81 @@ service StatusService {
         env: "response.incident.environment_id"
         scope: "response.incident.org_id"
         detail: ["update_id"]
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+
+  // ListStatusMaintenance lists an environment's maintenance windows, newest
+  // start first: those not completed and not cancelled (drafts included),
+  // and every other with include_past.
+  //
+  // forge:custom — membership- and scope-checked read.
+  rpc ListStatusMaintenance(ListStatusMaintenanceRequest) returns (ListStatusMaintenanceResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // ScheduleMaintenance drafts a maintenance window and its first update
+  // (step SCHEDULED). Nothing is public until a person publishes that
+  // update.
+  //
+  // forge:custom — writes the audit event beside the rows and checks the scope.
+  rpc ScheduleMaintenance(ScheduleMaintenanceRequest) returns (ScheduleMaintenanceResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "schedule"
+        target: {
+          kind: "status_maintenance"
+          id: "response.maintenance.id"
+          label: "response.maintenance.title"
+        }
+        env: "environment_id"
+        scope: "response.maintenance.org_id"
+      }
+    };
+  }
+
+  // UpdateMaintenance changes a window's title, times, components or
+  // silence_alerts (each optional). Ending early is ends_at = now;
+  // extending, a later ends_at. A published window needs what publishing
+  // does: a person in a browser session with status:publish.
+  rpc UpdateMaintenance(UpdateMaintenanceRequest) returns (UpdateMaintenanceResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "status_maintenance"
+          id: "maintenance_id"
+          label: "response.maintenance.title"
+        }
+        env: "response.maintenance.environment_id"
+        scope: "response.maintenance.org_id"
+      }
+    };
+  }
+
+  // CancelMaintenance cancels a window that has not started; the page stops
+  // showing it and its silence is expired. A started window is ended
+  // instead (UpdateMaintenance). A published window needs what publishing
+  // does.
+  rpc CancelMaintenance(CancelMaintenanceRequest) returns (CancelMaintenanceResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "cancel"
+        target: {
+          kind: "status_maintenance"
+          id: "maintenance_id"
+          label: "response.maintenance.title"
+        }
+        env: "response.maintenance.environment_id"
+        scope: "response.maintenance.org_id"
       }
     };
   }
@@ -261,7 +364,7 @@ enum StatusComponentState {
   STATUS_COMPONENT_STATE_OPERATIONAL = 1;
   STATUS_COMPONENT_STATE_DEGRADED = 2;
   STATUS_COMPONENT_STATE_OUTAGE = 3;
-  // A published maintenance window covers it (a later addition).
+  // A published maintenance window in progress covers it.
   STATUS_COMPONENT_STATE_MAINTENANCE = 4;
   // No current measurement: never shown as operational.
   STATUS_COMPONENT_STATE_NO_DATA = 5;
@@ -281,8 +384,12 @@ message StatusPageComponent {
   StatusComponentState override_state = 5;
   // The incident whose override is in force; "" when none.
   string override_incident_id = 6;
-  // What the page shows: override_state when set, else measured_state.
+  // What the page shows: override_state when set, else MAINTENANCE while
+  // maintenance_id is set, else measured_state.
   StatusComponentState state = 7;
+  // The published maintenance window in progress that covers it; "" when
+  // none.
+  string maintenance_id = 8;
 }
 
 // StatusIncident is one incident of one environment, with every update.
@@ -327,10 +434,12 @@ message StatusIncidentComponent {
   string override_set_by = 4;
 }
 
-// StatusUpdate is one update of an incident.
+// StatusUpdate is one update of an incident or of a maintenance window.
 message StatusUpdate {
   string id = 1;
+  // The incident it is of; "" for a window's update.
   string incident_id = 2;
+  // The step an incident's update announces; UNSPECIFIED for a window's.
   StatusIncidentStatus status = 3;
   // Plain text; a blank line starts a paragraph. Never rendered as HTML.
   string body = 4;
@@ -352,6 +461,62 @@ message StatusUpdate {
   google.protobuf.Timestamp hidden_at = 15;
   string hidden_by = 16;
   string hidden_reason = 17;
+  // The maintenance window it is of; "" for an incident's update.
+  string maintenance_id = 18;
+  // The step a window's update announces (SCHEDULED, IN_PROGRESS or
+  // COMPLETED); UNSPECIFIED for an incident's.
+  StatusMaintenanceStatus maintenance_status = 19;
+}
+
+// StatusMaintenanceStatus is a maintenance window's lifecycle step, and the
+// step each of its updates announces (never CANCELLED).
+enum StatusMaintenanceStatus {
+  STATUS_MAINTENANCE_STATUS_UNSPECIFIED = 0;
+  // Announced; starts_at is ahead.
+  STATUS_MAINTENANCE_STATUS_SCHEDULED = 1;
+  // Between starts_at and ends_at.
+  STATUS_MAINTENANCE_STATUS_IN_PROGRESS = 2;
+  // ends_at has passed.
+  STATUS_MAINTENANCE_STATUS_COMPLETED = 3;
+  // Cancelled before it started; not shown on the page.
+  STATUS_MAINTENANCE_STATUS_CANCELLED = 4;
+}
+
+// StatusMaintenance is one maintenance window of one environment, with
+// every update.
+message StatusMaintenance {
+  string id = 1;
+  string org_id = 2;
+  string environment_id = 3;
+  string title = 4;
+  // The components it covers, in the order listed.
+  repeated string component_ids = 5;
+  google.protobuf.Timestamp starts_at = 6;
+  google.protobuf.Timestamp ends_at = 7;
+  // Read from the clock at the time of the call (and cancelled_at).
+  StatusMaintenanceStatus status = 8;
+  google.protobuf.Timestamp cancelled_at = 9;
+  // When its first update was published; unset while it is a draft.
+  google.protobuf.Timestamp published_at = 10;
+  // Whether the public page shows it: published, not cancelled, with at
+  // least one published update that is not hidden.
+  bool public = 11;
+  // Every update, oldest first: drafts, discarded and hidden ones included.
+  repeated StatusUpdate updates = 12;
+  int64 revision = 13;
+  google.protobuf.Timestamp created_at = 14;
+  google.protobuf.Timestamp updated_at = 15;
+  // Who scheduled it: "person" or "agent".
+  string created_by_kind = 16;
+  string created_by = 17;
+  // Whether publishing it silences its components' uptime alerts for the
+  // window.
+  bool silence_alerts = 18;
+  // The Alertmanager silence in force; "" when none.
+  string silence_id = 19;
+  // Why the last attempt to silence (or to end the silence) failed; ""
+  // when it did not.
+  string silence_error = 20;
 }
 
 message GetStatusPageRequest {
@@ -373,6 +538,10 @@ message GetStatusPageResponse {
   // and a browser session) here, so a client shows only what will work.
   bool can_draft = 5;
   bool can_publish = 6;
+  // The maintenance windows not cancelled and not completed more than 7
+  // days ago, drafts included: in progress first, then scheduled (soonest
+  // first), then completed (newest end first).
+  repeated StatusMaintenance maintenance = 7;
 }
 
 message ListStatusIncidentsRequest {
@@ -440,49 +609,76 @@ message CreateStatusIncidentResponse {
 }
 
 message DraftStatusUpdateRequest {
-  string incident_id = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 128
-  }];
+  option (buf.validate.message).cel = {
+    id: "status_update_subject"
+    message: "exactly one of incident_id and maintenance_id"
+    expression: "(this.incident_id != '') != (this.maintenance_id != '')"
+  };
+  option (buf.validate.message).cel = {
+    id: "status_update_step"
+    message: "an incident's update names status, a maintenance window's maintenance_status"
+    expression: "this.incident_id != '' ? (this.status != 0 && this.maintenance_status == 0) : (this.maintenance_status != 0 && this.status == 0)"
+  };
+  // The incident whose update it is; or maintenance_id (exactly one).
+  string incident_id = 1 [(buf.validate.field).string.max_len = 128];
   int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
-  // A draft of this incident to edit; "" drafts a new update.
+  // A draft of this incident or window to edit; "" drafts a new update.
   string update_id = 3 [(buf.validate.field).string.max_len = 128];
-  StatusIncidentStatus status = 4 [(buf.validate.field).enum = {
-    defined_only: true
-    not_in: [0]
-  }];
+  // An incident's update's step.
+  StatusIncidentStatus status = 4 [(buf.validate.field).enum.defined_only = true];
   string body = 5 [(buf.validate.field).string = {
     min_len: 1
     max_len: 5000
   }];
+  // The maintenance window whose update it is; or incident_id.
+  string maintenance_id = 6 [(buf.validate.field).string.max_len = 128];
+  // A window's update's step: SCHEDULED, IN_PROGRESS or COMPLETED.
+  StatusMaintenanceStatus maintenance_status = 7 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [4]
+  }];
 }
 
 message DraftStatusUpdateResponse {
+  // The incident, when the update is an incident's.
   StatusIncident incident = 1;
   string update_id = 2;
+  // The window, when the update is a window's.
+  StatusMaintenance maintenance = 3;
 }
 
 message DiscardStatusDraftRequest {
-  string incident_id = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 128
-  }];
+  option (buf.validate.message).cel = {
+    id: "status_update_subject"
+    message: "exactly one of incident_id and maintenance_id"
+    expression: "(this.incident_id != '') != (this.maintenance_id != '')"
+  };
+  // The incident whose update it is; or maintenance_id (exactly one).
+  string incident_id = 1 [(buf.validate.field).string.max_len = 128];
   int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
   string update_id = 3 [(buf.validate.field).string = {
     min_len: 1
     max_len: 128
   }];
+  // The maintenance window whose update it is; or incident_id.
+  string maintenance_id = 4 [(buf.validate.field).string.max_len = 128];
 }
 
 message DiscardStatusDraftResponse {
+  // The incident, when the update is an incident's.
   StatusIncident incident = 1;
+  // The window, when the update is a window's.
+  StatusMaintenance maintenance = 2;
 }
 
 message PublishStatusUpdateRequest {
-  string incident_id = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 128
-  }];
+  option (buf.validate.message).cel = {
+    id: "status_update_subject"
+    message: "exactly one of incident_id and maintenance_id"
+    expression: "(this.incident_id != '') != (this.maintenance_id != '')"
+  };
+  // The incident whose update it is; or maintenance_id (exactly one).
+  string incident_id = 1 [(buf.validate.field).string.max_len = 128];
   int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
   string update_id = 3 [(buf.validate.field).string = {
     min_len: 1
@@ -494,10 +690,15 @@ message PublishStatusUpdateRequest {
     min_len: 1
     max_len: 5000
   }];
+  // The maintenance window whose update it is; or incident_id.
+  string maintenance_id = 5 [(buf.validate.field).string.max_len = 128];
 }
 
 message PublishStatusUpdateResponse {
+  // The incident, when the update is an incident's.
   StatusIncident incident = 1;
+  // The window, when the update is a window's.
+  StatusMaintenance maintenance = 2;
 }
 
 message SetComponentOverrideRequest {
@@ -527,10 +728,13 @@ message SetComponentOverrideResponse {
 }
 
 message HideStatusUpdateRequest {
-  string incident_id = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 128
-  }];
+  option (buf.validate.message).cel = {
+    id: "status_update_subject"
+    message: "exactly one of incident_id and maintenance_id"
+    expression: "(this.incident_id != '') != (this.maintenance_id != '')"
+  };
+  // The incident whose update it is; or maintenance_id (exactly one).
+  string incident_id = 1 [(buf.validate.field).string.max_len = 128];
   int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
   string update_id = 3 [(buf.validate.field).string = {
     min_len: 1
@@ -540,8 +744,113 @@ message HideStatusUpdateRequest {
     min_len: 1
     max_len: 500
   }];
+  // The maintenance window whose update it is; or incident_id.
+  string maintenance_id = 5 [(buf.validate.field).string.max_len = 128];
 }
 
 message HideStatusUpdateResponse {
+  // The incident, when the update is an incident's.
   StatusIncident incident = 1;
+  // The window, when the update is a window's.
+  StatusMaintenance maintenance = 2;
+}
+
+message ListStatusMaintenanceRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // Also list completed and cancelled windows.
+  bool include_past = 2;
+  // Unset or 0 = 50; max 200.
+  int32 page_size = 3 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 200
+  ];
+  // next_page_token from the previous page.
+  string page_token = 4 [(buf.validate.field).string.max_len = 512];
+}
+
+message ListStatusMaintenanceResponse {
+  repeated StatusMaintenance maintenance = 1;
+  string next_page_token = 2;
+}
+
+message ScheduleMaintenanceRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  string title = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  // The covered components' ids, at least one.
+  repeated string component_ids = 3 [
+    (buf.validate.field).repeated.min_items = 1,
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.unique = true,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+  // When it starts: at most a year ahead.
+  google.protobuf.Timestamp starts_at = 4 [(buf.validate.field).required = true];
+  // When it ends: after starts_at, in the future, at most 7 days after
+  // starts_at.
+  google.protobuf.Timestamp ends_at = 5 [(buf.validate.field).required = true];
+  // The first update's text, drafted (step SCHEDULED).
+  string body = 6 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 5000
+  }];
+  // Silence the components' uptime alerts for the window once it is
+  // published.
+  bool silence_alerts = 7;
+}
+
+message ScheduleMaintenanceResponse {
+  StatusMaintenance maintenance = 1;
+  // The drafted first update.
+  string update_id = 2;
+}
+
+message UpdateMaintenanceRequest {
+  string maintenance_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
+  // Each field below is optional: unset leaves it as it is.
+  optional string title = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  // Only while the window has not started.
+  google.protobuf.Timestamp starts_at = 4;
+  // now ends it early; a later time extends it.
+  google.protobuf.Timestamp ends_at = 5;
+  // Replaces the covered components; empty leaves them as they are.
+  repeated string component_ids = 6 [
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.unique = true,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+  optional bool silence_alerts = 7;
+}
+
+message UpdateMaintenanceResponse {
+  StatusMaintenance maintenance = 1;
+}
+
+message CancelMaintenanceRequest {
+  string maintenance_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
+}
+
+message CancelMaintenanceResponse {
+  StatusMaintenance maintenance = 1;
 }

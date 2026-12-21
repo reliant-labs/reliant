@@ -34,6 +34,7 @@ vi.mock("@/components/forge-ui/link", () => ({
 
 const HREFS: StatusPageHrefs = {
   incident: (id) => `/forge/p/shop/observability/status-page?env=prod&incident=${id}`,
+  maintenance: (id) => `/forge/p/shop/observability/status-page?env=prod&maintenance=${id}`,
   list: "/forge/p/shop/observability/status-page?env=prod",
   dashboards: "/forge/p/shop/observability/dashboards?env=prod",
 };
@@ -52,6 +53,7 @@ function Harness({ initialIncident, onOpened = () => {} }: { initialIncident?: s
         onOpened(incident.id);
         setIncidentId(incident.id);
       }}
+      onScheduled={() => {}}
       hrefs={HREFS}
     />
   );

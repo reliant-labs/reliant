@@ -4,9 +4,10 @@
  * The Uptime & Status page on the public demo: the route's page over the
  * shop fixture transport, which serves the shop pack's StatusService
  * (fixtures/shop/handlers/status.ts). prod shows shop's page with maya's
- * override and the story's incident (an agent's draft waiting); staging
- * declares no page; every write control is off, as the demo's read-only
- * shell says.
+ * override and the story's incident (an agent's draft waiting), jon's
+ * maintenance window in progress over Order tracking and the agent's draft
+ * window for tomorrow night; staging declares no page; every write control
+ * is off, as the demo's read-only shell says.
  */
 
 import type { ReactNode } from "react";
@@ -29,7 +30,7 @@ vi.mock("../../../Console/consoleContext", () => ({
     },
     setEnv: vi.fn(),
     href: (target: { kind: string }, search?: Record<string, unknown>) =>
-      `/forge/p/shop/${target.kind === "status-page" ? "observability/status-page" : "observability/dashboards"}${search?.incident ? `?incident=${String(search.incident)}` : ""}`,
+      `/forge/p/shop/${target.kind === "status-page" ? "observability/status-page" : "observability/dashboards"}${search?.incident ? `?incident=${String(search.incident)}` : ""}${search?.maintenance ? `?maintenance=${String(search.maintenance)}` : ""}`,
   }),
 }));
 vi.mock("@/components/forge-ui/link", () => ({
@@ -104,6 +105,40 @@ describe("the Uptime & Status page on the demo", () => {
     expect(await screen.findByTestId("status-update-su-emails-2")).toHaveAttribute("data-phase", "hidden");
     expect(screen.getByTestId("status-update-hidden-reason")).toHaveTextContent("Named the internal mail relay");
     expect(screen.getByTestId("status-update-su-emails-3")).toHaveAttribute("data-phase", "discarded");
+  });
+
+  it("shows the maintenance in progress over Order tracking, and the agent's draft window for tomorrow night", async () => {
+    demo();
+    const tracking = await screen.findByTestId("status-component-order-tracking");
+    expect(within(tracking).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Order tracking", "Operational", "MaintenanceUnder maintenance"]);
+    expect(screen.getByTestId("status-under-maintenance-order-tracking")).toHaveAttribute("href", "/forge/p/shop/observability/status-page?maintenance=sm-order-tracking-db");
+    const running = within(screen.getByTestId("status-maintenance-group-in-progress")).getByTestId("status-maintenance-sm-order-tracking-db");
+    expect(running).toHaveTextContent("Moving order tracking to a new database");
+    expect(running).toHaveTextContent("In progress");
+    const scheduled = within(screen.getByTestId("status-maintenance-group-scheduled")).getByTestId("status-maintenance-sm-search-rebuild");
+    expect(scheduled).toHaveTextContent("Rebuilding the storefront search index");
+    expect(scheduled).toHaveTextContent("1 draft to publish");
+    expect(screen.getByRole("button", { name: /Schedule maintenance/ })).toBeDisabled();
+  });
+
+  it("opens the window in progress: its published updates, its silence, and no write that works", async () => {
+    scope.search = { maintenance: "sm-order-tracking-db" };
+    demo();
+    expect(await screen.findByTestId("status-update-smu-order-db-2")).toHaveAttribute("data-phase", "published");
+    expect(screen.getByTestId("status-update-smu-order-db-2")).toHaveTextContent("In progress");
+    expect(screen.getByTestId("status-maintenance-silence-note")).toHaveTextContent("silenced for the window");
+    expect(screen.getByTestId("status-maintenance-end")).toBeDisabled();
+    expect(screen.getByTestId("status-maintenance-edit")).toBeDisabled();
+  });
+
+  it("opens the agent's draft window with its first update waiting for a person", async () => {
+    scope.search = { maintenance: "sm-search-rebuild" };
+    demo();
+    const draft = await screen.findByTestId("status-update-smu-search-1");
+    expect(draft).toHaveAttribute("data-phase", "draft");
+    expect(within(draft).getByTestId("status-update-author")).toHaveTextContent("Agent");
+    expect(within(draft).getByTestId("status-publish")).toBeDisabled();
+    expect(screen.getByTestId("status-maintenance-detail")).toHaveTextContent("Not public");
   });
 
   it("says staging declares no page, with the declaration to add", async () => {

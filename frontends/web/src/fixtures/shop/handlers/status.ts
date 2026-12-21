@@ -6,7 +6,8 @@
  * control-plane would answer them. The pack composes them with the other
  * services' handlers (../index.ts shopScenario).
  *
- * The data is shop's story (model/status.ts): prod declares a page, dev and
+ * The data is shop's story (model/status.ts): prod declares a page (its
+ * incidents and maintenance windows), dev and
  * staging do not, and are refused as the server refuses them (NotFound,
  * reason status_page_not_declared). Writes are not served here: the pack's
  * read-only transport refuses them.
@@ -17,9 +18,11 @@ import { Code, ConnectError } from "@connectrpc/connect";
 
 import {
   ListStatusIncidentsResponseSchema,
+  ListStatusMaintenanceResponseSchema,
   StatusService,
   type GetStatusPageRequest,
   type ListStatusIncidentsRequest,
+  type ListStatusMaintenanceRequest,
 } from "@/gen/controlplane/services/status/v1/status_pb";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
@@ -34,6 +37,7 @@ const rpc = (method: string) => `${StatusService.typeName}/${method}`;
 export const STATUS_RPCS = {
   getStatusPage: rpc("GetStatusPage"),
   listStatusIncidents: rpc("ListStatusIncidents"),
+  listStatusMaintenance: rpc("ListStatusMaintenance"),
 } as const;
 
 /** What the server answers for an environment whose current release declares no forge.StatusPage. */
@@ -57,6 +61,10 @@ export function statusHandlers(now: () => number = demoNow, scope: PackScope = D
     [STATUS_RPCS.listStatusIncidents]: (req: ListStatusIncidentsRequest) => {
       if (!answers().page(req.environmentId)) throw notDeclared();
       return create(ListStatusIncidentsResponseSchema, { incidents: answers().incidents(req.environmentId, req.includeResolved) });
+    },
+    [STATUS_RPCS.listStatusMaintenance]: (req: ListStatusMaintenanceRequest) => {
+      if (!answers().page(req.environmentId)) throw notDeclared();
+      return create(ListStatusMaintenanceResponseSchema, { maintenance: answers().maintenance(req.environmentId) });
     },
   };
   return withMessageRequests(scopedToDemo(handlers, [StatusService], scope), [StatusService]);

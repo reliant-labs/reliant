@@ -12,6 +12,15 @@
  * update, and is resolved by publishing a RESOLVED update. Updates are
  * append-only: a draft may be edited or discarded, a published update never
  * changes and may only be hidden, with a reason.
+ *
+ * A maintenance window is planned downtime of some components, from
+ * starts_at to ends_at. It is scheduled as a draft with a draft first update
+ * (by a person or an agent) and becomes public when a person publishes that
+ * update; its updates go through the same rpcs as an incident's, naming
+ * maintenance_id instead. Its status is read from the clock by the server:
+ * scheduled, in progress, completed, or cancelled (only before it starts).
+ * While it is unpublished, status:write changes it; once published, what
+ * publishing needs.
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -22,8 +31,10 @@ import {
   StatusComponentState,
   StatusIncidentImpact,
   StatusIncidentStatus,
+  StatusMaintenanceStatus,
   StatusUpdateState,
   type StatusIncident,
+  type StatusMaintenance,
   type StatusPageComponent,
   type StatusUpdate,
 } from "@/gen/controlplane/services/status/v1/status_pb";
@@ -102,6 +113,112 @@ export function incidentTone(incident: Pick<StatusIncident, "status" | "publishe
 
 export const isResolved = (incident: Pick<StatusIncident, "status">) => incident.status === StatusIncidentStatus.RESOLVED;
 
+// ── Maintenance windows ─────────────────────────────────────────────────────
+
+/** What an update is of: an incident or a maintenance window. Both carry their updates and a revision. */
+export type StatusSubject = StatusIncident | StatusMaintenance;
+
+export const isMaintenance = (subject: StatusSubject): subject is StatusMaintenance => subject.$typeName === "controlplane.v1.StatusMaintenance";
+
+/** The request fields naming `subject`: exactly one of incident_id and maintenance_id, and the revision read. */
+export const subjectRef = (subject: StatusSubject) =>
+  isMaintenance(subject) ? { maintenanceId: subject.id, expectedRevision: subject.revision } : { incidentId: subject.id, expectedRevision: subject.revision };
+
+/** The steps a window's update announces, in order (never CANCELLED). */
+export const MAINTENANCE_STEPS = [StatusMaintenanceStatus.SCHEDULED, StatusMaintenanceStatus.IN_PROGRESS, StatusMaintenanceStatus.COMPLETED] as const;
+
+export const MAINTENANCE_LABELS: Record<StatusMaintenanceStatus, string> = {
+  [StatusMaintenanceStatus.UNSPECIFIED]: "Unknown",
+  [StatusMaintenanceStatus.SCHEDULED]: "Scheduled",
+  [StatusMaintenanceStatus.IN_PROGRESS]: "In progress",
+  [StatusMaintenanceStatus.COMPLETED]: "Completed",
+  [StatusMaintenanceStatus.CANCELLED]: "Cancelled",
+};
+
+export const MAINTENANCE_HINTS: Record<StatusMaintenanceStatus, string> = {
+  [StatusMaintenanceStatus.UNSPECIFIED]: "",
+  [StatusMaintenanceStatus.SCHEDULED]: "Announce the work ahead of time: what changes, and what your users may notice.",
+  [StatusMaintenanceStatus.IN_PROGRESS]: "The work has started.",
+  [StatusMaintenanceStatus.COMPLETED]: "The work is done and everything is back.",
+  [StatusMaintenanceStatus.CANCELLED]: "",
+};
+
+export function maintenanceTone(w: Pick<StatusMaintenance, "status">): StatusTone {
+  return w.status === StatusMaintenanceStatus.COMPLETED ? "success" : "neutral";
+}
+
+/** The step an update announces, for the reader: an incident's or a window's. */
+export function updateStepLabel(update: Pick<StatusUpdate, "maintenanceId" | "maintenanceStatus" | "status">): string {
+  return update.maintenanceId ? MAINTENANCE_LABELS[update.maintenanceStatus] : STATUS_LABELS[update.status];
+}
+
+/** The step an update announces, as a number to compare: a window's maintenance_status, else an incident's status. */
+export const updateStep = (update: Pick<StatusUpdate, "maintenanceId" | "maintenanceStatus" | "status">): number => (update.maintenanceId ? update.maintenanceStatus : update.status);
+
+/**
+ * Whether the reader may change a window (edit it, end it, cancel it):
+ * status:write while it is unpublished; once published its title and times
+ * are public words, so what publishing needs (status.proto, WHO MAY DO WHAT).
+ */
+export function mayChangeMaintenance(w: Pick<StatusMaintenance, "publishedAt">, canDraft: boolean, canPublish: boolean): boolean {
+  return w.publishedAt ? canPublish : canDraft;
+}
+
+/** A window's list, as the page reads it: in progress, then scheduled (soonest first), then the past (newest end first). */
+export function groupMaintenance(windows: readonly StatusMaintenance[]) {
+  const by = (status: StatusMaintenanceStatus) => windows.filter((w) => w.status === status);
+  const start = (w: StatusMaintenance) => tsMs(w.startsAt) ?? 0;
+  const end = (w: StatusMaintenance) => tsMs(w.endsAt) ?? 0;
+  return {
+    inProgress: by(StatusMaintenanceStatus.IN_PROGRESS),
+    scheduled: by(StatusMaintenanceStatus.SCHEDULED).sort((a, b) => start(a) - start(b)),
+    past: windows.filter((w) => w.status === StatusMaintenanceStatus.COMPLETED || w.status === StatusMaintenanceStatus.CANCELLED).sort((a, b) => end(b) - end(a)),
+  };
+}
+
+const WINDOW_DAY: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+const WINDOW_TIME: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hour12: false };
+
+/** A window's times in the reader's time zone: "Dec 18, 02:00 – 04:00 UTC", the date repeated only when it changes. */
+export function formatWindow(startMs: number | null, endMs: number | null): string {
+  if (startMs === null || endMs === null) return "";
+  const start = new Date(startMs);
+  const end = new Date(endMs);
+  const day = (date: Date) => date.toLocaleDateString(undefined, WINDOW_DAY);
+  const time = (date: Date) => date.toLocaleTimeString(undefined, WINDOW_TIME);
+  const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" }).formatToParts(end).find((part) => part.type === "timeZoneName")?.value ?? "";
+  const ends = start.toDateString() === end.toDateString() ? time(end) : `${day(end)}, ${time(end)}`;
+  return `${day(start)}, ${time(start)} – ${ends}${zone ? ` ${zone}` : ""}`;
+}
+
+/** The longest a window may be, and how far ahead it may start (status.proto, MAINTENANCE WINDOWS). */
+export const MAINTENANCE_MAX_MS = 7 * 24 * 3_600_000;
+export const MAINTENANCE_AHEAD_MS = 365 * 24 * 3_600_000;
+
+/** Why a window's times will be refused, in the page's words; null when they are fine. */
+export function windowProblem(startMs: number | null, endMs: number | null, now: number): string | null {
+  if (startMs === null || endMs === null) return "Pick when it starts and when it ends.";
+  if (endMs <= startMs) return "It has to end after it starts.";
+  if (endMs - startMs > MAINTENANCE_MAX_MS) return "A maintenance window is at most 7 days long.";
+  if (startMs > now + MAINTENANCE_AHEAD_MS) return "A maintenance window starts at most a year ahead.";
+  if (endMs <= now) return "That window is already over: pick an end in the future.";
+  return null;
+}
+
+/** A time as a `datetime-local` input's value, in the reader's time zone (minutes). */
+export function toLocalInput(ms: number): string {
+  const date = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** A `datetime-local` input's value as a time, or null when it is empty or not one. */
+export function fromLocalInput(value: string): number | null {
+  if (!value) return null;
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
 /** Where one update is in its life. A hidden update was published, then taken off the page. */
 export type UpdatePhase = "draft" | "published" | "hidden" | "discarded";
 
@@ -150,29 +267,41 @@ export const HIDE_REASON_MAX = 500;
 
 /**
  * EXACTLY what publishing `update` (with `body`) puts on the public page:
- * the allowlist of the public projection (summary.json posted_incidents,
- * forge.status/v1): the incident's title, impact and affected components by
- * NAME, then the update's step and text. Never its author, never whether an
- * agent wrote it, never a draft, never an id.
+ * the allowlist of the public projection (summary.json posted_incidents and
+ * maintenance, forge.status/v1): the incident's title, impact and affected
+ * components by NAME (a window's title, times and components), then the
+ * update's step and text. Never its author, never whether an agent wrote
+ * it, never a draft, never an id.
  */
 export interface PublicPreview {
-  /** Whether publishing this makes the incident public (its first published update). */
+  kind: "incident" | "maintenance";
+  /** Whether publishing this makes the incident (or the window) public: its first published update. */
   firstPublish: boolean;
   title: string;
-  impact: string;
+  /** What the page says beside the title: an incident's impact ("Major impact"), a window's times. */
+  detail: string;
   components: string[];
   status: string;
   paragraphs: string[];
 }
 
-export function publicPreview(incident: StatusIncident, update: Pick<StatusUpdate, "status">, body: string, components: readonly StatusPageComponent[]): PublicPreview {
-  const names = new Map(components.map((component) => [component.id, component.name]));
+export function publicPreview(
+  subject: StatusSubject,
+  update: Pick<StatusUpdate, "status" | "maintenanceId" | "maintenanceStatus">,
+  body: string,
+  components: readonly StatusPageComponent[]
+): PublicPreview {
+  const names = componentNames(components);
+  const maintenance = isMaintenance(subject);
   return {
-    firstPublish: !incident.publishedAt,
-    title: incident.title,
-    impact: IMPACT_LABELS[incident.impact],
-    components: incident.components.map((component) => names.get(component.componentId) ?? component.componentId),
-    status: STATUS_LABELS[update.status],
+    kind: maintenance ? "maintenance" : "incident",
+    firstPublish: !subject.publishedAt,
+    title: subject.title,
+    detail: maintenance ? formatWindow(tsMs(subject.startsAt), tsMs(subject.endsAt)) : `${IMPACT_LABELS[subject.impact]} impact`,
+    components: maintenance
+      ? subject.componentIds.map((id) => names.get(id) ?? id)
+      : subject.components.map((component) => names.get(component.componentId) ?? component.componentId),
+    status: updateStepLabel(update),
     paragraphs: paragraphs(body),
   };
 }
@@ -181,8 +310,8 @@ export function publicPreview(incident: StatusIncident, update: Pick<StatusUpdat
 
 export const tsMs = (ts: Timestamp | undefined): number | null => (ts ? timestampMs(ts) : null);
 
-/** The newer of two reads of one incident, by revision: a write's answer may arrive before the refetch does. */
-export function newerIncident(read: StatusIncident | undefined, written: StatusIncident | undefined): StatusIncident | undefined {
+/** The newer of two reads of one incident (or window), by revision: a write's answer may arrive before the refetch does. */
+export function newerIncident<T extends StatusSubject>(read: T | undefined, written: T | undefined): T | undefined {
   if (!written || (read && read.id !== written.id)) return read;
   if (!read) return written;
   return written.revision > read.revision ? written : read;
@@ -205,12 +334,18 @@ export const componentNames = (components: readonly StatusPageComponent[]) => ne
  *   session-required  PermissionDenied "console_session_required": publish,
  *                     override and hide need a person in a browser session.
  *   component         InvalidArgument "component_not_declared".
+ *   started           FailedPrecondition "maintenance_started": the window
+ *                     began, so it can't be cancelled (or its start moved);
+ *                     it can be ended now instead.
  *   denied            any other PermissionDenied / Unauthenticated.
  *   invalid           any other InvalidArgument / FailedPrecondition.
  *   not-found         NotFound: no such environment or incident (or not this org's).
  *   unavailable       everything else.
  */
-export type StatusErrorKind = "not-declared" | "not-available" | "conflict" | "session-required" | "component" | "denied" | "invalid" | "not-found" | "unavailable";
+export type StatusErrorKind = "not-declared" | "not-available" | "conflict" | "session-required" | "component" | "started" | "denied" | "invalid" | "not-found" | "unavailable";
+
+/** What a write was about, so a failure names it: an incident, or a maintenance window. */
+export type StatusWriteSubject = "incident" | "maintenance";
 
 export function statusErrorKind(error: unknown): StatusErrorKind {
   if (!(error instanceof ConnectError)) return "unavailable";
@@ -218,6 +353,7 @@ export function statusErrorKind(error: unknown): StatusErrorKind {
   if (hasErrorReason(error, "status_revision_conflict")) return "conflict";
   if (hasErrorReason(error, "console_session_required")) return "session-required";
   if (hasErrorReason(error, "component_not_declared")) return "component";
+  if (hasErrorReason(error, "maintenance_started")) return "started";
   switch (error.code) {
     case Code.Unimplemented:
       return "not-available";
@@ -241,23 +377,30 @@ function serverWords(error: unknown): string {
   return "";
 }
 
-/** One sentence for a failed read or write, in the page's words. */
-export function describeStatusError(error: unknown): string {
+/** One sentence for a failed read or write, in the page's words; `subject` names what the write was about. */
+export function describeStatusError(error: unknown, subject: StatusWriteSubject = "incident"): string {
+  const noun = subject === "maintenance" ? "maintenance window" : "incident";
   switch (statusErrorKind(error)) {
     case "not-declared":
       return "This environment's current release declares no status page.";
     case "not-available":
-      return "This control plane doesn't run status pages yet.";
+      return subject === "maintenance" ? "This control plane doesn't run maintenance windows yet." : "This control plane doesn't run status pages yet.";
     case "conflict":
-      return "Someone else changed this incident while you were working on it, so nothing was saved. It now shows the latest: check it, then try again.";
+      return `Someone else changed this ${noun} while you were working on it, so nothing was saved. It now shows the latest: check it, then try again.`;
     case "session-required":
-      return "Only a person signed in to the console in a browser can publish, override a component or hide an update. This session can't (a CLI login, a token, or an agent acting for you): open the console in your browser and do it there.";
+      return subject === "maintenance"
+        ? "Only a person signed in to the console in a browser can publish a maintenance window's updates, or change or cancel a window that is published. This session can't (a CLI login, a token, or an agent acting for you): open the console in your browser and do it there."
+        : "Only a person signed in to the console in a browser can publish, override a component or hide an update. This session can't (a CLI login, a token, or an agent acting for you): open the console in your browser and do it there.";
     case "component":
       return "That component isn't on this environment's status page any more. Reload the page to see what the current release declares.";
+    case "started":
+      return "This maintenance window has already started, so it can't be cancelled. End it now instead.";
     case "denied":
-      return "You don't have permission to do that here: drafting needs status:write, and publishing needs status:publish.";
+      return subject === "maintenance"
+        ? "You don't have permission to do that here: scheduling needs status:write, and publishing, or changing a published window, needs status:publish."
+        : "You don't have permission to do that here: drafting needs status:write, and publishing needs status:publish.";
     case "not-found":
-      return "That incident or environment isn't there any more.";
+      return `That ${noun} or environment isn't there any more.`;
     case "invalid":
       return serverWords(error) || "The control plane refused that.";
     default:
