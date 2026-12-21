@@ -10,10 +10,11 @@ design depends on does not yet work end to end. Everything below is labelled
 **merged**, **in review** or **prototype**, and a prototype is a working
 experiment, not a product.
 
-On 2026-12-19 the prototype was brought up on a dev worktree stack: the session,
-the `fast` think and the backing chat's real `spawn` run live (see
-[Running the prototype](#running-the-prototype-dev)). The Deepgram stages wait
-on the key reaching dev's LiteLLM.
+On 2026-12-21 the whole prototype ran live on a dev worktree stack, Flux included,
+and its live E2E passed: transcript, streamed think, early TTS, barge-in, and a real
+`spawn` with its completion spoken. End of speech to first audio: about 0.62 s
+(Flux with eager start, Haiku on us-east5), down from 1.7–2.0 s (nova-3); see
+[Running the prototype](#running-the-prototype-dev).
 
 ## Where each piece stands
 
@@ -185,7 +186,14 @@ Both checkouts are on `proto/voice-front-agent`, as siblings named
    Pass the master key too: compose's default is not the stack's.
    `reliant secret exec` cannot do this on a BYO machine today (its daemon
    credential is not machine-bound), so the key goes in by hand.
-3. **Bring the stack up** in `voice`: `reliant forge env up dev --watch`.
+3. **Bring the stack up** in `voice`: `reliant forge env up dev --watch` (nova-3,
+   compose's official LiteLLM). For Flux, run a LiteLLM from prod's patched image
+   beside compose's, on the same database and config, and point this stack's host
+   processes at it:
+   `reliant forge env up dev --watch -D litellm_url=http://localhost:<its port> -D voice_stt=flux`.
+   That LiteLLM's config pins `claude-haiku-4-5` to Vertex `us-east5` (measured TTFT
+   median 320 ms vs 440 ms on `global`). Leave every other model on the shared region:
+   us-east5 has no Opus quota.
    `reliant forge env config dev --workload reliant-web` names the web port
    (`FRONTEND_PORT`). `/v1/voice/session` is mounted when platform-api logs
    `voice-proto: mounted /v1/voice/session (dev only)` with `think_model`
@@ -210,6 +218,8 @@ real sub-agent through the backing chat followed by its spoken completion.
 `--backing-chat-only` runs only the spawn half, which needs no Deepgram key.
 
 **Dev-stack traps met on 2026-12-19** (none are voice code):
+- The latency event splits think: `eot_to_think_request_ms` (negative when eager),
+  `think_request_to_headers_ms`, `think_headers_to_first_token_ms`.
 - A managed daemon pod's dockerd puts its own `docker0` on 172.17.0.1, which is
   also `host.k3d.internal`, so the daemon cannot reach the gateway (reported).
 - `~/.config/gcloud/application_default_credentials.json` must be a FILE:
