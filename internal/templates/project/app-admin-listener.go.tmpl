@@ -1,0 +1,67 @@
+// yours: scaffolded once, never touched again — forge will not overwrite this file.
+// forge generate wrote it when the first rpc declared `(forge.v1.method).admin`.
+// NewAdminListener is a PROVIDER (a graph node); the default root runs it beside the API listener,
+// and a root of your own (the forge:root marker) reaches it with an AdminListener field. Depth: `forge skill load api-admin`.
+package app
+
+import (
+	"log/slog"
+
+	"github.com/reliant-labs/forge/pkg/serverkit"
+
+	"{{.MiddlewareImport}}"
+)
+
+// AdminListener serves this app's admin actions — the rpcs declaring
+// `(forge.v1.method).admin` — to the operators the control plane vouches
+// for, on its own address: FORGE_ADMIN_ADDR, the env's forge-admin port,
+// which no route, ingress or domain ever reaches.
+//
+// It is NOT built (nil, so nothing binds) unless the env enables admin
+// actions (forge.AdminActions in deploy/kcl/<env>/main.k, whose render sets
+// FORGE_ADMIN_*), and FORGE_ADMIN_ACTIONS_DISABLED=true turns it off in a
+// running env. Every call carries a single-use operator token bound to one
+// procedure, one request body and one pod; a handler reads the operator with
+// middleware.GetOperator, and middleware.GetUser answers "no user" unless the
+// action impersonates one. The public API listener answers 404 for the
+// admin-only actions (those not declaring user_callable), and refuses
+// operator tokens.
+type AdminListener struct{ *serverkit.AdminListener }
+
+// AdminListenerDeps is what the admin listener serves and how.
+type AdminListenerDeps struct {
+	ServerCfg serverkit.Config
+	Logger    *slog.Logger
+	// Routes is the API listener's route set: the admin listener serves
+	// the admin actions among them, and nothing else.
+	Routes *UserRoutes
+}
+
+// NewAdminListener builds the admin listener: the user routes' admin actions,
+// behind the operator-token guard, through a chain whose auth slot is the
+// operator's (serverkit.AudienceOperator). The chain's other slots are the
+// user chain's defaults; set them here (Chain{{if connectV2 .}}V2{{end}}) as you would on NewUserChain.
+// Operator keys that are absent or stale never fail boot: the listener
+// answers Unavailable until the control plane delivers fresh ones.
+func NewAdminListener(d AdminListenerDeps) (*AdminListener, error) {
+	l, err := serverkit.NewAdminListener(serverkit.AdminListenerDeps{
+		Config:   serverkit.AdminConfigFromEnv(),
+		Listener: d.ServerCfg.Listener(),
+{{- if connectV2 .}}
+		RoutesV2: d.Routes,
+		ChainV2: serverkit.ChainDepsV2{
+{{- else}}
+		Routes: d.Routes,
+		Chain: serverkit.ChainDeps{
+{{- end}}
+			Deadline:     serverkit.Deadline{Procedures: middleware.ProcedureDeadlines},
+			ReadMaxBytes: d.ServerCfg.ReadMaxBytes,
+			SendMaxBytes: d.ServerCfg.SendMaxBytes,
+		},
+		Logger: d.Logger,
+	})
+	if err != nil || l == nil {
+		return nil, err
+	}
+	return &AdminListener{l}, nil
+}
