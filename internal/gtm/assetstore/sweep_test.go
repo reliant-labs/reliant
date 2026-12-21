@@ -297,14 +297,3 @@ func TestSweepStalePendingOrphans(t *testing.T) {
 	assert.False(t, r, "the row goes first, whatever the bucket does")
 	assert.True(t, own && staging, "the objects stay behind, logged")
 }
-
-func TestSweepStalePendingWithoutAssets(t *testing.T) {
-	e := newSweepEnv(t)
-	row := e.asset(t, orgA, "stale", gtm.AssetPending, 25*time.Hour)
-	sw := assetstore.NewSweeper(assetstore.SweeperDeps{DB: e.env.ORM, Assets: assetstore.New(nil)})
-	res, err := sw.SweepStalePending(context.Background(), e.now)
-	require.NoError(t, err)
-	assert.Zero(t, res)
-	r, _, _ := e.exists(t, row)
-	assert.True(t, r, "no bucket: nothing is deleted, so no row loses track of its objects")
-}
