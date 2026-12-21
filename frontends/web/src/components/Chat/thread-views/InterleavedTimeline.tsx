@@ -625,7 +625,9 @@ export function turnEnds(items: readonly TurnItem[], { live = false }: { live?: 
 function carriesActions(item: TurnItem | undefined): boolean {
   if (item?.type !== "message" || !item.message) return false;
   const { message } = item;
-  if (isAgentMessage(message) || isCompactionMessage(message) || message.displayStyle) return false;
+  if (isAgentMessage(message) || isCompactionMessage(message)) return false;
+  // A spoken turn (TRANSCRIPT) is a normal turn; every other style is a notice.
+  if (message.displayStyle && message.displayStyle !== DisplayStyle.TRANSCRIPT) return false;
   return !item.slice || Boolean(item.slice.chrome);
 }
 
@@ -1612,7 +1614,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
       <>
         {isCompactionMessage(msg) ? (
           <CompactionMessage message={msg} chatId={chatId} />
-        ) : msg.displayStyle ? (
+        ) : msg.displayStyle && msg.displayStyle !== DisplayStyle.TRANSCRIPT ? (
           <SystemNotificationMessage message={msg} />
         ) : (
           <ChatMessage

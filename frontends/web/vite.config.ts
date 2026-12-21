@@ -443,6 +443,16 @@ const appConfig: ViteUserConfig = {
         changeOrigin: true,
         ws: true,
       },
+      // A voice call (components/Voice) is one raw WebSocket to control-plane's
+      // platform-api (internal/voicesession), which runs the voice pipeline.
+      // Same-origin in dev, like every other control-plane call from this page,
+      // so it needs its own ws:true entry (forge sign-in's /_api/@cp route
+      // above already upgrades).
+      "/v1/voice/session": {
+        target: process.env.VITE_CONTROL_PLANE_API_URL || "http://127.0.0.1:8090",
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
   test: {
