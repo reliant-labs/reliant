@@ -14,7 +14,6 @@ package handlers
 
 import (
 	"context"
-	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -26,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	repopkg "github.com/reliant-labs/reliant/internal/repo"
+	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolbindings"
