@@ -5,6 +5,7 @@ const { app } = require('electron');
 const log = require('./logger');
 const dotenv = require('dotenv');
 const daemonCreds = require('./daemon-creds');
+const daemonOwnership = require('./daemon-ownership');
 const {
   DAEMON_NON_INTERACTIVE_FLAG,
   DAEMON_VERBOSE_FLAG,
@@ -62,7 +63,6 @@ class BackendManager {
     this.intentionalShutdown = false; // Track if shutdown was intentional
     this.instanceId = null; // Unique identifier for this instance (used in dev mode for process identification)
     this.devBinaryPath = null; // Resolved dev-mode binary path (set by resolveDevBinary / getBinaryPath)
-    this.devProcessSearchPattern = null; // Pattern used by orphan cleanup to grep ps output in dev mode
     this.lastDaemonState = null; // Last runtime record checkHealth() read (see daemon-state.json)
 
     // Instance slug of the most recent record we REJECTED as belonging to
@@ -77,18 +77,16 @@ class BackendManager {
     this.instanceWorkspaceOverride = opts?.instanceWorkspace ?? null;
     this._instanceWorkspace = null;
 
-    // Whether this process has already swept for orphaned daemons.
-    //
-    // The sweep exists for daemons left behind by a PREVIOUS app run — a crash,
-    // a force-quit, a failed update. That is a cold-start condition: once we
-    // have started and cleanly stopped our own daemon in this process, there is
-    // no earlier run left to have orphaned anything, and re-running the sweep
-    // costs ~93ms of blocking `ps aux` (measured) on the sign-in restart path
-    // for a question whose answer we already know.
-    //
-    // Set only after a sweep completes, and cleared by an UNCLEAN exit (see
-    // handleCrash), because a daemon that died badly may have left children.
+    // Whether this process has already looked for a daemon an earlier run left
+    // behind (cleanupLeftoverDaemon). That is a cold-start question: once we
+    // have started and cleanly stopped our own daemon, no earlier run is left
+    // to have abandoned one, and asking again blocks the sign-in restart on a
+    // `ps`. Cleared by an UNCLEAN exit (see the exit handler).
     this.hasSweptOrphans = false;
+
+    // How cleanupLeftoverDaemon reads and stops processes. A test hands in a
+    // fake, so it can neither see nor signal a real one.
+    this.processes = opts?.processes ?? daemonOwnership.systemProcesses;
 
     // Credential-repair state for a daemon that idles without credentials
     // while we hold a session. Driven by the daemon-state watcher, one
@@ -408,7 +406,7 @@ class BackendManager {
     //
     // Explicit rather than left to the daemon's own resolution even though the
     // two now agree: the daemon derives the same path from the same key, but
-    // this parent READS that directory (the runtime record, orphan cleanup),
+    // this parent READS that directory (the runtime record, leftover cleanup),
     // so it must state the value it is going to read rather than assume the
     // child picked it.
     args.push('--data-dir', this.daemonDataDir());
@@ -530,7 +528,7 @@ class BackendManager {
   /**
    * The daemon's data directory — the exact path handed to `--data-dir` above.
    * Single definition so every reader of what the daemon writes there (the
-   * runtime record, orphan cleanup) is resolved from the same value the daemon
+   * runtime record, leftover cleanup) is resolved from the same value the daemon
    * was told to write to, and cannot drift from it.
    *
    * Derived from the instance key, never from the working directory. It used
@@ -572,7 +570,7 @@ class BackendManager {
    *   - `instance` present and different — another instance's daemon. Not weak
    *     evidence about ours; no evidence at all. Trusting one is how a pid
    *     belonging to a neighbouring stack was read as our daemon's health,
-   *     and (via cleanupFromLockFile) as a process we could signal.
+   *     and (via cleanupLeftoverDaemon) as a process we could signal.
    *   - `instance` ABSENT — unknown, so not ours.
    *
    * The absent case is a normal steady state, not a defect and not an upgrade
@@ -1050,14 +1048,12 @@ class BackendManager {
   }
 
   /**
-   * Resolve dev-mode binary path, instanceId, and the ps search pattern used
-   * for orphan cleanup. Idempotent — safe to call from cleanupOrphanedProcesses
-   * (which runs before getBinaryPath) and again from getBinaryPath itself.
+   * Resolve dev-mode binary path and instanceId. Idempotent.
    *
    * Two modes:
    *   1. RELIANT_BACKEND_BIN env var set → use that absolute path directly.
-   *      The full path is used as the ps grep pattern, so each cloud-dev /
-   *      worktree instance stays uniquely identifiable without symlinks.
+   *      The full path already tells each cloud-dev / worktree instance
+   *      apart in ps, without symlinks.
    *   2. Unset → fall back to ./dist/reliant + a per-worktree symlink named
    *      reliant-{instanceId} (legacy production-Electron behavior).
    */
@@ -1072,9 +1068,6 @@ class BackendManager {
       // Derive instanceId from the binary's enclosing dev state dir.
       // e.g. /…/control-plane/.cloud-dev-feat-foo/bin/reliant → .cloud-dev-feat-foo
       this.instanceId = path.basename(path.dirname(path.dirname(envBin)));
-      // Use the absolute binary path as the ps search pattern — uniquely
-      // identifies this instance's daemon across parallel worktrees.
-      this.devProcessSearchPattern = envBin;
       return;
     }
 
@@ -1084,442 +1077,56 @@ class BackendManager {
     const projectRoot = path.join(__dirname, '../..');
     const worktreeMatch = projectRoot.match(/\.reliant\/worktrees\/([^/]+)/);
     this.instanceId = worktreeMatch ? worktreeMatch[1] : path.basename(projectRoot);
-    this.devProcessSearchPattern = `reliant-${this.instanceId}`;
   }
 
   /**
-   * Look up a pid's parent.
+   * At launch, stop the daemon an earlier run of this app left behind: a crash,
+   * a force-quit, a failed update. It holds the data directory's lock, so ours
+   * could not start beside it.
    *
-   * Returns one of:
-   *   { status: 'ok', ppid }  — the process exists and this is its parent
-   *   { status: 'gone' }      — the process no longer exists
-   *   { status: 'unknown' }   — we could not find out
-   *
-   * 'unknown' is a distinct answer on purpose. Every caller treats it as
-   * "leave this process alone": a lineage probe that fails must not degrade
-   * into the old behaviour of killing whatever matched a pattern.
+   * Only the daemon named by OUR data directory's runtime record is looked at,
+   * and it is stopped only on proof that this app started it and that run is
+   * gone (daemon-ownership.js). This used to scan the machine for `reliant
+   * daemon` and stop any whose parent was pid 1, which is every daemon run as a
+   * system service: opening the app stopped them, and all work on them.
    */
-  readProcessParent(pid) {
-    const { execSync } = require('child_process');
-
-    if (process.platform === 'win32') {
-      try {
-        const out = execSync(
-          `powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter \\"ProcessId=${pid}\\").ParentProcessId"`,
-          { encoding: 'utf8', timeout: 5000 }
-        ).trim();
-        if (!out) {
-          return { status: 'gone' };
-        }
-        const ppid = parseInt(out, 10);
-        return Number.isNaN(ppid) ? { status: 'unknown' } : { status: 'ok', ppid };
-      } catch (e) {
-        return { status: 'unknown' };
-      }
-    }
-
+  async cleanupLeftoverDaemon() {
     try {
-      const out = execSync(`ps -o ppid= -p ${pid}`, { encoding: 'utf8', timeout: 5000 }).trim();
-      if (!out) {
-        return { status: 'gone' };
+      const dataDir = this.daemonDataDir();
+      const statePath = path.join(dataDir, 'daemon-state.json');
+      if (!fs.existsSync(statePath)) {
+        return;
       }
-      const ppid = parseInt(out, 10);
-      return Number.isNaN(ppid) ? { status: 'unknown' } : { status: 'ok', ppid };
-    } catch (e) {
-      // ps exits non-zero when the pid does not exist.
-      return { status: 'gone' };
-    }
-  }
 
-  /**
-   * Is `pid` a live process?  Used only to ask whether a daemon's PARENT is
-   * still around, so a failure to answer is reported as "alive" — the answer
-   * that keeps us from killing anything.
-   */
-  isProcessAlive(pid) {
-    if (process.platform === 'win32') {
-      const { execSync } = require('child_process');
-      try {
-        const out = execSync(`tasklist /FI "PID eq ${pid}" /NH`, {
-          encoding: 'utf8',
-          timeout: 5000
-        });
-        return out.includes(String(pid));
-      } catch (e) {
-        return true;
+      // Through the instance check: a record at our path that names another
+      // instance is not evidence about our daemon, and its pid is not ours.
+      // `daemon.lock` is never touched: unlinking it under a live daemon hands
+      // the next one a fresh inode to lock.
+      const state = this.readDaemonState();
+      if (!state || !Number.isInteger(state.pid) || state.pid <= 0) {
+        log.debug('[BackendManager] Removing a runtime record that is not ours to read');
+        fs.unlinkSync(statePath);
+        return;
       }
-    }
-    // Signal 0 in-process: no shell, so no timeout to lose. This used to
-    // shell out to `kill -0` with a 1s timeout, and on a loaded machine the
-    // timeout fired and read as "dead", which convicted a live owner's daemon
-    // as an orphan. Only ESRCH means the process is gone. EPERM means it
-    // exists but belongs to someone else, and anything else is no answer.
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (e) {
-      return e.code !== 'ESRCH';
-    }
-  }
 
-  /**
-   * Decide whether a daemon pid is genuinely ORPHANED, i.e. nobody is left to
-   * shut it down.
-   *
-   * This is the whole point of the module and the thing a `ps | grep` cannot
-   * do. A command line does not say who owns the process, so pattern matching
-   * cannot tell a crashed run's leftover daemon from the healthy daemon of a
-   * dev stack that is running right now. Two Electron stacks in the SAME
-   * worktree share a binary path, a data dir and a `--data-dir ./data`
-   * argument; every byte the old grep looked at is identical between them.
-   * The only thing that differs is lineage, so lineage is what we read.
-   *
-   * A daemon is an orphan only when its parent is provably gone: on Unix the
-   * kernel reparents it to init/launchd (ppid 1) the instant its Electron
-   * exits. Anything else — a live parent, a pid we cannot resolve, our own
-   * child — is NOT an orphan and is left strictly alone. Killing a live
-   * daemon strands a colleague's or an agent's running session; leaving a
-   * stale one costs a little memory until the next launch. The asymmetry is
-   * the reason every uncertain branch below answers "not an orphan".
-   */
-  classifyDaemonProcess(pid) {
-    const numericPid = parseInt(pid, 10);
-
-    if (Number.isNaN(numericPid) || numericPid <= 0) {
-      return { orphaned: false, reason: `unparseable pid ${pid}` };
-    }
-
-    if (numericPid === process.pid) {
-      return { orphaned: false, reason: 'this Electron process' };
-    }
-
-    if (this.process && numericPid === this.process.pid) {
-      return { orphaned: false, reason: 'our own daemon' };
-    }
-
-    const parent = this.readProcessParent(numericPid);
-
-    if (parent.status === 'gone') {
-      return { orphaned: false, reason: 'already exited' };
-    }
-
-    if (parent.status === 'unknown') {
-      return { orphaned: false, reason: 'could not determine owner' };
-    }
-
-    if (parent.ppid === process.pid) {
-      // Spawned by us earlier in this same launch — start() may have raced
-      // cleanup, or a restart is in flight. Either way it is not abandoned.
-      return { orphaned: false, reason: 'child of this Electron process' };
-    }
-
-    if (parent.ppid <= 1) {
-      return { orphaned: true, reason: 'reparented to init — its Electron is gone' };
-    }
-
-    if (this.isProcessAlive(parent.ppid)) {
-      return { orphaned: false, reason: `owned by live pid ${parent.ppid}` };
-    }
-
-    // Parent is recorded but no longer alive: a dying stack we caught mid-exit.
-    return { orphaned: true, reason: `owner pid ${parent.ppid} is dead` };
-  }
-
-  /**
-   * On startup, terminate daemons left behind by a run that died without
-   * shutting its daemon down — a crash, a force-quit, a failed update.
-   *
-   * Two steps, and the split matters: a `ps` pattern (or tasklist, or the
-   * data-dir's runtime record) only proposes CANDIDATES, and
-   * classifyDaemonProcess() alone decides. Nothing here is killed for looking
-   * like a daemon; it is killed only for having no live owner.
-   *
-   * The comment this replaces said the dev-mode binary path scoped cleanup
-   * "per-worktree", which is true and insufficient: it separates different
-   * worktrees, while two dev stacks launched from the SAME worktree share one
-   * RELIANT_BACKEND_BIN, one data dir, and identical daemon argv. Under the
-   * old pattern-only logic a starting Electron reaped the healthy, connected
-   * daemon of a stack running right beside it — SIGTERM, 2s, then SIGKILL,
-   * stranding whatever tool calls were in flight. That is the regression the
-   * ownership test and backend-manager-orphan-cleanup.test.js exist to stop.
-   */
-  async cleanupOrphanedProcesses() {
-    const { execSync } = require('child_process');
-
-    this.resolveDevBinary();
-
-    log.info(`[BackendManager] Checking for orphaned processes (instanceId: ${this.instanceId || 'production'})`);
-
-    try {
-      if (process.platform === 'darwin' || process.platform === 'linux') {
-        // The ps pattern only NARROWS the candidate set — it never decides
-        // anything. It is anchored to the `daemon` subcommand because matching
-        // the bare binary path would sweep in cloud-dev's air-managed
-        // `reliant server api` / `server gateway` / `server worker`, which
-        // share the binary; killing those made the auto-mint that runs ~2s
-        // later 502 against a dead downstream. Every candidate that survives
-        // the pattern is then put to classifyDaemonProcess(), which is what
-        // actually establishes whether it is abandoned.
-        const binaryPart = this.isDevelopment && this.devProcessSearchPattern
-          ? this.devProcessSearchPattern
-          : 'reliant';
-        const searchPattern = `${binaryPart} daemon`;
-
-        try {
-          // Get all matching processes
-          const psResult = execSync(`ps aux | grep "${searchPattern}" | grep -v grep`, {
-            encoding: 'utf8',
-            timeout: 5000
-          }).trim();
-
-          if (!psResult) {
-            log.debug('[BackendManager] No orphaned processes found');
-            return;
-          }
-
-          const lines = psResult.split('\n').filter(line => line.trim());
-          const pidsToKill = [];
-
-          for (const line of lines) {
-            // Parse PID from ps output (format: "user PID %CPU %MEM ... command")
-            const parts = line.trim().split(/\s+/);
-            const pid = parts[1];
-
-            // Defense in depth: even though the grep pattern includes
-            // " daemon", a binary path that happens to contain "daemon" as a
-            // substring (unlikely but possible) would slip through. Require
-            // the `daemon` token to appear as a standalone word in the args.
-            if (!/\bdaemon\b/.test(line)) {
-              continue;
-            }
-
-            const { orphaned, reason } = this.classifyDaemonProcess(pid);
-            if (!orphaned) {
-              log.debug(`[BackendManager] Leaving daemon PID ${pid} alone (${reason})`);
-              continue;
-            }
-
-            log.info(`[BackendManager] Found orphaned process: PID ${pid} (${reason})`);
-            pidsToKill.push(pid);
-          }
-
-          if (pidsToKill.length > 0) {
-            log.warn(`[BackendManager] Found ${pidsToKill.length} orphaned backend process(es): ${pidsToKill.join(', ')}`);
-
-            // SIGTERM only. The daemon drains in-flight tool calls on SIGTERM;
-            // SIGKILL strands them, and a daemon slow to drain is a daemon
-            // doing exactly the work we would be destroying. An orphan that
-            // outlives this call is harmless — it holds no data-dir lock we
-            // need, and the next launch reclassifies it.
-            for (const pid of pidsToKill) {
-              try {
-                log.info(`[BackendManager] Terminating orphaned process ${pid}...`);
-                execSync(`kill -TERM ${pid}`, { timeout: 1000 });
-              } catch (e) {
-                // Process might already be gone
-              }
-            }
-
-            log.info('[BackendManager] Orphaned process cleanup complete');
-          }
-        } catch (e) {
-          // grep returns exit code 1 if no matches - this is fine
-          if (e.status !== 1) {
-            log.debug('[BackendManager] Process search failed:', e.message);
-          }
-        }
-        
-        // Also clean up orphaned crashpad handlers (only in production - these are per-app-bundle)
-        if (!this.isDevelopment) {
-          try {
-            const crashpadResult = execSync('pgrep -f "chrome_crashpad_handler.*reliant"', { encoding: 'utf8', timeout: 5000 }).trim();
-            const crashpadPids = crashpadResult.split('\n').filter(pid => pid);
-            
-            if (crashpadPids.length > 0) {
-              log.warn(`[BackendManager] Found ${crashpadPids.length} orphaned crashpad process(es)`);
-              for (const pid of crashpadPids) {
-                try {
-                  execSync(`kill -9 ${pid}`, { timeout: 1000 });
-                } catch (e) {
-                  // Ignore
-                }
-              }
-            }
-          } catch (e) {
-            // No crashpad processes found
-          }
-        }
-        
-      } else if (process.platform === 'win32') {
-        // Windows: Look for our unique binary name or reliant-backend.exe in prod.
-        // When RELIANT_BACKEND_BIN is set, search by the binary's basename so
-        // tasklist's IMAGENAME filter finds it.
-        const searchName = this.isDevelopment && this.devProcessSearchPattern
-          ? (process.env.RELIANT_BACKEND_BIN
-              ? path.basename(process.env.RELIANT_BACKEND_BIN)
-              : `reliant-${this.instanceId}.exe`)
-          : 'reliant-backend.exe';
-        
-        try {
-          // Get process info
-          const tasklistResult = execSync(
-            `tasklist /FI "IMAGENAME eq ${searchName}" /NH`,
-            { encoding: 'utf8', timeout: 5000 }
-          );
-          
-          // Parse PIDs from tasklist output (format: "name.exe    PID ...")
-          const lines = tasklistResult.split('\n').filter(line => line.includes(searchName));
-          const pidsToKill = [];
-          
-          for (const line of lines) {
-            const match = line.match(new RegExp(`${searchName.replace('.', '\\.')}\\s+(\\d+)`));
-            if (match) {
-              const pid = match[1];
-
-              // Same ownership test as the Unix path — tasklist's IMAGENAME
-              // filter is as blind to who owns a process as ps is, so two
-              // same-worktree stacks look identical here too.
-              const { orphaned, reason } = this.classifyDaemonProcess(pid);
-              if (!orphaned) {
-                log.debug(`[BackendManager] Leaving daemon PID ${pid} alone (${reason})`);
-                continue;
-              }
-
-              log.info(`[BackendManager] Found orphaned process: PID ${pid} (${reason})`);
-              pidsToKill.push(pid);
-            }
-          }
-          
-          if (pidsToKill.length > 0) {
-            log.warn(`[BackendManager] Found ${pidsToKill.length} orphaned backend process(es) on Windows`);
-            
-            for (const pid of pidsToKill) {
-              try {
-                log.info(`[BackendManager] Killing orphaned process ${pid}...`);
-                execSync(`taskkill /PID ${pid} /F`, { timeout: 5000 });
-              } catch (e) {
-                log.debug(`[BackendManager] Failed to kill process ${pid}:`, e.message);
-              }
-            }
-            
-            log.info('[BackendManager] Orphaned process cleanup complete');
-          }
-        } catch (e) {
-          log.debug('[BackendManager] No orphaned processes found on Windows:', e.message);
-        }
+      const { leftover, exited, reason } = daemonOwnership.classifyDaemon(
+        { dataDir, pid: state.pid, state, isDevelopment: this.isDevelopment },
+        this.processes
+      );
+      if (!leftover && !exited) {
+        // The record stays too: it is how that daemon's own app sees it is ready.
+        log.info(`[BackendManager] Leaving daemon PID ${state.pid} running (${reason})`);
+        return;
       }
-      
-      // Also check the PID lock file for any orphaned process
-      await this.cleanupFromLockFile();
-      
+      if (leftover) {
+        log.warn(`[BackendManager] Stopping leftover daemon PID ${state.pid} (${reason})`);
+        this.processes.terminate(state.pid);
+      }
+      fs.unlinkSync(statePath);
+      daemonOwnership.forgetDaemon(dataDir, state.pid);
     } catch (error) {
-      // Don't let cleanup failures prevent startup
-      log.error('[BackendManager] Error during orphan cleanup (continuing anyway):', error.message);
-    }
-  }
-  
-  /**
-   * Check the PID lock file and kill any orphaned process recorded in it.
-   * This is a fallback for cases where the process name-based cleanup misses zombies.
-   */
-  async cleanupFromLockFile() {
-    const { execSync } = require('child_process');
-    
-    // Determine data directory (same logic as when starting backend)
-    const dataDir = this.daemonDataDir();
-
-    // The daemon's JSON runtime record names an orphaned process. Its reader
-    // goes through the instance check rather than parseInt — parsing JSON with
-    // parseInt yields NaN, which this loop treats as a corrupt file and DELETES.
-    //
-    // `daemon.lock` is deliberately absent. It is an OS advisory lock whose PID
-    // line exists for humans reading the file (daemonstate/lock.go); the claim
-    // lives on the open file description, so unlinking it out from under a live
-    // daemon hands the next one a fresh inode to lock and quietly defeats the
-    // one-daemon-per-data-dir guarantee.
-    // The runtime record's reader goes through the instance check, not through
-    // a bare JSON.parse. A record for another instance names a pid we have no
-    // claim on — that is exactly the pid this function would otherwise signal
-    // — so it must read as "nothing here", and a NaN pid makes the loop below
-    // treat the file as corrupt and delete it, which is the right outcome for
-    // a file at OUR path that is not ours.
-    const lockFiles = [
-      {
-        path: path.join(dataDir, 'daemon-state.json'),
-        readPid: () => {
-          const state = this.readDaemonState();
-          return state ? state.pid : NaN;
-        },
-      },
-    ];
-
-    for (const { path: lockFilePath, readPid } of lockFiles) {
-      try {
-        if (!fs.existsSync(lockFilePath)) {
-          continue;
-        }
-
-        // Read PID from lock file
-        const content = fs.readFileSync(lockFilePath, 'utf8').trim();
-        let pid;
-        try {
-          pid = readPid(content);
-        } catch (e) {
-          pid = NaN;
-        }
-
-        if (isNaN(pid) || pid <= 0) {
-          log.debug('[BackendManager] Invalid PID in lock file:', content);
-          // Remove invalid lock file
-          try { fs.unlinkSync(lockFilePath); } catch (e) { /* ignore */ }
-          continue;
-        }
-        
-        // Naming a pid is not owning it. In dev, `--data-dir ./data` resolves
-        // against Electron's cwd, so two stacks launched from the same
-        // worktree write this record to the SAME file — the pid in it is
-        // simply whichever daemon started last, very possibly a healthy one
-        // belonging to a stack that is running right now. Put it to the same
-        // ownership test as a ps hit, and act only on a proven orphan.
-        const { orphaned, reason } = this.classifyDaemonProcess(pid);
-
-        if (!orphaned) {
-          log.debug(`[BackendManager] Lock file PID ${pid} left alone (${reason})`);
-          // Deliberately NOT unlinking. A record that belongs to a live daemon
-          // is that daemon's readiness contract with its own Electron
-          // (checkHealth reads it); deleting it makes a healthy stack look
-          // unhealthy and hang for the full startup timeout.
-          if (reason !== 'already exited') {
-            continue;
-          }
-        } else {
-          log.warn(`[BackendManager] Found orphaned process from lock file: PID ${pid} (${reason})`);
-          try {
-            if (process.platform === 'win32') {
-              execSync(`taskkill /PID ${pid}`, { timeout: 5000 });
-            } else {
-              // SIGTERM only — see the Unix scan above for why we do not
-              // escalate to SIGKILL against a tools-daemon.
-              execSync(`kill -TERM ${pid}`, { timeout: 1000 });
-            }
-            log.info(`[BackendManager] Signalled orphaned process ${pid} from lock file`);
-          } catch (e) {
-            // Already gone, or not ours to signal.
-          }
-        }
-
-        // Only reached for a record whose process is gone or was just told to
-        // exit: remove it so the next daemon starts against a clean slate.
-        try {
-          fs.unlinkSync(lockFilePath);
-          log.info('[BackendManager] Removed stale lock file');
-        } catch (e) {
-          log.debug('[BackendManager] Could not remove lock file:', e.message);
-        }
-        
-      } catch (error) {
-        log.debug('[BackendManager] Error checking lock file:', error.message);
-      }
+      // Never a reason not to start.
+      log.error('[BackendManager] Leftover daemon cleanup failed (continuing):', error.message);
     }
   }
 
@@ -1539,8 +1146,8 @@ class BackendManager {
       }
 
       // When the caller supplied an explicit binary path (cloud-dev / dev-up),
-      // use it directly. The full path is unique per worktree, so orphan
-      // cleanup can grep ps output without needing a per-instance symlink.
+      // use it directly. The full path is unique per worktree, so it
+      // needs no per-instance symlink to be told apart in ps.
       if (process.env.RELIANT_BACKEND_BIN) {
         log.info('[BackendManager] Using RELIANT_BACKEND_BIN; skipping symlink. Instance ID:', this.instanceId);
         return {
@@ -1853,25 +1460,14 @@ class BackendManager {
     const startTime = Date.now();
     log.info('[BackendManager] start() called');
 
-    // Clean up any orphaned processes from previous runs before starting.
-    // This prevents "app can't be opened" errors after failed updates.
-    //
-    // Cold start only. The sweep's whole purpose is daemons abandoned by an
-    // EARLIER app run, so it answers a cold-start question; on a restart we
-    // just watched our own daemon exit, in this process, and no previous run
-    // can have appeared in the meantime. Re-sweeping there spends ~93ms of
-    // blocking `ps aux` (measured, and it blocks the event loop) on the
-    // sign-in path to rediscover nothing.
-    //
-    // Skipping it also REMOVES risk rather than adding it: every sweep is
-    // another chance to misclassify a sibling dev stack's healthy daemon,
-    // which is a regression that has happened before (see the comment on
-    // cleanupOrphanedProcesses).
+    // Stop the daemon a crashed earlier run left on our data directory, or ours
+    // could not take its lock. Cold start only: on a restart we just watched our
+    // own daemon exit, and the check blocks the sign-in path on a `ps`.
     if (!this.hasSweptOrphans) {
-      await this.cleanupOrphanedProcesses();
+      await this.cleanupLeftoverDaemon();
       this.hasSweptOrphans = true;
     } else {
-      log.info('[BackendManager] Skipping orphan sweep (already swept this session)');
+      log.info('[BackendManager] Skipping the leftover daemon check (already done this session)');
     }
 
     // Check if external backend is already running (dev mode with Air)
@@ -1970,7 +1566,17 @@ class BackendManager {
         windowsHide: true  // Prevent console window from appearing on Windows
       });
 
-      log.info('[BackendManager] Daemon process started with PID:', this.process.pid);
+      const daemonPid = this.process.pid;
+      const dataDir = this.daemonDataDir();
+      log.info('[BackendManager] Daemon process started with PID:', daemonPid);
+
+      // The proof a later launch needs to stop this daemon if we crash. Without
+      // it that daemon is left running, never the reverse.
+      if (daemonPid) {
+        daemonOwnership.recordSpawnedDaemon(dataDir, daemonPid, this.processes).catch((error) => {
+          log.warn('[BackendManager] Could not record the daemon as ours:', error.message);
+        });
+      }
 
       // CRITICAL: Keep stdin stream alive for the "Suicide Pact" pattern to work correctly.
       // The Go backend monitors stdin for EOF to detect when the parent process dies.
@@ -2013,13 +1619,13 @@ class BackendManager {
         log.info(`[BackendManager] Daemon process exited (code: ${code}, signal: ${signal})`);
         this.isRunning = false;
         this.process = null;
+        daemonOwnership.forgetDaemon(dataDir, daemonPid);
 
         // Auto-restart on crash if not intentionally shutting down
         if (!this.isShuttingDown && !this.intentionalShutdown && code !== 0) {
           log.error('Daemon crashed unexpectedly, attempting restart...');
-          // A daemon that died badly may have left children behind — the exact
-          // condition the orphan sweep exists for. Re-arm it so the restart
-          // that follows sweeps, even though this process already has once.
+          // Look again before the restart: a daemon that died badly leaves its
+          // runtime record behind, and the check clears it.
           this.hasSweptOrphans = false;
           this.handleCrash();
         } else if (code === 0) {
