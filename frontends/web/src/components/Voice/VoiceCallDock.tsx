@@ -98,8 +98,12 @@ function ProblemBlock({ problem, onRetry }: { problem: CallProblem; onRetry: () 
   );
 }
 
-/** Everything inside the bar and the sheet. */
-function CallBody({ s }: { s: VoiceCallState }) {
+/**
+ * Everything inside the bar and the sheet. The bar's transcript scrolls in a
+ * box of its own (DESKTOP_TRANSCRIPT); the sheet's fills the sheet, whose
+ * body scrolls, rather than a short box above empty space.
+ */
+function CallBody({ s, transcriptClassName }: { s: VoiceCallState; transcriptClassName?: string }) {
   const problem = callProblem(s.voice, { electron: isElectron(), mac: isMac() });
   const active = s.phase === "live" || s.phase === "starting";
   return (
@@ -108,7 +112,7 @@ function CallBody({ s }: { s: VoiceCallState }) {
       {s.chatError && <p className="text-ui text-warning-ink">{s.chatError}</p>}
       {s.saveError && <p className="text-ui text-warning-ink">{s.saveError}</p>}
       {s.saveError && !active && <Button size="sm" onClick={() => void s.retrySave()} disabled={s.saving}>Retry saving</Button>}
-      {(active || s.voice.transcript.length > 0) && <CallTranscript voice={s.voice} className="max-h-64 overflow-y-auto" />}
+      {(active || s.voice.transcript.length > 0) && <CallTranscript voice={s.voice} className={transcriptClassName} />}
       {s.chatId && (
         <section aria-label="Waiting for your approval" data-testid="voice-approvals">
           <PermissionsPanel chatId={s.chatId} />
@@ -173,6 +177,8 @@ function StatusLine({ s, remaining }: { s: VoiceCallState; remaining: number | n
   );
 }
 
+const DESKTOP_TRANSCRIPT = "max-h-64 overflow-y-auto";
+
 function DesktopCallBar({ s }: { s: VoiceCallState }) {
   const remaining = useRemaining(s);
   const [collapsed, setCollapsed] = useState(false);
@@ -206,7 +212,7 @@ function DesktopCallBar({ s }: { s: VoiceCallState }) {
       </div>
       {!collapsed && (
         <div className="max-h-[70vh] overflow-y-auto border-t border-border px-3 py-3">
-          <CallBody s={s} />
+          <CallBody s={s} transcriptClassName={DESKTOP_TRANSCRIPT} />
         </div>
       )}
     </div>

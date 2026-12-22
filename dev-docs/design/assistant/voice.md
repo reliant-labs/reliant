@@ -249,9 +249,12 @@ Voice needs control-plane's full dev stack with this repo beside it as
 `../reliant`, a Deepgram key on LiteLLM (secret management only, never a
 file), and a user with a funded wallet, a machine and a project.
 
-1. In control-plane: `reliant forge env up dev --watch` (Flux needs the
-   patched LiteLLM image; the prototype ran one beside compose's and passed
-   `-D litellm_url=http://localhost:<port> -D voice_stt=flux`).
+1. In control-plane: `reliant forge env up dev --watch`. Dev recognizes with
+   nova-3 on compose's official LiteLLM. To run prod's recognizer, Flux, start
+   the patched LiteLLM image beside compose's (same database and keys, its
+   own host port) and pass
+   `-D litellm_url=http://localhost:<port> -D voice_stt=flux` (control-plane's
+   `deploy/kcl/dev`).
 2. Sign in to the web app (`reliant forge env config dev --workload reliant-web`
    names its port), open a project's chat and press the mic. Vite proxies
    `/v1/voice/session` to platform-api (`vite.config.ts`, `ws: true`); forge
@@ -264,8 +267,15 @@ running stack: Deepgram TTS speaks the "user's" lines into the app's own
 model finished, end of speech to first audio, a barge-in, one `spawn` through
 the voice chat with its completion spoken, and the call's turns saved as
 transcript rows. `--voice-chat-only` runs the voice chat half alone (no
-Deepgram key needed). The harness polls the voice chat instead of streaming
-it.
+Deepgram key needed). `--limits` runs the server's limits instead
+(`voiceLimitsLive.live.ts`): `max_concurrent_sessions` live calls and one
+refused `concurrent_limit`, then a live call whose wallet the script sets to
+$0.0001 in the stack's dev database (restored afterwards), which the server
+ends with a spoken notice, `ended` (`credit_exhausted`) and a close. After
+every run the script prints the user's new `voice_sessions` rows with the
+cost recomputed from their usage, rates and markup beside what was billed and
+what the wallet ledger charged. `VOICE_E2E_SUB` picks the user (default the
+dev owner). The harness polls the voice chat instead of streaming it.
 
 **Dev-stack traps** (none are voice code): a managed daemon pod's dockerd
 takes 172.17.0.1, which is also `host.k3d.internal`, so the daemon cannot reach
