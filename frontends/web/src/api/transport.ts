@@ -89,6 +89,7 @@ import { writeOwnerInterceptor } from "./writeOwner";
 import { isReadSlotProcedure } from "../services/controlPlane/observability/readSlots";
 import { obsReadInterceptor } from "../services/controlPlane/observability/obsInterceptors";
 import { classifyRpcFailure } from "./rpcErrorPolicy";
+import { optionalReadKey } from "./optionalRead";
 import { noteUpgradeRequired, noteVersionSkew } from "./versionSkew";
 import { clientHeaderValue, upgradeRequiredInfo } from "../lib/clientVersion";
 import { pageActivity } from "../lib/pageActivity";
@@ -572,6 +573,8 @@ const errorInterceptor: Interceptor = (next) => async (req) => {
       serviceTypeName: req.service.typeName,
       methodName: req.method.name,
       signalAborted: req.signal.aborted,
+      // Hand-built requests in tests carry no contextValues at all.
+      optionalRead: req.contextValues?.get(optionalReadKey),
     });
     const context = {
       service: req.service.typeName,

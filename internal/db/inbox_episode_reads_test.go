@@ -116,6 +116,79 @@ func TestInboxEpisodesAreTheFullEpisodesTrimmed(t *testing.T) {
 	require.Greater(t, trimmed, 100, "many of these episodes must hold skipped firings past the window")
 }
 
+// Every scan must scope events, not just the requested trigger IDs. Include
+// foreign events on the same trigger to exercise the denormalized user_id
+// guards independently, and a foreign trigger requested alongside our own.
+func TestInboxEpisodeReadsAreScopedToUser(t *testing.T) {
+	t.Parallel()
+
+	repo, raw, cleanup := SetupTestDBWithRawDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	_, err := raw.ExecContext(ctx, `
+INSERT INTO projects (id, name, path, user_id, is_git_repo, created_at, updated_at, last_active, is_forge)
+SELECT 'scope-p-' || u, 'p', '/scope/' || u, u, true, now(), now(), now(), false
+FROM unnest(ARRAY['scope-owner', 'scope-foreign']) u;
+INSERT INTO triggers (id, user_id, project_id, name, kind, enabled, workflow, presets, params, message, config, created_at, updated_at, notify_on_complete, acting_identity)
+SELECT 'scope-t-' || u, u, 'scope-p-' || u, 'trigger', 'schedule', true, 'wf', '[]', '{}', '', '{}', now(), now(), false, 'owner'
+FROM unnest(ARRAY['scope-owner', 'scope-foreign']) u;
+INSERT INTO trigger_events (id, trigger_id, user_id, kind, dedupe_key, occurred_at, payload, outcome, outcome_detail, created_at, capacity_released, run_status)
+SELECT 'scope-e' || n, 'scope-t-scope-owner', 'scope-owner', 'schedule', 'scope-' || n,
+       '2026-01-05 09:00+00'::timestamptz + n * interval '1 minute', '{}',
+       CASE WHEN n = 0 THEN 'launched' WHEN n > 0 AND n % 2 = 0 THEN 'skipped' ELSE 'failed' END,
+       '', now(), false, CASE WHEN n = 0 THEN 'completed' END
+FROM generate_series(-1, 8) n;
+`)
+	require.NoError(t, err)
+
+	check := func() {
+		t.Helper()
+		for _, tc := range []struct {
+			cap      int
+			failures []string
+		}{
+			{4, []string{"scope-e7", "scope-e5"}},
+			{6, []string{"scope-e7", "scope-e5", "scope-e3"}},
+			{20, []string{"scope-e7", "scope-e5", "scope-e3", "scope-e1"}},
+		} {
+			ids := []string{"scope-t-scope-owner", "scope-t-scope-foreign"}
+			episodes, err := store.InboxEpisodes(ctx, repo.ORM(), "scope-owner", ids, tc.cap, 2)
+			require.NoError(t, err)
+			want := append([]string{"scope-e8", "scope-e7", "scope-e6"}, tc.failures[1:]...)
+			require.Equal(t, want, idsOfEvents(episodes[ids[0]]), "episodes cap %d", tc.cap)
+			require.Empty(t, episodes[ids[1]], "foreign trigger must not return events")
+			failures, err := store.InboxEpisodeFailures(ctx, repo.ORM(), "scope-owner", ids, tc.cap)
+			require.NoError(t, err)
+			require.Equal(t, tc.failures, idsOfEvents(failures[ids[0]]), "failures cap %d", tc.cap)
+			require.Empty(t, failures[ids[1]], "foreign trigger must not return events")
+		}
+	}
+	check()
+
+	// Foreign failures would leak through kept; foreign skipped rows would
+	// consume the cap or the skipped window even when they are not returned.
+	_, err = raw.ExecContext(ctx, `
+INSERT INTO trigger_events (id, trigger_id, user_id, kind, dedupe_key, occurred_at, payload, outcome, outcome_detail, created_at, capacity_released)
+SELECT 'scope-foreign-' || tr || '-' || n, 'scope-t-' || tr, 'scope-foreign', 'schedule', 'scope-foreign-' || tr || '-' || n,
+       '2026-01-05 09:00:30+00'::timestamptz + n * interval '1 minute', '{}',
+       CASE WHEN n % 2 = 0 THEN 'skipped' ELSE 'failed' END, '', now(), false
+FROM unnest(ARRAY['scope-owner', 'scope-foreign']) tr, generate_series(1, 9) n;
+`)
+	require.NoError(t, err)
+	check()
+
+	// Test success isolation separately so an incorrect success boundary
+	// cannot hide an incorrect cap or kept-row scan in the previous phase.
+	_, err = raw.ExecContext(ctx, `
+INSERT INTO trigger_events (id, trigger_id, user_id, kind, dedupe_key, occurred_at, payload, outcome, outcome_detail, created_at, capacity_released, run_status)
+SELECT 'scope-success-' || tr, 'scope-t-' || tr, 'scope-foreign', 'schedule', 'scope-success-' || tr,
+       '2026-01-05 09:07:45+00'::timestamptz, '{}', 'launched', '', now(), false, 'completed'
+FROM unnest(ARRAY['scope-owner', 'scope-foreign']) tr;
+`)
+	require.NoError(t, err)
+	check()
+}
+
 // trimEpisode is the ids of a full episode the Inbox reads: all but the
 // skipped firings without a chat past the newest window skipped ones.
 func trimEpisode(firings []*core.TriggerEventWithRun, window int) []string {

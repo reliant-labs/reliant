@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -38,6 +39,8 @@ type placementRecordingRouter struct {
 
 	mu      sync.Mutex
 	targets map[string][]string
+	// noCheckout is a machine that has none of the project's repositories.
+	noCheckout bool
 }
 
 func (r *placementRecordingRouter) ResolveDaemonID(context.Context, string) (string, error) {
@@ -69,6 +72,12 @@ func (r *placementRecordingRouter) deliver(daemonID, commandType string) ([]byte
 	r.targets[commandType] = append(r.targets[commandType], daemonID)
 	r.mu.Unlock()
 
+	switch {
+	case r.noCheckout && commandType == "worktree.create":
+		return json.Marshal(map[string]any{"error": "failed to seed initial commit: not a git repository: /home/u/projects/p"})
+	case r.noCheckout && commandType == "worktree.validate_path":
+		return json.Marshal(map[string]any{"exists": false, "error": "not_found"})
+	}
 	switch commandType {
 	case "worktree.create":
 		return json.Marshal(map[string]any{"success": true, "worktree_path": "/home/u/.reliant/worktrees/p/feature"})
@@ -259,6 +268,31 @@ func TestCreateWorktreeActivity_NoDaemonContextRecordsDefault(t *testing.T) {
 	wt := f.createWorktree(t, chatID, nil)
 
 	assertActivityPlacedOn(t, f.router, wt, activityDefaultDaemon)
+}
+
+// TestCreateWorktreeActivity_MissingCheckoutEndsTheRun: no retry makes a clone,
+// so the node fails once, with the type that ends the run instead of pausing it.
+func TestCreateWorktreeActivity_MissingCheckoutEndsTheRun(t *testing.T) {
+	t.Parallel()
+
+	f := newActivityPlacementFixture(t)
+	f.router.noCheckout = true
+	activity := NewCreateWorktreeActivity(rowreads.WithRepo(f.repo), workspaceRowsOf(f.repo), f.router)
+	_, err := activity.Execute(context.Background(), ActivityInput{
+		Runtime: types.RuntimeContext{ChatID: f.chat(t, "")},
+		Node: &reliantv1.Node{
+			Type: "create_worktree",
+			Args: &reliantv1.Node_CreateWorktree{CreateWorktree: &reliantv1.CreateWorktreeArgs{
+				Name: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: "candidate"}},
+			}},
+		},
+	})
+
+	var appErr *temporal.ApplicationError
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, types.StepConfigFailedErrType, appErr.Type())
+	assert.True(t, appErr.NonRetryable())
+	assert.Contains(t, appErr.Message(), "not checked out on this machine")
 }
 
 // TestDeleteWorktreeActivity_RoutesToOwningDaemon: a worktree's checkout exists

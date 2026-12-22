@@ -33,7 +33,7 @@ import (
 // running, and a run stuck in one of those is what the timeout is for.
 //
 // on_failure and finally run outside it, after it fires: each is already
-// bounded by onFailureTimeout, so a timed-out run ends at most that long
+// bounded by handlerTimeout, so a timed-out run ends at most that long
 // (twice, when it declares both) after its timeout. Re-using that bound keeps
 // one rule for how long a run's handlers may take, whatever ended it.
 //
