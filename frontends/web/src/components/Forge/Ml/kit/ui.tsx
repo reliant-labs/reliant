@@ -12,15 +12,16 @@
  * numbers are tabular and right-aligned; rows are 32px.
  */
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown, ChevronUp, EyeOff, X } from "lucide-react";
+import { ChevronDown, ChevronUp, EyeOff } from "lucide-react";
 
 import Card from "@/components/forge-ui/card";
 import Link from "@/components/forge-ui/link";
 import { cn } from "@/lib/utils";
 import type { MlSubject } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
+import ConsoleSidePanel from "../../Console/parts/SidePanel";
 import { subjectHref, useMlSearch, mlHref } from "./links";
 import { TONE_DOT, TONE_TEXT, TONE_VAR, type MlTone } from "./labels";
 
@@ -374,28 +375,9 @@ export function MlTable<T>({
 
 // ── Side panel ────────────────────────────────────────────────────────────────
 
-/** A right-hand panel over the page for one selected row (a finding, a trace). Closing clears `?sel`. */
-export function SidePanel({ title, meta, onClose, children, testId, width = "min(640px, 100vw)" }: { title: ReactNode; meta?: ReactNode; onClose: () => void; children: ReactNode; testId?: string; width?: string }) {
-  return (
-    <aside
-      className="fixed inset-y-0 right-0 z-40 flex flex-col border-l border-border bg-surface shadow-xl"
-      style={{ width }}
-      role="dialog"
-      aria-label={typeof title === "string" ? title : "Details"}
-      data-testid={testId ?? "ml-side-panel"}
-    >
-      <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
-        <div className="min-w-0 space-y-0.5">
-          <h2 className="text-section text-ink">{title}</h2>
-          {meta && <div className="text-meta text-ink-muted">{meta}</div>}
-        </div>
-        <button type="button" onClick={onClose} className="rounded-md p-1 text-ink-muted hover:bg-ink/5 hover:text-ink" aria-label="Close">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">{children}</div>
-    </aside>
-  );
+/** The console's side panel, for one selected row (a finding, a trace). Closing clears `?sel`. */
+export function SidePanel({ testId = "ml-side-panel", ...props }: ComponentProps<typeof ConsoleSidePanel>) {
+  return <ConsoleSidePanel testId={testId} {...props} />;
 }
 
 // ── Bars ──────────────────────────────────────────────────────────────────────

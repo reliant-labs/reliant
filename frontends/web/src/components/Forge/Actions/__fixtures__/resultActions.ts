@@ -340,3 +340,35 @@ export const ISSUE_VOUCHER = {
   ),
   responseSchema: response("IssueVoucherResponse", { voucher: ref("shop.v1.Voucher") }),
 };
+
+/** Actions on a device, offered on each row of LookUpCustomer's devices. */
+export const RESTART_DEVICE = {
+  service: SERVICE,
+  method: "RestartDevice",
+  procedure: `/${SERVICE}/RestartDevice`,
+  label: "Restart device",
+  help: "Restarts the device. A sale in progress is kept.",
+  mutating: true,
+  subject: "devices",
+  fromRow: { device_id: "id" },
+  hiddenFields: ["device_id"],
+  requestSchema: request("RestartDeviceRequest", { device_id: STRING, message: { ...STRING, description: "Shown on the device before it restarts." } }, ["deviceId"]),
+  responseSchema: response("RestartDeviceResponse", { device: ref("shop.v1.Device") }),
+};
+
+export const DELETE_DEVICE = {
+  service: SERVICE,
+  method: "DeleteDevice",
+  procedure: `/${SERVICE}/DeleteDevice`,
+  label: "Delete device",
+  help: "Unpairs the device and deletes its data. This cannot be undone.",
+  mutating: true,
+  dangerous: true,
+  requiresApproval: true,
+  approvalsRequired: 1,
+  subject: "devices",
+  fromRow: { device_id: "id" },
+  hiddenFields: ["device_id"],
+  requestSchema: request("DeleteDeviceRequest", { device_id: STRING }, ["deviceId"]),
+  responseSchema: response("DeleteDeviceResponse", {}),
+};

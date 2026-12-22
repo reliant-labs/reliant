@@ -17,6 +17,7 @@
  *   …?action=/orders.v1.OrderService/RefundOrder       one action's form (Run it: the fake answers)
  *   …?action=/customers.v1.CustomerAdminService/FindCustomers    a paged read: Run it for its table, then Load more
  *                                      …/LookUpCustomer|ListVouchers|IssueVoucher   sections, a wide table, a date to pick
+ *                                      (LookUpCustomer's devices open a side panel with their actions)
  *   …&case=off|not-served|none|keys|blocked           the states
  *   …&dark=1&scheme=pure-black
  */
@@ -53,7 +54,7 @@ import { mapAction } from "@/services/controlPlane/adminActions/adminActionsApi"
 import type { DbTable } from "@/services/controlPlane/observability/appDatabaseApi";
 import { DEMO_DB_TABLES } from "@/fixtures/shop/shopStory";
 import { AdminRunsList } from "../AdminRunsList";
-import { CUSTOMER_ANSWER, CUSTOMER_PAGES, FIND_CUSTOMERS, ISSUE_VOUCHER, LIST_VOUCHERS, LOOK_UP_CUSTOMER, VOUCHERS_ANSWER } from "../__fixtures__/resultActions";
+import { CUSTOMER_ANSWER, CUSTOMER_PAGES, DELETE_DEVICE, FIND_CUSTOMERS, ISSUE_VOUCHER, LIST_VOUCHERS, LOOK_UP_CUSTOMER, RESTART_DEVICE, VOUCHERS_ANSWER } from "../__fixtures__/resultActions";
 
 const BASE = "/forge-admin-actions-preview";
 const SCHEMES = ["reliant", "professional-blue", "refined-neutral", "modern-teal", "slate", "purple-classic", "pure-black"] as const;
@@ -126,9 +127,16 @@ const ACTIONS = [
     whyNot: AdminActionUnavailableReason.NO_ROLE,
     roles: ["support_lead"],
   }),
-  ...[FIND_CUSTOMERS, LOOK_UP_CUSTOMER, LIST_VOUCHERS, ISSUE_VOUCHER].map(({ requestSchema, responseSchema, ...rest }) =>
+  ...[FIND_CUSTOMERS, LOOK_UP_CUSTOMER, LIST_VOUCHERS, ISSUE_VOUCHER, RESTART_DEVICE, DELETE_DEVICE].map(({ requestSchema, responseSchema, ...rest }) =>
     action(rest.service, rest.method, rest.label, rest.help, { ...rest, requestSchemaJson: JSON.stringify(requestSchema), responseSchemaJson: JSON.stringify(responseSchema) })
   ),
+  action(RESTART_DEVICE.service, "UnlockDevice", "Unlock device", "Clears a device's PIN.", {
+    subject: "devices",
+    fromRow: { device_id: "id" },
+    roles: ["ops"],
+    invocable: false,
+    whyNot: AdminActionUnavailableReason.NO_ROLE,
+  }),
 ];
 
 /** What the app answers a run with, by method. */
@@ -140,6 +148,8 @@ function answerOf(method: string, body: Record<string, unknown>): unknown {
       return CUSTOMER_ANSWER;
     case LIST_VOUCHERS.method:
       return VOUCHERS_ANSWER;
+    case RESTART_DEVICE.method:
+      return { device: { id: body.deviceId, name: "till-2", status: "DEVICE_STATUS_ACTIVE", size: "standard" } };
     case ISSUE_VOUCHER.method:
       return { voucher: { ...body, id: "vch_1q9z", active: true, createdAt: new Date().toISOString() } };
     default:

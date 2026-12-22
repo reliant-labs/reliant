@@ -52,6 +52,7 @@ export function ResultTable({
   csvName,
   footer,
   nested,
+  open,
   testId,
 }: {
   title: ReactNode;
@@ -63,6 +64,8 @@ export function ResultTable({
   footer?: ReactNode;
   /** Inside a section's card: a heading and a bordered table, never a card in a card. */
   nested?: boolean;
+  /** Rows open (in the side panel): which one is, by its place in `rows`, and what one is called. */
+  open?: { index: number | null; label: (row: unknown) => string; onOpen: (index: number) => void };
   testId?: string;
 }) {
   const [sort, setSort] = useState<{ key: string; direction: "asc" | "desc" } | null>(null);
@@ -122,7 +125,7 @@ export function ResultTable({
     // A long header wraps, so a column is as wide as its values.
     headerClassName: cn("!whitespace-normal leading-tight", numeric(column) ? "[&_button]:text-right" : "[&_button]:text-left"),
     // An id is copied, not read: truncated, with the whole value in its title.
-    className: cn("truncate", column.kind === "id" && column.name !== "id" ? "max-w-[8rem]" : "max-w-[14rem]"),
+    className: cn("truncate [&>button]:block [&>button]:truncate", column.kind === "id" && column.name !== "id" ? "max-w-[8rem]" : "max-w-[14rem]"),
     render: (_value, { row }) => <ResultValue field={column} row={row} />,
   }));
 
@@ -152,6 +155,7 @@ export function ResultTable({
   const meta = (
     <>
       {rows.length.toLocaleString("en-US")}
+      {open && rows.length > 0 && " · select a row for its actions"}
       {said.length > 0 && <span data-testid="admin-result-constant"> · on every row: {said.map((c) => `${c.column.label} ${c.text || "empty"}`).join(", ")}</span>}
     </>
   );
@@ -164,6 +168,9 @@ export function ResultTable({
         compact={nested}
         onSort={(key, direction) => setSort({ key, direction })}
         getRowKey={(d) => d.index}
+        getRowAction={open && ((d) => () => open.onOpen(d.index))}
+        getRowLabel={open && ((d) => open.label(d.row))}
+        getRowProps={(d) => (open?.index === d.index ? { className: "bg-accent-surface", "aria-current": "true" } : {})}
         emptyMessage="None"
         ariaLabel={label}
       />

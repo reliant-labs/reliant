@@ -27,7 +27,7 @@ import { RunStatus } from "./AdminActionBits";
 import { approvalProgress, type InvokeFailure } from "./adminActionsModel";
 import { ResultBoundary, ResultText } from "./result/ResultBoundary";
 import { mergePages } from "./result/resultPages";
-import { ResultView } from "./result/ResultView";
+import { ResultView, type ResultRows } from "./result/ResultView";
 
 export interface ResultPaging {
   /** The app has another page. */
@@ -48,6 +48,7 @@ export function AdminRunResult({
   env,
   pages = [result.responseJson],
   paging,
+  rows,
 }: {
   action: AdminActionView;
   result: AdminInvokeResult;
@@ -56,6 +57,8 @@ export function AdminRunResult({
   pages?: readonly string[];
   /** For an action that pages (result/resultPages.ts canLoadMore). */
   paging?: ResultPaging;
+  /** Opens a row of a list whose items are rows of a subject. */
+  rows?: ResultRows;
 }) {
   const run = result.run;
   const parsed = useMemo(() => parsePages(pages), [pages]);
@@ -94,7 +97,7 @@ export function AdminRunResult({
       {answered &&
         (parsed ? (
           <ResultBoundary text={pages.join("\n")}>
-            <ResultView schema={action.responseSchema} response={parsed} name={action.method} footer={paging && <PagingFooter label={action.label} pages={pages.length} paging={paging} />} />
+            <ResultView schema={action.responseSchema} response={parsed} name={action.method} rows={rows} footer={paging && <PagingFooter label={action.label} pages={pages.length} paging={paging} />} />
           </ResultBoundary>
         ) : (
           <ResultText text={pages.join("\n")} />

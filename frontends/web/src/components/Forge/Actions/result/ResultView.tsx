@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import ConsoleSection from "../../Console/parts/ConsoleSection";
 import { columnsOf, fieldsOf, isEmptyValue, kindFor, resolveNode, rowTitle, valueOf, type ResultField } from "./responseShape";
 import { isPagingField } from "./resultPages";
+import { rowSubjectOf } from "./resultRows";
 import { ResultTable } from "./ResultTable";
 import { ResultValue, ValueTree } from "./ResultValue";
 
@@ -28,11 +29,46 @@ const MAX_LIST_DEPTH = 2;
 /** A message with more values than this takes the whole width instead of a card beside others. */
 const NARROW_FIELDS = 6;
 
+/** A row picked from a list whose items are rows of a subject. */
+export interface ResultRow {
+  /** Where it is in the response, `stores.0.devices.2`: what makes it this row, whichever page or sort shows it. */
+  at: string;
+  index: number;
+  subject: string;
+  /** Its list, under the row that holds it: "Northwind", "Devices". */
+  trail: readonly string[];
+  row: unknown;
+  fields: readonly ResultField[];
+  root: JsonSchema | undefined;
+}
+
+export interface ResultRows {
+  openAt: string | null;
+  onOpen: (row: ResultRow) => void;
+}
+
 interface Context {
   root: JsonSchema | undefined;
   /** What a CSV of `list` is called. */
   csvName: (list: ResultField) => string;
+  /** Rows of a subject open; without it none do. */
+  rows?: ResultRows;
 }
+
+/** How a list's rows open, for one whose items are rows of a subject. `at` is the list's place. */
+function openable({ root, rows: open }: Context, list: ResultField, fields: readonly ResultField[], rows: readonly unknown[], at: string, trail: readonly string[]) {
+  const subject = rowSubjectOf(list);
+  if (!open || !subject) return undefined;
+  const index = rows.findIndex((_, i) => `${at}.${i}` === open.openAt);
+  return {
+    index: index < 0 ? null : index,
+    label: (row: unknown) => rowTitle(row, fields),
+    onOpen: (i: number) => open.onOpen({ at: `${at}.${i}`, index: i, subject, trail: [...trail, list.label], row: rows[i], fields, root }),
+  };
+}
+
+/** A place in the response as its field path: the rows' numbers left out. */
+const fieldPath = (at: string) => at.replace(/\.\d+(?=\.)/g, "");
 
 /** A message's fields by how they are laid out, those with nothing in them apart. */
 function split(fields: readonly ResultField[], value: unknown) {
@@ -68,7 +104,23 @@ function Empty({ fields }: { fields: readonly ResultField[] }) {
 }
 
 /** A message's values as label over value, then what it nests, inside one card. */
-function MessageBody({ context, value, fields, path, narrow }: { context: Context; value: unknown; fields: readonly ResultField[]; path: string; narrow?: boolean }) {
+export function MessageBody({
+  context,
+  value,
+  fields,
+  at,
+  trail,
+  narrow,
+}: {
+  context: Context;
+  value: unknown;
+  fields: readonly ResultField[];
+  /** The message's place in the response, "" or ending in a dot. */
+  at: string;
+  /** The row it belongs to, for a heading. */
+  trail: readonly string[];
+  narrow?: boolean;
+}) {
   const { values, trees, messages, lists, empty } = split(fields, value);
   return (
     <div className="space-y-4">
@@ -79,7 +131,7 @@ function MessageBody({ context, value, fields, path, narrow }: { context: Contex
               <dt className="text-meta text-ink-muted" title={field.description}>
                 {field.label}
               </dt>
-              <dd className="min-w-0 text-ui text-ink [overflow-wrap:anywhere]" data-field={path + field.key}>
+              <dd className="min-w-0 text-ui text-ink [overflow-wrap:anywhere]" data-field={fieldPath(at + field.key)}>
                 <ResultValue field={field} row={value} long />
               </dd>
             </div>
@@ -95,13 +147,25 @@ function MessageBody({ context, value, fields, path, narrow }: { context: Contex
         const child = valueOf(value, field);
         return (
           <Nested key={field.key} title={field.label}>
-            <MessageBody context={context} value={child} fields={fieldsOf(context.root, field.schema, [child])} path={`${path}${field.key}.`} narrow={narrow} />
+            <MessageBody context={context} value={child} fields={fieldsOf(context.root, field.schema, [child])} at={`${at}${field.key}.`} trail={trail} narrow={narrow} />
           </Nested>
         );
       })}
       {lists.map((list) => {
         const rows = rowsOf(value, list);
-        return <ResultTable key={list.key} nested title={list.label} label={list.label} columns={columnsOf(itemFields(context, list, rows))} rows={rows} csvName={context.csvName(list)} />;
+        const items = itemFields(context, list, rows);
+        return (
+          <ResultTable
+            key={list.key}
+            nested
+            title={list.label}
+            label={[...trail, list.label].join(", ")}
+            columns={columnsOf(items)}
+            rows={rows}
+            csvName={context.csvName(list)}
+            open={openable(context, list, items, rows, at + list.key, trail)}
+          />
+        );
       })}
       <Empty fields={empty} />
     </div>
@@ -118,7 +182,7 @@ function Nested({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Nested messages as cards: the short ones side by side, then each long one across the whole width. */
-function MessageCards({ context, value, messages, path }: { context: Context; value: unknown; messages: readonly ResultField[]; path: string }) {
+function MessageCards({ context, value, messages, at, trail }: { context: Context; value: unknown; messages: readonly ResultField[]; at: string; trail: readonly string[] }) {
   const cards = messages.map((field) => {
     const child = valueOf(value, field);
     const fields = fieldsOf(context.root, field.schema, [child]);
@@ -126,7 +190,7 @@ function MessageCards({ context, value, messages, path }: { context: Context; va
   });
   const card = ({ field, child, fields, wide }: (typeof cards)[number]) => (
     <ConsoleSection key={field.key} as="h3" title={field.label}>
-      <MessageBody context={context} value={child} fields={fields} path={`${path}${field.key}.`} narrow={!wide} />
+      <MessageBody context={context} value={child} fields={fields} at={`${at}${field.key}.`} trail={trail} narrow={!wide} />
     </ConsoleSection>
   );
   const narrow = cards.filter((c) => !c.wide);
@@ -139,7 +203,24 @@ function MessageCards({ context, value, messages, path }: { context: Context; va
 }
 
 /** A list: its table, then each row's nested messages and lists under the row's name. */
-function ListSection({ context, list, rows, trail, depth, path, footer }: { context: Context; list: ResultField; rows: readonly unknown[]; trail: readonly string[]; depth: number; path: string; footer?: ReactNode }) {
+function ListSection({
+  context,
+  list,
+  rows,
+  trail,
+  depth,
+  at,
+  footer,
+}: {
+  context: Context;
+  list: ResultField;
+  rows: readonly unknown[];
+  trail: readonly string[];
+  depth: number;
+  /** The list's place in the response. */
+  at: string;
+  footer?: ReactNode;
+}) {
   const [sections, setSections] = useState(ROW_SECTIONS);
   const fields = itemFields(context, list, rows);
   const nested = fields.filter((field) => !field.redacted && (field.kind === "message" || field.kind === "list"));
@@ -147,9 +228,18 @@ function ListSection({ context, list, rows, trail, depth, path, footer }: { cont
   const here = [...trail, list.label];
   return (
     <div className="space-y-6">
-      <ResultTable title={list.label} label={here.join(", ")} columns={columnsOf(fields)} rows={rows} csvName={context.csvName(list)} footer={footer} testId={`admin-result-list-${list.name}`} />
+      <ResultTable
+        title={list.label}
+        label={here.join(", ")}
+        columns={columnsOf(fields)}
+        rows={rows}
+        csvName={context.csvName(list)}
+        footer={footer}
+        open={openable(context, list, fields, rows, at, trail)}
+        testId={`admin-result-list-${list.name}`}
+      />
       {withNested.slice(0, sections).map(({ row, index }) => (
-        <RowSection key={index} context={context} row={row} fields={nested} trail={[...here, rowTitle(row, fields) || `Row ${index + 1}`]} depth={depth} path={`${path}${list.key}.`} />
+        <RowSection key={index} context={context} row={row} fields={nested} trail={[...here, rowTitle(row, fields) || `Row ${index + 1}`]} depth={depth} at={`${at}.${index}.`} />
       ))}
       {withNested.length > sections && (
         <Button variant="outline" size="sm" onClick={() => setSections((n) => n + ROW_SECTIONS)} data-testid="admin-result-more-sections">
@@ -160,7 +250,7 @@ function ListSection({ context, list, rows, trail, depth, path, footer }: { cont
   );
 }
 
-function RowSection({ context, row, fields, trail, depth, path }: { context: Context; row: unknown; fields: readonly ResultField[]; trail: readonly string[]; depth: number; path: string }) {
+function RowSection({ context, row, fields, trail, depth, at }: { context: Context; row: unknown; fields: readonly ResultField[]; trail: readonly string[]; depth: number; at: string }) {
   const { trees, messages, lists, empty } = split(fields, row);
   return (
     <ConsoleSection
@@ -178,13 +268,13 @@ function RowSection({ context, row, fields, trail, depth, path }: { context: Con
         </>
       }
     >
-      {messages.length > 0 && <MessageCards context={context} value={row} messages={messages} path={path} />}
+      {messages.length > 0 && <MessageCards context={context} value={row} messages={messages} at={at} trail={trail.slice(-1)} />}
       {[...trees, ...(depth + 1 >= MAX_LIST_DEPTH ? lists : [])].map((field) => (
         <ConsoleSection key={field.key} as="h3" title={field.label}>
           <ValueTree value={valueOf(row, field)} schema={field.schema} root={context.root} />
         </ConsoleSection>
       ))}
-      {depth + 1 < MAX_LIST_DEPTH && lists.map((list) => <ListSection key={list.key} context={context} list={list} rows={rowsOf(row, list)} trail={trail.slice(-1)} depth={depth + 1} path={path} />)}
+      {depth + 1 < MAX_LIST_DEPTH && lists.map((list) => <ListSection key={list.key} context={context} list={list} rows={rowsOf(row, list)} trail={trail.slice(-1)} depth={depth + 1} at={at + list.key} />)}
       <Empty fields={empty} />
     </ConsoleSection>
   );
@@ -195,6 +285,7 @@ export function ResultView({
   response,
   name,
   footer,
+  rows,
 }: {
   schema: JsonSchema | undefined;
   /** The response JSON, parsed; every page of it as one. */
@@ -203,8 +294,10 @@ export function ResultView({
   name: string;
   /** Under the list a page adds to: how to load more. */
   footer?: ReactNode;
+  /** Lets the rows of a subject open (ResultRowPanel). */
+  rows?: ResultRows;
 }) {
-  const context: Context = { root: schema, csvName: (list) => `${name}-${list.name}` };
+  const context: Context = { root: schema, csvName: (list) => `${name}-${list.name}`, rows };
   const fields = fieldsOf(schema, resolveNode(schema, schema).schema, [response]).filter((field) => !isPagingField(field.name));
   if (fields.length === 0) return <p className="text-ui text-ink-muted">The app answered with no fields.</p>;
   const { values, trees, messages, lists, empty } = split(fields, response);
@@ -215,17 +308,17 @@ export function ResultView({
     <div className="space-y-4" data-testid="admin-run-result-response">
       {values.length > 0 && (
         <ConsoleSection title="Response">
-          <MessageBody context={context} value={response} fields={values} path="" />
+          <MessageBody context={context} value={response} fields={values} at="" trail={[]} />
         </ConsoleSection>
       )}
-      {messages.length > 0 && <MessageCards context={context} value={response} messages={messages} path="" />}
+      {messages.length > 0 && <MessageCards context={context} value={response} messages={messages} at="" trail={[]} />}
       {trees.map((field) => (
         <ConsoleSection key={field.key} title={field.label}>
           <ValueTree value={valueOf(response, field)} schema={field.schema} root={schema} />
         </ConsoleSection>
       ))}
       {tables.map((list) => (
-        <ListSection key={list.key} context={context} list={list} rows={rowsOf(response, list)} trail={[]} depth={0} path="" footer={tables.length === 1 ? footer : undefined} />
+        <ListSection key={list.key} context={context} list={list} rows={rowsOf(response, list)} trail={[]} depth={0} at={list.key} footer={tables.length === 1 ? footer : undefined} />
       ))}
       {tables.length !== 1 && footer && <div className="overflow-hidden rounded-xl border border-border bg-surface">{footer}</div>}
       <Empty fields={empty.filter((field) => !none.includes(field))} />
