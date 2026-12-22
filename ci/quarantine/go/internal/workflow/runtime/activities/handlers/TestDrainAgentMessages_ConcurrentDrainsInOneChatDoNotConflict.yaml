@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers
+test: TestDrainAgentMessages_ConcurrentDrainsInOneChatDoNotConflict
+issue: https://github.com/reliant-labs/reliant/issues/4944
+reason: failed, then passed on the same tree
+signature: c7ad1df04dd1db30
+quarantined_at: 2026-12-22T06:57:35Z
+expires_at: 2026-12-24T06:57:35Z
+commit: e6496084d4af4f7703e4804d1f3a9734ba68123d
+run: https://github.com/reliant-labs/reliant/actions/runs/50983491879/attempts/1
