@@ -1434,8 +1434,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	if chat.GeneralChat {
 		// The durable chat profile wins over workflow arguments and presets.
 		// In particular, an empty list is not enough if a later preset can
-		// add loadable tools, spawn or named connections.
-		tc = nil
+		// add loadable tools, spawn or named connections: only the allowed
+		// preloaded names survive (general_chat_tools.go).
+		tc = generalChatToolsConfig(tc)
 	}
 
 	// Resolve permission level (defaults to mutating when no tools_config)
@@ -1875,6 +1876,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	}
 	if chat.NoMachine && !chat.GeneralChat {
 		systemPrompts = append(systemPrompts, noMachineNotes(caps, projectGitHubRepos(project, repos))...)
+	}
+	if chat.GeneralChat && len(caps.Offered) > 0 {
+		systemPrompts = append(systemPrompts, generalChatToolsNote)
 	}
 	if note := bugReportNote(caps); note != "" {
 		systemPrompts = append(systemPrompts, note)
@@ -2989,6 +2993,11 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		// The machine is remote, so it can drop mid-turn: a node that reaches
 		// any machine tool is handed wait_for_machine to ride that out.
 		access = withWaitForMachine(access)
+	}
+	// A general chat's reach is generalChatTools at most, whatever the
+	// narrowing above added.
+	if chat != nil && chat.GeneralChat {
+		access = generalChatAccess(access)
 	}
 
 	// Integration tools that need a connection reach only an owner who has
