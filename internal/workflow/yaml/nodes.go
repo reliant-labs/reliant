@@ -84,6 +84,11 @@ func unmarshalNode(node *yaml.Node) (*reliantv1.Node, error) {
 				return nil, fmt.Errorf("node %s: %w", v2node.Id, err)
 			}
 			v2node.Preflight = p
+		case yamlKeyStallWatchdog:
+			if val.Kind != yaml.ScalarNode {
+				return nil, fmt.Errorf("node %s: %s must be a string", v2node.Id, yamlKeyStallWatchdog)
+			}
+			v2node.StallWatchdog = val.Value
 		}
 	}
 
@@ -987,6 +992,11 @@ func marshalNode(v2node *reliantv1.Node) (*yaml.Node, error) {
 	// preflight (node base level) — the machine's self-check.
 	if v2node.Preflight != nil {
 		m.Content = append(m.Content, scalarNode(yamlKeyPreflight, ""), marshalNodePreflight(v2node.Preflight))
+	}
+
+	// stall_watchdog (node base level) — how the stall watchdog counts it.
+	if v2node.StallWatchdog != "" {
+		m.Content = append(m.Content, scalarNode(yamlKeyStallWatchdog, ""), scalarNode(v2node.StallWatchdog, ""))
 	}
 
 	// Marshal args based on generated descriptor binding.

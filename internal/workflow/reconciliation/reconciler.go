@@ -193,6 +193,7 @@ type Reconciler struct {
 	stallMaxIdle      time.Duration
 	runs              RunTerminator
 	observations      StallRecorder
+	usageLimits       UsageLimitWaits
 	dataConverter     converter.DataConverter
 	clock             func() time.Time
 	stallMu           sync.Mutex
@@ -582,6 +583,7 @@ func New(deps Deps) *Reconciler {
 		stallMaxIdle:            stallMaxIdle,
 		runs:                    deps.Runs,
 		observations:            deps.Observations,
+		usageLimits:             deps.UsageLimits,
 		dataConverter:           dataConverter,
 		clock:                   time.Now,
 		stallObservations:       make(map[string]*stallObservation),

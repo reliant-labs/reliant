@@ -771,6 +771,24 @@ finally:
 
 **Testing.** Name the handler's nodes `finally.<node>` in a scenario, and assert `expect.finally` (`ran`, `status`, `handler_failed`).
 
+## A keep-alive beside the work: `stall_watchdog: ignore`
+
+A run that holds a lease often starts a heartbeat beside its work: a `run` node that renews the lease until the run releases it. Reliant's servers look for runs that stopped making progress, and a node in flight counts as work until its `timeout`. A 12-hour heartbeat therefore hides a run that froze in its first minute. Mark the heartbeat, and it no longer counts:
+
+{/* docs-validate: skip — fragment: one node of a larger workflow */}
+```yaml
+- id: heartbeat
+  type: run
+  timeout: 12h
+  stall_watchdog: ignore
+  args:
+    command: "scripts/lease.sh beat --pr {{ inputs.pr }}"
+```
+
+- **What changes.** While only marked nodes are in flight, the run counts as idle, and after two hours without progress it is stalled. Any other node in flight still counts as work up to its own timeout.
+- **What does not.** The node runs, ends and fails as before. A run waiting on a person, its machine or a usage limit is never stalled.
+- **Only on a `run` node that nothing waits on.** Validation refuses it on any other kind, and lint reports [an edge out of the node](/workflows/lint#keep-alive-awaited).
+
 ## A GitHub check: `check`
 
 A workflow-level `check:` makes each run an event trigger fires post one GitHub check run, written as the Reliant App, whose whole lifecycle Reliant owns. A branch ruleset can require it by name, like any CI check. The workflow does not create, update or conclude the check itself, and nothing has to sweep up a check a lost run left behind.

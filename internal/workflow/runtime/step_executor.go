@@ -1241,9 +1241,12 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 		runInputs["timeout"] = int(timeout / time.Millisecond)
 	}
 	actCtx := e.activityOptionsWithSlack(node, types.RunStepMachineWaitBudget+types.RunStepSendOverhead)
-	if activityID != "" {
+	if keepAlive := model.IsKeepAlive(node); activityID != "" || keepAlive {
 		opts := workflow.GetActivityOptions(actCtx)
 		opts.ActivityID = activityID
+		if keepAlive {
+			opts.Summary = types.KeepAliveActivitySummary
+		}
 		actCtx = workflow.WithActivityOptions(actCtx, opts)
 	}
 	future := workflow.ExecuteActivity(actCtx, "ExecuteRunStep", runInputs)
