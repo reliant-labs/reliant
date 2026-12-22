@@ -1,0 +1,164 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * A voice call to place in the browser (?fixtures=chat-voice with writes on):
+ * the call's chat, which StartChat makes and every write lands in, streamed
+ * back as a live server streams it. The voice session itself is a WebSocket
+ * and no fixture's: the capture script plays the server's side of it.
+ *
+ * The voice agent's `spawn` starts a sub-agent that keeps running; its
+ * `spawn_send` makes that sub-agent ask for approval of a push.
+ */
+import { create, toJson, type MessageInitShape } from "@bufbuild/protobuf";
+import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
+
+import { ApprovalService, ApprovalStatus, ApprovalType } from "@/gen/reliant/v1/approval_pb";
+import {
+  ChatActivity, ChatService, ContentBlockType, DisplayStyle, MessageRole, MessageSchema, StreamingState, VoiceSpeaker, WorkflowState, WorkflowStopReason,
+  type ContentBlockSchema, type Message,
+} from "@/gen/reliant/v1/chat_pb";
+import { ChatStreamEventSchema, ChatUpdateType, type ChatStreamEvent, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
+
+import { chatHandlers } from "../handlers/reliant/chats";
+import { chatStreamEvents } from "../handlers/reliant/streaming";
+import { serve } from "../handlers/serve";
+import { MINUTE, demoNow } from "../shopStory";
+import { chat, workflowIdOf } from "../workspace";
+
+export const VOICE_CHAT_ID = "shop-chat-voice";
+const WF = workflowIdOf(VOICE_CHAT_ID);
+const AGENT = "th-voice-agent";
+const AGENT_TITLE = "Discount codes test";
+
+type Block = MessageInitShape<typeof ContentBlockSchema>;
+
+export function voiceChatPack() {
+  const messages: Message[] = [];
+  const open = new Set<(e: ChatStreamEvent) => void>();
+  let spawned = false;
+  let approving = false;
+  let sequence = 0;
+
+  const emit = (updateType: ChatUpdateType, entityId: string, data: unknown) => {
+    sequence++;
+    const event = create(ChatStreamEventSchema, {
+      event: {
+        case: "updates",
+        value: {
+          latestSequence: BigInt(sequence),
+          updates: [{ updateType, sequenceNumber: BigInt(sequence), entityId, chatId: VOICE_CHAT_ID, dataJson: JSON.stringify(data), createdAt: new Date(demoNow()).toISOString() }],
+        },
+      },
+    });
+    for (const push of open) push(event);
+  };
+
+  const add = (role: MessageRole, blocks: Block[], extra: MessageInitShape<typeof MessageSchema> = {}) => {
+    const at = new Date().toISOString();
+    const id = extra.id ?? `sc-vo-m${messages.length + 1}`;
+    const message = create(MessageSchema, {
+      id, chatId: VOICE_CHAT_ID, seq: BigInt(messages.length + 1), sequenceNumber: BigInt(messages.length + 1), thread: VOICE_CHAT_ID, role,
+      streamingState: StreamingState.COMPLETE, contentBlocks: blocks.map((b, index) => ({ id: `${id}-b${index}`, index, ...b })), createdAt: at, updatedAt: at, ...extra,
+    });
+    messages.push(message);
+    emit(ChatUpdateType.MESSAGE, id, { message: toJson(MessageSchema, message) });
+  };
+  const text = (content: string): Block => ({ type: ContentBlockType.TEXT, content });
+
+  const voiceChat = () =>
+    chat({ id: VOICE_CHAT_ID, title: "Voice call · Nov 18, 3:30 PM", activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: MINUTE });
+  const approval = () => ({
+    id: "appr-voice", chatId: VOICE_CHAT_ID, approvalType: ApprovalType.TOOL_CALL, entityId: "blk-voice", status: ApprovalStatus.PENDING, title: "Run shell command",
+    description: "git push origin test/discount-codes", createdAt: new Date(demoNow()).toISOString(), messageId: "", workflowId: AGENT,
+  });
+  const tree = () => ({
+    id: WF, workflowName: "builtin://agent", thread: VOICE_CHAT_ID, origin: "main", state: WorkflowState.STOPPED, stopReason: WorkflowStopReason.COMPLETED, createdAt: new Date(demoNow() - MINUTE).toISOString(), steps: [],
+    children: spawned
+      ? [{ id: AGENT, workflowName: "builtin://agent", thread: AGENT, origin: "spawn", parentId: WF, parentThread: VOICE_CHAT_ID, threadTitle: AGENT_TITLE, state: WorkflowState.ACTIVE, createdAt: new Date(demoNow() - 20_000).toISOString(), children: [], steps: [] }]
+      : [],
+  });
+
+  const base = chatHandlers() as unknown as MockHandlers;
+  const other = (method: string, req: unknown) => base[method]!(req as never) as never;
+  const chatRpc = (name: string) => `${ChatService.typeName}/${name}`;
+  const mine = (req: { chatId: string }) => req.chatId === VOICE_CHAT_ID;
+
+  const scenario: MockHandlers = {
+    ...serve(ChatService, {
+      startChat: (req) => {
+        if (messages.length === 0) {
+          add(MessageRole.USER, [text(req.messages[0]?.content ?? "")]);
+          add(MessageRole.ASSISTANT, [text("Ready.")]);
+        }
+        return { chat: voiceChat() };
+      },
+      sendMessage: (req) => {
+        const content = req.messages[0]?.content ?? "";
+        add(MessageRole.USER, [text(content)]);
+        if (content.includes("`spawn`")) {
+          spawned = true;
+          add(MessageRole.ASSISTANT, [
+            { type: ContentBlockType.TOOL_CALL, toolCallId: "vo1", toolName: "spawn", input: JSON.stringify({ title: AGENT_TITLE, preset: "general", prompt: "Write a test for expired discount codes." }), childWorkflowId: AGENT },
+            { type: ContentBlockType.TOOL_RESULT, toolCallId: "vo1", toolName: "spawn", content: `Spawned "${AGENT_TITLE}" as agent_id: ${AGENT} (status: running)`, isError: false },
+          ]);
+        } else if (content.includes("`spawn_send`")) {
+          approving = true;
+          emit(ChatUpdateType.REFETCH, VOICE_CHAT_ID, {});
+          add(MessageRole.ASSISTANT, [
+            { type: ContentBlockType.TOOL_CALL, toolCallId: "vo2", toolName: "spawn_send", input: "{}" },
+            { type: ContentBlockType.TOOL_RESULT, toolCallId: "vo2", toolName: "spawn_send", content: "Sent.", isError: false },
+          ]);
+          const a = approval();
+          emit(ChatUpdateType.APPROVAL, a.id, { id: a.id, chat_id: a.chatId, approval_type: "tool_call", entity_id: a.entityId, title: a.title, description: a.description, status: "pending", created_at: a.createdAt });
+        }
+        return { chatId: VOICE_CHAT_ID };
+      },
+      appendVoiceTranscript: (req) => {
+        for (const t of req.turns) {
+          const person = t.speaker === VoiceSpeaker.PERSON;
+          add(person ? MessageRole.USER : MessageRole.ASSISTANT, [text(t.cut ? `${t.text} —` : t.text)], { id: t.clientTurnId, displayStyle: DisplayStyle.TRANSCRIPT });
+        }
+        return { messageIds: req.turns.map((t) => t.clientTurnId) };
+      },
+      getChat: (req) => (mine(req) ? { chat: voiceChat() } : other(chatRpc("GetChat"), req)),
+      listMessages: (req) => {
+        if (!mine(req)) return other(chatRpc("ListMessages"), req);
+        const own = req.threadId && req.threadId !== VOICE_CHAT_ID ? [] : messages;
+        return { messages: own, total: own.length, count: own.length, hasMore: false, oldestSeq: 1n };
+      },
+      getWorkflowExecutions: (req) => (mine(req) ? { allRootWorkflows: [tree()] } : other(chatRpc("GetWorkflowExecutions"), req)),
+    }),
+    ...serve(ApprovalService, {
+      listApprovalsByChat: (req) =>
+        mine(req) ? { approvals: approving ? [approval()] : [], total: approving ? 1 : 0 } : other(`${ApprovalService.typeName}/ListApprovalsByChat`, req),
+    }),
+  };
+
+  async function* stream(req: StreamChatUpdatesRequest, ctx: { signal?: AbortSignal } | undefined): AsyncGenerator<ChatStreamEvent> {
+    const queue: ChatStreamEvent[] = [];
+    let wake: () => void = () => {};
+    const push = (e: ChatStreamEvent) => {
+      queue.push(e);
+      wake();
+    };
+    if (mine(req)) {
+      open.add(push);
+      yield create(ChatStreamEventSchema, {
+        event: { case: "snapshot", value: { messages: [...messages], otherUpdates: [], latestSequence: BigInt(sequence), total: messages.length, hasMore: false, oldestSeq: 1n, threadTokenCount: 2_100n, compactionThreshold: 120_000n, activeWorkflows: [] } },
+      });
+      yield create(ChatStreamEventSchema, { event: { case: "caughtUp", value: { latestSequence: BigInt(sequence) } } });
+    } else yield* chatStreamEvents(req.chatId);
+    try {
+      while (!ctx?.signal?.aborted) {
+        while (queue.length > 0) yield queue.shift()!;
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+          ctx?.signal?.addEventListener("abort", () => resolve(), { once: true });
+        });
+      }
+    } finally {
+      open.delete(push);
+    }
+  }
+  return { scenario, stream };
+}

@@ -13,6 +13,7 @@ import Tooltip from "../forge-ui/tooltip";
 import { ContentBlockType, DisplayStyle, MessageRole } from "../../gen/reliant/v1/chat_pb";
 import { SpokenText, SpokenMarker } from "../Voice/SpokenMarker";
 import { isLiveTurn } from "../Voice/liveTranscript";
+import { useComposerOnCall } from "../Voice/ComposerCallBar";
 import { GitBranch, FolderSync, Copy, Check, MoreHorizontal, ThumbsUp, ThumbsDown } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { tabSwitchProfiler } from "../../lib/tabSwitchProfiler";
@@ -290,6 +291,7 @@ function ChatMessageComponent({
   const spoken = message.displayStyle === DisplayStyle.TRANSCRIPT;
   // Said on a call that is on, and not saved yet: nothing to branch from or rate.
   const liveTurn = isLiveTurn(message);
+  const onCall = useComposerOnCall(propChatId);
   // A slice only ever cuts an assistant message.
   const slice = isUser ? undefined : sliceProp;
   const sliceRole = slice?.role;
@@ -1215,7 +1217,8 @@ function ChatMessageComponent({
 
   // The phone's actions row, where the desktop one would be: the time and a
   // button that opens the sheet (long-press on any message opens it too).
-  const mobileActionsRow = isMobile && hasToolbar && turnEnd && !isStreaming && !failedClientMessageId && (
+  // Not under what is said while the call is on: the sheet is still a press and hold away.
+  const mobileActionsRow = isMobile && !(spoken && onCall) && hasToolbar && turnEnd && !isStreaming && !failedClientMessageId && (
     <div
       data-testid="message-actions-mobile"
       className={cn("mt-1 flex h-8 items-center gap-1 text-meta text-muted-foreground", isUser && "justify-end")}

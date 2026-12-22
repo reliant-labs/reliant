@@ -87,6 +87,8 @@ export interface VoiceChatOptions {
   thinkTag: string;
   /** Called with each spoken update (sub-agent report, question, approval). */
   onNews?: (text: string) => void;
+  /** Awaited before a request goes into the chat: what the person said is saved first, so it reads in order. */
+  beforeSend?: () => Promise<void>;
   /** How long a relayed call waits for its result (under the server's 20 s tool timeout). */
   resultTimeoutMs?: number;
   pollMs?: number;
@@ -315,6 +317,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     } catch (err) {
       return errorAnswer(`The call's chat is not available: ${err instanceof Error ? err.message : String(err)}`);
     }
+    await opts.beforeSend?.();
     const before = await history(id, 1);
     const baseline = before.length ? before[before.length - 1].seq : 0n;
     await clients.chat.sendMessage({ chatId: id, messages: [{ role: MessageRole.USER, content: relayMessage(tool, args) }], clientMessageId: newId() });

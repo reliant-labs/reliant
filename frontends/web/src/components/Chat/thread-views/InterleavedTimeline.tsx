@@ -78,6 +78,8 @@ interface InterleavedTimelineProps {
   selectedThreads?: Set<string> | null;
   /** Whether the chat is currently streaming (used to hide branch icon on latest message) */
   isStreaming?: boolean;
+  /** A voice call is on in this chat: no row keeps its actions on screen while people talk (hover still shows them). */
+  onCall?: boolean;
   /** Callback when the transcript arrives at, or leaves, the bottom */
   onAtBottomStateChange?: (atBottom: boolean) => void;
   /** Footer element rendered at the bottom of the transcript (e.g. thinking indicator) */
@@ -796,6 +798,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
   workflowExecution,
   selectedThreads,
   isStreaming = false,
+  onCall = false,
   onAtBottomStateChange,
   footer,
   onSelectThread,
@@ -1122,8 +1125,8 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
   // The row whose actions stay on screen: the end of the latest turn, which
   // is not always the last row (a notice or a fold can follow the answer).
   const latestEndIndex = useMemo(
-    () => latestTurnEnd(timelineItems, turnEndByRow, { live: isStreaming }),
-    [timelineItems, turnEndByRow, isStreaming],
+    () => (onCall ? -1 : latestTurnEnd(timelineItems, turnEndByRow, { live: isStreaming })),
+    [timelineItems, turnEndByRow, isStreaming, onCall],
   );
   const rhythmByRow = useMemo(() => turnRhythm(timelineItems), [timelineItems]);
 

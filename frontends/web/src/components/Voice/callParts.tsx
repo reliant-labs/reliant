@@ -55,6 +55,8 @@ export function useCallClock(s: Pick<VoiceCallState, "phase" | "voice">): { text
 }
 
 const BARS = [0.55, 1, 0.75, 0.4];
+/** A silent bar: a dot as tall as it is wide. */
+const SILENT = 0.2;
 
 /**
  * Four bars that move with the voice being heard: the person's while they
@@ -67,7 +69,7 @@ export function LevelMeter({ phase, muted }: { phase: VoiceCallState["phase"]; m
   const live = phase === "live" && !muted;
   useEffect(() => {
     const bars = ref.current ? (Array.from(ref.current.children) as HTMLElement[]) : [];
-    const rest = () => bars.forEach((b) => (b.style.transform = "scaleY(0.25)"));
+    const rest = () => bars.forEach((b) => (b.style.height = `${SILENT * 100}%`));
     rest();
     if (!live || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     let shown = 0;
@@ -78,7 +80,7 @@ export function LevelMeter({ phase, muted }: { phase: VoiceCallState["phase"]; m
       shown += (level - shown) * (level > shown ? 0.5 : 0.15);
       bars.forEach((b, i) => {
         const sway = 0.8 + 0.2 * Math.sin(t / 110 + i * 1.7);
-        b.style.transform = `scaleY(${(0.25 + 0.75 * shown * BARS[i] * sway).toFixed(3)})`;
+        b.style.height = `${((SILENT + (1 - SILENT) * shown * BARS[i] * sway) * 100).toFixed(1)}%`;
       });
       frame = requestAnimationFrame(tick);
     };
@@ -88,7 +90,7 @@ export function LevelMeter({ phase, muted }: { phase: VoiceCallState["phase"]; m
   return (
     <span ref={ref} aria-hidden className={cn("flex h-4 w-4 shrink-0 items-center justify-between", !live && phase !== "live" && callActive(phase) && "animate-pulse")}>
       {BARS.map((_, i) => (
-        <span key={i} className={cn("h-full w-[2.5px] rounded-full", live ? "bg-info" : "bg-muted-foreground")} />
+        <span key={i} className={cn("w-[3px] rounded-full", live ? "bg-info" : "bg-muted-foreground")} />
       ))}
     </span>
   );

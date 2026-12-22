@@ -79,6 +79,7 @@ import { FLOATING_BAR_SURFACE, FLOATING_BOTTOM_EDGE, useFloatingChrome } from ".
 import { cn } from "../../lib/utils";
 import { useLiveTurns, withLiveTurns } from "../Voice/liveTranscript";
 import { withoutCallPlumbing } from "../Voice/callTimeline";
+import { useComposerOnCall } from "../Voice/ComposerCallBar";
 
 interface ChatPresenterProps {
   // Message data
@@ -660,10 +661,12 @@ export const ChatPresenter = memo(function ChatPresenter({
   // A voice call in this chat: its turns, as they are said, until their saved
   // rows arrive (Voice/liveTranscript.ts).
   const liveTurns = useLiveTurns(chatId);
+  const onCall = useComposerOnCall(chatId);
   // The transcript, and with it that footer, is only drawn once there is
   // something in it.
   const showsTimeline =
-    messages.length > 0 || liveTurns.length > 0 || runOutputs.length > 0 || errorEvents.length > 0 || infoEvents.length > 0;
+    // A call nobody has spoken on yet holds only its own bootstrap: an empty page, not "No messages yet".
+    (messages.length > 0 && !(onCall && withoutCallPlumbing(messages).length === 0)) || liveTurns.length > 0 || runOutputs.length > 0 || errorEvents.length > 0 || infoEvents.length > 0;
 
   // With a thread selected, render THAT THREAD's own messages rather than the
   // chat-wide list narrowed down to it. Filtering only showed whatever part of
@@ -735,6 +738,7 @@ export const ChatPresenter = memo(function ChatPresenter({
       // Parked on the person (a blocking question or an approval), nothing is
       // being written: the latest answer is finished and keeps its actions.
       isStreaming={isChatBusy && chatActivity !== ChatActivity.AWAITING_INPUT}
+      onCall={onCall}
       onAtBottomStateChange={setTimelineAtBottom}
       onResumeFollow={handleResumeFollow}
       footer={thinkingFooter}

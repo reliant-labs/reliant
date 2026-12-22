@@ -70,7 +70,8 @@ function Bar() {
           className="flex min-h-[32px] min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-[44px]"
         >
           {active && <LevelMeter phase={s.phase} muted={s.voice.muted} />}
-          <CallStatus s={s} />
+          {/* A phone's row has room for one thing: what waits on the person comes first. */}
+          {!(mobile && approvals > 0) && <CallStatus s={s} />}
           {approvals > 0 ? (
             <span className="flex min-w-0 items-center gap-1.5 text-ui text-foreground">
               <span className="h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden />
@@ -81,7 +82,7 @@ function Bar() {
           )}
           {s.chatId && (
             <span className="ml-auto flex shrink-0 items-center gap-0.5 text-ui text-muted-foreground">
-              Return
+              {!mobile && "Return"}
               <ChevronRight className="h-4 w-4" aria-hidden />
             </span>
           )}

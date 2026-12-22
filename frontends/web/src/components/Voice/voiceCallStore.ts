@@ -227,6 +227,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         thinkTag: d.thinkTag,
         debounceMs: d.debounceMs,
         onNews: (text) => session?.narrate(text),
+        beforeSend: () => writer.flush(),
       });
       const audio = d.createAudio();
       /** The spoken turns of the chat before this call, read once. */

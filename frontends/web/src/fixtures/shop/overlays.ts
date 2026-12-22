@@ -44,6 +44,7 @@ import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
 import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
+import { voiceChatPack } from "./overlays/voice";
 import { waitsChatHandlers, waitsChatStream } from "./overlays/waits";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
@@ -386,6 +387,15 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       scenario: waitsChatHandlers(),
       routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => waitsChatStream(req, ctx) }),
     }),
+  /** A voice call to place with writes on: its chat, made by StartChat and streamed as it grows (overlays/voice.ts). */
+  "chat-voice": () => {
+    const { scenario, stream } = voiceChatPack();
+    return defineFixturePack({
+      name: "chat-voice",
+      scenario,
+      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(req, ctx) }),
+    });
+  },
   /** The same chat, its open wait degraded: GitHub needs reconnecting to keep checking. */
   "chat-waits-degraded": () =>
     defineFixturePack({
