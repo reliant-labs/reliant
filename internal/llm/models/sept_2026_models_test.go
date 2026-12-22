@@ -155,8 +155,8 @@ func TestSept2026ModelsPinTierWinners(t *testing.T) {
 		{TagModerate, allTestProviders, "claude-5.6-sonnet"},
 		{TagReasoning, allTestProviders, "claude-5.6-opus"},
 		{TagPowerful, allTestProviders, "claude-5.2-fable"},
-		{TagFast, allTestProviders, "gemini-3.5-flash"},
-		{TagCheap, allTestProviders, "claude-4.5-haiku"},
+		{TagFast, allTestProviders, "claude-5.5-haiku"},
+		{TagCheap, allTestProviders, "claude-5.5-haiku"},
 
 		{TagModerate, []string{"vertexai"}, "vertex-claude-5.6-sonnet"},
 		{TagFlagship, []string{"vertexai"}, "claude-5.6-opus"},

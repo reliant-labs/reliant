@@ -303,9 +303,38 @@ func TestClaudeHaiku55AndFable52ProviderMappings(t *testing.T) {
 		})
 	}
 
-	// Haiku 5.5 is picked by name only: no tier moves onto it.
-	assert.Empty(t, reg.TagsOf("claude-5.5-haiku"))
-	assert.Empty(t, reg.TagsOf("vertex-claude-5.5-haiku"))
+	for _, id := range []string{"claude-5.5-haiku", "vertex-claude-5.5-haiku"} {
+		assert.ElementsMatch(t, []string{TagFast, TagCheap}, reg.TagsOf(id))
+	}
+}
+
+func TestHaiku55LeadsFastAndCheap(t *testing.T) {
+	reg := MustGetRegistry()
+	for _, tag := range []string{TagFast, TagCheap} {
+		for provider, want := range map[string]string{
+			"claude":     "claude-5.5-haiku",
+			"anthropic":  "claude-5.5-haiku",
+			"openrouter": "claude-5.5-haiku",
+			"vertexai":   "vertex-claude-5.5-haiku",
+			"reliant":    "claude-4.5-haiku",
+			"copilot":    "claude-4.5-haiku",
+		} {
+			t.Run(tag+"/"+provider, func(t *testing.T) {
+				resolved, err := reg.Resolve(ModelSelector{Tags: []string{tag}}, []string{provider})
+				require.NoError(t, err)
+				assert.Equal(t, want, resolved.Definition.ID)
+				if strings.Contains(want, "5.5") {
+					assert.Equal(t, "high", resolved.ThinkingLevel)
+				}
+			})
+		}
+		unavailable := reg.WithAvailability(func(driver, modelID string) ModelAvailability {
+			return ModelAvailability{Disabled: driver == "claude" && modelID == "claude-5.5-haiku"}
+		})
+		resolved, err := unavailable.Resolve(ModelSelector{Tags: []string{tag}}, []string{"claude"})
+		require.NoError(t, err)
+		assert.Equal(t, "claude-4.5-haiku", resolved.Definition.ID)
+	}
 }
 
 // The gateway driver reports no availability of its own, so a `reliant` mapping
@@ -361,20 +390,16 @@ func TestFlagshipAndPowerfulResolveToDifferentModels(t *testing.T) {
 func TestResolve_ExistingTagTargetsUnchangedByNewModels(t *testing.T) {
 	reg := MustGetRegistry()
 
-	// TagFast was gpt-5.3-codex-spark, which sat first in the list. That
-	// model was removed: codex was its only provider and the ChatGPT-account
-	// backend refuses it, so it was unreachable by construction. The next fast
-	// entry is gemini-3.5-flash. This is a per-user resolution in practice —
-	// it filters to the providers a user has configured — so this global pin
-	// is a canary for accidental reordering, not the model most users get.
+	// Haiku 5.5 now leads fast and cheap. Resolution filters to configured
+	// providers, so the global pins are canaries for accidental reordering.
 	for tag, want := range map[string]string{
 		// claude-5.6-opus leads flagship. This moved from claude-5.5-opus
 		// deliberately when 5.6 shipped (and from claude-5-opus when 5.5 did).
 		TagFlagship: "claude-5.6-opus",
 		// claude-5.6-sonnet leads moderate as the implementation tier.
 		TagModerate: "claude-5.6-sonnet",
-		TagCheap:    "claude-4.5-haiku",
-		TagFast:     "gemini-3.5-flash",
+		TagCheap:    "claude-5.5-haiku",
+		TagFast:     "claude-5.5-haiku",
 	} {
 		resolved, err := reg.Resolve(ModelSelector{Tags: []string{tag}}, allTestProviders)
 		require.NoError(t, err, "resolving tag %q", tag)
