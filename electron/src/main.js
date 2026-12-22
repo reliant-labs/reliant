@@ -1542,75 +1542,11 @@ ipcMain.handle("get-backend-port", async () => {
     }
   }
 
-  // First check if we already have a port
-  let port = backendManager.getPort();
-  log.debug("[IPC] Current backend port:", port, "type:", typeof port);
-
-  // If no port yet, backend might still be starting
-  if (!port) {
-    log.info("[IPC] No port available yet, waiting for backend to start...");
-    try {
-      // Wait for backend to start and get a port (this could take up to 15 seconds)
-      await backendManager.waitForReady();
-      port = backendManager.getPort();
-      log.info("[IPC] Backend started, port is now:", port);
-    } catch (error) {
-      log.error("[IPC] Failed to wait for backend to start:", error);
-      return null;
-    }
-  }
-
-  // Check if backend is actually ready to receive requests
-  const isReady = await backendManager.isReady();
-  log.debug("[IPC] Backend ready check:", isReady);
-
-  if (isReady && port) {
-    log.info(
-      "[IPC] Backend is ready, returning port:",
-      port,
-      "type:",
-      typeof port
-    );
-    return port;
-  }
-
-  // If backend has a port but isn't ready yet, wait for it
-  if (port && !isReady) {
-    log.info("[IPC] Backend has port but not ready, waiting...");
-    try {
-      // waitForReady() resolves `false` (does not throw) when the daemon is
-      // idling under --non-interactive awaiting sign-in — expected, not an
-      // error. The catch below only fires for a genuine startup failure.
-      const becameReady = await backendManager.waitForReady();
-      const finalPort = backendManager.getPort();
-      log.info(
-        becameReady ? "[IPC] Backend now ready, returning port:" : "[IPC] Backend still awaiting credentials, returning port anyway:",
-        finalPort,
-        "type:",
-        typeof finalPort
-      );
-      return finalPort;
-    } catch (error) {
-      log.error("[IPC] Backend failed to become ready:", error);
-
-      // In development with Air (external backend), don't show error dialogs
-      // Air hot reload causes brief backend unavailability which is expected
-      if (!process.env.RELIANT_EXTERNAL_BACKEND) {
-        dialog.showErrorBox(
-          "Backend Connection Error",
-          `We're having trouble connecting to the backend service. The application may not function properly.\n\nError: ${error.message}`
-        );
-      } else {
-        log.info("[IPC] Dev mode - suppressing error dialog during Air hot reload");
-      }
-
-      // Still return the port even if not ready, frontend will handle retries
-      return port;
-    }
-  }
-
-  log.error("[IPC] Unexpected state - no port available");
-  return null;
+  // Not waitForReady(): the renderer loads while the daemon connects. A start
+  // that failed is reported by the startup path, not here.
+  const port = await backendManager.waitForPort();
+  log.info("[IPC] Returning backend port:", port);
+  return port;
 });
 
 // Whether the daemon currently reports a live stream.

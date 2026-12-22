@@ -51,6 +51,9 @@ class BackendManager {
   constructor(opts) {
     this.process = null;
     this.daemonPort = null;
+    // The port once the renderer may have it (waitForPort), and who is waiting.
+    this.announcedPort = null;
+    this.portWaiters = [];
     this.useTLS = process.env.DISABLE_TLS !== 'true'; // TLS enabled by default unless DISABLE_TLS=true
     this.isRunning = false;
     this.isShuttingDown = false;
@@ -1280,6 +1283,42 @@ class BackendManager {
   }
 
   /**
+   * The daemon's port, as soon as the renderer may have it: once this start's
+   * credentials have settled, NOT once the daemon is connected.
+   *
+   * The renderer holds everything back, its loading screen included, until it
+   * has this (preload.js injectReliantConfig). It never dials the daemon: every
+   * RPC goes to the hosted API, which reaches the daemon over the gateway stream,
+   * and a machine that is not connected yet is a state the UI already shows and
+   * leaves on the `daemon-connected` event. Waiting for waitForReady() here
+   * therefore cost every cold start the daemon's whole connect time.
+   *
+   * What it does wait for is ensureDaemonCreds(): that may refresh the stored
+   * session, and a renderer that started from the same session meanwhile would
+   * replay the refresh token it consumed.
+   *
+   * A start that failed resolves too, with the port it had chosen (null if it
+   * got none), as does `timeout`. Never rejects.
+   */
+  waitForPort(timeout = this.startupTimeout) {
+    if (this.announcedPort) return Promise.resolve(this.announcedPort);
+    return new Promise((resolve) => {
+      const settle = (port) => {
+        clearTimeout(timer);
+        this.portWaiters = this.portWaiters.filter((waiter) => waiter !== settle);
+        resolve(port);
+      };
+      const timer = setTimeout(() => settle(this.daemonPort), timeout);
+      this.portWaiters.push(settle);
+    });
+  }
+
+  announcePort(port) {
+    this.announcedPort = port;
+    for (const settle of this.portWaiters) settle(port);
+  }
+
+  /**
    * Wait for the daemon to become ready. Resolves `true` once the gateway
    * stream is connected. Resolves `false` (does NOT reject) as soon as the
    * daemon reports it is idling under --non-interactive with no
@@ -1486,6 +1525,7 @@ class BackendManager {
       
       this.daemonPort = externalDaemonPort;
       this.isRunning = true;
+      this.announcePort(this.daemonPort);
       
       log.info('[BackendManager] ✓ External backend is ready');
       return this.daemonPort;
@@ -1565,6 +1605,9 @@ class BackendManager {
       // without credentials. Re-arm it so each start gets its own episode.
       this.resetDaemonCredentialRepair();
       await this.ensureDaemonCreds();
+
+      // From here the renderer can load: see waitForPort.
+      this.announcePort(this.daemonPort);
 
       this.process = spawn(binaryPath.command, binaryPath.args, {
         cwd: process.cwd(),
@@ -1715,6 +1758,8 @@ class BackendManager {
     }
     this.process = null;
     this.isRunning = false;
+    // A start that failed still releases the renderer: the app works without its machine.
+    this.announcePort(this.daemonPort);
     this.daemonPort = null;
   }
 
@@ -1770,6 +1815,7 @@ class BackendManager {
         this.process = null;
         this.isRunning = false;
         this.daemonPort = null;
+        this.announcedPort = null; // waiters get the next start's port
         this.isShuttingDown = false;
         this.intentionalShutdown = false; // Reset for next start
         resolve();
