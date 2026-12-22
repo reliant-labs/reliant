@@ -80,6 +80,17 @@ describe("classifyRpcFailure", () => {
     expect(classifyRpcFailure(new ConnectError("boom", Code.Internal), probed)).toBe("report");
   });
 
+  it("treats Unimplemented as expected only on a read its caller marked optional", () => {
+    const waits = { serviceTypeName: "reliant.v1.WaitService", methodName: "ListWaits", signalAborted: false };
+    const refused = new ConnectError("ListWaits is not available yet", Code.Unimplemented);
+    expect(classifyRpcFailure(refused, { ...waits, optionalRead: true })).toBe("expected");
+    // An older server that does not route it: absent too, not an app to update.
+    expect(classifyRpcFailure(new ConnectError("HTTP 404", Code.Unimplemented), { ...waits, optionalRead: true })).toBe("expected");
+    // Unmarked, the same refusal is a defect; and a marked read's other failures still report.
+    expect(classifyRpcFailure(refused, waits)).toBe("report");
+    expect(classifyRpcFailure(new ConnectError("boom", Code.Internal), { ...waits, optionalRead: true })).toBe("report");
+  });
+
   it("treats a control plane without the tests or vulnerability stores as a state, not a report", () => {
     // reliant-web 49ea1812 / fb613140: the pages render these as "not configured".
     const tests = { serviceTypeName: "controlplane.v1.TestsService", methodName: "GetTestSummary", signalAborted: false };
