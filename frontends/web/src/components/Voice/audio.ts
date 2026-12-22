@@ -42,6 +42,8 @@ export interface AudioIO {
   playingUntil(): number;
   /** Stop playback and drop everything queued. */
   interrupt(): void;
+  /** A short, soft sound: the call is listening. */
+  cue?(): void;
   close(): void;
 }
 
@@ -166,6 +168,22 @@ export function createBrowserAudio(): AudioIO {
       }
       sources = [];
       if (outCtx) nextStart = outCtx.currentTime;
+    },
+    cue() {
+      const ctx = ensureOut();
+      // Two soft rising notes, a fifth apart: about a quarter of a second.
+      [587.33, 880].forEach((frequency, i) => {
+        const at = ctx.currentTime + i * 0.09;
+        const osc = ctx.createOscillator();
+        const envelope = ctx.createGain();
+        osc.frequency.value = frequency;
+        envelope.gain.setValueAtTime(0.0001, at);
+        envelope.gain.exponentialRampToValueAtTime(0.06, at + 0.015);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+        osc.connect(envelope).connect(ctx.destination);
+        osc.start(at);
+        osc.stop(at + 0.18);
+      });
     },
     close() {
       this.stopCapture();

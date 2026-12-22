@@ -32,7 +32,7 @@ import { DisplayStyle } from "../../../gen/reliant/v1/chat_pb";
 import { createVoiceChat } from "../voiceChat";
 import { TranscriptWriter, chatTranscriptSink } from "../transcriptWriter";
 import { liveClients } from "./liveClients";
-import { FRONT_AGENT_GREETING, frontAgentPrompt } from "../frontAgentPrompt";
+import { frontAgentPrompt } from "../frontAgentPrompt";
 import { INPUT_SAMPLE_RATE, OUTPUT_SAMPLE_RATE, bearerProtocols, type ServerEvent } from "../voiceProtocol";
 import { createVoiceTools } from "../voiceTools";
 import { VoiceSession, type SocketLike } from "../voiceSession";
@@ -246,7 +246,6 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       audio,
       tools: createVoiceTools(voiceChat),
       prompt: frontAgentPrompt({ project: project.name, today: new Date().toDateString() }),
-      greeting: FRONT_AGENT_GREETING,
       onMicReady: () => {
         void voiceChat.start(project.id).then((id) => writer.setChat(id));
       },
@@ -268,9 +267,6 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
     try {
       await session.start();
       await waitFor("ready", (e): e is ServerEvent => e.type === "ready", 20_000);
-      const greeting = await waitFor("the greeting's audio", (e): e is Extract<ServerEvent, { type: "audio_start" }> => e.type === "audio_start" && e.kind === "greeting", 15_000);
-      await firstAudioAfter(greeting.at, 10_000);
-      await sleep(2500); // let the greeting finish "playing"
 
       // ── 1–3: short questions; transcript, streamed think, per-turn latency ──
       // A one-sentence answer is generated before its first clause is

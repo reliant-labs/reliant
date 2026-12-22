@@ -32,6 +32,35 @@ export function voiceSessionUrl(base: string, page: string = globalThis.location
   return u.toString();
 }
 
+/** The URL that picks a dropped session up again: the server ends (and bills) the old one and does not greet. */
+export function resumeSessionUrl(url: string, sessionId: string | null): string {
+  if (!sessionId) return url;
+  const u = new URL(url);
+  u.searchParams.set("resume", sessionId);
+  return u.toString();
+}
+
+/** A line of the conversation so far, sent when a call reconnects. */
+export interface HistoryLine {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** The server's bounds on settings.history; the newest lines are kept. */
+const MAX_HISTORY_LINES = 60;
+const MAX_HISTORY_CHARS = 24_000;
+
+export function boundedHistory(lines: HistoryLine[]): HistoryLine[] {
+  const kept: HistoryLine[] = [];
+  let chars = 0;
+  for (let i = lines.length - 1; i >= 0 && kept.length < MAX_HISTORY_LINES; i--) {
+    chars += lines[i].content.length;
+    if (chars > MAX_HISTORY_CHARS) break;
+    kept.unshift(lines[i]);
+  }
+  return kept;
+}
+
 /** The WebSocket subprotocols that carry the session token. */
 export function bearerProtocols(token: string | null): string[] {
   return token ? ["bearer", token] : [];
@@ -56,7 +85,7 @@ export interface TurnTuning {
 export const DEFAULT_TUNING: TurnTuning = { eotThreshold: 0.7, eagerEotThreshold: 0.4, eotTimeoutMs: 3000 };
 
 /** The first message the browser sends: what the server's agent says and can do. */
-export function buildSettings(input: { prompt: string; functions: AgentFunction[]; tuning: TurnTuning; greeting?: string }) {
+export function buildSettings(input: { prompt: string; functions: AgentFunction[]; tuning: TurnTuning; greeting?: string; history?: HistoryLine[] }) {
   return {
     type: "settings",
     prompt: input.prompt,
@@ -65,6 +94,7 @@ export function buildSettings(input: { prompt: string; functions: AgentFunction[
     eot_threshold: input.tuning.eotThreshold,
     eager_eot_threshold: Math.min(input.tuning.eagerEotThreshold, input.tuning.eotThreshold),
     eot_timeout_ms: input.tuning.eotTimeoutMs,
+    ...(input.history && input.history.length > 0 ? { history: boundedHistory(input.history) } : {}),
   };
 }
 
@@ -96,6 +126,8 @@ export type ServerEvent =
       max_session_seconds?: number;
       input_sample_rate?: number;
       output_sample_rate?: number;
+      /** The session continues a dropped one (`?resume=`) and takes settings.history; absent from an older server. */
+      resumed?: boolean;
     }
   | { type: "ready" }
   | { type: "user_partial"; text: string }

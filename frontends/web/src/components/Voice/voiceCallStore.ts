@@ -3,7 +3,8 @@
 /**
  * The app's one voice call: its session, its voice chat, the transcript
  * writes and the voice chat's update stream, behind a small store the call
- * UI reads (VoiceCallDock, VoiceMicButton).
+ * UI reads (ComposerCallBar, AwayCallBar, VoiceMicButton). What is said shows
+ * in the chat's own timeline (liveTranscript.ts).
  *
  * A call:
  *   1. opens the mic (VoiceSession.start); a refused permission stops here,
@@ -14,7 +15,9 @@
  *      sub-agent reports, questions and approvals into spoken updates;
  *   3. saves every finished spoken turn into the chat with
  *      AppendVoiceTranscript (TranscriptWriter), flushed when the call ends,
- *      whoever ended it.
+ *      whoever ended it;
+ *   4. comes back by itself when its connection drops (VoiceSession), in the
+ *      same chat, with the turns so far in the new session's prompt.
  *
  * Everything outside the browser tab is a dependency (VoiceCallDeps), set by
  * voiceCallRuntime.ts in the app and by tests with configureVoiceCall.
@@ -22,7 +25,8 @@
 
 import { create } from "zustand";
 import type { AudioIO } from "./audio";
-import { FRONT_AGENT_GREETING, FRONT_AGENT_GREETING_CONTINUED, frontAgentPrompt } from "./frontAgentPrompt";
+import { frontAgentPrompt } from "./frontAgentPrompt";
+import { publishLiveTranscript } from "./liveTranscript";
 import { TranscriptWriter, type TranscriptSink } from "./transcriptWriter";
 import { createVoiceChat, type VoiceChat, type VoiceChatClients } from "./voiceChat";
 import { VoiceSession, initialVoiceState, type SocketFactory, type VoiceState } from "./voiceSession";
@@ -40,6 +44,10 @@ export interface VoiceCallDeps {
   watchChat(chatId: string, onActivity: () => void): () => void;
   /** The model tag the voice chat's delegate runs on. */
   thinkTag: string;
+  /** Calls back when a live connection may have died unnoticed (the network came back, the page was frozen). Returns the stop. */
+  onConnectionDoubt?(cb: () => void): () => void;
+  /** Keeps the screen on for the call (a phone that sleeps drops it). Returns the release. */
+  keepAwake?(): () => void;
   /** Overrides for tests. */
   now?: () => number;
   wallNow?: () => number;
@@ -51,9 +59,16 @@ export interface StartCallOptions {
   projectName: string;
   /** Continue this voice chat instead of creating one. */
   continueChatId?: string | null;
+  /** The chat whose composer started the call; none for a new chat's. */
+  originChatId?: string | null;
 }
 
-export type CallPhase = "idle" | "starting" | "live" | "ended" | "error";
+export type CallPhase = "idle" | "starting" | "live" | "reconnecting" | "ended" | "error";
+
+/** A call is on (or on its way): it can be hung up. */
+export function callActive(phase: CallPhase): boolean {
+  return phase === "starting" || phase === "live" || phase === "reconnecting";
+}
 
 export interface VoiceCallState {
   phase: CallPhase;
@@ -68,8 +83,10 @@ export interface VoiceCallState {
   saveError: string | null;
   /** The transcript is being written after the call ended. */
   saving: boolean;
-  /** The mobile call sheet is open. */
-  sheetOpen: boolean;
+  /** The chat whose composer started the call: it shows the call until the call's own chat is open. */
+  originChatId: string | null;
+  /** The call's chat has been opened (or the person moved on): the origin composer is done with the call. */
+  arrived: boolean;
   start(opts: StartCallOptions): Promise<void>;
   /** Hang up; resolves once the transcript is saved. */
   hangUp(): Promise<void>;
@@ -79,8 +96,12 @@ export interface VoiceCallState {
   retry(): Promise<void>;
   /** Clear an ended or failed call. */
   dismiss(): void;
-  setSheetOpen(open: boolean): void;
+  setMuted(muted: boolean): void;
+  setArrived(): void;
 }
+
+/** How long "Call ended" stays when there is nothing to act on. */
+const ENDED_NOTICE_MS = 6000;
 
 let configured: VoiceCallDeps | null = null;
 let resolveDefault: (() => VoiceCallDeps) | null = null;
@@ -125,24 +146,44 @@ interface Call {
   writer: TranscriptWriter;
   chatReady: Promise<string> | null;
   unwatch: (() => void) | null;
+  /** Undoes what the call holds on the page (listeners, the screen lock). */
+  release: Array<() => void>;
   finishing: Promise<void> | null;
   opts: StartCallOptions;
 }
 
 let current: Call | null = null;
 
+/** How loud the call is right now, 0..1 (the level meter reads it every frame). */
+export function callLevel(): number {
+  return current?.session.level() ?? 0;
+}
+
+/** Saves what has been said so far in `chatId`'s call, so a message sent next comes after it. */
+export async function flushCallTranscript(chatId: string | null | undefined): Promise<void> {
+  if (chatId && current && useVoiceCallStore.getState().chatId === chatId) await current.writer.flush();
+}
+
 export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
   async function finish(call: Call): Promise<void> {
     call.voiceChat.close();
     call.unwatch?.();
     call.unwatch = null;
+    for (const undo of call.release.splice(0)) undo();
     // Release the audio once what is queued (a notice the server ended the call with) has played.
     setTimeout(() => call.audio.close(), Math.max(0, call.audio.playingUntil() - call.now()));
     if (current === call) set({ saving: true });
     // A chat still being created gets the turns when it exists.
     if (call.chatReady) await call.chatReady.catch(() => undefined);
     await call.writer.flush();
-    if (current === call) set({ saving: false, saveError: call.writer.pending() ? get().saveError ?? "Some of the call is not saved. Retry saving before closing or starting another call." : null });
+    if (current !== call) return;
+    set({ saving: false, saveError: call.writer.pending() ? get().saveError ?? "Some of the call is not saved. Retry saving before closing or starting another call." : null });
+    const s = get();
+    if (s.phase === "ended" && !s.voice.ended && !s.voice.lost && !s.saveError && !s.chatError) {
+      setTimeout(() => {
+        if (current === call) get().dismiss();
+      }, ENDED_NOTICE_MS);
+    }
   }
 
   function finishOnce(call: Call): Promise<void> {
@@ -159,16 +200,19 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     chatError: null,
     saveError: null,
     saving: false,
-    sheetOpen: false,
+    originChatId: null,
+    arrived: false,
 
     async start(opts) {
-      const phase = get().phase;
-      if (phase === "starting" || phase === "live" || get().saving || current?.writer.pending()) return;
+      if (callActive(get().phase) || get().saving || current?.writer.pending()) return;
       const d = deps();
       const url = d.sessionUrl();
       if (url === null) {
         set({
           phase: "error",
+          chatId: null,
+          originChatId: opts.originChatId ?? null,
+          arrived: false,
           voice: { ...initialVoiceState(), status: "error", error: "Voice calls need Reliant's cloud; this app has no control plane." },
         });
         return;
@@ -185,16 +229,18 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         onNews: (text) => session?.narrate(text),
       });
       const audio = d.createAudio();
-      const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, unwatch: null, finishing: null, opts };
+      /** The spoken turns of the chat before this call, read once. */
+      let before: Promise<string[]> | null = null;
+      const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, unwatch: null, release: [], finishing: null, opts };
       session = new VoiceSession({
         url,
         protocols: () => d.protocols(),
         createSocket: d.createSocket,
         audio,
         tools: createVoiceTools(voiceChat),
-        greeting: opts.continueChatId ? FRONT_AGENT_GREETING_CONTINUED : FRONT_AGENT_GREETING,
-        prompt: async () => {
-          const earlier = opts.continueChatId ? await voiceChat.earlierInCall(opts.continueChatId).catch(() => []) : [];
+        prompt: async (said) => {
+          before ??= opts.continueChatId ? voiceChat.earlierInCall(opts.continueChatId).catch(() => []) : Promise.resolve([]);
+          const earlier = [...(await before), ...said.map((l) => `${l.role === "user" ? "You" : "Reliant"}: ${l.content}`)];
           return frontAgentPrompt({ project: opts.projectName, today: new Date().toDateString(), earlier });
         },
         now: d.now,
@@ -207,6 +253,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
               writer.setChat(chatId);
               if (current !== call) return;
               set({ chatId });
+              publishLiveTranscript(get().voice, chatId);
               if (!call.finishing) call.unwatch = d.watchChat(chatId, () => voiceChat.notifyActivity());
             },
             (err) => {
@@ -217,12 +264,19 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         onTurn: (turn) => writer.add(turn),
         onChange: (voice) => {
           if (current !== call) return;
+          const was = get().phase;
           set({ voice, phase: phaseOf(voice.status) });
+          publishLiveTranscript(voice, get().chatId);
+          // The sound says "go ahead" the moment the call listens, the first time and after a drop.
+          if (voice.status === "live" && was !== "live") audio.cue?.();
           if (voice.status === "ended" || voice.status === "error") void finishOnce(call);
         },
       });
       call.session = session;
       current = call;
+      if (d.onConnectionDoubt) call.release.push(d.onConnectionDoubt(() => session?.reconnect()));
+      if (d.keepAwake) call.release.push(d.keepAwake());
+      publishLiveTranscript(initialVoiceState(), opts.continueChatId ?? null);
       set({
         phase: "starting",
         voice: { ...initialVoiceState(), status: "connecting" },
@@ -232,6 +286,8 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         chatError: null,
         saveError: null,
         saving: false,
+        originChatId: opts.originChatId ?? null,
+        arrived: false,
       });
       await session.start();
     },
@@ -245,7 +301,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
 
     async retrySave() {
       const call = current;
-      if (!call || get().saving || get().phase === "starting" || get().phase === "live") return;
+      if (!call || get().saving || callActive(get().phase)) return;
       await finishOnce(call);
       set({ saving: true });
       try {
@@ -253,6 +309,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
           const chatId = call.opts.continueChatId ? await call.voiceChat.resume(call.opts.continueChatId) : await call.voiceChat.start(call.opts.projectId);
           call.writer.setChat(chatId);
           set({ chatId, chatError: null });
+          publishLiveTranscript(get().voice, chatId);
         }
         await call.writer.flush();
         if (!call.writer.pending()) set({ saveError: null });
@@ -273,14 +330,18 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     },
 
     dismiss() {
-      const phase = get().phase;
-      if (phase === "starting" || phase === "live" || get().saving || current?.writer.pending()) return;
+      if (callActive(get().phase) || get().saving || current?.writer.pending()) return;
+      // The timeline keeps the call's last rows: a saved one may still be on its way down the chat's stream.
       current = null;
-      set({ phase: "idle", voice: initialVoiceState(), chatError: null, saveError: null, sheetOpen: false });
+      set({ phase: "idle", voice: initialVoiceState(), chatId: null, chatError: null, saveError: null });
     },
 
-    setSheetOpen(open) {
-      set({ sheetOpen: open });
+    setMuted(muted) {
+      current?.session.setMuted(muted);
+    },
+
+    setArrived() {
+      set({ arrived: true });
     },
   };
 });
@@ -288,6 +349,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
 /** Tests: forget the current call and reset the store. */
 export function resetVoiceCallForTests(): void {
   current = null;
+  publishLiveTranscript(initialVoiceState(), null);
   useVoiceCallStore.setState({
     phase: "idle",
     voice: initialVoiceState(),
@@ -297,6 +359,7 @@ export function resetVoiceCallForTests(): void {
     chatError: null,
     saveError: null,
     saving: false,
-    sheetOpen: false,
+    originChatId: null,
+    arrived: false,
   });
 }

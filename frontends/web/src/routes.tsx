@@ -7,7 +7,7 @@ import { OrgArrivalNotice } from './components/Orgs/OrgArrivalNotice'
 import { followActiveOrg } from './components/Orgs/followActiveOrg'
 import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, redirect, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
 import { DEMO_BUILT_PATH, demoLayer } from './lib/demoLayer'
-import { VoiceCallHost } from './components/Voice/VoiceCallHost'
+import { AwayCallBar } from './components/Voice/AwayCallBar'
 import { SurfaceProvider } from './lib/surfaceContext'
 import { surfaceForPath } from './lib/surface'
 import { mobilePathFor, shouldRedirectToMobileNow } from './lib/mobileRedirect'
@@ -404,13 +404,11 @@ function RootShell() {
       <ShortcutHost overlays={APP_OVERLAYS}>
         {/* The one shell: one nav around every app page, above the outlet so
             moving between pages never remounts it (Layout/shell/AppShell.tsx). */}
-        <AppShellFrame nav={AppNav} guide={demo?.guide ?? AppSetupGuide}>
+        <AppShellFrame nav={AppNav} guide={demo?.guide ?? AppSetupGuide} footer={surfaceForPath(pathname) === 'mobile' ? null : <AwayCallBar />}>
           <Outlet />
         </AppShellFrame>
       </ShortcutHost>
       <ModalLayer />
-      {/* The voice call's bar (or mobile pill and sheet), over every page while a call is on. */}
-      <VoiceCallHost />
       {demo && <demo.Overlay />}
       {/* Add project opens over any route (the sidebar, Settings, the
           new-chat project chip, the shortcut, the tray). */}

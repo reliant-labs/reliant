@@ -21,7 +21,8 @@ import { getAuthTokenProvider } from "../../api/authProvider";
 import { applyApprovalUpdate } from "../../hooks/approval-queries";
 import { connectClient, controlPlaneBaseUrl } from "../../lib/connect";
 import { logger } from "../../lib/logger";
-import { streamPageEnvironment } from "../../lib/pageActivity";
+import { sendWithDaemonWait } from "../../lib/daemon-retry";
+import { pageActivity, streamPageEnvironment } from "../../lib/pageActivity";
 import { TRANSCRIPT_TOOL_BODIES } from "../../lib/toolBodies";
 import type { ChatUpdate, ToolApprovalUpdate } from "../../types/streaming";
 import { createBrowserAudio } from "./audio";
@@ -48,6 +49,39 @@ function watchChat(chatId: string, onActivity: () => void): () => void {
   return () => stream.stop();
 }
 
+/**
+ * A connection can be dead without closing after a network change or a frozen
+ * page. Only those: coming back to a hidden tab is no reason, the call went on.
+ */
+function onConnectionDoubt(cb: () => void): () => void {
+  return pageActivity().onResume(({ reason }) => {
+    if (reason !== "visible" && reason !== "connection-lost") cb();
+  });
+}
+
+/** Holds a screen wake lock (the browser drops it with the page hidden, so it is taken again when shown). */
+function keepAwake(): () => void {
+  let lock: WakeLockSentinel | null = null;
+  let done = false;
+  const take = () => {
+    if (done || document.visibilityState !== "visible") return;
+    navigator.wakeLock?.request("screen").then(
+      (l) => {
+        if (done) void l.release();
+        else lock = l;
+      },
+      () => undefined, // refused (low battery): the call goes on without it
+    );
+  };
+  take();
+  document.addEventListener("visibilitychange", take);
+  return () => {
+    done = true;
+    document.removeEventListener("visibilitychange", take);
+    void lock?.release();
+  };
+}
+
 export function browserVoiceCallDeps(): VoiceCallDeps {
   const chat = connectClient(ChatService);
   return {
@@ -59,9 +93,21 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     // A real WebSocket is a SocketLike; its handlers are just typed narrower.
     createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as SocketLike,
     createAudio: createBrowserAudio,
-    clients: { chat, questions: connectClient(QuestionService), approvals: connectClient(ApprovalService) },
+    clients: {
+      chat: {
+        // An asleep machine never holds the call up: the call talks while its chat waits for the machine.
+        startChat: (req, options) => sendWithDaemonWait({ action: () => chat.startChat(req, options) }),
+        sendMessage: chat.sendMessage,
+        listMessages: chat.listMessages,
+        getToolResult: chat.getToolResult,
+        getChat: chat.getChat,
+      },
+      questions: connectClient(QuestionService), approvals: connectClient(ApprovalService),
+    },
     transcriptSink: chatTranscriptSink(chat),
     watchChat,
+    onConnectionDoubt,
+    keepAwake,
     thinkTag: "fast",
   };
 }

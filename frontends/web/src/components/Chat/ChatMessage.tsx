@@ -11,7 +11,8 @@ import {
 } from "react";
 import Tooltip from "../forge-ui/tooltip";
 import { ContentBlockType, DisplayStyle, MessageRole } from "../../gen/reliant/v1/chat_pb";
-import { SpokenMarker } from "../Voice/SpokenMarker";
+import { SpokenText, SpokenMarker } from "../Voice/SpokenMarker";
+import { isLiveTurn } from "../Voice/liveTranscript";
 import { GitBranch, FolderSync, Copy, Check, MoreHorizontal, ThumbsUp, ThumbsDown } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { tabSwitchProfiler } from "../../lib/tabSwitchProfiler";
@@ -287,6 +288,8 @@ function ChatMessageComponent({
   const isUser = message.role === MessageRole.USER;
   // A voice call's spoken turn (AppendVoiceTranscript): a normal turn, marked.
   const spoken = message.displayStyle === DisplayStyle.TRANSCRIPT;
+  // Said on a call that is on, and not saved yet: nothing to branch from or rate.
+  const liveTurn = isLiveTurn(message);
   // A slice only ever cuts an assistant message.
   const slice = isUser ? undefined : sliceProp;
   const sliceRole = slice?.role;
@@ -767,6 +770,16 @@ function ChatMessageComponent({
 
   const renderTextSegment = (text: string, segIdx: number): JSX.Element | null => {
     if (!text) return null;
+    if (spoken) {
+      return (
+        <SpokenText
+          key={`${message.id}-seg-${segIdx}`}
+          messageId={message.id}
+          text={text}
+          className={cn(isMobile ? MOBILE_PROSE_TYPE_CLASS : DESKTOP_PROSE_TYPE_CLASS, "max-w-[80ch]")}
+        />
+      );
+    }
     return (
       <div key={`${message.id}-seg-${segIdx}`} className="w-full">
         {text.trim().startsWith("Error:") ? (
@@ -935,6 +948,7 @@ function ChatMessageComponent({
   }
 
   const isOptimistic = message.id.startsWith("optimistic-");
+  const unsaved = isOptimistic || liveTurn;
   // A send that failed for good: still local-only (no branching from it), but
   // shown at full strength with a "Not sent" line rather than as pending.
   const failedClientMessageId = clientIdOfFailedSend(message.id);
@@ -947,7 +961,7 @@ function ChatMessageComponent({
     !isUser &&
     turnEnd &&
     !(isLatestMessage && isStreaming) &&
-    !isOptimistic &&
+    !unsaved &&
     !failedClientMessageId &&
     feedbackConversationId !== "";
   const feedbackOptions: { value: MessageFeedbackValue; label: string; icon: typeof ThumbsUp }[] = [
@@ -969,14 +983,14 @@ function ChatMessageComponent({
           key: "branch",
           label: "Branch in place",
           icon: <GitBranch className="h-4 w-4" />,
-          disabled: isOptimistic,
+          disabled: unsaved,
           onSelect: () => void handleBranchChat(),
         },
         {
           key: "branch-existing",
           label: "Branch to existing workspace",
           icon: <FolderSync className="h-4 w-4" />,
-          disabled: isOptimistic,
+          disabled: unsaved,
           onSelect: handleBranchToExistingWorkspace,
         }] : []),
         ...(canRate
@@ -1012,7 +1026,7 @@ function ChatMessageComponent({
       content={
         failedClientMessageId
           ? "This message wasn't sent"
-          : isOptimistic
+          : unsaved
             ? "Waiting for message to save"
             : "Branch from this message"
       }
@@ -1025,10 +1039,10 @@ function ChatMessageComponent({
           e.stopPropagation();
           openBranchMenu(e);
         }}
-        disabled={isOptimistic}
+        disabled={unsaved}
         aria-label="Branch from message"
         data-contextual-tip="branch-button"
-        className={cn(ACTION_ICON_BUTTON_CLASS, isOptimistic && "cursor-not-allowed opacity-50")}
+        className={cn(ACTION_ICON_BUTTON_CLASS, unsaved && "cursor-not-allowed opacity-50")}
         type="button"
       >
         <GitBranch className="h-3.5 w-3.5" />
@@ -1151,7 +1165,7 @@ function ChatMessageComponent({
   ) : (
     // A neutral bubble on the right: no border, shadow, tint or avatar.
     <div className="flex flex-col items-end gap-2">
-      {spoken && <SpokenMarker />}
+      {spoken && !pinned && <SpokenMarker />}
       {hasAttachments && (
         <MessageAttachments attachments={message.attachments} isUser={isUser} className="justify-end" />
       )}
@@ -1245,7 +1259,7 @@ function ChatMessageComponent({
           {/* Ordered content: text and tool runs interleaved exactly as
               they occurred in the message, so a mid-message tool call
               renders between paragraphs, not after all the prose. */}
-          {spoken && !pinned && <SpokenMarker className="mb-1" />}
+          {spoken && !pinned && <SpokenMarker />}
           {visibleSegments.map(({ segment, segIdx }) => renderSegment(segment, segIdx))}
 
           {hasAttachments && hasChrome && (

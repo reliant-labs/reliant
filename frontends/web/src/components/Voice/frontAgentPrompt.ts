@@ -43,6 +43,3 @@ You will sometimes say an update unprompted (a sub-agent finished, has a questio
 
 Every sub-agent works in the project "${opts.project}". If the user wants work in another project, say they can start a call from that project.${opts.today ? `\nToday is ${opts.today}.` : ""}${earlier}`;
 }
-
-export const FRONT_AGENT_GREETING = "Hi, I'm listening.";
-export const FRONT_AGENT_GREETING_CONTINUED = "I'm back. Go ahead.";

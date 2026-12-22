@@ -51,6 +51,7 @@ import { formatTranscript } from "../../lib/transcript";
 import { toast } from "../../lib/toast-manager";
 import { ComposerActionSlot } from "./ChatActionButtons";
 import { VoiceMicButton } from "../Voice/VoiceMicButton";
+import { ComposerCallBar, useComposerOnCall } from "../Voice/ComposerCallBar";
 import { useChatInputState } from "./useChatInputState";
 import { useDragAndDrop } from "../../hooks/useDragAndDrop";
 import { DragDropOverlay } from "./DragDropOverlay";
@@ -1165,6 +1166,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     const chatForStatus = chatForStatusQuery.data;
     // A voice call started here works in the chat's project.
     const voiceProjectId = chatForStatus?.projectId ?? currentProjectFromStore?.id;
+    const onCall = useComposerOnCall(chatId);
 
     // Thread color for border - non-main threads get their color
     const threadBorderColor = useMemo(() => {
@@ -2028,8 +2030,10 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
           dragHandlers={handlers}
           overlay={<DragDropOverlay isDragging={isDragging} isValid={isValidDrag} />}
         >
+                  {/* A voice call in this chat: its state, Mute and Hang up. */}
+                  <ComposerCallBar chatId={chatId} />
                   {/* What the chat works in (Chat/ChatScopeStrip), read-only. */}
-                  {!showAskOnly && scopeLine}
+                  {!showAskOnly && !onCall && scopeLine}
                   {/* Question prompt - replaces normal input when ask_user question is pending */}
                   {showAskOnly && askUserQuestion && (
                     <>
@@ -2150,12 +2154,13 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                         disabled={disabled || (mobile && sending) || !isMessagingAllowed}
                         isStreaming={effectiveStreaming}
                         chatId={chatId}
-                        placeholder={placeholder}
+                        placeholder={onCall ? "Or type a message" : placeholder}
                         slashCommands={slashCommandList}
                       />
                     }
                     toolsRef={toolsRef}
-                    tools={<>
+                    // On a call the voice agent answers: the chat's own model and mode wait in ⊕.
+                    tools={!onCall && <>
                       {isPendingChat && (
                         <div {...toolProps("workflow")}>
                           <WorkflowSelector
@@ -2218,7 +2223,6 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                           chatId={chatId}
                           projectId={voiceProjectId}
                           projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined}
-                          disabled={disabled || !isMessagingAllowed}
                         />
                         <ComposerActionSlot
                           onSend={handleSend}
