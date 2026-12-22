@@ -136,8 +136,9 @@ before the server mints a key or a voice chat is created.
 The app gives the voice model five tools of its own: `spawn`, `spawn_send`,
 `spawn_status`, `spawn_stop` (Reliant's own sub-agent tools) and `call_status`
 (an instant digest). The server lists those and the quick lookups below; an app
-that reads that list offers all of them. Reliant's spawn family only runs inside a chat's workflow, so a call
-is backed by a real chat started through the normal `StartChat`: workflow
+that reads that list offers all of them. Reliant's spawn family only runs inside a chat's
+workflow, so a call is backed by a real chat started through the normal
+`StartChat`: workflow
 `builtin://agent`, model tag `fast`, tools `spawn_send`/`spawn_status`/
 `spawn_stop` with `spawn` from the standard spawn presets, and the delegate
 system prompt (`DELEGATE_SYSTEM_PROMPT` in `voiceChat.ts`). Its agent is the
