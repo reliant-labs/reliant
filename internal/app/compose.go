@@ -3020,8 +3020,30 @@ func (g *Graph) newSessions() (*Sessions, error) {
 
 // newLightTool constructs the light-tool handler (internal/handlers/light_tool).
 func (g *Graph) newLightTool() (*light_tool.Service, error) {
-	return light_tool.New(light_tool.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
+	lt := g.LightTools()
+	deps := light_tool.Deps{
+		Logger:      g.Log,
+		Config:      g.Cfg,
+		Chats:       store.NewChatExtStore(g.ORM()),
+		Projects:    rowreads.Of(g.ORM()),
+		Executor:    lt.Executor,
+		Connections: lt.Factory,
+		Forge:       nil, // optional — no provider
+	}
+	if lt.Forge != nil {
+		// Assigned only when there is one: a nil pointer in the interface
+		// would read as a control plane.
+		deps.Forge = lt.Forge
+	}
+	return light_tool.New(deps)
+}
+
+func (g *Graph) newLightTools() (*LightTools, error) {
+	return NewLightTools(LightToolsDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		Connections:     g.APIConnections(),
+		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Network:         g.ServerProcessConfig.GetNetwork(),
+		DB:              g.ORM(),
 	})
 }

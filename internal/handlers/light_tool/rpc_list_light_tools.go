@@ -4,17 +4,27 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
-	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 )
 
-// ListLightTools implements the ListLightTools RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=light_tool.ListLightTools
+// ListLightTools lists the tools the caller's chat can use now, in the order
+// to offer them, with the instructions that go with them.
 func (s *Service) ListLightTools(
 	ctx context.Context,
 	req *connect.Request[pb.ListLightToolsRequest],
 ) (*connect.Response[pb.ListLightToolsResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ListLightTools"))
+	sc, err := s.openScope(ctx, auth.MustGetUserID(ctx), req.Msg.GetChatId())
+	if err != nil {
+		return nil, err
+	}
+	offered := s.offers(ctx, sc)
+	out := &pb.ListLightToolsResponse{Instructions: instructionsFor(offered)}
+	for _, t := range catalog {
+		if offered[t.app] {
+			out.Tools = append(out.Tools, t.proto(sc))
+		}
+	}
+	return connect.NewResponse(out), nil
 }

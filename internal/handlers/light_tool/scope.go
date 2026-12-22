@@ -1,0 +1,156 @@
+package light_tool
+
+import (
+	"context"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/reliant-labs/forge/pkg/svcerr"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/gitremote"
+	"github.com/reliant-labs/reliant/internal/orgpolicy"
+)
+
+// connectionsTimeout bounds asking which apps are connected: for GitHub on a
+// hosted deployment that is a control-plane round trip, and a slow one must
+// cost the list its app tools, not the list.
+const connectionsTimeout = 4 * time.Second
+
+// maxForgeApps bounds the app names put in a description.
+const maxForgeApps = 12
+
+// integrationReliantCloud is the integration whose organization policy governs
+// reading Reliant Cloud, as it does an agent's and a workflow's reads.
+const integrationReliantCloud = "reliant_cloud"
+
+// scope is the caller's own chat, and what the tools are fitted to in it.
+type scope struct {
+	userID    string
+	chatID    string
+	thread    string
+	projectID string
+	project   string
+	orgID     string // "" for a chat of no organization
+	// repository is the project's GitHub repository, owner/name, or "".
+	repository string
+	// forgeApp is the chat's project's forge app; forgeApps every one the
+	// person has in the chat's organization, forgeApp first.
+	forgeApp  string
+	forgeApps []string
+}
+
+// openScope reads the caller's own chat. NOT_FOUND for any other.
+func (s *Service) openScope(ctx context.Context, userID, chatID string) (scope, error) {
+	if chatID == "" {
+		return scope{}, svcerr.InvalidArgument("chat_id is required")
+	}
+	chat, err := s.deps.Chats.GetChatRowWithUserCheck(ctx, chatID, userID)
+	if err != nil {
+		return scope{}, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
+	}
+	sc := scope{userID: userID, chatID: chat.ID, thread: chat.MainThreadID(), projectID: chat.ProjectID}
+	if chat.OrgID != nil {
+		sc.orgID = *chat.OrgID
+	}
+	if sc.thread == "" {
+		return scope{}, svcerr.FailedPrecondition("the chat has not started: start it before using its tools")
+	}
+	project, err := s.deps.Projects.GetProject(ctx, chat.ProjectID)
+	if err != nil {
+		return scope{}, svcerr.WrapOr(err, svcerr.Internal("failed to get the chat's project"))
+	}
+	sc.project = project.Name
+	sc.repository = githubRepository(project)
+	if s.deps.Forge != nil {
+		s.readForgeApps(ctx, &sc, project)
+	}
+	return sc, nil
+}
+
+// readForgeApps fills the forge apps the chat's tools name. A failed read
+// leaves them out: it costs the list its Reliant Cloud tools, not the list.
+func (s *Service) readForgeApps(ctx context.Context, sc *scope, project *core.Project) {
+	add := func(name string) {
+		if forgeAppName.MatchString(name) && !slices.Contains(sc.forgeApps, name) {
+			sc.forgeApps = append(sc.forgeApps, name)
+		}
+	}
+	if project.ForgeProjectName != nil {
+		add(*project.ForgeProjectName)
+	}
+	nested, err := s.deps.Projects.ListRepoForgeAppsByProject(ctx, project.ID)
+	if err != nil {
+		s.deps.Logger.WarnContext(ctx, "light tools: reading the project's forge apps failed", "chat_id", sc.chatID, "error", err)
+	}
+	for _, app := range nested {
+		add(app.Name)
+	}
+	if len(sc.forgeApps) > 0 {
+		sc.forgeApp = sc.forgeApps[0]
+	}
+	filters := core.ProjectFilters{UserID: sc.userID, All: true}
+	if sc.orgID != "" {
+		filters.Org = &core.OrgScope{OrgID: sc.orgID}
+	}
+	projects, err := s.deps.Projects.ListProjects(ctx, filters)
+	if err != nil {
+		s.deps.Logger.WarnContext(ctx, "light tools: listing the person's forge apps failed", "chat_id", sc.chatID, "error", err)
+	}
+	var others []string
+	for _, p := range projects {
+		if p.ForgeProjectName != nil {
+			others = append(others, *p.ForgeProjectName)
+		}
+	}
+	sort.Strings(others)
+	for _, name := range others {
+		if len(sc.forgeApps) >= maxForgeApps {
+			break
+		}
+		add(name)
+	}
+}
+
+// Names that go into a tool's description come from files and remotes, so
+// only the characters such a name has are let through.
+var (
+	forgeAppName     = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+	githubRepoFormat = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
+)
+
+func githubRepository(project *core.Project) string {
+	if project.RemoteURL == nil {
+		return ""
+	}
+	repo, ok := strings.CutPrefix(gitremote.Canonical(*project.RemoteURL), "github.com/")
+	if !ok || !githubRepoFormat.MatchString(repo) {
+		return ""
+	}
+	return repo
+}
+
+// offers reports whether each app's tools are offered in sc now: connected
+// (or, for Reliant Cloud, readable) and allowed by the organization's policy.
+// It fails closed.
+func (s *Service) offers(ctx context.Context, sc scope) map[string]bool {
+	out := map[string]bool{"": true}
+	askCtx, cancel := context.WithTimeout(ctx, connectionsTimeout)
+	defer cancel()
+	usable, err := s.deps.Connections.UsableIntegrations(askCtx, sc.chatID, sc.thread, connectedApps)
+	if err != nil {
+		s.deps.Logger.WarnContext(ctx, "light tools: could not tell which apps are connected; the rest are not offered",
+			"chat_id", sc.chatID, "usable", usable, "error", err)
+	}
+	for _, app := range connectedApps {
+		out[app] = usable[app]
+	}
+	if s.deps.Forge != nil && len(sc.forgeApps) > 0 {
+		d, err := orgpolicy.JudgeIntegration(ctx, sc.orgID, integrationReliantCloud, true)
+		out[appForge] = err == nil && !d.Refused
+	}
+	return out
+}

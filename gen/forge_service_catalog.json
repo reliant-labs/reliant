@@ -75,6 +75,7 @@
         "InternalControlPlane",
         "LLMUsageRetention",
         "LightTool",
+        "LightTools",
         "Llmusage",
         "Locks",
         "MCP",
@@ -50235,6 +50236,11 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.LightTool"
+            },
+            {
+              "Name": "instructions",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "RunLightToolRequest": [
@@ -50330,6 +50336,10 @@
               "kind": "message",
               "type_name": "reliant.v1.LightTool",
               "repeated": true
+            },
+            {
+              "name": "instructions",
+              "kind": "string"
             }
           ],
           "reliant.v1.RunLightToolRequest": [
@@ -95346,6 +95356,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "LightTools",
+      "name": "LightTools",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.LightTools",
+      "source": {
+        "path": "internal/app/providers_light_tools.go",
+        "symbol": "NewLightTools"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "Llmusage",
       "name": "Llmusage",
       "kind": "component",
@@ -100030,6 +100052,86 @@
       ],
       "providers": [
         "Retention"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.ChatRows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Connections",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Connections",
+      "methods": [],
+      "candidates": [
+        "APIToolsFactory",
+        "WorkerToolsFactory"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Executor",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Executor",
+      "methods": [],
+      "candidates": [
+        "RemoteExecutor"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Forge",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Forge",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Projects",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Projects",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTools",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTools",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -105689,6 +105791,30 @@
       "source": {
         "path": "internal/app/providers_gtm.go",
         "symbol": "NewGtmAssets"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "LightTool.Connections",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "LightTool.Executor",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "LightTool.Forge",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
       }
     },
     {

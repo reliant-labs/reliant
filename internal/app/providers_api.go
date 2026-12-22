@@ -677,7 +677,8 @@ type APIToolsFactoryDeps struct {
 }
 
 // NewAPIToolsFactory is the tools factory CatalogService lists tools from:
-// catalog metadata only — the api-server executes no tools.
+// catalog metadata only. The api-server executes no agent's tools; the few
+// reads LightToolService runs have a factory of their own (NewLightTools).
 //
 //forge:root-only api
 func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {

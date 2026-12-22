@@ -12,11 +12,13 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // lookups a live voice call answers from ("any mail from the bank?", "is prod
 // healthy?") while the person waits on the line.
 //
-// A light tool is not a second tool system. The server runs each one through
-// the executor agents' tools run through, as the signed-in person, with the
-// chat's project, the connections they have already made, the grants those
-// carry and their organization's policy. What is added is a fixed allow-list,
-// each entry's class, and bounds on time and output.
+// A light tool is not a second tool system. The server runs each one with
+// what agents' tools already are: integration tools and web search through
+// the same executor, Reliant Cloud's through its hosted MCP connector; always
+// as the signed-in person, with the chat's project, the connections they have
+// already made, the grants those carry and their organization's policy. What
+// is added is a fixed allow-list, each entry's class, and bounds on time and
+// output.
 //
 // The caller's own chats only: a chat shared with them, or another person's,
 // is NOT_FOUND. Nothing here sends, writes, deploys, approves or reads a
@@ -90,6 +92,10 @@ message ListLightToolsRequest {
 
 message ListLightToolsResponse {
   repeated LightTool tools = 1;
+  // For the model's prompt: how to use the tools together, above all that an
+  // action asked for after something was read is confirmed in one short
+  // question and done when the person agrees.
+  string instructions = 2;
 }
 
 message RunLightToolRequest {

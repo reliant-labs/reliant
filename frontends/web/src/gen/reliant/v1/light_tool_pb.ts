@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/light_tool.proto.
  */
 export const file_reliant_v1_light_tool: GenFile = /*@__PURE__*/
-  fileDesc("ChtyZWxpYW50L3YxL2xpZ2h0X3Rvb2wucHJvdG8SCnJlbGlhbnQudjEi5AEKCUxpZ2h0VG9vbBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEhcKD3BhcmFtZXRlcnNfanNvbhgDIAEoCRIpCgVjbGFzcxgEIAEoDjIaLnJlbGlhbnQudjEuTGlnaHRUb29sQ2xhc3MSKwoGcnVubmVyGAUgASgOMhsucmVsaWFudC52MS5MaWdodFRvb2xSdW5uZXISCwoDYXBwGAYgASgJEhQKDGRpc3BsYXlfbmFtZRgHIAEoCRIgChh3aXRoaGVsZF9hZnRlcl91bnRydXN0ZWQYCCABKAgiMQoVTGlzdExpZ2h0VG9vbHNSZXF1ZXN0EhgKB2NoYXRfaWQYASABKAlCB7pIBHICEAEiPgoWTGlzdExpZ2h0VG9vbHNSZXNwb25zZRIkCgV0b29scxgBIAMoCzIVLnJlbGlhbnQudjEuTGlnaHRUb29sImoKE1J1bkxpZ2h0VG9vbFJlcXVlc3QSGAoHY2hhdF9pZBgBIAEoCUIHukgEcgIQARIXCgRuYW1lGAIgASgJQgm6SAZyBBABGEASIAoOYXJndW1lbnRzX2pzb24YAyABKAlCCLpIBXIDKIBAIncKFFJ1bkxpZ2h0VG9vbFJlc3BvbnNlEg8KB2NvbnRlbnQYASABKAkSEAoIaXNfZXJyb3IYAiABKAgSEQoJdHJ1bmNhdGVkGAMgASgIEikKBWNsYXNzGAQgASgOMhoucmVsaWFudC52MS5MaWdodFRvb2xDbGFzcyqPAQoOTGlnaHRUb29sQ2xhc3MSIAocTElHSFRfVE9PTF9DTEFTU19VTlNQRUNJRklFRBAAEhkKFUxJR0hUX1RPT0xfQ0xBU1NfUkVBRBABEiMKH0xJR0hUX1RPT0xfQ0xBU1NfVU5UUlVTVEVEX1JFQUQQAhIbChdMSUdIVF9UT09MX0NMQVNTX0FDVElPThADKnAKD0xpZ2h0VG9vbFJ1bm5lchIhCh1MSUdIVF9UT09MX1JVTk5FUl9VTlNQRUNJRklFRBAAEhwKGExJR0hUX1RPT0xfUlVOTkVSX1NFUlZFUhABEhwKGExJR0hUX1RPT0xfUlVOTkVSX0NMSUVOVBACMoMCChBMaWdodFRvb2xTZXJ2aWNlElwKDkxpc3RMaWdodFRvb2xzEiEucmVsaWFudC52MS5MaXN0TGlnaHRUb29sc1JlcXVlc3QaIi5yZWxpYW50LnYxLkxpc3RMaWdodFRvb2xzUmVzcG9uc2UiA5ACARKQAQoMUnVuTGlnaHRUb29sEh8ucmVsaWFudC52MS5SdW5MaWdodFRvb2xSZXF1ZXN0GiAucmVsaWFudC52MS5SdW5MaWdodFRvb2xSZXNwb25zZSI9orsYOTo3OjVhIHJlYWQgdGhlIHBlcnNvbiBhc2tlZCBmb3IgYWxvdWQ7IGl0IGNoYW5nZXMgbm90aGluZ0I6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge]);
+  fileDesc("ChtyZWxpYW50L3YxL2xpZ2h0X3Rvb2wucHJvdG8SCnJlbGlhbnQudjEi5AEKCUxpZ2h0VG9vbBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEhcKD3BhcmFtZXRlcnNfanNvbhgDIAEoCRIpCgVjbGFzcxgEIAEoDjIaLnJlbGlhbnQudjEuTGlnaHRUb29sQ2xhc3MSKwoGcnVubmVyGAUgASgOMhsucmVsaWFudC52MS5MaWdodFRvb2xSdW5uZXISCwoDYXBwGAYgASgJEhQKDGRpc3BsYXlfbmFtZRgHIAEoCRIgChh3aXRoaGVsZF9hZnRlcl91bnRydXN0ZWQYCCABKAgiMQoVTGlzdExpZ2h0VG9vbHNSZXF1ZXN0EhgKB2NoYXRfaWQYASABKAlCB7pIBHICEAEiVAoWTGlzdExpZ2h0VG9vbHNSZXNwb25zZRIkCgV0b29scxgBIAMoCzIVLnJlbGlhbnQudjEuTGlnaHRUb29sEhQKDGluc3RydWN0aW9ucxgCIAEoCSJqChNSdW5MaWdodFRvb2xSZXF1ZXN0EhgKB2NoYXRfaWQYASABKAlCB7pIBHICEAESFwoEbmFtZRgCIAEoCUIJukgGcgQQARhAEiAKDmFyZ3VtZW50c19qc29uGAMgASgJQgi6SAVyAyiAQCJ3ChRSdW5MaWdodFRvb2xSZXNwb25zZRIPCgdjb250ZW50GAEgASgJEhAKCGlzX2Vycm9yGAIgASgIEhEKCXRydW5jYXRlZBgDIAEoCBIpCgVjbGFzcxgEIAEoDjIaLnJlbGlhbnQudjEuTGlnaHRUb29sQ2xhc3MqjwEKDkxpZ2h0VG9vbENsYXNzEiAKHExJR0hUX1RPT0xfQ0xBU1NfVU5TUEVDSUZJRUQQABIZChVMSUdIVF9UT09MX0NMQVNTX1JFQUQQARIjCh9MSUdIVF9UT09MX0NMQVNTX1VOVFJVU1RFRF9SRUFEEAISGwoXTElHSFRfVE9PTF9DTEFTU19BQ1RJT04QAypwCg9MaWdodFRvb2xSdW5uZXISIQodTElHSFRfVE9PTF9SVU5ORVJfVU5TUEVDSUZJRUQQABIcChhMSUdIVF9UT09MX1JVTk5FUl9TRVJWRVIQARIcChhMSUdIVF9UT09MX1JVTk5FUl9DTElFTlQQAjKDAgoQTGlnaHRUb29sU2VydmljZRJcCg5MaXN0TGlnaHRUb29scxIhLnJlbGlhbnQudjEuTGlzdExpZ2h0VG9vbHNSZXF1ZXN0GiIucmVsaWFudC52MS5MaXN0TGlnaHRUb29sc1Jlc3BvbnNlIgOQAgESkAEKDFJ1bkxpZ2h0VG9vbBIfLnJlbGlhbnQudjEuUnVuTGlnaHRUb29sUmVxdWVzdBogLnJlbGlhbnQudjEuUnVuTGlnaHRUb29sUmVzcG9uc2UiPaK7GDk6Nzo1YSByZWFkIHRoZSBwZXJzb24gYXNrZWQgZm9yIGFsb3VkOyBpdCBjaGFuZ2VzIG5vdGhpbmdCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge]);
 
 /**
  * LightTool is one tool as a model is offered it.
@@ -109,6 +109,15 @@ export type ListLightToolsResponse = Message<"reliant.v1.ListLightToolsResponse"
    * @generated from field: repeated reliant.v1.LightTool tools = 1;
    */
   tools: LightTool[];
+
+  /**
+   * For the model's prompt: how to use the tools together, above all that an
+   * action asked for after something was read is confirmed in one short
+   * question and done when the person agrees.
+   *
+   * @generated from field: string instructions = 2;
+   */
+  instructions: string;
 };
 
 /**
@@ -268,11 +277,13 @@ export const LightToolRunnerSchema: GenEnum<LightToolRunner> = /*@__PURE__*/
  * lookups a live voice call answers from ("any mail from the bank?", "is prod
  * healthy?") while the person waits on the line.
  *
- * A light tool is not a second tool system. The server runs each one through
- * the executor agents' tools run through, as the signed-in person, with the
- * chat's project, the connections they have already made, the grants those
- * carry and their organization's policy. What is added is a fixed allow-list,
- * each entry's class, and bounds on time and output.
+ * A light tool is not a second tool system. The server runs each one with
+ * what agents' tools already are: integration tools and web search through
+ * the same executor, Reliant Cloud's through its hosted MCP connector; always
+ * as the signed-in person, with the chat's project, the connections they have
+ * already made, the grants those carry and their organization's policy. What
+ * is added is a fixed allow-list, each entry's class, and bounds on time and
+ * output.
  *
  * The caller's own chats only: a chat shared with them, or another person's,
  * is NOT_FOUND. Nothing here sends, writes, deploys, approves or reads a

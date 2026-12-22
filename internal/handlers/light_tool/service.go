@@ -1,3 +1,14 @@
+// Package light_tool serves reliant.v1.LightToolService: the quick reads a live
+// voice call answers from, run without a model turn.
+//
+// catalog.go is the allow-list: every tool's name, words, arguments, class and
+// runner, for the ones the server runs and the ones a client serves with
+// existing RPCs. A server tool is a thin adapter (apps.go, forge.go) from a few
+// speakable arguments onto the tool agents already have: an integration's or
+// websearch through the tool executor (internal/toolexec), Reliant Cloud's
+// through its hosted MCP connector (internal/mcpserver). Nothing here holds a
+// credential or decides access; it adds the list, the classes and the bounds
+// (render.go).
 package light_tool
 
 import (
@@ -7,7 +18,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -19,9 +29,19 @@ import (
 type Deps struct {
 	Logger *slog.Logger
 	Config *config.Config
-	// Add your dependencies here (e.g. Repo Repository). Required ones get
-	// a validateDeps() check below. Tag intentionally-optional fields with
-	// the `forge:optional-dep` directive directly above the field.
+	// Chats is where the caller's own chat is read.
+	Chats ChatRows
+	// Projects is where the chat's project is read.
+	Projects Projects
+	// Executor runs the integration tools and web search.
+	Executor Executor
+	// Connections says which apps are connected.
+	Connections Connections
+	// Forge reads Reliant Cloud; nil without a control plane, and then its
+	// tools are not offered.
+	//
+	// forge:optional-dep
+	Forge Forge
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -33,8 +53,18 @@ func (d Deps) validateDeps() error {
 	if d.Config == nil {
 		return fmt.Errorf("light_tool: Deps.Config is required")
 	}
-	// Add checks for your required Deps fields here. Example:
-	//   if d.Repo == nil { return fmt.Errorf("light_tool: Deps.Repo is required") }
+	if d.Chats == nil {
+		return fmt.Errorf("light_tool: Deps.Chats is required")
+	}
+	if d.Projects == nil {
+		return fmt.Errorf("light_tool: Deps.Projects is required")
+	}
+	if d.Executor == nil {
+		return fmt.Errorf("light_tool: Deps.Executor is required")
+	}
+	if d.Connections == nil {
+		return fmt.Errorf("light_tool: Deps.Connections is required")
+	}
 	return nil
 }
 
@@ -73,6 +103,3 @@ func (s *Service) RegisterHTTP(_ *http.ServeMux, _ func(http.Handler) http.Handl
 	// No HTTP endpoints by default. Example:
 	//   mux.Handle("POST /api/callbacks/oauth", stack(http.HandlerFunc(s.HandleOAuthCallback)))
 }
-
-// Ensure the generated protobuf package import remains referenced even before methods exist.
-var _ = pb.File_reliant_v1_light_tool_proto
