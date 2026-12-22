@@ -190,6 +190,25 @@ describe("MobileNavDrawer", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
+  it("lists Add to Home Screen last in the nav's footer; its steps open over the drawer, and Escape closes only them", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    renderAt("/m/chats", true, onClose);
+    const drawer = await screen.findByRole("dialog", { name: "Navigation" });
+    const row = within(drawer).getByTestId("mobile-nav-install");
+    const settings = within(drawer).getByTestId("sidebar-settings-button");
+    expect(settings.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(row);
+    const steps = await screen.findByRole("dialog", { name: "Add to Home Screen" });
+    expect(drawer.contains(steps)).toBe(false);
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Add to Home Screen" })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(row).toHaveFocus();
+  });
+
   it("calls onClose when the scrim is tapped", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

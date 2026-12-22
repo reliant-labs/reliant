@@ -979,6 +979,18 @@ const SURFACES: Surface[] = [
     },
   },
   {
+    // Add to Home Screen, from the drawer's footer: the steps in a card of their own, the nav under it as it was.
+    name: 'shell-m-drawer-install',
+    path: '/m/chats',
+    on: ['mobile'],
+    ready: (page) => page.getByRole('list', { name: 'Steps for Android' }),
+    act: async (page) => {
+      await expect(page.getByText('Write the webhooks guide').first()).toBeVisible({ timeout: 20_000 })
+      await openNavDrawer(page)
+      await page.getByTestId('mobile-nav-install').click()
+    },
+  },
+  {
     // The phone's new chat: the Project row names the machine the project is on.
     name: 'mobile-new-chat',
     path: '/m/new',
