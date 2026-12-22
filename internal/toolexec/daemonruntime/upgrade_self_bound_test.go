@@ -219,7 +219,7 @@ func TestAutoUpdateDeclinedOverdueDrainsBackOff(t *testing.T) {
 	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
 	s.clock.advance(testWithin)
 
-	for i, wait := range []time.Duration{5 * time.Minute, 10 * time.Minute, 20 * time.Minute, 40 * time.Minute, 80 * time.Minute, 2 * time.Hour, 2 * time.Hour} {
+	for i, wait := range []time.Duration{5 * time.Minute, 10 * time.Minute, 20 * time.Minute, 30 * time.Minute, 30 * time.Minute} {
 		drains := int64(i + 1)
 		require.Eventually(t, func() bool { return su.applies.Load() == drains && !s.d.upgrade.refusing() }, 5*time.Second, time.Millisecond)
 		s.probe.waitForPolls(t, 5)

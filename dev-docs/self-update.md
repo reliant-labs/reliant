@@ -127,7 +127,7 @@ Windows), the runtime:
    step, which is bounded by its node's own timeout and may run for hours. If a call is still running then, the install is
    declined like any other and the daemon serves `selfOverdueRetry` (5
    minutes) before it drains again, doubling with each further decline up to
-   `selfOverdueRetryMax` (2 hours), so a machine whose commands outlast the
+   `selfOverdueRetryMax` (30 minutes), so a machine whose commands outlast the
    drain is not refusing new work most of the time. The backoff does not get
    such a machine updated: while a longer command is running at every
    attempt, every attempt is declined, and fewer attempts find a gap later. 0 turns the bound off: the daemon

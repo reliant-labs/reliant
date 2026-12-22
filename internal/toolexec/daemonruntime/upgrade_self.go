@@ -115,9 +115,10 @@ const (
 	// 288 full drains in six days, about 48 hours of refusing work (prod,
 	// 2026-12-22). This limits what declined drains cost. It does not make the
 	// install likelier: about 1 drain in 75 there found a gap and installed,
-	// and fewer attempts find one later.
+	// and fewer attempts find one later. Hence a cap of 30 minutes and not
+	// hours: a refused call waits for the machine, an outdated daemon stays.
 	selfOverdueRetry    = 5 * time.Minute
-	selfOverdueRetryMax = 2 * time.Hour
+	selfOverdueRetryMax = 30 * time.Minute
 	// selfRetryWait is how long a daemon whose release could not be staged
 	// or installed waits before it tries again.
 	selfRetryWait = 30 * time.Minute
