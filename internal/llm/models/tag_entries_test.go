@@ -65,7 +65,7 @@ func TestResolve_PowerfulTagCarriesItsEffort(t *testing.T) {
 	resolved, err := reg.Resolve(ModelSelector{Tags: []string{TagPowerful}}, allTestProviders)
 	require.NoError(t, err)
 
-	assert.Equal(t, "claude-5.1-fable", resolved.Definition.ID)
+	assert.Equal(t, "claude-5.2-fable", resolved.Definition.ID)
 	assert.Equal(t, "xhigh", resolved.ThinkingLevel)
 }
 

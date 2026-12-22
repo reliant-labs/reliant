@@ -41,7 +41,7 @@ func TestResolveLLMCall_AppliesTagThinkingLevel(t *testing.T) {
 			name:         "tag entry level applies when no explicit level is given",
 			selector:     models.ModelSelector{Tags: []string{models.TagPowerful}},
 			providers:    []string{"anthropic"},
-			wantModelID:  "claude-5.1-fable@anthropic",
+			wantModelID:  "claude-5.2-fable@anthropic",
 			wantThinking: "xhigh",
 		},
 		{
@@ -49,7 +49,7 @@ func TestResolveLLMCall_AppliesTagThinkingLevel(t *testing.T) {
 			selector:      models.ModelSelector{Tags: []string{models.TagPowerful}},
 			thinkingLevel: "low",
 			providers:     []string{"anthropic"},
-			wantModelID:   "claude-5.1-fable@anthropic",
+			wantModelID:   "claude-5.2-fable@anthropic",
 			wantThinking:  "low",
 		},
 		{

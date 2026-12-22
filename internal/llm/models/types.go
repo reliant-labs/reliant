@@ -665,7 +665,8 @@ type DriverSettings struct {
 
 	// ThinkingBlockBinding is what the API should do with a replayed thinking
 	// block whose prefix (system prompt, tools, earlier turns) changed since
-	// the block was produced, on models that check (Claude Opus/Sonnet 5.6).
+	// the block was produced, on models that check (Claude Opus/Sonnet 5.6,
+	// Fable 5.2, Haiku 5.5).
 	// Sent as thinking.block_binding.prefix_mismatch_behavior with the
 	// thinking-binding-controls beta, on adaptive-thinking requests only.
 	//
@@ -679,8 +680,8 @@ type DriverSettings struct {
 
 	// VertexLocation overrides the deployment's Vertex AI location for this
 	// model. "global" is for models no regional endpoint serves (Claude
-	// Opus/Sonnet 5.6): requests go to the global endpoint whatever region is
-	// configured. Only the vertexai driver reads it.
+	// Opus/Sonnet 5.6, Fable 5.2, Haiku 5.5): requests go to the global
+	// endpoint whatever region is configured. Only the vertexai driver reads it.
 	//
 	// YAML key: vertex_location
 	// Default: "" (the configured location)

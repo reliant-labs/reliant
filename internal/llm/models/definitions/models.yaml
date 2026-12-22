@@ -48,9 +48,9 @@
 # moment its first text model lands.
 tags:
   powerful:
-    # Claude 5.2 Fable leads, but only the claude subscription driver serves it.
-    # 5.1 comes next so every other Claude provider (anthropic, openrouter,
-    # reliant, vertexai) and any account not yet on 5.2 still resolves to Fable.
+    # Claude 5.2 Fable leads on every Claude provider but the reliant gateway,
+    # which does not serve it yet. 5.1 comes next so gateway users and any
+    # account not yet on 5.2 still resolve to Fable.
     - {model: claude-5.2-fable, thinking_level: xhigh}
     - {model: claude-5.1-fable, thinking_level: xhigh}
     - {model: gpt-6.3-astra, thinking_level: xhigh}
@@ -59,6 +59,7 @@ tags:
     - {model: gpt-6-astra, thinking_level: xhigh}
     - {model: gpt-5.6-sol, thinking_level: xhigh}
     - {model: gemini-3.8-flash, thinking_level: high}
+    - {model: vertex-claude-5.2-fable, thinking_level: xhigh}
     - {model: vertex-claude-5.1-fable, thinking_level: xhigh}
     # Trailing per-provider coverage. Every provider must answer every tier, or
     # a user whose only provider is that one gets a hard resolution failure
@@ -522,10 +523,9 @@ models:
       thinking_mode: adaptive
 
   # Claude 5.1 Fable is second in the `powerful` list, right after Claude 5.2
-  # Fable and ahead of gpt-6.1-astra, gpt-5.6-sol and gemini-3.8-flash. 5.2 is
-  # served only on the claude subscription driver, so a bare [powerful] selector
-  # resolves here on every other Claude provider, and on a subscription account
-  # that is not served 5.2 yet.
+  # Fable and ahead of gpt-6.1-astra, gpt-5.6-sol and gemini-3.8-flash. A bare
+  # [powerful] selector resolves here on the reliant gateway, which does not
+  # serve 5.2, and on an account that is not served 5.2 yet.
   - id: claude-5.1-fable
     name: Claude 5.1 Fable
     visibility: user
@@ -554,12 +554,19 @@ models:
       temperature_mode: omit
       thinking_mode: adaptive
 
-  # Claude 5.2 Fable is served on the Claude subscription driver only, from the
-  # .dev/claude/fable-5.2.{curl,json} capture (max_tokens 128000). It leads the
-  # `powerful` list (at xhigh), with fable-5.1 right after it as the fallback for
-  # every provider that does not serve 5.2. It is deliberately NOT in [flagship]
-  # or [reasoning]: powerful and flagship stay distinct tiers.
-  # It is served at the 1M window: the driver sends the context-1m beta.
+  # Claude 5.2 Fable leads the `powerful` list (at xhigh), with fable-5.1 right
+  # after it as the fallback where 5.2 is not served. It is deliberately NOT in
+  # [flagship] or [reasoning]: powerful and flagship stay distinct tiers.
+  # Figures are from platform.claude.com/docs/en/models/fable-5-2/overview
+  # (checked 2026-12-22). The subscription mapping comes from the
+  # .dev/claude/fable-5.2.{curl,json} capture (max_tokens 128000).
+  #
+  # Like Opus/Sonnet 5.6 it 400s a replayed thinking block whose prefix changed
+  # (thinking_block_binding), and no regional Vertex endpoint serves it
+  # (vertex_location). It requires 30-day data retention.
+  #
+  # No `reliant` mapping until control-plane prices and routes it: see the note
+  # above claude-5.6-opus.
   - id: claude-5.2-fable
     name: Claude 5.2 Fable
     visibility: user
@@ -576,9 +583,18 @@ models:
     providers:
       - driver: claude
         api_model: claude-fable-5-2
+      - driver: anthropic
+        api_model: claude-fable-5-2
+      - driver: openrouter
+        api_model: anthropic/claude-fable-5.2
+      - driver: vertexai
+        api_model: claude-fable-5-2
     driver_settings:
       temperature_mode: omit
       thinking_mode: adaptive
+      thinking_display: summarized
+      thinking_block_binding: drop_block
+      vertex_location: global
 
   - id: claude-4.8-opus
     name: Claude 4.8 Opus
@@ -1746,6 +1762,47 @@ models:
   # FAST MODELS - Quick responses, good for simple tasks
   # ============================================================================
 
+  # Claude Haiku 5.5 (2026-10-07). Figures are from
+  # platform.claude.com/docs/en/models/haiku-5-5/overview (checked 2026-12-22):
+  # 1M window, 128K max output, adaptive thinking, sampling parameters 400.
+  # Unlike the other 5.x models here it accepts a forced tool_choice, which
+  # skips thinking. Thinking text is empty unless asked for, and replayed
+  # thinking blocks are bound to their prefix, as on Opus/Sonnet 5.6.
+  #
+  # In no tier: it has no claude subscription or reliant gateway mapping, so
+  # leading [fast]/[cheap]/[meta] would move a user with both a subscription
+  # and an API key off the subscription's haiku-4.5 and onto the key.
+  #
+  # No `reliant` mapping until control-plane prices and routes it: see the note
+  # above claude-5.6-opus. Copilot: none until its /models is seen serving it.
+  - id: claude-5.5-haiku
+    name: Claude 5.5 Haiku
+    visibility: user
+    capabilities:
+      can_reason: true
+      supports_tools: true
+      supports_attachments: true
+      supports_streaming: true
+      supports_caching: true
+      max_context_window: 1000000
+      max_output_tokens: 128000
+      thinking_levels: [low, medium, high, xhigh]
+      supported_file_types: [image, pdf, text]
+    providers:
+      # No `claude` (subscription) mapping: that driver sends each model under a
+      # claude-cli request profile, and there is none for haiku-5.5.
+      - driver: anthropic
+        api_model: claude-haiku-5-5
+      - driver: openrouter
+        api_model: anthropic/claude-haiku-5.5
+      # No vertexai mapping, as for the Sonnets: Vertex users get
+      # vertex-claude-5.5-haiku.
+    driver_settings:
+      temperature_mode: omit
+      thinking_mode: adaptive
+      thinking_display: summarized
+      thinking_block_binding: drop_block
+
   - id: claude-4.5-haiku
     name: Claude 4.5 Haiku
     visibility: user
@@ -2240,6 +2297,29 @@ models:
       temperature_mode: omit
       thinking_mode: adaptive
 
+  - id: vertex-claude-5.2-fable
+    name: Vertex Claude 5.2 Fable
+    visibility: user
+    capabilities:
+      can_reason: true
+      supports_tools: true
+      supports_attachments: true
+      supports_streaming: true
+      supports_caching: true
+      max_context_window: 1000000
+      max_output_tokens: 128000
+      thinking_levels: [low, medium, high, xhigh]
+      supported_file_types: [image, pdf, text]
+    providers:
+      - driver: vertexai
+        api_model: claude-fable-5-2
+    driver_settings:
+      temperature_mode: omit
+      thinking_mode: adaptive
+      thinking_display: summarized
+      thinking_block_binding: drop_block
+      vertex_location: global
+
   - id: vertex-claude-5.1-fable
     name: Vertex Claude 5.1 Fable
     visibility: user
@@ -2317,6 +2397,29 @@ models:
       - driver: vertexai
         api_model: claude-sonnet-4-5
     default_temperature: 1.0
+
+  - id: vertex-claude-5.5-haiku
+    name: Vertex Claude 5.5 Haiku
+    visibility: user
+    capabilities:
+      can_reason: true
+      supports_tools: true
+      supports_attachments: true
+      supports_streaming: true
+      supports_caching: true
+      max_context_window: 1000000
+      max_output_tokens: 128000
+      thinking_levels: [low, medium, high, xhigh]
+      supported_file_types: [image, pdf, text]
+    providers:
+      - driver: vertexai
+        api_model: claude-haiku-5-5
+    driver_settings:
+      temperature_mode: omit
+      thinking_mode: adaptive
+      thinking_display: summarized
+      thinking_block_binding: drop_block
+      vertex_location: global
 
   - id: vertex-claude-4.5-haiku
     name: Vertex Claude 4.5 Haiku

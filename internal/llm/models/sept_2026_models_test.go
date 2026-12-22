@@ -154,7 +154,7 @@ func TestSept2026ModelsPinTierWinners(t *testing.T) {
 		{TagFlagship, allTestProviders, "claude-5.6-opus"},
 		{TagModerate, allTestProviders, "claude-5.6-sonnet"},
 		{TagReasoning, allTestProviders, "claude-5.6-opus"},
-		{TagPowerful, allTestProviders, "claude-5.1-fable"},
+		{TagPowerful, allTestProviders, "claude-5.2-fable"},
 		{TagFast, allTestProviders, "gemini-3.5-flash"},
 		{TagCheap, allTestProviders, "claude-4.5-haiku"},
 
@@ -165,7 +165,7 @@ func TestSept2026ModelsPinTierWinners(t *testing.T) {
 		{TagModerate, []string{"openai"}, "gpt-6.1-terra"},
 		{TagReasoning, []string{"openai"}, "gpt-6.2-sol"},
 		{TagPowerful, []string{"openai"}, "gpt-6.3-astra"},
-		{TagPowerful, []string{"openrouter"}, "claude-5.1-fable"},
+		{TagPowerful, []string{"openrouter"}, "claude-5.2-fable"},
 		{TagFlagship, []string{"codex"}, "gpt-6.2-sol"},
 		{TagPowerful, []string{"codex"}, "gpt-6.3-astra"},
 		{TagFast, []string{"openai"}, "gpt-5.4-mini"},
