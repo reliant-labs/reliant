@@ -98,6 +98,8 @@ for (const args of [["--limits"], ["DIR", "--limits"], ["--limits", "DIR"]]) {
     assert.match(r.queries, /balance_usd_micros = 100, balance_usd_nanos = 100000/);
     assert.match(r.queries, /balance_cents = 20, balance_usd_micros = 200000, balance_usd_nanos = 200000000/);
     assert.match(r.stdout, /wallet restored/);
+    // Speech is pass-through: the expected bill is cost, never cost plus a markup.
+    assert.doesNotMatch(r.queries, /markup_basis_points/);
   });
 }
 
