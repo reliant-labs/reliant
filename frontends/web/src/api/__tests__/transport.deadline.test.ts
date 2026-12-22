@@ -109,7 +109,11 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Reads a test left pending listen for the page's return: without this a
+  // later test's visibilitychange re-sends them, on that test's clock.
+  const { resetPageActivityForTests } = await import("../../lib/pageActivity");
+  resetPageActivityForTests();
   vi.useRealTimers();
   delete (document as unknown as { visibilityState?: unknown }).visibilityState;
 });
@@ -396,6 +400,110 @@ describe("calls that hang together", () => {
     await vi.advanceTimersByTimeAsync(10_100);
     expect(onStall).not.toHaveBeenCalled();
     expect(onTimeout.mock.calls.map((c) => c[0]).sort()).toEqual(["A", "B"]);
+  });
+});
+
+// Prod e44d6bea, 2026-12-15..22: of 30 "connection stalled" reports, 19 were
+// calls waiting on the user's machine or on ClickHouse, 10 were tabs that had
+// just come back, and one was calls that hung for no reason the page knew.
+describe("silence that is not a dead connection", () => {
+  const FS = "reliant.v1.FileSystemService";
+  const WORKTREE = "reliant.v1.WorktreeService";
+  const reports = () => reporting.reportTypedFailure.mock.calls.map((c) => c.slice(0, 2));
+
+  // 2026-12-22 16:23: the machine was busy, and the server answered each of
+  // these in about 9.9s, once the machine had.
+  it("waits as long as the server does for calls the user's machine answers", async () => {
+    const { calls, call } = await loadChain();
+    const answers = [
+      call(FS, "GetFileTree"),
+      call(WORKTREE, "ListWorktreeRepoStatuses"),
+      call(WORKTREE, "GetWorktreeChanges"),
+      call("reliant.v1.ForgeService", "GetTopology"),
+    ];
+    await flush();
+    await vi.advanceTimersByTimeAsync(12_000);
+    for (const c of calls) c.resolve({});
+    await flush();
+    await expect(Promise.all(answers)).resolves.toHaveLength(4);
+    expect(reporting.reportTypedFailure).not.toHaveBeenCalled();
+  });
+
+  it("reports a machine that never answers as a timeout, not a stall", async () => {
+    const { call } = await loadChain();
+    for (const method of ["GetFileTree", "SaveFileContent"]) call(FS, method).catch(() => {});
+    await flush();
+    await vi.advanceTimersByTimeAsync(41_000);
+    expect(reports()).toEqual([["RpcTimeout", "rpc-timeout: GetFileTree after 40000ms"]]);
+  });
+
+  // A slow machine call beside one lost answer is not two lost answers.
+  it("does not count a machine's silence toward a stall", async () => {
+    const { call } = await loadChain();
+    call(FS, "GetFileTree").catch(() => {});
+    call("reliant.v1.SettingsService", "UpdateSetting").catch(() => {});
+    await flush();
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(reports()).toEqual([["RpcTimeout", "rpc-timeout: UpdateSetting after 10000ms"]]);
+  });
+
+  it.each([
+    ["a response", (c: WireCall) => c.resolve({})],
+    ["an error of its own", (c: WireCall) => c.reject(new ConnectError("no", Code.NotFound, { "content-type": "application/json" }))],
+  ])("is not a stall while the server still answers with %s", async (_name, answer) => {
+    const { calls, call } = await loadChain();
+    call("reliant.v1.SettingsService", "UpdateSetting").catch(() => {});
+    call("reliant.v1.ProjectService", "UpdateProject").catch(() => {});
+    await vi.advanceTimersByTimeAsync(6_000);
+    call("reliant.v1.TaskService", "UpdateTask").catch(() => {});
+    await flush();
+    answer(calls[2]);
+    await flush();
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect(reports()).toEqual([["RpcTimeout", "rpc-timeout: UpdateSetting after 10000ms"]]);
+  });
+
+  it("is still a stall when a later call failed without reaching the server", async () => {
+    const { calls, call } = await loadChain();
+    call("reliant.v1.SettingsService", "UpdateSetting").catch(() => {});
+    call("reliant.v1.ProjectService", "UpdateProject").catch(() => {});
+    await vi.advanceTimersByTimeAsync(6_000);
+    call("reliant.v1.TaskService", "UpdateTask").catch(() => {});
+    await flush();
+    calls[2].reject(new ConnectError("Failed to fetch", Code.Unknown));
+    await flush();
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect(reports()).toEqual([["RpcStall", "connection stalled"]]);
+  });
+
+  // 2026-12-16 19:38 and nine more: every call a tab made as it woke hung on
+  // the connection it had before it slept.
+  it("is logged, not reported, for calls made as the page comes back", async () => {
+    const { call } = await loadChain();
+    // The page is running, and its clock with it, before it goes away.
+    call("reliant.v1.SettingsService", "UpdateSetting").catch(() => {});
+    setVisibility("hidden");
+    await vi.advanceTimersByTimeAsync(300_000);
+    setVisibility("visible");
+    call("reliant.v1.ProjectService", "UpdateProject").catch(() => {});
+    call("reliant.v1.TaskService", "UpdateTask").catch(() => {});
+    await flush();
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(reports()).toEqual([]);
+
+    // The server really has stopped answering: the next calls say so.
+    call("reliant.v1.ProjectService", "UpdateProject").catch(() => {});
+    call("reliant.v1.TaskService", "UpdateTask").catch(() => {});
+    await flush();
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(reports()).toEqual([["RpcStall", "connection stalled"]]);
+  });
+
+  it("names only rpcs that WorktreeService declares", async () => {
+    const { WORKTREE_DATABASE_RPCS } = await import("../upstreamCalls");
+    const { WorktreeService } = await import("../../gen/reliant/v1/worktree_pb");
+    const declared = new Set(WorktreeService.methods.map((m) => m.name));
+    expect([...WORKTREE_DATABASE_RPCS].filter((name) => !declared.has(name))).toEqual([]);
   });
 });
 

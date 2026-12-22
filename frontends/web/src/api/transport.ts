@@ -85,6 +85,7 @@ import { orgInterceptor } from "./orgInterceptor";
 import { signupAttributionInterceptor } from "./signupAttribution";
 import { machineWakeInterceptor } from "./machineWakeInterceptor";
 import { createDeadlineInterceptor, type StalledCalls } from "./rpcDeadline";
+import { waitsOnUpstream } from "./upstreamCalls";
 import { writeOwnerInterceptor } from "./writeOwner";
 import { isReadSlotProcedure } from "../services/controlPlane/observability/readSlots";
 import { obsReadInterceptor } from "../services/controlPlane/observability/obsInterceptors";
@@ -264,6 +265,7 @@ export const LONG_TIMEOUT_METHODS: Record<string, number> = {
   GetWorktreeChanges: WORKTREE_OPERATION_TIMEOUT_MS,
   GetWorktreeGitStatus: WORKTREE_OPERATION_TIMEOUT_MS,
   GetWorktreeCommits: WORKTREE_OPERATION_TIMEOUT_MS,
+  ListWorktreeRepoStatuses: WORKTREE_OPERATION_TIMEOUT_MS,
   StageFiles: WORKTREE_OPERATION_TIMEOUT_MS,
   UnstageFiles: WORKTREE_OPERATION_TIMEOUT_MS,
   CommitWorktree: WORKTREE_OPERATION_TIMEOUT_MS,
@@ -338,6 +340,22 @@ const PROCEDURE_TIMEOUTS: Record<string, number> = {
   // (2026-11-01), and the roster then read as "no environments".
   "controlplane.v1.DeployService/GetLiveView": 30_000,
   "controlplane.v1.DeployService/ListEnvironments": 30_000,
+  // Ordinary file commands on the user's machine. Each is the server's
+  // deadline (file_system.FileSystemRPCDeadlines) plus 5s, so its classified
+  // answer arrives first. At the 10s default a busy machine's file tree was
+  // aborted here with 25s of the server's budget left (prod, 2026-12-15..22).
+  "reliant.v1.FileSystemService/GetFileTree": 40_000,
+  "reliant.v1.FileSystemService/GetFileContent": 50_000,
+  "reliant.v1.FileSystemService/SaveFileContent": 40_000,
+  "reliant.v1.FileSystemService/GetFileMetadata": 50_000,
+  "reliant.v1.FileSystemService/GetFilePreviewInfo": 50_000,
+  "reliant.v1.FileSystemService/GetFilePreview": 110_000,
+  "reliant.v1.FileSystemService/CreateFileOrFolder": 40_000,
+  "reliant.v1.FileSystemService/DeleteFileOrFolder": 40_000,
+  "reliant.v1.FileSystemService/CopyFile": 40_000,
+  "reliant.v1.FileSystemService/SearchFiles": 70_000,
+  "reliant.v1.FileSystemService/ReplaceInFiles": 70_000,
+  "reliant.v1.FileSystemService/DownloadFile": 110_000,
   // Files tab uploads (api/fileUpload.ts). A chunk is up to 1 MiB of request
   // body on the user's uplink, and a commit can copy a 2 GiB file across
   // filesystems on the machine: at the 10s default a slow link or a big
@@ -490,8 +508,20 @@ let _lastRpcStallReportAt = 0;
  * the connection under them stalled, so no one method is to blame. Prod,
  * 2026-11-18: four calls of one tab hung together and the first to run out of
  * budget, ListDeployAttempts, was blamed though the server answered it in 22ms.
+ *
+ * A stall that began as the page came back from being hidden, asleep or
+ * offline is logged and not reported: the connection died while the page was
+ * away, which is nobody's defect. If the server really stopped answering, the
+ * calls that follow stall too, and those are reported.
  */
 function reportRpcStall(stall: StalledCalls): void {
+  if (stall.afterResume) {
+    logger.warn(
+      `[gRPC Client] connection was dead when the page came back: ${stall.methods.length} calls hung together ` +
+        `(${stall.methods.join(", ")}) — ${stall.diagnostics}`,
+    );
+    return;
+  }
   logger.error(
     `[gRPC Client] connection stalled: ${stall.methods.length} calls hung together (${stall.methods.join(", ")}); ` +
       `${stall.method} ran out of its ${stall.budgetMs}ms first — ${stall.diagnostics}`,
@@ -517,6 +547,7 @@ const deadline = createDeadlineInterceptor({
   activity: pageActivity,
   onTimeout: reportRpcTimeout,
   onStall: reportRpcStall,
+  waitsOnUpstream,
   onReplace: (method, why, diagnostics) => {
     logger.warn(
       `[gRPC Client] ${method} replaced with a fresh request (${why}) — ${diagnostics}`,
