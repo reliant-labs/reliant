@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/daemonquery"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/natsutil"
 )
 
 // The caps' defaults (GatewayConfig preview_tunnel_max_*), for a Config that
@@ -67,8 +68,10 @@ type Config struct {
 // keeps serving the requests in flight on it.
 type Registry struct {
 	cfg    Config
-	nc     *nats.Conn
 	meters *meters
+	// lookups is this replica's one subscription to every machine's lookup;
+	// nil when it answers none.
+	lookups *natsutil.Subscription
 
 	mu sync.Mutex
 	// routes is the tunnel each daemon's requests go to: the newest, until
@@ -85,7 +88,12 @@ type Registry struct {
 
 // NewRegistry returns a registry answering lookups on nc. A nil nc answers
 // none (a test serving requests directly).
-func NewRegistry(cfg Config, nc *nats.Conn) *Registry {
+//
+// It subscribes once, for every machine, and survives the broker refusing it:
+// the grant is control-plane's (deploy/nats/permissions.yaml) and may land
+// after this gateway does. A subscription per tunnel would stay deaf until
+// its machine happened to reconnect.
+func NewRegistry(cfg Config, nc *nats.Conn) (*Registry, error) {
 	if cfg.MaxConnections <= 0 {
 		cfg.MaxConnections = DefaultMaxConnections
 	}
@@ -98,12 +106,40 @@ func NewRegistry(cfg Config, nc *nats.Conn) *Registry {
 	if cfg.Endpoint == "" {
 		logging.Warn(logPrefix + " No tunnel endpoint to advertise: this replica answers no preview tunnel lookups")
 	}
-	return &Registry{
+	r := &Registry{
 		cfg:    cfg,
-		nc:     nc,
 		meters: newMeters(cfg.MeterProvider),
 		routes: make(map[string]*Tunnel),
 		live:   make(map[*Tunnel]struct{}),
+	}
+	if nc == nil || cfg.Endpoint == "" {
+		return r, nil
+	}
+	payload, err := json.Marshal(daemonquery.PreviewTunnelEndpoint{Endpoint: cfg.Endpoint})
+	if err != nil {
+		return nil, fmt.Errorf("preview tunnels: encode the endpoint: %w", err)
+	}
+	r.lookups, err = natsutil.SubscribeWithRecovery(nc, daemonquery.SubjectPreviewTunnelAll, func(msg *nats.Msg) {
+		r.answerLookup(msg, payload)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("preview tunnels: %w", err)
+	}
+	return r, nil
+}
+
+// answerLookup answers a lookup for a machine whose tunnel takes requests
+// here, and is silent for any other: the caller hears the replica that holds
+// it, or times out. A machine that has gone quiet is one of the others: a
+// laptop that changed networks may already hold a tunnel on another replica,
+// and the first answer wins.
+func (r *Registry) answerLookup(msg *nats.Msg, payload []byte) {
+	t := r.route(daemonquery.PreviewTunnelDaemonID(msg.Subject))
+	if msg.Reply == "" || t == nil || !t.heardRecently() {
+		return
+	}
+	if err := msg.Respond(payload); err != nil {
+		logging.Debug(logPrefix+" Could not answer a tunnel lookup", "daemonID", t.daemonID, "error", err)
 	}
 }
 
@@ -159,9 +195,6 @@ func (r *Registry) Attach(daemonID, userID string, conn net.Conn) (*Tunnel, erro
 	r.mu.Unlock()
 	r.meters.open.Add(context.Background(), 1)
 
-	// Subscribed before the older tunnel lets go, so the lookup is answered
-	// throughout.
-	t.subscribe()
 	if old != nil {
 		old.close(errReplaced)
 	}
@@ -204,6 +237,7 @@ func (r *Registry) Disconnect(daemonID, reason string) bool {
 // listener has drained.
 func (r *Registry) Close(context.Context) error {
 	r.draining.Store(true)
+	r.lookups.Stop()
 	r.mu.Lock()
 	all := make([]*Tunnel, 0, len(r.live))
 	for t := range r.live {
@@ -227,14 +261,9 @@ func (r *Registry) route(daemonID string) *Tunnel {
 // go there.
 func (r *Registry) unroute(t *Tunnel) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.routes[t.daemonID] == t {
 		delete(r.routes, t.daemonID)
-	}
-	sub := t.sub
-	t.sub = nil
-	r.mu.Unlock()
-	if sub != nil {
-		_ = sub.Unsubscribe()
 	}
 }
 
@@ -308,9 +337,6 @@ type Tunnel struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	opened time.Time
-
-	// sub is the lookup subscription, under r.mu.
-	sub *nats.Subscription
 
 	mu       sync.Mutex
 	active   int
@@ -487,47 +513,6 @@ func (t *Tunnel) close(reason error) {
 		"daemonID", t.daemonID, "userID", t.userID, "reason", reason.Error(),
 		"openFor", time.Since(t.opened).Round(time.Second).String(),
 		"requests", t.requests.Load(), "bytesToMachine", t.bytesTo.Load(), "bytesFromMachine", t.bytesFrom.Load())
-}
-
-// subscribe answers the daemon's lookup while the tunnel is its route here.
-func (t *Tunnel) subscribe() {
-	r := t.r
-	if r.nc == nil || r.cfg.Endpoint == "" {
-		return
-	}
-	payload, err := json.Marshal(daemonquery.PreviewTunnelEndpoint{Endpoint: r.cfg.Endpoint})
-	if err != nil {
-		logging.Warn(logPrefix+" Could not encode the tunnel endpoint", "error", err)
-		return
-	}
-	subject := daemonquery.SubjectPreviewTunnel(t.daemonID)
-	sub, err := r.nc.Subscribe(subject, func(msg *nats.Msg) {
-		// A tunnel that has drained or been replaced since the request
-		// arrived stays silent: the caller times out, or hears the new one.
-		// So does one whose machine has gone quiet: a laptop that changed
-		// networks may already hold a tunnel on another replica, and the
-		// first answer wins.
-		if msg.Reply == "" || r.route(t.daemonID) != t || !t.heardRecently() {
-			return
-		}
-		if err := msg.Respond(payload); err != nil {
-			logging.Debug(logPrefix+" Could not answer a tunnel lookup", "daemonID", t.daemonID, "error", err)
-		}
-	})
-	if err != nil {
-		logging.Warn(logPrefix+" Could not subscribe to the tunnel lookup; workspace-proxy will not find this tunnel",
-			"daemonID", t.daemonID, "subject", subject, "error", err)
-		return
-	}
-	r.mu.Lock()
-	if r.routes[t.daemonID] != t {
-		// Drained or replaced while subscribing.
-		r.mu.Unlock()
-		_ = sub.Unsubscribe()
-		return
-	}
-	t.sub = sub
-	r.mu.Unlock()
 }
 
 // errNoSession is a dial on a tunnel whose session has ended.

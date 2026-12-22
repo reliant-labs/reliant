@@ -126,7 +126,8 @@ func (f *tunnelFleet) replica(t *testing.T, cfg previewtunnel.Config) *tunnelRep
 	require.NoError(t, tunnel.Listen(ctx))
 	cfg.Endpoint = tunnel.Addr().String()
 	cfg.InternalSecret = tunnelSecret
-	registry = previewtunnel.NewRegistry(cfg, nc)
+	registry, err = previewtunnel.NewRegistry(cfg, nc)
+	require.NoError(t, err)
 	ran := make(chan error, 1)
 	go func() { ran <- tunnel.Run(ctx) }()
 	t.Cleanup(func() {

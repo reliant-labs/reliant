@@ -135,7 +135,7 @@ func NewPreviewTunnels(d PreviewTunnelsDeps) (*previewtunnel.Registry, error) {
 		InternalSecret:    d.InternalSecret,
 		MaxConnections:    int(d.Gateway.GetPreviewTunnelMaxConnections()),
 		MaxBytesPerSecond: d.Gateway.GetPreviewTunnelMaxBytesPerSecond(),
-	}, d.NATS.Conn), nil
+	}, d.NATS.Conn)
 }
 
 // PreviewTunnelListenerDeps is where the tunnel listener binds and what it

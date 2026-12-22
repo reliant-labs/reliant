@@ -5,6 +5,7 @@ package daemonquery
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // This file is the shared wire contract for the pull-RPC. Both the gateway
@@ -40,13 +41,24 @@ func SubjectUserAnyLive(userID string) string {
 }
 
 // SubjectPreviewTunnel returns the NATS subject of the preview tunnel lookup
-// for a daemon: `daemon.v1.query.<daemonID>.preview-tunnel`. The gateway
-// replica holding the daemon's preview TUNNEL subscribes to it (which need
-// not be the one holding its tool stream: the load balancer places each
-// stream on its own) and answers with a PreviewTunnelEndpoint. No responder,
-// or a timeout, means no replica holds a tunnel for the daemon.
+// for a daemon: `daemon.v1.query.<daemonID>.preview-tunnel`. Every gateway
+// replica hears it (SubjectPreviewTunnelAll), and the one holding the daemon's
+// preview TUNNEL (which need not be the one holding its tool stream: the load
+// balancer places each stream on its own) answers with a
+// PreviewTunnelEndpoint. No responder, or a timeout, means no replica holds a
+// tunnel for the daemon.
 func SubjectPreviewTunnel(daemonID string) string {
-	return SubjectQueryPrefix + daemonID + ".preview-tunnel"
+	return SubjectQueryPrefix + daemonID + previewTunnelSuffix
+}
+
+const previewTunnelSuffix = ".preview-tunnel"
+
+// SubjectPreviewTunnelAll is every daemon's preview tunnel lookup.
+const SubjectPreviewTunnelAll = SubjectQueryPrefix + "*" + previewTunnelSuffix
+
+// PreviewTunnelDaemonID is the daemon a preview tunnel lookup's subject names.
+func PreviewTunnelDaemonID(subject string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(subject, SubjectQueryPrefix), previewTunnelSuffix)
 }
 
 // PreviewTunnelEndpoint is the answer to a preview tunnel lookup: where

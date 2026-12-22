@@ -15,6 +15,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/hashicorp/yamux"
+	"github.com/nats-io/nats-server/v2/server"
 	natstest "github.com/nats-io/nats-server/v2/test"
 	"github.com/nats-io/nats.go"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -45,7 +46,8 @@ func newGateway(t *testing.T, cfg Config, nc *nats.Conn) *gateway {
 	if cfg.InternalSecret == "" {
 		cfg.InternalSecret = testSecret
 	}
-	r := NewRegistry(cfg, nc)
+	r, err := NewRegistry(cfg, nc)
+	require.NoError(t, err)
 	srv := httptest.NewServer(r)
 	t.Cleanup(func() {
 		srv.Close()
@@ -150,7 +152,8 @@ func TestRefusesAnyRequestWithoutAValidInternalToken(t *testing.T) {
 // Without the secret the listener refuses everything, a valid-looking
 // token included.
 func TestRefusesEverythingWithoutTheSecret(t *testing.T) {
-	r := NewRegistry(Config{}, nil)
+	r, err := NewRegistry(Config{}, nil)
+	require.NoError(t, err)
 	srv := httptest.NewServer(r)
 	defer srv.Close()
 	req, err := http.NewRequest(http.MethodGet, srv.URL+"/3000/", nil)
@@ -383,7 +386,7 @@ func TestLookupIsAnsweredWhileTheTunnelTakesRequests(t *testing.T) {
 	g := newGateway(t, Config{Endpoint: "10.0.0.7:9192"}, gwConn)
 	subject := daemonquery.SubjectPreviewTunnel("d-1")
 	_, err = proxyConn.Request(subject, nil, 100*time.Millisecond)
-	require.ErrorIs(t, err, nats.ErrNoResponders, "no tunnel, no responder")
+	require.Error(t, err, "no tunnel, no answer")
 
 	m := g.attach(t, "d-1", http.NotFoundHandler())
 	var answer daemonquery.PreviewTunnelEndpoint
@@ -400,6 +403,42 @@ func TestLookupIsAnsweredWhileTheTunnelTakesRequests(t *testing.T) {
 	m.tunnel.Drain()
 	_, err = proxyConn.Request(subject, nil, 200*time.Millisecond)
 	require.Error(t, err, "a draining tunnel answers no lookup")
+}
+
+// The broker's grant for the lookup ships with control-plane, so a gateway may
+// be up before it. A machine that connected meanwhile is found once it lands,
+// without reconnecting.
+func TestLookupIsAnsweredOnceTheBrokerAllowsIt(t *testing.T) {
+	options := func(port int, allowed ...string) *server.Options {
+		opts := natstest.DefaultTestOptions
+		opts.Port = port
+		opts.Users = []*server.User{
+			{Username: "gateway", Password: "pw", Permissions: &server.Permissions{
+				Subscribe: &server.SubjectPermission{Allow: append([]string{"_INBOX.>"}, allowed...)},
+			}},
+			{Username: "proxy", Password: "pw"},
+		}
+		return &opts
+	}
+	srv := natstest.RunServer(options(-1))
+	t.Cleanup(srv.Shutdown)
+	connect := func(user string) *nats.Conn {
+		nc, err := nats.Connect(srv.ClientURL(), nats.UserInfo(user, "pw"))
+		require.NoError(t, err)
+		t.Cleanup(nc.Close)
+		return nc
+	}
+	proxyConn := connect("proxy")
+
+	g := newGateway(t, Config{Endpoint: "10.0.0.7:9192"}, connect("gateway"))
+	g.attach(t, "d-1", http.NotFoundHandler())
+	testkit.Eventually(t, "the broker refusing the lookup", func() bool { return !g.r.lookups.Active() })
+
+	require.NoError(t, srv.ReloadOptions(options(srv.Addr().(*net.TCPAddr).Port, daemonquery.SubjectPreviewTunnelAll)))
+	testkit.Eventually(t, "the lookup answered", func() bool {
+		msg, err := proxyConn.Request(daemonquery.SubjectPreviewTunnel("d-1"), nil, 200*time.Millisecond)
+		return err == nil && strings.Contains(string(msg.Data), "10.0.0.7:9192")
+	})
 }
 
 // Past the bandwidth cap a transfer is slowed, never refused.
