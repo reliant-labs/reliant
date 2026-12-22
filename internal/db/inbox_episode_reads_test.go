@@ -67,7 +67,9 @@ func TestInboxEpisodesAreTheFullEpisodesTrimmed(t *testing.T) {
 	ctx := context.Background()
 
 	rng := rand.New(rand.NewSource(20261222))
-	kinds := []string{"skipped with chat", "failed", "run fail", "handled fail", "live", "ok", "unrecorded ok", "unrecorded fail", "managed ok", "managed fail", "declared skip"}
+	kinds := []string{"skipped with chat", "failed", "run fail", "handled fail", "live", "ok", "unrecorded ok", "unrecorded fail", "managed ok", "managed fail", "declared skip",
+		// Again, so that enough episodes outlast the window.
+		"failed", "run fail"}
 	var ids, mix []string
 	for tr := range 30 {
 		ids = append(ids, fmt.Sprintf("mix-t%d", tr))
