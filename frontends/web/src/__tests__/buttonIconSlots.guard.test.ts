@@ -44,6 +44,9 @@ function sourceFiles(dir: string): string[] {
 
 /** `file:line <Icon>` for every icon inside a forge-ui Button's children. */
 export function iconsInButtonLabels(fileName: string, source: string): string[] {
+  // Most files import no forge-ui Button: skip them before the (costly) parse.
+  // Parsing all of src ran past even a 60s budget on a loaded release gate.
+  if (!source.includes("forge-ui/button")) return [];
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const buttons = new Set<string>();
   const icons = new Set<string>();
