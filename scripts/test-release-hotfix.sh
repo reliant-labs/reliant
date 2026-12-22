@@ -5,6 +5,9 @@
 # throwaway checkouts whose origin is a local bare repository. git, node and jq are real;
 # `go` is a stub that writes the notes and the changelog the bump asks it for.
 set -uo pipefail
+# The gate that runs this test exports its own knobs (the nightly's RG_RACE=1), and the
+# fixture's gate would read them as its caller's. Each case below sets the ones it means.
+for v in $(compgen -e | grep -E '^(RG|MG)_'); do unset "$v"; done
 SRC="$(cd "$(dirname "$0")" && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fails=0
