@@ -2,6 +2,7 @@
 package tools
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -118,19 +119,21 @@ func (t *ReadAttachmentTool) readableAttachment(tc *rctx.ToolContext, attachment
 	if err != nil {
 		return deny(fmt.Sprintf("Failed to load attachment %s: %v", attachmentID, err))
 	}
-	if att == nil || !authz.CanAccessPersonal(tc.Context, chat.UserID, att.UserID) || !sameOrgOrUnstamped(att.OrgID, chat.OrgID) {
+	if att == nil || !attachmentReadableIn(tc.Context, chat, att) {
 		return deny(fmt.Sprintf("Attachment %s not found", attachmentID))
 	}
 	return att, nil
 }
 
-// sameOrgOrUnstamped reports whether an attachment stamped with attOrg may be
-// read in a chat of chatOrg: it was stamped with none, or with the chat's.
-func sameOrgOrUnstamped(attOrg, chatOrg *string) bool {
-	if attOrg == nil {
-		return true
+// attachmentReadableIn reports whether chat may read att: an attachment
+// stamped with an org is read only in a chat of that org, and the rest is
+// authz's to decide: the chat's owner owns it (CanAccessPersonal) and may
+// still see a row of its org, or of none (CanReadOwn).
+func attachmentReadableIn(ctx context.Context, chat *db.Chat, att *db.Attachment) bool {
+	if att.OrgID != nil && (chat.OrgID == nil || *chat.OrgID != *att.OrgID) {
+		return false
 	}
-	return chatOrg != nil && *chatOrg == *attOrg
+	return authz.CanAccessPersonal(ctx, chat.UserID, att.UserID) && authz.CanReadOwn(ctx, chat.UserID, att.OrgID)
 }
 
 func (t *ReadAttachmentTool) readPDF(att *db.Attachment, pages string) (ToolResponse, error) {

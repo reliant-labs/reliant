@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
@@ -65,6 +66,13 @@ func TestReadAttachmentReadPDF(t *testing.T) {
 
 var _ readAttachmentStore = (*fakeAttachmentRepo)(nil)
 
+// readAttachmentMembers is an authz.Membership over "user/org" keys.
+type readAttachmentMembers map[string]bool
+
+func (m readAttachmentMembers) IsMember(_ context.Context, userID, orgID string) (bool, bool, error) {
+	return m[userID+"/"+orgID], true, nil
+}
+
 // The attachment id is model input, so it authorizes nothing: a chat reads its
 // owner's attachments, an org-stamped one only from a chat of that org, and
 // anything else answers as if it did not exist.
@@ -86,10 +94,14 @@ func TestReadAttachmentIsScopedToTheChatOwnerAndOrg(t *testing.T) {
 		repo.stored[att.ID] = att
 	}
 	tool := &ReadAttachmentTool{repo: repo}
+	// alice is a live member of both orgs: what keeps an org-b file out of
+	// an org-a chat is the chat's org, not her membership.
+	ctx := newReadAttachmentCtx()
+	ctx.Context = authz.WithMembership(ctx.Context, readAttachmentMembers{"alice/org-a": true, "alice/org-b": true})
 	read := func(chat *db.Chat, id string) ToolResponse {
 		t.Helper()
 		repo.chat = chat
-		resp, err := tool.Execute(newReadAttachmentCtx(), ReadAttachmentParams{AttachmentID: id})
+		resp, err := tool.Execute(ctx, ReadAttachmentParams{AttachmentID: id})
 		require.NoError(t, err)
 		return resp
 	}
