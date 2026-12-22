@@ -143,11 +143,14 @@ func (r *Registry) Attach(daemonID, userID string, conn net.Conn) (*Tunnel, erro
 	if r.draining.Load() {
 		return nil, errDraining
 	}
-	session, err := yamux.Client(conn, YamuxConfig())
+	heard := &heardConn{Conn: conn}
+	heard.at.Store(time.Now().UnixNano())
+	session, err := yamux.Client(heard, YamuxConfig())
 	if err != nil {
 		return nil, svcerr.WithCause(svcerr.Internal("preview tunnel: could not start its session"), err)
 	}
 	t := r.newTunnel(daemonID, userID, session)
+	t.heard = heard
 
 	r.mu.Lock()
 	old := r.routes[daemonID]
@@ -261,7 +264,7 @@ func (r *Registry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	t := r.route(daemonID)
-	if t == nil {
+	if t == nil || !t.heardRecently() {
 		r.refuse(w, req, http.StatusServiceUnavailable, refusalNoTunnel, ErrorNoTunnel)
 		return
 	}
@@ -293,6 +296,7 @@ type Tunnel struct {
 	daemonID string
 	userID   string
 	session  *yamux.Session
+	heard    *heardConn
 	proxy    *httputil.ReverseProxy
 	// transport dials one yamux stream per request (no keep-alive), so a
 	// connection is a request in flight or an open WebSocket.
@@ -500,7 +504,10 @@ func (t *Tunnel) subscribe() {
 	sub, err := r.nc.Subscribe(subject, func(msg *nats.Msg) {
 		// A tunnel that has drained or been replaced since the request
 		// arrived stays silent: the caller times out, or hears the new one.
-		if msg.Reply == "" || r.route(t.daemonID) != t {
+		// So does one whose machine has gone quiet: a laptop that changed
+		// networks may already hold a tunnel on another replica, and the
+		// first answer wins.
+		if msg.Reply == "" || r.route(t.daemonID) != t || !t.heardRecently() {
 			return
 		}
 		if err := msg.Respond(payload); err != nil {
@@ -537,7 +544,10 @@ func (t *Tunnel) dial(context.Context, string, string) (net.Conn, error) {
 }
 
 func (t *Tunnel) proxyError(w http.ResponseWriter, req *http.Request, err error) {
-	if errors.Is(err, context.Canceled) {
+	// Judged by the request's own context, not the error: a tunnel that closed
+	// while the request waited for bandwidth is context.Canceled too, and
+	// returning without an answer there would send the client an empty 200.
+	if req.Context().Err() != nil {
 		return // the client left
 	}
 	if errors.Is(err, errNoSession) {
@@ -548,6 +558,26 @@ func (t *Tunnel) proxyError(w http.ResponseWriter, req *http.Request, err error)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusBadGateway)
 	_, _ = w.Write([]byte("the preview tunnel to this machine failed mid-request; reload to try again\n"))
+}
+
+// heardRecently reports whether anything, a keepalive included, has arrived
+// from the machine within silentAfter.
+func (t *Tunnel) heardRecently() bool {
+	return time.Since(time.Unix(0, t.heard.at.Load())) < silentAfter
+}
+
+// heardConn records when the machine's end was last heard from.
+type heardConn struct {
+	net.Conn
+	at atomic.Int64 // unix nanoseconds
+}
+
+func (c *heardConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 {
+		c.at.Store(time.Now().UnixNano())
+	}
+	return n, err
 }
 
 // meteredConn is one yamux stream, counted and held to the machine's

@@ -75,8 +75,19 @@ func YamuxConfig() *yamux.Config {
 	// A tunnel whose far end vanished without a word (a laptop that slept,
 	// a NAT that dropped the flow) is found by the keepalive.
 	cfg.KeepAliveInterval = 15 * time.Second
+	// It bounds a ping's answer as well as a write. On a home uplink a ping's
+	// answer queues behind megabytes of a page on its way out, so yamux's 10s
+	// would end a healthy tunnel in the middle of a large download. A far end
+	// that is really gone stops being routed to well before this
+	// (Tunnel.heardRecently).
+	cfg.ConnectionWriteTimeout = time.Minute
 	return cfg
 }
+
+// silentAfter is how long a tunnel may go without a byte from its machine
+// and still be given requests. A live one is never silent this long: both
+// ends ping every KeepAliveInterval, and a busy one has data arriving.
+const silentAfter = 30 * time.Second
 
 // yamuxLogger is yamux.Logger over reliant's logger.
 type yamuxLogger struct{}

@@ -215,6 +215,34 @@ func TestNoTunnelIsAnsweredSoTheProxyResolvesAgain(t *testing.T) {
 	require.EqualValues(t, 1, g.sum(t, RefusalsMetric, attribute.String("reason", "no_tunnel")))
 }
 
+// A machine that went quiet may already hold a tunnel on another replica, so
+// this one stops taking its requests before the keepalive gives up on it.
+func TestASilentTunnelTakesNoRequests(t *testing.T) {
+	g := newGateway(t, Config{}, nil)
+	m := g.attach(t, "d1", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+
+	// Silent first: nothing crosses an idle tunnel before its first
+	// keepalive, so no late frame can count as hearing from the machine.
+	m.tunnel.heard.at.Store(time.Now().Add(-silentAfter).UnixNano())
+	resp := g.request(t, http.MethodGet, "/5173/", "d1", token(t, testSecret), nil)
+	require.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	require.Equal(t, ErrorNoTunnel, resp.Header.Get(HeaderError))
+
+	m.tunnel.heard.at.Store(time.Now().UnixNano())
+	require.Equal(t, http.StatusOK, g.request(t, http.MethodGet, "/5173/", "d1", token(t, testSecret), nil).StatusCode)
+}
+
+// The tunnel's own end cancels a request waiting for bandwidth. The client is
+// still there, and must hear that it failed, not an empty 200.
+func TestATunnelClosingMidRequestIsAnError(t *testing.T) {
+	g := newGateway(t, Config{}, nil)
+	m := g.attach(t, "d1", http.NotFoundHandler())
+
+	rec := httptest.NewRecorder()
+	m.tunnel.proxyError(rec, httptest.NewRequest(http.MethodPost, "/5173/", nil), context.Canceled)
+	require.Equal(t, http.StatusBadGateway, rec.Code)
+}
+
 func TestConnectionCapRefusesWithLimit(t *testing.T) {
 	g := newGateway(t, Config{MaxConnections: 1}, nil)
 	entered, release := make(chan struct{}), make(chan struct{})
