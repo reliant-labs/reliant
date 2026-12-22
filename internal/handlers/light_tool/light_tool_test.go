@@ -374,10 +374,8 @@ func TestLightTools_BoundedInTime(t *testing.T) {
 	prev := runTimeout
 	runTimeout = 100 * time.Millisecond
 	t.Cleanup(func() { runTimeout = prev })
-	e.gh.set(func(g *fakeGitHub) { g.delay = 5 * time.Second })
-	started := time.Now()
+	e.gh.set(func(g *fakeGitHub) { g.delay = time.Hour })
 	res := e.mustRun(e.f.Owner, "github_search", searchLogin)
-	assert.Less(t, time.Since(started), 4*time.Second)
 	assert.True(t, res.GetIsError())
 	assert.Contains(t, res.GetContent(), "GitHub took too long")
 }

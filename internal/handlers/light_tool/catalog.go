@@ -194,7 +194,7 @@ var catalog = []*tool{
 	},
 	{
 		name: "call_status", display: "Check this conversation's work", class: classUntrusted,
-		describe: says("An instant digest of work already started in this conversation: its sub-agents, their latest reports and what waits for the user. For \"how's it going?\" or \"is it done yet?\"."),
+		describe: says("An instant digest of the sub-agents this conversation started, their latest reports and what waits for the user. For \"how's it going?\" or \"is it done yet?\"."),
 	},
 
 	// Run by the server.
