@@ -3025,7 +3025,7 @@ func (g *Graph) newLightTool() (*light_tool.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Chats:       store.NewChatExtStore(g.ORM()),
-		Projects:    rowreads.Of(g.ORM()),
+		Rows:        rowreads.Of(g.ORM()),
 		Executor:    lt.Executor,
 		Connections: lt.Factory,
 		Forge:       nil, // optional — no provider

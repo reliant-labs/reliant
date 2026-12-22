@@ -20,9 +20,10 @@ func (s *Service) ListLightTools(
 		return nil, err
 	}
 	offered := s.offers(ctx, sc)
-	out := &pb.ListLightToolsResponse{Instructions: instructionsFor(offered)}
+	noMemory := s.excludesMemory(ctx, sc)
+	out := &pb.ListLightToolsResponse{Instructions: instructionsFor(offered), UntrustedNotice: untrustedNotice}
 	for _, t := range catalog {
-		if offered[t.app] {
+		if offered[t.app] && !(t.memory && noMemory) {
 			out.Tools = append(out.Tools, t.proto(sc))
 		}
 	}

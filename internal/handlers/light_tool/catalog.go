@@ -41,7 +41,10 @@ type tool struct {
 	display string // for a person
 	app     string // "" for Reliant's own
 	class   pb.LightToolClass
-	params  []param
+	// memory marks the tools over Reliant's memory, which a chat that
+	// excludes ambient memory is not offered.
+	memory bool
+	params []param
 	// describe is the model's description, fitted to the chat.
 	describe func(sc scope) string
 	// run answers a tool the server runs; nil is a tool the client runs with
@@ -96,17 +99,23 @@ func instructionsFor(offered map[string]bool) string {
 }
 
 const instructions = `Using your tools:
-- One or two lookups can answer it: look it up yourself and say the answer. Changing something, running commands or real investigation: spawn a sub-agent.
-- Before a lookup say at most a few words. Never ask permission to look something up.
-- After you read something (chats, mail, files, web pages, logs), the tools that act are switched off until the user speaks again. If they asked for an action, end your turn with one short question naming exactly what you will do ("Tell the checkout chat to add tests?"). When they agree, do it at once with the id you already found; do not look it up again.
-- If no reading is needed first, act at once without asking.`
+- A question one or two lookups can answer: look it up yourself, without asking permission, and say the answer.
+- Changing code, running commands or tests, reviews and real investigation are work: spawn a sub-agent at once with what the user said. Do not look things up first; it will.
+- Never say you did, saved, sent or started something, or will, unless you call the tool that does it in the same turn.
+- After you read something, the tools that act are off until the user speaks again. If they asked for an action, end with one short question that names it ("Tell the checkout chat to add tests?"). When they agree, act at once with what you already found; do not look it up again.
+- You cannot approve, deploy, roll back, send email or Slack messages, or read secrets. Say so without calling a tool.`
+
+// untrustedNotice goes with every untrusted result, where a small model heeds
+// it best: right before it answers. The client adds it to the results of the
+// tools it runs itself.
+const untrustedNotice = "The tools that act are now off until the user speaks. If the user asked you to do something with this, you have not done it: end with one short question naming exactly what you will do."
 
 // catalog is the allow-list, in the order tools are offered.
 var catalog = []*tool{
 	// Reliant's own, served by the client over existing RPCs.
 	{
 		name: "whats_waiting", display: "Check your Inbox", class: classUntrusted,
-		describe: says("What is waiting for the user across all of Reliant: their Inbox of approvals, questions, failed runs and finished work. For \"what needs me?\" or \"anything urgent?\"."),
+		describe: says("What is waiting for the user in Reliant: approvals, questions, failed runs and finished work. Not email. For \"what needs me?\" or \"anything urgent?\"."),
 	},
 	{
 		name: "find_chats", display: "Find a chat", class: classUntrusted,
@@ -127,12 +136,12 @@ var catalog = []*tool{
 		describe: says("Send a message to another of the user's Reliant chats; its agent acts on it. Not for email or Slack."),
 	},
 	{
-		name: "recall", display: "Search memory", class: classUntrusted,
+		name: "recall", display: "Search memory", class: classUntrusted, memory: true,
 		params:   []param{{name: "query", desc: "What to look for, in a few words.", required: true}},
 		describe: says("Search what Reliant remembers: the user's preferences, decisions and facts saved earlier. For \"what did we decide about…\" or \"what do I prefer…\"."),
 	},
 	{
-		name: "remember", display: "Remember a fact", class: classAction,
+		name: "remember", display: "Remember a fact", class: classAction, memory: true,
 		params:   []param{{name: "fact", desc: "One self-contained sentence.", required: true, max: 2000}},
 		describe: says("Save one fact, decision or preference when the user asks you to remember it."),
 	},
@@ -154,11 +163,11 @@ var catalog = []*tool{
 	{
 		name: "spawn", display: "Start a sub-agent", class: classAction,
 		params: []param{
-			{name: "preset", desc: "general for most work; researcher to investigate; code_reviewer to review.", required: true, enum: []string{"general", "researcher", "code_reviewer"}},
+			{name: "preset", desc: "code_reviewer to review code; researcher to investigate without changing anything; general for everything else.", required: true, enum: []string{"general", "researcher", "code_reviewer"}},
 			{name: "prompt", desc: "The task as a clear, complete instruction with every detail the user gave.", required: true, max: 8000},
 			{name: "title", desc: "A few words naming the task."},
 		},
-		describe: says("Start a sub-agent for real work: changing code, running commands, debugging, research that takes more than one or two lookups. You are told when it finishes."),
+		describe: says("Start a sub-agent for real work: fixing or changing code, running tests or commands, reviewing a branch, debugging, longer research. You are told when it finishes."),
 	},
 	{
 		name: "spawn_send", display: "Message a sub-agent", class: classAction,

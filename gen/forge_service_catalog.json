@@ -50241,6 +50241,11 @@
               "Name": "instructions",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "untrusted_notice",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "RunLightToolRequest": [
@@ -50339,6 +50344,10 @@
             },
             {
               "name": "instructions",
+              "kind": "string"
+            },
+            {
+              "name": "untrusted_notice",
               "kind": "string"
             }
           ],
@@ -100100,8 +100109,8 @@
     },
     {
       "consumer": "LightTool",
-      "field": "Projects",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Projects",
+      "field": "Rows",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Rows",
       "methods": [],
       "candidates": [],
       "providers": [

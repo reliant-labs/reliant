@@ -15,12 +15,15 @@ type ChatRows interface {
 	GetChatRowWithUserCheck(ctx context.Context, id, userID string) (*core.ChatRow, error)
 }
 
-// Projects reads what a tool's words and defaults are fitted to: the chat's
-// project, and the forge apps of the person's projects (rowreads.Reads).
-type Projects interface {
+// Rows reads what the tools are fitted to: the chat's project and root
+// thread, and the forge apps of the person's projects (rowreads.Reads).
+type Rows interface {
 	GetProject(ctx context.Context, id string) (*core.Project, error)
 	ListProjects(ctx context.Context, filters core.ProjectFilters) ([]*core.Project, error)
 	ListRepoForgeAppsByProject(ctx context.Context, projectID string) ([]core.RepoForgeApp, error)
+	// GetThread reads the chat's root thread, which records whether the chat
+	// excludes ambient memory.
+	GetThread(ctx context.Context, id string) (*core.Thread, error)
 }
 
 // Executor is the executor agents' tools run through

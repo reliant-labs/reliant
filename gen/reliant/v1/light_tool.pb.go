@@ -287,9 +287,13 @@ type ListLightToolsResponse struct {
 	// For the model's prompt: how to use the tools together, above all that an
 	// action asked for after something was read is confirmed in one short
 	// question and done when the person agrees.
-	Instructions  string `protobuf:"bytes,2,opt,name=instructions,proto3" json:"instructions,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Instructions string `protobuf:"bytes,2,opt,name=instructions,proto3" json:"instructions,omitempty"`
+	// For the model, at the end of every untrusted result a client-run tool
+	// returns (RunLightTool's already end with it): the tools that act are off
+	// until the person speaks, so an action is asked about, never claimed.
+	UntrustedNotice string `protobuf:"bytes,3,opt,name=untrusted_notice,json=untrustedNotice,proto3" json:"untrusted_notice,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ListLightToolsResponse) Reset() {
@@ -332,6 +336,13 @@ func (x *ListLightToolsResponse) GetTools() []*LightTool {
 func (x *ListLightToolsResponse) GetInstructions() string {
 	if x != nil {
 		return x.Instructions
+	}
+	return ""
+}
+
+func (x *ListLightToolsResponse) GetUntrustedNotice() string {
+	if x != nil {
+		return x.UntrustedNotice
 	}
 	return ""
 }
@@ -486,10 +497,11 @@ const file_reliant_v1_light_tool_proto_rawDesc = "" +
 	"\fdisplay_name\x18\a \x01(\tR\vdisplayName\x128\n" +
 	"\x18withheld_after_untrusted\x18\b \x01(\bR\x16withheldAfterUntrusted\"9\n" +
 	"\x15ListLightToolsRequest\x12 \n" +
-	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\"i\n" +
+	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\"\x94\x01\n" +
 	"\x16ListLightToolsResponse\x12+\n" +
 	"\x05tools\x18\x01 \x03(\v2\x15.reliant.v1.LightToolR\x05tools\x12\"\n" +
-	"\finstructions\x18\x02 \x01(\tR\finstructions\"\x87\x01\n" +
+	"\finstructions\x18\x02 \x01(\tR\finstructions\x12)\n" +
+	"\x10untrusted_notice\x18\x03 \x01(\tR\x0funtrustedNotice\"\x87\x01\n" +
 	"\x13RunLightToolRequest\x12 \n" +
 	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x04name\x12/\n" +

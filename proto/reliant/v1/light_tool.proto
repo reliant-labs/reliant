@@ -96,6 +96,10 @@ message ListLightToolsResponse {
   // action asked for after something was read is confirmed in one short
   // question and done when the person agrees.
   string instructions = 2;
+  // For the model, at the end of every untrusted result a client-run tool
+  // returns (RunLightTool's already end with it): the tools that act are off
+  // until the person speaks, so an action is asked about, never claimed.
+  string untrusted_notice = 3;
 }
 
 message RunLightToolRequest {

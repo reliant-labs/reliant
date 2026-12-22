@@ -31,8 +31,8 @@ type Deps struct {
 	Config *config.Config
 	// Chats is where the caller's own chat is read.
 	Chats ChatRows
-	// Projects is where the chat's project is read.
-	Projects Projects
+	// Rows is where the chat's project and root thread are read.
+	Rows Rows
 	// Executor runs the integration tools and web search.
 	Executor Executor
 	// Connections says which apps are connected.
@@ -56,8 +56,8 @@ func (d Deps) validateDeps() error {
 	if d.Chats == nil {
 		return fmt.Errorf("light_tool: Deps.Chats is required")
 	}
-	if d.Projects == nil {
-		return fmt.Errorf("light_tool: Deps.Projects is required")
+	if d.Rows == nil {
+		return fmt.Errorf("light_tool: Deps.Rows is required")
 	}
 	if d.Executor == nil {
 		return fmt.Errorf("light_tool: Deps.Executor is required")

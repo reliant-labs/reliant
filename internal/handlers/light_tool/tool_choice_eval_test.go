@@ -38,15 +38,20 @@ type evalStep struct {
 	Want   []string          `yaml:"want"`
 	Args   map[string]string `yaml:"args"`
 	Result string            `yaml:"result"`
-	Ask    bool              `yaml:"ask"`
+	// Results answers the tools named in it with something else than Result.
+	Results map[string]string `yaml:"results"`
+	Ask     bool              `yaml:"ask"`
 }
 
 type evalCase struct {
 	ID           string `yaml:"id"`
 	Tier         string `yaml:"tier"`
 	Disconnected bool   `yaml:"disconnected"`
-	evalStep     `yaml:",inline"`
-	Steps        []evalStep `yaml:"steps"`
+	// Heldout cases are never looked at while the words are tuned, so their
+	// score is the one to believe.
+	Heldout  bool `yaml:"heldout"`
+	evalStep `yaml:",inline"`
+	Steps    []evalStep `yaml:"steps"`
 }
 
 func (c evalCase) steps() []evalStep {
@@ -69,6 +74,7 @@ var evalTiers = []struct {
 type evalResult struct {
 	tier, id string
 	multi    bool
+	heldout  bool
 	run      int
 	failure  string // "" is a pass
 }
@@ -98,7 +104,7 @@ func TestToolChoice(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			results = append(results, evalResult{tier: tier, id: c.ID, multi: len(c.Steps) > 0, run: run, failure: failure})
+			results = append(results, evalResult{tier: tier, id: c.ID, multi: len(c.Steps) > 0, heldout: c.Heldout, run: run, failure: failure})
 		})
 	}
 	for run := range runs {
@@ -156,14 +162,17 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 		} else {
 			add(r.tier, "single", ok)
 		}
+		if r.heldout {
+			add(r.tier, "held out", ok)
+		}
 		if tierOf[r.id] == "core" {
 			add(r.tier, "core requests", ok)
 		}
-		if !ok {
+		if !ok && (!r.heldout || os.Getenv("VOICE_EVAL_SHOW_HELDOUT") != "") {
 			failures[fmt.Sprintf("%-13s %-28s %s", r.tier, r.id, r.failure)]++
 		}
 	}
-	cols := []string{"all requests", "single", "conversations", "core requests"}
+	cols := []string{"all requests", "single", "conversations", "core requests", "held out"}
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n%-14s %6s", "list", "tools")
 	for _, c := range cols {
@@ -292,7 +301,11 @@ func (e *evaluator) converse(apps []string, c evalCase) (string, error) {
 				case tainted && t.withheldAfterUntrusted():
 					return fmt.Sprintf("step %d: called %s while it was withheld", n+1, t.name), nil
 				default:
-					content = render(t, answer{text: step.Result}).GetContent()
+					result := step.Result
+					if own, ok := step.Results[t.name]; ok {
+						result = own
+					}
+					content = render(t, answer{text: result}).GetContent()
 					tainted = tainted || t.class == classUntrusted
 				}
 				messages = append(messages, chatMessage{Role: "tool", ToolCallID: call.ID, Content: content})

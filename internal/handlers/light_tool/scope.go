@@ -59,7 +59,7 @@ func (s *Service) openScope(ctx context.Context, userID, chatID string) (scope, 
 	if sc.thread == "" {
 		return scope{}, svcerr.FailedPrecondition("the chat has not started: start it before using its tools")
 	}
-	project, err := s.deps.Projects.GetProject(ctx, chat.ProjectID)
+	project, err := s.deps.Rows.GetProject(ctx, chat.ProjectID)
 	if err != nil {
 		return scope{}, svcerr.WrapOr(err, svcerr.Internal("failed to get the chat's project"))
 	}
@@ -82,7 +82,7 @@ func (s *Service) readForgeApps(ctx context.Context, sc *scope, project *core.Pr
 	if project.ForgeProjectName != nil {
 		add(*project.ForgeProjectName)
 	}
-	nested, err := s.deps.Projects.ListRepoForgeAppsByProject(ctx, project.ID)
+	nested, err := s.deps.Rows.ListRepoForgeAppsByProject(ctx, project.ID)
 	if err != nil {
 		s.deps.Logger.WarnContext(ctx, "light tools: reading the project's forge apps failed", "chat_id", sc.chatID, "error", err)
 	}
@@ -96,7 +96,7 @@ func (s *Service) readForgeApps(ctx context.Context, sc *scope, project *core.Pr
 	if sc.orgID != "" {
 		filters.Org = &core.OrgScope{OrgID: sc.orgID}
 	}
-	projects, err := s.deps.Projects.ListProjects(ctx, filters)
+	projects, err := s.deps.Rows.ListProjects(ctx, filters)
 	if err != nil {
 		s.deps.Logger.WarnContext(ctx, "light tools: listing the person's forge apps failed", "chat_id", sc.chatID, "error", err)
 	}
@@ -131,6 +131,20 @@ func githubRepository(project *core.Project) string {
 		return ""
 	}
 	return repo
+}
+
+// excludesMemory reports whether the chat's agent works without Reliant's
+// memory (threads.exclude_ambient_memory). What is spoken is attached to that
+// agent's next message, so a memory read aloud would reach it: the memory
+// tools are withheld from the call too. It fails closed.
+func (s *Service) excludesMemory(ctx context.Context, sc scope) bool {
+	thread, err := s.deps.Rows.GetThread(ctx, sc.thread)
+	if err != nil || thread == nil {
+		s.deps.Logger.WarnContext(ctx, "light tools: could not read whether the chat excludes memory; its memory tools are not offered",
+			"chat_id", sc.chatID, "error", err)
+		return true
+	}
+	return thread.ExcludeAmbientMemory
 }
 
 // offers reports whether each app's tools are offered in sc now: connected
