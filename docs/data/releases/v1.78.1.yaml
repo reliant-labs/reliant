@@ -1,0 +1,11 @@
+version: "v1.78.1"
+date: "2026-12-22"
+title: "2 other changes"
+summary: "Every pull request merged since v1.78.0, grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "pin: forge@e624d027d46d (newest full-green forge main)"
+        description: "[#4949](https://github.com/reliant-labs/reliant/pull/4949)"
+      - title: "e2e: story assertions name the server-side cause a handler withheld"
+        description: "[#4950](https://github.com/reliant-labs/reliant/pull/4950)"
