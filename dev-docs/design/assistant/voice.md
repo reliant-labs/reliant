@@ -3,9 +3,9 @@
 Voice lets a person talk to Reliant out loud. They press the mic in the chat
 composer, a fast front agent answers in a sentence or two, and anything that
 takes more than a moment goes to Reliant's own sub-agents, which report back
-by voice. Every call is backed by a real chat, the **voice chat**: the call's
-spoken turns are saved into it, and the sub-agents the call starts live under
-it. Voice is on for everyone, with no beta gate or flag, and bills through the
+by voice. Every call is backed by a real chat, the **voice chat**, and that
+chat's timeline is the call screen: what is said appears there as it is said,
+and the sub-agents the call starts live under it. Voice is on for everyone, with no beta gate or flag, and bills through the
 user's normal billing.
 
 This document covers what the voice product is, how to use it, how it works,
@@ -44,28 +44,36 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
 2. **Talk.** Ask a question, or ask for work: "start a sub-agent to fix the
    flaky test in the billing package". Talk over the agent to interrupt it.
    Ask "how's it going?" for a digest.
-3. **Watch the call bar.** On desktop, web and the desktop app, a call bar
-   sits at the top right of every page: the call's state (Listening,
-   Thinking, Speaking), the live transcript, the voice chat's pending
-   approvals, **Open chat** and **Hang up**. A reply you cut off shows the
-   part you did not hear struck through, marked "cut off". In the last two
-   minutes before the server's time limit it shows the time left.
-4. **Approve in the app.** Approvals are never given by voice. When a
-   sub-agent needs one, the agent says so and the approval card appears in
-   the call bar (the chat's ordinary approval card, so Approve, Deny and the
-   option buttons work as they do in the chat). A question a sub-agent asks
-   is answered in the voice chat.
-5. **Hang up.** The transcript is saved into the voice chat (it is saved as
-   the call goes, and flushed when it ends). Open the chat to read it: spoken
-   turns render as normal turns with a small "Spoken" marker.
+3. **Read along in the chat.** The call opens its chat. What you say appears
+   as you say it, and a reply fills in as it is spoken. The part of a reply
+   you cut off is struck through (until the page is reloaded: only what you
+   heard is saved). The composer becomes the call bar: the call's state
+   (Listening, Thinking, Speaking, Muted, Reconnecting), the time so far (in
+   the last two minutes before the server's limit, the time left), **Mute**
+   and **Hang up**. A short sound says when the call is listening.
+4. **Go anywhere.** While the call's chat is not on screen, one slim row shows
+   the call's state, says when something needs your approval, has Mute and
+   Hang up, and goes back to the chat. It has a row of its own in the page
+   (the bottom edge on desktop, the top edge on a phone), so it covers no
+   header.
+5. **Approve in the app.** Approvals are never given by voice. When a
+   sub-agent needs one, the agent says so and the chat's ordinary approval
+   card appears above the composer, with the command or call it would run
+   shown whole, whichever agent's thread it is waiting in. A question a sub-agent asks is answered
+   in the chat.
+6. **Hang up.** The transcript is saved as the call goes, and flushed when it
+   ends. Typing works during the call too: the message goes to the chat's own
+   agent, after what was said before it.
 
-On a phone the call is a pill at the top of the screen (state, time left,
-Hang up); tapping it opens the call sheet with the same transcript and
-approvals. The composer's mic on mobile reverses the mobile redesign's "no
-microphone button" rule, with the owner's approval
+A dropped connection (a deploy, a network change) comes back by itself in the
+same chat, for up to a minute. A machine that is asleep or offline does not
+hold the call up: the call talks while its chat waits for the machine.
+
+The composer's mic on mobile reverses the mobile redesign's "no microphone
+button" rule, with the owner's approval
 ([mobile-chat-redesign.md](../mobile-chat-redesign.md)).
 
-When the call cannot start, the call bar says why and offers one action:
+When the call cannot start, the composer says why and offers one action:
 
 | Cause | What it says | Action |
 |---|---|---|
@@ -80,7 +88,8 @@ When the call cannot start, the call bar says why and offers one action:
 The server may also end a live call (`ended`): out of credit, spend cap
 reached, the time limit (`max_session_seconds`, 30 minutes by default), or
 metering lost. It speaks a short notice first; the notice is saved in the
-transcript and the call bar shows the message with the same hints.
+transcript and the composer shows the message with the same hints. A call
+whose connection could not be brought back says so and offers to call again.
 
 With no control plane (a self-hosted app without Reliant's cloud), the mic is
 not shown: there is no voice service to call.
@@ -120,16 +129,45 @@ model finishes.
 |---|---|
 | `voiceProtocol.ts` | The wire: events, `settings`, the session URL, error codes and end reasons |
 | `audio.ts` | Mic capture (echo cancellation on: barge-in depends on it) and gapless playback |
-| `voiceSession.ts` | One call: opens the mic first, then the socket; plays audio; runs tool calls; barge-in; hands each finished spoken turn, in spoken order, to the transcript |
+| `voiceSession.ts` | One call: opens the mic first, then the socket; plays audio and reveals each reply as it is spoken; mute; runs tool calls; barge-in; reconnects a dropped socket; hands each finished spoken turn, in spoken order, to the transcript |
 | `voiceChat.ts` | The voice chat: created or continued at call start; relays the spawn tools; turns reports, questions and approvals into spoken updates |
 | `voiceTools.ts` | The voice model's tools |
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
-| `VoiceMicButton.tsx`, `VoiceCallDock.tsx`, `CallTranscript.tsx`, `SpokenMarker.tsx` | The UI |
+| `liveTranscript.ts` | The call's turns as chat messages, until their saved rows arrive |
+| `callTimeline.ts` | What the timeline leaves out (the call's own requests to its chat's agent) and where a call begins |
+| `VoiceMicButton.tsx`, `ComposerCallBar.tsx`, `AwayCallBar.tsx`, `callParts.tsx`, `SpokenMarker.tsx` | The UI |
 
 The mic opens before anything else: a refused permission ends the attempt
 before the server mints a key or a voice chat is created.
+
+### Live turns become saved rows
+
+Each turn gets a UUID when its first word is heard. The live message in the
+timeline has that id, and so does the row `AppendVoiceTranscript` saves
+(`client_turn_id`), with the same text. When the row arrives on the chat's
+stream it replaces the live message in place: one timeline row throughout, no
+flicker and no duplicate. Live messages carry a placeholder `seq`, after every
+stored message and before one the composer is still sending.
+
+The voice agent's own traffic in its chat (the bootstrap message, each
+`Voice call request:`, and the delegate's one-line acknowledgement) is stored
+like any message and left out of the timeline. Tool calls, sub-agent cards and
+reports stay.
+
+### Reconnecting
+
+When a live socket closes, the app keeps the mic open, finishes the turns that
+were in flight (a reply is cut where the person stopped hearing it) and opens
+a new socket with `?resume=<previous session_id>`: at once, then every few
+seconds, for up to a minute. A server that answers `resumed: true` takes the
+conversation so far as `settings.history` and does not greet again. One that
+does not know the parameter starts a new session, and gets the same lines in
+the prompt. Out of credit, over a spend cap or without a billing org, the call
+ends with that reason. It also reconnects when the network returns or the page
+wakes from being frozen, because a socket can be dead without closing. Muting
+sends silence rather than nothing, so speech recognition stays connected.
 
 ### The voice chat and its tools
 
@@ -167,7 +205,7 @@ and one at a time; there is no timer poll (the prototype polled every 3 s).
 report), each new pending question and each new pending approval into a
 `narrate` message, which the server speaks when nobody is talking. The same
 stream's approval events keep the voice chat's cached approvals live, which is
-what the call bar's approval card reads. A continued chat marks what was
+what the away bar's "Needs your approval" reads. A continued chat marks what was
 already there as seen, so only news is spoken.
 
 ### The transcript: `AppendVoiceTranscript`
@@ -186,8 +224,9 @@ The app buffers finished turns and writes them in batches of up to 50, one
 write at a time, in spoken order (`transcriptWriter.ts`). A turn is finished
 when: the person's turn arrives (`user_turn`); an agent reply has played out
 (or, when cut, at `turn_cut`, with only the heard text); a narration or the
-server's end-of-call notice has played out. The greeting is not saved. Hang-up
-flushes the buffer, as does a call the server ended. Never `SendMessage`: that
+server's end-of-call notice has played out. Hang-up flushes the buffer, as
+does a call the server ended; it is also flushed before anything is sent into
+the chat, so the chat reads in the order it happened. Never `SendMessage`: that
 would hand every spoken sentence to the delegate as a request.
 
 ### Desktop app
@@ -216,7 +255,7 @@ key (`voiceSession.test.ts`).
 **Approvals are a tap in the app, never a voice.** The voice agent holds no
 approval power: its prompt forbids approving, and the only way it starts work
 is `spawn` in the voice chat, under Reliant's normal permission model. Pending
-approvals are announced and shown in the call bar.
+approvals are announced, and shown in the chat above the composer.
 
 **Untrusted text is quoted as data.** Sub-agent reports, question text and
 approval titles reach the voice model (through `narrate` and `call_status`)
@@ -277,6 +316,12 @@ every run the script prints the user's new `voice_sessions` rows with the
 cost recomputed from their usage and rates, with no markup, beside what was billed and
 what the wallet ledger charged. `VOICE_E2E_SUB` picks the user (default the
 dev owner). The harness polls the voice chat instead of streaming it.
+
+**The UI without a stack.** The fixture overlay `chat-voice`
+(`src/fixtures/shop/overlays/voice.ts`) answers everything a call does except
+the voice session, with `FIXTURES_READ_ONLY` set to `false`: the chat it
+starts, its stream, the transcript writes, a sub-agent and an approval. A
+script that stands in for the WebSocket plays the server's side.
 
 **Dev-stack traps** (none are voice code): a managed daemon pod's dockerd
 takes 172.17.0.1, which is also `host.k3d.internal`, so the daemon cannot reach
@@ -339,18 +384,19 @@ still open (#5436).
   project; for another project, start a call there. (The prototype kept one
   delegate per project.)
 - **One call per user** (`concurrent_limit`), and one per app: the mic in
-  another chat during a call shows the call instead of starting one.
+  another chat during a call returns to the call instead of starting one.
 - **Mic capture uses `ScriptProcessorNode`** (deprecated; 64 ms buffers). An
   AudioWorklet needs a module URL the CSP's worker rules do not cover yet.
-- **The greeting is not saved**, and an agent reply cut off without a
-  `turn_cut` (the call ended mid-reply) is saved whole, unmarked as heard.
-- **Questions are answered in the chat**, not in the call bar; the call bar
-  pins approvals only.
+- **What was not heard is not saved.** The struck-through part of a cut reply
+  is kept by the page, so it is gone after a reload. Where a call ends or
+  drops mid-reply the cut is estimated from how long the audio played.
+- **Typed text goes to the chat's own agent**, not to the voice agent.
+- **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`
   metadata flag is the reliable path for agents that ask for secrets.
 - **The first spawn may still wait** on a cold machine; the voice chat starts
-  at call start so the wait usually overlaps the greeting, and a spawn not
+  at call start so the wait usually overlaps the first exchange, and a spawn not
   confirmed within ~15 s returns `pending` (Reliant has it) rather than
   failing.
 - **Voice and memory are not connected.** Memory has a `voice` source kind
@@ -367,6 +413,7 @@ still open (#5436).
 | One pipeline: Flux STT with eager start, think on tag `fast`, Aura TTS, all streaming; no fallbacks | Owner-approved | 2026-12-16 |
 | Billing: speech at Deepgram cost plus 5%, think like any model call; Reliant pays for nothing | Superseded (2026-12-22) | 2026-12-16 / 2026-12-18 |
 | Billing: speech at Deepgram cost with no markup (the 5% card fee is already taken at wallet top-up), think like any model call; Reliant pays for nothing | Owner-approved | 2026-12-22 |
+| The chat's timeline is the call screen, on web and mobile; the floating call box is removed | Owner-approved | 2026-12-22 |
 | The app never talks to Deepgram; Deepgram's model-improvement programme opted out | In the record | undated |
 | Agent tools: the spawn family through a backing chat, plus `call_status`; nothing custom | Owner-approved | 2026-12-16 |
 | Approvals never by voice; secret questions never read out | Owner-approved | 2026-12-21 |

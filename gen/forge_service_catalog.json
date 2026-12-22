@@ -5339,6 +5339,11 @@
               "name": "decided_by",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "thread_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ApprovalOption": [

@@ -70,6 +70,7 @@ func createCardApproval(t *testing.T, repo *db.TestDB, chatID, workflowID string
 		Title:              ir.Title,
 		TemporalWorkflowID: workflowID,
 		Metadata:           &m,
+		ThreadID:           &chatID,
 		CreatedAt:          time.Now().UTC(),
 	}))
 	return id
@@ -127,6 +128,7 @@ func TestListApprovalsByChat_CardOptionsAndBody(t *testing.T) {
 	assert.True(t, card.Options[2].Denies)
 	assert.Equal(t, googleCard.BodyMarkdown, card.GetBodyMarkdown())
 	assert.Equal(t, workflowID, card.GetWorkflowId(), "the run keys are still read")
+	assert.Equal(t, chatID, card.GetThreadId(), "the thread that raised it")
 
 	plain := byID[plainID]
 	require.NotNil(t, plain)

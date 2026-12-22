@@ -68,9 +68,18 @@ export function voiceChatPack() {
   const voiceChat = () =>
     chat({ id: VOICE_CHAT_ID, title: "Voice call · Nov 18, 3:30 PM", activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: MINUTE });
   const approval = () => ({
-    id: "appr-voice", chatId: VOICE_CHAT_ID, approvalType: ApprovalType.TOOL_CALL, entityId: "blk-voice", status: ApprovalStatus.PENDING, title: "Run shell command",
-    description: "git push origin test/discount-codes", createdAt: new Date(demoNow()).toISOString(), messageId: "", workflowId: AGENT,
+    // As the builtin agent's manual mode raises it: the command is in the sub-agent's thread, not here.
+    id: "appr-voice", chatId: VOICE_CHAT_ID, approvalType: ApprovalType.WORKFLOW_STEP, entityId: "evt-voice", status: ApprovalStatus.PENDING, title: "Approve tool execution?",
+    createdAt: new Date(demoNow()).toISOString(), workflowId: AGENT, threadId: AGENT,
   });
+  /** The sub-agent's own thread: it stopped before a push. */
+  const agentMessages = () => [
+    create(MessageSchema, {
+      id: "sc-vo-a1", chatId: VOICE_CHAT_ID, seq: 900n, sequenceNumber: 900n, thread: AGENT, role: MessageRole.ASSISTANT, streamingState: StreamingState.COMPLETE,
+      contentBlocks: [{ id: "sc-vo-a1-b0", index: 0, type: ContentBlockType.TOOL_CALL, toolCallId: "vo-a1", toolName: "shell", input: JSON.stringify({ command: "git push origin test/expired-discount-codes" }) }],
+      createdAt: new Date(demoNow()).toISOString(), updatedAt: new Date(demoNow()).toISOString(),
+    }),
+  ];
   const tree = () => ({
     id: WF, workflowName: "builtin://agent", thread: VOICE_CHAT_ID, origin: "main", state: WorkflowState.STOPPED, stopReason: WorkflowStopReason.COMPLETED, createdAt: new Date(demoNow() - MINUTE).toISOString(), steps: [],
     children: spawned
@@ -109,7 +118,7 @@ export function voiceChatPack() {
             { type: ContentBlockType.TOOL_RESULT, toolCallId: "vo2", toolName: "spawn_send", content: "Sent.", isError: false },
           ]);
           const a = approval();
-          emit(ChatUpdateType.APPROVAL, a.id, { id: a.id, chat_id: a.chatId, approval_type: "tool_call", entity_id: a.entityId, title: a.title, description: a.description, status: "pending", created_at: a.createdAt });
+          emit(ChatUpdateType.APPROVAL, a.id, { id: a.id, chat_id: a.chatId, approval_type: "workflow_step", entity_id: a.entityId, workflow_id: a.workflowId, thread_id: a.threadId, title: a.title, status: "pending", created_at: a.createdAt });
         }
         return { chatId: VOICE_CHAT_ID };
       },
@@ -123,7 +132,7 @@ export function voiceChatPack() {
       getChat: (req) => (mine(req) ? { chat: voiceChat() } : other(chatRpc("GetChat"), req)),
       listMessages: (req) => {
         if (!mine(req)) return other(chatRpc("ListMessages"), req);
-        const own = req.threadId && req.threadId !== VOICE_CHAT_ID ? [] : messages;
+        const own = req.threadId === AGENT ? agentMessages() : req.threadId && req.threadId !== VOICE_CHAT_ID ? [] : messages;
         return { messages: own, total: own.length, count: own.length, hasMore: false, oldestSeq: 1n };
       },
       getWorkflowExecutions: (req) => (mine(req) ? { allRootWorkflows: [tree()] } : other(chatRpc("GetWorkflowExecutions"), req)),
