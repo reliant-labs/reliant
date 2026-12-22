@@ -7,8 +7,8 @@
 # It plays testdata/tool_choice_cases.yaml against the real tool list and
 # instructions, on the gateway's first `fast` model, and prints accuracy for
 # the core list, core + Reliant Cloud, everything connected, and requests for
-# an app that is not connected. A DEV script: it calls a live model (about $0.60
-# a run) and is part of no gate.
+# an app that is not connected. A DEV script: it calls a live model, which costs
+# money, and is part of no gate.
 #
 # With VOICE_EVAL_URL and VOICE_EVAL_KEY set it uses that OpenAI-compatible
 # gateway. Otherwise it uses control-plane's dev LiteLLM (docker compose), with

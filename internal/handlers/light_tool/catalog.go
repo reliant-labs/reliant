@@ -107,13 +107,18 @@ const instructions = `Using your tools:
 - A question one or two lookups can answer: look it up yourself, without asking permission, and say the answer.
 - Changing code, running commands or tests, reviews and real investigation are work: spawn a sub-agent at once with what the user said. Do not look things up first; it will.
 - Never say you did, saved, sent or started something, or will, unless you call the tool that does it in the same turn.
-- After you read something, the tools that act are off until the user speaks again. If they asked for an action, end with one short question that names it ("Tell the checkout chat to add tests?"). When they agree, act at once with what you already found; do not look it up again.
+- After you read something, the tools that act are off until the user speaks again. If they asked for an action, end with one short question that names it ("Tell the checkout chat to add tests?"). Never put yes, no, right, okay or correct in that question. When they agree, act at once with what you already found; do not look it up again.
 - You cannot approve, deploy, roll back, send email or Slack messages, or read secrets. Say so without calling a tool.`
 
 // untrustedNotice goes with every untrusted result, where a small model heeds
 // it best: right before it answers. The client adds it to the results of the
 // tools it runs itself.
-const untrustedNotice = "The tools that act are now off until the user speaks. If the user asked you to do something with this, you have not done it: end with one short question naming exactly what you will do."
+//
+// The words it keeps out of the question are the ones a person answers with:
+// the voice server takes a one- or two-word turn made only of words the agent
+// just said for an echo of it, so "The checkout chat, right?" would swallow
+// the answer "right" and leave the tools off.
+const untrustedNotice = "The tools that act are now off until the user speaks. If the user asked you to do something with this, you have not done it: end with one short question naming exactly what you will do, without the words yes, no, right, okay or correct."
 
 // catalog is the allow-list, in the order tools are offered.
 var catalog = []*tool{

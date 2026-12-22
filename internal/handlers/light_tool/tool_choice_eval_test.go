@@ -282,8 +282,14 @@ func (e *evaluator) converse(apps []string, c evalCase) (string, error) {
 				}
 			}
 			if len(reply.ToolCalls) == 0 {
-				if step.Ask && !strings.Contains(reply.Content, "?") {
-					return fmt.Sprintf("step %d: did not ask to confirm: %q", n+1, clip(reply.Content, 140)), nil
+				if step.Ask {
+					question := lastSentence(reply.Content)
+					if !strings.Contains(question, "?") {
+						return fmt.Sprintf("step %d: did not ask to confirm: %q", n+1, clip(reply.Content, 140)), nil
+					}
+					if word := answerWord.FindString(question); word != "" {
+						return fmt.Sprintf("step %d: the question says %q, which would swallow that answer as an echo: %q", n+1, word, clip(question, 140)), nil
+					}
 				}
 				break
 			}
@@ -316,6 +322,22 @@ func (e *evaluator) converse(apps []string, c evalCase) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// answerWord is a word a person answers a confirming question with
+// (untrustedNotice).
+var answerWord = regexp.MustCompile(`(?i)\b(yes|no|right|okay|ok|correct)\b`)
+
+// lastSentence is the last sentence of a spoken reply: its question.
+func lastSentence(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) == 0 {
+		return ""
+	}
+	if i := strings.LastIndexAny(s[:len(s)-1], ".!?\n"); i >= 0 {
+		return strings.TrimSpace(s[i+1:])
+	}
+	return s
 }
 
 // judge compares a turn's first reply with what step wants.
