@@ -216,3 +216,45 @@ func TestSaveRefusesEmptyOversizedAndOwnerless(t *testing.T) {
 	assert.True(t, strings.Contains(err.Error(), "owner"), err.Error())
 	assert.Empty(t, store.attachments, "nothing refused is stored")
 }
+
+// UsableInChat decides which attachments a message may put in front of a
+// chat's model: the owner's own, stamped with no org or with the chat's. It
+// is looser than Readable on two counts, both pinned here: an unstamped row
+// stays usable in an org chat, and a file reference with no bytes counts.
+func TestUsableInChatIsTheOwnersOwnInTheChatsOrgOrNone(t *testing.T) {
+	t.Parallel()
+
+	acme, other := "acme", "other"
+	inAcme := &db.Chat{ID: "c", UserID: "alice", OrgID: &acme}
+	personal := &db.Chat{ID: "c", UserID: "alice"}
+	att := func(owner string, org *string) *db.Attachment {
+		return &db.Attachment{ID: "a", UserID: owner, OrgID: org, Content: []byte("x")}
+	}
+	// alice is a live member of both orgs: what keeps an "other" file out
+	// of an acme chat is the chat's org, not her membership.
+	ctx := authz.WithMembership(context.Background(), members{"alice/acme": true, "alice/other": true})
+	for _, tc := range []struct {
+		name string
+		chat *db.Chat
+		att  *db.Attachment
+		want bool
+	}{
+		{"own, the chat's org", inAcme, att("alice", &acme), true},
+		{"own, unstamped, in an org chat", inAcme, att("alice", nil), true},
+		{"own, unstamped, in a personal chat", personal, att("alice", nil), true},
+		{"own file reference, no bytes", personal, &db.Attachment{ID: "a", UserID: "alice"}, true},
+		{"own, another org", inAcme, att("alice", &other), false},
+		{"own, an org's, in a personal chat", personal, att("alice", &acme), false},
+		{"another user's", inAcme, att("bob", &acme), false},
+		{"another user's, unstamped", personal, att("bob", nil), false},
+		{"no attachment", inAcme, nil, false},
+		{"no chat", nil, att("alice", nil), false},
+		{"an ownerless chat", &db.Chat{ID: "c"}, att("", nil), false},
+	} {
+		assert.Equal(t, tc.want, chatattach.UsableInChat(ctx, tc.chat, tc.att), tc.name)
+	}
+
+	left := authz.WithMembership(context.Background(), members{})
+	assert.False(t, chatattach.UsableInChat(left, inAcme, att("alice", &acme)),
+		"an owner who left the org no longer uses its attachments")
+}

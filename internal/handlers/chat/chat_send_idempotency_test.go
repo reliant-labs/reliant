@@ -378,11 +378,46 @@ func TestSendMessage_SameIDDifferentAttachmentsIsRefused(t *testing.T) {
 	_, err := service.SendMessage(ctx, sendNamed(t, fx.chatID, "look", id))
 	require.NoError(t, err)
 
+	attachmentID := uuid.NewString()
+	require.NoError(t, rowreads.Of(repo).CreateAttachment(ctx, &db.Attachment{
+		ID: attachmentID, UserID: "test-user", Filename: "a.png", MimeType: "image/png", AttachmentType: "image", Content: []byte("png"),
+	}))
 	req := sendNamed(t, fx.chatID, "look", id)
-	req.Msg.Attachments = []string{"some-attachment"}
+	req.Msg.Attachments = []string{attachmentID}
 	_, err = service.SendMessage(ctx, req)
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
+}
+
+// An attachment id is not a capability: a send naming another user's
+// attachment, or one that does not exist, is refused with the same NotFound
+// before anything is written.
+func TestSendMessage_RefusesAnAttachmentTheChatCannotUse(t *testing.T) {
+	t.Parallel()
+
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+
+	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Active())
+	service, _ := idempotentService(t, repo, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+	theirs := uuid.NewString()
+	require.NoError(t, rowreads.Of(repo).CreateAttachment(ctx, &db.Attachment{
+		ID: theirs, UserID: "someone-else", Filename: "secret.pdf", MimeType: "application/pdf", AttachmentType: "document", Content: []byte("SECRET"),
+	}))
+	before, err := rowreads.Of(repo).ListMessages(ctx, fx.chatID, db.MessageListOptions{})
+	require.NoError(t, err)
+
+	for _, id := range []string{theirs, uuid.NewString()} {
+		req := sendNamed(t, fx.chatID, "summarize this", uuid.NewString())
+		req.Msg.Attachments = []string{id}
+		_, err := service.SendMessage(ctx, req)
+		require.Error(t, err)
+		assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
+		assert.Equal(t, svcerr.NotFound("attachment "+id).Error(), err.Error(), "another user's id and a missing one answer alike")
+	}
+	after, err := rowreads.Of(repo).ListMessages(ctx, fx.chatID, db.MessageListOptions{})
+	require.NoError(t, err)
+	assert.Len(t, after, len(before), "a refused send writes nothing")
 }
 
 // An id is scoped to its owner. Another user's message under the same id must

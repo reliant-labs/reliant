@@ -140,7 +140,9 @@ type Repository interface {
 	UpsertToolCall(ctx context.Context, call *db.ToolCall) error
 	UpsertToolCallResult(ctx context.Context, chatID string, result *db.ToolCallResult) error
 
-	// Attachment operations
+	// Attachment operations. GetChat reads the chat a user message's
+	// attachments are authorized against (chatattach.UsableInChat).
+	GetChat(ctx context.Context, id string) (*db.Chat, error)
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
 	GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*db.Attachment, error)
 

@@ -411,6 +411,9 @@ func (s *Service) SendMessage(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
+	if err := s.requireUsableAttachments(ctx, chat, req.Msg.Attachments); err != nil {
+		return nil, err
+	}
 
 	// A repeat of a send whose message has already been read is answered
 	// before anything else happens. The machine wake and the queued-for-machine

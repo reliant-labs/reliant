@@ -7,10 +7,15 @@ import (
 	"testing"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // =============================================================================
@@ -769,20 +774,83 @@ func TestSaveMessage_FileReference(t *testing.T) {
 		}
 	})
 
-	t.Run("returns error when attachment metadata is missing", func(t *testing.T) {
-		_, err := h.svc.SaveMessage(ctx, SaveMessageOpts{
-			ChatID:      h.chatID,
-			Thread:      thread.ID,
-			Role:        int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
-			Attachments: []string{"missing-attachment-id"},
-		})
-		if err == nil {
-			t.Fatal("expected error for missing attachment metadata")
-		}
-		if !strings.Contains(err.Error(), "failed to get attachment metadata") {
-			t.Fatalf("expected metadata error, got: %v", err)
-		}
+}
+
+// An attachment id is not a capability. A user message keeps only the
+// attachments its chat may use (chatattach.UsableInChat): its owner's,
+// stamped with no org or the chat's. Any other id — another user's, another
+// org's, or one that does not exist — is replaced by the same note, and the
+// save succeeds, so a mailbox drain or workflow save step that carries one
+// never fails and retries forever.
+func TestSaveMessage_KeepsOnlyAttachmentsTheChatMayUse(t *testing.T) {
+	t.Parallel()
+
+	h := newTestHelper(t)
+	defer h.Close()
+	ctx := context.Background()
+	thread, _ := h.createThread("thread-1", h.chatID)
+
+	other := "org-other"
+	suffix := uuid.NewString()
+	own := h.createAttachment("own-"+suffix, "mine.png", "image")
+	theirs := h.createOwnedAttachment("theirs-"+suffix, "theirs.png", "image", "someone-else", nil)
+	otherOrg := h.createOwnedAttachment("other-org-"+suffix, "org.png", "image", testChatOwner, &other)
+	missing := "missing-" + suffix
+
+	result, err := h.svc.SaveMessage(ctx, SaveMessageOpts{
+		ChatID:      h.chatID,
+		Thread:      thread.ID,
+		Role:        int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
+		Content:     "look",
+		Attachments: []string{own.ID, theirs.ID, otherOrg.ID, missing},
 	})
+	require.NoError(t, err)
+
+	blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
+	require.NoError(t, err)
+	require.Len(t, blocks, 5)
+	assert.Equal(t, "look", *blocks[0].Content)
+	assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, blocks[1].BlockType)
+	assert.Equal(t, own.ID, *blocks[1].Content)
+	for i, id := range []string{theirs.ID, otherOrg.ID, missing} {
+		block := blocks[i+2]
+		assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, block.BlockType, id)
+		assert.Equal(t, unavailableAttachmentNote(id), *block.Content, "%s: the same note whatever the reason", id)
+	}
+}
+
+// orgMembers is an authz.Membership over "user/org" keys.
+type orgMembers map[string]bool
+
+func (m orgMembers) IsMember(_ context.Context, userID, orgID string) (bool, bool, error) {
+	return m[userID+"/"+orgID], true, nil
+}
+
+// An attachment stamped with the chat's own org is the chat's to use, while
+// its owner is a member of that org.
+func TestSaveMessage_KeepsAnAttachmentOfTheChatsOrg(t *testing.T) {
+	t.Parallel()
+
+	h := newTestHelper(t)
+	defer h.Close()
+	org := "org-" + uuid.NewString()
+	ctx := authz.WithMembership(context.Background(), orgMembers{testChatOwner + "/" + org: true})
+	_, err := h.repo.ORM().Bun().NewRaw(`UPDATE chats SET org_id = ? WHERE id = ?`, org, h.chatID).Exec(ctx)
+	require.NoError(t, err)
+	thread, _ := h.createThread("thread-1", h.chatID)
+	att := h.createOwnedAttachment("in-org-"+uuid.NewString(), "a.png", "image", testChatOwner, &org)
+
+	result, err := h.svc.SaveMessage(ctx, SaveMessageOpts{
+		ChatID:      h.chatID,
+		Thread:      thread.ID,
+		Role:        int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
+		Attachments: []string{att.ID},
+	})
+	require.NoError(t, err)
+	blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
+	require.NoError(t, err)
+	require.Len(t, blocks, 1)
+	assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, blocks[0].BlockType)
 }
 
 func TestSaveMessage_PersistsCost(t *testing.T) {
