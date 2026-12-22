@@ -43,6 +43,13 @@ describe("classifyRpcFailure", () => {
     expect(classifyRpcFailure(new ConnectError(refused.rawMessage, Code.FailedPrecondition), reliant)).toBe("expected");
   });
 
+  it("reads a connection dropped mid-request as the machine's state, only with its reason", () => {
+    const text = "your machine's connection dropped before it answered";
+    const dropped = new Headers({ "x-forge-error-reason": "daemon_interrupted" });
+    expect(classifyRpcFailure(new ConnectError(text, Code.Unavailable, dropped), reliant)).toBe("machine-wait");
+    expect(classifyRpcFailure(new ConnectError(text, Code.Unavailable), reliant)).toBe("report");
+  });
+
   it("reads a worktree-recovery refusal as the machine busy for a moment, only with its reason", () => {
     const recovering = new Headers({ "x-forge-error-reason": "worktree_recovering" });
     const text = "daemon command exec.bg_list failed: workspace recovery finalization in progress; retry this operation";

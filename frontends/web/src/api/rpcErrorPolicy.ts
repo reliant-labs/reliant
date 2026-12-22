@@ -29,6 +29,10 @@
  *    Unavailable and the worktree_recovering reason. Nothing ran, and the
  *    poll that asked asks again; one finalization reported every poll.
  *
+ *  - CONNECTION DROPPED (reliant-web b1cb3d3b, e92e95f3, 2026-12-22). The
+ *    machine's connection closed with the request in flight (it slept, or it or
+ *    its gateway restarted): Unavailable and the daemon_interrupted reason.
+ *
  *  - DEADLINE (2026-10-10, the "[gRPC] Request error" page). The server ran
  *    out of time — most often a daemon command a busy machine did not answer
  *    before the rpc's deadline — and said so with DeadlineExceeded. The server
@@ -239,7 +243,10 @@ export function classifyRpcFailure(error: unknown, ctx: RpcFailureContext): RpcF
   ) {
     return "expected";
   }
-  if (error.code === Code.Unavailable && isDaemonConnectingError(error)) {
+  if (
+    error.code === Code.Unavailable &&
+    (isDaemonConnectingError(error) || hasErrorReason(error, "daemon_interrupted"))
+  ) {
     return "machine-wait";
   }
   if (error.code === Code.Unavailable && hasErrorReason(error, "worktree_recovering")) {
