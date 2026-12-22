@@ -2916,6 +2916,23 @@ message PromoteReleaseRequest {
   // this one promotion. A field of its own, as vuln_gate_override_reason is:
   // the note is shared. Empty: no override. Only whitespace is refused.
   string freeze_override_reason = 19;
+
+  // Promote through the environment's spent error budget (`forge env deploy
+  // <env> <v> --override-error-budget "<why>"`): delivery_policy.error_budget
+  // refusing slo_budget_exhausted, slo_burning, slo_thin or slo_status_stale.
+  // A PERSON's act: a machine credential sending it is refused
+  // (PermissionDenied), whether or not the budget refuses. The reason is
+  // recorded on the promotion's @forge/error_budget gate with who overrode,
+  // and as an override_error_budget activity event. Empty: no override. Only
+  // whitespace is refused.
+  string error_budget_override_reason = 20;
+
+  // Declare this promotion a fix for the SLOs whose budget is spent (`forge
+  // env deploy <env> <v> --slo-fix "<why>"`): admitted while the
+  // environment's delivery_policy.error_budget.freeze is "features" (the
+  // default), recorded on the @forge/error_budget gate. A pipeline may send
+  // it; it is a declaration, audited, not an override. Empty: none.
+  string slo_fix_reason = 21;
 }
 
 message PromoteReleaseResponse {

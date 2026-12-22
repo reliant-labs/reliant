@@ -6322,8 +6322,23 @@ type PromoteReleaseRequest struct {
 	// this one promotion. A field of its own, as vuln_gate_override_reason is:
 	// the note is shared. Empty: no override. Only whitespace is refused.
 	FreezeOverrideReason string `protobuf:"bytes,19,opt,name=freeze_override_reason,json=freezeOverrideReason,proto3" json:"freeze_override_reason,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Promote through the environment's spent error budget (`forge env deploy
+	// <env> <v> --override-error-budget "<why>"`): delivery_policy.error_budget
+	// refusing slo_budget_exhausted, slo_burning, slo_thin or slo_status_stale.
+	// A PERSON's act: a machine credential sending it is refused
+	// (PermissionDenied), whether or not the budget refuses. The reason is
+	// recorded on the promotion's @forge/error_budget gate with who overrode,
+	// and as an override_error_budget activity event. Empty: no override. Only
+	// whitespace is refused.
+	ErrorBudgetOverrideReason string `protobuf:"bytes,20,opt,name=error_budget_override_reason,json=errorBudgetOverrideReason,proto3" json:"error_budget_override_reason,omitempty"`
+	// Declare this promotion a fix for the SLOs whose budget is spent (`forge
+	// env deploy <env> <v> --slo-fix "<why>"`): admitted while the
+	// environment's delivery_policy.error_budget.freeze is "features" (the
+	// default), recorded on the @forge/error_budget gate. A pipeline may send
+	// it; it is a declaration, audited, not an override. Empty: none.
+	SloFixReason  string `protobuf:"bytes,21,opt,name=slo_fix_reason,json=sloFixReason,proto3" json:"slo_fix_reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PromoteReleaseRequest) Reset() {
@@ -6489,6 +6504,20 @@ func (x *PromoteReleaseRequest) GetVulnGateOverrideReason() string {
 func (x *PromoteReleaseRequest) GetFreezeOverrideReason() string {
 	if x != nil {
 		return x.FreezeOverrideReason
+	}
+	return ""
+}
+
+func (x *PromoteReleaseRequest) GetErrorBudgetOverrideReason() string {
+	if x != nil {
+		return x.ErrorBudgetOverrideReason
+	}
+	return ""
+}
+
+func (x *PromoteReleaseRequest) GetSloFixReason() string {
+	if x != nil {
+		return x.SloFixReason
 	}
 	return ""
 }
@@ -16441,7 +16470,7 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\rdeployment_id\x18\x01 \x01(\tR\fdeploymentId\x12\x1a\n" +
 	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
 	"\a_org_id\"\x1a\n" +
-	"\x18DeleteDeploymentResponse\"\xc3\x06\n" +
+	"\x18DeleteDeploymentResponse\"\xaa\a\n" +
 	"\x15PromoteReleaseRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12.\n" +
@@ -16462,7 +16491,9 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x06org_id\x18\x10 \x01(\tH\x01R\x05orgId\x88\x01\x01\x12,\n" +
 	"\x12raise_floor_reason\x18\x11 \x01(\tR\x10raiseFloorReason\x129\n" +
 	"\x19vuln_gate_override_reason\x18\x12 \x01(\tR\x16vulnGateOverrideReason\x124\n" +
-	"\x16freeze_override_reason\x18\x13 \x01(\tR\x14freezeOverrideReasonB\x12\n" +
+	"\x16freeze_override_reason\x18\x13 \x01(\tR\x14freezeOverrideReason\x12?\n" +
+	"\x1cerror_budget_override_reason\x18\x14 \x01(\tR\x19errorBudgetOverrideReason\x12$\n" +
+	"\x0eslo_fix_reason\x18\x15 \x01(\tR\fsloFixReasonB\x12\n" +
 	"\x10expected_currentB\t\n" +
 	"\a_org_idJ\x04\b\f\x10\r\"\xd6\x01\n" +
 	"\x16PromoteReleaseResponse\x12>\n" +
