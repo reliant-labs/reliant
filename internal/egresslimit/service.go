@@ -71,6 +71,8 @@ func (l Limits) WithDefaults() Limits {
 type Deps struct {
 	Logger *slog.Logger
 	// Clock defaults to the wall clock.
+	//
+	// forge:optional-dep
 	Clock Clock
 	// Limits are the budgets (zero fields default).
 	Limits Limits
