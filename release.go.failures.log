@@ -1,0 +1,33 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/f6dedef977e3.20261222T204400Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-f6dedef977e3.20261222T204400Z.go.ELAGpi/test-go.log
+=== FAIL go TestCreateWorktreeFailureReasonReachesTheClient (test-go.log)
+--- FAIL: TestCreateWorktreeFailureReasonReachesTheClient (7.49s)
+    --- FAIL: TestCreateWorktreeFailureReasonReachesTheClient/ours (3.94s)
+        worktree_async_test.go:272: 
+            	Error Trace:	github.com/reliant-labs/reliant/internal/handlers/worktree/worktree_async_test.go:272
+            	Error:      	Should be empty, but was root is a repository of this project but is not checked out on this machine: clone it at /tmp/TestCreateWorktreeFailureReasonReachesTheClientours1994319950/001, or remove it from the project
+            	Test:       	TestCreateWorktreeFailureReasonReachesTheClient/ours
+            	Messages:   	our own fault is not presented as the user's to fix
+=== FAIL go package github.com/reliant-labs/reliant/internal/handlers/worktree (test-go.log)
+FAIL
+coverage: 53.8% of statements
+FAIL	github.com/reliant-labs/reliant/internal/handlers/worktree	73.924s
+=== FAIL go TestWorktreeFinishDriftPreservesExistingWorktreeAndBranch (test-go.log)
+--- FAIL: TestWorktreeFinishDriftPreservesExistingWorktreeAndBranch (0.31s)
+    worktree_finish_drift_test.go:37: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/toolexec/daemonruntime/worktree_finish_drift_test.go:37
+        	Error:      	Not equal: 
+        	            	expected: []string{"worktree.create"}
+        	            	actual  : []string{"worktree.create", "worktree.validate_path"}
+        	            	
+        	            	Diff:
+        	            	--- Expected
+        	            	+++ Actual
+        	            	@@ -1,3 +1,4 @@
+        	            	-([]string) (len=1) {
+        	            	- (string) (len=15) "worktree.create"
+        	            	+([]string) (len=2) {
+        	            	+ (string) (len=15) "worktree.create",
+        	            	+ (string) (len=22) "worktree.validate_path"
+        	            	 }
+        	Test:       	TestWorktreeFinishDriftPreservesExistingWorktreeAndBranch
+        	Messages:   	no cleanup may precede drift validation or run on its refusal

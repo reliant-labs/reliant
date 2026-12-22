@@ -1,0 +1,5 @@
+--- FAIL: TestCreateWorktreeFailureReasonReachesTheClient
+--- FAIL: TestCreateWorktreeFailureReasonReachesTheClient/ours
+--- FAIL: TestWorktreeFinishDriftPreservesExistingWorktreeAndBranch
+FAIL github.com/reliant-labs/reliant/internal/handlers/worktree
+FAIL github.com/reliant-labs/reliant/internal/toolexec/daemonruntime

@@ -1,0 +1,25 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/f6dedef977e3.20261222T204400Z/web.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-f6dedef977e3.20261222T205933Z.web.Jx8di5/test-web.log
+=== FAIL vitest   vm  src/__tests__/buttonIconSlots.guard.test.ts > forge-ui Button labels > hold no icons: icons go in leftIcon, rightIcon or icon, spinners in loading (test-web.log)
+ FAIL   vm  src/__tests__/buttonIconSlots.guard.test.ts > forge-ui Button labels > hold no icons: icons go in leftIcon, rightIcon or icon, spinners in loading
+TestTimeoutError: Test timed out in 60000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/__tests__/buttonIconSlots.guard.test.ts:90:3
+     88|
+     89| describe("forge-ui Button labels", () => {
+     90|   it("hold no icons: icons go in leftIcon, rightIcon or icon, spinners…
+       |   ^
+     91|     const offenders = sourceFiles(SRC_DIR).flatMap((path) =>
+     92|       iconsInButtonLabels(relative(SRC_DIR, path), readFileSync(path, …
+
+=== FAIL vitest   vm  src/components/Forge/Actions/__tests__/AdminRowActions.test.tsx > a row's actions > opens the action prefilled from the row: its hidden field shown as the row's, sent with the typed ones (test-web.log)
+ FAIL   vm  src/components/Forge/Actions/__tests__/AdminRowActions.test.tsx > a row's actions > opens the action prefilled from the row: its hidden field shown as the row's, sent with the typed ones
+TestTimeoutError: Test timed out in 15000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/components/Forge/Actions/__tests__/AdminRowActions.test.tsx:121:3
+    119|
+    120| describe("a row's actions", () => {
+    121|   it("opens the action prefilled from the row: its hidden field shown …
+       |   ^
+    122|     const user = userEvent.setup();
+    123|     const fake = adminActionsFake([rowRefund(), fakeAction("ResendRece…
+
