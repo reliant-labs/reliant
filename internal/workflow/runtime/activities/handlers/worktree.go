@@ -230,6 +230,9 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 		CopyPaths:     copyPaths,
 		ChatID:        chatIDPtr,
 		OwnerDaemonID: ownerDaemonID,
+		// The run's steps work in the repos they name; one this machine never
+		// cloned must not fail a run that does not touch it.
+		SkipMissingRepos: true,
 	}
 	machine := daemonMachine{router: a.daemonRouter, userID: chat.UserID, daemonID: ownerDaemonID}
 	wt, err := workspacecreate.Insert(ctx, a.repo, machine, createReq)
@@ -249,7 +252,7 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 		}
 	}
 	if finishErr != nil {
-		return CreateWorktreeOutput{}, finishErr
+		return CreateWorktreeOutput{}, worktreeFinishError(finishErr)
 	}
 
 	return CreateWorktreeOutput{
@@ -264,6 +267,18 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 		RepoId: "",
 		Status: "active",
 	}, nil
+}
+
+// worktreeFinishError is what the node fails with. A repo the machine has no
+// checkout of stays missing until a person clones it, so the run ends with the
+// sentence that says so (StepConfigFailedErrType). Retried like any other
+// failure, it held an unattended run through its whole self-resume ladder.
+func worktreeFinishError(err error) error {
+	var missing *workspacecreate.RepoMissingError
+	if !errors.As(err, &missing) {
+		return err
+	}
+	return stepConfigFailed(missing.Error())
 }
 
 // daemonMachine is a workspacecreate.Machine bound to one owner daemon.
