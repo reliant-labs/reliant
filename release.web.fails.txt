@@ -1,0 +1,20 @@
+--- FAIL: TestStory16_ScriptEditedBeforeExecRunIsRefusedByTheMachine
+--- FAIL: TestStory16_OldDaemonIsRefusedBeforeAnyResolve
+--- FAIL: TestStory16_UnattendedRunRaisesNoCard
+--- FAIL: TestStory05_DaemonOfflineCircuitBreakerPausesAndResumes
+--- FAIL: TestStory01_ChatRunsBashToolAndCompletes
+--- FAIL: TestStory11_TerminateQuestionParkedResumesViaMarkedAnswer
+--- FAIL: TestStory04_LoopOutputsWithNullCompletes
+--- FAIL: TestStory12_ManualModeApprovalRunsToolOnlyAfterApprove
+--- FAIL: TestStory07_CompactionTriggersAndConversationContinues
+--- FAIL: TestStory13_NoMachineAutomationFiresEndToEnd
+--- FAIL: TestStory12_ManualModeApprovalDenyNeverRunsTool
+--- FAIL: TestStory03_StringifiedArrayArgIsRepaired
+--- FAIL: TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase
+--- FAIL: TestStory13_NoMachineChatIsOfferedOnlyServerTools
+--- FAIL: TestStory02_AskQuestionPauseResumeCompletes
+--- FAIL: TestStory14_MachineReconnectResumesBreakerPausedChat
+--- FAIL: TestStory06_StartChatValidationFailsClean
+--- FAIL: TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase/slow
+--- FAIL: TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase/refusing
+FAIL github.com/reliant-labs/reliant/e2e/stories
