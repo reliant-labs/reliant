@@ -1,0 +1,13 @@
+version: "v1.78.2"
+date: "2026-12-22"
+title: "1 fix and 1 other change"
+summary: "Every pull request merged since v1.78.1 (set v1.72.0-rc.1, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "auth: record the hosted auth-canary rehearsal in the identity cutover checklist"
+        description: "[#4576](https://github.com/reliant-labs/reliant/pull/4576)"
+  - title: "Fixed"
+    items:
+      - title: "voice: voice E2E asserts speech is billed at cost; docs drop the 5% markup"
+        description: "[#4953](https://github.com/reliant-labs/reliant/pull/4953)"
