@@ -34,7 +34,6 @@ import AlertBanner from "@/components/forge-ui/alert_banner";
 import Button from "@/components/forge-ui/button";
 import Modal from "@/components/forge-ui/modal";
 import ProgressBar from "@/components/forge-ui/progress_bar";
-import { ProtoFieldRenderer } from "@/components/workflow/ProtoFieldRenderer";
 import { useAdminBatchRuns, useRunAdminActionBatch } from "@/hooks/admin-action-queries";
 import { cn } from "@/lib/utils";
 import type { AdminActionView, AdminBatchResult, AdminRunView } from "@/services/controlPlane/adminActions/adminActionsApi";
@@ -48,6 +47,7 @@ import { browseRequestOf, type DataSearch } from "../Data/dataUrl-model";
 import { useBrowseRows } from "../Data/useDataBrowser";
 import { RunStatus } from "./AdminActionBits";
 import { AdminActionConfirmDialog, type ConfirmAnswers } from "./AdminActionConfirmDialog";
+import { AdminRequestField } from "./AdminRequestField";
 import { adminActionForm, formErrors, initialValues, newIdempotencyKey, type AdminForm } from "./adminActionForm";
 import { approvalProgress, type InvokeFailure } from "./adminActionsModel";
 import { batchFailure, batchProgress, batchSettled, bulkCap, bulkCheck, bulkPlan, rowObject, runsByKey, type BulkItem } from "./rowActionsModel";
@@ -255,12 +255,7 @@ function BulkRun({
             <p className="text-meta text-ink-muted">The same for every row</p>
             {shared.fields.map((field) => (
               <div key={field.name}>
-                <ProtoFieldRenderer
-                  schema={field.schema}
-                  value={values[field.name]}
-                  onChange={(next) => setValues((current) => ({ ...current, [field.name]: next }))}
-                  hideCELToggle
-                />
+                <AdminRequestField field={field} value={values[field.name]} onChange={(next) => setValues((current) => ({ ...current, [field.name]: next }))} />
                 {touched && errors[field.name] && (
                   <p role="alert" className="cpv2-field-error !mt-1" data-testid={`bulk-field-error-${field.name}`}>
                     {errors[field.name]}

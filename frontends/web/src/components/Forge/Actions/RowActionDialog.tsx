@@ -24,7 +24,7 @@ import type { BrowseInput, DataAccessConfirmation, DbCell, DbTable } from "@/ser
 import { qualifiedName, rowFilters, rowLabel, rowRecord, rowValuesOf } from "../Data/dataLinks-model";
 import { DataError, DataLoading } from "../Data/DataStates";
 import { useBrowseTable } from "../Data/useDataBrowser";
-import { AdminActionForm, type AdminActionOutcome } from "./AdminActionPanel";
+import { AdminActionForm, outcomeIsStale, type AdminActionOutcome } from "./AdminActionPanel";
 import { missingRowColumns, rowObject } from "./rowActionsModel";
 
 export interface RowActionTarget {
@@ -109,7 +109,7 @@ export function RowActionDialog({
             outcome={outcome}
             onOutcome={(next) => {
               setOutcome(next);
-              if (next?.kind === "failure" && next.failure.refetch) void queryClient.invalidateQueries({ queryKey: adminActionsServiceKeys.all });
+              if (outcomeIsStale(next)) void queryClient.invalidateQueries({ queryKey: adminActionsServiceKeys.all });
             }}
           />
         )}

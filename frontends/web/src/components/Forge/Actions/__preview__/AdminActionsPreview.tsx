@@ -15,6 +15,8 @@
  *   (the list)                                        also the runs waiting for approval, a batch among them
  *   …?view=bulk                                       Refund order over staging's orders (BulkActionDialog)
  *   …?action=/orders.v1.OrderService/RefundOrder       one action's form (Run it: the fake answers)
+ *   …?action=/customers.v1.CustomerAdminService/FindCustomers    a paged read: Run it for its table, then Load more
+ *                                      …/LookUpCustomer|ListVouchers|IssueVoucher   sections, a wide table, a date to pick
  *   …&case=off|not-served|none|keys|blocked           the states
  *   …&dark=1&scheme=pure-black
  */
@@ -51,6 +53,7 @@ import { mapAction } from "@/services/controlPlane/adminActions/adminActionsApi"
 import type { DbTable } from "@/services/controlPlane/observability/appDatabaseApi";
 import { DEMO_DB_TABLES } from "@/fixtures/shop/shopStory";
 import { AdminRunsList } from "../AdminRunsList";
+import { CUSTOMER_ANSWER, CUSTOMER_PAGES, FIND_CUSTOMERS, ISSUE_VOUCHER, LIST_VOUCHERS, LOOK_UP_CUSTOMER, VOUCHERS_ANSWER } from "../__fixtures__/resultActions";
 
 const BASE = "/forge-admin-actions-preview";
 const SCHEMES = ["reliant", "professional-blue", "refined-neutral", "modern-teal", "slate", "purple-classic", "pure-black"] as const;
@@ -123,7 +126,26 @@ const ACTIONS = [
     whyNot: AdminActionUnavailableReason.NO_ROLE,
     roles: ["support_lead"],
   }),
+  ...[FIND_CUSTOMERS, LOOK_UP_CUSTOMER, LIST_VOUCHERS, ISSUE_VOUCHER].map(({ requestSchema, responseSchema, ...rest }) =>
+    action(rest.service, rest.method, rest.label, rest.help, { ...rest, requestSchemaJson: JSON.stringify(requestSchema), responseSchemaJson: JSON.stringify(responseSchema) })
+  ),
 ];
+
+/** What the app answers a run with, by method. */
+function answerOf(method: string, body: Record<string, unknown>): unknown {
+  switch (method) {
+    case FIND_CUSTOMERS.method:
+      return CUSTOMER_PAGES[body.pageToken ? 1 : 0];
+    case LOOK_UP_CUSTOMER.method:
+      return CUSTOMER_ANSWER;
+    case LIST_VOUCHERS.method:
+      return VOUCHERS_ANSWER;
+    case ISSUE_VOUCHER.method:
+      return { voucher: { ...body, id: "vch_1q9z", active: true, createdAt: new Date().toISOString() } };
+    default:
+      return { refund_id: "rf_3Kq9", amount_cents: 1500 };
+  }
+}
 
 const RUNS = [
   { id: "01JF8PREVIEW0001", procedure: ACTIONS[0].procedure, label: "Refund order", status: AdminActionRunStatus.PENDING_APPROVAL, reason: "Double charge, ticket #4412", approval: { id: "a1", required: 1, status: "pending", expiresAt: ts(Date.now() + 3 * 3600_000), decisions: [] }, ago: 4 },
@@ -216,7 +238,7 @@ function overlay(caseId: string): FixturePack {
       }
       return { runs: [...BATCH_RUNS, ...RUNS].filter((run) => (!r.procedure || run.procedure === r.procedure) && (r.statuses.length === 0 || r.statuses.includes(run.status))) };
     }
-    const r = request as { procedure: string; dryRun: boolean; reason: string };
+    const r = request as { procedure: string; dryRun: boolean; reason: string; requestJson: string };
     const target = ACTIONS.find((a) => a.procedure === r.procedure)!;
     const pending = !!target.requiresApproval && !r.dryRun;
     return {
@@ -231,7 +253,7 @@ function overlay(caseId: string): FixturePack {
         approval: pending ? { id: "a2", required: 1, status: "pending", expiresAt: ts(Date.now() + 4 * 3600_000), decisions: [] } : undefined,
         createdAt: ts(Date.now()),
       },
-      responseJson: pending ? "" : JSON.stringify({ refund_id: "rf_3Kq9", amount_cents: 1500, dry_run: r.dryRun }),
+      responseJson: pending ? "" : JSON.stringify(answerOf(r.procedure.split("/").pop() ?? "", JSON.parse(r.requestJson) as Record<string, unknown>)),
     };
   });
 }

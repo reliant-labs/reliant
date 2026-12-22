@@ -18,6 +18,8 @@ export interface JsonSchema {
   required?: string[];
   items?: JsonSchema;
   enum?: unknown[];
+  oneOf?: JsonSchema[];
+  anyOf?: JsonSchema[];
   const?: unknown;
   default?: unknown;
   format?: string;

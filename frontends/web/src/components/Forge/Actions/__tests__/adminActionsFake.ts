@@ -159,8 +159,8 @@ export interface FakeOptions {
   unimplemented?: boolean;
   runs?: FakeRun[];
   pageSize?: number;
-  /** What a successful invocation's app answered, before redaction. */
-  response?: Record<string, unknown>;
+  /** What a successful invocation's app answered, before redaction; a function answers by the request message. */
+  response?: Record<string, unknown> | ((request: Record<string, unknown>) => Record<string, unknown> | string);
   /** The next invocations fail with these, in order, before any succeeds. */
   invokeErrors?: ConnectError[];
   /** Who is calling (deciding, withdrawing, invoking). Default: viewer@acme.test, id u-viewer. */
@@ -304,7 +304,9 @@ export function adminActionsFake(initial: FakeAction[], opts: FakeOptions = {}) 
         createdAtMs: Date.now(),
       };
       runs.unshift(run);
-      const response = !pending && opts.response ? JSON.stringify(redact(opts.response, JSON.parse(action.responseSchemaJson) as Record<string, unknown>)) : "";
+      const answer = typeof opts.response === "function" ? opts.response(JSON.parse(r.requestJson) as Record<string, unknown>) : opts.response;
+      // A string is the response JSON itself, whatever it holds.
+      const response = pending || !answer ? "" : typeof answer === "string" ? answer : JSON.stringify(redact(answer, JSON.parse(action.responseSchemaJson || "{}") as Record<string, unknown>));
       return { run: wireRun(run), responseJson: response };
     },
   };

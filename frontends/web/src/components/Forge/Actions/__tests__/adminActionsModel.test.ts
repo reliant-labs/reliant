@@ -12,7 +12,7 @@ import {
 } from "@/gen/controlplane/services/admin_actions/v1/admin_actions_pb";
 import { listAdminActionRunsRequest, mapAction } from "@/services/controlPlane/adminActions/adminActionsApi";
 
-import { adminActionForm, canConfirm, confirmPolicy, fieldError, formErrors, initialValues, isRedactedPath, redactedPaths, requestJson } from "../adminActionForm";
+import { adminActionForm, canConfirm, confirmPolicy, fieldError, formErrors, initialValues, requestJson } from "../adminActionForm";
 import { approvalProgress, groupByService, helpSummary, invokeFailure, readErrorKind, whyNotText } from "../adminActionsModel";
 import { REFUND_REQUEST, REFUND_RESPONSE, reasonHeader } from "./adminActionsFake";
 
@@ -166,33 +166,14 @@ describe("the form", () => {
   });
 });
 
-describe("redaction", () => {
-  it("reads redaction from forge's referenced array items and stops recursive references", () => {
+describe("a recursive request message", () => {
+  it("is a JSON field: forge's reference cycle ends", () => {
     const schema = {
       type: "object",
-      $defs: {
-        "orders.v1.Line": {
-          type: "object",
-          properties: {
-            costCents: { type: "string", format: "int64", "x-forge-redact": true },
-            sku: { type: "string" },
-            next: { $ref: "#/$defs/orders.v1.Line" },
-          },
-        },
-      },
+      $defs: { "orders.v1.Line": { type: "object", properties: { sku: { type: "string" }, next: { $ref: "#/$defs/orders.v1.Line" } } } },
       properties: { lines: { type: "array", items: { $ref: "#/$defs/orders.v1.Line" } } },
     };
-    expect(redactedPaths(schema)).toEqual(["lines.costCents"]);
     expect(adminActionForm({ requestSchema: schema, hiddenFields: [], fromRow: {} }).fields[0].valueKind).toBe("json");
-  });
-  it("reads every x-forge-redact path, nested and in arrays", () => {
-    expect(redactedPaths(REFUND_RESPONSE as never)).toEqual(["card.number", "token"]);
-    expect(
-      redactedPaths({ type: "object", properties: { items: { type: "array", items: { type: "object", properties: { secret: { type: "string", "x-forge-redact": true } as never } } } } })
-    ).toEqual(["items.secret"]);
-    expect(isRedactedPath(["card.number"], ["card", "number"])).toBe(true);
-    expect(isRedactedPath(["card_number"], ["cardNumber"])).toBe(true);
-    expect(isRedactedPath(["card.number"], ["card"])).toBe(false);
   });
 });
 

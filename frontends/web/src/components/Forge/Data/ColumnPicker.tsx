@@ -1,26 +1,34 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * Which columns the grid shows. Kept in the URL (`cols`) in table order, so a
- * narrowed grid is a link; showing every column again drops the key. The
- * primary key is still read when hidden (dataUrl-model requestedColumns), so
- * a row stays openable.
+ * Which columns a table shows: the data browser's grid, and an admin action's
+ * result (Actions/result/ResultTable.tsx). The grid keeps them in the URL
+ * (`cols`) in table order, so a narrowed grid is a link; showing every column
+ * again drops the key. Its primary key is still read when hidden
+ * (dataUrl-model requestedColumns), so a row stays openable.
  */
 
 import { useMemo, useState } from "react";
 import { Columns3 } from "lucide-react";
 
 import Popover from "@/components/forge-ui/popover";
-import type { DbColumn } from "@/services/controlPlane/observability/appDatabaseApi";
 import { cn } from "@/lib/utils";
 
 import { CONTROL_FIELD } from "../controlStyles";
 import { shortTypeLabel } from "./dataCells-model";
 
-export function ColumnPicker({ columns, visible, onChange }: { columns: DbColumn[]; visible: string[]; onChange: (cols: string[] | undefined) => void }) {
+export interface PickerColumn {
+  name: string;
+  /** Its name in words, where the name alone is a wire key. */
+  label?: string;
+  /** Its Postgres type, for a table's column. */
+  pgType?: string;
+}
+
+export function ColumnPicker({ columns, visible, onChange }: { columns: readonly PickerColumn[]; visible: string[]; onChange: (cols: string[] | undefined) => void }) {
   const [query, setQuery] = useState("");
   const shown = useMemo(() => new Set(visible), [visible]);
-  const listed = columns.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const listed = columns.filter((c) => `${c.name} ${c.label ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
   const all = shown.size === columns.length;
 
   const toggle = (name: string) => {
@@ -67,8 +75,8 @@ export function ColumnPicker({ columns, visible, onChange }: { columns: DbColumn
                   className="accent-primary"
                   data-testid={`data-column-${c.name}`}
                 />
-                <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink">{c.name}</span>
-                <span className="shrink-0 font-mono text-2xs text-ink-muted">{shortTypeLabel(c.pgType)}</span>
+                <span className={cn("min-w-0 flex-1 truncate text-xs text-ink", !c.label && "font-mono")}>{c.label ?? c.name}</span>
+                {c.pgType && <span className="shrink-0 font-mono text-2xs text-ink-muted">{shortTypeLabel(c.pgType)}</span>}
               </label>
             </li>
           ))}

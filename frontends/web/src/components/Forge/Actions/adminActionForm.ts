@@ -123,6 +123,14 @@ export function initialValues(form: AdminForm, row?: Record<string, unknown>): R
 
 const isBlank = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
 
+/** What a date and time picker holds while the date is only partly typed: never sent, refused by fieldError. */
+export const INCOMPLETE_DATE_TIME = "incomplete";
+
+/** A `google.protobuf.Timestamp`: picked, not typed. */
+export function isDateTimeField(field: Pick<AdminFormField, "property" | "valueKind">): boolean {
+  return field.valueKind === "string" && field.property.format === "date-time";
+}
+
 /** Admin inputs are literals, never workflow templates. Do not round numbers. */
 function literalParam(field: AdminFormField, value: unknown): unknown {
   if (value === undefined || value === null || value === "") return undefined;
@@ -212,6 +220,7 @@ export function fieldError(field: AdminFormField, value: unknown): string | null
     }
     case "string": {
       const text = String(param);
+      if (isDateTimeField(field) && Number.isNaN(Date.parse(text))) return "Finish the date and time, or clear it.";
       if (Array.isArray(property.enum) && property.enum.length > 0 && !property.enum.map(String).includes(text)) return "Pick one of the options.";
       if (property.minLength !== undefined && text.length < property.minLength) return `At least ${property.minLength} characters.`;
       if (property.maxLength !== undefined && text.length > property.maxLength) return `At most ${property.maxLength} characters.`;
@@ -250,34 +259,6 @@ export function requestJson(form: AdminForm, values: Record<string, unknown>): s
 
 /** The JSON Schema annotation forge stamps on a `debug_redact` or `(forge.v1.admin_field).redact` field. */
 export const REDACT_ANNOTATION = "x-forge-redact";
-
-/**
- * The response fields the app and the control plane redact, as dotted paths
- * (`card.number`; an array's element fields as `items.secret`). A redacted
- * field arrives cleared, so without this list the result would show it as
- * simply absent: the view shows it as redacted instead.
- */
-export function redactedPaths(schema: JsonSchema | undefined, prefix = "", depth = 0): string[] {
-  if (!schema || depth > 8) return [];
-  if (depth === 0) schema = resolveLocalSchema(schema);
-  const out: string[] = [];
-  for (const [name, property] of schemaProperties(schema)) {
-    const path = prefix ? `${prefix}.${name}` : name;
-    if ((property as Record<string, unknown>)[REDACT_ANNOTATION] === true) {
-      out.push(path);
-      continue;
-    }
-    const inner = schemaType(property) === "array" ? property.items : property;
-    if (inner && schemaType(inner) === "object") out.push(...redactedPaths(inner, path, depth + 1));
-  }
-  return out;
-}
-
-/** Whether `path` (dotted, array indexes dropped) is one of `redacted`, matched by field key. */
-export function isRedactedPath(redacted: readonly string[], path: readonly string[]): boolean {
-  const key = path.map(fieldKey).join(".");
-  return redacted.some((candidate) => candidate.split(".").map(fieldKey).join(".") === key);
-}
 
 /** What the confirm step asks for, from what the server will require. */
 export interface ConfirmPolicy {

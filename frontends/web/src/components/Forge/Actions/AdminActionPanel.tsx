@@ -14,7 +14,7 @@
  *      idempotency key per attempt (a retry of a dropped attempt answers the
  *      same run instead of running twice);
  *   4. the result (AdminRunResult): the run's status and, when it succeeded
- *      now, the redacted response.
+ *      now, the redacted response, with Load more for a read that pages.
  *
  * Free of routing: the page passes the environment, the procedure and the
  * hrefs (AdminActionsPages.tsx), the tests a fake AdminActionsService.
@@ -30,7 +30,7 @@ import Link from "@/components/forge-ui/link";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { ProtoFieldRenderer } from "@/components/workflow/ProtoFieldRenderer";
 import { useAdminActionsListing, useRunAdminAction } from "@/hooks/admin-action-queries";
-import type { AdminActionView, AdminInvokeResult } from "@/services/controlPlane/adminActions/adminActionsApi";
+import type { AdminActionView, AdminInvokeInput, AdminInvokeResult } from "@/services/controlPlane/adminActions/adminActionsApi";
 import type { ProtoFieldSchema } from "@/types/workflowFieldSchema";
 
 import "@/components/workflow/config/config-panel.css";
@@ -43,8 +43,10 @@ import { invokeFailure, serviceName, whyNotText, type InvokeFailure } from "./ad
 import { prefilledFromRow } from "./rowActionsModel";
 import type { AdminEnv } from "./AdminActionsList";
 import { AdminActionsError, AdminActionsOff } from "./AdminActionsStates";
-import { AdminRunResult } from "./AdminRunResult";
+import { AdminRequestField } from "./AdminRequestField";
+import { AdminRunResult, type ResultPaging } from "./AdminRunResult";
 import { AdminRunsList } from "./AdminRunsList";
+import { canLoadMore, nextPageRequest, nextPageToken } from "./result/resultPages";
 
 /** The dry-run switch, as a field of the form: not part of the request, sent as InvokeAdminActionRequest.dry_run. */
 const DRY_RUN_FIELD: ProtoFieldSchema = {
@@ -99,15 +101,26 @@ export function AdminActionPanel({ env, procedure, hrefs }: { env: AdminEnv; pro
       outcome={outcome}
       onOutcome={(next) => {
         setOutcome(next);
-        if (next?.kind === "failure" && next.failure.refetch) void listing.refetch();
+        if (outcomeIsStale(next)) void listing.refetch();
       }}
     />
   );
 }
 
-/** What the last attempt came to: the run (and its response), or why it was refused. */
-export type AdminActionOutcome = { kind: "result"; result: AdminInvokeResult } | { kind: "failure"; failure: InvokeFailure } | null;
+/**
+ * What the last attempt came to: the run, what was sent for it and the
+ * response of every page loaded since, or why it was refused.
+ */
+export type AdminActionOutcome =
+  | { kind: "result"; result: AdminInvokeResult; sent: AdminInvokeInput; pages: string[]; /** Why the last further page asked for didn't load. */ pageFailure?: InvokeFailure }
+  | { kind: "failure"; failure: InvokeFailure }
+  | null;
 type Outcome = AdminActionOutcome;
+
+/** Whether the attempt found the actions stale: whoever holds the outcome reads them again. */
+export function outcomeIsStale(outcome: AdminActionOutcome): boolean {
+  return !!(outcome?.kind === "failure" ? outcome.failure : outcome?.pageFailure)?.refetch;
+}
 
 /**
  * An action's form, confirmation and result. On its page (AdminActionPanel)
@@ -164,7 +177,7 @@ export function AdminActionForm({
       attempt.current = { body, dryRun, key: newIdempotencyKey() };
     }
     try {
-      const answer = await runner.run({
+      const sent: AdminInvokeInput = {
         environmentId: env.id,
         procedure: action.procedure,
         requestJson: body,
@@ -173,8 +186,9 @@ export function AdminActionForm({
         confirmEnv: answers.confirmEnv,
         dryRun: action.supportsDryRun && dryRun,
         releaseId,
-      });
-      onOutcome({ kind: "result", result: answer });
+      };
+      const answer = await runner.run(sent);
+      onOutcome({ kind: "result", result: answer, sent, pages: [answer.responseJson] });
       setConfirming(false);
       // The attempt has its answer: the next run is a new one.
       attempt.current = null;
@@ -184,10 +198,12 @@ export function AdminActionForm({
     }
   };
 
+  const paging = useResultPaging(action, env.name, releaseId, outcome, onOutcome);
+
   const runLabel = dryRun && action.supportsDryRun ? "Review dry run" : action.requiresApproval ? "Review and request approval" : "Review and run";
 
   return (
-    <div className="max-w-[var(--form-max)] space-y-5" data-testid="admin-action-panel">
+    <div className="space-y-5 [&>*]:max-w-[var(--form-max)]" data-testid="admin-action-panel">
       {!embedded && hrefs && (
         <Link href={hrefs.list()} className="no-color inline-flex items-center gap-1 text-ui text-ink-muted hover:text-ink" data-testid="admin-action-back">
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -255,14 +271,7 @@ export function AdminActionForm({
           ) : (
             form.fields.map((field) => (
               <div key={field.name}>
-                <ProtoFieldRenderer
-                  schema={field.schema}
-                  value={values[field.name]}
-                  onChange={(next) => setValues((current) => ({ ...current, [field.name]: next }))}
-                  disabled={blocked}
-                  hideCELToggle
-                  preserveNumericInput
-                />
+                <AdminRequestField field={field} value={values[field.name]} onChange={(next) => setValues((current) => ({ ...current, [field.name]: next }))} disabled={blocked} />
                 {touched && errors[field.name] && (
                   <p role="alert" className="cpv2-field-error !mt-1" data-testid={`admin-action-field-error-${field.name}`}>
                     {errors[field.name]}
@@ -294,7 +303,13 @@ export function AdminActionForm({
       {outcome?.kind === "failure" && (
         <AlertBanner variant="error" title={outcome.failure.title} message={outcome.failure.detail} data-testid="admin-action-failure" />
       )}
-      {outcome?.kind === "result" && <AdminRunResult action={action} result={outcome.result} env={env.name} />}
+      {outcome?.kind === "result" && (
+        // The form is a reading width; its result is a page's.
+        <div className="!max-w-none">
+          {/* A new run is a new result: its columns, order and open sections start over. */}
+          <AdminRunResult key={outcome.result.run?.id} action={action} result={outcome.result} env={env.name} pages={outcome.pages} paging={paging} />
+        </div>
+      )}
 
       {!embedded && hrefs && (
         <section className="space-y-2" aria-labelledby="admin-action-runs-heading">
@@ -319,4 +334,59 @@ export function AdminActionForm({
       )}
     </div>
   );
+}
+
+/**
+ * Load more of a paged result: the same request with the next page's token,
+ * as another run of the action under the first one's reason and confirmation.
+ * A page token belongs to the release that answered it, so paging ends when
+ * another one is running. Undefined for an action that does not page.
+ */
+function useResultPaging(action: AdminActionView, env: string, releaseId: string, outcome: Outcome, onOutcome: (outcome: Outcome) => void): ResultPaging | undefined {
+  const runner = useRunAdminAction();
+  // As for the first run: a dropped page asked for again is the same attempt.
+  const attempt = useRef<{ token: string; key: string } | null>(null);
+  const latest = useRef(outcome);
+  latest.current = outcome;
+  const token = useMemo(() => (outcome?.kind === "result" ? nextPageToken(outcome.pages.map(parsedPage)) : ""), [outcome]);
+  if (outcome?.kind !== "result" || !canLoadMore(action)) return undefined;
+
+  const onLoadMore = async () => {
+    if (!token || runner.isPending) return;
+    if (attempt.current?.token !== token) attempt.current = { token, key: newIdempotencyKey() };
+    const settle = (next: { pages: string[] } | { pageFailure: InvokeFailure }) => {
+      // Another run was started meanwhile: this page is not its result's.
+      if (latest.current === outcome) onOutcome({ ...outcome, pageFailure: undefined, ...next });
+    };
+    try {
+      const answer = await runner.run({ ...outcome.sent, requestJson: nextPageRequest(action, outcome.sent.requestJson, token), idempotencyKey: attempt.current.key });
+      attempt.current = null;
+      if (answer.run && answer.run.status !== "succeeded") {
+        settle({ pageFailure: { title: "The next page didn't load", detail: answer.run.errorMessage || "The app answered with an error.", refetch: false } });
+      } else if (!answer.responseJson) {
+        // A repeated attempt answers its run, but a response is never stored to be answered twice.
+        settle({ pageFailure: { title: "The next page ran, but its answer was lost on the way", detail: "Load more runs it again.", refetch: false } });
+      } else {
+        settle({ pages: [...outcome.pages, answer.responseJson] });
+      }
+    } catch (error) {
+      settle({ pageFailure: invokeFailure(error, env) });
+    }
+  };
+  return {
+    more: !!token,
+    releaseChanged: outcome.sent.releaseId !== releaseId,
+    loading: runner.isPending,
+    failure: outcome.pageFailure ?? null,
+    reason: outcome.sent.reason,
+    onLoadMore: () => void onLoadMore(),
+  };
+}
+
+function parsedPage(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
