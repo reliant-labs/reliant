@@ -4,12 +4,33 @@
 package statuswrite
 
 import (
+	"errors"
 	"log/slog"
 
 	"go.opentelemetry.io/otel"
 
 	"github.com/reliant-labs/forge/pkg/observe"
+	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 )
+
+// serializationFailure is SQLSTATE 40001. Postgres raises it only inside a
+// SERIALIZABLE or REPEATABLE READ transaction, and those are orm.RunTx's,
+// which runs the transaction again.
+var serializationFailure = orm.RetryOnSQLState("40001")
+
+// retriedConflict reports whether err is one attempt of a transaction losing
+// a serialization race. The terminal cascades run inside their caller's
+// SERIALIZABLE transaction, so the attempt is rolled back whole and run again:
+// nothing is left half written, and nobody has to act. At ERROR each one was
+// an issue event (prod 18806749) for a write that then committed.
+//
+// A transaction that ran out of attempts did not happen. RunTx returns it as
+// svcerr.Aborted, with the conflict as its cause, and it stays a failure here
+// and at the caller.
+func retriedConflict(err error) bool {
+	return serializationFailure(err) && !errors.Is(err, svcerr.ErrAborted)
+}
 
 // newObserveChain assembles the in-process middleware chain that the GENERATED
 // decorator (middleware_gen.go) routes every statuswrite Service method
@@ -61,6 +82,6 @@ func newObserveChain() *observe.ComponentChain {
 		observe.RecoverMiddleware(logger),
 		observe.TraceMiddleware(otel.Tracer(scope)),
 		observe.MetricsMiddleware(otel.Meter(scope), "statuswrite"),
-		observe.LogMiddleware(logger, slog.LevelDebug),
+		observe.LogMiddleware(logger, slog.LevelDebug, observe.WithExpectedErrorFunc(retriedConflict)),
 	)
 }
