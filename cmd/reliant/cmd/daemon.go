@@ -1193,6 +1193,7 @@ keeps running.
 						RestartRequests:    restartRequests,
 						Supervisor:         supervisor,
 						NoTraceRelay:       dcfg.GetNoTraceRelay(),
+						NoPreviewTunnel:    dcfg.GetNoPreviewTunnel(),
 					})
 				}, selfExec, handOffBackgroundForSwap)
 				if errors.Is(err, daemonruntime.ErrUpgradeExit) {
@@ -1270,6 +1271,7 @@ keeps running.
 						RestartRequests:    restartRequests,
 						Supervisor:         supervisor,
 						NoTraceRelay:       dcfg.GetNoTraceRelay(),
+						NoPreviewTunnel:    dcfg.GetNoPreviewTunnel(),
 					})
 				}, selfExec, handOffBackgroundForSwap)
 			}

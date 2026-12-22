@@ -54,6 +54,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/auth/oauthcallback"
+	"github.com/reliant-labs/reliant/internal/ownports"
 	"github.com/reliant-labs/reliant/internal/version"
 )
 
@@ -305,7 +306,8 @@ func Start(opts Options) (*Server, error) {
 		}
 		return nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
-	s.ln = ln
+	// A preview link must never reach the helper (internal/ownports).
+	s.ln = ownports.Track(ln)
 	s.srv = &http.Server{Handler: s.logRequests(s.handler()), ReadHeaderTimeout: 10 * time.Second}
 
 	// The line that answers "which helper is this, and whom will it answer?"
