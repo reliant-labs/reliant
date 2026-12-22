@@ -27,8 +27,8 @@ func TestResolve_AgentTiersPinModelAndEffort(t *testing.T) {
 		vertex    string // the vertex-only twin, which must mirror the entry
 		wantLevel string
 	}{
-		{TagFlagship, "claude-5.5-opus", "vertex-claude-5.5-opus", "high"},
-		{TagModerate, "claude-5.5-sonnet", "vertex-claude-5.5-sonnet", "high"},
+		{TagFlagship, "claude-5.6-opus", "vertex-claude-5.6-opus", "high"},
+		{TagModerate, "claude-5.6-sonnet", "vertex-claude-5.6-sonnet", "high"},
 	} {
 		t.Run(tt.tag, func(t *testing.T) {
 			for _, id := range []string{tt.wantModel, tt.vertex} {
@@ -36,7 +36,9 @@ func TestResolve_AgentTiersPinModelAndEffort(t *testing.T) {
 					"%s must run at %s under %q", id, tt.wantLevel, tt.tag)
 			}
 
-			for _, providers := range [][]string{allTestProviders, {"anthropic"}, {"reliant"}} {
+			// Not {"reliant"}: the gateway does not serve 5.6 yet
+			// (TestGatewayUsersStayOn55UntilTheGatewayServes56).
+			for _, providers := range [][]string{allTestProviders, {"anthropic"}} {
 				resolved, err := reg.Resolve(ModelSelector{Tags: []string{tt.tag}}, providers)
 				require.NoError(t, err)
 				assert.Equal(t, tt.wantModel, resolved.Definition.ID, "providers %v", providers)
@@ -45,7 +47,7 @@ func TestResolve_AgentTiersPinModelAndEffort(t *testing.T) {
 
 			// A Vertex-only user reaches the same wire model at the same effort —
 			// through the twin when the primary entry has no vertexai mapping
-			// (claude-5.5-sonnet), or directly when it does (claude-5.5-opus).
+			// (claude-5.6-sonnet), or directly when it does (claude-5.6-opus).
 			vertex, err := reg.Resolve(ModelSelector{Tags: []string{tt.tag}}, []string{"vertexai"})
 			require.NoError(t, err)
 			assert.Contains(t, []string{tt.wantModel, tt.vertex}, vertex.Definition.ID)
@@ -250,7 +252,7 @@ func TestMergeUserConfig_UserTagEntriesLeadAndRetune(t *testing.T) {
 	// falls through to the built-in leader at its built-in effort.
 	fallback, err := reg.Resolve(ModelSelector{Tags: []string{TagFlagship}}, []string{"anthropic"})
 	require.NoError(t, err)
-	assert.Equal(t, "claude-5.5-opus", fallback.Definition.ID)
+	assert.Equal(t, "claude-5.6-opus", fallback.Definition.ID)
 	assert.Equal(t, "high", fallback.ThinkingLevel)
 
 	// The model appears exactly once in the merged list.

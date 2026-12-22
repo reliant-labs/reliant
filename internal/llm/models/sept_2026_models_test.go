@@ -151,15 +151,15 @@ func TestSept2026ModelsPinTierWinners(t *testing.T) {
 		providers []string
 		want      string
 	}{
-		{TagFlagship, allTestProviders, "claude-5.5-opus"},
-		{TagModerate, allTestProviders, "claude-5.5-sonnet"},
-		{TagReasoning, allTestProviders, "claude-5.5-opus"},
+		{TagFlagship, allTestProviders, "claude-5.6-opus"},
+		{TagModerate, allTestProviders, "claude-5.6-sonnet"},
+		{TagReasoning, allTestProviders, "claude-5.6-opus"},
 		{TagPowerful, allTestProviders, "claude-5.1-fable"},
 		{TagFast, allTestProviders, "gemini-3.5-flash"},
 		{TagCheap, allTestProviders, "claude-4.5-haiku"},
 
-		{TagModerate, []string{"vertexai"}, "vertex-claude-5.5-sonnet"},
-		{TagFlagship, []string{"vertexai"}, "claude-5.5-opus"},
+		{TagModerate, []string{"vertexai"}, "vertex-claude-5.6-sonnet"},
+		{TagFlagship, []string{"vertexai"}, "claude-5.6-opus"},
 
 		{TagFlagship, []string{"openai"}, "gpt-6.2-sol"},
 		{TagModerate, []string{"openai"}, "gpt-6.1-terra"},
@@ -177,7 +177,7 @@ func TestSept2026ModelsPinTierWinners(t *testing.T) {
 		{TagFast, []string{"openai", "codex"}, "gpt-5.4-mini"},
 		{TagFast, []string{"copilot", "codex"}, "claude-4.5-haiku"},
 
-		{TagFlagship, []string{"copilot"}, "claude-5.5-sonnet"}, // 5.5 sits above 5 in flagship and copilot now serves it
+		{TagFlagship, []string{"copilot"}, "claude-5.5-sonnet"}, // 5.5 sits above 5 in flagship and copilot now serves it; copilot does not serve 5.6
 	}
 
 	for _, tt := range tests {

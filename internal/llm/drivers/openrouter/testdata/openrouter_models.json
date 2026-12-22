@@ -65,6 +65,14 @@
    }
   },
   {
+   "id": "anthropic/claude-opus-5.6",
+   "context_length": 1000000,
+   "top_provider": {
+    "context_length": 1000000,
+    "max_completion_tokens": 128000
+   }
+  },
+  {
    "id": "anthropic/claude-sonnet-4.5",
    "context_length": 1000000,
    "top_provider": {
@@ -90,6 +98,14 @@
   },
   {
    "id": "anthropic/claude-sonnet-5.5",
+   "context_length": 1000000,
+   "top_provider": {
+    "context_length": 1000000,
+    "max_completion_tokens": 128000
+   }
+  },
+  {
+   "id": "anthropic/claude-sonnet-5.6",
    "context_length": 1000000,
    "top_provider": {
     "context_length": 1000000,

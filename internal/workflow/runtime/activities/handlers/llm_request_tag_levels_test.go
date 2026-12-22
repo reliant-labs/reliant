@@ -81,20 +81,20 @@ func TestResolveLLMCall_AppliesTagThinkingLevel(t *testing.T) {
 			wantThinking: "high",
 		},
 		{
-			// The general preset: [flagship] → 5.5 at the flagship entry's high.
-			name:         "flagship tier runs claude-5.5-opus at high",
+			// The general preset: [flagship] → 5.6 at the flagship entry's high.
+			name:         "flagship tier runs claude-5.6-opus at high",
 			selector:     models.ModelSelector{Tags: []string{models.TagFlagship}},
 			providers:    []string{"anthropic"},
-			wantModelID:  "claude-5.5-opus@anthropic",
+			wantModelID:  "claude-5.6-opus@anthropic",
 			wantThinking: "high",
 		},
 		{
-			// The implementer preset: [moderate] → claude-5.5-sonnet at the
+			// The implementer preset: [moderate] → claude-5.6-sonnet at the
 			// moderate entry's high (#649 floored every tier entry at high).
-			name:         "moderate tier runs claude-5.5-sonnet at high",
+			name:         "moderate tier runs claude-5.6-sonnet at high",
 			selector:     models.ModelSelector{Tags: []string{models.TagModerate}},
 			providers:    []string{"anthropic"},
-			wantModelID:  "claude-5.5-sonnet@anthropic",
+			wantModelID:  "claude-5.6-sonnet@anthropic",
 			wantThinking: "high",
 		},
 		{
@@ -102,7 +102,7 @@ func TestResolveLLMCall_AppliesTagThinkingLevel(t *testing.T) {
 			selector:      models.ModelSelector{Tags: []string{models.TagModerate}},
 			thinkingLevel: "low",
 			providers:     []string{"anthropic"},
-			wantModelID:   "claude-5.5-sonnet@anthropic",
+			wantModelID:   "claude-5.6-sonnet@anthropic",
 			wantThinking:  "low",
 		},
 	}

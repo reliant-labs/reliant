@@ -55,9 +55,11 @@ var ccOutputOpus55 string // output block, opus-5.5 variant (2.1.280)
 // claude-5.5-opus) are owned elsewhere; this driver keys off the api_model it
 // sends on the wire.
 const (
-	apiModelFable51 = "claude-fable-5-1"
-	apiModelFable52 = "claude-fable-5-2"
-	apiModelOpus55  = "claude-opus-5-5"
+	apiModelFable51  = "claude-fable-5-1"
+	apiModelFable52  = "claude-fable-5-2"
+	apiModelOpus55   = "claude-opus-5-5"
+	apiModelOpus56   = "claude-opus-5-6"
+	apiModelSonnet56 = "claude-sonnet-5-6"
 )
 
 // claudeCodeProfile is the complete per-model request fingerprint: which prompt
@@ -200,6 +202,32 @@ var (
 	}
 )
 
+// profile56 is the same VERSION-FLOOR COMPATIBILITY OVERRIDE as
+// profileFable52, for Claude Opus 5.6 and Sonnet 5.6. claude-cli 2.1.354
+// (2026-12-21) is the first release whose bundle names either model; 2.1.337
+// through 2.1.353 do not, so the API is taken to refuse them below 2.1.354.
+// There is no capture: the release metadata is 2.1.354's, read from the
+// published @anthropic-ai/claude-code-linux-x64@2.1.354 binary (VERSION
+// "2.1.354"; its billing salt is still claudeCodeFingerprintSalt, so the
+// suffix is derived as for 2.1.321). The binary ships its JS as bytecode, so
+// its bundled SDK version cannot be read from it: stainlessVersion stays
+// 2.1.321's "0.128.0". Prompt bodies, beta set, dispatch id, request class
+// and billing segments are 2.1.280's, all of which the 2.1.354 binary still
+// carries (thinking-binding-controls included: 2.1.354 sends
+// thinking.block_binding). Replace this with a real profile once a claude-cli
+// capture of a 5.6 conversation exists.
+var profile56 = claudeCodeProfile{
+	agent:             ccAgentOpus55,
+	output:            ccOutputOpus55,
+	cliVersion:        "2.1.354",
+	stainlessVersion:  "0.128.0",
+	billingPromptID:   true,
+	billingTurnOrigin: true,
+	thinkingDisplay:   true,
+	dispatchID:        "v2d",
+	requestClass:      "main",
+}
+
 // claudeCodeFingerprintSalt is the constant claude-cli mixes into the billing
 // suffix (2.1.321 bundle: `var aO="59cf53e54c78"`).
 const claudeCodeFingerprintSalt = "59cf53e54c78"
@@ -249,6 +277,9 @@ var claudeCodeProfiles = map[string]claudeCodeProfile{
 	apiModelOpus55:  profileOpus55,
 	// fable-5.2 needs claude-cli >= 2.1.290; see profileFable52.
 	apiModelFable52: profileFable52,
+	// Opus/Sonnet 5.6 need claude-cli >= 2.1.354; see profile56.
+	apiModelOpus56:   profile56,
+	apiModelSonnet56: profile56,
 }
 
 // claudeCodeProfileFor returns the fingerprint for the given api_model.

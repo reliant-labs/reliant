@@ -64,7 +64,8 @@ func NewClaudeCodeClient(opts llm.DriverOptions) *ClaudeCodeClient {
 	// combination is one no real client emits. Today that is 2.1.204 for most
 	// models, 2.1.261 for fable-5.1 and 2.1.280 for opus-5.5. fable-5.2 claims
 	// 2.1.321 over 2.1.280's prompt bodies: the API refuses it below 2.1.290
-	// (see profileFable52).
+	// (see profileFable52). Opus/Sonnet 5.6 claim 2.1.354 the same way
+	// (see profile56).
 	profile := claudeCodeProfileFor(opts.Model.APIModel)
 
 	// Headers that need exact lowercase casing (Go canonicalizes by default)
