@@ -153,15 +153,22 @@ func TestReconcile_RepliesAtTheDeadlineWithWhatFinished(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.idle()
-	f.r.Budget = 200 * time.Millisecond
+	// The request's time runs out once the one worker has wedged, so "gone"
+	// has always finished first however slow the host: a fixed 200ms budget
+	// left a loaded runner still settling "gone" when it ran out. The budget
+	// is only the backstop; cancelling the caller's context ends the request
+	// the same way its deadline does.
+	f.r.Budget = time.Minute
 	f.r.Workers = 1
 	release := make(chan struct{})
 	var once sync.Once
 	unblock := func() { once.Do(func() { close(release) }) }
 	t.Cleanup(unblock)
+	ctx, outOfTime := context.WithCancel(context.Background())
+	t.Cleanup(outOfTime)
 	// A process list that never answers and ignores its context: the one
 	// worker wedges there, as a git process stuck on a dead disk would.
-	f.r.Cwds = func(context.Context) ([]string, error) { <-release; return nil, nil }
+	f.r.Cwds = func(context.Context) ([]string, error) { outOfTime(); <-release; return nil, nil }
 
 	gone := Worktree{ID: "gone", Path: filepath.Join(f.root, "proj", "gone"), State: StateArchived, Fence: "100"}
 	stuck := f.worktree("stuck", "feat/stuck")
@@ -169,7 +176,7 @@ func TestReconcile_RepliesAtTheDeadlineWithWhatFinished(t *testing.T) {
 	req := Request{Worktrees: []Worktree{gone, stuck, queued}}
 
 	done := make(chan Response, 1)
-	go func() { done <- f.r.Reconcile(context.Background(), req) }()
+	go func() { done <- f.r.Reconcile(ctx, req) }()
 	var resp Response
 	select {
 	case resp = <-done:
