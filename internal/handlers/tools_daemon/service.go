@@ -113,6 +113,12 @@ type Deps struct {
 	// Nil drops them.
 	// forge:optional-dep
 	TraceRelay TraceRelay
+	// PreviewTunnels holds the preview tunnels self-hosted machines open
+	// (ConnectPreviewTunnel; internal/previewtunnel), and ends a machine's on
+	// the disconnect command with its tool stream. Nil answers
+	// ConnectPreviewTunnel as Unimplemented, as a gateway that predates it.
+	// forge:optional-dep
+	PreviewTunnels PreviewTunnels
 }
 
 // ToolResultPublisher publishes a tool result to the worker waiting for it.

@@ -732,7 +732,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=2b550feeeb86f57fe7df6f2a65acb117de24e507cf9634b06f3322b130c0f3e1
+# forge:hash=3dc2fbd835da98692b53962748ae837b2276be0a8ec24e69fae56cbe9ae19bb5
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -816,6 +816,8 @@ schema DaemonConfig:
     auto_update_within: str = "30m"
     # Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)
     no_trace_relay: bool = False
+    # Open no preview tunnel: preview links do not reach this machine's local servers (a self-hosted daemon otherwise opens one to the gateway)
+    no_preview_tunnel: bool = False
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
 
@@ -877,7 +879,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=27a9f06c4af29cc62d2768b4e23909ed4c16595a4cddad5547943485ef06e64d
+        # forge:hash=e143a87f3e49ff1920dab5829dde7613300896fe76be74a912a5e06e7a640ae8
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -919,6 +921,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_GO_TREE_CACHE" = c.go_tree_cache
         "RELIANT_DAEMON_AUTO_UPDATE_WITHIN" = c.auto_update_within
         "RELIANT_DAEMON_NO_TRACE_RELAY" = "true" if c.no_trace_relay else "false"
+        "RELIANT_DAEMON_NO_PREVIEW_TUNNEL" = "true" if c.no_preview_tunnel else "false"
 
         # forge:section daemonConfigEnvMap values (end)
         # forge:hash=06d93ea6019c14e6397469374bab99b5c2725f7353c6e9a894aa0b0ce1f5d421
@@ -1365,7 +1368,7 @@ databaseConfigEnvMap = lambda c: DatabaseConfig, config_secrets: [str] -> {str: 
 }
 
 # forge:section schema GatewayConfig
-# forge:hash=ec0b55452fbe13b9fb1f54eda11e7c3d4b97c7992c1ab98537926ec7e890733b
+# forge:hash=4fc6f60f0dfd755e0d7b6c2bff7ffe6b89b3e2b9443418f30b92b05650ee2682
 schema GatewayConfig:
     # Daemon bidi-streaming gRPC listen port
     daemon_port: int = 9190
@@ -1387,6 +1390,14 @@ schema GatewayConfig:
     machine_stats_orgs: str = ""
     # Durable machine label (key=value) that opts a self-hosted machine in MACHINE_STATS_ORGS into heartbeat machine stats
     machine_stats_label: str = "monitor=platform"
+    # Preview tunnel HTTP listen port (cluster-internal: workspace-proxy forwards self-hosted machines' preview requests here)
+    preview_tunnel_port: int = 9192
+    # host:port workspace-proxy reaches this replica's preview tunnel listener at (unset: the replica's own non-loopback IP and PREVIEW_TUNNEL_PORT)
+    preview_tunnel_advertise_addr: str = ""
+    # Most preview connections (in-flight requests and WebSockets) one machine may have open through its tunnel at once
+    preview_tunnel_max_connections: int = 256
+    # Bandwidth one machine's preview tunnel may use, in bytes per second in each direction (traffic past it is slowed)
+    preview_tunnel_max_bytes_per_second: int = 16777216
 
     check:
         bind_address != "", "bind_address = \"\" cannot reach the process: an empty BIND_ADDRESS counts as unset, so it would load the default \"0.0.0.0\" — set a value, or pass --bind-address= in the workload's args to make it empty"
@@ -1441,7 +1452,7 @@ gatewayConfigEnvMap = lambda c: GatewayConfig, config_secrets: [str] -> {str: st
         "gatewayConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of GatewayConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section gatewayConfigEnvMap values (root)
-        # forge:hash=988996283a5d12316eb58bb27b4086d9e4ffeaf6d05d0babc97aca3202b66263
+        # forge:hash=1500fe95224c921ef338e15d0ec7e7cfef168430d2999dae78e878dc7984fea5
         "TOOLS_DAEMON_PORT" = str(c.daemon_port)
         "HEALTH_PORT" = str(c.health_port)
         "BIND_ADDRESS" = c.bind_address
@@ -1452,6 +1463,10 @@ gatewayConfigEnvMap = lambda c: GatewayConfig, config_secrets: [str] -> {str: st
         "READINESS_PATHS" = c.readiness_paths
         "MACHINE_STATS_ORGS" = c.machine_stats_orgs
         "MACHINE_STATS_LABEL" = c.machine_stats_label
+        "PREVIEW_TUNNEL_PORT" = str(c.preview_tunnel_port)
+        "PREVIEW_TUNNEL_ADVERTISE_ADDR" = c.preview_tunnel_advertise_addr
+        "PREVIEW_TUNNEL_MAX_CONNECTIONS" = str(c.preview_tunnel_max_connections)
+        "PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND" = str(c.preview_tunnel_max_bytes_per_second)
 
         # forge:section gatewayConfigEnvMap values (end)
         # forge:hash=2b8f6204f2c68402c876fd8d54a8c388e760c33f13a08e1ad2b5ed8fa2dc72af
@@ -2795,7 +2810,7 @@ ROOTS: {str: Root} = {
             "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
             # forge:section root gateway env (root)
-            # forge:hash=751acacff603d412b87b85659d2724d1b9ea693dd4d7863993d4f5276f14383d
+            # forge:hash=224b7de6d962515bdaad54990b5464dca7859f54d21f87d2ba3455955390f453
             "DATABASE_DRIVER",
             "RELIANT_DB_MAX_OPEN_CONNS",
             "RELIANT_DB_MAX_IDLE_CONNS",
@@ -2811,6 +2826,10 @@ ROOTS: {str: Root} = {
             "READINESS_PATHS",
             "MACHINE_STATS_ORGS",
             "MACHINE_STATS_LABEL",
+            "PREVIEW_TUNNEL_PORT",
+            "PREVIEW_TUNNEL_ADVERTISE_ADDR",
+            "PREVIEW_TUNNEL_MAX_CONNECTIONS",
+            "PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND",
 
             # forge:section root gateway env control_plane
             # forge:hash=34ed4a7a45395dcc94e4614ba28a406b9b390755ba94e07fb069c8a3e4440263

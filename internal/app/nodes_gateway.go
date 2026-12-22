@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -25,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/previewtunnel"
 	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/servergateway"
@@ -106,6 +109,48 @@ func NewDaemonListener(d DaemonListenerDeps) (*grpcserver.DaemonListener, error)
 			TTL:   10 * time.Second,
 		}),
 	})
+}
+
+// PreviewTunnelsDeps is what the preview tunnel registry is configured from
+// and answers its lookups on.
+type PreviewTunnelsDeps struct {
+	Gateway *config.GatewayConfig
+	// InternalSecret is INTERNAL_SERVICE_SECRET, which workspace-proxy's
+	// requests are verified against; empty refuses every request.
+	InternalSecret string
+	NATS           *NATSConn
+}
+
+// NewPreviewTunnels is the registry of the preview tunnels self-hosted
+// machines open (ToolsDaemonService ConnectPreviewTunnel): it answers each
+// one's lookup on NATS with this replica's tunnel endpoint, and serves the
+// tunnel listener's requests (internal/previewtunnel).
+func NewPreviewTunnels(d PreviewTunnelsDeps) (*previewtunnel.Registry, error) {
+	endpoint, err := previewtunnel.ResolveEndpoint(d.Gateway.GetPreviewTunnelAdvertiseAddr(), int(d.Gateway.GetPreviewTunnelPort()))
+	if err != nil {
+		return nil, err
+	}
+	return previewtunnel.NewRegistry(previewtunnel.Config{
+		Endpoint:          endpoint,
+		InternalSecret:    d.InternalSecret,
+		MaxConnections:    int(d.Gateway.GetPreviewTunnelMaxConnections()),
+		MaxBytesPerSecond: d.Gateway.GetPreviewTunnelMaxBytesPerSecond(),
+	}, d.NATS.Conn), nil
+}
+
+// PreviewTunnelListenerDeps is where the tunnel listener binds and what it
+// serves.
+type PreviewTunnelListenerDeps struct {
+	Gateway *config.GatewayConfig
+	Tunnels *previewtunnel.Registry
+}
+
+// NewPreviewTunnelListener is the tunnel listener (PREVIEW_TUNNEL_PORT on
+// BIND_ADDRESS): plain HTTP that workspace-proxy forwards self-hosted
+// machines' preview requests to. Cluster-internal; never exposed.
+func NewPreviewTunnelListener(d PreviewTunnelListenerDeps) (*previewtunnel.Listener, error) {
+	addr := net.JoinHostPort(d.Gateway.GetBindAddress(), strconv.Itoa(int(d.Gateway.GetPreviewTunnelPort())))
+	return previewtunnel.NewListener(addr, d.Tunnels), nil
 }
 
 // DaemonStatePublisherDeps is the connection lifecycle events go out on.

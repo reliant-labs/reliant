@@ -39,6 +39,32 @@ func SubjectUserAnyLive(userID string) string {
 	return SubjectQueryPrefix + "user." + userID + ".any-live"
 }
 
+// SubjectPreviewTunnel returns the NATS subject of the preview tunnel lookup
+// for a daemon: `daemon.v1.query.<daemonID>.preview-tunnel`. The gateway
+// replica holding the daemon's preview TUNNEL subscribes to it (which need
+// not be the one holding its tool stream: the load balancer places each
+// stream on its own) and answers with a PreviewTunnelEndpoint. No responder,
+// or a timeout, means no replica holds a tunnel for the daemon.
+func SubjectPreviewTunnel(daemonID string) string {
+	return SubjectQueryPrefix + daemonID + ".preview-tunnel"
+}
+
+// PreviewTunnelEndpoint is the answer to a preview tunnel lookup: where
+// workspace-proxy forwards the daemon's preview requests, "<host>:<port>" of
+// the replica's tunnel listener (internal/previewtunnel).
+type PreviewTunnelEndpoint struct {
+	Endpoint string `json:"endpoint"`
+}
+
+// ParsePreviewTunnelEndpoint decodes a PreviewTunnelEndpoint from JSON.
+func ParsePreviewTunnelEndpoint(data []byte) (PreviewTunnelEndpoint, error) {
+	var e PreviewTunnelEndpoint
+	if err := json.Unmarshal(data, &e); err != nil {
+		return PreviewTunnelEndpoint{}, fmt.Errorf("decoding preview tunnel endpoint: %w", err)
+	}
+	return e, nil
+}
+
 // Status is the wire payload returned to a status query. Intentionally
 // minimal — anything richer should live in a separate query subject to keep
 // the hot path small.
