@@ -1,0 +1,15 @@
+version: "v1.78.0"
+date: "2026-12-22"
+title: "1 new feature and 2 other changes"
+summary: "Every pull request merged since v1.77.0 (set v1.71.0-rc.1, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "models: add Claude Haiku 5.5 to fast and cheap, expand Fable 5.2 support"
+        description: "[#4945](https://github.com/reliant-labs/reliant/pull/4945)"
+  - title: "Changed"
+    items:
+      - title: "pin: @reliantlabs/forge-web-runtime@0.14.8, as promoted in v1.70.0-rc.2"
+        description: "[#4942](https://github.com/reliant-labs/reliant/pull/4942)"
+      - title: "quarantine flaky TestDrainAgentMessages_ConcurrentDrainsInOneChatDoNotConflict (internal/workflow/runtime/activities/handlers)"
+        description: "[#4946](https://github.com/reliant-labs/reliant/pull/4946)"
