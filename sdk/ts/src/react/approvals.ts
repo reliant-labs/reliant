@@ -114,6 +114,8 @@ function approvalFieldsOf(update: ToolApprovalUpdate): ApprovalFields {
   if (kind === "workflow_step" || kind === ApprovalType.WORKFLOW_STEP) fields.approvalType = ApprovalType.WORKFLOW_STEP;
   if (kind === "tool_call" || kind === ApprovalType.TOOL_CALL) fields.approvalType = ApprovalType.TOOL_CALL;
   if (update.batch_id) fields.batchId = update.batch_id;
+  if (update.workflow_id) fields.workflowId = update.workflow_id;
+  if (update.thread_id) fields.threadId = update.thread_id;
   const by = update.decided_by;
   if (by?.kind === "user" && by.user_id) fields.decidedBy = by.user_id;
   if (update.body_markdown !== undefined) fields.bodyMarkdown = update.body_markdown;

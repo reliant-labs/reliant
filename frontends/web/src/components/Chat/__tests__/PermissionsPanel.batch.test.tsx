@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   batchDeny: vi.fn(),
 }));
 
+// What an approval would run is read from the server (ApprovalCalls.test.tsx).
+vi.mock("../ApprovalCalls", () => ({ ApprovalCalls: ({ chatId, approval }: { chatId: string; approval: { id: string } }) => <p>{`calls of ${approval.id} in ${chatId}`}</p> }));
+
 vi.mock("../../../store/chatStoreHooks", () => ({
   useActiveChatId: () => "chat-1",
 }));
@@ -108,6 +111,13 @@ describe("PermissionsPanel", () => {
     expect(mocks.approve).toHaveBeenCalledWith("chat-1", { requestId: "appr-tool" });
     fireEvent.click(screen.getByRole("button", { name: "Deny: Deploy to production?" }));
     expect(mocks.deny).toHaveBeenCalledWith("chat-1", { requestId: "appr-step" });
+  });
+
+  it("shows with each approval the calls it would run", () => {
+    mocks.pending = [stepApproval, retiredToolApproval];
+    renderPanel();
+    expect(screen.getByText("calls of appr-step in chat-1")).toBeInTheDocument();
+    expect(screen.getByText("calls of appr-tool in chat-1")).toBeInTheDocument();
   });
 
   it("offers Approve all for two or more routine approvals", () => {
