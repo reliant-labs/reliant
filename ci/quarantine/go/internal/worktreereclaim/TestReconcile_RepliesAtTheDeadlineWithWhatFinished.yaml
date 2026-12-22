@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/worktreereclaim
+test: TestReconcile_RepliesAtTheDeadlineWithWhatFinished
+issue: https://github.com/reliant-labs/reliant/issues/4937
+reason: failed, then passed on the same tree
+signature: 956de06f1f783d5b
+quarantined_at: 2026-12-22T02:44:05Z
+expires_at: 2026-12-24T02:44:05Z
+commit: 2973d8729fc7b4bedcf66f07ee6499f1c8058fc3
+run: tests-run-18956
