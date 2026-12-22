@@ -1,0 +1,14 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/2973d8729fc7.20261222T012301Z/web.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-2973d8729fc7.20261222T013806Z.web.O5hNvF/test-web.log
+=== FAIL vitest   vm  scripts/voice-e2e.test.mjs [ scripts/voice-e2e.test.mjs ] (test-web.log)
+ FAIL   vm  scripts/voice-e2e.test.mjs [ scripts/voice-e2e.test.mjs ]
+Error: Cannot bundle Node.js built-in "node:test" imported from "scripts/voice-e2e.test.mjs". Consider disabling environments.client.noExternal or remove the built-in dependency.
+  Plugin: builtin:vite-resolve
+ ❯ EnvironmentPluginContainer.resolveId node_modules/.pnpm/vite@8.3.8_@types+node@24.10.9_esbuild@0.27.2_jiti@2.6.1_terser@5.46.0/node_modules/vite/dist/node/chunks/node.js:8552:19
+ ❯ ResolveIdContext.resolve node_modules/.pnpm/vite@8.3.8_@types+node@24.10.9_esbuild@0.27.2_jiti@2.6.1_terser@5.46.0/node_modules/vite/dist/node/chunks/node.js:8795:13
+ ❯ EnvironmentPluginContainer.resolveId node_modules/.pnpm/vite@8.3.8_@types+node@24.10.9_esbuild@0.27.2_jiti@2.6.1_terser@5.46.0/node_modules/vite/dist/node/chunks/node.js:8552:19
+ ❯ TransformPluginContext.resolve node_modules/.pnpm/vite@8.3.8_@types+node@24.10.9_esbuild@0.27.2_jiti@2.6.1_terser@5.46.0/node_modules/vite/dist/node/chunks/node.js:8795:13
+ ❯ resolveId node_modules/.pnpm/vite@8.3.8_@types+node@24.10.9_esbuild@0.27.2_jiti@2.6.1_terser@5.46.0/node_modules/vite/dist/node/chunks/node.js:26544:22
+ ❯ node_modules/.pnpm/vite@8.3.8_@types+node@24.10.9_esbuild@0.27.2_jiti@2.6.1_terser@5.46.0/node_modules/vite/dist/node/chunks/node.js:26651:23
+ ❯ TransformPluginContext.transform node_modules/.pnpm/vite@8.3.8_@types+node@24.10.9_esbuild@0.27.2_jiti@2.6.1_terser@5.46.0/node_modules/vite/dist/node/chunks/node.js:26624:4
+ ❯ EnvironmentPluginContainer.transform node_modules/.pnpm/vite@8.3.8_@types+node@24.10.9_esbuild@0.27.2_jiti@2.6.1_terser@5.46.0/node_modules/vite/dist/node/chunks/node.js:8636:14
+

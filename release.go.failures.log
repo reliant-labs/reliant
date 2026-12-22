@@ -1,0 +1,9 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/2973d8729fc7.20261222T012301Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-2973d8729fc7.20261222T012302Z.go.pHJ1QC/test-go.log
+=== FAIL go TestReconcile_RepliesAtTheDeadlineWithWhatFinished (test-go.log)
+--- FAIL: TestReconcile_RepliesAtTheDeadlineWithWhatFinished (1.00s)
+    hang_test.go:188: a worktree that finished before the deadline keeps its answer: {ID:gone Outcome:deferred Reason: Detail:out of time while checking it SizeBytes:0 SnapshotRefs:[] Trees:map[] Stripped:[] StrippedBytes:0 ReclaimedTo: Landed:false RecoverableIdle:false NotReclaimable: Tombstone:<nil> LastUse:<nil> Error:}
+    hang_test.go:191: the wedged worktree: {ID:stuck Outcome:deferred Reason: Detail:out of time this pass SizeBytes:0 SnapshotRefs:[] Trees:map[] Stripped:[] StrippedBytes:0 ReclaimedTo: Landed:false RecoverableIdle:false NotReclaimable: Tombstone:<nil> LastUse:<nil> Error:}, want deferred/timed out
+=== FAIL go package github.com/reliant-labs/reliant/internal/worktreereclaim (test-go.log)
+FAIL
+coverage: 78.8% of statements
+FAIL	github.com/reliant-labs/reliant/internal/worktreereclaim	66.878s
