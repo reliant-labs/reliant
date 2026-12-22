@@ -80,6 +80,7 @@ func spokenContextService(t *testing.T, repo *db.TestDB, status enums.WorkflowEx
 		Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo),
 		Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()),
 		Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal,
+		Pause: nil, Waits: nil,
 	})
 	return service
 }
