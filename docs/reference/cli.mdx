@@ -322,6 +322,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix derive-contract`](#reliant-forge-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
 | [`reliant forge fix dev-log-forged-lines`](#reliant-forge-fix-dev-log-forged-lines) | Stop a browser message from forging log lines in .forge/logs: the dev-log receivers prefix every line and strip control characters |
 | [`reliant forge fix entity-type-alias`](#reliant-forge-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
+| [`reliant forge fix forge-script-failed-download`](#reliant-forge-fix-forge-script-failed-download) | Make scripts/forge.sh notice a failed download that curl reports as a success, and build the pin from source |
 | [`reliant forge fix forwarder-credential-owner`](#reliant-forge-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`reliant forge fix golangci-append-assign`](#reliant-forge-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
 | [`reliant forge fix golangci-govet-findcall`](#reliant-forge-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
@@ -382,6 +383,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix derive-contract`](#reliant-forge-lint-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
 | [`reliant forge lint fix dev-log-forged-lines`](#reliant-forge-lint-fix-dev-log-forged-lines) | Stop a browser message from forging log lines in .forge/logs: the dev-log receivers prefix every line and strip control characters |
 | [`reliant forge lint fix entity-type-alias`](#reliant-forge-lint-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
+| [`reliant forge lint fix forge-script-failed-download`](#reliant-forge-lint-fix-forge-script-failed-download) | Make scripts/forge.sh notice a failed download that curl reports as a success, and build the pin from source |
 | [`reliant forge lint fix forwarder-credential-owner`](#reliant-forge-lint-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`reliant forge lint fix golangci-append-assign`](#reliant-forge-lint-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
 | [`reliant forge lint fix golangci-govet-findcall`](#reliant-forge-lint-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
@@ -12629,6 +12631,7 @@ reliant forge fix [flags]
 | [`derive-contract`](#reliant-forge-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
 | [`dev-log-forged-lines`](#reliant-forge-fix-dev-log-forged-lines) | Stop a browser message from forging log lines in .forge/logs: the dev-log receivers prefix every line and strip control characters |
 | [`entity-type-alias`](#reliant-forge-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
+| [`forge-script-failed-download`](#reliant-forge-fix-forge-script-failed-download) | Make scripts/forge.sh notice a failed download that curl reports as a success, and build the pin from source |
 | [`forwarder-credential-owner`](#reliant-forge-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`golangci-append-assign`](#reliant-forge-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
 | [`golangci-govet-findcall`](#reliant-forge-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
@@ -13141,8 +13144,6 @@ earlier forge wrote (every release back to v1.0.0 is recognised). An edited
 receiver that still has the old single-prefix line is listed with the edit to
 make: add the sanitize() function and prefix each line (forge skill load migrations/v1.40.0/native-dev-loop ("Dev-log receivers sanitize output")).
 
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
-
 ```
 reliant forge fix dev-log-forged-lines [flags]
 ```
@@ -13182,6 +13183,36 @@ are. Re-running it changes nothing.
 
 ```
 reliant forge fix entity-type-alias [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix forge-script-failed-download
+
+Make scripts/forge.sh notice a failed download that curl reports as a success, and build the pin from source
+
+Check the downloaded file, not only curl's exit code, in scripts/forge.sh.
+
+curl 8.14.1, which macOS ships, exits 0 on a failed download (a 404, a refused
+connection) when --retry is set. scripts/forge.sh then went on without the file
+and stopped at "checksums.txt has no entry for forge_`<os>`_`<arch>`.tar.gz" instead
+of building the pin from source. Nothing unverified was ever installed.
+
+This rewrites the script's curl line when it is still the template's. One edited
+past that shape is listed, not rewritten.
+
+The rest of the v1.50.0 story is the migration skill: `forge skill load migrations/v1.50.0`.
+
+```
+reliant forge fix forge-script-failed-download [flags]
 ```
 
 **Flags:**
@@ -13518,8 +13549,6 @@ foundation repairs of the v1.40.0 playbook: forge skill load migrations/v1.40.0/
 
 'forge project disown `<path>`' keeps an app on its SDK and silences the note.
 
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
-
 ```
 reliant forge fix native-expo-sdk-58 [flags]
 ```
@@ -13546,8 +13575,6 @@ React Native 0.87's strict API reject. The current one derives the ref type from
 TextInput itself (React.ComponentRef\<typeof TextInput>) and annotates the
 exported component, so the same owned file typechecks on both. An edited Input is
 left alone with a note.
-
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
 
 ```
 reliant forge fix native-input-ref [flags]
@@ -13581,8 +13608,6 @@ receivers are), and the linked-runtime watch folders.
 
 An edited metro.config.js, or an unedited one on an older SDK, is listed with the
 section of the playbook to follow. The SDK upgrade itself is Expo's: forge skill load migrations/v1.40.0/native-sdk.
-
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
 
 ```
 reliant forge fix native-metro-config [flags]
@@ -13626,8 +13651,6 @@ mutation that is safe to queue back in with useMutation(\{ networkMode:
 Web frontends gain nothing and are left alone. An edited file that still imports
 the root barrel is listed with the edit to make.
 
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
-
 ```
 reliant forge fix native-portable-runtime-imports [flags]
 ```
@@ -13646,7 +13669,9 @@ reliant forge fix native-portable-runtime-imports [flags]
 
 Review a native sign-in gate when the app is public
 
-Older native scaffolds gated public apps too. If the project chose --auth-mode none or the ClientApp omits sign_in, remove the gate and use the public no-op auth context. Owned files are never overwritten; follow forge skill load migrations/v1.49.0/native-sign-in (Checks).
+Older native scaffolds gated public apps too. If the project chose --auth-mode none or the ClientApp omits sign_in, remove the gate and use the public no-op auth context. Owned files are never overwritten; follow forge skill load migrations/v1.50.0/native-sign-in (Checks).
+
+The rest of the v1.50.0 story is the migration skill: `forge skill load migrations/v1.50.0`.
 
 ```
 reliant forge fix native-public-auth-gate [flags]
@@ -14168,8 +14193,6 @@ an earlier forge wrote, and does the same for the package's tsconfig.json, whose
 lib gains "WebWorker" so the AbortSignal the generated hooks take type-checks
 without the DOM lib the package deliberately omits. An edited file is listed with
 the edit to make; nothing in it is merged.
-
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
 
 ```
 reliant forge fix workspace-hooks-lazy-transport [flags]
@@ -15371,6 +15394,7 @@ reliant forge lint fix [flags]
 | [`derive-contract`](#reliant-forge-lint-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
 | [`dev-log-forged-lines`](#reliant-forge-lint-fix-dev-log-forged-lines) | Stop a browser message from forging log lines in .forge/logs: the dev-log receivers prefix every line and strip control characters |
 | [`entity-type-alias`](#reliant-forge-lint-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
+| [`forge-script-failed-download`](#reliant-forge-lint-fix-forge-script-failed-download) | Make scripts/forge.sh notice a failed download that curl reports as a success, and build the pin from source |
 | [`forwarder-credential-owner`](#reliant-forge-lint-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`golangci-append-assign`](#reliant-forge-lint-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
 | [`golangci-govet-findcall`](#reliant-forge-lint-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
@@ -15883,8 +15907,6 @@ earlier forge wrote (every release back to v1.0.0 is recognised). An edited
 receiver that still has the old single-prefix line is listed with the edit to
 make: add the sanitize() function and prefix each line (forge skill load migrations/v1.40.0/native-dev-loop ("Dev-log receivers sanitize output")).
 
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
-
 ```
 reliant forge lint fix dev-log-forged-lines [flags]
 ```
@@ -15924,6 +15946,36 @@ are. Re-running it changes nothing.
 
 ```
 reliant forge lint fix entity-type-alias [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix forge-script-failed-download
+
+Make scripts/forge.sh notice a failed download that curl reports as a success, and build the pin from source
+
+Check the downloaded file, not only curl's exit code, in scripts/forge.sh.
+
+curl 8.14.1, which macOS ships, exits 0 on a failed download (a 404, a refused
+connection) when --retry is set. scripts/forge.sh then went on without the file
+and stopped at "checksums.txt has no entry for forge_`<os>`_`<arch>`.tar.gz" instead
+of building the pin from source. Nothing unverified was ever installed.
+
+This rewrites the script's curl line when it is still the template's. One edited
+past that shape is listed, not rewritten.
+
+The rest of the v1.50.0 story is the migration skill: `forge skill load migrations/v1.50.0`.
+
+```
+reliant forge lint fix forge-script-failed-download [flags]
 ```
 
 **Flags:**
@@ -16260,8 +16312,6 @@ foundation repairs of the v1.40.0 playbook: forge skill load migrations/v1.40.0/
 
 'forge project disown `<path>`' keeps an app on its SDK and silences the note.
 
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
-
 ```
 reliant forge lint fix native-expo-sdk-58 [flags]
 ```
@@ -16288,8 +16338,6 @@ React Native 0.87's strict API reject. The current one derives the ref type from
 TextInput itself (React.ComponentRef\<typeof TextInput>) and annotates the
 exported component, so the same owned file typechecks on both. An edited Input is
 left alone with a note.
-
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
 
 ```
 reliant forge lint fix native-input-ref [flags]
@@ -16323,8 +16371,6 @@ receivers are), and the linked-runtime watch folders.
 
 An edited metro.config.js, or an unedited one on an older SDK, is listed with the
 section of the playbook to follow. The SDK upgrade itself is Expo's: forge skill load migrations/v1.40.0/native-sdk.
-
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
 
 ```
 reliant forge lint fix native-metro-config [flags]
@@ -16368,8 +16414,6 @@ mutation that is safe to queue back in with useMutation(\{ networkMode:
 Web frontends gain nothing and are left alone. An edited file that still imports
 the root barrel is listed with the edit to make.
 
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
-
 ```
 reliant forge lint fix native-portable-runtime-imports [flags]
 ```
@@ -16388,7 +16432,9 @@ reliant forge lint fix native-portable-runtime-imports [flags]
 
 Review a native sign-in gate when the app is public
 
-Older native scaffolds gated public apps too. If the project chose --auth-mode none or the ClientApp omits sign_in, remove the gate and use the public no-op auth context. Owned files are never overwritten; follow forge skill load migrations/v1.49.0/native-sign-in (Checks).
+Older native scaffolds gated public apps too. If the project chose --auth-mode none or the ClientApp omits sign_in, remove the gate and use the public no-op auth context. Owned files are never overwritten; follow forge skill load migrations/v1.50.0/native-sign-in (Checks).
+
+The rest of the v1.50.0 story is the migration skill: `forge skill load migrations/v1.50.0`.
 
 ```
 reliant forge lint fix native-public-auth-gate [flags]
@@ -16910,8 +16956,6 @@ an earlier forge wrote, and does the same for the package's tsconfig.json, whose
 lib gains "WebWorker" so the AbortSignal the generated hooks take type-checks
 without the DOM lib the package deliberately omits. An edited file is listed with
 the edit to make; nothing in it is merged.
-
-The rest of the v1.49.0 story is the migration skill: `forge skill load migrations/v1.49.0`.
 
 ```
 reliant forge lint fix workspace-hooks-lazy-transport [flags]
