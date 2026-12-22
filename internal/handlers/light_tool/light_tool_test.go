@@ -159,6 +159,15 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, f: viewertest.New(t, repo), gh: &fakeGitHub{}, cp: &fakeControlPlane{}}
 	_, err := repo.ORM().Bun().NewRaw(`UPDATE projects SET remote_url = 'git@github.com:acme/web.git', forge_project_name = 'shop' WHERE id = ?`, e.f.ProjectID).Exec(context.Background())
 	require.NoError(t, err)
+	// The chat's root run, as StartChat makes it: connections resolve for its
+	// owner, in its organization.
+	thread, owner, org := e.f.Transcript.ThreadID, e.f.OwnerID, viewertest.OrgID
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(context.Background(), &db.Workflow{
+		ID: thread, ChatID: e.f.ChatID, WorkflowName: "builtin://agent", Thread: thread, Status: db.Completed(),
+		CreatedAt: time.Now().UTC(), OwnerUserID: &owner, OrgID: &org,
+	}))
+	_, err = repo.ORM().Bun().NewRaw(`UPDATE chats SET workflow_id = ? WHERE id = ?`, thread, e.f.ChatID).Exec(context.Background())
+	require.NoError(t, err)
 
 	ghSrv := httptest.NewTLSServer(e.gh)
 	t.Cleanup(ghSrv.Close)
@@ -169,7 +178,7 @@ func newEnv(t *testing.T) *env {
 	ring, err := crypto.ParseKeyring("v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	require.NoError(t, err)
 	v := vault.New(vault.Deps{DB: repo.ORM(), Keys: vault.NewEnvKeyWrapper(ring), Now: time.Now})
-	providers, err := connections.ProvidersFromCatalog(catalog_(t).Manifests(), connections.OAuthClientsFromEnv(func(string) string { return "" }))
+	providers, err := connections.ProvidersFromCatalog(builtinIntegrations(t).Manifests(), connections.OAuthClientsFromEnv(func(string) string { return "" }))
 	require.NoError(t, err)
 	rows, doer := db.TestConnections(t, repo), rerouted{ghSrv}
 	tokens := connections.NewTokenSource(rows, v, providers, doer)

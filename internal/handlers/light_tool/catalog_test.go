@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/integrations/catalog"
+	integrations "github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
 )
@@ -62,7 +62,7 @@ func TestCatalogIsLabelled(t *testing.T) {
 // manifest, runs on the server, and is offered to agents at all.
 func TestLightToolsRunOnlyReads(t *testing.T) {
 	exposed := map[string]bool{}
-	for _, m := range catalog_(t).Manifests() {
+	for _, m := range builtinIntegrations(t).Manifests() {
 		for _, a := range m.GetActions() {
 			if a.GetTool().GetExpose() || a.GetMcpTool() != "" {
 				exposed[m.GetId()] = true
@@ -89,9 +89,9 @@ func TestLightToolsRunOnlyReads(t *testing.T) {
 	}
 }
 
-func catalog_(t *testing.T) *catalog.Catalog {
+func builtinIntegrations(t *testing.T) *integrations.Catalog {
 	t.Helper()
-	c, err := catalog.Builtin()
+	c, err := integrations.Builtin()
 	require.NoError(t, err)
 	return c
 }
@@ -194,6 +194,6 @@ func TestInstructionsNameWhatIsNotConnected(t *testing.T) {
 	}
 	assert.Equal(t, instructions, instructionsFor(all))
 	delete(all, appSlack)
-	assert.True(t, strings.Contains(instructionsFor(all), "Not connected: Slack."))
+	assert.True(t, strings.Contains(instructionsFor(all), "cannot see the user's Slack channels: not connected"))
 	assert.True(t, slices.Contains(connectedApps, appSlack))
 }

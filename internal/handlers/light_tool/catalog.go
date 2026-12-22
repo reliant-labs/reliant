@@ -89,13 +89,18 @@ func instructionsFor(offered map[string]bool) string {
 	var missing []string
 	for _, app := range connectedApps {
 		if !offered[app] {
-			missing = append(missing, appNames[app])
+			missing = append(missing, spokenApps[app])
 		}
 	}
 	if len(missing) == 0 {
 		return instructions
 	}
-	return instructions + "\n- Not connected: " + strings.Join(missing, ", ") + ". If the user asks for something there, say so and that they can connect it in Settings; call no tool for it."
+	return instructions + "\n- You cannot see the user's " + strings.Join(missing, ", ") + ": not connected. Asked about one of these, call no tool and look nowhere else: say it is not connected and that they can connect it in Settings."
+}
+
+// spokenApps names a connected app as a person asks about it.
+var spokenApps = map[string]string{
+	appGmail: "email (Gmail)", appCalendar: "calendar (Google Calendar)", appSlack: "Slack channels", appGitHub: "GitHub issues",
 }
 
 const instructions = `Using your tools:
@@ -115,12 +120,12 @@ var catalog = []*tool{
 	// Reliant's own, served by the client over existing RPCs.
 	{
 		name: "whats_waiting", display: "Check your Inbox", class: classUntrusted,
-		describe: says("What is waiting for the user in Reliant: approvals, questions, failed runs and finished work. Not email. For \"what needs me?\" or \"anything urgent?\"."),
+		describe: says("What is waiting for the user in Reliant: approvals, questions, failed runs and finished work of all their chats. It never holds email, calendar events or Slack messages, so it cannot answer about those. For how this conversation's own work is going use call_status. For \"what needs me?\" or \"anything urgent?\"."),
 	},
 	{
 		name: "find_chats", display: "Find a chat", class: classUntrusted,
 		params:   []param{{name: "query", desc: "A few words from the chat's title or topic. Omit for the most recent chats."}},
-		describe: says("Find the user's Reliant chats, with their ids and state (working, waiting, done). Use it first whenever the user names another chat."),
+		describe: says("Find the user's Reliant chats, with their ids and state (working, waiting, done). Use it first whenever the user names another chat. Not Slack channels or email."),
 	},
 	{
 		name: "read_chat", display: "Read a chat", class: classUntrusted,
@@ -167,7 +172,7 @@ var catalog = []*tool{
 			{name: "prompt", desc: "The task as a clear, complete instruction with every detail the user gave.", required: true, max: 8000},
 			{name: "title", desc: "A few words naming the task."},
 		},
-		describe: says("Start a sub-agent for real work: fixing or changing code, running tests or commands, reviewing a branch, debugging, longer research. You are told when it finishes."),
+		describe: says("Start a sub-agent for real work: anything to fix, sort out, build or change, running tests or commands, getting someone to review a branch, debugging, longer research. You are told when it finishes."),
 	},
 	{
 		name: "spawn_send", display: "Message a sub-agent", class: classAction,
@@ -189,7 +194,7 @@ var catalog = []*tool{
 	},
 	{
 		name: "call_status", display: "Check this conversation's work", class: classUntrusted,
-		describe: says("An instant digest of the sub-agents this conversation started, their latest reports and what waits for the user. For \"how's it going?\"."),
+		describe: says("An instant digest of work already started in this conversation: its sub-agents, their latest reports and what waits for the user. For \"how's it going?\" or \"is it done yet?\"."),
 	},
 
 	// Run by the server.

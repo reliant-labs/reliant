@@ -75,13 +75,30 @@ func (c *call) readForge(tool string, in map[string]any) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	if res.IsError {
+	doc := firstJSON(res.Text)
+	if failure := forgeFailure(res, doc); failure != "" {
 		if envs := c.forgeEnvs(app); len(envs) > 0 && !slices.Contains(envs, env) {
 			return answer{data: map[string]any{"error": app + " has no such environment", "environments": envs}}, nil
 		}
-		return answer{}, &toolError{text: res.Text}
+		return answer{}, &toolError{text: failure}
 	}
-	return answer{data: firstJSON(res.Text), text: res.Text}, nil
+	if doc == nil {
+		return answer{text: res.Text}, nil
+	}
+	return answer{data: doc}, nil
+}
+
+// forgeFailure is why a read answered nothing, or "". A verb that could not
+// answer says so in its document ({"ok": false, "error": …}) as often as with
+// an error result.
+func forgeFailure(res *mcpserver.ForgeReadResult, doc map[string]any) string {
+	if res.IsError {
+		return res.Text
+	}
+	if ok, said := doc["ok"].(bool); said && !ok {
+		return str(doc, "error")
+	}
+	return ""
 }
 
 // namedForgeApp is the app the person named, matched as it is said
@@ -144,7 +161,7 @@ func (c *call) forgeEnvs(app string) []string {
 }
 
 // firstJSON is the document text starts with (a note may follow it), or nil.
-func firstJSON(text string) any {
+func firstJSON(text string) map[string]any {
 	var doc map[string]any
 	if json.NewDecoder(strings.NewReader(text)).Decode(&doc) != nil {
 		return nil
