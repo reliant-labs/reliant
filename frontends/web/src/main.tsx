@@ -28,6 +28,9 @@ import "./lib/devSignInBoot";
 // Finally the landing site's rid / utm_* handoff is held before the router or a
 // sign-in redirect replaces the URL — see lib/landingAttribution.ts.
 import "./lib/attributionBoot";
+// Hears the browser's one offer to install the app, which it makes before the
+// nav that uses it is open — see lib/homeScreenInstall.ts.
+import "./lib/homeScreenInstall";
 
 import { createRoot } from "react-dom/client";
 // The brand faces, bundled and served from our own origin (index.css names

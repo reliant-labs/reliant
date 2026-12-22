@@ -182,7 +182,7 @@ export function NavRenderer({ config, ctx, slots, onNavigate, flat = false, onBa
         );
       case "slot": {
         const place: SlotPlace = where === "drill" && item.slot === "chat-list" ? "fill" : "capped";
-        return <SlotFrame key={item.id} id={item.id}>{slot(item.slot, { place, depth: rowDepth(depth) })}</SlotFrame>;
+        return <SlotFrame key={item.id} id={item.id} fill={place === "fill"}>{slot(item.slot, { place, depth: rowDepth(depth) })}</SlotFrame>;
       }
       case "row": {
         const href = hrefOf(item, ctx);
@@ -359,7 +359,9 @@ export function NavRenderer({ config, ctx, slots, onNavigate, flat = false, onBa
       <div className="flex min-h-0 flex-1 flex-col pt-1" data-testid="nav-drill-in" data-area={area.id}>
         {header}
         {fills ? (
-          <nav aria-label={area.label} className="flex min-h-0 flex-1 flex-col space-y-0.5 px-2 pb-2">
+          // The chat list takes the height the rows leave and scrolls inside itself. In a window too short for
+          // both, this column scrolls: its rows keep their height (a flex column would squash them into each other).
+          <nav aria-label={area.label} className="flex min-h-0 flex-1 flex-col space-y-0.5 overflow-y-auto overscroll-contain px-2 pb-2 *:shrink-0">
             {renderItems(children, 0, "drill")}
           </nav>
         ) : (
@@ -394,10 +396,10 @@ export function NavRenderer({ config, ctx, slots, onNavigate, flat = false, onBa
 }
 
 /** A slot's box: in a drill-in the chat list fills the column, so its box does too. */
-function SlotFrame({ id, children }: { id: string; children: ReactNode }) {
+function SlotFrame({ id, fill, children }: { id: string; fill: boolean; children: ReactNode }) {
   if (!children) return null;
   return (
-    <div data-testid={`nav-${id}`} className={id === "slot-chat-list" ? "flex min-h-0 flex-1 flex-col" : undefined}>
+    <div data-testid={`nav-${id}`} className={id === "slot-chat-list" ? cn("flex flex-1 flex-col", fill ? "min-h-40" : "min-h-0") : undefined}>
       {children}
     </div>
   );
