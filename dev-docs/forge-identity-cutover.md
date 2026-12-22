@@ -118,9 +118,10 @@ identity. Synthetic accounts only (`.test` addresses), nonprod Supabase
 (`umoxnokojetwkrmttfqj`) as the rollback side, no production data. Forge pin
 `c55830764575`; releases `canary-20261215f` through `canary-20261215j`. The env
 was deleted on 2026-12-17, re-created on 2026-12-22 for step 2 (release
-`canary-20261222b`), and deleted with its data the same day. Its declaration and
-rehearsal script never reached main: they are on the branch `auth-canary-step2`
-(commit `6a6de07a30`).
+`canary-20261222b`), and deleted with its database the same day. Its Zitadel
+instance is withdrawn then and removed after the reconciler's grace period (30
+days by default). Its declaration and rehearsal script never reached main: they
+are on the branch `auth-canary-step2` (commit `6a6de07a30`).
 
 | Step | Result | Evidence (aggregate) |
 | --- | --- | --- |
@@ -134,9 +135,11 @@ rehearsal script never reached main: they are on the branch `auth-canary-step2`
 Findings to carry into R4/R8/R9: production identity v2 and import switches
 gate steps 2 and 3. Until control-plane#5779 is fixed, hosted social client
 secrets must be named `RELIANT_IDENTITY_*`: under any other name the whole
-identity fails to converge, password sign-in included. The social callback also
-needs the public DNS record `*.reliantidentity.com`, which did not resolve on
-2026-12-22. A hosted identity must be `public` for an external MCP client.
+identity fails to converge, password sign-in included. The public DNS record the
+social callback needs (`*.reliantidentity.com`) was added on 2026-12-22 after the
+canary was deleted: from outside the VPC, `/idps/callback` reaches Zitadel and
+`/oauth/v2/token` is a 404. A hosted identity must be `public` for an external
+MCP client.
 Hosted sibling workloads cannot reach each other (Forge report fd7dbb42), so
 in-pod sidecars are required. Accounts created during the forge window exist only
 in Zitadel: after a rollback the web shows Supabase sign-in, and those people
