@@ -1972,7 +1972,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	// Admission and the drain transition share a mutex: a command either
 	// contributes to the drain or is refused before it touches the machine.
 	if !d.upgrade.beginCommand(req.CommandType) {
-		fail(fmt.Errorf("this machine is restarting and does not start %s until it is back; retry after the restart", req.CommandType))
+		fail(toolexec.RestartRefusal(req.CommandType))
 		return
 	}
 	defer d.upgrade.endCommand()
@@ -2181,6 +2181,7 @@ func (d *daemonClient) sendCommandFailure(s *gatewaySession, req *reliantv1.Daem
 				CommandType:  req.CommandType,
 				Success:      false,
 				ErrorMessage: cause.Error(),
+				ErrorCode:    toolexec.CommandRefusalCode(cause),
 				TraceContext: echoTraceContext(req.GetTraceContext()),
 			},
 		},
