@@ -29,6 +29,7 @@ import (
 	"go.temporal.io/sdk/interceptor"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
@@ -579,9 +580,22 @@ func waitForWorkerPollers(t *testing.T, c temporalclient.Client, taskQueue strin
 func (h *Harness) StartChat(workflowRef, prompt string, params map[string]any) *reliantv1.StartChatResponse {
 	h.T.Helper()
 	resp, err := h.TryStartChat(workflowRef, prompt, params)
-	require.NoError(h.T, err, "StartChat")
+	require.NoError(h.T, err, "StartChat%s", serverCause(err))
 	require.NotNil(h.T, resp.Msg.Chat)
 	return resp.Msg
+}
+
+// serverCause is the server-side cause a handler withheld from its wire
+// error (svcerr.Cause), for a failed call's assertion message. The wire error
+// alone ("internal: failed to check for an earlier launch") hid that the
+// shared test Postgres was shutting down (SQLSTATE 57P03): the release gate
+// reruns a package whose every failure names the lost server, and at reliant
+// 1544fbc59 one story's failure named nothing, so the gate did not.
+func serverCause(err error) string {
+	if cause := svcerr.Cause(err); cause != nil {
+		return "; server-side cause: " + cause.Error()
+	}
+	return ""
 }
 
 // TryStartChat is StartChat without asserting success (for validation-error
@@ -596,7 +610,7 @@ func (h *Harness) TryStartChat(workflowRef, prompt string, params map[string]any
 func (h *Harness) StartNoMachineChat(workflowRef, prompt string, params map[string]any) *reliantv1.StartChatResponse {
 	h.T.Helper()
 	resp, err := h.tryStartChat(workflowRef, prompt, params, true)
-	require.NoError(h.T, err, "StartChat(no_machine)")
+	require.NoError(h.T, err, "StartChat(no_machine)%s", serverCause(err))
 	return resp.Msg
 }
 
@@ -641,7 +655,7 @@ func (h *Harness) SendMessage(chatID, prompt string) *reliantv1.SendMessageRespo
 			{Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Content: prompt},
 		},
 	}))
-	require.NoError(h.T, err, "SendMessage")
+	require.NoError(h.T, err, "SendMessage%s", serverCause(err))
 	return resp.Msg
 }
 
@@ -686,7 +700,7 @@ func (h *Harness) ResolveQuestion(questionID string, selected []string, freetext
 		Action:       "reply",
 		ResponseData: &dataStr,
 	}))
-	require.NoError(h.T, err, "ResolveQuestion")
+	require.NoError(h.T, err, "ResolveQuestion%s", serverCause(err))
 }
 
 // ---------------------------------------------------------------------------
