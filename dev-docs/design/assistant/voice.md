@@ -237,8 +237,9 @@ is released the moment a call ends.
 
 ## Billing
 
-Reliant pays for nothing. Control-plane bills speech at Deepgram's cost plus
-5% (card fees) and think like any gateway model call, to the person's org.
+Reliant pays for nothing. Control-plane bills speech at Deepgram's cost, with
+no markup (the card fee is the 5% service fee taken at wallet top-up), and
+think like any gateway model call, to the person's org.
 Nothing in reliant meters or bills voice. The server refuses a call it cannot
 bill (`credit_exhausted`, `spend_cap_reached`, `no_billing_org`) and ends one
 whose credit runs out.
@@ -273,7 +274,7 @@ refused `concurrent_limit`, then a live call whose wallet the script sets to
 $0.0001 in the stack's dev database (restored afterwards), which the server
 ends with a spoken notice, `ended` (`credit_exhausted`) and a close. After
 every run the script prints the user's new `voice_sessions` rows with the
-cost recomputed from their usage, rates and markup beside what was billed and
+cost recomputed from their usage and rates, with no markup, beside what was billed and
 what the wallet ledger charged. `VOICE_E2E_SUB` picks the user (default the
 dev owner). The harness polls the voice chat instead of streaming it.
 
@@ -364,7 +365,8 @@ still open (#5436).
 |---|---|---|
 | Voice approved; every stage through LiteLLM, billing on the gateway, vendors swappable | Owner-approved | 2026-12-16 |
 | One pipeline: Flux STT with eager start, think on tag `fast`, Aura TTS, all streaming; no fallbacks | Owner-approved | 2026-12-16 |
-| Billing: speech at Deepgram cost plus 5%, think like any model call; Reliant pays for nothing | Owner-approved | 2026-12-16 / 2026-12-18 |
+| Billing: speech at Deepgram cost plus 5%, think like any model call; Reliant pays for nothing | Superseded (2026-12-22) | 2026-12-16 / 2026-12-18 |
+| Billing: speech at Deepgram cost with no markup (the 5% card fee is already taken at wallet top-up), think like any model call; Reliant pays for nothing | Owner-approved | 2026-12-22 |
 | The app never talks to Deepgram; Deepgram's model-improvement programme opted out | In the record | undated |
 | Agent tools: the spawn family through a backing chat, plus `call_status`; nothing custom | Owner-approved | 2026-12-16 |
 | Approvals never by voice; secret questions never read out | Owner-approved | 2026-12-21 |
