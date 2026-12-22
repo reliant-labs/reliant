@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -47,6 +48,7 @@ func TestSendAgentMessage_EndToEndDelivery(t *testing.T) {
 	attachmentID := uuid.New().String()
 	require.NoError(t, rowreads.Of(repo).CreateAttachment(ctx, &db.Attachment{
 		ID:             attachmentID,
+		UserID:         "test-user",
 		Filename:       "screenshot.png",
 		Size:           42,
 		MimeType:       "image/png",
@@ -139,4 +141,33 @@ func TestSendAgentMessage_EndToEndDelivery(t *testing.T) {
 	queued, err := store.ListQueuedAgentMessagesForThread(context.Background(), repo.ORM(), fx.childThreadID)
 	require.NoError(t, err)
 	assert.Empty(t, queued)
+}
+
+// A message queued to an agent may not carry an attachment its chat cannot
+// use: another user's is refused with NotFound, and nothing is queued.
+func TestSendAgentMessage_RefusesAnotherUsersAttachment(t *testing.T) {
+	t.Parallel()
+
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+
+	ctx, fx := setupSendAgentMessageFixture(t, repo, "test-user")
+	service := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
+
+	theirs := uuid.New().String()
+	require.NoError(t, rowreads.Of(repo).CreateAttachment(ctx, &db.Attachment{
+		ID: theirs, UserID: "someone-else", Filename: "secret.png", MimeType: "image/png", AttachmentType: "image", Content: []byte("SECRET"),
+	}))
+
+	_, err := service.SendAgentMessage(ctx, connect.NewRequest(&reliantv1.SendAgentMessageRequest{
+		ChatId:      fx.chatID,
+		ThreadId:    fx.childThreadID,
+		Message:     "describe this",
+		Attachments: []string{theirs},
+	}))
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
+	queued, err := store.NewAgentMessageExtStore(repo.ORM()).ListQueuedAgentMessagesForThread(ctx, fx.childThreadID)
+	require.NoError(t, err)
+	assert.Empty(t, queued, "a refused message is not queued")
 }

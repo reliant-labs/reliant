@@ -1176,6 +1176,7 @@ func TestSaveMessageWithInjectFileMixed(t *testing.T) {
 	regularAttID := uuid.New().String()
 	err := rowreads.Of(h.Repo()).CreateAttachment(ctx, &db.Attachment{
 		ID:             regularAttID,
+		UserID:         userID,
 		Filename:       "existing.png",
 		Size:           100,
 		MimeType:       "image/png",

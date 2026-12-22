@@ -641,6 +641,10 @@ func (historyRefusingRepo) ListToolCallsByChat(context.Context, string) ([]*db.T
 	return nil, errors.New("interrupt and pause must read only the chat's live calls, not its whole tool-call history")
 }
 
+func (r historyRefusingRepo) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	return rowreads.WithRepo(r.TestDB).GetChat(ctx, id)
+}
+
 // TestInterruptThread_ReadsOnlyLiveCalls pins the read behind a prod
 // interrupt that took 7.3s (chat 2ee014da, 2026-10-30): 5.5s of it was loading
 // the chat's whole tool-call history to filter for the few calls in flight.

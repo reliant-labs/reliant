@@ -1158,7 +1158,7 @@ func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall 
 var _ Locks = (*MockLocks)(nil)
 
 // forge:section MockRepository
-// forge:hash=7733b030a25ee0bacb2c79e6709b5869c80914e7b26e35fb846fd17fe6b914b6
+// forge:hash=f35d22c0e49b3ec31ebbc9f7bc81b24cff9f07dd3dda2ccf56d5d0b8a92d18a9
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1236,6 +1236,7 @@ type MockRepository struct {
 	ListToolCallsByMessageIDsFunc                            func(context.Context, []string) ([]*db.ToolCall, error)
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
+	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
@@ -1876,6 +1877,15 @@ func (m *MockRepository) UpsertToolCallResult(ctx context.Context, chatID string
 		return m.UpsertToolCallResultFunc(ctx, chatID, result)
 	}
 	return contractkit.MockNotSet("MockRepository", "UpsertToolCallResult")
+}
+
+// GetChat records the call and delegates to GetChatFunc when set.
+func (m *MockRepository) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	m.Recorder.Record("GetChat", ctx, id)
+	if m.GetChatFunc != nil {
+		return m.GetChatFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "GetChat")
 }
 
 // GetAttachment records the call and delegates to GetAttachmentFunc when set.
@@ -3618,6 +3628,26 @@ func (m *MockRepository) UpsertToolCallResultCalls() []MockRepositoryUpsertToolC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Result, _ = c.Args[2].(*db.ToolCallResult)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryGetChatCall is one recorded call of MockRepository.GetChat, one
+// field per parameter.
+type MockRepositoryGetChatCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatCalls returns every recorded GetChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChat").
+func (m *MockRepository) GetChatCalls() []MockRepositoryGetChatCall {
+	var out []MockRepositoryGetChatCall
+	for _, c := range m.Recorder.Calls("GetChat") {
+		var r MockRepositoryGetChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

@@ -69,6 +69,7 @@ func (h *testHelper) createChat(id string) string {
 	chat := &db.Chat{
 		ID:        id,
 		ProjectID: h.projectID,
+		UserID:    testChatOwner,
 		Title:     "Test Chat",
 	}
 	if err := rowreads.Of(h.repo).CreateChat(ctx, chat); err != nil {
@@ -206,12 +207,27 @@ func (h *testHelper) addMessageWithTokens(chatID, threadID, contextWindowID stri
 }
 
 // createAttachment creates an attachment in the database.
+// testChatOwner owns the helper's chats and, unless a test says otherwise,
+// their attachments: the owner of SetupTestDB's test project.
+const testChatOwner = "test-user"
+
+// createAttachment creates an attachment the helper's chats' owner owns,
+// stamped with no org.
 func (h *testHelper) createAttachment(id, filename, attachmentType string) *db.Attachment {
+	h.t.Helper()
+	return h.createOwnedAttachment(id, filename, attachmentType, testChatOwner, nil)
+}
+
+// createOwnedAttachment creates an attachment owned by owner and stamped with
+// org (nil: none).
+func (h *testHelper) createOwnedAttachment(id, filename, attachmentType, owner string, org *string) *db.Attachment {
 	h.t.Helper()
 	ctx := context.Background()
 
 	att := &db.Attachment{
 		ID:             id,
+		UserID:         owner,
+		OrgID:          org,
 		Filename:       filename,
 		AttachmentType: attachmentType,
 		CreatedAt:      time.Now(),

@@ -562,6 +562,9 @@ type QuestionWriter interface {
 // threads.Service and its attachments.
 type SaveMessageStore interface {
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
+	// GetChat reads the chat whose owner an inject file's attachment is
+	// made for.
+	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // ThreadStatusStore is what ThreadStatusActivity writes.

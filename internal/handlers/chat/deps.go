@@ -221,8 +221,8 @@ type Repository interface {
 	threads.Repository
 	runs.Repository
 	launch.Store
-	// GetChat is the chat read launch.Store and runs.Repository no longer
-	// carry; the handlers read it through ChatViews.
+	// threads.Repository carries GetChat for the attachment check a saved
+	// user message makes; the handlers read chats through ChatViews.
 	// GetProject reads a project the handler already authorized (the
 	// workspace-machine and move-to-project paths).
 	GetProject(ctx context.Context, id string) (*db.Project, error)
