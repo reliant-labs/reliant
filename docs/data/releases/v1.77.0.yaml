@@ -1,0 +1,17 @@
+version: "v1.77.0"
+date: "2026-12-22"
+title: "2 new features and 2 other changes"
+summary: "Every pull request merged since v1.76.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "chat: give chats without a project web, code search, image and question tools"
+        description: "[#4931](https://github.com/reliant-labs/reliant/pull/4931)"
+      - title: "web: the alert inbox shows one entry per Alertmanager notification group, its alerts listed under it"
+        description: "[#4940](https://github.com/reliant-labs/reliant/pull/4940)"
+  - title: "Changed"
+    items:
+      - title: "pin: forge@0d386ba296d3 (newest full-green forge main)"
+        description: "[#4939](https://github.com/reliant-labs/reliant/pull/4939)"
+      - title: "move GitHub Actions to Node 24 versions"
+        description: "[#4941](https://github.com/reliant-labs/reliant/pull/4941)"
