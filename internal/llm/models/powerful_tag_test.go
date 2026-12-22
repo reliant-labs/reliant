@@ -536,3 +536,23 @@ func TestCodexModelsDeclareOnlyCodexAcceptedLevels(t *testing.T) {
 	}
 	require.NotZero(t, checked, "no codex-served models found; test is vacuous")
 }
+
+// Forced tool_choice ("tool"/"any") 400s on Claude 5.6, and its only callers
+// (chat titling, draft_automation) select [fast], falling back to [moderate]
+// only when [fast] cannot resolve at all. So on every provider that serves a
+// 5.6 model, [fast] must resolve, and to something other than 5.6; otherwise a
+// user of that provider alone would title chats with a model that refuses the
+// pinned tool.
+func TestForcedToolCallersNeverReachClaude56(t *testing.T) {
+	reg := MustGetRegistry()
+	for _, id := range []string{"claude-5.6-opus", "claude-5.6-sonnet", "vertex-claude-5.6-opus", "vertex-claude-5.6-sonnet"} {
+		def, ok := reg.GetDefinition(id)
+		require.True(t, ok)
+		for _, p := range def.Providers {
+			resolved, err := reg.Resolve(ModelSelector{Tags: []string{TagFast}, RequireOutputModality: ModalityText}, []string{p.Driver})
+			require.NoError(t, err, "[fast] must resolve on %s, or titling falls back to [moderate] (5.6)", p.Driver)
+			assert.NotContains(t, resolved.Definition.ID, "5.6", "[fast] on %s", p.Driver)
+			t.Logf("%s: [fast] -> %s", p.Driver, resolved.Definition.ID)
+		}
+	}
+}
