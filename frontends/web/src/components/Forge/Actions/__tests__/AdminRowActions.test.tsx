@@ -143,7 +143,9 @@ describe("a row's actions", () => {
     expect(JSON.parse(sent.requestJson as string)).toEqual({ order_id: "1000", amount_cents: 1500 });
     expect(sent).toMatchObject({ procedure: "/orders.v1.OrderService/RefundOrder", environmentId: ENV.id, via: "console", reason: "Customer asked in #4412" });
     expect(await within(dialog).findByTestId("admin-run-result")).toHaveTextContent("Succeeded");
-  });
+    // The whole flow (grid, menu, form, confirm, run) ran past the default
+    // 15s budget on a loaded release gate.
+  }, 30_000);
 
   it("reads the whole row first when the grid hides the column the action fills from", async () => {
     const user = userEvent.setup();
