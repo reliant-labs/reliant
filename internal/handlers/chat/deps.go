@@ -11,6 +11,7 @@ package chat
 
 import (
 	"context"
+	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -214,6 +215,10 @@ type Repository interface {
 	// CreateNumberedMessage appends a message the handler builds itself (the
 	// branch repair), numbered from the counters.
 	CreateNumberedMessage(ctx context.Context, msg *db.Message) error
+
+	// What was said in the chat's voice calls since its agent's last turn,
+	// written before the message a send contributes.
+	spokencontext.Transcripts
 
 	// GetChat, CreateChat, UpdateChat, GetThread, SaveMessageToThread,
 	// GetWorkflow, RunTx and the rest of the 74 methods the handlers call

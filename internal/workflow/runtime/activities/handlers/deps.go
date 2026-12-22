@@ -14,6 +14,7 @@ package handlers
 
 import (
 	"context"
+	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -371,6 +372,9 @@ type DrainAgentMessagesStore interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 	GetThread(ctx context.Context, id string) (*db.Thread, error)
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
+	// What was said in the chat's voice calls since the thread's last turn,
+	// delivered before the mail.
+	spokencontext.Transcripts
 }
 
 // EmitStreamFinalizedStore is what EmitStreamFinalizedActivity writes.

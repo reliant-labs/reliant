@@ -36,6 +36,11 @@ const voiceTranscriptCutMark = " —"
 // the chat's run is mid-turn. Each saved row publishes the usual chat update
 // (messagewrite), so an open chat view shows the turns as they are said.
 //
+// The chat's agent is not kept in the dark: the next message that starts or
+// continues its run carries what was said since its last turn, once
+// (internal/spokencontext). Until then the turns wait; hanging up is not a
+// message.
+//
 // A turn is saved once: its client_turn_id is the row's id, so a repeat (a
 // flush retried after a lost response) answers with the row already there.
 func (s *Service) AppendVoiceTranscript(
