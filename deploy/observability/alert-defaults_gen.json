@@ -317,6 +317,16 @@
       "params": []
     },
     {
+      "id": "release-skew",
+      "alert": "ReleaseSkewSustained",
+      "title": "A service keeps answering pages loaded from another release well after a promotion",
+      "severity": "warning",
+      "for": "15m",
+      "interval": "5m",
+      "signal": "platform",
+      "params": []
+    },
+    {
       "id": "uptime-check-failing",
       "alert": "UptimeCheckFailing",
       "title": "An uptime check failed several probes in a row (warning), then many (critical)",
