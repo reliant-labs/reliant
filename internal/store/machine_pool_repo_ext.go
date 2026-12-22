@@ -397,6 +397,7 @@ func ListLabelledMachines(ctx context.Context, db orm.Context, userID string, la
 		LiveRuns        int        `bun:"live_runs"`
 		MachineLiveRuns int        `bun:"machine_live_runs"`
 		ResourceStats   string     `bun:"resource_stats"`
+		UpgradeState    string     `bun:"upgrade_state"`
 	}
 	err = db.Bun().NewRaw(`
 SELECT d.id AS daemon_id,
@@ -420,7 +421,8 @@ SELECT d.id AS daemon_id,
     c.workflows_json, c.presets_json, c.pushed_at,
     `+liveRuns+` AS live_runs,
     `+machineLiveRunsSQL("d.id")+` AS machine_live_runs,
-    COALESCE(att.resource_stats, '') AS resource_stats
+    COALESCE(att.resource_stats, '') AS resource_stats,
+    COALESCE(att.upgrade_state, '') AS upgrade_state
 FROM daemons d
 LEFT JOIN project_machine_catalogs c ON c.project_id = ?2 AND c.daemon_id = d.id
 LEFT JOIN daemon_attachment att ON att.daemon_id = d.id AND att.user_id = d.user_id
@@ -436,6 +438,7 @@ ORDER BY name, d.id`, userID, string(selector), projectID, poolID).Scan(ctx, &ro
 			Installed: r.Installed, Verified: r.Verified,
 			WorkflowsJSON: r.WorkflowsJSON, PresetsJSON: r.PresetsJSON, CatalogPushedAt: r.CatalogPushedAt,
 			LiveRuns: r.LiveRuns, MachineLiveRuns: r.MachineLiveRuns, CPUs: reportedCPUs(r.ResourceStats),
+			Restarting: r.Phase == "connected" && core.DaemonUpgrade{State: r.UpgradeState}.Restarting(),
 		}
 	}
 	return out, nil
