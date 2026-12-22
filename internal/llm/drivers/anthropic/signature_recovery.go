@@ -20,7 +20,7 @@ import (
 // valid: removal from the start, the end, or everywhere keeps the prefix rules.
 //
 // Models that bind a thinking block to the prefix it was produced under
-// (Claude Opus/Sonnet 5.6) refuse a block whose system prompt, tools or
+// (such as Claude Opus/Sonnet 5.6) refuse a block whose system prompt, tools or
 // earlier turns changed since with a different 400, "bound to a different
 // conversation". Their requests ask the API to drop such blocks instead
 // (thinking.block_binding, see baseClient.thinkingBlockBinding); this retry is

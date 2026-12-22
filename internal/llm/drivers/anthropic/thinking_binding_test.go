@@ -32,12 +32,12 @@ func thinkingFromParams(t *testing.T, raw []byte) map[string]any {
 	return body.Thinking
 }
 
-// Opus/Sonnet 5.6 return empty thinking blocks unless asked for summaries, and
+// Opus/Sonnet 5.6, Fable 5.2 and Haiku 5.5 return empty thinking blocks unless asked for summaries, and
 // move longer text between tool calls into them; and they refuse a replayed
 // block whose prefix changed unless told to drop it. Both requests carry the
 // catalog's answer to each.
 func TestAnthropicClient_Claude56ThinkingControls(t *testing.T) {
-	for _, id := range []models.ModelID{models.Claude56Opus, models.Claude56Sonnet} {
+	for _, id := range []models.ModelID{models.Claude56Opus, models.Claude56Sonnet, models.Claude52Fable, models.Claude55Haiku} {
 		t.Run(string(id), func(t *testing.T) {
 			client := NewAnthropicClient(llm.DriverOptions{Model: catalogModel(t, id), MaxTokens: 4096})
 			raw, err := client.preparedMessages(nil, nil, nil).MarshalJSON()
@@ -70,6 +70,8 @@ func TestAnthropicClient_ThinkingBindingBetaHeader(t *testing.T) {
 	}{
 		{models.Claude56Opus, true},
 		{models.Claude56Sonnet, true},
+		{models.Claude52Fable, true},
+		{models.Claude55Haiku, true},
 		{models.Claude55Opus, false},
 	}
 	for _, tc := range cases {

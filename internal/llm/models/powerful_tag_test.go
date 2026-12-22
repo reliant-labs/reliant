@@ -23,22 +23,19 @@ var allTestProviders = []string{
 // picks — inserting a model earlier in the tag's list would otherwise repoint
 // it silently.
 //
-// allTestProviders has no claude subscription driver, the only one that serves
-// claude-5.2-fable, so here the tier lands on its 5.1 fallback.
-// TestResolve_PowerfulPrefersFable52OnClaudeSubscription pins the claude case.
+// TestResolve_PowerfulPrefersFable52 pins the answer per provider.
 func TestResolve_PowerfulTagTargetIsPinned(t *testing.T) {
 	reg := MustGetRegistry()
 
 	resolved, err := reg.Resolve(ModelSelector{Tags: []string{TagPowerful}}, allTestProviders)
 	require.NoError(t, err)
-	assert.Equal(t, "claude-5.1-fable", resolved.Definition.ID)
+	assert.Equal(t, "claude-5.2-fable", resolved.Definition.ID)
 }
 
-// Claude 5.2 Fable leads [powerful], but only the claude subscription driver
-// serves it. A provider set with that driver gets 5.2. One without it, or an
-// account the driver does not serve 5.2 to, falls back to 5.1 at the same
-// xhigh effort, never further down the list.
-func TestResolve_PowerfulPrefersFable52OnClaudeSubscription(t *testing.T) {
+// Claude 5.2 Fable leads [powerful] on every provider that serves it. The
+// reliant gateway, or an account that is not served 5.2, falls back to 5.1 at
+// the same xhigh effort, never further down the list.
+func TestResolve_PowerfulPrefersFable52(t *testing.T) {
 	reg := MustGetRegistry()
 	powerful := ModelSelector{Tags: []string{TagPowerful}}
 
@@ -54,12 +51,16 @@ func TestResolve_PowerfulPrefersFable52OnClaudeSubscription(t *testing.T) {
 		assert.Equal(t, "xhigh", resolved.ThinkingLevel)
 	}
 
-	// No provider but the claude subscription maps 5.2, so each of the other
-	// Claude providers falls back to 5.1.
-	for _, provider := range []string{"anthropic", "openrouter", "reliant", "vertexai"} {
+	for provider, want := range map[string]string{
+		"anthropic":  "claude-5.2-fable",
+		"openrouter": "claude-5.2-fable",
+		"vertexai":   "claude-5.2-fable",
+		// No reliant mapping until control-plane prices and routes 5.2.
+		"reliant": "claude-5.1-fable",
+	} {
 		resolved, err := reg.Resolve(powerful, []string{provider})
 		require.NoError(t, err)
-		assert.Equal(t, "claude-5.1-fable", resolved.Definition.ID, "provider %s", provider)
+		assert.Equal(t, want, resolved.Definition.ID, "provider %s", provider)
 		assert.Equal(t, provider, resolved.Provider.Driver)
 		assert.Equal(t, "xhigh", resolved.ThinkingLevel)
 	}
@@ -126,7 +127,7 @@ func TestPowerfulTagMembership(t *testing.T) {
 	// at the END, so they are reached only when every real frontier model is
 	// unservable — see TestEveryProviderImplementsEveryCoreTag.
 	// claude-5.2-fable leads, with claude-5.1-fable right after it as the
-	// fallback for every provider but the claude subscription.
+	// fallback where 5.2 is not served.
 	assert.Equal(t, []string{
 		"claude-5.2-fable",
 		"claude-5.1-fable",
@@ -136,6 +137,7 @@ func TestPowerfulTagMembership(t *testing.T) {
 		"gpt-6-astra",
 		"gpt-5.6-sol",
 		"gemini-3.8-flash",
+		"vertex-claude-5.2-fable",
 		"vertex-claude-5.1-fable",
 		"claude-5-sonnet",
 	}, ids)
@@ -258,6 +260,83 @@ func TestClaude56ProviderMappings(t *testing.T) {
 	}
 }
 
+// Haiku 5.5 and Fable 5.2 are reachable on every provider that serves them, with
+// the settings their API needs: summaries (thinking comes back empty without
+// them) and drop_block (a changed prefix 400s without it).
+func TestClaudeHaiku55AndFable52ProviderMappings(t *testing.T) {
+	reg := MustGetRegistry()
+
+	for id, want := range map[string]map[string]string{
+		"claude-5.5-haiku": {
+			"claude":     "claude-haiku-5-5",
+			"anthropic":  "claude-haiku-5-5",
+			"openrouter": "anthropic/claude-haiku-5.5",
+		},
+		"claude-5.2-fable": {
+			"claude":     "claude-fable-5-2",
+			"anthropic":  "claude-fable-5-2",
+			"openrouter": "anthropic/claude-fable-5.2",
+			"vertexai":   "claude-fable-5-2",
+		},
+		"vertex-claude-5.5-haiku": {"vertexai": "claude-haiku-5-5"},
+		"vertex-claude-5.2-fable": {"vertexai": "claude-fable-5-2"},
+	} {
+		t.Run(id, func(t *testing.T) {
+			def, ok := reg.GetDefinition(id)
+			require.True(t, ok)
+
+			got := make(map[string]string, len(def.Providers))
+			for _, p := range def.Providers {
+				got[p.Driver] = p.APIModel
+			}
+			assert.Equal(t, want, got)
+
+			assert.True(t, def.Capabilities.CanReason)
+			assert.Equal(t, []string{"low", "medium", "high", "xhigh"}, def.Capabilities.ThinkingLevels)
+			assert.Equal(t, "adaptive", def.DriverSettings.ThinkingMode)
+			assert.Equal(t, "omit", def.DriverSettings.TemperatureMode)
+			assert.Equal(t, "summarized", def.DriverSettings.ThinkingDisplay)
+			assert.Equal(t, "drop_block", def.DriverSettings.ThinkingBlockBinding)
+			if _, onVertex := want["vertexai"]; onVertex {
+				assert.Equal(t, "global", def.DriverSettings.VertexLocation, "no regional Vertex endpoint serves %s", id)
+			}
+		})
+	}
+
+	for _, id := range []string{"claude-5.5-haiku", "vertex-claude-5.5-haiku"} {
+		assert.ElementsMatch(t, []string{TagFast, TagCheap}, reg.TagsOf(id))
+	}
+}
+
+func TestHaiku55LeadsFastAndCheap(t *testing.T) {
+	reg := MustGetRegistry()
+	for _, tag := range []string{TagFast, TagCheap} {
+		for provider, want := range map[string]string{
+			"claude":     "claude-5.5-haiku",
+			"anthropic":  "claude-5.5-haiku",
+			"openrouter": "claude-5.5-haiku",
+			"vertexai":   "vertex-claude-5.5-haiku",
+			"reliant":    "claude-4.5-haiku",
+			"copilot":    "claude-4.5-haiku",
+		} {
+			t.Run(tag+"/"+provider, func(t *testing.T) {
+				resolved, err := reg.Resolve(ModelSelector{Tags: []string{tag}}, []string{provider})
+				require.NoError(t, err)
+				assert.Equal(t, want, resolved.Definition.ID)
+				if strings.Contains(want, "5.5") {
+					assert.Equal(t, "high", resolved.ThinkingLevel)
+				}
+			})
+		}
+		unavailable := reg.WithAvailability(func(driver, modelID string) ModelAvailability {
+			return ModelAvailability{Disabled: driver == "claude" && modelID == "claude-5.5-haiku"}
+		})
+		resolved, err := unavailable.Resolve(ModelSelector{Tags: []string{tag}}, []string{"claude"})
+		require.NoError(t, err)
+		assert.Equal(t, "claude-4.5-haiku", resolved.Definition.ID)
+	}
+}
+
 // The gateway driver reports no availability of its own, so a `reliant` mapping
 // is all it takes for a tier to resolve there. 5.6 has none until control-plane
 // prices and routes it; until then a gateway-only user's tiers stay on 5.5
@@ -296,7 +375,7 @@ func TestFlagshipAndPowerfulResolveToDifferentModels(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "claude-5.6-opus", flagship.Definition.ID)
-	assert.Equal(t, "claude-5.1-fable", powerful.Definition.ID)
+	assert.Equal(t, "claude-5.2-fable", powerful.Definition.ID)
 
 	for _, id := range []string{"claude-5.6-opus", "vertex-claude-5.6-opus", "claude-5.5-opus", "vertex-claude-5.5-opus"} {
 		tags := reg.TagsOf(id)
@@ -311,20 +390,16 @@ func TestFlagshipAndPowerfulResolveToDifferentModels(t *testing.T) {
 func TestResolve_ExistingTagTargetsUnchangedByNewModels(t *testing.T) {
 	reg := MustGetRegistry()
 
-	// TagFast was gpt-5.3-codex-spark, which sat first in the list. That
-	// model was removed: codex was its only provider and the ChatGPT-account
-	// backend refuses it, so it was unreachable by construction. The next fast
-	// entry is gemini-3.5-flash. This is a per-user resolution in practice —
-	// it filters to the providers a user has configured — so this global pin
-	// is a canary for accidental reordering, not the model most users get.
+	// Haiku 5.5 now leads fast and cheap. Resolution filters to configured
+	// providers, so the global pins are canaries for accidental reordering.
 	for tag, want := range map[string]string{
 		// claude-5.6-opus leads flagship. This moved from claude-5.5-opus
 		// deliberately when 5.6 shipped (and from claude-5-opus when 5.5 did).
 		TagFlagship: "claude-5.6-opus",
 		// claude-5.6-sonnet leads moderate as the implementation tier.
 		TagModerate: "claude-5.6-sonnet",
-		TagCheap:    "claude-4.5-haiku",
-		TagFast:     "gemini-3.5-flash",
+		TagCheap:    "claude-5.5-haiku",
+		TagFast:     "claude-5.5-haiku",
 	} {
 		resolved, err := reg.Resolve(ModelSelector{Tags: []string{tag}}, allTestProviders)
 		require.NoError(t, err, "resolving tag %q", tag)

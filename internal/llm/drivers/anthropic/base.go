@@ -724,7 +724,7 @@ const thinkingBindingBeta = "thinking-binding-controls-2026-08-01"
 // thinkingBlockBinding is the thinking.block_binding.prefix_mismatch_behavior
 // an adaptive request carries, "" for none: the catalog's
 // thinking_block_binding (models whose replayed thinking blocks are bound to
-// the prefix they were produced under — Claude Opus/Sonnet 5.6).
+// the prefix they were produced under — Claude Opus/Sonnet 5.6, Fable 5.2, Haiku 5.5).
 //
 // Reliant does not keep a conversation append-only: load_tool changes the
 // tool list mid-chat, and compaction rewrites history. On those models a

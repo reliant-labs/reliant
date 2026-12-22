@@ -599,7 +599,7 @@ const thinkingBindingBeta = "thinking-binding-controls-2026-08-01"
 const globalLocation = "global"
 
 // getClaudeEndpoint returns the Vertex AI Claude API endpoint: the model's own
-// vertex_location when the catalog sets one (Claude Opus/Sonnet 5.6, which no
+// vertex_location when the catalog sets one (such as Claude Opus/Sonnet 5.6, which no
 // regional endpoint serves), else the configured location.
 func (c *VertexAIClient) getClaudeEndpoint(stream bool) string {
 	project, location := targetProject(c.account), vertexLocation()

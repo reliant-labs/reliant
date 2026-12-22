@@ -13,7 +13,9 @@ import (
 
 // testdata/openrouter_models.json is GET https://openrouter.ai/api/v1/models
 // (public, no credential) fetched 2026-11-17, with GPT-6.3 Astra captured
-// 2026-12-14 and Claude Opus/Sonnet 5.6 2026-12-21. Reduced to the models.yaml OpenRouter mappings and their limits.
+// 2026-12-14, Claude Opus/Sonnet 5.6 2026-12-21, and Claude Fable 5.2 and
+// Haiku 5.5 2026-12-22. Reduced to the models.yaml OpenRouter mappings and
+// their limits.
 // Refresh with:
 //
 //	ids=$(awk '/- driver: openrouter/{getline; print $2}' internal/llm/models/definitions/models.yaml | sort -u | jq -R . | jq -s -c .)

@@ -97,7 +97,7 @@ func claudeCodeBetaHeader(apiModel string) string {
 		return betaFable51
 	case apiModelOpus55:
 		return betaOpus55
-	case apiModelFable52:
+	case apiModelFable52, apiModelHaiku55:
 		return betaFable52
 	case apiModelOpus56, apiModelSonnet56:
 		return beta56
