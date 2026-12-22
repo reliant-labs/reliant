@@ -55,6 +55,10 @@
  *    by the browsers' fetch-rejection messages, not by TypeError alone: a
  *    TypeError an interceptor's own bug throws is still a report.
  *
+ *  - OPTIONAL READ (reliant-web 974daf96, 538c6a04, 2026-12-17..22). The call
+ *    site marked the read as one it can do without (api/optionalRead.ts), and
+ *    the server does not implement it. Only that call, and only Unimplemented.
+ *
  * Classification is by code AND reason, never by message alone, so a real
  * Unavailable (server down) or a real Unimplemented sent by a handler still
  * reports.
@@ -165,6 +169,8 @@ export interface RpcFailureContext {
   methodName?: string;
   /** Whether the request's own abort signal had fired when it failed. */
   signalAborted: boolean;
+  /** Whether the call site marked the read optional (api/optionalRead.ts). */
+  optionalRead?: boolean;
 }
 
 /**
@@ -223,6 +229,7 @@ export function classifyRpcFailure(error: unknown, ctx: RpcFailureContext): RpcF
     return "already-absent";
   }
   if (EXPECTED_CODES.has(error.code)) return "expected";
+  if (error.code === Code.Unimplemented && ctx.optionalRead) return "expected";
   if (error.code === Code.Unimplemented && PROBED_SERVICES.has(ctx.serviceTypeName)) {
     return "expected";
   }
