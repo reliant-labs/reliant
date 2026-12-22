@@ -48,8 +48,8 @@ SELECT 'mix-e' || t || '-' || n, 'mix-t' || t, 'mix-u', 'schedule', 'mix-' || t 
        '2026-01-05 09:00+00'::timestamptz + (n / 2) * interval '1 minute', '{}',
        CASE WHEN kind LIKE 'skipped%%' THEN 'skipped' WHEN kind = 'failed' THEN 'failed' ELSE 'launched' END, '',
        CASE WHEN kind NOT IN ('skipped', 'failed') THEN 'mix-c' || t || '-' || n END, now(), false,
-       CASE WHEN kind IN ('ok', 'handled fail', 'managed ok') THEN 'completed' WHEN kind IN ('run fail', 'managed fail') THEN 'failed' END,
-       CASE WHEN kind = 'handled fail' THEN 'failure_handled' END
+       CASE WHEN kind IN ('ok', 'handled fail', 'managed ok', 'declared skip') THEN 'completed' WHEN kind IN ('run fail', 'managed fail') THEN 'failed' END,
+       CASE kind WHEN 'handled fail' THEN 'failure_handled' WHEN 'declared skip' THEN 'skipped' END
 FROM mix;
 `
 
@@ -67,7 +67,7 @@ func TestInboxEpisodesAreTheFullEpisodesTrimmed(t *testing.T) {
 	ctx := context.Background()
 
 	rng := rand.New(rand.NewSource(20261222))
-	kinds := []string{"skipped with chat", "failed", "run fail", "handled fail", "live", "ok", "unrecorded ok", "unrecorded fail", "managed ok", "managed fail"}
+	kinds := []string{"skipped with chat", "failed", "run fail", "handled fail", "live", "ok", "unrecorded ok", "unrecorded fail", "managed ok", "managed fail", "declared skip"}
 	var ids, mix []string
 	for tr := range 30 {
 		ids = append(ids, fmt.Sprintf("mix-t%d", tr))
