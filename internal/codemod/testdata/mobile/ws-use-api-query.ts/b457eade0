@@ -1,0 +1,34 @@
+import { useQuery, type UseQueryOptions } from "@tanstack/react-query";
+
+import type { ConnectClientError } from "@reliantlabs/forge-web-runtime";
+
+/**
+ * useApiQuery wraps a Connect client promise-returning call in a
+ * @tanstack/react-query useQuery. The hooks package is DOM-free so this
+ * helper works in both Next.js and React Native.
+ *
+ * Generated per-service hooks live alongside this file under
+ * src/generated/ — see ./generated/index.ts. Use this base wrapper for
+ * one-off or composite operations that don't map to a generated hook.
+ *
+ * TError stays a parameter here — unlike the generated hooks, this wrapper
+ * takes an ARBITRARY promise, so it cannot know the transport that produced
+ * it. It DEFAULTS to ConnectClientError because the documented use is a
+ * Connect client call, and that is the shape the transport's error-normalize
+ * interceptor throws. React Query's `Error` hid reason/code/status/
+ * retryable and left message prose as the only thing a call site could match.
+ */
+export function useApiQuery<TData, TError = ConnectClientError>(
+  key: readonly unknown[],
+  fetcher: () => Promise<TData>,
+  options?: Omit<
+    UseQueryOptions<TData, TError, TData, readonly unknown[]>,
+    "queryKey" | "queryFn"
+  >,
+) {
+  return useQuery<TData, TError, TData, readonly unknown[]>({
+    queryKey: key,
+    queryFn: fetcher,
+    ...options,
+  });
+}
