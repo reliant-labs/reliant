@@ -19,7 +19,10 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -71,7 +74,13 @@ func modelRows(t *testing.T, repo *db.TestDB, chatID string) []modelRow {
 func spokenContextService(t *testing.T, repo *db.TestDB, status enums.WorkflowExecutionStatus) *Service {
 	t.Helper()
 	service, _ := voiceTranscriptService(t, repo)
-	service.deps.Temporal = &absorbTestTemporalClient{exists: true, status: status}
+	temporal := &absorbTestTemporalClient{exists: true, status: status}
+	service.deps.Temporal = temporal
+	service.runs = runs.New(runs.Deps{
+		Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo),
+		Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()),
+		Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal,
+	})
 	return service
 }
 
@@ -130,7 +139,9 @@ func TestSpokenContext_AQueuedMessageLeavesItForTheDrain(t *testing.T) {
 	service := spokenContextService(t, repo, enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
 
 	say(t, service, ctx, fx.chatID, "Also check the docs")
-	resp, err := service.SendMessage(ctx, sendMessageRequest(t, fx.chatID, "hurry"))
+	req := sendMessageRequest(t, fx.chatID, "hurry")
+	req.Msg.WorkflowParams = nil // a live run would be asked for its inputs
+	resp, err := service.SendMessage(ctx, req)
 	require.NoError(t, err)
 	require.True(t, resp.Msg.Queued)
 	assert.Empty(t, modelRows(t, repo, fx.chatID))
