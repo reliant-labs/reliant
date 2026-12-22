@@ -1,0 +1,329 @@
+{
+  "version": "forge.dashboards/v1",
+  "scope": "platform",
+  "sections": [
+    {
+      "id": "clusters",
+      "title": "Clusters and nodes",
+      "description": "Ray clusters and their nodes, from each node's own ray_node_* series. A node's figures are its last sample in the range."
+    },
+    {
+      "id": "work",
+      "title": "Tasks and actors",
+      "description": "Ray's task and actor state counts, summed over every node that reports them."
+    },
+    {
+      "id": "objects",
+      "title": "Object store",
+      "description": "Shared-memory object store use per cluster, and where its objects live."
+    },
+    {
+      "id": "operator",
+      "title": "KubeRay operator",
+      "description": "RayJob executions and RayCluster status, from the operator's kuberay_* series."
+    },
+    {
+      "id": "serve",
+      "title": "Ray Serve",
+      "description": "Requests through Ray Serve's HTTP proxies, where Ray Serve runs."
+    }
+  ],
+  "id": "ray",
+  "title": "shop: Ray",
+  "description": "Ray's own metrics and the KubeRay operator's: clusters and nodes with their CPU, GPU and memory use, tasks and actors by state, the object store, RayJob executions and RayCluster status, and Ray Serve's requests where Ray Serve runs. From the deploy/ray skill's telemetry (forge.Telemetry \"ray\" scraping every Ray node, \"kuberay\" the operator); a panel whose metrics are not collected is empty.",
+  "group": "platform",
+  "tags": [
+    "ray",
+    "ml"
+  ],
+  "defaultRange": "6h",
+  "panels": [
+    {
+      "section": "clusters",
+      "id": "ray-clusters",
+      "title": "Ray clusters",
+      "description": "Ray clusters (Ray sessions) whose nodes reported in the range.",
+      "kind": "sql",
+      "sql": "SELECT uniqExact(ResourceAttributes['k8s.cluster.name'], Attributes['SessionName']) AS \"Clusters\" FROM otel_metrics_gauge WHERE MetricName = 'ray_node_cpu_count' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}",
+      "display": {
+        "color": "blue",
+        "exact": true
+      },
+      "unit": "count",
+      "width": 6,
+      "height": 4
+    },
+    {
+      "section": "clusters",
+      "id": "ray-nodes",
+      "title": "Ray nodes",
+      "description": "Ray nodes (head and workers) that reported in the range.",
+      "kind": "sql",
+      "sql": "SELECT uniqExact(ResourceAttributes['k8s.cluster.name'], Attributes['SessionName'], if(Attributes['ip'] != '', Attributes['ip'], Attributes['NodeAddress'])) AS \"Nodes\" FROM otel_metrics_gauge WHERE MetricName = 'ray_node_cpu_count' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}",
+      "display": {
+        "color": "blue",
+        "exact": true
+      },
+      "unit": "count",
+      "width": 6,
+      "height": 4
+    },
+    {
+      "section": "clusters",
+      "id": "ray-cpu",
+      "title": "CPU utilisation",
+      "description": "The mean of every node's mean CPU utilisation in the range.",
+      "kind": "sql",
+      "sql": "SELECT round(avg(v) / 100, 4) AS \"CPU\" FROM (SELECT avg(Value) AS v FROM otel_metrics_gauge WHERE MetricName = 'ray_node_cpu_utilization' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)} GROUP BY ResourceAttributes['k8s.cluster.name'], Attributes['SessionName'], if(Attributes['ip'] != '', Attributes['ip'], Attributes['NodeAddress']))",
+      "display": {
+        "color": "cyan"
+      },
+      "unit": "percent",
+      "width": 6,
+      "height": 4
+    },
+    {
+      "section": "clusters",
+      "id": "ray-object-store",
+      "title": "Object store used",
+      "description": "Object store memory in use at each node's last sample, summed over every node.",
+      "kind": "sql",
+      "sql": "WITH last AS (\n  SELECT ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session, if(Attributes['ip'] != '', Attributes['ip'], Attributes['NodeAddress']) AS node, MetricName AS metric, Attributes['GpuIndex'] AS gpu, Attributes['State'] AS state,\n         argMax(Value, TimeUnix) AS v, max(TimeUnix) AS at\n  FROM otel_metrics_gauge\n  WHERE (MetricName IN ('ray_node_cpu_count', 'ray_node_cpu_utilization', 'ray_node_mem_used', 'ray_node_mem_total',\n                        'ray_node_gpus_utilization', 'ray_object_store_used_memory', 'ray_object_store_available_memory')\n         OR (MetricName = 'ray_resources' AND Attributes['Name'] = 'CPU'))\n    AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY k8s_cluster, session, node, metric, gpu, state)\nSELECT sumIf(v, metric = 'ray_object_store_used_memory') AS \"Used\" FROM last",
+      "display": {
+        "color": "violet"
+      },
+      "unit": "bytes",
+      "width": 6,
+      "height": 4
+    },
+    {
+      "section": "clusters",
+      "id": "ray-cluster-table",
+      "title": "Clusters",
+      "description": "One row per Ray cluster: its Kubernetes cluster, nodes, the CPUs Ray schedules on (its CPU resource, used and available), the nodes' mean CPU utilisation, memory, GPUs and their utilisation (where it has GPUs), and object store use, from each node's last sample in the range.",
+      "kind": "sql",
+      "sql": "WITH clusters AS (\n  SELECT ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session,\n         anyIf(replaceRegexpOne(if(Attributes['pod'] != '', Attributes['pod'], ResourceAttributes['k8s.pod.name']), '-head-[a-z0-9]+$', ''), match(if(Attributes['pod'] != '', Attributes['pod'], ResourceAttributes['k8s.pod.name']), '-head-[a-z0-9]+$')) AS name,\n         any(ResourceAttributes['k8s.namespace.name']) AS namespace\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_node_cpu_count' AND Attributes['IsHeadNode'] = 'true' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY k8s_cluster, session),\nlast AS (\n  SELECT ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session, if(Attributes['ip'] != '', Attributes['ip'], Attributes['NodeAddress']) AS node, MetricName AS metric, Attributes['GpuIndex'] AS gpu, Attributes['State'] AS state,\n         argMax(Value, TimeUnix) AS v, max(TimeUnix) AS at\n  FROM otel_metrics_gauge\n  WHERE (MetricName IN ('ray_node_cpu_count', 'ray_node_cpu_utilization', 'ray_node_mem_used', 'ray_node_mem_total',\n                        'ray_node_gpus_utilization', 'ray_object_store_used_memory', 'ray_object_store_available_memory')\n         OR (MetricName = 'ray_resources' AND Attributes['Name'] = 'CPU'))\n    AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY k8s_cluster, session, node, metric, gpu, state),\nper AS (\n  SELECT k8s_cluster, session, uniqExactIf(node, metric = 'ray_node_cpu_count') AS nodes,\n         if(countIf(metric = 'ray_resources') = 0, NULL, sumIf(v, metric = 'ray_resources')) AS cpus,\n         if(countIf(metric = 'ray_node_cpu_utilization') = 0, NULL, avgIf(v, metric = 'ray_node_cpu_utilization')) AS cpu_util,\n         sumIf(v, metric = 'ray_node_mem_used') AS mem_used, sumIf(v, metric = 'ray_node_mem_total') AS mem_total,\n         countIf(metric = 'ray_node_gpus_utilization') AS gpus,\n         if(gpus = 0, NULL, avgIf(v, metric = 'ray_node_gpus_utilization')) AS gpu_util,\n         sumIf(v, metric = 'ray_object_store_used_memory') AS os_used, sumIf(v, metric = 'ray_object_store_available_memory') AS os_free,\n         max(at) AS last_seen\n  FROM last GROUP BY k8s_cluster, session)\nSELECT if(c.name != '', if(c.namespace != '', concat(c.namespace, '/', c.name), c.name), concat('session ', s.session)) AS \"Cluster\", s.k8s_cluster AS \"Kubernetes cluster\", s.nodes AS \"Nodes\", s.cpus AS \"CPUs\",\n       round(s.cpu_util, 1) AS \"CPU %\", round(s.mem_used / 1073741824, 2) AS \"Memory used GiB\", round(s.mem_total / 1073741824, 2) AS \"Memory GiB\",\n       if(s.gpus = 0, NULL, s.gpus) AS \"GPUs\", round(s.gpu_util, 1) AS \"GPU %\",\n       round(s.os_used / 1073741824, 3) AS \"Object store used GiB\", round((s.os_used + s.os_free) / 1073741824, 3) AS \"Object store GiB\",\n       toDateTime(s.last_seen, 'UTC') AS \"Last seen\"\nFROM per AS s LEFT JOIN clusters AS c ON c.k8s_cluster = s.k8s_cluster AND c.session = s.session\nORDER BY s.last_seen DESC, \"Cluster\" LIMIT 500",
+      "width": 24,
+      "height": 7
+    },
+    {
+      "section": "clusters",
+      "id": "ray-cpu-utilization",
+      "title": "CPU utilisation by cluster",
+      "description": "Each cluster's mean CPU utilisation over its nodes, per bucket.",
+      "kind": "sql",
+      "sql": "WITH clusters AS (\n  SELECT ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session,\n         anyIf(replaceRegexpOne(if(Attributes['pod'] != '', Attributes['pod'], ResourceAttributes['k8s.pod.name']), '-head-[a-z0-9]+$', ''), match(if(Attributes['pod'] != '', Attributes['pod'], ResourceAttributes['k8s.pod.name']), '-head-[a-z0-9]+$')) AS name,\n         any(ResourceAttributes['k8s.namespace.name']) AS namespace\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_node_cpu_count' AND Attributes['IsHeadNode'] = 'true' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY k8s_cluster, session),\ns AS (\n  SELECT toStartOfInterval(TimeUnix, toIntervalSecond({step:UInt32})) AS t, ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session, if(Attributes['ip'] != '', Attributes['ip'], Attributes['NodeAddress']) AS node,\n         Attributes['GpuIndex'] AS gpu, argMax(Value, TimeUnix) AS v, max(TimeUnix) AS at\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_node_cpu_utilization' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY t, k8s_cluster, session, node, gpu),\nnamed AS (\n  SELECT s.t AS t, s.k8s_cluster AS k8s_cluster, s.session AS session, if(c.name != '', if(c.namespace != '', concat(c.namespace, '/', c.name), c.name), concat('session ', s.session)) AS cluster, s.v AS v, s.at AS at\n  FROM s LEFT JOIN clusters AS c ON c.k8s_cluster = s.k8s_cluster AND c.session = s.session)\nSELECT t, if(k8s_cluster != '', concat(cluster, ' (', k8s_cluster, ')'), cluster) AS \"Cluster\",\n       round(avg(v) / 100, 4) AS \"CPU\"\nFROM named\nWHERE (t, k8s_cluster, cluster, session) IN (SELECT t, k8s_cluster, cluster, argMax(session, at) FROM named GROUP BY t, k8s_cluster, cluster)\nGROUP BY t, k8s_cluster, cluster ORDER BY t, \"Cluster\"",
+      "display": {
+        "style": "line",
+        "topN": 10
+      },
+      "unit": "percent",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "clusters",
+      "id": "ray-memory",
+      "title": "Memory used by cluster",
+      "description": "Each cluster's memory in use, summed over its nodes, per bucket.",
+      "kind": "sql",
+      "sql": "WITH clusters AS (\n  SELECT ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session,\n         anyIf(replaceRegexpOne(if(Attributes['pod'] != '', Attributes['pod'], ResourceAttributes['k8s.pod.name']), '-head-[a-z0-9]+$', ''), match(if(Attributes['pod'] != '', Attributes['pod'], ResourceAttributes['k8s.pod.name']), '-head-[a-z0-9]+$')) AS name,\n         any(ResourceAttributes['k8s.namespace.name']) AS namespace\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_node_cpu_count' AND Attributes['IsHeadNode'] = 'true' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY k8s_cluster, session),\ns AS (\n  SELECT toStartOfInterval(TimeUnix, toIntervalSecond({step:UInt32})) AS t, ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session, if(Attributes['ip'] != '', Attributes['ip'], Attributes['NodeAddress']) AS node,\n         Attributes['GpuIndex'] AS gpu, argMax(Value, TimeUnix) AS v, max(TimeUnix) AS at\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_node_mem_used' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY t, k8s_cluster, session, node, gpu),\nnamed AS (\n  SELECT s.t AS t, s.k8s_cluster AS k8s_cluster, s.session AS session, if(c.name != '', if(c.namespace != '', concat(c.namespace, '/', c.name), c.name), concat('session ', s.session)) AS cluster, s.v AS v, s.at AS at\n  FROM s LEFT JOIN clusters AS c ON c.k8s_cluster = s.k8s_cluster AND c.session = s.session)\nSELECT t, if(k8s_cluster != '', concat(cluster, ' (', k8s_cluster, ')'), cluster) AS \"Cluster\",\n       round(sum(v), 4) AS \"Memory used\"\nFROM named\nWHERE (t, k8s_cluster, cluster, session) IN (SELECT t, k8s_cluster, cluster, argMax(session, at) FROM named GROUP BY t, k8s_cluster, cluster)\nGROUP BY t, k8s_cluster, cluster ORDER BY t, \"Cluster\"",
+      "display": {
+        "style": "area",
+        "topN": 10
+      },
+      "unit": "bytes",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "clusters",
+      "id": "ray-gpu-utilization",
+      "title": "GPU utilisation by cluster",
+      "description": "Each cluster's mean GPU utilisation over its GPUs, per bucket. Empty on CPU-only clusters.",
+      "kind": "sql",
+      "sql": "WITH clusters AS (\n  SELECT ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session,\n         anyIf(replaceRegexpOne(if(Attributes['pod'] != '', Attributes['pod'], ResourceAttributes['k8s.pod.name']), '-head-[a-z0-9]+$', ''), match(if(Attributes['pod'] != '', Attributes['pod'], ResourceAttributes['k8s.pod.name']), '-head-[a-z0-9]+$')) AS name,\n         any(ResourceAttributes['k8s.namespace.name']) AS namespace\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_node_cpu_count' AND Attributes['IsHeadNode'] = 'true' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY k8s_cluster, session),\ns AS (\n  SELECT toStartOfInterval(TimeUnix, toIntervalSecond({step:UInt32})) AS t, ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session, if(Attributes['ip'] != '', Attributes['ip'], Attributes['NodeAddress']) AS node,\n         Attributes['GpuIndex'] AS gpu, argMax(Value, TimeUnix) AS v, max(TimeUnix) AS at\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_node_gpus_utilization' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY t, k8s_cluster, session, node, gpu),\nnamed AS (\n  SELECT s.t AS t, s.k8s_cluster AS k8s_cluster, s.session AS session, if(c.name != '', if(c.namespace != '', concat(c.namespace, '/', c.name), c.name), concat('session ', s.session)) AS cluster, s.v AS v, s.at AS at\n  FROM s LEFT JOIN clusters AS c ON c.k8s_cluster = s.k8s_cluster AND c.session = s.session)\nSELECT t, if(k8s_cluster != '', concat(cluster, ' (', k8s_cluster, ')'), cluster) AS \"Cluster\",\n       round(avg(v) / 100, 4) AS \"GPU\"\nFROM named\nWHERE (t, k8s_cluster, cluster, session) IN (SELECT t, k8s_cluster, cluster, argMax(session, at) FROM named GROUP BY t, k8s_cluster, cluster)\nGROUP BY t, k8s_cluster, cluster ORDER BY t, \"Cluster\"",
+      "display": {
+        "style": "line",
+        "topN": 10
+      },
+      "unit": "percent",
+      "width": 24,
+      "height": 7
+    },
+    {
+      "section": "work",
+      "id": "ray-tasks-active",
+      "title": "Tasks by state",
+      "description": "Tasks waiting, scheduled and running, per bucket (finished and failed tasks are in the table). A state Ray reports from both a task's owner and its executor nets out, as Ray counts it.",
+      "kind": "sql",
+      "sql": "SELECT t, state AS \"State\", sum(v) AS \"Tasks\" FROM (\n  SELECT toStartOfInterval(TimeUnix, toIntervalSecond({step:UInt32})) AS t, Attributes['State'] AS state, cityHash64(ResourceAttributes, Attributes) AS sid, argMax(Value, TimeUnix) AS v\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_tasks' AND Attributes['State'] NOT IN ('FINISHED', 'FAILED') AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY t, state, sid)\nGROUP BY t, state HAVING \"Tasks\" != 0 ORDER BY t, \"State\"",
+      "display": {
+        "style": "area",
+        "stack": true,
+        "topN": 10
+      },
+      "unit": "count",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "work",
+      "id": "ray-actors",
+      "title": "Actors by state",
+      "description": "Actors per state as the cluster's GCS reports them, per bucket.",
+      "kind": "sql",
+      "sql": "SELECT t, state AS \"State\", sum(v) AS \"Actors\" FROM (\n  SELECT toStartOfInterval(TimeUnix, toIntervalSecond({step:UInt32})) AS t, Attributes['State'] AS state, cityHash64(ResourceAttributes, Attributes) AS sid, argMax(Value, TimeUnix) AS v\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_actors' AND Attributes['Source'] = 'gcs' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY t, state, sid)\nGROUP BY t, state HAVING \"Actors\" != 0 ORDER BY t, \"State\"",
+      "display": {
+        "style": "area",
+        "stack": true,
+        "topN": 10
+      },
+      "unit": "count",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "work",
+      "id": "ray-tasks-by-name",
+      "title": "Tasks by name",
+      "description": "Per task or actor method name: tasks active at the end of the range, and finished and failed ones, as each worker last reported them.",
+      "kind": "sql",
+      "sql": "WITH last AS (\n  SELECT Attributes['Name'] AS name, Attributes['State'] AS state, argMax(Value, TimeUnix) AS v\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_tasks' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY cityHash64(ResourceAttributes, Attributes), name, state)\nSELECT name AS \"Task\", sumIf(v, state NOT IN ('FINISHED', 'FAILED')) AS \"Active\", sumIf(v, state = 'FINISHED') AS \"Finished\",\n       sumIf(v, state = 'FAILED') AS \"Failed\"\nFROM last GROUP BY name HAVING \"Active\" + \"Finished\" + \"Failed\" \u003e 0\nORDER BY \"Failed\" DESC, \"Finished\" DESC, \"Task\" LIMIT 100",
+      "width": 24,
+      "height": 7
+    },
+    {
+      "section": "objects",
+      "id": "ray-object-store-used",
+      "title": "Object store used by cluster",
+      "description": "Each cluster's object store memory in use, summed over its nodes, per bucket.",
+      "kind": "sql",
+      "sql": "WITH clusters AS (\n  SELECT ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session,\n         anyIf(replaceRegexpOne(if(Attributes['pod'] != '', Attributes['pod'], ResourceAttributes['k8s.pod.name']), '-head-[a-z0-9]+$', ''), match(if(Attributes['pod'] != '', Attributes['pod'], ResourceAttributes['k8s.pod.name']), '-head-[a-z0-9]+$')) AS name,\n         any(ResourceAttributes['k8s.namespace.name']) AS namespace\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_node_cpu_count' AND Attributes['IsHeadNode'] = 'true' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY k8s_cluster, session),\ns AS (\n  SELECT toStartOfInterval(TimeUnix, toIntervalSecond({step:UInt32})) AS t, ResourceAttributes['k8s.cluster.name'] AS k8s_cluster, Attributes['SessionName'] AS session, if(Attributes['ip'] != '', Attributes['ip'], Attributes['NodeAddress']) AS node,\n         Attributes['GpuIndex'] AS gpu, argMax(Value, TimeUnix) AS v, max(TimeUnix) AS at\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_object_store_used_memory' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY t, k8s_cluster, session, node, gpu),\nnamed AS (\n  SELECT s.t AS t, s.k8s_cluster AS k8s_cluster, s.session AS session, if(c.name != '', if(c.namespace != '', concat(c.namespace, '/', c.name), c.name), concat('session ', s.session)) AS cluster, s.v AS v, s.at AS at\n  FROM s LEFT JOIN clusters AS c ON c.k8s_cluster = s.k8s_cluster AND c.session = s.session)\nSELECT t, if(k8s_cluster != '', concat(cluster, ' (', k8s_cluster, ')'), cluster) AS \"Cluster\",\n       round(sum(v), 4) AS \"Used\"\nFROM named\nWHERE (t, k8s_cluster, cluster, session) IN (SELECT t, k8s_cluster, cluster, argMax(session, at) FROM named GROUP BY t, k8s_cluster, cluster)\nGROUP BY t, k8s_cluster, cluster ORDER BY t, \"Cluster\"",
+      "display": {
+        "style": "area",
+        "topN": 10
+      },
+      "unit": "bytes",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "objects",
+      "id": "ray-object-store-location",
+      "title": "Object store by location",
+      "description": "Object bytes by where they live: shared memory, the fallback on disk, or spilled.",
+      "kind": "sql",
+      "sql": "SELECT t, loc AS \"Location\", sum(v) AS \"Bytes\" FROM (\n  SELECT toStartOfInterval(TimeUnix, toIntervalSecond({step:UInt32})) AS t, Attributes['Location'] AS loc, cityHash64(ResourceAttributes, Attributes) AS sid, argMax(Value, TimeUnix) AS v\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_object_store_memory' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY t, loc, sid)\nGROUP BY t, loc ORDER BY t, \"Location\"",
+      "display": {
+        "style": "area",
+        "stack": true
+      },
+      "unit": "bytes",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "operator",
+      "id": "ray-jobs",
+      "title": "RayJobs",
+      "description": "One row per RayJob the operator reported in the range: its last deployment status, and the execution duration and retries once it has finished or is retrying (kuberay_job_execution_duration_seconds).",
+      "kind": "sql",
+      "sql": "WITH st AS (\n  SELECT Attributes['uid'] AS uid, any(Attributes['namespace']) AS ns, any(Attributes['name']) AS name,\n         argMax(Attributes['deployment_status'], TimeUnix) AS status, max(TimeUnix) AS seen, any(ResourceAttributes['k8s.cluster.name']) AS k8s_cluster\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'kuberay_job_deployment_status' AND Value = 1 AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY uid),\ndur AS (\n  SELECT Attributes['uid'] AS uid, argMax(Value, TimeUnix) AS secs, argMax(Attributes['retry_count'], TimeUnix) AS retries\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'kuberay_job_execution_duration_seconds' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY uid)\nSELECT concat(st.ns, '/', st.name) AS \"RayJob\", st.k8s_cluster AS \"Kubernetes cluster\", st.status AS \"Status\",\n       if(d.uid = '', NULL, round(d.secs, 1)) AS \"Execution s\", if(d.uid = '', NULL, toUInt32OrZero(d.retries)) AS \"Retries\",\n       toDateTime(st.seen, 'UTC') AS \"Last seen\"\nFROM st LEFT JOIN dur AS d ON d.uid = st.uid\nORDER BY st.seen DESC, \"RayJob\" LIMIT 500",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "operator",
+      "id": "ray-job-status",
+      "title": "RayJobs by status",
+      "description": "RayJobs per last deployment status (Complete, Failed, Running, Retrying, …).",
+      "kind": "sql",
+      "sql": "SELECT status AS \"Status\", count() AS \"RayJobs\" FROM (\n  SELECT Attributes['uid'] AS uid, argMax(Attributes['deployment_status'], TimeUnix) AS status\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'kuberay_job_deployment_status' AND Value = 1 AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY uid)\nGROUP BY status ORDER BY \"RayJobs\" DESC, \"Status\"",
+      "display": {
+        "style": "barlist",
+        "color": "blue"
+      },
+      "unit": "count",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "operator",
+      "id": "ray-job-duration",
+      "title": "RayJob execution duration",
+      "description": "Each finished (or retrying) RayJob's execution duration, by when the operator last reported it, one series per final status.",
+      "kind": "sql",
+      "sql": "SELECT toStartOfInterval(seen, toIntervalSecond({step:UInt32})) AS t, status AS \"Status\", round(quantileExact(0.5)(secs), 1) AS \"p50 duration\"\nFROM (\n  SELECT Attributes['uid'] AS uid, argMax(Attributes['job_deployment_status'], TimeUnix) AS status, argMax(Value, TimeUnix) AS secs, max(TimeUnix) AS seen\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'kuberay_job_execution_duration_seconds' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY uid)\nGROUP BY t, status ORDER BY t, \"Status\"",
+      "display": {
+        "style": "bars"
+      },
+      "unit": "s",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "operator",
+      "id": "ray-cluster-status",
+      "title": "RayClusters",
+      "description": "One row per RayCluster the operator reported in the range: what owns it (a RayJob, a RayService, or None), whether it is provisioned, and how long provisioning took.",
+      "kind": "sql",
+      "sql": "SELECT concat(any(Attributes['namespace']), '/', any(Attributes['name'])) AS \"RayCluster\",\n       any(ResourceAttributes['k8s.cluster.name']) AS \"Kubernetes cluster\",\n       argMaxIf(Attributes['owner_kind'], TimeUnix, MetricName = 'kuberay_cluster_info') AS \"Owner\",\n       argMaxIf(Attributes['condition'], TimeUnix, MetricName = 'kuberay_cluster_condition_provisioned' AND Value = 1) AS \"Provisioned\",\n       if(countIf(MetricName = 'kuberay_cluster_provisioned_duration_seconds') = 0, NULL,\n          round(argMaxIf(Value, TimeUnix, MetricName = 'kuberay_cluster_provisioned_duration_seconds'), 1)) AS \"Provisioning s\",\n       toDateTime(max(TimeUnix), 'UTC') AS \"Last seen\"\nFROM otel_metrics_gauge\nWHERE MetricName IN ('kuberay_cluster_info', 'kuberay_cluster_condition_provisioned', 'kuberay_cluster_provisioned_duration_seconds') AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\nGROUP BY Attributes['uid']\nORDER BY \"Last seen\" DESC, \"RayCluster\" LIMIT 500",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "serve",
+      "id": "ray-serve-requests",
+      "title": "Serve requests by application",
+      "description": "HTTP requests per second through Ray Serve's proxies, one series per application (ray_serve_num_http_requests_total).",
+      "kind": "sql",
+      "sql": "WITH req AS (\n  SELECT ts, label, if(isNaN(pv), 0, if(v \u003c pv, v, v - pv)) AS inc FROM (\n    SELECT TimeUnix AS ts, Attributes['application'] AS label, Value AS v,\n           lagInFrame(Value, 1, nan) OVER (PARTITION BY cityHash64(ResourceAttributes, Attributes) ORDER BY TimeUnix\n                                           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS pv\n    FROM otel_metrics_sum\n    WHERE MetricName = 'ray_serve_num_http_requests_total' AND TimeUnix \u003e= {from:DateTime64(9)} - INTERVAL 15 MINUTE AND TimeUnix \u003c {to:DateTime64(9)})\n  WHERE ts \u003e= {from:DateTime64(9)})\nSELECT toStartOfInterval(ts, toIntervalSecond({step:UInt32})) AS t, if(label != '', label, '(no route)') AS \"Application\",\n       round(sum(inc) / {step:UInt32}, 3) AS \"Requests/s\"\nFROM req GROUP BY t, \"Application\" ORDER BY t, \"Application\"",
+      "display": {
+        "style": "line",
+        "topN": 10
+      },
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "serve",
+      "id": "ray-serve-errors",
+      "title": "Serve errors by code",
+      "description": "Failed HTTP requests per second through Ray Serve's proxies, one series per status code (ray_serve_num_http_error_requests_total).",
+      "kind": "sql",
+      "sql": "WITH err AS (\n  SELECT ts, label, if(isNaN(pv), 0, if(v \u003c pv, v, v - pv)) AS inc FROM (\n    SELECT TimeUnix AS ts, Attributes['error_code'] AS label, Value AS v,\n           lagInFrame(Value, 1, nan) OVER (PARTITION BY cityHash64(ResourceAttributes, Attributes) ORDER BY TimeUnix\n                                           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS pv\n    FROM otel_metrics_sum\n    WHERE MetricName = 'ray_serve_num_http_error_requests_total' AND TimeUnix \u003e= {from:DateTime64(9)} - INTERVAL 15 MINUTE AND TimeUnix \u003c {to:DateTime64(9)})\n  WHERE ts \u003e= {from:DateTime64(9)})\nSELECT toStartOfInterval(ts, toIntervalSecond({step:UInt32})) AS t, label AS \"Code\", round(sum(inc) / {step:UInt32}, 3) AS \"Errors/s\"\nFROM err GROUP BY t, label HAVING sum(inc) \u003e 0 ORDER BY t, \"Code\"",
+      "display": {
+        "style": "bars",
+        "stack": true,
+        "color": "danger"
+      },
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "serve",
+      "id": "ray-serve-latency",
+      "title": "Serve latency",
+      "description": "p50 and p95 of Ray Serve's HTTP request latency per bucket, over every application (ray_serve_http_request_latency_ms), interpolated inside its histogram buckets.",
+      "kind": "sql",
+      "sql": "WITH lat AS (\n  SELECT ts, app, bounds, if(isNaN(pc), arrayMap(x -\u003e 0., cur), if(c \u003c pc, cur, arrayMap((x, p) -\u003e greatest(x - p, 0), cur, prev))) AS incs FROM (\n    SELECT TimeUnix AS ts, Attributes['application'] AS app, ExplicitBounds AS bounds,\n           arrayMap(x -\u003e toFloat64(x), BucketCounts) AS cur, toFloat64(Count) AS c,\n           lagInFrame(toFloat64(Count), 1, nan) OVER w AS pc,\n           lagInFrame(arrayMap(x -\u003e toFloat64(x), BucketCounts), 1, arrayMap(x -\u003e toFloat64(x), BucketCounts)) OVER w AS prev\n    FROM otel_metrics_histogram\n    WHERE MetricName = 'ray_serve_http_request_latency_ms' AND TimeUnix \u003e= {from:DateTime64(9)} - INTERVAL 15 MINUTE AND TimeUnix \u003c {to:DateTime64(9)}\n    WINDOW w AS (PARTITION BY cityHash64(ResourceAttributes, Attributes, ExplicitBounds) ORDER BY TimeUnix\n                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING))\n  WHERE ts \u003e= {from:DateTime64(9)}),\nb AS (\n  SELECT toStartOfInterval(ts, toIntervalSecond({step:UInt32})) AS t, bounds, sumForEach(incs) AS c\n  FROM lat GROUP BY t, bounds)\nSELECT t, round(if(arrayFirstIndex(v -\u003e v \u003e= 0.5 * arraySum(c), arrayCumSum(c)) \u003e length(bounds), bounds[length(bounds)], if(arrayFirstIndex(v -\u003e v \u003e= 0.5 * arraySum(c), arrayCumSum(c)) = 1, 0, bounds[arrayFirstIndex(v -\u003e v \u003e= 0.5 * arraySum(c), arrayCumSum(c)) - 1]) + (bounds[arrayFirstIndex(v -\u003e v \u003e= 0.5 * arraySum(c), arrayCumSum(c))] - if(arrayFirstIndex(v -\u003e v \u003e= 0.5 * arraySum(c), arrayCumSum(c)) = 1, 0, bounds[arrayFirstIndex(v -\u003e v \u003e= 0.5 * arraySum(c), arrayCumSum(c)) - 1])) * (0.5 * arraySum(c) - if(arrayFirstIndex(v -\u003e v \u003e= 0.5 * arraySum(c), arrayCumSum(c)) = 1, 0, arrayCumSum(c)[arrayFirstIndex(v -\u003e v \u003e= 0.5 * arraySum(c), arrayCumSum(c)) - 1])) / c[arrayFirstIndex(v -\u003e v \u003e= 0.5 * arraySum(c), arrayCumSum(c))]), 1) AS \"p50\", round(if(arrayFirstIndex(v -\u003e v \u003e= 0.95 * arraySum(c), arrayCumSum(c)) \u003e length(bounds), bounds[length(bounds)], if(arrayFirstIndex(v -\u003e v \u003e= 0.95 * arraySum(c), arrayCumSum(c)) = 1, 0, bounds[arrayFirstIndex(v -\u003e v \u003e= 0.95 * arraySum(c), arrayCumSum(c)) - 1]) + (bounds[arrayFirstIndex(v -\u003e v \u003e= 0.95 * arraySum(c), arrayCumSum(c))] - if(arrayFirstIndex(v -\u003e v \u003e= 0.95 * arraySum(c), arrayCumSum(c)) = 1, 0, bounds[arrayFirstIndex(v -\u003e v \u003e= 0.95 * arraySum(c), arrayCumSum(c)) - 1])) * (0.95 * arraySum(c) - if(arrayFirstIndex(v -\u003e v \u003e= 0.95 * arraySum(c), arrayCumSum(c)) = 1, 0, arrayCumSum(c)[arrayFirstIndex(v -\u003e v \u003e= 0.95 * arraySum(c), arrayCumSum(c)) - 1])) / c[arrayFirstIndex(v -\u003e v \u003e= 0.95 * arraySum(c), arrayCumSum(c))]), 1) AS \"p95\"\nFROM b WHERE arraySum(c) \u003e 0 ORDER BY t",
+      "display": {
+        "style": "line"
+      },
+      "unit": "ms",
+      "width": 12,
+      "height": 7
+    },
+    {
+      "section": "serve",
+      "id": "ray-serve-replicas",
+      "title": "Serve replicas",
+      "description": "Per application and deployment: its replicas at the end of the range and how many reported healthy (ray_serve_deployment_replica_healthy).",
+      "kind": "sql",
+      "sql": "SELECT app AS \"Application\", deployment AS \"Deployment\", count() AS \"Replicas\", countIf(v = 1) AS \"Healthy\", toDateTime(max(at), 'UTC') AS \"Last seen\"\nFROM (\n  SELECT Attributes['application'] AS app, Attributes['deployment'] AS deployment, Attributes['replica'] AS replica,\n         argMax(Value, TimeUnix) AS v, max(TimeUnix) AS at\n  FROM otel_metrics_gauge\n  WHERE MetricName = 'ray_serve_deployment_replica_healthy' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}\n  GROUP BY app, deployment, replica)\nWHERE at \u003e= (SELECT max(TimeUnix) FROM otel_metrics_gauge WHERE MetricName = 'ray_serve_deployment_replica_healthy' AND TimeUnix \u003e= {from:DateTime64(9)} AND TimeUnix \u003c {to:DateTime64(9)}) - INTERVAL 5 MINUTE\nGROUP BY app, deployment ORDER BY \"Application\", \"Deployment\" LIMIT 500",
+      "width": 12,
+      "height": 7
+    }
+  ]
+}
