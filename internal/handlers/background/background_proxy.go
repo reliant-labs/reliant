@@ -42,13 +42,14 @@ func (s *Service) sendCommand(ctx context.Context, userID, commandType string, r
 }
 
 // daemonFailure is a failed daemon round trip as the svcerr kind the rpc
-// returns. A machine that is starting, asleep or absent is not a server
-// fault: Unavailable while it is on its way, FailedPrecondition when the user
-// has none (daemonerr.MachineState; ListProcesses used to return the second as
-// Internal, ELECTRON-A6). A daemon older than this server is FailedPrecondition
-// in the daemon's own words (daemonerr.Outdated). Anything else is Internal,
-// saying what was being done: the daemon's own words reach the user, the
-// router's and the transport's stay on the error as its logged cause.
+// returns. A machine that is starting, asleep or absent, or whose connection
+// dropped under the command, is not a server fault: Unavailable while it is on
+// its way, FailedPrecondition when the user has none (daemonerr.MachineState;
+// ListProcesses used to return the second as Internal, ELECTRON-A6). A daemon
+// older than this server is FailedPrecondition in the daemon's own words
+// (daemonerr.Outdated). Anything else is Internal, saying what was being done:
+// the daemon's own words reach the user, the router's and the transport's stay
+// on the error as its logged cause.
 func daemonFailure(doing string, err error) error {
 	if daemonerr.IsOutdated(err) {
 		return daemonerr.Outdated(err)
