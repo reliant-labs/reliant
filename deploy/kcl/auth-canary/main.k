@@ -134,16 +134,19 @@ _web = forge.Frontend {
 # callback (`forge cloud identity status auth-canary --setup-social`); their ids
 # and secrets are names in this env's store, set by a person. Open signup, so a
 # first social sign-in creates its account. No pass_tokens.
+# The names start RELIANT_IDENTITY_ only because prod's identity-reconciler may
+# read nothing else in a tenant's scope (OpenBao policy in control-plane
+# deploy/openbao/bootstrap.sh): any other name fails with "key vault denied".
 _identity = idn.for_env("auth-canary", forge.OnHosted {}) | {
     signup = "open"
     social = [
         forge.IdentityGoogle {
-            client_id = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_ID"}
-            client_secret = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_SECRET"}
+            client_id = forge.ManagedSecret {name = "RELIANT_IDENTITY_CANARY_GOOGLE_CLIENT_ID"}
+            client_secret = forge.ManagedSecret {name = "RELIANT_IDENTITY_CANARY_GOOGLE_CLIENT_SECRET"}
         }
         forge.IdentityGitHub {
-            client_id = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_ID"}
-            client_secret = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_SECRET"}
+            client_id = forge.ManagedSecret {name = "RELIANT_IDENTITY_CANARY_GITHUB_CLIENT_ID"}
+            client_secret = forge.ManagedSecret {name = "RELIANT_IDENTITY_CANARY_GITHUB_CLIENT_SECRET"}
         }
     ]
 }

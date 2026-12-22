@@ -21,7 +21,7 @@ SUPABASE_PUBLISHABLE_KEY = "sb_publishable_nEGDcVXoilzxvT3uenbs9w_CIvIkphk"
 # this line to add the identity's issuer, then to the identity alone, and
 # deploys each (a deploy renders from the repo: -D is refused there).
 # The env's managed identity (cloud identity status auth-canary).
-IDENTITY_ISSUER = "https://reliant-auth-canary-21088a.reliantidentity.com"
+IDENTITY_ISSUER = "https://reliant-auth-canary-a366e9.reliantidentity.com"
 _mcp_issuers = SUPABASE_ISSUER + "," + IDENTITY_ISSUER
 
 # The `reliant server api` process.
