@@ -176,6 +176,16 @@ export function CallProblemNotice({ s, problem }: { s: VoiceCallState; problem: 
   );
 }
 
+/** Saves again what could not be saved, once the call is over. */
+export function RetrySaving({ s }: { s: VoiceCallState }) {
+  if (!s.saveError || callActive(s.phase)) return null;
+  return (
+    <Button size="sm" variant="outline" className="shrink-0 touch:min-h-[44px]" onClick={() => void s.retrySave()} disabled={s.saving}>
+      Retry saving
+    </Button>
+  );
+}
+
 export function DismissCall({ s }: { s: VoiceCallState }) {
   return (
     <button

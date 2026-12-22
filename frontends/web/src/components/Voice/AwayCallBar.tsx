@@ -12,7 +12,7 @@ import { useShellFrame } from "../Layout/shell/shellFrame";
 import { usePendingApprovals } from "../../hooks/approval-queries";
 import { useSurface } from "../../lib/surfaceContext";
 import { cn } from "../../lib/utils";
-import { CallControls, CallProblemNotice, CallStatus, DismissCall, LevelMeter, problemOf, useOpenCallChat } from "./callParts";
+import { CallControls, CallProblemNotice, CallStatus, DismissCall, LevelMeter, RetrySaving, problemOf, useOpenCallChat } from "./callParts";
 import { useCallHome } from "./ComposerCallBar";
 import { callActive, useVoiceCallStore } from "./voiceCallStore";
 
@@ -87,6 +87,7 @@ function Bar() {
           )}
         </button>
       )}
+      <RetrySaving s={s} />
       {active ? <CallControls s={s} /> : <DismissCall s={s} />}
     </div>
   );

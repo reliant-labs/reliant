@@ -13,8 +13,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { create } from "zustand";
-import Button from "../forge-ui/button";
-import { CallControls, CallProblemNotice, CallStatus, DismissCall, LevelMeter, problemOf, useOpenCallChat } from "./callParts";
+import { CallControls, CallProblemNotice, CallStatus, DismissCall, LevelMeter, RetrySaving, problemOf, useOpenCallChat } from "./callParts";
 import { callActive, useVoiceCallStore, type VoiceCallState } from "./voiceCallStore";
 import "./voiceCallRuntime";
 
@@ -77,11 +76,7 @@ function CallBar({ chatId }: { chatId?: string | null }) {
       {notes.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 pt-1">
           <p className="min-w-0 flex-1 basis-56 text-ui text-warning-ink">{notes.join(" ")}</p>
-          {s.saveError && !active && (
-            <Button size="sm" variant="outline" className="touch:min-h-[44px]" onClick={() => void s.retrySave()} disabled={s.saving}>
-              Retry saving
-            </Button>
-          )}
+          <RetrySaving s={s} />
         </div>
       )}
     </div>

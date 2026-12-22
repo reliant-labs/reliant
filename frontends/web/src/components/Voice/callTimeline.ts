@@ -14,7 +14,7 @@ const NEW_CALL_AFTER_MS = 10 * 60_000;
 
 type Row = Pick<Message, "role" | "displayStyle" | "contentBlocks" | "createdAt">;
 
-const text = (m: Row) => m.contentBlocks.find((b) => b.type === ContentBlockType.TEXT)?.content ?? "";
+const text = (m: Row) => m.contentBlocks?.find((b) => b.type === ContentBlockType.TEXT)?.content ?? "";
 
 /** What the voice agent sent into its chat for the person's request: they never wrote it. */
 function isRelay(m: Row): boolean {
@@ -44,7 +44,7 @@ export function withoutCallPlumbing<T extends Row>(messages: T[]): T[] {
       relaying = false;
       return true;
     }
-    return !relaying || m.contentBlocks.some((b) => b.type === ContentBlockType.TOOL_CALL);
+    return !relaying || !!m.contentBlocks?.some((b) => b.type === ContentBlockType.TOOL_CALL);
   });
 }
 
