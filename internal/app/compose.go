@@ -96,6 +96,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
+	"github.com/reliant-labs/reliant/internal/handlers/light_tool"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
 	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
@@ -1315,6 +1316,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineUsage:           g.EngineUsage(),
 		Wait:                  g.Wait(),
 		Memories:              g.Memories(),
+		LightTool:             g.LightTool(),
 	})
 }
 
@@ -3013,5 +3015,13 @@ func (g *Graph) newDBLocks() (dblock.Service, error) {
 func (g *Graph) newSessions() (*Sessions, error) {
 	return NewSessions(SessionsDeps{
 		Pools: g.DBPools(),
+	})
+}
+
+// newLightTool constructs the light-tool handler (internal/handlers/light_tool).
+func (g *Graph) newLightTool() (*light_tool.Service, error) {
+	return light_tool.New(light_tool.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
 	})
 }
