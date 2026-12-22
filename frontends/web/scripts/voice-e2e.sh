@@ -105,6 +105,11 @@ if [ -n "$key" ]; then
 fi
 echo "report: $report"
 
+# Chat-only exercises tools and transcripts without opening speech sessions.
+if [ "$only" = "--voice-chat-only" ]; then
+  exit "$rc"
+fi
+
 # Metering: every voice session this run started, and what it charged. The
 # cost is recomputed from the row's recorded usage and its own rates
 # (internal/db VoiceSpeechCostUSDNanos): (ms × per-minute / 60000 + chars ×

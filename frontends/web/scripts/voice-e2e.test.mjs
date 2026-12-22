@@ -115,9 +115,11 @@ test("runner preserves live-test failure and restores wallet", () => {
   assert.match(r.stdout, /wallet restored/);
 });
 
-test("voice-chat-only mode also works without a directory", () => {
-  // This mode does not drain the wallet; the npx fixture only performs drain
-  // when the runner provided it.
-  const r = run(["--voice-chat-only"], [funded], { VOICE_E2E_DRAIN: ":" });
-  assert.equal(r.status, 0, r.stderr);
-});
+for (const rc of [0, 7]) {
+  test(`voice-chat-only mode needs no speech sessions and preserves exit status ${rc}`, () => {
+    // Chat-only never drains the wallet or opens a speech session.
+    const r = run(["--voice-chat-only"], [], { VOICE_E2E_DRAIN: ":", TEST_RC: String(rc) });
+    assert.equal(r.status, rc, r.stderr);
+    assert.doesNotMatch(r.queries, /SELECT coalesce\(json_agg/);
+  });
+}
