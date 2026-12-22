@@ -34,7 +34,7 @@ function fakeProcesses(t, table) {
     t.mock.method(childProcess, name, (command) => assert.fail(`shelled out: ${command}`));
   }
   const probe = (pid) => (table[pid] ? { status: 'ok', ppid: 1, startedAt: at(0), command: CLI, ...table[pid] } : { status: 'gone' });
-  return { stopped, probe, probeAsync: async (pid) => probe(pid), terminate: (pid) => stopped.push(pid) };
+  return { stopped, probe, probeAsync: async (pid) => probe(pid), terminate: (pid) => { stopped.push(pid); delete table[pid]; } };
 }
 
 function setup(t, { table, state, record, isDevelopment = false }) {
@@ -193,6 +193,81 @@ test('the record of a daemon that has exited is cleared', async (t) => {
   const { instance, statePath, stopped } = setup(t, { table: {}, state: { supervisor: 'electron' }, record: {} });
   await instance.cleanupLeftoverDaemon();
   assert.deepEqual(stopped, []);
+  assert.ok(!fs.existsSync(statePath));
+});
+
+for (const record of [{}, undefined]) {
+  test(`replacement startup waits for delayed shutdown (${record ? 'recorded' : 'older app'})`, async (t) => {
+    const { instance, dataDir, statePath, stopped } = setup(t, {
+      table: { [DAEMON]: { command: APP_BINARY } }, state: { supervisor: 'electron' }, record,
+    });
+    const savedEnv = { ...process.env };
+    t.after(() => { process.env = savedEnv; });
+    delete process.env.RELIANT_EXTERNAL_BACKEND;
+    process.env.TOOLS_DAEMON_PORT = '9190';
+    let releaseLock;
+    let probing;
+    let locked = true;
+    const draining = new Promise((resolve) => { probing = resolve; });
+    const exited = new Promise((resolve) => { releaseLock = resolve; });
+    instance.processes.terminate = (pid) => stopped.push(pid);
+    instance.processes.probeAsync = async () => {
+      probing();
+      await exited;
+      return { status: 'gone' };
+    };
+    const reachedReplacement = new Error('replacement reached');
+    let replacement = false;
+    instance.getBinaryPath = () => {
+      assert.equal(locked, false, 'replacement must not contend for daemon.lock');
+      replacement = true;
+      throw reachedReplacement;
+    };
+    instance.cleanup = async () => {};
+    const startup = assert.rejects(instance.start(), (error) => error === reachedReplacement);
+    await draining;
+    assert.deepEqual(stopped, [DAEMON]);
+    assert.equal(replacement, false);
+    assert.ok(fs.existsSync(statePath), 'keep the runtime record while draining');
+    if (record) assert.ok(fs.existsSync(path.join(dataDir, RECORD_FILE)));
+    locked = false;
+    releaseLock();
+    await startup;
+    assert.equal(replacement, true);
+    assert.ok(!fs.existsSync(statePath));
+    assert.ok(!fs.existsSync(path.join(dataDir, RECORD_FILE)));
+  });
+}
+
+for (const status of ['ok', 'unknown']) {
+  test(`unverified shutdown (${status}) fails startup with evidence intact and can be retried`, async (t) => {
+    const { instance, dataDir, statePath, stopped } = setup(t, {
+      table: { [DAEMON]: { command: APP_BINARY } }, state: { supervisor: 'electron' }, record: {},
+    });
+    instance.startupTimeout = 5;
+    instance.processes.terminate = (pid) => stopped.push(pid);
+    instance.processes.probeAsync = async () => ({ status, startedAt: at(0) });
+    instance.getBinaryPath = () => assert.fail('spawned before shutdown');
+    await assert.rejects(instance.start(), /Please retry startup shortly/);
+    assert.deepEqual(stopped, [DAEMON], 'only graceful termination is attempted');
+    assert.equal(instance.hasSweptOrphans, false);
+    assert.ok(fs.existsSync(statePath));
+    assert.ok(fs.existsSync(path.join(dataDir, RECORD_FILE)));
+    instance.processes.probe = () => ({ status: 'gone' });
+    await instance.cleanupLeftoverDaemon();
+    assert.ok(!fs.existsSync(statePath));
+    assert.ok(!fs.existsSync(path.join(dataDir, RECORD_FILE)));
+  });
+}
+
+test('a reused pid during shutdown proves the original process exited', async (t) => {
+  const { instance, statePath, stopped } = setup(t, {
+    table: { [DAEMON]: { command: APP_BINARY } }, state: { supervisor: 'electron' }, record: {},
+  });
+  instance.processes.terminate = (pid) => stopped.push(pid);
+  instance.processes.probeAsync = async () => ({ status: 'ok', startedAt: at(60) });
+  await instance.cleanupLeftoverDaemon();
+  assert.deepEqual(stopped, [DAEMON]);
   assert.ok(!fs.existsSync(statePath));
 });
 

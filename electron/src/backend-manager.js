@@ -1109,7 +1109,7 @@ class BackendManager {
         return;
       }
 
-      const { leftover, exited, reason } = daemonOwnership.classifyDaemon(
+      const { leftover, exited, startedAt, reason } = daemonOwnership.classifyDaemon(
         { dataDir, pid: state.pid, state, isDevelopment: this.isDevelopment },
         this.processes
       );
@@ -1120,13 +1120,20 @@ class BackendManager {
       }
       if (leftover) {
         log.warn(`[BackendManager] Stopping leftover daemon PID ${state.pid} (${reason})`);
-        this.processes.terminate(state.pid);
+        try {
+          this.processes.terminate(state.pid);
+        } catch (error) {
+          if (error.code !== 'ESRCH') throw error;
+        }
+        await daemonOwnership.waitForDaemonExit(state.pid, startedAt, this.processes, this.startupTimeout);
       }
-      fs.unlinkSync(statePath);
+      fs.rmSync(statePath, { force: true });
       daemonOwnership.forgetDaemon(dataDir, state.pid);
     } catch (error) {
-      // Never a reason not to start.
-      log.error('[BackendManager] Leftover daemon cleanup failed (continuing):', error.message);
+      // Do not spawn over a daemon that may still hold the data-directory lock.
+      // start() leaves the cold-start check armed so the caller can retry.
+      log.error('[BackendManager] Leftover daemon cleanup failed:', error.message);
+      throw error;
     }
   }
 

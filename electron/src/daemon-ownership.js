@@ -129,6 +129,19 @@ async function recordSpawnedDaemon(dataDir, pid, processes = systemProcesses) {
   return true;
 }
 
+/** Wait for the identified process, not just its pid, to release its locks. */
+async function waitForDaemonExit(pid, startedAt, processes = systemProcesses, timeoutMs = 30000) {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    const daemon = await processes.probeAsync(pid);
+    if (daemon.status === 'gone' || (daemon.status === 'ok' && !sameStart(startedAt, daemon.startedAt))) return;
+    // An unknown probe is not proof of exit. Keep the records and retry until
+    // the deadline, without ever escalating to SIGKILL.
+    await new Promise((resolve) => setTimeout(resolve, Math.min(100, Math.max(0, deadline - performance.now()))));
+  }
+  throw new Error(`Leftover daemon PID ${pid} is still draining or its exit could not be verified. Please retry startup shortly.`);
+}
+
 /** Drop the record of a daemon that has exited. Another daemon's record stays. */
 function forgetDaemon(dataDir, pid) {
   if (readRecord(dataDir)?.pid === pid) fs.rmSync(path.join(dataDir, RECORD_FILE), { force: true });
@@ -142,7 +155,7 @@ function forgetDaemon(dataDir, pid) {
  * checked to be this app's instance. It is the proof for a daemon left behind
  * by an app older than RECORD_FILE: see startedByOlderApp.
  *
- * @returns {{leftover: boolean, exited?: boolean, reason: string}}
+ * @returns {{leftover: boolean, exited?: boolean, startedAt?: number, reason: string}}
  */
 function classifyDaemon({ dataDir, pid, state, isDevelopment }, processes = systemProcesses) {
   const leave = (reason) => ({ leftover: false, reason });
@@ -159,10 +172,10 @@ function classifyDaemon({ dataDir, pid, state, isDevelopment }, processes = syst
   if (record.appPid === process.pid) return leave('started by this run of the app');
 
   const app = processes.probe(record.appPid);
-  if (app.status === 'gone') return { leftover: true, reason: `the app that started it (pid ${record.appPid}) is gone` };
+  if (app.status === 'gone') return { leftover: true, startedAt: daemon.startedAt, reason: `the app that started it (pid ${record.appPid}) is gone` };
   if (app.status !== 'ok') return leave('could not tell whether its app is running');
   if (sameStart(record.appStartedAt, app.startedAt)) return leave(`its app (pid ${record.appPid}) is running`);
-  return { leftover: true, reason: `the app that started it is gone (pid ${record.appPid} is another process now)` };
+  return { leftover: true, startedAt: daemon.startedAt, reason: `the app that started it is gone (pid ${record.appPid} is another process now)` };
 }
 
 /**
@@ -186,7 +199,7 @@ function startedByOlderApp({ daemon, pid, state, isDevelopment }) {
   const recordedAt = Date.parse(state.started_at);
   if (!(daemon.startedAt <= recordedAt + START_TOLERANCE_MS)) return leave('another process now has the recorded pid');
   if (daemon.ppid > 1) return leave(`its parent (pid ${daemon.ppid}) may be running`);
-  return { leftover: true, reason: 'started by an older version of this app, which is gone' };
+  return { leftover: true, startedAt: daemon.startedAt, reason: 'started by an older version of this app, which is gone' };
 }
 
 module.exports = {
@@ -196,4 +209,5 @@ module.exports = {
   parseProbe,
   recordSpawnedDaemon,
   systemProcesses,
+  waitForDaemonExit,
 };
