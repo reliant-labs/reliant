@@ -170,8 +170,9 @@ function classifyDaemon({ dataDir, pid, state, isDevelopment }, processes = syst
  * daemon says so itself: it runs the app's own `reliant-backend`, its runtime
  * record is in the app's own data directory, and names the app as its
  * supervisor. A daemon someone runs as a service says "systemd:<unit>" or
- * nothing. Without this, updating the app after a crash would leave a daemon
- * holding the lock the new one needs.
+ * nothing. And that app must be gone: it is its daemon's parent while it runs,
+ * so another running copy of the app keeps its own. Without this, updating the
+ * app after a crash would leave a daemon holding the lock the new one needs.
  *
  * Not in development, where the app and a CLI daemon share a data directory.
  */

@@ -130,6 +130,19 @@ test('a process that cannot be read is left running', async (t) => {
   assert.deepEqual(stopped, []);
 });
 
+test('a second copy of the app leaves the daemon of a running older copy alone', async (t) => {
+  // Two installed copies share a data directory, and an older one wrote no
+  // record, so its live daemon shows every sign of ours. Its parent is the
+  // running app: that is what a leftover never has.
+  const { instance, statePath, stopped } = setup(t, {
+    table: { [DAEMON]: { ppid: OLD_APP, command: APP_BINARY }, [OLD_APP]: { startedAt: at(-1) } },
+    state: { supervisor: 'electron' },
+  });
+  await instance.cleanupLeftoverDaemon();
+  assert.deepEqual(stopped, []);
+  assert.ok(fs.existsSync(statePath));
+});
+
 test('in development a daemon with no record is left running', async (t) => {
   // A dev app and a CLI daemon of the same checkout share a data directory.
   const { instance, stopped } = setup(t, {
