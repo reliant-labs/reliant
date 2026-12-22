@@ -121,12 +121,17 @@ Windows), the runtime:
    idle time and with tool calls running. It still needs no background
    process running that the exec would stop, and the terminals idle for 10
    minutes (an open terminal session does not survive the exec). Its drain
-   lasts up to `selfOverdueDrain` (10 minutes, the managed drain's cap D5,
-   which covers the shell tool's 10-minute foreground ceiling) and ends as
-   soon as nothing runs. If a call is still running then, the install is
+   lasts up to `selfOverdueDrain` (10 minutes, the managed drain's cap D5)
+   and ends as soon as nothing runs. That covers an agent's foreground
+   command (the shell tool's 10-minute ceiling) but not a workflow `run`
+   step, which is bounded by its node's own timeout and may run for hours. If a call is still running then, the install is
    declined like any other and the daemon serves `selfOverdueRetry` (5
-   minutes) before it drains again. 0 turns the bound off: the daemon waits
-   for a quiet moment however long that takes. A terminal used while it
+   minutes) before it drains again, doubling with each further decline up to
+   `selfOverdueRetryMax` (2 hours), so a machine whose commands outlast the
+   drain is not refusing new work most of the time. The backoff does not get
+   such a machine updated: while a longer command is running at every
+   attempt, every attempt is declined, and fewer attempts find a gap later. 0 turns the bound off: the daemon
+   waits for a quiet moment however long that takes. A terminal used while it
    drains declines the install at once (the terminal is still served, and the
    exec would end its session), just as running work left at the drain's end
    does. This departs from the design's D6 ("user-owned machines are never
@@ -135,7 +140,7 @@ Windows), the runtime:
    2026-12-15), the 30-minute
    default applies to every daemon started with `--auto-update`, so a busy
    one refuses new work for at most 10 minutes per attempt while running
-   commands finish, then installs.
+   commands finish, then installs if they did.
 4. A **RestartRequested** only makes it sooner: at security or emergency
    urgency, once its deadline has passed, the daemon installs without the idle
    time and despite those background processes. Any other urgency changes
