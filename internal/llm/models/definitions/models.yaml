@@ -1769,9 +1769,7 @@ models:
   # skips thinking. Thinking text is empty unless asked for, and replayed
   # thinking blocks are bound to their prefix, as on Opus/Sonnet 5.6.
   #
-  # In no tier: it has no claude subscription or reliant gateway mapping, so
-  # leading [fast]/[cheap]/[meta] would move a user with both a subscription
-  # and an API key off the subscription's haiku-4.5 and onto the key.
+  # Selectable by name; existing [fast]/[cheap]/[meta] defaults stay unchanged.
   #
   # No `reliant` mapping until control-plane prices and routes it: see the note
   # above claude-5.6-opus. Copilot: none until its /models is seen serving it.
@@ -1789,8 +1787,8 @@ models:
       thinking_levels: [low, medium, high, xhigh]
       supported_file_types: [image, pdf, text]
     providers:
-      # No `claude` (subscription) mapping: that driver sends each model under a
-      # claude-cli request profile, and there is none for haiku-5.5.
+      - driver: claude
+        api_model: claude-haiku-5-5
       - driver: anthropic
         api_model: claude-haiku-5-5
       - driver: openrouter

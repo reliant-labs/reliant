@@ -160,6 +160,7 @@ var catalogContextLimits = []struct {
 	{"gemini-3.5-flash", "openrouter", 1048576, 65536, "OpenRouter"},
 	{"gemini-2.5-pro", "gemini", 1048576, 65536, "Gemini API gemini-2.5-pro"},
 	{"gemini-2.5-pro", "openrouter", 1048576, 65536, "OpenRouter"},
+	{"claude-5.5-haiku", "claude", 1000000, 128000, "Anthropic haiku-5-5 (subscription)"},
 	{"claude-5.5-haiku", "anthropic", 1000000, 128000, "Anthropic haiku-5-5"},
 	{"claude-5.5-haiku", "openrouter", 1000000, 128000, "OpenRouter"},
 	{"claude-4.5-haiku", "anthropic", 200000, 64000, "Anthropic haiku-4-5"},

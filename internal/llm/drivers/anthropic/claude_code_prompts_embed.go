@@ -60,6 +60,7 @@ const (
 	apiModelOpus55   = "claude-opus-5-5"
 	apiModelOpus56   = "claude-opus-5-6"
 	apiModelSonnet56 = "claude-sonnet-5-6"
+	apiModelHaiku55  = "claude-haiku-5-5"
 )
 
 // claudeCodeProfile is the complete per-model request fingerprint: which prompt
@@ -277,6 +278,9 @@ var claudeCodeProfiles = map[string]claudeCodeProfile{
 	apiModelOpus55:  profileOpus55,
 	// fable-5.2 needs claude-cli >= 2.1.290; see profileFable52.
 	apiModelFable52: profileFable52,
+	// The 2.1.293 bundle names Haiku 5.5. Reuse the existing 2.1.321
+	// profile; this mapping has not been verified against the live API.
+	apiModelHaiku55: profileFable52,
 	// Opus/Sonnet 5.6 need claude-cli >= 2.1.354; see profile56.
 	apiModelOpus56:   profile56,
 	apiModelSonnet56: profile56,

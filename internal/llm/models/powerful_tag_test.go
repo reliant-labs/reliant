@@ -268,6 +268,7 @@ func TestClaudeHaiku55AndFable52ProviderMappings(t *testing.T) {
 
 	for id, want := range map[string]map[string]string{
 		"claude-5.5-haiku": {
+			"claude":     "claude-haiku-5-5",
 			"anthropic":  "claude-haiku-5-5",
 			"openrouter": "anthropic/claude-haiku-5.5",
 		},
