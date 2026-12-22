@@ -25,9 +25,8 @@ var serializationFailure = orm.RetryOnSQLState("40001")
 // nothing is left half written, and nobody has to act. At ERROR each one was
 // an issue event (prod 18806749) for a write that then committed.
 //
-// A transaction that ran out of attempts did not happen. RunTx returns it as
-// svcerr.Aborted, with the conflict as its cause, and it stays a failure here
-// and at the caller.
+// A transaction that ran out of attempts did not happen. The caller that owns
+// it finds out, not this layer, so terminaltx.Run reports that at ERROR.
 func retriedConflict(err error) bool {
 	return serializationFailure(err) && !errors.Is(err, svcerr.ErrAborted)
 }
