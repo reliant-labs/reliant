@@ -320,6 +320,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix connect-errors`](#reliant-forge-fix-connect-errors) | Rewrite fixed-message connect.NewError calls to pkg/svcerr, wire-identically, and list the rest |
 | [`reliant forge fix crud-request-factories`](#reliant-forge-fix-crud-request-factories) | Point lifecycle tests at collision-safe request factories |
 | [`reliant forge fix derive-contract`](#reliant-forge-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
+| [`reliant forge fix dev-log-forged-lines`](#reliant-forge-fix-dev-log-forged-lines) | Stop a browser message from forging log lines in .forge/logs: the dev-log receivers prefix every line and strip control characters |
 | [`reliant forge fix entity-type-alias`](#reliant-forge-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
 | [`reliant forge fix forwarder-credential-owner`](#reliant-forge-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`reliant forge fix golangci-append-assign`](#reliant-forge-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
@@ -329,6 +330,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix middleware-get-operator`](#reliant-forge-fix-middleware-get-operator) | Add middleware.GetOperator to the owned middleware.go, so an admin action's handler can name the operator running it |
 | [`reliant forge fix ml-kueue-wait-for-pods-ready`](#reliant-forge-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`reliant forge fix narrow-deps`](#reliant-forge-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
+| [`reliant forge fix native-expo-sdk-58`](#reliant-forge-fix-native-expo-sdk-58) | Name an Expo app still below SDK 58 (forge's scaffold is on 58): upgrade with Expo's tools, one SDK at a time |
+| [`reliant forge fix native-input-ref`](#reliant-forge-fix-native-input-ref) | Type the native Input's ref from TextInput, so one owned component compiles on React Native's legacy and strict APIs |
+| [`reliant forge fix native-metro-config`](#reliant-forge-fix-native-metro-config) | Give an Expo app on SDK 58 forge's current metro.config.js (the .js to .ts resolver, the dev-log receiver, the Metro port) |
+| [`reliant forge fix native-portable-runtime-imports`](#reliant-forge-fix-native-portable-runtime-imports) | Import the portable /interceptors runtime entry in an Expo app's shared hooks and query client, never the root barrel |
 | [`reliant forge fix observe-chain-logger`](#reliant-forge-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`reliant forge fix operatorkit`](#reliant-forge-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`reliant forge fix otel-collector-0.167`](#reliant-forge-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
@@ -343,6 +348,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix trimpath-default`](#reliant-forge-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`reliant forge fix tx-isolation`](#reliant-forge-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
 | [`reliant forge fix vite-runtime-shell`](#reliant-forge-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
+| [`reliant forge fix workspace-hooks-lazy-transport`](#reliant-forge-fix-workspace-hooks-lazy-transport) | Resolve the shared hooks package's transport at call time, not at import (a service module's client no longer throws before registration) |
 | [`reliant forge fix zod4-forms`](#reliant-forge-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
 | [`reliant forge frontend`](#reliant-forge-frontend) | Operate on built frontends |
 | [`reliant forge frontend sourcemaps`](#reliant-forge-frontend-sourcemaps) | File a frontend's source maps so its browser errors can be symbolicated |
@@ -373,6 +379,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix connect-errors`](#reliant-forge-lint-fix-connect-errors) | Rewrite fixed-message connect.NewError calls to pkg/svcerr, wire-identically, and list the rest |
 | [`reliant forge lint fix crud-request-factories`](#reliant-forge-lint-fix-crud-request-factories) | Point lifecycle tests at collision-safe request factories |
 | [`reliant forge lint fix derive-contract`](#reliant-forge-lint-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
+| [`reliant forge lint fix dev-log-forged-lines`](#reliant-forge-lint-fix-dev-log-forged-lines) | Stop a browser message from forging log lines in .forge/logs: the dev-log receivers prefix every line and strip control characters |
 | [`reliant forge lint fix entity-type-alias`](#reliant-forge-lint-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
 | [`reliant forge lint fix forwarder-credential-owner`](#reliant-forge-lint-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`reliant forge lint fix golangci-append-assign`](#reliant-forge-lint-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
@@ -382,6 +389,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix middleware-get-operator`](#reliant-forge-lint-fix-middleware-get-operator) | Add middleware.GetOperator to the owned middleware.go, so an admin action's handler can name the operator running it |
 | [`reliant forge lint fix ml-kueue-wait-for-pods-ready`](#reliant-forge-lint-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`reliant forge lint fix narrow-deps`](#reliant-forge-lint-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
+| [`reliant forge lint fix native-expo-sdk-58`](#reliant-forge-lint-fix-native-expo-sdk-58) | Name an Expo app still below SDK 58 (forge's scaffold is on 58): upgrade with Expo's tools, one SDK at a time |
+| [`reliant forge lint fix native-input-ref`](#reliant-forge-lint-fix-native-input-ref) | Type the native Input's ref from TextInput, so one owned component compiles on React Native's legacy and strict APIs |
+| [`reliant forge lint fix native-metro-config`](#reliant-forge-lint-fix-native-metro-config) | Give an Expo app on SDK 58 forge's current metro.config.js (the .js to .ts resolver, the dev-log receiver, the Metro port) |
+| [`reliant forge lint fix native-portable-runtime-imports`](#reliant-forge-lint-fix-native-portable-runtime-imports) | Import the portable /interceptors runtime entry in an Expo app's shared hooks and query client, never the root barrel |
 | [`reliant forge lint fix observe-chain-logger`](#reliant-forge-lint-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`reliant forge lint fix operatorkit`](#reliant-forge-lint-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`reliant forge lint fix otel-collector-0.167`](#reliant-forge-lint-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
@@ -396,6 +407,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix trimpath-default`](#reliant-forge-lint-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`reliant forge lint fix tx-isolation`](#reliant-forge-lint-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
 | [`reliant forge lint fix vite-runtime-shell`](#reliant-forge-lint-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
+| [`reliant forge lint fix workspace-hooks-lazy-transport`](#reliant-forge-lint-fix-workspace-hooks-lazy-transport) | Resolve the shared hooks package's transport at call time, not at import (a service module's client no longer throws before registration) |
 | [`reliant forge lint fix zod4-forms`](#reliant-forge-lint-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
 | [`reliant forge login`](#reliant-forge-login) | Authenticate to the control plane(s) this project declares |
 | [`reliant forge logout`](#reliant-forge-logout) | Forget the stored credential for this project's control plane(s) |
@@ -481,6 +493,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs receivers test`](#reliant-forge-obs-receivers-test) | Send a test alert to a receiver |
 | [`reliant forge obs session`](#reliant-forge-obs-session) | What one user did: a text timeline of navigations, clicks, failed requests and errors |
 | [`reliant forge obs sessions`](#reliant-forge-obs-sessions) | Real-user browser sessions: who hit errors, and which have a replay |
+| [`reliant forge obs skew`](#reliant-forge-obs-skew) | Version skew: which releases browsers still run, and how much traffic is on the live one |
 | [`reliant forge obs slo`](#reliant-forge-obs-slo) | SLOs: attainment, remaining error budget and burn; the error-budget verdict; suggested targets |
 | [`reliant forge obs slo check`](#reliant-forge-obs-slo-check) | The error-budget verdict on the env's SLOs, as an exit status: 0 pass, 1 spent or burning, 2 cannot tell |
 | [`reliant forge obs slo list`](#reliant-forge-obs-slo-list) | Every SLO of the env: SLI, error budget left, burn rates and state |
@@ -12045,6 +12058,7 @@ reliant forge env up <environment> [-- <dev-server flags>] [flags]
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--background` | `bool` | - | Detach long-running phases and return immediately (stop with 'forge env down `<env>`'). Cannot be combined with --watch. |
+| `--device-host` | `string` | - | Host a native (Expo) frontend uses to reach the API, instead of localhost: this machine's LAN address for a physical device, 10.0.2.2 for an Android emulator. Default: the FORGE_DEV_DEVICE_HOST environment variable, else localhost (reaches the iOS simulator only). forge never picks an interface or starts a tunnel; an explicit EXPO_PUBLIC_API_URL still wins. The API must listen on a non-loopback interface (forge warns when it does not). |
 | `--host-ready-timeout` | `duration` | `2m0s` | Maximum wait for host services to bind their ports, including compilation; exited runners fail immediately |
 | `--no-build` | `bool` | - | Skip the build phase (use already-built images / binaries) |
 | `--no-deploy` | `bool` | - | Skip the cluster apply phase (host services and frontends still launch) |
@@ -12611,6 +12625,7 @@ reliant forge fix [flags]
 | [`connect-errors`](#reliant-forge-fix-connect-errors) | Rewrite fixed-message connect.NewError calls to pkg/svcerr, wire-identically, and list the rest |
 | [`crud-request-factories`](#reliant-forge-fix-crud-request-factories) | Point lifecycle tests at collision-safe request factories |
 | [`derive-contract`](#reliant-forge-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
+| [`dev-log-forged-lines`](#reliant-forge-fix-dev-log-forged-lines) | Stop a browser message from forging log lines in .forge/logs: the dev-log receivers prefix every line and strip control characters |
 | [`entity-type-alias`](#reliant-forge-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
 | [`forwarder-credential-owner`](#reliant-forge-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`golangci-append-assign`](#reliant-forge-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
@@ -12620,6 +12635,10 @@ reliant forge fix [flags]
 | [`middleware-get-operator`](#reliant-forge-fix-middleware-get-operator) | Add middleware.GetOperator to the owned middleware.go, so an admin action's handler can name the operator running it |
 | [`ml-kueue-wait-for-pods-ready`](#reliant-forge-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`narrow-deps`](#reliant-forge-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
+| [`native-expo-sdk-58`](#reliant-forge-fix-native-expo-sdk-58) | Name an Expo app still below SDK 58 (forge's scaffold is on 58): upgrade with Expo's tools, one SDK at a time |
+| [`native-input-ref`](#reliant-forge-fix-native-input-ref) | Type the native Input's ref from TextInput, so one owned component compiles on React Native's legacy and strict APIs |
+| [`native-metro-config`](#reliant-forge-fix-native-metro-config) | Give an Expo app on SDK 58 forge's current metro.config.js (the .js to .ts resolver, the dev-log receiver, the Metro port) |
+| [`native-portable-runtime-imports`](#reliant-forge-fix-native-portable-runtime-imports) | Import the portable /interceptors runtime entry in an Expo app's shared hooks and query client, never the root barrel |
 | [`observe-chain-logger`](#reliant-forge-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`operatorkit`](#reliant-forge-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`otel-collector-0.167`](#reliant-forge-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
@@ -12634,6 +12653,7 @@ reliant forge fix [flags]
 | [`trimpath-default`](#reliant-forge-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`tx-isolation`](#reliant-forge-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
 | [`vite-runtime-shell`](#reliant-forge-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
+| [`workspace-hooks-lazy-transport`](#reliant-forge-fix-workspace-hooks-lazy-transport) | Resolve the shared hooks package's transport at call time, not at import (a service module's client no longer throws before registration) |
 | [`zod4-forms`](#reliant-forge-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
 
 **Flags:**
@@ -13027,6 +13047,8 @@ Point lifecycle tests at collision-safe request factories
 
 Update scaffolded CRUD lifecycle factory calls, including per-entity files. Edited calls that cannot be recognized safely are reported for manual migration.
 
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
+
 ```
 reliant forge fix crud-request-factories [flags]
 ```
@@ -13089,6 +13111,44 @@ reliant forge fix derive-contract <package-dir> [flags]
 | `--allow-dirty` | `bool` | - | Run over uncommitted changes in the package |
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+
+---
+
+#### reliant forge fix dev-log-forged-lines
+
+Stop a browser message from forging log lines in .forge/logs: the dev-log receivers prefix every line and strip control characters
+
+Fix the dev-log receiver of each web frontend: src/app/%5F_forge/log/route.ts
+(Next.js) and src/lib/devlog-plugin.ts (Vite).
+
+The receiver prints the browser's console output to the dev server's stdout,
+where 'forge env up' tees it to .forge/logs/`<env>`/frontend_`<name>`.log and agents
+grep '[browser:error]' and '[up]' lines. It prefixed only the FIRST line of an
+entry, so a message containing a newline, or an ANSI escape, put a line of the
+page's choosing into that log looking exactly like forge's own: a fake
+'[up] ready' or '[browser:error] ...'. Any page script (or injected content) in a
+dev browser could do it.
+
+The fixed receiver strips ANSI escapes and control characters (except newline
+and tab) and prefixes every line, so a forged prefix inside a message stays
+inside its own '[browser:`<level>`]' line.
+
+This replaces the file with forge's current copy when it is byte for byte one an
+earlier forge wrote (every release back to v1.0.0 is recognised). An edited
+receiver that still has the old single-prefix line is listed with the edit to
+make: add the sanitize() function and prefix each line (forge skill load migrations/v1.40.0/native-dev-loop ("Dev-log receivers sanitize output")).
+
+```
+reliant forge fix dev-log-forged-lines [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
 
 ---
 
@@ -13194,6 +13254,8 @@ This appends findcall to settings.govet.disable when govet has enable-all:
 true. A config that already names findcall (including explicit analyzer
 settings), or whose govet does not enable all, is left alone; one with no
 block-style disable list is listed with the item to add.
+
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
 
 ```
 reliant forge fix golangci-govet-findcall [flags]
@@ -13347,6 +13409,8 @@ forwarding to forge/pkg/authn as GetUser does. A middleware.go with no GetUser
 forwarding to authn (one rewritten past the template's shape) is listed, not
 rewritten; authn.GetOperator is the same call.
 
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
+
 ```
 reliant forge fix middleware-get-operator [flags]
 ```
@@ -13435,6 +13499,136 @@ reliant forge fix narrow-deps <package-dir> [flags]
 
 ---
 
+#### reliant forge fix native-expo-sdk-58
+
+Name an Expo app still below SDK 58 (forge's scaffold is on 58): upgrade with Expo's tools, one SDK at a time
+
+Name each Expo frontend whose package.json pins expo below 58.
+
+This rewrites nothing, by design. Dependency resolution belongs to Expo's own
+tools, and package.json is the file a project edits most, so a rewrite would
+almost never match and a wrong guess breaks installs. Upgrade one SDK at a time
+with 'npx expo install expo@~N.0.0 --fix' and 'npx expo-doctor', after the
+foundation repairs of the v1.40.0 playbook: forge skill load migrations/v1.40.0/native-sdk.
+
+'forge project disown `<path>`' keeps an app on its SDK and silences the note.
+
+```
+reliant forge fix native-expo-sdk-58 [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix native-input-ref
+
+Type the native Input's ref from TextInput, so one owned component compiles on React Native's legacy and strict APIs
+
+Replace packages/ui-native/src/components/input.tsx with forge's current Input
+when it is byte for byte the one an earlier forge copied there.
+
+The old Input typed its forwarded ref as the TextInput class, which React 19 and
+React Native 0.87's strict API reject. The current one derives the ref type from
+TextInput itself (React.ComponentRef\<typeof TextInput>) and annotates the
+exported component, so the same owned file typechecks on both. An edited Input is
+left alone with a note.
+
+```
+reliant forge fix native-input-ref [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix native-metro-config
+
+Give an Expo app on SDK 58 forge's current metro.config.js (the .js to .ts resolver, the dev-log receiver, the Metro port)
+
+Replace an Expo frontend's metro.config.js with forge's current one, when BOTH
+hold: the file is byte for byte the one forge wrote through v1.34.0, and the
+app is already on Expo SDK 58 or later (package.json's expo dependency). The
+current file is written for SDK 58's Metro; it is not valid on SDK 52, so on an
+older SDK nothing is rewritten.
+
+What the current file adds: a resolver retry that maps a generated client's
+./x_pb.js import to x_pb.ts (buf's import_extension=.js; without it any screen
+that imports a generated client fails 'expo export' with 'Unable to resolve'),
+the native half of the dev-log receiver (/__forge/log, sanitized the way the web
+receivers are), and the linked-runtime watch folders.
+
+An edited metro.config.js, or an unedited one on an older SDK, is listed with the
+section of the playbook to follow. The SDK upgrade itself is Expo's: forge skill load migrations/v1.40.0/native-sdk.
+
+```
+reliant forge fix native-metro-config [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix native-portable-runtime-imports
+
+Import the portable /interceptors runtime entry in an Expo app's shared hooks and query client, never the root barrel
+
+Move an Expo app's owned shared helpers, and the shared hooks workspace package's,
+off the web runtime's root barrel.
+
+The root barrel (@reliantlabs/forge-web-runtime) also re-exports browser-only
+modules (the web dev-log forwarder, DOM telemetry), and Metro does not
+tree-shake them out of a native production bundle. The portable entry
+(@reliantlabs/forge-web-runtime/interceptors) is exported by every published
+release of the runtime and is what an Expo app's connect.ts already imports.
+
+In each Expo frontend this replaces src/lib/query-client.ts and
+src/hooks/\{use-api-query,use-api-mutation,use-join,use-query-resource,
+use-optimistic-mutation\}.ts, and in a workspace project packages/hooks'
+use-api-query.ts and use-api-mutation.ts, with forge's current copy, when the
+file is byte for byte one an earlier forge wrote. The ConnectClientError type
+import moves to the portable entry; userMessage becomes normalizeError through a
+local userFacingMessage with the same copy. query-client.ts also gains the
+mutation networkMode "always" default of the native dev loop: a write fired
+offline fails now instead of being queued and silently replayed later (opt a
+mutation that is safe to queue back in with useMutation(\{ networkMode:
+"online" \})).
+
+Web frontends gain nothing and are left alone. An edited file that still imports
+the root barrel is listed with the edit to make.
+
+```
+reliant forge fix native-portable-runtime-imports [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge fix observe-chain-logger
 
 Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927)
@@ -13507,6 +13701,8 @@ reliant forge fix operatorkit [flags]
 Move docker-compose.yml's collectors to contrib 0.167.0
 
 Point the otel-forwarder and otel-profiles services at the collector forge pins (kcl/base.k OTEL_COLLECTOR_IMAGE, contrib 0.167.0), the same one the cluster agent runs. An image you changed from forge's 0.162.0 pin is left as it is.
+
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
 
 ```
 reliant forge fix otel-collector-0.167 [flags]
@@ -13783,6 +13979,8 @@ that runs the action and dismisses the toast, and makes a toast with an action
 wait for the user unless it names a duration. A component edited past the
 library's shape is listed, with the edit to make.
 
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
+
 ```
 reliant forge fix toast-action-button [flags]
 ```
@@ -13902,8 +14100,44 @@ ToastNotification renderer, as the scaffold writes it) wrapped around that
 RouterProvider, with its imports added after the file's own. Anything else is
 listed, with the edit to make.
 
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
+
 ```
 reliant forge fix vite-runtime-shell [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix workspace-hooks-lazy-transport
+
+Resolve the shared hooks package's transport at call time, not at import (a service module's client no longer throws before registration)
+
+Fix packages/hooks/src/transport.ts of a workspaces project.
+
+Its connectClient() called getApiTransport() while constructing a client, and
+generated service modules construct their clients at import, before the
+frontend registers its transport with setApiTransport(): importing a service
+threw "ApiTransport not initialized". The fixed file hands every client one
+forwarding transport whose methods resolve the registered transport on each
+call. Calls made before registration still fail explicitly; an operation already
+started keeps the transport it began with.
+
+This replaces transport.ts with forge's current copy when it is byte for byte one
+an earlier forge wrote, and does the same for the package's tsconfig.json, whose
+lib gains "WebWorker" so the AbortSignal the generated hooks take type-checks
+without the DOM lib the package deliberately omits. An edited file is listed with
+the edit to make; nothing in it is merged.
+
+```
+reliant forge fix workspace-hooks-lazy-transport [flags]
 ```
 
 **Flags:**
@@ -14288,13 +14522,17 @@ What it writes, in order:
   - deploy/: KCL config, observability dashboards and alert defaults, CI
     workflows, seed data
 then go mod tidy, goimports, and a validating go build of the whole tree.
-A failed build rolls back every file the run wrote; --keep-on-build-failure
-keeps them past a failed build, a go mod tidy that cannot resolve an import,
-or a failed post generate hook, for a migration that ports hand-written code
-after generating. Compile errors the run did not cause — in packages it did
-not write, failing the same way against the tree as it was before the run
-(another agent's half-edited package) — fail nothing: the run keeps its files,
-names them, and exits 0 (--strict fails on them).
+A failed build rolls back every file the run wrote when any error is in
+generated code; --keep-on-build-failure keeps them past a failed build, a go
+mod tidy that cannot resolve an import, or a failed post generate hook, for a
+migration that ports hand-written code after generating. When every error is
+in hand-written code (a handler written against the request type this run
+adds), the run keeps its files without the flag, prints the errors and exits
+non-zero: a rollback would remove what that code is written against.
+Compile errors the run did not cause — in packages it did not write, failing
+the same way against the tree as it was before the run (another agent's
+half-edited package) — fail nothing: the run keeps its files, names them, and
+exits 0. --strict rolls back on any compile error.
 
 Hand-written code is never overwritten. Files that are yours from birth
 (handlers' rpc_`<name>`.go, internal/app/providers.go, compose.go) are written
@@ -15096,6 +15334,7 @@ reliant forge lint fix [flags]
 | [`connect-errors`](#reliant-forge-lint-fix-connect-errors) | Rewrite fixed-message connect.NewError calls to pkg/svcerr, wire-identically, and list the rest |
 | [`crud-request-factories`](#reliant-forge-lint-fix-crud-request-factories) | Point lifecycle tests at collision-safe request factories |
 | [`derive-contract`](#reliant-forge-lint-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
+| [`dev-log-forged-lines`](#reliant-forge-lint-fix-dev-log-forged-lines) | Stop a browser message from forging log lines in .forge/logs: the dev-log receivers prefix every line and strip control characters |
 | [`entity-type-alias`](#reliant-forge-lint-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
 | [`forwarder-credential-owner`](#reliant-forge-lint-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`golangci-append-assign`](#reliant-forge-lint-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
@@ -15105,6 +15344,10 @@ reliant forge lint fix [flags]
 | [`middleware-get-operator`](#reliant-forge-lint-fix-middleware-get-operator) | Add middleware.GetOperator to the owned middleware.go, so an admin action's handler can name the operator running it |
 | [`ml-kueue-wait-for-pods-ready`](#reliant-forge-lint-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`narrow-deps`](#reliant-forge-lint-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
+| [`native-expo-sdk-58`](#reliant-forge-lint-fix-native-expo-sdk-58) | Name an Expo app still below SDK 58 (forge's scaffold is on 58): upgrade with Expo's tools, one SDK at a time |
+| [`native-input-ref`](#reliant-forge-lint-fix-native-input-ref) | Type the native Input's ref from TextInput, so one owned component compiles on React Native's legacy and strict APIs |
+| [`native-metro-config`](#reliant-forge-lint-fix-native-metro-config) | Give an Expo app on SDK 58 forge's current metro.config.js (the .js to .ts resolver, the dev-log receiver, the Metro port) |
+| [`native-portable-runtime-imports`](#reliant-forge-lint-fix-native-portable-runtime-imports) | Import the portable /interceptors runtime entry in an Expo app's shared hooks and query client, never the root barrel |
 | [`observe-chain-logger`](#reliant-forge-lint-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`operatorkit`](#reliant-forge-lint-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`otel-collector-0.167`](#reliant-forge-lint-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
@@ -15119,6 +15362,7 @@ reliant forge lint fix [flags]
 | [`trimpath-default`](#reliant-forge-lint-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`tx-isolation`](#reliant-forge-lint-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
 | [`vite-runtime-shell`](#reliant-forge-lint-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
+| [`workspace-hooks-lazy-transport`](#reliant-forge-lint-fix-workspace-hooks-lazy-transport) | Resolve the shared hooks package's transport at call time, not at import (a service module's client no longer throws before registration) |
 | [`zod4-forms`](#reliant-forge-lint-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
 
 **Flags:**
@@ -15512,6 +15756,8 @@ Point lifecycle tests at collision-safe request factories
 
 Update scaffolded CRUD lifecycle factory calls, including per-entity files. Edited calls that cannot be recognized safely are reported for manual migration.
 
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
+
 ```
 reliant forge lint fix crud-request-factories [flags]
 ```
@@ -15574,6 +15820,44 @@ reliant forge lint fix derive-contract <package-dir> [flags]
 | `--allow-dirty` | `bool` | - | Run over uncommitted changes in the package |
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+
+---
+
+#### reliant forge lint fix dev-log-forged-lines
+
+Stop a browser message from forging log lines in .forge/logs: the dev-log receivers prefix every line and strip control characters
+
+Fix the dev-log receiver of each web frontend: src/app/%5F_forge/log/route.ts
+(Next.js) and src/lib/devlog-plugin.ts (Vite).
+
+The receiver prints the browser's console output to the dev server's stdout,
+where 'forge env up' tees it to .forge/logs/`<env>`/frontend_`<name>`.log and agents
+grep '[browser:error]' and '[up]' lines. It prefixed only the FIRST line of an
+entry, so a message containing a newline, or an ANSI escape, put a line of the
+page's choosing into that log looking exactly like forge's own: a fake
+'[up] ready' or '[browser:error] ...'. Any page script (or injected content) in a
+dev browser could do it.
+
+The fixed receiver strips ANSI escapes and control characters (except newline
+and tab) and prefixes every line, so a forged prefix inside a message stays
+inside its own '[browser:`<level>`]' line.
+
+This replaces the file with forge's current copy when it is byte for byte one an
+earlier forge wrote (every release back to v1.0.0 is recognised). An edited
+receiver that still has the old single-prefix line is listed with the edit to
+make: add the sanitize() function and prefix each line (forge skill load migrations/v1.40.0/native-dev-loop ("Dev-log receivers sanitize output")).
+
+```
+reliant forge lint fix dev-log-forged-lines [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
 
 ---
 
@@ -15679,6 +15963,8 @@ This appends findcall to settings.govet.disable when govet has enable-all:
 true. A config that already names findcall (including explicit analyzer
 settings), or whose govet does not enable all, is left alone; one with no
 block-style disable list is listed with the item to add.
+
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
 
 ```
 reliant forge lint fix golangci-govet-findcall [flags]
@@ -15832,6 +16118,8 @@ forwarding to forge/pkg/authn as GetUser does. A middleware.go with no GetUser
 forwarding to authn (one rewritten past the template's shape) is listed, not
 rewritten; authn.GetOperator is the same call.
 
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
+
 ```
 reliant forge lint fix middleware-get-operator [flags]
 ```
@@ -15920,6 +16208,136 @@ reliant forge lint fix narrow-deps <package-dir> [flags]
 
 ---
 
+#### reliant forge lint fix native-expo-sdk-58
+
+Name an Expo app still below SDK 58 (forge's scaffold is on 58): upgrade with Expo's tools, one SDK at a time
+
+Name each Expo frontend whose package.json pins expo below 58.
+
+This rewrites nothing, by design. Dependency resolution belongs to Expo's own
+tools, and package.json is the file a project edits most, so a rewrite would
+almost never match and a wrong guess breaks installs. Upgrade one SDK at a time
+with 'npx expo install expo@~N.0.0 --fix' and 'npx expo-doctor', after the
+foundation repairs of the v1.40.0 playbook: forge skill load migrations/v1.40.0/native-sdk.
+
+'forge project disown `<path>`' keeps an app on its SDK and silences the note.
+
+```
+reliant forge lint fix native-expo-sdk-58 [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix native-input-ref
+
+Type the native Input's ref from TextInput, so one owned component compiles on React Native's legacy and strict APIs
+
+Replace packages/ui-native/src/components/input.tsx with forge's current Input
+when it is byte for byte the one an earlier forge copied there.
+
+The old Input typed its forwarded ref as the TextInput class, which React 19 and
+React Native 0.87's strict API reject. The current one derives the ref type from
+TextInput itself (React.ComponentRef\<typeof TextInput>) and annotates the
+exported component, so the same owned file typechecks on both. An edited Input is
+left alone with a note.
+
+```
+reliant forge lint fix native-input-ref [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix native-metro-config
+
+Give an Expo app on SDK 58 forge's current metro.config.js (the .js to .ts resolver, the dev-log receiver, the Metro port)
+
+Replace an Expo frontend's metro.config.js with forge's current one, when BOTH
+hold: the file is byte for byte the one forge wrote through v1.34.0, and the
+app is already on Expo SDK 58 or later (package.json's expo dependency). The
+current file is written for SDK 58's Metro; it is not valid on SDK 52, so on an
+older SDK nothing is rewritten.
+
+What the current file adds: a resolver retry that maps a generated client's
+./x_pb.js import to x_pb.ts (buf's import_extension=.js; without it any screen
+that imports a generated client fails 'expo export' with 'Unable to resolve'),
+the native half of the dev-log receiver (/__forge/log, sanitized the way the web
+receivers are), and the linked-runtime watch folders.
+
+An edited metro.config.js, or an unedited one on an older SDK, is listed with the
+section of the playbook to follow. The SDK upgrade itself is Expo's: forge skill load migrations/v1.40.0/native-sdk.
+
+```
+reliant forge lint fix native-metro-config [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix native-portable-runtime-imports
+
+Import the portable /interceptors runtime entry in an Expo app's shared hooks and query client, never the root barrel
+
+Move an Expo app's owned shared helpers, and the shared hooks workspace package's,
+off the web runtime's root barrel.
+
+The root barrel (@reliantlabs/forge-web-runtime) also re-exports browser-only
+modules (the web dev-log forwarder, DOM telemetry), and Metro does not
+tree-shake them out of a native production bundle. The portable entry
+(@reliantlabs/forge-web-runtime/interceptors) is exported by every published
+release of the runtime and is what an Expo app's connect.ts already imports.
+
+In each Expo frontend this replaces src/lib/query-client.ts and
+src/hooks/\{use-api-query,use-api-mutation,use-join,use-query-resource,
+use-optimistic-mutation\}.ts, and in a workspace project packages/hooks'
+use-api-query.ts and use-api-mutation.ts, with forge's current copy, when the
+file is byte for byte one an earlier forge wrote. The ConnectClientError type
+import moves to the portable entry; userMessage becomes normalizeError through a
+local userFacingMessage with the same copy. query-client.ts also gains the
+mutation networkMode "always" default of the native dev loop: a write fired
+offline fails now instead of being queued and silently replayed later (opt a
+mutation that is safe to queue back in with useMutation(\{ networkMode:
+"online" \})).
+
+Web frontends gain nothing and are left alone. An edited file that still imports
+the root barrel is listed with the edit to make.
+
+```
+reliant forge lint fix native-portable-runtime-imports [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge lint fix observe-chain-logger
 
 Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927)
@@ -15992,6 +16410,8 @@ reliant forge lint fix operatorkit [flags]
 Move docker-compose.yml's collectors to contrib 0.167.0
 
 Point the otel-forwarder and otel-profiles services at the collector forge pins (kcl/base.k OTEL_COLLECTOR_IMAGE, contrib 0.167.0), the same one the cluster agent runs. An image you changed from forge's 0.162.0 pin is left as it is.
+
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
 
 ```
 reliant forge lint fix otel-collector-0.167 [flags]
@@ -16268,6 +16688,8 @@ that runs the action and dismisses the toast, and makes a toast with an action
 wait for the user unless it names a duration. A component edited past the
 library's shape is listed, with the edit to make.
 
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
+
 ```
 reliant forge lint fix toast-action-button [flags]
 ```
@@ -16387,8 +16809,44 @@ ToastNotification renderer, as the scaffold writes it) wrapped around that
 RouterProvider, with its imports added after the file's own. Anything else is
 listed, with the edit to make.
 
+The rest of the v1.40.0 story is the migration skill: `forge skill load migrations/v1.40.0`.
+
 ```
 reliant forge lint fix vite-runtime-shell [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix workspace-hooks-lazy-transport
+
+Resolve the shared hooks package's transport at call time, not at import (a service module's client no longer throws before registration)
+
+Fix packages/hooks/src/transport.ts of a workspaces project.
+
+Its connectClient() called getApiTransport() while constructing a client, and
+generated service modules construct their clients at import, before the
+frontend registers its transport with setApiTransport(): importing a service
+threw "ApiTransport not initialized". The fixed file hands every client one
+forwarding transport whose methods resolve the registered transport on each
+call. Calls made before registration still fail explicitly; an operation already
+started keeps the transport it began with.
+
+This replaces transport.ts with forge's current copy when it is byte for byte one
+an earlier forge wrote, and does the same for the package's tsconfig.json, whose
+lib gains "WebWorker" so the AbortSignal the generated hooks take type-checks
+without the DOM lib the package deliberately omits. An edited file is listed with
+the edit to make; nothing in it is merged.
+
+```
+reliant forge lint fix workspace-hooks-lazy-transport [flags]
 ```
 
 **Flags:**
@@ -17847,6 +18305,7 @@ reliant forge obs [flags]
 | [`receivers`](#reliant-forge-obs-receivers) | Route the org's alerts to Slack, a webhook, email or PagerDuty |
 | [`session`](#reliant-forge-obs-session) | What one user did: a text timeline of navigations, clicks, failed requests and errors |
 | [`sessions`](#reliant-forge-obs-sessions) | Real-user browser sessions: who hit errors, and which have a replay |
+| [`skew`](#reliant-forge-obs-skew) | Version skew: which releases browsers still run, and how much traffic is on the live one |
 | [`slo`](#reliant-forge-obs-slo) | SLOs: attainment, remaining error budget and burn; the error-budget verdict; suggested targets |
 | [`status`](#reliant-forge-obs-status) | What is wrong right now? Services, open issues, alerts, telemetry and the release in force |
 | [`statuspage`](#reliant-forge-obs-statuspage) | Draft the incidents and maintenance windows an env's status page shows |
@@ -22709,6 +23168,109 @@ reliant forge obs sessions [env] [flags]
 | `--since` | `duration` | `24h0m0s` | how far back to read (ignored with --from) |
 | `--to` | `string` | - | range end, RFC 3339 (default now) |
 | `--user` | `string` | - | only this user id (the userId the app identified the session with) |
+
+---
+
+#### reliant forge obs skew
+
+Version skew: which releases browsers still run, and how much traffic is on the live one
+
+Read which releases the callers of [env]'s services run over --since
+(default 1h, at most 7d): one row per release, with its sessions, requests,
+share of the traffic and how many releases behind the live one it is; the
+share on the live release, on older releases, and turned away by a service's
+min-client floor (client_outdated); and the release each service answered
+with. [env] defaults to dev, but the figures are the control plane's, so name
+a deployed env (prod).
+
+  cli forge obs skew prod
+  cli forge obs skew prod --since 24h --service api
+  cli forge obs skew prod --json --fields shares,live_release
+
+The figures come from the release handshake (cli forge skill load
+services/release-handshake): a forge service records, on every server span,
+the release its caller loaded (x-forge-release, which the browser runtime
+sends), its own release, and whether they match (same, skewed, outdated or
+unknown). The control plane reads those spans, weighted for tail sampling, so
+request counts are estimates; sessions are the browser session ids on them (0
+with browser telemetry off). The live release and each release's distance
+behind it come from the env's promotion ledger.
+
+A caller that names no release (an older runtime, curl, another service) is
+counted in unattributed_requests and in no share. state says whether the
+window measured anything: measured, unattributed (no caller named a release:
+the frontends send no handshake) or no_requests (no service records it).
+
+Skew right after a deploy is expected: every open tab is on the old release
+until it reloads. The default alert ReleaseSkewSustained (id release-skew in
+deploy/observability/alert-defaults_gen.json, tuned or turned off in
+forge.Alerts.defaults) fires only when a service's mismatched share stays at 5%
+or more from 30 minutes after a promotion.
+
+The control plane serves this from control-plane's GetReleaseSkew; one that
+does not says so (exit 2). A local env has no figures here: its spans are on
+this machine (cli forge obs traces dev --filter span.attr.forge.release.skew=skewed).
+
+JSON schema forge.obs.skew/v1. --fields takes dotted paths of:
+  backends
+  backends.current
+  backends.last_seen
+  backends.release
+  backends.requests
+  backends.service
+  clients
+  clients.first_seen
+  clients.last_seen
+  clients.live
+  clients.mismatch_rate
+  clients.outdated_requests
+  clients.release
+  clients.releases_behind
+  clients.requests
+  clients.sessions
+  clients.share
+  clients.skewed_requests
+  live_release
+  live_since
+  mismatch_rate
+  omitted
+  outdated_requests
+  requests
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.services
+  scope.to
+  shares
+  shares.live
+  shares.older
+  shares.outdated
+  shares.unplaced
+  state
+  suggested
+  truncated
+  unattributed_requests
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+```
+reliant forge obs skew [env] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--from` | `string` | - | range start, RFC 3339 |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--limit` | `int` | `50` | most items to return |
+| `--service` | `stringArray` | `[]` | only requests to this service.name (repeatable) |
+| `--since` | `duration` | `1h0m0s` | how far back to read (ignored with --from); at most 7d |
+| `--to` | `string` | - | range end, RFC 3339 (default now) |
 
 ---
 
