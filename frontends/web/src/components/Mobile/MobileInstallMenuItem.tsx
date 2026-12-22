@@ -57,9 +57,13 @@ export function MobileInstallMenuItem() {
   if (onHomeScreen) return null;
 
   const install = async () => {
-    // Read in the tap's own task: Safari does not focus a tapped button, so the Modal finds no opener to restore.
+    // Capture before awaiting: Safari does not focus a tapped button.
     const opener = dialogOpener();
-    if (!(await openInstallPrompt())) setSheet({ opener });
+    if (!(await openInstallPrompt())) {
+      // Modal restores the focused control, even when another drawer row had focus.
+      opener?.focus({ preventScroll: true });
+      setSheet({ opener });
+    }
   };
 
   return (

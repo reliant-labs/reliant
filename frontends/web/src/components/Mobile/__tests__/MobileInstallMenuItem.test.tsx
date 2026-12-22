@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MobileInstallMenuItem } from "../MobileInstallMenuItem";
 
@@ -38,6 +38,23 @@ describe("MobileInstallMenuItem", () => {
     await user.click(within(dialog).getByRole("button", { name: "Close dialog" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(container.innerHTML).toBe(before);
+    expect(row()).toHaveFocus();
+  });
+
+  it("returns focus to the install row when a Safari tap leaves another drawer control focused", async () => {
+    const user = userEvent.setup();
+    render(<><button>Another drawer control</button><MobileInstallMenuItem /></>);
+    const otherControl = screen.getByRole("button", { name: "Another drawer control" });
+    otherControl.focus();
+
+    // Unlike userEvent.click, Safari's button click does not move focus.
+    fireEvent.click(row());
+    expect(otherControl).toHaveFocus();
+    const dialog = await screen.findByRole("dialog", { name: "Add to Home Screen" });
+    expect(within(dialog).getByRole("list")).toHaveFocus();
+
+    await user.click(within(dialog).getByRole("button", { name: "Close dialog" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(row()).toHaveFocus();
   });
 
