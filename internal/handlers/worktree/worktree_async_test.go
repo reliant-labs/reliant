@@ -4,6 +4,8 @@ package worktree
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -97,6 +99,9 @@ func seedWorktreeProject(t *testing.T, repo *db.TestDB, userID string) string {
 	projectID := uuid.New().String()
 	now := time.Now().UTC()
 	projectPath := t.TempDir()
+	// The machine has the repo checked out: a failed create is then never
+	// taken for a missing checkout (workspacecreate.RepoMissingError).
+	require.NoError(t, os.Mkdir(filepath.Join(projectPath, ".git"), 0o755))
 	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
