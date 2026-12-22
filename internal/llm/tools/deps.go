@@ -348,9 +348,11 @@ type listReadyTasksStore interface {
 
 // --- attachment and media tools -------------------------------------------
 
-// readAttachmentStore is read_attachment's store.
+// readAttachmentStore is read_attachment's store: the attachment, and the
+// calling chat it is authorized against.
 type readAttachmentStore interface {
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // saveAttachmentStore is save_attachment's store.
