@@ -128,15 +128,25 @@ _web = forge.Frontend {
     runtime = forge.OnHosted {}
 }
 
-# Password sign-in only, for now. The prod control plane refuses social
-# sign-in (no public /idps/callback) and open signup (no identity mail) until
-# its identity v2 switch is on (control-plane deploy/kcl/prod/identity.k,
-# IDENTITY_V2_ENABLED). Rehearsal step 2 (Google, GitHub) waits on it; restore
-# then:
-#     signup = "open"
-#     social = [forge.IdentityGoogle {client_id = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_ID"}, client_secret = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_SECRET"}},
-#               forge.IdentityGitHub {client_id = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_ID"}, client_secret = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_SECRET"}}]
-_identity = idn.for_env("auth-canary", forge.OnHosted {})
+# Password plus Google and GitHub sign-in (rehearsal step 2), admitted once the
+# prod control plane routes the broker's /v2/idp_intents (control-plane#5106).
+# The OAuth clients are THROWAWAY ones registered for this env's issuer
+# callback (`forge cloud identity status auth-canary --setup-social`); their ids
+# and secrets are names in this env's store, set by a person. Open signup, so a
+# first social sign-in creates its account. No pass_tokens.
+_identity = idn.for_env("auth-canary", forge.OnHosted {}) | {
+    signup = "open"
+    social = [
+        forge.IdentityGoogle {
+            client_id = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_ID"}
+            client_secret = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_SECRET"}
+        }
+        forge.IdentityGitHub {
+            client_id = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_ID"}
+            client_secret = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_SECRET"}
+        }
+    ]
+}
 
 output = forge.render(dsi.only_in_dev("auth-canary", forge.Bundle {
     project = "reliant"
