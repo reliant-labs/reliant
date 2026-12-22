@@ -12,7 +12,7 @@ import { RELAY_PREFIX, VOICE_CHAT_BOOTSTRAP } from "./voiceChat";
 /** Spoken turns further apart than this are two calls. */
 const NEW_CALL_AFTER_MS = 10 * 60_000;
 
-type Row = Pick<Message, "role" | "displayStyle" | "contentBlocks" | "createdAt">;
+type Row = Pick<Message, "role" | "displayStyle" | "contentBlocks" | "createdAt" | "thread" | "chatId">;
 
 const text = (m: Row) => m.contentBlocks?.find((b) => b.type === ContentBlockType.TEXT)?.content ?? "";
 
@@ -29,21 +29,32 @@ function isRelay(m: Row): boolean {
  * them, which the person hears instead. The tool calls stay (a sub-agent's
  * card), and so does everything a sub-agent reports. The same array when
  * there is nothing to leave out.
+ *
+ * Only the chat's own thread is read this way. Its HIDDEN rows (notes for the
+ * model) go too: the live stream delivers them and a history read does not, so
+ * one between a request and its acknowledgement must not end the exchange.
  */
 export function withoutCallPlumbing<T extends Row>(messages: T[]): T[] {
-  if (!messages.some(isRelay)) return messages;
+  const first = messages.find(isRelay);
+  if (!first) return messages;
+  const main = first.thread || first.chatId;
   let relaying = false;
+  let starting = false;
   return messages.filter((m) => {
-    if (m.displayStyle === DisplayStyle.TRANSCRIPT) return true;
+    if (m.displayStyle === DisplayStyle.TRANSCRIPT || (m.thread && m.thread !== main)) return true;
+    if (m.displayStyle === DisplayStyle.HIDDEN) return false;
     if (isRelay(m)) {
       relaying = true;
+      starting = text(m) === VOICE_CHAT_BOOTSTRAP;
       return false;
     }
     if (m.role !== MessageRole.ASSISTANT) {
-      // A typed message, a sub-agent's report: what follows answers that.
-      relaying = false;
+      // A typed message, a sub-agent's report: what follows answers that. A
+      // notice while the call's chat starts (its machine waking) is neither.
+      if (m.role === MessageRole.USER || !starting) relaying = false;
       return true;
     }
+    starting = false;
     return !relaying || !!m.contentBlocks?.some((b) => b.type === ContentBlockType.TOOL_CALL);
   });
 }

@@ -11,13 +11,15 @@ import { VOICE_CHAT_BOOTSTRAP, relayMessage } from "../voiceChat";
 import { initialVoiceState, type TranscriptEntry } from "../voiceSession";
 
 let n = 0;
-function msg(role: MessageRole, text: string, extra: { spoken?: boolean; tool?: boolean; at?: string } = {}): Message {
+function msg(role: MessageRole, text: string, extra: { spoken?: boolean; hidden?: boolean; tool?: boolean; at?: string; thread?: string } = {}): Message {
   n++;
   return create(MessageSchema, {
     id: `m${n}`,
     seq: BigInt(n),
     role,
-    displayStyle: extra.spoken ? DisplayStyle.TRANSCRIPT : undefined,
+    chatId: "c1",
+    thread: extra.thread ?? "c1",
+    displayStyle: extra.spoken ? DisplayStyle.TRANSCRIPT : extra.hidden ? DisplayStyle.HIDDEN : undefined,
     createdAt: extra.at ?? "2026-12-22T10:00:00Z",
     contentBlocks: [
       ...(text ? [{ type: ContentBlockType.TEXT, content: text }] : []),
@@ -41,6 +43,29 @@ describe("withoutCallPlumbing", () => {
       msg(MessageRole.ASSISTANT, "The poem: waves fold."),
     ];
     expect(texts(withoutCallPlumbing(messages))).toEqual(["Write a poem", "spawn", "On it.", 'spawn "Poem" completed', "The poem: waves fold."]);
+  });
+
+  it("a hidden note the live stream delivers inside the exchange does not bring the acknowledgement back", () => {
+    const messages = [msg(MessageRole.USER, VOICE_CHAT_BOOTSTRAP), msg(MessageRole.SYSTEM, "Guidance for an empty project", { hidden: true }), msg(MessageRole.ASSISTANT, "Ready.")];
+    expect(withoutCallPlumbing(messages)).toEqual([]);
+    // As it streams: a placeholder that does not name its chat yet.
+    const streaming = { ...messages[2], chatId: "", streamingState: StreamingState.STREAMING };
+    expect(withoutCallPlumbing([...messages.slice(0, 2), streaming])).toEqual([]);
+  });
+
+  it("a notice while the call's chat starts stays, and the setup reply after it is still left out", () => {
+    const messages = [msg(MessageRole.USER, VOICE_CHAT_BOOTSTRAP), msg(MessageRole.SYSTEM, "Waiting for your machine"), msg(MessageRole.ASSISTANT, "Ready.")];
+    expect(texts(withoutCallPlumbing(messages))).toEqual(["Waiting for your machine"]);
+  });
+
+  it("a sub-agent's own rows neither end the exchange nor are hidden by it", () => {
+    const messages = [
+      msg(MessageRole.USER, relayMessage("spawn", { prompt: "Write a poem" })),
+      msg(MessageRole.USER, "Write a poem", { thread: "t-poem" }),
+      msg(MessageRole.ASSISTANT, "Waves fold.", { thread: "t-poem" }),
+      msg(MessageRole.ASSISTANT, "Started the poem."),
+    ];
+    expect(texts(withoutCallPlumbing(messages))).toEqual(["Write a poem", "Waves fold."]);
   });
 
   it("the answer to a message the person typed stays", () => {

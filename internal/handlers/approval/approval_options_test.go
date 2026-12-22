@@ -70,7 +70,6 @@ func createCardApproval(t *testing.T, repo *db.TestDB, chatID, workflowID string
 		Title:              ir.Title,
 		TemporalWorkflowID: workflowID,
 		Metadata:           &m,
-		ThreadID:           &chatID,
 		CreatedAt:          time.Now().UTC(),
 	}))
 	return id
@@ -100,6 +99,13 @@ func requireStatus(t *testing.T, repo *db.TestDB, id string, want reliantv1.Appr
 
 func strPtr(s string) *string { return &s }
 
+// An approval names the thread that raised it, where the calls it asks about
+// wait; one with none leaves it unset.
+func TestApprovalToProto_Thread(t *testing.T) {
+	assert.Equal(t, "th-agent", approvalToProto(&db.Approval{ThreadID: strPtr("th-agent")}).GetThreadId())
+	assert.Nil(t, approvalToProto(&db.Approval{}).ThreadId)
+}
+
 // ListApprovalsByChat shows a card's options and markdown body, in order and
 // with their direction, and never the request state stored beside them.
 func TestListApprovalsByChat_CardOptionsAndBody(t *testing.T) {
@@ -128,7 +134,6 @@ func TestListApprovalsByChat_CardOptionsAndBody(t *testing.T) {
 	assert.True(t, card.Options[2].Denies)
 	assert.Equal(t, googleCard.BodyMarkdown, card.GetBodyMarkdown())
 	assert.Equal(t, workflowID, card.GetWorkflowId(), "the run keys are still read")
-	assert.Equal(t, chatID, card.GetThreadId(), "the thread that raised it")
 
 	plain := byID[plainID]
 	require.NotNil(t, plain)

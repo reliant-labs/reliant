@@ -208,9 +208,8 @@ export function useOpenCallChat(): () => void {
   const mobile = useSurface() === "mobile";
   const navigate = useNavigate();
   return () => {
-    const { chatId, setArrived } = useVoiceCallStore.getState();
+    const { chatId } = useVoiceCallStore.getState();
     if (!chatId) return;
-    setArrived();
     if (mobile) {
       void navigate({ to: mobileChatPath(chatId) });
       return;

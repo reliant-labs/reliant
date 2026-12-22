@@ -97,6 +97,8 @@ export function voiceChatPack() {
       startChat: (req) => {
         if (messages.length === 0) {
           add(MessageRole.USER, [text(req.messages[0]?.content ?? "")]);
+          // An empty project's note for the model: a live stream carries it.
+          add(MessageRole.SYSTEM, [text("This project has no code yet.")], { displayStyle: DisplayStyle.HIDDEN });
           add(MessageRole.ASSISTANT, [text("Ready.")]);
         }
         return { chat: voiceChat() };

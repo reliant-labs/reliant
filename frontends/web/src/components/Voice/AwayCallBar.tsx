@@ -4,9 +4,12 @@
  * The call while its chat is not on screen: one slim row that goes back to
  * it. It takes a row of its own in the page's layout (the phone's top edge,
  * the desktop's bottom edge), so it never covers a header or a composer.
+ *
+ * Every shell mounts it, so it is also what opens a new call's chat.
  */
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useShellFrame } from "../Layout/shell/shellFrame";
 import { usePendingApprovals } from "../../hooks/approval-queries";
@@ -23,14 +26,31 @@ function useAway(): boolean {
   return something && !home;
 }
 
-export function AwayCallBar() {
-  const away = useAway();
-  const callChatId = useVoiceCallStore((s) => s.chatId);
-  // The person left before the call's chat existed: it does not pull them there later.
+/** Navigations that may take the page elsewhere before the call's chat shows. */
+const MAX_OPENS = 5;
+
+/**
+ * Opens a starting call's chat once it exists, and again when another
+ * navigation wins (a page still loading goes to its own first screen: on a
+ * phone, the Chats list), until the chat has been on screen.
+ */
+function useOpenNewCallChat(): void {
+  const chatId = useVoiceCallStore((s) => (callActive(s.phase) && !s.arrived ? s.chatId : null));
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const openCallChat = useOpenCallChat();
+  const open = useRef(openCallChat);
+  open.current = openCallChat;
+  const opened = useRef<{ chatId: string | null; times: number }>({ chatId: null, times: 0 });
   useEffect(() => {
-    if (away && callChatId) useVoiceCallStore.getState().setArrived();
-  }, [away, callChatId]);
-  return away ? <Bar /> : null;
+    if (!chatId || pathname.split("/").includes(encodeURIComponent(chatId))) return;
+    if (opened.current.chatId !== chatId) opened.current = { chatId, times: 0 };
+    if (opened.current.times++ < MAX_OPENS) open.current();
+  }, [chatId, pathname]);
+}
+
+export function AwayCallBar() {
+  useOpenNewCallChat();
+  return useAway() ? <Bar /> : null;
 }
 
 function Bar() {

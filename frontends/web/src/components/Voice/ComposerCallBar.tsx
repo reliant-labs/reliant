@@ -7,13 +7,13 @@
  * the server ended, says why here and offers the one thing to do about it.
  *
  * A call started from a chat it does not belong to (a new voice chat) shows
- * in the composer it was started from until its own chat exists, and then
- * opens that chat.
+ * in the composer it was started from until its own chat is on screen
+ * (AwayCallBar opens it).
  */
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { create } from "zustand";
-import { CallControls, CallProblemNotice, CallStatus, DismissCall, LevelMeter, RetrySaving, problemOf, useOpenCallChat } from "./callParts";
+import { CallControls, CallProblemNotice, CallStatus, DismissCall, LevelMeter, RetrySaving, problemOf } from "./callParts";
 import { callActive, useVoiceCallStore, type VoiceCallState } from "./voiceCallStore";
 import "./voiceCallRuntime";
 
@@ -38,20 +38,17 @@ export function ComposerCallBar({ chatId }: { chatId?: string | null }) {
 
 function CallBar({ chatId }: { chatId?: string | null }) {
   const s = useVoiceCallStore();
-  const openCallChat = useOpenCallChat();
-  const open = useRef(openCallChat);
-  open.current = openCallChat;
 
   useLayoutEffect(() => {
     useCallHome.setState((h) => ({ count: h.count + 1 }));
     return () => useCallHome.setState((h) => ({ count: h.count - 1 }));
   }, []);
 
-  // The call's own chat exists: go there.
-  const elsewhere = s.chatId !== null && s.chatId !== chatId;
+  const { arrived, setArrived } = s;
+  const here = s.chatId !== null && s.chatId === chatId;
   useEffect(() => {
-    if (elsewhere) open.current();
-  }, [elsewhere]);
+    if (here && !arrived) setArrived();
+  }, [here, arrived, setArrived]);
 
   const active = callActive(s.phase);
   const problem = active ? null : problemOf(s);
