@@ -53,6 +53,9 @@ vi.mock("@/hooks/sidebar-project-queries", () => ({
   }),
 }));
 vi.mock("../../Forge/orgAuthority", () => ({ useOrgAuthority: () => state.authority }));
+// Sharing needs a control plane (shareTargets.sharingAvailable).
+vi.mock("@/services/controlPlane/config", () => ({ hasControlPlane: true }));
+vi.mock("../../Sharing/ShareProjectDialog", () => ({ ShareProjectDialog: () => null }));
 // The org's name for a row's share state (useShareProjectDialog).
 vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ orgs: [{ id: "org-1", name: "Acme" }], active: { id: "org-1", name: "Acme" } }) }));
 vi.mock("@/hooks/useDaemonStatus", () => ({ useDaemonStatus: () => ({ daemons: [] }) }));
