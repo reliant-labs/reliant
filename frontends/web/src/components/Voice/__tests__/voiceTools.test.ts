@@ -277,6 +277,8 @@ describe("voice chat", () => {
     const tools = await toolsOf(await started(f));
     expect(JSON.parse(await tools.run("spawn_status", "{}")).result).toBe(untrustedQuote("Status", "the full result"));
     expect(JSON.parse(await tools.run("spawn_stop", '{"agent_id":"nope"}'))).toEqual({ error: "agent not found" });
+    f.runRequests(() => ({ content: "x".repeat(1300) }));
+    expect(JSON.parse(await tools.run("spawn_status", "{}")).result).toContain("[cut: there is more]");
   });
 
   it("says so when the chat's agent answered without making the call, and when Reliant has not confirmed in time", async () => {
