@@ -56,7 +56,9 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    heard is saved). The composer becomes the call bar: the call's state
    (Listening, Thinking, Speaking, Muted, Reconnecting), the time so far (in
    the last two minutes before the server's limit, the time left), **Mute**
-   and **Hang up**. A short sound says when the call is listening.
+   and **Hang up**. A short sound says when the call is listening: talk from
+   then on, even if the answer takes a moment more
+   ([below](#the-first-words)).
 4. **Go anywhere.** While the call's chat is not on screen, one slim row shows
    the call's state, says when something needs your approval, has Mute and
    Hang up, and goes back to the chat. It has a row of its own in the page
@@ -71,7 +73,9 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    shown whole, whichever agent's thread it is waiting in. A question a sub-agent asks is answered
    in the chat.
 6. **Hang up.** The transcript is saved as the call goes, and flushed when it
-   ends.
+   ends. A call in which nothing was said, typed or done leaves no chat in the
+   sidebar: the one it made goes to the Archived list
+   ([below](#a-call-in-which-nothing-was-said)).
 
 Typing works during the call too. A line goes to the voice agent, which answers
 it aloud; it is shown and saved like a spoken one. A file, a code reference or a
@@ -101,6 +105,9 @@ When the call cannot start, the composer says why and offers one action:
 | `no_billing_org` | the server's message | Set up billing |
 | `concurrent_limit` | A call is already live (one live call per user; this app never starts a second, so it is in another tab or device) | Try again |
 | `unavailable` | the server's message | Retry |
+
+When the call had already said it was listening, the notice adds that it did not
+start and nothing said was heard.
 
 The server may also end a live call (`ended`): out of credit, spend cap
 reached, the time limit (`max_session_seconds`, 30 minutes by default), or
@@ -153,6 +160,7 @@ model finishes.
 | `voiceTools.ts` | Puts the two together with the voice chat's; the app's own five for a server with no list |
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
+| `emptyChat.ts`, `openTabs.ts` | Puts away the chat of a call in which nothing was said |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
 | `liveTranscript.ts` | The call's turns as chat messages, until their saved rows arrive |
 | `callTimeline.ts` | What the timeline leaves out (the call's own requests to its chat's agent) and where a call begins |
@@ -160,6 +168,31 @@ model finishes.
 
 The mic opens before anything else: a refused permission ends the attempt
 before the server mints a key or a voice chat is created.
+
+### The first words
+
+The voice server takes no audio before it has the call's `settings`, and those
+need the chat (`StartChat`) and its tools (`ListLightTools`): a second to four.
+Audio that reached it earlier would be dropped, so the app keeps it and sends it
+first, in order, on `ready`.
+
+- **Kept from the moment the mic opens.** The call says "Listening", and
+  sounds, when the server has taken the call (`session`): by then sign-in,
+  credit and the call limit have been checked. The answer still waits for the
+  chat and its tools.
+- **At most 30 seconds.** Then the call says "Connecting…" again and keeps no
+  more, so it never says it listens to what it will not send. The server gives
+  up on `settings` after 15 seconds, so this is a backstop.
+- **In memory only.** Mute and Hang up throw it away at once, and nothing said
+  while muted is kept. It goes to one connection, once.
+- **If the call then fails,** the notice says nothing was heard.
+- **After a drop** the call says "Reconnecting…" and keeps nothing until the
+  server has taken it again; from then on the same rules hold.
+- **Billing:** the server counts the audio bytes it passes on, so kept audio is
+  billed once, like any other. It has no limit on how fast audio may arrive.
+
+What the prompt says of the chat (its view, or a voice chat's earlier turns) is
+read beside the tool list, not after it.
 
 ### Live turns become saved rows
 
@@ -238,6 +271,23 @@ ordinary chat leaves those too.
 
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
+
+### A call in which nothing was said
+
+The chat a call made is put away when the call ends if nothing in it is
+anyone's (`emptyChat.ts`). All of this must hold, asked of the server at that
+moment: no row but the setup message and the agent's answer to it, in any
+thread; nothing queued; no question or approval; the name the call gave it; no
+other reader; no run waiting for the person. On this device: no draft or
+attachment, no other call in it, and no other tab showing it. A check that fails
+keeps the chat. A chat that was there before the call is never touched.
+
+It is **archived, not deleted**. The server deletes an archived chat without
+looking at what is in it, and still saves a spoken turn into an archived one,
+so a late row could be deleted unseen. The chat is looked at again once it is
+archived, and restored if anything came. When restoring fails too, the person
+is told it is in the Archived list. Someone looking at the chat is taken back
+to where they started the call.
 
 ### A call in an ordinary chat
 
@@ -579,6 +629,8 @@ still open (#5436).
   the call reconnects. A tool no longer offered is refused when called.
 - **A renamed voice chat is told by its loaded messages.** One long enough that
   no relayed request is loaded is treated as an ordinary chat.
+- **An empty call's chat that is open on another device** is archived all the
+  same: only this browser's tabs are known. It can be restored.
 - **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`
