@@ -68,6 +68,12 @@ func TestWorkspaceRowWritesAreAnnounced(t *testing.T) {
 			repo.UpdateWorktreeFunc = func(context.Context, *core.Worktree) error { written = true; return nil }
 			repo.ArchiveWorktreeFunc = write
 			repo.UnarchiveWorktreeFunc = write
+			var forgot bool
+			repo.MergeWorktreeCleanupMetadataFunc = func(_ context.Context, id string, fn func(*core.CleanupMetadata, bool) bool) error {
+				m := core.CleanupMetadata{LiveAbsent: map[string]core.AbsentAnswer{"d-1": {}}}
+				forgot = id == ownWorktreeID && fn(&m, false) && len(m.LiveAbsent) == 0
+				return nil
+			}
 
 			refetch := &worktree.MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error {
 				assert.True(t, written, "announced before the row was written")
@@ -81,6 +87,7 @@ func TestWorkspaceRowWritesAreAnnounced(t *testing.T) {
 
 			require.NoError(t, tc.call(worktree.AuthedContext(t), svc))
 
+			assert.Equal(t, name == "unarchive", forgot, "an unarchive also forgets which machines lacked the folder")
 			calls := refetch.EmitUserRefetchCalls()
 			require.Len(t, calls, 1)
 			assert.Equal(t, "test-user", calls[0].UserID)
