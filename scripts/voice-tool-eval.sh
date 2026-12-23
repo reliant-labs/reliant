@@ -9,8 +9,10 @@
 # the core list, core + Reliant Cloud, everything connected, and requests for
 # an app that is not connected. A stronger model then reads every conversation
 # for false claims: something the agent said it did and never called a tool
-# for. VOICE_EVAL_OUT=<file> saves the conversations. A DEV script: it calls
-# live models, which costs money, and is part of no gate.
+# for; a tool call written out as text, which would be read aloud, is counted
+# too. VOICE_EVAL_OUT=<file> saves the conversations and VOICE_EVAL_CASES=<regexp>
+# picks cases by id. A DEV script: it calls live models, which costs money, and
+# is part of no gate.
 #
 # With VOICE_EVAL_URL and VOICE_EVAL_KEY set it uses that OpenAI-compatible
 # gateway. Otherwise it uses control-plane's dev LiteLLM (docker compose), with

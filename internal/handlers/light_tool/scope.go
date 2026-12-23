@@ -78,7 +78,7 @@ func (s *Service) openScope(ctx context.Context, userID, chatID string) (scope, 
 // seenByOthers reports whether anyone but its owner can see the chat now. It
 // fails closed.
 func (s *Service) seenByOthers(ctx context.Context, chatID string) bool {
-	seen, err := s.deps.Visibility.GetMemoryChatContext(ctx, chatID)
+	seen, err := s.deps.ChatAudience.GetMemoryChatContext(ctx, chatID)
 	if err != nil || seen == nil {
 		s.deps.Logger.WarnContext(ctx, "light tools: could not read who sees the chat; its personal tools are off",
 			"chat_id", chatID, "error", err)
