@@ -111,6 +111,9 @@ func (v *volume) paths() []string {
 	return out
 }
 
+// labelHome is the label of a volume holding the home or the worktrees.
+const labelHome = "home"
+
 // label names what the volume holds. Home wins: on a laptop the caches live in
 // the home directory, and "home" is what the user calls that disk. Otherwise
 // caches and docker — the cloud machine's shared volume — then system, then
@@ -119,7 +122,7 @@ func (v *volume) label() string {
 	caches, docker := v.has(RoleCache), v.has(RoleDocker)
 	switch {
 	case v.has(RoleHome) || v.has(RoleWorktrees):
-		return "home"
+		return labelHome
 	case caches && docker:
 		return "build caches & docker"
 	case caches:

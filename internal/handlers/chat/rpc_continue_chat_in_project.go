@@ -160,7 +160,9 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 				continue
 			}
 			// A voice call's spoken turn stays TRANSCRIPT in the copy: shown,
-			// never the new chat's model input.
+			// never the new chat's model input. The new chat's agent has not
+			// been given it, so it comes with that agent's first message
+			// (internal/spokencontext).
 			var style *int32
 			if m.TranscriptOnly() {
 				transcript := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT)

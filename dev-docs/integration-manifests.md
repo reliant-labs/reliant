@@ -237,6 +237,56 @@ projection keeps that moved.
 `TestRepositoryGeneratedFilesAreCurrent` (and `go run ./tools/integrationgen -check`) fail
 when a generated file differs from what the specs produce.
 
+## Identity probe
+
+`connection.probe` is one request that asks the provider which account a credential
+acts as. It labels a new connection, gives an oauth2 connection its dedupe key, backs
+Test connection, and, with `routes_events: true`, checks a pasted credential before
+it is saved. The probe carries the connection's `default_headers` and its credential,
+and only to `base_url`'s host or a declared `allowed_hosts` one. `ok`, `external_id`,
+`label` and `sender_id` are CEL over `response`, the parsed body.
+
+Most probes are a GET:
+
+```yaml
+probe:
+  path: /user
+  external_id: string(response.id)
+  label: response.login
+```
+
+A provider whose "who am I" is a POST, such as a GraphQL API, declares a literal JSON
+body:
+
+```yaml
+probe:
+  method: POST
+  path: /graphql
+  body:
+    query: "{ viewer { id name } organization { id name urlKey } }"
+  ok: "!has(response.errors)"
+  external_id: response.data.organization.id
+  label: response.data.organization.name
+  sender_id: response.data.viewer.id
+```
+
+- `method` is `GET` (the default) or `POST`, and `body` requires an explicit `POST`.
+- `body` is a JSON object written as YAML, the same form as an action's
+  `request.body`. It is sent encoded as compact JSON (`manifest.ProbeBody`), with
+  `Content-Type: application/json`. That header overrides `default_headers`, and
+  `probe.headers` may not declare it.
+- The body is never templated. A probe runs before the connection is trusted, so a
+  `{{` in any key or string is refused at load. The encoded body is at most 8 KiB.
+- A probe without a body sends none, as before.
+
+GraphQL reports errors with HTTP 200, an `errors` array and `data: null` or a null
+field. The probe then fails anyway, because `external_id` reads a field that is absent.
+Add `ok: "!has(response.errors)"` so that the failure is reported as a refused
+credential, not an unreachable provider.
+
+The error a failed probe returns names only a class (`unauthorized`, `unreachable`).
+It never includes the provider's body or the credential.
+
 ## MCP-backed integrations
 
 A curated manifest may back its actions with a vendor's hosted MCP server: an `mcp:`

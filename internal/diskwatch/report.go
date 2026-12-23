@@ -272,3 +272,16 @@ func SortFullestFirst(vols []*reliantv1.DiskVolume) {
 	}
 	sort.SliceStable(vols, func(i, j int) bool { return used(vols[i]) > used(vols[j]) })
 }
+
+// HomeVolume is the reported volume that holds the machine's home and
+// worktrees, where a run's checkout and files go: the one with the least free
+// space when they are on two. Nil when the report names none.
+func HomeVolume(rep *reliantv1.DiskReport) *reliantv1.DiskVolume {
+	var home *reliantv1.DiskVolume
+	for _, v := range rep.GetVolumes() {
+		if v.Label == labelHome && (home == nil || v.FreeBytes < home.FreeBytes) {
+			home = v
+		}
+	}
+	return home
+}

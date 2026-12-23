@@ -186,6 +186,64 @@ message MCPServer {
   optional string last_error = 10;
   bool enabled = 11;
   ConfigScope scope = 12;
+  // The recommended server (ListRecommended) this server's configuration
+  // runs, by name: set only when its command and args, or its URL and the
+  // entry's headers, are that entry's own, so the entry's config_fields are the
+  // settings it reads.
+  // Unset for a custom server, including one that only shares an entry's
+  // name, and for one installed from an older version of an entry, whose
+  // settings are its own env keys.
+  optional string recommended_name = 13;
+  // Why this server needs attention and what fixing it does: set only for an
+  // enabled server whose configuration runs something Reliant once
+  // recommended and now knows to be broken or unsafe, matched on what it runs
+  // (transport, command and args), never on its name. Nothing changes until
+  // the user acts on it.
+  optional MCPServerAttention attention = 14;
+}
+
+// How much harm a server that needs attention can do (MCPServerAttention).
+enum MCPAttentionSeverity {
+  MCP_ATTENTION_SEVERITY_UNSPECIFIED = 0;
+  // It can do harm as it runs, such as change data it should only read.
+  MCP_ATTENTION_SEVERITY_CRITICAL = 1;
+  // It fails, or is no longer maintained.
+  MCP_ATTENTION_SEVERITY_WARNING = 2;
+}
+
+// What fixing a server that needs attention does (MCPServerAttention).
+enum MCPAttentionFix {
+  MCP_ATTENTION_FIX_UNSPECIFIED = 0;
+  // InstallServer the replacement entry's config under the server's own name,
+  // in the scope it is shown from (MCPServer.scope).
+  MCP_ATTENTION_FIX_REPLACE = 1;
+  // UninstallServer: there is no replacement.
+  MCP_ATTENTION_FIX_REMOVE = 2;
+}
+
+// MCPServerAttention is a problem with an installed server and its fix, worded
+// for the user.
+message MCPServerAttention {
+  MCPAttentionSeverity severity = 1;
+  // Orders servers that need attention, worst first: the lowest rank first.
+  int32 rank = 2;
+  // The problem in a few words, such as "Searches hang".
+  string reason = 3;
+  // The problem in a sentence or two.
+  string detail = 4;
+  MCPAttentionFix fix = 5;
+  // What the fix button does, written to follow its name ("Replace" or
+  // "Remove"), such as "switches to Linear's own server.".
+  string fix_note = 6;
+  // REPLACE: the ListRecommended entry whose config replaces this one.
+  optional string replacement = 7;
+  // REPLACE: a setting the replacement requires has no stored value under its
+  // key in the server's scope, so the fix opens setup instead of installing at
+  // once.
+  bool needs_setup = 8;
+  // REPLACE with setup: what the setup window says first, when it needs more
+  // than the replacement entry's own setup_instructions.
+  optional string setup_note = 9;
 }
 
 // ConfigField represents a configuration field that needs user input

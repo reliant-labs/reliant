@@ -1552,6 +1552,58 @@ func (m *Manager) GetProjectClients(projectPath string) map[string]Client {
 	return m.snapshotProjectClients(projectPath)
 }
 
+// SharedProjectClients returns the running shared clients a project has not
+// loaded itself but that serve it as they are. A server is name-scoped, so
+// one client started for one checkout (a worktree) is the client every other
+// checkout declaring it identically gets; only the checkouts that loaded it
+// are tracked (GetProjectClients), and a removal untracks it for all of them.
+//
+// A client counts only when this project's config, read now, declares the
+// server enabled and exactly as it runs, the server is not dir-scoped (its
+// shared client belongs to another tree; the project gets its own), and the
+// project has the files it requires. Anything else is not what this project
+// would run, so it is left out rather than reported for it. Every name
+// returned is one the project's own config declares.
+func (m *Manager) SharedProjectClients(ctx context.Context, projectPath string) map[string]Client {
+	normalized := normalizeProjectPath(projectPath)
+	if normalized == "" {
+		return nil
+	}
+
+	type running struct {
+		client Client
+		cfg    config.MCPServer
+	}
+	m.mu.RLock()
+	tracked := m.projectServers[normalized]
+	candidates := make(map[string]running)
+	for name, client := range m.clients {
+		cfg, registered := m.serverConfigs[name]
+		if tracked[name] || !registered || isDirScopedServer(cfg) {
+			continue
+		}
+		candidates[name] = running{client: client, cfg: cfg}
+	}
+	m.mu.RUnlock()
+	if len(candidates) == 0 {
+		return nil
+	}
+
+	declared := m.loadProjectServersFromConfig(ctx, normalized)
+	shared := make(map[string]Client, len(candidates))
+	for name, c := range candidates {
+		cfg, ok := declared[name]
+		if !ok || !cfg.Enabled || !mcpConfigEqual(cfg, c.cfg) {
+			continue
+		}
+		if !m.projectMeetsPrecondition(name, cfg, normalized) {
+			continue
+		}
+		shared[name] = c.client
+	}
+	return shared
+}
+
 // GetProjectHealthStatus returns health status for running project-scoped servers.
 func (m *Manager) GetProjectHealthStatus(projectPath string) map[string]bool {
 	clients := m.snapshotProjectClients(projectPath)
@@ -1680,7 +1732,12 @@ func (m *Manager) ProjectListTools(projectPath, serverName string) ([]Tool, erro
 		return nil, fmt.Errorf("failed to initialize MCP servers: %w", err)
 	}
 	if !m.isProjectServer(projectPath, serverName) {
-		return nil, fmt.Errorf("server %q not found", serverName)
+		// The daemon's status for a project lists the shared clients that
+		// serve it without its having loaded them (SharedProjectClients), and
+		// a project's tools are listed by that status: they list here too.
+		if _, shared := m.SharedProjectClients(context.Background(), projectPath)[serverName]; !shared {
+			return nil, fmt.Errorf("server %q not found", serverName)
+		}
 	}
 	dirClient, ok, err := m.dirClientFor(serverName, projectPath)
 	if err != nil {

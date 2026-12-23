@@ -45,6 +45,10 @@ func (a PlaceRunActivity) Execute(ctx context.Context, in PlaceRunInput) (PlaceR
 	if err != nil {
 		return PlaceRunOutput{}, err
 	}
+	disk, err := a.Placer.runDisk(ctx, in)
+	if err != nil {
+		return PlaceRunOutput{}, err
+	}
 	out, err := a.Placer.PlaceRun(ctx, RunRequest{
 		PlaceRunInput: in,
 		UserID:        chat.UserID,
@@ -52,6 +56,7 @@ func (a PlaceRunActivity) Execute(ctx context.Context, in PlaceRunInput) (PlaceR
 		ChatPoolID:    chat.MachinePoolID,
 		ChatDaemonID:  chat.ActiveDaemonID,
 		Priority:      priority,
+		Disk:          disk,
 	})
 	switch {
 	case errors.Is(err, core.ErrMachinePoolNotFound):
@@ -80,6 +85,22 @@ func (p *RunPlacer) runPriority(ctx context.Context, in PlaceRunInput) (int, err
 		return int(*in.Priority), nil
 	}
 	return 0, nil
+}
+
+// runDisk is the disk a run asks of its member: what the firing that launched
+// its chat resolved, else what the runtime sent (the workflow's placement
+// sizes when they are literals), else none.
+func (p *RunPlacer) runDisk(ctx context.Context, in PlaceRunInput) (DiskNeed, error) {
+	if p.queue != nil {
+		recorded, err := p.queue.GetChatPlacementDisk(ctx, in.ChatID)
+		if err != nil {
+			return DiskNeed{}, err
+		}
+		if recorded != nil {
+			return *recorded, nil
+		}
+	}
+	return DiskNeed{MinFreeBytes: in.MinFreeDiskBytes, PerRunBytes: in.DiskPerRunBytes}, nil
 }
 
 // PoolNotFoundMessage is what a run, or a workflow's validation, says about

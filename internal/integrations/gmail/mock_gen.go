@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=f2a95e0119452cffd3d0558206c0179055187f48f25c5e9d685fa05ecff5d929
+// forge:hash=89adeb8ac25a13b1900acc5da6c5763f59acfd97529862a55b6832e5ae6b748c
 
 // MockService is a test mock for the Service interface.
 //
@@ -28,7 +28,9 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	PollFunc func(context.Context, triggers.PollRequest) (*triggers.PollResult, error)
+	PollFunc                func(context.Context, triggers.PollRequest) (*triggers.PollResult, error)
+	CursorPerConnectionFunc func() bool
+	ResumesFromPresentFunc  func() bool
 }
 
 // Poll records the call and delegates to PollFunc when set.
@@ -38,6 +40,24 @@ func (m *MockService) Poll(ctx context.Context, req triggers.PollRequest) (*trig
 		return m.PollFunc(ctx, req)
 	}
 	return nil, contractkit.MockNotSet("MockService", "Poll")
+}
+
+// CursorPerConnection records the call and delegates to CursorPerConnectionFunc when set.
+func (m *MockService) CursorPerConnection() bool {
+	m.Recorder.Record("CursorPerConnection")
+	if m.CursorPerConnectionFunc != nil {
+		return m.CursorPerConnectionFunc()
+	}
+	return false
+}
+
+// ResumesFromPresent records the call and delegates to ResumesFromPresentFunc when set.
+func (m *MockService) ResumesFromPresent() bool {
+	m.Recorder.Record("ResumesFromPresent")
+	if m.ResumesFromPresentFunc != nil {
+		return m.ResumesFromPresentFunc()
+	}
+	return false
 }
 
 // MockServicePollCall is one recorded call of MockService.Poll, one
@@ -55,6 +75,38 @@ func (m *MockService) PollCalls() []MockServicePollCall {
 		var r MockServicePollCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Req, _ = c.Args[1].(triggers.PollRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCursorPerConnectionCall is one recorded call of MockService.CursorPerConnection, one
+// field per parameter.
+type MockServiceCursorPerConnectionCall struct {
+}
+
+// CursorPerConnectionCalls returns every recorded CursorPerConnection call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CursorPerConnection").
+func (m *MockService) CursorPerConnectionCalls() []MockServiceCursorPerConnectionCall {
+	var out []MockServiceCursorPerConnectionCall
+	for range m.Recorder.Calls("CursorPerConnection") {
+		var r MockServiceCursorPerConnectionCall
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceResumesFromPresentCall is one recorded call of MockService.ResumesFromPresent, one
+// field per parameter.
+type MockServiceResumesFromPresentCall struct {
+}
+
+// ResumesFromPresentCalls returns every recorded ResumesFromPresent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResumesFromPresent").
+func (m *MockService) ResumesFromPresentCalls() []MockServiceResumesFromPresentCall {
+	var out []MockServiceResumesFromPresentCall
+	for range m.Recorder.Calls("ResumesFromPresent") {
+		var r MockServiceResumesFromPresentCall
 		out = append(out, r)
 	}
 	return out

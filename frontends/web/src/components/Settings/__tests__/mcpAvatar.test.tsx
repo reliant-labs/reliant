@@ -33,13 +33,13 @@ describe("mcpAvatar helpers", () => {
 
   it("maps known discover MCPs to icon URLs", () => {
     expect(getMcpIconUrl("chrome-devtools")).toContain("chrome-devtools-square-64.svg");
-    expect(getMcpIconUrl("supabase")).toContain("supabase-logo-icon.svg");
+    expect(getMcpIconUrl("playwright")).toContain("playwright.dev");
+    expect(getMcpIconUrl("stripe")).toContain("cdn.simpleicons.org/stripe");
     expect(getMcpIconUrl("github")).toContain("cdn.simpleicons.org/github");
     expect(getMcpIconUrl("sqlite")).toContain("cdn.simpleicons.org/sqlite");
     expect(getMcpIconUrl("postgres")).toContain("cdn.simpleicons.org/postgresql");
     // Bundled (assets/mcp-icons): an asset URL, or a data: URL when inlined.
     expect(getMcpIconUrl("slack")).toMatch(/^(?!https?:).*slack/i);
-    expect(getMcpIconUrl("sentry")).toContain("cdn.simpleicons.org/sentry");
     expect(getMcpIconUrl("aws")).toMatch(/^(?!https?:).*amazon/i);
     expect(getMcpIconUrl("docker")).toContain("cdn.simpleicons.org/docker");
   });

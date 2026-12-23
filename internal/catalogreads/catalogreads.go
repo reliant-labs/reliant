@@ -261,48 +261,77 @@ func (c Catalog) ProjectWorkflowProvenance(ctx context.Context, projectID string
 	return out, nil
 }
 
-// WorkflowSourceDiagnostic says where a project workflow that failed to
-// resolve lives, read only after resolution misses. daemonID is the machine
-// the resolution was for ("" for the project's union of every machine):
+// WorkflowFiles is where a project's workflows live, from ONE read of every
+// machine's workflow files (ProjectWorkflowFiles): it diagnoses any number of
+// missed workflows, on any machine, without reading them again. It is what it
+// was when read, so keep it for one request at most. Safe for concurrent use.
+type WorkflowFiles struct {
+	catalog Catalog
+	files   *machineWorkflowFiles
+	// names is each machine's display name, for the machines in files.
+	names map[string]string
+}
+
+// ProjectWorkflowFiles reads every machine's workflow files of a project: a
+// few MB for a project several machines hold, which is why a caller with more
+// than one miss to diagnose reads them once and asks the result.
+func (c Catalog) ProjectWorkflowFiles(ctx context.Context, projectID string) (*WorkflowFiles, error) {
+	if projectID == "" {
+		return nil, fmt.Errorf("project ID cannot be empty")
+	}
+	files, err := c.projectMachineWorkflowFiles(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return &WorkflowFiles{catalog: c, files: files, names: c.machineNames(ctx, files.catalogs)}, nil
+}
+
+// WorkflowSourceDiagnostic is WorkflowFiles.Diagnostic for a caller with one
+// miss, read only after resolution misses; "" without a project.
+func (c Catalog) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error) {
+	if projectID == "" {
+		return "", nil
+	}
+	files, err := c.ProjectWorkflowFiles(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	return files.Diagnostic(ctx, daemonID, ref), nil
+}
+
+// Diagnostic says where a project workflow that failed to resolve lives.
+// daemonID is the machine the resolution was for ("" for the project's union
+// of every machine):
 //
 //	machine "cicd" has no workflow "release"; it is defined on machine "default" at control-plane/.reliant/workflows/release.yaml
 //
 // When no machine carries it, it names the file and machine it was last
 // synced from, which each machine's catalog retains when a file leaves it.
-func (c Catalog) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error) {
-	if projectID == "" {
-		return "", nil
-	}
-	files, err := c.projectMachineWorkflowFiles(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	catalogs := files.catalogs
-	if len(catalogs) == 0 {
-		return "no machine has synced this project's workflows yet; connect a machine that has the project checked out", nil
+func (f *WorkflowFiles) Diagnostic(ctx context.Context, daemonID, ref string) string {
+	if len(f.files.catalogs) == 0 {
+		return "no machine has synced this project's workflows yet; connect a machine that has the project checked out"
 	}
 	slug := workflowref.ProjectSlug(ref)
-	names := c.machineNames(ctx, catalogs)
 
 	var providers []string
-	for _, mc := range catalogs {
+	for _, mc := range f.files.catalogs {
 		if mc.DaemonID == daemonID {
 			continue
 		}
 		for _, w := range mc.Workflows {
 			if storedWorkflowAnswers(w, slug) {
-				providers = append(providers, fmt.Sprintf("machine %q at %s", names[mc.DaemonID], w.RelativePath))
+				providers = append(providers, fmt.Sprintf("machine %q at %s", f.names[mc.DaemonID], w.RelativePath))
 				break
 			}
 		}
 	}
 	sort.Strings(providers)
 
-	removedFrom := lastRemoval(files.removals, names, slug)
+	removedFrom := lastRemoval(f.files.removals, f.names, slug)
 
 	var b strings.Builder
 	if daemonID != "" {
-		fmt.Fprintf(&b, "machine %q has no workflow %q", c.machineName(ctx, names, daemonID), slug)
+		fmt.Fprintf(&b, "machine %q has no workflow %q", f.catalog.machineName(ctx, f.names, daemonID), slug)
 	} else {
 		fmt.Fprintf(&b, "no machine provides a workflow %q", slug)
 	}
@@ -317,7 +346,7 @@ func (c Catalog) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemon
 	default:
 		b.WriteString("; no machine has ever synced a workflow by that name for this project")
 	}
-	return b.String(), nil
+	return b.String()
 }
 
 // storedWorkflowAnswers reports whether a synced workflow is the one a

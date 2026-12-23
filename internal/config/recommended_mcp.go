@@ -3,6 +3,8 @@ package config
 import (
 	"embed"
 	"fmt"
+	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -67,16 +69,21 @@ type MCPServerConfig struct {
 	Headers map[string]string `yaml:"headers,omitempty"`
 	Type    string            `yaml:"type"`
 	URL     string            `yaml:"url,omitempty"`
+	// DirScoped is MCPServer.DirScoped. The catalog's proto has no field for
+	// it, so InstallServer copies it from here onto a config that matches
+	// the entry (Matches).
+	DirScoped bool `yaml:"dirScoped,omitempty"`
 }
 
 // ToMCPServer converts MCPServerConfig to the internal MCPServer format
 func (c MCPServerConfig) ToMCPServer() MCPServer {
 	server := MCPServer{
-		Command: c.Command,
-		Args:    c.Args,
-		Headers: c.Headers,
-		Type:    MCPType(c.Type),
-		URL:     c.URL,
+		Command:   c.Command,
+		Args:      c.Args,
+		Headers:   c.Headers,
+		Type:      MCPType(c.Type),
+		URL:       c.URL,
+		DirScoped: c.DirScoped,
 	}
 
 	// Convert env from map to []string
@@ -88,6 +95,57 @@ func (c MCPServerConfig) ToMCPServer() MCPServer {
 	}
 
 	return server
+}
+
+// Matches reports whether server runs what this entry recommends: the same
+// transport and command and args for stdio, the same URL and the entry's
+// headers for http and sse, each as written in the catalog with its ${VAR}
+// references unexpanded. Env values are not compared: they hold what the user
+// entered.
+//
+// The entry's headers count because they name the env keys a hosted server's
+// credential is read from: one that sends another key, or a literal token,
+// ignores the entry's settings. Headers the entry does not send are allowed.
+//
+// A server that shares an entry's name but runs something else is the
+// user's own, as is one installed from an older version of the entry, so
+// what the entry requires does not apply to it.
+func (r RecommendedMCP) Matches(server MCPServer) bool {
+	want := r.Config.ToMCPServer()
+	if want.Type == "" {
+		want.Type = MCPStdio
+	}
+	if server.Type == "" {
+		server.Type = MCPStdio
+	}
+	if server.Type != want.Type {
+		return false
+	}
+	if want.Type == MCPStdio {
+		return server.Command == want.Command && slices.Equal(server.Args, want.Args)
+	}
+	return server.URL == want.URL && sendsHeaders(server.Headers, want.Headers)
+}
+
+// sendsHeaders reports whether got sends every header in want with the same
+// value. Header names are case-insensitive, so every spelling of one must agree.
+func sendsHeaders(got, want map[string]string) bool {
+	for name, value := range want {
+		found := false
+		for k, v := range got {
+			if !strings.EqualFold(k, name) {
+				continue
+			}
+			if v != value {
+				return false
+			}
+			found = true
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 // LoadRecommendedMCPs loads the recommended MCPs from the embedded YAML file

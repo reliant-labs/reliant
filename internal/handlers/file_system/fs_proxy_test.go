@@ -133,6 +133,12 @@ func TestFileSystemProxy_MachineStateIsNotAnInternalError(t *testing.T) {
 			want: connect.CodeDeadlineExceeded,
 		},
 		{
+			// Prod e92e95f3, 2026-12-22: a daemon restart under a tree walk.
+			name: "connection dropped with the command in flight",
+			err:  fmt.Errorf("daemon command %q failed: %w", "fs.get_tree", toolexec.ErrDaemonConnectionInterrupted),
+			want: connect.CodeUnavailable,
+		},
+		{
 			name: "a real failure stays Internal",
 			err:  errors.New("fs.mkdir via NATS failed: nats: connection closed"),
 			want: connect.CodeInternal,

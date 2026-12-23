@@ -121,6 +121,7 @@ func Integrations(cfg *configv1.IntegrationsConfig) IntegrationSettings {
 		Webhooks: webhook.RegistryConfig{
 			SlackSigningSecret:    cfg.GetSlackSigningSecret(),
 			GitHubWebhookSecret:   cfg.GetGithubWebhookSecret(),
+			LinearWebhookSecret:   cfg.GetLinearWebhookSecret(),
 			OAuthClients:          connections.OAuthClientsFromConfig(cfg.GetOauthClientIds(), cfg.GetOauthClientSecrets()),
 			PublicURL:             publicURL,
 			TestIntegrationSecret: cfg.GetTestIntegrationSecret(),

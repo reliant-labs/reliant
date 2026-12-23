@@ -1466,6 +1466,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// The workflow's placement.priority orders its pool placements against
 	// every other run waiting for the same pool (run_placement.go).
 	runPlacementsFrom(ctx).setPlacementPriority(wf.GetPlacement().GetPriority())
+	// And the disk they ask of a member.
+	runPlacementsFrom(ctx).setPlacementDisk(wf.GetPlacement().GetMinFreeDisk(), wf.GetPlacement().GetDiskPerRun())
 
 	// STEP 6.06: Evaluate workflow-level daemon selector
 	// This sets the default daemon for all tool execution in this workflow.
