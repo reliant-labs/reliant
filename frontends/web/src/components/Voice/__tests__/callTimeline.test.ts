@@ -35,7 +35,7 @@ describe("withoutCallPlumbing", () => {
       msg(MessageRole.USER, VOICE_CHAT_BOOTSTRAP),
       msg(MessageRole.ASSISTANT, "Ready."),
       msg(MessageRole.USER, "Write a poem", { spoken: true }),
-      msg(MessageRole.USER, relayMessage("spawn", { prompt: "Write a poem" })),
+      msg(MessageRole.USER, relayMessage("spawn", { prompt: "Write a poem" }, "r1")),
       msg(MessageRole.ASSISTANT, "", { tool: true }),
       msg(MessageRole.ASSISTANT, "On it.", { spoken: true }),
       msg(MessageRole.ASSISTANT, "Started the poem."),
@@ -60,7 +60,7 @@ describe("withoutCallPlumbing", () => {
 
   it("a sub-agent's own rows neither end the exchange nor are hidden by it", () => {
     const messages = [
-      msg(MessageRole.USER, relayMessage("spawn", { prompt: "Write a poem" })),
+      msg(MessageRole.USER, relayMessage("spawn", { prompt: "Write a poem" }, "r1")),
       msg(MessageRole.USER, "Write a poem", { thread: "t-poem" }),
       msg(MessageRole.ASSISTANT, "Waves fold.", { thread: "t-poem" }),
       msg(MessageRole.ASSISTANT, "Started the poem."),
@@ -69,7 +69,7 @@ describe("withoutCallPlumbing", () => {
   });
 
   it("the answer to a message the person typed stays", () => {
-    const messages = [msg(MessageRole.USER, relayMessage("spawn_status", {})), msg(MessageRole.USER, "Hi"), msg(MessageRole.ASSISTANT, "Hello.")];
+    const messages = [msg(MessageRole.USER, relayMessage("spawn_status", {}, "r1")), msg(MessageRole.USER, "Hi"), msg(MessageRole.ASSISTANT, "Hello.")];
     expect(texts(withoutCallPlumbing(messages))).toEqual(["Hi", "Hello."]);
   });
 

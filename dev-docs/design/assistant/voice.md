@@ -191,6 +191,20 @@ yet, and the server refuses a message (`run_no_listening_agent`). The request
 is then sent again as the same message until the agent listens, for as long as
 the run is going and the call would have waited anyway (`sendWhenHeard.ts`).
 
+A request that arrives while the chat's agent is mid-turn waits, and is saved
+only when its next turn begins: after the reply of the turn that never saw it
+(the setup turn's "Ready.", at the start of a call), and under an id of the
+server's own. So each request names itself in its text (`[ref …]`), and only
+what follows its own row can answer it (`relayAnswer.ts`). Requests that waited
+together are read together, so a call is matched to its request by its
+arguments; a call that could be for either is given to neither.
+
+The voice is told "error" only of a request known not to have been carried out,
+because it may start the work again on that. One that Reliant has, or may have,
+is "not confirmed yet": the call goes on looking, and says so if the request
+turns out not to have been carried out, or is still unconfirmed after five
+minutes.
+
 The chat is created when the call starts, not on the first spawn. The
 transcript needs a home from the first second, and starting the chat wakes the
 project's machine, so the first spawn no longer waits for it (the prototype

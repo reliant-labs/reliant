@@ -100,7 +100,7 @@ function fakeReliant() {
   const callsMade: Array<{ tool: string; input: string }> = [];
   const runRequests = (result: (tool: string) => { content: string; isError?: boolean; elided?: boolean }) => {
     agent = (text) => {
-      const m = /call `(\w+)` with (.*)$/.exec(text);
+      const m = /call `(\w+)` with (.*) \[ref [\w-]+\]$/.exec(text);
       if (!m) return;
       const [, tool, input] = m;
       callsMade.push({ tool, input });
@@ -118,10 +118,11 @@ function fakeReliant() {
 
 function voiceChatFor(f: ReturnType<typeof fakeReliant>, onNews?: (t: string) => void) {
   let clock = 0;
+  let ids = 0;
   return createVoiceChat(f.clients, {
     thinkTag: "fast",
     onNews,
-    newId: () => "id-1",
+    newId: () => `id-${++ids}`,
     pollMs: 10,
     resultTimeoutMs: 100,
     debounceMs: 5,
@@ -185,7 +186,7 @@ describe("voice chat", () => {
     expect(f.chat.sendMessage).toHaveBeenCalledTimes(1);
     const sent = f.chat.sendMessage.mock.calls[0][0] as unknown as { chatId: string; messages: Array<{ content: string }> };
     expect(sent.chatId).toBe(CHAT);
-    expect(sent.messages[0].content).toBe(relayMessage("spawn", { preset: "general", prompt: "Add a README", title: "Add a README" }));
+    expect(sent.messages[0].content).toBe(relayMessage("spawn", { preset: "general", prompt: "Add a README", title: "Add a README" }, "id-2"));
     // The chat's agent made the call; this side never ran a tool.
     expect(f.callsMade).toEqual([{ tool: "spawn", input: '{"preset":"general","prompt":"Add a README","title":"Add a README"}' }]);
     expect(out).toMatchObject({ ok: true });

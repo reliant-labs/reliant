@@ -36,7 +36,7 @@
  * says the person is needed in the app.
  */
 
-import type { Client } from "@connectrpc/connect";
+import { ConnectError, type Client } from "@connectrpc/connect";
 import {
   AgentMessageKind,
   ChatActivity,
@@ -51,7 +51,10 @@ import { ApprovalStatus, type Approval, type ApprovalService } from "../../gen/r
 import type { QuestionService, QuestionInfo } from "../../gen/reliant/v1/question_pb";
 import { buildWorkflowParamsPayload } from "../../hooks/chat-model";
 import { askUserQuestionItems, parseAskUserMetadata } from "../Chat/askUserUtils";
-import { sendWhenHeard } from "./sendWhenHeard";
+import { RELAY_PREFIX, relayAnswer, relayMessage, type RelayedRequest } from "./relayAnswer";
+import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
+
+export { RELAY_PREFIX, relayMessage };
 
 export interface VoiceChatClients {
   chat: Pick<Client<typeof ChatService>, "startChat" | "sendMessage" | "listMessages" | "getToolResult" | "getChat">;
@@ -66,9 +69,6 @@ export type RelayedTool = (typeof RELAYED_TOOLS)[number];
 /** The delegate's tools input: spawn itself comes from spawn_presets. */
 export const DELEGATE_TOOLS = ["spawn_send", "spawn_status", "spawn_stop"];
 
-/** Marks a message the voice call sent into its chat. */
-export const RELAY_PREFIX = "Voice call request:";
-
 /** A voice chat's title starts with this (isVoiceChat). */
 export const VOICE_CHAT_TITLE_PREFIX = "Voice call";
 
@@ -77,9 +77,9 @@ export const VOICE_CHAT_BOOTSTRAP = "A voice call started in this chat. Wait for
 
 export const DELEGATE_SYSTEM_PROMPT = `You are the delegate of a live voice call. The voice agent the user is talking to cannot run Reliant's sub-agent tools itself, so it sends you each tool call it wants made.
 
-The chat's first message says a voice call started: answer it with the single word "Ready." and call no tool.
+The chat's first message says a voice call started: answer it with the single word "Ready." and call no tool, unless a request already follows it: then make that request's call at once.
 
-Each message that starts with "${RELAY_PREFIX}" names ONE tool and its arguments. Make exactly that one tool call with exactly those arguments (fill a required field you were not given, such as spawn_send's subject, briefly from the message), then reply with one short plain sentence. Never do the work yourself, never call any other tool, never add anything.
+Each message that starts with "${RELAY_PREFIX}" names ONE tool and its arguments. Make exactly that one tool call with exactly those arguments (fill a required field you were not given, such as spawn_send's subject, briefly from the message), then reply with one short plain sentence. Several requests may arrive together: make one call for each, in order, before you reply. The [ref …] at the end only names the request; never pass it on. Never do the work yourself, never call any other tool, never add anything.
 
 When one of your sub-agents finishes, fails or asks something, the voice call tells the user itself: reply with one short sentence and call no tool.`;
 
@@ -176,10 +176,12 @@ function isSecretApproval(a: Approval): boolean {
   return !!(a.secretRequest || a.secretUse);
 }
 
-/** The message that asks the delegate to make one call. */
-export function relayMessage(tool: RelayedTool, args: Record<string, unknown>): string {
-  return `${RELAY_PREFIX} call \`${tool}\` with ${JSON.stringify(args)}`;
-}
+/** One attempt to send a request, so that a lost answer leaves time for another. */
+const SEND_TIMEOUT_MS = 6_000;
+/** How long poll() looks for the answer to a request that was not confirmed in time. */
+const UNCONFIRMED_FOR_MS = 5 * 60_000;
+
+const errorText = (err: unknown) => (err instanceof ConnectError ? err.rawMessage : err instanceof Error ? err.message : String(err));
 
 const SPAWNED = /agent_id: ([\w-]+)/;
 
@@ -214,6 +216,9 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
   let pollAgain = false;
   let debounce: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
+  /** Requests the voice was told are not confirmed yet: poll() looks for what became of them. */
+  let unconfirmed: Array<RelayedRequest & { until: number }> = [];
+  let lookAgain: ReturnType<typeof setTimeout> | null = null;
 
   async function chat(): Promise<string> {
     if (!ready) throw new Error("the call has no voice chat yet");
@@ -221,7 +226,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
   }
 
   /** The root thread (id = the chat id), oldest first. */
-  async function history(id: string, recent = 30): Promise<Message[]> {
+  async function history(id: string, recent = 60): Promise<Message[]> {
     const res = await clients.chat.listMessages({ chatId: id, recent, threadId: id });
     return [...res.messages].filter((m) => !m.thread || m.thread === id).sort(bySeq);
   }
@@ -285,56 +290,101 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       .map((m) => `${m.role === MessageRole.USER ? "You" : "Reliant"}: ${clip(textOf(m), 400)}`);
   }
 
-  /**
-   * The result of the delegate's call to `tool` after baseline: the tool
-   * result Reliant's executor wrote, or the delegate's text when it made no
-   * call, or null while neither has happened.
-   */
-  async function resultAfter(id: string, tool: RelayedTool, baseline: bigint): Promise<{ content: string; isError: boolean } | null> {
-    const msgs = (await history(id)).filter((m) => m.seq > baseline && m.displayStyle !== DisplayStyle.TRANSCRIPT);
-    for (const m of msgs) {
-      const call = m.contentBlocks.find((b) => b.type === ContentBlockType.TOOL_CALL && b.toolName === tool);
-      if (!call?.toolCallId) continue;
-      for (const r of msgs) {
-        const block = r.contentBlocks.find((b) => b.type === ContentBlockType.TOOL_RESULT && b.toolCallId === call.toolCallId);
-        if (!block) continue;
-        if (block.content && !block.bodyElided && !block.truncated) return { content: block.content, isError: block.isError ?? false };
-        const full = await clients.chat.getToolResult({ chatId: id, toolCallId: call.toolCallId });
-        return { content: full.content, isError: full.isError };
-      }
-      return null; // called, not answered yet
-    }
-    const reply = msgs.find((m) => m.role === MessageRole.ASSISTANT && textOf(m) && m.streamingState !== StreamingState.STREAMING);
-    if (reply && !msgs.some((m) => m.contentBlocks.some((b) => b.type === ContentBlockType.TOOL_CALL))) {
-      return { content: `The delegate made no ${tool} call: ${clip(textOf(reply), 300)}`, isError: true };
-    }
-    return null;
+  /** `work`'s outcome, or null when it takes longer than `deadline`: it goes on. */
+  async function within<T>(work: Promise<T>, deadline: number): Promise<{ value: T } | { error: unknown } | null> {
+    let outcome: { value: T } | { error: unknown } | null = null;
+    const settled = work.then(
+      (value) => void (outcome = { value }),
+      (error: unknown) => void (outcome = { error }),
+    );
+    while (!outcome && now() < deadline) await Promise.race([settled, sleep(pollMs)]);
+    return outcome;
   }
 
+  /** Puts a request into the chat, once there is a chat. */
+  async function deliver(request: RelayedRequest): Promise<void> {
+    const id = await chat();
+    // Saving what was said reports its own failures; the request goes all the same.
+    await opts.beforeSend?.().catch(() => undefined);
+    await sendWhenHeard(
+      clients.chat,
+      { chatId: id, messages: [{ role: MessageRole.USER, content: relayMessage(request.tool, request.args, request.ref) }], clientMessageId: request.ref },
+      { deadline: now() + resultTimeoutMs, now, sleep, call: { timeoutMs: SEND_TIMEOUT_MS } },
+    );
+  }
+
+  /** What the voice is told of a request the chat's agent answered, or null when `msgs` hold no answer to it. */
+  async function answerIn(id: string, msgs: Message[], request: RelayedRequest): Promise<{ error: string } | { ok: true; result: string } | null> {
+    const answer = relayAnswer(msgs, request.ref);
+    if (!answer) return null;
+    if (answer.kind === "no_call") return { error: `The delegate made no ${request.tool} call: ${clip(answer.reply, 300)}` };
+    let { content = "", isError = false } = answer.block;
+    if (!content || answer.block.bodyElided || answer.block.truncated) ({ content, isError } = await clients.chat.getToolResult({ chatId: id, toolCallId: answer.toolCallId }));
+    if (isError) return { error: clip(content, 600) };
+    const spawned = request.tool === "spawn" ? SPAWNED.exec(content) : null;
+    if (spawned) agents.set(spawned[1], typeof request.args.title === "string" ? request.args.title : clip(String(request.args.prompt ?? ""), 60));
+    return { ok: true, result: clip(content.replace(/<system>[\s\S]*?<\/system>/g, ""), 600) };
+  }
+
+  /**
+   * Has the chat's agent make one call, and answers with its result. "error"
+   * is only ever said of a request that is known not to have been carried out:
+   * the voice may start the work again on it. One that Reliant has, or may
+   * have, is "not confirmed yet", and poll() tells what became of it.
+   */
   async function relay(tool: RelayedTool, args: Record<string, unknown>): Promise<string> {
-    let id: string;
-    try {
-      id = await chat();
-    } catch (err) {
-      return errorAnswer(`The call's chat is not available: ${err instanceof Error ? err.message : String(err)}`);
-    }
-    await opts.beforeSend?.();
-    const before = await history(id, 1);
-    const baseline = before.length ? before[before.length - 1].seq : 0n;
     const deadline = now() + resultTimeoutMs;
-    // The first request of a call can come before the chat's agent has begun to listen.
-    await sendWhenHeard(clients.chat, { chatId: id, messages: [{ role: MessageRole.USER, content: relayMessage(tool, args) }], clientMessageId: newId() }, { deadline, now, sleep });
+    const request: RelayedRequest = { ref: newId(), tool, args };
+    const lookLater = () => {
+      unconfirmed.push({ ...request, until: now() + UNCONFIRMED_FOR_MS });
+      lookAgain ??= setTimeout(() => {
+        lookAgain = null;
+        notifyActivity();
+      }, UNCONFIRMED_FOR_MS + 1_000);
+    };
+    /** Whether a send that failed may have arrived all the same. */
+    const mayHaveIt = (err: unknown) => chatId !== null && isUnsure(err);
+    const pending = JSON.stringify({ ok: true, pending: true, note: `Reliant has the ${tool} request; it has not confirmed it yet. Do not ask for it again: the user is told if it does not go through.` });
+
+    const delivery = deliver(request);
+    const sent = await within(delivery, deadline);
+    if (!sent) {
+      // The chat, or its machine, is still starting. The request goes in when it can.
+      void delivery.then(lookLater, (err) => (mayHaveIt(err) ? lookLater() : notDone(request, errorText(err))));
+      return pending;
+    }
+    if ("error" in sent) {
+      if (!mayHaveIt(sent.error)) return errorAnswer(errorText(sent.error));
+      lookLater();
+      return pending;
+    }
+    const id = await chat();
     while (now() < deadline) {
       await sleep(pollMs);
-      const result = await resultAfter(id, tool, baseline);
-      if (!result) continue;
-      if (result.isError) return errorAnswer(clip(result.content, 600));
-      const spawned = tool === "spawn" ? SPAWNED.exec(result.content) : null;
-      if (spawned) agents.set(spawned[1], typeof args.title === "string" ? args.title : clip(String(args.prompt ?? ""), 60));
-      return JSON.stringify({ ok: true, result: clip(result.content.replace(/<system>[\s\S]*?<\/system>/g, ""), 600) });
+      // A read that fails says nothing about the request.
+      const answer = await history(id).then((msgs) => answerIn(id, msgs, request)).catch(() => null);
+      if (answer) return JSON.stringify(answer);
     }
-    // Delivered, not confirmed: the chat's machine may still be waking.
-    return JSON.stringify({ ok: true, pending: true, note: `Reliant has the ${tool} request; it has not confirmed it yet.` });
+    lookLater();
+    return pending;
+  }
+
+  /** Tells the person that a request the voice said was on its way was not carried out. */
+  function notDone(request: RelayedRequest, why: string): void {
+    if (closed) return;
+    const what = typeof request.args.title === "string" ? ` (${clip(request.args.title, 60)})` : "";
+    opts.onNews?.(`A ${request.tool} request${what} did not go through. ${untrustedQuote("Reason", why)}`);
+  }
+
+  /** What became of the requests the voice was told are not confirmed yet. */
+  async function settleUnconfirmed(id: string, msgs: Message[]): Promise<void> {
+    for (const request of unconfirmed) {
+      const answer = await answerIn(id, msgs, request);
+      if (answer && "error" in answer) notDone(request, answer.error);
+      const givenUp = !answer && now() > request.until;
+      if (givenUp && !closed) opts.onNews?.(`Reliant never confirmed a ${request.tool} request. The user can see in the chat whether it was done.`);
+      if (answer || givenUp) unconfirmed = unconfirmed.filter((r) => r.ref !== request.ref);
+    }
   }
 
   /** call_status: this call's delegated work, from existing RPCs only. */
@@ -375,6 +425,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       if (!closed) opts.onNews?.(text);
     };
     const msgs = await history(id);
+    if (unconfirmed.length > 0) await settleUnconfirmed(id, msgs);
     let seen = lastReportSeq;
     for (let i = 0; i < msgs.length; i++) {
       const m = msgs[i];
@@ -392,7 +443,10 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       // update is spoken once that answer exists, so it carries the result.
       const report = m.role === MessageRole.SYSTEM ? SPAWN_REPORT.exec(textOf(m)) : null;
       if (report) {
-        const answer = msgs.slice(i + 1).find((r) => r.displayStyle !== DisplayStyle.TRANSCRIPT && r.role === MessageRole.ASSISTANT && textOf(r) && r.streamingState !== StreamingState.STREAMING);
+        // Not the words beside a call it makes for another request: those are about that.
+        const answer = msgs
+          .slice(i + 1)
+          .find((r) => r.displayStyle !== DisplayStyle.TRANSCRIPT && r.role === MessageRole.ASSISTANT && textOf(r) && r.streamingState !== StreamingState.STREAMING && !r.contentBlocks.some((b) => b.type === ContentBlockType.TOOL_CALL));
         if (!answer) break; // not answered yet: the next poll speaks it
         const verb = report[2] === "completed" ? "finished" : report[2] === "failed" ? "failed" : "was cancelled";
         say(`${clip(report[1], 80)} ${verb}. ${untrustedQuote("Report", textOf(answer))}`);
@@ -459,6 +513,8 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     closed = true;
     if (debounce) clearTimeout(debounce);
     debounce = null;
+    if (lookAgain) clearTimeout(lookAgain);
+    lookAgain = null;
   }
 
   return {
