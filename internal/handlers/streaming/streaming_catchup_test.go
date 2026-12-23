@@ -250,6 +250,12 @@ func seedUserUpdates(t *testing.T, repo *db.TestDB, specs ...userUpdateSpec) []d
 			EntityID:   fmt.Sprintf("entity-%d", i),
 			Data:       []byte(`{}`),
 		}
+		if spec.entity != "" {
+			u.EntityID = spec.entity
+		}
+		if spec.data != "" {
+			u.Data = []byte(spec.data)
+		}
 		require.NoError(t, chatupdates.Over(repo).CreateUserUpdate(context.Background(), u))
 		out = append(out, *u)
 	}
@@ -259,6 +265,8 @@ func seedUserUpdates(t *testing.T, repo *db.TestDB, specs ...userUpdateSpec) []d
 type userUpdateSpec struct {
 	project    string
 	updateType db.UserUpdateType
+	// entity and data default to a value of the update's own and "{}".
+	entity, data string
 }
 
 func inProject(p string) userUpdateSpec {
@@ -357,9 +365,8 @@ func TestStreamUserUpdates_LiveSequenceGapIsBackfilledBeforeTheEvent(t *testing.
 	seeded := seedUserUpdates(t, repo,
 		inProject(catchupProject),      // dropped by the hub
 		inProject(catchupOtherProject), // dropped by the hub, filtered anyway
-		userUpdateSpec{project: catchupProject, updateType: db.UserUpdateRefetch}, // dropped; REFETCH is never replayed
-		inProject(catchupProject), // dropped by the hub
-		inProject(catchupProject), // delivered by the hub
+		inProject(catchupProject),      // dropped by the hub
+		inProject(catchupProject),      // delivered by the hub
 	)
 	last := seeded[len(seeded)-1]
 	hub.events <- streaming.UpdateEvent[db.UserUpdate]{Key: raceTestUserID, SequenceNumber: last.SequenceNumber, Payload: last}
@@ -379,11 +386,74 @@ func TestStreamUserUpdates_LiveSequenceGapIsBackfilledBeforeTheEvent(t *testing.
 	}
 
 	require.Equal(t,
-		[]int64{seeded[0].SequenceNumber, seeded[3].SequenceNumber, last.SequenceNumber},
+		[]int64{seeded[0].SequenceNumber, seeded[2].SequenceNumber, last.SequenceNumber},
 		delivered,
 		"the in-project updates the hub dropped must be backfilled from the DB, in order, before the live event")
 	require.IsIncreasing(t, cursors, "every batch must advance the client's cursor")
 	require.Equal(t, last.SequenceNumber, cursors[len(cursors)-1])
+}
+
+// A REFETCH the hub dropped from a live stream is sent from the DB: the client
+// never learns there was a gap, so nothing else would make it re-read. Each
+// distinct signal goes once, however often it was dropped, and one that says
+// something else (another entity, another payload) is not taken for a repeat.
+func TestStreamUserUpdates_LiveSequenceGapSendsEachDroppedRefetchOnce(t *testing.T) {
+	repo := setupCatchupDB(t)
+
+	hub := newChanUserHub()
+	project := catchupProject
+	events := userStreamEvents(t, NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: fixtureTriggerReads(rowreads.WithRepo(repo)), Repo: rowreads.WithRepo(repo), Deltas: noopHub{}, UserUpdates: hub}))),
+		&reliantv1.StreamUserUpdatesRequest{SinceSeq: 0, ProjectId: &project})
+	nextEvent(t, events, "sync", func(ev *reliantv1.UserStreamEvent) bool { return ev.GetSync() != nil })
+	<-hub.subscribed
+
+	refetch := func(project, entity, data string) userUpdateSpec {
+		return userUpdateSpec{project: project, updateType: db.UserUpdateRefetch, entity: entity, data: data}
+	}
+	const worktrees, inbox = `{"type":"worktree_changes"}`, `{"type":"inbox"}`
+	seeded := seedUserUpdates(t, repo,
+		refetch(catchupProject, "wt-1", worktrees),      // sent
+		refetch(catchupProject, "wt-1", worktrees),      // a repeat
+		refetch(catchupProject, "wt-2", worktrees),      // sent: another entity
+		refetch(catchupProject, "wt-1", inbox),          // sent: another payload
+		refetch(catchupOtherProject, "wt-3", worktrees), // filtered
+		refetch(catchupProject, "wt-1", worktrees),      // a repeat
+		inProject(catchupProject),                       // delivered by the hub
+	)
+	last := seeded[len(seeded)-1]
+	hub.events <- streaming.UpdateEvent[db.UserUpdate]{Key: raceTestUserID, SequenceNumber: last.SequenceNumber, Payload: last}
+
+	var delivered []int64
+	for len(delivered) == 0 || delivered[len(delivered)-1] != last.SequenceNumber {
+		batch := nextEvent(t, events, "the live event", func(ev *reliantv1.UserStreamEvent) bool {
+			return ev.GetUpdates() != nil
+		}).GetUpdates()
+		for _, u := range batch.GetUpdates() {
+			delivered = append(delivered, u.GetSequenceNumber())
+		}
+	}
+	require.Equal(t,
+		[]int64{seeded[0].SequenceNumber, seeded[2].SequenceNumber, seeded[3].SequenceNumber, last.SequenceNumber},
+		delivered)
+}
+
+// A (re)connect's catch-up still sends no REFETCH: the client re-reads what the
+// stream invalidates by itself after a disconnect.
+func TestStreamUserUpdates_CatchUpSendsNoRefetch(t *testing.T) {
+	repo := setupCatchupDB(t)
+	seeded := seedUserUpdates(t, repo,
+		userUpdateSpec{project: catchupProject, updateType: db.UserUpdateRefetch},
+		inProject(catchupProject),
+	)
+
+	project := catchupProject
+	events := userStreamEvents(t, NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: fixtureTriggerReads(rowreads.WithRepo(repo)), Repo: rowreads.WithRepo(repo), Deltas: noopHub{}, UserUpdates: newChanUserHub()}))),
+		&reliantv1.StreamUserUpdatesRequest{SinceSeq: 0, ProjectId: &project})
+	batch := nextEvent(t, events, "the catch-up batch", func(ev *reliantv1.UserStreamEvent) bool {
+		return ev.GetUpdates() != nil
+	}).GetUpdates()
+	require.Len(t, batch.GetUpdates(), 1)
+	require.Equal(t, seeded[1].SequenceNumber, batch.GetUpdates()[0].GetSequenceNumber())
 }
 
 func TestStreamUserUpdates_FilteredLiveEventAdvancesCursorWithoutBackfill(t *testing.T) {
