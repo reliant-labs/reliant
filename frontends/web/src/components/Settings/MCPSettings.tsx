@@ -37,6 +37,7 @@ import { MCPTabs } from "./MCPTabs";
 import { MCPInstalledTab } from "./MCPInstalledTab";
 import { MCPDiscoverTab } from "./MCPDiscoverTab";
 import { MCPSetupWizard } from "./MCPSetupWizard";
+import { editableServerFor } from "./mcpRecommendedMatch";
 import Modal from "../forge-ui/modal";
 import { SettingsPageHeader } from "./SettingsPageHeader";
 import { SettingsProjectScope } from "./SettingsProjectScope";
@@ -451,9 +452,9 @@ export function MCPSettings() {
   };
 
   const openEditWizard = (server: MCPServer) => {
-    const recommended = recommendedByName.get(server.name);
-    if (!recommended) {
-      toast.info("This server does not expose guided configuration fields yet");
+    const editable = editableServerFor(server, recommendedByName);
+    if (!editable) {
+      toast.info("This server has no settings to edit");
       return;
     }
 
@@ -470,7 +471,7 @@ export function MCPSettings() {
 
     setWizardMode("edit");
     setWizardInitialConfig(currentEnv);
-    setWizardServer(recommended);
+    setWizardServer(editable);
   };
 
 

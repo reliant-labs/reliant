@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"connectrpc.com/connect"
 
@@ -331,7 +332,7 @@ func (s *Service) installBundledSkillsForRecommended(ctx context.Context, checko
 // shares the name is the user's own and gets nil, as does one installed from an
 // older version of the entry, which keeps the settings it was installed with.
 func recommendedEntryFor(name string, cfg config.MCPServer) *config.RecommendedMCP {
-	catalog, err := config.LoadRecommendedMCPs()
+	catalog, err := recommendedCatalog()
 	if err != nil {
 		return nil
 	}
@@ -342,6 +343,20 @@ func recommendedEntryFor(name string, cfg config.MCPServer) *config.RecommendedM
 		}
 	}
 	return nil
+}
+
+// recommendedCatalog is the embedded catalog, parsed once: it cannot change
+// while the process runs. Callers only read it.
+var recommendedCatalog = sync.OnceValues(config.LoadRecommendedMCPs)
+
+// setRecommendedName names, on a server as configured, the recommended entry
+// its configuration runs (recommendedEntryFor). Settings edits the entry's
+// guided fields only for such a server; any other has its own env keys.
+func setRecommendedName(server *reliantv1.MCPServer, cfg MCPServerConfig) {
+	if entry := recommendedEntryFor(server.GetName(), scopedConfigToInternal(cfg)); entry != nil {
+		name := entry.Name
+		server.RecommendedName = &name
+	}
 }
 
 func (s *Service) preflightMCPServer(_ context.Context, _ projectcheckout.Target, name string, cfg config.MCPServer) error {

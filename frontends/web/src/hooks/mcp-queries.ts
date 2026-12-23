@@ -63,6 +63,12 @@ export interface MCPServer {
   resourcesEnabled: boolean;
   promptsEnabled: boolean;
   lastError?: string;
+  /**
+   * The recommended server this one's config runs, as the server decides it
+   * (same command and args, or URL). Unset for a custom server, one that only
+   * shares a recommended name, or one installed from an older entry.
+   */
+  recommendedName?: string;
 }
 
 export interface ConfigField {
@@ -124,6 +130,7 @@ function serverFromProto(proto: ProtoMCPServer): MCPServer {
     resourcesEnabled: proto.resourcesEnabled,
     promptsEnabled: proto.promptsEnabled,
     lastError: proto.lastError || undefined,
+    recommendedName: proto.recommendedName || undefined,
   };
 }
 

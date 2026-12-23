@@ -186,6 +186,13 @@ message MCPServer {
   optional string last_error = 10;
   bool enabled = 11;
   ConfigScope scope = 12;
+  // The recommended server (ListRecommended) this server's configuration
+  // runs, by name: set only when its command and args, or its URL, are that
+  // entry's own, so the entry's config_fields are the settings it reads.
+  // Unset for a custom server, including one that only shares an entry's
+  // name, and for one installed from an older version of an entry, whose
+  // settings are its own env keys.
+  optional string recommended_name = 13;
 }
 
 // ConfigField represents a configuration field that needs user input

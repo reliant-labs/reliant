@@ -309,3 +309,64 @@ func TestInstallServer_HostedEntriesKeepTheirURLAndHeader(t *testing.T) {
 	}
 	require.GreaterOrEqual(t, hosted, 4, "context7, github, linear and stripe are hosted entries")
 }
+
+// Settings edits a server through its recommended entry's guided fields only
+// when the server names that entry (recommended_name), so the server sets it
+// only for a config that runs the entry. An install of an older entry reads
+// other env keys, and a custom server sharing a name reads its own; naming
+// the entry for either would have Edit save values the server never reads.
+func TestListServers_NamesTheRecommendedEntryOnlyForAConfigThatRunsIt(t *testing.T) {
+	t.Parallel()
+	catalog, err := config.LoadRecommendedMCPs()
+	require.NoError(t, err)
+	entryConfig := func(name string, env map[string]string) mcp.MCPServerConfig {
+		for _, entry := range catalog.Recommended {
+			if entry.Name == name {
+				return mcp.MCPServerConfig{Command: entry.Config.Command, Args: entry.Config.Args, Type: entry.Config.Type,
+					URL: entry.Config.URL, Headers: entry.Config.Headers, Env: env, Enabled: new(bool)}
+			}
+		}
+		t.Fatalf("%s is not in the recommended catalog", name)
+		return mcp.MCPServerConfig{}
+	}
+	disabled := new(bool)
+	servers := map[string]mcp.MCPServerConfig{
+		"postgres": {Command: "bash", Args: []string{"-lc", `npx -y @modelcontextprotocol/server-postgres "$POSTGRES_CONNECTION_STRING"`},
+			Env: map[string]string{"POSTGRES_CONNECTION_STRING": "postgresql://u:p@db/app"}, Enabled: disabled},
+		"linear": {Command: "npx", Args: []string{"-y", "linear-mcp-server"}, Env: map[string]string{"LINEAR_API_KEY": "lin_api_old"}, Enabled: disabled},
+		"github": {Type: "http", URL: "https://github.internal.example.com/mcp", Enabled: disabled},
+		"sentry": {Command: "npx", Args: []string{"-y", "@sentry/mcp-server"}, Env: map[string]string{"SENTRY_ACCESS_TOKEN": "old"}, Enabled: disabled},
+		"supabase": {Type: "http", URL: "https://mcp.supabase.com/mcp?project_ref=${SUPABASE_PROJECT_REF}",
+			Env: map[string]string{"SUPABASE_PROJECT_REF": "abc", "SUPABASE_ACCESS_TOKEN": "sbp_old"}, Enabled: disabled},
+		"context7": {Command: "npx", Args: []string{"-y", "@upstash/context7-mcp"}, Env: map[string]string{"CONTEXT7_API_KEY": "ctx7sk-old"}, Enabled: disabled},
+		"stripe":   entryConfig("stripe", map[string]string{"STRIPE_AGENT_API_KEY": "rk_test"}),
+		"serena":   entryConfig("serena", nil),
+		"my-tool":  {Command: "my-tool", Enabled: disabled},
+	}
+	file, err := json.Marshal(mcp.MCPConfigFile{MCPServers: servers})
+	require.NoError(t, err)
+	stored, err := json.Marshal(map[string]string{"project": string(file)})
+	require.NoError(t, err)
+	svc := newService(t, ownedProjectRepo(t, string(stored)), daemonFunc(func(command string, _ []byte) ([]byte, error) {
+		return nil, errors.New("unexpected command: " + command)
+	}))
+
+	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
+	resp, err := svc.ListServers(ctx, connect.NewRequest(&reliantv1.ListServersRequest{ProjectId: "p-1"}))
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, server := range resp.Msg.GetServers() {
+		got[server.GetName()] = server.GetRecommendedName()
+	}
+	assert.Equal(t, map[string]string{
+		"postgres": "", // the old command, reading POSTGRES_CONNECTION_STRING
+		"linear":   "", // the old npm package
+		"github":   "", // a custom URL under a catalog name
+		"sentry":   "", // no longer recommended
+		"supabase": "", // no longer recommended
+		"context7": "", // the old npm package, not the hosted endpoint
+		"stripe":   "stripe",
+		"serena":   "serena",
+		"my-tool":  "",
+	}, got)
+}
