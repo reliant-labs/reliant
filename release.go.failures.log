@@ -1,0 +1,13 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/d42950f4a4f0.20261223T130239Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-d42950f4a4f0.20261223T130241Z.go.xyQRqd/test-go.log
+=== FAIL go TestEmbeddedCatalogRanksTheObviousActionFirst (test-go.log)
+--- FAIL: TestEmbeddedCatalogRanksTheObviousActionFirst (1.23s)
+    index_test.go:192: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/integrations/catalogindex/index_test.go:192
+        	Error:      	[]string{"google_drive/add_comment_reply@1", "google_drive/resolve_comment_thread@1", "linear/comment.create@1", "github/pr.review_comments.list@1", "github/issue.comment.list@1", "github/issue.comment.update@1"} does not contain "github/issue.comment@1"
+        	Test:       	TestEmbeddedCatalogRanksTheObviousActionFirst
+        	Messages:   	query "comment"
+=== FAIL go package github.com/reliant-labs/reliant/internal/integrations/catalogindex (test-go.log)
+FAIL
+coverage: 92.1% of statements
+coverage: 36.3% of statements
+FAIL	github.com/reliant-labs/reliant/internal/integrations/catalogindex	2.377s

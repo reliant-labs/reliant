@@ -1,0 +1,2 @@
+[chromium] › e2e/onboarding.spec.ts:593:3 › Onboarding Flow › Finish: local compute reuses an existing project and exits without a picker
+::error file=e2e/onboarding.spec.ts,title=[chromium] › e2e/onboarding.spec.ts:593:3 › Onboarding Flow › Finish: local compute reuses an existing project and exits without a picker,line=627,col=26

@@ -1,0 +1,45 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/d42950f4a4f0.20261223T130239Z/playwright.log
+=== FAIL playwright 1) [chromium] › e2e/onboarding.spec.ts:593:3 › Onboarding Flow › Finish: local compute reuses an existing project and exits without a picker  (playwright.log)
+  1) [chromium] › e2e/onboarding.spec.ts:593:3 › Onboarding Flow › Finish: local compute reuses an existing project and exits without a picker 
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  getByRole('dialog', { name: 'Onboarding setup' })
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" with timeout 5000ms
+      - waiting for getByRole('dialog', { name: 'Onboarding setup' })
+        7 × locator resolved to <div role="dialog" aria-modal="true" aria-label="Onboarding setup" class="fixed inset-0 z-40 flex items-center justify-center overflow-hidden p-4">…</div>
+          - unexpected value "visible"
+
+
+      625 |     await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('start') === 'chat' && !url.searchParams.has('tour'), { timeout: 10_000 });
+      626 |     await expect.poll(() => page.evaluate(contextProjectOfTab)).toBe('proj_existing');
+    > 627 |     await expect(dialog).toBeHidden();
+          |                          ^
+      628 |     expect(createProjectCalls).toEqual([]);
+      629 |   });
+      630 |
+        at /home/workspace/.cache/main-gate/reliant/rl-gate/playwright/snap/frontends/web/e2e/onboarding.spec.ts:627:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/onboarding-Onboarding-Flow-83602--and-exits-without-a-picker-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/onboarding-Onboarding-Flow-83602--and-exits-without-a-picker-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/onboarding-Onboarding-Flow-83602--and-exits-without-a-picker-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/onboarding-Onboarding-Flow-83602--and-exits-without-a-picker-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/onboarding-Onboarding-Flow-83602--and-exits-without-a-picker-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
