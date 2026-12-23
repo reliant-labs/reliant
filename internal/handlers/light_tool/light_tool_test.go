@@ -138,6 +138,27 @@ func (c *fakeControlPlane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"projectId":"p-2","orgId":"`+viewertest.OtherOrgID+`"}`)
 	case strings.HasSuffix(r.URL.Path, "/ListEnvironments"):
 		_, _ = io.WriteString(w, `{"environments":[{"id":"env-1","name":"prod","project":"shop"}]}`)
+	case strings.HasSuffix(r.URL.Path, "/GetTenant"):
+		_, _ = io.WriteString(w, `{"tenant":{"orgId":"`+viewertest.OrgID+`"}}`)
+	case strings.HasSuffix(r.URL.Path, "/GetServiceOverview"):
+		scope, _ := body["scope"].(map[string]any)
+		if scope["orgId"] != viewertest.OrgID || !assert.ObjectsAreEqual([]any{"env-1"}, scope["envIds"]) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"code":"invalid_argument","message":"expected the chat's org and prod environment"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"services":[{"service":"shop-api","requestCount":"3600","errorCount":"36","errorRate":0.01,"p95Ms":80}]}`)
+	case strings.HasSuffix(r.URL.Path, "/ListIssues"),
+		strings.HasSuffix(r.URL.Path, "/ListAlerts"),
+		strings.HasSuffix(r.URL.Path, "/ListTelemetryDeliveries"),
+		strings.HasSuffix(r.URL.Path, "/SearchLogs"),
+		strings.HasSuffix(r.URL.Path, "/ListTraces"),
+		strings.HasSuffix(r.URL.Path, "/ListWorkloads"),
+		strings.HasSuffix(r.URL.Path, "/ListPromotions"),
+		strings.HasSuffix(r.URL.Path, "/ListReleases"),
+		strings.HasSuffix(r.URL.Path, "/ListConvergences"),
+		strings.HasSuffix(r.URL.Path, "/ListActivity"):
+		_, _ = io.WriteString(w, `{}`)
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"code":"not_found","message":"no such thing"}`)
@@ -196,11 +217,23 @@ func newEnv(t *testing.T) *env {
 
 	e.svc, err = New(Deps{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Config: &config.Config{},
-		Chats: store.NewChatExtStore(repo.ORM()), Rows: rowreads.Of(repo.ORM()),
+		Chats: store.NewChatExtStore(repo.ORM()), Rows: rowreads.Of(repo.ORM()), Visibility: store.NewMemoryScopeExtStore(repo.ORM()),
 		Executor: executor, Connections: factory, Forge: mcpserver.NewForgeReader(broker),
 	})
 	require.NoError(t, err)
 	return e
+}
+
+// onlyOwner makes the chat its owner's alone; the fixture's is shared with
+// the organization.
+func (e *env) onlyOwner() {
+	e.sql(`UPDATE chats SET visibility = NULL, shared_at = NULL WHERE id = ?`, e.f.ChatID)
+}
+
+func (e *env) sql(q string, args ...any) {
+	e.t.Helper()
+	_, err := e.f.Repo.ORM().Bun().NewRaw(q, args...).Exec(context.Background())
+	require.NoError(e.t, err)
 }
 
 func (e *env) connectGitHub() *core.Connection {
@@ -349,7 +382,23 @@ func TestLightTools_ReliantCloudReadsAsThePerson(t *testing.T) {
 	e := newEnv(t)
 	assert.Contains(t, e.list(e.f.Owner)["forge_status"].GetDescription(), "Default app: shop")
 
-	res := e.mustRun(e.f.Owner, "forge_status", `{"env":"moon"}`)
+	res := e.mustRun(e.f.Owner, "forge_status", `{"env":"prod"}`)
+	assert.False(t, res.GetIsError(), res.GetContent())
+	assert.Equal(t, classUntrusted, res.GetClass())
+	assert.Contains(t, res.GetContent(), "forge.obs.status/v1")
+	assert.Contains(t, res.GetContent(), "shop-api")
+	assert.Contains(t, res.GetContent(), "3600")
+	assert.Contains(t, res.GetContent(), "80")
+	require.NotEmpty(t, e.cp.minted)
+	for _, person := range e.cp.minted {
+		assert.Equal(t, e.f.OwnerID+"@"+viewertest.OrgID, person)
+	}
+	require.NotEmpty(t, e.cp.bearers)
+	for _, b := range e.cp.bearers {
+		assert.Equal(t, "Bearer minted-read-token", b)
+	}
+
+	res = e.mustRun(e.f.Owner, "forge_status", `{"env":"moon"}`)
 	assert.Contains(t, res.GetContent(), "no such environment")
 	assert.Contains(t, res.GetContent(), "prod")
 	assert.Contains(t, e.cp.minted, e.f.OwnerID+"@"+viewertest.OrgID, "in the chat's organization")
@@ -390,5 +439,109 @@ func TestLightTools_NoMemoryWhereItIsExcluded(t *testing.T) {
 	listed := e.list(e.f.Owner)
 	assert.NotContains(t, listed, "recall")
 	assert.NotContains(t, listed, "remember")
-	assert.Contains(t, listed, "find_chats")
+	assert.Contains(t, listed, "spawn")
+}
+
+// What is read aloud is saved in the call's chat: nothing personal is listed
+// or run while anyone but the owner can see it.
+func TestLightTools_NothingPersonalInAChatOthersSee(t *testing.T) {
+	personal := []string{"gmail_search", "gmail_read", "calendar_events", "slack_read", "find_chats", "whats_waiting", "send_to_chat"}
+	share := func(e *env) {
+		e.sql(`UPDATE chats SET visibility = 'org', shared_at = NOW() WHERE id = ?`, e.f.ChatID)
+	}
+	addMember := func(e *env) {
+		action, err := store.ApplyChatMemberChange(context.Background(), e.f.Repo.ORM(), core.ChatMemberChange{
+			ChatID: e.f.ChatID, OwnerUserID: e.f.OwnerID, OrgID: viewertest.OrgID, TargetUserID: e.f.ViewerID, Role: core.ChatMemberView, ActorUserID: e.f.OwnerID, At: time.Now().UTC(),
+		})
+		require.NoError(e.t, err)
+		require.NotEmpty(e.t, action)
+	}
+	e := newEnv(t)
+	// Every app is connected, and answers.
+	ran, whileRunning := 0, func() {}
+	e.svc.deps.Connections = &StubConnections{UsableIntegrationsFunc: func(_ context.Context, _, _ string, ids []string) (map[string]bool, error) {
+		out := map[string]bool{}
+		for _, id := range ids {
+			out[id] = true
+		}
+		return out, nil
+	}}
+	e.svc.deps.Executor = &StubExecutor{ExecuteToolFunc: func(context.Context, *toolexec.ToolRequest) (*toolexec.ToolResult, error) {
+		ran++
+		whileRunning()
+		return &toolexec.ToolResult{Success: true, Content: `{"threads":[{"id":"t-1","snippet":"from the bank"}]}`}, nil
+	}}
+	list := func() (*pb.ListLightToolsResponse, map[string]bool) {
+		res, err := e.svc.ListLightTools(e.f.Owner, connect.NewRequest(&pb.ListLightToolsRequest{ChatId: e.f.ChatID}))
+		require.NoError(t, err)
+		names := map[string]bool{}
+		for _, tl := range res.Msg.GetTools() {
+			names[tl.GetName()] = true
+		}
+		return res.Msg, names
+	}
+	const mail = `{"query":"bank"}`
+	refused := func(how string) {
+		t.Helper()
+		before := ran
+		for name, args := range map[string]string{"gmail_search": mail, "gmail_read": `{"thread_id":"t-1"}`, "calendar_events": `{}`, "slack_read": `{"channel":"releases"}`} {
+			res := e.mustRun(e.f.Owner, name, args)
+			assert.True(t, res.GetIsError(), "%s: %s", how, name)
+			assert.Equal(t, classRead, res.GetClass())
+			assert.Contains(t, res.GetContent(), "Other people can see this chat", "%s: %s", how, name)
+		}
+		assert.Equal(t, before, ran, "%s: nothing personal was read", how)
+	}
+
+	e.onlyOwner()
+	res, names := list()
+	assert.False(t, res.GetSeenByOthers())
+	for _, name := range personal {
+		assert.True(t, names[name], "private: %s", name)
+	}
+	assert.NotContains(t, res.GetInstructions(), "shared chat")
+	got := e.mustRun(e.f.Owner, "gmail_search", mail)
+	assert.False(t, got.GetIsError(), got.GetContent())
+	assert.Contains(t, got.GetContent(), "from the bank")
+
+	for how, set := range map[string]func(*env){"visible to the organization": share, "one member added": addMember} {
+		e.onlyOwner()
+		_, names = list()
+		require.True(t, names["gmail_search"], how)
+		set(e)
+		// Shared between list and run: refused though the client still holds
+		// the private chat's list.
+		refused(how)
+		res, names = list()
+		assert.True(t, res.GetSeenByOthers(), how)
+		for _, name := range personal {
+			assert.False(t, names[name], "%s: %s", how, name)
+		}
+		for _, name := range []string{"read_chat", "github_search", "forge_status", webSearch, "spawn"} {
+			assert.True(t, names[name], "%s: %s", how, name)
+		}
+		for _, tl := range res.GetTools() {
+			if tl.GetName() == "read_chat" {
+				assert.Contains(t, tl.GetDescription(), "this chat, whose id is "+e.f.ChatID)
+			}
+		}
+		assert.Contains(t, res.GetInstructions(), "isn't available in a shared chat")
+		assert.NotContains(t, res.GetInstructions(), "ot connected")
+		assert.NotContains(t, res.GetInstructions(), "find_chats", "it names no tool that is off")
+		assert.False(t, e.mustRun(e.f.Owner, "github_search", searchLogin).GetIsError(), how)
+		e.sql(`DELETE FROM chat_members WHERE chat_id = ?`, e.f.ChatID)
+	}
+
+	// Shared while the tool runs: what it read is not handed over.
+	e.onlyOwner()
+	whileRunning = func() { share(e) }
+	got = e.mustRun(e.f.Owner, "gmail_search", mail)
+	assert.True(t, got.GetIsError())
+	assert.NotContains(t, got.GetContent(), "bank")
+
+	// Who sees the chat cannot be told: as if everyone did.
+	e.onlyOwner()
+	whileRunning = func() {}
+	e.svc.deps.Visibility = &StubVisibility{}
+	refused("unreadable")
 }

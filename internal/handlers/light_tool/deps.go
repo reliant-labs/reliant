@@ -5,6 +5,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -24,6 +25,14 @@ type Rows interface {
 	// GetThread reads the chat's root thread, which records whether the chat
 	// excludes ambient memory.
 	GetThread(ctx context.Context, id string) (*core.Thread, error)
+}
+
+// Visibility says who can see a chat, by the rule Reliant's memory keeps
+// personal facts by (store.MemoryScopeExtStore).
+type Visibility interface {
+	// GetMemoryChatContext's SeenOnlyByOwner is true while no one but the
+	// chat's owner can read it: not shared with its org, no member added.
+	GetMemoryChatContext(ctx context.Context, chatID string) (*store.MemoryChatContext, error)
 }
 
 // Executor is the executor agents' tools run through

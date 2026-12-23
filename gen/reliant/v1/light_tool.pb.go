@@ -292,8 +292,12 @@ type ListLightToolsResponse struct {
 	// returns (RunLightTool's already end with it): the tools that act are off
 	// until the person speaks, so an action is asked about, never claimed.
 	UntrustedNotice string `protobuf:"bytes,3,opt,name=untrusted_notice,json=untrustedNotice,proto3" json:"untrusted_notice,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Someone other than its owner can see the chat (shared with the
+	// organization, or a member added), so its personal tools are not listed.
+	// List again when the chat's sharing changes during a call.
+	SeenByOthers  bool `protobuf:"varint,4,opt,name=seen_by_others,json=seenByOthers,proto3" json:"seen_by_others,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListLightToolsResponse) Reset() {
@@ -345,6 +349,13 @@ func (x *ListLightToolsResponse) GetUntrustedNotice() string {
 		return x.UntrustedNotice
 	}
 	return ""
+}
+
+func (x *ListLightToolsResponse) GetSeenByOthers() bool {
+	if x != nil {
+		return x.SeenByOthers
+	}
+	return false
 }
 
 type RunLightToolRequest struct {
@@ -497,11 +508,12 @@ const file_reliant_v1_light_tool_proto_rawDesc = "" +
 	"\fdisplay_name\x18\a \x01(\tR\vdisplayName\x128\n" +
 	"\x18withheld_after_untrusted\x18\b \x01(\bR\x16withheldAfterUntrusted\"9\n" +
 	"\x15ListLightToolsRequest\x12 \n" +
-	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\"\x94\x01\n" +
+	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\"\xba\x01\n" +
 	"\x16ListLightToolsResponse\x12+\n" +
 	"\x05tools\x18\x01 \x03(\v2\x15.reliant.v1.LightToolR\x05tools\x12\"\n" +
 	"\finstructions\x18\x02 \x01(\tR\finstructions\x12)\n" +
-	"\x10untrusted_notice\x18\x03 \x01(\tR\x0funtrustedNotice\"\x87\x01\n" +
+	"\x10untrusted_notice\x18\x03 \x01(\tR\x0funtrustedNotice\x12$\n" +
+	"\x0eseen_by_others\x18\x04 \x01(\bR\fseenByOthers\"\x87\x01\n" +
 	"\x13RunLightToolRequest\x12 \n" +
 	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x04name\x12/\n" +

@@ -35,6 +35,9 @@ type scope struct {
 	projectID string
 	project   string
 	orgID     string // "" for a chat of no organization
+	// shared is true while anyone but the owner can see the chat. A call's
+	// transcript is saved in its chat, so the personal tools are off there.
+	shared bool
 	// repository is the project's GitHub repository, owner/name, or "".
 	repository string
 	// forgeApp is the chat's project's forge app; forgeApps every one the
@@ -59,6 +62,7 @@ func (s *Service) openScope(ctx context.Context, userID, chatID string) (scope, 
 	if sc.thread == "" {
 		return scope{}, svcerr.FailedPrecondition("the chat has not started: start it before using its tools")
 	}
+	sc.shared = s.seenByOthers(ctx, sc.chatID)
 	project, err := s.deps.Rows.GetProject(ctx, chat.ProjectID)
 	if err != nil {
 		return scope{}, svcerr.WrapOr(err, svcerr.Internal("failed to get the chat's project"))
@@ -69,6 +73,18 @@ func (s *Service) openScope(ctx context.Context, userID, chatID string) (scope, 
 		s.readForgeApps(ctx, &sc, project)
 	}
 	return sc, nil
+}
+
+// seenByOthers reports whether anyone but its owner can see the chat now. It
+// fails closed.
+func (s *Service) seenByOthers(ctx context.Context, chatID string) bool {
+	seen, err := s.deps.Visibility.GetMemoryChatContext(ctx, chatID)
+	if err != nil || seen == nil {
+		s.deps.Logger.WarnContext(ctx, "light tools: could not read who sees the chat; its personal tools are off",
+			"chat_id", chatID, "error", err)
+		return true
+	}
+	return !seen.SeenOnlyByOwner
 }
 
 // readForgeApps fills the forge apps the chat's tools name. A failed read
@@ -154,12 +170,13 @@ func (s *Service) offers(ctx context.Context, sc scope) map[string]bool {
 	out := map[string]bool{"": true}
 	askCtx, cancel := context.WithTimeout(ctx, connectionsTimeout)
 	defer cancel()
-	usable, err := s.deps.Connections.UsableIntegrations(askCtx, sc.chatID, sc.thread, connectedApps)
+	asked := slices.DeleteFunc(slices.Clone(connectedApps), func(app string) bool { return sc.shared && personalApps[app] })
+	usable, err := s.deps.Connections.UsableIntegrations(askCtx, sc.chatID, sc.thread, asked)
 	if err != nil {
 		s.deps.Logger.WarnContext(ctx, "light tools: could not tell which apps are connected; the rest are not offered",
 			"chat_id", sc.chatID, "usable", usable, "error", err)
 	}
-	for _, app := range connectedApps {
+	for _, app := range asked {
 		out[app] = usable[app]
 	}
 	if s.deps.Forge != nil && len(sc.forgeApps) > 0 {
