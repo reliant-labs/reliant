@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ExternalLink, Activity, BookOpen, FileText, Shield, Globe, Terminal, Calendar, Github, Slack, WandSparkles } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
+import { BOOK_DEMO_URL } from "../../lib/bookDemoLink";
 import { toast } from "../../lib/toast-manager";
 import { UpdateSection } from "./UpdateSection";
 import { useTourStore } from "../../store/tourStore";
@@ -58,7 +59,7 @@ export function AboutSection() {
     {
       icon: Calendar,
       label: "Book a demo",
-      href: "https://cal.com/team/reliant/onboarding",
+      href: BOOK_DEMO_URL,
     },
     {
       icon: Github,

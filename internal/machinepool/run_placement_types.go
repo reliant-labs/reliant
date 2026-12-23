@@ -47,6 +47,13 @@ type PlaceRunInput struct {
 	// it; nil is 0. A worker older than Priority ignores it and places the
 	// run outside the pool's queue.
 	Priority *int32 `json:"priority,omitempty"`
+	// MinFreeDiskBytes and DiskPerRunBytes are the workflow's
+	// placement.min_free_disk and disk_per_run as the runtime knows them
+	// (when they are literal sizes); 0 is none. What the firing that
+	// launched the run's chat recorded wins over them. A worker older than
+	// them ignores them and places the run whatever a member's disk.
+	MinFreeDiskBytes uint64 `json:"min_free_disk_bytes,omitempty"`
+	DiskPerRunBytes  uint64 `json:"disk_per_run_bytes,omitempty"`
 }
 
 // PlaceRunOutput is one placement answer. Exactly one of DaemonID and
@@ -66,7 +73,8 @@ type PlaceRunOutput struct {
 	// Reason says why it waits (Decision.Reason: WaitingPrefix…), or why
 	// the pool is Exhausted.
 	Reason string `json:"reason,omitempty"`
-	// Exhausted: the pool has members, and every one is in Exclude. No
-	// wait helps; the caller fails with Reason.
+	// Exhausted: the pool has members, and every one is in Exclude or has a
+	// whole disk smaller than the free disk the run asks for. No wait
+	// helps; the caller fails with Reason.
 	Exhausted bool `json:"exhausted,omitempty"`
 }

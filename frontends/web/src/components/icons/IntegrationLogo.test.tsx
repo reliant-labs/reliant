@@ -26,6 +26,7 @@ describe("IntegrationLogo", () => {
     "google_tasks",
     "google_chat",
     "attio",
+    "linear",
     "twilio",
   ])("draws the %s brand mark", (icon) => {
     const { container } = render(<IntegrationLogo icon={icon} />);
@@ -34,10 +35,13 @@ describe("IntegrationLogo", () => {
     expect(hasBrandLogo(icon)).toBe(true);
   });
 
-  it("draws Attio's near-black mark in the text colour, on its own square grid", () => {
+  it("draws Attio's and Linear's monochrome marks in the text colour, each on its own square grid", () => {
     const { container } = render(<IntegrationLogo icon="attio" />);
     expect(container.querySelector("path")).toHaveAttribute("fill", "currentColor");
     expect(logo(container)).toHaveAttribute("viewBox", "0 -2 32 32");
+    const linear = render(<IntegrationLogo icon="linear" />).container;
+    expect(linear.querySelector("path")).toHaveAttribute("fill", "currentColor");
+    expect(logo(linear)).toHaveAttribute("viewBox", "0 0 100 100");
     const google = render(<IntegrationLogo icon="google" />).container;
     expect(logo(google)).toHaveAttribute("viewBox", "0 0 24 24");
   });

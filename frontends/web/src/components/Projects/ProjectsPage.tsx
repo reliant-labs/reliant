@@ -15,7 +15,10 @@
  * the order every project surface uses: pinned first, then recent activity
  * (services/projects/catalog.ts). Pin and hide are the person's own, per org,
  * in the `sidebar.projects` setting the sidebar reads too; a hidden row stays
- * reachable here behind "Show hidden". The data is one request,
+ * reachable here behind "Show hidden". Hide says "for me": people read a bare
+ * Hide as taking the project away from everyone. Each of the person's own
+ * projects of an org says whether it is private or shared with the org, and
+ * that state opens the share dialog (ShareProjectDialog). The data is one request,
  * `ListProjectsWithApps`, through useProjectCatalog; the link between a
  * project's code and an org app is the server's, never re-derived here.
  *
@@ -46,7 +49,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Activity, AppWindow, Cloud, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, Laptop, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2, Trash2 } from "lucide-react";
+import { Activity, AppWindow, Cloud, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, Laptop, Lock, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2, Trash2, Users } from "lucide-react";
 
 import { userMessage } from "@reliantlabs/forge-web-runtime";
 
@@ -93,6 +96,8 @@ import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGate
 import { SetUpChatsCard } from "../OnboardingFlow/SetUpChatsCard";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import { TourOfferCard } from "../Onboarding/TourOffer";
+import { ProjectShareStateButton, useShareProjectDialog } from "../Sharing/ProjectShareState";
+import { canShareProject } from "../Sharing/shareTargets";
 import { AppChip } from "./AppChip";
 import { BulkDeleteDialog } from "./BulkDeleteDialog";
 import { MergeProjectsDialog } from "./MergeProjectsDialog";
@@ -167,6 +172,7 @@ export function ProjectsBody() {
   const [query, setQuery] = useState("");
   const [showHidden, setShowHidden] = useState(false);
   const getTheCode = useGetTheCode();
+  const share = useShareProjectDialog();
   // A finished claim lands here (`?show=apps&claimed=…`, components/Claim/useClaimFlow.ts).
   const appNames = useMemo(() => (catalog ? catalog.rows.flatMap((row) => rowApps(row).map((app) => app.name)) : []), [catalog]);
   const claimed = useClaimedApp(appNames, isLoading || !catalog);
@@ -418,11 +424,14 @@ export function ProjectsBody() {
                 selected={selected}
                 onSelect={toggleSelected}
                 authority={authority}
+                onShare={share.openShare}
+                orgNameOf={share.orgName}
               />
             ))
           )}
         </>
       ) : null}
+      {share.dialog}
       {merging && <MergeProjectsDialog source={merging.source} target={merging.target} onClose={() => setMerging(null)} />}
       {deleteTargets && (
         <BulkDeleteDialog open={deleting} targets={deleteTargets} onClose={() => setDeleting(false)} onFinished={onDeleteFinished} />
@@ -553,9 +562,11 @@ interface SectionListProps {
   selected: ReadonlySet<string>;
   onSelect: (key: string, on: boolean) => void;
   authority: OrgAuthority;
+  onShare: (project: ProjectCatalogRow["project"]) => void;
+  orgNameOf: (project: ProjectCatalogRow["project"]) => string;
 }
 
-function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, onGetTheCode, merges, onMerge, selected, onSelect, authority }: SectionListProps) {
+function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, onGetTheCode, merges, onMerge, selected, onSelect, authority, onShare, orgNameOf }: SectionListProps) {
   const headingId = `projects-section-${section.id}`;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid={headingId}>
@@ -576,6 +587,8 @@ function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, on
             mergeInto={merges.get(entry.row.key)}
             onMerge={onMerge}
             selection={{ selected: selected.has(entry.row.key), onSelect, deleteBlock: deleteBlockOf(entry.row, authority) }}
+            onShare={onShare}
+            orgNameOf={orgNameOf}
           />
         ))}
       </ul>
@@ -599,6 +612,9 @@ interface RowProps {
   onMerge: (source: ProjectCatalogRow, target: ProjectCatalogRow) => void;
   /** The row's bulk checkbox; absent, the row has none. */
   selection?: RowSelection;
+  /** Open a project's share dialog; absent, the row offers none. */
+  onShare?: (project: ProjectCatalogRow["project"]) => void;
+  orgNameOf?: (project: ProjectCatalogRow["project"]) => string;
 }
 
 interface RowSelection {
@@ -608,7 +624,7 @@ interface RowSelection {
   deleteBlock: string | null;
 }
 
-function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, onGetTheCode, mergeInto, onMerge, selection }: RowProps) {
+function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, onGetTheCode, mergeInto, onMerge, selection, onShare, orgNameOf }: RowProps) {
   const { row, pinned, hidden } = entry;
   const href = row.kind === "project" ? projectPath(row.key) : appPath(row.name);
   const activity = activityText(row.activityAt);
@@ -665,7 +681,16 @@ function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, o
           Get the code
         </Button>
       )}
-      <RowMenu entry={entry} writable={writable} onPin={onPin} onHide={onHide} onGetTheCode={onGetTheCode} mergeInto={mergeInto} onMerge={onMerge} />
+      {row.kind === "project" && onShare && canShareProject(row.project) && (
+        <ProjectShareStateButton
+          project={row.project}
+          orgName={orgNameOf?.(row.project) ?? "your organization"}
+          onShare={onShare}
+          className="max-w-48 shrink-0 max-sm:hidden"
+          testId="projects-row-share-state"
+        />
+      )}
+      <RowMenu entry={entry} writable={writable} onPin={onPin} onHide={onHide} onGetTheCode={onGetTheCode} mergeInto={mergeInto} onMerge={onMerge} onShare={onShare} orgNameOf={orgNameOf} />
     </li>
   );
 }
@@ -705,8 +730,8 @@ interface BulkBarProps {
 
 /**
  * Select all of the rows listed now (the filter and search applied), and
- * what to do with the selection: Hide (the `sidebar.projects` hide, one
- * write) and Delete (BulkDeleteDialog). Delete counts only the rows this
+ * what to do with the selection: Hide for me (the person's own
+ * `sidebar.projects` hide, one write) and Delete (BulkDeleteDialog). Delete counts only the rows this
  * person can delete; the rest are named, and can still be hidden.
  */
 function BulkBar({ listed, selected, authority, writable, onSelectAll, onHide, onDelete }: BulkBarProps) {
@@ -762,7 +787,7 @@ function BulkBar({ listed, selected, authority, writable, onSelectAll, onHide, o
             onClick={() => (unhide ? onHide(chosen.map((l) => l.row.key), false) : onHide(toHide, true))}
             data-testid="projects-bulk-hide"
           >
-            {unhide ? `Unhide ${chosen.length}` : `Hide ${toHide.length}`}
+            {unhide ? `Unhide ${chosen.length} for me` : `Hide ${toHide.length} for me`}
           </Button>
           <Button
             variant="danger"
@@ -816,12 +841,21 @@ function NarrowChips({ apps }: { apps: AppChipModel[] }) {
   );
 }
 
-function RowMenu({ entry, writable, onPin, onHide, onGetTheCode, mergeInto, onMerge }: RowProps) {
+function RowMenu({ entry, writable, onPin, onHide, onGetTheCode, mergeInto, onMerge, onShare, orgNameOf }: RowProps) {
   const { row, pinned, hidden } = entry;
   const items: MenuItem[] = [];
   if (row.kind === "project") {
     items.push({ label: "Open chats", href: projectChatsPath(row.key), icon: <MessageSquare className="h-3.5 w-3.5" /> });
     if (!row.shared) items.push({ label: "Project settings", href: projectPath(row.key, "settings"), icon: <Settings2 className="h-3.5 w-3.5" /> });
+    if (onShare && canShareProject(row.project)) {
+      const shared = row.project.visibility === "org";
+      items.push({
+        label: shared ? "Stop sharing…" : `Share with ${orgNameOf?.(row.project) ?? "your organization"}…`,
+        onClick: () => onShare(row.project),
+        icon: shared ? <Lock className="h-3.5 w-3.5" /> : <Users className="h-3.5 w-3.5" />,
+        testId: "projects-row-share",
+      });
+    }
   } else {
     items.push({ label: "Open console", href: appPath(row.name), icon: <AppWindow className="h-3.5 w-3.5" /> });
     items.push({ label: "Get the code", onClick: () => onGetTheCode(row.app), icon: <Download className="h-3.5 w-3.5" /> });
@@ -835,11 +869,12 @@ function RowMenu({ entry, writable, onPin, onHide, onGetTheCode, mergeInto, onMe
       testId: "projects-row-pin",
     },
     {
-      label: hidden ? "Unhide" : "Hide",
+      // "for me": a bare Hide reads as taking it away from everyone.
+      label: hidden ? "Unhide for me" : "Hide for me",
       onClick: () => onHide(row.key, !hidden),
       icon: hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />,
       disabled: !writable,
-      hint: hidden ? undefined : "From this list and the sidebar",
+      hint: hidden ? undefined : "From your list and sidebar only; nobody else's changes",
       testId: "projects-row-hide",
     },
   ];

@@ -52,6 +52,8 @@ vi.mock("@/hooks/sidebar-project-queries", () => ({
   }),
 }));
 vi.mock("../../Forge/orgAuthority", () => ({ useOrgAuthority: () => state.authority }));
+// The org's name for a row's share state (useShareProjectDialog).
+vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ orgs: [{ id: "acme", name: "Acme" }], active: { id: "acme", name: "Acme" } }) }));
 vi.mock("@/hooks/useDaemonStatus", () => ({ useDaemonStatus: () => ({ daemons: [] }) }));
 vi.mock("@/store/addProjectDialogStore", () => ({ openAddProject: vi.fn() }));
 vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
@@ -116,7 +118,7 @@ describe("bulk selection on the Projects page", () => {
     expect(screen.getByTestId("projects-selected-count")).toHaveTextContent("2 selected");
     expect(screen.getByTestId("projects-select-all")).toHaveProperty("indeterminate", true);
     expect(screen.getByTestId("projects-bulk-delete")).toHaveTextContent("Delete 2");
-    expect(screen.getByTestId("projects-bulk-hide")).toHaveTextContent("Hide 2");
+    expect(screen.getByTestId("projects-bulk-hide")).toHaveTextContent("Hide 2 for me");
 
     fireEvent.click(screen.getByTestId("projects-select-clear"));
     expect(screen.getByTestId("projects-selected-count")).toHaveTextContent("Select all 4");
@@ -151,7 +153,7 @@ describe("bulk selection on the Projects page", () => {
     fireEvent.click(screen.getByTestId("projects-select-clear"));
     fireEvent.click(screen.getByTestId("projects-show-hidden"));
     fireEvent.click(rowBox("notes"));
-    expect(screen.getByTestId("projects-bulk-hide")).toHaveTextContent("Unhide 1");
+    expect(screen.getByTestId("projects-bulk-hide")).toHaveTextContent("Unhide 1 for me");
     fireEvent.click(screen.getByTestId("projects-bulk-hide"));
     expect(state.setHiddenMany).toHaveBeenLastCalledWith(["notes"], false);
   });

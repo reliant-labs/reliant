@@ -55,7 +55,8 @@ import (
 //   - Each batch of chats is thinned and then deleted before the next is
 //     touched, so a pass that stops leaves its finished chats gone, and the
 //     next one never looks at their rows again.
-//   - The slices read through plain index scans (chatSliceTx). One marks the
+//   - The slices, and the batch's own transaction, which passes the same
+//     entries once more, read through plain index scans (chatIndexTx). One marks the
 //     dead entries it passes that no open transaction can still see, and later
 //     scans skip those, even when the statement that marked them timed out. A
 //     bitmap scan, which the planner had chosen, marks nothing and pays for
@@ -127,32 +128,40 @@ const (
 // restricts goes before what it points at". purgeLockedChats runs it, for a
 // batch of a project's chats and for one chat deleted on its own
 // (RemoveChat).
+//
+// A step that finds its rows through another table takes that table's ids as
+// an array, `= ANY(ARRAY(SELECT ...))`, never `IN (SELECT ...)`: as an array
+// they are an index condition whatever the planner estimates. As a join it may
+// read the whole table instead. In prod (2026-12-23) a batch with 1,048
+// workflows, whose steps the slices had already taken, stopped the purge there:
+// the planner expected 47,000 step_executions, and its plan for finding them
+// was a sequential scan of all 8.8M.
 var chatPurgeSteps = []struct{ name, sql string }{
 	// Fork pointers at these chats' messages, from any chat (see above).
 	{"thread fork pointers", `
 		UPDATE threads SET fork_at_message_id = NULL
-		WHERE fork_at_message_id IN (SELECT id FROM messages WHERE chat_id = ANY(?0))`},
+		WHERE fork_at_message_id = ANY(ARRAY(SELECT id FROM messages WHERE chat_id = ANY(?0)))`},
 	{"context window fork pointers", `
 		UPDATE context_windows SET fork_at_message_id = NULL
-		WHERE fork_at_message_id IN (SELECT id FROM messages WHERE chat_id = ANY(?0))`},
+		WHERE fork_at_message_id = ANY(ARRAY(SELECT id FROM messages WHERE chat_id = ANY(?0)))`},
 
 	// Children of messages. They cascade, but going first keeps the message
 	// delete cheap.
 	{"message_content_blocks", `
 		DELETE FROM message_content_blocks
-		WHERE message_id IN (SELECT id FROM messages WHERE chat_id = ANY(?0))`},
+		WHERE message_id = ANY(ARRAY(SELECT id FROM messages WHERE chat_id = ANY(?0)))`},
 	{"tool_call_results", `
 		DELETE FROM tool_call_results
-		WHERE message_id IN (SELECT id FROM messages WHERE chat_id = ANY(?0))`},
+		WHERE message_id = ANY(ARRAY(SELECT id FROM messages WHERE chat_id = ANY(?0)))`},
 
 	// tool_calls.thread_id and approvals.thread_id RESTRICT threads.
 	{"tool_calls", `DELETE FROM tool_calls WHERE chat_id = ANY(?0)`},
 	{"approvals", `
 		DELETE FROM approvals
-		WHERE thread_id IN (SELECT id FROM threads WHERE chat_id = ANY(?0))`},
+		WHERE thread_id = ANY(ARRAY(SELECT id FROM threads WHERE chat_id = ANY(?0)))`},
 	{"context_windows", `
 		DELETE FROM context_windows
-		WHERE thread_id IN (SELECT id FROM threads WHERE chat_id = ANY(?0))`},
+		WHERE thread_id = ANY(ARRAY(SELECT id FROM threads WHERE chat_id = ANY(?0)))`},
 	{"agent_messages", `DELETE FROM agent_messages WHERE chat_id = ANY(?0)`},
 
 	// messages.thread_id RESTRICTs threads, so messages precede threads.
@@ -163,7 +172,7 @@ var chatPurgeSteps = []struct{ name, sql string }{
 	// project delete that left them to the cascade left them for good.
 	{"step_executions", `
 		DELETE FROM step_executions
-		WHERE workflow_id IN (SELECT id FROM workflows WHERE chat_id = ANY(?0))`},
+		WHERE workflow_id = ANY(ARRAY(SELECT id FROM workflows WHERE chat_id = ANY(?0)))`},
 	{"node_observations", `DELETE FROM node_observations WHERE chat_id = ANY(?0)`},
 	{"workflow_checkpoints", `DELETE FROM workflow_checkpoints WHERE chat_id = ANY(?0)`},
 	{"questions", `DELETE FROM questions WHERE chat_id = ANY(?0)`},
@@ -208,7 +217,7 @@ var projectChatPurgeSteps = []struct{ name, sql string }{
 	{"trigger_events", `DELETE FROM trigger_events WHERE chat_id = ANY(?0)`},
 	{"background_process_output", `
 		DELETE FROM background_process_output
-		WHERE process_id IN (SELECT id FROM background_processes WHERE chat_id = ANY(?0))`},
+		WHERE process_id = ANY(ARRAY(SELECT id FROM background_processes WHERE chat_id = ANY(?0)))`},
 	{"background_processes", `DELETE FROM background_processes WHERE chat_id = ANY(?0)`},
 }
 
@@ -233,13 +242,16 @@ func purgeLockedChats(ctx context.Context, db orm.Context, ids []string, extra .
 			return fmt.Errorf("%s: %w", step.name, err)
 		}
 	}
-	// The chats, and what still cascades from them (user_updates,
-	// run_events, chat_selections, chat_members and the rest).
-	if _, err := db.Bun().NewRaw(`DELETE FROM chats WHERE id = ANY(?0)`, pgdialect.Array(ids)).Exec(ctx); err != nil {
+	if _, err := db.Bun().NewRaw(deleteChatsSQL, pgdialect.Array(ids)).Exec(ctx); err != nil {
 		return fmt.Errorf("chats: %w", err)
 	}
 	return nil
 }
+
+// deleteChatsSQL deletes the chats (?0) purgeLockedChats has emptied, and
+// what still cascades from them (user_updates, run_events, chat_selections,
+// chat_members and the rest).
+const deleteChatsSQL = `DELETE FROM chats WHERE id = ANY(?0)`
 
 // DeleteUserProject deletes the user's project and everything it owns. A
 // project that is missing or another user's is left alone, without an error.
@@ -337,7 +349,7 @@ func purgeProjectContents(ctx context.Context, db orm.Context, id string, sizes 
 		if hook := projectDeleteAfterThin.Load(); hook != nil {
 			(*hook)(ctx, id)
 		}
-		err := projectDeleteBatch(ctx, db, func(ctx context.Context) error {
+		err := chatIndexTx(ctx, db, func(ctx context.Context) error {
 			// FOR UPDATE, then the tombstones, before anything is deleted:
 			// the protocol of chat_write_admission (migrations
 			// 20261114221537_chat_purge_write_admission and
@@ -494,7 +506,7 @@ var projectThinSteps = []struct{ name, sql string }{
 func thinChats(ctx context.Context, db orm.Context, id string, chats []string, sizes projectDeleteSizes) error {
 	for {
 		var n int
-		err := chatSliceTx(ctx, db, func(ctx context.Context) error {
+		err := chatIndexTx(ctx, db, func(ctx context.Context) error {
 			var ids []string
 			if err := db.Bun().NewRaw(listMessageSliceSQL,
 				pgdialect.Array(chats), orm.Arg(sizes.messages), id).Scan(ctx, &ids); err != nil {
@@ -519,7 +531,7 @@ func thinChats(ctx context.Context, db orm.Context, id string, chats []string, s
 		}
 	}
 	for _, step := range chatThinSteps {
-		if err := projectDeleteUntilShort(ctx, db, chatSliceTx, sizes.rows, step.sql, pgdialect.Array(chats), id); err != nil {
+		if err := projectDeleteUntilShort(ctx, db, chatIndexTx, sizes.rows, step.sql, pgdialect.Array(chats), id); err != nil {
 			return fmt.Errorf("thin %s: %w", step.name, err)
 		}
 	}
@@ -592,7 +604,7 @@ func deleteProjectRow(ctx context.Context, db orm.Context, id, userID string) (b
 	return deleted, err
 }
 
-// projectDeleteTx is projectDeleteBatch or chatSliceTx.
+// projectDeleteTx is projectDeleteBatch or chatIndexTx.
 type projectDeleteTx func(ctx context.Context, db orm.Context, f func(ctx context.Context) error) error
 
 // projectDeleteUntilShort runs a `DELETE ... LIMIT ?1` statement over what
@@ -636,16 +648,21 @@ func projectDeleteBatch(ctx context.Context, db orm.Context, f func(ctx context.
 	})
 }
 
-// chatSliceTx is projectDeleteBatch for a slice under a batch of chats, read
-// through plain index scans so that later slices skip the dead rows it passes (see
-// "A pass leaves less for the next one" above). SET LOCAL: each setting ends
-// with the transaction. Only for slices: every table they read is indexed by
-// chat, where deleting a chat also checks references that have no index
-// (chats.source_general_chat_id), which a sequential scan serves best.
-func chatSliceTx(ctx context.Context, db orm.Context, f func(ctx context.Context) error) error {
+// chatIndexTx is projectDeleteBatch for a slice under a batch of chats, and for
+// the batch itself, read through plain index scans so that later statements
+// skip the dead rows it passes (see "A pass leaves less for the next one"
+// above). The queries its foreign keys run are planned under the same settings.
+// A table that no index serves is still read sequentially, as it was:
+// agent_messages by chat, which is small, and chats by source_general_chat_id
+// (TestProjectDeleteForeignKeyChecksNeverWalkAWholeIndex holds the list, and
+// that no check walks an index that cannot seek to its rows). The planner then counts the scan it was told to avoid as
+// enormously expensive, which would have it compile the query (jit) to read a
+// few rows, so that is off too. SET LOCAL: each setting ends with the
+// transaction.
+func chatIndexTx(ctx context.Context, db orm.Context, f func(ctx context.Context) error) error {
 	return projectDeleteBatch(ctx, db, func(ctx context.Context) error {
-		for _, scan := range []string{"enable_bitmapscan", "enable_seqscan"} {
-			if _, err := db.Bun().NewRaw("SET LOCAL " + scan + " = off").Exec(ctx); err != nil {
+		for _, setting := range []string{"enable_bitmapscan", "enable_seqscan", "jit"} {
+			if _, err := db.Bun().NewRaw("SET LOCAL " + setting + " = off").Exec(ctx); err != nil {
 				return err
 			}
 		}

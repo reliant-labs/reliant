@@ -38,7 +38,8 @@ import { defineFixturePack, type FixturePack } from "../transport";
 import catalogJson from "./data/catalog.json?raw";
 import { accountScenarioHandlers } from "./handlers/account";
 import { chatHandlers } from "./handlers/reliant/chats";
-import { gtmAccess, gtmHandlers } from "./handlers/reliant/gtm";
+import { gtmHandlers } from "./handlers/reliant/gtm";
+import { gtmAccess } from "./handlers/reliant/gtmAccess";
 import { serve } from "./handlers/serve";
 import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
@@ -46,6 +47,7 @@ import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
 import { waitsChatHandlers, waitsChatStream } from "./overlays/waits";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
+import { orgSharingOverlay } from "./overlays/orgSharing";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { overviewPortfolioOverlay } from "./overlays/portfolio";
@@ -358,6 +360,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "project-groups-default-scope": projectGroupsDefaultScopeOverlay,
   /** The same, as a new chat on it sees it: every project checked out on the cloud machine, and a group the editor creates answered and listed. */
   "project-groups-new-chat": projectGroupsNewChatOverlay,
+  /** Alex's projects private, the org's group "Reliant Labs" listing them, and "Design" resolving to nothing for Alex (overlays/orgSharing.ts). */
+  "org-sharing": orgSharingOverlay,
   /** The app's Code card: shop deployed from two repositories, held by Alex's fork and a teammate's shared project. */
   "app-code-card": () => defineFixturePack({ name: "app-code-card", scenario: serve(ProjectService, { listProjectsWithApps: appCodeCatalog }) }),
   /** The Setup Guide open, six of eight done (Onboarding/OnboardingChecklist.tsx). */
@@ -420,7 +424,7 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   /** Tests › Cost ranked: GetTestCost answered and "test-cost" advertised (overlays/testsCost.ts). shop's story ranks no CI cost. */
   "tests-cost": () => testsCostOverlays["tests-cost"],
   /**
-   * The early-access areas granted to the shop user's org: GTM (handlers/reliant/gtm.ts gtmAccess).
+   * The early-access areas granted to the shop user's org: GTM (handlers/reliant/gtmAccess.ts).
    * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot
    * harness names it on every page, so the GTM surfaces stay covered.
    */
