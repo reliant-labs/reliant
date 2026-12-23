@@ -61,6 +61,7 @@ import { buildWorkflowParamsPayload } from "../../hooks/chat-model";
 import { askUserQuestionItems, parseAskUserMetadata } from "../Chat/askUserUtils";
 import { activityOf, bySeq, chatView, textOf, type WithText } from "./chatView";
 import { createHandOff } from "./handOff";
+import { sendWhenHeard } from "./sendWhenHeard";
 import { clip, untrustedBlock, untrustedQuote } from "./untrusted";
 
 export { untrustedQuote };
@@ -375,8 +376,9 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     await opts.beforeSend?.();
     const before = await history(id, 1);
     const baseline = before.length ? before[before.length - 1].seq : 0n;
-    await clients.chat.sendMessage({ chatId: id, messages: [{ role: MessageRole.USER, content: relayMessage(tool, args) }], clientMessageId: newId() });
     const deadline = now() + resultTimeoutMs;
+    // The first request of a call can come before the chat's agent has begun to listen.
+    await sendWhenHeard(clients.chat, { chatId: id, messages: [{ role: MessageRole.USER, content: relayMessage(tool, args) }], clientMessageId: newId() }, { deadline, now, sleep });
     while (now() < deadline) {
       await sleep(pollMs);
       const result = await resultAfter(id, tool, baseline);
@@ -565,7 +567,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
 
   return {
     /** Hands work to an ordinary chat's own agent. */
-    handOff: createHandOff({ chat: clients.chat, chatId: chat, beforeSend: opts.beforeSend, onUndelivered: opts.onUndelivered, newId }),
+    handOff: createHandOff({ chat: clients.chat, chatId: chat, beforeSend: opts.beforeSend, onUndelivered: opts.onUndelivered, newId, now, sleep }),
     start,
     resume,
     join,

@@ -9,7 +9,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ChatActivity, MessageRole, SendMessageResponseSchema } from "../../../gen/reliant/v1/chat_pb";
+import { ChatActivity, MessageRole, SendMessageResponseSchema, WorkflowState } from "../../../gen/reliant/v1/chat_pb";
 import { createHandOff, handOffMessage, type HandOffDeps } from "../handOff";
 
 const WORK = { preset: "general", prompt: "Fix the flaky billing test.", title: "Billing test" };
@@ -31,12 +31,13 @@ function server() {
     }
     return create(SendMessageResponseSchema, { chatId: req.chatId, messageId: id, queued: busy });
   });
-  const getChat = vi.fn(async () => ({ chat: { activity: ChatActivity.RUNNING } }));
+  const getChat = vi.fn(async (): Promise<{ chat: { activity: ChatActivity; workflowState?: WorkflowState } }> => ({ chat: { activity: ChatActivity.RUNNING } }));
   return { messages, attempts, sendMessage, getChat, get runs() { return runs; }, setBusy: () => (busy = true) };
 }
 
 let s: ReturnType<typeof server>;
 let ids = 0;
+let clock = 0;
 const onUndelivered = vi.fn();
 const order: string[] = [];
 function handOff(over: Partial<HandOffDeps> = {}) {
@@ -46,6 +47,8 @@ function handOff(over: Partial<HandOffDeps> = {}) {
     beforeSend: async () => void order.push("saved"),
     onUndelivered,
     newId: () => `id-${++ids}`,
+    now: () => clock,
+    sleep: async (ms) => void (clock += ms),
     ...over,
   });
 }
@@ -121,6 +124,22 @@ describe("handing work to the chat's own agent", () => {
     expect(said(await again.spawn({ prompt: "Fix that billing test" })).ok).toBe(true);
     expect(s.messages.size).toBe(2);
     expect(s.runs).toBe(2);
+  });
+
+  it("a run that has only just started does not hear it yet: sent again as the same message, so there is one; one that has ended is not tried again", async () => {
+    const unheard = () => new ConnectError("not delivered", Code.FailedPrecondition, { "x-forge-error-reason": "run_no_listening_agent" });
+    s.sendMessage.mockRejectedValueOnce(unheard()).mockRejectedValueOnce(unheard());
+    s.getChat.mockResolvedValue({ chat: { activity: ChatActivity.RUNNING, workflowState: WorkflowState.ACTIVE } });
+    expect(said(await handOff().spawn(WORK)).ok).toBe(true);
+    expect(s.sendMessage.mock.calls.map(([req]) => req.clientMessageId)).toEqual(["id-1", "id-1", "id-1"]);
+    expect(s.messages.size).toBe(1);
+
+    s.sendMessage.mockClear();
+    s.sendMessage.mockRejectedValueOnce(unheard());
+    s.getChat.mockResolvedValue({ chat: { activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED } });
+    expect((await handOff().spawn(WORK)).isError).toBe(true);
+    expect(s.sendMessage).toHaveBeenCalledTimes(1);
+    expect(s.messages.size).toBe(1);
   });
 
   it("an agent that is busy reads it at its next step: the voice says so, and no run is started", async () => {

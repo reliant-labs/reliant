@@ -9,6 +9,7 @@
  */
 
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it, vi } from "vitest";
 import {
   AgentMessageKind,
@@ -26,6 +27,7 @@ import {
   SendMessageResponseSchema,
   StartChatResponseSchema,
   StreamingState,
+  WorkflowState,
   type Message,
   type MessageSender,
 } from "../../../gen/reliant/v1/chat_pb";
@@ -209,6 +211,29 @@ describe("voice chat", () => {
     expect(out).toMatchObject({ ok: true });
     expect(out.result).toContain("agent_id: agent-7");
     expect(out.result).not.toContain("<system>");
+  });
+
+  it("asked before the chat's agent listens, a spawn waits for it: one request in the chat, one spawn", async () => {
+    const f = fakeReliant();
+    let clock = 0;
+    let ids = 0;
+    const vc = createVoiceChat(f.clients, { thinkTag: "fast", newId: () => `id-${++ids}`, now: () => clock, sleep: async (ms) => void (clock += ms) });
+    await vc.start("p1");
+    const tools = await toolsOf(vc);
+    f.runRequests(() => ({ content: 'Spawned "README" as agent_id: agent-7 (status: running)' }));
+    f.chat.getChat.mockImplementation(async () => create(GetChatResponseSchema, { chat: create(ChatSchema, { id: CHAT, workflowState: WorkflowState.ACTIVE }) }));
+    const refused = new ConnectError("not delivered", Code.FailedPrecondition, { "x-forge-error-reason": "run_no_listening_agent" });
+    f.chat.sendMessage.mockRejectedValueOnce(refused);
+    expect(await tools.run("spawn", '{"preset":"general","prompt":"Add a README"}')).toContain("agent-7");
+    const sent = (f.chat.sendMessage.mock.calls as unknown as Array<[{ clientMessageId: string }]>).map(([req]) => req.clientMessageId);
+    expect(sent).toHaveLength(2);
+    expect(new Set(sent).size).toBe(1);
+    expect(f.callsMade).toHaveLength(1);
+
+    f.chat.getChat.mockImplementation(async () => create(GetChatResponseSchema, { chat: create(ChatSchema, { id: CHAT, workflowState: WorkflowState.STOPPED }) }));
+    f.chat.sendMessage.mockRejectedValueOnce(refused);
+    expect(await tools.run("spawn", '{"preset":"general","prompt":"Add a README"}')).toContain("not delivered");
+    expect(f.callsMade).toHaveLength(1);
   });
 
   it("every call maps to the same backing chat, and reads only results after it", async () => {

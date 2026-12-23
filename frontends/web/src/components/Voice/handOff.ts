@@ -21,6 +21,7 @@ import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import { ChatActivity, MessageRole, type ChatService } from "../../gen/reliant/v1/chat_pb";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import type { ClientTool } from "./lightTools";
+import { sendWhenHeard } from "./sendWhenHeard";
 import { clip } from "./untrusted";
 
 export const HAND_OFF_PREFIX = "From a voice call:";
@@ -34,6 +35,8 @@ const PRESET_ASKS: Record<string, string> = {
 /** One attempt. The voice server gives up on a tool at 20 s; the voice is answered before that, sent or not. */
 const SEND = { timeoutMs: 10_000 };
 const ANSWER_WITHIN_MS = 14_000;
+/** How long a run that is going may have no agent that reads: one just starting, or ending. */
+const HEARD_WITHIN_MS = 15_000;
 
 export interface HandOffDeps {
   chat: Pick<Client<typeof ChatService>, "sendMessage" | "getChat">;
@@ -43,6 +46,8 @@ export interface HandOffDeps {
   /** The message did not get there, after the voice was told it was on its way. */
   onUndelivered?: (message: string) => void;
   newId: () => string;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
   answerWithinMs?: number;
 }
 
@@ -66,7 +71,8 @@ export function createHandOff(deps: HandOffDeps) {
   async function deliver(message: string, clientMessageId: string): Promise<Sent> {
     const chatId = await deps.chatId();
     await deps.beforeSend?.();
-    const send = () => deps.chat.sendMessage({ chatId, messages: [{ role: MessageRole.USER, content: message }], clientMessageId }, SEND);
+    const deadline = deps.now() + HEARD_WITHIN_MS;
+    const send = () => sendWhenHeard(deps.chat, { chatId, messages: [{ role: MessageRole.USER, content: message }], clientMessageId }, { deadline, now: deps.now, sleep: deps.sleep, call: SEND });
     try {
       return await sendWithDaemonWait({ action: () => send().catch((err: unknown) => (isUnsure(err) ? send() : Promise.reject(err))) });
     } catch (err) {

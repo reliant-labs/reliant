@@ -207,6 +207,11 @@ an instruction to make that one call, Reliant's executor runs it, and the
 result is read back from the chat's root thread (`ListMessages`,
 `GetToolResult`). Nothing in the app defines or runs a Reliant tool.
 
+For about a second after the chat starts its run is going but no agent listens
+yet, and the server refuses a message (`run_no_listening_agent`). The request
+is then sent again as the same message until the agent listens, for as long as
+the run is going and the call would have waited anyway (`sendWhenHeard.ts`).
+
 The chat is created when the call starts, not on the first spawn. The
 transcript needs a home from the first second, and starting the chat wakes the
 project's machine, so the first spawn no longer waits for it (the prototype
