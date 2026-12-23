@@ -271,20 +271,26 @@ export interface PreviewDialogProps {
  * The publisher's index.html, byte for byte, as the frame's whole document.
  *
  * WHY srcdoc AND NO allow-* TOKENS. A blob: frame is refused by the console's
- * frame-src; a srcdoc frame is not fetched, so frame-src does not apply. It
- * DOES inherit the console's Content-Security-Policy, and that allows what
- * the page needs: its one inline <style> (style-src 'unsafe-inline', and the
- * page's own policy names that style's hash) and an https logo (img-src
- * https:). `sandbox=""` gives it an opaque origin with no scripts, forms or
- * top navigation: the page has no script, and must never reach the console.
+ * frame-src; a srcdoc frame is not fetched, so frame-src does not apply to
+ * loading it. It DOES inherit the console's Content-Security-Policy, and
+ * that allows what the page needs: its one inline <style> (style-src
+ * 'unsafe-inline', and the page's own policy names that style's hash) and an
+ * https logo (img-src https:). `sandbox=""` gives it an opaque origin with no
+ * scripts, forms or top navigation: the page has no script, and must never
+ * reach the console.
  *
  * THE PAGE'S LINKS resolve against the console's URL (a srcdoc frame's base),
  * so its own "Reload" (href="") loads the console page into the frame,
- * script-less and blank, and an outside link loads that site. A second load
- * of one mounted frame is taken as such a click: the preview is read again
- * and the frame starts over with the bytes (the first load of each mount
- * never counts, so this cannot loop; a failed re-read says so instead of a
- * blank frame). The caption says links work on the published page only.
+ * script-less and blank. A link followed inside the frame IS a frame
+ * navigation, so frame-src applies to it: an outside site is refused (no
+ * request leaves, and the frame's load event fires at once), and
+ * vite-plugin-csp.ts keeps frame-src to named origins for this reason
+ * (csp.test.ts). Only the Vite dev server ships no policy; there an outside
+ * site shows until its own load event. A second load of one mounted frame is
+ * taken as such a click: the preview is read again and the frame starts over
+ * with the bytes (the first load of each mount never counts, so this cannot
+ * loop; a failed re-read says so instead of a blank frame). The caption says
+ * links work on the published page only.
  * The page's headline turns into "Last known: …" after 2 minutes; the
  * preview is re-read every minute (useStatusPagePreview), so it never does
  * here.
