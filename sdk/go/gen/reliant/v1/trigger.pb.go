@@ -2955,12 +2955,12 @@ func (x *TriggerEventDefinition) GetCatalogPin() string {
 // as the source authenticated it.
 type TriggerSender struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// "slack", "github", "email", "sms", "webhook", "workflow", "schedule" or
-	// "user".
+	// "slack", "github", "linear", "email", "sms", "webhook", "workflow",
+	// "schedule" or "user".
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	// The provider's stable id for the sender: a Slack user id, a GitHub user
-	// id (the number, as a string), an email address, an E.164 number, a
-	// trigger id. What an allowlist compares.
+	// id (the number, as a string), a Linear user id (one per workspace), an
+	// email address, an E.164 number, a trigger id. What an allowlist compares.
 	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
 	// For people (a GitHub login, a Slack name). Never authorize on it.
 	DisplayName string `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`

@@ -47,7 +47,7 @@ export const TRIGGER_KINDS = [
  * internal/db/core/trigger.go, in its declaration order (a test reads that
  * file). Empty for a run a person started themselves.
  */
-export const TRIGGER_SENDER_KINDS = ['slack', 'github', 'email', 'sms', 'webhook', 'workflow', 'schedule', 'user'] as const
+export const TRIGGER_SENDER_KINDS = ['slack', 'github', 'linear', 'email', 'sms', 'webhook', 'workflow', 'schedule', 'user'] as const
 
 /** `"a", "b" or "c"`: the kinds as the description lists them. */
 function quotedList(values: readonly string[]): string {

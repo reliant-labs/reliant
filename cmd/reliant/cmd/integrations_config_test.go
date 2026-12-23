@@ -16,7 +16,7 @@ import (
 // integrationsEnv is every variable IntegrationsConfig reads, plus the OAuth
 // client family member the tests use.
 var integrationsEnv = []string{
-	"PUBLIC_URL", "RELIANT_VAULT_KEY", "RELIANT_SLACK_SIGNING_SECRET", "RELIANT_GITHUB_WEBHOOK_SECRET",
+	"PUBLIC_URL", "RELIANT_VAULT_KEY", "RELIANT_SLACK_SIGNING_SECRET", "RELIANT_GITHUB_WEBHOOK_SECRET", "RELIANT_LINEAR_WEBHOOK_SECRET",
 	"RELIANT_GITHUB_APP_SLUG", "RELIANT_GITHUB_BOT_USER_ID", "RELIANT_GITHUB_BOT_LOGIN",
 	"RELIANT_TEST_INTEGRATION_SECRET", "RELIANT_OAUTH_GMAIL_CLIENT_ID", "RELIANT_OAUTH_GMAIL_CLIENT_SECRET",
 }
@@ -49,6 +49,7 @@ func TestIntegrationsEnvContract(t *testing.T) {
 		"RELIANT_VAULT_KEY":                 "v1:a2V5",
 		"RELIANT_SLACK_SIGNING_SECRET":      "slack-secret",
 		"RELIANT_GITHUB_WEBHOOK_SECRET":     "gh-secret",
+		"RELIANT_LINEAR_WEBHOOK_SECRET":     "linear-secret",
 		"RELIANT_GITHUB_APP_SLUG":           "reliant-labs",
 		"RELIANT_GITHUB_BOT_USER_ID":        "42",
 		"RELIANT_TEST_INTEGRATION_SECRET":   "test-secret",
@@ -71,6 +72,7 @@ func TestIntegrationsEnvContract(t *testing.T) {
 		assert.Equal(t, "v1:a2V5", got.VaultKey, role)
 		assert.Equal(t, "slack-secret", got.Webhooks.SlackSigningSecret, role)
 		assert.Equal(t, "gh-secret", got.Webhooks.GitHubWebhookSecret, role)
+		assert.Equal(t, "linear-secret", got.Webhooks.LinearWebhookSecret, role)
 		assert.Equal(t, "https://reliant.example", got.Webhooks.PublicURL, role)
 		assert.Equal(t, "test-secret", got.Webhooks.TestIntegrationSecret, role)
 		assert.Equal(t, "reliant-labs", got.GitHubAppSlug, role)
