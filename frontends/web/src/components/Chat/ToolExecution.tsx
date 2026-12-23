@@ -809,12 +809,7 @@ function ToolExecutionComponent({
   const statusText = getStatusText();
   const quietStatus = (isCompleted && !hasFailed) || isLive;
   const statusWord = (
-    <span
-      className={cn(
-        quietStatus ? "sr-only" : "text-meta",
-        !quietStatus && (hasFailed && !isBlocked && !spawnChildWorkflowId ? "text-destructive-ink" : "text-muted-foreground"),
-      )}
-    >
+    <span className={quietStatus ? "sr-only" : "text-meta text-muted-foreground"}>
       {statusText}
     </span>
   );
