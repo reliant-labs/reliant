@@ -343,6 +343,42 @@ describe("the call UI", () => {
       expect(settings(ws)).toHaveLength(1);
     });
 
+    // Every order in which the chat, its tools and the voice server can answer; the chat may fail too.
+    const orders = [
+      ["chat", "tools", "session"], ["chat", "session", "tools"], ["tools", "chat", "session"],
+      ["tools", "session", "chat"], ["session", "chat", "tools"], ["session", "tools", "chat"],
+    ].flatMap((order) => [true, false].map((made) => ({ order, made, name: `${order.join(", ")}${made ? "" : " (the chat fails)"}` })));
+    it.each(orders)("whichever comes first, the server gets one settings with the tools: $name", async ({ order, made }) => {
+      let chat!: { resolve: (r: StartChatResponse) => void; reject: (e: Error) => void };
+      let tools!: (r: typeof LIST) => void;
+      const listLightTools = vi.fn((_req: unknown) => new Promise<typeof LIST>((resolve) => (tools = resolve)));
+      const h = harness({ light: { listLightTools, runLightTool: vi.fn() } as unknown as VoiceCallDeps["light"], startChat: () => new Promise((resolve, reject) => (chat = { resolve, reject })) });
+      renderCall();
+      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      await act(flush);
+      const ws = h.sockets[0];
+      const steps: Record<string, () => void> = {
+        chat: () => (made ? chat.resolve(chatMade()) : chat.reject(new Error("no machine"))),
+        tools: () => tools(LIST),
+        session: () => ws.server(SESSION_EVENT),
+      };
+      for (const step of order) {
+        await act(async () => {
+          steps[step]();
+          await flush();
+          await flush();
+        });
+      }
+      expect(settings(ws)).toHaveLength(1);
+      expect(JSON.stringify(settings(ws)[0])).toContain("<how>");
+      expect(listLightTools).toHaveBeenCalledTimes(1);
+      act(() => ws.server({ type: "ready" }));
+      say(ws, 1, "Hello.");
+      await act(() => useVoiceCallStore.getState().hangUp());
+      expect(h.appended.flatMap((x) => x.turns.map((t) => t.text))).toEqual(made ? ["Hello."] : []);
+      expect(!!useVoiceCallStore.getState().saveError).toBe(!made);
+    });
+
     it("work asked for first is sent once, when the chat exists", async () => {
       const { h, ws, waiting } = await calling();
       act(() => ws.server({ type: "ready" }));

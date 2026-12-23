@@ -171,16 +171,37 @@ model finishes.
 The mic opens before anything else: a refused permission ends the attempt
 before the server mints a key or a voice chat is created.
 
+### A new chat does not hold the call up
+
+Creating a chat takes seconds, and nothing the voice is told at the start is
+about it. So a call that makes its chat lists the tools by project and
+organization (`ListLightToolsRequest.project_id`) while `StartChat` runs, and
+sends `settings` when it has them. The organization is read once, when the call
+starts, and named in both requests. A new chat is its owner's alone, so who can
+read it is not asked first; every private lookup still asks. A call in an
+existing chat keeps its order and all its checks.
+
+- **Any error, or no answer in 4 seconds,** and the tools are listed by the chat
+  once it exists, as before. A server older than `project_id` refuses it so.
+- **A tool called before the chat exists** waits for it for 5 seconds, then
+  answers that nothing was done. Work asked for (`spawn`) waits in the app and
+  goes in when the chat exists; `call_status` says nothing has begun.
+- **Every tool is answered within 18 seconds** (the voice server gives up at 20):
+  a lookup as failed, an action as not confirmed.
+- **What is said meanwhile** is saved, in order, once the chat exists.
+- **If the chat cannot be created** the voice says so: nothing is saved and no
+  work can start. "Retry saving" after the call makes a chat for what was said.
+
 ### The first words
 
 The voice server takes no audio before it has the call's `settings`, and those
-need the chat (`StartChat`) and its tools (`ListLightTools`): a second to four.
+need the tools (`ListLightTools`), and on a call in an existing chat that chat.
 Audio that reached it earlier would be dropped, so the app keeps it and sends it
 first, in order, on `ready`.
 
 - **Kept from the moment the mic opens.** The call says "Go ahead, connecting…" when the server has taken the call (`session`): by then sign-in,
   credit and the call limit have been checked. It says "Listening", and sounds,
-  only on `ready`, because the answer waits for the chat and its tools.
+  only on `ready`, because the answer waits for the tools.
 - **Silence is not sent** (`heldAudio.ts`). Kept audio is worked through at
   about the speed it was said, so each second of silence in it made the first
   answer a second later. What could be speech goes whole, with a third of a
@@ -363,7 +384,8 @@ This holds in voice chats too.
 ### Light tools: `LightToolService`
 
 A question one or two lookups can answer should not wait for an agent.
-`ListLightTools(chat_id)` returns the tools a chat's call can use now, with
+`ListLightTools` returns the tools a call can use now, in a chat (`chat_id`) or
+in one about to be started in a project (`project_id`, `org_id`), with
 each one's name, words for the model, JSON Schema, class and runner, plus the
 instructions that go with the list; `RunLightTool(chat_id, name,
 arguments_json)` runs one. The allow-list is `internal/handlers/light_tool/catalog.go`
