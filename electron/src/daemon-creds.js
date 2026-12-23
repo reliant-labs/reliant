@@ -830,6 +830,30 @@ async function refreshSupabaseSession({ authUrl, anonKey, session, logger }) {
 const NOOP_LOGGER = { debug() {}, info() {}, warn() {}, error() {} };
 
 /**
+ * Would ensureDaemonPATForOrigin leave everything as it is: no entry written
+ * or removed in daemon.json, no session refreshed? True when the signed-in
+ * user's PAT is already current, and when nobody is signed in. Reads only.
+ *
+ * @param {{ authStorage: { loadStoredAuth: () => object|null } | null, apiUrl: string,
+ *           logger?: object }} args
+ * @returns {boolean}
+ */
+function daemonPATIsSettled({ authStorage, apiUrl, logger }) {
+  try {
+    if (!authStorage || !endpointKey(apiUrl)) return true;
+    const session = authStorage.loadStoredAuth();
+    const sub = session?.user?.id;
+    const existing = readEntry({ apiUrl, sub, logger });
+    const pat = typeof existing?.pat === 'string' ? existing.pat : '';
+    if (pat && !ACCESS_TOKEN_RE.test(pat)) return false; // a legacy PAT is removed
+    if (!session?.access_token && typeof session?.cookie !== 'string') return true;
+    return Boolean(pat && sub && existing.sub === sub);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Pre-spawn orchestration: ensure ~/.reliant/daemon.json has a PAT entry for
  * the current `--server` origin that belongs to the currently signed-in user.
  *
@@ -1266,6 +1290,7 @@ module.exports = {
   mintDaemonPAT,
   sessionNeedsRefresh,
   refreshSupabaseSession,
+  daemonPATIsSettled,
   ensureDaemonPATForOrigin,
   ENSURE_MINTED,
   ENSURE_ALREADY_CURRENT,

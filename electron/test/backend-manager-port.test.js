@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const net = require('node:net');
 const vm = require('node:vm');
 
 const BackendManager = require('../src/backend-manager');
@@ -35,6 +36,7 @@ function harness(t, { command = process.execPath } = {}) {
   let settleCreds;
   const creds = new Promise((resolve) => (settleCreds = resolve));
   manager.ensureDaemonCreds = () => creds;
+  manager.daemonCredsAreSettled = () => false;
   t.after(async () => {
     settleCreds();
     manager.intentionalShutdown = true;
@@ -71,6 +73,102 @@ test('a start that never settles is bounded', async (t) => {
   const { manager } = harness(t);
   void manager.start().catch(() => {});
   assert.equal(await manager.waitForPort(50), 9234);
+});
+
+/** Holds `manager`'s start behind an old daemon that has not stopped yet. */
+function leftover(manager) {
+  const old = {};
+  manager.cleanupLeftoverDaemon = () => new Promise((resolve, reject) => Object.assign(old, { stopped: resolve, stillRunning: () => reject(new Error('still draining')) }));
+  manager.daemonCredsAreSettled = () => true;
+  return old;
+}
+
+/** Listens on `port` until the test ends. */
+async function occupy(t, port) {
+  const server = net.createServer((socket) => socket.destroy());
+  await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+}
+
+test('the page does not wait for an old daemon to stop, and the new one does', async (t) => {
+  const { manager } = harness(t);
+  const old = leftover(manager);
+  let settled = false;
+  manager.ensureDaemonCreds = async () => { settled = true; };
+  void manager.start().catch(() => {});
+  assert.equal(await now(manager.waitForPort()), 9234);
+  assert.equal(settled, false, 'credentials are not touched while the old daemon still reads them');
+  assert.equal(manager.process, null, 'nothing is started beside it');
+  old.stopped();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(settled && manager.process, 'the new daemon starts once it is gone');
+});
+
+test('with credentials to mint, the page waits for the old daemon, until that fails', async (t) => {
+  const { manager } = harness(t);
+  const old = leftover(manager);
+  manager.daemonCredsAreSettled = () => false;
+  const started = manager.start().catch((error) => error.message);
+  const port = manager.waitForPort();
+  assert.equal(await now(port), PENDING);
+  old.stillRunning();
+  assert.equal(await started, 'still draining');
+  assert.equal(await now(port), 9234);
+});
+
+test('after "Not Now" the page keeps its port, and starting again later works', async (t) => {
+  const { manager, settleCreds } = harness(t);
+  const old = leftover(manager);
+  const declined = manager.start().catch((error) => error.message);
+  assert.equal(await now(manager.waitForPort()), 9234);
+  old.stillRunning();
+  assert.equal(await declined, 'still draining');
+  assert.equal(await now(manager.waitForPort()), 9234, 'a window opened now loads too');
+
+  void manager.start().catch(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  settleCreds();
+  old.stopped();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(manager.process, 'the second start reached the daemon');
+});
+
+test('a port taken while the old daemon stops is replaced, for the daemon and the page', async (t) => {
+  const { manager, settleCreds } = harness(t);
+  delete process.env.TOOLS_DAEMON_PORT;
+  const old = leftover(manager);
+  settleCreds();
+  void manager.start().catch(() => {});
+  const first = await manager.waitForPort();
+  assert.ok(first >= 9190);
+  await occupy(t, first);
+  old.stopped();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.ok(manager.process);
+  assert.notEqual(manager.daemonPort, first);
+  assert.equal(await manager.waitForPort(), manager.daemonPort, 'the page is told the daemon\'s own port');
+});
+
+test('a port the old daemon listens on is never handed out', async (t) => {
+  const { manager } = harness(t);
+  delete process.env.TOOLS_DAEMON_PORT;
+  const taken = await manager.choosePort();
+  await occupy(t, taken);
+  leftover(manager);
+  void manager.start().catch(() => {});
+  assert.notEqual(await manager.waitForPort(), taken);
+});
+
+test('with no old daemon, the real check lets the start through and signals nothing', async (t) => {
+  const { manager, settleCreds } = harness(t);
+  delete manager.cleanupLeftoverDaemon;
+  const never = () => assert.fail('looked at a process');
+  manager.processes = { probe: never, terminate: never, probeAsync: async () => ({ status: 'unknown' }) };
+  void manager.start().catch(() => {});
+  assert.equal(await now(manager.waitForPort()), PENDING, 'credentials are still settling');
+  settleCreds();
+  assert.equal(await manager.waitForPort(), 9234);
+  assert.equal(manager.hasSweptOrphans, true);
 });
 
 /**

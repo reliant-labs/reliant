@@ -1297,6 +1297,9 @@ class BackendManager {
    * session, and a renderer that started from the same session meanwhile would
    * replay the refresh token it consumed.
    *
+   * A daemon an earlier run left behind can take its whole drain to stop, and
+   * the renderer does not wait for that either: see releaseRenderer.
+   *
    * A start that failed resolves too, with the port it had chosen (null if it
    * got none), as does `timeout`. Never rejects.
    */
@@ -1316,6 +1319,33 @@ class BackendManager {
   announcePort(port) {
     this.announcedPort = port;
     for (const settle of this.portWaiters) settle(port);
+  }
+
+  /**
+   * Let the renderer load before this start has a daemon to show for it. The
+   * port is a stand-in, one nothing listens on now: start() chooses the
+   * daemon's own once any leftover is gone, and announces it if it differs.
+   */
+  async releaseRenderer() {
+    if (this.announcedPort || process.env.RELIANT_EXTERNAL_BACKEND) return;
+    try {
+      this.announcePort(await this.choosePort());
+    } catch (error) {
+      log.warn('[BackendManager] No port to give the renderer yet:', error.message);
+    }
+  }
+
+  /** A port for the daemon (or the one the dev script set). */
+  async choosePort() {
+    if (process.env.TOOLS_DAEMON_PORT) {
+      const port = parseInt(process.env.TOOLS_DAEMON_PORT, 10);
+      log.info(`[BackendManager] Using TOOLS_DAEMON_PORT from environment: ${port}`);
+      return port;
+    }
+    const findFreePort = require('find-free-port');
+    const [port] = await findFreePort(9190, 9290);
+    log.info(`[BackendManager] ✓ Daemon port found: ${port}`);
+    return port;
   }
 
   /**
@@ -1510,7 +1540,17 @@ class BackendManager {
     // could not take its lock. Cold start only: on a restart we just watched our
     // own daemon exit, and the check blocks the sign-in path on a `ps`.
     if (!this.hasSweptOrphans) {
-      await this.cleanupLeftoverDaemon();
+      // The renderer does not wait for that daemon to stop, unless this start
+      // has credentials to mint: the mint may refresh the stored session (see
+      // waitForPort), and writes daemon.json, which that daemon still reads.
+      if (this.daemonCredsAreSettled()) await this.releaseRenderer();
+      try {
+        await this.cleanupLeftoverDaemon();
+      } catch (error) {
+        // The app works without its machine, and nothing else will release it.
+        await this.releaseRenderer();
+        throw error;
+      }
       this.hasSweptOrphans = true;
     } else {
       log.info('[BackendManager] Skipping the leftover daemon check (already done this session)');
@@ -1558,14 +1598,7 @@ class BackendManager {
 
     try {
       // Find available port for daemon (or use env var if set by dev script)
-      if (process.env.TOOLS_DAEMON_PORT) {
-        this.daemonPort = parseInt(process.env.TOOLS_DAEMON_PORT, 10);
-        log.info(`[BackendManager] Using TOOLS_DAEMON_PORT from environment: ${this.daemonPort}`);
-      } else {
-        const findFreePort = require('find-free-port');
-        [this.daemonPort] = await findFreePort(9190, 9290);
-        log.info(`[BackendManager] ✓ Daemon port found: ${this.daemonPort}`);
-      }
+      this.daemonPort = await this.choosePort();
 
       // Get binary path
       const binaryPath = this.getBinaryPath();
@@ -1744,6 +1777,11 @@ class BackendManager {
     });
   }
 
+  /** Whether ensureDaemonCreds() has nothing to mint, refresh or remove. */
+  daemonCredsAreSettled() {
+    return daemonCreds.daemonPATIsSettled({ authStorage: this.authStorage, apiUrl: this.apiUrl, logger: log });
+  }
+
   async cleanup() {
     // Clean up stdin stream reference
     if (this.stdinStream) {
@@ -1759,7 +1797,7 @@ class BackendManager {
     this.process = null;
     this.isRunning = false;
     // A start that failed still releases the renderer: the app works without its machine.
-    this.announcePort(this.daemonPort);
+    this.announcePort(this.daemonPort ?? this.announcedPort);
     this.daemonPort = null;
   }
 
