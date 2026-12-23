@@ -376,11 +376,15 @@ func (r *Registry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		// watch for the client going away is never cut short by it.
 		_ = rc.SetReadDeadline(deadline)
 	}
-	req = req.WithContext(ctx)
+	req = req.WithContext(context.WithValue(ctx, requestContextKey{}, ctx))
 	r.meters.requests.Add(req.Context(), 1)
 	t.requests.Add(1)
 	t.proxy.ServeHTTP(ageLimitedWriter{ResponseWriter: w, ctx: ctx}, req)
 }
+
+// requestContextKey carries a forwarded request's context to Tunnel.dial:
+// net/http dials on a context detached from the request, keeping its values.
+type requestContextKey struct{}
 
 // errMaxAge is why a forwarded connection's context ends at
 // MaxConnectionAge.
@@ -506,12 +510,15 @@ type Tunnel struct {
 	cancel context.CancelFunc
 	opened time.Time
 
-	mu       sync.Mutex
-	active   int
-	draining bool
-	closed   bool
-	err      error
-	done     chan struct{}
+	mu     sync.Mutex
+	active int
+	// abandonedOpens counts stream opens still pending after the request
+	// that started them gave up (abandonedOpenCap).
+	abandonedOpens int
+	draining       bool
+	closed         bool
+	err            error
+	done           chan struct{}
 
 	requests  atomic.Int64
 	bytesTo   atomic.Int64
@@ -691,9 +698,53 @@ func (t *Tunnel) close(reason error) {
 // errNoSession is a dial on a tunnel whose session has ended.
 var errNoSession = errors.New("preview tunnel session is gone")
 
+// errOpensStuck is a dial refused because abandonedOpenCap stream opens on
+// the tunnel are still pending after their requests gave up.
+var errOpensStuck = errors.New("preview tunnel: too many stream opens are pending")
+
+// abandonedOpenCap is how many stream opens one tunnel may have pending
+// after the requests that started them gave up. On a healthy session an
+// open takes far less time than a request lives, so an open its request
+// outlasted (its maximum age, or a client that left) says the session is not
+// opening streams. An open cannot be cancelled: it waits until the session
+// opens it or ends. So past this many, the tunnel refuses new requests at
+// once (limit) rather than start opens that would only pile up. Small,
+// because a handful is already that evidence; and it counts only abandoned
+// opens, so a burst of live requests, each holding an open for a moment,
+// never meets it.
+const abandonedOpenCap = 8
+
 // dial opens one yamux stream: one HTTP connection to the daemon's
-// forwarder.
-func (t *Tunnel) dial(context.Context, string, string) (net.Conn, error) {
+// forwarder. An open the request gives up on holds a place under
+// abandonedOpenCap until the open itself returns: when the session opens it
+// (net/http then closes the connection nobody wants) or ends.
+func (t *Tunnel) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+	t.mu.Lock()
+	stuck := t.abandonedOpens >= abandonedOpenCap
+	t.mu.Unlock()
+	if stuck {
+		return nil, errOpensStuck
+	}
+	if reqCtx, ok := ctx.Value(requestContextKey{}).(context.Context); ok {
+		var opened, abandoned bool // under t.mu
+		stop := context.AfterFunc(reqCtx, func() {
+			t.mu.Lock()
+			defer t.mu.Unlock()
+			if !opened {
+				abandoned = true
+				t.abandonedOpens++
+			}
+		})
+		defer func() {
+			stop()
+			t.mu.Lock()
+			defer t.mu.Unlock()
+			opened = true
+			if abandoned {
+				t.abandonedOpens--
+			}
+		}()
+	}
 	stream, err := t.session.Open()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errNoSession, err)
@@ -719,6 +770,10 @@ func (t *Tunnel) proxyError(w http.ResponseWriter, req *http.Request, err error)
 	}
 	if errors.Is(err, errNoSession) {
 		t.r.refuse(w, req, http.StatusServiceUnavailable, refusalNoTunnel, ErrorNoTunnel, "")
+		return
+	}
+	if errors.Is(err, errOpensStuck) {
+		t.r.refuse(w, req, http.StatusTooManyRequests, refusalLimit, ErrorLimit, "")
 		return
 	}
 	logging.WarnContext(req.Context(), logPrefix+" Request through the preview tunnel failed", "daemonID", t.daemonID, "error", err)

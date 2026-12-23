@@ -184,19 +184,7 @@ func TestMaxAgeEndsAConnectionToAStalledClient(t *testing.T) {
 func TestMaxAgeAnswersARequestWhoseStreamCannotOpen(t *testing.T) {
 	const maxAge = 300 * time.Millisecond
 	g := newGateway(t, Config{MaxConnectionAge: maxAge}, nil)
-	gwSide, machineSide := net.Pipe()
-	session, err := yamux.Server(machineSide, YamuxConfig()) // accepts no stream
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = session.Close() })
-	tunnel, err := g.r.Attach("m-1", "user-1", gwSide)
-	require.NoError(t, err)
-	m := &machine{tunnel: tunnel}
-	// Every stream the session may have waiting for the machine to accept
-	// it: the next one cannot open.
-	for range YamuxConfig().AcceptBacklog {
-		_, err := tunnel.session.Open()
-		require.NoError(t, err)
-	}
+	m := g.attachStuck(t, "m-1")
 
 	opened := time.Now()
 	resp := g.request(t, http.MethodGet, "/5173/", "m-1", g.grant(t, "m-1", "/5173/"), nil)
@@ -204,6 +192,91 @@ func TestMaxAgeAnswersARequestWhoseStreamCannotOpen(t *testing.T) {
 	require.Equal(t, http.StatusGatewayTimeout, resp.StatusCode, string(body))
 	require.GreaterOrEqual(t, time.Since(opened), maxAge)
 	m.released(t)
+}
+
+// attachStuck attaches daemonID over a session that accepts no stream, with
+// every stream the session may have waiting for the machine to accept it
+// already opened: the next open cannot complete until the session ends.
+func (g *gateway) attachStuck(t *testing.T, daemonID string) *machine {
+	t.Helper()
+	gwSide, machineSide := net.Pipe()
+	session, err := yamux.Server(machineSide, YamuxConfig())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = session.Close() })
+	tunnel, err := g.r.Attach(daemonID, "user-1", gwSide)
+	require.NoError(t, err)
+	for range YamuxConfig().AcceptBacklog {
+		_, err := tunnel.session.Open()
+		require.NoError(t, err)
+	}
+	return &machine{tunnel: tunnel}
+}
+
+// abandoned is how many of the tunnel's stream opens are pending after
+// their requests gave up.
+func (m *machine) abandoned() int {
+	m.tunnel.mu.Lock()
+	defer m.tunnel.mu.Unlock()
+	return m.tunnel.abandonedOpens
+}
+
+// Requests whose streams cannot open leave at most abandonedOpenCap opens
+// pending: past it the tunnel answers limit at once and starts no open. The
+// session ending gives every place back.
+func TestAbandonedStreamOpensAreCapped(t *testing.T) {
+	g := newGateway(t, Config{MaxConnectionAge: 100 * time.Millisecond}, nil)
+	m := g.attachStuck(t, "m-1")
+
+	var timedOut, limited int
+	for range abandonedOpenCap + 8 {
+		resp := g.request(t, http.MethodGet, "/5173/", "m-1", g.grant(t, "m-1", "/5173/"), nil)
+		switch resp.StatusCode {
+		case http.StatusGatewayTimeout:
+			require.Zero(t, limited, "a request timed out after the cap was reached")
+			timedOut++
+		case http.StatusTooManyRequests:
+			require.Equal(t, ErrorLimit, resp.Header.Get(HeaderError))
+			limited++
+		default:
+			t.Fatalf("status %d", resp.StatusCode)
+		}
+	}
+	require.GreaterOrEqual(t, timedOut, abandonedOpenCap)
+	require.GreaterOrEqual(t, limited, 5)
+	require.Equal(t, abandonedOpenCap, m.abandoned(), "no open was started past the cap")
+	m.released(t)
+
+	m.tunnel.Close(nil)
+	testkit.Eventually(t, "every abandoned open returning", func() bool { return m.abandoned() == 0 })
+}
+
+// A burst of requests on a healthy tunnel, every one holding a stream open
+// for a moment, never meets the cap on abandoned opens.
+func TestABurstOfRequestsIsNotCapped(t *testing.T) {
+	g := newGateway(t, Config{}, nil)
+	m := g.attach(t, "m-1", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	const burst = 200
+	codes := make(chan int, burst)
+	grant := g.grant(t, "m-1", "/5173/")
+	for range burst {
+		go func() {
+			req, _ := http.NewRequest(http.MethodGet, g.url+"/5173/", nil)
+			req.Header.Set(HeaderDaemon, "m-1")
+			req.Header.Set(HeaderAuthorization, grant)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				codes <- 0
+				return
+			}
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			codes <- resp.StatusCode
+		}()
+	}
+	for range burst {
+		require.Equal(t, http.StatusOK, testkit.Receive(t, "an answer", (<-chan int)(codes)))
+	}
+	require.Zero(t, m.abandoned())
 }
 
 // dialWebSocketRaw opens a WebSocket to the machine's port, reading nothing.
