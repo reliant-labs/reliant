@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,7 +34,9 @@ import (
 // environment is refused in another. machine_id must equal the
 // X-Reliant-Tunnel-Daemon header exactly, and port the port the request's
 // path starts with. exp may be at most GrantMaxLifetime after iat, and the
-// clocks may disagree by at most GrantLeeway.
+// clocks may disagree by at most GrantLeeway. iat, exp and nbf (which a
+// grant need not carry) are whole seconds, JSON integers. A header naming
+// critical extensions ("crit") is refused: the listener implements none.
 const (
 	// GrantAlgorithm is the only signature algorithm a grant may use.
 	GrantAlgorithm = "ES256"
@@ -54,7 +57,8 @@ const (
 	GrantMissing = "grant_missing"
 	// GrantNoKeys: the listener has no usable grant keys; it refuses all.
 	GrantNoKeys = "grant_no_keys"
-	// GrantMalformed: not a well-formed JWT.
+	// GrantMalformed: not a well-formed JWT, or one whose header names
+	// critical extensions.
 	GrantMalformed = "grant_malformed"
 	// GrantAlgorithmRefused: an algorithm other than ES256 (none included).
 	GrantAlgorithmRefused = "grant_algorithm"
@@ -73,7 +77,8 @@ const (
 	GrantWrongIssuer = "grant_issuer"
 	// GrantWrongAudience: aud is not exactly the configured audience.
 	GrantWrongAudience = "grant_audience"
-	// GrantBadClaims: a required claim is missing or malformed.
+	// GrantBadClaims: a required claim is missing or malformed (a time
+	// that is not whole seconds included).
 	GrantBadClaims = "grant_claims"
 	// GrantOtherMachine: machine_id is not the request's machine.
 	GrantOtherMachine = "grant_machine"
@@ -164,6 +169,9 @@ func ParseGrantKeys(jwks string) (map[string]*ecdsa.PublicKey, error) {
 	if err := dec.Decode(&set); err != nil {
 		return nil, fmt.Errorf("preview grant keys: not a JSON Web Key Set: %w", err)
 	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("preview grant keys: something follows the key set")
+	}
 	if len(set.Keys) == 0 {
 		return nil, errors.New("preview grant keys: the key set has no keys")
 	}
@@ -207,6 +215,7 @@ func ParseGrantKeys(jwks string) (map[string]*ecdsa.PublicKey, error) {
 var (
 	errGrantAlgorithm  = errors.New("preview grant: algorithm is not " + GrantAlgorithm)
 	errGrantUnknownKey = errors.New("preview grant: unknown key id")
+	errGrantCritical   = errors.New("preview grant: the header names critical extensions")
 )
 
 // grantClaims is a grant's payload.
@@ -219,6 +228,46 @@ type grantClaims struct {
 // grantPortLiteral is the port claim as the signer must write it: a JSON
 // integer with no sign, fraction, exponent or leading zero.
 var grantPortLiteral = regexp.MustCompile(`^[1-9][0-9]{0,4}$`)
+
+// grantTimes are a grant's time claims as written. The library reads a
+// NumericDate with a fraction and drops the fraction, so the lifetime and
+// the leeway would be measured on rounded times; a grant's times must be
+// whole seconds instead. The tags match grantClaims', so the payload is read
+// the same way (a name in another case, a repeated name).
+type grantTimes struct {
+	IssuedAt  json.RawMessage `json:"iat"`
+	ExpiresAt json.RawMessage `json:"exp"`
+	NotBefore json.RawMessage `json:"nbf"`
+}
+
+// grantSecondsLiteral is a time claim as the signer must write it: whole
+// unix seconds, a JSON integer with no sign, fraction or exponent.
+var grantSecondsLiteral = regexp.MustCompile(`^(0|[1-9][0-9]{0,18})$`)
+
+// wholeSeconds reports whether every time claim in the token's payload is
+// written in whole seconds (nbf may be absent). The token has already
+// parsed, so its payload decodes.
+func wholeSeconds(token string) bool {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	payload, err := base64.RawURLEncoding.Strict().DecodeString(parts[1])
+	if err != nil {
+		return false
+	}
+	var times grantTimes
+	if err := json.Unmarshal(payload, &times); err != nil {
+		return false
+	}
+	whole := func(raw json.RawMessage, optional bool) bool {
+		if raw == nil {
+			return optional
+		}
+		return grantSecondsLiteral.Match(bytes.TrimSpace(raw))
+	}
+	return whole(times.IssuedAt, false) && whole(times.ExpiresAt, false) && whole(times.NotBefore, true)
+}
 
 // verify checks a grant's signature and claims. It returns the verified
 // grant, or the refusal reason and the kid the grant named (for the log
@@ -238,13 +287,16 @@ func (v *grantVerifier) verify(token string) (*Grant, string, string) {
 		if key == nil {
 			return nil, errGrantUnknownKey
 		}
+		if _, ok := t.Header["crit"]; ok {
+			return nil, errGrantCritical
+		}
 		return key, nil
 	})
 	kid = loggableKeyID(kid)
 	if err != nil {
 		return nil, grantErrorReason(err), kid
 	}
-	if claims.IssuedAt == nil || claims.ExpiresAt == nil {
+	if claims.IssuedAt == nil || claims.ExpiresAt == nil || !wholeSeconds(token) {
 		return nil, GrantBadClaims, kid
 	}
 	if life := claims.ExpiresAt.Sub(claims.IssuedAt.Time); life <= 0 || life > GrantMaxLifetime {
@@ -288,7 +340,7 @@ func grantErrorReason(err error) string {
 		return GrantAlgorithmRefused
 	case errors.Is(err, errGrantUnknownKey):
 		return GrantUnknownKey
-	case errors.Is(err, jwt.ErrTokenMalformed):
+	case errors.Is(err, errGrantCritical), errors.Is(err, jwt.ErrTokenMalformed):
 		return GrantMalformed
 	case errors.Is(err, jwt.ErrTokenSignatureInvalid), errors.Is(err, jwt.ErrTokenUnverifiable):
 		// An algorithm outside WithValidMethods is reported here too.

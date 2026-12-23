@@ -83,6 +83,15 @@ func TestAGrantWithAMissingOrWrongClaimIsRefused(t *testing.T) {
 			c["iss"], c["aud"] = "reliant-control-plane:prod", "reliant-preview-tunnel:prod"
 		}, GrantWrongIssuer},
 		"another environment aud": {func(c jwt.MapClaims) { c["aud"] = "reliant-preview-tunnel:prod" }, GrantWrongAudience},
+		// Times are whole seconds: 120.8 s must not pass as 120.
+		"lives 120.8 s": {func(c jwt.MapClaims) {
+			c["iat"], c["exp"] = float64(now.Unix())+0.1, float64(now.Unix())+120.9
+		}, GrantBadClaims},
+		"iat with a fraction":  {func(c jwt.MapClaims) { c["iat"] = float64(now.Unix()) + 0.5 }, GrantBadClaims},
+		"exp written as n.0":   {func(c jwt.MapClaims) { c["exp"] = json.Number(fmt.Sprintf("%d.0", now.Add(time.Minute).Unix())) }, GrantBadClaims},
+		"exp with an exponent": {func(c jwt.MapClaims) { c["exp"] = json.Number(fmt.Sprintf("%de0", now.Add(time.Minute).Unix())) }, GrantBadClaims},
+		"nbf with a fraction":  {func(c jwt.MapClaims) { c["nbf"] = float64(now.Unix()) - 0.5 }, GrantBadClaims},
+		"nbf as null":          {func(c jwt.MapClaims) { c["nbf"] = nil }, GrantBadClaims},
 	} {
 		claims := previewtunneltest.Claims("m-1", 5173, now)
 		tc.change(claims)
@@ -107,6 +116,7 @@ func TestAGrantWithAMissingOrWrongClaimIsRefused(t *testing.T) {
 		"exp just past, in leeway": func(c jwt.MapClaims) {
 			c["iat"], c["exp"] = now.Add(-time.Minute).Unix(), now.Add(-2*time.Second).Unix()
 		},
+		"nbf in whole seconds": func(c jwt.MapClaims) { c["nbf"] = now.Unix() },
 	} {
 		claims := previewtunneltest.Claims("m-1", 5173, now)
 		change(claims)
@@ -153,6 +163,7 @@ func TestOnlyAnES256GrantUnderAKnownKeyIsAccepted(t *testing.T) {
 		"no kid":                    {sign(jwt.SigningMethodES256, "", g.key.Private), GrantUnknownKey},
 		"another key, same kid":     {stranger.Sign(t, claims), GrantBadSignature},
 		"not a JWT":                 {"not-a-grant", GrantMalformed},
+		"a critical extension":      {critical(t, g.key, claims), GrantMalformed},
 		"padded base64":             {padded(g.key.Sign(t, claims)), GrantMalformed},
 	} {
 		status, tunnelErr, body := g.send(t, "/5173/", "m-1", "Bearer "+tc.grant)
@@ -170,7 +181,19 @@ func TestOnlyAnES256GrantUnderAKnownKeyIsAccepted(t *testing.T) {
 		require.Contains(t, body, GrantMissing, name)
 	}
 	require.Zero(t, reached.Load())
-	require.EqualValues(t, 12, g.sum(t, RefusalsMetric, attribute.String("reason", "unauthorized")))
+	require.EqualValues(t, 13, g.sum(t, RefusalsMetric, attribute.String("reason", "unauthorized")))
+}
+
+// critical is a grant otherwise valid whose header names a critical
+// extension.
+func critical(t *testing.T, key *previewtunneltest.Key, claims jwt.Claims) string {
+	t.Helper()
+	tok := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+	tok.Header["kid"] = key.ID
+	tok.Header["crit"] = []string{"exp"}
+	s, err := tok.SignedString(key.Private)
+	require.NoError(t, err)
+	return s
 }
 
 // padded re-encodes a grant's signature with base64 padding.
@@ -371,15 +394,20 @@ func TestParseGrantKeys(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, keys, 2)
 	require.True(t, keys["a"].Equal(&a.Private.PublicKey))
+	_, err = ParseGrantKeys(previewtunneltest.KeySet(a) + "\n")
+	require.NoError(t, err, "whitespace after the set is fine")
 
 	for name, set := range map[string]string{
-		"empty set":   `{"keys":[]}`,
-		"no kid":      strings.Replace(previewtunneltest.KeySet(a), `"kid":"a",`, "", 1),
-		"RSA":         strings.Replace(previewtunneltest.KeySet(a), `"kty":"EC"`, `"kty":"RSA"`, 1),
-		"P-384":       strings.Replace(previewtunneltest.KeySet(a), `"P-256"`, `"P-384"`, 1),
-		"another alg": strings.Replace(previewtunneltest.KeySet(a), `"ES256"`, `"ES384"`, 1),
-		"not signing": strings.Replace(previewtunneltest.KeySet(a), `"use":"sig"`, `"use":"enc"`, 1),
-		"off curve":   strings.Replace(previewtunneltest.KeySet(a), a.JWK()["y"], a.JWK()["x"], 1),
+		"empty set":     `{"keys":[]}`,
+		"no kid":        strings.Replace(previewtunneltest.KeySet(a), `"kid":"a",`, "", 1),
+		"RSA":           strings.Replace(previewtunneltest.KeySet(a), `"kty":"EC"`, `"kty":"RSA"`, 1),
+		"P-384":         strings.Replace(previewtunneltest.KeySet(a), `"P-256"`, `"P-384"`, 1),
+		"another alg":   strings.Replace(previewtunneltest.KeySet(a), `"ES256"`, `"ES384"`, 1),
+		"not signing":   strings.Replace(previewtunneltest.KeySet(a), `"use":"sig"`, `"use":"enc"`, 1),
+		"off curve":     strings.Replace(previewtunneltest.KeySet(a), a.JWK()["y"], a.JWK()["x"], 1),
+		"a second set":  previewtunneltest.KeySet(a) + previewtunneltest.KeySet(b),
+		"trailing text": previewtunneltest.KeySet(a) + " x",
+		"a stray brace": previewtunneltest.KeySet(a) + "}",
 	} {
 		_, err := ParseGrantKeys(set)
 		require.Error(t, err, name)
