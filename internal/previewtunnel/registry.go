@@ -365,7 +365,17 @@ func (r *Registry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	deadline := time.Now().Add(r.cfg.MaxConnectionAge)
 	ctx, cancel := context.WithDeadlineCause(req.Context(), deadline, errMaxAge)
 	defer cancel()
-	_ = http.NewResponseController(w).SetWriteDeadline(deadline.Add(maxAgeAnswerGrace)) // unsupported only off a real server
+	rc := http.NewResponseController(w) // deadlines unsupported only off a real server
+	_ = rc.SetWriteDeadline(deadline.Add(maxAgeAnswerGrace))
+	if req.Body != nil && req.Body != http.NoBody {
+		// A body the client stops sending must not hold the connection
+		// either. This deadline only ever bounds reading this request's
+		// body: the server clears it once the body has been read to its end,
+		// before it reads anything else from the connection, and a hijack
+		// clears it too. A request with no body gets none, so the server's
+		// watch for the client going away is never cut short by it.
+		_ = rc.SetReadDeadline(deadline)
+	}
 	req = req.WithContext(ctx)
 	r.meters.requests.Add(req.Context(), 1)
 	t.requests.Add(1)

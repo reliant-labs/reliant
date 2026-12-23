@@ -2,6 +2,7 @@
 package previewtunnel
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -216,4 +217,102 @@ func (g *gateway) dialWebSocketRaw(t *testing.T, daemonID string, port int) *web
 	_ = resp.Body.Close()
 	t.Cleanup(func() { _ = ws.Close() })
 	return ws
+}
+
+// A client that starts sending a body and stops cannot hold its connection
+// past the maximum age, whatever the machine does with the body; a body that
+// arrives in full leaves the connection to its next request untouched.
+func TestMaxAgeEndsAStalledUpload(t *testing.T) {
+	const maxAge = 300 * time.Millisecond
+	reads := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n, err := io.Copy(io.Discard, r.Body)
+		if err != nil {
+			return
+		}
+		_, _ = fmt.Fprintf(w, "read %d", n)
+	})
+	for name, tc := range map[string]struct {
+		machine http.Handler
+		client  func(*testing.T, *net.TCPConn)
+	}{
+		"the machine reads the body": {machine: reads, client: func(*testing.T, *net.TCPConn) {}},
+		"the machine answers without reading it": {
+			machine: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("early")) }),
+			client:  func(*testing.T, *net.TCPConn) {},
+		},
+		"the client half-closes": {
+			machine: reads,
+			client:  func(t *testing.T, c *net.TCPConn) { require.NoError(t, c.CloseWrite()) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := newGateway(t, Config{MaxConnectionAge: maxAge}, nil)
+			reached := make(chan struct{}, 1)
+			m := g.attach(t, "m-1", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				reached <- struct{}{}
+				tc.machine.ServeHTTP(w, r)
+			}))
+			conn := g.dialRaw(t)
+			g.sendUpload(t, conn, 1_000_000, "x")
+			testkit.Receive(t, "the request reaching the machine", (<-chan struct{})(reached))
+			tc.client(t, conn)
+			m.released(t)
+		})
+	}
+
+	t.Run("the next request on the connection keeps its own age", func(t *testing.T) {
+		t.Parallel()
+		const age = 500 * time.Millisecond
+		g := newGateway(t, Config{MaxConnectionAge: age}, nil)
+		m := g.attach(t, "m-1", reads)
+		conn := g.dialRaw(t)
+		br := bufio.NewReader(conn)
+		first := time.Now()
+		g.sendUpload(t, conn, 1, "x")
+		require.Equal(t, "read 1", readBody(t, br))
+
+		// Choreography, not a wait for a condition: the second request
+		// starts well after the first, and its body is finished only after
+		// the first request's age has passed, inside its own.
+		// forge:lint-disable-next-line forge-test-fixed-sleep: the gap between the two requests is what is tested
+		<-time.After(300 * time.Millisecond)
+		g.sendUpload(t, conn, 2, "y")
+		// forge:lint-disable-next-line forge-test-fixed-sleep: the body must finish after the first request's age, inside the second's
+		<-time.After(time.Until(first.Add(age + 100*time.Millisecond)))
+		_, err := conn.Write([]byte("z"))
+		require.NoError(t, err)
+		require.Equal(t, "read 2", readBody(t, br))
+		m.released(t)
+	})
+}
+
+// dialRaw is a TCP connection to the gateway's listener.
+func (g *gateway) dialRaw(t *testing.T) *net.TCPConn {
+	t.Helper()
+	conn, err := net.Dial("tcp", strings.TrimPrefix(g.url, "http://"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn.(*net.TCPConn)
+}
+
+// sendUpload writes a POST for m-1's port 5173 announcing a body of length
+// bytes, and the first bytes of it.
+func (g *gateway) sendUpload(t *testing.T, conn net.Conn, length int, first string) {
+	t.Helper()
+	_, err := fmt.Fprintf(conn, "POST /5173/upload HTTP/1.1\r\nHost: gateway\r\n%s: m-1\r\n%s: %s\r\nContent-Length: %d\r\n\r\n%s",
+		HeaderDaemon, HeaderAuthorization, g.key.Grant(t, "m-1", 5173), length, first)
+	require.NoError(t, err)
+}
+
+// readBody reads one response off br and returns its body; it must be a 200.
+func readBody(t *testing.T, br *bufio.Reader) string {
+	t.Helper()
+	resp, err := http.ReadResponse(br, nil)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode, string(b))
+	return string(b)
 }
