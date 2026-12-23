@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/observe"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // interruptedCommandRouter answers every daemon command the way
@@ -34,7 +36,9 @@ func (*interruptedCommandRouter) SendDaemonCommand(_ context.Context, _, command
 // was in flight, and ListProcesses answered Internal at ERROR. The other end
 // went away: Unavailable with the daemon_interrupted reason, below ERROR.
 func TestBackgroundProxy_DroppedConnectionIsUnavailableNotInternal(t *testing.T) {
-	svc := NewTestBackground(t, WithBackgroundDeps(Deps{Router: &interruptedCommandRouter{}}))
+	svc := NewTestBackground(t, WithBackgroundDeps(Deps{
+		Logger: testkit.DiscardLogger(), Config: &config.Config{}, Router: &interruptedCommandRouter{},
+	}))
 	rec := &levelRecorder{}
 	// As internal/grpc/user_chain.go wires the RPC edge.
 	handler := observe.LoggingInterceptor(slog.New(rec), observe.WithErrorClassifier(errclass.Library)).WrapUnary(
