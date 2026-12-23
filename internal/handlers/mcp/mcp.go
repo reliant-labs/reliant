@@ -59,7 +59,7 @@ func (s *Service) serverStatus(ctx context.Context, userID string, checkout proj
 // applyServerStatus fills in a server's runtime state from the daemon's
 // report. An enabled server the daemon has never heard of is configured but
 // not running; with no report at all its status is unknown (UNSPECIFIED),
-// which the UI shows as not connected.
+// which the UI shows as "Status unknown", never as disconnected.
 func applyServerStatus(server *reliantv1.MCPServer, status *daemonMCPServerStatus) {
 	server.Connected = false
 	server.Healthy = false
