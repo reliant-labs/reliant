@@ -14,7 +14,8 @@
  * describes.
  *
  * Status is a dot, never a fill (web-styling): blue `info` is live, a hollow
- * neutral ring is not deployed, a muted dot is unknown.
+ * neutral ring is not deployed, a `destructive` dot is scheduled for deletion
+ * (still a link: Cancel deletion is on its page), a muted dot is unknown.
  */
 
 import { Link } from "@tanstack/react-router";
@@ -37,6 +38,7 @@ export interface AppChipProps {
 const DOT: Record<Exclude<AppChipState, "no_access">, string> = {
   live: "bg-info",
   not_deployed: "border border-muted-foreground/70 bg-transparent",
+  scheduled_for_deletion: "bg-destructive",
   unavailable: "bg-muted-foreground/40",
 };
 

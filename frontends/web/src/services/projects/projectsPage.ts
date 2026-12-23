@@ -7,41 +7,67 @@
  *
  *   Your projects          the person's own projects;
  *   Shared with the org    teammates' projects shared with them (viewer shape);
- *   Apps without code here org apps none of those projects contain.
+ *   Apps without code here org apps none of those projects contain, with a
+ *                          live environment;
+ *   Not deployed           the same, with no live environment: folded, closed
+ *                          until opened (or while searching). A project row
+ *                          is never folded, only app-only rows.
+ *
+ * Apps scheduled for deletion are in none of these: they are not catalog
+ * rows (catalog.ts `scheduled`), and the page lists them apart, as
+ * "Recently deleted", to whoever may cancel.
  *
  * Each section keeps listCatalog's order (pinned first, then recent
  * activity), so a filter, a search or a pin moves a row within its section,
  * never across one. Pure: no React, no RPCs.
  */
 
-import { rowApps, type AppChipModel, type ListedRow } from "./catalog";
+import { isUndeployedAppRow, rowApps, type AppChipModel, type ListedRow } from "./catalog";
 
-export type ProjectsSectionId = "yours" | "shared" | "apps";
+export type ProjectsSectionId = "yours" | "shared" | "apps" | "not_deployed";
 
 export interface ProjectsSection {
   id: ProjectsSectionId;
   label: string;
   rows: ListedRow[];
+  /** Folded: its rows are out of sight until the person opens it. */
+  folded?: boolean;
 }
 
 const SECTION_LABELS: Record<ProjectsSectionId, string> = {
   yours: "Your projects",
   shared: "Shared with the org",
   apps: "Apps without code here",
+  not_deployed: "Not deployed",
 };
 
+const SECTION_ORDER: readonly ProjectsSectionId[] = ["yours", "shared", "apps", "not_deployed"];
+
 function sectionOf({ row }: ListedRow): ProjectsSectionId {
+  if (isUndeployedAppRow(row)) return "not_deployed";
   if (row.kind === "app") return "apps";
   return row.shared ? "shared" : "yours";
 }
 
 /** The page's sections of `listed` (already sorted), in page order; empty ones left out. */
 export function projectsPageSections(listed: readonly ListedRow[]): ProjectsSection[] {
-  const by: Record<ProjectsSectionId, ListedRow[]> = { yours: [], shared: [], apps: [] };
+  const by: Record<ProjectsSectionId, ListedRow[]> = { yours: [], shared: [], apps: [], not_deployed: [] };
   for (const entry of listed) by[sectionOf(entry)].push(entry);
-  return (["yours", "shared", "apps"] as const)
-    .filter((id) => by[id].length > 0)
-    .map((id) => ({ id, label: SECTION_LABELS[id], rows: by[id] }));
+  return SECTION_ORDER.filter((id) => by[id].length > 0).map((id) => ({
+    id,
+    label: SECTION_LABELS[id],
+    rows: by[id],
+    ...(id === "not_deployed" ? { folded: true } : {}),
+  }));
+}
+
+/**
+ * The rows the person can see now: every section's, less a folded section's
+ * while it is closed. Select all and the bulk selection act on these alone,
+ * so Hide and Delete never reach a row out of sight.
+ */
+export function visibleRows(sections: readonly ProjectsSection[], open: (id: ProjectsSectionId) => boolean): ListedRow[] {
+  return sections.flatMap((section) => (!section.folded || open(section.id) ? section.rows : []));
 }
 
 /**

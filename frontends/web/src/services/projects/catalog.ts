@@ -16,6 +16,14 @@
  *                 here"), keyed `app:<name>` so it pins and hides beside the
  *                 projects in the `sidebar.projects` setting.
  *
+ * An org app scheduled for deletion (`purge_after` set; it is purged once its
+ * grace window ends, and Cancel deletion on its page keeps it) is no row:
+ * every surface that lists `rows` leaves it out. Its app-only row is kept
+ * apart in `scheduled`, for the Projects page's "Recently deleted"; a project
+ * chip of it says so (`scheduled_for_deletion`) and is offered nowhere an
+ * app is picked. An older server sends no `purge_after`, and the catalog is
+ * what it always was.
+ *
  * Then, in order: hidden rows leave (unless show-hidden), the filter (All /
  * With apps / Sites / Code only), the search, and the sort — pinned first,
  * then most recent activity (a project's own last_active or its newest app
@@ -54,6 +62,8 @@ export interface WireHostedApp {
   hasStaticSite: boolean;
   sources: WireHostedAppSource[];
   warning: string;
+  /** RFC 3339; set only on an app scheduled for deletion. An older server never sets it. */
+  purgeAfter?: string;
 }
 
 export interface WireProjectApp {
@@ -121,6 +131,8 @@ export interface HostedApp {
   sources: HostedAppSource[];
   /** The two-repositories warning (D5); "" otherwise. */
   warning: string;
+  /** Scheduled for deletion: when it may be purged (RFC 3339). Unset on a live app. */
+  purgeAfter?: string;
 }
 
 /**
@@ -129,10 +141,12 @@ export interface HostedApp {
  *   live          the org has it and it has been deployed (`lastDeployedAt`);
  *   not_deployed  the org has it but nothing was ever promoted, or the
  *                 forge.yaml names an app the org does not have yet;
+ *   scheduled_for_deletion  the org has it, stopped, until its purge
+ *                 (`purgeAfter`); Cancel deletion on its page keeps it;
  *   no_access     the person may not read the org's apps;
  *   unavailable   the control plane could not be reached.
  */
-export type AppChipState = "live" | "not_deployed" | "no_access" | "unavailable";
+export type AppChipState = "live" | "not_deployed" | "scheduled_for_deletion" | "no_access" | "unavailable";
 
 /** One app chip: a forge.yaml of a project, or an app-only row's app. */
 export interface AppChipModel {
@@ -213,6 +227,12 @@ export interface ProjectCatalog {
   orgId: string;
   rows: CatalogRow[];
   hostedAppsState: HostedAppsState;
+  /**
+   * The org's apps no project contains that are scheduled for deletion,
+   * soonest purge first; not rows, so no surface lists or offers them.
+   * Absent: none (or a catalog not built from the server's answer).
+   */
+  scheduled?: AppOnlyCatalogRow[];
 }
 
 /** The pin/hide key of an app-only row (additive in `sidebar.projects`). */
@@ -250,6 +270,7 @@ function hostedAppOf(wire: WireHostedApp): HostedApp {
     hasStaticSite: wire.hasStaticSite,
     sources: wire.sources.map((s) => ({ remote: s.remote, subpath: s.subpath, commit: s.commit, lastSeenAt: s.lastSeenAt })),
     warning: wire.warning,
+    ...(wire.purgeAfter ? { purgeAfter: wire.purgeAfter } : {}),
   };
 }
 
@@ -257,6 +278,7 @@ function hostedAppOf(wire: WireHostedApp): HostedApp {
 export function chipStateOf(hostedAppsState: HostedAppsState, hosted: HostedApp | undefined): AppChipState {
   if (hostedAppsState === "no_access") return "no_access";
   if (hostedAppsState === "unavailable") return "unavailable";
+  if (hosted?.purgeAfter) return "scheduled_for_deletion";
   return hosted?.lastDeployedAt ? "live" : "not_deployed";
 }
 
@@ -318,8 +340,29 @@ export function catalogFromResponse(response: WireListProjectsWithAppsResponse):
     if (row) rows.push(row);
   }
   // The server sends none unless it read the org's apps; trust that, not a stale field.
-  if (state === "ok") for (const a of response.unlinkedApps) rows.push(appOnlyRowOf(a, state));
-  return { orgId: response.orgId, rows, hostedAppsState: state };
+  const scheduled: AppOnlyCatalogRow[] = [];
+  if (state === "ok") {
+    for (const a of response.unlinkedApps) {
+      const row = appOnlyRowOf(a, state);
+      (row.app.hosted?.purgeAfter ? scheduled : rows).push(row);
+    }
+  }
+  scheduled.sort((a, b) => time(a.app.hosted?.purgeAfter) - time(b.app.hosted?.purgeAfter) || compareByActivity(a, b));
+  return { orgId: response.orgId, rows, hostedAppsState: state, ...(scheduled.length > 0 ? { scheduled } : {}) };
+}
+
+/** Whether `app` is scheduled for deletion: stopped, and purged at `hosted.purgeAfter` unless cancelled. */
+export function isScheduledForDeletion(app: AppChipModel): boolean {
+  return app.state === "scheduled_for_deletion";
+}
+
+/**
+ * Whether `row` is an app-only row with no live environment: the Projects
+ * page folds these under "Not deployed". A project row never is: it is the
+ * person's code, whatever its apps do.
+ */
+export function isUndeployedAppRow(row: CatalogRow): row is AppOnlyCatalogRow {
+  return row.kind === "app" && row.app.environments.length === 0;
 }
 
 /**
@@ -338,11 +381,10 @@ export function catalogHasOwnRepo(catalog: ProjectCatalog): boolean {
   );
 }
 
-/** Whether any app in the catalog has been deployed (`lastDeployedAt`). */
+/** Whether any app in the catalog has been deployed (`lastDeployedAt`) and is not scheduled for deletion. */
 export function catalogHasDeployedApp(catalog: ProjectCatalog): boolean {
-  return catalog.rows.some((row) =>
-    row.kind === "app" ? !!row.app.hosted?.lastDeployedAt : row.apps.some((app) => !!app.hosted?.lastDeployedAt),
-  );
+  const deployed = (app: AppChipModel) => !!app.hosted?.lastDeployedAt && !isScheduledForDeletion(app);
+  return catalog.rows.some((row) => (row.kind === "app" ? deployed(row.app) : row.apps.some(deployed)));
 }
 
 /**
@@ -510,6 +552,16 @@ export function listCatalog(catalog: ProjectCatalog, prefs: CatalogPrefs, view: 
   return out.sort((a, b) => (a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : compareByActivity(a.row, b.row)));
 }
 
+/**
+ * The apps scheduled for deletion that `view` lists (its filter and search;
+ * hides do not apply: the list is the org's, for whoever may cancel), soonest
+ * purge first.
+ */
+export function listScheduled(catalog: ProjectCatalog, view: Pick<CatalogView, "filter" | "query"> = {}): AppOnlyCatalogRow[] {
+  const { filter = "all", query = "" } = view;
+  return (catalog.scheduled ?? []).filter((row) => matchesFilter(row, filter) && matchesQuery(row, query));
+}
+
 /** How many rows to count in each filter, for the filter bar's counts. */
 export function filterCounts(catalog: ProjectCatalog, prefs: CatalogPrefs, view: Omit<CatalogView, "filter"> = {}): Record<CatalogFilter, number> {
   const counts: Record<CatalogFilter, number> = { all: 0, with_apps: 0, sites: 0, code_only: 0 };
@@ -561,13 +613,14 @@ export interface AppEntry {
 /**
  * Every app in `listed`, one entry per name, in row order: an app two
  * projects hold is listed once, under the first (the more recently active).
+ * An app scheduled for deletion is not offered.
  */
 export function appEntries(listed: readonly ListedRow[]): AppEntry[] {
   const seen = new Set<string>();
   const out: AppEntry[] = [];
   for (const { row, pinned } of listed) {
     for (const app of rowApps(row)) {
-      if (seen.has(app.name)) continue;
+      if (seen.has(app.name) || isScheduledForDeletion(app)) continue;
       seen.add(app.name);
       out.push({ app, project: row.kind === "project" ? row : undefined, pinned });
     }
@@ -584,6 +637,8 @@ export function chipStateLabel(state: AppChipState): string {
       return "Deployed";
     case "not_deployed":
       return "Not deployed";
+    case "scheduled_for_deletion":
+      return "Scheduled for deletion";
     case "no_access":
       return "No access to this org's apps";
     case "unavailable":

@@ -314,6 +314,110 @@ func TestListProjectsWithApps_DeletedProjectsAppsLeaveWithIt(t *testing.T) {
 	}
 }
 
+// An app scheduled for deletion stays in the list, where a released client
+// reaches its Cancel deletion, marked with purge_after wherever it is listed
+// (an app-only row, or a project's chip) so a current client lists it apart.
+// A live app and a never-deployed one carry no mark, and neither does any
+// app from a control plane that predates the field: the list is today's.
+func TestListProjectsWithApps_ScheduledForDeletion(t *testing.T) {
+	f, repo := newWithAppsFixture(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	purge := now.Add(7 * 24 * time.Hour)
+	deployed := now.Add(-time.Hour)
+	org := viewertest.OrgID
+	appsWith := func(marked bool) []controlplane.HostedApp {
+		out := make([]controlplane.HostedApp, 0, len(f.Apps)+2)
+		for _, a := range f.Apps {
+			switch a.Name {
+			case "shop": // linked to the fork and the shared project; live
+				a.LastDeployedAt = &deployed
+			case "secret-app", "site": // app-only, and a project's NAME chip; both scheduled
+				if marked {
+					a.PurgeAfter = &purge
+				}
+			}
+			out = append(out, a)
+		}
+		idle := controlplane.HostedApp{Name: "idle", CreatedAt: now} // app-only, never deployed
+		gone := controlplane.HostedApp{Name: "gone", CreatedAt: now, LastDeployedAt: &deployed}
+		if marked {
+			gone.PurgeAfter = &purge
+		}
+		return append(out, idle, gone)
+	}
+	list := func(apps []controlplane.HostedApp) *reliantv1.ListProjectsWithAppsResponse {
+		t.Helper()
+		svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: &fakeHostedApps{apps: apps}})))
+		resp, err := listWithApps(t, svc, f.Viewer, "viewer-token", &org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	marks := func(resp *reliantv1.ListProjectsWithAppsResponse) string {
+		var parts []string
+		for _, a := range resp.GetUnlinkedApps() {
+			parts = append(parts, fmt.Sprintf("%s=%s", a.GetName(), a.GetPurgeAfter()))
+		}
+		for _, a := range byProjectID(resp)[f.ProjectID].GetApps() {
+			if a.GetHosted() != nil {
+				parts = append(parts, fmt.Sprintf("chip:%s=%s", a.GetName(), a.GetHosted().GetPurgeAfter()))
+			}
+		}
+		return strings.Join(parts, ",")
+	}
+
+	at := purge.Format(time.RFC3339)
+	resp := list(appsWith(true))
+	if got, want := marks(resp), "secret-app="+at+",idle=,gone="+at+",chip:shop=,chip:site="+at; got != want {
+		t.Fatalf("marks %s\nwant  %s", got, want)
+	}
+	for _, a := range resp.GetUnlinkedApps() {
+		if (a.GetName() == "idle") != (a.PurgeAfter == nil) {
+			t.Fatalf("%s: purge_after set %v", a.GetName(), a.PurgeAfter != nil)
+		}
+	}
+
+	// An older control plane sends no purge_after: the same rows, unmarked.
+	old := list(appsWith(false))
+	if got, want := marks(old), "secret-app=,idle=,gone=,chip:shop=,chip:site="; got != want {
+		t.Fatalf("an older control plane's marks %s, want %s", got, want)
+	}
+	for _, a := range old.GetUnlinkedApps() {
+		if a.PurgeAfter != nil {
+			t.Fatalf("an older control plane's %s carries purge_after", a.GetName())
+		}
+	}
+}
+
+// A project scheduled for deletion still takes the apps it held out of the
+// list when one of them is itself scheduled for deletion.
+func TestListProjectsWithApps_DeletedProjectsScheduledApp(t *testing.T) {
+	f, repo := newWithAppsFixture(t)
+	purge := time.Now().UTC().Add(7 * 24 * time.Hour)
+	apps := append([]controlplane.HostedApp{}, f.Apps...)
+	for i := range apps {
+		if apps[i].Name == "secret-app" {
+			apps[i].PurgeAfter = &purge
+		}
+	}
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: &fakeHostedApps{apps: apps},
+		Purges: projectpurge.New(projectpurge.Deps{DB: repo.ORM()})})))
+	if _, err := svc.DeleteProject(f.Owner, connect.NewRequest(&reliantv1.DeleteProjectRequest{ProjectId: f.SecretID})); err != nil {
+		t.Fatal(err)
+	}
+	org := viewertest.OrgID
+	resp, err := listWithApps(t, svc, f.Owner, "owner-token", &org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range resp.GetUnlinkedApps() {
+		if a.GetName() == "secret-app" {
+			t.Fatalf("the deleted project's scheduled app is listed as an app without code: %+v", a)
+		}
+	}
+}
+
 // An org the caller is not a member of is refused, named or forged, before
 // anything is read from control-plane.
 func TestListProjectsWithApps_NotAMember(t *testing.T) {
