@@ -196,6 +196,11 @@ describe("voice chat", () => {
     expect(req.messages[0].content).toBe(VOICE_CHAT_BOOTSTRAP);
   });
 
+  it("the chat's agent has the tool its instructions tell it to write a small file with", () => {
+    expect(CHAT_AGENT_PROMPT).toContain("with the write tool");
+    expect(CHAT_AGENT_TOOLS).toContain("write");
+  });
+
   it("a spawn goes into the chat with SendMessage, and returns what Reliant's spawn returned", async () => {
     const f = fakeReliant();
     f.runRequests(() => ({ content: 'Spawned "Add a README" as agent_id: agent-7 (status: running)\n\n<system>\nbackground\n</system>' }));
