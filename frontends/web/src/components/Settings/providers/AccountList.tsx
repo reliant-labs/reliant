@@ -7,19 +7,10 @@ import type { ProviderAccount } from "../../../types/providerAccount";
 import { OnLimitDefault } from "./OnLimitDefault";
 import { useProviderAccountActions } from "../../../hooks/provider-account-queries";
 import { useRoutingMode, type RoutingMode } from "../../../hooks/provider-routing-queries";
-import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
-import {
-  AccountActionsCell,
-  AccountDetail,
-  AccountNameCell,
-  AccountOrderCell,
-  AccountUsageCell,
-} from "./AccountRow";
+import { AccountActions, AccountDetail, AccountIdentity, AccountOrder } from "./AccountRow";
 import { ConnectPanel } from "./ConnectPanel";
 import { sortByPriority } from "./accountFormat";
-
-/** One account as its provider's table holds it. */
-type AccountTableRow = { id: string; account: ProviderAccount };
+import { UsageMeters } from "./UsageBars";
 import { accountNoun, addAnotherLabel, providerName, VISIBLE_PROVIDERS } from "./providerCatalog";
 import { ProviderMark } from "./ProviderMark";
 import { useNow } from "./useNow";
@@ -66,15 +57,15 @@ function RotationSelect({ provider, variant }: { provider: string; variant: "des
   const { mode, setMode } = useRoutingMode(provider);
   const hint = ROTATION_OPTIONS.find((o) => o.value === mode)?.hint;
   return (
-    <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title={hint}>
+    <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-ui text-muted-foreground" title={hint}>
       <span>Rotation</span>
       <select
         aria-label="Rotation"
         value={mode}
         onChange={(e) => void setMode(e.target.value as RoutingMode)}
         className={cn(
-          "rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring",
-          variant === "mobile" ? "min-h-[44px] text-sm" : "py-0.5",
+          "min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-ui text-foreground focus:outline-none focus:ring-2 focus:ring-ring",
+          variant === "mobile" ? "min-h-[44px]" : "py-1",
         )}
       >
         {ROTATION_OPTIONS.map((o) => (
@@ -84,14 +75,6 @@ function RotationSelect({ provider, variant }: { provider: string; variant: "des
         ))}
       </select>
     </label>
-  );
-}
-
-function Dot() {
-  return (
-    <span aria-hidden="true" className="text-muted-foreground/60">
-      ·
-    </span>
   );
 }
 
@@ -182,95 +165,8 @@ function ProviderCard({
   const several = count > 1;
   const draggable = !mobile && several;
 
-  // Every row starts collapsed — its status sentence, meters and Reconnect
+  // Every account starts collapsed — its status, meters and Reconnect
   // already say what is wrong — and opens only when the user asks.
-  const isOpen = (account: ProviderAccount) => expandedByUser[account.id] === true;
-  const rows: AccountTableRow[] = accounts.map((account) => ({ id: account.id, account }));
-  const columns: DataTableColumn<AccountTableRow>[] = [
-    ...(several
-      ? [
-          {
-            key: "order",
-            header: "Priority",
-            srHeader: true,
-            width: mobile ? "2.5rem" : "4rem",
-            className: "px-3",
-            headerClassName: "px-3",
-            interactive: true,
-            render: (_: unknown, { account }: AccountTableRow) => {
-              const index = ids.indexOf(account.id);
-              return (
-                <AccountOrderCell
-                  account={account}
-                  index={index}
-                  count={count}
-                  onMove={(dir) => moveTo(account.id, index + dir)}
-                  drag={draggable ? { onDragStart: setDraggingId, onDragEnd: () => setDraggingId(null) } : undefined}
-                />
-              );
-            },
-          } satisfies DataTableColumn<AccountTableRow>,
-        ]
-      : []),
-    {
-      key: "account",
-      header: "Account",
-      render: (_, { account }) => (
-        <AccountNameCell
-          account={account}
-          now={now}
-          mobile={mobile}
-          renaming={renamingId === account.id}
-          onRename={(label) => void run(() => actions.rename(account, label))}
-          onRenameEnd={() => setRenamingId(null)}
-        />
-      ),
-    },
-    ...(mobile
-      ? []
-      : [
-          {
-            key: "usage",
-            header: "Usage",
-            width: "13rem",
-            className: "max-sm:hidden",
-            headerClassName: "max-sm:hidden",
-            render: (_: unknown, { account }: AccountTableRow) => (
-              <AccountUsageCell account={account} now={now} open={isOpen(account)} />
-            ),
-          } satisfies DataTableColumn<AccountTableRow>,
-        ]),
-    {
-      key: "actions",
-      header: "Actions",
-      srHeader: true,
-      interactive: true,
-      width: mobile ? "7rem" : accounts.some((a) => a.status === "needs_sign_in") ? "10.5rem" : "5.5rem",
-      className: "px-3",
-      headerClassName: "px-3",
-      render: (_, { account }) => {
-        const index = ids.indexOf(account.id);
-        return (
-          <AccountActionsCell
-            account={account}
-            index={index}
-            count={count}
-            mobile={mobile}
-            open={isOpen(account)}
-            onToggleOpen={() => setExpandedByUser((s) => ({ ...s, [account.id]: !isOpen(account) }))}
-            onStartRename={() => setRenamingId(account.id)}
-            onTogglePause={() => void run(() => actions.setPaused(account, account.status !== "paused"))}
-            onMove={(dir) => moveTo(account.id, index + dir)}
-            onReconnect={() => {
-              onAddingChange(false);
-              setReconnecting(account);
-            }}
-            onRemove={() => setRemoving(account)}
-          />
-        );
-      },
-    },
-  ];
 
   return (
     <section
@@ -278,26 +174,16 @@ function ProviderCard({
       data-testid="provider-card"
       data-provider={provider}
       aria-label={displayName}
-      className="rounded-lg border border-border bg-card p-4"
+      className="min-w-0 rounded-xl border border-border bg-card p-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-3">
           <ProviderMark provider={provider} />
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-foreground">{displayName}</h3>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <span>
-                {count} {count === 1 ? noun : `${noun}s`}
-              </span>
-              {count > 1 && (
-                <>
-                  <Dot />
-                  <RotationSelect provider={provider} variant={variant} />
-                </>
-              )}
-              <Dot />
-              <OnLimitDefault provider={provider} displayName={displayName} variant={variant} />
-            </div>
+            <h3 className="text-section text-foreground [overflow-wrap:anywhere]">{displayName}</h3>
+            <p className="text-meta text-muted-foreground">
+              {count} {count === 1 ? noun : `${noun}s`}
+            </p>
           </div>
         </div>
         {isReliant ? (
@@ -305,7 +191,7 @@ function ProviderCard({
             <Button
               variant="ghost"
               size={mobile ? "xl" : "sm"}
-              className={mobile ? "min-h-[44px]" : undefined}
+              className={cn("max-w-full", mobile && "min-h-[44px]")}
               leftIcon={<KeyRound />}
               onClick={onOpenReliantBilling}
             >
@@ -315,9 +201,10 @@ function ProviderCard({
         ) : (
           <Button
             variant="ghost"
-            size={mobile ? "xl" : "sm"}
-            className={mobile ? "min-h-[44px]" : undefined}
+            size={mobile ? "md" : "sm"}
+            className={cn("max-w-full", mobile && "min-h-[44px]")}
             leftIcon={<Plus />}
+            aria-label={addAnotherLabel(provider)}
             aria-expanded={adding}
             onClick={() => {
               setReconnecting(null);
@@ -327,6 +214,10 @@ function ProviderCard({
             {addAnotherLabel(provider)}
           </Button>
         )}
+      </div>
+      <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-ui text-muted-foreground">
+        {several && <RotationSelect provider={provider} variant={variant} />}
+        <OnLimitDefault provider={provider} displayName={displayName} variant={variant} />
       </div>
 
       {(adding || reconnecting) && (
@@ -365,49 +256,81 @@ function ProviderCard({
         </div>
       )}
 
-      <div className="forge-ui mt-3 overflow-hidden rounded-lg border border-border/60 bg-background">
-        <DataTable<AccountTableRow>
-          ariaLabel={`${displayName} accounts`}
-          flush
-          layout="fixed"
-          columns={columns}
-          data={rows}
-          getRowKey={(row) => row.id}
-          getRowProps={({ account }) => ({
-            "data-testid": "account-row",
-            "data-account-id": account.id,
-            "data-expanded": String(isOpen(account)),
-            className: cn(
-              "bg-background",
-              draggingId === account.id && "opacity-50",
-              account.status === "paused" && "opacity-80",
-            ),
-            ...(draggable
-              ? {
-                  onDragOver: (e) => e.preventDefault(),
-                  onDrop: (e) => {
+      {/* A list rather than fixed table columns: the number and width of usage
+          windows vary by provider. Let identity and actions wrap independently
+          of the meters, based on the space in this card (not the viewport). */}
+      <ul aria-label={`${displayName} accounts`} className="forge-ui mt-3 divide-y divide-border-subtle rounded-xl border border-border/60 bg-background">
+        {accounts.map((account, index) => {
+          const open = expandedByUser[account.id] === true;
+          return (
+            <li
+              key={account.id}
+              data-testid="account-row"
+              data-account-id={account.id}
+              data-expanded={String(open)}
+              className={cn("p-3", draggingId === account.id && "opacity-50")}
+              onDragOver={draggable ? (e) => e.preventDefault() : undefined}
+              onDrop={draggable
+                ? (e) => {
                     e.preventDefault();
-                    if (draggingId) moveTo(draggingId, ids.indexOf(account.id));
+                    if (draggingId) moveTo(draggingId, index);
                     setDraggingId(null);
-                  },
-                }
-              : {}),
-          })}
-          getRowDetail={({ account }) =>
-            isOpen(account) ? (
-              <AccountDetail
-                account={account}
-                now={now}
-                mobile={mobile}
-                indent={several}
-                onRefresh={() => void refresh(account)}
-                refreshing={refreshingId === account.id}
-                refreshNote={refreshNotes[account.id] || undefined}
-              />
-            ) : undefined
-          }
-        />
-      </div>
+                  }
+                : undefined}
+            >
+              <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                <div className="flex min-w-0 flex-[1_1_12rem] items-start gap-2">
+                  {several && (
+                    <AccountOrder
+                      account={account}
+                      index={index}
+                      count={count}
+                      onMove={(dir) => moveTo(account.id, index + dir)}
+                      drag={draggable ? { onDragStart: setDraggingId, onDragEnd: () => setDraggingId(null) } : undefined}
+                    />
+                  )}
+                  <AccountIdentity
+                    account={account}
+                    now={now}
+                    mobile={mobile}
+                    renaming={renamingId === account.id}
+                    onRename={(label) => void run(() => actions.rename(account, label))}
+                    onRenameEnd={() => setRenamingId(null)}
+                  />
+                </div>
+                <AccountActions
+                  account={account}
+                  index={index}
+                  count={count}
+                  mobile={mobile}
+                  open={open}
+                  onToggleOpen={() => setExpandedByUser((s) => ({ ...s, [account.id]: !s[account.id] }))}
+                  onStartRename={() => setRenamingId(account.id)}
+                  onTogglePause={() => void run(() => actions.setPaused(account, account.status !== "paused"))}
+                  onMove={(dir) => moveTo(account.id, index + dir)}
+                  onReconnect={() => {
+                    onAddingChange(false);
+                    setReconnecting(account);
+                  }}
+                  onRemove={() => setRemoving(account)}
+                />
+              </div>
+              {open ? (
+                <AccountDetail
+                  account={account}
+                  now={now}
+                  mobile={mobile}
+                  onRefresh={() => void refresh(account)}
+                  refreshing={refreshingId === account.id}
+                  refreshNote={refreshNotes[account.id] || undefined}
+                />
+              ) : (
+                <UsageMeters account={account} now={now} />
+              )}
+            </li>
+          );
+        })}
+      </ul>
 
       <ConfirmationDialog
         open={removing !== null}

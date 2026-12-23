@@ -209,7 +209,7 @@ export function useOpenCallChat(): (wanted?: () => boolean) => void {
   const navigate = useNavigate();
   return (wanted = () => true) => {
     const { chatId } = useVoiceCallStore.getState();
-    if (!chatId) return;
+    if (!chatId || !wanted()) return;
     if (mobile) {
       void navigate({ to: mobileChatPath(chatId) });
       return;

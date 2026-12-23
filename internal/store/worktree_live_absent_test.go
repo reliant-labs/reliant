@@ -27,9 +27,9 @@ func TestSavingAnAbsentAnswerLeavesItStanding(t *testing.T) {
 	at := time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond)
 	require.NoError(t, store.InsertWorktree(ctx, env.ORM, newWorktree("wt-absent", "absent", "feat/absent", at)))
 
-	// The connection, written at the clock's own precision as a stream's is,
-	// and read back at the database's.
-	connected := at.Add(123456789 * time.Nanosecond)
+	// Use a fixed connection time whose sub-millisecond component survives
+	// database precision conversion, independently of lease freshness below.
+	connected := time.Date(2026, time.December, 22, 12, 0, 0, 123456789, time.UTC)
 	_, err := store.UpsertDaemonAttachment(ctx, env.ORM, &core.DaemonAttachment{DaemonID: "d-absent", UserID: "u-absent",
 		Source: core.DaemonAttachmentSourceInbound, AttachedAt: connected, LastStreamActivity: time.Now().UTC()})
 	require.NoError(t, err)

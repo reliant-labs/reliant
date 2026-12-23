@@ -386,13 +386,6 @@ func (g *Graph) newConnectionListeners() (*ConnectionListeners, error) {
 	})
 }
 
-func (g *Graph) newActivitySubscriber() (*ActivitySubscriber, error) {
-	return NewActivitySubscriber(ActivitySubscriberDeps{
-		NATS:        g.NATSConn(),
-		ToolsDaemon: g.ToolsDaemon(),
-	})
-}
-
 func (g *Graph) newDisconnectSubscriber() (*DisconnectSubscriber, error) {
 	return NewDisconnectSubscriber(DisconnectSubscriberDeps{
 		NATS:        g.NATSConn(),
