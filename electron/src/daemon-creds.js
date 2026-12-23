@@ -1065,6 +1065,13 @@ async function ensureDaemonPATForOrigin({
       }
     }
 
+    // Signed out, or in as someone else, while the mint ran: sign-out has already
+    // removed this account's entry, and writing it now would bring it back.
+    if ((authStorage.loadStoredAuth()?.user?.id || '') !== (currentSub || '')) {
+      log.info?.('[daemon-creds] ensureDaemonPATForOrigin: the account changed during the mint, not storing its PAT');
+      return ENSURE_NO_SESSION;
+    }
+
     try {
       const resolvedGatewayUrl = gatewayUrl || '';
       upsertEntry({

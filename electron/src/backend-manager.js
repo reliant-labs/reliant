@@ -1403,6 +1403,13 @@ class BackendManager {
           reject(new StartCancelledError());
           return;
         }
+        // Signed out while the daemon was connecting. It is left running (see
+        // shouldRestartBackendForAuthChange), but its record is the previous
+        // account's, which nothing here reads any more. Not a failed start.
+        if (attempt && this.daemonDataDir() !== attempt.dataDir) {
+          resolve(false);
+          return;
+        }
 
         // The daemon doesn't expose a local HTTP health endpoint; readiness is
         // read out of the runtime record it publishes. See checkHealth().
@@ -1592,6 +1599,7 @@ class BackendManager {
       (error) => {
         if (this.starting === attempt) this.starting = null;
         if (attempt.cancelled && this.starting) return this.starting.done;
+        if (attempt.cancelled) this.releaseAfterFailure(); // no start will
         throw error;
       }
     );
@@ -1610,6 +1618,7 @@ class BackendManager {
   /** stop(), then start(), as one: a start in flight is replaced, not joined. */
   restart() {
     void this.stop();
+    this.announcedPort = null; // waiters get the next start's port
     return this.start();
   }
 
@@ -1691,6 +1700,8 @@ class BackendManager {
 
       // Get binary path
       const binaryPath = this.getBinaryPath();
+      const dataDir = this.daemonDataDir(); // the one in its --data-dir
+      attempt.dataDir = dataDir;
       const backendEnv = this.buildDaemonEnv();
 
       // Spawn daemon process.
@@ -1741,7 +1752,6 @@ class BackendManager {
       this.process = child;
 
       const daemonPid = child.pid;
-      const dataDir = this.daemonDataDir();
       log.info('[BackendManager] Daemon process started with PID:', daemonPid);
 
       // The proof a later launch needs to stop this daemon if we crash. Without
@@ -1881,7 +1891,7 @@ class BackendManager {
    * the stored session with the one refresh token.
    */
   settleCredentials() {
-    const run = Promise.resolve(this.credentialRun).then(() => this.ensureDaemonCreds());
+    const run = Promise.resolve(this.credentialRun).catch(() => {}).then(() => this.ensureDaemonCreds());
     this.credentialRun = run;
     const over = () => {
       if (this.credentialRun === run) this.credentialRun = null;
@@ -1950,8 +1960,14 @@ class BackendManager {
     }
     this.process = null;
     this.isRunning = false;
-    // A start that failed still releases the renderer: the app works without its
-    // machine. One that gave up on its credentials does so once they settle.
+    this.releaseAfterFailure();
+  }
+
+  /**
+   * A start that failed still releases the renderer: the app works without its
+   * machine. One that gave up on its credentials does so once they settle.
+   */
+  releaseAfterFailure() {
     const port = this.daemonPort ?? this.announcedPort;
     this.daemonPort = null;
     if (!this.credentialRun) {
@@ -2008,7 +2024,6 @@ class BackendManager {
     clearTimeout(this.crashTimer);
     this.crashTimer = null;
     this.cancelStart();
-    this.announcedPort = null; // waiters get the next start's port
 
     if (this.stopping) return this.stopping;
     if (!this.process) return;
@@ -2141,6 +2156,7 @@ class BackendManager {
   emergencyStop() {
     this.cancelStart();
     if (this.process && !this.process.killed) {
+      this.stoppedOnPurpose.add(this.process);
       try {
         this.process.kill('SIGKILL');
       } catch (e) {

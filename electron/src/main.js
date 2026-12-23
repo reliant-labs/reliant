@@ -56,7 +56,7 @@ const { handleUncaughtException } = require("./uncaught-exception");
 const path = require("path");
 const fs = require("fs");
 const BackendManager = require("./backend-manager");
-const { startPastLeftover } = require("./daemon-ownership");
+const { askOnce, startPastLeftover } = require("./daemon-ownership");
 const {
   defaultAccelerators,
   resolveMenuAccelerators,
@@ -1372,6 +1372,33 @@ function createTray() {
   }
 }
 
+// A daemon start met something that passes by itself. The launch and a sign-in
+// can wait for the same start: one question, and both get its answer.
+const askToTryAgain = askOnce(async (error) => {
+  log.warn("[Backend]", error.message);
+  // Not modal and not synchronous: the windows stay usable while it is open.
+  const { response } = await dialog.showMessageBox({
+    type: "warning",
+    ...(error instanceof BackendManager.CredentialsStillSettlingError
+      ? {
+          message: "Reliant couldn't connect this computer yet",
+          detail:
+            "Checking your sign-in is taking too long. Agents can't use this computer until that works. " +
+            "Check your internet connection and try again, or reopen Reliant later.",
+        }
+      : {
+          message: "Reliant's daemon from last time is still running",
+          detail:
+            "It is finishing the work it had when Reliant closed. Agents can't use this computer until it stops. " +
+            "Try again in a moment, or reopen Reliant later.",
+        }),
+    buttons: ["Try Again", "Not Now"],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  return response === 0 && !isQuitting;
+});
+
 async function restartBackendForAuthPrincipalChange(previousSession, nextSession, reason) {
   const change = describeAuthPrincipalChange(previousSession, nextSession);
   if (!change.changed) {
@@ -1385,6 +1412,10 @@ async function restartBackendForAuthPrincipalChange(previousSession, nextSession
       nextPrincipal: change.nextPrincipal,
     });
     return { restarted: false, reason: 'backend_manager_uninitialized' };
+  }
+
+  if (isQuitting) {
+    return { restarted: false, reason: 'quitting' };
   }
 
   const shouldRestart = shouldRestartBackendForAuthChange(previousSession, nextSession, {
@@ -1410,7 +1441,12 @@ async function restartBackendForAuthPrincipalChange(previousSession, nextSession
   });
 
   const restartStart = Date.now();
-  const port = await backendManager.restart();
+  let begin = () => backendManager.restart();
+  const port = await startPastLeftover(() => {
+    const started = begin();
+    begin = () => backendManager.start();
+    return started;
+  }, askToTryAgain);
   log.info('[Auth] Backend restart complete', {
     reason,
     port,
@@ -4159,30 +4195,6 @@ app.whenReady().then(async () => {
   // one, and must not show "Backend Error".
   const backendStartTime = Date.now();
   log.info("[Backend] Starting backend service in background...");
-  const askToTryAgain = async (error) => {
-    log.warn("[Backend]", error.message);
-    // Not modal and not synchronous: the windows stay usable while it is open.
-    const { response } = await dialog.showMessageBox({
-      type: "warning",
-      ...(error instanceof BackendManager.CredentialsStillSettlingError
-        ? {
-            message: "Reliant couldn't connect this computer yet",
-            detail:
-              "Checking your sign-in is taking too long. Agents can't use this computer until that works. " +
-              "Check your internet connection and try again, or reopen Reliant later.",
-          }
-        : {
-            message: "Reliant's daemon from last time is still running",
-            detail:
-              "It is finishing the work it had when Reliant closed. Agents can't use this computer until it stops. " +
-              "Try again in a moment, or reopen Reliant later.",
-          }),
-      buttons: ["Try Again", "Not Now"],
-      defaultId: 0,
-      cancelId: 1,
-    });
-    return response === 0;
-  };
   const backendStartPromise = startPastLeftover(() => backendManager.start(), askToTryAgain).then((port) => {
     log.info(`[Backend] ✓ Backend service started in ${Date.now() - backendStartTime}ms`);
     log.debug(`[Backend] Backend process running on port ${port} (may still be awaiting sign-in)`);

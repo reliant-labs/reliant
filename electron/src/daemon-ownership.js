@@ -153,6 +153,17 @@ async function startPastLeftover(start, tryAgain) {
   }
 }
 
+/** `ask`, but a call while its question is still open gets that question's answer. */
+function askOnce(ask) {
+  let open = null;
+  return (...args) => {
+    open ??= ask(...args).finally(() => {
+      open = null;
+    });
+    return open;
+  };
+}
+
 /** Wait for the identified process, not just its pid, to release its locks. */
 async function waitForDaemonExit(pid, startedAt, processes = systemProcesses, timeoutMs = 30000) {
   const deadline = performance.now() + timeoutMs;
@@ -229,6 +240,7 @@ function startedByOlderApp({ daemon, pid, state, isDevelopment }) {
 module.exports = {
   LeftoverStillRunningError,
   RECORD_FILE,
+  askOnce,
   classifyDaemon,
   forgetDaemon,
   parseProbe,
