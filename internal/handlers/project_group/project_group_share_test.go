@@ -8,11 +8,13 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -270,6 +272,81 @@ func TestProjectGroupShareAddedProjects(t *testing.T) {
 	// A private group cannot turn it on.
 	_, err = e.update(f.Admin, &pb.UpdateProjectGroupRequest{GroupId: g.GetId(), ShareAddedProjects: ptr.Of(true)})
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
+}
+
+// pauseAfterGroupReplace lets another transaction move a validated member
+// before the automatic-share read, without replacing any of the real stores.
+type pauseAfterGroupReplace struct {
+	Groups
+	entered chan struct{}
+	resume  chan struct{}
+}
+
+func (p pauseAfterGroupReplace) ReplaceProjectGroup(ctx context.Context, g *core.ProjectGroup) error {
+	if err := p.Groups.ReplaceProjectGroup(ctx, g); err != nil {
+		return err
+	}
+	close(p.entered)
+	select {
+	case <-p.resume:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+type twoOrgGroupAdmin struct{ groupAdmin }
+
+func (twoOrgGroupAdmin) IsMember(context.Context, string, string) (bool, bool, error) {
+	return true, true, nil
+}
+
+func TestProjectGroupNeverAutoSharesAProjectMovedAfterValidation(t *testing.T) {
+	e := newGroupEnv(t)
+	f := e.f
+	moved := e.project(t, f.AdminID, "moving")
+	stays := e.project(t, f.AdminID, "staying")
+	g, err := e.create(f.Admin, explicit("Team", orgWide))
+	require.NoError(t, err)
+
+	paused := pauseAfterGroupReplace{
+		Groups: e.svc.deps.Groups, entered: make(chan struct{}), resume: make(chan struct{}),
+	}
+	updating := *e.svc
+	updating.deps.Groups = paused
+	ctx, cancel := context.WithCancel(f.ContextWith(f.AdminID, twoOrgGroupAdmin{groupAdmin{f.Membership}}))
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		resp, err := updating.UpdateProjectGroup(ctx, connect.NewRequest(&pb.UpdateProjectGroupRequest{
+			GroupId: g.GetId(), ShareAddedProjects: ptr.Of(true),
+			Members: &pb.ProjectGroupMembers{ProjectIds: []string{moved, stays}},
+		}))
+		if err == nil {
+			assert.Equal(t, []string{stays}, resp.Msg.GetSharedProjectIds())
+		}
+		done <- err
+	}()
+	testkit.Receive(t, "members validated before automatic sharing", paused.entered)
+	_, err = f.Repo.ORM().Bun().NewRaw(`UPDATE projects SET org_id = ? WHERE id = ?`, viewertest.OtherOrgID, moved).
+		Exec(context.Background())
+	require.NoError(t, err)
+	close(paused.resume)
+	require.NoError(t, testkit.Receive(t, "group update completes", done))
+
+	// Membership in both orgs leaves the owner able to share the moved row;
+	// it is the group's original org boundary that must prevent that share.
+	readable, err := e.svc.deps.Members.Readable(ctx, f.AdminID, []string{moved})
+	require.NoError(t, err)
+	require.Contains(t, readable, moved)
+	p := readable[moved].Project
+	assert.Equal(t, viewertest.OtherOrgID, orgOf(p.OrgID))
+	_, err = authz.ProjectShareChange(ctx, f.AdminID, p, core.VisibilityOrg)
+	require.NoError(t, err)
+	assert.Empty(t, e.visibility(t, moved))
+	assert.Empty(t, e.shareEvents(t, moved), "no share event in the destination org")
+	assert.Equal(t, "org", e.visibility(t, stays), "same-org additions still share")
+	assert.Len(t, e.shareEvents(t, stays), 1)
 }
 
 // A project the person chose to keep private is never shared by the edit that

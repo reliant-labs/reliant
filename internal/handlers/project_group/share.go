@@ -156,11 +156,13 @@ func (s *Service) addedOwnShares(ctx context.Context, userID string, g *core.Pro
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the projects"))
 	}
+	org := orgOf(g.OrgID)
 	var out []*core.Project
 	for _, id := range added {
+		// Recheck the org: a project may have moved since member validation.
 		// Not a viewer's read is the owner's (authz.ReadProjectAccess decided it).
 		m, ok := readable[id]
-		if !ok || m.Viewer || authz.ProjectVisibility(m.Project) == core.VisibilityOrg {
+		if !ok || orgOf(m.Project.OrgID) != org || m.Viewer || authz.ProjectVisibility(m.Project) == core.VisibilityOrg {
 			continue
 		}
 		out = append(out, m.Project)
