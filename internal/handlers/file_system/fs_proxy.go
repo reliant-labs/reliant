@@ -375,6 +375,8 @@ func (s *Service) sendCommand(ctx context.Context, userID string, target machine
 //     not connected (NATS had no responder) — is Unavailable: retryable, what
 //     the web's daemon-wait machinery expects, and its message keeps the
 //     "no daemon connected" marker isDaemonConnectingError keys on;
+//   - connection dropped with the command in flight is Unavailable too, with
+//     the daemon_interrupted reason: the command may have run;
 //   - no machine at all is FailedPrecondition: nothing to wait for, and the
 //     file tree says "no machine" instead of an error;
 //   - connected but too busy to answer in time is DeadlineExceeded (see

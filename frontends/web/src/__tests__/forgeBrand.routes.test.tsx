@@ -134,6 +134,11 @@ describe("the forge brand", () => {
     app = await loadTree("forge");
     tree = app.routeTree;
     window.history.replaceState(null, "", "/");
+    // /apps and /sites redirect to /projects, whose page the router loads
+    // before the guard can run. Its first import takes seconds on a busy
+    // machine: load it here, so the guard tests time the guard.
+    const router = createRouter({ routeTree: tree });
+    await router.loadRouteChunk(router.routesByPath["/projects" as never] as never);
   }, 60_000);
   afterAll(() => {
     app.shell.resetShellForTests();

@@ -100,6 +100,7 @@ type mockReconcilerTemporalClient struct {
 	resetErr              error
 	historyEvents         []*historypb.HistoryEvent
 	getWorkflowHistoryCnt int
+	reverseHistoryCnt     int
 	// historyByRun, when it names the run asked for, is that execution's
 	// history instead of historyEvents.
 	historyByRun map[string][]*historypb.HistoryEvent

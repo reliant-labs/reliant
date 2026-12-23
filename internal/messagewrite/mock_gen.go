@@ -814,7 +814,7 @@ func (m *MockWindows) InsertContextWindowCalls() []MockWindowsInsertContextWindo
 var _ Windows = (*MockWindows)(nil)
 
 // forge:section MockThreads
-// forge:hash=480e596e0a600a963fce8f383b556f36326e21190448cca855facccab46a178e
+// forge:hash=e7831f50605cbdb27f6631344fac5047340c92797164b9353d5ec3b548c4355e
 
 // MockThreads is a test mock for the Threads interface.
 //
@@ -827,6 +827,7 @@ type MockThreads struct {
 	contractkit.Recorder
 	GetThreadWithParentFunc     func(context.Context, string) (*core.Thread, *string, error)
 	SenderTitlesByThreadIDsFunc func(context.Context, []string) (map[string]string, error)
+	NoteUnreadTranscriptFunc    func(context.Context, string, int64) error
 }
 
 // GetThreadWithParent records the call and delegates to GetThreadWithParentFunc when set.
@@ -845,6 +846,15 @@ func (m *MockThreads) SenderTitlesByThreadIDs(p0 context.Context, p1 []string) (
 		return m.SenderTitlesByThreadIDsFunc(p0, p1)
 	}
 	return nil, contractkit.MockNotSet("MockThreads", "SenderTitlesByThreadIDs")
+}
+
+// NoteUnreadTranscript records the call and delegates to NoteUnreadTranscriptFunc when set.
+func (m *MockThreads) NoteUnreadTranscript(ctx context.Context, threadID string, seq int64) error {
+	m.Recorder.Record("NoteUnreadTranscript", ctx, threadID, seq)
+	if m.NoteUnreadTranscriptFunc != nil {
+		return m.NoteUnreadTranscriptFunc(ctx, threadID, seq)
+	}
+	return contractkit.MockNotSet("MockThreads", "NoteUnreadTranscript")
 }
 
 // MockThreadsGetThreadWithParentCall is one recorded call of MockThreads.GetThreadWithParent, one
@@ -882,6 +892,28 @@ func (m *MockThreads) SenderTitlesByThreadIDsCalls() []MockThreadsSenderTitlesBy
 		var r MockThreadsSenderTitlesByThreadIDsCall
 		r.P0, _ = c.Args[0].(context.Context)
 		r.P1, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockThreadsNoteUnreadTranscriptCall is one recorded call of MockThreads.NoteUnreadTranscript, one
+// field per parameter.
+type MockThreadsNoteUnreadTranscriptCall struct {
+	Ctx      context.Context
+	ThreadID string
+	Seq      int64
+}
+
+// NoteUnreadTranscriptCalls returns every recorded NoteUnreadTranscript call, oldest first, with
+// its arguments typed. It reads the same log as Calls("NoteUnreadTranscript").
+func (m *MockThreads) NoteUnreadTranscriptCalls() []MockThreadsNoteUnreadTranscriptCall {
+	var out []MockThreadsNoteUnreadTranscriptCall
+	for _, c := range m.Recorder.Calls("NoteUnreadTranscript") {
+		var r MockThreadsNoteUnreadTranscriptCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ThreadID, _ = c.Args[1].(string)
+		r.Seq, _ = c.Args[2].(int64)
 		out = append(out, r)
 	}
 	return out

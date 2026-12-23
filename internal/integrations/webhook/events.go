@@ -30,7 +30,7 @@ type EventsStore interface {
 
 // AccessFreshness is how recently an access grant must have been confirmed
 // for an access-gated event to route through it. Grants are refreshed every
-// accessRefreshInterval while their owner has a trigger, so a healthy grant
+// accessrefresh.RefreshInterval while their owner has a trigger, so a healthy grant
 // is never near this; one older than it means refreshing has been failing,
 // and access nobody has re-confirmed in that long is not trusted.
 const AccessFreshness = core.IntegrationAccessFreshness

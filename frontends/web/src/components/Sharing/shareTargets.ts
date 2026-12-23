@@ -23,6 +23,17 @@ export function canShareChat(chat: { orgId?: string; viewerAccess?: boolean } | 
   return sharingAvailable() && !!chat && !chat.viewerAccess && !!chat.orgId;
 }
 
+/**
+ * Whether the caller may share this project, or stop sharing it: only its
+ * owner (a viewer reads someone else's shared project), only a project of an
+ * org, with a control plane to share through (SetProjectVisibility). Every
+ * surface that offers the project's share toggle asks this
+ * (ProjectSharingSection, the project lists, the project's header).
+ */
+export function canShareProject(project: { org_id?: string; viewer_access?: boolean } | null | undefined): boolean {
+  return sharingAvailable() && !!project && !project.viewer_access && !!project.org_id;
+}
+
 /** A saved workflow its owner can share: what the share dialog needs. */
 export interface ShareableWorkflow {
   /** The saved workflow's id (SetWorkflowDraftSharing's workflow_id). */

@@ -40,6 +40,42 @@ afterEach(() => {
 });
 
 describe("PageActivity clock", () => {
+  it("remembers when the page last came back, and not a lost connection", () => {
+    const page = fakePage();
+    const activity = new PageActivity({ doc: page.doc, win: page.win });
+    activity.start();
+    vi.advanceTimersByTime(2_000);
+    activity.noteConnectionLost();
+    expect(activity.lastResumeActive()).toBeNull();
+
+    page.hide();
+    vi.advanceTimersByTime(60_000);
+    page.show();
+    vi.advanceTimersByTime(5_000);
+    expect(activity.lastResumeActive()).toBe(2_000);
+    activity.stop();
+  });
+
+  // Prod, 2026-12-16 19:44: a laptop slept with the app in front, and the
+  // window was hidden and shown within 152ms as it woke, before the next tick.
+  it("notices a sleep that ends with the page hidden and shown at once", () => {
+    const page = fakePage();
+    const activity = new PageActivity({ doc: page.doc, win: page.win });
+    const events: ResumeEvent[] = [];
+    activity.onResume((e) => events.push(e));
+    activity.start();
+    vi.advanceTimersByTime(3_000);
+
+    vi.setSystemTime(Date.now() + 90_000);
+    page.hide();
+    vi.setSystemTime(Date.now() + 152);
+    page.show();
+
+    expect(events.map((e) => e.reason)).toEqual(["clock-jump"]);
+    expect(activity.activeNow()).toBe(4_000);
+    activity.stop();
+  });
+
   it("does not count time the page spent hidden", () => {
     const page = fakePage();
     const activity = new PageActivity({ doc: page.doc, win: page.win });

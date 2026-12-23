@@ -38,10 +38,14 @@ type Windows interface {
 	InsertContextWindow(context.Context, *core.ContextWindow) (*core.ContextWindow, error)
 }
 
-// Threads reads thread lineage and sender titles.
+// Threads reads thread lineage and sender titles, and notes the lines of a
+// voice call its agent has yet to be given.
 type Threads interface {
 	GetThreadWithParent(context.Context, string) (*core.Thread, *string, error)
 	SenderTitlesByThreadIDs(context.Context, []string) (map[string]string, error)
+	// NoteUnreadTranscript records a voice-call line the thread's agent has
+	// not been given (internal/spokencontext).
+	NoteUnreadTranscript(ctx context.Context, threadID string, seq int64) error
 }
 
 // Workflows finds the workflow associated with a thread.

@@ -16,6 +16,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 
+import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import { HostedAppsState, ProjectAppLink, ProjectInstallState, ProjectSchema } from "@/gen/reliant/v1/project_pb";
 import { catalogFromResponse, type ProjectCatalog, type WireHostedApp, type WireProjectWithApps } from "@/services/projects/catalog";
 
@@ -67,6 +68,15 @@ vi.mock("@/hooks/sidebar-project-queries", () => ({
 }));
 // Bulk selection's role check (ProjectsPage.bulk.test.tsx covers what it changes).
 vi.mock("../../Forge/orgAuthority", () => ({ useOrgAuthority: () => "admin" }));
+// Sharing goes through the control plane; the share dialog has its own tests (ShareProjectDialog.test.tsx).
+vi.mock("@/services/controlPlane/config", () => ({ hasControlPlane: true }));
+vi.mock("../../Sharing/ShareProjectDialog", () => ({
+  ShareProjectDialog: ({ project }: { project: { id: string; visibility?: string } }) => (
+    <div data-testid="share-project-dialog" data-project={project.id} data-visibility={project.visibility ?? "private"} />
+  ),
+}));
+// The org's name for a row's share state (useShareProjectDialog).
+vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ orgs: [{ id: "acme", name: "Acme" }], active: { id: "acme", name: "Acme" } }) }));
 vi.mock("@/hooks/useDaemonStatus", () => ({ useDaemonStatus: () => ({ daemons: state.daemons }) }));
 vi.mock("@/store/addProjectDialogStore", () => ({ openAddProject: state.openAddProject }));
 vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
@@ -118,7 +128,10 @@ function hosted(name: string, over: Partial<WireHostedApp> = {}): WireHostedApp 
   return { name, createdAt: "2026-01-01T00:00:00Z", environments: [], hasStaticSite: false, sources: [], warning: "", ...over };
 }
 
-function project(id: string, over: Partial<WireProjectWithApps> & { lastActive?: string; viewerAccess?: boolean; remoteKey?: string } = {}): WireProjectWithApps {
+function project(
+  id: string,
+  over: Partial<WireProjectWithApps> & { lastActive?: string; viewerAccess?: boolean; remoteKey?: string; orgId?: string; visibility?: ResourceVisibility } = {},
+): WireProjectWithApps {
   return {
     project: create(ProjectSchema, {
       id,
@@ -129,6 +142,8 @@ function project(id: string, over: Partial<WireProjectWithApps> & { lastActive?:
       updatedAt: "2025-01-01T00:00:00Z",
       viewerAccess: over.viewerAccess ?? false,
       remoteKey: over.remoteKey,
+      orgId: over.orgId,
+      visibility: over.visibility,
     }),
     repos: over.repos ?? [],
     apps: over.apps ?? [],
@@ -238,6 +253,41 @@ describe("the Projects page", () => {
     fireEvent.click(within(row).getByTestId("projects-row-menu"));
     fireEvent.click(screen.getByTestId("projects-row-hide"));
     expect(state.setHidden).toHaveBeenCalledWith("app:ledger", true);
+  });
+
+  it("says whether each of your projects is private or shared, and shares it from the row; a shared-with-you row offers nothing", () => {
+    state.catalog = catalogFromResponse({
+      orgId: "acme",
+      hostedAppsState: HostedAppsState.OK,
+      projects: [
+        project("shop", { orgId: "acme" }),
+        project("docs", { orgId: "acme", visibility: ResourceVisibility.ORG }),
+        project("team-api", { orgId: "acme", viewerAccess: true, visibility: ResourceVisibility.ORG }),
+      ],
+      unlinkedApps: [],
+    });
+    render(<ProjectsBody />);
+    const rowOf = (key: string) => screen.getAllByTestId("projects-row").find((r) => r.getAttribute("data-row-key") === key)!;
+    const shop = within(rowOf("shop")).getByTestId("projects-row-share-state");
+    expect(shop).toHaveTextContent("Private·Share");
+    expect(within(rowOf("docs")).getByTestId("projects-row-share-state")).toHaveTextContent("Shared with Acme");
+    expect(within(rowOf("team-api")).queryByTestId("projects-row-share-state")).toBeNull();
+
+    fireEvent.click(shop);
+    expect(screen.getByTestId("share-project-dialog")).toHaveAttribute("data-project", "shop");
+
+    // The row menu says it too, and a viewer's row menu has no share item.
+    fireEvent.click(within(rowOf("docs")).getByTestId("projects-row-menu"));
+    expect(screen.getByTestId("projects-row-share")).toHaveTextContent("Stop sharing…");
+    fireEvent.click(within(rowOf("team-api")).getByTestId("projects-row-menu"));
+    expect(screen.queryByTestId("projects-row-share")).toBeNull();
+  });
+
+  it("hides for you only, by its words", () => {
+    render(<ProjectsBody />);
+    const row = screen.getAllByTestId("projects-row").find((r) => r.getAttribute("data-row-key") === "shop")!;
+    fireEvent.click(within(row).getByTestId("projects-row-menu"));
+    expect(screen.getByTestId("projects-row-hide")).toHaveTextContent("Hide for me");
   });
 
   it("gets an app's code: the clone flow from its source when a cloud machine can clone, else the add-project choices", () => {
