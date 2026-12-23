@@ -44,6 +44,7 @@
 import { micProblemOf, type AudioIO, type MicFrame, type MicProblem } from "./audio";
 import {
   DEFAULT_TUNING,
+  INPUT_SAMPLE_RATE,
   MAX_USER_TEXT_CHARS,
   buildSettings,
   resumeSessionUrl,
@@ -190,9 +191,20 @@ export interface TurnLatency {
   cut: boolean;
 }
 
+/** What is said before the server is ready is kept up to this long, the newest of it. */
+const MAX_HELD_MS = 30_000;
+/** linear16 mono from the mic. */
+const PCM_BYTES_PER_MS = (INPUT_SAMPLE_RATE * 2) / 1000;
+
 export type SessionStatus = "idle" | "connecting" | "live" | "reconnecting" | "ended" | "error";
 
 export interface VoiceState {
+  /**
+   * The person is heard: the server took the call. It may not be ready yet (it
+   * waits for the call's chat and tools); what they say meanwhile is kept and
+   * sent first.
+   */
+  hearing: boolean;
   status: SessionStatus;
   /** The think model the server resolved, with its tag. */
   model: string | null;
@@ -236,6 +248,7 @@ export interface VoiceState {
 export function initialVoiceState(): VoiceState {
   return {
     status: "idle",
+    hearing: false,
     model: null,
     error: null,
     errorCode: null,
@@ -369,6 +382,9 @@ export class VoiceSession {
   /** What is being heard now, for level(): the mic's last level, and the agent audio still to play. */
   private micLevel = { rms: 0, at: 0 };
   private outLevels: Array<{ from: number; to: number; rms: number }> = [];
+  /** The mic since the server took the call, until it is ready (onMicFrame). In memory only. */
+  private held: ArrayBuffer[] = [];
+  private heldBytes = 0;
 
   constructor(deps: VoiceSessionDeps) {
     this.d = {
@@ -416,7 +432,7 @@ export class VoiceSession {
     this.state.status = "connecting";
     this.emit();
     try {
-      // Frames are dropped until the session is live (onMicFrame).
+      // Frames are dropped until the server has taken the call (onMicFrame).
       await this.d.audio.startCapture((f) => this.onMicFrame(f));
     } catch (err) {
       const problem = micProblemOf(err);
@@ -632,7 +648,26 @@ export class VoiceSession {
   onMicFrame(frame: MicFrame): void {
     const muted = this.state.muted;
     this.micLevel = { rms: muted ? 0 : frame.rms, at: this.d.now() };
-    if (this.ws?.readyState === OPEN && this.state.status === "live") this.ws.send(muted ? new ArrayBuffer(frame.pcm.byteLength) : frame.pcm);
+    if (!this.state.hearing || this.ws?.readyState !== OPEN) return;
+    const pcm = muted ? new ArrayBuffer(frame.pcm.byteLength) : frame.pcm;
+    if (this.state.status === "live") {
+      this.ws.send(pcm);
+      return;
+    }
+    this.held.push(pcm);
+    this.heldBytes += pcm.byteLength;
+    while (this.heldBytes > MAX_HELD_MS * PCM_BYTES_PER_MS) this.heldBytes -= this.held.shift()!.byteLength;
+  }
+
+  /** Sends what was said before the server was ready, in order, ahead of what is said now. */
+  private sendHeld(): void {
+    for (const pcm of this.held) this.ws?.send(pcm);
+    this.dropHeld();
+  }
+
+  private dropHeld(): void {
+    this.held = [];
+    this.heldBytes = 0;
   }
 
   /** Have the agent say a status update when nobody is talking. */
@@ -750,6 +785,7 @@ export class VoiceSession {
         this.state.canType = typeof ev.resumed === "boolean";
         this.state.model = `${ev.think_model} (tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
         this.state.maxSessionSeconds = typeof ev.max_session_seconds === "number" && ev.max_session_seconds > 0 ? ev.max_session_seconds : null;
+        this.state.hearing = true;
         void this.sendSettings();
         this.emit();
         break;
@@ -758,6 +794,7 @@ export class VoiceSession {
           this.clearConnectTimer();
           this.drop = null;
           this.state.status = "live";
+          this.sendHeld();
           this.state.connectedAt = this.d.wallNow();
           this.state.liveAt ??= this.state.connectedAt;
           for (const text of this.state.narrationQueue) this.send({ type: "narrate", text });
