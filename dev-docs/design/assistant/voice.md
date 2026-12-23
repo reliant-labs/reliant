@@ -45,7 +45,8 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
      ("Earlier in this call").
    - A chat other people can read asks first: who can read the call, and
      **Start here**, **Start a private call** (a new voice chat) or Cancel.
-     Nothing listens before that.
+     Nothing listens before that. It asks too when it cannot find out who can
+     read the chat within 3 seconds.
 2. **Talk.** Ask a question, or ask for work: "start a sub-agent to fix the
    flaky test in the billing package". Talk over the agent to interrupt it.
    Ask "how's it going?" for a digest.

@@ -340,6 +340,32 @@ describe("the call UI", () => {
       expect(h.watched).toEqual([CHAT]);
     });
 
+    it.each([
+      ["fails", () => Promise.reject(new Error("down"))],
+      ["does not come within 3 seconds", () => new Promise<never>(() => undefined)],
+    ])("when the answer to who can read it %s, says so and lets the person decide; nothing listens before that", async (_what, answer) => {
+      vi.useFakeTimers();
+      try {
+        const h = harness();
+        const capture = vi.spyOn(h.audio, "startCapture");
+        h.audience.mockImplementation(answer);
+        renderCall({ chatId: own });
+        fireEvent.click(screen.getByTestId("voice-mic-button"));
+        await act(() => vi.advanceTimersByTimeAsync(3_000));
+        expect(screen.getByRole("dialog")).toHaveTextContent("Reliant could not check who can read this chat.");
+        expect(screen.getByTestId("voice-start-private")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+        expect(capture).not.toHaveBeenCalled();
+        expect(h.sockets).toHaveLength(0);
+        fireEvent.click(screen.getByTestId("voice-start-shared"));
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(capture).toHaveBeenCalledTimes(1);
+        expect(h.chat.startChat).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("a person who left the chat while it was asked is not put on a call", async () => {
       const h = harness();
       let answer!: (a: ChatAudience) => void;

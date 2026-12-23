@@ -3,7 +3,8 @@
 /**
  * The composer's mic: starts a voice call in the composer's chat, or, from a
  * new chat and from one whose agent has not run yet, in a new voice chat of
- * its project. A chat other people can read asks first (SharedCallNotice).
+ * its project. A chat other people can read, or may be able to, asks first
+ * (SharedCallNotice).
  * Hidden in the call's own composer
  * (its call bar has the controls), and when this app has no control plane:
  * there is no voice service to call. A machine that is asleep or offline does
@@ -19,10 +20,9 @@ import { getMessagesFromCache } from "../../hooks/message-queries";
 import { WorkflowState } from "../../gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "../../gen/reliant/v1/common_pb";
 import { cn } from "../../lib/utils";
-import type { ChatAudience } from "./chatAudience";
 import { useOpenCallChat } from "./callParts";
 import { useComposerOnCall } from "./ComposerCallBar";
-import { SharedCallNotice } from "./SharedCallNotice";
+import { SharedCallNotice, type NoticeAudience } from "./SharedCallNotice";
 import { isVoiceChat } from "./voiceChat";
 import { callActive, chatAudience, useVoiceCallStore, voiceAvailable } from "./voiceCallStore";
 import "./voiceCallRuntime";
@@ -34,7 +34,7 @@ export interface VoiceMicButtonProps {
   projectName?: string | null;
 }
 
-/** How long the tap waits to learn who reads the chat. Past it the call starts: its lookups ask again, and refuse without an answer. */
+/** How long the tap waits to learn who reads the chat. Past it the person is told it is not known, and decides. */
 const AUDIENCE_WAIT_MS = 3_000;
 
 export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButtonProps) {
@@ -43,7 +43,7 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
   const start = useVoiceCallStore((s) => s.start);
   const openCallChat = useOpenCallChat();
   const [asking, setAsking] = useState(false);
-  const [notice, setNotice] = useState<Exclude<ChatAudience, null> | null>(null);
+  const [notice, setNotice] = useState<NoticeAudience | null>(null);
   /** The chat this composer writes to now; null once it is gone. */
   const composerOf = useRef<string | null>(null);
   useEffect(() => {
@@ -83,8 +83,8 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
     if (!inThisChat || !chatId) return startCall({ inChat: false });
     if (chat?.visibility === ResourceVisibility.ORG) return setNotice("org");
     setAsking(true);
-    const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), AUDIENCE_WAIT_MS));
-    const audience = await Promise.race([chatAudience(chatId).catch(() => null), late]);
+    const late = new Promise<"unknown">((resolve) => setTimeout(() => resolve("unknown"), AUDIENCE_WAIT_MS));
+    const audience = await Promise.race([chatAudience(chatId).catch(() => "unknown" as const), late]);
     if (composerOf.current !== chatId) return; // the person went elsewhere meanwhile
     setAsking(false);
     if (audience) setNotice(audience);
