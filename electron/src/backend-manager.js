@@ -1618,7 +1618,7 @@ class BackendManager {
   /** stop(), then start(), as one: a start in flight is replaced, not joined. */
   restart() {
     void this.stop();
-    this.announcedPort = null; // waiters get the next start's port
+    if (this.process) this.announcedPort = null; // waiters get the next start's port
     return this.start();
   }
 

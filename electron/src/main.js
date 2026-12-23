@@ -1161,7 +1161,7 @@ async function createWindow() {
         mainWindow.webContents.send("backend-port", finalPort);
       } catch (error) {
         log.error("Backend failed to become ready:", error);
-        const maybePort = backendManager.getPort();
+        const maybePort = backendManager.announcedPort; // not before credentials settle
         if (maybePort) {
           log.info("Sending fallback port:", maybePort);
           mainWindow.webContents.send("backend-port", maybePort);
