@@ -232,7 +232,7 @@ workflow, so a call is backed by a real chat started through the normal
 `StartChat`: workflow
 `builtin://agent`, model tag `fast`, `spawn` from the standard spawn presets,
 and the tools in `CHAT_AGENT_TOOLS` (`voiceChat.ts`): the rest of the spawn
-family, web search, reading files and memory. Its agent answers what is typed
+family, web search, reading files, writing one small file, and memory. Its agent answers what is typed
 when no call is on, under the same rules as the voice (`CHAT_AGENT_PROMPT`).
 During a call it is also the **delegate**: each spawn-family call of the voice
 is sent into the chat with `SendMessage` as

@@ -100190,6 +100190,17 @@
     },
     {
       "consumer": "LightTool",
+      "field": "ChatAudience",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.ChatAudience",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.ChatRows",
       "methods": [],
@@ -100235,17 +100246,6 @@
       "consumer": "LightTool",
       "field": "Rows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Rows",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "LightTool",
-      "field": "Visibility",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Visibility",
       "methods": [],
       "candidates": [],
       "providers": [
