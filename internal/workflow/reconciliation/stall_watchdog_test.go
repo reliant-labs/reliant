@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
+	"os/exec"
 	"sync"
 	"testing"
 	"time"
@@ -13,20 +15,28 @@ import (
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
+	sdkpb "go.temporal.io/api/sdk/v1"
 	workflowpb "go.temporal.io/api/workflow/v1"
 	"go.temporal.io/api/workflowservice/v1"
+	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
+	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	wfobserve "github.com/reliant-labs/reliant/internal/workflow/observe"
 	wfruntime "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	types "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -462,6 +472,173 @@ func TestStallWatchdog_InFlightNodeTimeoutRaisesTheThreshold(t *testing.T) {
 			assert.Equal(t, stallRun, h.records.rows[0].RunID)
 		})
 	}
+}
+
+// pendingRunStep makes the run's describe report a run node in flight since
+// now, and returns its scheduled event, marked a keep-alive when asked, as the
+// Temporal client encodes it.
+func (h *stallHarness) pendingRunStep(t *testing.T, resp *workflowservice.DescribeWorkflowExecutionResponse, id string, timeout time.Duration, keepAlive bool) *historypb.HistoryEvent {
+	t.Helper()
+	resp.PendingActivities = append(resp.PendingActivities, &workflowpb.PendingActivityInfo{
+		ActivityId: id, ActivityType: &commonpb.ActivityType{Name: "ExecuteRunStep"},
+		State:         enums.PENDING_ACTIVITY_STATE_STARTED,
+		ScheduledTime: timestamppb.New(h.now), LastStartedTime: timestamppb.New(h.now),
+		ActivityOptions: &activitypb.ActivityOptions{StartToCloseTimeout: durationpb.New(timeout)},
+	})
+	ev := &historypb.HistoryEvent{
+		EventType: enums.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
+		Attributes: &historypb.HistoryEvent_ActivityTaskScheduledEventAttributes{
+			ActivityTaskScheduledEventAttributes: &historypb.ActivityTaskScheduledEventAttributes{
+				ActivityId: id, StartToCloseTimeout: durationpb.New(timeout),
+			},
+		},
+	}
+	if keepAlive {
+		summary, err := rtemporal.NewFlexibleDataConverter().ToPayload(types.KeepAliveActivitySummary)
+		require.NoError(t, err)
+		ev.UserMetadata = &sdkpb.UserMetadata{Summary: summary}
+	}
+	return ev
+}
+
+// The shape of bugs ce840d46 and 5d7a10e5: a run frozen between nodes while
+// its 12h lease heartbeat stays in flight. Marked stall_watchdog: ignore, the
+// heartbeat is not work, and the run is stalled at the idle ceiling; unmarked,
+// it is work until its own timeout.
+func TestStallWatchdog_KeepAliveIsNotWorkInFlight(t *testing.T) {
+	for _, mode := range []StallWatchdogMode{StallWatchdogReport, StallWatchdogEnforce} {
+		h := newStallHarness(t, mode)
+		h.started(t, stallRun, freshInput(), h.pendingRunStep(t, h.describe(stallRun, 42), "beat", 12*time.Hour, true))
+		h.stallAfter(t, DefaultStallMaxIdle-time.Minute)
+		assert.Empty(t, h.records.rows, "%s: inside the idle ceiling", mode)
+
+		h.now = h.now.Add(2 * time.Minute)
+		h.pass(t)
+		require.Len(t, h.records.rows, 1, "%s", mode)
+		assert.Contains(t, h.records.rows[0].Attributes, "no node but a keep-alive in flight")
+		assert.Equal(t, 1, h.temporal.getWorkflowHistoryCnt, "the history is read once per streak")
+		if mode == StallWatchdogEnforce {
+			assert.Equal(t, [][3]string{{stallChat, stallWF, stallRun}}, h.runs.calls)
+		} else {
+			assert.Empty(t, h.runs.calls)
+		}
+	}
+
+	h := newStallHarness(t, StallWatchdogEnforce)
+	h.started(t, stallRun, freshInput(), h.pendingRunStep(t, h.describe(stallRun, 42), "beat", 12*time.Hour, false))
+	assert.False(t, h.stallAfter(t, 12*time.Hour).StallTerminated, "an unmarked node counts as work")
+}
+
+// A long node beside the heartbeat is still work: the run is not stalled until
+// that node's own timeout and grace pass, whatever the heartbeat's.
+func TestStallWatchdog_LongNodeBesideAKeepAliveIsWork(t *testing.T) {
+	h := newStallHarness(t, StallWatchdogEnforce)
+	started := h.now
+	resp := h.describe(stallRun, 42)
+	h.started(t, stallRun, freshInput(),
+		h.pendingRunStep(t, resp, "beat", 12*time.Hour, true),
+		h.pendingRunStep(t, resp, "gate", 6*time.Hour, false))
+	assert.False(t, h.stallAfter(t, 6*time.Hour+StallNodeGrace-time.Minute).StallTerminated, "the gate is in flight")
+	assert.Empty(t, h.runs.calls)
+
+	h.now = started.Add(6*time.Hour + StallNodeGrace + time.Minute)
+	assert.True(t, h.pass(t).StallTerminated, "past the gate's timeout and grace, the heartbeat extends nothing")
+}
+
+// With the history unreadable nothing is known to be a keep-alive, so every
+// activity counts as work and the described timeouts still bound it.
+func TestStallWatchdog_UnreadableHistoryCountsAKeepAliveAsWork(t *testing.T) {
+	h := newStallHarness(t, StallWatchdogEnforce)
+	started := h.now
+	h.pendingRunStep(t, h.describe(stallRun, 42), "beat", 12*time.Hour, true)
+	h.temporal.historyErr = errors.New("history unavailable")
+	assert.False(t, h.stallAfter(t, 12*time.Hour).StallTerminated)
+
+	h.now = started.Add(12*time.Hour + StallNodeGrace + time.Minute)
+	assert.True(t, h.pass(t).StallTerminated)
+}
+
+// A real server keeps an activity's summary on its scheduled event, and the
+// watchdog reads the mark back from it.
+func TestStallWatchdog_ReadsTheKeepAliveMarkFromARealServer(t *testing.T) {
+	testkit.Slow(t, "boots a Temporal dev server")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	dc := rtemporal.NewFlexibleDataConverter()
+	opts := testsuite.DevServerOptions{LogLevel: "never", ClientOptions: &client.Options{DataConverter: dc}}
+	if path, err := exec.LookPath("temporal"); err == nil {
+		opts.ExistingPath = path
+	}
+	srv, err := testsuite.StartDevServer(ctx, opts)
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		t.Skipf("the Temporal CLI download (temporal.download) failed, so no dev server: %v", err)
+	}
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = srv.Stop() })
+
+	// Nothing polls the activities' queue, so both stay pending.
+	frozen := func(ctx workflow.Context) error {
+		step := func(id, summary string) workflow.Future {
+			return workflow.ExecuteActivity(workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+				ActivityID: id, TaskQueue: "nobody", StartToCloseTimeout: time.Hour, Summary: summary,
+			}), "ExecuteRunStep")
+		}
+		beat, gate := step("beat", types.KeepAliveActivitySummary), step("gate", "")
+		_ = beat.Get(ctx, nil)
+		return gate.Get(ctx, nil)
+	}
+	w := worker.New(srv.Client(), "stall", temporaltest.WorkerOptions(worker.Options{}))
+	w.RegisterWorkflowWithOptions(frozen, workflow.RegisterOptions{Name: "frozen"})
+	require.NoError(t, w.Start())
+	t.Cleanup(w.Stop)
+	run, err := srv.Client().ExecuteWorkflow(ctx, client.StartWorkflowOptions{TaskQueue: "stall"}, "frozen")
+	require.NoError(t, err)
+
+	r := &Reconciler{tempClient: srv.Client(), dataConverter: dc}
+	var got map[string]activityTimeouts
+	testkit.Eventually(t, "both activities in the history", func() bool {
+		got, _, err = r.pendingActivityTimeouts(ctx, run.GetID(), run.GetRunID())
+		return err == nil && len(got) == 2
+	}, testkit.Within(30*time.Second))
+	assert.True(t, got["beat"].keepAlive)
+	assert.False(t, got["gate"].keepAlive)
+	assert.Equal(t, time.Hour, got["beat"].startToClose)
+}
+
+// An agent inside a workflow waits out a usage limit on a thread of its own,
+// which the chat's activity does not show, on one timer hours long. Prod,
+// 2026-12-18: run-watchdog cancelled three fixers waiting this way.
+func TestStallWatchdog_SubAgentUsageLimitParksTheRun(t *testing.T) {
+	h := newStallHarness(t, StallWatchdogEnforce)
+	resumeAt := h.now.Add(5 * time.Hour)
+	h.r.usageLimits = fakeUsageLimits{"sub-agent": {
+		ThreadID: "sub-agent", ChatID: stallChat, Reason: core.ReasonUsageLimit, WaitingSince: h.now, ResumeAt: resumeAt,
+	}}
+	assert.False(t, h.stallAfter(t, 5*time.Hour).StallTerminated)
+	assert.Empty(t, h.records.rows)
+
+	// The wait is over and nothing moved: the marker parks nothing now.
+	h.now = resumeAt.Add(StallNodeGrace + time.Minute)
+	assert.True(t, h.stallAfter(t, DefaultStallMaxIdle).StallTerminated)
+}
+
+// A marker that is over, or a driver's own retry ladder, is no wait.
+func TestStallWatchdog_OtherBackoffMarkersDoNotParkTheRun(t *testing.T) {
+	h := newStallHarness(t, StallWatchdogEnforce)
+	far := h.now.Add(48 * time.Hour)
+	h.r.usageLimits = fakeUsageLimits{
+		"over":  {Reason: core.ReasonUsageLimit, ResumeAt: far},
+		"retry": {Reason: "http_429", WaitingSince: h.now, ResumeAt: far},
+	}
+	assert.True(t, h.stallAfter(t, 3*time.Hour).StallTerminated)
+}
+
+// fakeUsageLimits is every chat's backoff markers, by thread.
+type fakeUsageLimits map[string]core.ProviderBackoff
+
+func (f fakeUsageLimits) ListChatProviderBackoff(context.Context, string) (map[string]core.ProviderBackoff, error) {
+	return f, nil
 }
 
 // A pending activity whose timeout cannot be learned is work that cannot be

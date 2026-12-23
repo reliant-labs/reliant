@@ -20,7 +20,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/observe"
-	"github.com/reliant-labs/forge/pkg/orm"
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
 	failurepb "go.temporal.io/api/failure/v1"
@@ -35,9 +34,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
-	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
+	"github.com/reliant-labs/reliant/internal/terminaltx"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
@@ -193,6 +192,7 @@ type Reconciler struct {
 	stallMaxIdle      time.Duration
 	runs              RunTerminator
 	observations      StallRecorder
+	usageLimits       UsageLimitWaits
 	dataConverter     converter.DataConverter
 	clock             func() time.Time
 	stallMu           sync.Mutex
@@ -582,6 +582,7 @@ func New(deps Deps) *Reconciler {
 		stallMaxIdle:            stallMaxIdle,
 		runs:                    deps.Runs,
 		observations:            deps.Observations,
+		usageLimits:             deps.UsageLimits,
 		dataConverter:           dataConverter,
 		clock:                   time.Now,
 		stallObservations:       make(map[string]*stallObservation),
@@ -1680,7 +1681,7 @@ func (r *Reconciler) recoverWedgedWorkflow(ctx context.Context, wf *db.Workflow,
 //     repair, or neither does, and only the pass whose CAS wins emits it.
 func (r *Reconciler) swapStatus(ctx context.Context, wf *db.Workflow, to db.WorkflowStatus, temporalRunID string) (bool, error) {
 	var swapped bool
-	err := r.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+	err := terminaltx.Run(ctx, r.repo, wf.ID, func(txCtx context.Context) error {
 		var err error
 		swapped, err = r.repo.CompareAndSwapWorkflowStatus(txCtx, wf.ID, to, wf.Status)
 		if err != nil || !swapped {

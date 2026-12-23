@@ -64,7 +64,8 @@ import (
 //     serves. Terminal use is still served during the drain, and it declines
 //     the update at once, since the swap would end that session. An overdue
 //     install drains again no sooner than
-//     selfOverdueRetry later. Only a forced one interrupts work. Just before
+//     selfOverdueRetry later, twice that after the next decline, and so on
+//     up to selfOverdueRetryMax. Only a forced one interrupts work. Just before
 //     the drain the daemon stages again, so it installs the channel's newest
 //     release, not the one it staged hours ago.
 //  5. DRAINED, then the runtime stops (an upgrade exit) and `daemon start`
@@ -101,13 +102,23 @@ const (
 	// what is cut off after it.
 	selfQuietDrain = time.Minute
 	// selfOverdueDrain bounds the drain of an overdue install, which starts
-	// with work running: as long as a managed daemon's drain (D5), so the
-	// longest foreground command (the shell tool's 10-minute ceiling) can
-	// finish inside it. It ends as soon as nothing is running.
+	// with work running: as long as a managed daemon's drain (D5). An agent's
+	// foreground command (the shell tool's 10-minute ceiling) finishes inside
+	// it; a workflow run step, bounded by its node's own timeout, may run for
+	// hours and does not. It ends as soon as nothing is running.
 	selfOverdueDrain = upgradeMaxDrain
 	// selfOverdueRetry is how long a daemon whose overdue drain was declined
-	// serves before it drains again.
-	selfOverdueRetry = 5 * time.Minute
+	// serves before it drains again. It doubles with each further decline, up
+	// to selfOverdueRetryMax: a drain refuses new work for selfOverdueDrain,
+	// and a machine whose commands outlast that is not made installable by
+	// asking more often. At a fixed 5 minutes one shared build box declined
+	// 288 full drains in six days, about 48 hours of refusing work (prod,
+	// 2026-12-22). This limits what declined drains cost. It does not make the
+	// install likelier: about 1 drain in 75 there found a gap and installed,
+	// and fewer attempts find one later. Hence a cap of 30 minutes and not
+	// hours: a refused call waits for the machine, an outdated daemon stays.
+	selfOverdueRetry    = 5 * time.Minute
+	selfOverdueRetryMax = 30 * time.Minute
 	// selfRetryWait is how long a daemon whose release could not be staged
 	// or installed waits before it tries again.
 	selfRetryWait = 30 * time.Minute
@@ -379,6 +390,16 @@ func (u *upgradeDrain) overdueDurations() (drain, retry time.Duration) {
 	return drain, retry
 }
 
+// overdueBackoff is how long to serve after an overdue drain is declined,
+// having been declined declines times before.
+func overdueBackoff(first time.Duration, declines int) time.Duration {
+	wait := first
+	for ; declines > 0 && wait < selfOverdueRetryMax; declines-- {
+		wait *= 2
+	}
+	return min(wait, selfOverdueRetryMax)
+}
+
 // installKind is why the self-update installs now.
 type installKind int
 
@@ -407,7 +428,7 @@ func (u *upgradeDrain) markPending() {
 // next release starts a sequence of its own.
 func (u *upgradeDrain) clearPending() {
 	u.mu.Lock()
-	u.pendingSince, u.overdueRetryAt = time.Time{}, time.Time{}
+	u.pendingSince, u.overdueRetryAt, u.overdueDeclines = time.Time{}, time.Time{}, 0
 	u.soakEnd, u.soakLogged = time.Time{}, ""
 	u.mu.Unlock()
 }
@@ -573,7 +594,8 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 		}
 		if kind == installOverdue {
 			u.mu.Lock()
-			u.overdueRetryAt = u.clock().Add(overdueRetry)
+			u.overdueRetryAt = u.clock().Add(overdueBackoff(overdueRetry, u.overdueDeclines))
+			u.overdueDeclines++
 			u.mu.Unlock()
 		}
 		logging.InfoContext(ctx, logPrefix+" Auto-update waits for the next quiet moment", "version", version, "reason", err.Error())

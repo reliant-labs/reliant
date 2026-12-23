@@ -151,6 +151,7 @@ function cleanStepForYaml(step: Step): Record<string, unknown> {
   if (observe) result.observe = observe
   const preflight = preflightToYaml(step.preflight)
   if (preflight !== undefined) result.preflight = preflight
+  if (step.stallWatchdog) result.stall_watchdog = step.stallWatchdog
 
   // Handle project config via accessor
   const project = getStepProject(step)
@@ -722,6 +723,8 @@ function parseRawStep(raw: Record<string, unknown>): Step {
   if (observe) step.observe = observe
   const preflight = parseRawPreflight(raw.preflight)
   if (preflight) step.preflight = preflight
+  const stallWatchdog = parseOptionalString(raw.stall_watchdog)
+  if (stallWatchdog) step.stallWatchdog = stallWatchdog
 
   return step
 }
