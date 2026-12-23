@@ -21,6 +21,8 @@ import { useSurface } from "../../../lib/surfaceContext";
 import { transcriptDateLabels } from "./transcriptPresentation";
 import { Mic, GitBranch, ArrowRightLeft, Plus, ArrowUp, Route, Loader2 } from "lucide-react";
 import { callStarts } from "../../Voice/callTimeline";
+import { isToolUse } from "../../Voice/liveTranscript";
+import { ToolUseLine } from "../../Voice/SpokenMarker";
 import Tooltip from "../../forge-ui/tooltip";
 import { createPortal } from "react-dom";
 import { ChatMessage } from "../ChatMessage";
@@ -1618,6 +1620,8 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
       <>
         {isCompactionMessage(msg) ? (
           <CompactionMessage message={msg} chatId={chatId} />
+        ) : isToolUse(msg) ? (
+          <ToolUseLine text={msg.contentBlocks[0]?.content ?? ""} />
         ) : msg.displayStyle && msg.displayStyle !== DisplayStyle.TRANSCRIPT ? (
           <SystemNotificationMessage message={msg} />
         ) : (

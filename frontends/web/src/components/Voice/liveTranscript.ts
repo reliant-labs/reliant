@@ -150,9 +150,14 @@ function withUses(uses: ToolUse[], tools: readonly ToolLogEntry[], chatId: strin
   return more.length > 0 ? [...uses, ...more] : uses;
 }
 
+const TOOL_USE_MARK = "~use-";
+
+/** Whether a timeline row is a tool-use line (withToolUses). */
+export const isToolUse = (message: Pick<Message, "id">): boolean => message.id.includes(TOOL_USE_MARK);
+
 function toolUseRow(u: ToolUse, turn: Message, order: number): Message {
   const createdAt = new Date(u.at).toISOString();
-  const id = `${turn.id}~${String(order).padStart(4, "0")}`;
+  const id = `${turn.id}${TOOL_USE_MARK}${String(order).padStart(4, "0")}`;
   return createMessage(MessageSchema, {
     id,
     chatId: u.chatId,

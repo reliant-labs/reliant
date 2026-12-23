@@ -65,8 +65,16 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    shown whole, whichever agent's thread it is waiting in. A question a sub-agent asks is answered
    in the chat.
 6. **Hang up.** The transcript is saved as the call goes, and flushed when it
-   ends. Typing works during the call too: the message goes to the chat's own
-   agent, after what was said before it.
+   ends.
+
+Typing works during the call too. A line goes to the voice agent, which answers
+it aloud; it is shown and saved like a spoken one. A file, a code reference or a
+text over 4,000 characters goes to the chat's own agent instead, as does every
+line when the voice server is too old to take one.
+
+When the voice looks something up, a quiet line under that turn says so
+("Searched Gmail"). These lines are not saved: they last until the page is
+reloaded.
 
 A dropped connection (a deploy, a network change) comes back by itself in the
 same chat, for up to a minute. A machine that is asleep or offline does not
@@ -134,7 +142,9 @@ model finishes.
 | `audio.ts` | Mic capture (echo cancellation on: barge-in depends on it) and gapless playback |
 | `voiceSession.ts` | One call: opens the mic first, then the socket; plays audio and reveals each reply as it is spoken; mute; runs tool calls; barge-in; reconnects a dropped socket; hands each finished spoken turn, in spoken order, to the transcript |
 | `voiceChat.ts` | The voice chat: created or continued at call start; relays the spawn tools; turns reports, questions and approvals into spoken updates |
-| `voiceTools.ts` | The voice model's tools |
+| `lightTools.ts` | The server's tool list: who runs each tool, and what is withheld after untrusted text |
+| `clientTools.ts` | The tools the app runs itself |
+| `voiceTools.ts` | Puts the two together with the voice chat's; the app's own five for a server with no list |
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
@@ -174,16 +184,19 @@ sends silence rather than nothing, so speech recognition stays connected.
 
 ### The voice chat and its tools
 
-The app gives the voice model five tools of its own: `spawn`, `spawn_send`,
-`spawn_status`, `spawn_stop` (Reliant's own sub-agent tools) and `call_status`
-(an instant digest). The server lists those and the quick lookups below; an app
-that reads that list offers all of them. Reliant's spawn family only runs inside a chat's
+The voice model's tools are the server's list for the chat (next section),
+asked for each time a connection opens. With a server that has no list, or one
+that does not answer within 6 seconds, the call has five of the app's own:
+`spawn`, `spawn_send`, `spawn_status`, `spawn_stop` (Reliant's sub-agent tools)
+and `call_status` (an instant digest). Reliant's spawn family only runs inside a chat's
 workflow, so a call is backed by a real chat started through the normal
 `StartChat`: workflow
-`builtin://agent`, model tag `fast`, tools `spawn_send`/`spawn_status`/
-`spawn_stop` with `spawn` from the standard spawn presets, and the delegate
-system prompt (`DELEGATE_SYSTEM_PROMPT` in `voiceChat.ts`). Its agent is the
-**delegate**: each voice tool call is sent into the chat with `SendMessage` as
+`builtin://agent`, model tag `fast`, `spawn` from the standard spawn presets,
+and the tools in `CHAT_AGENT_TOOLS` (`voiceChat.ts`): the rest of the spawn
+family, web search, reading files and memory. Its agent answers what is typed
+when no call is on, under the same rules as the voice (`CHAT_AGENT_PROMPT`).
+During a call it is also the **delegate**: each spawn-family call of the voice
+is sent into the chat with `SendMessage` as
 an instruction to make that one call, Reliant's executor runs it, and the
 result is read back from the chat's root thread (`ListMessages`,
 `GetToolResult`). Nothing in the app defines or runs a Reliant tool.
@@ -230,6 +243,15 @@ nor runs a tool marked `withheld_after_untrusted` (every action, and
 speaks or types again. So "tell the checkout chat to add tests" is a lookup, one
 short question ("Tell the checkout chat to add tests?"), and the message on
 "yes". `instructions` and `untrusted_notice` teach the model that.
+
+The voice server refuses such a call too, when it knows the classes the app
+sends with the tools. The app does not rely on that (`lightTools.ts`).
+
+**Run by the app** (`clientTools.ts`), over RPCs it already uses: the Inbox,
+finding, reading and messaging chats, memory, pull requests, files, and the
+spawn family. `remember` saves for the person alone, never for a project's
+other readers. `find_chats` matches titles by word when the phrase as spoken
+finds nothing.
 
 **Bounds.** 12 seconds and 8,000 characters a call; untrusted text arrives
 labelled and quoted, with links and empty fields dropped.
