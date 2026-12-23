@@ -209,7 +209,7 @@ func TestProjectDeleteSlicesReadThroughPlainIndexScans(t *testing.T) {
 
 	for name, step := range store.ProjectDeleteSliceSQL() {
 		var plan []string
-		err := store.ChatSliceTx(ctx, env.ORM, func(ctx context.Context) error {
+		err := store.ChatIndexTx(ctx, env.ORM, func(ctx context.Context) error {
 			return env.ORM.Bun().NewRaw(`EXPLAIN (COSTS OFF) `+step,
 				pgdialect.Array([]string{"plan-chat"}), 5000, storetest.SeedProjectID).Scan(ctx, &plan)
 		})
@@ -220,5 +220,97 @@ func TestProjectDeleteSlicesReadThroughPlainIndexScans(t *testing.T) {
 		if strings.Contains(text, "Bitmap") || strings.Contains(text, "Seq Scan") {
 			t.Errorf("%s: every table must be read through a plain index scan. Plan:\n%s", name, text)
 		}
+	}
+}
+
+// The batch's own transaction runs once the slices have taken the bulk, and its
+// statements look the same rows up again. In prod (2026-12-23) one that found
+// them through a join stopped every pass: a batch with 1,048 workflows had no
+// steps left, but the planner expected 47,000 and read all of step_executions.
+// This is that shape: one chat with 1,000 workflows, statistics from before the
+// slices took its steps, and a table that is mostly other chats'. Each
+// statement must reach its rows by the batch's ids through an index, whatever
+// the statistics say.
+func TestProjectDeleteBatchLooksItsRowsUpByIndex(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	const chat = "batch-plan-chat"
+	seedPurgeChat(t, env, storetest.SeedUserID, storetest.SeedProjectID, chat)
+	seedPurgeChat(t, env, storetest.SeedUserID, storetest.SeedProjectID, "batch-plan-other")
+	mustExec(t, env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, created_at)
+		SELECT 'batch-plan-wf-' || n, $1, 'agent', 'main', now() FROM generate_series(1, 1000) n`, chat)
+	mustExec(t, env, `INSERT INTO step_executions (id, workflow_id, step_id, activity_name, created_at)
+		SELECT 'batch-plan-step-' || n, CASE WHEN n % 2 = 0 THEN 'batch-plan-wf-' || (n % 1000 + 1) ELSE 'batch-plan-other-w' END, 'step', 'CallLLM', now()
+		FROM generate_series(1, 20000) n`)
+	mustExec(t, env, `ANALYZE`)
+	mustExec(t, env, `DELETE FROM step_executions WHERE workflow_id LIKE 'batch-plan-wf-%'`)
+
+	explain := func(query string) string {
+		t.Helper()
+		var plan []string
+		if err := store.ChatIndexTx(ctx, env.ORM, func(ctx context.Context) error {
+			return env.ORM.Bun().NewRaw(`EXPLAIN (COSTS OFF) `+query, pgdialect.Array([]string{chat})).Scan(ctx, &plan)
+		}); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		return strings.Join(plan, "\n")
+	}
+	// The shape is prod's: joined, with the planner left to choose, the lookup
+	// reads the whole table.
+	var joined []string
+	if err := env.ORM.Bun().NewRaw(`EXPLAIN (COSTS OFF) DELETE FROM step_executions
+		WHERE workflow_id IN (SELECT id FROM workflows WHERE chat_id = ANY(?0))`, pgdialect.Array([]string{chat})).Scan(ctx, &joined); err != nil {
+		t.Fatal(err)
+	}
+	if text := strings.Join(joined, "\n"); !strings.Contains(text, "Seq Scan on step_executions") {
+		t.Fatalf("the fixture no longer makes a joined lookup read all of step_executions, so it proves nothing. Plan:\n%s", text)
+	}
+
+	// agent_messages has no index that serves every row of a chat. It is small.
+	unindexed := map[string]bool{"agent_messages": true}
+	for name, step := range store.ProjectDeleteBatchSQL() {
+		if unindexed[name] {
+			continue
+		}
+		text := explain(step)
+		for _, bad := range []string{"Seq Scan", "Bitmap", "Join", "Nested Loop"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s: want an index lookup by the batch's ids, got %q. Plan:\n%s", name, bad, text)
+			}
+		}
+	}
+}
+
+// The plans above hold only under chatIndexTx's settings, so the transaction
+// that deletes a batch's chats must run under them, and no other may be left
+// with them.
+func TestProjectDeleteBatchRunsUnderTheIndexSettings(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedPurgeChat(t, env, storetest.SeedUserID, storetest.SeedProjectID, "settings-chat")
+	mustExec(t, env, `CREATE TABLE batch_settings (seqscan text, bitmapscan text, jit text)`)
+	mustExec(t, env, `CREATE FUNCTION batch_settings() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		INSERT INTO batch_settings VALUES (current_setting('enable_seqscan'), current_setting('enable_bitmapscan'), current_setting('jit'));
+		RETURN OLD; END $$`)
+	mustExec(t, env, `CREATE TRIGGER batch_settings BEFORE DELETE ON chats FOR EACH ROW WHEN (OLD.id = 'settings-chat') EXECUTE FUNCTION batch_settings()`)
+
+	if err := store.DeleteUserProject(ctx, env.ORM, storetest.SeedProjectID, storetest.SeedUserID); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := env.SQL.QueryRowContext(ctx, `SELECT string_agg(seqscan || ',' || bitmapscan || ',' || jit, ';') FROM batch_settings`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "off,off,off" {
+		t.Errorf("the chat batch ran with seqscan,bitmapscan,jit = %q, want off,off,off", got)
+	}
+	var after string
+	if err := env.ORM.QueryRow(ctx, `SELECT current_setting('enable_seqscan')`).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != "on" {
+		t.Errorf("enable_seqscan is %q after the delete, want on: the settings end with their transaction", after)
 	}
 }
