@@ -935,7 +935,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 		cwd:               cwd,
 		serverURL:         bootCfg.ServerURL,
 		bootCfg:           bootCfg,
-		gatewayClient:     reliantv1connect.NewToolsDaemonServiceClient(httpClient, gatewayURL, connect.WithGRPC()),
+		gatewayClient:     newGatewayClient(httpClient, gatewayURL),
 		gatewayURL:        gatewayURL,
 		mcpManager:        mcpManager,
 		localExecutor:     localExec,
@@ -2663,6 +2663,21 @@ func sendRegistration(stream registrationStream, register *reliantv1.DaemonMessa
 		return fmt.Errorf("%w (send: %v)", recvErr, sendErr)
 	}
 	return sendErr
+}
+
+// gatewayCompressMinBytes is the size from which a message to the gateway is
+// gzipped: config snapshots and long outputs, not replies and heartbeats.
+const gatewayCompressMinBytes = 64 << 10
+
+// newGatewayClient is the client the daemon dials its gateway with. Large
+// messages are compressed because the stream sends one at a time: a reply that
+// becomes ready while a snapshot is being written waits for all of it, and in
+// the 2026-12-22 stall the large ones arrived 5-8s apart, past the 5s that
+// exec.bg_list's caller waits.
+// Every gateway accepts gzip (connect's handler default).
+func newGatewayClient(httpClient connect.HTTPClient, gatewayURL string) reliantv1connect.ToolsDaemonServiceClient {
+	return reliantv1connect.NewToolsDaemonServiceClient(httpClient, gatewayURL,
+		connect.WithGRPC(), connect.WithSendGzip(), connect.WithCompressMinBytes(gatewayCompressMinBytes))
 }
 
 // messageSender is the write half of the gateway stream. It is an interface so
