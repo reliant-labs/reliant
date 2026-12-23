@@ -22,6 +22,7 @@ import {
 } from "../../../gen/reliant/v1/chat_pb";
 import { ListApprovalsByChatResponseSchema } from "../../../gen/reliant/v1/approval_pb";
 import { ListPendingQuestionsResponseSchema } from "../../../gen/reliant/v1/question_pb";
+import { appMovesTo, resetCallPageForTests } from "../callPage";
 import { callProblem, formatClock, remainingNearLimit } from "../callProblem";
 import { TranscriptWriter, type TranscriptTurnInput } from "../transcriptWriter";
 import { configureVoiceCall, resetVoiceCallForTests, useVoiceCallStore, type VoiceCallDeps } from "../voiceCallStore";
@@ -167,6 +168,7 @@ beforeEach(() => {
   navigate.mockReset();
   openChat.mockReset();
   page.pathname = "/";
+  resetCallPageForTests();
   approvals.pending = [];
   useLiveTranscript.setState({ chatId: null, rows: [], unheard: {} });
 });
@@ -352,18 +354,24 @@ describe("the call UI", () => {
       expect(screen.getByTestId("voice-away-bar")).toHaveTextContent("Needs your approval");
     });
 
-    it("a phone still loading: the page goes to the Chats list after the tap, and the call's chat opens all the same", async () => {
-      const h = harness();
+    /** A call whose chat is created only when `made` is called. */
+    function slowChat(h: ReturnType<typeof harness>) {
       chatCache[CHAT] = { title: "Voice call" };
       let made!: () => void;
       h.chat.startChat.mockImplementation(async () => {
         await new Promise<void>((resolve) => { made = resolve; });
         return create(StartChatResponseSchema, { chat: create(ChatSchema, { id: CHAT }) });
       });
+      return () => made();
+    }
+
+    it("a phone still loading: the app's own move to the Chats list, after the tap, does not lose the call's chat", async () => {
+      const made = slowChat(harness());
       // The tap lands on the desktop page a phone loads first, before the hand-off.
       const view = renderCall({ surface: "desktop" });
       fireEvent.click(screen.getByTestId("voice-mic-button"));
       await act(flush);
+      appMovesTo("/m/chats?general=1");
       page.pathname = "/m/chats";
       view.show({ surface: "mobile", page: "other" });
       made();
@@ -371,27 +379,71 @@ describe("the call UI", () => {
       expect(navigate).toHaveBeenCalledWith({ to: `/m/chats/${CHAT}` });
     });
 
-    it("a navigation that lands after the call's chat was opened does not keep it: it opens again, until it has been on screen", async () => {
+    it("the app's own move that lands after the call's chat was opened does not keep it", async () => {
       const h = harness();
       chatCache[CHAT] = { title: "Voice call" };
       const view = renderCall({ surface: "mobile", page: "chat" });
       await goLive(h);
       expect(navigate).toHaveBeenCalledTimes(1);
+      appMovesTo("/m/chats");
       page.pathname = "/m/chats";
       view.show({ page: "other" });
       await act(flush);
       expect(navigate).toHaveBeenCalledTimes(2);
       expect(navigate).toHaveBeenLastCalledWith({ to: `/m/chats/${CHAT}` });
+    });
 
-      page.pathname = `/m/chats/${CHAT}`;
-      view.show({ page: "chat", chatId: CHAT });
+    it.each(["desktop", "mobile"] as const)("a person who goes elsewhere before the call's chat exists stays there (%s), with the bar", async (surface) => {
+      const made = slowChat(harness());
+      const view = renderCall({ surface });
+      fireEvent.click(screen.getByTestId("voice-mic-button"));
       await act(flush);
-      // Seen: from here the person goes where they like.
-      page.pathname = "/m/inbox";
+      page.pathname = surface === "mobile" ? "/m/chats" : "/inbox";
+      view.show({ page: "other" });
+      made();
+      await act(flush);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(openChat).not.toHaveBeenCalled();
+      expect(screen.getByTestId("voice-away-bar")).toBeInTheDocument();
+      // Back where they tapped: still theirs to open.
+      page.pathname = "/";
+      view.show({ page: "chat" });
+      await act(flush);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(openChat).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("voice-return"));
+      await act(flush);
+      if (surface === "mobile") expect(navigate).toHaveBeenCalledWith({ to: `/m/chats/${CHAT}` });
+      else expect(openChat).toHaveBeenCalled();
+    });
+
+    it("a person who presses Back while the call's chat is opening is not brought back to it", async () => {
+      const h = harness();
+      chatCache[CHAT] = { title: "Voice call" };
+      const view = renderCall({ surface: "mobile", page: "chat" });
+      await goLive(h);
+      expect(navigate).toHaveBeenCalledTimes(1);
+      page.pathname = `/m/chats/${CHAT}`;
+      view.show({ page: "other" }); // its screen is still loading
+      page.pathname = "/";
       view.show({ page: "other" });
       await act(flush);
-      expect(navigate).toHaveBeenCalledTimes(2);
+      expect(navigate).toHaveBeenCalledTimes(1);
       expect(screen.getByTestId("voice-away-bar")).toBeInTheDocument();
+    });
+
+    it("once the call's chat has been on screen, even the app's own move does not reopen it", async () => {
+      const h = harness();
+      chatCache[CHAT] = { title: "Voice call" };
+      page.pathname = `/m/chats/${CHAT}`;
+      const view = renderCall({ surface: "mobile", page: "chat", chatId: CHAT });
+      await goLive(h);
+      navigate.mockClear();
+      appMovesTo("/m/chats");
+      page.pathname = "/m/chats";
+      view.show({ page: "other" });
+      await act(flush);
+      expect(navigate).not.toHaveBeenCalled();
     });
   });
 

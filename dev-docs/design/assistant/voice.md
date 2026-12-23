@@ -56,6 +56,9 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    Hang up, and goes back to the chat. It has a row of its own in the page
    (the bottom edge on desktop, the top edge on a phone), so it covers no
    header.
+   A person who leaves before a new call's chat exists stays where they went,
+   with this row. Only the app's own move while a phone's page loads (to the
+   Chats list) is overridden, and the call's chat opens (`callPage.ts`).
 5. **Approve in the app.** Approvals are never given by voice. When a
    sub-agent needs one, the agent says so and the chat's ordinary approval
    card appears above the composer, with the command or call it would run

@@ -203,11 +203,11 @@ export function DismissCall({ s }: { s: VoiceCallState }) {
   );
 }
 
-/** Opens the call's chat, on the surface the person is on. */
-export function useOpenCallChat(): () => void {
+/** Opens the call's chat, on the surface the person is on, if it is `wanted` still once it is read. */
+export function useOpenCallChat(): (wanted?: () => boolean) => void {
   const mobile = useSurface() === "mobile";
   const navigate = useNavigate();
-  return () => {
+  return (wanted = () => true) => {
     const { chatId } = useVoiceCallStore.getState();
     if (!chatId) return;
     if (mobile) {
@@ -215,7 +215,7 @@ export function useOpenCallChat(): () => void {
       return;
     }
     void resolveChat(chatId).then((chat) => {
-      if (chat) void openChat(chat);
+      if (chat && wanted()) void openChat(chat);
     });
   };
 }

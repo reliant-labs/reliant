@@ -85,7 +85,7 @@ export interface VoiceCallState {
   saving: boolean;
   /** The chat whose composer started the call: it shows the call until the call's own chat is open. */
   originChatId: string | null;
-  /** The call's chat has been on screen: the origin composer is done with the call, and nothing opens the chat again. */
+  /** The call's chat has been on screen, or the person went elsewhere first: the origin composer is done with the call, and nothing opens the chat by itself. */
   arrived: boolean;
   start(opts: StartCallOptions): Promise<void>;
   /** Hang up; resolves once the transcript is saved. */

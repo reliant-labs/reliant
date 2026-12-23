@@ -8,6 +8,7 @@ import { followActiveOrg } from './components/Orgs/followActiveOrg'
 import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, redirect, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
 import { DEMO_BUILT_PATH, demoLayer } from './lib/demoLayer'
 import { AwayCallBar } from './components/Voice/AwayCallBar'
+import { appMovesTo } from './components/Voice/callPage'
 import { SurfaceProvider } from './lib/surfaceContext'
 import { surfaceForPath } from './lib/surface'
 import { mobilePathFor, shouldRedirectToMobileNow } from './lib/mobileRedirect'
@@ -388,7 +389,9 @@ function RootShell() {
     if (shouldRedirectToMobileNow({ pathname, search: searchString })) {
       // To the mobile twin of what was asked for (the Inbox, a run's chat,
       // settings), not always the chat list — see mobilePathFor.
-      navigate({ href: mobilePathFor(pathname, searchString), replace: true });
+      const href = mobilePathFor(pathname, searchString);
+      appMovesTo(href);
+      navigate({ href, replace: true });
     }
   }, [pathname, search, navigate, committedPathname, routeOrgScope, demo]);
 

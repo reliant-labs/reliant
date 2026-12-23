@@ -16,6 +16,7 @@ import { usePendingApprovals } from "../../hooks/approval-queries";
 import { useSurface } from "../../lib/surfaceContext";
 import { cn } from "../../lib/utils";
 import { CallControls, CallProblemNotice, CallStatus, DismissCall, LevelMeter, RetrySaving, problemOf, useOpenCallChat } from "./callParts";
+import { isPageOfChat, personMovedTo } from "./callPage";
 import { useCallHome } from "./ComposerCallBar";
 import { callActive, useVoiceCallStore } from "./voiceCallStore";
 
@@ -26,13 +27,10 @@ function useAway(): boolean {
   return something && !home;
 }
 
-/** Navigations that may take the page elsewhere before the call's chat shows. */
-const MAX_OPENS = 5;
-
 /**
- * Opens a starting call's chat once it exists, and again when another
- * navigation wins (a page still loading goes to its own first screen: on a
- * phone, the Chats list), until the chat has been on screen.
+ * Opens a starting call's chat once it exists, wherever the app itself moved
+ * the page meanwhile (callPage.ts). A person who goes to another page first
+ * stays there, with the bar to come back by.
  */
 function useOpenNewCallChat(): void {
   const chatId = useVoiceCallStore((s) => (callActive(s.phase) && !s.arrived ? s.chatId : null));
@@ -40,11 +38,14 @@ function useOpenNewCallChat(): void {
   const openCallChat = useOpenCallChat();
   const open = useRef(openCallChat);
   open.current = openCallChat;
-  const opened = useRef<{ chatId: string | null; times: number }>({ chatId: null, times: 0 });
   useEffect(() => {
-    if (!chatId || pathname.split("/").includes(encodeURIComponent(chatId))) return;
-    if (opened.current.chatId !== chatId) opened.current = { chatId, times: 0 };
-    if (opened.current.times++ < MAX_OPENS) open.current();
+    const s = useVoiceCallStore.getState();
+    const left = personMovedTo(pathname) && !(s.chatId && isPageOfChat(pathname, s.chatId));
+    if (left && callActive(s.phase) && !s.arrived) s.setArrived();
+  }, [pathname]);
+  useEffect(() => {
+    if (!chatId || useVoiceCallStore.getState().arrived || isPageOfChat(pathname, chatId)) return;
+    open.current(() => !useVoiceCallStore.getState().arrived);
   }, [chatId, pathname]);
 }
 
@@ -83,7 +84,7 @@ function Bar() {
       ) : (
         <button
           type="button"
-          onClick={openCallChat}
+          onClick={() => openCallChat()}
           disabled={!s.chatId}
           aria-label="Return to the call"
           data-testid="voice-return"
