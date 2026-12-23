@@ -271,3 +271,39 @@ func TestProjectAndAccountDeleteTakeEveryApproval(t *testing.T) {
 		}
 	}
 }
+
+// A chat deleted on its own runs the purge a project's batch runs, so it
+// runs under the same settings (chatIndexTx): its statements, and its
+// foreign keys' checks, reach the chat's rows by index whatever the
+// planner's statistics say (TestProjectDeleteBatchLooksItsRowsUpByIndex),
+// and the settings end with its transaction.
+func TestRemoveChatRunsUnderTheIndexSettings(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	const chat = "settings-chat"
+	seedProjectWithChat(t, env, "proj", chat)
+	execOrFatal(t, env, `CREATE TABLE remove_chat_settings (seqscan text, bitmapscan text, jit text)`)
+	execOrFatal(t, env, `CREATE FUNCTION remove_chat_settings() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		INSERT INTO remove_chat_settings VALUES (current_setting('enable_seqscan'), current_setting('enable_bitmapscan'), current_setting('jit'));
+		RETURN OLD; END $$`)
+	execOrFatal(t, env, `CREATE TRIGGER remove_chat_settings BEFORE DELETE ON chats FOR EACH ROW WHEN (OLD.id = 'settings-chat') EXECUTE FUNCTION remove_chat_settings()`)
+
+	if err := store.RemoveChat(ctx, env.ORM, chat); err != nil {
+		t.Fatalf("RemoveChat: %v", err)
+	}
+	var got string
+	if err := env.SQL.QueryRowContext(ctx, `SELECT string_agg(seqscan || ',' || bitmapscan || ',' || jit, ';') FROM remove_chat_settings`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "off,off,off" {
+		t.Errorf("the chat's delete ran with seqscan,bitmapscan,jit = %q, want off,off,off", got)
+	}
+	var after string
+	if err := env.ORM.QueryRow(ctx, `SELECT current_setting('enable_seqscan')`).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != "on" {
+		t.Errorf("enable_seqscan is %q after the delete, want on: the settings end with their transaction", after)
+	}
+}

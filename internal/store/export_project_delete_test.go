@@ -33,10 +33,11 @@ func ProjectDeleteSliceSQL() map[string]string {
 }
 
 // ProjectDeleteBatchSQL is each statement of a chat batch's own transaction by
-// what it removes: ?0 the batch's chats.
+// what it removes: ?0 the batch's chats. A chat deleted on its own
+// (RemoveChat) runs the same statements but projectChatPurgeSteps'.
 func ProjectDeleteBatchSQL() map[string]string {
-	out := map[string]string{}
-	for _, step := range chatPurgeSteps {
+	out := map[string]string{"chats": deleteChatsSQL}
+	for _, step := range append(chatPurgeSteps[:len(chatPurgeSteps):len(chatPurgeSteps)], projectChatPurgeSteps...) {
 		out[step.name] = step.sql
 	}
 	return out

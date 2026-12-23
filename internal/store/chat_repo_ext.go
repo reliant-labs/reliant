@@ -496,7 +496,11 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	// (trigger_events) and configuration history (trigger_changes), the
 	// project's processes (background_processes), the integration write log
 	// (integration_writes) and video jobs (video_generation_jobs).
-	return projectDeleteBatch(ctx, db, func(ctx context.Context) error {
+	//
+	// chatIndexTx, as for a project's batch: the purge's statements, and the
+	// checks its foreign keys run, find the chat's rows by index whatever the
+	// planner's statistics expect.
+	return chatIndexTx(ctx, db, func(ctx context.Context) error {
 		// FOR UPDATE before anything is deleted, as for a project's batch: a
 		// writer in flight is waited for, and a later one finds the tombstone.
 		var ids []string
