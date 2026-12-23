@@ -3043,6 +3043,8 @@ func (g *Graph) newLightTool() (*light_tool.Service, error) {
 		Config:       g.Cfg,
 		Chats:        store.NewChatExtStore(g.ORM()),
 		Rows:         rowreads.Of(g.ORM()),
+		Projects:     g.Projectaccess(),
+		Orgs:         g.OrgResolver(),
 		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
 		Executor:     lt.Executor,
 		Connections:  lt.Factory,

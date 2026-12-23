@@ -50202,7 +50202,7 @@
             "Activity": {
               "Mutating": false
             },
-            "Description": "ListLightTools lists the light tools this chat can use now, in the order\nto offer them to a model: the core ones, Reliant Cloud's when the\ndeployment has a control plane, and each app's only while the person has\nit connected and their organization allows it. While anyone but its owner\ncan see the chat, what is said in the call can be read by them too, so the\npersonal tools (Gmail, Google Calendar, Slack, whats_waiting, find_chats\nand send_to_chat, which needs an id from it) are left out and read_chat is for the call's own chat only, which the\nclient enforces. The list also describes the\ntools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),\nso one list holds every tool's name, words, schema and class."
+            "Description": "ListLightTools lists the light tools this chat can use now, in the order\nto offer them to a model: the core ones, Reliant Cloud's when the\ndeployment has a control plane, and each app's only while the person has\nit connected and their organization allows it. While anyone but its owner\ncan see the chat, what is said in the call can be read by them too, so the\npersonal tools (Gmail, Google Calendar, Slack, whats_waiting, find_chats\nand send_to_chat, which needs an id from it) are left out and read_chat is for the call's own chat only, which the\nclient enforces. The list also describes the\ntools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),\nso one list holds every tool's name, words, schema and class.\n\nAsked with project_id, it is the list a new chat of the caller's in that\nproject would get, so that a call can be prepared while its chat is still\nbeing created. A new chat is its owner's alone, so seen_by_others is\nfalse. It grants nothing: RunLightTool still needs the chat, and checks it."
           },
           {
             "Name": "RunLightTool",
@@ -50235,6 +50235,16 @@
               "Name": "chat_id",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ListLightToolsResponse": [
@@ -50341,10 +50351,16 @@
           "reliant.v1.ListLightToolsRequest": [
             {
               "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
               "kind": "string",
-              "validate": {
-                "min_len": 1
-              }
+              "optional": true
             }
           ],
           "reliant.v1.ListLightToolsResponse": [
@@ -100241,6 +100257,32 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Orgs",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Projects",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Projects",
+      "methods": [],
+      "candidates": [
+        "Projectaccess"
+      ],
+      "providers": [
+        "Projectaccess"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "LightTool",

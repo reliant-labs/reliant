@@ -132,6 +132,32 @@ type connectionAvailability interface {
 // connection (it is never gated). An error is returned for the caller to log,
 // alongside whatever the source did establish.
 func (f *ToolsFactory) UsableIntegrations(ctx context.Context, chatID, thread string, integrationIDs []string) (map[string]bool, error) {
+	return f.usableIntegrations(integrationIDs, func(c connectionAvailability, specs map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
+		return c.UsableIntegrations(ctx, integrationRunID(chatID, thread), specs)
+	})
+}
+
+// UsableIntegrationsBy is UsableIntegrations for a chat userID has yet to
+// start in orgID ("" for none), which the caller has verified they may.
+func (f *ToolsFactory) UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrationIDs []string) (map[string]bool, error) {
+	return f.usableIntegrations(integrationIDs, func(c connectionAvailability, specs map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
+		by, ok := c.(ownerAvailability)
+		if !ok {
+			return nil, nil
+		}
+		return by.UsableIntegrationsBy(ctx, userID, orgID, specs)
+	})
+}
+
+// ownerAvailability is connectionAvailability asked before a run exists.
+// connauth.Service implements it.
+type ownerAvailability interface {
+	UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
+}
+
+// usableIntegrations asks the credential source about the integrations that
+// need a connection.
+func (f *ToolsFactory) usableIntegrations(integrationIDs []string, ask func(connectionAvailability, map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)) (map[string]bool, error) {
 	usable := map[string]bool{}
 	checker, ok := f.integrationCredentials().(connectionAvailability)
 	if !ok || len(integrationIDs) == 0 {
@@ -152,7 +178,7 @@ func (f *ToolsFactory) UsableIntegrations(ctx context.Context, chatID, thread st
 	if len(specs) == 0 {
 		return usable, nil
 	}
-	answer, err := checker.UsableIntegrations(ctx, integrationRunID(chatID, thread), specs)
+	answer, err := ask(checker, specs)
 	for id := range specs {
 		if answer[id] {
 			usable[id] = true
