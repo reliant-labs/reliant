@@ -205,3 +205,30 @@ func TestAutoUpdateOverdueDrainYieldsToTerminalUse(t *testing.T) {
 	s.waitInstalled(t)
 	assert.EqualValues(t, 2, s.su.applies.Load())
 }
+
+// A machine whose commands outlast every drain is not drained over and over:
+// each declined drain doubles the time it serves before the next, up to
+// selfOverdueRetryMax. The command is never cut off, so while it runs the
+// release is not installed either.
+func TestAutoUpdateDeclinedOverdueDrainsBackOff(t *testing.T) {
+	su := &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"}
+	s := boundedDaemon(t, su)
+	s.d.results.start("suite-1") // never finishes
+	su.beforeDrain = func() { s.clock.advance(selfOverdueDrain) }
+	s.start(t)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	s.clock.advance(testWithin)
+
+	for i, wait := range []time.Duration{5 * time.Minute, 10 * time.Minute, 20 * time.Minute, 30 * time.Minute, 30 * time.Minute} {
+		drains := int64(i + 1)
+		require.Eventually(t, func() bool { return su.applies.Load() == drains && !s.d.upgrade.refusing() }, 5*time.Second, time.Millisecond)
+		s.probe.waitForPolls(t, 5)
+		s.clock.advance(wait - time.Second)
+		s.probe.waitForPolls(t, 5)
+		require.EqualValues(t, drains, su.applies.Load(), "drained again within %s of decline %d", wait, drains)
+		s.clock.advance(time.Second)
+	}
+	assert.False(t, s.stopped.Load())
+	assert.False(t, s.d.upgrade.exitRequested(), "installed over a running command")
+	assert.Equal(t, 1, s.d.results.runningCount(), "the running command was not touched")
+}

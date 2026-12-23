@@ -4,8 +4,11 @@ package store_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -18,7 +21,7 @@ import (
 // So the bulk under a project's chats — messages with their content blocks,
 // tool calls and results, chat_updates, user_updates, step_executions,
 // node_observations, tool_call_usage — goes
-// in row-bounded slices before the chat batches run, each slice its own
+// in row-bounded slices before their chat batch runs, each slice its own
 // transaction, and nothing of it is left behind. A thread and context window
 // of ANOTHER project forked at a thinned message lose the pointer, rather
 // than refusing the delete.
@@ -187,5 +190,35 @@ func TestDeleteUserProjectThinsALargeChatInRowBoundedSlices(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM tool_call_usage WHERE chat_id = $1`, kept); n != 1 {
 		t.Errorf("the other project's tool usage records: %d, want 1", n)
+	}
+}
+
+// Rows a slice deleted stay in the index until vacuum, and only a plain index
+// scan marks them for later scans to skip (see "A pass leaves less for the
+// next one" in project_delete.go). So every slice must read its table that
+// way, even where the planner would rather not: here one chat holds the whole
+// table, which it reads sequentially, and in prod it chose bitmap scans.
+func TestProjectDeleteSlicesReadThroughPlainIndexScans(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedPurgeChat(t, env, storetest.SeedUserID, storetest.SeedProjectID, "plan-chat")
+	mustExec(t, env, `INSERT INTO chat_updates (id, chat_id, sequence_number, update_type, entity_id, data, created_at)
+		SELECT 'plan-' || n, 'plan-chat', n, 2, 'ent', '{}', now() FROM generate_series(10, 5000) n`)
+	mustExec(t, env, `ANALYZE chats, messages, chat_updates, user_updates, step_executions, tool_call_usage`)
+
+	for name, step := range store.ProjectDeleteSliceSQL() {
+		var plan []string
+		err := store.ChatSliceTx(ctx, env.ORM, func(ctx context.Context) error {
+			return env.ORM.Bun().NewRaw(`EXPLAIN (COSTS OFF) `+step,
+				pgdialect.Array([]string{"plan-chat"}), 5000, storetest.SeedProjectID).Scan(ctx, &plan)
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		text := strings.Join(plan, "\n")
+		if strings.Contains(text, "Bitmap") || strings.Contains(text, "Seq Scan") {
+			t.Errorf("%s: every table must be read through a plain index scan. Plan:\n%s", name, text)
+		}
 	}
 }

@@ -729,10 +729,11 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ToolCallServiceConvertToBackgroundProcedure: fat.ScopeReliantAPI,
 
 	// reliant.v1.ToolsDaemonService
-	reliantv1connect.ToolsDaemonServiceConnectDaemonProcedure:    fat.ScopeReliantAPI,
-	reliantv1connect.ToolsDaemonServiceConnectGatewayProcedure:   fat.ScopeReliantAPI,
-	reliantv1connect.ToolsDaemonServiceReportToolResultProcedure: fat.ScopeReliantAPI,
-	reliantv1connect.ToolsDaemonServiceWhoAmIProcedure:           fat.ScopeReliantAPI,
+	reliantv1connect.ToolsDaemonServiceConnectDaemonProcedure:        fat.ScopeReliantAPI,
+	reliantv1connect.ToolsDaemonServiceConnectGatewayProcedure:       fat.ScopeReliantAPI,
+	reliantv1connect.ToolsDaemonServiceConnectPreviewTunnelProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.ToolsDaemonServiceReportToolResultProcedure:     fat.ScopeReliantAPI,
+	reliantv1connect.ToolsDaemonServiceWhoAmIProcedure:               fat.ScopeReliantAPI,
 
 	// reliant.v1.TriggerService
 	reliantv1connect.TriggerServiceDraftAutomationProcedure:       fat.ScopeReliantAPI,

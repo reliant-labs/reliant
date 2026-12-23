@@ -116,4 +116,53 @@ message GatewayConfig {
     default_value: "monitor=platform"
     description: "Durable machine label (key=value) that opts a self-hosted machine in MACHINE_STATS_ORGS into heartbeat machine stats"
   }];
+
+  // The preview tunnel listener: plain HTTP/1.1 on BIND_ADDRESS, which
+  // workspace-proxy forwards a self-hosted machine's preview requests to
+  // (`/<userPort>/<path>`, with the X-Reliant-Tunnel-* headers). It is never
+  // a public port: only workspace-proxy may reach it, and every request must
+  // carry an internal-service token (ServerProcessConfig
+  // control_plane.internal_service_secret); without the secret it refuses
+  // everything.
+  int32 preview_tunnel_port = 25 [
+    (forge.v1.config) = {
+      env_var: "PREVIEW_TUNNEL_PORT"
+      flag: "preview-tunnel-port"
+      default_value: "9192"
+      description: "Preview tunnel HTTP listen port (cluster-internal: workspace-proxy forwards self-hosted machines' preview requests here)"
+    },
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 65535
+    }
+  ];
+  // The host:port this replica answers a preview tunnel lookup with
+  // (daemon.v1.query.<daemonID>.preview-tunnel). Unset: this replica's own
+  // non-loopback IP and preview_tunnel_port.
+  string preview_tunnel_advertise_addr = 26 [(forge.v1.config) = {
+    env_var: "PREVIEW_TUNNEL_ADVERTISE_ADDR"
+    description: "host:port workspace-proxy reaches this replica's preview tunnel listener at (unset: the replica's own non-loopback IP and PREVIEW_TUNNEL_PORT)"
+  }];
+  // The most preview connections one machine may have open through its
+  // tunnel at once (in-flight requests and open WebSockets); past it a
+  // request is refused with 429. A cold dev-server page load opens many at
+  // once, so this is generous.
+  int32 preview_tunnel_max_connections = 27 [
+    (forge.v1.config) = {
+      env_var: "PREVIEW_TUNNEL_MAX_CONNECTIONS"
+      default_value: "256"
+      description: "Most preview connections (in-flight requests and WebSockets) one machine may have open through its tunnel at once"
+    },
+    (buf.validate.field).int32.gte = 1
+  ];
+  // The bandwidth one machine's tunnel may use, in bytes per second, in each
+  // direction. Traffic past it is slowed, never refused.
+  int64 preview_tunnel_max_bytes_per_second = 28 [
+    (forge.v1.config) = {
+      env_var: "PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND"
+      default_value: "16777216"
+      description: "Bandwidth one machine's preview tunnel may use, in bytes per second in each direction (traffic past it is slowed)"
+    },
+    (buf.validate.field).int64.gte = 65536
+  ];
 }

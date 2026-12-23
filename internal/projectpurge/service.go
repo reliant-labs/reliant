@@ -98,6 +98,30 @@ func (s *service) purge(ctx context.Context, id, owner string) ([]string, error)
 	return triggers, nil
 }
 
+// overdueLeases is how many leases past its date a project may still be there
+// before a failed purge is an error: a failure is retried once a lease, so it
+// has then failed about this many times in a row.
+const overdueLeases = 3
+
+// logFailure logs a purge that failed. One failure is a warning, since a later
+// pass resumes it. A project well past its date is one whose deletion was
+// promised and is not happening: that logs at ERROR, which telemetry groups
+// into an issue the alerts report. (In prod, 2026-12-21, a purge failed every
+// hour for a day as warnings nobody saw.)
+func (s *service) logFailure(ctx context.Context, id string, now time.Time, lease time.Duration, err error) {
+	ctx = context.WithoutCancel(ctx)
+	project, readErr := store.GetProject(ctx, s.db, id)
+	if readErr == nil && project.DeleteAfter != nil {
+		if late := now.Sub(*project.DeleteAfter); late >= overdueLeases*lease {
+			logging.ErrorContext(ctx, "project purge: a project is overdue for deletion and its purge keeps failing",
+				"project_id", id, "delete_after", project.DeleteAfter.UTC(), "overdue", late.Round(time.Minute).String(), "error", err)
+			return
+		}
+	}
+	logging.WarnContext(ctx, "project purge: could not purge a project scheduled for deletion; a later pass resumes it",
+		"project_id", id, "error", err)
+}
+
 func (s *service) PurgeDueProjects(ctx context.Context, now time.Time, lease time.Duration, limit int) (Result, error) {
 	var res Result
 	ids, err := store.ListDueProjectPurges(ctx, s.db, now, lease, limit)
@@ -112,8 +136,7 @@ func (s *service) PurgeDueProjects(ctx context.Context, now time.Time, lease tim
 		switch {
 		case err != nil:
 			res.Failed++
-			logging.WarnContext(ctx, "project purge: could not purge a project scheduled for deletion; a later pass resumes it",
-				"project_id", id, "error", err)
+			s.logFailure(ctx, id, now, lease, err)
 		case purged:
 			res.Purged++
 			logging.InfoContext(ctx, "project purge: purged a project whose restore window ended", "project_id", id)

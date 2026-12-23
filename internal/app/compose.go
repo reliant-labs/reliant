@@ -153,6 +153,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/previewtunnel"
 	"github.com/reliant-labs/reliant/internal/privacy"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
@@ -279,6 +280,22 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Releases:        cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
 		Memories:        g.Memory(),
 		TraceRelay:      daemonTraceRelay(),
+		PreviewTunnels:  g.PreviewTunnels(),
+	})
+}
+
+func (g *Graph) newPreviewTunnels() (*previewtunnel.Registry, error) {
+	return NewPreviewTunnels(PreviewTunnelsDeps{
+		Gateway:        g.GatewayConfig,
+		InternalSecret: g.ServerProcessConfig.GetControlPlane().GetInternalServiceSecret(),
+		NATS:           g.NATSConn(),
+	})
+}
+
+func (g *Graph) newPreviewTunnelListener() (*previewtunnel.Listener, error) {
+	return NewPreviewTunnelListener(PreviewTunnelListenerDeps{
+		Gateway: g.GatewayConfig,
+		Tunnels: g.PreviewTunnels(),
 	})
 }
 
