@@ -141,6 +141,32 @@ describe("a request and the setup turn", () => {
     expect(s.news).toEqual([expect.stringMatching(/^A spawn request \(Poem\) did not go through.*I can't do that/)]);
   });
 
+  it("each of two not confirmed is given up in its own time, with nothing more from the chat, and a look that fails is made again", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = server();
+      const news: string[] = [];
+      const vc = createVoiceChat(s.clients, { thinkTag: "fast", onNews: (t) => news.push(t) });
+      await vc.start("p1");
+      const ask = async (what: string) => {
+        const answer = vc.relay("spawn", { ...poem, title: what });
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(read(await answer).pending).toBe(true);
+      };
+      await ask("First");
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      await ask("Second");
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      expect(news).toHaveLength(1);
+      vi.mocked(s.clients.chat.listMessages).mockRejectedValueOnce(new ConnectError("network", Code.Unavailable));
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      expect(news).toHaveLength(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("not confirmed at all: after some minutes the person is told to look", async () => {
     const s = server();
     await s.vc.start("p1");
@@ -173,6 +199,34 @@ describe("requests that waited together", () => {
     const [a, b] = await Promise.all([s.vc.relay("spawn", poem), s.vc.relay("spawn", other)]);
     expect(read(a).result).toContain("agent-poem");
     expect(read(b).result).toContain("agent-build");
+  });
+
+  it("the same thing asked for twice and made once: neither is told it failed, nor that it was done", async () => {
+    const s = server();
+    await s.vc.start("p1");
+    s.at(1_500, s.drain);
+    s.at(2_000, () => {
+      s.call("spawn", poem, "t1");
+      s.result("t1", spawned("agent-1"));
+      s.say("Started it.");
+    });
+    const both = await Promise.all([s.vc.relay("spawn", poem), s.vc.relay("spawn", poem)]);
+    for (const answer of both) expect(read(answer)).toMatchObject({ ok: true, pending: true });
+  });
+
+  it("the same thing asked for twice and made twice: each gets a result of its own", async () => {
+    const s = server();
+    await s.vc.start("p1");
+    s.at(1_500, s.drain);
+    s.at(2_000, () => {
+      for (const n of [1, 2]) {
+        s.call("spawn", poem, `t${n}`);
+        s.result(`t${n}`, spawned(`agent-${n}`));
+      }
+      s.say("Started both.");
+    });
+    const both = await Promise.all([s.vc.relay("spawn", poem), s.vc.relay("spawn", poem)]);
+    expect(both.map((a) => /agent-\d/.exec(read(a).result ?? "")?.[0]).sort()).toEqual(["agent-1", "agent-2"]);
   });
 
   it("one made and one not: the first is started, only the second failed", async () => {

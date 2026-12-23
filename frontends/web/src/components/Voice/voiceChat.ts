@@ -204,6 +204,8 @@ const HISTORY_ROWS = 60;
 const SEND_TIMEOUT_MS = 6_000;
 /** How long poll() looks for the answer to a request that was not confirmed in time. */
 const UNCONFIRMED_FOR_MS = 5 * 60_000;
+/** The least wait before the next look for one: a look that failed is made again. */
+const LOOK_AGAIN_MS = 5_000;
 
 const errorText = (err: unknown) => (err instanceof ConnectError ? err.rawMessage : err instanceof Error ? err.message : String(err));
 
@@ -399,10 +401,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     const request: RelayedRequest = { ref: newId(), tool, args };
     const lookLater = () => {
       unconfirmed.push({ ...request, until: now() + UNCONFIRMED_FOR_MS });
-      lookAgain ??= setTimeout(() => {
-        lookAgain = null;
-        notifyActivity();
-      }, UNCONFIRMED_FOR_MS + 1_000);
+      lookWhenDue();
     };
     /** Whether a send that failed may have arrived all the same. */
     const mayHaveIt = (err: unknown) => chatId !== null && isUnsure(err);
@@ -436,6 +435,18 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     if (closed) return;
     const what = typeof request.args.title === "string" ? ` (${clip(request.args.title, 60)})` : "";
     opts.onNews?.(`A ${request.tool} request${what} did not go through. ${untrustedQuote("Reason", why)}`);
+  }
+
+  /** Looks again when the next unconfirmed request is due to be given up, whether or not the chat's stream says anything. */
+  function lookWhenDue(): void {
+    if (lookAgain) clearTimeout(lookAgain);
+    lookAgain = null;
+    if (closed || unconfirmed.length === 0) return;
+    const due = Math.min(...unconfirmed.map((r) => r.until)) - now() + 1_000;
+    lookAgain = setTimeout(() => {
+      lookAgain = null;
+      void poll().catch(() => undefined).then(lookWhenDue);
+    }, Math.max(due, LOOK_AGAIN_MS));
   }
 
   /** What became of the requests the voice was told are not confirmed yet. */
