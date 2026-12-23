@@ -1021,7 +1021,7 @@ LEFT JOIN LATERAL (
 		LIMIT ?2::integer
 	) w
 	WHERE w.outcome = 'launched'
-		AND ((w.run_status = 'completed' AND (w.run_outcome IS NULL OR w.run_outcome <> 'failure_handled'))
+		AND ((w.run_status = 'completed' AND (w.run_outcome IS NULL OR w.run_outcome NOT IN ('failure_handled', 'skipped')))
 			OR (w.run_status IS NULL AND (
 				SELECT sc.display_state FROM chats_with_activity sc
 				WHERE sc.id = w.chat_id AND sc.user_id = w.user_id) = 5))
