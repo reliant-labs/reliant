@@ -99,6 +99,10 @@ type historyList struct {
 // CursorPerConnection implements Service: a history id is one mailbox's.
 func (p *poller) CursorPerConnection() bool { return true }
 
+// ResumesFromPresent implements Service: a resumed trigger skips the mail of
+// its pause (the owner's decision, 2026-12-23).
+func (p *poller) ResumesFromPresent() bool { return true }
+
 // Poll implements Service.
 func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.PollResult, error) {
 	c, err := newAPI(p.baseURL, p.runner.Client(), req.Credential)

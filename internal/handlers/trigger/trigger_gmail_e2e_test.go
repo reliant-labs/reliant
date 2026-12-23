@@ -506,6 +506,36 @@ func TestGmailTriggerBaselineEndToEnd(t *testing.T) {
 	})
 }
 
+// A resumed Gmail trigger starts from the mailbox's present: mail that
+// arrived while it was paused is never processed (the owner's decision).
+// Pausing runs one poll although the schedule is paused, which forgets the
+// cursor; resuming takes a fresh baseline at once.
+func TestGmailTriggerResumedAfterAPauseStartsFromThePresentEndToEnd(t *testing.T) {
+	if testing.Short() {
+		t.Skip("boots a Temporal dev server and a worker; skipped under -short")
+	}
+	e := newGmailE2E(t)
+	dave := e.newTenant(t, "dave@example.org", true)
+	e.awaitBaseline(t, dave, dave.conn.ID)
+	setEnabled := func(enabled bool) {
+		t.Helper()
+		_, err := e.svc.SetTriggerEnabled(e.as(dave.userID), connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: dave.trigger.GetId(), Enabled: enabled}))
+		require.NoError(t, err)
+	}
+
+	setEnabled(false)
+	testkit.Eventually(t, "the paused trigger's poll forgets its cursor", func() bool {
+		reg := e.registration(t, dave.trigger.GetId())
+		return reg != nil && reg.Cursor == ""
+	})
+	e.google.deliver("dave@example.org", "e00001", "Invoice while paused", "billing@acme.example")
+	setEnabled(true)
+	e.awaitBaseline(t, dave, dave.conn.ID)
+	e.google.deliver("dave@example.org", "e00002", "Invoice after the resume", "billing@acme.example")
+	e.poll(t, dave)
+	assert.Equal(t, []string{dave.trigger.GetId() + ":e00002"}, e.recorded(t, dave), "the mail of the pause never fires")
+}
+
 // gmailPollRepo adds the owner-scoped connection read, as the worker does.
 type gmailPollRepo struct {
 	triggers.Stores

@@ -98,19 +98,22 @@ func (h *memSchedule) Delete(context.Context) error {
 	return nil
 }
 
-// mailboxPoller is a poller whose cursor is a position in one connection's
-// account, as Gmail's history id is one mailbox's.
+// mailboxPoller is a poller like Gmail's: its cursor is a position in one
+// connection's account, and a resumed trigger starts from the present.
 type mailboxPoller struct{ *scriptedPoller }
 
 func (mailboxPoller) CursorPerConnection() bool { return true }
+func (mailboxPoller) ResumesFromPresent() bool  { return true }
 
 func TestSyncPollsAPolledTriggerAtOnceOnlyWithoutACursorToResumeFrom(t *testing.T) {
 	cases := []struct {
 		name string
 		// reg is the stored registration; nil when none is.
-		reg           *core.TriggerRegistration
-		disabled      bool
-		noConnection  bool
+		reg          *core.TriggerRegistration
+		disabled     bool
+		noConnection bool
+		// perConnection is a poller like Gmail's (mailboxPoller); otherwise
+		// one like reliant_cloud's, which declares neither.
 		perConnection bool
 		want          bool
 	}{
@@ -126,6 +129,12 @@ func TestSyncPollsAPolledTriggerAtOnceOnlyWithoutACursorToResumeFrom(t *testing.
 		{name: "a cursor that is not per connection is kept across a move",
 			reg: &core.TriggerRegistration{Cursor: "7", RegistrationID: "conn-0"}},
 		{name: "a disabled trigger is not polled", perConnection: true, disabled: true},
+		{name: "a paused trigger that resumes from the present is polled once, to forget its cursor", perConnection: true, disabled: true, want: true,
+			reg: &core.TriggerRegistration{Cursor: "7", RegistrationID: "conn-1"}},
+		{name: "a paused trigger that already forgot its cursor is not polled", perConnection: true, disabled: true,
+			reg: &core.TriggerRegistration{RegistrationID: "conn-1"}},
+		{name: "a paused trigger that resumes from its cursor keeps it", disabled: true,
+			reg: &core.TriggerRegistration{Cursor: "7", RegistrationID: "conn-1"}},
 		{name: "a trigger whose connection was deleted is not polled", perConnection: true, noConnection: true},
 	}
 	for _, path := range []string{"creating its schedule", "resuming its paused schedule"} {
@@ -237,4 +246,24 @@ func TestSyncOfAResumedPolledTriggerRunsItsBaselinePollAtOnce(t *testing.T) {
 	repo.triggers[trigger.ID].Enabled = true
 	require.NoError(t, s.Sync(ctx, trigger.ID))
 	pollsTaken(t, s, trigger.ID, 1)
+}
+
+// Against Temporal itself: pausing a trigger that resumes from the present
+// runs one poll although its schedule is paused, so the poll can forget the
+// cursor; no other poll runs while it is paused.
+func TestSyncOfAPausedPolledTriggerRunsOnePollToForgetItsCursor(t *testing.T) {
+	s, repo, trigger := polledTriggerOnTemporal(t)
+	ctx := context.Background()
+	repo.regs[trigger.ID] = &core.TriggerRegistration{TriggerID: trigger.ID, Cursor: "7", RegistrationID: "conn-1"}
+	require.NoError(t, s.Sync(ctx, trigger.ID))
+	desc, err := s.schedules.GetHandle(ctx, ScheduleID(trigger.ID)).Describe(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, desc.Info.NumActions, "a trigger with a cursor waits for its interval")
+
+	repo.triggers[trigger.ID].Enabled = false
+	require.NoError(t, s.Sync(ctx, trigger.ID))
+	pollsTaken(t, s, trigger.ID, 1)
+	desc, err = s.schedules.GetHandle(ctx, ScheduleID(trigger.ID)).Describe(ctx)
+	require.NoError(t, err)
+	assert.True(t, desc.Schedule.State.Paused)
 }

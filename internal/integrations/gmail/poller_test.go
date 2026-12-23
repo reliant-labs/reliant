@@ -302,7 +302,7 @@ func TestPollCapsABurstAndResumes(t *testing.T) {
 
 // The poller the registry holds (wrapped in forge's middleware) says its
 // cursor is one mailbox's, so a trigger moved to another mailbox starts from
-// a fresh baseline there.
+// a fresh baseline there, and that a resumed trigger starts from the present.
 func TestThePollersCursorIsPerMailbox(t *testing.T) {
 	f := newFakeGmail(t)
 	p, err := gmail.NewInstrumented(gmail.Deps{BaseURL: f.manifest().GetConnection().GetBaseUrl(), Runner: f.runner()})
@@ -311,6 +311,9 @@ func TestThePollersCursorIsPerMailbox(t *testing.T) {
 	c, ok := poller.(triggers.PerConnectionCursor)
 	require.True(t, ok)
 	assert.True(t, c.CursorPerConnection())
+	r, ok := poller.(triggers.ResumesFromPresent)
+	require.True(t, ok)
+	assert.True(t, r.ResumesFromPresent(), "mail that arrives while a trigger is paused never fires")
 }
 
 // A burst of 500 against Gmail's own page limit: each poll asks for a page

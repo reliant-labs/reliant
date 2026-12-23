@@ -34,6 +34,11 @@ type Service interface {
 	// one mailbox. It satisfies triggers.PerConnectionCursor, so a trigger
 	// moved to another connection starts from a fresh baseline there.
 	CursorPerConnection() bool
+	// ResumesFromPresent is true: a paused trigger forgets its cursor, so
+	// when it is resumed it starts from the mailbox's present and mail that
+	// arrived while it was paused never fires. It satisfies
+	// triggers.ResumesFromPresent.
+	ResumesFromPresent() bool
 }
 
 // HTTPRunner supplies the guarded HTTP client every Gmail call goes through.

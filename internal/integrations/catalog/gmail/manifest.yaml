@@ -786,7 +786,9 @@ triggers:
       Fires for each new message added to the INBOX (sent and draft messages
       never fire). Polled from Gmail's history about every five minutes, so
       expect that delay; the first poll, which fires nothing for mail already
-      there, runs as soon as the trigger is turned on. match compares an
+      there, runs as soon as the trigger is turned on. A trigger resumed after
+      a pause starts from the present: mail that arrived while it was paused
+      never fires. match compares an
       attribute's whole value: from is the From header as sent ("Ann
       <ann@example.com>") and label_ids every label joined with commas, so to
       pick a sender or a label use a CEL filter instead, such as

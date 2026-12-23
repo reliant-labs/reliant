@@ -132,19 +132,30 @@ func (s *Syncer) pollerFor(t *core.Trigger) (Poller, bool) {
 // before it would be swallowed by it. It reads the stored registration, not
 // what happened, so every path that enables or moves a trigger, and the
 // startup SyncAll, converge onto it alike.
+//
+// A paused trigger whose poller resumes from the present
+// (ResumesFromPresent) is polled once too while it still holds a cursor: the
+// schedule runs a poll asked for even while paused, and that poll forgets
+// the cursor (TriggerPoller.paused), so the resume starts from the present.
 func (s *Syncer) needsPollNow(ctx context.Context, t *core.Trigger) (bool, error) {
 	poller, ok := s.pollerFor(t)
-	if !ok || s.state == nil || !t.Enabled || t.ConnectionID == nil {
+	if !ok || s.state == nil || t.ConnectionID == nil {
 		// A trigger without a connection skips every poll; there is no
 		// baseline to take.
+		return false, nil
+	}
+	if !t.Enabled && !resumesFromPresent(poller) {
 		return false, nil
 	}
 	reg, err := s.state.GetTriggerRegistration(ctx, t.ID)
 	switch {
 	case errors.Is(err, core.ErrTriggerRegistrationNotFound):
-		return true, nil
+		return t.Enabled, nil
 	case err != nil:
 		return false, fmt.Errorf("load registration for %s: %w", t.ID, err)
+	}
+	if !t.Enabled {
+		return reg.Cursor != "", nil
 	}
 	return resumeCursor(poller, reg, *t.ConnectionID) == "", nil
 }

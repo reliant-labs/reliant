@@ -150,6 +150,20 @@ type PerConnectionCursor interface {
 	CursorPerConnection() bool
 }
 
+// ResumesFromPresent is implemented by a Poller whose triggers skip what
+// arrived while they were paused (Gmail's): a paused trigger forgets its
+// cursor, so its resume takes a fresh baseline and nothing from the pause
+// fires. A poller without it resumes from its cursor and delivers what
+// arrived meanwhile; reliant_cloud's alerts are never dropped by a pause.
+type ResumesFromPresent interface {
+	ResumesFromPresent() bool
+}
+
+func resumesFromPresent(poller Poller) bool {
+	r, ok := poller.(ResumesFromPresent)
+	return ok && r.ResumesFromPresent()
+}
+
 // PollState reads a polled trigger's stored position. Stores satisfies it.
 type PollState interface {
 	GetTriggerRegistration(ctx context.Context, triggerID string) (*core.TriggerRegistration, error)
@@ -242,7 +256,7 @@ func (p *TriggerPoller) Poll(ctx context.Context, in PollInput) (*PollOutput, er
 		return nil, fmt.Errorf("load trigger %s: %w", in.TriggerID, err)
 	}
 	if !trigger.Enabled {
-		return &PollOutput{Skipped: true, Reason: "trigger is disabled"}, nil
+		return p.paused(ctx, trigger)
 	}
 	cfg, err := IntegrationConfigFor(trigger)
 	if err != nil {
@@ -382,6 +396,44 @@ func (p *TriggerPoller) Poll(ctx context.Context, in PollInput) (*PollOutput, er
 		return nil, fmt.Errorf("save cursor for %s: %w", trigger.ID, err)
 	}
 	return out, nil
+}
+
+// paused ends a poll of a disabled trigger. For a poller that resumes from
+// the present it first forgets the trigger's cursor, so the trigger's resume
+// takes a fresh baseline (at once: Syncer.needsPollNow) and nothing that
+// arrived while it was paused fires. The syncer asks for this poll when it
+// pauses such a trigger, and the schedule runs it after any poll still
+// running, so no cursor that poll saves outlives the pause.
+func (p *TriggerPoller) paused(ctx context.Context, trigger *core.Trigger) (*PollOutput, error) {
+	skipped := &PollOutput{Skipped: true, Reason: "trigger is disabled"}
+	cfg, err := IntegrationConfigFor(trigger)
+	if err != nil {
+		return skipped, nil
+	}
+	poller, ok := p.pollers.Poller(cfg.Integration)
+	if !ok || !resumesFromPresent(poller) {
+		return skipped, nil
+	}
+	reg, err := p.repo.GetTriggerRegistration(ctx, trigger.ID)
+	switch {
+	case errors.Is(err, core.ErrTriggerRegistrationNotFound):
+		return skipped, nil
+	case err != nil:
+		return nil, fmt.Errorf("load registration for %s: %w", trigger.ID, err)
+	}
+	if reg.Cursor == "" {
+		return skipped, nil
+	}
+	reg.Cursor = ""
+	if err := p.repo.UpsertTriggerRegistration(ctx, reg); err != nil {
+		return nil, fmt.Errorf("forget the cursor of paused trigger %s: %w", trigger.ID, err)
+	}
+	// Resumed while this ran: the resume's Sync may have read the cursor
+	// just forgotten and asked for no baseline, so take it here.
+	if again, err := p.repo.GetTrigger(ctx, trigger.ID); err == nil && again.Enabled {
+		return p.Poll(ctx, PollInput{TriggerID: trigger.ID})
+	}
+	return skipped, nil
 }
 
 // credentialFailed records why a poll could not get its credential. A
