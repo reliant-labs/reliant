@@ -48,6 +48,7 @@ import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
 import { voiceChatPack } from "./overlays/voice";
 import { waitsChatHandlers, waitsChatStream } from "./overlays/waits";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
+import { orgPermissionsOverlay } from "./overlays/orgPermissions";
 import { orgSharingOverlay } from "./overlays/orgSharing";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
@@ -357,6 +358,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       extends: [pinsOverlay("project-selector")],
       scenario: serve(ProjectService, { listProjectsWithApps: projectsPageCatalog }),
     }),
+  /** Settings › Members › Permissions in an org of 19 environments across 16 apps, four called `dev` (overlays/orgPermissions.ts). */
+  "org-permissions": orgPermissionsOverlay,
   /** The Projects page of an org that cleaned up little: 16 live apps, 45 not deployed, 2 scheduled for deletion, as an admin (overlays/appsCleanup.ts). */
   "projects-apps-cleanup": appsCleanupOverlay,
   /** The same org as an invited member: no Recently deleted, no Select all to delete. */
