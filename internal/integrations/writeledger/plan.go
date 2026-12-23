@@ -24,6 +24,9 @@ type plan struct {
 // when the response changes nothing about it.
 func (p plan) completion(data map[string]any) (target, objectID, url string) {
 	url = provenance.IDString(data["html_url"])
+	if url == "" {
+		url = provenance.IDString(data["url"]) // Linear's
+	}
 	switch p.objectFrom {
 	case "number":
 		objectID = provenance.IDString(data["number"])
@@ -42,10 +45,15 @@ func (p plan) completion(data map[string]any) (target, objectID, url string) {
 	return target, objectID, url
 }
 
-// planFor plans a call. Only GitHub writes carry a correlation: the webhook
-// parser that produces the matching echo exists for GitHub alone. Any other
-// integration still gets a ledger row, with its scope the integration itself.
+// planFor plans a call. GitHub and Linear writes carry a correlation: theirs
+// are the webhook parsers that produce a matching echo. Any other integration
+// still gets a ledger row, with its scope the integration itself.
 func planFor(integration, action string, params map[string]any) plan {
+	if integration == "linear" {
+		if p, ok := planLinear(action, params); ok {
+			return p
+		}
+	}
 	if integration != "github" {
 		scope := integration + ":"
 		return plan{scope: scope, target: scope + action, scopeOnly: true}
@@ -158,6 +166,55 @@ func planFor(integration, action string, params map[string]any) plan {
 		}
 	}
 	return p
+}
+
+// planLinear plans a native Linear write. Its scope is the issue, as the step
+// named it (provenance.LinearScope): the workspace is not known until the
+// connection answers, and the issue is what both the write and its echo name.
+// ok is false for an action that makes no write an event can echo.
+//
+//   - comment.create echoes as comment.created. Once the call returns, the
+//     comment's id is recorded and only that id matches (exact); until then
+//     the issue and the body's digest do (intent), so an echo that arrives
+//     before the response is still recognised.
+//   - issue.update echoes once per thing it set: issue.state_changed for
+//     state_id, issue.labeled for each of add_label_ids, issue.assigned for
+//     assignee_id. Each echo matches only on the value it reports, so a
+//     person's other change to the same issue is never taken for ours. Its
+//     object is the issue, which is not recorded: an id match on the issue
+//     would take every change to it for ours.
+func planLinear(action string, params map[string]any) (plan, bool) {
+	scope := provenance.LinearScope(provenance.IDString(params["issue_id"]))
+	if scope == "" {
+		return plan{}, false
+	}
+	p := plan{scope: scope, target: scope}
+	switch action {
+	case "comment.create":
+		p.correlation = provenance.Correlation{
+			ObjectKind: provenance.KindComment, Events: []string{"comment.created"},
+			BodySHA256: bodyDigest(params["body"]),
+		}
+		p.objectFrom = "id"
+	case "issue.update":
+		c := provenance.Correlation{ObjectKind: provenance.KindIssue}
+		if state := provenance.IDString(params["state_id"]); state != "" {
+			c.State = state
+			c.Events = append(c.Events, "issue.state_changed")
+		}
+		if labels := stringList(params["add_label_ids"]); len(labels) > 0 {
+			c.Labels = labels
+			c.Events = append(c.Events, "issue.labeled")
+		}
+		if assignee := provenance.IDString(params["assignee_id"]); assignee != "" {
+			c.Assignees = []string{assignee}
+			c.Events = append(c.Events, "issue.assigned")
+		}
+		p.correlation = c
+	default:
+		return plan{}, false
+	}
+	return p, true
 }
 
 func addLabelsAndAssignees(p *plan, params map[string]any, family string) {

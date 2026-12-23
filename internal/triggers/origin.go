@@ -86,7 +86,7 @@ func (e *OriginEnricher) enrichIn(ctx context.Context, batch *Batch, trigger *co
 		return Enrichment{}, nil
 	}
 	integration, _ := ev.Payload["integration"].(string)
-	if integration != "github" {
+	if integration != "github" && integration != "linear" {
 		return Enrichment{}, nil
 	}
 	return Enrichment{Origin: e.resolve(ctx, batch, trigger, integration, ev.Echo)}, nil
@@ -140,25 +140,35 @@ func (e *OriginEnricher) readMatch(ctx context.Context, integration string, echo
 	if e.ledger == nil {
 		return none, nil
 	}
+	// A Linear issue is written to by its UUID or its identifier, and its
+	// event names both: a write recorded under either scope is ours.
+	scopes := []string{echo.Scope}
+	if echo.AltScope != "" && echo.AltScope != echo.Scope {
+		scopes = append(scopes, echo.AltScope)
+	}
 	var readErr error
 	if echo.ObjectID != "" && echo.ObjectKind != "" {
-		w, err := e.ledger.GetIntegrationWriteByObject(ctx, integration, echo.Scope, echo.ObjectKind, echo.ObjectID)
-		switch {
-		case err == nil && echoableBy(w, echo):
-			return echoMatch{w, core.OriginExact}, nil
-		case err != nil && !errors.Is(err, core.ErrIntegrationWriteNotFound):
-			slog.WarnContext(ctx, "origin: could not read the write ledger by object", "scope", echo.Scope, "error", err)
-			readErr = err
+		for _, scope := range scopes {
+			w, err := e.ledger.GetIntegrationWriteByObject(ctx, integration, scope, echo.ObjectKind, echo.ObjectID)
+			switch {
+			case err == nil && echoableBy(w, echo):
+				return echoMatch{w, core.OriginExact}, nil
+			case err != nil && !errors.Is(err, core.ErrIntegrationWriteNotFound):
+				slog.WarnContext(ctx, "origin: could not read the write ledger by object", "scope", scope, "error", err)
+				readErr = err
+			}
 		}
 	}
-	recent, err := e.ledger.ListRecentIntegrationWrites(ctx, integration, echo.Scope, e.now().Add(-IntentWindow), 50)
-	if err != nil {
-		slog.WarnContext(ctx, "origin: could not read the write ledger", "scope", echo.Scope, "error", err)
-		return none, err
-	}
-	for _, w := range recent {
-		if intentMatches(w, echo) {
-			return echoMatch{w, core.OriginIntent}, readErr
+	for _, scope := range scopes {
+		recent, err := e.ledger.ListRecentIntegrationWrites(ctx, integration, scope, e.now().Add(-IntentWindow), 50)
+		if err != nil {
+			slog.WarnContext(ctx, "origin: could not read the write ledger", "scope", scope, "error", err)
+			return none, err
+		}
+		for _, w := range recent {
+			if intentMatches(w, echo) {
+				return echoMatch{w, core.OriginIntent}, readErr
+			}
 		}
 	}
 	return none, readErr
@@ -190,6 +200,12 @@ func echoableBy(w *core.IntegrationWrite, echo *provenance.Echo) bool {
 func intentMatches(w *core.IntegrationWrite, echo *provenance.Echo) bool {
 	c := provenance.CorrelationFromMap(w.Correlation)
 	if !sameObjectKind(c.ObjectKind, echo.ObjectKind) || !contains(c.Events, echo.EventType) {
+		return false
+	}
+	// A Linear write whose response named the object it created is matched
+	// by that id alone (exact, above). Content stands in for the id only
+	// while the response is not yet recorded: an echo that beats it.
+	if w.Integration == "linear" && w.ObjectID != "" && echo.ObjectID != "" && w.ObjectID != echo.ObjectID {
 		return false
 	}
 	// Where: the same issue, pull request or branch. A creation's target is the
@@ -226,6 +242,14 @@ func intentMatches(w *core.IntegrationWrite, echo *provenance.Echo) bool {
 	}
 	// A label written among several (an issue created with labels) matches any.
 	if c.Label == "" && echo.Label != "" && contains(c.Labels, echo.Label) {
+		agreed++
+	}
+	// An assignment echo (Linear's) names the one assignee it set; a write
+	// that assigned someone else did not cause it.
+	if len(echo.Assignees) > 0 {
+		if !contains(c.Assignees, echo.Assignees[0]) {
+			return false
+		}
 		agreed++
 	}
 	return agreed > 0
