@@ -293,6 +293,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         if (audience && current === call) set({ audience });
         return audience !== null;
       };
+
       /** The spoken turns of the chat before this call, read once. */
       let before: Promise<string[]> | null = null;
       const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, unwatch: null, release: [], finishing: null, opts };

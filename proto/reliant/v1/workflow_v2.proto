@@ -2856,8 +2856,10 @@ message WorkflowApprovalPolicy {
 }
 
 // WorkflowPlacement is how a workflow's runs queue for a slot on a machine
-// pool, and how they share its CPU once placed. In YAML:
-// `placement: {priority: <int or CEL>, cpu_weight: <int>}`, at least one.
+// pool, the disk a member needs to take one, and how they share its CPU once
+// placed. In YAML: `placement: {priority: <int or CEL>, cpu_weight: <int>,
+// tier: <name>, min_free_disk: <size or CEL>, disk_per_run: <size>}`, at
+// least one.
 //
 // It is not concurrency.priority. concurrency.priority orders the waiting
 // firings of THIS workflow for its own concurrency cap; placement.priority
@@ -2896,6 +2898,23 @@ message WorkflowPlacement {
   // "default" tier; a machine without tiers, or a daemon older than the
   // field, ignores it.
   string tier = 3;
+  // MinFreeDisk is the free disk a pool member must have to be given a run:
+  // a size with a unit ("100GiB", "500MB") or a CEL expression over `trigger`
+  // (no {{ }}) that yields one, e.g. "'urgent' in trigger.payload.labels ?
+  // '30GiB' : '100GiB'"; an expression yielding '0' asks for none. It is
+  // judged on the disk of the machine's home and worktrees, as the machine
+  // last reported it, less the disk_per_run of the runs a pool already placed
+  // there. A member without the room is passed over; with no member that has
+  // it the run waits in the pool's queue, and a pool whose every member's
+  // disk is smaller than this fails the run. A machine that has reported no
+  // disk lately is taken as having room. Unset, or an expression that fails
+  // to evaluate: no requirement.
+  string min_free_disk = 4;
+  // DiskPerRun is the disk each placed run of this workflow may still write,
+  // a size with a unit ("10GiB"): it is kept free of other runs' min_free_disk
+  // on the run's machine from the moment a pool places the run until the run
+  // ends. Unset: nothing is kept.
+  string disk_per_run = 5;
 }
 
 // WorkflowCheck is a GitHub check run whose lifecycle the engine owns, posted

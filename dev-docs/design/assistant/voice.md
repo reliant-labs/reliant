@@ -3,8 +3,13 @@
 Voice lets a person talk to Reliant out loud. They press the mic in the chat
 composer, a fast front agent answers in a sentence or two, and anything that
 takes more than a moment goes to Reliant's own sub-agents, which report back
+<<<<<<< HEAD
 by voice. Every call is held in a real chat: the one it was started from, or a
 new **voice chat**. That chat's timeline is the call screen: what is said appears there as it is said,
+=======
+by voice. Every call is backed by a real chat, the **voice chat**, and that
+chat's timeline is the call screen: what is said appears there as it is said,
+>>>>>>> refs/remotes/origin/main
 and the sub-agents the call starts live under it. Voice is on for everyone, with no beta gate or flag, and bills through the
 user's normal billing.
 
@@ -239,6 +244,7 @@ ordinary chat leaves those too.
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
 
+<<<<<<< HEAD
 ### A call in an ordinary chat
 
 The chat's own agent, on its own model, is not the voice's delegate and is
@@ -301,6 +307,8 @@ conversation though not tool results. So while anyone else can read the chat
 
 This holds in voice chats too.
 
+=======
+>>>>>>> refs/remotes/origin/main
 ### Light tools: `LightToolService`
 
 A question one or two lookups can answer should not wait for an agent.
@@ -364,6 +372,22 @@ days or 200 messages a page. Workspace search is not possible with the
 connection Reliant makes: Slack's `search.messages` takes a user token with
 `search:read`, and Reliant stores the bot token only.
 
+<<<<<<< HEAD
+=======
+**In a chat other people can read.** What is said on a call is saved in its
+chat, and sharing shows the conversation though not tool results. So while
+anyone else can read the chat (shared with the organization, or a person
+granted on it: `readChatAudience`), Gmail, Calendar, Slack, the Inbox and other
+chats are not looked at. The server does not list their tools; the app offers
+none of them whatever the server lists, and `read_chat` reads the call's own
+chat only. A chat may be shared during a call, so each such lookup first asks
+who can read it, and no answer is a refusal. It asks again once the lookup has
+answered, and throws the answer away if the chat was shared meanwhile. Once it is found shared, the tools
+are listed again, one no longer listed is refused, and the call counts as
+shared to its end. Personal memory follows the same rule on the server
+(`internal/memory/scope.go`).
+
+>>>>>>> refs/remotes/origin/main
 **Choosing well.** `scripts/voice-tool-eval.sh` plays
 `internal/handlers/light_tool/testdata/tool_choice_cases.yaml` (realistic spoken
 requests, with multi-turn confirmations and hostile mail) against the live
@@ -398,6 +422,18 @@ queueing a run. Prompt assembly drops them before tool-call pairing, so they
 may land between a tool call and its result. Each turn carries a client UUID,
 so a retried write saves nothing twice; a cut agent turn is stored as what the
 person heard followed by ` —`.
+
+**What the chat's agent hears.** The rows themselves never reach a model. The
+next message that starts or continues the agent's run carries what was said
+since its last turn, as one LLM-only (HIDDEN) message written immediately
+before it in the same transaction (`internal/spokencontext`): in `SendMessage`
+when the message is saved to the history, else when the mailbox is drained at a
+turn boundary. It is labelled as a call's transcript, bounded (the newest 80
+lines, 12,000 characters), and given once: `threads.unread_transcript_seq`
+marks the oldest line not yet given, set by the write of a line and taken by
+the write of the message. Hanging up is not a message, so it starts nothing.
+Lines saved after the message go with the following one, so a client flushes
+the transcript before it sends.
 
 The app buffers finished turns and writes them in batches of up to 50, one
 write at a time, in spoken order (`transcriptWriter.ts`). A turn is finished
@@ -577,12 +613,15 @@ still open (#5436).
   and any with a voice server that does not take typed text.
 - **An older voice chat keeps its relay-only agent.** The prompt is set when the
   chat starts, so text typed there after a call gets the old rules.
+<<<<<<< HEAD
 - **Work handed to an ordinary chat cannot be stopped by voice**, only with the
   chat's Stop button.
 - **Sharing a chat during a call does not change the list the voice sees** until
   the call reconnects. A tool no longer offered is refused when called.
 - **A renamed voice chat is told by its loaded messages.** One long enough that
   no relayed request is loaded is treated as an ordinary chat.
+=======
+>>>>>>> refs/remotes/origin/main
 - **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`

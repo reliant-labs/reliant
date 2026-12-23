@@ -72,7 +72,7 @@ WantedBy=default.target
 
 Register once by hand (step 2) before enabling it with `systemctl --user enable --now reliant-daemon`. `--non-interactive` means a restart never waits on a browser login nobody will approve. If the credential is ever missing, the daemon stays up, reports that it is waiting for sign-in, and continues as soon as a credentials file appears. Use the path `command -v reliant` prints, and run `loginctl enable-linger` if the service should keep running after you log out.
 
-If you also use the desktop app on this computer, keep to a user service like this one. Opening the app can stop a daemon that runs as a system service or under `nohup` ([details](/machines/your-computer#pair-and-start)).
+If you also use the desktop app on this computer, [update it to 1.79.0 or later](/machines/your-computer#pair-and-start): opening an older version can stop a daemon that runs as a system service or under `nohup`.
 
 On a machine many agents share, also add these lines to `[Service]`:
 

@@ -211,7 +211,11 @@ describe("voice chat", () => {
     expect(f.chat.sendMessage).toHaveBeenCalledTimes(1);
     const sent = f.chat.sendMessage.mock.calls[0][0] as unknown as { chatId: string; messages: Array<{ content: string }> };
     expect(sent.chatId).toBe(CHAT);
+<<<<<<< HEAD
     expect(sent.messages[0].content).toBe(relayMessage("spawn", { preset: "general", prompt: "Add a README", title: "Add a README" }, (sent as unknown as { clientMessageId: string }).clientMessageId));
+=======
+    expect(sent.messages[0].content).toBe(relayMessage("spawn", { preset: "general", prompt: "Add a README", title: "Add a README" }, "id-2"));
+>>>>>>> refs/remotes/origin/main
     // The chat's agent made the call; this side never ran a tool.
     expect(f.callsMade).toEqual([{ tool: "spawn", input: '{"preset":"general","prompt":"Add a README","title":"Add a README"}' }]);
     expect(out).toMatchObject({ ok: true });

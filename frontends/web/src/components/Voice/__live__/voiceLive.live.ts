@@ -23,9 +23,13 @@
  *      that holds none of the words a person answers with, and sends the
  *      message only once the person says yes;
  *   8. the call's spoken turns saved into the voice chat as TRANSCRIPT rows
+<<<<<<< HEAD
  *      (AppendVoiceTranscript), read back with ListMessages;
  *   9. a second call, in an ordinary chat: work asked for aloud is exactly one
  *      message to that chat's own agent, whose end is spoken.
+=======
+ *      (AppendVoiceTranscript), read back with ListMessages.
+>>>>>>> refs/remotes/origin/main
  *
  * The app reads the voice chat's update stream to know when to look for
  * news; this harness polls instead (no browser stream transport in node).
@@ -34,11 +38,18 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AudioIO, MicFrame } from "../audio";
+<<<<<<< HEAD
 import { ChatActivity, DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { createVoiceChat } from "../voiceChat";
 import { TranscriptWriter, chatTranscriptSink } from "../transcriptWriter";
 import { readChatAudience } from "../chatAudience";
 import { HAND_OFF_PREFIX } from "../handOff";
+=======
+import { DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
+import { createVoiceChat } from "../voiceChat";
+import { TranscriptWriter, chatTranscriptSink } from "../transcriptWriter";
+import { readChatAudience } from "../chatAudience";
+>>>>>>> refs/remotes/origin/main
 import { liveClients } from "./liveClients";
 import { frontAgentPrompt } from "../frontAgentPrompt";
 import { INPUT_SAMPLE_RATE, OUTPUT_SAMPLE_RATE, bearerProtocols, type ServerEvent } from "../voiceProtocol";
@@ -279,7 +290,10 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       stop: "Stop, stop. Wait a second.",
       tell: "Tell the zebra migration chat to add a rollback step.",
       yes: "Yes, please do.",
+<<<<<<< HEAD
       work: "Please get the test suite of this project run, and tell me when that is done.",
+=======
+>>>>>>> refs/remotes/origin/main
       spawn: "Please start a general sub-agent to write a two line poem about the ocean, and tell me when it is done.",
     };
     const pcm = Object.fromEntries(await Promise.all(Object.entries(utterances).map(async ([k, t]) => [k, await synthesize(t)] as const))) as Record<keyof typeof utterances, Buffer>;

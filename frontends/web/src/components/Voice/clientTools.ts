@@ -51,6 +51,7 @@ const RPC = { timeoutMs: 12_000 };
 const SEND_WITHIN_MS = 10_000;
 const MAX_CHATS = 8;
 
+
 const refused = (message: string) => ({ content: JSON.stringify({ error: message }), isError: true });
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 

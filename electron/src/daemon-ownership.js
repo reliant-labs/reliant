@@ -129,6 +129,28 @@ async function recordSpawnedDaemon(dataDir, pid, processes = systemProcesses) {
   return true;
 }
 
+/** A leftover daemon was told to stop and is still running: starting again later works. */
+class LeftoverStillRunningError extends Error {
+  constructor(pid) {
+    super(`Leftover daemon PID ${pid} is still draining or its exit could not be verified. Please retry startup shortly.`);
+    this.name = 'LeftoverStillRunningError';
+  }
+}
+
+/**
+ * `start()`, asked again for as long as a leftover daemon is still running and
+ * `tryAgain(error)` resolves true. Any other failure is thrown at once.
+ */
+async function startPastLeftover(start, tryAgain) {
+  for (;;) {
+    try {
+      return await start();
+    } catch (error) {
+      if (!(error instanceof LeftoverStillRunningError) || !(await tryAgain(error))) throw error;
+    }
+  }
+}
+
 /** Wait for the identified process, not just its pid, to release its locks. */
 async function waitForDaemonExit(pid, startedAt, processes = systemProcesses, timeoutMs = 30000) {
   const deadline = performance.now() + timeoutMs;
@@ -139,7 +161,7 @@ async function waitForDaemonExit(pid, startedAt, processes = systemProcesses, ti
     // the deadline, without ever escalating to SIGKILL.
     await new Promise((resolve) => setTimeout(resolve, Math.min(100, Math.max(0, deadline - performance.now()))));
   }
-  throw new Error(`Leftover daemon PID ${pid} is still draining or its exit could not be verified. Please retry startup shortly.`);
+  throw new LeftoverStillRunningError(pid);
 }
 
 /** Drop the record of a daemon that has exited. Another daemon's record stays. */
@@ -203,11 +225,13 @@ function startedByOlderApp({ daemon, pid, state, isDevelopment }) {
 }
 
 module.exports = {
+  LeftoverStillRunningError,
   RECORD_FILE,
   classifyDaemon,
   forgetDaemon,
   parseProbe,
   recordSpawnedDaemon,
+  startPastLeftover,
   systemProcesses,
   waitForDaemonExit,
 };

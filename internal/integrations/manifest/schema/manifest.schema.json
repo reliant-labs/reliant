@@ -1194,6 +1194,15 @@
       "additionalProperties": false,
       "description": "IdentityProbe is one request that names the account a credential acts as. The connection's default_headers and its credential are applied.",
       "properties": {
+        "body": {
+          "anyOf": [
+            {},
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Body is a literal JSON object sent as the request body, with Content-Type: application/json, for providers whose \"who am I\" is a POST (a GraphQL API's viewer query). It needs method POST and is never templated: no string in it, key or value, may contain {{. Encoded, it is at most 8 KiB. Unset, the probe sends no body."
+        },
         "external_id": {
           "anyOf": [
             {

@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -156,8 +157,10 @@ func TestError_InterruptedConnectionIsTheCanceledClass(t *testing.T) {
 	err := Error("access the worktree directory", interrupted)
 
 	assert.Equal(t, connect.CodeUnavailable, svcerr.Code(err))
-	assert.Equal(t, "access the worktree directory failed", svcerr.ToConnect(err).Message())
+	assert.Equal(t, "access the worktree directory failed: your machine's connection dropped before it answered", svcerr.ToConnect(err).Message())
 	assert.Equal(t, svcerr.ClassCanceled, svcerr.Classify(err))
+	assert.Equal(t, errreason.DaemonInterrupted, svcerr.ToConnect(err).Meta().Get(svcerr.ReasonHeader))
+	assert.False(t, Unreachable(err), "the command may have run: nothing may wake the machine and send it again")
 	assert.True(t, errors.Is(err, toolexec.ErrDaemonConnectionInterrupted))
 
 	other := Error("access the worktree directory", errors.New("nats: connection closed"))

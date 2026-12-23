@@ -60,11 +60,17 @@ import type { QuestionService, QuestionInfo } from "../../gen/reliant/v1/questio
 import { buildWorkflowParamsPayload } from "../../hooks/chat-model";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { askUserQuestionItems, parseAskUserMetadata } from "../Chat/askUserUtils";
+<<<<<<< HEAD
 import { activityOf, bySeq, chatView, textOf, type WithText } from "./chatView";
 import { createHandOff } from "./handOff";
 import { RELAY_PREFIX, relayAnswer, relayMessage, type RelayedRequest } from "./relayAnswer";
 import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
 import { clip, untrustedBlock, untrustedQuote } from "./untrusted";
+=======
+import { RELAY_PREFIX, relayAnswer, relayMessage, type RelayedRequest } from "./relayAnswer";
+import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
+import { clip, untrustedQuote } from "./untrusted";
+>>>>>>> refs/remotes/origin/main
 
 export { RELAY_PREFIX, relayMessage, untrustedQuote };
 
@@ -115,8 +121,11 @@ export interface VoiceChatOptions {
   thinkTag: string;
   /** Called with each spoken update (sub-agent report, question, approval). */
   onNews?: (text: string) => void;
+<<<<<<< HEAD
   /** Work handed to an ordinary chat's agent did not get there, after the voice was told it was on its way. */
   onUndelivered?: (message: string) => void;
+=======
+>>>>>>> refs/remotes/origin/main
   /** Awaited before a request goes into the chat: what the person said is saved first, so it reads in order. */
   beforeSend?: () => Promise<void>;
   /** How long a relayed call waits for its result (under the server's 20 s tool timeout). */
@@ -143,11 +152,15 @@ export function voiceChatTitle(at: Date = new Date()): string {
  */
 export function isVoiceChat(chat: { title?: string | null; messages?: ReadonlyArray<WithText & Pick<Message, "role">> }): boolean {
   if ((chat.title ?? "").startsWith(VOICE_CHAT_TITLE_PREFIX)) return true;
+<<<<<<< HEAD
   return (chat.messages ?? []).some((m) => {
     if (m.role !== MessageRole.USER) return false;
     const text = textOf(m);
     return text === VOICE_CHAT_BOOTSTRAP || text.startsWith(RELAY_PREFIX);
   });
+=======
+  return (chat.messages ?? []).some((m) => m.displayStyle === DisplayStyle.TRANSCRIPT);
+>>>>>>> refs/remotes/origin/main
 }
 
 function errorAnswer(message: string): string {
@@ -200,8 +213,11 @@ function isSecretApproval(a: Approval): boolean {
   return !!(a.secretRequest || a.secretUse);
 }
 
+<<<<<<< HEAD
 /** How far back a look at the chat goes. */
 const HISTORY_ROWS = 60;
+=======
+>>>>>>> refs/remotes/origin/main
 /** One attempt to send a request, so that a lost answer leaves time for another. */
 const SEND_TIMEOUT_MS = 6_000;
 /** How long poll() looks for the answer to a request that was not confirmed in time. */
@@ -264,7 +280,11 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
   }
 
   /** The root thread (id = the chat id), oldest first. */
+<<<<<<< HEAD
   async function history(id: string, recent = HISTORY_ROWS): Promise<Message[]> {
+=======
+  async function history(id: string, recent = 60): Promise<Message[]> {
+>>>>>>> refs/remotes/origin/main
     const res = await clients.chat.listMessages({ chatId: id, recent, threadId: id });
     return [...res.messages].filter((m) => !m.thread || m.thread === id).sort(bySeq);
   }
@@ -506,6 +526,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     });
   }
 
+<<<<<<< HEAD
   /** The newest thing the chat's own agent wrote after `seq`. */
   function lastAnswer(msgs: Message[], seq = 0n): Message | undefined {
     return [...msgs].reverse().find(
@@ -551,6 +572,17 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
 
   /** A voice chat's news: each sub-agent that ended since the last look. */
   function speakReports(msgs: Message[], say: (text: string) => void): void {
+=======
+  /** One look for new sub-agent reports, questions and approvals; each becomes a spoken update. */
+  async function pollOnce(): Promise<void> {
+    if (!chatId) return;
+    const id = chatId;
+    const say = (text: string) => {
+      if (!closed) opts.onNews?.(text);
+    };
+    const msgs = await history(id);
+    if (unconfirmed.length > 0) await settleUnconfirmed(id, msgs);
+>>>>>>> refs/remotes/origin/main
     let seen = lastReportSeq;
     for (let i = 0; i < msgs.length; i++) {
       const m = msgs[i];

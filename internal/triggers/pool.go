@@ -52,6 +52,8 @@ type Placer interface {
 	WakeableIn(ctx context.Context, userID, poolID string) ([]machinepool.Waiter, error)
 	// RecordEventPriority records a firing's placement priority, once.
 	RecordEventPriority(ctx context.Context, eventID string, priority int32) error
+	// RecordEventDisk records the disk a firing asks of a member.
+	RecordEventDisk(ctx context.Context, eventID string, disk machinepool.DiskNeed) error
 }
 
 // poolUnsyncedReason is a pool fire's wait reason when no member has synced
@@ -223,6 +225,8 @@ func launchOnPoolAs(ctx context.Context, placer Placer, launcher Launcher, t *co
 			return nil, &launch.DeclinedError{Reason: poolWaitingPrefix + placed.Pool.Name + " (its catalog changed during this fire; it is read again)"}
 		}
 		switch d.Kind {
+		case machinepool.Never:
+			return nil, &launch.ValidationError{Reason: d.Reason(placed.Pool.Name)}
 		case machinepool.Queue:
 			turn.gated = d.Gated
 			return nil, &launch.DeclinedError{Reason: d.Reason(placed.Pool.Name)}
@@ -302,7 +306,7 @@ func (f *Firer) recordPoolWait(ctx context.Context, t *core.Trigger, ev launch.E
 		ID: uuid.NewString(), UserID: t.UserID, TriggerID: &t.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey,
 		OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload,
 		Outcome: core.TriggerEventPending, OutcomeDetail: reason, Definition: ev.Definition,
-		PlacementPriority: priority,
+		PlacementPriority: priority, PlacementDisk: ev.PlacementDisk,
 	}
 	if _, err := f.repo.CreateTriggerEvent(ctx, row); err != nil {
 		return nil, fmt.Errorf("record the pool wait of fire %s: %w", ev.DedupeKey, err)

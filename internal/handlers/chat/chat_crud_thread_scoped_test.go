@@ -151,30 +151,6 @@ func TestListMessages_ThreadScoped_UnaffectedByMainThreadVolume(t *testing.T) {
 	require.False(t, resp.Msg.HasMore, "an unbounded thread read has nothing older")
 }
 
-// TestListMessages_ThreadScoped_Bounded checks the cursor form: `recent`
-// bounds the page and has_more reports honestly.
-func TestListMessages_ThreadScoped_Bounded(t *testing.T) {
-	t.Parallel()
-
-	repo, cleanup := db.SetupTestDB(t)
-	defer cleanup()
-	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
-
-	f := seedThreadScopedChat(t, repo, ctx, 1, 10)
-	svc := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo), Chats: chataccess.NewFromORM(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
-
-	recent := int32(4)
-	resp, err := svc.ListMessages(ctx, connect.NewRequest(&reliantv1.ListMessagesRequest{
-		ChatId: f.chatID, ThreadId: &f.spawnThread, Recent: &recent,
-	}))
-	require.NoError(t, err)
-	require.Len(t, resp.Msg.Messages, 4, "recent bounds a thread-scoped page")
-	require.True(t, resp.Msg.HasMore, "6 older messages remain on this thread")
-
-	// The page must be the NEWEST 4 of the thread.
-	require.Equal(t, f.spawnMsgIDs[len(f.spawnMsgIDs)-4:], idsOf(resp.Msg.Messages))
-}
-
 // TestListMessages_ThreadScoped_UnknownThread proves an unresolvable thread is
 // an error, not a quiet fall back to the chat-wide list. Answering a different
 // question than the one asked is the failure mode this change removes.

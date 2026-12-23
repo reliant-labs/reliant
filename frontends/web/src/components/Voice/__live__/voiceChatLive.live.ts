@@ -20,7 +20,10 @@ import { TranscriptWriter, chatTranscriptSink } from "../transcriptWriter";
 import { createVoiceChat } from "../voiceChat";
 import { createVoiceTools } from "../voiceTools";
 import { readChatAudience } from "../chatAudience";
+<<<<<<< HEAD
 import { HAND_OFF_PREFIX } from "../handOff";
+=======
+>>>>>>> refs/remotes/origin/main
 import { liveClients } from "./liveClients";
 
 const live = process.env.VOICE_E2E === "1";
@@ -78,6 +81,7 @@ describe.skipIf(!live)("voice chat, live against the dev stack", () => {
     expect(status.delegated).toBe(true);
     expect(status.requests_not_confirmed_yet).toEqual([]);
     console.log(JSON.stringify({ offered: offered.definitions.map((d) => d.name), spawn_result: parsed, spawn_ms: spawnMs, completion_update: done, completion_after_ms: Date.now() - started, voice_chat: chatId }));
+<<<<<<< HEAD
   });
 
   it("in an ordinary chat, hands work to the chat's own agent: one message, one run, and a second while it is busy waits", { timeout: 12 * 60_000 }, async () => {
@@ -128,5 +132,7 @@ describe.skipIf(!live)("voice chat, live against the dev stack", () => {
     expect(news.filter((n) => n.startsWith("The chat's agent finished"))).toHaveLength(1);
     voiceChat.close();
     console.log(JSON.stringify({ ordinary_chat: chatId, offered, first: first.content, second: second.content, news }));
+=======
+>>>>>>> refs/remotes/origin/main
   });
 });
