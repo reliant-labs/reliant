@@ -83,7 +83,26 @@ describe("the shop pack's status page publication", () => {
     expect(publication?.lastWrittenAt && NOW - timestampMs(publication.lastWrittenAt)).toBe(8 * MINUTE);
   });
 
-  it("status-page-refused: a publish is refused on the free page limit, with the billing link", async () => {
+  it("status-page-failed-update: the publisher's own public sentence, word for word", async () => {
+    const { publication } = await status("status-page-failed-update").getStatusPage({ environmentId: STATUS_PAGE_ENV });
+    // control-plane internal/statuspublish/publisher.go, the write phase's `public:` text.
+    expect(publication?.lastError).toBe("writing the page to static hosting failed; it is retried automatically");
+  });
+
+  it("status-page-going-offline: private, its files still served, its addresses kept", async () => {
+    const { publication } = await status("status-page-going-offline").getStatusPage({ environmentId: STATUS_PAGE_ENV });
+    expect(publication).toMatchObject({ visibility: StatusPageVisibility.PRIVATE, publishingAvailable: true, hostname: expect.any(String) });
+    expect(publication?.revision).toBeGreaterThan(0n);
+    expect(publication?.lastWrittenAt).toBeDefined();
+  });
+
+  it("status-page-older-control-plane: no publication at all", async () => {
+    const page = await status("status-page-older-control-plane").getStatusPage({ environmentId: STATUS_PAGE_ENV });
+    expect(page.title).toBe("Shop status");
+    expect(page.publication).toBeUndefined();
+  });
+
+  it("status-page-refused: a publish is refused on the free page limit, with the server's headers", async () => {
     const client = status("status-page-refused");
     const error = await client.publishStatusPage({ environmentId: STATUS_PAGE_ENV, expectedRevision: 0n }).then(
       () => null,

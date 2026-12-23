@@ -56,12 +56,30 @@ export const STATUS_PAGE_DOMAIN = "status.shop.example.com";
 export const STATUS_PAGE_HOST = "shop-prod-status-4q7k2m.sites.reliantlabs.dev";
 
 /** How the page's publication reads: as the story has it, or as an overlay puts it. */
-export type ShopPublication = "public" | "private" | "failed-update";
+/**
+ * prod's publication: public (the story), never published, its last pass
+ * failed, unpublished a moment ago with its files still served
+ * (going-offline), or not answered at all, as an older control plane
+ * (older-control-plane).
+ */
+export type ShopPublication = "public" | "private" | "failed-update" | "going-offline" | "older-control-plane";
 
-/** prod's publication at `now`, as `kind` puts it. */
-export function publicationOf(now: number, kind: ShopPublication = "public"): StatusPagePublication {
+/** prod's publication at `now`, as `kind` puts it; undefined for an older control plane. */
+export function publicationOf(now: number, kind: ShopPublication = "public"): StatusPagePublication | undefined {
+  if (kind === "older-control-plane") return undefined;
   if (kind === "private") {
     return create(StatusPagePublicationSchema, { visibility: StatusPageVisibility.PRIVATE, revision: 0n, publishingAvailable: true });
+  }
+  if (kind === "going-offline") {
+    // Unpublished 40 seconds ago: the page is private, and its files (last written 3 minutes ago) are still served until the publisher's next pass.
+    return create(StatusPagePublicationSchema, {
+      visibility: StatusPageVisibility.PRIVATE,
+      hostname: STATUS_PAGE_HOST,
+      customHostnames: [STATUS_PAGE_DOMAIN],
+      revision: 5n,
+      lastWrittenAt: ts(now - 3 * MINUTE),
+      publishingAvailable: true,
+    });
   }
   const failed = kind === "failed-update";
   return create(StatusPagePublicationSchema, {

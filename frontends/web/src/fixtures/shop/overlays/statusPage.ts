@@ -9,6 +9,11 @@
  *   status-page-failed-update  public, the publisher's last pass failed: the
  *                              page is 8 minutes old and ages into "Status
  *                              unavailable" in 4
+ *   status-page-going-offline  unpublished a moment ago, its files still
+ *                              served: "Being taken offline", Publish offered
+ *   status-page-older-control-plane
+ *                              GetStatusPage answers no publication, as a
+ *                              control plane from before publishing does
  *   status-page-refused        private, and Publish answers the org's free
  *                              page limit (status_page_limit), headers as
  *                              control-plane sends them
@@ -41,6 +46,8 @@ const publicationAs = (name: string, publication: ShopPublication): FixturePack 
 export const statusPageOverlays: Readonly<Record<string, () => FixturePack>> = {
   "status-page-private": () => publicationAs("status-page-private", "private"),
   "status-page-failed-update": () => publicationAs("status-page-failed-update", "failed-update"),
+  "status-page-going-offline": () => publicationAs("status-page-going-offline", "going-offline"),
+  "status-page-older-control-plane": () => publicationAs("status-page-older-control-plane", "older-control-plane"),
   "status-page-refused": () =>
     defineFixturePack({
       name: "status-page-refused",
