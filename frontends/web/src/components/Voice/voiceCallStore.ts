@@ -29,7 +29,7 @@ import type { ChatAudience } from "./chatAudience";
 import { frontAgentPrompt } from "./frontAgentPrompt";
 import { publishLiveTranscript } from "./liveTranscript";
 import { TranscriptWriter, type TranscriptSink } from "./transcriptWriter";
-import { createVoiceChat, type VoiceChat, type VoiceChatClients } from "./voiceChat";
+import { createVoiceChat, voiceChatTitle, type VoiceChat, type VoiceChatClients } from "./voiceChat";
 import { VoiceSession, initialVoiceState, type SocketFactory, type VoiceState } from "./voiceSession";
 import { createVoiceTools } from "./voiceTools";
 import type { ClientToolClients } from "./clientTools";
@@ -54,10 +54,20 @@ export interface VoiceCallDeps {
   audience(chatId: string): Promise<ChatAudience>;
   /** Watches a chat's update stream: onActivity on every event. Returns the stop. */
   watchChat(chatId: string, onActivity: () => void): () => void;
+  /** The organization the app acts in now; null while it is not known. */
+  orgId?(): string | null;
   /** The model tag the voice chat's delegate runs on. */
   thinkTag: string;
   /** Calls back when a live connection may have died unnoticed (the network came back, the page was frozen). Returns the stop. */
   onConnectionDoubt?(cb: () => void): () => void;
+  /** The page on screen, to come back to. */
+  page?(): string;
+  /**
+   * Puts away the chat a call made (`title` is the name it gave it) if nothing
+   * is in it, and takes a person looking at it back to `from`. Whether it did
+   * (emptyChat.ts). `inCall`: whether another call is in it by now.
+   */
+  putAwayIfEmpty?(chat: { id: string; title: string; from: string | null; inCall: () => boolean }): Promise<boolean>;
   /** Keeps the screen on for the call (a phone that sleeps drops it). Returns the release. */
   keepAwake?(): () => void;
   /** Overrides for tests. */
@@ -179,10 +189,35 @@ interface Call {
   /** Undoes what the call holds on the page (listeners, the screen lock). */
   release: Array<() => void>;
   finishing: Promise<void> | null;
+  /** Putting its empty chat away (tidy), once it has ended. */
+  tidying: Promise<void> | null;
+  /** The name the call gave the chat it made. */
+  title: string;
+  /** The page it was started from. */
+  from: string | null;
+  /** The person began to say something, finished or not. */
+  spoke: boolean;
   opts: StartCallOptions;
 }
 
 let current: Call | null = null;
+/** The empty chats being put away now, and whether each was. */
+const puttingAway = new Map<string, Promise<boolean>>();
+
+/**
+ * Puts chat `id` away with `put`, after a call or for a page that closed too
+ * soon. Whether it is gone. Archiving stops what runs in a chat, so a call
+ * started in it meanwhile waits for this (start).
+ */
+export async function whilePuttingAway(id: string, put: () => Promise<boolean>): Promise<boolean> {
+  const putting = put().catch(() => false);
+  puttingAway.set(id, putting);
+  try {
+    return await putting;
+  } finally {
+    if (puttingAway.get(id) === putting) puttingAway.delete(id);
+  }
+}
 
 /** How loud the call is right now, 0..1 (the level meter reads it every frame). */
 export function callLevel(): number {
@@ -209,6 +244,22 @@ export const takesTyping = (s: Pick<VoiceCallState, "phase" | "chatId" | "voice"
   !!chatId && s.chatId === chatId && callActive(s.phase) && s.voice.canType;
 
 export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
+  /** A call in which nothing was said, typed or done leaves no chat behind, if it made one. */
+  async function tidy(call: Call): Promise<void> {
+    const put = deps().putAwayIfEmpty;
+    const voice = call.session.getState();
+    if (!put || call.opts.continueChatId || !call.chatReady || call.spoke || voice.transcript.length > 0 || voice.tools.length > 0 || call.writer.pending()) return;
+    const id = await call.chatReady.catch(() => null);
+    if (!id) return;
+    const inCall = () => current !== call && get().chatId === id && callActive(get().phase);
+    const gone = await whilePuttingAway(id, () => put({ id, title: call.title, from: call.from, inCall }));
+    if (!gone || current !== call) return;
+    // What went wrong stays on screen, where the call was started; trying again makes a new chat.
+    const ended = get();
+    if (ended.phase === "ended" && !ended.voice.ended && !ended.voice.lost) ended.dismiss();
+    else set({ chatId: null, arrived: false });
+  }
+
   async function finish(call: Call): Promise<void> {
     call.voiceChat.close();
     call.unwatch?.();
@@ -220,6 +271,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     // A chat still being created gets the turns when it exists.
     if (call.chatReady) await call.chatReady.catch(() => undefined);
     await call.writer.flush();
+    call.tidying = tidy(call);
     if (current !== call) return;
     set({ saving: false, saveError: call.writer.pending() ? get().saveError ?? "Some of the call is not saved. Retry saving before closing or starting another call." : null });
     const s = get();
@@ -249,8 +301,16 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     originChatId: null,
     arrived: false,
 
-    async start(opts) {
-      if (callActive(get().phase) || get().saving || current?.writer.pending()) return;
+    async start(asked) {
+      let opts = asked;
+      const busy = () => callActive(get().phase) || get().saving || !!current?.writer.pending();
+      if (busy()) return;
+      // A call in a chat being put away waits, and gets a new chat if it is gone (whilePuttingAway).
+      const putting = opts.continueChatId ? puttingAway.get(opts.continueChatId) : undefined;
+      if (putting) {
+        if (await putting) opts = { ...opts, continueChatId: null, ordinary: false };
+        if (busy()) return;
+      }
       const d = deps();
       const url = d.sessionUrl();
       if (url === null) {
@@ -269,8 +329,11 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         },
       });
       let session: VoiceSession | null = null;
+      // Fixed here: the person may change organization while the chat is made and its tools are listed.
+      const orgId = d.orgId?.() ?? null;
       const voiceChat = createVoiceChat(d.clients, {
         thinkTag: d.thinkTag,
+        orgId,
         debounceMs: d.debounceMs,
         onNews: (text, about) => session?.narrate(text, about),
         onSettled: (about) => session?.dropNarration(about),
@@ -294,25 +357,44 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         if (audience && current === call) set({ audience });
         return audience !== null;
       };
+      let live = false;
       /** The spoken turns of the chat before this call, read once. */
       let before: Promise<string[]> | null = null;
-      const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, unwatch: null, release: [], finishing: null, opts };
+      /** The ordinary chat the call is in, as it is now: read for each connection. */
+      let view: Promise<string> = Promise.resolve("");
+      const tools = createVoiceTools(voiceChat, { light: d.light, clients: d.toolClients, projectId: opts.projectId, beforeSend: () => writer.flush(), shared, ordinary, newChat: opts.continueChatId ? undefined : { orgId } });
+      /** The chat could not be made: said once, as soon as the call can speak. */
+      let chatLost = false;
+      const sayChatLost = () => {
+        const { status } = session!.getState();
+        if (!chatLost || status !== "live") return;
+        chatLost = false;
+        session!.narrate("Reliant could not create this call's chat. Nothing said on this call is saved, and no work can be started from it. After hanging up, the user can press Retry saving to keep what was said.");
+      };
+      const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, unwatch: null, release: [], finishing: null, tidying: null, title: voiceChatTitle(), from: d.page?.() ?? null, spoke: false, opts };
       session = new VoiceSession({
         url,
         protocols: () => d.protocols(),
         createSocket: d.createSocket,
         audio,
-        tools: createVoiceTools(voiceChat, { light: d.light, clients: d.toolClients, projectId: opts.projectId, beforeSend: () => writer.flush(), shared, ordinary }),
+        tools: {
+          ...tools,
+          prepare() {
+            // What the prompt says of the chat is read beside the tools' list, not after it.
+            if (ordinary) view = voiceChat.view().catch(() => "(It could not be read.)");
+            else if (opts.continueChatId) before ??= voiceChat.earlierInCall(opts.continueChatId).catch(() => []);
+            return tools.prepare();
+          },
+        },
         prompt: async (said, instructions) => {
-          const chat = ordinary ? { id: opts.continueChatId!, view: await voiceChat.view().catch(() => "(It could not be read.)") } : undefined;
-          before ??= opts.continueChatId && !ordinary ? voiceChat.earlierInCall(opts.continueChatId).catch(() => []) : Promise.resolve([]);
-          const earlier = [...(await before), ...said.map((l) => `${l.role === "user" ? "You" : "Reliant"}: ${l.content}`)];
+          const chat = ordinary ? { id: opts.continueChatId!, view: await view } : undefined;
+          const earlier = [...((await before) ?? []), ...said.map((l) => `${l.role === "user" ? "You" : "Reliant"}: ${l.content}`)];
           return frontAgentPrompt({ project: opts.projectName, now: spokenNow(), instructions, earlier, chat, shared: audience !== null });
         },
         now: d.now,
         wallNow: d.wallNow,
         onMicReady: () => {
-          const ready = opts.continueChatId ? (ordinary ? voiceChat.join : voiceChat.resume)(opts.continueChatId) : voiceChat.start(opts.projectId);
+          const ready = opts.continueChatId ? (ordinary ? voiceChat.join : voiceChat.resume)(opts.continueChatId) : voiceChat.start(opts.projectId, call.title);
           call.chatReady = ready;
           ready.then(
             (chatId) => {
@@ -329,17 +411,21 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
             },
             (err) => {
               if (current === call) set({ chatError: `The call's chat could not be created: ${errorText(err)}` });
+              chatLost = true;
+              sayChatLost();
             },
           );
         },
         onTurn: (turn) => writer.add(turn),
         onChange: (voice) => {
+          if (voice.partial) call.spoke = true;
           if (current !== call) return;
-          const was = get().phase;
           set({ voice, phase: phaseOf(voice.status) });
           publishLiveTranscript(voice, get().chatId);
           // The sound says "go ahead" the moment the call listens, the first time and after a drop.
-          if (voice.status === "live" && was !== "live") audio.cue?.();
+          if (voice.status === "live" && !live) audio.cue?.();
+          live = voice.status === "live";
+          sayChatLost();
           if (voice.status === "ended" || voice.status === "error") void finishOnce(call);
         },
       });
@@ -379,7 +465,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       set({ saving: true });
       try {
         if (!get().chatId && call.writer.pending()) {
-          const chatId = call.opts.continueChatId ? await (call.opts.ordinary ? call.voiceChat.join : call.voiceChat.resume)(call.opts.continueChatId) : await call.voiceChat.start(call.opts.projectId);
+          const chatId = call.opts.continueChatId ? await (call.opts.ordinary ? call.voiceChat.join : call.voiceChat.resume)(call.opts.continueChatId) : await call.voiceChat.start(call.opts.projectId, call.title);
           call.writer.setChat(chatId);
           set({ chatId, chatError: null });
           publishLiveTranscript(get().voice, chatId);
@@ -397,6 +483,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       const call = current;
       if (!call) return;
       await finishOnce(call);
+      await call.tidying;
       // Retrying a call that never got its chat creates one; one that did continues it.
       const chatId = get().chatId;
       await get().start({ ...call.opts, continueChatId: chatId ?? call.opts.continueChatId ?? null });
@@ -422,6 +509,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
 /** Tests: forget the current call and reset the store. */
 export function resetVoiceCallForTests(): void {
   current = null;
+  puttingAway.clear();
   publishLiveTranscript(initialVoiceState(), null);
   useVoiceCallStore.setState({
     phase: "idle",

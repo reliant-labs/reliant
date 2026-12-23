@@ -18,7 +18,7 @@ import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport
 
 import { ApprovalService, ApprovalStatus, ApprovalType } from "@/gen/reliant/v1/approval_pb";
 import {
-  ChatActivity, ChatService, ContentBlockType, DisplayStyle, MessageRole, MessageSchema, StreamingState, VoiceSpeaker, WorkflowState, WorkflowStopReason,
+  ChatActivity, ChatState, ChatService, ContentBlockType, DisplayStyle, MessageRole, MessageSchema, StreamingState, VoiceSpeaker, WorkflowState, WorkflowStopReason,
   type ContentBlockSchema, type GetChatResponse, type Message,
 } from "@/gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
@@ -42,6 +42,8 @@ type Block = MessageInitShape<typeof ContentBlockSchema>;
 export function voiceChatPack() {
   const messages: Message[] = [];
   const open = new Map<(e: ChatStreamEvent) => void, string>();
+  let title = "Voice call · Nov 18, 3:30 PM";
+  let state = ChatState.IDLE;
   let spawned = false;
   let approving = false;
   let sequence = 0;
@@ -84,8 +86,7 @@ export function voiceChatPack() {
   };
   const text = (content: string): Block => ({ type: ContentBlockType.TEXT, content });
 
-  const voiceChat = () =>
-    chat({ id: VOICE_CHAT_ID, title: "Voice call · Nov 18, 3:30 PM", activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: MINUTE });
+  const voiceChat = () => ({ ...chat({ id: VOICE_CHAT_ID, title, activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: MINUTE }), state });
   const approval = () => ({
     // As the builtin agent's manual mode raises it: the command is in the sub-agent's thread, not here.
     id: "appr-voice", chatId: VOICE_CHAT_ID, approvalType: ApprovalType.WORKFLOW_STEP, entityId: "evt-voice", status: ApprovalStatus.PENDING, title: "Approve tool execution?",
@@ -114,6 +115,8 @@ export function voiceChatPack() {
   const scenario: MockHandlers = {
     ...serve(ChatService, {
       startChat: (req) => {
+        title = req.title || title;
+        state = ChatState.IDLE;
         if (messages.length === 0) {
           add(MessageRole.USER, [text(req.messages[0]?.content ?? "")]);
           // An empty project's note for the model: a live stream carries it.
@@ -121,6 +124,11 @@ export function voiceChatPack() {
           add(MessageRole.ASSISTANT, [text("Ready.")]);
         }
         return { chat: voiceChat() };
+      },
+      updateChatState: (req) => {
+        const previousState = state;
+        if (mine(req)) state = req.state;
+        return { state: req.state, previousState };
       },
       sendMessage: (req) => {
         const content = req.messages[0]?.content ?? "";

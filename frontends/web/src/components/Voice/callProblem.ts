@@ -67,6 +67,10 @@ function billingHint(code: SessionErrorCode | SessionEndReason): Pick<CallProble
   }
 }
 
+const UNHEARD_SINCE_DROP = "Nothing you said after the connection dropped was heard.";
+
+type ProblemState = Pick<VoiceState, "status" | "error" | "errorCode" | "micProblem" | "ended" | "lost" | "unheard" | "liveAt">;
+
 /**
  * The problem to show for a call's state, or null when there is none.
  *
@@ -74,14 +78,22 @@ function billingHint(code: SessionErrorCode | SessionEndReason): Pick<CallProble
  * places one call at a time and a second start while one is live does
  * nothing, so the live call is in another tab or on another device.
  */
-export function callProblem(voice: Pick<VoiceState, "status" | "error" | "errorCode" | "micProblem" | "ended" | "lost">, ctx: ProblemContext): CallProblem | null {
+export function callProblem(voice: ProblemState, ctx: ProblemContext): CallProblem | null {
+  const problem = problemFor(voice, ctx);
+  // It said to go ahead: never leave them thinking it was heard.
+  if (!problem || voice.status !== "error" || !voice.unheard) return problem;
+  const unheard = voice.liveAt === null ? "The call did not start, so nothing you said was heard." : UNHEARD_SINCE_DROP;
+  return { ...problem, detail: [unheard, problem.detail].filter(Boolean).join(" ") };
+}
+
+function problemFor(voice: ProblemState, ctx: ProblemContext): CallProblem | null {
   if (voice.ended) {
     const { reason, message } = voice.ended;
     if (reason === "max_duration") return { title: message || "The call reached its time limit.", detail: "Start a new call to keep going." };
     if (reason === "metering_lost") return { title: message || "The call ended: its usage could not be recorded.", action: { kind: "retry", label: "Call again" } };
     return { title: message || "The call ended.", ...billingHint(reason) };
   }
-  if (voice.lost) return { title: "The call dropped.", detail: "What was said is in the chat.", action: { kind: "retry", label: "Call again" } };
+  if (voice.lost) return { title: "The call dropped.", detail: voice.unheard ? `${UNHEARD_SINCE_DROP} What was said before is in the chat.` : "What was said is in the chat.", action: { kind: "retry", label: "Call again" } };
   if (voice.status !== "error") return null;
   if (voice.micProblem) return micHelp(voice.micProblem, ctx);
   const title = voice.error || "The call could not start.";

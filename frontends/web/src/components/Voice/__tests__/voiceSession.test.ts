@@ -11,7 +11,8 @@ import { micProblemOf } from "../audio";
 import { createLightTools } from "../lightTools";
 import { bearerProtocols, boundedHistory, buildSettings, DEFAULT_TUNING, resumeSessionUrl, voiceSessionUrl, type HistoryLine } from "../voiceProtocol";
 import { VoiceSession, summarizeLatency, type SpokenTurn, type ToolRunner, type TranscriptEntry } from "../voiceSession";
-import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory } from "./fakes";
+import { callProblem } from "../callProblem";
+import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory, type FakeSocket } from "./fakes";
 
 const URL_ = "wss://api.example.com/v1/voice/session";
 
@@ -126,12 +127,141 @@ describe("VoiceSession", () => {
     expect(t.session.getState()).toMatchObject({ model: expect.stringContaining("claude-haiku-4-5"), maxSessionSeconds: 1800 });
 
     t.audio.mic(10);
-    expect(ws.pcmFrames()).toBe(0); // the mic is open, but nothing goes up before ready
+    expect(ws.pcmFrames()).toBe(0); // the server drops what comes before ready, so it is kept here
     ws.server({ type: "ready" });
     await flush();
     expect(t.session.getState()).toMatchObject({ status: "live", liveAt: 1_000_000 });
     t.audio.mic(20);
-    expect(ws.pcmFrames()).toBe(1);
+    expect(ws.pcmFrames()).toBe(2);
+  });
+
+  describe("what is said before the server is ready", () => {
+    /** One 20 ms frame holding `n`. */
+    const say = (t: ReturnType<typeof setup>, n: number) => t.audio.onFrame?.({ pcm: new Int16Array(320).fill(n).buffer, rms: 0.3, at: 0 });
+    const heard = (ws: { sent: Array<string | ArrayBuffer> }) => ws.sent.flatMap((d) => (d instanceof ArrayBuffer ? [new Int16Array(d)[0]] : []));
+    /** The server took the call; its tools are still being listed. */
+    async function taken(t: ReturnType<typeof setup>) {
+      await t.session.start();
+      expect(t.session.getState().hearing).toBe(false); // the server may still refuse the call
+      t.sockets[0].server(SESSION_EVENT);
+      await flush();
+      return t.sockets[0];
+    }
+
+    it("is sent once, in the order it was said, before what is said next", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      expect(t.session.getState()).toMatchObject({ status: "connecting", hearing: true });
+      for (const n of [1, 2, 3]) say(t, n);
+      expect(heard(ws)).toEqual([]);
+      ws.server({ type: "ready" });
+      say(t, 4);
+      expect(heard(ws)).toEqual([1, 2, 3, 4]);
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual([1, 2, 3, 4]);
+    });
+
+    it("the first words, said while it still says Connecting, are kept too", async () => {
+      const t = setup();
+      await t.session.start();
+      say(t, 1);
+      t.sockets[0].server(SESSION_EVENT);
+      say(t, 2);
+      t.sockets[0].server({ type: "ready" });
+      expect(heard(t.sockets[0])).toEqual([1, 2]);
+    });
+
+    it("a call refused before it said it listens only says why", async () => {
+      const t = setup();
+      await t.session.start();
+      say(t, 1);
+      t.sockets[0].server({ type: "error", code: "credit_exhausted", message: "Out of credit." });
+      expect(t.session.getState()).toMatchObject({ status: "error", unheard: false });
+    });
+
+    it("30 seconds are kept; from then on the call no longer says it listens, until it is ready", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      for (let n = 0; n < 1499; n++) say(t, n);
+      expect(t.session.getState().hearing).toBe(true);
+      say(t, 1499);
+      expect(t.session.getState().hearing).toBe(false);
+      say(t, 5000);
+      ws.server({ type: "ready" });
+      expect(t.session.getState().hearing).toBe(true);
+      expect(heard(ws)).toEqual(Array.from({ length: 1500 }, (_, n) => n));
+    });
+
+    it("silence is not sent, and what the mic hears once it is ready always is", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      const quiet = (n: number) => t.audio.onFrame?.({ pcm: new Int16Array(320).fill(n).buffer, rms: 0.0005, at: 0 });
+      for (let n = 0; n < 200; n++) quiet(1);
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual([]);
+      quiet(2);
+      expect(heard(ws)).toEqual([2]);
+    });
+
+    it("muting throws it away at once, and keeps nothing until unmuted", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      say(t, 1);
+      t.session.setMuted(true);
+      say(t, 2);
+      t.session.setMuted(false);
+      say(t, 3);
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual([3]);
+    });
+
+    it("hanging up throws it away: nothing goes up, even if the server says ready after", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      say(t, 1);
+      t.session.stop();
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual([]);
+      expect(t.session.getState()).toMatchObject({ status: "ended", hearing: false, unheard: false });
+      expect(t.turns).toEqual([]);
+    });
+
+    it.each([
+      ["refused", (ws: FakeSocket) => ws.server({ type: "error", code: "credit_exhausted", message: "Out of credit." })],
+      ["closed", (ws: FakeSocket) => ws.serverClose(1006)],
+    ])("a call %s before it is ready says it was not heard, and keeps nothing for the next", async (_how, breaks) => {
+      const t = setup();
+      const ws = await taken(t);
+      say(t, 1);
+      breaks(ws);
+      expect(t.session.getState()).toMatchObject({ status: "error", hearing: false, unheard: true });
+      expect(callProblem(t.session.getState(), { electron: false, mac: false })?.detail).toContain("nothing you said was heard");
+      await t.session.start();
+      expect(t.session.getState().unheard).toBe(false);
+      t.sockets[1].server(SESSION_EVENT);
+      t.sockets[1].server({ type: "ready" });
+      expect(heard(t.sockets[1])).toEqual([]);
+    });
+
+    it("a reconnect that drops again before it is ready: the next one gets it, once", async () => {
+      const t = setup();
+      const ws = await connect(t);
+      ws.serverClose(1006);
+      say(t, 1); // the call says Reconnecting
+      expect(t.session.getState().hearing).toBe(false);
+      await t.pass(250);
+      t.sockets[1].server({ ...SESSION_EVENT, resumed: true });
+      say(t, 2);
+      expect(t.session.getState()).toMatchObject({ status: "reconnecting", hearing: true });
+      t.sockets[1].serverClose(1006);
+      expect(t.session.getState().hearing).toBe(false);
+      await t.pass(1000);
+      t.sockets[2].server({ ...SESSION_EVENT, resumed: true });
+      say(t, 3);
+      t.sockets[2].server({ type: "ready" });
+      expect(heard(t.sockets[1])).toEqual([]);
+      expect(heard(t.sockets[2])).toEqual([2, 3]);
+    });
   });
 
   it("a refused microphone ends the attempt before any socket opens", async () => {

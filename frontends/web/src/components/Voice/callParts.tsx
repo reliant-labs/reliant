@@ -22,8 +22,13 @@ import { callActive, callLevel, useVoiceCallStore, type VoiceCallState } from ".
 
 const isMac = () => typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
-/** One word for where the call is. */
+/** Not live yet, but the person can talk: what they say is kept until it is. */
+const keepsWhatIsSaid = (s: Pick<VoiceCallState, "phase" | "voice">) => (s.phase === "starting" || s.phase === "reconnecting") && s.voice.hearing;
+
+/** Where the call is, in a word or a few. */
 export function callStatusLabel(s: Pick<VoiceCallState, "phase" | "voice" | "saving">): string {
+  // Not "Listening": the answer to what is said now waits for the connection.
+  if (keepsWhatIsSaid(s)) return s.voice.muted ? "Muted" : s.phase === "starting" ? "Go ahead, connecting…" : "Go ahead, reconnecting…";
   if (s.phase === "starting") return "Connecting…";
   if (s.phase === "reconnecting") return "Reconnecting…";
   if (s.phase === "live") {
@@ -64,9 +69,11 @@ const SILENT = 0.2;
  * each frame, so a level never re-renders the composer. Still under reduced
  * motion.
  */
-export function LevelMeter({ phase, muted }: { phase: VoiceCallState["phase"]; muted: boolean }) {
+export function LevelMeter({ s }: { s: Pick<VoiceCallState, "phase" | "voice"> }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const live = phase === "live" && !muted;
+  const { phase } = s;
+  const open = phase === "live" || keepsWhatIsSaid(s);
+  const live = open && !s.voice.muted;
   useEffect(() => {
     const bars = ref.current ? (Array.from(ref.current.children) as HTMLElement[]) : [];
     const rest = () => bars.forEach((b) => (b.style.height = `${SILENT * 100}%`));
@@ -88,7 +95,7 @@ export function LevelMeter({ phase, muted }: { phase: VoiceCallState["phase"]; m
     return () => cancelAnimationFrame(frame);
   }, [live]);
   return (
-    <span ref={ref} aria-hidden className={cn("flex h-4 w-4 shrink-0 items-center justify-between", !live && phase !== "live" && callActive(phase) && "animate-pulse")}>
+    <span ref={ref} aria-hidden className={cn("flex h-4 w-4 shrink-0 items-center justify-between", !open && callActive(phase) && "animate-pulse")}>
       {BARS.map((_, i) => (
         <span key={i} className={cn("w-[3px] rounded-full", live ? "bg-info" : "bg-muted-foreground")} />
       ))}
@@ -132,8 +139,9 @@ export function CallControls({ s }: { s: VoiceCallState }) {
 export function CallStatus({ s }: { s: VoiceCallState }) {
   const clock = useCallClock(s);
   return (
-    <span className="flex min-w-0 items-baseline gap-2">
-      <span role="status" className="truncate text-ui font-medium text-foreground" data-testid="voice-call-status">
+    // Wraps rather than cuts: on a narrow phone the clock goes under the words.
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span role="status" className="min-w-0 text-ui font-medium text-foreground" data-testid="voice-call-status">
         {callStatusLabel(s)}
       </span>
       {clock && (

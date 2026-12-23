@@ -66,7 +66,7 @@ function CallBar({ chatId }: { chatId?: string | null }) {
           <CallProblemNotice s={s} problem={problem} />
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-2.5 pl-1.5">
-            {active && <LevelMeter phase={s.phase} muted={s.voice.muted} />}
+            {active && <LevelMeter s={s} />}
             <CallStatus s={s} />
             {active && shared && (
               <span className="shrink-0 rounded-md bg-foreground/5 px-1.5 py-0.5 text-meta text-muted-foreground" title="Other people can read this chat and what is said on the call" data-testid="voice-call-shared">
