@@ -16,7 +16,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
-// CredentialsMetric is the counter's name, the same in the env's telemetry
+// MetricName is the counter's name, the same in the env's telemetry
 // (`forge obs metrics describe <env> reliant_auth_credentials_total`) and on a
 // process's /metrics.
 //
@@ -24,7 +24,7 @@ import (
 // envs receive what forge's MeterProvider pushes over OTLP and scrape no
 // reliant /metrics, so a Prometheus-only counter never reached prod telemetry.
 // Forge's Prometheus reader still serves it on /metrics under this name.
-const CredentialsMetric = "reliant_auth_credentials_total"
+const MetricName = "reliant_auth_credentials_total"
 
 var (
 	credentialsOnce sync.Once
@@ -43,7 +43,7 @@ func CountCredential(ctx context.Context, credential, source, channel string) {
 	credentialsOnce.Do(func() {
 		var err error
 		credentials, err = otel.GetMeterProvider().Meter("github.com/reliant-labs/reliant/internal/auth").
-			Int64Counter(CredentialsMetric,
+			Int64Counter(MetricName,
 				metric.WithUnit("{call}"),
 				metric.WithDescription("Authenticated user calls by credential kind, the validator that proved it (source) and the channel it arrived on."))
 		// An instrument the SDK refuses still comes back usable (a no-op).

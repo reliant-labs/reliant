@@ -43,7 +43,7 @@ func TestAuthCredentialsCounterIsExportedOverOTLPAndServedOnMetrics(t *testing.T
 				for _, rm := range req.GetResourceMetrics() {
 					for _, sm := range rm.GetScopeMetrics() {
 						for _, m := range sm.GetMetrics() {
-							if m.GetName() != authmetrics.CredentialsMetric {
+							if m.GetName() != authmetrics.MetricName {
 								continue
 							}
 							for _, dp := range m.GetSum().GetDataPoints() {
