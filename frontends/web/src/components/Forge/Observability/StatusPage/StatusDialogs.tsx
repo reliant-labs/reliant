@@ -44,6 +44,7 @@ import {
 import { useStatusWrite } from "@/hooks/status-queries";
 
 import { FIELD, segmentTone, SEGMENTED } from "../../controlStyles";
+import { audienceWords, usePageSeenOutside } from "./pageAudience";
 import { FieldRow, FormError, PublicPreviewBox } from "./StatusBits";
 import {
   BODY_MAX,
@@ -467,6 +468,7 @@ export interface HideDialogProps<T extends StatusSubject> {
 }
 
 export function HideDialog<T extends StatusSubject>({ update, onClose, subject, onHidden }: HideDialogProps<T>) {
+  const outside = usePageSeenOutside();
   const id = useId();
   const write = useStatusWrite(writeSubject(subject));
   const [reason, setReason] = useState("");
@@ -491,7 +493,7 @@ export function HideDialog<T extends StatusSubject>({ update, onClose, subject, 
       open={!!update}
       onClose={onClose}
       title="Hide update from the status page"
-      description="It leaves the public page within about a minute and stays here, marked hidden, with your reason. To correct it, publish a new update."
+      description={audienceWords(outside).hideDescription}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

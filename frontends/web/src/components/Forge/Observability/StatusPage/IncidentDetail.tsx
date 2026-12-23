@@ -36,6 +36,7 @@ import { useStatusWrite } from "@/hooks/status-queries";
 import { FIELD } from "../../controlStyles";
 import { useObsReadOnly } from "../obsReadOnly";
 import { ComponentStateLabel, FormError, IncidentStep, UpdateRow, When } from "./StatusBits";
+import { audienceWords, usePageSeenOutside } from "./pageAudience";
 import { HideDialog, PublishDialog, UpdateDialog, type UpdateDialogMode } from "./StatusDialogs";
 import { COMPONENT_STATES, componentNames, draftsOf, IMPACT_LABELS, isResolved, newerIncident, OVERRIDE_STATES, tsMs } from "./statusModel";
 
@@ -61,6 +62,7 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
   const [discarding, setDiscarding] = useState<StatusUpdate | null>(null);
   const write = useStatusWrite();
   const [notice, setNotice] = useState<string | null>(null);
+  const words = audienceWords(usePageSeenOutside());
 
   const done = (next: StatusIncident, message?: string) => {
     setWritten(next);
@@ -104,7 +106,7 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
             <div className="flex flex-wrap items-center gap-2 text-meta text-ink-muted">
               <IncidentStep incident={incident} />
               <Tag>{IMPACT_LABELS[incident.impact]} impact</Tag>
-              <Tag>{incident.public ? "On the public page" : "Not public"}</Tag>
+              <Tag>{words.onPage(incident.public)}</Tag>
               <When ms={tsMs(incident.startedAt)} label="Started" />
               {resolved && <When ms={tsMs(incident.resolvedAt)} label="· Resolved" />}
             </div>
@@ -237,9 +239,9 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
         onClose={() => setPublishing(null)}
         subject={incident}
         components={components}
-        onPublished={(next) => done(next, "Published. The status page shows it within about a minute.")}
+        onPublished={(next) => done(next, words.published)}
       />
-      <HideDialog update={hiding} onClose={() => setHiding(null)} subject={incident} onHidden={(next) => done(next, "Hidden. It leaves the status page within about a minute.")} />
+      <HideDialog update={hiding} onClose={() => setHiding(null)} subject={incident} onHidden={(next) => done(next, words.hidden)} />
       <ConfirmationDialog
         open={!!discarding}
         title="Discard this draft?"

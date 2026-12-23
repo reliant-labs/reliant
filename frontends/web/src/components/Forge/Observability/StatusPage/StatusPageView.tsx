@@ -14,7 +14,16 @@
  *     component a published window in progress covers is labelled "Under
  *     maintenance", linking to it;
  *   - "Open incident", which drafts one, and "Schedule maintenance", which
- *     drafts a window.
+ *     drafts a window;
+ *   - who can see the page (VisibilityCard, and its one-word chip beside the
+ *     title): private or public, its address, Preview, Publish and Unpublish.
+ *
+ * ORDER. The visibility card leads; while an incident is open, the incidents
+ * come first (a person arriving during an incident needs them before
+ * anything else), then the card, then the components. Nothing on the page
+ * says the page is live while it is private: the components card's caption
+ * and every "it shows within about a minute" follow the publication
+ * (pageAudience.ts).
  *
  * Opt-in: an environment whose current release declares no page answers
  * NotFound "status_page_not_declared", and this says how to declare one.
@@ -33,7 +42,7 @@ import Link from "@/components/forge-ui/link";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import { StatusComponentState, type StatusIncident, type StatusMaintenance, type StatusPageComponent } from "@/gen/controlplane/services/status/v1/status_pb";
-import { useStatusIncidents, useStatusMaintenance, useStatusPage } from "@/hooks/status-queries";
+import { useStatusIncidents, useStatusMaintenance, useStatusPage, useVisibleNow } from "@/hooks/status-queries";
 
 import { Header } from "../../Console/consolePageFrame";
 import { PAGE_SUBTITLES } from "../../Console/consoleCrumbs";
@@ -42,6 +51,9 @@ import { IncidentDetail } from "./IncidentDetail";
 import { MaintenanceDetail } from "./MaintenanceDetail";
 import { ScheduleMaintenanceDialog } from "./MaintenanceDialogs";
 import { NotDeclaredState } from "./NotDeclaredState";
+import { PageAudienceContext } from "./pageAudience";
+import { isLive, mayBeSeenOutside, publicationState } from "./publication";
+import { VisibilityCard, VisibilityChip } from "./VisibilityCard";
 import { ComponentStateLabel, IncidentStep, MaintenanceStep, When } from "./StatusBits";
 import { OpenIncidentDialog } from "./StatusDialogs";
 import { componentNames, describeStatusError, draftsOf, formatWindow, groupMaintenance, IMPACT_LABELS, statusErrorKind, tsMs } from "./statusModel";
@@ -57,6 +69,8 @@ export interface StatusPageHrefs {
   list: string;
   /** Observability › Dashboards, where the Uptime dashboard is. */
   dashboards: string;
+  /** Configure › Domains, where a custom domain is pointed at the page. */
+  domains: string;
 }
 
 export interface StatusPageViewProps {
@@ -125,9 +139,14 @@ export function StatusPageView({ environmentId, envName, incidentId: incidentPar
     if (maintenanceId && !pageWindow && !windowListed && !windowsFailed && moreWindows && !fetchingWindows) void fetchWindows();
   }, [maintenanceId, pageWindow, windowListed, windowsFailed, moreWindows, fetchingWindows, fetchWindows, loadedWindows.length]);
 
+  const now = useVisibleNow();
+  const publication = data?.publication;
+  const pubState = publicationState(publication, now);
+
   const header = (actions = false) => (
     <Header
       title={STATUS_PAGE_TITLE}
+      titleAccessory={data ? <VisibilityChip publication={publication} /> : undefined}
       subtitle={PAGE_SUBTITLES["status-page"]}
       actions={
         actions && canDraft
@@ -179,8 +198,35 @@ export function StatusPageView({ environmentId, envName, incidentId: incidentPar
   const selectedWindow = foundWindow ?? (readingWindows ? retained : undefined);
   const seekingWindow = !!maintenanceId && !selectedWindow && readingWindows;
 
+  // An incident is open (drafts included): the incidents lead the page.
+  const incidentsFirst = data.openIncidents.length > 0;
+  const visibility = (
+    <VisibilityCard
+      environmentId={environmentId}
+      envName={envName}
+      publication={publication}
+      canPublish={canPublish}
+      components={data.components}
+      domainsHref={hrefs.domains}
+    />
+  );
+  const incidentsCard = (
+    <IncidentsCard
+      incidents={incidents}
+      components={data.components}
+      loading={list.isLoading}
+      error={list.error}
+      includeResolved={includeResolved}
+      onIncludeResolved={onIncludeResolved}
+      hasMore={!!list.hasNextPage}
+      loadingMore={list.isFetchingNextPage}
+      onMore={() => void list.fetchNextPage()}
+      incidentHref={hrefs.incident}
+    />
+  );
+
   return (
-    <>
+    <PageAudienceContext.Provider value={mayBeSeenOutside(pubState)}>
       {header(true)}
       {readOnly && canDraft && <p className="text-meta text-ink-muted">{reason}</p>}
       <AccessNote canDraft={canDraft} canPublish={canPublish} />
@@ -231,19 +277,10 @@ export function StatusPageView({ environmentId, envName, incidentId: incidentPar
         )
       ) : (
         <>
-          <ComponentsCard title={data.title} components={data.components} incidentHref={hrefs.incident} maintenanceHref={hrefs.maintenance} />
-          <IncidentsCard
-            incidents={incidents}
-            components={data.components}
-            loading={list.isLoading}
-            error={list.error}
-            includeResolved={includeResolved}
-            onIncludeResolved={onIncludeResolved}
-            hasMore={!!list.hasNextPage}
-            loadingMore={list.isFetchingNextPage}
-            onMore={() => void list.fetchNextPage()}
-            incidentHref={hrefs.incident}
-          />
+          {incidentsFirst && incidentsCard}
+          {visibility}
+          <ComponentsCard title={data.title} live={isLive(pubState)} components={data.components} incidentHref={hrefs.incident} maintenanceHref={hrefs.maintenance} />
+          {!incidentsFirst && incidentsCard}
           {maintenanceServed && (
             <MaintenanceCard
               windows={showPast ? loadedWindows : data.maintenance}
@@ -281,7 +318,7 @@ export function StatusPageView({ environmentId, envName, incidentId: incidentPar
           onScheduled(maintenance);
         }}
       />
-    </>
+    </PageAudienceContext.Provider>
   );
 }
 
@@ -299,17 +336,21 @@ function AccessNote({ canDraft, canPublish }: { canDraft: boolean; canPublish: b
 
 interface ComponentsCardProps {
   title: string;
+  /** The page is public and written: its caption says the public page shows the Shown state, else "once public". */
+  live: boolean;
   components: readonly StatusPageComponent[];
   incidentHref: (id: string) => string;
   maintenanceHref: (id: string) => string;
 }
 
-function ComponentsCard({ title, components, incidentHref, maintenanceHref }: ComponentsCardProps) {
+function ComponentsCard({ title, live, components, incidentHref, maintenanceHref }: ComponentsCardProps) {
   return (
     <Card padding="none">
       <div className="border-b border-border-subtle px-4 py-3">
         <h2 className="text-section text-ink">{title}</h2>
-        <p className="text-meta text-ink-muted">The components your release declares, in its order. The public page shows the Shown state.</p>
+        <p className="text-meta text-ink-muted" data-testid="status-components-caption">
+          The components your release declares, in its order. {live ? "The public page shows the Shown state." : "Once public, the page shows the Shown state."}
+        </p>
       </div>
       <table className="w-full text-ui" aria-label="Components">
         <thead>

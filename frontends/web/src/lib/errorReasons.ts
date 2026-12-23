@@ -340,6 +340,16 @@ export const ERROR_REASONS = [
   "console_session_required",
   /** FailedPrecondition: a maintenance window that has started cannot be cancelled (or its start moved); end it instead. */
   "maintenance_started",
+  /** FailedPrecondition: the org's free public status page is in use; publishing another needs billing (the link: errorActionUrl). */
+  "status_page_limit",
+  /** FailedPrecondition: this control plane does not publish status pages (publication.publishing_available is false). */
+  "status_publishing_unavailable",
+  /** FailedPrecondition: an unclaimed deploy's organization cannot publish a status page; it is claimed first. */
+  "claimable_ineligible",
+  /** FailedPrecondition: the page was taken down for abuse and is never published again. */
+  "status_page_taken_down",
+  /** FailedPrecondition: the page's app moved to another organization; it is never published again. */
+  "status_page_app_moved",
 ] as const;
 
 export type ErrorReason = (typeof ERROR_REASONS)[number];
@@ -378,10 +388,41 @@ export const ENTITLEMENT_REASONS = [
 const REASON_HEADER = "x-forge-error-reason";
 
 /**
+ * The link where a person resolves `err` (a page limit's billing setup), or
+ * null: the x-forge-error-action-url header, else the https link the
+ * refusal's own message names (control-plane writes it there too, for a
+ * browser the header is hidden from). Only an https URL is ever returned.
+ */
+export function errorActionUrl(err: unknown): string | null {
+  const ce = asConnectError(err);
+  if (!ce) return null;
+  const candidates = [ce.metadata.get(ACTION_URL_HEADER) ?? "", ...(ce.rawMessage.match(/https:\/\/[^\s"'<>]+/g) ?? [])];
+  for (const candidate of candidates) {
+    const trimmed = candidate.trim().replace(/[.,;:)\]]+$/, "");
+    if (!trimmed) continue;
+    try {
+      const url = new URL(trimmed);
+      if (url.protocol === "https:") return url.href;
+    } catch {
+      // Not a URL: try the next.
+    }
+  }
+  return null;
+}
+
+/**
  * The scopes a `scope_missing` refusal names, comma-separated. Structured, so
  * the deploy panel can say which grant to ask for without parsing a sentence.
  */
 const ERROR_SCOPES_HEADER = "x-forge-error-scopes";
+
+/**
+ * Where a person resolves a refusal (control-plane's ActionURLHeader): a
+ * status_page_limit's billing link. Not in forge's default CORS expose list,
+ * so a cross-origin browser may not see it: errorActionUrl falls back to the
+ * link the same refusal's message ends with.
+ */
+const ACTION_URL_HEADER = "x-forge-error-action-url";
 
 /**
  * The chat a `worktree_subagent_running` refusal's sub-agent belongs to

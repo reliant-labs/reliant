@@ -37,7 +37,8 @@ import { useObsReadOnly } from "../obsReadOnly";
 import { EditMaintenanceDialog } from "./MaintenanceDialogs";
 import { FormError, MaintenanceStep, UpdateRow, When } from "./StatusBits";
 import { HideDialog, PublishDialog, UpdateDialog, type UpdateDialogMode } from "./StatusDialogs";
-import { componentNames, draftsOf, formatWindow, mayChangeMaintenance, newerIncident, PUBLIC_DELAY, tsMs } from "./statusModel";
+import { audienceWords, usePageSeenOutside } from "./pageAudience";
+import { componentNames, draftsOf, formatWindow, mayChangeMaintenance, newerIncident, tsMs } from "./statusModel";
 
 export interface MaintenanceDetailProps {
   maintenance: StatusMaintenance;
@@ -64,6 +65,7 @@ export function MaintenanceDetail({ maintenance: read, components, canDraft, can
   const [ending, setEnding] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const write = useStatusWrite("maintenance");
+  const words = audienceWords(usePageSeenOutside());
   const [notice, setNotice] = useState<string | null>(null);
 
   const done = (next: StatusMaintenance, message?: string) => {
@@ -88,13 +90,13 @@ export function MaintenanceDetail({ maintenance: read, components, canDraft, can
     const res = await write.run((calls) => calls.updateMaintenance({ maintenanceId: maintenance.id, expectedRevision: maintenance.revision, endsAt: timestampNow() }));
     setEnding(false);
     if (res?.maintenance)
-      done(res.maintenance, maintenance.publishedAt ? `Ended. The status page shows it completed ${PUBLIC_DELAY}; publish a Completed update to tell your users.` : "Ended.");
+      done(res.maintenance, maintenance.publishedAt ? words.windowEnded : "Ended.");
   };
 
   const cancel = async () => {
     const res = await write.run((calls) => calls.cancelMaintenance({ maintenanceId: maintenance.id, expectedRevision: maintenance.revision }));
     setCancelling(false);
-    if (res?.maintenance) done(res.maintenance, maintenance.publishedAt ? `Cancelled. It leaves the status page ${PUBLIC_DELAY}.` : "Cancelled.");
+    if (res?.maintenance) done(res.maintenance, maintenance.publishedAt ? words.windowCancelled : "Cancelled.");
   };
 
   const names = componentNames(components);
@@ -120,7 +122,7 @@ export function MaintenanceDetail({ maintenance: read, components, canDraft, can
             <h2 className="text-section text-ink">{maintenance.title}</h2>
             <div className="flex flex-wrap items-center gap-2 text-meta text-ink-muted">
               <MaintenanceStep maintenance={maintenance} />
-              <Tag>{maintenance.public ? "On the public page" : "Not public"}</Tag>
+              <Tag>{words.onPage(maintenance.public)}</Tag>
               <span data-testid="status-maintenance-window">{formatWindow(tsMs(maintenance.startsAt), tsMs(maintenance.endsAt))}</span>
               {cancelled && <When ms={tsMs(maintenance.cancelledAt)} label="· Cancelled" />}
             </div>
@@ -211,15 +213,15 @@ export function MaintenanceDetail({ maintenance: read, components, canDraft, can
         onClose={() => setPublishing(null)}
         subject={maintenance}
         components={components}
-        onPublished={(next) => done(next, `Published. The status page shows it ${PUBLIC_DELAY}.`)}
+        onPublished={(next) => done(next, words.published)}
       />
-      <HideDialog update={hiding} onClose={() => setHiding(null)} subject={maintenance} onHidden={(next) => done(next, `Hidden. It leaves the status page ${PUBLIC_DELAY}.`)} />
+      <HideDialog update={hiding} onClose={() => setHiding(null)} subject={maintenance} onHidden={(next) => done(next, words.hidden)} />
       <EditMaintenanceDialog
         open={editingWindow}
         onClose={() => setEditingWindow(false)}
         maintenance={maintenance}
         components={components}
-        onSaved={(next) => done(next, next.publishedAt ? `Saved. The status page shows the change ${PUBLIC_DELAY}.` : "Saved.")}
+        onSaved={(next) => done(next, next.publishedAt ? words.windowSaved : "Saved.")}
       />
       <ConfirmationDialog
         open={!!discarding}
@@ -236,7 +238,7 @@ export function MaintenanceDetail({ maintenance: read, components, canDraft, can
         title="End this maintenance now?"
         description={
           maintenance.publishedAt
-            ? "The window ends now: the status page shows it completed, and its alert silence ends. Publish a Completed update to tell your users the work is done."
+            ? words.windowEndConfirm
             : "The window ends now. It is not public."
         }
         confirmLabel="End now"

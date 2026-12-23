@@ -34,6 +34,7 @@ import { StatusMaintenanceStatus, type StatusMaintenance, type StatusPageCompone
 import { useStatusWrite } from "@/hooks/status-queries";
 
 import { FIELD } from "../../controlStyles";
+import { audienceWords, usePageSeenOutside } from "./pageAudience";
 import { FieldRow, FormError } from "./StatusBits";
 import { TEXTAREA } from "./StatusDialogs";
 import { BODY_MAX, fromLocalInput, TITLE_MAX, toLocalInput, tsMs, windowProblem } from "./statusModel";
@@ -238,6 +239,7 @@ export interface EditMaintenanceDialogProps {
 }
 
 export function EditMaintenanceDialog({ open, onClose, maintenance, components, onSaved }: EditMaintenanceDialogProps) {
+  const outside = usePageSeenOutside();
   const id = useId();
   const write = useStatusWrite("maintenance");
   const [title, setTitle] = useState("");
@@ -314,7 +316,7 @@ export function EditMaintenanceDialog({ open, onClose, maintenance, components, 
       title="Edit maintenance window"
       description={
         maintenance.publishedAt
-          ? "It is published: the status page shows the change within about a minute. Publish an update too if your users should hear why."
+          ? audienceWords(outside).windowEditPublished
           : "It is a draft: nothing is public until a person publishes its first update."
       }
       size="lg"
