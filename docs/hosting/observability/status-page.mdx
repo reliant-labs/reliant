@@ -76,6 +76,8 @@ Open **Observability › Uptime & Status page** in the console with the environm
 | **Public** | Anyone can open it, at the address shown, and at the others under "Also at". |
 | **Being taken offline** | Someone made it private (Unpublish…). It may still open for about a minute, until Reliant removes it. |
 
+If the card says **Publishing isn't available on this control plane yet**, the page stays private and can't be made public or served from a custom domain until publishing is switched on; Preview still shows exactly what it would say.
+
 **Preview** shows exactly the page Reliant would write now, private or not. **Publish…** lists what becomes public (the page's title and links, each component's name, description, current state and up to 90 days of daily uptime, and every incident and maintenance update already published) and what never does (drafts, hidden updates, who wrote anything, your checks and the addresses they test, errors, response times and alerts). Making the page public needs the `status:publish` permission and a person signed in to the console in a browser: a CLI login, a token, or an agent acting for you cannot.
 
 Your organization gets one public status page free. Publishing a second needs Reliant Cloud billing, and the console links to where you set it up.
