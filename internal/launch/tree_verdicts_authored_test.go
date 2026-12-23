@@ -441,28 +441,9 @@ func TestTreeVerdictCache_HoldsNoLockWhileReadingOrValidating(t *testing.T) {
 	require.Greater(t, reads, first, "a kept verdict is checked by reading again")
 }
 
-// verdictBytes is about what one kept verdict holds: its strings, digests and
-// findings, and what the maps and slices around them cost.
-func verdictBytes(v *treeVerdict) int {
-	const mapEntry, finding, stringHeader = 64, 128, 16
-	n := 0
-	for _, m := range []map[string][sha256.Size]byte{v.children, v.presets} {
-		for name := range m {
-			n += mapEntry + len(name)
-		}
-	}
-	for _, e := range v.result.All() {
-		n += finding + len(e.Category) + len(e.Field) + len(e.Message) + len(e.Suggestion)
-		for _, p := range e.Path {
-			n += stringHeader + len(p)
-		}
-	}
-	return n
-}
-
-// The memo is bounded by a count, which bounds its memory only while a verdict
-// is small: 1,024 of the largest builtin's fit in 16 MiB. The log also gives
-// the same workflow with every node reference broken.
+// What a kept verdict costs for the largest builtin: as many as the memo may
+// count fit its bytes many times over, so they bound only broken workflows. The
+// log also gives the same workflow with every node reference broken.
 func TestTreeVerdict_IsSmall(t *testing.T) {
 	const largest = "daily-brief.yaml"
 	data, err := builtin.BuiltinWorkflowsFS.ReadFile(largest)
@@ -470,13 +451,68 @@ func TestTreeVerdict_IsSmall(t *testing.T) {
 	user := uuid.NewString()
 	size := func(def string) (bytes, findings int) {
 		v := analyzeRecorded(parseVerdictWorkflow(t, def), validation.ValidationOptions{WorkflowLoader: authoredLoader(user, nil), Authoring: true})
-		return verdictBytes(v), len(v.result.All())
+		return v.size(), len(v.result.All())
 	}
 	bytes, findings := size(string(data))
 	t.Logf("%s (%d bytes): verdict %d bytes, %d findings, x%d = %d KiB", largest, len(data), bytes, findings, treeVerdictCacheSize, bytes*treeVerdictCacheSize>>10)
-	require.Less(t, bytes*treeVerdictCacheSize, 16<<20)
+	require.Less(t, bytes*treeVerdictCacheSize, treeVerdictCacheBytes/4)
 	bytes, findings = size(strings.ReplaceAll(string(data), "nodes.", "nodez."))
-	t.Logf("%s with every node reference broken: verdict %d bytes, %d findings, x%d = %d KiB", largest, bytes, findings, treeVerdictCacheSize, bytes*treeVerdictCacheSize>>10)
+	t.Logf("%s with every node reference broken: verdict %d bytes, %d findings, %d fit in the memo", largest, bytes, findings, treeVerdictCacheBytes/bytes)
+	require.Less(t, bytes, treeVerdictCacheBytes)
+}
+
+// verdictOf is a verdict with one finding of n bytes.
+func verdictOf(n int) *treeVerdict {
+	v := newTreeVerdict()
+	v.result = validation.NewResult()
+	v.result.AddError(validation.CategoryStructure, nil, "", strings.Repeat("x", n))
+	return v
+}
+
+// heldBytes is what the memo's verdicts add up to, counted afresh.
+func heldBytes(c *treeVerdictCache) int {
+	n := 0
+	for _, v := range c.items {
+		n += v.size()
+	}
+	return n
+}
+
+// Large verdicts are bounded by their bytes, long before their number: the
+// oldest go first, and a verdict replaced is the newest and counted once.
+func TestTreeVerdictCache_DropsTheOldestBeyondItsBytes(t *testing.T) {
+	c := newTreeVerdictCache()
+	key := func(i int) [sha256.Size]byte { return sha256.Sum256([]byte(strconv.Itoa(i))) }
+	kept := func(i int) bool { _, ok := c.get(key(i)); return ok }
+	const each = treeVerdictCacheBytes / 5 // with what is counted around it, four fit
+	for i := range 4 {
+		c.add(key(i), verdictOf(each/9*8))
+	}
+	require.Len(t, c.items, 4)
+	c.add(key(0), verdictOf(each/9*8))
+	require.Len(t, c.items, 4, "a replaced verdict is counted once")
+	c.add(key(4), verdictOf(each/9*8))
+
+	require.True(t, kept(0), "replaced, so newer than the rest")
+	require.False(t, kept(1), "the oldest goes")
+	require.True(t, kept(4))
+	require.LessOrEqual(t, c.bytes, treeVerdictCacheBytes)
+	require.Equal(t, heldBytes(c), c.bytes)
+	require.Len(t, c.order, len(c.items))
+}
+
+// A verdict larger than the whole memo is not kept, and pushes none out.
+func TestTreeVerdictCache_LeavesOutAVerdictLargerThanItself(t *testing.T) {
+	c := newTreeVerdictCache()
+	small, large := sha256.Sum256([]byte("small")), sha256.Sum256([]byte("large"))
+	c.add(small, verdictOf(10))
+	c.add(large, verdictOf(treeVerdictCacheBytes))
+	_, ok := c.get(large)
+	require.False(t, ok)
+	_, ok = c.get(small)
+	require.True(t, ok)
+	require.Equal(t, heldBytes(c), c.bytes)
+	require.Len(t, c.order, 1)
 }
 
 // The memo holds a fixed number of verdicts and drops the oldest.

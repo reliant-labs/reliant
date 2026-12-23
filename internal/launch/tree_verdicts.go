@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -20,6 +21,12 @@ import (
 // treeVerdictCacheSize bounds the memoized verdicts: one per distinct
 // (workflow definition, scope), so a few per activated workflow.
 const treeVerdictCacheSize = 1024
+
+// treeVerdictCacheBytes bounds what they hold together (treeVerdict.size). A
+// valid workflow's verdict is next to nothing, but a badly broken one's lists
+// every finding: about 140 KB for the largest builtin with each of its node
+// references broken.
+const treeVerdictCacheBytes = 16 << 20
 
 // treeVerdicts memoizes validateResolvedWorkflowTree and
 // AnalyzeAuthoredWorkflow. Static analysis of a workflow tree is a pure
@@ -47,6 +54,7 @@ type treeVerdictCache struct {
 	mu      sync.Mutex
 	items   map[[sha256.Size]byte]*treeVerdict
 	order   [][sha256.Size]byte // insertion order, oldest first
+	bytes   int                 // the size of every item
 	flights map[[sha256.Size]byte]*treeFlight
 }
 
@@ -176,14 +184,25 @@ func (c *treeVerdictCache) get(key [sha256.Size]byte) (*treeVerdict, bool) {
 	return v, ok
 }
 
+// add keeps v as key's verdict, dropping the oldest ones beyond the memo's
+// bounds. A verdict larger than all of them may be together is not kept, and
+// costs no other its place.
 func (c *treeVerdictCache) add(key [sha256.Size]byte, v *treeVerdict) {
+	v.bytes = v.size()
+	if v.bytes > treeVerdictCacheBytes {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, ok := c.items[key]; !ok {
-		c.order = append(c.order, key)
+	if old, ok := c.items[key]; ok {
+		c.bytes -= old.bytes
+		c.order = slices.DeleteFunc(c.order, func(k [sha256.Size]byte) bool { return k == key })
 	}
 	c.items[key] = v
-	for len(c.order) > treeVerdictCacheSize {
+	c.order = append(c.order, key)
+	c.bytes += v.bytes
+	for len(c.order) > treeVerdictCacheSize || c.bytes > treeVerdictCacheBytes {
+		c.bytes -= c.items[c.order[0]].bytes
 		delete(c.items, c.order[0])
 		c.order = c.order[1:]
 	}
@@ -254,6 +273,38 @@ type treeVerdict struct {
 	lookupErr error
 	// result is every finding. Callers share it and must not change it.
 	result *validation.Result
+	// bytes is the verdict's size as the memo counted it, set when it is added.
+	bytes int
+}
+
+// size estimates the memory a kept verdict holds. It is meant to err high: each
+// constant is rounded up from what the runtime allocates, maps and slices are
+// taken at their emptiest, and a string shared with another finding is counted
+// again.
+func (v *treeVerdict) size() int {
+	const (
+		verdict = 2048 // the structs, two maps' first groups, and its place in the memo
+		load    = 160  // a map slot: a name's header and its digest
+		finding = 160  // a validation.Error and the pointer to it
+		header  = 32   // a string's header in a path
+	)
+	text := func(s string) int { return len(s) + len(s)/8 + 16 }
+	n := verdict
+	for _, loads := range []map[string][sha256.Size]byte{v.children, v.presets} {
+		for name := range loads {
+			n += load + text(name)
+		}
+	}
+	if v.result == nil {
+		return n
+	}
+	for _, e := range v.result.All() {
+		n += finding + text(string(e.Category)) + text(e.Field) + text(e.Message) + text(e.Suggestion)
+		for _, p := range e.Path {
+			n += header + text(p)
+		}
+	}
+	return n
 }
 
 func newTreeVerdict() *treeVerdict {
