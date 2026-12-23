@@ -160,8 +160,15 @@ type GetIdentityStatusResponse struct {
 	// sentence a console or CLI can show as it stands. Empty when the identity
 	// names no sender, or mail_sending_domain is in use.
 	MailSendingNote string `protobuf:"bytes,30,opt,name=mail_sending_note,json=mailSendingNote,proto3" json:"mail_sending_note,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The mobile apps this identity's broker signs in, as recorded from the
+	// environment's declaration. Empty when it declares none.
+	ClientApps []*v1.IdentityClientApp `protobuf:"bytes,31,rep,name=client_apps,json=clientApps,proto3" json:"client_apps,omitempty"`
+	// The broker sign-in page the control plane resolved for them
+	// (login_origin_workload's origin + "/auth/sign-in"). Empty when none was
+	// needed.
+	ClientAppSignInUrl string `protobuf:"bytes,32,opt,name=client_app_sign_in_url,json=clientAppSignInUrl,proto3" json:"client_app_sign_in_url,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GetIdentityStatusResponse) Reset() {
@@ -400,6 +407,20 @@ func (x *GetIdentityStatusResponse) GetMailSendingDomain() string {
 func (x *GetIdentityStatusResponse) GetMailSendingNote() string {
 	if x != nil {
 		return x.MailSendingNote
+	}
+	return ""
+}
+
+func (x *GetIdentityStatusResponse) GetClientApps() []*v1.IdentityClientApp {
+	if x != nil {
+		return x.ClientApps
+	}
+	return nil
+}
+
+func (x *GetIdentityStatusResponse) GetClientAppSignInUrl() string {
+	if x != nil {
+		return x.ClientAppSignInUrl
 	}
 	return ""
 }
@@ -2191,7 +2212,7 @@ const file_services_identity_v1_identity_proto_rawDesc = "" +
 	"\x18GetIdentityStatusRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x1a\n" +
-	"\bidentity\x18\x03 \x01(\tR\bidentity\"\xe5\v\n" +
+	"\bidentity\x18\x03 \x01(\tR\bidentity\"\xde\f\n" +
 	"\x19GetIdentityStatusResponse\x12!\n" +
 	"\fhas_instance\x18\x01 \x01(\bR\vhasInstance\x124\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1e.controlplane.v1.IdentityStateR\x05state\x12\x16\n" +
@@ -2227,7 +2248,10 @@ const file_services_identity_v1_identity_proto_rawDesc = "" +
 	"\x0eowners_pending\x18\x1b \x03(\tR\rownersPending\x12\x1a\n" +
 	"\bidentity\x18\x1c \x01(\tR\bidentity\x12.\n" +
 	"\x13mail_sending_domain\x18\x1d \x01(\tR\x11mailSendingDomain\x12*\n" +
-	"\x11mail_sending_note\x18\x1e \x01(\tR\x0fmailSendingNote\"\x9e\x02\n" +
+	"\x11mail_sending_note\x18\x1e \x01(\tR\x0fmailSendingNote\x12C\n" +
+	"\vclient_apps\x18\x1f \x03(\v2\".controlplane.v1.IdentityClientAppR\n" +
+	"clientApps\x122\n" +
+	"\x16client_app_sign_in_url\x18  \x01(\tR\x12clientAppSignInUrl\"\x9e\x02\n" +
 	"\x18ListIdentityUsersRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x19\n" +
@@ -2428,14 +2452,15 @@ var file_services_identity_v1_identity_proto_goTypes = []any{
 	(v1.IdentityNotEnabledReason)(0),          // 35: controlplane.v1.IdentityNotEnabledReason
 	(*v1.IdentityEnvironment)(nil),            // 36: controlplane.v1.IdentityEnvironment
 	(*v1.IdentitySocialStatus)(nil),           // 37: controlplane.v1.IdentitySocialStatus
-	(v1.IdentityUserState)(0),                 // 38: controlplane.v1.IdentityUserState
-	(*v1.IdentityUser)(nil),                   // 39: controlplane.v1.IdentityUser
-	(*v1.IdentityRole)(nil),                   // 40: controlplane.v1.IdentityRole
-	(*v1.IdentityPasswordCode)(nil),           // 41: controlplane.v1.IdentityPasswordCode
-	(*v1.IdentitySummary)(nil),                // 42: controlplane.v1.IdentitySummary
-	(*v1.ImportIdentityUser)(nil),             // 43: controlplane.v1.ImportIdentityUser
-	(*v1.ImportIdentityResult)(nil),           // 44: controlplane.v1.ImportIdentityResult
-	(*v1.IdentitySocialCheck)(nil),            // 45: controlplane.v1.IdentitySocialCheck
+	(*v1.IdentityClientApp)(nil),              // 38: controlplane.v1.IdentityClientApp
+	(v1.IdentityUserState)(0),                 // 39: controlplane.v1.IdentityUserState
+	(*v1.IdentityUser)(nil),                   // 40: controlplane.v1.IdentityUser
+	(*v1.IdentityRole)(nil),                   // 41: controlplane.v1.IdentityRole
+	(*v1.IdentityPasswordCode)(nil),           // 42: controlplane.v1.IdentityPasswordCode
+	(*v1.IdentitySummary)(nil),                // 43: controlplane.v1.IdentitySummary
+	(*v1.ImportIdentityUser)(nil),             // 44: controlplane.v1.ImportIdentityUser
+	(*v1.ImportIdentityResult)(nil),           // 45: controlplane.v1.ImportIdentityResult
+	(*v1.IdentitySocialCheck)(nil),            // 46: controlplane.v1.IdentitySocialCheck
 }
 var file_services_identity_v1_identity_proto_depIdxs = []int32{
 	30, // 0: controlplane.v1.GetIdentityStatusResponse.state:type_name -> controlplane.v1.IdentityState
@@ -2449,54 +2474,55 @@ var file_services_identity_v1_identity_proto_depIdxs = []int32{
 	36, // 8: controlplane.v1.GetIdentityStatusResponse.owner_environment:type_name -> controlplane.v1.IdentityEnvironment
 	36, // 9: controlplane.v1.GetIdentityStatusResponse.sharer_environments:type_name -> controlplane.v1.IdentityEnvironment
 	37, // 10: controlplane.v1.GetIdentityStatusResponse.social:type_name -> controlplane.v1.IdentitySocialStatus
-	38, // 11: controlplane.v1.ListIdentityUsersRequest.state:type_name -> controlplane.v1.IdentityUserState
-	39, // 12: controlplane.v1.ListIdentityUsersResponse.users:type_name -> controlplane.v1.IdentityUser
-	40, // 13: controlplane.v1.ListIdentityUsersResponse.roles:type_name -> controlplane.v1.IdentityRole
-	39, // 14: controlplane.v1.GetIdentityUserResponse.user:type_name -> controlplane.v1.IdentityUser
-	41, // 15: controlplane.v1.InviteIdentityUserResponse.code:type_name -> controlplane.v1.IdentityPasswordCode
-	39, // 16: controlplane.v1.SetIdentityUserRolesResponse.user:type_name -> controlplane.v1.IdentityUser
-	41, // 17: controlplane.v1.SendIdentityPasswordResetResponse.code:type_name -> controlplane.v1.IdentityPasswordCode
-	33, // 18: controlplane.v1.RequestIdentityExportResponse.expires_at:type_name -> google.protobuf.Timestamp
-	33, // 19: controlplane.v1.GetIdentityExportURLResponse.expires_at:type_name -> google.protobuf.Timestamp
-	42, // 20: controlplane.v1.ListIdentitiesResponse.identities:type_name -> controlplane.v1.IdentitySummary
-	43, // 21: controlplane.v1.ImportIdentityUsersRequest.users:type_name -> controlplane.v1.ImportIdentityUser
-	44, // 22: controlplane.v1.ImportIdentityUsersResponse.results:type_name -> controlplane.v1.ImportIdentityResult
-	45, // 23: controlplane.v1.CheckIdentitySocialSignInResponse.providers:type_name -> controlplane.v1.IdentitySocialCheck
-	0,  // 24: controlplane.v1.IdentityService.GetIdentityStatus:input_type -> controlplane.v1.GetIdentityStatusRequest
-	24, // 25: controlplane.v1.IdentityService.ListIdentities:input_type -> controlplane.v1.ListIdentitiesRequest
-	2,  // 26: controlplane.v1.IdentityService.ListUsers:input_type -> controlplane.v1.ListIdentityUsersRequest
-	4,  // 27: controlplane.v1.IdentityService.GetUser:input_type -> controlplane.v1.GetIdentityUserRequest
-	6,  // 28: controlplane.v1.IdentityService.InviteUser:input_type -> controlplane.v1.InviteIdentityUserRequest
-	8,  // 29: controlplane.v1.IdentityService.SetUserRoles:input_type -> controlplane.v1.SetIdentityUserRolesRequest
-	10, // 30: controlplane.v1.IdentityService.SendPasswordReset:input_type -> controlplane.v1.SendIdentityPasswordResetRequest
-	12, // 31: controlplane.v1.IdentityService.LockUser:input_type -> controlplane.v1.LockIdentityUserRequest
-	14, // 32: controlplane.v1.IdentityService.UnlockUser:input_type -> controlplane.v1.UnlockIdentityUserRequest
-	16, // 33: controlplane.v1.IdentityService.DeleteUser:input_type -> controlplane.v1.DeleteIdentityUserRequest
-	18, // 34: controlplane.v1.IdentityService.RevokeSessions:input_type -> controlplane.v1.RevokeIdentitySessionsRequest
-	20, // 35: controlplane.v1.IdentityService.RequestExport:input_type -> controlplane.v1.RequestIdentityExportRequest
-	22, // 36: controlplane.v1.IdentityService.GetExportURL:input_type -> controlplane.v1.GetIdentityExportURLRequest
-	26, // 37: controlplane.v1.IdentityService.ImportUsers:input_type -> controlplane.v1.ImportIdentityUsersRequest
-	28, // 38: controlplane.v1.IdentityService.CheckSocialSignIn:input_type -> controlplane.v1.CheckIdentitySocialSignInRequest
-	1,  // 39: controlplane.v1.IdentityService.GetIdentityStatus:output_type -> controlplane.v1.GetIdentityStatusResponse
-	25, // 40: controlplane.v1.IdentityService.ListIdentities:output_type -> controlplane.v1.ListIdentitiesResponse
-	3,  // 41: controlplane.v1.IdentityService.ListUsers:output_type -> controlplane.v1.ListIdentityUsersResponse
-	5,  // 42: controlplane.v1.IdentityService.GetUser:output_type -> controlplane.v1.GetIdentityUserResponse
-	7,  // 43: controlplane.v1.IdentityService.InviteUser:output_type -> controlplane.v1.InviteIdentityUserResponse
-	9,  // 44: controlplane.v1.IdentityService.SetUserRoles:output_type -> controlplane.v1.SetIdentityUserRolesResponse
-	11, // 45: controlplane.v1.IdentityService.SendPasswordReset:output_type -> controlplane.v1.SendIdentityPasswordResetResponse
-	13, // 46: controlplane.v1.IdentityService.LockUser:output_type -> controlplane.v1.LockIdentityUserResponse
-	15, // 47: controlplane.v1.IdentityService.UnlockUser:output_type -> controlplane.v1.UnlockIdentityUserResponse
-	17, // 48: controlplane.v1.IdentityService.DeleteUser:output_type -> controlplane.v1.DeleteIdentityUserResponse
-	19, // 49: controlplane.v1.IdentityService.RevokeSessions:output_type -> controlplane.v1.RevokeIdentitySessionsResponse
-	21, // 50: controlplane.v1.IdentityService.RequestExport:output_type -> controlplane.v1.RequestIdentityExportResponse
-	23, // 51: controlplane.v1.IdentityService.GetExportURL:output_type -> controlplane.v1.GetIdentityExportURLResponse
-	27, // 52: controlplane.v1.IdentityService.ImportUsers:output_type -> controlplane.v1.ImportIdentityUsersResponse
-	29, // 53: controlplane.v1.IdentityService.CheckSocialSignIn:output_type -> controlplane.v1.CheckIdentitySocialSignInResponse
-	39, // [39:54] is the sub-list for method output_type
-	24, // [24:39] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	38, // 11: controlplane.v1.GetIdentityStatusResponse.client_apps:type_name -> controlplane.v1.IdentityClientApp
+	39, // 12: controlplane.v1.ListIdentityUsersRequest.state:type_name -> controlplane.v1.IdentityUserState
+	40, // 13: controlplane.v1.ListIdentityUsersResponse.users:type_name -> controlplane.v1.IdentityUser
+	41, // 14: controlplane.v1.ListIdentityUsersResponse.roles:type_name -> controlplane.v1.IdentityRole
+	40, // 15: controlplane.v1.GetIdentityUserResponse.user:type_name -> controlplane.v1.IdentityUser
+	42, // 16: controlplane.v1.InviteIdentityUserResponse.code:type_name -> controlplane.v1.IdentityPasswordCode
+	40, // 17: controlplane.v1.SetIdentityUserRolesResponse.user:type_name -> controlplane.v1.IdentityUser
+	42, // 18: controlplane.v1.SendIdentityPasswordResetResponse.code:type_name -> controlplane.v1.IdentityPasswordCode
+	33, // 19: controlplane.v1.RequestIdentityExportResponse.expires_at:type_name -> google.protobuf.Timestamp
+	33, // 20: controlplane.v1.GetIdentityExportURLResponse.expires_at:type_name -> google.protobuf.Timestamp
+	43, // 21: controlplane.v1.ListIdentitiesResponse.identities:type_name -> controlplane.v1.IdentitySummary
+	44, // 22: controlplane.v1.ImportIdentityUsersRequest.users:type_name -> controlplane.v1.ImportIdentityUser
+	45, // 23: controlplane.v1.ImportIdentityUsersResponse.results:type_name -> controlplane.v1.ImportIdentityResult
+	46, // 24: controlplane.v1.CheckIdentitySocialSignInResponse.providers:type_name -> controlplane.v1.IdentitySocialCheck
+	0,  // 25: controlplane.v1.IdentityService.GetIdentityStatus:input_type -> controlplane.v1.GetIdentityStatusRequest
+	24, // 26: controlplane.v1.IdentityService.ListIdentities:input_type -> controlplane.v1.ListIdentitiesRequest
+	2,  // 27: controlplane.v1.IdentityService.ListUsers:input_type -> controlplane.v1.ListIdentityUsersRequest
+	4,  // 28: controlplane.v1.IdentityService.GetUser:input_type -> controlplane.v1.GetIdentityUserRequest
+	6,  // 29: controlplane.v1.IdentityService.InviteUser:input_type -> controlplane.v1.InviteIdentityUserRequest
+	8,  // 30: controlplane.v1.IdentityService.SetUserRoles:input_type -> controlplane.v1.SetIdentityUserRolesRequest
+	10, // 31: controlplane.v1.IdentityService.SendPasswordReset:input_type -> controlplane.v1.SendIdentityPasswordResetRequest
+	12, // 32: controlplane.v1.IdentityService.LockUser:input_type -> controlplane.v1.LockIdentityUserRequest
+	14, // 33: controlplane.v1.IdentityService.UnlockUser:input_type -> controlplane.v1.UnlockIdentityUserRequest
+	16, // 34: controlplane.v1.IdentityService.DeleteUser:input_type -> controlplane.v1.DeleteIdentityUserRequest
+	18, // 35: controlplane.v1.IdentityService.RevokeSessions:input_type -> controlplane.v1.RevokeIdentitySessionsRequest
+	20, // 36: controlplane.v1.IdentityService.RequestExport:input_type -> controlplane.v1.RequestIdentityExportRequest
+	22, // 37: controlplane.v1.IdentityService.GetExportURL:input_type -> controlplane.v1.GetIdentityExportURLRequest
+	26, // 38: controlplane.v1.IdentityService.ImportUsers:input_type -> controlplane.v1.ImportIdentityUsersRequest
+	28, // 39: controlplane.v1.IdentityService.CheckSocialSignIn:input_type -> controlplane.v1.CheckIdentitySocialSignInRequest
+	1,  // 40: controlplane.v1.IdentityService.GetIdentityStatus:output_type -> controlplane.v1.GetIdentityStatusResponse
+	25, // 41: controlplane.v1.IdentityService.ListIdentities:output_type -> controlplane.v1.ListIdentitiesResponse
+	3,  // 42: controlplane.v1.IdentityService.ListUsers:output_type -> controlplane.v1.ListIdentityUsersResponse
+	5,  // 43: controlplane.v1.IdentityService.GetUser:output_type -> controlplane.v1.GetIdentityUserResponse
+	7,  // 44: controlplane.v1.IdentityService.InviteUser:output_type -> controlplane.v1.InviteIdentityUserResponse
+	9,  // 45: controlplane.v1.IdentityService.SetUserRoles:output_type -> controlplane.v1.SetIdentityUserRolesResponse
+	11, // 46: controlplane.v1.IdentityService.SendPasswordReset:output_type -> controlplane.v1.SendIdentityPasswordResetResponse
+	13, // 47: controlplane.v1.IdentityService.LockUser:output_type -> controlplane.v1.LockIdentityUserResponse
+	15, // 48: controlplane.v1.IdentityService.UnlockUser:output_type -> controlplane.v1.UnlockIdentityUserResponse
+	17, // 49: controlplane.v1.IdentityService.DeleteUser:output_type -> controlplane.v1.DeleteIdentityUserResponse
+	19, // 50: controlplane.v1.IdentityService.RevokeSessions:output_type -> controlplane.v1.RevokeIdentitySessionsResponse
+	21, // 51: controlplane.v1.IdentityService.RequestExport:output_type -> controlplane.v1.RequestIdentityExportResponse
+	23, // 52: controlplane.v1.IdentityService.GetExportURL:output_type -> controlplane.v1.GetIdentityExportURLResponse
+	27, // 53: controlplane.v1.IdentityService.ImportUsers:output_type -> controlplane.v1.ImportIdentityUsersResponse
+	29, // 54: controlplane.v1.IdentityService.CheckSocialSignIn:output_type -> controlplane.v1.CheckIdentitySocialSignInResponse
+	40, // [40:55] is the sub-list for method output_type
+	25, // [25:40] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_services_identity_v1_identity_proto_init() }

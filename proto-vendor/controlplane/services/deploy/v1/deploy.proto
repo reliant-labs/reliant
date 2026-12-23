@@ -134,7 +134,8 @@ service DeployService {
   // `name` deployed in the org — with where each was cut and deployed from
   // (docs/design/unified-shell-and-projects.md §8.1, §8.3). Read authority is
   // ListEnvironments': deploy:read in the org. The reliant project id a source
-  // was reported with is never returned.
+  // was reported with is never returned. Apps scheduled for deletion are
+  // listed only as ListDeployAppsRequest.include_scheduled_for_deletion says.
   rpc ListApps(ListDeployAppsRequest) returns (ListDeployAppsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {auth_required: true};
@@ -1769,12 +1770,27 @@ message ListDeployAppsRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 1;
+  // Whether apps scheduled for deletion (ScheduleAppDeletion, within their
+  // grace window) are listed, each with its purge_after set.
+  //
+  //   false  left out: the org's live apps only.
+  //   true   listed with the live ones, in the same order, so a client can
+  //          show them apart ("recently deleted") and reach Cancel deletion.
+  //   unset  listed, exactly as before this field existed: an older client
+  //          reaches a scheduled app's page, and its Cancel deletion, through
+  //          this list, and nothing tells it to look anywhere else. A client
+  //          that knows the field sets it.
+  optional bool include_scheduled_for_deletion = 2;
 }
 
 message ListDeployAppsResponse {
   // Newest activity first (last_deployed_at, else created_at), then by name.
   // An app an org move retired (docs/design/org-app-move.md §8.3) is not the
-  // org's any more and is not listed.
+  // org's any more and is not listed. An app with no live environment IS
+  // listed, with `environments` empty: it still holds its name and its
+  // history, and a client groups it apart from the deployed ones. An app
+  // scheduled for deletion is listed only as include_scheduled_for_deletion
+  // says.
   repeated DeployApp apps = 1;
 }
 
@@ -1787,7 +1803,9 @@ message DeployApp {
   // deployed, or every environment it was deployed to has been deleted.
   google.protobuf.Timestamp last_deployed_at = 3;
   // Its live environments' names, persistent first (prod, staging, then by
-  // name), then previews and local ones by name.
+  // name), then previews and local ones by name. Empty for an app with no
+  // live environment (never deployed, or every environment deleted); such an
+  // app is still listed.
   repeated string environments = 4;
   // True when one of its live environments serves a static site (a frontend
   // on hosted static hosting): the Projects page's Sites filter. Read from
@@ -1798,6 +1816,10 @@ message DeployApp {
   // Where it was cut and deployed from; unset when no source was recorded.
   // Never carries a reliant_project_id.
   controlplane.v1.DeployAppCodeSources code_sources = 6;
+  // Set only on an app scheduled for deletion: when the app-deletion worker
+  // may purge it, the end of its grace window. Until then CancelAppDeletion
+  // keeps it (GetAppDeletion has the schedule's detail). Unset on a live app.
+  google.protobuf.Timestamp purge_after = 7;
 }
 
 message UpdateDeployEnvironmentRequest {
