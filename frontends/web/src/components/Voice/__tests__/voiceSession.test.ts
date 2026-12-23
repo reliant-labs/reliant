@@ -137,7 +137,7 @@ describe("VoiceSession", () => {
 
   describe("what is said before the server is ready", () => {
     /** One 20 ms frame holding `n`. */
-    const say = (t: ReturnType<typeof setup>, n: number) => t.audio.onFrame?.({ pcm: new Int16Array(320).fill(n).buffer, rms: 0.3, at: 0 });
+    const say = (t: ReturnType<typeof setup>, n: number) => t.audio.onFrame?.({ pcm: new Int16Array(320).fill(n).buffer, rms: 0.3, at: t.clock.now + 20 });
     const heard = (ws: { sent: Array<string | ArrayBuffer> }) => ws.sent.flatMap((d) => (d instanceof ArrayBuffer ? [new Int16Array(d)[0]] : []));
     /** The server took the call; its tools are still being listed. */
     async function taken(t: ReturnType<typeof setup>) {
