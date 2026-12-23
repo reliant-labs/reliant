@@ -52,6 +52,7 @@ import { ApprovalStatus, type Approval, type ApprovalService } from "../../gen/r
 import type { QuestionService, QuestionInfo } from "../../gen/reliant/v1/question_pb";
 import { buildWorkflowParamsPayload } from "../../hooks/chat-model";
 import { askUserQuestionItems, parseAskUserMetadata } from "../Chat/askUserUtils";
+import { sendWhenHeard } from "./sendWhenHeard";
 import { clip, untrustedQuote } from "./untrusted";
 
 export { untrustedQuote };
@@ -326,8 +327,9 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     await opts.beforeSend?.();
     const before = await history(id, 1);
     const baseline = before.length ? before[before.length - 1].seq : 0n;
-    await clients.chat.sendMessage({ chatId: id, messages: [{ role: MessageRole.USER, content: relayMessage(tool, args) }], clientMessageId: newId() });
     const deadline = now() + resultTimeoutMs;
+    // The first request of a call can come before the chat's agent has begun to listen.
+    await sendWhenHeard(clients.chat, { chatId: id, messages: [{ role: MessageRole.USER, content: relayMessage(tool, args) }], clientMessageId: newId() }, { deadline, now, sleep });
     while (now() < deadline) {
       await sleep(pollMs);
       const result = await resultAfter(id, tool, baseline);
