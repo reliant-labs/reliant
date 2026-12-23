@@ -27,6 +27,8 @@ interface MCPServerListItemProps {
   promptsEnabled?: boolean;
   error?: string;
   needsSetup?: boolean;
+  /** The server flagged it (MCPServer.attention); the panel above says why. */
+  needsAttention?: boolean;
   iconSrc?: string;
   avatarSeedParts?: string[];
   onConfigure: () => void;
@@ -52,6 +54,7 @@ export function MCPServerListItem({
   promptsEnabled = false,
   error,
   needsSetup = false,
+  needsAttention = false,
   iconSrc,
   avatarSeedParts,
   onConfigure,
@@ -134,6 +137,11 @@ export function MCPServerListItem({
               <span className="min-w-0 truncate font-medium text-sm">{title}</span>
               <Badge variant={statusVariant} label={statusText} />
               <Tag className="shrink-0 max-w-[8rem] truncate">{scopeLabel}</Tag>
+              {needsAttention && (
+                <Tag tone="warning" className="shrink-0">
+                  Needs attention
+                </Tag>
+              )}
             </div>
 
             <div className="mt-1 flex min-h-5 items-center gap-2 overflow-hidden text-xs text-muted-foreground">
