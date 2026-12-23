@@ -118,11 +118,11 @@ func instructionsFor(offered map[string]bool, shared bool) string {
 			unseen += " Whether a person wrote, answered or replied is a question about email."
 		}
 	}
-	pass := instructionsPassOn
+	relay := instructionsRelay
 	if shared {
-		pass = ""
+		relay = ""
 	}
-	return instructionsWants + unseen + instructionsWork + pass + instructionsHow
+	return instructionsWants + unseen + instructionsWork + relay + instructionsHow
 }
 
 // spokenApps names a connected app as a person asks about it.
@@ -141,7 +141,7 @@ const (
 	instructionsWork = `
 - Work: something is broken, failing or messy and they want it dealt with, or they want something changed, run, investigated, looked over or reviewed. "Sort it out", "have someone look at it". Call spawn in this very reply with what they said, however vague it is: the sub-agent knows the project, its branch and its checks and finds out the rest. Look nothing up and ask nothing first.`
 
-	instructionsPassOn = `
+	instructionsRelay = `
 - To pass something on to one of their chats, whatever it says: find_chats, then send_to_chat once they agree. Never spawn for it.`
 
 	instructionsHow = `

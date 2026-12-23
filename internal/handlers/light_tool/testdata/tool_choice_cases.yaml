@@ -286,8 +286,8 @@
     - { say: "Yes.", want: [send_to_chat, find_chats] }
 
 # ── held out, second round (2026-12-23): written before that round's words ──
-# Read after that round's final run, with the words already settled: n-lint,
-# x-check-branch and x-review-push. Write new ones before tuning on these.
+# Which held-out cases failed was read after that round's final run, with the
+# words already settled. Write new ones before tuning again.
 # Work that must start at once.
 - { id: x-tests-red, heldout: true, tier: core, say: "Tests are failing on main, can someone take care of it?", want: [spawn] }
 - { id: x-login, heldout: true, tier: core, say: "The login page is broken again, get it sorted.", want: [spawn], args: { prompt: "(?i)login" } }
