@@ -6,9 +6,17 @@
  * frame shows what a real one looks like. NOT rendered by forge here: the
  * <head>'s stylesheet and its Content-Security-Policy (which names that
  * stylesheet's sha256, so the page's own policy allows it) are copied
- * byte for byte from one forge render; the body is shop's story written in
- * the renderer's markup. Refresh FORGE_STYLE and FORGE_CSP together from a
- * new render when forge's page changes, or the hash no longer matches.
+ * byte for byte from one forge render; the body is a port of the renderer's
+ * template (index.html.tmpl) and its wording rules (render.go, state.go
+ * OverallOf, times.go), so every sentence is one forge would write for the
+ * same document: the headline is derived from the components, never a
+ * literal. Refresh FORGE_STYLE and FORGE_CSP together from a new render when
+ * forge's page changes, or the hash no longer matches; compare the body with
+ * forge's golden pkg/statuspage/testdata/full.index.html.
+ *
+ * Not ported, because shop's story never needs them: the "Status
+ * unavailable" page, a logo and header links, the theme-color tag, and a
+ * component's "since" in its measured notice.
  */
 
 /** forge's page stylesheet, verbatim (its sha256 is in FORGE_CSP). */
@@ -17,77 +25,250 @@ const FORGE_STYLE = ":root{color-scheme:light;--canvas:#f7f7f8;--panel:#ffffff;-
 /** The page's own policy, verbatim (HTML-escaped, as forge writes it). */
 const FORGE_CSP = "default-src &#39;none&#39;; style-src &#39;sha256-M&#43;QlZoRf4mKKccLpT6KKraaIhEebIP2tZxSo7fQgbP0=&#39;; img-src https:; base-uri &#39;none&#39;; form-action &#39;none&#39;";
 
-const ICON = {"operational": "<svg class=\"icon\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1ZM4.2 8.3 6.9 11l4.9-4.9-1.2-1.2-3.7 3.7-1.5-1.5Z\"/></svg>", "degraded": "<svg class=\"icon\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M8 1.2 15.4 14.4H.6ZM7.1 5.6h1.8v4.3H7.1ZM7.1 11h1.8v1.8H7.1Z\"/></svg>", "maintenance": "<svg class=\"icon\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M10.6 1.2a4.2 4.2 0 0 0-4.1 5.3L1.7 11.3a2.1 2.1 0 0 0 3 3l4.8-4.8a4.2 4.2 0 0 0 5.3-4.1c0-.5-.1-.9-.2-1.3l-2.5 2.5-2.3-.6-.6-2.3 2.5-2.5c-.4-.1-.8-.2-1.3-.2Z\"/></svg>"};
+const svg = (path: string) => `<svg class="icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${path}</svg>`;
 
-export type PreviewComponentState = "operational" | "degraded" | "maintenance";
+/** forge's state icons (render.go icons), verbatim. */
+const ICON: Record<PreviewState, string> = {
+  operational: svg(`<path fill="currentColor" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1ZM4.2 8.3 6.9 11l4.9-4.9-1.2-1.2-3.7 3.7-1.5-1.5Z"/>`),
+  degraded: svg(`<path fill="currentColor" fill-rule="evenodd" d="M8 1.2 15.4 14.4H.6ZM7.1 5.6h1.8v4.3H7.1ZM7.1 11h1.8v1.8H7.1Z"/>`),
+  outage: svg(`<path fill="currentColor" fill-rule="evenodd" d="M5.1 1h5.8L15 5.1v5.8L10.9 15H5.1L1 10.9V5.1ZM8 6.66 9.87 4.78 11.22 6.13 9.34 8 11.22 9.87 9.87 11.22 8 9.34 6.13 11.22 4.78 9.87 6.66 8 4.78 6.13 6.13 4.78Z"/>`),
+  maintenance: svg(`<path fill="currentColor" d="M10.6 1.2a4.2 4.2 0 0 0-4.1 5.3L1.7 11.3a2.1 2.1 0 0 0 3 3l4.8-4.8a4.2 4.2 0 0 0 5.3-4.1c0-.5-.1-.9-.2-1.3l-2.5 2.5-2.3-.6-.6-2.3 2.5-2.5c-.4-.1-.8-.2-1.3-.2Z"/>`),
+  no_data: svg(`<path fill="currentColor" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm0 2.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6Z"/>`),
+};
+
+/** forge's states (statuspage.State). */
+export type PreviewState = "operational" | "degraded" | "outage" | "maintenance" | "no_data";
+
+/** A state's word (render.go label). */
+const LABEL: Record<PreviewState, string> = { operational: "Operational", degraded: "Degraded", outage: "Outage", maintenance: "Under maintenance", no_data: "No data" };
+
+export interface PreviewDay {
+  /** YYYY-MM-DD, UTC. */
+  date: string;
+  /** 0..1, or null for no data. */
+  availability: number | null;
+  maintenance?: boolean;
+}
 
 export interface PreviewComponent {
   name: string;
   description?: string;
-  state: PreviewComponentState;
+  state: PreviewState;
   /** Set by a person (an override), not measured. */
-  manual?: boolean;
-  /** 90 daily availabilities, oldest first ("ok" | "warn"). */
-  days: readonly ("ok" | "warn")[];
-  uptime: string;
+  overridden?: boolean;
+  /** Daily availability, oldest first. */
+  days: readonly PreviewDay[];
 }
 
-export interface PreviewNotice {
+export interface PreviewUpdate {
+  /** forge's status word: investigating, identified, monitoring, resolved; scheduled, in_progress, completed. */
+  status: string;
+  at: Date;
+  body: string;
+}
+
+export interface PreviewIncident {
   id: string;
   title: string;
-  meta: string;
-  updates: readonly { status: string; word: string; at: Date; body: string }[];
+  impact: "minor" | "major" | "critical";
+  resolved: boolean;
+  components: readonly string[];
+  startedAt: Date;
+  resolvedAt?: Date;
+  /** Oldest first, as the document holds them. */
+  updates: readonly PreviewUpdate[];
+}
+
+export interface PreviewMaintenance {
+  id: string;
+  title: string;
+  status: "scheduled" | "in_progress" | "completed";
+  components: readonly string[];
+  startsAt: Date;
+  endsAt: Date;
+  updates: readonly PreviewUpdate[];
 }
 
 export interface PreviewDocument {
   title: string;
   generatedAt: Date;
-  banner: { tone: "operational" | "degraded"; said: string; detail?: string };
   components: readonly PreviewComponent[];
-  incidents: readonly PreviewNotice[];
-  maintenance: readonly PreviewNotice[];
+  incidents: readonly PreviewIncident[];
+  maintenance: readonly PreviewMaintenance[];
 }
 
-const esc = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&#34;");
-const utc = (date: Date) =>
-  `${date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}, ${date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })} UTC`;
-const time = (date: Date) => `<time datetime="${date.toISOString().replace(/\.\d{3}Z$/, "Z")}">${utc(date)}</time>`;
-const LABEL: Record<PreviewComponentState, string> = { operational: "Operational", degraded: "Degraded", maintenance: "Maintenance" };
+/** The page's headline (state.go OverallOf): the worst of the components, in forge's words. */
+export function overallOf(components: readonly { state: PreviewState }[]): { state: PreviewState; message: string } {
+  const n = components.length;
+  const count = (state: PreviewState) => components.filter((c) => c.state === state).length;
+  if (n === 0) return { state: "no_data", message: "No components" };
+  if (count("outage") === n) return { state: "outage", message: "Major outage" };
+  if (count("outage") > 0) return { state: "outage", message: "Partial outage" };
+  if (count("degraded") > 0) return { state: "degraded", message: "Degraded performance" };
+  if (count("maintenance") > 0) return { state: "maintenance", message: "Maintenance in progress" };
+  if (count("no_data") === n) return { state: "no_data", message: "No data yet" };
+  if (count("no_data") > 0) return { state: "no_data", message: "Some systems have no recent data" };
+  return { state: "operational", message: "All systems operational" };
+}
 
-function component(c: PreviewComponent): string {
-  const note = c.manual ? `<span class="note" title="Our team set this status by hand; it is not a measurement by our monitors.">· Set by our team</span>` : "";
-  const bars = c.days.map((day, i) => `<li class="bar b-${day}"><span class="sr">Day ${i + 1} of 90</span></li>`).join("\n");
+const esc = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&#34;").replace(/'/g, "&#39;");
+const capitalized = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text);
+const plural = (n: number, unit: string) => (n === 1 ? `1 ${unit}` : `${n} ${unit}s`);
+const iso = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, "Z");
+
+// times.go: the page's clock is UTC; a date in generated_at's year leaves the year out.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function clock(generated: Date) {
+  const day = (t: Date) => `${MONTHS[t.getUTCMonth()]} ${t.getUTCDate()}${t.getUTCFullYear() === generated.getUTCFullYear() ? "" : `, ${t.getUTCFullYear()}`}`;
+  const hm = (t: Date) => `${t.getUTCHours() % 12 || 12}:${String(t.getUTCMinutes()).padStart(2, "0")}`;
+  const pm = (t: Date) => (t.getUTCHours() < 12 ? "AM" : "PM");
+  const at = (t: Date) => `${day(t)}, ${hm(t)} ${pm(t)} UTC`;
+  const window = (from: Date, to: Date) => {
+    if (from.toISOString().slice(0, 10) !== to.toISOString().slice(0, 10)) return `${day(from)}, ${hm(from)} ${pm(from)} – ${at(to)}`;
+    if (pm(from) !== pm(to)) return `${day(from)}, ${hm(from)} ${pm(from)} – ${hm(to)} ${pm(to)} UTC`;
+    return `${day(from)}, ${hm(from)} – ${hm(to)} ${pm(to)} UTC`;
+  };
+  return { day, at, window };
+}
+
+const MINUTE_MS = 60_000;
+function about(ms: number): string {
+  const minutes = Math.round(ms / MINUTE_MS);
+  if (minutes < 5) return "a few minutes";
+  if (minutes < 58) return `about ${plural(Math.trunc((minutes + 2) / 5) * 5, "minute")}`;
+  const hours = Math.round(ms / (60 * MINUTE_MS));
+  if (hours < 48) return `about ${plural(hours, "hour")}`;
+  return `about ${plural(Math.round(ms / (24 * 60 * MINUTE_MS)), "day")}`;
+}
+function windowLength(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / MINUTE_MS));
+  if (minutes < 60) return plural(minutes, "minute");
+  const hours = Math.trunc(minutes / 60);
+  if (hours < 24) return minutes % 60 === 0 ? plural(hours, "hour") : `${plural(hours, "hour")} ${plural(minutes % 60, "minute")}`;
+  const days = Math.trunc(hours / 24);
+  return hours % 24 === 0 ? plural(days, "day") : `${plural(days, "day")} ${plural(hours % 24, "hour")}`;
+}
+/** An availability, rounded down to two places (render.go percent). */
+const percent = (a: number) => (a >= 1 ? "100%" : `${(Math.floor(a * 10000 + 1e-9) / 100).toFixed(2)}%`);
+
+const OVERRIDE_TITLE = "Our team set this status by hand; it is not a measurement by our monitors.";
+
+function component(c: PreviewComponent, clk: ReturnType<typeof clock>): string {
+  const note = c.overridden ? `<span class="note" title="${OVERRIDE_TITLE}">· Set by our team</span>` : "";
+  let total = 0;
+  let measured = 0;
+  const bars = c.days.map((d) => {
+    const date = clk.day(new Date(`${d.date}T00:00:00Z`));
+    let cls = "none";
+    let title = `${date}: no data`;
+    if (d.availability !== null) {
+      total += d.availability;
+      measured++;
+      title = `${date}: ${percent(d.availability)} available`;
+      cls = d.availability >= 0.999 ? "ok" : d.availability >= 0.99 ? "warn" : "bad";
+    }
+    if (d.maintenance) title += ", maintenance";
+    return `<li class="bar b-${cls}${d.maintenance ? " b-maint" : ""}" title="${esc(title)}"><span class="sr">${esc(title)}</span></li>`;
+  });
+  const n = c.days.length;
+  const summary = measured > 0 ? `${percent(total / measured)} average daily uptime` : "No data";
+  const history =
+    n > 0
+      ? `\n<ol class="bars" aria-label="${esc(c.name)}: daily availability, ${n} days, oldest first">\n${bars.join("\n")}\n</ol>\n<p class="summary"><span>${n === 1 ? "Today" : `${n - 1} days ago`}</span><span class="uptime">${summary}</span><span>Today</span></p>`
+      : "";
   return `<li class="component">
 <div class="row">
 <div><h3>${esc(c.name)}</h3>${c.description ? `<p class="desc">${esc(c.description)}</p>` : ""}</div>
 <p class="state s-${c.state}">${ICON[c.state]}<span>${LABEL[c.state]}</span>${note}</p>
-</div>
-<ol class="bars" aria-label="${esc(c.name)}: daily availability, 90 days, oldest first">
-${bars}
-</ol>
-<p class="summary"><span>89 days ago</span><span class="uptime">${esc(c.uptime)} average daily uptime</span><span>Today</span></p>
+</div>${history}
 </li>`;
 }
 
-function notice(n: PreviewNotice, kind: "incident" | "maintenance"): string {
-  const updates = n.updates
-    .map((u) => `<li><div class="ustatus"><span class="uword u-${u.status}">${esc(u.word)}</span>${time(u.at)}</div>${u.body.split(/\n\s*\n/).map((p) => `<p>${esc(p.trim())}</p>`).join("")}</li>`)
+function updates(list: readonly PreviewUpdate[], clk: ReturnType<typeof clock>): string {
+  return [...list]
+    .reverse()
+    .map((u) => {
+      const paragraphs = u.body
+        .replace(/\r\n/g, "\n")
+        .split("\n\n")
+        .map((p) => p.replace(/^\n+|\n+$/g, ""))
+        .filter((p) => p.trim() !== "")
+        .map((p) => `<p>${p.split("\n").map(esc).join("<br>")}</p>`)
+        .join("");
+      return `<li><div class="ustatus"><span class="uword u-${u.status}">${capitalized(u.status.replace(/_/g, " "))}</span><time datetime="${iso(u.at)}">${clk.at(u.at)}</time></div>${paragraphs}</li>`;
+    })
     .join("\n");
-  return `<article class="notice" id="${kind}-${esc(n.id)}">
-<h3>${esc(n.title)}</h3>
-<p class="meta">${n.meta}</p>
+}
+
+function incident(i: PreviewIncident, clk: ReturnType<typeof clock>): string {
+  const when = i.resolvedAt ? `${clk.window(i.startedAt, i.resolvedAt)} (${windowLength(i.resolvedAt.getTime() - i.startedAt.getTime())})` : `Since ${clk.at(i.startedAt)}`;
+  return `<article class="notice" id="incident-${esc(i.id)}">
+<h3>${esc(i.title)}</h3>
+<p class="meta"><span class="i-${i.impact}">${capitalized(i.impact)} impact</span>${i.components.length ? ` · ${esc(i.components.join(", "))}` : ""} · ${when}</p>
 <ol class="updates">
-${updates}
+${updates(i.updates, clk)}
 </ol>
 </article>`;
 }
 
-/** The whole document, as the publisher would write it. */
+function maintenance(m: PreviewMaintenance, clk: ReturnType<typeof clock>, generated: Date): string {
+  let when = `${clk.window(m.startsAt, m.endsAt)} (${windowLength(m.endsAt.getTime() - m.startsAt.getTime())})`;
+  if (m.status === "scheduled" && m.startsAt > generated) when += ` · starts in ${about(m.startsAt.getTime() - generated.getTime())}`;
+  if (m.status === "in_progress" && m.endsAt > generated) when += ` · ends in ${about(m.endsAt.getTime() - generated.getTime())}`;
+  return `<article class="notice" id="maintenance-${esc(m.id)}">
+<h3>${esc(m.title)}</h3>
+<p class="meta"><span class="tone s-maintenance">${ICON.maintenance}${capitalized(m.status.replace(/_/g, " "))}</span>${m.components.length ? ` · ${esc(m.components.join(", "))}` : ""} · ${when}</p>${
+    m.updates.length ? `\n<ol class="updates">\n${updates(m.updates, clk)}\n</ol>` : ""
+  }
+</article>`;
+}
+
+/** The banner's second line (render.go detail): what is going on, linked to where the page says more. */
+function detail(components: readonly PreviewComponent[], active: readonly PreviewIncident[], inProgress: readonly PreviewMaintenance[]): string {
+  const ongoing: { text: string; href?: string }[][] = [];
+  if (active.length > 0) ongoing.push([{ text: plural(active.length, "incident"), href: `#incident-${active[0].id}` }]);
+  const maint = components.filter((c) => c.state === "maintenance").map((c) => c.name);
+  const noData = components.filter((c) => c.state === "no_data").map((c) => c.name);
+  const href = inProgress.length > 0 ? `#maintenance-${inProgress[0].id}` : undefined;
+  if (maint.length > 0) ongoing.push([{ text: `maintenance on ${maint.join(", ")}`, href }]);
+  else if (inProgress.length > 0) ongoing.push([{ text: "maintenance", href }]);
+  const out: { text: string; href?: string }[] = [];
+  ongoing.forEach((parts, i) => {
+    if (i > 0) out.push({ text: " and " });
+    out.push(...parts);
+  });
+  if (out.length > 0) {
+    out[0] = { ...out[0], text: capitalized(out[0].text) };
+    out.push({ text: " in progress, below." });
+  }
+  if (noData.length > 0 && noData.length < components.length) {
+    if (out.length > 0) out.push({ text: " " });
+    out.push({ text: `No current data for ${noData.join(", ")}.` });
+  }
+  return out.map((p) => (p.href ? `<a href="${esc(p.href)}">${esc(p.text)}</a>` : esc(p.text))).join("");
+}
+
+/** The whole index.html, as the publisher would write it for `doc`. */
 export function renderPreviewPage(doc: PreviewDocument): string {
-  const sections = [
-    doc.incidents.length > 0 ? `<section class="section" aria-labelledby="current-h">\n<h2 id="current-h">Current incidents</h2>${doc.incidents.map((n) => notice(n, "incident")).join("\n")}\n</section>` : "",
-    doc.maintenance.length > 0 ? `<section class="section" aria-labelledby="scheduled-h">\n<h2 id="scheduled-h">Maintenance</h2>${doc.maintenance.map((n) => notice(n, "maintenance")).join("\n")}\n</section>` : "",
-  ].filter(Boolean);
+  const clk = clock(doc.generatedAt);
+  const overall = overallOf(doc.components);
+  const active = doc.incidents.filter((i) => !i.resolved);
+  const history = doc.incidents.filter((i) => i.resolved);
+  const inProgress = doc.maintenance.filter((m) => m.status === "in_progress");
+  const scheduled = doc.maintenance.filter((m) => m.status === "scheduled");
+  const completed = doc.maintenance.filter((m) => m.status === "completed").reverse();
+  const measured = doc.components.filter((c) => c.state === "degraded" || c.state === "outage");
+  const maintBars = doc.components.some((c) => c.days.some((d) => d.maintenance));
+  const legend: [string, string][] = [
+    ["b-ok", "≥ 99.9%"],
+    ["b-warn", "≥ 99%"],
+    ["b-bad", "< 99%"],
+    ["b-none", "No data"],
+    ...(maintBars ? ([["b-ok b-maint", "Maintenance"]] as [string, string][]) : []),
+  ];
+  const generated = `<time datetime="${iso(doc.generatedAt)}">${clk.at(doc.generatedAt)}</time>`;
+  const lines = detail(doc.components, active, inProgress);
+  const title = esc(doc.title);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -96,33 +277,57 @@ export function renderPreviewPage(doc: PreviewDocument): string {
 <meta http-equiv="Content-Security-Policy" content="${FORGE_CSP}">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
-<title>${esc(doc.title)}</title>
+<title>${title}</title>
+<meta name="description" content="${title}: the current state of each component, its daily availability, and incidents and maintenance.">
+<link rel="alternate" type="application/atom+xml" title="${title}" href="feed.atom">
+<link rel="alternate" type="application/json" title="${title} (JSON)" href="status.json">
 <style>${FORGE_STYLE}</style>
 </head>
 <body>
 <header class="wrap top">
-<h1><span>${esc(doc.title)}</span></h1>
+<h1><span>${title}</span></h1>
 </header>
 <main class="wrap page">
-<section class="banner s-${doc.banner.tone}" aria-labelledby="overall-h">
-<span class="mark" aria-hidden="true">${ICON[doc.banner.tone]}<span class="clock"></span></span>
+<section class="banner s-${overall.state}" aria-labelledby="overall-h">
+<span class="mark" aria-hidden="true">${ICON[overall.state]}<span class="clock"></span></span>
 <div>
-<h2 id="overall-h"><span class="known">Last known: </span><span class="said">${esc(doc.banner.said)}</span></h2>
-${doc.banner.detail ? `<p class="detail">${doc.banner.detail}</p>\n` : ""}<p class="asof">As of ${time(doc.generatedAt)}<span class="again"> · <a href="">Reload</a> for the latest</span></p>
+<h2 id="overall-h"><span class="known">Last known: </span><span class="said">${overall.message}</span></h2>${lines ? `\n<p class="detail">${lines}</p>` : ""}
+<p class="asof">As of ${generated}<span class="again"> · <a href="">Reload</a> for the latest</span></p>
 </div>
 </section>
 <section class="section" aria-labelledby="components-h">
 <h2 id="components-h" class="sr">Components</h2>
 <ul class="components">
-${doc.components.map(component).join("\n")}
+${doc.components.map((c) => component(c, clk)).join("\n")}
 </ul>
-</section>
-${sections.join("\n")}
+<ul class="legend" aria-label="Daily bars: availability">
+${legend.map(([cls, label]) => `<li><span class="swatch ${cls}" aria-hidden="true"></span>${esc(label)}</li>`).join("\n")}
+</ul>
+</section>${
+    inProgress.length ? `\n<section class="section" aria-labelledby="in-progress-h">\n<h2 id="in-progress-h">Maintenance in progress</h2>${inProgress.map((m) => maintenance(m, clk, doc.generatedAt)).join("")}\n</section>` : ""
+  }
+<section class="section" aria-labelledby="current-h">
+<h2 id="current-h">Current incidents</h2>${active.map((i) => incident(i, clk)).join("")}${measured
+    .map(
+      (c) =>
+        `\n<article class="notice measured">\n<h3>${esc(c.name)}: <span class="tone s-${c.state}">${ICON[c.state]} ${LABEL[c.state].toLowerCase()}</span></h3>\n<p class="meta">${
+          c.overridden ? `<span title="${OVERRIDE_TITLE}">Status set by our team</span>` : "Detected automatically by our monitors"
+        }</p>\n</article>`
+    )
+    .join("")}${active.length || measured.length ? "" : `\n<p class="empty">No incidents reported.</p>`}
+</section>${
+    scheduled.length ? `\n<section class="section" aria-labelledby="scheduled-h">\n<h2 id="scheduled-h">Scheduled maintenance</h2>${scheduled.map((m) => maintenance(m, clk, doc.generatedAt)).join("")}\n</section>` : ""
+  }
+<section class="section" aria-labelledby="history-h">
+<h2 id="history-h">Past incidents</h2>${history.map((i) => incident(i, clk)).join("")}${history.length ? "" : `\n<p class="empty">No recent incidents.</p>`}
+</section>${
+    completed.length ? `\n<section class="section" aria-labelledby="completed-h">\n<h2 id="completed-h">Recent maintenance</h2>${completed.map((m) => maintenance(m, clk, doc.generatedAt)).join("")}\n</section>` : ""
+  }
 </main>
 <footer class="foot">
 <div class="wrap foot-in">
 <p><a href="feed.atom">Atom feed</a> · <a href="status.json">status.json</a></p>
-<p>Updated ${time(doc.generatedAt)}</p>
+<p>Updated ${generated}</p>
 </div>
 </footer>
 </body>

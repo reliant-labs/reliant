@@ -57,10 +57,10 @@ const notDeclared = () => new ConnectError("this environment's release declares 
  * requests normalized to messages and reads outside shop answered empty
  * (scope.ts).
  */
-export function statusHandlers(now: () => number = demoNow, scope: PackScope = DEMO_SCOPE, publication: ShopPublication = "public"): MockHandlers {
+export function statusHandlers(now: () => number = demoNow, scope: PackScope = DEMO_SCOPE, publication: ShopPublication = "public", incidentOpen = true): MockHandlers {
   // One model per transport: its answers are fixed by the pack clock, which never moves.
   let model: ReturnType<typeof shopStatusAnswers> | null = null;
-  const answers = () => (model ??= shopStatusAnswers(now(), publication));
+  const answers = () => (model ??= shopStatusAnswers(now(), publication, incidentOpen));
   const handlers: MockHandlers = {
     [STATUS_RPCS.getStatusPage]: (req: GetStatusPageRequest) => {
       const page = answers().page(req.environmentId);

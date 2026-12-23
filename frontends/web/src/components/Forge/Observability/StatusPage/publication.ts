@@ -68,7 +68,9 @@ export type PublicationState =
   /**
    * The page cannot be made public here. `supported` false: an older control
    * plane without publication at all, so there is no Preview either (that
-   * rpc came with the field).
+   * rpc came with the field). `neverPublished` (here and in "private") is
+   * only the server's word: a publication at revision 0, never inferred
+   * from an absent one.
    */
   | { kind: "unavailable"; supported: boolean; neverPublished: boolean; revision: bigint }
   | { kind: "private"; neverPublished: boolean; revision: bigint }
@@ -132,7 +134,8 @@ export function visitorView(writtenAtMs: number, publishingAvailable: boolean, l
 
 /** The visibility card's state for `publication` (absent on an older control plane) at `now`. */
 export function publicationState(publication: StatusPagePublication | undefined, now: number): PublicationState {
-  if (!publication) return { kind: "unavailable", supported: false, neverPublished: true, revision: 0n };
+  // No publication says nothing about the page's past: never claim it was never published.
+  if (!publication) return { kind: "unavailable", supported: false, neverPublished: false, revision: 0n };
   const revision = BigInt(publication.revision);
   const neverPublished = revision === 0n;
   const writtenAtMs = tsOf(publication.lastWrittenAt);

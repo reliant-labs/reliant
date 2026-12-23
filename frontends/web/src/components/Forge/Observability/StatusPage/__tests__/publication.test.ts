@@ -35,7 +35,8 @@ const MIN = 60_000;
 describe("publicationState: one row per state", () => {
   it("absent publication (an older control plane): unavailable, and no Preview (that rpc came with it)", () => {
     const state = publicationState(undefined, NOW);
-    expect(state).toMatchObject({ kind: "unavailable", supported: false });
+    // Absent says nothing about the past: never "never published".
+    expect(state).toMatchObject({ kind: "unavailable", supported: false, neverPublished: false });
     expect(canPreview(state)).toBe(false);
     expect(canOfferPublish(state)).toBe(false);
     expect(canOfferUnpublish(state)).toBe(false);

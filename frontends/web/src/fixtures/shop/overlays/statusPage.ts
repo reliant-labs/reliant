@@ -9,6 +9,10 @@
  *   status-page-failed-update  public, the publisher's last pass failed: the
  *                              page is 8 minutes old and ages into "Status
  *                              unavailable" in 4
+ *   status-page-no-incident, status-page-private-no-incident
+ *                              public or never published, before the
+ *                              checkout incident: nothing open, so the
+ *                              visibility card leads the page
  *   status-page-going-offline  unpublished a moment ago, its files still
  *                              served: "Being taken offline", Publish offered
  *   status-page-older-control-plane
@@ -40,12 +44,14 @@ export const STATUS_PAGE_BILLING_URL = "https://app.reliantlabs.io/forge/p/shop/
 /** What control-plane's refusal says (internal/handlers/status/publication.go pageLimit). */
 export const STATUS_PAGE_LIMIT_MESSAGE = `this organization already has its 1 free public status page; publishing another needs Reliant Cloud billing: set it up from ${STATUS_PAGE_BILLING_URL}`;
 
-const publicationAs = (name: string, publication: ShopPublication): FixturePack =>
-  defineFixturePack({ name, scenario: statusHandlers(demoNow, DEMO_SCOPE, publication) });
+const publicationAs = (name: string, publication: ShopPublication, incidentOpen = true): FixturePack =>
+  defineFixturePack({ name, scenario: statusHandlers(demoNow, DEMO_SCOPE, publication, incidentOpen) });
 
 export const statusPageOverlays: Readonly<Record<string, () => FixturePack>> = {
   "status-page-private": () => publicationAs("status-page-private", "private"),
   "status-page-failed-update": () => publicationAs("status-page-failed-update", "failed-update"),
+  "status-page-no-incident": () => publicationAs("status-page-no-incident", "public", false),
+  "status-page-private-no-incident": () => publicationAs("status-page-private-no-incident", "private", false),
   "status-page-going-offline": () => publicationAs("status-page-going-offline", "going-offline"),
   "status-page-older-control-plane": () => publicationAs("status-page-older-control-plane", "older-control-plane"),
   "status-page-refused": () =>

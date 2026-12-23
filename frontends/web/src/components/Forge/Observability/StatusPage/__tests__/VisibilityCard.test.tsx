@@ -111,6 +111,9 @@ describe("the visibility card, row by row", () => {
     expect(section).toHaveAttribute("data-state", "unavailable");
     expect(within(section).getByTestId("status-visibility-heading")).toHaveTextContent("Private");
     expect(within(section).getByTestId("status-visibility-unavailable")).toHaveTextContent("Publishing isn't available yet.");
+    // Only that the page is private: no publication says nothing about whether it ever was public.
+    expect(section).toHaveTextContent("Only people in your organization can see this page.");
+    expect(section).not.toHaveTextContent(/never/i);
     expect(within(section).queryByTestId("status-visibility-preview")).toBeNull();
     expect(within(section).queryByTestId("status-visibility-publish")).toBeNull();
     expect(within(section).queryByRole("button", { name: "More actions" })).toBeNull();
@@ -126,6 +129,13 @@ describe("the visibility card, row by row", () => {
     expect(within(section).getByTestId("status-visibility-preview")).toBeInTheDocument();
     expect(within(section).queryByTestId("status-visibility-publish")).toBeNull();
     await expectPrivateLook();
+  });
+
+  it("private, published before (revision past 0): says it isn't published now, never \"never\"", async () => {
+    mount(statusFake({ incidents: [], publication: fakePublication({ revision: 6n }) }));
+    const section = await card();
+    expect(section).toHaveTextContent("Only people in your organization can see this page. It isn't published now.");
+    expect(section).not.toHaveTextContent(/never/i);
   });
 
   it("private, never published: dashed, a lock, the word Private; Preview and Publish…", async () => {
@@ -490,7 +500,10 @@ describe("the page around the card", () => {
     mount(statusFake({ incidents: [], publication: fakePublication() }));
     const section = await card();
     const empty = await screen.findByTestId("status-no-incidents");
-    expect(section.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const components = screen.getByTestId("status-component-checkout");
+    // The card, then the components, then the (empty) incidents.
+    expect(section.compareDocumentPosition(components) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(components.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("keyboard order follows reading order: Preview, Publish…, then More actions", async () => {

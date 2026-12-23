@@ -109,7 +109,7 @@ describe("the maintenance card", () => {
     expect(within(scheduled).getByTestId("status-maintenance-sm-1")).toHaveTextContent("1 draft to publish");
 
     const storefront = screen.getByTestId("status-component-storefront");
-    expect(within(storefront).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Storefront", "Operational", "MaintenanceUnder maintenance"]);
+    expect(within(storefront).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["StorefrontMeasured: Operational", "Operational", "MaintenanceUnder maintenance"]);
     expect(screen.getByTestId("status-under-maintenance-storefront")).toHaveAttribute("href", HREFS.maintenance("sm-run"));
     // A draft window covers nothing on the page.
     expect(screen.queryByTestId("status-under-maintenance-checkout")).toBeNull();
@@ -125,7 +125,7 @@ describe("the maintenance card", () => {
     });
     mount(statusFake({ incidents: [overriding], maintenance: [running] }));
     const checkout = await screen.findByTestId("status-component-checkout");
-    expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Checkout", "Degraded", "OutageOverridden"]);
+    expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["CheckoutMeasured: Degraded", "Degraded", "OutageOverridden"]);
     expect(screen.queryByTestId("status-under-maintenance-checkout")).toBeNull();
   });
 

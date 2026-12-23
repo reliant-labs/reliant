@@ -356,7 +356,8 @@ function ComponentsCard({ title, live, components, incidentHref, maintenanceHref
         <thead>
           <tr className="text-left text-meta text-ink-muted">
             <th className="px-4 py-2 font-medium">Component</th>
-            <th className="px-4 py-2 font-medium">Measured</th>
+            {/* On a phone, Measured stacks under the component's name, so the table stays inside its card. */}
+            <th className="hidden px-4 py-2 font-medium sm:table-cell">Measured</th>
             <th className="px-4 py-2 font-medium">Shown</th>
           </tr>
         </thead>
@@ -368,8 +369,11 @@ function ComponentsCard({ title, live, components, incidentHref, maintenanceHref
                 <td className="px-4 py-2">
                   <div className="text-ink">{component.name}</div>
                   {component.description && <div className="text-meta text-ink-muted">{component.description}</div>}
+                  <div className="flex items-center gap-1 text-meta text-ink-muted sm:hidden" data-testid="status-component-measured-stacked">
+                    Measured: <ComponentStateLabel state={component.measuredState} />
+                  </div>
                 </td>
-                <td className="px-4 py-2">
+                <td className="hidden px-4 py-2 sm:table-cell">
                   <ComponentStateLabel state={component.measuredState} />
                 </td>
                 <td className="px-4 py-2">

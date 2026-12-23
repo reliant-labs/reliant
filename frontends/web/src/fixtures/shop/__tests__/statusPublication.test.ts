@@ -96,6 +96,24 @@ describe("the shop pack's status page publication", () => {
     expect(publication?.lastWrittenAt).toBeDefined();
   });
 
+  it("status-page-no-incident / status-page-private-no-incident: nothing open, Checkout operational, the visibility as named", async () => {
+    for (const [overlay, visibility] of [
+      ["status-page-no-incident", StatusPageVisibility.PUBLIC],
+      ["status-page-private-no-incident", StatusPageVisibility.PRIVATE],
+    ] as const) {
+      const client = status(overlay);
+      const page = await client.getStatusPage({ environmentId: STATUS_PAGE_ENV });
+      expect(page.openIncidents).toEqual([]);
+      expect(page.publication?.visibility).toBe(visibility);
+      expect(page.components.find((c) => c.id === "checkout")).toMatchObject({ overrideIncidentId: "" });
+      const { incidents } = await client.listStatusIncidents({ environmentId: STATUS_PAGE_ENV, includeResolved: true });
+      expect(incidents.map((i) => i.id)).toEqual(["si-order-emails"]);
+      const { indexHtml } = await client.previewStatusPage({ environmentId: STATUS_PAGE_ENV });
+      // Order tracking is still under maintenance: forge's headline for that.
+      expect(indexHtml).toContain('<span class="said">Maintenance in progress</span>');
+    }
+  });
+
   it("status-page-older-control-plane: no publication at all", async () => {
     const page = await status("status-page-older-control-plane").getStatusPage({ environmentId: STATUS_PAGE_ENV });
     expect(page.title).toBe("Shop status");

@@ -81,7 +81,7 @@ describe("the Uptime & Status page on the demo", () => {
   it("shows prod's page: Checkout overridden to Degraded by the story's incident, which is open", async () => {
     demo();
     const checkout = await screen.findByTestId("status-component-checkout");
-    expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["CheckoutPlacing orders and paying", "Operational", "DegradedOverridden"]);
+    expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["CheckoutPlacing orders and payingMeasured: Operational", "Operational", "DegradedOverridden"]);
     const incident = await screen.findByTestId("status-incident-si-checkout-failing");
     expect(incident).toHaveTextContent("Some checkouts are failing");
     expect(incident).toHaveTextContent("Identified");
@@ -110,7 +110,7 @@ describe("the Uptime & Status page on the demo", () => {
   it("shows the maintenance in progress over Order tracking, and the agent's draft window for tomorrow night", async () => {
     demo();
     const tracking = await screen.findByTestId("status-component-order-tracking");
-    expect(within(tracking).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Order tracking", "Operational", "MaintenanceUnder maintenance"]);
+    expect(within(tracking).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Order trackingMeasured: Operational", "Operational", "MaintenanceUnder maintenance"]);
     expect(screen.getByTestId("status-under-maintenance-order-tracking")).toHaveAttribute("href", "/forge/p/shop/observability/status-page?maintenance=sm-order-tracking-db");
     const running = within(screen.getByTestId("status-maintenance-group-in-progress")).getByTestId("status-maintenance-sm-order-tracking-db");
     expect(running).toHaveTextContent("Moving order tracking to a new database");
