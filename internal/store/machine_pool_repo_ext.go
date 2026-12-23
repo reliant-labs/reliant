@@ -238,6 +238,12 @@ const livePlacementSQL = `EXISTS (
 //
 // poolExpr (a placeholder) scopes both to one pool; "" counts every pool's,
 // and every labels placement: a machine's whole load.
+//
+// The chats are found from the live root workflows, as machineLiveRunsSQL's
+// are and for the same reason: read by (pool, member), every chat the pool
+// ever placed there was tested for a live root, 22,552 of them on prod's
+// busiest member (2026-12-22) against 48 live runs in all, and placement
+// counts under the pool's row lock (machinepool.SlotGuardFor).
 func memberLiveRunsSQL(daemonExpr, poolExpr string) string {
 	chatPool, placementPool := "ch.machine_pool_id IS NOT NULL", "TRUE"
 	if poolExpr != "" {
@@ -246,7 +252,8 @@ func memberLiveRunsSQL(daemonExpr, poolExpr string) string {
 	}
 	return `(SELECT count(DISTINCT live.chat_id) FROM (
     SELECT ch.id AS chat_id FROM chats ch
-    WHERE ` + chatPool + ` AND ch.active_daemon_id = ` + daemonExpr + ` AND ` + liveRootSQL + `
+    WHERE ch.id IN (SELECT w.chat_id FROM workflows w WHERE ` + liveRootWorkflowSQL + `)
+      AND ` + chatPool + ` AND ch.active_daemon_id = ` + daemonExpr + ` AND ` + liveRootSQL + `
     UNION ALL
     SELECT p.chat_id FROM run_machine_placements p
     WHERE ` + placementPool + ` AND p.daemon_id = ` + daemonExpr + ` AND ` + livePlacementSQL + `

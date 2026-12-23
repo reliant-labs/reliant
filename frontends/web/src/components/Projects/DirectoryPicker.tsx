@@ -24,7 +24,7 @@ import { canUseNativeFolderDialog, fetchLocalDaemonId, useLocalDaemonId } from "
 import { machineDisplayName } from "../../lib/machineName";
 import { toast } from "../../lib/toast-manager";
 import { cn } from "../../lib/utils";
-import { describeMachineFolderError } from "./machineFolderErrors";
+import { describeMachineFolderError, retryWhileRecovering } from "./machineFolderErrors";
 import { MachineSelect } from "./MachineSelect";
 import {
   containsSeparator,
@@ -101,7 +101,13 @@ export function DirectoryPicker({
   // shown as this one's.
   const listing = useListDirectory(
     chosenDaemonId ? { path: requestedPath, daemonId: chosenDaemonId } : { path: requestedPath },
-    { enabled: isOpen, staleTime: 0, retry: false, placeholderData: keepPreviousData },
+    {
+      enabled: isOpen,
+      staleTime: 0,
+      retry: retryWhileRecovering,
+      retryDelay: 1000,
+      placeholderData: keepPreviousData,
+    },
   );
   // A successful create invalidates every FileSystemService read, which
   // refetches this listing, so the new folder appears and is selectable.

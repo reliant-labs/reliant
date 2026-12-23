@@ -119,7 +119,7 @@ func some(a answer, err error, none string) (answer, error) {
 		return answer{text: none}, nil
 	}
 	if a.data != nil {
-		if body, _ := compactJSON(a.data, maxBody); body == "null" {
+		if body, _ := compactJSON(a.data, maxContent); body == "null" {
 			return answer{text: none}, nil
 		}
 	}

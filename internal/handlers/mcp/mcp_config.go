@@ -440,12 +440,15 @@ func (s *Service) writeMCPConfigViaDaemon(ctx context.Context, checkout projectc
 // convertToMCPServerConfig converts internal config.MCPServer to file format
 func convertToMCPServerConfig(server config.MCPServer) MCPServerConfig {
 	serverCfg := MCPServerConfig{
-		Command: server.Command,
-		Args:    server.Args,
-		Type:    string(server.Type),
-		URL:     server.URL,
-		Headers: server.Headers,
-		Enabled: ptr.Of(server.Enabled),
+		Command:       server.Command,
+		Args:          server.Args,
+		Type:          string(server.Type),
+		URL:           server.URL,
+		Headers:       server.Headers,
+		Enabled:       ptr.Of(server.Enabled),
+		Dir:           server.Dir,
+		DirScoped:     server.DirScoped,
+		RequiresFiles: server.RequiresFiles,
 	}
 
 	// Convert env from []string to map[string]string

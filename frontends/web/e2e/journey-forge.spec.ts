@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { mockAppsBackend } from './appsMocks';
+import { LOADING_TEST_TIMEOUT_MS, onceLoaded } from './helpers/onceLoaded';
 
 // The forge journey ("Explore a forge app", Onboarding/journeys/forge.tsx).
 // Signed in, it walks a sample app inside the signed-in shell
@@ -13,7 +14,7 @@ import { mockAppsBackend } from './appsMocks';
 
 const RELIANT_ORIGIN = 'https://app.reliantlabs.io';
 const DEMO_ORIGIN = 'https://demo.reliantlabs.io';
-const LOADED = { timeout: 20_000 };
+test.setTimeout(LOADING_TEST_TIMEOUT_MS);
 
 const json = (route: Route, body: unknown) =>
   route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
@@ -25,7 +26,7 @@ async function stubDemoHost(page: Page): Promise<void> {
 
 /** The query the app handed the demo host. */
 async function handedOff(page: Page): Promise<URLSearchParams> {
-  await expect(page).toHaveURL(new RegExp(`^${DEMO_ORIGIN}/forge/demo`), LOADED);
+  await onceLoaded(page, (t) => expect(page).toHaveURL(new RegExp(`^${DEMO_ORIGIN}/forge/demo`), t));
   return new URL(page.url()).searchParams;
 }
 
@@ -76,7 +77,7 @@ test.describe('the forge journey in the forge shell', () => {
     await mockForgeShellSignedOut(page);
     await page.goto('/?shell=forge&journey=workflows', { waitUntil: 'domcontentloaded' });
     const offer = page.getByTestId('forge-workflows-offer');
-    await expect(offer).toBeVisible(LOADED);
+    await onceLoaded(page, (t) => expect(offer).toBeVisible(t));
     // One shell: the Workflows area is this app's own page, never another origin.
     await expect(offer.getByRole('link', { name: 'Open Workflows' })).toHaveAttribute('href', '/workflows/library');
     await expect(page.getByTestId('tour-controls')).toHaveCount(0);
@@ -95,7 +96,7 @@ test.describe('the forge journey in Reliant, signed in', () => {
   const callout = (page: Page) => page.getByTestId('tour-callout').or(page.getByTestId('tour-card'));
 
   async function atStep(page: Page, n: number, title: string) {
-    await expect(page.getByTestId('tour-step-count')).toContainText(`${n} of ${T}`, LOADED);
+    await onceLoaded(page, (t) => expect(page.getByTestId('tour-step-count')).toContainText(`${n} of ${T}`, t));
     await expect(callout(page)).toContainText(title);
   }
 
@@ -111,16 +112,17 @@ test.describe('the forge journey in Reliant, signed in', () => {
 
   async function startFromThePicker(page: Page) {
     await page.goto('/projects?tour=pick:menu', { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('journey-card-forge').click(LOADED);
+    const card = page.getByTestId('journey-card-forge');
+    await onceLoaded(page, (t) => expect(card).toBeVisible(t));
+    await card.click();
     await page.getByTestId('journey-picker').getByRole('button', { name: /start/i }).click();
   }
 
   test('walks the sample app in the shell, its nav and its data, and Finish returns to where it started', async ({ page }) => {
-    test.slow();
     await mockAppsBackend(page);
     const leaks = watchForSampleRequests(page);
     await startFromThePicker(page);
-    await expect.poll(() => new URL(page.url()).pathname, LOADED).toBe(SAMPLE);
+    await onceLoaded(page, (t) => expect.poll(() => new URL(page.url()).pathname, t).toBe(SAMPLE));
 
     // [title, the page it is on, what it rings (null: a card, or unanchored)], in the journey's order.
     const steps: [string, RegExp, string | null][] = [
@@ -143,18 +145,18 @@ test.describe('the forge journey in Reliant, signed in', () => {
     ];
     for (const [i, [title, path, target]] of steps.entries()) {
       await atStep(page, i + 1, title);
-      await expect.poll(() => new URL(page.url()).pathname, { message: title }).toMatch(path);
+      await onceLoaded(page, (t) => expect.poll(() => new URL(page.url()).pathname, { message: title, ...t }).toMatch(path));
       // The shell's own nav, with the sample app open: never a frame of its own.
       await expect(page.getByTestId('shell-nav'), title).toBeVisible();
       await expect(page.locator("[data-tour='forge-console']")).toHaveCount(0);
-      if (target) await expect(page.locator(target).first(), title).toBeVisible(LOADED);
+      if (target) await onceLoaded(page, (t) => expect(page.locator(target).first(), title).toBeVisible(t));
       // The sample's pages show the sample's data, never a page waiting for a deploy.
       await expect(page.getByText('appears once this project is deployed')).toHaveCount(0);
       await callout(page).getByTestId('tour-next').click();
     }
 
     // Back where the picker was opened, with the tour closed and no sample left behind.
-    await expect(page).toHaveURL(/\/projects(\?|$)/, LOADED);
+    await onceLoaded(page, (t) => expect(page).toHaveURL(/\/projects(\?|$)/, t));
     expect(new URL(page.url()).searchParams.get('tour')).toBeNull();
     expect(await page.evaluate(() => localStorage.getItem('shell.currentProject'))).not.toBe('app:sample_shop');
     expect(leaks).toEqual([]);
@@ -163,7 +165,7 @@ test.describe('the forge journey in Reliant, signed in', () => {
   test('an old /forge/demo link opens the page it names on the sample app', async ({ page }) => {
     await mockAppsBackend(page);
     await page.goto('/forge/demo?view=traces&tour=forge:fg-trace', { waitUntil: 'domcontentloaded' });
-    await expect.poll(() => new URL(page.url()).pathname, LOADED).toBe(`${SAMPLE}/observability/traces`);
+    await onceLoaded(page, (t) => expect.poll(() => new URL(page.url()).pathname, t).toBe(`${SAMPLE}/observability/traces`));
     expect(new URL(page.url()).searchParams.get('tour')).toBe('forge:fg-trace');
     await atStep(page, 5, 'One request, end to end');
   });

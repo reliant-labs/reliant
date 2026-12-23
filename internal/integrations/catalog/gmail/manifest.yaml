@@ -785,17 +785,26 @@ triggers:
     description: >-
       Fires for each new message added to the INBOX (sent and draft messages
       never fire). Polled from Gmail's history about every five minutes, so
-      expect that delay. Match on from or label_ids, or filter in CEL on
-      trigger.payload.data.subject / .snippet. The payload carries headers and
-      the snippet, not the body: read the full message with Get email
-      (gmail/message.get) using trigger.payload.data.message_id.
+      expect that delay; the first poll, which fires nothing for mail already
+      there, runs as soon as the trigger is turned on. A trigger resumed after
+      a pause starts from the present: mail that arrived while it was paused
+      never fires. match compares an
+      attribute's whole value: from is the From header as sent ("Ann
+      <ann@example.com>") and label_ids every label joined with commas, so to
+      pick a sender or a label use a CEL filter instead, such as
+      trigger.sender.verified && trigger.sender.id == 'ann@example.com' (the
+      lowercased From address) or 'IMPORTANT' in
+      trigger.payload.data.label_ids. Filter on trigger.payload.data.subject /
+      .snippet the same way. The payload carries headers and the snippet, not
+      the body: read the full message with Get email (gmail/message.get) using
+      trigger.payload.data.message_id.
     keywords: [email, new, received, inbox, incoming, mail, arrives]
     events: [message.received]
     attributes:
-      - { name: from, description: "The From header as sent, e.g. Ann <ann@example.com>.", example: "Ann <ann@example.com>" }
+      - { name: from, description: "The From header as sent, e.g. Ann <ann@example.com>. match compares it whole; to pick a sender, filter on trigger.sender.id instead.", example: "Ann <ann@example.com>" }
       - { name: to, description: The To header as sent., example: me@example.com }
       - { name: subject, description: The Subject header., example: Invoice 1234 }
-      - { name: label_ids, description: "The message's label ids, comma-separated in Gmail's order.", example: "INBOX,UNREAD,CATEGORY_PERSONAL" }
+      - { name: label_ids, description: "The message's label ids, comma-separated in Gmail's order. match compares the whole list; to pick one label, filter with 'LABEL' in trigger.payload.data.label_ids instead.", example: "INBOX,UNREAD,CATEGORY_PERSONAL" }
       - { name: thread_id, description: The thread the message is in., example: 18c1f0e2a3b4c5d6 }
     data:
       type: object

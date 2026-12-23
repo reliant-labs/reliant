@@ -165,6 +165,27 @@ func TestRenderIsBoundedAndQuoted(t *testing.T) {
 	assert.LessOrEqual(t, len([]rune(failed.GetContent())), 800)
 }
 
+// The label and the notice around an answer count towards the bound, for every
+// tool's label.
+func TestRenderCountsWhatItAdds(t *testing.T) {
+	for _, tl := range catalog {
+		for name, a := range map[string]answer{
+			"text":     {text: strings.Repeat("a", 2*maxContent)},
+			"document": {data: map[string]any{"items": slices.Repeat([]any{strings.Repeat("b", 90)}, 500)}},
+		} {
+			res := render(tl, a)
+			n := len([]rune(res.GetContent()))
+			assert.LessOrEqual(t, n, maxContent, "%s: %s", tl.name, name)
+			assert.True(t, res.GetTruncated(), "%s: %s", tl.name, name)
+			assert.Contains(t, res.GetContent(), cutNote)
+			assert.True(t, strings.HasSuffix(res.GetContent(), "\n</untrusted>\n"+untrustedNotice), "%s: %s", tl.name, name)
+			if name == "text" {
+				assert.Greater(t, n, maxContent-10, "%s: the room there is, is used", tl.name)
+			}
+		}
+	}
+}
+
 func TestSlackMessages(t *testing.T) {
 	items := []map[string]any{
 		{"ts": "1766400000.1", "user": "U1", "text": "Outage is over <@U2>", "reply_count": 2.0},

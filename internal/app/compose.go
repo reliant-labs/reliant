@@ -134,6 +134,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
+	"github.com/reliant-labs/reliant/internal/integrations/linearaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -1143,6 +1144,7 @@ func (g *Graph) newTriggerInbound() (*webhook.Inbound, error) {
 		GitHubAccess: g.GitHubAccess(),
 		DB:           g.ORM(),
 		Publisher:    g.UpdatePublisher(),
+		LinearAccess: g.LinearAccess(),
 	})
 }
 
@@ -1554,7 +1556,8 @@ func (g *Graph) newRun() (*run.Service, error) {
 // inbound receivers.
 func (g *Graph) newTrigger() (*trigger.Service, error) {
 	in := g.TriggerInbound()
-	syncer, fires := trigger.TemporalBackend(g.TemporalClient().Client, triggers.NewStoresPublishing(g.ORM(), g.UpdatePublisher()), v2workflow.SharedTaskQueue, in.Registry.IsPolled)
+	stores := triggers.NewStoresPublishing(g.ORM(), g.UpdatePublisher())
+	syncer, fires := trigger.TemporalBackend(g.TemporalClient().Client, stores, v2workflow.SharedTaskQueue, in.Registry, stores)
 	// An org's linked GitHub App installations, from control-plane: nil when
 	// self-hosted, which refuses binding a trigger to one.
 	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
@@ -3033,6 +3036,23 @@ func (g *Graph) newDBLocks() (dblock.Service, error) {
 func (g *Graph) newSessions() (*Sessions, error) {
 	return NewSessions(SessionsDeps{
 		Pools: g.DBPools(),
+	})
+}
+
+// newLinearAccess constructs the LinearAccess provider (NewLinearAccess, internal/app/providers_api.go).
+func (g *Graph) newLinearAccess() (*linearaccess.Refresher, error) {
+	return NewLinearAccess(LinearAccessDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		DB:              g.ORM(),
+		Vault:           g.Vault(),
+		Integrations:    g.IntegrationSettings(),
+	})
+}
+
+// newLinearAccessLoop constructs the LinearAccessLoop provider (NewLinearAccessLoop, internal/app/providers_api.go).
+func (g *Graph) newLinearAccessLoop() (*LinearAccessLoop, error) {
+	return NewLinearAccessLoop(LinearAccessLoopDeps{
+		Access: g.LinearAccess(),
 	})
 }
 

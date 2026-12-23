@@ -6,6 +6,7 @@ import Button from "@/components/forge-ui/button";
 import { MCPServerListItem } from "./MCPServerListItem";
 import { MCPTabs } from "./MCPTabs";
 import { getMcpIconUrl } from "./mcpAvatar";
+import { recommendedEntryFor } from "./mcpRecommendedMatch";
 
 type InstalledStatusFilter = "all" | "active" | "inactive" | "disconnected" | "needs-setup";
 
@@ -47,9 +48,11 @@ export function MCPInstalledTab({
     return new Map(recommendedServers.map((server) => [server.name, server]));
   }, [recommendedServers]);
 
+  // Only a server that runs its recommended entry is set up through that
+  // entry's fields; one that merely shares the name is not "needing setup".
   const hasSetupRequired = useCallback(
-    (serverName: string): boolean => {
-      const recommended = recommendedByName.get(serverName);
+    (server: MCPServer): boolean => {
+      const recommended = recommendedEntryFor(server, recommendedByName);
       return Boolean(recommended?.setupRequired);
     },
     [recommendedByName],
@@ -70,7 +73,7 @@ export function MCPInstalledTab({
       }
 
       const disconnected = isDisconnected(server);
-      const needsSetup = disconnected && hasSetupRequired(server.name);
+      const needsSetup = disconnected && hasSetupRequired(server);
 
       switch (statusFilter) {
         case "active":
@@ -106,7 +109,7 @@ export function MCPInstalledTab({
   const needsSetupCount = useMemo(
     () =>
       installedServers.filter(
-        (server) => isDisconnected(server) && hasSetupRequired(server.name),
+        (server) => isDisconnected(server) && hasSetupRequired(server),
       ).length,
     [installedServers, hasSetupRequired],
   );
@@ -174,9 +177,9 @@ export function MCPInstalledTab({
         {filteredServers.length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
             {filteredServers.map((server) => {
-              const recommended = recommendedByName.get(server.name);
+              const recommended = recommendedEntryFor(server, recommendedByName);
               const displayName = server.serverInfo?.name || recommended?.displayName || server.name;
-              const needsSetup = isDisconnected(server) && Boolean(recommended?.setupRequired);
+              const needsSetup = isDisconnected(server) && hasSetupRequired(server);
 
               return (
                 <MCPServerListItem
