@@ -19,10 +19,13 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/streaming"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The streams' two catch-up contracts, each owned by the server because only
@@ -394,6 +397,29 @@ func TestStreamUserUpdates_LiveSequenceGapIsBackfilledBeforeTheEvent(t *testing.
 	require.Equal(t, last.SequenceNumber, cursors[len(cursors)-1])
 }
 
+// userStreamService is the service over repo whose live user updates come from
+// hub alone.
+func userStreamService(t *testing.T, repo *db.TestDB, hub UserUpdateSubscriber) *Service {
+	t.Helper()
+	conn := repo.ORM()
+	return NewTestStreaming(t, WithStreamingDeps(Deps{
+		Logger:       testkit.Logger(t),
+		Config:       config.Defaults(),
+		Repo:         rowreads.WithRepo(repo),
+		TriggerReads: store.NewTriggerEventExtStore(conn),
+		Senders:      store.NewThreadExtStore(conn),
+		Projects:     store.NewProjectExtStore(conn),
+		ChatRows:     store.NewChatExtStore(conn),
+		Heads:        store.NewChatUpdateExtStore(conn),
+		UserLog:      store.NewUserUpdateExtStore(conn),
+		OrgFeed:      store.NewOrgUpdateExtStore(conn),
+		Siblings:     store.NewMessageExtStore(conn),
+		SpawnCalls:   store.NewToolCallExtStore(conn),
+		Deltas:       noopHub{},
+		UserUpdates:  hub,
+	}))
+}
+
 // A REFETCH the hub dropped from a live stream is sent from the DB: the client
 // never learns there was a gap, so nothing else would make it re-read. Each
 // distinct signal goes once, however often it was dropped, and one that says
@@ -403,7 +429,7 @@ func TestStreamUserUpdates_LiveSequenceGapSendsEachDroppedRefetchOnce(t *testing
 
 	hub := newChanUserHub()
 	project := catchupProject
-	events := userStreamEvents(t, NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: fixtureTriggerReads(rowreads.WithRepo(repo)), Repo: rowreads.WithRepo(repo), Deltas: noopHub{}, UserUpdates: hub}))),
+	events := userStreamEvents(t, userStreamService(t, repo, hub),
 		&reliantv1.StreamUserUpdatesRequest{SinceSeq: 0, ProjectId: &project})
 	nextEvent(t, events, "sync", func(ev *reliantv1.UserStreamEvent) bool { return ev.GetSync() != nil })
 	<-hub.subscribed
@@ -451,7 +477,7 @@ func TestStreamUserUpdates_LiveSequenceGapKeepsARowChangeBesideFilesOnly(t *test
 			repo := setupCatchupDB(t)
 			hub := newChanUserHub()
 			project := catchupProject
-			events := userStreamEvents(t, NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: fixtureTriggerReads(rowreads.WithRepo(repo)), Repo: rowreads.WithRepo(repo), Deltas: noopHub{}, UserUpdates: hub}))),
+			events := userStreamEvents(t, userStreamService(t, repo, hub),
 				&reliantv1.StreamUserUpdatesRequest{SinceSeq: 0, ProjectId: &project})
 			nextEvent(t, events, "sync", func(ev *reliantv1.UserStreamEvent) bool { return ev.GetSync() != nil })
 			<-hub.subscribed
@@ -501,7 +527,7 @@ func TestStreamUserUpdates_CatchUpSendsNoRefetch(t *testing.T) {
 	)
 
 	project := catchupProject
-	events := userStreamEvents(t, NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: fixtureTriggerReads(rowreads.WithRepo(repo)), Repo: rowreads.WithRepo(repo), Deltas: noopHub{}, UserUpdates: newChanUserHub()}))),
+	events := userStreamEvents(t, userStreamService(t, repo, newChanUserHub()),
 		&reliantv1.StreamUserUpdatesRequest{SinceSeq: 0, ProjectId: &project})
 	batch := nextEvent(t, events, "the catch-up batch", func(ev *reliantv1.UserStreamEvent) bool {
 		return ev.GetUpdates() != nil
