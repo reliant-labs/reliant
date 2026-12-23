@@ -9,7 +9,7 @@
  *                the attempt before the server mints anything or a voice
  *                chat is created (onMicReady is the go-ahead for both)
  *   audio        mic frames up once the session is live, what was said since
- *                the server took the call first; agent audio played
+ *                the mic opened first; agent audio played
  *                as it arrives, attributed to the turn its audio_start named
  *   tools        listed anew for each connection (tools.prepare); tool_call →
  *                tools.run (the app's own Connect clients) → tool_result
@@ -386,9 +386,11 @@ export class VoiceSession {
   /** What is being heard now, for level(): the mic's last level, and the agent audio still to play. */
   private micLevel = { rms: 0, at: 0 };
   private outLevels: Array<{ from: number; to: number; rms: number }> = [];
-  /** The mic since the server took the call, until it is ready (onMicFrame). In memory only. */
+  /** The mic until the server is ready for it (onMicFrame). In memory only. */
   private held: ArrayBuffer[] = [];
   private heldBytes = 0;
+  /** The call said it was listening, and has not been ready since. */
+  private promised = false;
 
   constructor(deps: VoiceSessionDeps) {
     this.d = {
@@ -418,7 +420,7 @@ export class VoiceSession {
   private fail(message: string, extra: Partial<Pick<VoiceState, "errorCode" | "micProblem">> = {}): void {
     this.state.status = "error";
     this.state.error = message;
-    this.state.unheard = this.held.length > 0;
+    this.state.unheard = this.promised && this.held.length > 0;
     Object.assign(this.state, extra);
     this.teardown(false);
     this.emit();
@@ -434,10 +436,11 @@ export class VoiceSession {
   async start(): Promise<void> {
     if (this.active()) return;
     this.state = initialVoiceState();
+    this.promised = false;
     this.state.status = "connecting";
     this.emit();
     try {
-      // Frames are dropped until the server has taken the call (onMicFrame).
+      // Frames are kept until the server is ready for them (onMicFrame).
       await this.d.audio.startCapture((f) => this.onMicFrame(f));
     } catch (err) {
       const problem = micProblemOf(err);
@@ -534,7 +537,7 @@ export class VoiceSession {
     const drop = (this.drop ??= { at: this.d.wallNow(), attempts: 0 });
     if (this.d.wallNow() - drop.at >= RECONNECT_FOR_MS) {
       this.state.lost = true;
-      this.state.unheard = this.held.length > 0;
+      this.state.unheard = this.promised && this.held.length > 0;
       this.end(false);
       return;
     }
@@ -658,15 +661,15 @@ export class VoiceSession {
   onMicFrame(frame: MicFrame): void {
     const muted = this.state.muted;
     this.micLevel = { rms: muted ? 0 : frame.rms, at: this.d.now() };
-    if (!this.state.hearing || this.ws?.readyState !== OPEN) return;
     if (this.state.status === "live") {
-      this.ws.send(muted ? new ArrayBuffer(frame.pcm.byteLength) : frame.pcm);
+      if (this.ws?.readyState === OPEN) this.ws.send(muted ? new ArrayBuffer(frame.pcm.byteLength) : frame.pcm);
       return;
     }
-    if (muted) return;
+    // A call that starts keeps everything; one that dropped says so, and keeps what is said once it is taken again.
+    if (muted || this.heldFull() || (this.state.status !== "connecting" && !this.state.hearing)) return;
     this.held.push(frame.pcm);
     this.heldBytes += frame.pcm.byteLength;
-    if (this.heldFull()) {
+    if (this.heldFull() && this.state.hearing) {
       this.state.hearing = false;
       this.emit();
     }
@@ -678,6 +681,7 @@ export class VoiceSession {
 
   /** Sends what was said before the server was ready, in order, ahead of what is said now. */
   private sendHeld(): void {
+    this.promised = false;
     for (const pcm of this.held) this.ws?.send(pcm);
     this.dropHeld();
   }
@@ -803,6 +807,7 @@ export class VoiceSession {
         this.state.model = `${ev.think_model} (tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
         this.state.maxSessionSeconds = typeof ev.max_session_seconds === "number" && ev.max_session_seconds > 0 ? ev.max_session_seconds : null;
         this.state.hearing = !this.heldFull();
+        this.promised ||= this.state.hearing;
         void this.sendSettings();
         this.emit();
         break;

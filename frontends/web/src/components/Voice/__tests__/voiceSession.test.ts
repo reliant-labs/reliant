@@ -140,7 +140,7 @@ describe("VoiceSession", () => {
     /** The server took the call; its tools are still being listed. */
     async function taken(t: ReturnType<typeof setup>) {
       await t.session.start();
-      say(t, 99); // before the server answered: the call does not say it listens yet
+      expect(t.session.getState().hearing).toBe(false); // the server may still refuse the call
       t.sockets[0].server(SESSION_EVENT);
       await flush();
       return t.sockets[0];
@@ -157,6 +157,24 @@ describe("VoiceSession", () => {
       expect(heard(ws)).toEqual([1, 2, 3, 4]);
       ws.server({ type: "ready" });
       expect(heard(ws)).toEqual([1, 2, 3, 4]);
+    });
+
+    it("the first words, said while it still says Connecting, are kept too", async () => {
+      const t = setup();
+      await t.session.start();
+      say(t, 1);
+      t.sockets[0].server(SESSION_EVENT);
+      say(t, 2);
+      t.sockets[0].server({ type: "ready" });
+      expect(heard(t.sockets[0])).toEqual([1, 2]);
+    });
+
+    it("a call refused before it said it listens only says why", async () => {
+      const t = setup();
+      await t.session.start();
+      say(t, 1);
+      t.sockets[0].server({ type: "error", code: "credit_exhausted", message: "Out of credit." });
+      expect(t.session.getState()).toMatchObject({ status: "error", unheard: false });
     });
 
     it("30 seconds are kept; from then on the call no longer says it listens, until it is ready", async () => {
