@@ -15,12 +15,13 @@
 import { Code, ConnectError, type CallOptions, type Client } from "@connectrpc/connect";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { WorkflowState, type ChatService, type SendMessageRequestSchema, type SendMessageResponse } from "../../gen/reliant/v1/chat_pb";
-import { hasErrorReason } from "../../lib/errorReasons";
+import { errorReason, hasErrorReason } from "../../lib/errorReasons";
 
 const RETRY_MS = 400;
 
-/** A failure of the way there or back, not the server's refusal: it may have the message. */
+/** A failure of the way there or back, not the server's refusal (which names its reason): it may have the message. */
 export function isUnsure(err: unknown): boolean {
+  if (errorReason(err) !== null) return false;
   return !(err instanceof ConnectError) || [Code.DeadlineExceeded, Code.Unavailable, Code.Unknown, Code.Canceled].includes(err.code);
 }
 

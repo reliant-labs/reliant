@@ -50,6 +50,7 @@ import {
 import { ApprovalStatus, type Approval, type ApprovalService } from "../../gen/reliant/v1/approval_pb";
 import type { QuestionService, QuestionInfo } from "../../gen/reliant/v1/question_pb";
 import { buildWorkflowParamsPayload } from "../../hooks/chat-model";
+import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { askUserQuestionItems, parseAskUserMetadata } from "../Chat/askUserUtils";
 import { RELAY_PREFIX, relayAnswer, relayMessage, type RelayedRequest } from "./relayAnswer";
 import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
@@ -306,11 +307,9 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     const id = await chat();
     // Saving what was said reports its own failures; the request goes all the same.
     await opts.beforeSend?.().catch(() => undefined);
-    await sendWhenHeard(
-      clients.chat,
-      { chatId: id, messages: [{ role: MessageRole.USER, content: relayMessage(request.tool, request.args, request.ref) }], clientMessageId: request.ref },
-      { deadline: now() + resultTimeoutMs, now, sleep, call: { timeoutMs: SEND_TIMEOUT_MS } },
-    );
+    const message = { chatId: id, messages: [{ role: MessageRole.USER, content: relayMessage(request.tool, request.args, request.ref) }], clientMessageId: request.ref };
+    // A continued chat's machine may be asleep: the request goes in once it is up.
+    await sendWithDaemonWait({ action: () => sendWhenHeard(clients.chat, message, { deadline: now() + resultTimeoutMs, now, sleep, call: { timeoutMs: SEND_TIMEOUT_MS } }) });
   }
 
   /** What the voice is told of a request the chat's agent answered, or null when `msgs` hold no answer to it. */
