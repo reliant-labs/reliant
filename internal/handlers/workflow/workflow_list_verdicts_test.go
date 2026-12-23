@@ -2,6 +2,9 @@ package workflow
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,9 +15,11 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowcatalog"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
@@ -34,8 +39,8 @@ func savedWorkflow(slug, definition string) *db.WorkflowDraft {
 	return &db.WorkflowDraft{ID: slug, Name: slug, Slug: slug, Definition: definition, Status: db.WorkflowDraftStatusComplete, Version: 1}
 }
 
-func (d listVerdictDrafts) service(t *testing.T) *Service {
-	return NewTestWorkflow(t, WithWorkflowDeps(Deps{
+func (d listVerdictDrafts) deps() Deps {
+	return Deps{
 		Repo: &MockRepository{
 			ListVisibilityOverridesFunc: func(context.Context, string, int32) (map[string]bool, error) { return nil, nil },
 			ListHiddenItemDefaultsFunc:  func(context.Context, int32) ([]string, error) { return nil, nil },
@@ -47,7 +52,11 @@ func (d listVerdictDrafts) service(t *testing.T) *Service {
 		Projects: &projectaccess.MockService{GetProjectWithUserCheckFunc: func(_ context.Context, id, userID string) (*core.Project, error) {
 			return &core.Project{ID: id, UserID: userID}, nil
 		}},
-	}))
+	}
+}
+
+func (d listVerdictDrafts) service(t *testing.T) *Service {
+	return NewTestWorkflow(t, WithWorkflowDeps(d.deps()))
 }
 
 // listRoot lists userID's workflows and returns "root" as the library shows
@@ -157,4 +166,57 @@ func TestValidateSavedWorkflow_MatchesValidateWorkflowDefinition(t *testing.T) {
 			}
 		})
 	}
+}
+
+// BenchmarkListWorkflows is the library's listing for an account the size of
+// the largest one in prod (31 saved workflows, 453 kB; 2026-12-23), stood in
+// for by the smallest builtins that add up to that. "first" is a listing with
+// nothing kept: after a restart. "unchanged" is every later one.
+func BenchmarkListWorkflows(b *testing.B) {
+	const accountBytes = 453_000
+	entries, err := builtin.BuiltinWorkflowsFS.ReadDir(".")
+	require.NoError(b, err)
+	var definitions []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".yaml") {
+			data, err := builtin.BuiltinWorkflowsFS.ReadFile(entry.Name())
+			require.NoError(b, err)
+			definitions = append(definitions, string(data))
+		}
+	}
+	slices.SortFunc(definitions, func(a, b string) int { return len(a) - len(b) })
+	var saved []*db.WorkflowDraft
+	total := 0
+	for i, definition := range definitions {
+		if total+len(definition) > accountBytes {
+			break
+		}
+		total += len(definition)
+		saved = append(saved, savedWorkflow(fmt.Sprintf("saved-%d", i), definition))
+	}
+	b.Logf("%d workflows, %d bytes", len(saved), total)
+
+	drafts := listVerdictDrafts{}
+	deps := drafts.deps()
+	svc, err := New(newTestWorkflowDeps(&testConfig{deps: &deps, logger: slog.New(slog.DiscardHandler), cfg: config.Defaults()}))
+	require.NoError(b, err)
+	list := func(userID string) {
+		drafts[userID] = saved
+		ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
+		_, err := svc.ListWorkflows(ctx, connect.NewRequest(&reliantv1.ListWorkflowsRequest{ProjectId: "project", IncludeHidden: proto.Bool(true)}))
+		require.NoError(b, err)
+	}
+	list(uuid.NewString()) // parses the builtins, once per process
+	b.Run("first", func(b *testing.B) {
+		for b.Loop() {
+			list(uuid.NewString()) // a new user has nothing kept
+		}
+	})
+	b.Run("unchanged", func(b *testing.B) {
+		user := uuid.NewString()
+		list(user)
+		for b.Loop() {
+			list(user)
+		}
+	})
 }

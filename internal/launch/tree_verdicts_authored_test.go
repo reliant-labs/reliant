@@ -5,18 +5,24 @@ import (
 	"crypto/sha256"
 	"errors"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/validation"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
+
+// verdictBrokenRoot is verdictRoot edited to a condition that is not CEL.
+const verdictBrokenRoot = "name: root\nentry: [child]\nnodes:\n  - {id: child, type: workflow, ref: child, condition: \"nodes.child.output ===\"}\n"
 
 func parseVerdictWorkflow(t *testing.T, def string) *reliantv1.Workflow {
 	t.Helper()
@@ -252,6 +258,225 @@ func TestAnalyzeAuthoredWorkflow_CancelledCallHandsOver(t *testing.T) {
 		}
 		require.EqualValues(t, 2, started.Load(), "the cancelled call's, then one for everyone still waiting")
 	})
+}
+
+// startRun resolves root as a run start does, on its own goroutine, and
+// returns once it is waiting or done. Call it inside a synctest bubble.
+func startRun(ctx context.Context, store WorkflowResolver, user string) chan error {
+	out := make(chan error, 1)
+	go func() {
+		_, err := ResolveValidatedRunWorkflow(ctx, store, user, "root", "")
+		out <- err
+	}()
+	synctest.Wait()
+	return out
+}
+
+// A run start that waits on another caller's validation stops waiting when
+// its own call is cancelled or runs out of time, and reports a failed lookup
+// (retryable), not a verdict on the workflow.
+func TestValidatedTree_RunStartWaitsOnlyAsLongAsItsOwnCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started, release := gateAnalyses(t)
+		user := uuid.NewString()
+		store := verdictStore(map[string]string{"root": verdictRoot, "child": verdictValidChild})
+		first := startRun(context.Background(), store, user)
+
+		cancelled, cancel := context.WithCancel(context.Background())
+		timed, stop := context.WithTimeout(context.Background(), time.Second)
+		defer stop()
+		byCancel, byDeadline := startRun(cancelled, store, user), startRun(timed, store, user)
+		require.EqualValues(t, 1, started.Load(), "both wait for the first")
+		cancel()
+
+		var lookup *WorkflowLookupError
+		err := <-byCancel
+		require.ErrorIs(t, err, context.Canceled)
+		require.ErrorAs(t, err, &lookup)
+		err = <-byDeadline
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.ErrorAs(t, err, &lookup)
+
+		release()
+		require.NoError(t, <-first, "the validation they waited for goes on")
+	})
+}
+
+// A run started right after an edit is admitted by the edited text, also when
+// the edit lands while the old text is still being validated: neither the old
+// text's running validation nor its result answers for the new one.
+func TestValidatedTree_RunStartAfterAnEditUsesTheNewText(t *testing.T) {
+	for name, edited := range map[string]map[string]string{
+		"the workflow itself": {"root": verdictBrokenRoot, "child": verdictValidChild},
+		"a workflow it refs":  {"root": verdictRoot, "child": verdictBrokenChild},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				_, release := gateAnalyses(t)
+				user := uuid.NewString()
+				before := startRun(context.Background(), verdictStore(map[string]string{"root": verdictRoot, "child": verdictValidChild}), user)
+				after := startRun(context.Background(), verdictStore(edited), user)
+				release()
+
+				require.NoError(t, <-before)
+				var invalid *ValidationError
+				require.ErrorAs(t, <-after, &invalid, "the edited text does not validate")
+				// And once both are done, whichever was kept last.
+				require.ErrorAs(t, <-startRun(context.Background(), verdictStore(edited), user), &invalid)
+			})
+		})
+	}
+}
+
+// A validating call that panics releases the calls waiting on it, and each
+// gets a result of its own.
+func TestAnalyzeAuthoredWorkflow_PanicReleasesTheWaiters(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gate := make(chan struct{})
+		var started atomic.Int32
+		prev := analyzeTree
+		analyzeTree = func(wf *reliantv1.Workflow, opts *validation.ValidationOptions) *validation.Result {
+			if started.Add(1) == 1 {
+				<-gate
+				panic("validator bug")
+			}
+			return prev(wf, opts)
+		}
+		t.Cleanup(func() { analyzeTree = prev })
+
+		user := uuid.NewString()
+		load := authoredLoader(user, map[string]string{"child": verdictBrokenChild})
+		wf := parseVerdictWorkflow(t, verdictRoot)
+		panicked := make(chan any, 1)
+		go func() {
+			defer func() { panicked <- recover() }()
+			_, _ = AnalyzeAuthoredWorkflow(context.Background(), user, wf, load)
+		}()
+		synctest.Wait()
+		const waiters = 3
+		results := make(chan *validation.Result, waiters)
+		for range waiters {
+			wf := parseVerdictWorkflow(t, verdictRoot)
+			go func() {
+				got, _ := AnalyzeAuthoredWorkflow(context.Background(), user, wf, load)
+				results <- got
+			}()
+		}
+		synctest.Wait()
+		require.EqualValues(t, 1, started.Load(), "the others wait")
+
+		close(gate)
+		require.Equal(t, "validator bug", <-panicked)
+		for range waiters {
+			got := <-results
+			require.NotNil(t, got)
+			require.True(t, got.HasErrors())
+		}
+	})
+}
+
+// A validating call whose read failed releases the calls waiting on it, and
+// its failure is not theirs.
+func TestAnalyzeAuthoredWorkflow_FailedReadReleasesTheWaiters(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, release := gateAnalyses(t)
+		user := uuid.NewString()
+		call := func(load validation.WorkflowLoader) chan *validation.Result {
+			wf := parseVerdictWorkflow(t, verdictRoot)
+			out := make(chan *validation.Result, 1)
+			go func() {
+				got, _ := AnalyzeAuthoredWorkflow(context.Background(), user, wf, load)
+				out <- got
+			}()
+			synctest.Wait()
+			return out
+		}
+		failed := call(func(string) (*reliantv1.Workflow, error) {
+			return nil, &workflowsource.StoreError{Err: errors.New("connection reset")}
+		})
+		waiter := call(authoredLoader(user, map[string]string{"child": verdictValidChild}))
+		release()
+		<-failed
+		got := <-waiter
+		require.NotNil(t, got)
+		require.False(t, got.HasErrors())
+	})
+}
+
+// The memo's lock guards its maps only: it is free during every read, those
+// that check a kept verdict included, and during the validation.
+func TestTreeVerdictCache_HoldsNoLockWhileReadingOrValidating(t *testing.T) {
+	free := func(during string) {
+		t.Helper()
+		if !treeVerdicts.mu.TryLock() {
+			t.Errorf("the memo is locked during %s", during)
+			return
+		}
+		treeVerdicts.mu.Unlock()
+	}
+	validations, reads := 0, 0
+	prev := analyzeTree
+	analyzeTree = func(wf *reliantv1.Workflow, opts *validation.ValidationOptions) *validation.Result {
+		validations++
+		free("the validation")
+		return prev(wf, opts)
+	}
+	t.Cleanup(func() { analyzeTree = prev })
+	user := uuid.NewString()
+	inner := authoredLoader(user, map[string]string{"child": verdictValidChild})
+	load := func(ref string) (*reliantv1.Workflow, error) {
+		reads++
+		free("a read")
+		return inner(ref)
+	}
+	check := func() {
+		_, err := AnalyzeAuthoredWorkflow(context.Background(), user, parseVerdictWorkflow(t, verdictRoot), load)
+		require.NoError(t, err)
+	}
+	check()
+	require.Equal(t, 1, validations)
+	first := reads
+	check()
+	require.Equal(t, 1, validations)
+	require.Greater(t, reads, first, "a kept verdict is checked by reading again")
+}
+
+// verdictBytes is about what one kept verdict holds: its strings, digests and
+// findings, and what the maps and slices around them cost.
+func verdictBytes(v *treeVerdict) int {
+	const mapEntry, finding, stringHeader = 64, 128, 16
+	n := 0
+	for _, m := range []map[string][sha256.Size]byte{v.children, v.presets} {
+		for name := range m {
+			n += mapEntry + len(name)
+		}
+	}
+	for _, e := range v.result.All() {
+		n += finding + len(e.Category) + len(e.Field) + len(e.Message) + len(e.Suggestion)
+		for _, p := range e.Path {
+			n += stringHeader + len(p)
+		}
+	}
+	return n
+}
+
+// The memo is bounded by a count, which bounds its memory only while a verdict
+// is small: 1,024 of the largest builtin's fit in 16 MiB. The log also gives
+// the same workflow with every node reference broken.
+func TestTreeVerdict_IsSmall(t *testing.T) {
+	const largest = "daily-brief.yaml"
+	data, err := builtin.BuiltinWorkflowsFS.ReadFile(largest)
+	require.NoError(t, err)
+	user := uuid.NewString()
+	size := func(def string) (bytes, findings int) {
+		v := analyzeRecorded(parseVerdictWorkflow(t, def), validation.ValidationOptions{WorkflowLoader: authoredLoader(user, nil), Authoring: true})
+		return verdictBytes(v), len(v.result.All())
+	}
+	bytes, findings := size(string(data))
+	t.Logf("%s (%d bytes): verdict %d bytes, %d findings, x%d = %d KiB", largest, len(data), bytes, findings, treeVerdictCacheSize, bytes*treeVerdictCacheSize>>10)
+	require.Less(t, bytes*treeVerdictCacheSize, 16<<20)
+	bytes, findings = size(strings.ReplaceAll(string(data), "nodes.", "nodez."))
+	t.Logf("%s with every node reference broken: verdict %d bytes, %d findings, x%d = %d KiB", largest, bytes, findings, treeVerdictCacheSize, bytes*treeVerdictCacheSize>>10)
 }
 
 // The memo holds a fixed number of verdicts and drops the oldest.
