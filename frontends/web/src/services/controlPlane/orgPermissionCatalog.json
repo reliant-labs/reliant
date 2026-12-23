@@ -1,0 +1,59 @@
+{
+  "$comment": "The org permissions Settings › Members › Permissions shows, and its levels. Read by orgPermissions.ts and held to forge's scope catalog (pkg/accesstoken/catalog.go, at the forge go.mod pins) by internal/orgpermcontract. offered + notOffered is every org permission (forge's standard and sensitive classes, control-plane orggrants.OrgScopes); a level is org-wide scopes the page recognises and writes; the server stores scopes only.",
+  "offered": [
+    "deploy:read",
+    "deploy:write",
+    "deploy:config:read",
+    "secret:read",
+    "secret:write",
+    "secret:use",
+    "domain:read",
+    "domain:write",
+    "obs:write",
+    "obs:content:read",
+    "events:read",
+    "admin:read",
+    "admin:invoke",
+    "runbooks:review",
+    "status:write",
+    "status:publish",
+    "vuln:read",
+    "sbom:write",
+    "tests:read",
+    "changes:read",
+    "changes:write",
+    "changes:launch",
+    "db:query",
+    "storage:read",
+    "identity:read",
+    "identity:manage",
+    "billing:read",
+    "cluster:manage",
+    "token:read",
+    "token:write"
+  ],
+  "notOffered": {
+    "sourcemaps:write": "A whole credential of its own: an organization token that uploads source maps and acts as no one (Settings › Tokens).",
+    "ml:ledger": "A training workload's credential, bound to one environment and minted by the control plane into the workload's Secret.",
+    "ml:remediate": "A cluster identity's credential for the ML remediation executor, never a person's."
+  },
+  "sensitive": ["deploy:config:read", "db:query", "storage:read", "obs:content:read", "secret:use"],
+  "levels": {
+    "viewer": ["deploy:read", "domain:read", "tests:read", "vuln:read", "changes:read", "events:read"],
+    "developer": [
+      "deploy:read",
+      "deploy:write",
+      "domain:read",
+      "obs:write",
+      "events:read",
+      "admin:read",
+      "runbooks:review",
+      "status:write",
+      "vuln:read",
+      "sbom:write",
+      "tests:read",
+      "changes:read",
+      "changes:write"
+    ]
+  }
+}
