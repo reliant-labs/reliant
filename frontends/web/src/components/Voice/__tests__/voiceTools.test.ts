@@ -101,7 +101,7 @@ function fakeReliant() {
   const callsMade: Array<{ tool: string; input: string }> = [];
   const runRequests = (result: (tool: string) => { content: string; isError?: boolean; elided?: boolean }) => {
     agent = (text) => {
-      const m = /call `(\w+)` with (.*)$/.exec(text);
+      const m = /call `(\w+)` with (.*) \[ref [\w-]+\]$/.exec(text);
       if (!m) return;
       const [, tool, input] = m;
       callsMade.push({ tool, input });
@@ -119,10 +119,11 @@ function fakeReliant() {
 
 function voiceChatFor(f: ReturnType<typeof fakeReliant>, onNews?: (t: string) => void) {
   let clock = 0;
+  let ids = 0;
   return createVoiceChat(f.clients, {
     thinkTag: "fast",
     onNews,
-    newId: () => "id-1",
+    newId: () => `id-${++ids}`,
     pollMs: 10,
     resultTimeoutMs: 100,
     debounceMs: 5,
@@ -205,7 +206,7 @@ describe("voice chat", () => {
     expect(f.chat.sendMessage).toHaveBeenCalledTimes(1);
     const sent = f.chat.sendMessage.mock.calls[0][0] as unknown as { chatId: string; messages: Array<{ content: string }> };
     expect(sent.chatId).toBe(CHAT);
-    expect(sent.messages[0].content).toBe(relayMessage("spawn", { preset: "general", prompt: "Add a README", title: "Add a README" }));
+    expect(sent.messages[0].content).toBe(relayMessage("spawn", { preset: "general", prompt: "Add a README", title: "Add a README" }, (sent as unknown as { clientMessageId: string }).clientMessageId));
     // The chat's agent made the call; this side never ran a tool.
     expect(f.callsMade).toEqual([{ tool: "spawn", input: '{"preset":"general","prompt":"Add a README","title":"Add a README"}' }]);
     expect(out).toMatchObject({ ok: true });
@@ -414,7 +415,7 @@ describe("voice chat", () => {
     const said = (content: string, extra = {}) => [create(MessageSchema, { role: MessageRole.USER, contentBlocks: [{ type: ContentBlockType.TEXT, content }], ...extra })];
     expect(isVoiceChat({ title: voiceChatTitle(new Date(2026, 11, 21, 9, 5)) })).toBe(true);
     expect(isVoiceChat({ title: "Fix the build", messages: said(VOICE_CHAT_BOOTSTRAP) })).toBe(true);
-    expect(isVoiceChat({ title: "Fix the build", messages: said(relayMessage("spawn", {})) })).toBe(true);
+    expect(isVoiceChat({ title: "Fix the build", messages: said(relayMessage("spawn", {}, "r1")) })).toBe(true);
     expect(isVoiceChat({ title: "Fix the build", messages: said("Start the deploy", { displayStyle: DisplayStyle.TRANSCRIPT }) })).toBe(false);
     expect(isVoiceChat({ title: "Fix the build", messages: said("Fix it") })).toBe(false);
   });
@@ -511,6 +512,37 @@ describe("a call in an ordinary chat", () => {
     await vc.poll();
     await vc.poll();
     expect(news).toEqual([`The chat's agent finished. ${untrustedQuote("Its last message", "The build is green.")}`]);
+  });
+
+  it("work handed over while it is busy: a run that ends before reading it is not that work's end; the one that did it is, with its own words", async () => {
+    const f = fakeReliant();
+    const { vc, news } = await joined(f, ChatActivity.RUNNING);
+    f.chat.sendMessage.mockImplementation(async () => create(SendMessageResponseSchema, { chatId: CHAT, queued: true }));
+    await vc.handOff.spawn({ prompt: "Add a test" });
+    f.add({ role: MessageRole.ASSISTANT, blocks: text("The build is green.") });
+    doing(f, ChatActivity.IDLE);
+    await vc.poll();
+    expect(news).toEqual(["The chat's agent finished its earlier work. It has not read the user's new request yet."]);
+    doing(f, ChatActivity.RUNNING);
+    f.add({ role: MessageRole.USER, blocks: text("From a voice call: Add a test") });
+    await vc.poll();
+    f.add({ role: MessageRole.ASSISTANT, blocks: text("Test added.") });
+    doing(f, ChatActivity.IDLE);
+    await vc.poll();
+    await vc.poll();
+    expect(news.slice(1)).toEqual([`The chat's agent finished. ${untrustedQuote("Its last message", "Test added.")}`]);
+  });
+
+  it("the work's row saved after the reply of the turn before it: that reply is not told as its result", async () => {
+    const f = fakeReliant();
+    const { vc, news } = await joined(f, ChatActivity.RUNNING);
+    f.chat.sendMessage.mockImplementation(async () => create(SendMessageResponseSchema, { chatId: CHAT, queued: true }));
+    await vc.handOff.spawn({ prompt: "Add a test" });
+    f.add({ role: MessageRole.ASSISTANT, blocks: text("The build is green.") });
+    f.add({ role: MessageRole.USER, blocks: text("From a voice call: Add a test") });
+    doing(f, ChatActivity.ERROR);
+    await vc.poll();
+    expect(news).toEqual(["The chat's agent failed."]);
   });
 
   it("speaks a run too short to be seen going, and a failure; not the person's own pause, nor what is spoken", async () => {

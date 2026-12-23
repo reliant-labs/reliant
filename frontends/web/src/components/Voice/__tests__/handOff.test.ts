@@ -111,16 +111,15 @@ describe("handing work to the chat's own agent", () => {
     expect(said(await h.spawn(WORK)).ok).toBe(true);
     expect(s.messages.size).toBe(1);
 
-    // Both attempts landed and both answers were lost; the model then words it differently.
+    // It landed and every answer was lost until the voice was told so; the model then words it differently.
     const again = handOff();
     const real = s.sendMessage.getMockImplementation()!;
-    for (let i = 0; i < 2; i++) {
-      s.sendMessage.mockImplementationOnce(async (req) => {
-        await real(req);
-        throw new ConnectError("gone", Code.Unavailable);
-      });
-    }
-    expect((await again.spawn(WORK)).isError).toBe(true);
+    s.sendMessage.mockImplementation(async (req) => {
+      await real(req);
+      throw new ConnectError("gone", Code.Unavailable);
+    });
+    expect(said(await again.spawn(WORK))).toMatchObject({ ok: true, pending: true });
+    s.sendMessage.mockImplementation(real);
     expect(said(await again.spawn({ prompt: "Fix that billing test" })).ok).toBe(true);
     expect(s.messages.size).toBe(2);
     expect(s.runs).toBe(2);
@@ -140,6 +139,14 @@ describe("handing work to the chat's own agent", () => {
     expect((await handOff().spawn(WORK)).isError).toBe(true);
     expect(s.sendMessage).toHaveBeenCalledTimes(1);
     expect(s.messages.size).toBe(1);
+  });
+
+  it("an answer that stays lost is not confirmed, never failed: the voice would hand it over again", async () => {
+    s.sendMessage.mockRejectedValue(new ConnectError("gone", Code.Unavailable));
+    const out = await handOff().spawn(WORK);
+    expect(out.isError).toBeFalsy();
+    expect(said(out)).toMatchObject({ ok: true, pending: true, note: expect.stringContaining("Do not send it again") });
+    expect(new Set(s.sendMessage.mock.calls.map(([req]) => req.clientMessageId)).size).toBe(1);
   });
 
   it("an agent that is busy reads it at its next step: the voice says so, and no run is started", async () => {

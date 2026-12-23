@@ -69,6 +69,14 @@ describe("sendWhenHeard", () => {
     expect(s.messages.size).toBe(0);
   });
 
+  it("an attempt whose answer was lost is made again as the same message", async () => {
+    const s = setup({ heardFrom: 2, refuse: () => new ConnectError("gone", Code.Unavailable) });
+    await s.send();
+    expect(s.ids).toEqual(["id-1", "id-1"]);
+    expect(s.messages.size).toBe(1);
+    expect(s.getChat).not.toHaveBeenCalled();
+  });
+
   it("goes by the server's reason, not its words: any other refusal is told at once", async () => {
     const s = setup({ heardFrom: 2, refuse: () => refusal("run_recipient_ambiguous") });
     await expect(s.send()).rejects.toThrow("not delivered");

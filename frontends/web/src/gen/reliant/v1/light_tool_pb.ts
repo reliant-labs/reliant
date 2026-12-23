@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/light_tool.proto.
  */
 export const file_reliant_v1_light_tool: GenFile = /*@__PURE__*/
-  fileDesc("ChtyZWxpYW50L3YxL2xpZ2h0X3Rvb2wucHJvdG8SCnJlbGlhbnQudjEi5AEKCUxpZ2h0VG9vbBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEhcKD3BhcmFtZXRlcnNfanNvbhgDIAEoCRIpCgVjbGFzcxgEIAEoDjIaLnJlbGlhbnQudjEuTGlnaHRUb29sQ2xhc3MSKwoGcnVubmVyGAUgASgOMhsucmVsaWFudC52MS5MaWdodFRvb2xSdW5uZXISCwoDYXBwGAYgASgJEhQKDGRpc3BsYXlfbmFtZRgHIAEoCRIgChh3aXRoaGVsZF9hZnRlcl91bnRydXN0ZWQYCCABKAgiMQoVTGlzdExpZ2h0VG9vbHNSZXF1ZXN0EhgKB2NoYXRfaWQYASABKAlCB7pIBHICEAEibgoWTGlzdExpZ2h0VG9vbHNSZXNwb25zZRIkCgV0b29scxgBIAMoCzIVLnJlbGlhbnQudjEuTGlnaHRUb29sEhQKDGluc3RydWN0aW9ucxgCIAEoCRIYChB1bnRydXN0ZWRfbm90aWNlGAMgASgJImoKE1J1bkxpZ2h0VG9vbFJlcXVlc3QSGAoHY2hhdF9pZBgBIAEoCUIHukgEcgIQARIXCgRuYW1lGAIgASgJQgm6SAZyBBABGEASIAoOYXJndW1lbnRzX2pzb24YAyABKAlCCLpIBXIDKIBAIncKFFJ1bkxpZ2h0VG9vbFJlc3BvbnNlEg8KB2NvbnRlbnQYASABKAkSEAoIaXNfZXJyb3IYAiABKAgSEQoJdHJ1bmNhdGVkGAMgASgIEikKBWNsYXNzGAQgASgOMhoucmVsaWFudC52MS5MaWdodFRvb2xDbGFzcyqPAQoOTGlnaHRUb29sQ2xhc3MSIAocTElHSFRfVE9PTF9DTEFTU19VTlNQRUNJRklFRBAAEhkKFUxJR0hUX1RPT0xfQ0xBU1NfUkVBRBABEiMKH0xJR0hUX1RPT0xfQ0xBU1NfVU5UUlVTVEVEX1JFQUQQAhIbChdMSUdIVF9UT09MX0NMQVNTX0FDVElPThADKnAKD0xpZ2h0VG9vbFJ1bm5lchIhCh1MSUdIVF9UT09MX1JVTk5FUl9VTlNQRUNJRklFRBAAEhwKGExJR0hUX1RPT0xfUlVOTkVSX1NFUlZFUhABEhwKGExJR0hUX1RPT0xfUlVOTkVSX0NMSUVOVBACMoMCChBMaWdodFRvb2xTZXJ2aWNlElwKDkxpc3RMaWdodFRvb2xzEiEucmVsaWFudC52MS5MaXN0TGlnaHRUb29sc1JlcXVlc3QaIi5yZWxpYW50LnYxLkxpc3RMaWdodFRvb2xzUmVzcG9uc2UiA5ACARKQAQoMUnVuTGlnaHRUb29sEh8ucmVsaWFudC52MS5SdW5MaWdodFRvb2xSZXF1ZXN0GiAucmVsaWFudC52MS5SdW5MaWdodFRvb2xSZXNwb25zZSI9orsYOTo3OjVhIHJlYWQgdGhlIHBlcnNvbiBhc2tlZCBmb3IgYWxvdWQ7IGl0IGNoYW5nZXMgbm90aGluZ0I6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge]);
+  fileDesc("ChtyZWxpYW50L3YxL2xpZ2h0X3Rvb2wucHJvdG8SCnJlbGlhbnQudjEi5AEKCUxpZ2h0VG9vbBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEhcKD3BhcmFtZXRlcnNfanNvbhgDIAEoCRIpCgVjbGFzcxgEIAEoDjIaLnJlbGlhbnQudjEuTGlnaHRUb29sQ2xhc3MSKwoGcnVubmVyGAUgASgOMhsucmVsaWFudC52MS5MaWdodFRvb2xSdW5uZXISCwoDYXBwGAYgASgJEhQKDGRpc3BsYXlfbmFtZRgHIAEoCRIgChh3aXRoaGVsZF9hZnRlcl91bnRydXN0ZWQYCCABKAgiMQoVTGlzdExpZ2h0VG9vbHNSZXF1ZXN0EhgKB2NoYXRfaWQYASABKAlCB7pIBHICEAEihgEKFkxpc3RMaWdodFRvb2xzUmVzcG9uc2USJAoFdG9vbHMYASADKAsyFS5yZWxpYW50LnYxLkxpZ2h0VG9vbBIUCgxpbnN0cnVjdGlvbnMYAiABKAkSGAoQdW50cnVzdGVkX25vdGljZRgDIAEoCRIWCg5zZWVuX2J5X290aGVycxgEIAEoCCJqChNSdW5MaWdodFRvb2xSZXF1ZXN0EhgKB2NoYXRfaWQYASABKAlCB7pIBHICEAESFwoEbmFtZRgCIAEoCUIJukgGcgQQARhAEiAKDmFyZ3VtZW50c19qc29uGAMgASgJQgi6SAVyAyiAQCJ3ChRSdW5MaWdodFRvb2xSZXNwb25zZRIPCgdjb250ZW50GAEgASgJEhAKCGlzX2Vycm9yGAIgASgIEhEKCXRydW5jYXRlZBgDIAEoCBIpCgVjbGFzcxgEIAEoDjIaLnJlbGlhbnQudjEuTGlnaHRUb29sQ2xhc3MqjwEKDkxpZ2h0VG9vbENsYXNzEiAKHExJR0hUX1RPT0xfQ0xBU1NfVU5TUEVDSUZJRUQQABIZChVMSUdIVF9UT09MX0NMQVNTX1JFQUQQARIjCh9MSUdIVF9UT09MX0NMQVNTX1VOVFJVU1RFRF9SRUFEEAISGwoXTElHSFRfVE9PTF9DTEFTU19BQ1RJT04QAypwCg9MaWdodFRvb2xSdW5uZXISIQodTElHSFRfVE9PTF9SVU5ORVJfVU5TUEVDSUZJRUQQABIcChhMSUdIVF9UT09MX1JVTk5FUl9TRVJWRVIQARIcChhMSUdIVF9UT09MX1JVTk5FUl9DTElFTlQQAjKDAgoQTGlnaHRUb29sU2VydmljZRJcCg5MaXN0TGlnaHRUb29scxIhLnJlbGlhbnQudjEuTGlzdExpZ2h0VG9vbHNSZXF1ZXN0GiIucmVsaWFudC52MS5MaXN0TGlnaHRUb29sc1Jlc3BvbnNlIgOQAgESkAEKDFJ1bkxpZ2h0VG9vbBIfLnJlbGlhbnQudjEuUnVuTGlnaHRUb29sUmVxdWVzdBogLnJlbGlhbnQudjEuUnVuTGlnaHRUb29sUmVzcG9uc2UiPaK7GDk6Nzo1YSByZWFkIHRoZSBwZXJzb24gYXNrZWQgZm9yIGFsb3VkOyBpdCBjaGFuZ2VzIG5vdGhpbmdCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge]);
 
 /**
  * LightTool is one tool as a model is offered it.
@@ -127,6 +127,15 @@ export type ListLightToolsResponse = Message<"reliant.v1.ListLightToolsResponse"
    * @generated from field: string untrusted_notice = 3;
    */
   untrustedNotice: string;
+
+  /**
+   * Someone other than its owner can see the chat (shared with the
+   * organization, or a member added), so its personal tools are not listed.
+   * List again when the chat's sharing changes during a call.
+   *
+   * @generated from field: bool seen_by_others = 4;
+   */
+  seenByOthers: boolean;
 };
 
 /**
@@ -306,7 +315,11 @@ export const LightToolService: GenService<{
    * ListLightTools lists the light tools this chat can use now, in the order
    * to offer them to a model: the core ones, Reliant Cloud's when the
    * deployment has a control plane, and each app's only while the person has
-   * it connected and their organization allows it. It also describes the
+   * it connected and their organization allows it. While anyone but its owner
+   * can see the chat, what is said in the call can be read by them too, so the
+   * personal tools (Gmail, Google Calendar, Slack, whats_waiting, find_chats
+   * and send_to_chat, which needs an id from it) are left out and read_chat is for the call's own chat only, which the
+   * client enforces. The list also describes the
    * tools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),
    * so one list holds every tool's name, words, schema and class.
    *
@@ -322,7 +335,8 @@ export const LightToolService: GenService<{
   /**
    * RunLightTool runs one LIGHT_TOOL_RUNNER_SERVER tool and returns what it
    * read, bounded. A tool that could not answer (bad arguments, the app not
-   * connected, its access revoked, the organization's policy, the provider
+   * connected, its access revoked, the organization's policy, a personal app
+   * in a chat other people can see, checked on every call, the provider
    * down, the time limit) is a response with is_error, whose content says why
    * in words a model can relay. PERMISSION_DENIED is a name off the
    * allow-list, or a tool the client runs; FAILED_PRECONDITION a chat that

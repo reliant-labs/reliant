@@ -18,15 +18,18 @@ const rpc = {
   getPullRequestRecord: vi.fn(), listPullRequestRecords: vi.fn(), getProject: vi.fn(), searchFiles: vi.fn(), getFileContent: vi.fn(),
 };
 const beforeSend = vi.fn(async () => undefined);
+let clock = 0;
+let ids = 0;
 const tools = createClientTools(
   { chat: rpc, inbox: rpc, memory: rpc, pullRequests: rpc, projects: rpc, files: rpc } as unknown as ClientToolClients,
-  { chatId: async () => "own", projectId: "p1", beforeSend, newId: () => "id-1" },
+  { chatId: async () => "own", projectId: "p1", beforeSend, newId: () => `id-${++ids}`, now: () => clock, sleep: async (ms) => void (clock += ms) },
 );
 const run = async (name: string, args = {}) => (await tools[name](args)).content;
 
 beforeEach(() => {
   for (const f of Object.values(rpc)) f.mockReset();
   beforeSend.mockClear();
+  ids = 0;
   rpc.getProject.mockResolvedValue({ project: { remoteUrl: "git@github.com:acme/shop.git" } });
 });
 
@@ -78,6 +81,22 @@ describe("send_to_chat", () => {
     });
     expect(await run("send_to_chat", { chat_id: "c1", message: "Add tests" })).toContain("next step");
     expect(rpc.sendMessage.mock.calls[0][0]).toEqual({ chatId: "c1", messages: [{ role: MessageRole.USER, content: "Add tests" }], clientMessageId: "id-1" });
+  });
+
+  it("an answer that was lost is asked for again as the same message; one that stays lost is not confirmed, never failed", async () => {
+    const gone = () => new ConnectError("gone", Code.Unavailable);
+    rpc.sendMessage.mockRejectedValueOnce(gone()).mockResolvedValue({ queued: false });
+    expect(await run("send_to_chat", { chat_id: "c1", message: "Add tests" })).toContain("has the message");
+    expect(rpc.sendMessage.mock.calls.map(([req]) => req.clientMessageId)).toEqual(["id-1", "id-1"]);
+
+    rpc.sendMessage.mockReset().mockRejectedValue(gone());
+    const lost = await tools.send_to_chat({ chat_id: "c1", message: "Add tests" });
+    expect(lost.isError).toBeFalsy();
+    expect(lost.content).toContain("Do not send it again");
+    expect(new Set(rpc.sendMessage.mock.calls.map(([req]) => req.clientMessageId)).size).toBe(1);
+
+    rpc.sendMessage.mockReset().mockRejectedValue(new ConnectError("no such chat", Code.NotFound));
+    await expect(tools.send_to_chat({ chat_id: "c1", message: "Add tests" })).rejects.toThrow("no such chat");
   });
 
   it("refuses the call's own chat, and a message or chat that is missing", async () => {

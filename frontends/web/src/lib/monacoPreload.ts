@@ -1,7 +1,7 @@
 /**
- * Should Monaco be warmed at startup for this URL?
+ * Should Monaco be warmed after the first page of this URL?
  *
- * `main.tsx` prefetches Monaco once the page is idle, so the editor is warm by
+ * `monacoPrefetch` loads Monaco once the first page is up, so the editor is warm by
  * the time someone opens a file or the workflow builder. The prefetch loads
  * the editor's own chunk of this build (see `monacoManager`), which is
  * multiple megabytes — worth it on a route that will render an editor, pure
@@ -18,8 +18,7 @@
  *     a step in someone else's flow, and it is a consent form — there is no
  *     editor on it, and no navigation from it into one.
  *
- * This runs before the router exists, so it reads `window.location.pathname`
- * directly and must stay a pure function of the path.
+ * It must stay a pure function of the path.
  */
 
 import { surfaceForPath } from "./surface";

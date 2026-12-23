@@ -588,7 +588,8 @@ export class VoiceSession {
   /**
    * Finishes every turn still open on the current connection: what was being
    * said counts, cut where the person stopped hearing it (`allHeard`: it
-   * plays to its end). What the person had begun to say is dropped: only the
+   * plays to its end); of a reply that had not begun to sound, nothing. The
+   * server's notice of why it ends the call is kept whole: it is shown too. What the person had begun to say is dropped: only the
    * server's final text of a turn is one.
    */
   private settleTurns(allHeard = false): void {
@@ -600,9 +601,11 @@ export class VoiceSession {
     for (const entry of this.agentEntries.values()) {
       if (!entry.open) continue;
       const played = (this.audioTurns.get(entry.turnId)?.firstPlayAt ?? null) !== null;
-      if (!allHeard && played && entry.spokenChars < entry.text.trimEnd().length) {
+      const whole = allHeard && (played || entry.kind === "notice");
+      const heard = whole ? entry.text.length : played ? entry.spokenChars : 0;
+      if (heard < entry.text.trimEnd().length) {
         entry.cut = true;
-        entry.heardChars = entry.spokenChars;
+        entry.heardChars = heard;
       }
       this.finishAgent(entry, null);
     }

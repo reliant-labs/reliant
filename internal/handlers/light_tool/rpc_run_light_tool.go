@@ -63,11 +63,18 @@ func (s *Service) runTool(ctx context.Context, sc scope, t *tool, rawArgs string
 	}
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
+	if t.personal() && sc.shared {
+		return ownError(sharedRefusal(t))
+	}
 	if ctx, err = s.admit(ctx, sc, t); err != nil {
 		return ownError(err.Error())
 	}
 	c := &call{ctx: ctx, s: s, tool: t, scope: sc, args: args}
 	ans, err := t.run(c)
+	if t.personal() && s.seenByOthers(context.WithoutCancel(ctx), sc.chatID) {
+		// Shared while the tool ran.
+		return ownError(sharedRefusal(t))
+	}
 	if err == nil {
 		return render(t, ans)
 	}
@@ -86,6 +93,12 @@ func (s *Service) runTool(ctx context.Context, sc scope, t *tool, rawArgs string
 		return ownError(fmt.Sprintf("%s is not connected, or Reliant's access to it was revoked. The user can connect it in the app, under Settings, Connections.", t.source()))
 	}
 	return renderError(t, said.text)
+}
+
+// sharedRefusal is why a personal tool does not run in a chat other people
+// can see, in words to relay.
+func sharedRefusal(t *tool) string {
+	return fmt.Sprintf("Other people can see this chat, so %s is not read here. A call in a private chat can do it.", t.source())
 }
 
 // admit applies the organization's integrations policy to a use of t's app

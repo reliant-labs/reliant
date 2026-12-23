@@ -212,6 +212,20 @@ yet, and the server refuses a message (`run_no_listening_agent`). The request
 is then sent again as the same message until the agent listens, for as long as
 the run is going and the call would have waited anyway (`sendWhenHeard.ts`).
 
+A request that arrives while the chat's agent is mid-turn waits, and is saved
+only when its next turn begins: after the reply of the turn that never saw it
+(the setup turn's "Ready.", at the start of a call), and under an id of the
+server's own. So each request names itself in its text (`[ref …]`), and only
+what follows its own row can answer it (`relayAnswer.ts`). Requests that waited
+together are read together, so a call is matched to its request by its
+arguments; a call that could be for either is given to neither.
+
+The voice is told "error" only of a request known not to have been carried out,
+because it may start the work again on that. One that Reliant has, or may have,
+is "not confirmed yet": the call goes on looking, and says so if the request
+turns out not to have been carried out, or is still unconfirmed after five
+minutes.
+
 The chat is created when the call starts, not on the first spawn. The
 transcript needs a home from the first second, and starting the chat wakes the
 project's machine, so the first spawn no longer waits for it (the prototype
@@ -252,6 +266,10 @@ never told to make one call. While the call is on:
     further `spawn` in that turn is refused.
   - A busy agent reads it at its next step; one waiting for an answer or an
     approval, after that. The voice says which.
+  - A run may end without having read work that was waiting for it. That end is
+    told as the end of its earlier work, and the new work's own when it comes.
+    What the agent wrote before it read the work is never told as its result.
+  - A send whose answer stays lost is "not confirmed", never failed.
   - `spawn_send`, `spawn_status` and `spawn_stop` are not offered: there is no
     sub-agent of the call's. The composer keeps the agent's Stop button while
     nothing is typed.
@@ -306,6 +324,17 @@ only, with the chat's project, their connections and grants, and the
 organization's integrations policy. It runs in the api-server and never
 reaches a machine.
 
+**A chat other people can see.** What a call reads aloud is saved in its chat,
+so while anyone but the owner can see the chat (shared with the organization,
+or a member added: the check memory keeps personal facts by,
+`SeenOnlyByOwner`) the personal tools are off: Gmail, Google Calendar, Slack,
+`whats_waiting`, `find_chats` and `send_to_chat` are not listed, and `RunLightTool` refuses the
+ones it runs. It asks before and after each run, so sharing during a call takes
+effect at once, and it fails closed. `read_chat` stays, for the call's own chat;
+the client, which runs it, enforces that and lists the tools again when the
+chat's sharing changes. `ListLightToolsResponse.seen_by_others` says which case
+it is, and `instructions` has the model offer a private call instead.
+
 **Classes.** `untrusted_read` is text other people or programs wrote, `action`
 changes something. After an `untrusted_read` result the client neither offers
 nor runs a tool marked `withheld_after_untrusted` (every action, and
@@ -334,9 +363,11 @@ connection Reliant makes: Slack's `search.messages` takes a user token with
 **Choosing well.** `scripts/voice-tool-eval.sh` plays
 `internal/handlers/light_tool/testdata/tool_choice_cases.yaml` (realistic spoken
 requests, with multi-turn confirmations and hostile mail) against the live
-`fast` model and prints accuracy for the core list, with Reliant Cloud, and
-with every app connected. Run it when a name, description or instruction
-changes.
+`fast` model and prints accuracy for the core list, with Reliant Cloud, with
+every app connected, and in a chat other people can see. Held-out cases are
+scored apart. A stronger model reads every conversation for false claims: words
+that say something was saved, sent or started when no tool call did it. Run it
+when a name, description or instruction changes.
 
 ### Spoken updates, driven by the chat's stream
 

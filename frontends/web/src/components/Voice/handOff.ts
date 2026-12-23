@@ -21,7 +21,7 @@ import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import { ChatActivity, MessageRole, type ChatService } from "../../gen/reliant/v1/chat_pb";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import type { ClientTool } from "./lightTools";
-import { sendWhenHeard } from "./sendWhenHeard";
+import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
 import { clip } from "./untrusted";
 
 export const HAND_OFF_PREFIX = "From a voice call:";
@@ -43,6 +43,8 @@ export interface HandOffDeps {
   chatId: () => Promise<string>;
   /** Awaited first: what was said is saved before the message, and goes to the agent with it. */
   beforeSend?: () => Promise<void>;
+  /** The agent has the message, or will read it at its next step. */
+  onSent?: (message: string) => void;
   /** The message did not get there, after the voice was told it was on its way. */
   onUndelivered?: (message: string) => void;
   newId: () => string;
@@ -60,9 +62,8 @@ export function handOffMessage(args: Record<string, unknown>): string {
   return prompt && `${HAND_OFF_PREFIX} ${prompt}${asks ? `\n\n${asks}` : ""}`;
 }
 
-const codeOf = (err: unknown) => (err instanceof ConnectError ? err.code : null);
-/** The server may have it all the same. */
-const isUnsure = (err: unknown) => [Code.DeadlineExceeded, Code.Unavailable, Code.Unknown].includes(codeOf(err) ?? Code.Unknown);
+const NOT_CONFIRMED = "On its way to the chat's agent, which has not confirmed it yet. Do not send it again; the user is told if it does not arrive.";
+const MAY_HAVE_IT = "Not confirmed: the chat's agent may already have it. Do not send it again; the user can see in this chat whether it arrived.";
 
 export function createHandOff(deps: HandOffDeps) {
   /** The person's request now: its message id, and its send once there is one. */
@@ -70,14 +71,17 @@ export function createHandOff(deps: HandOffDeps) {
 
   async function deliver(message: string, clientMessageId: string): Promise<Sent> {
     const chatId = await deps.chatId();
-    await deps.beforeSend?.();
+    // Saving what was said reports its own failures; the work goes all the same.
+    await deps.beforeSend?.().catch(() => undefined);
     const deadline = deps.now() + HEARD_WITHIN_MS;
     const send = () => sendWhenHeard(deps.chat, { chatId, messages: [{ role: MessageRole.USER, content: message }], clientMessageId }, { deadline, now: deps.now, sleep: deps.sleep, call: SEND });
     try {
-      return await sendWithDaemonWait({ action: () => send().catch((err: unknown) => (isUnsure(err) ? send() : Promise.reject(err))) });
+      const sent = await sendWithDaemonWait({ action: send });
+      deps.onSent?.(message);
+      return sent;
     } catch (err) {
       // An attempt that failed here had got there, with other words: the agent has the request.
-      if (codeOf(err) === Code.AlreadyExists) return { queued: false };
+      if (err instanceof ConnectError && err.code === Code.AlreadyExists) return { queued: false };
       throw err;
     }
   }
@@ -110,13 +114,15 @@ export function createHandOff(deps: HandOffDeps) {
       const done = await Promise.race([sent, late]);
       if (done) return { content: JSON.stringify({ ok: true, note: `${done.queued ? await whenRead() : "The chat's agent is on it."} You are told when it finishes.` }) };
     } catch (err) {
+      // Not an error: the voice would hand the same work over again.
+      if (isUnsure(err)) return { content: JSON.stringify({ ok: true, pending: true, note: MAY_HAVE_IT }) };
       return refused(`The chat's agent did not get it: ${clip(err instanceof ConnectError ? err.rawMessage : String(err), 200)}`);
     } finally {
       clearTimeout(timer);
     }
     // Still going: the chat's machine is starting, or the network is slow.
-    sent.catch(() => deps.onUndelivered?.(message));
-    return { content: JSON.stringify({ ok: true, pending: true, note: "On its way to the chat's agent, which has not confirmed it yet. Do not send it again; the user is told if it does not arrive." }) };
+    sent.catch((err) => !isUnsure(err) && deps.onUndelivered?.(message));
+    return { content: JSON.stringify({ ok: true, pending: true, note: NOT_CONFIRMED }) };
   };
 
   return {

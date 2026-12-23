@@ -98,8 +98,6 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
   let notice = "";
   /** Untrusted text was read since the person last spoke or typed. */
   let tainted = false;
-  /** Counts the person's turns: a tool still running when they speak again no longer taints. */
-  let turn = 0;
 
   const listTimeoutMs = opts.listTimeoutMs ?? LIST_TIMEOUT_MS;
 
@@ -204,17 +202,16 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
       if (tainted && tool.withheldAfterUntrusted) {
         return failed(`Not done: the user has not spoken since you read something other people wrote. Ask them one short question naming what you would do. ${notice}`.trim());
       }
-      const askedIn = turn;
       if (personal.has(name) && !(await readsOwnChat(name, argsJson))) {
         const refused = await notPrivate();
         if (refused) return refused;
       }
       const result = onServer.has(name) ? await runOnServer(name, argsJson) : await runHere(tool, argsJson);
-      if (result.class === "untrusted_read" && turn === askedIn) tainted = true;
+      // Whenever it was asked for: the person has not spoken since the model was given this.
+      if (result.class === "untrusted_read") tainted = true;
       return result;
     },
     personSpoke() {
-      turn++;
       tainted = false;
     },
     displayName: (name) => tools.get(name)?.displayName ?? null,

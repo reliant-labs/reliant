@@ -11,7 +11,7 @@
  */
 
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
-import { MessageRole, type Chat, type ChatService } from "../../gen/reliant/v1/chat_pb";
+import { MessageRole, type Chat, type ChatService, type SendMessageResponse } from "../../gen/reliant/v1/chat_pb";
 import type { FileSystemService } from "../../gen/reliant/v1/filesystem_pb";
 import { InboxItemKind, type InboxItem, type InboxService } from "../../gen/reliant/v1/inbox_pb";
 import { MemoryKind, MemoryScope, MemoryStatus, type MemoryService } from "../../gen/reliant/v1/memory_pb";
@@ -20,6 +20,7 @@ import type { PullRequestCheck, PullRequestRecord, PullRequestRecordService } fr
 import { gitHubRepoSlug } from "../Automations/oncallSetup";
 import { activityOf, chatView } from "./chatView";
 import type { ClientTool } from "./lightTools";
+import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
 import { clip, untrustedBlock } from "./untrusted";
 import { isSecretQuestionMetadata } from "./voiceChat";
 
@@ -39,11 +40,15 @@ export interface ClientToolsOptions {
   /** Awaited before a message goes to a chat (the call's transcript is saved first). */
   beforeSend?: () => Promise<void>;
   newId?: () => string;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 const MAX_CHARS = 6_000;
 /** Inside the voice server's 20 s for a tool. */
 const RPC = { timeoutMs: 12_000 };
+/** No attempt to send a message starts after this; the last may take 5 s more. */
+const SEND_WITHIN_MS = 10_000;
 const MAX_CHATS = 8;
 
 const refused = (message: string) => ({ content: JSON.stringify({ error: message }), isError: true });
@@ -96,6 +101,8 @@ function prLine(r: PullRequestRecord): string {
 
 export function createClientTools(clients: ClientToolClients, opts: ClientToolsOptions): Record<string, ClientTool> {
   const newId = opts.newId ?? (() => crypto.randomUUID());
+  const now = opts.now ?? (() => Date.now());
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const read = (label: string, lines: string[] | string, none: string) => {
     const body = typeof lines === "string" ? lines : lines.join("\n");
     return { content: body.trim() ? untrustedBlock(label, body, MAX_CHARS) : none };
@@ -137,7 +144,15 @@ export function createClientTools(clients: ClientToolClients, opts: ClientToolsO
       if (!chatId || !message) return refused("chat_id and message are both required.");
       if (chatId === (await opts.chatId().catch(() => null))) return refused("That is this conversation's own chat. Start or message a sub-agent instead.");
       await opts.beforeSend?.();
-      const res = await clients.chat.sendMessage({ chatId, messages: [{ role: MessageRole.USER, content: message }], clientMessageId: newId() }, RPC);
+      const send = { deadline: now() + SEND_WITHIN_MS, now, sleep, call: { timeoutMs: 5_000 } };
+      let res: SendMessageResponse;
+      try {
+        res = await sendWhenHeard(clients.chat, { chatId, messages: [{ role: MessageRole.USER, content: message }], clientMessageId: newId() }, send);
+      } catch (err) {
+        if (!isUnsure(err)) throw err;
+        // Not an error: the model would send it again, and the chat's agent would do it twice.
+        return { content: JSON.stringify({ ok: true, pending: true, note: "Not confirmed: the chat may already have the message. Do not send it again; read the chat to see." }) };
+      }
       return { content: JSON.stringify({ ok: true, note: res.queued ? "Its agent is busy and reads the message at its next step." : "Its agent has the message." }) };
     },
 
