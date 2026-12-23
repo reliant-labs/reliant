@@ -114,7 +114,9 @@ export interface VoiceChatOptions {
   /** The voice think tag; the delegate runs on its model. */
   thinkTag: string;
   /** Called with each spoken update (sub-agent report, question, approval). */
-  onNews?: (text: string) => void;
+  onNews?: (text: string, about?: string) => void;
+  /** What an update was `about` (a question, an approval) no longer waits for the person. */
+  onSettled?: (about: string) => void;
   /** Work handed to an ordinary chat's agent did not get there, after the voice was told it was on its way. */
   onUndelivered?: (message: string) => void;
   /** Awaited before a request goes into the chat: what the person said is saved first, so it reads in order. */
@@ -249,6 +251,8 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
   let lastReportSeq = 0n;
   const questionsSeen = new Set<string>();
   const approvalsSeen = new Set<string>();
+  /** The questions and approvals an update was given for, until they are settled. */
+  const asking = new Set<string>();
   const agents = new Map<string, string>(); // agent_id → title
   let polling: Promise<void> | null = null;
   let pollAgain = false;
@@ -587,8 +591,10 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
   async function pollOnce(): Promise<void> {
     if (!chatId) return;
     const id = chatId;
-    const say = (text: string) => {
-      if (!closed) opts.onNews?.(text);
+    const say = (text: string, about?: string) => {
+      if (closed) return;
+      if (about) asking.add(about);
+      opts.onNews?.(text, about);
     };
     // The state first: a run seen ended has saved its last message.
     const activity = ordinary ? (await clients.chat.getChat({ chatId: id })).chat?.activity : undefined;
@@ -602,6 +608,15 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       clients.approvals.listApprovalsByChat({ chatId: id }),
     ]);
     const asker = ordinary ? "The chat" : "A sub-agent";
+    const waiting = new Set([
+      ...questions.questions.map((q) => q.questionId),
+      ...approvals.approvals.filter((a) => a.status === ApprovalStatus.PENDING).map((a) => a.id),
+    ]);
+    for (const about of asking) {
+      if (waiting.has(about)) continue;
+      asking.delete(about);
+      if (!closed) opts.onSettled?.(about);
+    }
     for (const question of questions.questions) {
       if (questionsSeen.has(question.questionId)) continue;
       questionsSeen.add(question.questionId);
@@ -609,6 +624,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
         isSecretQuestion(question)
           ? `${asker} needs something in the app.`
           : `${asker} has a question for you; it is answered in the app. ${untrustedQuote("Question", questionText(question))}`,
+        question.questionId,
       );
     }
     for (const approval of approvals.approvals) {
@@ -618,6 +634,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
         isSecretApproval(approval)
           ? `${asker} needs something in the app.`
           : `${asker} is waiting for your approval; approve or deny it in the app. ${untrustedQuote("Request", approval.title, 160)}`,
+        approval.id,
       );
     }
   }

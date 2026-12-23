@@ -8,6 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { micProblemOf } from "../audio";
+import { createLightTools } from "../lightTools";
 import { bearerProtocols, boundedHistory, buildSettings, DEFAULT_TUNING, resumeSessionUrl, voiceSessionUrl, type HistoryLine } from "../voiceProtocol";
 import { VoiceSession, summarizeLatency, type SpokenTurn, type ToolRunner, type TranscriptEntry } from "../voiceSession";
 import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory } from "./fakes";
@@ -391,6 +392,115 @@ describe("VoiceSession", () => {
     await flush();
     t.sockets[1].server({ type: "ready" });
     expect(t.untrustedText).toHaveBeenCalledTimes(4);
+  });
+
+  describe("an update that arrives while the person is being answered", () => {
+    const narrated = (ws: { json(): Record<string, unknown>[] }) => ws.json().filter((m) => m.type === "narrate").map((m) => m.text);
+
+    /** A session on the real tools, one action among them, as the call makes it. */
+    async function withAction() {
+      const spawn = vi.fn(async () => ({ content: '{"ok":true}' }));
+      const tools = createLightTools({ chatId: async () => "chat-1", client: { spawn }, fallback: [{ name: "spawn", description: "", parameters: {}, class: "action", withheldAfterUntrusted: true }], shared: async () => false });
+      const t = setup({ run: (name, args) => tools.run(name, args) });
+      t.prepare.mockImplementation(() => tools.prepare() as never);
+      t.personSpoke.mockImplementation(() => tools.personSpoke());
+      t.untrustedText.mockImplementation(() => tools.untrustedText());
+      return { ...t, spawn, ws: await connect(t) };
+    }
+    const act = async (ws: Awaited<ReturnType<typeof withAction>>["ws"], turn: number) => {
+      ws.server({ type: "tool_call", turn_id: turn, id: `call_${turn}`, name: "spawn", arguments: "{}" });
+      await flush();
+      await flush();
+    };
+
+    it("does not stop what they asked for: the action runs once, and the update is said after it", async () => {
+      const t = await withAction();
+      t.ws.server({ type: "user_turn", turn_id: 1, text: "Run echo harbor too.", eager: false });
+      t.session.narrate("The first command finished.");
+      await act(t.ws, 1);
+      expect(t.spawn).toHaveBeenCalledTimes(1);
+      t.ws.server({ type: "agent_done", turn_id: 1 }); // its follow-up is still to come
+      expect(narrated(t.ws)).toEqual([]);
+      t.ws.server({ type: "agent_text", turn_id: 2, kind: "followup", text: "On it." });
+      t.ws.server({ type: "agent_done", turn_id: 2 });
+      expect(narrated(t.ws)).toEqual(["The first command finished."]);
+      // From the moment it is sent, nothing acts until the person speaks.
+      await act(t.ws, 2);
+      expect(t.spawn).toHaveBeenCalledTimes(1);
+      t.ws.server({ type: "agent_text", turn_id: 3, kind: "narration", text: "It finished." });
+      await act(t.ws, 3);
+      expect(t.spawn).toHaveBeenCalledTimes(1);
+      t.ws.server({ type: "user_turn", turn_id: 4, text: "Again.", eager: false });
+      await act(t.ws, 4);
+      expect(t.spawn).toHaveBeenCalledTimes(2);
+    });
+
+    it("goes out in the gap before their next turn, in order, and does not stop that turn's action", async () => {
+      const t = await withAction();
+      t.ws.server({ type: "user_turn", turn_id: 1, text: "One.", eager: false });
+      t.session.narrate("First.");
+      t.session.narrate("Second.");
+      t.ws.server({ type: "user_turn", turn_id: 2, text: "Two.", eager: false }); // over the reply
+      expect(narrated(t.ws)).toEqual(["First.", "Second."]);
+      await act(t.ws, 2);
+      expect(t.spawn).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes out when the reply is cut, after a refused call's question, and after 45 s whatever happens", async () => {
+      const t = await withAction();
+      t.ws.server({ type: "user_turn", turn_id: 1, text: "One.", eager: false });
+      t.session.narrate("Cut.");
+      t.ws.server({ type: "turn_cut", turn_id: 1, heard: "", generated: "" });
+      expect(narrated(t.ws)).toEqual(["Cut."]);
+
+      t.ws.server({ type: "user_turn", turn_id: 2, text: "Two.", eager: false });
+      t.session.narrate("Refused.");
+      t.ws.server({ type: "tool_refused", turn_id: 2, id: "call_r", name: "spawn", reason: "untrusted_content" });
+      t.ws.server({ type: "agent_done", turn_id: 2 });
+      expect(narrated(t.ws)).toHaveLength(1);
+      t.ws.server({ type: "agent_done", turn_id: 3 });
+      expect(narrated(t.ws)).toHaveLength(2);
+
+      t.ws.server({ type: "user_turn", turn_id: 4, text: "Three.", eager: false });
+      t.session.narrate("Late.");
+      await t.pass(44_000);
+      expect(narrated(t.ws)).toHaveLength(2);
+      await t.pass(1_100);
+      expect(narrated(t.ws)).toHaveLength(3);
+    });
+
+    it("is dropped when what it asks for is settled meanwhile, but not once the server has it", async () => {
+      const t = setup();
+      const ws = await connect(t);
+      t.session.narrate("Sent.", "q-0");
+      t.session.dropNarration("q-0");
+      expect(t.session.getState().narrationQueue).toHaveLength(1); // it is still to be said
+      ws.server({ type: "user_turn", turn_id: 1, text: "One.", eager: false });
+      t.session.narrate("A question.", "q-1");
+      t.session.narrate("The build is done.");
+      t.session.dropNarration("q-1");
+      ws.server({ type: "agent_done", turn_id: 1 });
+      expect(narrated(ws)).toEqual(["Sent.", "The build is done."]);
+    });
+
+    it("goes to the next connection once when this one drops, and nowhere after a hang-up", async () => {
+      const t = setup();
+      const ws = await connect(t);
+      ws.server({ type: "user_turn", turn_id: 1, text: "One.", eager: false });
+      t.session.narrate("The poem is done.");
+      ws.serverClose(1006);
+      await t.pass(300);
+      const next = t.sockets[1];
+      next.server({ ...SESSION_EVENT, resumed: true });
+      await flush();
+      next.server({ type: "ready" });
+      expect([narrated(ws), narrated(next)]).toEqual([[], ["The poem is done."]]);
+      next.server({ type: "user_turn", turn_id: 1, text: "Two.", eager: false });
+      t.session.narrate("The build is done.");
+      t.session.stop();
+      await t.pass(60_000);
+      expect(narrated(next)).toEqual(["The poem is done."]);
+    });
   });
 
   it("an error before the session is live fails it with its code; a refused sign-in never opens a socket", async () => {

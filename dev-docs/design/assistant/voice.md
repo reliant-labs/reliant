@@ -387,6 +387,14 @@ stream's approval events keep the voice chat's cached approvals live, which is
 what the away bar's "Needs your approval" reads. A continued chat marks what was
 already there as seen, so only news is spoken.
 
+The app sends an update only between turns. From the moment it is sent, tools
+that act are refused until the person speaks, and the server says it only after
+the reply under way: sent during that reply, it would refuse what the person had
+just asked for. So an update waits for the end of the reply (its tools and what
+is said about them included), or for the person's next turn, and never longer
+than 45 s. Waiting updates keep their order. One whose question or approval is
+answered meanwhile is dropped. A new connection gets each unspoken one once.
+
 ### The transcript: `AppendVoiceTranscript`
 
 There was no way to write into a chat without starting or queueing an agent

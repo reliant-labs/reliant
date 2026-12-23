@@ -272,7 +272,8 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       const voiceChat = createVoiceChat(d.clients, {
         thinkTag: d.thinkTag,
         debounceMs: d.debounceMs,
-        onNews: (text) => session?.narrate(text),
+        onNews: (text, about) => session?.narrate(text, about),
+        onSettled: (about) => session?.dropNarration(about),
         // The call may be over by now, so it is shown as well as said.
         onUndelivered: (message) => {
           session?.narrate("What the user asked for did not reach the chat's agent. They can ask again.");
