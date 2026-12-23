@@ -22,7 +22,7 @@
  * never across one. Pure: no React, no RPCs.
  */
 
-import { isUndeployedAppRow, rowApps, type AppChipModel, type ListedRow } from "./catalog";
+import { isScheduledForDeletion, isUndeployedAppRow, rowApps, type AppChipModel, type HostedAppsState, type ListedRow } from "./catalog";
 
 export type ProjectsSectionId = "yours" | "shared" | "apps" | "not_deployed";
 
@@ -100,4 +100,63 @@ export function cloneUrlOf(remote: string): string | null {
 /** How many apps the rows hold, an app two projects hold counted once. */
 export function appCount(listed: readonly ListedRow[]): number {
   return new Set(listed.flatMap(({ row }) => rowApps(row).map((app) => app.name))).size;
+}
+
+/**
+ * The page header's apps, each name once (an app two projects hold counts
+ * once), an app scheduled for deletion in neither number:
+ *
+ *   deployed              it has a live environment: the rule the "Not
+ *                         deployed" fold uses, so the two never disagree;
+ *   notDeployed           every other app: an app-only row in the fold, or a
+ *                         project's app (a forge.yaml nobody shipped, or an
+ *                         app whose environments are all gone);
+ *   notDeployedInProjects those of notDeployed a project holds, which the
+ *                         fold does not list, so the header can say where the
+ *                         rest are.
+ *
+ * `known` is false when the org's apps could not be read: nothing can be
+ * said to be deployed or not, and the header says only how many there are.
+ */
+export interface AppTally {
+  known: boolean;
+  total: number;
+  deployed: number;
+  notDeployed: number;
+  notDeployedInProjects: number;
+}
+
+export function appTally(listed: readonly ListedRow[], hostedAppsState: HostedAppsState): AppTally {
+  const tally: AppTally = { known: hostedAppsState === "ok", total: 0, deployed: 0, notDeployed: 0, notDeployedInProjects: 0 };
+  const seen = new Set<string>();
+  for (const { row } of listed) {
+    for (const app of rowApps(row)) {
+      if (seen.has(app.name) || isScheduledForDeletion(app)) continue;
+      seen.add(app.name);
+      tally.total += 1;
+      if (app.environments.length > 0) tally.deployed += 1;
+      else {
+        tally.notDeployed += 1;
+        if (row.kind === "project") tally.notDeployedInProjects += 1;
+      }
+    }
+  }
+  return tally;
+}
+
+/**
+ * The header's apps in words: "22 deployed apps · 45 not deployed", the
+ * second part left out when it is zero, and "(2 in projects)" after it when
+ * some of those are a project's (the fold lists only the rest). Unknown
+ * state: "67 apps". Nothing at all: "".
+ */
+export function appTallyLabel(tally: AppTally): string {
+  if (tally.total === 0) return "";
+  if (!tally.known) return `${tally.total} ${tally.total === 1 ? "app" : "apps"}`;
+  const parts = [`${tally.deployed} deployed ${tally.deployed === 1 ? "app" : "apps"}`];
+  if (tally.notDeployed > 0) {
+    const where = tally.notDeployedInProjects > 0 ? ` (${tally.notDeployedInProjects} in projects)` : "";
+    parts.push(`${tally.notDeployed} not deployed${where}`);
+  }
+  return parts.join(" · ");
 }

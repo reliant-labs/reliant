@@ -86,7 +86,7 @@ import {
 } from "@/services/projects/catalog";
 import { bulkSelectionOf, deleteBlockOf, type BulkTarget } from "@/services/projects/bulkDelete";
 import { mergeTargetLabel, mergeTargets } from "@/services/projects/projectMerge";
-import { appCount, appSourceRemote, cloneUrlOf, projectsPageSections, visibleRows, type ProjectsSection } from "@/services/projects/projectsPage";
+import { appSourceRemote, appTally, appTallyLabel, cloneUrlOf, projectsPageSections, visibleRows, type ProjectsSection } from "@/services/projects/projectsPage";
 import { openAddProject } from "@/store/addProjectDialogStore";
 
 import { ClaimedBanner, useClaimedApp } from "../Apps/ClaimedBanner";
@@ -241,8 +241,11 @@ export function ProjectsBody() {
     setSelected((prev) => new Set([...prev].filter((key) => !keys.includes(key))));
   }, []);
 
-  const projectTotal = everything.filter((l) => l.row.kind === "project").length;
-  const apps = appCount(everything);
+  // The header counts the rows the list holds (hidden ones only with Show
+  // hidden), by the fold's rule, so its "not deployed" and the fold's N agree.
+  const inList = useMemo(() => (catalog ? listCatalog(catalog, prefs, { showHidden }) : []), [catalog, prefs, showHidden]);
+  const projectTotal = inList.filter((l) => l.row.kind === "project").length;
+  const appsLabel = catalog ? appTallyLabel(appTally(inList, catalog.hostedAppsState)) : "";
   const empty = !!catalog && catalog.rows.length === 0;
   const filtered = filter !== "all" || query.trim() !== "";
 
@@ -333,7 +336,7 @@ export function ProjectsBody() {
             {catalog && !empty ? (
               <span data-testid="projects-counts">
                 {projectTotal} {projectTotal === 1 ? "project" : "projects"}
-                {apps > 0 && ` · ${apps} ${apps === 1 ? "app" : "apps"}`}
+                {appsLabel && ` · ${appsLabel}`}
               </span>
             ) : (
               <span>Your code, the apps it deploys, and what your org shares with you.</span>

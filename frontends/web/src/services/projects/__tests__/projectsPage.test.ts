@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { HostedAppsState, ProjectAppLink, ProjectSchema } from "@/gen/reliant/v1/project_pb";
 
 import { catalogFromResponse, listCatalog, type WireHostedApp, type WireProjectWithApps } from "../catalog";
-import { appCount, appSourceRemote, cloneUrlOf, projectsPageSections, visibleRows } from "../projectsPage";
+import { appCount, appSourceRemote, appTally, appTallyLabel, cloneUrlOf, projectsPageSections, visibleRows } from "../projectsPage";
 
 function hosted(name: string, over: Partial<WireHostedApp> = {}): WireHostedApp {
   return { name, createdAt: "2026-01-01T00:00:00Z", environments: [], hasStaticSite: false, sources: [], warning: "", ...over };
@@ -141,6 +141,43 @@ describe("Get the code", () => {
     const shop = CATALOG.rows.find((r) => r.key === "app:shop");
     if (shop?.kind !== "app") throw new Error("fixture");
     expect(appSourceRemote(shop.app)).toBeNull();
+  });
+});
+
+describe("appTally", () => {
+  const NONE = { pinned: new Set<string>(), hidden: new Set<string>() };
+
+  it("counts deployed by a live environment, as the fold does, each name once, and says how many undeployed are a project's", () => {
+    const tally = appTally(listCatalog(MESSY, NONE), "ok");
+    expect(tally).toEqual({ known: true, total: 4, deployed: 1, notDeployed: 3, notDeployedInProjects: 1 });
+    expect(appTallyLabel(tally)).toBe("1 deployed app · 3 not deployed (1 in projects)");
+  });
+
+  it("leaves out an app scheduled for deletion, a project's chip of one included, and an app two projects hold counts once", () => {
+    const catalog = catalogFromResponse({
+      orgId: "org-1",
+      hostedAppsState: HostedAppsState.OK,
+      projects: [
+        project("a", "2026-03-01T00:00:00Z", {
+          apps: [
+            { name: "shop", repoId: "r", subpath: "", link: ProjectAppLink.SOURCE, hosted: hosted("shop", { environments: ["prod"] }) },
+            { name: "going", repoId: "r", subpath: "old", link: ProjectAppLink.SOURCE, hosted: hosted("going", { environments: ["prod"], purgeAfter: "2026-03-08T00:00:00Z" }) },
+          ],
+        }),
+        project("b", "2026-02-01T00:00:00Z", { apps: [{ name: "shop", repoId: "r2", subpath: "", link: ProjectAppLink.NAME, hosted: hosted("shop", { environments: ["prod"] }) }] }),
+      ],
+      // Deployed once, every environment since deleted: not deployed, whatever lastDeployedAt says.
+      unlinkedApps: [hosted("ledger", { environments: ["prod"] }), hosted("idle", { lastDeployedAt: "2026-01-01T00:00:00Z" })],
+    });
+    const tally = appTally(listCatalog(catalog, NONE), "ok");
+    expect(tally).toEqual({ known: true, total: 3, deployed: 2, notDeployed: 1, notDeployedInProjects: 0 });
+    expect(appTallyLabel(tally)).toBe("2 deployed apps · 1 not deployed");
+  });
+
+  it("leaves out the second part when nothing is undeployed, and says only how many when the org's apps were not read", () => {
+    expect(appTallyLabel({ known: true, total: 3, deployed: 3, notDeployed: 0, notDeployedInProjects: 0 })).toBe("3 deployed apps");
+    expect(appTallyLabel(appTally(listCatalog(MESSY, NONE), "unavailable"))).toBe("4 apps");
+    expect(appTallyLabel(appTally([], "ok"))).toBe("");
   });
 });
 

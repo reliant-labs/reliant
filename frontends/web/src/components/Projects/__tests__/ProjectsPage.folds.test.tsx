@@ -23,6 +23,7 @@ import type { BulkTarget } from "@/services/projects/bulkDelete";
 const state = vi.hoisted(() => ({
   catalog: undefined as ProjectCatalog | undefined,
   authority: "admin" as "admin" | "member" | "unknown",
+  hidden: new Set<string>(),
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -41,7 +42,7 @@ vi.mock("@/hooks/project-catalog-queries", () => ({
 }));
 vi.mock("@/hooks/sidebar-project-queries", () => ({
   useSidebarProjectPrefs: () => ({
-    prefs: { pinned: new Set(), hidden: new Set(), showAll: false },
+    prefs: { pinned: new Set(), hidden: state.hidden, showAll: false },
     writable: true,
     loadFailed: false,
     retry: vi.fn(),
@@ -105,6 +106,7 @@ const section = (id: string) => screen.queryByTestId(`projects-section-${id}`);
 beforeEach(() => {
   state.catalog = catalog();
   state.authority = "admin";
+  state.hidden = new Set();
 });
 
 describe("Not deployed", () => {
@@ -134,7 +136,9 @@ describe("Not deployed", () => {
     render(<ProjectsBody />);
     const counts = Object.fromEntries(["all", "with_apps", "sites", "code_only"].map((id) => [id, screen.getByTestId(`projects-filter-${id}`).textContent]));
     expect(counts).toEqual({ all: "All7", with_apps: "With apps5", sites: "Sites1", code_only: "Code only2" });
-    expect(screen.getByTestId("projects-counts")).toHaveTextContent("2 projects · 5 apps");
+    // The header counts deployed by the fold's rule: its "not deployed" is the fold's N.
+    expect(screen.getByTestId("projects-counts")).toHaveTextContent("2 projects · 2 deployed apps · 3 not deployed");
+    expect(screen.getByTestId("projects-section-not_deployed-toggle")).toHaveTextContent("Not deployed(3)");
   });
 
   it("selects only the rows in sight: Select all leaves a closed fold alone", () => {
@@ -150,6 +154,23 @@ describe("Not deployed", () => {
     expect(section("not_deployed")).toHaveAttribute("data-open", "true");
     expect(screen.getByTestId("projects-selected-count")).toHaveTextContent("3 selected");
     expect(screen.getByTestId("projects-bulk-delete")).toHaveTextContent("Delete 3");
+    fireEvent.click(screen.getByTestId("projects-bulk-delete"));
+    expect(screen.getByTestId("bulk-dialog")).toHaveAttribute("data-keys", "app:demo-01,app:demo-02,app:spike-03");
+  });
+
+  it("leaves hidden apps out of the header and the fold until Show hidden, then folds them so Select all takes them", () => {
+    // The owner's case: the undeployed apps hidden for themselves.
+    state.hidden = new Set(["app:demo-01", "app:demo-02", "app:spike-03"]);
+    render(<ProjectsBody />);
+    expect(screen.getByTestId("projects-counts")).toHaveTextContent(/^2 projects · 2 deployed apps$/);
+    expect(section("not_deployed")).not.toBeInTheDocument();
+    expect(screen.getByTestId("projects-selected-count")).toHaveTextContent("Select all 4");
+
+    fireEvent.click(screen.getByTestId("projects-show-hidden"));
+    expect(screen.getByTestId("projects-counts")).toHaveTextContent("2 projects · 2 deployed apps · 3 not deployed");
+    expect(screen.getByTestId("projects-section-not_deployed-toggle")).toHaveTextContent("Not deployed(3)");
+    fireEvent.click(screen.getByTestId("projects-section-not_deployed-select-all"));
+    expect(screen.getByTestId("projects-selected-count")).toHaveTextContent("3 selected");
     fireEvent.click(screen.getByTestId("projects-bulk-delete"));
     expect(screen.getByTestId("bulk-dialog")).toHaveAttribute("data-keys", "app:demo-01,app:demo-02,app:spike-03");
   });
