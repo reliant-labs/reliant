@@ -419,6 +419,9 @@ func TestReconcile_PathOutsideRootIsForeign(t *testing.T) {
 	if got.Outcome != OutcomeForeign || !exists(filepath.Join(f.project, ".git")) {
 		t.Fatalf("got %+v, want foreign and the project untouched", got)
 	}
+	if got.Detail != DetailOutsideRoot {
+		t.Fatalf("detail = %q, want %q", got.Detail, DetailOutsideRoot)
+	}
 }
 
 func TestReconcile_MainCheckoutUnderRootIsRefused(t *testing.T) {
@@ -441,6 +444,10 @@ func TestReconcile_MissingRootIsForeignNotGone(t *testing.T) {
 	got := r.Reconcile(context.Background(), Request{Worktrees: []Worktree{{ID: "x", Path: filepath.Join(r.Root, "proj", "x"), State: StateArchived, Fence: "1"}}}).Results[0]
 	if got.Outcome != OutcomeForeign {
 		t.Fatalf("got %+v, want foreign", got)
+	}
+	// Told apart from a path outside the root: the server remembers that one.
+	if got.Detail != DetailRootUnavailable {
+		t.Fatalf("detail = %q, want %q", got.Detail, DetailRootUnavailable)
 	}
 }
 

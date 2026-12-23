@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file controlplane/v1/identity.proto.
  */
 export const file_controlplane_v1_identity: GenFile = /*@__PURE__*/
-  fileDesc("Ch5jb250cm9scGxhbmUvdjEvaWRlbnRpdHkucHJvdG8SD2NvbnRyb2xwbGFuZS52MSJAChNJZGVudGl0eUVudmlyb25tZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHcHJvamVjdBgDIAEoCSJjChRJZGVudGl0eVNvY2lhbFN0YXR1cxIMCgR0eXBlGAEgASgJEg0KBXN0YXRlGAIgASgJEi4KCmFwcGxpZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIskBChNJZGVudGl0eVNvY2lhbENoZWNrEgwKBHR5cGUYASABKAkSEAoIYXV0aF91cmwYAiABKAkSDQoFZXJyb3IYAyABKAkSDQoFc3RhdGUYBCABKAkSFAoMcmVkaXJlY3RfdXJpGAUgASgJEhEKCWNsaWVudF9pZBgGIAEoCRIOCgZzY29wZXMYByADKAkSHQoVZXhwZWN0ZWRfcmVkaXJlY3RfdXJpGAggASgJEhwKFHJlZGlyZWN0X3VyaV9tYXRjaGVzGAkgASgIImcKFElkZW50aXR5UGFzc3dvcmRDb2RlEgwKBGNvZGUYASABKAkSLgoKZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJcmVzZXRfdXJsGAMgASgJImUKC0lkZW50aXR5QXBwEgwKBG5hbWUYASABKAkSEQoJY2xpZW50X2lkGAIgASgJEjUKEWJyb2tlcl9leHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKIAgoQSWRlbnRpdHlEZWxpdmVyeRIMCgRraW5kGAEgASgJEg8KB2NsdXN0ZXIYAiABKAkSEQoJbmFtZXNwYWNlGAMgASgJEgwKBG5hbWUYBCABKAkSNQoFc3RhdGUYBSABKA4yJi5jb250cm9scGxhbmUudjEuSWRlbnRpdHlEZWxpdmVyeVN0YXRlEhIKCmxhc3RfZXJyb3IYBiABKAkSNAoQbGFzdF92ZXJpZmllZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMwoPbGFzdF93cml0dGVuX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJSCgxJZGVudGl0eVJvbGUSCwoDa2V5GAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRINCgVncm91cBgDIAEoCRIQCghkZWNsYXJlZBgEIAEoCCKDAgoMSWRlbnRpdHlVc2VyEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkSFAoMZGlzcGxheV9uYW1lGAMgASgJEjEKBXN0YXRlGAQgASgOMiIuY29udHJvbHBsYW5lLnYxLklkZW50aXR5VXNlclN0YXRlEg0KBXJvbGVzGAUgAygJEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKD2xhc3Rfc2lnbl9pbl9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOZW1haWxfdmVyaWZpZWQYCCABKAgidAoPSWRlbnRpdHlTdW1tYXJ5EgwKBG5hbWUYASABKAkSDgoGaXNzdWVyGAIgASgJEi0KBXN0YXRlGAMgASgOMh4uY29udHJvbHBsYW5lLnYxLklkZW50aXR5U3RhdGUSFAoMaGFzX2luc3RhbmNlGAQgASgIItsCChJJbXBvcnRJZGVudGl0eVVzZXISCgoCaWQYASABKAkSDQoFZW1haWwYAiABKAkSFgoOZW1haWxfdmVyaWZpZWQYAyABKAgSEgoKZ2l2ZW5fbmFtZRgEIAEoCRITCgtmYW1pbHlfbmFtZRgFIAEoCRIUCgxkaXNwbGF5X25hbWUYBiABKAkSGgoNcGFzc3dvcmRfaGFzaBgHIAEoCUIDgAEBEjIKBWxpbmtzGAggAygLMiMuY29udHJvbHBsYW5lLnYxLkltcG9ydElkZW50aXR5TGluaxJDCghtZXRhZGF0YRgJIAMoCzIxLmNvbnRyb2xwbGFuZS52MS5JbXBvcnRJZGVudGl0eVVzZXIuTWV0YWRhdGFFbnRyeRINCgVyb2xlcxgKIAMoCRovCg1NZXRhZGF0YUVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiXAoSSW1wb3J0SWRlbnRpdHlMaW5rEhAKCHByb3ZpZGVyGAEgASgJEhgKEHByb3ZpZGVyX3VzZXJfaWQYAiABKAkSGgoScHJvdmlkZXJfdXNlcl9uYW1lGAMgASgJIkMKFEltcG9ydElkZW50aXR5UmVzdWx0EgoKAmlkGAEgASgJEg8KB291dGNvbWUYAiABKAkSDgoGcmVhc29uGAMgASgJKs0CCg1JZGVudGl0eVN0YXRlEh4KGklERU5USVRZX1NUQVRFX1VOU1BFQ0lGSUVEEAASGgoWSURFTlRJVFlfU1RBVEVfUEVORElORxABEhsKF0lERU5USVRZX1NUQVRFX0NSRUFUSU5HEAISHwobSURFTlRJVFlfU1RBVEVfUFJPVklTSU9OSU5HEAMSGAoUSURFTlRJVFlfU1RBVEVfUkVBRFkQBBIbChdJREVOVElUWV9TVEFURV9ERUdSQURFRBAFEhoKFklERU5USVRZX1NUQVRFX0ZBSUxJTkcQBhIcChhJREVOVElUWV9TVEFURV9XSVRIRFJBV04QBxIYChRJREVOVElUWV9TVEFURV9HUkFDRRAIEhsKF0lERU5USVRZX1NUQVRFX0RFTEVUSU5HEAkSGgoWSURFTlRJVFlfU1RBVEVfREVMRVRFRBAKKvEBChhJZGVudGl0eU5vdEVuYWJsZWRSZWFzb24SKwonSURFTlRJVFlfTk9UX0VOQUJMRURfUkVBU09OX1VOU1BFQ0lGSUVEEAASLAooSURFTlRJVFlfTk9UX0VOQUJMRURfUkVBU09OX05PVF9ERUNMQVJFRBABEicKI0lERU5USVRZX05PVF9FTkFCTEVEX1JFQVNPTl9SRUZVU0VEEAISJwojSURFTlRJVFlfTk9UX0VOQUJMRURfUkVBU09OX1BFTkRJTkcQAxIoCiRJREVOVElUWV9OT1RfRU5BQkxFRF9SRUFTT05fTk9fU0hBUEUQBCqjAgoVSWRlbnRpdHlEZWxpdmVyeVN0YXRlEicKI0lERU5USVRZX0RFTElWRVJZX1NUQVRFX1VOU1BFQ0lGSUVEEAASJQohSURFTlRJVFlfREVMSVZFUllfU1RBVEVfREVMSVZFUkVEEAESIwofSURFTlRJVFlfREVMSVZFUllfU1RBVEVfUEVORElORxACEiMKH0lERU5USVRZX0RFTElWRVJZX1NUQVRFX0ZBSUxJTkcQAxIjCh9JREVOVElUWV9ERUxJVkVSWV9TVEFURV9VTkJPVU5EEAQSJQohSURFTlRJVFlfREVMSVZFUllfU1RBVEVfV0lUSERSQVdOEAUSJAogSURFTlRJVFlfREVMSVZFUllfU1RBVEVfRElTQUJMRUQQBirJAQoUSWRlbnRpdHlNYWlsRGVsaXZlcnkSJgoiSURFTlRJVFlfTUFJTF9ERUxJVkVSWV9VTlNQRUNJRklFRBAAEh8KG0lERU5USVRZX01BSUxfREVMSVZFUllfTk9ORRABEh8KG0lERU5USVRZX01BSUxfREVMSVZFUllfU01UUBACEiMKH0lERU5USVRZX01BSUxfREVMSVZFUllfUExBVEZPUk0QAxIiCh5JREVOVElUWV9NQUlMX0RFTElWRVJZX1NBTkRCT1gQBCq7AQoRSWRlbnRpdHlVc2VyU3RhdGUSIwofSURFTlRJVFlfVVNFUl9TVEFURV9VTlNQRUNJRklFRBAAEh8KG0lERU5USVRZX1VTRVJfU1RBVEVfSU5WSVRFRBABEh4KGklERU5USVRZX1VTRVJfU1RBVEVfQUNUSVZFEAISHgoaSURFTlRJVFlfVVNFUl9TVEFURV9MT0NLRUQQAxIgChxJREVOVElUWV9VU0VSX1NUQVRFX0RJU0FCTEVEEARC0gEKE2NvbS5jb250cm9scGxhbmUudjFCDUlkZW50aXR5UHJvdG9QAVpPZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vY29udHJvbHBsYW5lL2NvbnRyb2xwbGFuZS92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Ch5jb250cm9scGxhbmUvdjEvaWRlbnRpdHkucHJvdG8SD2NvbnRyb2xwbGFuZS52MSJAChNJZGVudGl0eUVudmlyb25tZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHcHJvamVjdBgDIAEoCSJzChRJZGVudGl0eVNvY2lhbFN0YXR1cxIMCgR0eXBlGAEgASgJEg0KBXN0YXRlGAIgASgJEi4KCmFwcGxpZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnJlYXNvbhgEIAEoCSLJAQoTSWRlbnRpdHlTb2NpYWxDaGVjaxIMCgR0eXBlGAEgASgJEhAKCGF1dGhfdXJsGAIgASgJEg0KBWVycm9yGAMgASgJEg0KBXN0YXRlGAQgASgJEhQKDHJlZGlyZWN0X3VyaRgFIAEoCRIRCgljbGllbnRfaWQYBiABKAkSDgoGc2NvcGVzGAcgAygJEh0KFWV4cGVjdGVkX3JlZGlyZWN0X3VyaRgIIAEoCRIcChRyZWRpcmVjdF91cmlfbWF0Y2hlcxgJIAEoCCJnChRJZGVudGl0eVBhc3N3b3JkQ29kZRIMCgRjb2RlGAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXJlc2V0X3VybBgDIAEoCSJlCgtJZGVudGl0eUFwcBIMCgRuYW1lGAEgASgJEhEKCWNsaWVudF9pZBgCIAEoCRI1ChFicm9rZXJfZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiXwoRSWRlbnRpdHlDbGllbnRBcHASDAoEbmFtZRgBIAEoCRIRCglyZWRpcmVjdHMYAiADKAkSGAoQbmF0aXZlX3JlZGlyZWN0cxgDIAMoCRIPCgdwcm9ibGVtGAQgASgJIogCChBJZGVudGl0eURlbGl2ZXJ5EgwKBGtpbmQYASABKAkSDwoHY2x1c3RlchgCIAEoCRIRCgluYW1lc3BhY2UYAyABKAkSDAoEbmFtZRgEIAEoCRI1CgVzdGF0ZRgFIAEoDjImLmNvbnRyb2xwbGFuZS52MS5JZGVudGl0eURlbGl2ZXJ5U3RhdGUSEgoKbGFzdF9lcnJvchgGIAEoCRI0ChBsYXN0X3ZlcmlmaWVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCg9sYXN0X3dyaXR0ZW5fYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlIKDElkZW50aXR5Um9sZRILCgNrZXkYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEg0KBWdyb3VwGAMgASgJEhAKCGRlY2xhcmVkGAQgASgIIoMCCgxJZGVudGl0eVVzZXISDwoHdXNlcl9pZBgBIAEoCRINCgVlbWFpbBgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSMQoFc3RhdGUYBCABKA4yIi5jb250cm9scGxhbmUudjEuSWRlbnRpdHlVc2VyU3RhdGUSDQoFcm9sZXMYBSADKAkSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMwoPbGFzdF9zaWduX2luX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5lbWFpbF92ZXJpZmllZBgIIAEoCCJ0Cg9JZGVudGl0eVN1bW1hcnkSDAoEbmFtZRgBIAEoCRIOCgZpc3N1ZXIYAiABKAkSLQoFc3RhdGUYAyABKA4yHi5jb250cm9scGxhbmUudjEuSWRlbnRpdHlTdGF0ZRIUCgxoYXNfaW5zdGFuY2UYBCABKAgi2wIKEkltcG9ydElkZW50aXR5VXNlchIKCgJpZBgBIAEoCRINCgVlbWFpbBgCIAEoCRIWCg5lbWFpbF92ZXJpZmllZBgDIAEoCBISCgpnaXZlbl9uYW1lGAQgASgJEhMKC2ZhbWlseV9uYW1lGAUgASgJEhQKDGRpc3BsYXlfbmFtZRgGIAEoCRIaCg1wYXNzd29yZF9oYXNoGAcgASgJQgOAAQESMgoFbGlua3MYCCADKAsyIy5jb250cm9scGxhbmUudjEuSW1wb3J0SWRlbnRpdHlMaW5rEkMKCG1ldGFkYXRhGAkgAygLMjEuY29udHJvbHBsYW5lLnYxLkltcG9ydElkZW50aXR5VXNlci5NZXRhZGF0YUVudHJ5Eg0KBXJvbGVzGAogAygJGi8KDU1ldGFkYXRhRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJcChJJbXBvcnRJZGVudGl0eUxpbmsSEAoIcHJvdmlkZXIYASABKAkSGAoQcHJvdmlkZXJfdXNlcl9pZBgCIAEoCRIaChJwcm92aWRlcl91c2VyX25hbWUYAyABKAkiQwoUSW1wb3J0SWRlbnRpdHlSZXN1bHQSCgoCaWQYASABKAkSDwoHb3V0Y29tZRgCIAEoCRIOCgZyZWFzb24YAyABKAkqzQIKDUlkZW50aXR5U3RhdGUSHgoaSURFTlRJVFlfU1RBVEVfVU5TUEVDSUZJRUQQABIaChZJREVOVElUWV9TVEFURV9QRU5ESU5HEAESGwoXSURFTlRJVFlfU1RBVEVfQ1JFQVRJTkcQAhIfChtJREVOVElUWV9TVEFURV9QUk9WSVNJT05JTkcQAxIYChRJREVOVElUWV9TVEFURV9SRUFEWRAEEhsKF0lERU5USVRZX1NUQVRFX0RFR1JBREVEEAUSGgoWSURFTlRJVFlfU1RBVEVfRkFJTElORxAGEhwKGElERU5USVRZX1NUQVRFX1dJVEhEUkFXThAHEhgKFElERU5USVRZX1NUQVRFX0dSQUNFEAgSGwoXSURFTlRJVFlfU1RBVEVfREVMRVRJTkcQCRIaChZJREVOVElUWV9TVEFURV9ERUxFVEVEEAoq8QEKGElkZW50aXR5Tm90RW5hYmxlZFJlYXNvbhIrCidJREVOVElUWV9OT1RfRU5BQkxFRF9SRUFTT05fVU5TUEVDSUZJRUQQABIsCihJREVOVElUWV9OT1RfRU5BQkxFRF9SRUFTT05fTk9UX0RFQ0xBUkVEEAESJwojSURFTlRJVFlfTk9UX0VOQUJMRURfUkVBU09OX1JFRlVTRUQQAhInCiNJREVOVElUWV9OT1RfRU5BQkxFRF9SRUFTT05fUEVORElORxADEigKJElERU5USVRZX05PVF9FTkFCTEVEX1JFQVNPTl9OT19TSEFQRRAEKqMCChVJZGVudGl0eURlbGl2ZXJ5U3RhdGUSJwojSURFTlRJVFlfREVMSVZFUllfU1RBVEVfVU5TUEVDSUZJRUQQABIlCiFJREVOVElUWV9ERUxJVkVSWV9TVEFURV9ERUxJVkVSRUQQARIjCh9JREVOVElUWV9ERUxJVkVSWV9TVEFURV9QRU5ESU5HEAISIwofSURFTlRJVFlfREVMSVZFUllfU1RBVEVfRkFJTElORxADEiMKH0lERU5USVRZX0RFTElWRVJZX1NUQVRFX1VOQk9VTkQQBBIlCiFJREVOVElUWV9ERUxJVkVSWV9TVEFURV9XSVRIRFJBV04QBRIkCiBJREVOVElUWV9ERUxJVkVSWV9TVEFURV9ESVNBQkxFRBAGKskBChRJZGVudGl0eU1haWxEZWxpdmVyeRImCiJJREVOVElUWV9NQUlMX0RFTElWRVJZX1VOU1BFQ0lGSUVEEAASHwobSURFTlRJVFlfTUFJTF9ERUxJVkVSWV9OT05FEAESHwobSURFTlRJVFlfTUFJTF9ERUxJVkVSWV9TTVRQEAISIwofSURFTlRJVFlfTUFJTF9ERUxJVkVSWV9QTEFURk9STRADEiIKHklERU5USVRZX01BSUxfREVMSVZFUllfU0FOREJPWBAEKrsBChFJZGVudGl0eVVzZXJTdGF0ZRIjCh9JREVOVElUWV9VU0VSX1NUQVRFX1VOU1BFQ0lGSUVEEAASHwobSURFTlRJVFlfVVNFUl9TVEFURV9JTlZJVEVEEAESHgoaSURFTlRJVFlfVVNFUl9TVEFURV9BQ1RJVkUQAhIeChpJREVOVElUWV9VU0VSX1NUQVRFX0xPQ0tFRBADEiAKHElERU5USVRZX1VTRVJfU1RBVEVfRElTQUJMRUQQBELSAQoTY29tLmNvbnRyb2xwbGFuZS52MUINSWRlbnRpdHlQcm90b1ABWk9naXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvY29udHJvbHBsYW5lL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * IdentityEnvironment names an environment of the caller's org: the owner of
@@ -68,6 +68,10 @@ export type IdentitySocialStatus = Message<"controlplane.v1.IdentitySocialStatus
    * applied: the provider exists with the current client secret and is in
    * the login policy. pending: not applied yet. secret_missing: the
    * environment's managed secret holding its client id or secret is unset.
+   * secret_denied: that secret is named where the identity reconciler may
+   * not read it (hosted identity inputs are RELIANT_IDENTITY_INPUT_<NAME>);
+   * the provider stays off and the rest of the identity converges. More
+   * states may be added; treat an unknown one as not applied.
    *
    * @generated from field: string state = 2;
    */
@@ -80,6 +84,14 @@ export type IdentitySocialStatus = Message<"controlplane.v1.IdentitySocialStatus
    * @generated from field: google.protobuf.Timestamp applied_at = 3;
    */
   appliedAt?: Timestamp | undefined;
+
+  /**
+   * Why the provider is not applied, when the state alone does not say: for
+   * secret_denied, the secret and the naming rule. Never a secret value.
+   *
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
 };
 
 /**
@@ -123,7 +135,8 @@ export type IdentitySocialCheck = Message<"controlplane.v1.IdentitySocialCheck">
 
   /**
    * The provider's state as IdentitySocialStatus reports it (applied |
-   * pending | secret_missing). Only an applied provider is started.
+   * pending | secret_missing | secret_denied). Only an applied provider is
+   * started.
    *
    * @generated from field: string state = 4;
    */
@@ -241,6 +254,50 @@ export const IdentityAppSchema: GenMessage<IdentityApp> = /*@__PURE__*/
   messageDesc(file_controlplane_v1_identity, 4);
 
 /**
+ * IdentityClientApp is one mobile app a hosted identity's broker signs in, as
+ * recorded from the environment's declaration (forge.ClientApp). Nothing is
+ * registered at the identity provider for it: the broker's own allowlist of
+ * hand-off redirects is what admits it.
+ *
+ * @generated from message controlplane.v1.IdentityClientApp
+ */
+export type IdentityClientApp = Message<"controlplane.v1.IdentityClientApp"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * The private-use redirects, as recorded.
+   *
+   * @generated from field: repeated string redirects = 2;
+   */
+  redirects: string[];
+
+  /**
+   * The https universal-link redirects, as recorded.
+   *
+   * @generated from field: repeated string native_redirects = 3;
+   */
+  nativeRedirects: string[];
+
+  /**
+   * Why the control plane cannot honour this app, as one sentence a CLI can
+   * print as it stands. Empty when it can.
+   *
+   * @generated from field: string problem = 4;
+   */
+  problem: string;
+};
+
+/**
+ * Describes the message controlplane.v1.IdentityClientApp.
+ * Use `create(IdentityClientAppSchema)` to create a new message.
+ */
+export const IdentityClientAppSchema: GenMessage<IdentityClientApp> = /*@__PURE__*/
+  messageDesc(file_controlplane_v1_identity, 5);
+
+/**
  * IdentityDelivery is one destination the instance's outputs are delivered to.
  *
  * @generated from message controlplane.v1.IdentityDelivery
@@ -296,7 +353,7 @@ export type IdentityDelivery = Message<"controlplane.v1.IdentityDelivery"> & {
  * Use `create(IdentityDeliverySchema)` to create a new message.
  */
 export const IdentityDeliverySchema: GenMessage<IdentityDelivery> = /*@__PURE__*/
-  messageDesc(file_controlplane_v1_identity, 5);
+  messageDesc(file_controlplane_v1_identity, 6);
 
 /**
  * IdentityRole is a role the environment's identity declares. A declared role
@@ -332,7 +389,7 @@ export type IdentityRole = Message<"controlplane.v1.IdentityRole"> & {
  * Use `create(IdentityRoleSchema)` to create a new message.
  */
 export const IdentityRoleSchema: GenMessage<IdentityRole> = /*@__PURE__*/
-  messageDesc(file_controlplane_v1_identity, 6);
+  messageDesc(file_controlplane_v1_identity, 7);
 
 /**
  * @generated from message controlplane.v1.IdentityUser
@@ -394,7 +451,7 @@ export type IdentityUser = Message<"controlplane.v1.IdentityUser"> & {
  * Use `create(IdentityUserSchema)` to create a new message.
  */
 export const IdentityUserSchema: GenMessage<IdentityUser> = /*@__PURE__*/
-  messageDesc(file_controlplane_v1_identity, 7);
+  messageDesc(file_controlplane_v1_identity, 8);
 
 /**
  * IdentitySummary is one managed identity of an environment, by name: what
@@ -438,7 +495,7 @@ export type IdentitySummary = Message<"controlplane.v1.IdentitySummary"> & {
  * Use `create(IdentitySummarySchema)` to create a new message.
  */
 export const IdentitySummarySchema: GenMessage<IdentitySummary> = /*@__PURE__*/
-  messageDesc(file_controlplane_v1_identity, 8);
+  messageDesc(file_controlplane_v1_identity, 9);
 
 /**
  * ImportIdentityUser is one account carried over from another identity
@@ -526,7 +583,7 @@ export type ImportIdentityUser = Message<"controlplane.v1.ImportIdentityUser"> &
  * Use `create(ImportIdentityUserSchema)` to create a new message.
  */
 export const ImportIdentityUserSchema: GenMessage<ImportIdentityUser> = /*@__PURE__*/
-  messageDesc(file_controlplane_v1_identity, 9);
+  messageDesc(file_controlplane_v1_identity, 10);
 
 /**
  * ImportIdentityLink is a social account linked to an imported user.
@@ -562,7 +619,7 @@ export type ImportIdentityLink = Message<"controlplane.v1.ImportIdentityLink"> &
  * Use `create(ImportIdentityLinkSchema)` to create a new message.
  */
 export const ImportIdentityLinkSchema: GenMessage<ImportIdentityLink> = /*@__PURE__*/
-  messageDesc(file_controlplane_v1_identity, 10);
+  messageDesc(file_controlplane_v1_identity, 11);
 
 /**
  * ImportIdentityResult is what ImportUsers did with one row. It carries no
@@ -598,7 +655,7 @@ export type ImportIdentityResult = Message<"controlplane.v1.ImportIdentityResult
  * Use `create(ImportIdentityResultSchema)` to create a new message.
  */
 export const ImportIdentityResultSchema: GenMessage<ImportIdentityResult> = /*@__PURE__*/
-  messageDesc(file_controlplane_v1_identity, 11);
+  messageDesc(file_controlplane_v1_identity, 12);
 
 /**
  * IdentityState is where an environment's identity instance stands in the

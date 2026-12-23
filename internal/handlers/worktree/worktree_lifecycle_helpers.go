@@ -24,6 +24,21 @@ func (s *Service) storeCleanupMetadata(ctx context.Context, worktreeID string, d
 	}
 }
 
+// forgetAbsentAnswers drops what machines answered about not having the
+// worktree's folder: it is on disk now, so the next sweep asks for it again.
+func (s *Service) forgetAbsentAnswers(ctx context.Context, worktreeID string) {
+	err := s.deps.Repo.MergeWorktreeCleanupMetadata(ctx, worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
+		if len(m.LiveAbsent) == 0 {
+			return false
+		}
+		m.LiveAbsent = nil
+		return true
+	})
+	if err != nil {
+		logging.WarnContext(ctx, "Failed to forget the machines without the worktree's folder", "error", err, "worktreeID", worktreeID)
+	}
+}
+
 // archiveWorktreeChat archives one chat of an archived worktree and cancels
 // its run (best-effort), under the chat's run-control lock — the lock every
 // path that starts a run for the chat holds while it decides to (a send,
