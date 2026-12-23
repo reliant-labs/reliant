@@ -26,7 +26,6 @@ func TestGatewayStopsTheHandOverFirst(t *testing.T) {
 		// Its tunnels' HTTP side drains after it: a request in flight
 		// through a draining tunnel keeps its listener.
 		"preview_tunnel_listener",
-		"activity_subscriber",
 		"disconnect_subscriber",
 		"tool_bridge",
 		"state_derivation",
