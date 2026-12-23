@@ -149,6 +149,43 @@ func TestLinearConnectionShape(t *testing.T) {
 		"writes are marked, so they take the approval and write-ledger paths")
 }
 
+// documentedScope is the Linear OAuth scope each action relies on, as
+// https://linear.app/developers/oauth-2-0-authentication describes it (read
+// 2026-12-23). issues:create "Allows creating and updating issues, creating
+// their attachments, ..."; comments:create "Allows creating new issue
+// comments and uploading files and images"; read is always granted.
+var documentedScope = map[string]string{
+	"issue.get":      "read",
+	"state.list":     "read",
+	"issue.update":   "issues:create",
+	"comment.create": "comments:create",
+}
+
+// The scope/operation contract: every action, and every write in
+// particular, names the documented scope it relies on, and the manifest asks
+// for exactly the union of those scopes: none missing, and nothing broader
+// (such as `write`) that no action needs.
+func TestLinearRequestsExactlyTheScopesItsActionsNeed(t *testing.T) {
+	m := shipped(t)
+	need := map[string]bool{}
+	for _, a := range m.GetActions() {
+		scope, ok := documentedScope[a.GetId()]
+		require.True(t, ok, "%s: name the documented Linear scope it relies on", a.GetId())
+		if a.GetMutates() {
+			assert.NotEqual(t, "read", scope, "%s writes, so read cannot be its scope", a.GetId())
+		}
+		need[scope] = true
+	}
+	assert.Len(t, documentedScope, len(m.GetActions()), "the table names no action the manifest lacks")
+	oa, ok := manifest.Method(m.GetConnection(), manifest.AuthOAuth2)
+	require.True(t, ok)
+	got := map[string]bool{}
+	for _, s := range oa.GetOauth2().GetScopes() {
+		got[s] = true
+	}
+	assert.Equal(t, need, got)
+}
+
 // Text written by workspace users is marked untrusted wherever an action
 // returns it.
 func TestLinearOutputsMarkUserTextUntrusted(t *testing.T) {
@@ -275,4 +312,28 @@ func TestLinearErrorsAreFailuresAndNeverEchoTheToken(t *testing.T) {
 	require.True(t, res.IsError)
 	assert.True(t, res.Retryable)
 	assert.NotEmpty(t, res.RateLimited, "a 429 is a rate limit: the write changed nothing and may be retried")
+}
+
+// An AUTHENTICATION_ERROR says to reconnect whatever HTTP status carries it,
+// 200 included, for every action: it must never read as an ordinary refused
+// query, which gives no way to recover.
+func TestLinearAuthenticationErrorSaysReconnectAtAnyStatus(t *testing.T) {
+	params := map[string]map[string]any{
+		"issue.get":      {"issue_id": "ENG-1"},
+		"state.list":     {"team_id": someID},
+		"comment.create": {"issue_id": "ENG-1", "body": "b"},
+		"issue.update":   {"issue_id": "ENG-1", "state_id": someID},
+	}
+	require.Len(t, params, len(shipped(t).GetActions()), "every action is covered")
+	body := `{"data":null,"errors":[{"message":"Authentication required, not authenticated","extensions":{"code":"AUTHENTICATION_ERROR"}}]}`
+	for action, p := range params {
+		for _, status := range []int{200, 400, 401, 403} {
+			f := newFake(t, status, nil, body)
+			res := f.run(action, p)
+			require.True(t, res.IsError, "%s at %d", action, status)
+			assert.False(t, res.Retryable, "%s at %d", action, status)
+			assert.Contains(t, res.Content, "reconnect Linear in Settings", "%s at %d", action, status)
+			assert.NotContains(t, res.Content, "Linear refused the request", "%s at %d", action, status)
+		}
+	}
 }

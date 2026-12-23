@@ -201,6 +201,11 @@ func TestLinearIsUnavailableUntilItsClientIsConfigured(t *testing.T) {
 func TestLinearOAuth_ConnectRecordsTheWorkspaceAndThePerson(t *testing.T) {
 	e, f := linearEnv(t, linearCreds)
 	ctx := context.Background()
+	// The broker stamps the token's expiry from its own clock; pinned, the
+	// expiry is exact. It is the real time, so the token is still live for
+	// the calls below, which judge expiry by the token source's clock.
+	issued := time.Now().UTC().Truncate(time.Second)
+	connections.SetBrokerClock(e.broker, func() time.Time { return issued })
 	authURL, err := e.svc.StartOAuth(ctx, connections.StartParams{UserID: "alice", IntegrationID: "linear", ClientOrigin: testAppOrigin})
 	require.NoError(t, err)
 	u, err := url.Parse(authURL)
@@ -238,7 +243,7 @@ func TestLinearOAuth_ConnectRecordsTheWorkspaceAndThePerson(t *testing.T) {
 	require.Equal(t, "user-ada", *conn.SenderID, "the person who connected, as Linear's events name them")
 	require.Equal(t, []string{"read", "issues:create", "comments:create"}, conn.Scopes, "the space-separated grant is read")
 	require.NotNil(t, conn.AccessExpiresAt)
-	require.WithinDuration(t, time.Now().Add(24*time.Hour), *conn.AccessExpiresAt, time.Minute)
+	require.True(t, issued.Add(86399*time.Second).Equal(*conn.AccessExpiresAt), "expires_in from the exchange: got %s", conn.AccessExpiresAt)
 
 	run := e.newRun("alice")
 	got, err := e.resolver.ForCall(ctx, connections.CallSite{RunID: run, Placement: connections.PlacementServer}, connections.Ref{IntegrationID: "linear"})

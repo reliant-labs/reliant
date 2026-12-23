@@ -12,7 +12,16 @@
 #     as theirs. actor=app would need a workspace admin to install.
 #   - Scopes are comma-separated on the authorize URL; the token response
 #     space-separates them ("read issues:create"), which the broker reads
-#     either way. issues:create also covers updating issues.
+#     either way. Each action relies on one documented scope, and the list
+#     below is exactly their union (linear_test.go pins both):
+#       issue.get, state.list   read
+#       issue.update            issues:create: "Allows creating and updating
+#                               issues, creating their attachments, ..."
+#       comment.create          comments:create: "Allows creating new issue
+#                               comments and uploading files and images."
+#     (https://linear.app/developers/oauth-2-0-authentication, read
+#     2026-12-23.) `write` is Linear's general write access, which no action
+#     needs, so it is not requested.
 #   - Access tokens last 24 hours; refresh tokens last 30 days and rotate on
 #     every refresh.
 #   - Revoke posts the access token as the form field `token`.
@@ -96,7 +105,9 @@ actions:
         - status: 429
           retryable: true
           message: Linear rate limit reached; retry after the Retry-After time.
-        - status_min: 400
+        # Any status, 2xx included, and before the generic GraphQL-error
+        # rules: a refused token must say to reconnect however Linear sends it.
+        - status_min: 200
           status_max: 599
           when: "type(response) == map && has(response.errors) && response.errors.exists(e, e.?extensions.?code.orValue('') == 'AUTHENTICATION_ERROR')"
           retryable: false
