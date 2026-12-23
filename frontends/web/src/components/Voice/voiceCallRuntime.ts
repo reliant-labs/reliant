@@ -102,7 +102,7 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     protocols: async () => bearerProtocols(await getAuthTokenProvider().getToken()),
     // A real WebSocket is a SocketLike; its handlers are just typed narrower.
     createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as SocketLike,
-    createAudio: () => createBrowserAudio(({ ms, lostMs, worklet }) => trackEvent("voice_call_mic", { ms, lostMs, worklet })),
+    createAudio: () => createBrowserAudio((report) => trackEvent("voice_call_mic", report)),
     clients: {
       chat: {
         // An asleep machine never holds the call up: the call talks while its chat waits for the machine.

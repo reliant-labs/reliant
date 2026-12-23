@@ -23,6 +23,7 @@ import { cn } from "../../lib/utils";
 import { useOpenCallChat } from "./callParts";
 import { useComposerOnCall } from "./ComposerCallBar";
 import { SharedCallNotice, type NoticeAudience } from "./SharedCallNotice";
+import { prepareMicrophone } from "./microphone";
 import { isVoiceChat } from "./voiceChat";
 import { callActive, chatAudience, useVoiceCallStore, voiceAvailable } from "./voiceCallStore";
 import "./voiceCallRuntime";
@@ -54,7 +55,11 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
       composerOf.current = null;
     };
   }, [chatId]);
-  if (here || !voiceAvailable()) return null;
+  const canCall = voiceAvailable();
+  useEffect(() => {
+    if (canCall && !onCall) prepareMicrophone();
+  }, [canCall, onCall]);
+  if (here || !canCall) return null;
 
   const label = onCall ? "Return to the call" : projectId ? "Start a voice call" : "Open a project to start a voice call";
 

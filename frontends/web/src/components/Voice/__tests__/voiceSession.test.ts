@@ -627,11 +627,20 @@ describe("VoiceSession", () => {
     expect(t.session.getState().muted).toBe(true);
     t.clock.now += 100;
     t.session.setMuted(false);
-    // Said while muted, and only arriving now: the page was busy.
+    // 20 ms of sound each. Said while muted, and only arriving now: the page was busy.
     t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now - 20 });
     expect(last().every((b) => b === 0)).toBe(true);
-    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now });
+    for (const saidMuted of [20, 19, 1]) {
+      t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now + 20 - saidMuted });
+      expect(last(), `${saidMuted} ms of it said while muted`).toEqual(new Uint8Array(640));
+      expect(t.session.level()).toBe(0);
+    }
+    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now + 20 });
     expect(last()[0]).toBe(9);
+    // Begun before muting, and ended after it.
+    t.session.setMuted(true);
+    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now + 10 });
+    expect(last()).toEqual(new Uint8Array(640));
   });
 
   describe("a dropped connection", () => {
