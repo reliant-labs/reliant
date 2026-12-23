@@ -133,6 +133,7 @@ export interface ScheduleMaintenanceDialogProps {
 }
 
 export function ScheduleMaintenanceDialog({ open, onClose, environmentId, components, onScheduled }: ScheduleMaintenanceDialogProps) {
+  const outside = usePageSeenOutside();
   const id = useId();
   const write = useStatusWrite("maintenance");
   const [title, setTitle] = useState("");
@@ -182,7 +183,7 @@ export function ScheduleMaintenanceDialog({ open, onClose, environmentId, compon
       open={open}
       onClose={onClose}
       title="Schedule maintenance"
-      description="This drafts the window and its first update. Nothing is public until a person publishes that update."
+      description={audienceWords(outside).scheduleMaintenance}
       size="lg"
       footer={
         <>

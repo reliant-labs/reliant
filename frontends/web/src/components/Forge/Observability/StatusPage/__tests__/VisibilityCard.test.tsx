@@ -530,6 +530,38 @@ describe("the page around the card", () => {
     expect(notice).not.toHaveTextContent("within about a minute");
   });
 
+  it.each([
+    ["private", () => fakePublication(), true],
+    ["public", () => livePublication(), false],
+  ] as const)("on a %s page, opening, scheduling, drafting and resolving say who sees it", async (_, publication, privatePage) => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const NOBODY = "The status page is private, so nobody outside your organization sees it, even once it is published.";
+    const check = (dialog: HTMLElement, publicSentence: string) => {
+      if (privatePage) {
+        expect(dialog).toHaveTextContent(NOBODY);
+        expect(dialog).not.toHaveTextContent("Nothing is public until");
+      } else {
+        expect(dialog).toHaveTextContent(publicSentence);
+        expect(dialog).not.toHaveTextContent("nobody outside");
+      }
+    };
+    mount(statusFake({ publication: publication() }), <Harness initialIncident="si-1" />);
+    await user.click(await screen.findByRole("button", { name: "Open incident" }));
+    check(await screen.findByRole("dialog"), "Nothing is public until a person publishes that update.");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Schedule maintenance" }));
+    check(await screen.findByRole("dialog"), "Nothing is public until a person publishes that update.");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(await screen.findByTestId("status-draft-update"));
+    check(await screen.findByRole("dialog"), "Nothing is public until a person publishes it.");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByTestId("status-resolve"));
+    check(await screen.findByRole("dialog"), "The incident resolves when a person publishes it.");
+  });
+
   it("on a public page, publishing keeps saying within about a minute", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const published = fakeIncident({

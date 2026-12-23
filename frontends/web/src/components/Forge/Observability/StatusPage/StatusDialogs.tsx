@@ -104,6 +104,7 @@ export interface OpenIncidentDialogProps {
 }
 
 export function OpenIncidentDialog({ open, onClose, environmentId, components, onOpened }: OpenIncidentDialogProps) {
+  const outside = usePageSeenOutside();
   const id = useId();
   const write = useStatusWrite();
   const [title, setTitle] = useState("");
@@ -138,7 +139,7 @@ export function OpenIncidentDialog({ open, onClose, environmentId, components, o
       open={open}
       onClose={onClose}
       title="Open incident"
-      description="This drafts the incident and its first update. Nothing is public until a person publishes that update."
+      description={audienceWords(outside).openIncident}
       size="lg"
       footer={
         <>
@@ -267,10 +268,8 @@ export function UpdateDialog<T extends StatusSubject>({ mode, onClose, subject, 
   }, [mode]);
 
   const title = mode?.kind === "edit" ? "Edit draft" : mode?.kind === "resolve" ? "Resolve incident" : fixed ? "Add a closing note" : "Draft an update";
-  const description =
-    mode?.kind === "resolve"
-      ? "This drafts the resolution. The incident resolves when a person publishes it."
-      : "This saves a draft. Nothing is public until a person publishes it.";
+  const words = audienceWords(usePageSeenOutside());
+  const description = mode?.kind === "resolve" ? words.draftResolution : words.draftUpdate;
   const canSubmit = body.trim() !== "" && !write.pending;
   const submit = async () => {
     const updateId = mode?.kind === "edit" ? mode.update.id : "";

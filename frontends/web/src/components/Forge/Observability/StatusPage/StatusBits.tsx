@@ -101,7 +101,7 @@ export function PublicPreviewBox({ preview }: { preview: PublicPreview }) {
   const outside = usePageSeenOutside();
   const noun = preview.kind === "maintenance" ? "maintenance window" : "incident";
   return (
-    <section aria-label="What goes public" className="space-y-2 rounded-xl border border-border/60 bg-surface-sunken p-3" data-testid="status-public-preview">
+    <section aria-label={outside ? "What goes public" : "What the status page will show"} className="space-y-2 rounded-xl border border-border/60 bg-surface-sunken p-3" data-testid="status-public-preview">
       <p className="text-meta text-ink-muted">
         {outside
           ? preview.firstPublish

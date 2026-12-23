@@ -25,7 +25,24 @@ export const usePageSeenOutside = (): boolean => useContext(PageAudienceContext)
 /** The page is private: the sentence every "it shows" notice ends with instead. */
 export const PRIVATE_PAGE_NOTE = "The status page is private, so nobody outside your organization sees it.";
 
+/** On a private page, what every dialog that drafts or publishes adds: publishing does not reach anyone outside either. */
+const PRIVATE_EVEN_PUBLISHED = "The status page is private, so nobody outside your organization sees it, even once it is published.";
+
 export const audienceWords = (outside: boolean) => ({
+  /** Open incident's description. */
+  openIncident: outside
+    ? "This drafts the incident and its first update. Nothing is public until a person publishes that update."
+    : `This drafts the incident and its first update. ${PRIVATE_EVEN_PUBLISHED}`,
+  /** Schedule maintenance's description. */
+  scheduleMaintenance: outside
+    ? "This drafts the window and its first update. Nothing is public until a person publishes that update."
+    : `This drafts the window and its first update. ${PRIVATE_EVEN_PUBLISHED}`,
+  /** A new or edited draft update's description. */
+  draftUpdate: outside ? "This saves a draft. Nothing is public until a person publishes it." : `This saves a draft. ${PRIVATE_EVEN_PUBLISHED}`,
+  /** Resolve incident's description. */
+  draftResolution: outside
+    ? "This drafts the resolution. The incident resolves when a person publishes it."
+    : `This drafts the resolution. The incident resolves when a person publishes it. ${PRIVATE_EVEN_PUBLISHED}`,
   /** After an update of an incident or window is published. */
   published: outside ? `Published. The status page shows it ${PUBLIC_DELAY}.` : `Published. ${PRIVATE_PAGE_NOTE}`,
   /** After a published update is hidden. */
