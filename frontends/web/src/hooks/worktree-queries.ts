@@ -496,10 +496,16 @@ export function resetWorktreeStreamInvalidation(): void {
   streamInvalidation.reset();
 }
 
-/** Refetch what a `worktree_changes` event for one workspace can have changed. */
-function refetchChangedWorktree(worktreeId: string, projectId: string | undefined): void {
+/**
+ * Refetch what a `worktree_changes` event for one workspace can have changed.
+ * `lists: "stale"` leaves the mounted lists as they are: they refetch on their
+ * next mount or window focus.
+ */
+function refetchChangedWorktree(worktreeId: string, projectId: string | undefined, lists: "refetch" | "stale"): void {
   for (const scope of LIST_SCOPES) {
-    streamInvalidation.invalidate(scope, (query) => listShows(query, worktreeId, projectId));
+    const shows = (query: Query) => listShows(query, worktreeId, projectId);
+    if (lists === "refetch") streamInvalidation.invalidate(scope, shows);
+    else void appQueryClient.invalidateQueries({ queryKey: scope, predicate: shows, refetchType: "none" });
   }
   const names = (query: Query) => requestOf(query)?.worktreeId === worktreeId;
   const rows = worktreeServiceKeys.getWorktree.all;
@@ -630,8 +636,14 @@ export async function handleWorktreeChanges(event: RefetchEvent): Promise<void> 
     streamInvalidation.invalidate(worktreeServiceKeys.all);
     return;
   }
-  const pending = pendingCreates.has(id) || getCachedWorktree(id)?.status === WorktreeStatus.CREATING;
-  refetchChangedWorktree(id, event.projectId);
+  const known = getCachedWorktree(id);
+  const pending = pendingCreates.has(id) || known?.status === WorktreeStatus.CREATING;
+  // The server says when only files changed, which moves no list. One from
+  // before `files_only` does not say, and sends the event on every
+  // file-changing tool call: for a workspace the lists already hold it is
+  // almost always that.
+  const filesOnly = event.filesOnly ?? !!known;
+  refetchChangedWorktree(id, event.projectId, filesOnly && !pending ? "stale" : "refetch");
   if (!pending) return;
   logger.info("[Worktrees] Pending worktree changed, refreshing", { worktreeId: id });
   try {

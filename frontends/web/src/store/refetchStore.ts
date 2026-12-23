@@ -30,7 +30,16 @@ export interface RefetchEvent {
   entityId?: string;
   /** The project the entity is in, when the update names it. */
   projectId?: string;
+  /**
+   * `worktree_changes` only. true: the workspace's files changed and no
+   * workspace was made, renamed or archived. false: its row may have changed.
+   * undefined: a server from before the field, whose event may be either.
+   */
+  filesOnly?: boolean;
 }
+
+/** What an event says beyond its type and entity. */
+export type RefetchDetail = Pick<RefetchEvent, "projectId" | "filesOnly">;
 
 // Subscription callback
 type RefetchCallback = (event: RefetchEvent) => void;
@@ -51,8 +60,21 @@ const subscribers = new Map<RefetchType, Set<RefetchCallback>>();
 // every agent tool call, which made that the common case: a workspace's
 // "creation settled" signal was routinely overwritten by tool-call noise from
 // another workspace, and its subscribers never heard about it.
-const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const debounceTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; detail: RefetchDetail }>();
 const DEBOUNCE_MS = 300;
+
+/**
+ * The detail of two events joined into one: files only when BOTH were, so a
+ * tool call right after a rename does not hide the rename. One that may have
+ * changed the row outweighs one that does not say.
+ */
+function joinDetail(earlier: RefetchDetail, later: RefetchDetail): RefetchDetail {
+  const said = [earlier.filesOnly, later.filesOnly];
+  return {
+    projectId: later.projectId ?? earlier.projectId,
+    filesOnly: said.includes(false) ? false : said.includes(undefined) ? undefined : true,
+  };
+}
 
 function debounceKey(type: RefetchType, entityId?: string): string {
   return `${type}\u0000${entityId ?? ""}`;
@@ -80,13 +102,14 @@ export const useRefetchStore = create<RefetchStoreState>()(() => ({
 export function triggerRefetch(
   type: RefetchType,
   entityId?: string,
-  projectId?: string,
+  detail: RefetchDetail = {},
 ): void {
   const key = debounceKey(type, entityId);
   const existing = debounceTimers.get(key);
   if (existing) {
-    clearTimeout(existing);
+    clearTimeout(existing.timer);
   }
+  const joined = existing ? joinDetail(existing.detail, detail) : detail;
 
   const timer = setTimeout(() => {
     debounceTimers.delete(key);
@@ -99,7 +122,7 @@ export function triggerRefetch(
       },
     }));
 
-    const event: RefetchEvent = { type, entityId, projectId };
+    const event: RefetchEvent = { type, entityId, ...joined };
 
     // Notify callback subscribers
     const subs = subscribers.get(type);
@@ -116,7 +139,7 @@ export function triggerRefetch(
     }
   }, DEBOUNCE_MS);
 
-  debounceTimers.set(key, timer);
+  debounceTimers.set(key, { timer, detail: joined });
 }
 
 /**
