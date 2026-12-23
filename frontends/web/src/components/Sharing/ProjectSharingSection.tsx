@@ -13,15 +13,15 @@ import { Lock, Users } from "lucide-react";
 import Button from "@/components/forge-ui/button";
 import { useActiveOrg } from "@/hooks/useOrgs";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
-import { hasControlPlane } from "@/services/controlPlane/config";
 import type { Project } from "@/store/projectStore";
 
 import { ShareProjectDialog } from "./ShareProjectDialog";
+import { canShareProject } from "./shareTargets";
 
 export function ProjectSharingSection({ project }: { project: Project }) {
   const { orgs } = useActiveOrg();
   const [open, setOpen] = useState(false);
-  if (!hasControlPlane || !project.org_id || project.viewer_access) return null;
+  if (!canShareProject(project)) return null;
 
   const orgName = orgs.find((o) => o.id === project.org_id)?.name ?? "your organization";
   const shared = project.visibility === "org";

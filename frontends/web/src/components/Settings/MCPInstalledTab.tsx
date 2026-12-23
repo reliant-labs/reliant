@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { type MCPServer, type RecommendedServer, ConfigScope } from "../../hooks/mcp-queries";
+import { type MCPServer, type RecommendedServer, ConfigScope, isMcpServerStatusUnknown } from "../../hooks/mcp-queries";
 import Input from "../forge-ui/input";
 import Button from "@/components/forge-ui/button";
 import { MCPServerListItem } from "./MCPServerListItem";
@@ -9,6 +9,12 @@ import { getMcpIconUrl } from "./mcpAvatar";
 import { recommendedEntryFor } from "./mcpRecommendedMatch";
 
 type InstalledStatusFilter = "all" | "active" | "inactive" | "disconnected" | "needs-setup";
+
+// A server whose status is unknown (the machine gave no report) is not
+// disconnected: it counts only under All.
+function isDisconnected(server: MCPServer): boolean {
+  return server.enabled && !server.connected && !isMcpServerStatusUnknown(server);
+}
 
 interface MCPInstalledTabProps {
   installedServers: MCPServer[];
@@ -66,7 +72,7 @@ export function MCPInstalledTab({
         return false;
       }
 
-      const disconnected = server.enabled && !server.connected;
+      const disconnected = isDisconnected(server);
       const needsSetup = disconnected && hasSetupRequired(server);
 
       switch (statusFilter) {
@@ -96,14 +102,14 @@ export function MCPInstalledTab({
   );
 
   const disconnectedCount = useMemo(
-    () => installedServers.filter((server) => server.enabled && !server.connected).length,
+    () => installedServers.filter(isDisconnected).length,
     [installedServers],
   );
 
   const needsSetupCount = useMemo(
     () =>
       installedServers.filter(
-        (server) => server.enabled && !server.connected && hasSetupRequired(server),
+        (server) => isDisconnected(server) && hasSetupRequired(server),
       ).length,
     [installedServers, hasSetupRequired],
   );
@@ -173,7 +179,7 @@ export function MCPInstalledTab({
             {filteredServers.map((server) => {
               const recommended = recommendedEntryFor(server, recommendedByName);
               const displayName = server.serverInfo?.name || recommended?.displayName || server.name;
-              const needsSetup = server.enabled && !server.connected && hasSetupRequired(server);
+              const needsSetup = isDisconnected(server) && hasSetupRequired(server);
 
               return (
                 <MCPServerListItem
@@ -181,6 +187,7 @@ export function MCPInstalledTab({
                   name={server.name}
                   displayName={displayName}
                   connected={server.connected}
+                  statusUnknown={isMcpServerStatusUnknown(server)}
                   enabled={server.enabled}
                   scope={server.scope}
                   toolCount={server.toolCount}

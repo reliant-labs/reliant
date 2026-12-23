@@ -166,8 +166,8 @@ func ListProjectGroupsVisibleTo(ctx context.Context, db orm.Context, orgID, user
 	return withProjectGroupMembers(ctx, db, rows)
 }
 
-// ReplaceProjectGroup writes g's name, visibility, membership, tag rule and
-// creator, replaces its member list with g.MemberIDs (in order), and stamps
+// ReplaceProjectGroup writes g's name, visibility, membership, tag rule,
+// creator and share-added flag, replaces its member list with g.MemberIDs (in order), and stamps
 // updated_at, as one unit. A group that does not exist is
 // ErrProjectGroupNotFound.
 func ReplaceProjectGroup(ctx context.Context, db orm.Context, g *core.ProjectGroup) error {
@@ -175,7 +175,8 @@ func ReplaceProjectGroup(ctx context.Context, db orm.Context, g *core.ProjectGro
 		g.UpdatedAt = time.Now().UTC()
 		res, err := db.Bun().NewUpdate().Model(projectGroupFromCore(g)).
 			Column(ProjectGroupFieldName, ProjectGroupFieldVisibility, ProjectGroupFieldMembership,
-				ProjectGroupFieldTagRule, ProjectGroupFieldCreatedBy, ProjectGroupFieldUpdatedAt).
+				ProjectGroupFieldTagRule, ProjectGroupFieldCreatedBy, ProjectGroupFieldShareAddedProjects,
+				ProjectGroupFieldUpdatedAt).
 			WherePK().
 			Exec(ctx)
 		if err != nil {
@@ -263,6 +264,8 @@ func projectGroupFromCore(g *core.ProjectGroup) *ProjectGroup {
 		TagRule:    tags,
 		CreatedAt:  g.CreatedAt,
 		UpdatedAt:  g.UpdatedAt,
+		// Written by both the insert and ReplaceProjectGroup.
+		ShareAddedProjects: g.ShareAddedProjects,
 	}
 }
 
@@ -277,6 +280,8 @@ func projectGroupToCore(row *ProjectGroup) *core.ProjectGroup {
 		TagRule:    append([]string(nil), row.TagRule...),
 		CreatedAt:  row.CreatedAt,
 		UpdatedAt:  row.UpdatedAt,
+
+		ShareAddedProjects: row.ShareAddedProjects,
 	}
 	if row.Visibility != nil {
 		g.Visibility = core.ProjectGroupVisibility(*row.Visibility)

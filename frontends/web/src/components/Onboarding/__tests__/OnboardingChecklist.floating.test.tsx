@@ -104,6 +104,16 @@ describe("the floating Setup Guide", () => {
     );
   });
 
+  it("links Book a demo to the team's live booking page", () => {
+    setChecklistState({ panelState: "expanded" });
+    renderGuide();
+    // cal.com/team/reliant is a 404: the team's address is reliant-labs.
+    expect(screen.getByRole("link", { name: "Book a demo" })).toHaveAttribute(
+      "href",
+      "https://cal.com/team/reliant-labs/onboarding",
+    );
+  });
+
   it("goes back to the pill on Escape and on a press outside it", () => {
     setChecklistState({ panelState: "expanded" });
     renderGuide();

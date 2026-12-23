@@ -54,6 +54,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
+	"github.com/reliant-labs/reliant/internal/integrations/accessrefresh"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/catalogindex"
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
@@ -677,7 +678,8 @@ type APIToolsFactoryDeps struct {
 }
 
 // NewAPIToolsFactory is the tools factory CatalogService lists tools from:
-// catalog metadata only — the api-server executes no tools.
+// catalog metadata only. The api-server executes no agent's tools; the few
+// reads LightToolService runs have a factory of their own (NewLightTools).
 //
 //forge:root-only api
 func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {
@@ -1097,8 +1099,8 @@ func wireGitHubAccess(repo orm.Context, conns connectionvault.Service, keys vaul
 	if err != nil {
 		return nil, err
 	}
-	var grants ghaccess.Grants
-	var refreshes ghaccess.Refreshes
+	var grants accessrefresh.Grants
+	var refreshes accessrefresh.Refreshes
 	if repo != nil {
 		grants = store.NewIntegrationEventAccessExtStore(repo)
 		refreshes = store.NewIntegrationAccessRefreshExtStore(repo)

@@ -10,7 +10,7 @@
  *                       their transcripts, the open streams, workflows and
  *                       runs, settings and models, machines (workspace.ts
  *                       tells that side of the story)
- *                       (GtmService: gtm.ts, with in-memory writes, GTM_ANSWERS)
+ *                       (GtmService: gtmAccess.ts, and gtm.ts on demand, with in-memory writes)
  *   handlers/billing.ts BillingService and ObservabilityBillingService
  *   handlers/account.ts UserService (who is signed in)
  *   handlers/github.ts  Alex's GitHub connection and the org's GitHub App
@@ -40,7 +40,7 @@ import { accountScenarioHandlers } from "./handlers/account";
 import { billingScenarioHandlers } from "./handlers/billing";
 import { githubScenarioHandlers } from "./handlers/github";
 import { reliantScenarioHandlers } from "./handlers/reliant";
-import { GTM_ANSWERS, GTM_SERVICES } from "./handlers/reliant/gtm";
+import { GTM_ANSWERS, GTM_SERVICES } from "./handlers/reliant/gtmAccess";
 import { streamingImpl } from "./handlers/reliant/streaming";
 import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type ShopTransportOptions } from "./index";
 

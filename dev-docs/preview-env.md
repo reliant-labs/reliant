@@ -15,7 +15,9 @@ get. Only the env's `config.js` differs:
   `FIXTURES_SCENARIO = "shop"` and `FIXTURES_READ_ONLY = "true"` (forge#2719).
   `src/lib/fixturesConfig.ts` reads them. When they are present, `main.tsx` waits
   for `src/lib/fixturesBoot.ts`, which lazily loads `src/fixtures/install.ts`
-  before the first render:
+  before the app's first render, behind the app's own loading screen. Sample data
+  only some pages read (the ML world, the GTM sample, the named overlays) is
+  loaded by the first read of it instead (`src/fixtures/__tests__/bootWeight.test.ts`):
   - every Connect RPC is answered in the page by the shop pack
     (`src/fixtures/shop/app.ts`, which extends `shopPack`);
   - the answers pass through the app's real interceptors (`installFixtureTransport`

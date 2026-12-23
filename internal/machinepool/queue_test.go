@@ -207,6 +207,8 @@ type fakeQueue struct {
 	seq      int64
 	recorded map[string]int32
 	chats    map[string]int32
+	// chatDisk is the disk recorded on the firing that launched each chat.
+	chatDisk map[string]core.PlacementDisk
 }
 
 func (q *fakeQueue) ListMachinePoolWaiters(_ context.Context, poolID string) ([]core.MachinePoolWaiter, error) {
@@ -223,7 +225,7 @@ func (q *fakeQueue) ListMachinePoolWaiters(_ context.Context, poolID string) ([]
 func (q *fakeQueue) EnrollMachinePoolWaiter(_ context.Context, w *core.MachinePoolWaiter, now time.Time) error {
 	for i := range q.waiters {
 		if q.waiters[i].MachinePoolID == w.MachinePoolID && q.waiters[i].Key == w.Key {
-			q.waiters[i].Priority, q.waiters[i].LastSeenAt = w.Priority, now
+			q.waiters[i].Priority, q.waiters[i].Disk, q.waiters[i].LastSeenAt = w.Priority, w.Disk, now
 			return nil
 		}
 	}
@@ -277,6 +279,17 @@ func (q *fakeQueue) RecordTriggerEventPlacementPriority(_ context.Context, event
 func (q *fakeQueue) GetChatPlacementPriority(_ context.Context, chatID string) (*int32, error) {
 	if p, ok := q.chats[chatID]; ok {
 		return &p, nil
+	}
+	return nil, nil
+}
+
+func (q *fakeQueue) RecordTriggerEventPlacementDisk(context.Context, string, core.PlacementDisk) error {
+	return nil
+}
+
+func (q *fakeQueue) GetChatPlacementDisk(_ context.Context, chatID string) (*core.PlacementDisk, error) {
+	if d, ok := q.chatDisk[chatID]; ok {
+		return &d, nil
 	}
 	return nil, nil
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os/exec"
 	"sync"
@@ -98,6 +99,7 @@ type stallHarness struct {
 	temporal  *mockReconcilerTemporalClient
 	runs      *fakeTerminator
 	records   *fakeStallRecorder
+	deps      Deps
 	wf        *db.Workflow
 	now       time.Time
 }
@@ -136,15 +138,22 @@ func newStallHarnessRecordingTo(t *testing.T, mode StallWatchdogMode, rec StallR
 	if rec == nil {
 		rec = h.records
 	}
-	h.r = New(Deps{
+	h.deps = Deps{
 		Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo,
 		Questions: h.questions, Temporal: tc, Config: cfg, Mailbox: repo, Orphans: repo,
 		Runs: h.runs, Observations: rec,
-	})
-	h.r.clock = func() time.Time { return h.now }
+	}
+	h.restart()
 	h.describe(stallRun, 42)
 	h.started(t, stallRun, freshInput())
 	return h
+}
+
+// restart is a new api server: nothing the last one held in memory, over the
+// same database and Temporal.
+func (h *stallHarness) restart() {
+	h.r = New(h.deps)
+	h.r.clock = func() time.Time { return h.now }
 }
 
 // freshInput is the start input of a fresh run of the workflow: no resume,
@@ -169,7 +178,7 @@ func startedEvent(t *testing.T, input wfruntime.WorkflowInput) *historypb.Histor
 }
 
 // started sets the history of execution runID: its start event, for input,
-// then the events given.
+// then the events given, all as of now.
 func (h *stallHarness) started(t *testing.T, runID string, input wfruntime.WorkflowInput, then ...*historypb.HistoryEvent) {
 	t.Helper()
 	h.temporal.mu.Lock()
@@ -177,7 +186,11 @@ func (h *stallHarness) started(t *testing.T, runID string, input wfruntime.Workf
 	if h.temporal.historyByRun == nil {
 		h.temporal.historyByRun = map[string][]*historypb.HistoryEvent{}
 	}
-	h.temporal.historyByRun[runID] = append([]*historypb.HistoryEvent{startedEvent(t, input)}, then...)
+	events := append([]*historypb.HistoryEvent{startedEvent(t, input)}, then...)
+	for _, ev := range events {
+		ev.EventTime = timestamppb.New(h.now)
+	}
+	h.temporal.historyByRun[runID] = events
 }
 
 // describe sets what Temporal reports for the run: running, at historyLength
@@ -197,11 +210,19 @@ func (h *stallHarness) pass(t *testing.T) *ReconciliationResult {
 	return h.r.ReconcileWorkflow(context.Background(), h.wf)
 }
 
-// stallAfter runs a pass that starts the streak, then one d later.
+// stallAfter runs a pass that starts the streak, then the poll loop's passes
+// over the last stretch before d has passed, and one when it has. It returns
+// the pass that stopped the run, else the last.
 func (h *stallHarness) stallAfter(t *testing.T, d time.Duration) *ReconciliationResult {
 	t.Helper()
 	h.pass(t)
-	h.now = h.now.Add(d)
+	end := h.now.Add(d)
+	h.now = end.Add(-2 * StallSettle)
+	for ; h.now.Before(end); h.now = h.now.Add(30 * time.Second) {
+		if res := h.pass(t); res.StallTerminated {
+			return res
+		}
+	}
 	return h.pass(t)
 }
 
@@ -301,11 +322,11 @@ func TestStallWatchdog_EnforceStopsTheExactExecutionOnce(t *testing.T) {
 	h := newStallHarness(t, StallWatchdogEnforce)
 	before := anomalyCount(anomalyStallTerminated)
 
-	res := h.stallAfter(t, 3*time.Hour)
+	res := h.stallAfter(t, DefaultStallMaxIdle)
 	require.True(t, res.StallTerminated)
 	require.Equal(t, [][3]string{{stallChat, stallWF, stallRun}}, h.runs.calls, "stops exactly the execution the streak watched")
 	require.Len(t, h.repo.savedMessages, 1)
-	assert.Contains(t, h.repo.savedMessages[0].content, "stalled: no node in flight for 3h0m0s")
+	assert.Contains(t, h.repo.savedMessages[0].content, "stalled: no node in flight for 2h0m0s")
 	require.Len(t, h.records.rows, 1)
 	assert.Contains(t, h.records.rows[0].Attributes, `"reliant.stall.outcome":"terminated"`)
 	assert.Equal(t, before+1, anomalyCount(anomalyStallTerminated))
@@ -324,13 +345,15 @@ func TestStallWatchdog_EnforceLeavesANewerExecutionAlone(t *testing.T) {
 	h := newStallHarness(t, StallWatchdogEnforce)
 	h.runs.err = runs.ErrExecutionNotCurrent
 
-	res := h.stallAfter(t, 3*time.Hour)
+	res := h.stallAfter(t, DefaultStallMaxIdle)
 	assert.False(t, res.StallTerminated)
 	require.Len(t, h.runs.calls, 1)
 	assert.Equal(t, stallRun, h.runs.calls[0][2])
 	assert.Empty(t, h.records.rows)
 	assert.Empty(t, h.repo.savedMessages)
-	assert.Empty(t, h.r.stallObservations, "the streak is dropped")
+	h.now = h.now.Add(StallSettle)
+	h.pass(t)
+	assert.Len(t, h.runs.calls, 1, "and it is not tried again")
 
 	// The newer execution starts its own streak; it is not judged by the
 	// old one's idle time.
@@ -344,7 +367,7 @@ func TestStallWatchdog_EnforceLeavesANewerExecutionAlone(t *testing.T) {
 func TestStallWatchdog_EnforceRetriesAFailedStop(t *testing.T) {
 	h := newStallHarness(t, StallWatchdogEnforce)
 	h.runs.err = errors.New("temporal unavailable")
-	assert.False(t, h.stallAfter(t, 3*time.Hour).StallTerminated)
+	assert.False(t, h.stallAfter(t, DefaultStallMaxIdle).StallTerminated)
 	assert.Empty(t, h.records.rows)
 
 	h.runs.err = nil
@@ -558,9 +581,9 @@ func TestStallWatchdog_UnreadableHistoryCountsAKeepAliveAsWork(t *testing.T) {
 	assert.True(t, h.pass(t).StallTerminated)
 }
 
-// A real server keeps an activity's summary on its scheduled event, and the
-// watchdog reads the mark back from it.
-func TestStallWatchdog_ReadsTheKeepAliveMarkFromARealServer(t *testing.T) {
+// A real server keeps an activity's summary on its scheduled event, where the
+// watchdog reads the mark back, and gives the newest event alone when asked.
+func TestStallWatchdog_ReadsARealServersHistory(t *testing.T) {
 	testkit.Slow(t, "boots a Temporal dev server")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -604,6 +627,18 @@ func TestStallWatchdog_ReadsTheKeepAliveMarkFromARealServer(t *testing.T) {
 	assert.True(t, got["beat"].keepAlive)
 	assert.False(t, got["gate"].keepAlive)
 	assert.Equal(t, time.Hour, got["beat"].startToClose)
+
+	// And its newest event is the one the idle time is counted from.
+	r.namespace = "default"
+	var newest time.Time
+	for iter := srv.Client().GetWorkflowHistory(ctx, run.GetID(), run.GetRunID(), false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT); iter.HasNext(); {
+		ev, err := iter.Next()
+		require.NoError(t, err)
+		newest = ev.GetEventTime().AsTime()
+	}
+	last, err := r.lastHistoryEventTime(ctx, run.GetID(), run.GetRunID())
+	require.NoError(t, err)
+	assert.Equal(t, newest, last)
 }
 
 // An agent inside a workflow waits out a usage limit on a thread of its own,
@@ -668,9 +703,199 @@ func TestStallWatchdog_HoldsWhileTheFleetIsDown(t *testing.T) {
 	assert.False(t, h.stallAfter(t, 3*time.Hour).StallTerminated)
 	assert.Empty(t, h.runs.calls)
 
+	// Back: every run could only wait, so each gets StallSettle to move.
 	h.temporal.setPollersActive(true)
-	h.now = h.now.Add(time.Minute)
-	assert.True(t, h.pass(t).StallTerminated, "the streak kept counting while the fleet was down")
+	assert.False(t, h.passesFor(t, StallSettle))
+	assert.True(t, h.pass(t).StallTerminated, "the idle time kept counting while the fleet was down")
+}
+
+// passesFor runs a pass every 30s, as the poll loop does, for d, and reports
+// whether any stopped the run.
+func (h *stallHarness) passesFor(t *testing.T, d time.Duration) bool {
+	t.Helper()
+	stopped := false
+	for end := h.now.Add(d); h.now.Before(end); h.now = h.now.Add(30 * time.Second) {
+		stopped = h.pass(t).StallTerminated || stopped
+	}
+	return stopped
+}
+
+// The idle time is the run's, not the server's: a frozen run is stopped two
+// hours after its last activity however often the server restarted.
+func TestStallWatchdog_ARestartDoesNotRestartTheCount(t *testing.T) {
+	h := newStallHarness(t, StallWatchdogEnforce)
+	active := h.now
+	for _, up := range []time.Duration{50 * time.Minute, 25 * time.Minute, 30 * time.Minute} {
+		assert.False(t, h.passesFor(t, up))
+		h.restart()
+	}
+	assert.False(t, h.passesFor(t, active.Add(DefaultStallMaxIdle).Sub(h.now)), "inside the idle ceiling")
+	res := h.pass(t)
+	assert.True(t, res.StallTerminated, "at %s", h.now.Sub(active))
+	require.Len(t, h.records.rows, 1)
+	assert.Contains(t, h.records.rows[0].Attributes, `"reliant.stall.idle_seconds":7200`)
+	assert.Equal(t, 4, h.temporal.reverseHistoryCnt, "one read of the newest event per server")
+
+	// A restart just before the two hours costs at most StallSettle.
+	h = newStallHarness(t, StallWatchdogEnforce)
+	h.now = h.now.Add(DefaultStallMaxIdle - time.Minute)
+	assert.False(t, h.passesFor(t, StallSettle))
+	assert.True(t, h.pass(t).StallTerminated)
+}
+
+// A run that waited for hours across a restart is not stalled when the server
+// starts, nor while it waits, nor when the wait ends: it then has the whole
+// idle ceiling to move.
+func TestStallWatchdog_AWaitAcrossARestartIsNotAStall(t *testing.T) {
+	running := chatActivity(reliantv1.ChatActivity_CHAT_ACTIVITY_RUNNING)
+	for _, tc := range []struct {
+		name         string
+		park, unpark func(h *stallHarness)
+	}{
+		{"a person, by an approval",
+			func(h *stallHarness) { h.repo.pendingApprovals[stallChat] = []*db.Approval{{ID: "a-1"}} },
+			func(h *stallHarness) { delete(h.repo.pendingApprovals, stallChat) }},
+		{"a person, by a sub-agent's question",
+			func(h *stallHarness) { h.repo.pendingQuestions[stallChat] = &db.Question{ID: "q-1"} },
+			func(h *stallHarness) { delete(h.repo.pendingQuestions, stallChat) }},
+		{"its machine", chatActivity(reliantv1.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_DAEMON), running},
+		{"a queued machine", chatActivity(reliantv1.ChatActivity_CHAT_ACTIVITY_QUEUED_FOR_MACHINE), running},
+		{"a usage limit", chatActivity(reliantv1.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT), running},
+		{"a sub-agent's usage limit",
+			func(h *stallHarness) {
+				h.r.usageLimits = fakeUsageLimits{"sub-agent": {Reason: core.ReasonUsageLimit, WaitingSince: h.now.Add(-9 * time.Hour), ResumeAt: h.now.Add(9 * time.Hour)}}
+			},
+			func(h *stallHarness) { h.r.usageLimits = fakeUsageLimits{} }},
+		{"a pause",
+			func(h *stallHarness) { h.wf.Status = db.Paused() },
+			func(h *stallHarness) { h.wf.Status = db.Active() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newStallHarness(t, StallWatchdogEnforce)
+			h.now = h.now.Add(9 * time.Hour)
+			h.restart()
+			tc.park(h)
+			assert.False(t, h.passesFor(t, 3*time.Hour), "waiting")
+
+			// The wait is over, and the run has not moved yet.
+			tc.unpark(h)
+			assert.False(t, h.passesFor(t, DefaultStallMaxIdle-time.Minute), "the wait counted as activity")
+			assert.True(t, h.passesFor(t, 2*time.Minute), "it never moved")
+		})
+	}
+
+	// The answer is written, and the run has not heard of it, as the run
+	// reaches the idle ceiling.
+	h := newStallHarness(t, StallWatchdogEnforce)
+	h.repo.pendingApprovals[stallChat] = []*db.Approval{{ID: "a-1"}}
+	assert.False(t, h.passesFor(t, DefaultStallMaxIdle))
+	delete(h.repo.pendingApprovals, stallChat)
+	assert.False(t, h.pass(t).StallTerminated)
+
+	// The wait ended while the server was down, so nothing shows it: the run
+	// moves within StallSettle.
+	h = newStallHarness(t, StallWatchdogEnforce)
+	h.now = h.now.Add(9 * time.Hour)
+	h.restart()
+	assert.False(t, h.passesFor(t, StallSettle-time.Minute))
+	h.describe(stallRun, 45)
+	assert.False(t, h.passesFor(t, DefaultStallMaxIdle-time.Minute))
+}
+
+// A server that starts among many long-idle runs says nothing about them at
+// once, nothing ever about those that move or were already reported, and
+// reports the rest once.
+func TestStallWatchdog_AStartReportsNoBacklog(t *testing.T) {
+	h := newStallHarness(t, StallWatchdogReport)
+	before := anomalyCount(anomalyStallDetected)
+	type idleRun struct {
+		h     *stallHarness
+		moves bool
+	}
+	var all []idleRun
+	add := func(kind string, n int, moves bool) {
+		for i := range n {
+			id := fmt.Sprintf("%s-%d", kind, i)
+			wf := *h.wf
+			wf.ID = id
+			resp := makeRunningDescribeResp("run-" + id)
+			resp.WorkflowExecutionInfo.HistoryLength = 42
+			h.temporal.describeResponses[id] = mockDescribeResponse{resp: resp}
+			h.started(t, "run-"+id, freshInput())
+			all = append(all, idleRun{&stallHarness{r: h.r, wf: &wf}, moves})
+		}
+	}
+	passes := func() {
+		for i := range all {
+			all[i].h.r = h.r
+			all[i].h.pass(t)
+		}
+	}
+
+	// The last server reported these.
+	add("reported", 20, false)
+	passes()
+	h.now = h.now.Add(3 * time.Hour)
+	passes()
+	h.now = h.now.Add(StallSettle)
+	passes()
+	require.Len(t, h.records.rows, 20)
+	require.Equal(t, before+20, anomalyCount(anomalyStallDetected))
+
+	add("moves", 20, true)
+	add("frozen", 2, false)
+	h.now = h.now.Add(5 * time.Hour)
+	h.restart()
+	for range 19 {
+		passes()
+		h.now = h.now.Add(30 * time.Second)
+	}
+	assert.Len(t, h.records.rows, 20, "nothing in the first minutes")
+	for _, run := range all {
+		if run.moves {
+			h.temporal.describeResponses[run.h.wf.ID].resp.WorkflowExecutionInfo.HistoryLength++
+		}
+	}
+	for range 60 {
+		passes()
+		h.now = h.now.Add(30 * time.Second)
+	}
+	assert.Len(t, h.records.rows, 22, "only the two that are frozen")
+	assert.Equal(t, before+22, anomalyCount(anomalyStallDetected), "what was already reported is not counted again")
+}
+
+// Only passes in a row that found the run idle count towards StallSettle: one
+// that could not ask what parks the run, and a node's new attempt, which the
+// history does not show, both start it over.
+func TestStallWatchdog_SettleStartsOver(t *testing.T) {
+	h := newStallHarness(t, StallWatchdogEnforce)
+	chat := h.repo.chats[stallChat]
+	delete(h.repo.chats, stallChat)
+	assert.False(t, h.passesFor(t, DefaultStallMaxIdle))
+	h.repo.chats[stallChat] = chat
+	assert.False(t, h.passesFor(t, StallSettle))
+	assert.True(t, h.pass(t).StallTerminated)
+
+	h = newStallHarness(t, StallWatchdogEnforce)
+	resp := h.describe(stallRun, 42)
+	h.started(t, stallRun, freshInput(), h.pendingRunStep(t, resp, "gate", 3*time.Hour, false))
+	assert.False(t, h.passesFor(t, 3*time.Hour+StallNodeGrace-time.Minute))
+	resp.PendingActivities[0].LastStartedTime = timestamppb.New(h.now)
+	assert.False(t, h.passesFor(t, time.Hour))
+	h.now = h.now.Add(2*time.Hour + StallNodeGrace) // the server missed the last stretch
+	assert.False(t, h.passesFor(t, StallSettle))
+	assert.True(t, h.pass(t).StallTerminated)
+}
+
+// When the history cannot say when it last grew, the count starts at the
+// first look, as it would for a run just met, and is corrected once it can.
+func TestStallWatchdog_UnreadableLastActivityCountsFromTheFirstLook(t *testing.T) {
+	h := newStallHarness(t, StallWatchdogEnforce)
+	h.now = h.now.Add(9 * time.Hour)
+	h.temporal.historyErr = errors.New("history unavailable")
+	assert.False(t, h.passesFor(t, DefaultStallMaxIdle-time.Minute))
+	h.temporal.historyErr = nil
+	assert.True(t, h.passesFor(t, 2*time.Minute))
 }
 
 // A run parked on a timer (a capacity-slot backoff, a machine recheck) shows

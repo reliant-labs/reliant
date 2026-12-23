@@ -9897,8 +9897,10 @@ func (x *WorkflowApprovalPolicy) GetDecider() string {
 }
 
 // WorkflowPlacement is how a workflow's runs queue for a slot on a machine
-// pool, and how they share its CPU once placed. In YAML:
-// `placement: {priority: <int or CEL>, cpu_weight: <int>}`, at least one.
+// pool, the disk a member needs to take one, and how they share its CPU once
+// placed. In YAML: `placement: {priority: <int or CEL>, cpu_weight: <int>,
+// tier: <name>, min_free_disk: <size or CEL>, disk_per_run: <size>}`, at
+// least one.
 //
 // It is not concurrency.priority. concurrency.priority orders the waiting
 // firings of THIS workflow for its own concurrency cap; placement.priority
@@ -9937,7 +9939,24 @@ type WorkflowPlacement struct {
 	// for any other run. A tier the machine does not configure runs in its
 	// "default" tier; a machine without tiers, or a daemon older than the
 	// field, ignores it.
-	Tier          string `protobuf:"bytes,3,opt,name=tier,proto3" json:"tier,omitempty"`
+	Tier string `protobuf:"bytes,3,opt,name=tier,proto3" json:"tier,omitempty"`
+	// MinFreeDisk is the free disk a pool member must have to be given a run:
+	// a size with a unit ("100GiB", "500MB") or a CEL expression over `trigger`
+	// (no {{ }}) that yields one, e.g. "'urgent' in trigger.payload.labels ?
+	// '30GiB' : '100GiB'"; an expression yielding '0' asks for none. It is
+	// judged on the disk of the machine's home and worktrees, as the machine
+	// last reported it, less the disk_per_run of the runs a pool already placed
+	// there. A member without the room is passed over; with no member that has
+	// it the run waits in the pool's queue, and a pool whose every member's
+	// disk is smaller than this fails the run. A machine that has reported no
+	// disk lately is taken as having room. Unset, or an expression that fails
+	// to evaluate: no requirement.
+	MinFreeDisk string `protobuf:"bytes,4,opt,name=min_free_disk,json=minFreeDisk,proto3" json:"min_free_disk,omitempty"`
+	// DiskPerRun is the disk each placed run of this workflow may still write,
+	// a size with a unit ("10GiB"): it is kept free of other runs' min_free_disk
+	// on the run's machine from the moment a pool places the run until the run
+	// ends. Unset: nothing is kept.
+	DiskPerRun    string `protobuf:"bytes,5,opt,name=disk_per_run,json=diskPerRun,proto3" json:"disk_per_run,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9989,6 +10008,20 @@ func (x *WorkflowPlacement) GetCpuWeight() int32 {
 func (x *WorkflowPlacement) GetTier() string {
 	if x != nil {
 		return x.Tier
+	}
+	return ""
+}
+
+func (x *WorkflowPlacement) GetMinFreeDisk() string {
+	if x != nil {
+		return x.MinFreeDisk
+	}
+	return ""
+}
+
+func (x *WorkflowPlacement) GetDiskPerRun() string {
+	if x != nil {
+		return x.DiskPerRun
 	}
 	return ""
 }
@@ -11762,12 +11795,15 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x04read\x18\x02 \x03(\tR\x04read\x12\x14\n" +
 	"\x05write\x18\x03 \x01(\tR\x05write\"2\n" +
 	"\x16WorkflowApprovalPolicy\x12\x18\n" +
-	"\adecider\x18\x01 \x01(\tR\adecider\"b\n" +
+	"\adecider\x18\x01 \x01(\tR\adecider\"\xa8\x01\n" +
 	"\x11WorkflowPlacement\x12\x1a\n" +
 	"\bpriority\x18\x01 \x01(\tR\bpriority\x12\x1d\n" +
 	"\n" +
 	"cpu_weight\x18\x02 \x01(\x05R\tcpuWeight\x12\x12\n" +
-	"\x04tier\x18\x03 \x01(\tR\x04tier\"\x90\x01\n" +
+	"\x04tier\x18\x03 \x01(\tR\x04tier\x12\"\n" +
+	"\rmin_free_disk\x18\x04 \x01(\tR\vminFreeDisk\x12 \n" +
+	"\fdisk_per_run\x18\x05 \x01(\tR\n" +
+	"diskPerRun\"\x90\x01\n" +
 	"\rWorkflowCheck\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1e\n" +
 	"\n" +

@@ -1158,7 +1158,7 @@ func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall 
 var _ Locks = (*MockLocks)(nil)
 
 // forge:section MockRepository
-// forge:hash=f35d22c0e49b3ec31ebbc9f7bc81b24cff9f07dd3dda2ccf56d5d0b8a92d18a9
+// forge:hash=f7d38eba2b776866eaa79656cb941b3ccacb36d26cef47441c3bef6682819a3e
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1205,6 +1205,7 @@ type MockRepository struct {
 	GetWorkflowCheckpointFunc                                func(context.Context, string) (*db.WorkflowCheckpoint, error)
 	ListToolGrantsFunc                                       func(context.Context, string) ([]*db.ToolGrant, error)
 	CreateNumberedMessageFunc                                func(context.Context, *db.Message) error
+	TakeUnreadTranscriptFunc                                 func(context.Context, string, string, int) (*core.UnreadTranscript, error)
 	CreateThreadFunc                                         func(context.Context, *db.Thread) (*db.Thread, error)
 	GetThreadFunc                                            func(context.Context, string) (*db.Thread, error)
 	GetThreadWithParentFunc                                  func(context.Context, string) (*db.Thread, *string, error)
@@ -1598,6 +1599,15 @@ func (m *MockRepository) CreateNumberedMessage(ctx context.Context, msg *db.Mess
 		return m.CreateNumberedMessageFunc(ctx, msg)
 	}
 	return contractkit.MockNotSet("MockRepository", "CreateNumberedMessage")
+}
+
+// TakeUnreadTranscript records the call and delegates to TakeUnreadTranscriptFunc when set.
+func (m *MockRepository) TakeUnreadTranscript(ctx context.Context, chatID string, threadID string, limit int) (*core.UnreadTranscript, error) {
+	m.Recorder.Record("TakeUnreadTranscript", ctx, chatID, threadID, limit)
+	if m.TakeUnreadTranscriptFunc != nil {
+		return m.TakeUnreadTranscriptFunc(ctx, chatID, threadID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "TakeUnreadTranscript")
 }
 
 // CreateThread records the call and delegates to CreateThreadFunc when set.
@@ -2984,6 +2994,30 @@ func (m *MockRepository) CreateNumberedMessageCalls() []MockRepositoryCreateNumb
 		var r MockRepositoryCreateNumberedMessageCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Msg, _ = c.Args[1].(*db.Message)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryTakeUnreadTranscriptCall is one recorded call of MockRepository.TakeUnreadTranscript, one
+// field per parameter.
+type MockRepositoryTakeUnreadTranscriptCall struct {
+	Ctx      context.Context
+	ChatID   string
+	ThreadID string
+	Limit    int
+}
+
+// TakeUnreadTranscriptCalls returns every recorded TakeUnreadTranscript call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TakeUnreadTranscript").
+func (m *MockRepository) TakeUnreadTranscriptCalls() []MockRepositoryTakeUnreadTranscriptCall {
+	var out []MockRepositoryTakeUnreadTranscriptCall
+	for _, c := range m.Recorder.Calls("TakeUnreadTranscript") {
+		var r MockRepositoryTakeUnreadTranscriptCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
 		out = append(out, r)
 	}
 	return out

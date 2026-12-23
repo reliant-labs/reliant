@@ -94,6 +94,8 @@ var Matrix = map[string]Viewer{
 	// a viewer the chat's waits read-only (Answered), cancel staying with
 	// the owner and reply-capable members.
 	"reliant.v1.WaitService/ListWaits":                      AsOutsider,
+	"reliant.v1.LightToolService/ListLightTools":            AsOutsider,
+	"reliant.v1.LightToolService/RunLightTool":              AsOutsider,
 	"reliant.v1.ApprovalService/ListApprovalsByChat":        AsOutsider,
 	"reliant.v1.BackgroundService/ListProcesses":            AsOutsider,
 	"reliant.v1.ChatService/AdoptChat":                      AsOutsider,

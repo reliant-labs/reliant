@@ -46,7 +46,7 @@ import { shopAppPack } from "../app";
 import { SHOP_OVERLAYS } from "../overlays";
 import { GTM_CAMPAIGN_IDS, GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
 import { GTM_BANK_SOURCE, GTM_BANK_SUBSET } from "../data/gtmLibrary.gen";
-import { GTM_ANSWERS } from "../handlers/reliant/gtm";
+import { GTM_ANSWERS } from "../handlers/reliant/gtmAccess";
 import { SHOP_READ_ONLY_MESSAGE } from "../index";
 import { DEMO_ORG, demoNow, resetDemoNowForTests } from "../shopStory";
 
