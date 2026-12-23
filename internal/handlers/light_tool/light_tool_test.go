@@ -492,6 +492,42 @@ func TestLightTools_ListedForAChatNotStartedYet(t *testing.T) {
 	assert.Equal(t, "org", shared)
 }
 
+// A general conversation has no files, repository or machine, and its own agent
+// does the work: what needs a project is not offered, and spawn says what that
+// agent can do. The same chat in a project is offered all of it.
+func TestLightTools_GeneralConversationHasNoProject(t *testing.T) {
+	e := newEnv(t)
+	ofProject := []string{"pr_status", "search_files", "read_file"}
+	list := func() (map[string]*pb.LightTool, string) {
+		t.Helper()
+		res, err := e.svc.ListLightTools(e.f.Owner, connect.NewRequest(&pb.ListLightToolsRequest{ChatId: e.f.ChatID}))
+		require.NoError(t, err)
+		return e.list(e.f.Owner), res.Msg.GetInstructions()
+	}
+	inProject, words := list()
+	for _, name := range ofProject {
+		assert.Contains(t, inProject, name)
+	}
+	assert.Equal(t, spawnInProject, inProject["spawn"].GetDescription())
+	assert.Contains(t, words, instructionsWork)
+	assert.NotContains(t, words, "general conversation")
+
+	e.sql(`UPDATE projects SET system_general_chat = true, remote_url = NULL, forge_project_name = NULL WHERE id = ?`, e.f.ProjectID)
+	general, words := list()
+	for name := range inProject {
+		if !slices.Contains(ofProject, name) && !strings.HasPrefix(name, "forge_") {
+			assert.Contains(t, general, name)
+		}
+	}
+	for _, name := range ofProject {
+		assert.NotContains(t, general, name)
+	}
+	assert.Equal(t, spawnInGeneral, general["spawn"].GetDescription())
+	assert.Equal(t, statusInGeneral, general["call_status"].GetDescription())
+	assert.Contains(t, words, instructionsGeneralWork)
+	assert.NotContains(t, words, instructionsWork)
+}
+
 func TestLightTools_ListedForAProjectOnlyToWhoMayStartAChatInIt(t *testing.T) {
 	e := newEnv(t)
 	ask := func(ctx context.Context, req *pb.ListLightToolsRequest) error {

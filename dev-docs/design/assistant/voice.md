@@ -336,6 +336,12 @@ the client, which runs it, enforces that and lists the tools again when the
 chat's sharing changes. `ListLightToolsResponse.seen_by_others` says which case
 it is, and `instructions` has the model offer a private call instead.
 
+**A general conversation** has no project and no machine, and its own agent
+does the work with web search, attachments and images
+(`general_chat_tools.go`). So its list leaves out `pr_status`, `search_files`
+and `read_file`, and `spawn`, `call_status` and `instructions` say what that
+agent can do. Calls in a project keep their words, which a test pins.
+
 **Classes.** `untrusted_read` is text other people or programs wrote, `action`
 changes something. After an `untrusted_read` result the client neither offers
 nor runs a tool marked `withheld_after_untrusted` (every action, and
