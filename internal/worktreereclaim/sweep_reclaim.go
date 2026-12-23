@@ -36,10 +36,12 @@ import (
 //     auto-capture one the fingerprint it was judged in. Any
 //     difference moves it back and holds it.
 //  6. Deletion is fd-anchored (retirementTree.remove): every entry is checked
-//     against the inventory before it is unlinked, and the lease and process
-//     inspection run again at least every fullCheckEvery. A change stops it,
-//     keeping what remains and the capture.
-//  7. `git worktree remove` (never --force) retires the registration. The
+//     against the inventory before it is unlinked, and the lease, the
+//     process inspection and the checkout's own git state are checked again
+//     as it goes (reclaimGuard.boundary). A change stops it, keeping what
+//     remains and the capture; a later pass finishes it (finishDisposal).
+//  7. `git worktree remove` (never --force) retires the registration, once
+//     its reflog names no commit nothing else does (retireReclaimed). The
 //     branch is never deleted.
 //
 // A crash at any step is recovered on the next pass (recoverReclaim, under
@@ -53,12 +55,6 @@ const (
 	// in while it is verified and deleted.
 	reclaimQuarantineDir = ".reliant-reclaim"
 	reclaimingLockPrefix = "reliant: reclaiming "
-	// fullCheckEvery bounds how long deletion goes between full checks (the
-	// lease and every process's cwd, files and maps). Each entry is still
-	// checked against its inventory immediately before it is unlinked. A
-	// full check per entry cost ~20ms × 100k entries for one checkout with
-	// its node_modules, which outlived the two-minute lease mid-deletion.
-	fullCheckEvery = 250 * time.Millisecond
 	// leaseRenewAfter renews the admission lease before its two minutes end.
 	leaseRenewAfter = 90 * time.Second
 )
@@ -197,6 +193,16 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 		return
 	}
 
+	// An inventory that refuses the checkout is asked before it is captured
+	// and parked, not after: refused parked, it went back home and left one
+	// more capture ref behind every pass (492 of one checkout, 2026-12-22).
+	if tree, err := inspectRetirementTree(ctx, e.Path); err != nil {
+		e.hold(ReasonUnverified, "it cannot be inventoried: "+err.Error())
+		return
+	} else {
+		tree.close()
+	}
+
 	// 2. Capture, in place.
 	meta := CaptureMeta{Path: e.Path, Branch: e.Branch, RowID: e.RowID, Class: string(class), IdleSeconds: e.IdleSeconds, Version: opts.Version, CapturedAt: r.now().UTC()}
 	capt, err := captureCheckout(ctx, e.Path, e.Key, meta, opts.Capture)
@@ -209,51 +215,22 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 		return
 	}
 	e.CaptureRef = capt.Ref
-	if class == ClassAutoSafe && (capt.DiskTree != headTree(ctx, e.Path) || capt.IndexTree != capt.DiskTree || len(capt.Orphans) != 0) {
+	// Orphans are no change: the classifier found their work in the base or
+	// on the pushed branch, and the capture keeps the commits themselves.
+	if class == ClassAutoSafe && (capt.DiskTree != headTree(ctx, e.Path) || capt.IndexTree != capt.DiskTree) {
 		e.hold(ReasonDirty, "it changed before it could be reclaimed; it needs approval now")
 		return
 	}
 
 	orig := e.Path
 	q := sweepQuarantinePath(orig, e.Key)
-	paths := []string{orig, q}
-	lease, err := r.Acquire(ctx, paths)
-	if err != nil || lease == nil {
-		e.hold(ReasonInUse, admissionRefused("daemon work is running in it", err))
+	guard, err := r.guardReclaim(ctx, e.Key, orig, q)
+	if err != nil {
+		e.hold(ReasonInUse, err.Error())
 		return
 	}
-	acquired := time.Now()
-	defer func() { lease.Release() }()
-	var lastFull time.Time
-	var inspection []*os.File
-	check := func(force bool) error {
-		if !force && time.Since(lastFull) < fullCheckEvery {
-			return nil
-		}
-		if time.Since(acquired) > leaseRenewAfter {
-			lease.Release()
-			next, err := r.Acquire(ctx, paths)
-			if err != nil || next == nil {
-				return errors.New(admissionRefused("daemon work started in it", err))
-			}
-			lease, acquired = next, time.Now()
-		}
-		pctx := withInspectionFiles(ctx, inspection)
-		if err := lease.Check(pctx); err != nil {
-			return err
-		}
-		if err := r.ProcessUse(pctx, paths); err != nil {
-			return err
-		}
-		for _, p := range paths {
-			if h := r.inUse(ctx, Worktree{ID: e.Key, Path: p}, true); h != nil {
-				return errors.New(h.Detail)
-			}
-		}
-		lastFull = time.Now()
-		return nil
-	}
-	if err := check(true); err != nil {
+	defer guard.release()
+	if err := guard.check(ctx); err != nil {
 		e.hold(ReasonInUse, err.Error())
 		return
 	}
@@ -335,9 +312,17 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 		return
 	}
 	defer tree.close()
-	inspection = append(inspection, tree.inspectionFiles()...)
-	if err := check(true); err != nil {
+	guard.pinned = tree.inspectionFiles()
+	if err := guard.check(ctx); err != nil {
 		putBack(ReasonInUse, err.Error())
+		return
+	}
+	// Bound before the capture is verified against it: a change staged while
+	// it is verified must not become the baseline.
+	admin := adminDir(q)
+	gitState, err := inspectRetirementGitState(ctx, q)
+	if err != nil {
+		putBack(ReasonUnverified, err.Error())
 		return
 	}
 	if r.verifyHook != nil {
@@ -363,16 +348,15 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 			return
 		}
 	}
-	gitState, err := inspectRetirementGitState(ctx, q, e.Key)
-	if err != nil {
-		putBack(ReasonUnverified, err.Error())
+	if s, err := inspectRetirementGitState(ctx, q); err != nil || s != gitState {
+		putBack(ReasonRecentlyActive, "its git state changed while it was verified")
 		return
 	}
 	if err := tree.validate(ctx); err != nil {
 		putBack(ReasonRecentlyActive, "changed while it was verified: "+err.Error())
 		return
 	}
-	if err := check(true); err != nil {
+	if err := guard.check(ctx); err != nil {
 		putBack(ReasonInUse, err.Error())
 		return
 	}
@@ -391,34 +375,12 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 		putBack(ReasonUnverified, "could not record the disposal: "+err.Error())
 		return
 	}
-	stable := func() error {
-		if _, err := os.Lstat(orig); !os.IsNotExist(err) {
-			return errors.New("original path became occupied")
-		}
-		if time.Since(lastFull) < fullCheckEvery {
-			return nil // each entry is still checked against its inventory
-		}
-		if err := check(true); err != nil {
-			return err
-		}
-		info, err := inspectLock(ctx, q)
-		if err != nil || !info.Locked || info.Reason != reclaimingLock(e.Key, fence) {
-			return errors.New("the reclaim lock changed")
-		}
-		if s, err := inspectRetirementGitState(ctx, q, e.Key); err != nil || s != gitState {
-			return errors.New("its git state changed")
-		}
-		return nil
-	}
-	if err := tree.remove(ctx, stable); err != nil {
+	if err := tree.remove(ctx, guard.boundary(ctx, orig, q, fence, capt, gitState)); err != nil {
 		e.hold(ReasonQuarantined, fmt.Sprintf("deletion stopped at %s; what remains is kept, and all of it is in %s: %v", q, capt.Ref, err))
 		return
 	}
-	// 7. The directory is gone; git only retires the registration. Never a
-	// repository-wide prune: that drops other missing checkouts' reflogs.
-	rctx := context.WithoutCancel(ctx)
-	_, _ = git(rctx, "", nil, "--git-dir="+common, "worktree", "unlock", q)
-	if _, err := git(rctx, "", nil, "--git-dir="+common, "worktree", "remove", q); err != nil {
+	// 7. The directory is gone; git only retires the registration.
+	if err := retireReclaimed(context.WithoutCancel(ctx), common, admin, q, e.Key); err != nil {
 		e.Class, e.Outcome, e.FreedBytes, e.Reason = class, OutcomeReclaimed, tree.bytes, ""
 		e.Detail = fmt.Sprintf("files removed (captured at %s); its git registration was kept: %v", capt.Ref, err)
 		return
@@ -590,7 +552,7 @@ func (r *Reclaimer) recoverReclaim(ctx context.Context, e *SweepEntry, dir strin
 				r.finishDisposal(ctx, e, q, orig, common, m)
 				return
 			}
-			e.hold(ReasonQuarantined, fmt.Sprintf("a deletion was interrupted at %s; what remains is kept there, and all of it is in %s", q, m.Ref))
+			e.hold(ReasonQuarantined, fmt.Sprintf("a deletion was interrupted at %s; what remains is kept there (not tried this pass; one in mode on finishes it), and all of it is in %s", q, m.Ref))
 			return
 		}
 		if _, err := os.Lstat(orig); !os.IsNotExist(err) {

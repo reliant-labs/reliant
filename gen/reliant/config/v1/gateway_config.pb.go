@@ -62,8 +62,28 @@ type GatewayConfig struct {
 	// The durable machine label, key=value, that opts a machine in those orgs
 	// into machine stats (a bare key matches any value).
 	MachineStatsLabel string `protobuf:"bytes,24,opt,name=machine_stats_label,json=machineStatsLabel,proto3" json:"machine_stats_label,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The preview tunnel listener: plain HTTP/1.1 on BIND_ADDRESS, which
+	// workspace-proxy forwards a self-hosted machine's preview requests to
+	// (`/<userPort>/<path>`, with the X-Reliant-Tunnel-* headers). It is never
+	// a public port: only workspace-proxy may reach it, and every request must
+	// carry an internal-service token (ServerProcessConfig
+	// control_plane.internal_service_secret); without the secret it refuses
+	// everything.
+	PreviewTunnelPort int32 `protobuf:"varint,25,opt,name=preview_tunnel_port,json=previewTunnelPort,proto3" json:"preview_tunnel_port,omitempty"`
+	// The host:port this replica answers a preview tunnel lookup with
+	// (daemon.v1.query.<daemonID>.preview-tunnel). Unset: this replica's own
+	// non-loopback IP and preview_tunnel_port.
+	PreviewTunnelAdvertiseAddr string `protobuf:"bytes,26,opt,name=preview_tunnel_advertise_addr,json=previewTunnelAdvertiseAddr,proto3" json:"preview_tunnel_advertise_addr,omitempty"`
+	// The most preview connections one machine may have open through its
+	// tunnel at once (in-flight requests and open WebSockets); past it a
+	// request is refused with 429. A cold dev-server page load opens many at
+	// once, so this is generous.
+	PreviewTunnelMaxConnections int32 `protobuf:"varint,27,opt,name=preview_tunnel_max_connections,json=previewTunnelMaxConnections,proto3" json:"preview_tunnel_max_connections,omitempty"`
+	// The bandwidth one machine's tunnel may use, in bytes per second, in each
+	// direction. Traffic past it is slowed, never refused.
+	PreviewTunnelMaxBytesPerSecond int64 `protobuf:"varint,28,opt,name=preview_tunnel_max_bytes_per_second,json=previewTunnelMaxBytesPerSecond,proto3" json:"preview_tunnel_max_bytes_per_second,omitempty"`
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *GatewayConfig) Reset() {
@@ -166,11 +186,39 @@ func (x *GatewayConfig) GetMachineStatsLabel() string {
 	return ""
 }
 
+func (x *GatewayConfig) GetPreviewTunnelPort() int32 {
+	if x != nil {
+		return x.PreviewTunnelPort
+	}
+	return 0
+}
+
+func (x *GatewayConfig) GetPreviewTunnelAdvertiseAddr() string {
+	if x != nil {
+		return x.PreviewTunnelAdvertiseAddr
+	}
+	return ""
+}
+
+func (x *GatewayConfig) GetPreviewTunnelMaxConnections() int32 {
+	if x != nil {
+		return x.PreviewTunnelMaxConnections
+	}
+	return 0
+}
+
+func (x *GatewayConfig) GetPreviewTunnelMaxBytesPerSecond() int64 {
+	if x != nil {
+		return x.PreviewTunnelMaxBytesPerSecond
+	}
+	return 0
+}
+
 var File_reliant_config_v1_gateway_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_gateway_config_proto_rawDesc = "" +
 	"\n" +
-	"&reliant/config/v1/gateway_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\x8f\r\n" +
+	"&reliant/config/v1/gateway_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xe7\x14\n" +
 	"\rGatewayConfig\x12~\n" +
 	"\vdaemon_port\x18\x0e \x01(\x05B]\xbaH\b\x1a\x06\x18\xff\xff\x03(\x01\x82\xce\x18N\n" +
 	"\x11TOOLS_DAEMON_PORT\x12\vdaemon-port\x1a\x049190*&Daemon bidi-streaming gRPC listen portR\n" +
@@ -196,7 +244,15 @@ const file_reliant_config_v1_gateway_config_proto_rawDesc = "" +
 	"\x12machine_stats_orgs\x18\x17 \x03(\tB\xad\x01\x82\xce\x18\xa8\x01\n" +
 	"\x12MACHINE_STATS_ORGS*\x91\x01Comma-separated org ids whose labelled self-hosted machines' heartbeat stats the gateway logs as machine health/machine volume lines (empty: off)R\x10machineStatsOrgs\x12\xd3\x01\n" +
 	"\x13machine_stats_label\x18\x18 \x01(\tB\xa2\x01\x82\xce\x18\x9d\x01\n" +
-	"\x13MACHINE_STATS_LABEL\x1a\x10monitor=platform*tDurable machine label (key=value) that opts a self-hosted machine in MACHINE_STATS_ORGS into heartbeat machine statsR\x11machineStatsLabel:\x1e\xca\xc1\x18\x1a\n" +
+	"\x13MACHINE_STATS_LABEL\x1a\x10monitor=platform*tDurable machine label (key=value) that opts a self-hosted machine in MACHINE_STATS_ORGS into heartbeat machine statsR\x11machineStatsLabel\x12\xeb\x01\n" +
+	"\x13preview_tunnel_port\x18\x19 \x01(\x05B\xba\x01\xbaH\b\x1a\x06\x18\xff\xff\x03(\x01\x82\xce\x18\xaa\x01\n" +
+	"\x13PREVIEW_TUNNEL_PORT\x12\x13preview-tunnel-port\x1a\x049192*xPreview tunnel HTTP listen port (cluster-internal: workspace-proxy forwards self-hosted machines' preview requests here)R\x11previewTunnelPort\x12\xf9\x01\n" +
+	"\x1dpreview_tunnel_advertise_addr\x18\x1a \x01(\tB\xb5\x01\x82\xce\x18\xb0\x01\n" +
+	"\x1dPREVIEW_TUNNEL_ADVERTISE_ADDR*\x8e\x01host:port workspace-proxy reaches this replica's preview tunnel listener at (unset: the replica's own non-loopback IP and PREVIEW_TUNNEL_PORT)R\x1apreviewTunnelAdvertiseAddr\x12\xea\x01\n" +
+	"\x1epreview_tunnel_max_connections\x18\x1b \x01(\x05B\xa4\x01\xbaH\x04\x1a\x02(\x01\x82\xce\x18\x98\x01\n" +
+	"\x1ePREVIEW_TUNNEL_MAX_CONNECTIONS\x1a\x03256*qMost preview connections (in-flight requests and WebSockets) one machine may have open through its tunnel at onceR\x1bpreviewTunnelMaxConnections\x12\xfe\x01\n" +
+	"#preview_tunnel_max_bytes_per_second\x18\x1c \x01(\x03B\xb0\x01\xbaH\x06\"\x04(\x80\x80\x04\x82\xce\x18\xa2\x01\n" +
+	"#PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND\x1a\b16777216*qBandwidth one machine's preview tunnel may use, in bytes per second in each direction (traffic past it is slowed)R\x1epreviewTunnelMaxBytesPerSecond:\x1e\xca\xc1\x18\x1a\n" +
 	"\areliant\x12\x06server\x12\agatewayJ\x04\b\x01\x10\x02J\x04\b\n" +
 	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x11\x10\x12J\x04\b2\x103R\rcontrol_planeR\bdatabaseR\x04natsR\x03tlsR\x05drainR\bdata_dirR\robservabilityB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 

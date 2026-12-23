@@ -61,7 +61,58 @@ service ToolsDaemonService {
   rpc WhoAmI(WhoAmIRequest) returns (WhoAmIResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // ConnectPreviewTunnel carries a self-hosted machine's preview traffic: the
+  // machine has no address the platform can dial, so it opens this stream
+  // and the gateway sends the machine's preview requests down it.
+  //
+  // The daemon's first frame is `open`, naming the daemon id its
+  // RegistrationAck returned; the gateway answers `ack`. Every later frame,
+  // both ways, is `data`: one byte stream carrying a yamux session in which
+  // the GATEWAY is the client (it opens one yamux stream per HTTP
+  // connection) and the DAEMON is the server (it serves HTTP/1.1 on each
+  // stream with its preview forwarder, to its own loopback only).
+  //
+  // It never shares ConnectDaemon: a page load must not queue behind, or
+  // fail, a tool call. One tunnel per daemon per gateway replica; a newer one
+  // replaces the older. A draining replica sends yamux GoAway, and the daemon
+  // opens a tunnel elsewhere while the requests in flight here finish.
+  //   - PERMISSION_DENIED: the credential may not carry this daemon's
+  //     previews (a daemon-bound credential naming another id; an unbound one
+  //     naming a daemon its account does not own, or one reserved for bound
+  //     credentials).
+  //   - UNAUTHENTICATED: the credential was revoked (the control plane's
+  //     disconnect command ends the tunnel with the tool stream).
+  //   - UNAVAILABLE: this replica is draining, or replaced the tunnel; open
+  //     another.
+  //   - UNIMPLEMENTED: an older gateway, or one with no tunnel listener.
+  rpc ConnectPreviewTunnel(stream PreviewTunnelFrame) returns (stream PreviewTunnelFrame) {
+    option (forge.v1.method) = {
+      activity: {none: "a self-hosted machine's preview transport: carries HTTP for its preview links and records no activity of its own"}
+    };
+  }
 }
+
+// PreviewTunnelFrame is one message of ConnectPreviewTunnel, either way.
+message PreviewTunnelFrame {
+  oneof frame {
+    // The daemon's first frame.
+    PreviewTunnelOpen open = 1;
+    // The gateway's first frame: the tunnel is accepted.
+    PreviewTunnelAck ack = 2;
+    // Every later frame: the next bytes of the yamux session.
+    bytes data = 3;
+  }
+}
+
+// PreviewTunnelOpen names the daemon whose previews the tunnel carries.
+message PreviewTunnelOpen {
+  // daemon_id is the id the daemon's RegistrationAck returned.
+  string daemon_id = 1;
+}
+
+// PreviewTunnelAck accepts a tunnel. Empty: its arrival is the answer.
+message PreviewTunnelAck {}
 
 message WhoAmIRequest {}
 

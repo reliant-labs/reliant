@@ -388,7 +388,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	}
 	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources).WithChatRows(chatRows))
 	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(repoRows, launchEvents, workspaceRows, deps.ToolExecutor))
-	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter))
+	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter).WithMachineMarker(repoRows))
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(repoRows, launchEvents, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewMachinePreflightActivity(repoRows, launchEvents, workspaceRows, deps.DaemonRouter))
 	v2.RegisterActivity(registry, handlers.NewGreenfieldProbeActivity(repoRows, deps.DaemonRouter, deps.GreenfieldMessages))

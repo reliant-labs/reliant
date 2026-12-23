@@ -1424,6 +1424,7 @@ reliant daemon start [flags]
 | `--label` | `key=value` | - | Durable machine label key=value, merged into this machine's labels on every connect (repeatable, or comma-separated; replaces RELIANT_DAEMON_LABELS). pool=<name> joins that machine pool |
 | `--listen-port` | `int32` | `9190` | Port to listen on in server mode [env: DAEMON_LISTEN_PORT] |
 | `--name` | `string` | - | Human-friendly daemon name (default: <instance-id>@<hostname>) |
+| `--no-preview-tunnel` | `bool` | - | Open no preview tunnel: preview links do not reach this machine's local servers (a self-hosted daemon otherwise opens one to the gateway) [env: RELIANT_DAEMON_NO_PREVIEW_TUNNEL] |
 | `--no-trace-relay` | `bool` | - | Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only) [env: RELIANT_DAEMON_NO_TRACE_RELAY] |
 | `--non-interactive` | `bool` | - | Never open a browser or run interactive login; idle and wait for credentials to appear on disk instead [env: RELIANT_DAEMON_NON_INTERACTIVE] |
 | `--port` | `int32` | `9190` | Port of the local daemon gateway, dialled when no gateway URL is known [env: TOOLS_DAEMON_PORT] |
@@ -34588,6 +34589,7 @@ reliant server gateway [flags]
 | `--daemon-port` | `int32` | `9190` | Daemon bidi-streaming gRPC listen port [env: TOOLS_DAEMON_PORT] |
 | `--health-port` | `int32` | `8080` | Health/readiness HTTP endpoint port [env: HEALTH_PORT] |
 | `--pprof-addr` | `string` | - | pprof debug server address host:port (unset: no pprof server) [env: PPROF_ADDR] |
+| `--preview-tunnel-port` | `int32` | `9192` | Preview tunnel HTTP listen port (cluster-internal: workspace-proxy forwards self-hosted machines' preview requests here) [env: PREVIEW_TUNNEL_PORT] |
 
 ---
 

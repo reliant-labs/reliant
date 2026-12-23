@@ -119,6 +119,10 @@ type daemonClient struct {
 	// the no-op one: the relay is off.
 	spans trace.TracerProvider
 
+	// registered fires at the first registration ack: the daemon has its
+	// id, and the preview tunnel may open (preview_tunnel.go).
+	registered registeredSignal
+
 	// session is the gateway stream new work goes on: the newest one the
 	// gateway has registered. Nil until the first registers. While the daemon
 	// moves off a draining replica the old stream stays open beside it
@@ -333,6 +337,10 @@ type StartOptions struct {
 	// no_trace_relay; trace_relay.go). OTEL_SDK_DISABLED=true and
 	// OTEL_TRACES_EXPORTER=none turn it off too.
 	NoTraceRelay bool
+	// NoPreviewTunnel is the owner's opt-out of the preview tunnel a
+	// self-hosted daemon otherwise opens (DaemonConfig no_preview_tunnel;
+	// preview_tunnel.go). The server cannot override it.
+	NoPreviewTunnel bool
 }
 
 // Guards is the daemon's policy for heavy commands (internal/heavyjob), a
@@ -638,6 +646,31 @@ func Start(ctx context.Context, opts StartOptions) error {
 		// is proxy-reachable anyway). Inert without /proc/net/tcp.
 		client.portWatcher = netports.NewWatcher(netports.DefaultPollInterval, rpcPort, previewPort)
 		go client.portWatcher.Run(ctx)
+	}
+
+	// Preview tunnel: a self-hosted machine's preview links, through a
+	// stream the daemon opens to the gateway once registered, because
+	// nothing can dial the machine (preview_tunnel.go). Never on a cloud
+	// machine (the forwarder above is its path), never in server mode, and
+	// never when the owner turned it off. It binds no port, and nothing it
+	// does can end or slow the tool session: its own connection, its own
+	// stream, and its failures only delay its own retries.
+	switch {
+	case !previewTunnelHost(opts):
+	case opts.NoPreviewTunnel:
+		logging.InfoContext(ctx, logPrefix+" Preview tunnel off (--no-preview-tunnel): preview links do not reach this machine")
+	default:
+		tunnelHTTP, tunnelURL, tunnelErr := transport.NewDaemonHTTPClient(opts.BootstrapConfig)
+		if tunnelErr != nil {
+			logging.WarnContext(ctx, logPrefix+" Preview tunnel unavailable: preview links do not reach this machine", "error", tunnelErr)
+			break
+		}
+		tunnel := NewPreviewTunnel(PreviewTunnelOptions{
+			Client:     NewPreviewTunnelClient(tunnelHTTP, tunnelURL),
+			DaemonID:   client.currentDaemonID,
+			Registered: client.registered.wait(),
+		})
+		go tunnel.Run(ctx)
 	}
 
 	if opts.BootstrapConfig.ServerMode {
@@ -1719,6 +1752,9 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 				// hostname changes; next reconnect re-asserts it in Register.
 				d.persistDaemonID(m.RegistrationAck.DaemonId)
 			}
+			// The preview tunnel opens once the daemon has an id the
+			// gateway gave it (preview_tunnel.go).
+			d.registered.fire()
 			// Watchers start here, in stream order, so a later
 			// Watch/UnwatchProjectConfigs for the same path cannot be
 			// overtaken. Starting one is cheap: its first snapshot is built

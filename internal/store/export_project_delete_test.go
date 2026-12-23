@@ -16,8 +16,24 @@ func DeleteUserProjectInSlices(ctx context.Context, db orm.Context, id, userID s
 	return deleteUserProject(ctx, db, id, userID, sizes)
 }
 
+// ChatSliceTx is the transaction each thinning slice of a project's delete runs
+// in.
+func ChatSliceTx(ctx context.Context, db orm.Context, f func(ctx context.Context) error) error {
+	return chatSliceTx(ctx, db, f)
+}
+
+// ProjectDeleteSliceSQL is the statement of each thinning slice by what it
+// removes: ?0 a batch's chats, ?1 the slice's rows, ?2 the project.
+func ProjectDeleteSliceSQL() map[string]string {
+	out := map[string]string{"messages": listMessageSliceSQL}
+	for _, step := range chatThinSteps {
+		out[step.name] = step.sql
+	}
+	return out
+}
+
 // SetProjectDeleteAfterThin installs f as the hook DeleteUserProject runs
-// between its thinning slices and its chat batches, and returns the restore.
+// between thinning a batch of chats and deleting it, and returns the restore.
 // f gets every delete's project id; a test acts only on its own.
 func SetProjectDeleteAfterThin(f func(ctx context.Context, projectID string)) (restore func()) {
 	prev := projectDeleteAfterThin.Swap(&f)

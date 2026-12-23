@@ -103,6 +103,7 @@ The workflow, not the model, writes the review: ONE comment, always a `COMMENT` 
 | `max_turns` | 120 | The most agent turns for one attempt. A retry after a failed gate gets half |
 | `lease_minutes` | 90 | How long a lease lasts if a run dies without releasing it |
 | `gate_command` | gofmt, then `task test:short` or `make test-short` on the changed Go packages | The fast check run, without credentials, before anything is pushed. It must exit 0. Replace it for other languages |
+| `allow_deploy_config` | off | Let the agent edit deploy configuration files (`deploy/`, KCL, Helm values, alert rules) instead of handing the issue back. It still never deploys and never touches secrets, access rules or CI. Turn it on only where a person reads every pull request it opens |
 
 ### Review responder
 
@@ -182,7 +183,7 @@ Each workflow creates the labels it needs on first use, with a colour and a desc
 | `agent:authored` | A PR an agent wrote; the review responder acts on it | Issue worker |
 | `agent:respond` | Look after review feedback on this PR even though an agent did not write it | **You** |
 | `agent:blocked` | The agent tried and could not finish, or hit the round cap | The workflows |
-| `agent:punted` | The agent needs a human decision (unclear, too large, or it would touch CI, secrets or deploy configuration) | Issue worker |
+| `agent:punted` | The agent needs a human decision (unclear, too large, or it would touch CI, secrets or, unless `allow_deploy_config` is on, deploy configuration) | Issue worker |
 | `skip-review` | Do not review this PR | **You** |
 | the labels in `require_labels` (e.g. `security-review`) | Security-review this PR; only when you set `require_labels` | **You** |
 | `agent:re-review` | Review this PR again | **You** |

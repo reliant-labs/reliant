@@ -237,3 +237,23 @@ func TestRequestRestartPayloadRoundTrips(t *testing.T) {
 	require.NoError(t, protojson.Unmarshal(data, &back))
 	assert.EqualValues(t, 42, back.GetCommitTimeUnix())
 }
+
+// ExecuteTool waits for a draining machine by default, but not for a caller
+// that opted out because it does its own waiting: that one hears at once,
+// with proof nothing ran.
+func TestExecuteTool_HonoursACallerThatDoesItsOwnWaiting(t *testing.T) {
+	router, daemon, _ := updatingTestRouter(t, true)
+	ctx, cancel := context.WithTimeout(WithoutDaemonReconnectWait(context.Background()), 30*time.Second)
+	defer cancel()
+	req := placementTestRequest(tools.ShellToolName)
+	req.UserID, req.ToolInput = reconnectUser, `{"command":"ls"}`
+
+	executor := NewRemoteExecutor(router)
+	executor.SetServerExecutor(&LocalToolExecutor{})
+	res, err := executor.ExecuteTool(ctx, req)
+	require.NoError(t, err)
+	require.NoError(t, ctx.Err(), "the call waited for the machine")
+	assert.True(t, res.NotDispatched)
+	assert.NotContains(t, res.Content, "waited")
+	assert.Empty(t, daemon.toolRequests())
+}

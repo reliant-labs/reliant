@@ -81,7 +81,8 @@ type Reclaimer struct {
 	// what the files themselves show.
 	Use *UseLog
 	// DisposalCheckEvery paces the admission and process check while a parked
-	// checkout is unlinked; zero means DefaultDisposalCheckEvery.
+	// checkout is unlinked; zero means DefaultDisposalCheckEvery, scaled by
+	// what the check costs (newDisposalCheck).
 	DisposalCheckEvery time.Duration
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
@@ -98,6 +99,8 @@ type Reclaimer struct {
 	// damage; the daemon logs it. Nil discards them.
 	OnRepair func(RepairReport)
 
+	// leaseRenewEvery overrides leaseRenewAfter (tests).
+	leaseRenewEvery time.Duration
 	// verifyHook runs on a parked checkout just before the machine sweep
 	// verifies it against its capture (tests).
 	verifyHook func(parked string)

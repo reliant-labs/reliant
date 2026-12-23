@@ -48,13 +48,9 @@ const (
 	// included: fable-5.2 is served at its 1M window.
 	betaFable52 = betaOpus55
 
-	// opus-5.6 / sonnet-5.6 (api_models claude-opus-5-6, claude-sonnet-5-6) —
-	// no capture; they send the 2.1.280 header verbatim under 2.1.354
-	// metadata (see profile56), as fable-5.2 does under 2.1.321. It carries
-	// context-1m-2025-08-07 (both are served at 1M) and
-	// thinking-binding-controls-2026-08-01, which admits the
-	// thinking.block_binding these models' requests carry.
-	beta56 = betaOpus55
+	// Opus and Sonnet 5.6 send this same beta list in the successful 2.1.355
+	// follow-up captures. Both are natively 1M, without the context-1m beta.
+	beta56 = "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,inline-tools-2026-09-15,advisor-tool-2026-03-01,thinking-token-count-2026-05-13,advanced-tool-use-2025-11-20,mid-conversation-system-clear-at-2026-08-21,effort-2025-11-24,fallback-credit-2026-06-01,thinking-binding-controls-2026-08-01,thinking-display-updates-2026-08-18,extended-cache-ttl-2025-04-11,cache-diagnosis-2026-04-07,message-threads-2026-08-12"
 
 	// betaDefault is retained for OLDER models not present in the captures
 	// (opus-4.5/4.6, sonnet-4.5/4.6). They still work with this set.
