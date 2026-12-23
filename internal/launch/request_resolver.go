@@ -5,6 +5,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 )
@@ -40,6 +41,7 @@ type requestResolver struct {
 	diagnostics        memo[[3]string, string]
 	pinnedCatalogs     memo[string, pinnedResult]
 	provenance         memo[string, []config.WorkflowProvenance]
+	workflowFiles      memo[string, *catalogreads.WorkflowFiles]
 	machineNames       memo[string, string]
 
 	// prefetched is the batch each prefetched (user, slug) was read in
@@ -174,9 +176,40 @@ func (r *requestResolver) GetProjectMachinePresetsJSON(ctx context.Context, proj
 	return got.json, got.synced, err
 }
 
+// workflowFilesReader reads every machine's workflow files of a project once
+// for any number of misses (catalogreads.Catalog.ProjectWorkflowFiles).
+type workflowFilesReader interface {
+	ProjectWorkflowFiles(ctx context.Context, projectID string) (*catalogreads.WorkflowFiles, error)
+}
+
+// projectWorkflowFiles is the wrapped store's workflow files of a project,
+// read once per project, or nil from a store that has no such read.
+func (r *requestResolver) projectWorkflowFiles(ctx context.Context, projectID string) (*catalogreads.WorkflowFiles, error) {
+	store, ok := r.inner.(workflowFilesReader)
+	if !ok || projectID == "" {
+		return nil, nil
+	}
+	return r.workflowFiles.get(projectID, func() (*catalogreads.WorkflowFiles, error) {
+		return store.ProjectWorkflowFiles(ctx, projectID)
+	})
+}
+
+// WorkflowSourceDiagnostic answers every miss of a project from one read of
+// its machines' workflow files. The answer differs by ref, but the files do
+// not, and they are every machine's whole workflows: memoized by ref alone, a
+// list read them again for each workflow it could not find. One prod
+// ListTriggers over 3 projects made 11 such reads (trace f7be4804…,
+// 2026-12-22).
 func (r *requestResolver) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error) {
 	return r.diagnostics.get([3]string{projectID, daemonID, ref}, func() (string, error) {
-		return r.inner.WorkflowSourceDiagnostic(ctx, projectID, daemonID, ref)
+		files, err := r.projectWorkflowFiles(ctx, projectID)
+		if err != nil {
+			return "", err
+		}
+		if files == nil {
+			return r.inner.WorkflowSourceDiagnostic(ctx, projectID, daemonID, ref)
+		}
+		return files.Diagnostic(ctx, daemonID, ref), nil
 	})
 }
 
