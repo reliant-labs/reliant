@@ -1644,6 +1644,19 @@ message GetDeployCapabilitiesResponse {
   //   window.
   // A forge that sees none of them keeps its local test record.
   repeated string test_features = 8;
+
+  // Implemented resource semantics: what the CR payloads a deploy publishes may
+  // carry. A client must require a named feature before it sends the optional
+  // spec field it gates; absent means unsupported, never ignored. Named only
+  // once the behaviour behind each is live in the environment that answers:
+  //   "static-site-well-known": the StaticSite CRD, the static-site operator
+  //   AND the workspace-proxy origin all serve spec.wellKnown at the host
+  //   root's /.well-known/ as application/json, byte for byte, never
+  //   redirected. Advertised only where static_site.well_known_ready attests
+  //   that rollout (docs/static-app-verification-files.md).
+  // forge reads this by its JSON name, resourceFeatures; the number is the
+  // next free one (6 is rollback_floors here).
+  repeated string resource_features = 9;
 }
 
 message ResolveHostedProjectRequest {

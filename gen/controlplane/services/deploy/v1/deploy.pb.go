@@ -993,9 +993,21 @@ type GetDeployCapabilitiesResponse struct {
 	//   "test-cost": GetTestCost serves each lane's and test's cost over a
 	//   window.
 	// A forge that sees none of them keeps its local test record.
-	TestFeatures  []string `protobuf:"bytes,8,rep,name=test_features,json=testFeatures,proto3" json:"test_features,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TestFeatures []string `protobuf:"bytes,8,rep,name=test_features,json=testFeatures,proto3" json:"test_features,omitempty"`
+	// Implemented resource semantics: what the CR payloads a deploy publishes may
+	// carry. A client must require a named feature before it sends the optional
+	// spec field it gates; absent means unsupported, never ignored. Named only
+	// once the behaviour behind each is live in the environment that answers:
+	//   "static-site-well-known": the StaticSite CRD, the static-site operator
+	//   AND the workspace-proxy origin all serve spec.wellKnown at the host
+	//   root's /.well-known/ as application/json, byte for byte, never
+	//   redirected. Advertised only where static_site.well_known_ready attests
+	//   that rollout (docs/static-app-verification-files.md).
+	// forge reads this by its JSON name, resourceFeatures; the number is the
+	// next free one (6 is rollback_floors here).
+	ResourceFeatures []string `protobuf:"bytes,9,rep,name=resource_features,json=resourceFeatures,proto3" json:"resource_features,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetDeployCapabilitiesResponse) Reset() {
@@ -1080,6 +1092,13 @@ func (x *GetDeployCapabilitiesResponse) GetVulnerabilityFeatures() []string {
 func (x *GetDeployCapabilitiesResponse) GetTestFeatures() []string {
 	if x != nil {
 		return x.TestFeatures
+	}
+	return nil
+}
+
+func (x *GetDeployCapabilitiesResponse) GetResourceFeatures() []string {
+	if x != nil {
+		return x.ResourceFeatures
 	}
 	return nil
 }
@@ -16091,7 +16110,7 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x1fservices/deploy/v1/deploy.proto\x12\x0fcontrolplane.v1\x1a\x1ccontrolplane/v1/deploy.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"E\n" +
 	"\x1cGetDeployCapabilitiesRequest\x12\x1a\n" +
 	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
-	"\a_org_id\"\xb9\x03\n" +
+	"\a_org_id\"\xe6\x03\n" +
 	"\x1dGetDeployCapabilitiesResponse\x128\n" +
 	"\x18snapshot_schema_versions\x18\x01 \x03(\tR\x16snapshotSchemaVersions\x128\n" +
 	"\x18immutable_snapshot_seals\x18\x02 \x01(\bR\x16immutableSnapshotSeals\x128\n" +
@@ -16100,7 +16119,8 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x11snapshot_features\x18\x05 \x03(\tR\x10snapshotFeatures\x12'\n" +
 	"\x0frollback_floors\x18\x06 \x01(\bR\x0erollbackFloors\x125\n" +
 	"\x16vulnerability_features\x18\a \x03(\tR\x15vulnerabilityFeatures\x12#\n" +
-	"\rtest_features\x18\b \x03(\tR\ftestFeatures\"\x8f\x01\n" +
+	"\rtest_features\x18\b \x03(\tR\ftestFeatures\x12+\n" +
+	"\x11resource_features\x18\t \x03(\tR\x10resourceFeatures\"\x8f\x01\n" +
 	"\x1bResolveHostedProjectRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x12\n" +
