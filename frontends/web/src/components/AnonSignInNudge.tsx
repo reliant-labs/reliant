@@ -40,7 +40,7 @@ export function AnonSignInNudge() {
   if (isClaimPath(pathname)) return null;
   if (!open) return null;
 
-  const handleSignIn = () => {
+  const handleSave = () => {
     // Close without advancing the stage — the user is acting on the prompt, not
     // deferring it. Route into the existing upgrade flow and bring them back to
     // wherever they were once an identity is attached.
@@ -53,7 +53,7 @@ export function AnonSignInNudge() {
     <Modal
       open={open}
       onClose={dismiss}
-      title="Sign in so you don't lose your work"
+      title="Save your account so you don't lose your work"
       size="sm"
     >
       <div className="flex flex-col gap-4 p-6">
@@ -63,8 +63,8 @@ export function AnonSignInNudge() {
           </div>
           <div className="flex-1 text-sm text-foreground">
             <p>
-              Your chats and workspaces are tied to this browser session — sign
-              in to keep them safe.
+              Your chats and workspaces are tied to this browser session — save
+              your account to keep them safe.
             </p>
           </div>
         </div>
@@ -79,10 +79,10 @@ export function AnonSignInNudge() {
           </button>
           <button
             type="button"
-            onClick={handleSignIn}
+            onClick={handleSave}
             className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           >
-            Sign in
+            Save my account
             <ArrowUpRight className="h-3.5 w-3.5" />
           </button>
         </div>
