@@ -164,6 +164,45 @@ describe("MemberPermissions after a refused edit", () => {
     await expectShown({ deployWrite: true, secretRead: false });
   });
 
+  it.each(["before C settles", "after the fresh read"])(
+    "reconciles a refused edit started during a pending read (%s)",
+    async (readOrder) => {
+      render(<MemberPermissions />);
+      const [a, b] = await editTwice();
+      let resolveOld!: (value: ReturnType<typeof roster>) => void;
+      let resolveFresh!: (value: ReturnType<typeof roster>) => void;
+      listMemberPermissions.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+      // Both succeed, but A was applied last on the server while B's answer
+      // arrives last. The rendered B is not an authoritative starting point.
+      await a.accept();
+      await b.accept();
+      await waitFor(() => expect(listMemberPermissions).toHaveBeenCalledTimes(2));
+      fireEvent.click(await box("domain:read"));
+      await waitFor(() => expect(pending).toHaveLength(3));
+      const held = roster(["deploy:read", "deploy:write"]);
+      if (readOrder === "before C settles") {
+        await act(async () => resolveOld(held));
+      }
+      listMemberPermissions.mockImplementationOnce(() => new Promise((resolve) => { resolveFresh = resolve; }));
+
+      await pending[2].refuse();
+
+      await waitFor(() => expect(listMemberPermissions).toHaveBeenCalledTimes(3));
+      await act(async () => resolveFresh(held));
+      if (readOrder === "after the fresh read") {
+        // Even an older, stale read arriving last must not overwrite this one.
+        await act(async () => resolveOld(roster(pending[1].scopes)));
+      }
+      await expectShown({ deployWrite: true, secretRead: false });
+      expect((await box("domain:read")).checked).toBe(false);
+      fireEvent.click(await box("domain:read"));
+      await waitFor(() => expect(pending).toHaveLength(4));
+      expect(pending[3].scopes).toEqual(["deploy:read", "deploy:write", "domain:read"]);
+      await pending[3].refuse();
+      await expectShown({ deployWrite: true, secretRead: false });
+    },
+  );
+
   it("starts the next edit from the confirmed state, never from a refused one", async () => {
     render(<MemberPermissions />);
     const [a, b] = await editTwice();

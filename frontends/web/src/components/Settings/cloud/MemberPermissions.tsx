@@ -164,6 +164,9 @@ function OrgMemberPermissions({
   const confirmed = useRef(new Map<string, Edit>());
   // Per member, the updates in flight together and how many were accepted.
   const inFlight = useRef(new Map<string, { count: number; accepted: number }>());
+  // An ambiguous burst stays unresolved until an authoritative read completes,
+  // even if another edit starts (and is refused) while that read is pending.
+  const unresolved = useRef(new Set<string>());
   const save = async (member: Member, next: Edit) => {
     if (!orgId || !isCurrent()) return;
     const operation = (operations.current.get(member.userId) ?? 0) + 1;
@@ -172,9 +175,9 @@ function OrgMemberPermissions({
     const burst = inFlight.current.get(member.userId) ?? { count: 0, accepted: 0 };
     inFlight.current.set(member.userId, burst);
     burst.count += 1;
-    // With nothing else in flight, what is rendered is what the server
-    // confirmed: the list's set, or what the last edits settled on.
-    if (burst.count === 1) {
+    // With nothing else in flight or awaiting reconciliation, what is
+    // rendered is the list's set, or what the last edits settled on.
+    if (burst.count === 1 && !unresolved.current.has(member.userId)) {
       confirmed.current.set(member.userId, { scopes: member.scopes, environmentGrants: member.environmentGrants });
     }
     const lastConfirmed = () => confirmed.current.get(member.userId)!;
@@ -186,8 +189,8 @@ function OrgMemberPermissions({
       setSaving((s) => ({ ...s, [member.userId]: Math.max(0, (s[member.userId] ?? 0) + by) }));
     // Two overlapping updates both accepted: whichever the server applied last
     // is what it holds, and the order the answers arrived in does not say
-    // which. Read it rather than guess, unless a newer edit has begun, whose
-    // own answer settles it.
+    // which. Read it rather than guess. A newer edit invalidates this read,
+    // but must arrange its own read when it settles.
     const reread = async () => {
       const asOf = operations.current.get(member.userId);
       try {
@@ -197,6 +200,7 @@ function OrgMemberPermissions({
         if (!fresh) return;
         const held: Edit = { scopes: fresh.scopes, environmentGrants: fresh.environmentGrants };
         confirmed.current.set(member.userId, held);
+        unresolved.current.delete(member.userId);
         apply(held);
       } catch (err) {
         if (!isCurrent()) return;
@@ -209,7 +213,8 @@ function OrgMemberPermissions({
       burst.count -= 1;
       if (burst.count > 0) return;
       inFlight.current.delete(member.userId);
-      if (burst.accepted > 1) {
+      if (burst.accepted > 1 || unresolved.current.has(member.userId)) {
+        unresolved.current.add(member.userId);
         void reread();
         return;
       }

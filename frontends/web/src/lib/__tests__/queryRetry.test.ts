@@ -12,9 +12,11 @@
  *
  * The real signal is the ConnectError CODE, not the prose it renders to.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { QueryObserver } from "@tanstack/react-query";
 
+import { createAppQueryClient } from "../query-client";
 import { shouldRetryQuery } from "../queryRetry";
 
 describe("shouldRetryQuery — Connect error codes", () => {
@@ -53,6 +55,36 @@ describe("shouldRetryQuery — Connect error codes", () => {
     const error = new ConnectError("boom", Code.Unavailable);
     expect(shouldRetryQuery(1, error)).toBe(true);
     expect(shouldRetryQuery(2, error)).toBe(false);
+  });
+
+  it("retries a timeout once: a dead connection recovers, a slow read is not run a third time", () => {
+    const error = new ConnectError("ListRuns timed out after 10000ms", Code.DeadlineExceeded);
+    expect(shouldRetryQuery(0, error)).toBe(true);
+    expect(shouldRetryQuery(1, error)).toBe(false);
+  });
+});
+
+describe("the app's QueryClient", () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** How many times a read that always fails with `code` is sent. */
+  async function callsUntilItFails(code: Code): Promise<number> {
+    vi.useFakeTimers();
+    const queryFn = vi.fn(() => Promise.reject(new ConnectError("failed", code)));
+    const client = createAppQueryClient();
+    // fetchQuery turns retries off unless told; an observer is what a page uses.
+    const observer = new QueryObserver(client, { queryKey: ["read", code], queryFn });
+    const unsubscribe = observer.subscribe(() => {});
+    await vi.runAllTimersAsync();
+    expect(observer.getCurrentResult().isError).toBe(true);
+    unsubscribe();
+    client.clear();
+    return queryFn.mock.calls.length;
+  }
+
+  it("sends a read that keeps timing out twice, and one that keeps being refused three times", async () => {
+    expect(await callsUntilItFails(Code.DeadlineExceeded)).toBe(2);
+    expect(await callsUntilItFails(Code.Unavailable)).toBe(3);
   });
 });
 
