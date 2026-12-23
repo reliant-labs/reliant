@@ -68,10 +68,31 @@ The trigger's first check records where the mailbox is and fires nothing, so mai
 
 - **Another mailbox.** If you point the trigger at a different Gmail connection, it starts over from that mailbox's present, at once: mail already in that mailbox never fires.
 - **Reconnecting.** Reconnecting the same mailbox keeps its connection, so the trigger carries on where it stopped. Mail that arrived while the connection needed reconnecting fires once it works again.
+- **Bursts.** One check delivers at most 100 messages. A bigger burst is delivered over the next checks, oldest first; none is dropped.
 
 ### Choosing which mail starts a run
 
-You can `match` on `from`, `to`, `subject`, `label_ids` (comma-separated, in Gmail's order) and `thread_id`, or filter in CEL on fields such as `trigger.payload.data.subject` and `.snippet`.
+`match` compares an attribute's **whole** value, exactly. `from` is the From header as it was sent, such as `Ann <ann@example.com>`, and `label_ids` is every label joined with commas in Gmail's order, such as `INBOX,UNREAD,CATEGORY_PERSONAL`. So `match: {from: ann@example.com}` misses mail whose From header carries a name, and `match: {label_ids: IMPORTANT}` never matches. `to`, `subject` and `thread_id` are compared whole too.
+
+To pick a sender or a label, use a CEL `filter` instead:
+
+```yaml
+triggers:
+  - name: mail-from-ann
+    integration:
+      integration: gmail
+      events: [message.received]
+    # trigger.sender.id is the From address, lowercased. It is verified only
+    # when Gmail saw DMARC or an aligned DKIM signature pass for its domain.
+    filter: "trigger.sender.verified && trigger.sender.id == 'ann@example.com'"
+  - name: important-mail
+    integration:
+      integration: gmail
+      events: [message.received]
+    filter: "'IMPORTANT' in trigger.payload.data.label_ids"
+```
+
+A filter can also read `trigger.payload.data.subject`, `.snippet`, `.from`, `.to` and `.cc`, for example `trigger.payload.data.from.endsWith('@acme.example>')`. The From header is written by the sender, so only `trigger.sender` with `verified` says who really sent a message.
 
 ## Example: read a new invoice email and tell Slack
 

@@ -49,8 +49,13 @@ const EventMessageReceived = "message.received"
 // MaxItemsPerPoll bounds one poll's messages.get calls (5 quota units each).
 const MaxItemsPerPoll = 100
 
-// historyPageSize is history.list's maxResults (its maximum).
-const historyPageSize = 500
+// historyPageSize is history.list's maxResults. Gmail allows 500, but the
+// poll's cap is checked at page boundaries, so one page is what a poll can
+// read past MaxItemsPerPoll: at 500 a burst could make one poll read 500
+// messages and, with slow reads, overrun the poll activity's two minutes on
+// every attempt without the cursor ever moving. At MaxItemsPerPoll a poll
+// reads at most twice the cap.
+const historyPageSize = MaxItemsPerPoll
 
 // maxHistoryPages bounds one poll's history.list pages.
 const maxHistoryPages = 20

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -105,7 +106,7 @@ func TestPollReturnsExactlyTheNewMessages(t *testing.T) {
 	assert.Equal(t, base.Cursor, h.Query.Get("startHistoryId"))
 	assert.Equal(t, "messageAdded", h.Query.Get("historyTypes"))
 	assert.Equal(t, "INBOX", h.Query.Get("labelId"))
-	assert.Equal(t, "500", h.Query.Get("maxResults"))
+	assert.Equal(t, "100", h.Query.Get("maxResults"))
 	for _, get := range reqs[1:] {
 		assert.Equal(t, "metadata", get.Query.Get("format"))
 		assert.Subset(t, get.Query["metadataHeaders"], []string{"From", "To", "Subject", "Date"})
@@ -299,6 +300,57 @@ func TestPollCapsABurstAndResumes(t *testing.T) {
 	assert.Equal(t, strconv.FormatUint(f.history, 10), cursor)
 }
 
+// The poller the registry holds (wrapped in forge's middleware) says its
+// cursor is one mailbox's, so a trigger moved to another mailbox starts from
+// a fresh baseline there.
+func TestThePollersCursorIsPerMailbox(t *testing.T) {
+	f := newFakeGmail(t)
+	p, err := gmail.NewInstrumented(gmail.Deps{BaseURL: f.manifest().GetConnection().GetBaseUrl(), Runner: f.runner()})
+	require.NoError(t, err)
+	var poller triggers.Poller = p
+	c, ok := poller.(triggers.PerConnectionCursor)
+	require.True(t, ok)
+	assert.True(t, c.CursorPerConnection())
+}
+
+// A burst of 500 against Gmail's own page limit: each poll asks for a page
+// of 100 and reads at most MaxItemsPerPoll messages, so a poll's work stays
+// bounded however large the burst, and the burst is delivered over polls.
+// With a page of 500 the first poll read every message at once; when reads
+// were slow, it overran the activity's deadline on every attempt and the
+// cursor never moved.
+func TestPollReadsABurstAtMostOnePagePerPoll(t *testing.T) {
+	f := newFakeGmail(t)
+	f.historyPageSize = 500 // Gmail's maximum: the page is what the poller asks for
+	p := f.poller()
+	cursor := f.baseline(p).Cursor
+	const total = 500
+	for i := range total {
+		f.inbox(fmt.Sprintf("%06x", 0xa00000+i), "ann@x.com", "burst")
+	}
+	seen := map[string]bool{}
+	polls := 0
+	for ; polls < 10 && len(seen) < total; polls++ {
+		f.reset()
+		res, err := f.poll(p, cursor)
+		require.NoError(t, err)
+		reads := 0
+		for _, r := range f.requests() {
+			if strings.HasPrefix(r.Path, prefix+"/messages/") {
+				reads++
+			}
+		}
+		assert.LessOrEqual(t, reads, gmail.MaxItemsPerPoll, "messages read in poll %d", polls+1)
+		assert.NotEqual(t, cursor, res.Cursor, "poll %d moved the cursor", polls+1)
+		for _, it := range res.Items {
+			seen[it.ID] = true
+		}
+		cursor = res.Cursor
+	}
+	assert.Len(t, seen, total, "every message of the burst fires")
+	assert.Equal(t, total/gmail.MaxItemsPerPoll, polls)
+}
+
 // The provider and the manifest agree: every attribute the poller sets is
 // declared, and the payload validates against TriggerPayloadSchema — what a
 // trigger's CEL filter is checked against at save time.
@@ -401,17 +453,4 @@ func TestPollRecoversFromARevokedTokenByRefreshing(t *testing.T) {
 	require.True(t, errors.As(err, &ce))
 	assert.Equal(t, httpaction.CodeNeedsReauth, ce.Code)
 	assert.Equal(t, 1, calls, "one refresh per rejection, never a retry loop")
-}
-
-// The poller the registry holds (wrapped in forge's middleware) says its
-// cursor is one mailbox's, so a trigger moved to another mailbox starts from
-// a fresh baseline there.
-func TestThePollersCursorIsPerMailbox(t *testing.T) {
-	f := newFakeGmail(t)
-	p, err := gmail.NewInstrumented(gmail.Deps{BaseURL: f.manifest().GetConnection().GetBaseUrl(), Runner: f.runner()})
-	require.NoError(t, err)
-	var poller triggers.Poller = p
-	c, ok := poller.(triggers.PerConnectionCursor)
-	require.True(t, ok)
-	assert.True(t, c.CursorPerConnection())
 }

@@ -45,7 +45,8 @@ type fakeGmail struct {
 	records []historyRecord
 	// expiredBefore makes history.list 404 for any startHistoryId below it.
 	expiredBefore uint64
-	// historyPageSize overrides how many records one history page carries.
+	// historyPageSize overrides how many records one history page carries,
+	// at most the request's maxResults.
 	historyPageSize int
 	unauthorized    bool
 	sent            []map[string]any
@@ -163,6 +164,10 @@ func (f *fakeGmail) historyList(w http.ResponseWriter, q url.Values) {
 	size := f.historyPageSize
 	if size <= 0 {
 		size = 100
+	}
+	// A page is at most the maxResults asked for, as Gmail's is.
+	if n, err := strconv.Atoi(q.Get("maxResults")); err == nil && n > 0 && n < size {
+		size = n
 	}
 	offset := 0
 	if tok := q.Get("pageToken"); tok != "" {
