@@ -33,6 +33,10 @@ type Deps struct {
 	Chats ChatRows
 	// Rows is where the chat's project and root thread are read.
 	Rows Rows
+	// Projects is where the project of a chat yet to be started is read, and
+	// Orgs which organization that chat would be in.
+	Projects Projects
+	Orgs     Orgs
 	// ChatAudience says whether anyone but its owner can see the chat.
 	ChatAudience ChatAudience
 	// Executor runs the integration tools and web search.
@@ -60,6 +64,12 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Rows == nil {
 		return fmt.Errorf("light_tool: Deps.Rows is required")
+	}
+	if d.Projects == nil {
+		return fmt.Errorf("light_tool: Deps.Projects is required")
+	}
+	if d.Orgs == nil {
+		return fmt.Errorf("light_tool: Deps.Orgs is required")
 	}
 	if d.ChatAudience == nil {
 		return fmt.Errorf("light_tool: Deps.ChatAudience is required")

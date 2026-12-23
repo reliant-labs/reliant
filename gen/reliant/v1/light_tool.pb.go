@@ -238,8 +238,15 @@ func (x *LightTool) GetWithheldAfterUntrusted() bool {
 }
 
 type ListLightToolsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ChatId        string                 `protobuf:"bytes,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	ChatId string                 `protobuf:"bytes,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	// The project a new chat is about to be started in. It must be one the
+	// caller may start a chat in, else NOT_FOUND. The chat is taken to use
+	// Reliant's memory; for one that does not, list with its chat_id.
+	ProjectId string `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// With project_id, the organization the chat will be started in, as
+	// StartChatRequest.org_id. Ignored with chat_id: a chat has its own.
+	OrgId         *string `protobuf:"bytes,3,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -277,6 +284,20 @@ func (*ListLightToolsRequest) Descriptor() ([]byte, []int) {
 func (x *ListLightToolsRequest) GetChatId() string {
 	if x != nil {
 		return x.ChatId
+	}
+	return ""
+}
+
+func (x *ListLightToolsRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ListLightToolsRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
 	}
 	return ""
 }
@@ -506,9 +527,14 @@ const file_reliant_v1_light_tool_proto_rawDesc = "" +
 	"\x06runner\x18\x05 \x01(\x0e2\x1b.reliant.v1.LightToolRunnerR\x06runner\x12\x10\n" +
 	"\x03app\x18\x06 \x01(\tR\x03app\x12!\n" +
 	"\fdisplay_name\x18\a \x01(\tR\vdisplayName\x128\n" +
-	"\x18withheld_after_untrusted\x18\b \x01(\bR\x16withheldAfterUntrusted\"9\n" +
-	"\x15ListLightToolsRequest\x12 \n" +
-	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\"\xba\x01\n" +
+	"\x18withheld_after_untrusted\x18\b \x01(\bR\x16withheldAfterUntrusted\"\xee\x01\n" +
+	"\x15ListLightToolsRequest\x12\x17\n" +
+	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x1a\n" +
+	"\x06org_id\x18\x03 \x01(\tH\x00R\x05orgId\x88\x01\x01:v\xbaHs\x1aq\n" +
+	"\x17list_light_tools_of_one\x12%exactly one of chat_id and project_id\x1a/(this.chat_id == '') != (this.project_id == '')B\t\n" +
+	"\a_org_id\"\xba\x01\n" +
 	"\x16ListLightToolsResponse\x12+\n" +
 	"\x05tools\x18\x01 \x03(\v2\x15.reliant.v1.LightToolR\x05tools\x12\"\n" +
 	"\finstructions\x18\x02 \x01(\tR\finstructions\x12)\n" +
@@ -580,6 +606,7 @@ func file_reliant_v1_light_tool_proto_init() {
 	if File_reliant_v1_light_tool_proto != nil {
 		return
 	}
+	file_reliant_v1_light_tool_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
