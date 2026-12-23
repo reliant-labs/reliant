@@ -62,6 +62,22 @@ Installing writes the server into `mcp.json` in the scope you choose. A hosted s
 
 Changes to this list never change a server you already installed: it keeps the configuration it was installed with until you edit, reinstall or remove it.
 
+### Servers that need attention
+
+Some servers an earlier version of this list installed are now known to be broken or unsafe. If one of yours is, **Settings → MCP Servers → Installed** shows it in a panel above the list, with what is wrong and one fix, and tags its card **Needs attention**. Nothing changes until you click.
+
+| Installed as | Problem | Fix |
+|--------------|---------|-----|
+| `@modelcontextprotocol/server-postgres` | A query can get past its read-only mode | **Replace** with PostgreSQL (DBHub). Setup asks for the connection string again: it is stored under a new setting, `DSN`. |
+| `linear-mcp-server` | Searches that find an issue never return | **Replace** with Linear's hosted server. Your saved key is kept. |
+| Zen (`zen-mcp-server`), `mcp-server-sqlite` | A fresh copy crashes as it starts | **Remove**. There is no replacement. |
+| `@modelcontextprotocol/server-github` | Archived and no longer maintained | **Replace** with GitHub's hosted server. Your saved token is kept. |
+| Serena from `git+https://github.com/oraios/serena` | Saved without `dirScoped`, so every project shares one copy | **Replace** with the pinned Serena, one copy per project. |
+
+A server is matched on the command it runs, not on its name, so a renamed install is flagged and a custom server that only shares a name is not. A disabled server is not flagged until you enable it.
+
+**Replace** installs the new server under the same name, in the same scope. If the new server does not start, the old one is put back as it was. **Remove** deletes the server from every scope it is in, with any key saved for it; if it is in Global, your other projects lose it too, and the panel says so.
+
 ## Adding Custom MCP Servers
 
 You can add custom MCP servers directly from **Settings → MCP Servers → Add Custom**. The guided UI supports:
