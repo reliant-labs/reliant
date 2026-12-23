@@ -626,9 +626,11 @@ func projectDeleteBatch(ctx context.Context, db orm.Context, f func(ctx context.
 // chatIndexTx is projectDeleteBatch for a slice under a batch of chats, and for
 // the batch itself, read through plain index scans so that later statements
 // skip the dead rows it passes (see "A pass leaves less for the next one"
-// above). A table with no index by chat is still read sequentially, having no
-// other way: agent_messages, which is small, and the references a chat's delete
-// checks. The planner then counts the scan it was told to avoid as
+// above). The queries its foreign keys run are planned under the same settings.
+// A table that no index serves is still read sequentially, as it was:
+// agent_messages by chat, which is small, and chats by source_general_chat_id
+// (TestProjectDeleteForeignKeyChecksNeverWalkAWholeIndex holds the list, and
+// that no check walks an index that cannot seek to its rows). The planner then counts the scan it was told to avoid as
 // enormously expensive, which would have it compile the query (jit) to read a
 // few rows, so that is off too. SET LOCAL: each setting ends with the
 // transaction.

@@ -4,6 +4,7 @@ package store_test
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -312,5 +313,108 @@ func TestProjectDeleteBatchRunsUnderTheIndexSettings(t *testing.T) {
 	}
 	if after != "on" {
 		t.Errorf("enable_seqscan is %q after the delete, want on: the settings end with their transaction", after)
+	}
+}
+
+// Deleting a batch also runs its foreign keys' own queries, under the same
+// settings, and the plans above do not show them. With sequential scans off,
+// a reference with no index of its own must not fall to a walk of some other
+// index from end to end, which can cost more than the sequential scan it
+// replaces. An index that has the column second is walked that way and still
+// shows an index condition, so the index itself is checked: every reference is
+// looked up in one led by its column, or read sequentially because none serves
+// it.
+func TestProjectDeleteForeignKeyChecksNeverWalkAWholeIndex(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+
+	// What the batch deletes: each table its statements name first.
+	target := regexp.MustCompile(`DELETE FROM (\w+)`)
+	var tables []string
+	for _, step := range store.ProjectDeleteBatchSQL() {
+		if m := target.FindStringSubmatch(step); m != nil {
+			tables = append(tables, m[1])
+		}
+	}
+	rows, err := env.SQL.QueryContext(ctx, `
+		SELECT c.conrelid::regclass::text, a.attname, c.confdeltype::text
+		FROM pg_constraint c
+		JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+		WHERE c.contype = 'f' AND cardinality(c.conkey) = 1 AND c.confrelid::regclass::text = ANY($1::text[])
+		ORDER BY 1, 2`, "{"+strings.Join(tables, ",")+"}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	type reference struct{ table, column, action string }
+	var references []reference
+	for rows.Next() {
+		var r reference
+		if err := rows.Scan(&r.table, &r.column, &r.action); err != nil {
+			t.Fatal(err)
+		}
+		references = append(references, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(references) < 30 {
+		t.Fatalf("found %d foreign keys onto the batch's tables, want at least 30: the query no longer finds them", len(references))
+	}
+
+	scan := regexp.MustCompile(`Index (?:Only )?Scan using (\S+) on`)
+	var sequential []string
+	for _, r := range references {
+		// As Postgres writes them (ri_triggers.c), planned for any id.
+		query := map[string]string{
+			"c": `DELETE FROM ONLY %[1]s WHERE $1 = %[2]s`,
+			"n": `UPDATE ONLY %[1]s SET %[2]s = NULL WHERE $1 = %[2]s`,
+		}[r.action]
+		if query == "" {
+			query = `SELECT 1 FROM ONLY %[1]s x WHERE $1 = %[2]s FOR KEY SHARE OF x`
+		}
+		name := r.table + "." + r.column
+		var plan []string
+		if err := store.ChatIndexTx(ctx, env.ORM, func(ctx context.Context) error {
+			for _, q := range []string{
+				`SET LOCAL plan_cache_mode = force_generic_plan`,
+				`PREPARE fk_check AS ` + fmt.Sprintf(query, r.table, r.column),
+			} {
+				if _, err := env.ORM.Bun().NewRaw(q).Exec(ctx); err != nil {
+					return err
+				}
+			}
+			if err := env.ORM.Bun().NewRaw(`EXPLAIN (COSTS OFF) EXECUTE fk_check('an-id')`).Scan(ctx, &plan); err != nil {
+				return err
+			}
+			_, err := env.ORM.Bun().NewRaw(`DEALLOCATE fk_check`).Exec(ctx)
+			return err
+		}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		text := strings.Join(plan, "\n")
+		if strings.Contains(text, "Seq Scan") {
+			sequential = append(sequential, name)
+			continue
+		}
+		index := scan.FindStringSubmatch(text)
+		if index == nil {
+			t.Errorf("%s: want one index scan. Plan:\n%s", name, text)
+			continue
+		}
+		var led string
+		if err := env.SQL.QueryRowContext(ctx, `SELECT pg_get_indexdef($1::regclass, 1, true)`, index[1]).Scan(&led); err != nil {
+			t.Fatal(err)
+		}
+		if led != r.column || !strings.Contains(text, "Index Cond") {
+			t.Errorf("%s: the check walks all of %s, which is led by %s. Plan:\n%s", name, index[1], led, text)
+		}
+	}
+	t.Logf("%d foreign keys checked; read sequentially: %v", len(references), sequential)
+	for _, name := range sequential {
+		if name != "agent_messages.chat_id" && name != "chats.source_general_chat_id" {
+			t.Errorf("%s has no index a delete of the row it references can use, so each row deleted reads the whole table", name)
+		}
 	}
 }
