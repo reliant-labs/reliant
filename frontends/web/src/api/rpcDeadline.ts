@@ -169,6 +169,10 @@ export interface InFlightEntry {
   startedAt: number;
   /** Active-clock start, when known. */
   startedActive?: number;
+  /** The server the call went to ("" when unknown): calls share a connection per origin. */
+  origin?: string;
+  /** The answer waits on something behind the server (waitsOnUpstream). */
+  upstream?: boolean;
 }
 
 const IN_FLIGHT_DESCRIBE_CAP = 8;
@@ -233,8 +237,16 @@ export interface DeadlineInterceptorOptions {
    * connection under them all stalled, and this is its one report. None of
    * the calls in it is then reported to onTimeout, now or when its own budget
    * runs out. Without it every timeout goes to onTimeout.
+   *
+   * Calls that are silent together are a stall only when nothing else explains
+   * the silence (connectionStalled); otherwise each is a timeout of its own.
    */
   onStall?: (stall: StalledCalls) => void;
+  /**
+   * True for a call whose answer waits on something behind the server. Its
+   * silence alone is not evidence of a dead connection. None by default.
+   */
+  waitsOnUpstream?: (serviceTypeName: string, methodName: string) => boolean;
   /** Which calls make one stall; false reports every timeout alone. On by default. */
   stallGrouping?: StallGrouping | false;
   /** Called when a stranded or stalled read is replaced. */
@@ -258,6 +270,14 @@ export interface StallGrouping {
 
 export const DEFAULT_STALL_SKEW_MS = 2_000;
 
+/**
+ * Calls started this soon (active time) after the page came back went out on
+ * the connection the page had before it left. The browser finds out that the
+ * connection died only by using it: prod, 2026-12-16..22, every stall of a
+ * whole tab began within a second of the tab waking.
+ */
+export const RESUME_STALL_WINDOW_MS = 2_000;
+
 /** One stall: two or more calls that hung together. */
 export interface StalledCalls {
   /** The call whose budget ran out first, and that budget. */
@@ -269,6 +289,12 @@ export interface StalledCalls {
   longestSilentMs: number;
   /** The in-flight snapshot, taken before the timed-out call is aborted. */
   diagnostics: string;
+  /**
+   * The calls were on the wire when the page came back from being hidden,
+   * asleep or offline, or started right after: the connection died with the
+   * absence, and the server is not suspected.
+   */
+  afterResume: boolean;
 }
 
 export type ReplaceReason = "stalled" | `resumed:${ResumeEvent["reason"]}`;
@@ -310,6 +336,8 @@ export function createDeadlineInterceptor(options: DeadlineInterceptorOptions): 
   const incidentOf = new Map<number, StallIncident>();
   const openIncidents = new Set<StallIncident>();
   const grouping = options.stallGrouping === false ? undefined : (options.stallGrouping ?? {});
+  // Active time of the last answer from each origin, errors it sent included.
+  const lastAnswer = new Map<string, number>();
 
   const describeInFlight = (): string =>
     formatInFlight([...inFlight.values()], Date.now(), options.activity().activeNow());
@@ -324,11 +352,38 @@ export function createDeadlineInterceptor(options: DeadlineInterceptorOptions): 
     const group = [id];
     for (const [other, entry] of inFlight) {
       if (other === id || incidentOf.has(other) || entry.startedActive === undefined) continue;
+      if (entry.origin !== self.origin) continue;
       if (entry.startedActive > self.startedActive + skewMs) continue;
       if (activeNow - entry.startedActive < minSilentMs) continue;
       group.push(other);
     }
     return group;
+  };
+
+  /**
+   * Whether the silence of `group`, the calls stallOf found for call `id`,
+   * means that the connection under them is dead:
+   *
+   *   - at least two of them are calls the server answers by itself. Several
+   *     requests to one busy machine are slow together on a healthy
+   *     connection: prod e44d6bea, 2026-12-15..22, was mostly the Files and
+   *     Changes panels' reads, reported as a dead connection;
+   *   - and the server answered nothing else once they had been silent for
+   *     minSilentMs. A connection that still carries answers is not dead.
+   */
+  const connectionStalled = (id: number, group: number[]): boolean => {
+    const self = inFlight.get(id);
+    if (!grouping || self?.startedActive === undefined) return false;
+    if (group.filter((member) => !inFlight.get(member)?.upstream).length < 2) return false;
+    const answered = lastAnswer.get(self.origin ?? "");
+    return answered === undefined || answered < self.startedActive + (grouping.minSilentMs ?? STALL_RETRY_MS);
+  };
+
+  /** Whether call `id` was on the wire when the page last came back, or started right after. */
+  const startedByResume = (id: number): boolean => {
+    const started = inFlight.get(id)?.startedActive;
+    const resumed = options.activity().lastResumeActive();
+    return started !== undefined && resumed !== null && started <= resumed + RESUME_STALL_WINDOW_MS;
   };
 
   /**
@@ -341,7 +396,7 @@ export function createDeadlineInterceptor(options: DeadlineInterceptorOptions): 
     // everything queued behind the same connection.
     const diagnostics = describeInFlight();
     const group = options.onStall ? stallOf(id) : [id];
-    if (group.length >= 2 && options.onStall) {
+    if (options.onStall && connectionStalled(id, group)) {
       const activeNow = options.activity().activeNow();
       let longestSilentMs = 0;
       const incident: StallIncident = { ids: new Set(group), pending: group.length };
@@ -357,6 +412,7 @@ export function createDeadlineInterceptor(options: DeadlineInterceptorOptions): 
         methods: group.map((member) => inFlight.get(member)?.method ?? "").sort(),
         longestSilentMs,
         diagnostics: `attempt ${attemptNumber}; ${diagnostics}`,
+        afterResume: startedByResume(id),
       });
       return;
     }
@@ -375,7 +431,10 @@ export function createDeadlineInterceptor(options: DeadlineInterceptorOptions): 
     const replaceable = isReplaceableRead(req.method);
     const startedActive = activity.activeNow();
     const id = nextId++;
-    inFlight.set(id, { method: methodName, startedAt: Date.now(), startedActive });
+    const origin = originOf(req.url);
+    const upstream = options.waitsOnUpstream?.(req.service.typeName, methodName) ?? false;
+    inFlight.set(id, { method: methodName, startedAt: Date.now(), startedActive, origin, upstream });
+    const onAnswer = () => lastAnswer.set(origin, activity.activeNow());
 
     try {
       return await new Promise<UnaryResponse>((resolve, reject) => {
@@ -405,6 +464,7 @@ export function createDeadlineInterceptor(options: DeadlineInterceptorOptions): 
             startedActive,
             stallMs: canStartAnother() ? stallMs : undefined,
             canReplace: canStartAnother,
+            onAnswer,
             onStall: () => {
               if (settled || !canStartAnother()) return;
               options.onReplace?.(methodName, "stalled", describeInFlight());
@@ -472,6 +532,25 @@ interface AttemptOptions {
   /** The stall deadline passed unanswered. The attempt stays on the wire. */
   onStall: () => void;
   onTimeout: () => void;
+  /** The server answered this attempt, with a response or an error of its own. */
+  onAnswer: () => void;
+}
+
+/** The origin of a request's URL, "" when it has none to read. */
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * True for an error the server sent: connect gives it the response's headers
+ * as metadata, which a request that got no response does not have.
+ */
+function isServerAnswer(error: unknown): boolean {
+  return error instanceof ConnectError && !error.metadata.keys().next().done;
 }
 
 /**
@@ -574,11 +653,13 @@ function runAttempt(
     next({ ...req, signal: controller.signal }).then(
       (response) => {
         if (settled) return;
+        opts.onAnswer();
         cleanup();
         resolve({ kind: "done", response });
       },
       (error: unknown) => {
         if (settled) return;
+        if (isServerAnswer(error)) opts.onAnswer();
         cleanup();
         reject(error);
       },

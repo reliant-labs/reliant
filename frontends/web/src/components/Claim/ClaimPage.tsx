@@ -20,7 +20,9 @@ import { CardInset } from "@/components/forge-ui/card";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import type { ClaimSite } from "@/services/controlPlane/claim";
 
-import { FINISH_DECLINED_COPY, REFUSAL_COPY, REPLACE_ANONYMOUS_COPY } from "./claimCopy";
+import { isForgeAuth } from "@/lib/auth/forge-api";
+
+import { CLAIM_HINT_COPY, FINISH_DECLINED_COPY, REFUSAL_COPY, REPLACE_ANONYMOUS_COPY } from "./claimCopy";
 import { ClaimIntoAccount } from "./ClaimIntoAccount";
 import { FreeSiteDialog } from "./FreeSiteDialog";
 import { ExistingAccount } from "./ExistingAccount";
@@ -164,6 +166,7 @@ interface ReadyProps {
 function Ready({ site, situation, working, error, onClaim, onClaimIntoAccount }: ReadyProps) {
   const existing = situation === "existing-account";
   const email = useAuthIdentity()?.email ?? undefined;
+  const forge = isForgeAuth();
   return (
     <>
       <AuthHeader
@@ -202,11 +205,12 @@ function Ready({ site, situation, working, error, onClaim, onClaimIntoAccount }:
           >
             {situation === "resume-upgrade" ? "Continue claiming" : "Claim it, it's free"}
           </Button>
-          <p className="text-center text-xs text-muted-foreground">
-            You'll add an email or sign in with a provider to keep it. Whoever claims it first owns it.
+          <p className="text-center text-xs text-muted-foreground" data-testid="claim-hint">
+            {forge ? CLAIM_HINT_COPY.signIn : CLAIM_HINT_COPY.upgrade}
           </p>
-          {situation === "signed-out" && <ExistingAccount />}
-          {situation === "resume-upgrade" && <ExistingAccount leavesTemporaryAccount />}
+          {/* With forge sign-in the button above already is "sign in to claim". */}
+          {!forge && situation === "signed-out" && <ExistingAccount />}
+          {!forge && situation === "resume-upgrade" && <ExistingAccount leavesTemporaryAccount />}
         </div>
       )}
     </>

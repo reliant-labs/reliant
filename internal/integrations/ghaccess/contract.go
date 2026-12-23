@@ -25,6 +25,8 @@
 // Refreshes happen when a trigger is activated (TriggerService), and
 // periodically for every user with an enabled GitHub trigger (Run). Webhook
 // revocations cut access between refreshes; a refresh restores what remains.
+// The provider-neutral half of a refresh is internal/integrations/accessrefresh;
+// this package is its GitHub Source.
 //
 // Built by internal/app's NewGitHubAccess provider (providers_api.go): New
 // takes positional collaborators, not Deps, and the provider builds it only
@@ -38,10 +40,8 @@ package ghaccess
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
-	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // IntegrationID is the integration whose access this package tracks.
@@ -53,23 +53,6 @@ type TokenSource interface {
 	// ErrNeedsReconnect when the user must act first; anything else is
 	// transient.
 	Token(ctx context.Context, userID string) (string, error)
-}
-
-// Grants is where a user's access snapshot is kept.
-// store.IntegrationEventAccessExtStore satisfies it.
-type Grants interface {
-	ReplaceIntegrationAccess(ctx context.Context, userID, integrationID, subjectID string, at time.Time, grants []core.IntegrationAccessGrant) error
-	PruneIntegrationAccess(ctx context.Context, before time.Time) (int64, error)
-}
-
-// Refreshes is the lease and outcome of each user's refresh, and who has a
-// trigger to refresh for. store.IntegrationAccessRefreshExtStore satisfies the
-// first three; Owners is store.TriggerExtStore's sibling query, satisfied by
-// store.IntegrationAccessRefreshExtStore too.
-type Refreshes interface {
-	ListIntegrationTriggerOwners(ctx context.Context, integration string) ([]string, error)
-	ClaimIntegrationAccessRefresh(ctx context.Context, userID, integrationID string, now, leaseUntil, dueBefore time.Time) (bool, error)
-	FinishIntegrationAccessRefresh(ctx context.Context, userID, integrationID string, at time.Time, ok bool, lastError string) error
 }
 
 // Permanent token outcomes: the user has to act (connect, reconnect) before

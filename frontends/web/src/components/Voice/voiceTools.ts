@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The voice agent's tools.
+ * The voice agent's tools: the server's list for the chat (lightTools.ts),
+ * and, for a server that has none, the ones defined here.
  *
  * Owner rulings (2026-12-16): heavy work goes through Reliant's own `spawn`
  * with its standard presets, beside a small set of tools, all from existing
@@ -22,7 +23,9 @@
 
 import type { ToolRunner } from "./voiceSession";
 import type { AgentFunction } from "./voiceProtocol";
-import { RELAYED_TOOLS, type RelayedTool, type VoiceChat } from "./voiceChat";
+import { createClientTools, type ClientToolClients } from "./clientTools";
+import { createLightTools, type ClientTool, type LightToolClient } from "./lightTools";
+import { RELAYED_TOOLS, type VoiceChat } from "./voiceChat";
 
 export const VOICE_TOOL_NAMES = [...RELAYED_TOOLS, "call_status"] as const;
 export type VoiceToolName = (typeof VOICE_TOOL_NAMES)[number];
@@ -35,6 +38,8 @@ const AGENT_ID = { type: "string", description: "The sub-agent's agent_id, from 
 export const VOICE_TOOL_DEFINITIONS: AgentFunction[] = [
   {
     name: "spawn",
+    class: "action",
+    withheldAfterUntrusted: true,
     description:
       "Start a Reliant sub-agent for real work (code, research, debugging, anything that takes more than a moment). Returns once Reliant has started it; you are told when it finishes.",
     parameters: {
@@ -49,6 +54,8 @@ export const VOICE_TOOL_DEFINITIONS: AgentFunction[] = [
   },
   {
     name: "spawn_send",
+    class: "action",
+    withheldAfterUntrusted: true,
     description: "Pass the user's words to a running sub-agent.",
     parameters: {
       type: "object",
@@ -58,40 +65,58 @@ export const VOICE_TOOL_DEFINITIONS: AgentFunction[] = [
   },
   {
     name: "spawn_status",
+    class: "untrusted_read",
     description: "Reliant's detailed status of one sub-agent (or all of them). Slower than call_status; use it when the user wants detail.",
     parameters: { type: "object", properties: { agent_id: AGENT_ID } },
   },
   {
     name: "spawn_stop",
+    class: "action",
+    withheldAfterUntrusted: true,
     description: "Stop a sub-agent.",
     parameters: { type: "object", properties: { agent_id: AGENT_ID }, required: ["agent_id"] },
   },
   {
     name: "call_status",
+    class: "untrusted_read",
     description:
       "A quick digest of the work started in this call: sub-agents, their latest reports, and questions or approvals waiting for the user. Instant.",
     parameters: { type: "object", properties: {} },
   },
 ];
 
-/** The tools of a call backed by a voice chat. */
-export function createVoiceTools(voiceChat: VoiceChat): ToolRunner {
-  return {
-    definitions: VOICE_TOOL_DEFINITIONS,
-    async run(name: string, argsJson: string): Promise<string> {
-      let args: Record<string, unknown> = {};
-      try {
-        args = argsJson ? (JSON.parse(argsJson) as Record<string, unknown>) : {};
-      } catch {
-        return JSON.stringify({ error: "The tool arguments were not valid JSON." });
-      }
-      try {
-        if (name === "call_status") return await voiceChat.status();
-        if ((RELAYED_TOOLS as readonly string[]).includes(name)) return await voiceChat.relay(name as RelayedTool, args);
-        return JSON.stringify({ error: `Unknown tool ${name}.` });
-      } catch (err) {
-        return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
-      }
+export interface VoiceToolsOptions {
+  light?: LightToolClient;
+  /** The app's clients for the tools it serves itself; none leaves only the voice chat's. */
+  clients?: ClientToolClients;
+  projectId: string;
+  beforeSend?: () => Promise<void>;
+  /** Whether anyone else can read the call's chat, asked now. */
+  shared: () => Promise<boolean>;
+  listTimeoutMs?: number;
+}
+
+/** The voice chat's own tools: the spawn family and call_status. */
+function voiceChatTools(voiceChat: VoiceChat): Record<string, ClientTool> {
+  const relayed = RELAYED_TOOLS.map((name): [string, ClientTool] => [
+    name,
+    async (args) => {
+      const content = await voiceChat.relay(name, args);
+      return { content, isError: content.startsWith('{"error"') };
     },
-  };
+  ]);
+  return { ...Object.fromEntries(relayed), call_status: async () => ({ content: await voiceChat.status() }) };
+}
+
+/** The tools of a call backed by a voice chat. */
+export function createVoiceTools(voiceChat: VoiceChat, opts: VoiceToolsOptions): ToolRunner {
+  const chatId = () => voiceChat.ready();
+  return createLightTools({
+    light: opts.light,
+    chatId,
+    client: { ...(opts.clients ? createClientTools(opts.clients, { chatId, projectId: opts.projectId, beforeSend: opts.beforeSend }) : {}), ...voiceChatTools(voiceChat) },
+    fallback: VOICE_TOOL_DEFINITIONS,
+    shared: opts.shared,
+    listTimeoutMs: opts.listTimeoutMs,
+  });
 }

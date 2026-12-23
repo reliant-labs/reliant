@@ -1021,7 +1021,7 @@ LEFT JOIN LATERAL (
 		LIMIT ?2::integer
 	) w
 	WHERE w.outcome = 'launched'
-		AND ((w.run_status = 'completed' AND (w.run_outcome IS NULL OR w.run_outcome <> 'failure_handled'))
+		AND ((w.run_status = 'completed' AND (w.run_outcome IS NULL OR w.run_outcome NOT IN ('failure_handled', 'skipped')))
 			OR (w.run_status IS NULL AND (
 				SELECT sc.display_state FROM chats_with_activity sc
 				WHERE sc.id = w.chat_id AND sc.user_id = w.user_id) = 5))
@@ -1256,6 +1256,9 @@ func triggerEventFromCore(ev *core.TriggerEvent) (*TriggerEvent, error) {
 		Origin:            origin,
 		Definition:        definition,
 		PlacementPriority: ev.PlacementPriority,
+
+		PlacementMinFreeDisk: placementBytes(ev.PlacementDisk, func(d core.PlacementDisk) uint64 { return d.MinFreeBytes }),
+		PlacementDiskPerRun:  placementBytes(ev.PlacementDisk, func(d core.PlacementDisk) uint64 { return d.PerRunBytes }),
 	}, nil
 }
 
@@ -1319,6 +1322,7 @@ func triggerEventToCore(row *TriggerEvent) (*core.TriggerEvent, error) {
 		CapacityRunningKey:  row.CapacityRunningKey,
 		CapacityPriority:    row.CapacityPriority,
 		PlacementPriority:   row.PlacementPriority,
+		PlacementDisk:       placementDiskOf(row.PlacementMinFreeDisk, row.PlacementDiskPerRun),
 	}
 	if row.RunStatus != nil {
 		ev.RunStatus = *row.RunStatus

@@ -28,6 +28,10 @@ const (
 	// answered on it yet (toolexec.ErrDaemonReconnecting). Unavailable; the
 	// request was never sent, retry shortly.
 	DaemonReconnecting = "daemon_reconnecting"
+	// DaemonInterrupted: the machine's connection closed while the request
+	// was in flight (toolexec.ErrDaemonConnectionInterrupted). Unavailable; it
+	// may have run, so a client repeats it only when it is a read.
+	DaemonInterrupted = "daemon_interrupted"
 	// NoDaemon: no machine exists for the request at all
 	// (toolexec.ErrNoDaemon). FailedPrecondition; nothing to wait for.
 	NoDaemon = "no_daemon"

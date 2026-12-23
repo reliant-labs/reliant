@@ -44,7 +44,7 @@ import { markNoIndex } from "./noindex";
 import { installOutside } from "./outside";
 import { shopAppPack } from "./shop/app";
 import { SHOP_READ_ONLY_MESSAGE } from "./shop/index";
-import { SHOP_OVERLAYS, type ShopOverlay } from "./shop/overlays";
+import type { ShopOverlay } from "./shop/overlays";
 import { demoNow } from "./shop/shopStory";
 import { APP_USER } from "./shop/workspace";
 import { createFixtureTransport, defineFixturePack, type FixturePack } from "./transport";
@@ -88,7 +88,7 @@ export const FIXTURE_SCENARIOS = ["shop"] as const;
 /** The registered overlays among `names`, in order and once each; the rest are reported and ignored. */
 export function resolveOverlays(
   names: readonly string[],
-  registry: Readonly<Record<string, ShopOverlay>> = SHOP_OVERLAYS,
+  registry: Readonly<Record<string, ShopOverlay>>,
   warn: (message: string) => void = console.warn,
 ): string[] {
   const out: string[] = [];
@@ -179,7 +179,10 @@ export async function installFixtures(config: RuntimeFixtures, options: InstallF
   }
   const input = window.__forgeFixtures ?? {};
   const now = typeof input.now === "number" && Number.isFinite(input.now) ? input.now : undefined;
-  const overlays = resolveOverlays([...(Array.isArray(input.overlays) ? input.overlays : []), ...config.overlays]);
+  const named = [...(Array.isArray(input.overlays) ? input.overlays : []), ...config.overlays];
+  // A chunk of its own (100 kB gzipped), loaded only by a page that names one: the demo's never does.
+  const registry: Readonly<Record<string, ShopOverlay>> = named.length === 0 ? {} : (await import("./shop/overlays")).SHOP_OVERLAYS;
+  const overlays = resolveOverlays(named, registry);
 
   const probe: ForgeFixturesProbe = {
     ready: false, scenario: config.scenario, readOnly: config.readOnly, overlays,
@@ -192,7 +195,7 @@ export async function installFixtures(config: RuntimeFixtures, options: InstallF
   const app = shopAppPack({ now });
   const pack: FixturePack = overlays.length === 0
     ? app
-    : defineFixturePack({ name: `${app.name}+${overlays.join("+")}`, extends: [app, ...overlays.map((name) => SHOP_OVERLAYS[name]())] });
+    : defineFixturePack({ name: `${app.name}+${overlays.join("+")}`, extends: [app, ...overlays.map((name) => registry[name]())] });
 
   installOutside({
     user: APP_USER,

@@ -65,6 +65,15 @@ export interface MCPServer {
   lastError?: string;
 }
 
+/**
+ * The machine gave no report on an enabled server (offline, or too slow to
+ * answer), so whether it runs is not known. It is neither connected nor
+ * disconnected, and is shown and counted as neither.
+ */
+export function isMcpServerStatusUnknown(server: Pick<MCPServer, "enabled" | "connected" | "status">): boolean {
+  return server.enabled && !server.connected && server.status === MCPServerStatus.MCP_SERVER_STATUS_UNSPECIFIED;
+}
+
 export interface ConfigField {
   key: string;
   label: string;

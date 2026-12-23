@@ -2724,6 +2724,7 @@ func (g *Graph) newProjectGroup() (*project_group.Service, error) {
 		Config:  g.Cfg,
 		Groups:  store.NewProjectGroupExtStore(o),
 		Members: g.projectGroupResolver(),
+		Shares:  store.NewShareEventExtStore(o),
 		Tx:      o,
 		Orgs:    g.OrgResolver(),
 	})
