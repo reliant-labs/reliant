@@ -63696,6 +63696,11 @@
             {
               "name": "warning",
               "kind": "string"
+            },
+            {
+              "name": "purge_after",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.HostedAppSource": [

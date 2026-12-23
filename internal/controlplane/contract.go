@@ -303,7 +303,8 @@ type Service interface {
 	// name deployed in it — with where each was deployed from
 	// (DeployService.ListApps), read as the caller: jwt is their own bearer,
 	// so control-plane's deploy:read decides what they may see. orgID "" is
-	// the caller's default org there. ErrHostedAppsDenied when the caller may
+	// the caller's default org there. Apps scheduled for deletion are listed
+	// too, each with PurgeAfter set. ErrHostedAppsDenied when the caller may
 	// not read the org's apps (or the bearer is refused); any other error is
 	// the control plane being unreachable or failing.
 	ListHostedApps(ctx context.Context, jwt, orgID string) ([]HostedApp, error)

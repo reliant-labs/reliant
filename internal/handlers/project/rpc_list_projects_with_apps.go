@@ -439,6 +439,12 @@ func hostedAppToProto(a *controlplane.HostedApp) *pb.HostedApp {
 		at := rfc3339(*a.LastDeployedAt)
 		out.LastDeployedAt = &at
 	}
+	// Scheduled for deletion: still listed (a released client reaches Cancel
+	// deletion through this list), marked so a current one lists it apart.
+	if a.PurgeAfter != nil && !a.PurgeAfter.IsZero() {
+		at := rfc3339(*a.PurgeAfter)
+		out.PurgeAfter = &at
+	}
 	for _, src := range a.Sources {
 		out.Sources = append(out.Sources, &pb.HostedAppSource{
 			Remote:     src.Remote,
