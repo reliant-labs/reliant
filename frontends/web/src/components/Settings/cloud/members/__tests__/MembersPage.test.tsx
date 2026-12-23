@@ -19,39 +19,18 @@ vi.mock("@/services/controlPlane/config", () => ({ CONTROL_PLANE_API_URL: "https
 const toastSuccess = vi.fn();
 vi.mock("@/lib/toast-manager", () => ({ toast: { success: (m: string) => toastSuccess(m), error: vi.fn() } }));
 
-// The tab and the person Permissions shows are the URL's: a store standing in
-// for the router's search, which navigate() writes the way the router would.
-const url = vi.hoisted(() => {
-  let search: Record<string, unknown> = {};
-  const listeners = new Set<() => void>();
-  return {
-    get: () => search,
-    set: (next: Record<string, unknown>) => {
-      search = next;
-      listeners.forEach((l) => l());
-    },
-    subscribe: (l: () => void) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-  };
-});
-vi.mock("@tanstack/react-router", async () => {
-  const { useSyncExternalStore } = await import("react");
-  return {
-    useSearch: () => useSyncExternalStore(url.subscribe, url.get),
-    useNavigate: () => (opts: { search: (prev: Record<string, unknown>) => Record<string, unknown> }) => {
-      url.set(opts.search(url.get()));
-      return Promise.resolve();
-    },
-  };
-});
+// The tab and the person Permissions shows are the URL's.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...(await import("@/test/routerSearch")).routerSearchModule(),
+}));
 
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { renderWithQuery } from "@/test/renderWithQuery";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
 import { useAuthStore } from "@/store/authStore";
+import { routerSearch as url } from "@/test/routerSearch";
 
 import { MembersPage } from "../MembersPage";
 
