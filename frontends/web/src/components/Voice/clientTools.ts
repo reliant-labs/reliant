@@ -131,14 +131,17 @@ export function createClientTools(clients: ClientToolClients, opts: ClientToolsO
     return at.toDateString() === yesterday.toDateString() ? `yesterday, ${day}` : day;
   }
 
-  /** A server's time as the person's day and, with `clock`, their time of day. */
-  function when(time: string, clock = true): string {
+  /** A server's time as the person's day, their time of day, or both. */
+  function when(time: string, show: "day" | "clock" | "both" = "both"): string {
     const at = new Date(time);
     if (Number.isNaN(at.getTime())) return "an unknown time";
-    return `${dayOf(at)}${clock ? ` at ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}`;
+    const clock = `at ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+    return show === "clock" ? clock : show === "day" ? dayOf(at) : `${dayOf(at)} ${clock}`;
   }
 
-  const chatLine = (chat: Chat) => `- "${clip(chat.title || "Untitled chat", 120)}" (chat_id ${chat.id}): ${activityOf(chat)}; last active ${when(chat.lastActive)}`;
+  /** `underItsDay`: the day is the heading above it. */
+  const chatLine = (chat: Chat, underItsDay = false) =>
+    `- "${clip(chat.title || "Untitled chat", 120)}" (chat_id ${chat.id}): ${activityOf(chat)}; last active ${when(chat.lastActive, underItsDay ? "clock" : "both")}`;
 
   /** The recent chats without the call's own, newest first, and whether there are older ones. */
   async function recentChats(own: string | null): Promise<{ chats: Chat[]; more: boolean }> {
@@ -160,35 +163,40 @@ export function createClientTools(clients: ClientToolClients, opts: ClientToolsO
   }
 
   /**
-   * The recent chats: the newest in full, and the older ones by day, by title
-   * alone. "What was I working on yesterday?" is asked of this list, and one
-   * that ends with today's reads as if there was nothing before. Every day is
-   * there with its count; titles are what gives way, the oldest days' first.
+   * The recent chats under the days they were last active on: the newest in
+   * full, the older ones by title alone. "What was I working on yesterday?" is
+   * asked of this list. Every day is there with its count; titles are what
+   * gives way, the oldest days' first.
    */
   function recentList(chats: Chat[], more: boolean) {
-    const newest = chats.slice(0, MAX_CHATS);
-    const inFull = new Set(newest.map((c) => when(c.lastActive, false)));
-    const days = new Map<string, Chat[]>();
-    for (const c of chats.slice(MAX_CHATS)) {
-      const day = when(c.lastActive, false);
-      days.set(day, [...(days.get(day) ?? []), c]);
-    }
-    const oldest = when(chats.at(-1)?.lastActive ?? "", false);
-    const full = newest.map(chatLine);
-    const counts = [...days].map(([day, all]) => `- ${day}: ${more && day === oldest ? "at least " : ""}${all.length}${inFull.has(day) ? " more" : ""} ${all.length === 1 ? "chat" : "chats"}`);
-    let room = MAX_CHARS - [...full, ...counts].join("\n").length;
-    const byDay = [...days.values()].map((all, i) => {
+    const oldest = when(chats.at(-1)?.lastActive ?? "", "day");
+    const days = new Map<string, { full: string[]; byTitle: Chat[] }>();
+    chats.forEach((c, i) => {
+      const name = when(c.lastActive, "day");
+      const day = days.get(name) ?? { full: [], byTitle: [] };
+      days.set(name, day);
+      if (i < MAX_CHATS) day.full.push(chatLine(c, true));
+      else day.byTitle.push(c);
+    });
+    const parts = [...days].map(([name, { full, byTitle }]) => {
+      const n = full.length + byTitle.length;
+      const heading = `${name}, ${more && name === oldest ? "at least " : ""}${n} ${n === 1 ? "chat" : "chats"}`;
+      if (full.length === 0) return { lines: [heading], titlesAfter: ":\n- ", byTitle };
+      return { lines: [`${heading}:`, ...full, ...(byTitle.length > 0 ? [`- ${byTitle.length} more`] : [])], titlesAfter: ": ", byTitle };
+    });
+    let room = MAX_CHARS - parts.flatMap((p) => p.lines).join("\n").length;
+    const lines = parts.map((p) => {
       // A call's own title says nothing of what it was about.
       const isCall = (c: Chat) => c.title.startsWith(VOICE_CHAT_TITLE_PREFIX);
-      const titles = [...all.filter((c) => !isCall(c)), ...all.filter(isCall)].map((c) => `"${clip(c.title || "Untitled chat", 60)}"`);
+      const titles = [...p.byTitle.filter((c) => !isCall(c)), ...p.byTitle.filter(isCall)].map((c) => `"${clip(c.title || "Untitled chat", 60)}"`);
       let named = "";
-      for (let n = Math.min(titles.length, MAX_TITLES_A_DAY); n > 0 && !named; n--) if (some(titles, n).length + 2 <= room) named = `, ${some(titles, n)}`;
+      for (let n = Math.min(titles.length, MAX_TITLES_A_DAY); n > 0 && !named; n--) if (some(titles, n).length + p.titlesAfter.length <= room) named = `${p.titlesAfter}${some(titles, n)}`;
       room -= named.length;
-      return `${counts[i]}${named}`;
+      return `${p.lines.join("\n")}${named}`;
     });
-    return list("Chats", [...full, ...byDay], "No chat matches.", () =>
+    return list("Chats", lines, "No chat matches.", () =>
       [
-        days.size > 0 ? `The ${full.length} most recently active chats are shown in full, the older ones by day with titles only; to get the chat_id of one, search for words from its title.` : "",
+        chats.length > MAX_CHATS ? `The ${MAX_CHATS} most recently active chats are shown in full, the older ones by day with titles only; to get the chat_id of one, search for words from its title.` : "",
         more ? `This is not all of the user's chats: only the ${chats.length} most recently active, back to ${oldest}. There are older ones, so never say there are none from then or earlier.` : "",
       ].filter(Boolean).join(" "),
     );
@@ -210,7 +218,7 @@ export function createClientTools(clients: ClientToolClients, opts: ClientToolsO
         return recentList(recent.chats, recent.more);
       }
       const { chats, onlyRecent } = await findChats(query, own);
-      return list("Chats", chats.slice(0, MAX_CHATS).map(chatLine), "No chat matches.", (shown) =>
+      return list("Chats", chats.slice(0, MAX_CHATS).map((c) => chatLine(c)), "No chat matches.", (shown) =>
         [
           chats.length > shown ? `Not all of them: more chats match than the ${shown} shown.` : "",
           onlyRecent ? `Only the titles of the ${RECENT_CHATS} most recent chats were searched; older ones may match too.` : "",

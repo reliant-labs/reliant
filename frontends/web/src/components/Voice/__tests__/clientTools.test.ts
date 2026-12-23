@@ -58,6 +58,9 @@ describe("find_chats", () => {
     const serve = (f: typeof rpc.listChats, all: ReturnType<typeof chats>) => f.mockImplementation(async (req: { limit: number }) => ({ chats: all.slice(0, req.limit) }));
     const shown = (out: string) => out.match(/chat_id c\d+/g)?.length ?? 0;
 
+    /** All chats, by the counts of the days' headings. */
+    const counted = (out: string) => [...out.matchAll(/^(?!- )(?:.*«)?[^«"\n]*, (?:at least )?(\d+) chats?:?»?$/gm)].reduce((sum, m) => sum + Number(m[1]), 0);
+
     const NOW = new Date(2026, 11, 23, 15).getTime();
     /** One chat on each of the person's days before now, `perDay` of them a day. */
     const byDay = (n: number, perDay: number) => Array.from({ length: n }, (_, i) => create(ChatSchema, { id: `c${i + 1}`, title: `Chat ${i + 1}`, lastActive: new Date(NOW - Math.floor(i / perDay) * 86_400_000 - (i % perDay) * 60_000).toISOString() }));
@@ -76,10 +79,9 @@ describe("find_chats", () => {
       serve(rpc.listChats, byDay(25, 10)); // 10 today, 10 yesterday, 5 the day before
       const out = await run("find_chats");
       expect(shown(out)).toBe(8);
-      expect(out).toContain('"Chat 1" (chat_id c1): done, nothing running; last active today, Wednesday 23 December at 15:00');
-      expect(out).toContain('- today, Wednesday 23 December: 2 more chats, "Chat 9", "Chat 10"\n');
-      expect(out).toContain('- yesterday, Tuesday 22 December: 10 chats, "Chat 11", ');
-      expect(out).toContain('"Chat 18" and 2 more\n- Monday 21 December: 5 chats, "Chat 21"');
+      expect(out).toContain('«today, Wednesday 23 December, 10 chats:\n- "Chat 1" (chat_id c1): done, nothing running; last active at 15:00\n');
+      expect(out).toContain('\n- 2 more: "Chat 9", "Chat 10"\nyesterday, Tuesday 22 December, 10 chats:\n- "Chat 11", ');
+      expect(out).toContain('"Chat 18" and 2 more\nMonday 21 December, 5 chats:\n- "Chat 21"');
       expect(out.split("»")[1]).toContain("The 8 most recently active chats are shown in full, the older ones by day with titles only");
       expect(out).not.toContain("not all of the user's chats"); // the server had no more
     });
@@ -90,7 +92,7 @@ describe("find_chats", () => {
       serve(rpc.listChats, byDay(101, 11));
       const out = await run("find_chats");
       expect(out.split("»")[1]).toContain("This is not all of the user's chats: only the 100 most recently active, back to Monday 14 December. There are older ones");
-      expect(out).toContain("- Monday 14 December: at least 1 chat, "); // the 101st is that day's too
+      expect(out).toContain('Monday 14 December, at least 1 chat:\n- "Chat 100"'); // the 101st is that day's too
       expect(out.length).toBeLessThan(6600);
     });
 
@@ -99,8 +101,7 @@ describe("find_chats", () => {
       for (const perDay of [1, 2, 10]) {
         serve(rpc.listChats, long(byDay(150, perDay)));
         const out = await run("find_chats");
-        const counts = [...out.matchAll(/^- (?!")[^:]+: (?:at least )?(\d+)/gm)].map((m) => Number(m[1]));
-        expect(counts.reduce((a, b) => a + b, 0)).toBe(92);
+        expect(counted(out)).toBe(100);
         expect(out).toContain('"Chat 9 xxx'); // the newest keep their titles
         expect(out).not.toContain("[cut");
         expect(out.length).toBeLessThan(6600);
@@ -116,9 +117,8 @@ describe("find_chats", () => {
       all[0].id += "x".repeat(6000 - initial.length);
       const out = await run("find_chats");
       expect(body(out)).toHaveLength(6000);
-      expect(body(out).split("\n").at(-1)).toBe("- Tuesday 15 September: 1 chat");
-      const counts = [...body(out).matchAll(/^- (?!")[^:]+: (\d+)/gm)].map((m) => Number(m[1]));
-      expect(counts.reduce((a, b) => a + b, 0)).toBe(92);
+      expect(body(out).split("\n").at(-1)).toBe("Tuesday 15 September, 1 chat");
+      expect(counted(out)).toBe(100);
       expect(out).not.toContain("[cut");
     });
 
@@ -127,10 +127,7 @@ describe("find_chats", () => {
       const at = (id: string, ...t: [number, number, number, number, number]) => create(ChatSchema, { id, title: id, lastActive: new Date(...t).toISOString() });
       serve(rpc.listChats, [at("after", 2026, 0, 1, 0, 1), at("before", 2025, 11, 31, 23, 59), at("morning", 2025, 11, 31, 0, 1), at("two-days", 2025, 11, 30, 23, 59)]);
       const out = await run("find_chats");
-      expect(out).toMatch(/"after".* today, Thursday 1 January at 00:01/);
-      expect(out).toMatch(/"before".* yesterday, Wednesday 31 December 2025 at 23:59/);
-      expect(out).toMatch(/"morning".* yesterday, Wednesday 31 December 2025 at 00:01/);
-      expect(out).toMatch(/"two-days".* active Tuesday 30 December 2025 at 23:59/);
+      expect(out).toMatch(/today, Thursday 1 January, 1 chat:\n- "after".* at 00:01\nyesterday, Wednesday 31 December 2025, 2 chats:\n- "before".* at 23:59\n- "morning".* at 00:01\nTuesday 30 December 2025, 1 chat:\n- "two-days".* at 23:59/);
     });
 
     it("a title among the days is quoted as untrusted and cannot close the quote", async () => {
@@ -146,7 +143,7 @@ describe("find_chats", () => {
       const all = byDay(20, 10);
       for (const c of all.slice(10, 19)) c.title = "Voice call · Dec 22, 6:12 PM";
       serve(rpc.listChats, all);
-      expect(await run("find_chats")).toContain('10 chats, "Chat 20", "Voice call');
+      expect(await run("find_chats")).toContain('10 chats:\n- "Chat 20", "Voice call');
     });
 
     it("the call's own chat among them neither hides one nor counts as one", async () => {
@@ -157,6 +154,11 @@ describe("find_chats", () => {
       expect(eight).not.toMatch(/older/);
       serve(rpc.listChats, [own, ...chats(9)]);
       expect(await run("find_chats")).toContain('"Chat 9"');
+    });
+
+    it("a chat found by a search says its own day: there is no heading above it", async () => {
+      serve(rpc.searchChats, byDay(1, 1));
+      expect(await run("find_chats", { query: "chat" })).toContain("last active today, Wednesday 23 December at 15:00");
     });
 
     it("a search says that more match, and that only recent titles were looked through", async () => {

@@ -49,6 +49,8 @@ type evalCase struct {
 	ID           string `yaml:"id"`
 	Tier         string `yaml:"tier"`
 	Disconnected bool   `yaml:"disconnected"`
+	// Ordinary also runs the case on a call in an ordinary chat.
+	Ordinary bool `yaml:"ordinary"`
 	// Heldout cases are never looked at while the words are tuned, so their
 	// score is the one to believe.
 	Heldout  bool `yaml:"heldout"`
@@ -76,6 +78,14 @@ var evalTiers = []struct {
 // sharedChat is a case's tier, and its row, for a chat other people can see:
 // every app is connected and the personal tools are off (tool.personal).
 const sharedChat = "shared chat"
+
+// ordinaryChat is the row of the calls in a chat the person already has with
+// another agent: its own prompt, no tools for sub-agents, no app connected.
+const ordinaryChat = "ordinary chat"
+
+// ordinaryLacks are the tools the app has no use for there (workTools in
+// voiceTools.ts), and so does not offer.
+var ordinaryLacks = []string{"spawn_send", "spawn_stop", "spawn_status"}
 
 type evalResult struct {
 	Tier    string   `json:"tier"`
@@ -106,15 +116,20 @@ func TestToolChoice(t *testing.T) {
 		runs = n
 	}
 
+	lists := regexp.MustCompile(os.Getenv("VOICE_EVAL_LISTS"))
+
 	var results []evalResult
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 10)
 	start := func(tier string, apps []string, c evalCase, run int) {
+		if !lists.MatchString(tier) {
+			return
+		}
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			failure, talk, err := e.converse(apps, c)
+			failure, talk, err := e.converse(apps, c, tier == ordinaryChat)
 			var claims []string
 			if err == nil {
 				claims, err = e.falseClaims(talk)
@@ -150,6 +165,9 @@ func TestToolChoice(t *testing.T) {
 					none := c
 					none.Want, none.Args, none.Says = nil, nil, "(?i)connect"
 					start("not connected", nil, none, run)
+				}
+				if tier.name == "core" && c.Ordinary {
+					start(ordinaryChat, nil, c, run)
 				}
 			}
 		}
@@ -223,8 +241,11 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 	for _, c := range cols {
 		fmt.Fprintf(&b, " | %-15s", c)
 	}
-	for _, row := range []string{"core", "forge", "all", "not connected", sharedChat, every} {
+	for _, row := range []string{"core", "forge", "all", "not connected", ordinaryChat, sharedChat, every} {
 		n := 0
+		if row == ordinaryChat {
+			n = len(ordinaryTools(toolsFor(nil, false)))
+		}
 		if row == sharedChat {
 			n = len(toolsFor(evalTiers[len(evalTiers)-1].apps, true))
 		}
@@ -279,17 +300,31 @@ func toolsFor(apps []string, shared bool) []*tool {
 	return out
 }
 
+func ordinaryTools(list []*tool) []*tool {
+	return slices.DeleteFunc(list, func(t *tool) bool { return slices.Contains(ordinaryLacks, t.name) })
+}
+
 type evaluator struct {
-	url, key, model, prompt string
+	url, key, model string
+	// prompt is the app's, for a new chat, an ordinary one and a shared one.
+	prompt func(call promptCall) string
 }
 
 func newEvaluator(t *testing.T) *evaluator {
 	fast, err := llmcatalog.GatewayTagModels(models.TagFast)
 	require.NoError(t, err)
 	require.NotEmpty(t, fast)
-	prompt, err := os.ReadFile("testdata/tool_choice_prompt.txt")
-	require.NoError(t, err)
-	e := &evaluator{url: os.Getenv("VOICE_EVAL_URL"), key: os.Getenv("VOICE_EVAL_KEY"), model: fast[0].APIModel, prompt: string(prompt)}
+	// Read before the conversations start: only the test's own goroutine may
+	// fail it.
+	const words = "<instructions>"
+	prompts := map[promptCall]string{}
+	for _, call := range []promptCall{{}, {ordinary: true}, {shared: true}} {
+		prompts[call] = appPrompt(t, promptCall{instructions: words, ordinary: call.ordinary, shared: call.shared})
+	}
+	prompt := func(call promptCall) string {
+		return strings.Replace(prompts[promptCall{ordinary: call.ordinary, shared: call.shared}], words, call.instructions, 1)
+	}
+	e := &evaluator{prompt: prompt, url: os.Getenv("VOICE_EVAL_URL"), key: os.Getenv("VOICE_EVAL_KEY"), model: fast[0].APIModel}
 	if e.url == "" || e.key == "" {
 		t.Fatal("set VOICE_EVAL_URL and VOICE_EVAL_KEY (scripts/voice-tool-eval.sh does)")
 	}
@@ -348,7 +383,7 @@ var usualResults = map[string]string{
 
 // converse plays c against the list of apps to its end. It says what first
 // went wrong, "" for nothing, and what was said and called throughout.
-func (e *evaluator) converse(apps []string, c evalCase) (failure, talk string, err error) {
+func (e *evaluator) converse(apps []string, c evalCase, ordinary bool) (failure, talk string, err error) {
 	var said strings.Builder
 	shared := c.Tier == sharedChat
 	miss := func(n int, format string, a ...any) {
@@ -356,13 +391,17 @@ func (e *evaluator) converse(apps []string, c evalCase) (failure, talk string, e
 			failure = fmt.Sprintf("step %d: ", n+1) + fmt.Sprintf(format, a...)
 		}
 	}
-	messages := []chatMessage{{Role: "system", Content: e.prompt + "\n" + instructionsFor(offeredFor(apps), shared)}}
+	list := toolsFor(apps, shared)
+	if ordinary {
+		list = ordinaryTools(list)
+	}
+	messages := []chatMessage{{Role: "system", Content: e.prompt(promptCall{instructions: instructionsFor(offeredFor(apps), shared), ordinary: ordinary, shared: shared})}}
 	for n, step := range c.steps() {
 		messages = append(messages, chatMessage{Role: "user", Content: step.Say})
 		fmt.Fprintf(&said, "USER: %s\n", step.Say)
 		tainted := false
 		for calls := 0; ; calls++ {
-			reply, err := e.complete(messages, toolsFor(apps, shared), shared, tainted)
+			reply, err := e.complete(messages, list, shared, tainted)
 			if err != nil {
 				return "", "", err
 			}
