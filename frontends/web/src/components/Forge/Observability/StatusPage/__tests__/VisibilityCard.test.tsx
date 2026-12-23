@@ -336,6 +336,7 @@ describe("publishing", () => {
     ["console_session_required", Code.PermissionDenied, "Only a person signed in to the console in a browser can make a status page public"],
     ["status_publishing_unavailable", Code.FailedPrecondition, "Publishing isn't available on this control plane yet"],
     ["claimable_ineligible", Code.FailedPrecondition, "hasn't been claimed yet"],
+    ["status_page_app_deletion_scheduled", Code.FailedPrecondition, "This app is scheduled for deletion, so its status page can't be public. Cancel the deletion first"],
   ])("refused with %s: says so in the dialog, and publishes nothing", async (reason, code, words) => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const fake = statusFake({ incidents: [], publication: fakePublication() });

@@ -247,6 +247,12 @@ export type PublicationRefusal =
   /** status_page_taken_down / status_page_app_moved: never published again. */
   | { kind: "taken-down" }
   | { kind: "app-moved" }
+  /**
+   * status_page_app_deletion_scheduled: the app's deletion is scheduled. Not
+   * now, unlike taken-down and app-moved: once the deletion is cancelled the
+   * page can be made public again, by a person (it doesn't come back by itself).
+   */
+  | { kind: "app-deletion-scheduled" }
   /** status_page_not_declared: the release no longer declares a page. */
   | { kind: "not-declared" }
   /** PermissionDenied / Unauthenticated without a reason: no status:publish. */
@@ -264,6 +270,7 @@ export function publicationRefusal(error: unknown): PublicationRefusal {
   if (hasErrorReason(error, "claimable_ineligible")) return { kind: "claim-first" };
   if (hasErrorReason(error, "status_page_taken_down")) return { kind: "taken-down" };
   if (hasErrorReason(error, "status_page_app_moved")) return { kind: "app-moved" };
+  if (hasErrorReason(error, "status_page_app_deletion_scheduled")) return { kind: "app-deletion-scheduled" };
   if (hasErrorReason(error, "status_page_not_declared")) return { kind: "not-declared" };
   if (error instanceof ConnectError) {
     if (error.code === Code.PermissionDenied || error.code === Code.Unauthenticated) return { kind: "denied" };
@@ -291,6 +298,8 @@ export function publicationRefusalText(refusal: PublicationRefusal, action: "pub
       return "Reliant took this status page down, and it can't be made public again. Contact support@reliantlabs.io if you think that is a mistake.";
     case "app-moved":
       return "This app moved to another organization, so this environment's status page can't be made public again.";
+    case "app-deletion-scheduled":
+      return "This app is scheduled for deletion, so its status page can't be public. Cancel the deletion first, then make the page public again: it doesn't come back by itself.";
     case "not-declared":
       return "This environment's current release doesn't declare a status page, so it can't be made public. Deploy a release that declares one.";
     case "denied":

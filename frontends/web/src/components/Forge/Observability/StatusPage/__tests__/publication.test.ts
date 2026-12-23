@@ -182,6 +182,7 @@ describe("publicationRefusal", () => {
     expect(publicationRefusal(reasonError(Code.FailedPrecondition, "claimable_ineligible"))).toEqual({ kind: "claim-first" });
     expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_page_taken_down"))).toEqual({ kind: "taken-down" });
     expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_page_app_moved"))).toEqual({ kind: "app-moved" });
+    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_page_app_deletion_scheduled"))).toEqual({ kind: "app-deletion-scheduled" });
     expect(publicationRefusal(reasonError(Code.NotFound, "status_page_not_declared"))).toEqual({ kind: "not-declared" });
     expect(publicationRefusal(new ConnectError("no", Code.PermissionDenied))).toEqual({ kind: "denied" });
     expect(publicationRefusal(new ConnectError("no", Code.Unimplemented))).toEqual({ kind: "not-served" });
@@ -193,5 +194,13 @@ describe("publicationRefusal", () => {
     expect(text).not.toMatch(/503|storage/i);
     expect(text).toContain("may or may not have changed");
     expect(publicationRefusalText({ kind: "page-limit" }, "publish")).toContain("one public status page free");
+  });
+
+  it("a scheduled deletion is 'not now', and says the page doesn't come back by itself", () => {
+    const text = publicationRefusalText({ kind: "app-deletion-scheduled" }, "publish");
+    expect(text).toBe("This app is scheduled for deletion, so its status page can't be public. Cancel the deletion first, then make the page public again: it doesn't come back by itself.");
+    // Unlike taken-down and app-moved, never "can't be made public again".
+    expect(text).not.toMatch(/again\./);
+    expect(publicationRefusalText({ kind: "taken-down" }, "publish")).toContain("can't be made public again");
   });
 });

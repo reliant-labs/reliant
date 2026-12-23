@@ -350,6 +350,8 @@ export const ERROR_REASONS = [
   "status_page_taken_down",
   /** FailedPrecondition: the page's app moved to another organization; it is never published again. */
   "status_page_app_moved",
+  /** FailedPrecondition: the page's app is scheduled for deletion; once it is cancelled a person makes the page public again. */
+  "status_page_app_deletion_scheduled",
 ] as const;
 
 export type ErrorReason = (typeof ERROR_REASONS)[number];
