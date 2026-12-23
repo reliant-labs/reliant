@@ -1346,6 +1346,7 @@ func newEventRow(ev Event, userID, chatID, workflowName string, worktreeID *stri
 		ChatID:     &chatID,
 		// A manual fire's; the engine records the resolved one otherwise.
 		PlacementPriority: ev.PlacementPriority,
+		PlacementDisk:     ev.PlacementDisk,
 	}
 	if ev.TriggerID != "" {
 		triggerID := ev.TriggerID

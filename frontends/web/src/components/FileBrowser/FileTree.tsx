@@ -9,7 +9,7 @@ import { useFileUploadStore } from "../../store/fileUploadStore";
 import { dragHasFiles, filesFromDrop, unreadableMessage, uploadGroups } from "./fileUploadDrop";
 import { downloadWorkspaceFolder } from "./downloadWorkspaceFile";
 import { cn } from "../../lib/utils";
-import { isDaemonConnectingError, isNoMachineError, projectCheckoutMissing } from "../../lib/daemon-errors";
+import { isReadWaitingOnMachine, isNoMachineError, projectCheckoutMissing } from "../../lib/daemon-errors";
 import { ProjectCheckoutState, type ProjectCheckoutMissing } from "../../gen/reliant/v1/filesystem_pb";
 import { ProjectCheckoutMissingPanel } from "./ProjectCheckoutMissingPanel";
 import { withAncestorsExpanded } from "./treePaths";
@@ -352,7 +352,7 @@ export const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(function FileT
       if (missing) {
         setWaitingOnDaemon(false);
         setCheckoutMissing(missing);
-      } else if (isDaemonConnectingError(err)) {
+      } else if (isReadWaitingOnMachine(err)) {
         // The machine isn't serving yet. We no longer convert this into an
         // error after 60s: that deadline was the frontend's invention, and it
         // reported "couldn't connect" for machines that were still legitimately

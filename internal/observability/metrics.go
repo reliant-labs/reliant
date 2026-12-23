@@ -27,6 +27,19 @@ var (
 		},
 		[]string{"tool", "scope"},
 	)
+
+	// WebSearchRequestsTotal counts websearch calls that reached for the
+	// search provider, by outcome: ok, empty (answered with no results),
+	// blocked (the provider refused us as a bot or for our rate) or error.
+	WebSearchRequestsTotal = newCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "reliant",
+			Subsystem: "websearch",
+			Name:      "requests_total",
+			Help:      "Web searches sent to the search provider, by provider and outcome (ok, empty, blocked, error).",
+		},
+		[]string{"provider", "outcome"},
+	)
 )
 
 // ─── Client versions ────────────────────────────────────────────────────────
@@ -603,6 +616,7 @@ func initMetrics() {
 		NATSSubscriptionRefusalsTotal,
 		// Egress
 		EgressLimitedTotal,
+		WebSearchRequestsTotal,
 		// Authentication: reliant_auth_credentials_total is an OTel instrument
 		// (internal/auth/authmetrics), served here through gatherOTelMetrics.
 		// Client versions

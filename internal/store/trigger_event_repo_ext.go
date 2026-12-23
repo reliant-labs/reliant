@@ -1256,6 +1256,9 @@ func triggerEventFromCore(ev *core.TriggerEvent) (*TriggerEvent, error) {
 		Origin:            origin,
 		Definition:        definition,
 		PlacementPriority: ev.PlacementPriority,
+
+		PlacementMinFreeDisk: placementBytes(ev.PlacementDisk, func(d core.PlacementDisk) uint64 { return d.MinFreeBytes }),
+		PlacementDiskPerRun:  placementBytes(ev.PlacementDisk, func(d core.PlacementDisk) uint64 { return d.PerRunBytes }),
 	}, nil
 }
 
@@ -1319,6 +1322,7 @@ func triggerEventToCore(row *TriggerEvent) (*core.TriggerEvent, error) {
 		CapacityRunningKey:  row.CapacityRunningKey,
 		CapacityPriority:    row.CapacityPriority,
 		PlacementPriority:   row.PlacementPriority,
+		PlacementDisk:       placementDiskOf(row.PlacementMinFreeDisk, row.PlacementDiskPerRun),
 	}
 	if row.RunStatus != nil {
 		ev.RunStatus = *row.RunStatus

@@ -19,8 +19,9 @@
 // ## What counts as red
 //
 // It reads the newest COMPLETED ci.yml run on the branch that has a verdict
-// (push, schedule or workflow_dispatch; a run cancelled because a newer one
-// superseded it has no verdict and is passed over) and reports red when:
+// (push or workflow_dispatch; a run cancelled because a newer one superseded it
+// has no verdict and is passed over, and a scheduled run is scheduled-red.sh's
+// to report) and reports red when:
 //
 //   - the run's conclusion is anything but success, or
 //   - the required job (default "Release gate") is missing from that run or
@@ -92,6 +93,9 @@ const runs = JSON.parse(
   // A pull_request run whose head branch happens to be named like the audited
   // branch (a fork's `main`) says nothing about the real one.
   .filter((run) => run.event !== "pull_request")
+  // The nightly runs more than a push does, so a push's green says nothing
+  // about it: scheduled-red.sh gives it an issue only its own green closes.
+  .filter((run) => run.event !== "schedule")
   .filter((run) => run.status === "completed" && VERDICT_CONCLUSIONS.has(run.conclusion))
   .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
