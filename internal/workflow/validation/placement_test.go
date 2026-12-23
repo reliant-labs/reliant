@@ -105,3 +105,37 @@ func TestWorkflowPlacementTierForProtoCallers(t *testing.T) {
 		})
 	}
 }
+
+// The disk sizes are checked as triggerspec reads them, and either is enough
+// on its own to make placement valid. disk_per_run takes no expression.
+func TestWorkflowPlacementDiskForProtoCallers(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		placement *reliantv1.WorkflowPlacement
+		field     string // the field an error names; "" for none
+	}{
+		{"size alone", &reliantv1.WorkflowPlacement{MinFreeDisk: "100GiB"}, ""},
+		{"per run alone", &reliantv1.WorkflowPlacement{DiskPerRun: "10GiB"}, ""},
+		{"expression", &reliantv1.WorkflowPlacement{MinFreeDisk: "'urgent' in trigger.payload.labels ? '30GiB' : '100GiB'"}, ""},
+		{"no unit", &reliantv1.WorkflowPlacement{MinFreeDisk: "100"}, "placement.min_free_disk"},
+		{"zero", &reliantv1.WorkflowPlacement{MinFreeDisk: "0GiB"}, "placement.min_free_disk"},
+		{"no size", &reliantv1.WorkflowPlacement{MinFreeDisk: "'plenty'"}, "placement.min_free_disk"},
+		{"per run is no size", &reliantv1.WorkflowPlacement{DiskPerRun: "-1GiB"}, "placement.disk_per_run"},
+		{"per run is an expression", &reliantv1.WorkflowPlacement{DiskPerRun: "true ? '1GiB' : '2GiB'"}, "placement.disk_per_run"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := StaticAnalysis(&reliantv1.Workflow{Name: "placed", Placement: tc.placement}, nil)
+			var fields []string
+			for _, issue := range result.Errors() {
+				if strings.HasPrefix(issue.Field, "placement") {
+					fields = append(fields, issue.Field)
+				}
+			}
+			if tc.field == "" {
+				require.Empty(t, fields)
+			} else {
+				require.Equal(t, []string{tc.field}, fields)
+			}
+		})
+	}
+}

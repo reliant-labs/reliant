@@ -55,6 +55,8 @@ type Ask struct {
 	TriggerEventID string
 	WorkflowID     string
 	Scope          string
+	// Disk is the free disk the run asks of its member.
+	Disk DiskNeed
 }
 
 // EventAsk is a trigger firing's ask.
@@ -78,6 +80,8 @@ type Turn struct {
 	// Key is the run's key in the queue (Ask.Key; "" outside it): what
 	// equally loaded members are ranked by for it (leastLoaded).
 	Key string
+	// Disk is the free disk the run asks of its member (Ask.Disk).
+	Disk DiskNeed
 }
 
 // EffectivePriority is priority aged by how long the waiter has waited at
@@ -163,24 +167,33 @@ func (p Pool) reservesFrom(priority int) bool {
 // and reserved for high priority (priority >= ReservedMinPriority).
 type freeSlots struct{ open, reserved int }
 
-// freeOn is the free slots of the members that can take a run now: eligible,
-// connected, and with their checkout verified.
-func freeOn(pool Pool, members []Member) freeSlots {
+// freeAcross is the free slots of the members that can take a run now:
+// eligible, connected, and with their checkout verified.
+func freeAcross(pool Pool, members []Member) freeSlots {
 	var f freeSlots
 	if pool.MaxRunsPerMember <= 0 {
 		return f
 	}
 	for _, m := range runnable(members) {
-		all := max(0, pool.MaxRunsPerMember-m.PoolRuns)
-		open := max(0, pool.MaxRunsPerMember-pool.ReservedSlots-m.PoolRuns)
-		if pool.ReservedSlots <= 0 {
-			open = all
-		}
-		f.open += open
-		f.reserved += all - open
+		on := freeOn(pool, m)
+		f.open += on.open
+		f.reserved += on.reserved
 	}
 	return f
 }
+
+// freeOn is m's free slots.
+func freeOn(pool Pool, m Member) freeSlots {
+	all := max(0, pool.MaxRunsPerMember-m.PoolRuns)
+	open := max(0, pool.MaxRunsPerMember-pool.ReservedSlots-m.PoolRuns)
+	if pool.ReservedSlots <= 0 {
+		open = all
+	}
+	return freeSlots{open: open, reserved: all - open}
+}
+
+// has reports whether take would give a run at priority a slot from f.
+func (f freeSlots) has(pool Pool, priority int) bool { return f.take(pool, priority) }
 
 // take gives a run at priority a slot from f: a reserved one first when it
 // may use one (so the open slots stay for everyone else), else an open one.
@@ -199,7 +212,7 @@ func (f *freeSlots) take(pool Pool, priority int) bool {
 // FreeFor is how many free slots of the members that can take a run now a
 // run at priority may use (Cap). 0 for a pool with no run limit.
 func FreeFor(pool Pool, members []Member, priority int) int {
-	f := freeOn(pool, members)
+	f := freeAcross(pool, members)
 	if pool.reservesFrom(priority) {
 		return f.open
 	}
@@ -209,7 +222,8 @@ func FreeFor(pool Pool, members []Member, priority int) int {
 // Allocate hands the free slots of members to waiters in their order, each
 // taking one it may use (take), and reports which got one. A waiter that
 // cannot use any slot left (a low-priority run when only reserved slots
-// remain) takes none and holds no one back. A pool with no run limit gives
+// remain, or one that needs more disk than any member with a slot has) takes
+// none and holds no one back. A pool with no run limit gives
 // every waiter a slot.
 func Allocate(pool Pool, members []Member, ordered []Waiter) []bool {
 	got := make([]bool, len(ordered))
@@ -219,11 +233,22 @@ func Allocate(pool Pool, members []Member, ordered []Waiter) []bool {
 		}
 		return got
 	}
-	f := freeOn(pool, members)
+	take := taker(pool, members, diskNeeds(ordered))
 	for i, w := range ordered {
-		got[i] = f.take(pool, w.Priority)
+		got[i] = take(w.Priority, w.Disk)
 	}
 	return got
+}
+
+// taker hands out the free slots of members, one call a run: slots alike when
+// none of needs asks for free disk, by member when one does (memberSlots).
+func taker(pool Pool, members []Member, needs []DiskNeed) func(priority int, need DiskNeed) bool {
+	if asksForDisk(needs) {
+		s := slotsByMember(pool, members)
+		return func(priority int, need DiskNeed) bool { return s.take(pool, priority, need) }
+	}
+	f := freeAcross(pool, members)
+	return func(priority int, _ DiskNeed) bool { return f.take(pool, priority) }
 }
 
 // Admits reports whether the run whose turn this is may take a slot now: the
@@ -234,11 +259,25 @@ func Admits(pool Pool, members []Member, turn Turn) bool {
 	if pool.MaxRunsPerMember <= 0 {
 		return true
 	}
-	f := freeOn(pool, members)
+	take := taker(pool, members, turn.needs())
 	for _, w := range turn.Ahead {
-		f.take(pool, w.Priority)
+		take(w.Priority, w.Disk)
 	}
-	return f.take(pool, turn.Priority)
+	return take(turn.Priority, turn.Disk)
+}
+
+// withRoom is the members with the disk need asks for.
+func withRoom(members []Member, need DiskNeed) []Member {
+	if need.MinFreeBytes == 0 {
+		return members
+	}
+	var out []Member
+	for _, m := range members {
+		if m.hasRoom(need) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // runnable is the members that can take a run now, load aside: eligible,

@@ -29,6 +29,9 @@ type fakeRunStore struct {
 	// slotCount is what the slot guard counts for a member, by attempt; nil
 	// counts the member's row.
 	slotCount func(daemonID string) int
+	// disks is each machine's stored disk report; diskReads counts the reads.
+	disks     map[string]core.MachineDiskRow
+	diskReads int
 	locks     int
 	txs       int
 }
@@ -48,6 +51,24 @@ func (f *fakeRunStore) GetMachinePoolForUser(_ context.Context, userID, id strin
 		}
 	}
 	return nil, core.ErrMachinePoolNotFound
+}
+
+// ListMachineDisk adds the disk the recorded placements keep on each machine
+// to the row's own.
+func (f *fakeRunStore) ListMachineDisk(_ context.Context, daemonIDs []string) ([]core.MachineDiskRow, error) {
+	f.diskReads++
+	var out []core.MachineDiskRow
+	for _, id := range daemonIDs {
+		row := f.disks[id]
+		row.DaemonID = id
+		for _, p := range f.placed {
+			if p.DaemonID == id {
+				row.ReservedBytes += p.DiskPerRunBytes
+			}
+		}
+		out = append(out, row)
+	}
+	return out, nil
 }
 
 func (f *fakeRunStore) GetMachinePoolByName(_ context.Context, userID, name string) (*core.MachinePool, error) {

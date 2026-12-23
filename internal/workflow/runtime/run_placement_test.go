@@ -815,3 +815,17 @@ func TestPlaceRunIsAnInfrastructureActivity(t *testing.T) {
 	info := activity.Info{ActivityType: activity.Type{Name: machinepool.PlaceRunActivityName}, StartToCloseTimeout: placeRunStartToClose}
 	assert.Equal(t, infrastructureActivityMaxAttempts, resolveMaxAttempts(info))
 }
+
+// The runtime sends the placement sizes it can read without a firing: the
+// literals. An expression, which is over `trigger`, sends none.
+func TestSetPlacementDisk(t *testing.T) {
+	r := &runPlacements{}
+	r.setPlacementDisk("100GiB", "10GiB")
+	if minFree, perRun := r.placementDisk(); minFree != 100<<30 || perRun != 10<<30 {
+		t.Fatalf("got %d %d, want 100 and 10 GiB", minFree, perRun)
+	}
+	r.setPlacementDisk("'urgent' in trigger.payload.labels ? '30GiB' : '100GiB'", "")
+	if minFree, perRun := r.placementDisk(); minFree != 0 || perRun != 0 {
+		t.Fatalf("got %d %d, want none", minFree, perRun)
+	}
+}

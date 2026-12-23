@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/uptrace/bun"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -437,6 +438,48 @@ ORDER BY name, d.id`, userID, string(selector), projectID, poolID).Scan(ctx, &ro
 			WorkflowsJSON: r.WorkflowsJSON, PresetsJSON: r.PresetsJSON, CatalogPushedAt: r.CatalogPushedAt,
 			LiveRuns: r.LiveRuns, MachineLiveRuns: r.MachineLiveRuns, CPUs: reportedCPUs(r.ResourceStats),
 		}
+	}
+	return out, nil
+}
+
+// ListMachineDisk reads, for each machine of daemonIDs, the disk report its
+// gateway last stored and the disk kept there for the runs pools placed on it:
+// the sum, over the chats memberLiveRunsSQL counts for every pool, of what each
+// chat's launch event (a trigger placed it) or live placement (its workflow
+// did) records. A chat both record counts once, its larger share.
+//
+// Placement reads it only for a run that asks for free disk.
+func ListMachineDisk(ctx context.Context, db orm.Context, daemonIDs []string) ([]core.MachineDiskRow, error) {
+	if len(daemonIDs) == 0 {
+		return nil, nil
+	}
+	var rows []struct {
+		DaemonID     string `bun:"daemon_id"`
+		StorageState string `bun:"storage_state"`
+		Reserved     int64  `bun:"reserved"`
+	}
+	err := db.Bun().NewRaw(`
+WITH held AS (
+    SELECT live.daemon_id, live.chat_id, max(live.bytes) AS bytes FROM (
+        SELECT ch.active_daemon_id AS daemon_id, ch.id AS chat_id, e.placement_disk_per_run AS bytes
+        FROM chats ch JOIN trigger_events e ON e.chat_id = ch.id AND e.placement_disk_per_run > 0
+        WHERE ch.id IN (SELECT w.chat_id FROM workflows w WHERE `+liveRootWorkflowSQL+`)
+          AND ch.active_daemon_id IN (?0) AND ch.machine_pool_id IS NOT NULL AND `+liveRootSQL+`
+        UNION ALL
+        SELECT p.daemon_id, p.chat_id, p.disk_per_run
+        FROM run_machine_placements p
+        WHERE p.daemon_id IN (?0) AND p.disk_per_run > 0 AND `+livePlacementSQL+`
+    ) live GROUP BY live.daemon_id, live.chat_id
+)
+SELECT d.id AS daemon_id, COALESCE(d.storage_state, '') AS storage_state,
+    COALESCE((SELECT sum(h.bytes) FROM held h WHERE h.daemon_id = d.id), 0)::bigint AS reserved
+FROM daemons d WHERE d.id IN (?0) ORDER BY d.id`, bun.List(daemonIDs)).Scan(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("read the disk of %d machines: %w", len(daemonIDs), err)
+	}
+	out := make([]core.MachineDiskRow, len(rows))
+	for i, r := range rows {
+		out[i] = core.MachineDiskRow{DaemonID: r.DaemonID, StorageState: r.StorageState, ReservedBytes: uint64(r.Reserved)}
 	}
 	return out, nil
 }

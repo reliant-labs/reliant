@@ -19,6 +19,7 @@ type MemberReader interface {
 // Store is what the Placer reads. store.MachinePoolExtStore implements it.
 type Store interface {
 	MemberReader
+	DiskStore
 	// Capacity guards count only this pool's placements under its row lock.
 	LockMachinePool(ctx context.Context, id string) error
 	CountMachinePoolMemberLiveRuns(ctx context.Context, poolID, daemonID string) (int, error)
@@ -226,12 +227,17 @@ func (p *Placer) SlotGuard(pool Pool, member Member) func(ctx context.Context) (
 // a queue, it then checks the ask's turn (Admits, over the queue and the
 // members of projectID as they are inside the lock) and takes the ask out of
 // the queue: placed and dequeued in one transaction. It returns a decline reason — MemberBusy, or a WaitingPrefix
-// one when the runs ahead are owed the slot — or "" to proceed. A pool with
-// no per-member bound only takes the lock.
+// one when the runs ahead are owed the slot — or "" to proceed. A run that
+// asks for free disk is declined MemberBusy too when the runs placed on the
+// member since it was chosen left it too little. A pool with no per-member
+// bound checks nothing else.
 func (p *Placer) SlotGuardFor(pool Pool, member Member, projectID string, ask Ask) func(ctx context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		if err := p.store.LockMachinePool(ctx, pool.ID); err != nil {
 			return "", fmt.Errorf("lock machine pool %s: %w", pool.Name, err)
+		}
+		if room, err := p.roomUnderLock(ctx, member, ask.Disk); err != nil || !room {
+			return MemberBusy, err
 		}
 		if pool.MaxRunsPerMember <= 0 {
 			return "", nil
@@ -248,8 +254,8 @@ func (p *Placer) SlotGuardFor(pool Pool, member Member, projectID string, ask As
 }
 
 // MemberBusy is SlotGuard's decline: a concurrent launch took the chosen
-// member's last slot between the choice and the transaction. The caller
-// places again.
+// member's last slot, or the disk the run needs, between the choice and the
+// transaction. The caller places again.
 const MemberBusy = "pool member busy"
 
 // PoolFromCore converts a stored pool.
