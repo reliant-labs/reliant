@@ -95,12 +95,23 @@ func machineCode(err error) (connect.Code, bool) {
 		return connect.CodeFailedPrecondition, true
 	case toolexec.IsDaemonTimeout(err):
 		return connect.CodeDeadlineExceeded, true
-	case toolexec.IsRecoveryFinalizing(err):
+	case toolexec.IsRecoveryFinalizing(err), interrupted(err):
 		return connect.CodeUnavailable, true
 	default:
 		return 0, false
 	}
 }
+
+// interrupted reports whether the machine's connection closed while the
+// command was in flight: a laptop that slept, a machine or gateway that
+// restarted. The command may have run.
+func interrupted(err error) bool {
+	return errors.Is(err, toolexec.ErrDaemonConnectionInterrupted)
+}
+
+// interruptedText is what the client reads for an interrupted command. The
+// gateway's own sentence names the command and is kept as the cause.
+const interruptedText = "your machine's connection dropped before it answered"
 
 // machineReason is the reason (svcerr.ReasonHeader) a machine-state failure
 // carries to the client: the router's own (toolexec stamps each state it
@@ -115,6 +126,9 @@ func machineCode(err error) (connect.Code, bool) {
 func machineReason(code connect.Code, err error) string {
 	if toolexec.IsRecoveryFinalizing(err) {
 		return errreason.WorktreeRecovering
+	}
+	if interrupted(err) {
+		return errreason.DaemonInterrupted
 	}
 	if reason := svcerr.ToConnect(err).Meta().Get(svcerr.ReasonHeader); reason != "" {
 		return reason
@@ -150,6 +164,12 @@ func machineReason(code connect.Code, err error) string {
 //     that map the rest of a daemon's failures to Internal (ListProcesses,
 //     the file proxy) answered it Internal, and the web reported each poll
 //     as a bug (prod issues 1ada7020, 591b1445, 2026-11-20);
+//   - dropping its connection while the command was in flight
+//     (toolexec.ErrDaemonConnectionInterrupted) is Unavailable with the
+//     daemon_interrupted reason. It is the canceled class, the other end having
+//     gone away, and not Unreachable: the command may have run, so nothing
+//     sends it again on the caller's behalf. ListProcesses and the file proxy
+//     answered it Internal and logged ERROR (prod 9a44734d, e92e95f3);
 //   - connected but too busy to answer before the deadline
 //     (toolexec.ErrDaemonTimeout) is DeadlineExceeded: retryable, and still a
 //     server condition — forge logs it at WARN, visible but never a page.
@@ -178,10 +198,15 @@ func MachineState(doing string, err error) (error, bool) {
 		// carries as a reported failure, not as its message.
 		msg = prefixed(doing, daemonText(err))
 	}
+	class := svcerr.ClassUser
+	if interrupted(err) {
+		msg = prefixed(doing, interruptedText)
+		class = svcerr.ClassCanceled
+	}
 	var kind error
 	switch code {
 	case connect.CodeUnavailable:
-		kind = svcerr.WithClass(svcerr.Unavailable(msg), svcerr.ClassUser)
+		kind = svcerr.WithClass(svcerr.Unavailable(msg), class)
 	case connect.CodeFailedPrecondition:
 		kind = svcerr.FailedPrecondition(msg)
 	default:
@@ -233,15 +258,6 @@ func Error(doing string, err error) error {
 		msg = prefixed(msg, text)
 	}
 	result := svcerr.WithCause(svcerr.Unavailable(msg), err)
-	// The machine's connection closed while the command was in flight: the
-	// other end went away (a laptop that slept, a machine that restarted).
-	// The wire is unchanged — Unavailable, retryable — but it is the canceled
-	// class, which the cause's own class cannot say from behind WithCause.
-	// Unclassed, every interrupted worktree.validate_path or fs.get_tree was
-	// an ERROR "rpc failed" (prod 939023e3).
-	if errors.Is(err, toolexec.ErrDaemonConnectionInterrupted) {
-		return svcerr.WithClass(result, svcerr.ClassCanceled)
-	}
 	// A daemon report that is the user's state, not our fault (a credential
 	// store refused, work refused while a recovery finalizes: the report's own
 	// ErrorClass) keeps that class, which svcerr.Classify cannot read from
