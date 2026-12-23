@@ -28,8 +28,8 @@ in its own terms.
 
 **Reliant pays for nothing, in beta or after.** The brief, memory work and voice
 all bill through the user's normal billing. Voice speech is passed through at
-Deepgram's cost plus 5% to cover card fees, and think tokens bill like any other
-model call.
+Deepgram's cost, with no markup: the card fee is the 5% service fee already
+taken when the wallet is topped up. Think tokens bill like any other model call.
 
 **Untrusted text never reaches anything that can act.** Email, pull request
 titles, web pages and webhook payloads are quoted as data, reach only a tool-less

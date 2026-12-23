@@ -10,7 +10,8 @@
 # concurrent-call limit, and a live call cut off when its wallet is set to a
 # tiny balance in the stack's dev database (restored afterwards). After every
 # run the script prints the user's voice_sessions rows and their wallet
-# charges, and checks each charge against the rates and markup.
+# charges, and checks each charge is Deepgram's cost at the recorded rates,
+# with no markup (speech is pass-through).
 #
 # It signs in as the dev owner (a dev HS256 token from control-plane's
 # `auth mint-dev-token`, the sign-in dev accepts: docs/runbooks/deploy-e2e.md),
@@ -112,8 +113,10 @@ fi
 
 # Metering: every voice session this run started, and what it charged. The
 # cost is recomputed from the row's recorded usage and its own rates
-# (internal/db VoiceSpeechCostUSDNanos): (ms × per-minute / 60000 + chars ×
-# per-1K / 1000) × (1 + markup).
+# (internal/db VoiceSpeechCostUSDNanos): ms × per-minute / 60000 + chars ×
+# per-1K / 1000, rounded half up to the nano. Speech is pass-through (owner
+# ruling 2026-12-22: the card fee is the service fee taken at wallet top-up),
+# so the expected bill carries no markup and a session that recorded one fails.
 [ -n "$org" ] || { echo "voice-e2e: no billing org" >&2; exit 1; }
 wait_sessions
 # Preserve integer nanos as strings for exact reconciliation, and distinguish
@@ -121,8 +124,7 @@ wait_sessions
 psqlq -c "
   SELECT coalesce(json_agg(r), '[]'::json) FROM (
     SELECT s.id, s.end_reason, s.ended_at, s.waived,
-           round((s.stt_audio_ms::numeric * s.stt_usd_nanos_per_minute / 60000 + s.tts_characters::numeric * s.tts_usd_nanos_per_1k_chars / 1000)
-                  * (10000 + s.markup_basis_points) / 10000)::text AS expected,
+           round(s.stt_audio_ms::numeric * s.stt_usd_nanos_per_minute / 60000 + s.tts_characters::numeric * s.tts_usd_nanos_per_1k_chars / 1000)::text AS expected,
            s.billed_usd_nanos::text AS billed, s.charged_usd_nanos::text AS charged, s.charges,
            (SELECT (-sum(e.amount_usd_nanos))::text FROM controlplane.wallet_ledger_entries e
              WHERE e.org_id = s.org_id AND e.metadata->>'session_id' = s.id) AS ledger

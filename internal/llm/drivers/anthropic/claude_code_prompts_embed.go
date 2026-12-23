@@ -95,6 +95,8 @@ type claudeCodeProfile struct {
 	// stainlessVersion is X-Stainless-Package-Version, the version of the JS
 	// SDK that release of the CLI bundles.
 	stainlessVersion string
+	// stainlessRuntime overrides the Node runtime header for this release.
+	stainlessRuntime string
 
 	// billingPromptID selects the billing header's trailing segment. 2.1.261
 	// and 2.1.280 carry `cc_prompt_id=<uuid>;`; 2.1.204 carried `cc_prev_req=`
@@ -107,10 +109,8 @@ type claudeCodeProfile struct {
 	// request we send originates from a user turn.
 	billingTurnOrigin bool
 
-	// thinkingDisplay, when true, adds `display:"updates"` to an adaptive
-	// thinking config. 2.1.261 and 2.1.280 both send it; 2.1.204 sends a bare
-	// {"type":"adaptive"}. This is a per-release fact, not a per-model one, so
-	// it belongs here rather than in an api_model switch.
+	// thinkingDisplay enables an explicit display mode on adaptive thinking.
+	// Older profiles with the flag unset leave the shared thinking config alone.
 	thinkingDisplay bool
 
 	// dispatchID and requestClass are the `anthropic-dispatch-id` and
@@ -203,24 +203,15 @@ var (
 	}
 )
 
-// profile56 is the same VERSION-FLOOR COMPATIBILITY OVERRIDE as
-// profileFable52, for Claude Opus 5.6 and Sonnet 5.6. claude-cli 2.1.354
-// (2026-12-21) is the first release whose bundle names either model; 2.1.337
-// through 2.1.353 do not, so the API is taken to refuse them below 2.1.354.
-// There is no capture: the release metadata is 2.1.354's, read from the
-// published @anthropic-ai/claude-code-linux-x64@2.1.354 binary (VERSION
-// "2.1.354"; its billing salt is still claudeCodeFingerprintSalt, so the
-// suffix is derived as for 2.1.321). The binary ships its JS as bytecode, so
-// its bundled SDK version cannot be read from it: stainlessVersion stays
-// 2.1.321's "0.128.0". Prompt bodies, beta set, dispatch id, request class
-// and billing segments are 2.1.280's, all of which the 2.1.354 binary still
-// carries (thinking-binding-controls included: 2.1.354 sends
-// thinking.block_binding). Replace this with a real profile once a claude-cli
-// capture of a 5.6 conversation exists.
+// profile56 uses the release metadata observed in successful claude-cli
+// 2.1.355 follow-up requests for both Opus and Sonnet 5.6. Neither capture
+// contains the initial system prompt, so retain the existing prompt bodies.
+// The captures have different billing suffixes; derive one per conversation.
 var profile56 = claudeCodeProfile{
 	agent:             ccAgentOpus55,
 	output:            ccOutputOpus55,
-	cliVersion:        "2.1.354",
+	cliVersion:        "2.1.355",
+	stainlessRuntime:  "v26.12.1",
 	stainlessVersion:  "0.128.0",
 	billingPromptID:   true,
 	billingTurnOrigin: true,

@@ -322,7 +322,7 @@ func Start(opts Options) (*Server, error) {
 	)
 
 	go func() {
-		if serveErr := s.srv.Serve(ln); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+		if serveErr := s.srv.Serve(s.ln); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 			s.logger().Error("OAuth helper server stopped", "error", serveErr)
 		}
 	}()
