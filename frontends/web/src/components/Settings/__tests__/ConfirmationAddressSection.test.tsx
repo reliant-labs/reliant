@@ -52,9 +52,6 @@ describe("ConfirmationAddressSection", () => {
     fireEvent.change(screen.getByLabelText("New security code address"), { target: { value: "new@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Send codes" }));
     expect(mocks.begin).toHaveBeenCalledWith({ newAddress: "new@example.com" }, expect.anything());
-
-    const begun = mocks.begin.mock.calls[0][1] as Callbacks;
-    begun.onSuccess?.({ fromSentTo: "m***@example.com", toSentTo: "n***@example.com", oneCode: false });
   });
 
   it("asks for both codes, then confirms", () => {
