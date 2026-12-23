@@ -11,7 +11,8 @@
 # for false claims: something the agent said it did and never called a tool
 # for; a tool call written out as text, which would be read aloud, is counted
 # too. VOICE_EVAL_OUT=<file> saves the conversations and VOICE_EVAL_CASES=<regexp>
-# picks cases by id. A DEV script: it calls live models, which costs money, and
+# picks cases by id. Requests are what the voice service sends, which sets no
+# temperature; VOICE_EVAL_TEMPERATURE=<n> tries one. A DEV script: it calls live models, which costs money, and
 # is part of no gate.
 #
 # With VOICE_EVAL_URL and VOICE_EVAL_KEY set it uses that OpenAI-compatible
