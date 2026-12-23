@@ -66,6 +66,7 @@ const UNAVAILABLE_OF: Record<WireUnavailable, AdminUnavailable> = {
   [WireUnavailable.NO_CAPABILITY]: "no_capability",
   [WireUnavailable.KEYS_NOT_DELIVERED]: "keys_not_delivered",
   [WireUnavailable.ROLE_UNHELD]: "role_unheld",
+  [WireUnavailable.PERSON_REQUIRED]: "person_required",
 };
 
 const STATUS_OF: Record<WireStatus, AdminRunStatus> = {
