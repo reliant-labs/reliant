@@ -13,6 +13,69 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.79.0" description="December 23, 2026">
+### 1 new feature, 5 fixes and 3 other changes
+
+Every pull request merged since v1.78.2 (set v1.72.0-rc.2, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **autopilot: the issue worker can be allowed to edit deploy configuration (off by default)** [#4959](https://github.com/reliant-labs/reliant/pull/4959)
+
+#### Changed
+
+- **release-gate: the hotfix test does not inherit the nightly gate's RG_RACE** [#4954](https://github.com/reliant-labs/reliant/pull/4954)
+- **pin: forge@918fb005eb51 (newest full-green forge main)** [#4974](https://github.com/reliant-labs/reliant/pull/4974)
+- **worktree: fixtures answer the missing-checkout probe; web guards fit the gate budget** [#4981](https://github.com/reliant-labs/reliant/pull/4981)
+
+#### Fixed
+
+- **llm: align Claude 5.6 subscription requests** [#4952](https://github.com/reliant-labs/reliant/pull/4952)
+- **workflow: a project repo missing on the machine no longer fails a run's worktree** [#4956](https://github.com/reliant-labs/reliant/pull/4956)
+- **web: a read the server does not implement yet is absent, not an error report** [#4955](https://github.com/reliant-labs/reliant/pull/4955)
+- **workflow: a finally or on_failure handler outlasts the wait for its machine** [#4960](https://github.com/reliant-labs/reliant/pull/4960)
+- **desktop: opening the app no longer stops a `reliant daemon` you run yourself (launchd, a systemd system service, nohup); if you run one beside the app, update the app** [#4978](https://github.com/reliant-labs/reliant/pull/4978)
+
+</Update>
+
+<Update label="v1.78.0" description="December 22, 2026">
+### 1 new feature, 1 fix and 3 other changes
+
+Every pull request merged since v1.77.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **models: add Claude Haiku 5.5 to fast and cheap, expand Fable 5.2 support** [#4945](https://github.com/reliant-labs/reliant/pull/4945)
+
+#### Changed
+
+- **pin: @reliantlabs/forge-web-runtime@0.14.8, as promoted in v1.70.0-rc.2** [#4942](https://github.com/reliant-labs/reliant/pull/4942)
+- **quarantine flaky TestDrainAgentMessages_ConcurrentDrainsInOneChatDoNotConflict (internal/workflow/runtime/activities/handlers)** [#4946](https://github.com/reliant-labs/reliant/pull/4946)
+- **pin: forge@cb9a92da1bca (newest full-green forge main)** [#4948](https://github.com/reliant-labs/reliant/pull/4948)
+
+#### Fixed
+
+- **web: Add to Home Screen opens its steps over the phone's nav, not inside it** [#4947](https://github.com/reliant-labs/reliant/pull/4947)
+
+</Update>
+
+<Update label="v1.77.0" description="December 22, 2026">
+### 2 new features and 2 other changes
+
+Every pull request merged since v1.76.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **chat: give chats without a project web, code search, image and question tools** [#4931](https://github.com/reliant-labs/reliant/pull/4931)
+- **web: the alert inbox shows one entry per Alertmanager notification group, its alerts listed under it** [#4940](https://github.com/reliant-labs/reliant/pull/4940)
+
+#### Changed
+
+- **pin: forge@0d386ba296d3 (newest full-green forge main)** [#4939](https://github.com/reliant-labs/reliant/pull/4939)
+- **move GitHub Actions to Node 24 versions** [#4941](https://github.com/reliant-labs/reliant/pull/4941)
+
+</Update>
+
 <Update label="v1.76.0" description="December 22, 2026">
 ### 1 new feature, 3 fixes and 2 other changes
 
