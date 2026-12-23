@@ -8,10 +8,12 @@ import { ConfigScope } from "@/gen/reliant/v1/common_pb";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { MCPSettings } from "../MCPSettings";
+import { MASKED_SECRET_PREFIX } from "../MCPSecretInput";
 
 const listServersMock = vi.fn();
 const listRecommendedMock = vi.fn();
 const restartServerMock = vi.fn();
+const updateServerConfigMock = vi.fn();
 const updatePreferencesMock = vi.fn();
 
 vi.mock("../../../store/projectStore", () => ({
@@ -85,6 +87,7 @@ describe("MCPSettings", () => {
         "MCPService.ListServers": (req) => listServersMock(req),
         "MCPService.ListRecommended": (req) => listRecommendedMock(req),
         "MCPService.RestartServer": (req) => restartServerMock(req),
+        "MCPService.UpdateServerConfig": (req) => updateServerConfigMock(req),
       }),
     );
   });
@@ -162,5 +165,99 @@ describe("MCPSettings", () => {
 
     await waitFor(() => expect(restartServerMock).toHaveBeenCalledWith(expect.objectContaining({ projectId: "project-test", name: "github" })));
     await waitFor(() => expect(listServersMock).toHaveBeenCalledTimes(2));
+  });
+
+  describe("Configure edits the settings the installed server really reads", () => {
+    // The catalog's postgres entry now runs DBHub and reads DSN.
+    const postgresEntry = {
+      name: "postgres",
+      displayName: "PostgreSQL",
+      description: "Read-only SQL",
+      category: "Database",
+      setupRequired: true,
+      configFields: [{ key: "DSN", label: "PostgreSQL Connection String", type: "password", required: true }],
+      config: { command: "bash", args: ["-lc", "exec npx -y @bytebase/dbhub@2.4.0 --transport stdio"], env: ["DSN="], type: "stdio" },
+      installed: true,
+    };
+    const storedConnection = `${MASKED_SECRET_PREFIX}/old`;
+
+    async function openConfigure(server: Record<string, unknown>) {
+      listServersMock.mockResolvedValue({ servers: [server] });
+      listRecommendedMock.mockResolvedValue({ recommended: [postgresEntry] });
+      updateServerConfigMock.mockResolvedValue({ success: true, name: "postgres" });
+      renderSettings();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: /^Server settings for/ }));
+      await user.click(screen.getByRole("button", { name: /^(Configure|Complete Setup)$/ }));
+      return user;
+    }
+
+    it("edits an old postgres install's POSTGRES_CONNECTION_STRING and never sends DSN", async () => {
+      // Installed from the previous catalog entry: its command reads
+      // POSTGRES_CONNECTION_STRING, so the server does not name it as running
+      // the postgres entry (no recommendedName).
+      const user = await openConfigure({
+        name: "postgres",
+        connected: false,
+        enabled: true,
+        scope: ConfigScope.PROJECT,
+        toolCount: 0,
+        config: {
+          command: "bash",
+          args: ["-lc", 'npx -y @modelcontextprotocol/server-postgres "$POSTGRES_CONNECTION_STRING"'],
+          env: [`POSTGRES_CONNECTION_STRING=${storedConnection}`],
+          type: "stdio",
+        },
+      });
+
+      expect(screen.queryByText("PostgreSQL Connection String")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("POSTGRES_CONNECTION_STRING (stored, hidden)")).toHaveValue(storedConnection);
+
+      await user.click(screen.getByRole("button", { name: "Replace" }));
+      await user.type(screen.getByLabelText("POSTGRES_CONNECTION_STRING"), "postgresql://new@db/app");
+      await user.click(screen.getByRole("button", { name: "Update" }));
+
+      await waitFor(() => expect(updateServerConfigMock).toHaveBeenCalledTimes(1));
+      const req = updateServerConfigMock.mock.calls[0][0];
+      expect(req.name).toBe("postgres");
+      expect(req.env).toEqual({ POSTGRES_CONNECTION_STRING: "postgresql://new@db/app" });
+      expect(req.env).not.toHaveProperty("DSN");
+    });
+
+    it("offers the entry's guided fields to an install that runs the entry", async () => {
+      await openConfigure({
+        name: "postgres",
+        connected: true,
+        enabled: true,
+        scope: ConfigScope.PROJECT,
+        toolCount: 2,
+        recommendedName: "postgres",
+        config: { ...postgresEntry.config, env: [`DSN=${storedConnection}`] },
+      });
+
+      expect(screen.getByText("PostgreSQL Connection String")).toBeInTheDocument();
+      expect(screen.queryByText("POSTGRES_CONNECTION_STRING")).not.toBeInTheDocument();
+    });
+
+    it("does not mark a custom server that only shares a recommended name as needing setup", async () => {
+      listServersMock.mockResolvedValue({
+        servers: [
+          {
+            name: "postgres",
+            connected: false,
+            enabled: true,
+            scope: ConfigScope.PROJECT,
+            toolCount: 0,
+            config: { command: "my-postgres-mcp", type: "stdio" },
+          },
+        ],
+      });
+      listRecommendedMock.mockResolvedValue({ recommended: [postgresEntry] });
+      renderSettings();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: /^Server settings for/ }));
+      expect(screen.getByRole("button", { name: "Configure" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Complete Setup" })).not.toBeInTheDocument();
+    });
   });
 });

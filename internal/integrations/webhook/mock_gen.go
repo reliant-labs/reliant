@@ -321,3 +321,46 @@ func (m *MockUserConfigured) UserConfiguresWebhookCalls() []MockUserConfiguredUs
 
 // Compile-time check.
 var _ UserConfigured = (*MockUserConfigured)(nil)
+
+// forge:section MockAccessRouted
+// forge:hash=5e7dd2a50404f897224488f0c68e81b939fab7cc70b9da93776a10a0160a0913
+
+// MockAccessRouted is a test mock for the AccessRouted interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockAccessRouted.<Method>Func not set" error.
+type MockAccessRouted struct {
+	contractkit.Recorder
+	AccessRoutingFunc func() AccessRouting
+}
+
+// AccessRouting records the call and delegates to AccessRoutingFunc when set.
+func (m *MockAccessRouted) AccessRouting() AccessRouting {
+	m.Recorder.Record("AccessRouting")
+	if m.AccessRoutingFunc != nil {
+		return m.AccessRoutingFunc()
+	}
+	return 0
+}
+
+// MockAccessRoutedAccessRoutingCall is one recorded call of MockAccessRouted.AccessRouting, one
+// field per parameter.
+type MockAccessRoutedAccessRoutingCall struct {
+}
+
+// AccessRoutingCalls returns every recorded AccessRouting call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AccessRouting").
+func (m *MockAccessRouted) AccessRoutingCalls() []MockAccessRoutedAccessRoutingCall {
+	var out []MockAccessRoutedAccessRoutingCall
+	for range m.Recorder.Calls("AccessRouting") {
+		var r MockAccessRoutedAccessRoutingCall
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ AccessRouted = (*MockAccessRouted)(nil)

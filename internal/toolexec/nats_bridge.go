@@ -706,11 +706,17 @@ func (b *NATSToolBridge) respondDaemonCommand(ctx context.Context, msg *nats.Msg
 		return
 	}
 
-	respData, _ := json.Marshal(map[string]interface{}{
+	reply := map[string]interface{}{
 		"success":       resp.Success,
 		"payload":       resp.Payload,
 		"error_message": resp.ErrorMessage,
-	})
+	}
+	// Only the code a daemon may answer with: the others are this gateway's
+	// own account of the round trip, and the requester trusts them as such.
+	if !resp.Success && resp.ErrorCode == ErrorCodeDaemonUpdating {
+		reply["error_code"] = resp.ErrorCode
+	}
+	respData, _ := json.Marshal(reply)
 	// A reply exceeding the NATS server's max_payload can't transit as a
 	// single message — and the old `_ = msg.Respond(...)` DISCARDED the
 	// publish error, so the caller waited out its full timeout with zero

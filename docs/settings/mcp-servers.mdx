@@ -27,65 +27,56 @@ Reliant stores MCP server configs in scoped files:
 When resolving servers, Reliant merges these scopes with precedence:
 `Global < Project < Project Local`.
 
-## Built-in MCP Server Support
+## Recommended MCP Servers
 
-Reliant comes with example configurations for common MCP servers.
+**Settings → MCP Servers → Discover** lists servers Reliant recommends, each installable in one step. Servers that need a key ask for it during setup.
 
-### Filesystem Server
+| Server | What it does | Runs |
+|--------|--------------|------|
+| Chrome DevTools | Inspect and debug web pages in a headless Chrome | On your machine (`npx`) |
+| Playwright | Browser automation, screenshots and end-to-end checks | On your machine (`npx`) |
+| Serena | Symbol-level code search and refactoring with language servers | On your machine (`uvx`), one process per project |
+| Context7 | Version-specific library documentation | Hosted by Context7 |
+| GitHub | Pull requests, issues and code search | Hosted by GitHub |
+| PostgreSQL | Schemas and read-only SQL, through DBHub | On your machine (`npx`, Node.js 22.5+) |
+| Linear | Issues, projects and workflows | Hosted by Linear |
+| AWS | Read-only AWS CLI commands with your local credentials | On your machine (`uvx`) |
+| Stripe | Customers, payments and subscriptions, and Stripe docs | Hosted by Stripe |
 
-Provides tools for file system operations with scoped access.
+Servers that run on your machine need `npx` (Node.js) or `uvx` ([uv](https://docs.astral.sh/uv/)) installed there. Every package is pinned to a tested version.
+
+Installing writes the server into `mcp.json` in the scope you choose. A hosted server keeps your key in its `env` block and references it from its header, so the key never appears in the URL or on a command line:
 
 ```json
 {
   "mcpServers": {
-    "filesystem": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "${PWD}"]
+    "linear": {
+      "type": "http",
+      "url": "https://mcp.linear.app/mcp",
+      "env": { "LINEAR_API_KEY": "lin_api_..." },
+      "headers": { "Authorization": "Bearer ${LINEAR_API_KEY}" }
     }
   }
 }
 ```
 
-Capabilities: read and write files, list directories, and search files, scoped to prevent access outside allowed paths.
+Changes to this list never change a server you already installed: it keeps the configuration it was installed with until you edit, reinstall or remove it.
 
-### GitHub Server
+### Servers that need attention
 
-Integrates with GitHub for repository operations.
+Some servers an earlier version of this list installed are now known to be broken or unsafe. If one of yours is, **Settings → MCP Servers → Installed** shows it in a panel above the list, with what is wrong and one fix, and tags its card **Needs attention**. Nothing changes until you click.
 
-```json
-{
-  "mcpServers": {
-    "github": {
-      "command": "uvx",
-      "args": ["mcp-server-github"],
-      "env": {
-        "GITHUB_TOKEN": "${GITHUB_TOKEN}"
-      }
-    }
-  }
-}
-```
+| Installed as | Problem | Fix |
+|--------------|---------|-----|
+| `@modelcontextprotocol/server-postgres` | A query can get past its read-only mode | **Replace** with PostgreSQL (DBHub). Setup asks for the connection string again: it is stored under a new setting, `DSN`. |
+| `linear-mcp-server` | Searches that find an issue never return | **Replace** with Linear's hosted server. Your saved key is kept. |
+| Zen (`zen-mcp-server`), `mcp-server-sqlite` | A fresh copy crashes as it starts | **Remove**. There is no replacement. |
+| `@modelcontextprotocol/server-github` | Archived and no longer maintained | **Replace** with GitHub's hosted server. Your saved token is kept. |
+| Serena from `git+https://github.com/oraios/serena` | Saved without `dirScoped`, so every project shares one copy | **Replace** with the pinned Serena, one copy per project. |
 
-Capabilities: create and manage issues, list and update PRs, search repositories, and manage branches.
+A server is matched on the command it runs, not on its name, so a renamed install is flagged and a custom server that only shares a name is not. A disabled server is not flagged until you enable it.
 
-**Setup**: Create a personal access token at [github.com/settings/tokens](https://github.com/settings/tokens), grant appropriate scopes, and set the `GITHUB_TOKEN` environment variable.
-
-### SQLite Server
-
-Provides database query capabilities.
-
-```json
-{
-  "mcpServers": {
-    "sqlite": {
-      "command": "uvx",
-      "args": ["mcp-server-sqlite", "--db-path", "${HOME}/mcp-data.db"]
-    }
-  }
-}
-```
-
-Capabilities: execute SQL queries, inspect database schemas, and analyze data.
+**Replace** installs the new server under the same name, in the same scope. If the new server does not start, the old one is put back as it was. **Remove** deletes the server from every scope it is in, with any key saved for it; if it is in Global, your other projects lose it too, and the panel says so.
 
 ## Adding Custom MCP Servers
 
@@ -318,20 +309,19 @@ Always scope MCP servers to minimal necessary access:
 ```json
 {
   "mcpServers": {
-    "filesystem": {
+    "playwright": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "${PWD}"]
+      "args": ["-y", "@playwright/mcp@0.0.88", "--headless", "--isolated"]
     },
     "github": {
-      "command": "uvx",
-      "args": ["mcp-server-github"],
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
       "env": {
-        "GITHUB_TOKEN": "${GITHUB_TOKEN}"
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+      },
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}"
       }
-    },
-    "database": {
-      "command": "uvx",
-      "args": ["mcp-server-sqlite", "--db-path", "${PWD}/app.db"]
     },
     "custom_tools": {
       "command": "python",

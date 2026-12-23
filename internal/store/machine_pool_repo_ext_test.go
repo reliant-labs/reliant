@@ -192,6 +192,19 @@ func TestMachinePoolQueries(t *testing.T) {
 			t.Fatalf("a's CPUs from %q = %v, want %v", c.stats, a.CPUs, c.want)
 		}
 	}
+	// Restarting follows what its daemon last reported: a drain, then the
+	// update given up (staged again) and the machine serving.
+	for _, c := range []struct {
+		state string
+		want  bool
+	}{{"staged", false}, {"updating", true}, {"drained", true}, {"staged", false}, {"", false}} {
+		if err := store.SetDaemonAttachmentUpgrade(ctx, env.ORM, "mp-a", core.DaemonUpgrade{State: c.state}); err != nil {
+			t.Fatal(err)
+		}
+		if a := memberA(); a.Restarting != c.want || a.Phase != "connected" {
+			t.Fatalf("a while %q = %+v, want connected, restarting %v", c.state, a, c.want)
+		}
+	}
 	if _, err := env.ORM.Bun().NewRaw(`UPDATE daemon_attachment SET attached_at = NOW() WHERE daemon_id = 'mp-a'`).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

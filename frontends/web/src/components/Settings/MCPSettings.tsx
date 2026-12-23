@@ -37,15 +37,77 @@ import { MCPTabs } from "./MCPTabs";
 import { MCPInstalledTab } from "./MCPInstalledTab";
 import { MCPDiscoverTab } from "./MCPDiscoverTab";
 import { MCPSetupWizard } from "./MCPSetupWizard";
+import { editableServerFor } from "./mcpRecommendedMatch";
+import type { AttentionServer } from "./MCPAttentionPanel";
 import Modal from "../forge-ui/modal";
 import { SettingsPageHeader } from "./SettingsPageHeader";
 import { SettingsProjectScope } from "./SettingsProjectScope";
 
 type MainTab = "installed" | "discover";
-type WizardMode = "install" | "edit";
+type WizardMode = "install" | "edit" | "replace";
 
 const NO_SERVERS: MCPServer[] = [];
 const NO_RECOMMENDED: RecommendedServer[] = [];
+
+/**
+ * The config InstallServer is sent for a recommended entry: the entry's own,
+ * with the values entered merged over its env template.
+ */
+function entryInstallConfig(
+  server: RecommendedServer,
+  envConfig: Record<string, string>,
+  overrides?: Partial<MCPServerConfig>,
+): MCPServerConfig {
+  const config: MCPServerConfig = { ...server.config };
+
+  const mergedEnv: Record<string, string> = {};
+  if (server.config.env) {
+    server.config.env.forEach((envVar) => {
+      const [key, ...valueParts] = envVar.split("=");
+      mergedEnv[key] = valueParts.join("=");
+    });
+  }
+
+  Object.entries(envConfig).forEach(([key, value]) => {
+    if (value && value.trim()) {
+      mergedEnv[key] = value;
+    }
+  });
+
+  if (Object.keys(mergedEnv).length > 0) {
+    config.env = Object.entries(mergedEnv).map(([k, v]) => `${k}=${v}`);
+  }
+
+  if (overrides) {
+    if (overrides.command !== undefined) config.command = overrides.command;
+    if (overrides.args !== undefined) config.args = overrides.args;
+    if (overrides.type !== undefined) config.type = overrides.type;
+    if (overrides.url !== undefined) config.url = overrides.url;
+    if (overrides.headers !== undefined) config.headers = overrides.headers;
+  }
+  return config;
+}
+
+/**
+ * The stored values a replacement entry's settings carry over: each of the
+ * entry's fields the installed server has a value for under the same key,
+ * as listed (masked). InstallServer restores a masked value from the one
+ * stored under its key in the same scope, so the secret never reaches here.
+ */
+function carriedOverSettings(server: MCPServer, entry: RecommendedServer): Record<string, string> {
+  const listed = new Map(
+    (server.config.env ?? []).map((envVar) => {
+      const [key, ...valueParts] = envVar.split("=");
+      return [key, valueParts.join("=")] as const;
+    }),
+  );
+  const carried: Record<string, string> = {};
+  for (const field of entry.configFields ?? []) {
+    const value = listed.get(field.key);
+    if (value) carried[field.key] = value;
+  }
+  return carried;
+}
 
 const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) return error.message;
@@ -200,6 +262,9 @@ export function MCPSettings() {
   const [wizardInitialConfig, setWizardInitialConfig] = useState<
     Record<string, string>
   >({});
+  // replace: the installed server the wizard's entry replaces.
+  const [replaceTarget, setReplaceTarget] = useState<AttentionServer | null>(null);
+  const [replacingServers, setReplacingServers] = useState<Set<string>>(new Set());
 
   const { defaultMcpScope } = useScopePreferences().data;
   const { mutateAsync: updatePreferences } = useUpdateScopePreferences();
@@ -247,34 +312,7 @@ export function MCPSettings() {
 
     setInstallingServers((prev) => new Set(prev).add(server.name));
     try {
-      const config: MCPServerConfig = { ...server.config };
-
-      const mergedEnv: Record<string, string> = {};
-      if (server.config.env) {
-        server.config.env.forEach((envVar) => {
-          const [key, ...valueParts] = envVar.split("=");
-          mergedEnv[key] = valueParts.join("=");
-        });
-      }
-
-      Object.entries(envConfig).forEach(([key, value]) => {
-        if (value && value.trim()) {
-          mergedEnv[key] = value;
-        }
-      });
-
-      if (Object.keys(mergedEnv).length > 0) {
-        config.env = Object.entries(mergedEnv).map(([k, v]) => `${k}=${v}`);
-      }
-
-      if (options?.configOverrides) {
-        const overrides = options.configOverrides;
-        if (overrides.command !== undefined) config.command = overrides.command;
-        if (overrides.args !== undefined) config.args = overrides.args;
-        if (overrides.type !== undefined) config.type = overrides.type;
-        if (overrides.url !== undefined) config.url = overrides.url;
-        if (overrides.headers !== undefined) config.headers = overrides.headers;
-      }
+      const config = entryInstallConfig(server, envConfig, options?.configOverrides);
 
       const response = await installServer.mutateAsync({
         projectId: currentProjectId,
@@ -309,6 +347,75 @@ export function MCPSettings() {
         return next;
       });
     }
+  };
+
+  /**
+   * Replace an installed server that needs attention with the recommended
+   * entry that replaces it: InstallServer with the entry's config, under the
+   * server's own name and in the scope it is listed from, its stored values
+   * carried over masked. A replacement that does not start is undone by the
+   * server, which puts the old one back.
+   */
+  const doReplace = async (
+    server: AttentionServer,
+    entry: RecommendedServer,
+    envConfig: Record<string, string>,
+  ) => {
+    if (!currentProjectId) return;
+
+    setReplacingServers((prev) => new Set(prev).add(server.name));
+    try {
+      const response = await installServer.mutateAsync({
+        projectId: currentProjectId,
+        name: server.name,
+        config: configToProto(entryInstallConfig(entry, envConfig)),
+        scope: server.scope,
+      });
+      if (!response.success) {
+        throw new Error(response.message || "The new server did not start");
+      }
+      toast.success(`${server.name} now runs ${entry.displayName}'s recommended server`);
+    } catch (error) {
+      console.error("Failed to replace server:", error);
+      reportError(error, { component: 'mcp_settings', operation: 'replace', server_name: server.name });
+      toast.error(`Failed to replace ${server.name}: ${getErrorMessage(error)}`);
+      throw error;
+    } finally {
+      setReplacingServers((prev) => {
+        const next = new Set(prev);
+        next.delete(server.name);
+        return next;
+      });
+    }
+  };
+
+  // A fix in flight: a Replace, or a Remove from the panel or the card.
+  const attentionBusy = useMemo(() => {
+    const busy = new Set(replacingServers);
+    for (const [name, action] of Object.entries(serverActions)) {
+      if (action === "remove") busy.add(name);
+    }
+    return busy;
+  }, [replacingServers, serverActions]);
+
+  const handleReplace = (server: AttentionServer) => {
+    const entry = server.attention.replacement
+      ? recommendedByName.get(server.attention.replacement)
+      : undefined;
+    if (!entry) {
+      toast.error(`The server that replaces ${server.name} is not available`);
+      return;
+    }
+    const carried = carriedOverSettings(server, entry);
+    if (server.attention.needsSetup) {
+      setWizardMode("replace");
+      setWizardInitialConfig(carried);
+      setReplaceTarget(server);
+      setWizardServer(entry);
+      return;
+    }
+    // A failure is reported by doReplace; the panel stays as it was.
+    void doReplace(server, entry, carried).catch(() => undefined);
   };
 
   const handleRestart = async (serverName: string) => {
@@ -444,6 +551,11 @@ export function MCPSettings() {
     }
   };
 
+  const closeWizard = () => {
+    setWizardServer(null);
+    setReplaceTarget(null);
+  };
+
   const openInstallWizard = (server: RecommendedServer) => {
     setWizardMode("install");
     setWizardInitialConfig({});
@@ -451,9 +563,9 @@ export function MCPSettings() {
   };
 
   const openEditWizard = (server: MCPServer) => {
-    const recommended = recommendedByName.get(server.name);
-    if (!recommended) {
-      toast.info("This server does not expose guided configuration fields yet");
+    const editable = editableServerFor(server, recommendedByName);
+    if (!editable) {
+      toast.info("This server has no settings to edit");
       return;
     }
 
@@ -470,7 +582,7 @@ export function MCPSettings() {
 
     setWizardMode("edit");
     setWizardInitialConfig(currentEnv);
-    setWizardServer(recommended);
+    setWizardServer(editable);
   };
 
 
@@ -481,6 +593,11 @@ export function MCPSettings() {
     options?: { configOverrides?: Partial<MCPServerConfig> },
   ) => {
     if (!wizardServer) return;
+    if (wizardMode === "replace" && replaceTarget) {
+      await doReplace(replaceTarget, wizardServer, envConfig);
+      closeWizard();
+      return;
+    }
     await doInstall(wizardServer, envConfig, scope, rememberScope, options);
     setWizardServer(null);
   };
@@ -615,6 +732,8 @@ export function MCPSettings() {
             onMoveScope={handleMoveServerScope}
             onViewTools={handleViewServerTools}
             onRemove={handleUninstall}
+            onReplace={handleReplace}
+            attentionBusy={attentionBusy}
             onGoToDiscover={() => setActiveTab("discover")}
             loadingActions={serverActions}
           />
@@ -660,7 +779,9 @@ export function MCPSettings() {
           defaultScope={defaultMcpScope}
           onInstall={handleWizardInstall}
           onUpdate={handleWizardUpdate}
-          onClose={() => setWizardServer(null)}
+          onClose={closeWizard}
+          replaceName={replaceTarget?.name}
+          replaceNote={replaceTarget?.attention.setupNote}
         />
       )}
 

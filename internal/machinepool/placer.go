@@ -285,7 +285,7 @@ func memberFromRow(r core.MachinePoolMemberRow) (Member, error) {
 		DaemonID: r.DaemonID, Name: r.Name, Size: r.Size, Phase: Phase(r.Phase),
 		// The machine's runs include the pool's: never read below them.
 		LiveRuns: max(r.MachineLiveRuns, r.LiveRuns), PoolRuns: r.LiveRuns, CPUs: r.CPUs,
-		Installed: r.Installed, Verified: r.Verified,
+		Installed: r.Installed, Verified: r.Verified, Restarting: r.Restarting,
 		CatalogDigest: digest, CatalogPushedAt: pushed,
 	}, nil
 }

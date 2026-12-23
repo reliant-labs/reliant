@@ -238,6 +238,12 @@ const livePlacementSQL = `EXISTS (
 //
 // poolExpr (a placeholder) scopes both to one pool; "" counts every pool's,
 // and every labels placement: a machine's whole load.
+//
+// The chats are found from the live root workflows, as machineLiveRunsSQL's
+// are and for the same reason: read by (pool, member), every chat the pool
+// ever placed there was tested for a live root, 22,552 of them on prod's
+// busiest member (2026-12-22) against 48 live runs in all, and placement
+// counts under the pool's row lock (machinepool.SlotGuardFor).
 func memberLiveRunsSQL(daemonExpr, poolExpr string) string {
 	chatPool, placementPool := "ch.machine_pool_id IS NOT NULL", "TRUE"
 	if poolExpr != "" {
@@ -246,7 +252,8 @@ func memberLiveRunsSQL(daemonExpr, poolExpr string) string {
 	}
 	return `(SELECT count(DISTINCT live.chat_id) FROM (
     SELECT ch.id AS chat_id FROM chats ch
-    WHERE ` + chatPool + ` AND ch.active_daemon_id = ` + daemonExpr + ` AND ` + liveRootSQL + `
+    WHERE ch.id IN (SELECT w.chat_id FROM workflows w WHERE ` + liveRootWorkflowSQL + `)
+      AND ` + chatPool + ` AND ch.active_daemon_id = ` + daemonExpr + ` AND ` + liveRootSQL + `
     UNION ALL
     SELECT p.chat_id FROM run_machine_placements p
     WHERE ` + placementPool + ` AND p.daemon_id = ` + daemonExpr + ` AND ` + livePlacementSQL + `
@@ -412,6 +419,7 @@ func ListLabelledMachines(ctx context.Context, db orm.Context, userID string, la
 		LiveRuns        int        `bun:"live_runs"`
 		MachineLiveRuns int        `bun:"machine_live_runs"`
 		ResourceStats   string     `bun:"resource_stats"`
+		UpgradeState    string     `bun:"upgrade_state"`
 	}
 	err = db.Bun().NewRaw(`
 SELECT d.id AS daemon_id,
@@ -435,7 +443,8 @@ SELECT d.id AS daemon_id,
     c.workflows_json, c.presets_json, c.pushed_at,
     `+liveRuns+` AS live_runs,
     `+machineLiveRunsSQL("d.id")+` AS machine_live_runs,
-    COALESCE(att.resource_stats, '') AS resource_stats
+    COALESCE(att.resource_stats, '') AS resource_stats,
+    COALESCE(att.upgrade_state, '') AS upgrade_state
 FROM daemons d
 LEFT JOIN project_machine_catalogs c ON c.project_id = ?2 AND c.daemon_id = d.id
 LEFT JOIN daemon_attachment att ON att.daemon_id = d.id AND att.user_id = d.user_id
@@ -451,6 +460,7 @@ ORDER BY name, d.id`, userID, string(selector), projectID, poolID).Scan(ctx, &ro
 			Installed: r.Installed, Verified: r.Verified,
 			WorkflowsJSON: r.WorkflowsJSON, PresetsJSON: r.PresetsJSON, CatalogPushedAt: r.CatalogPushedAt,
 			LiveRuns: r.LiveRuns, MachineLiveRuns: r.MachineLiveRuns, CPUs: reportedCPUs(r.ResourceStats),
+			Restarting: r.Phase == "connected" && core.DaemonUpgrade{State: r.UpgradeState}.Restarting(),
 		}
 	}
 	return out, nil

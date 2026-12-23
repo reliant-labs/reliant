@@ -91,7 +91,10 @@ type MachinePoolMemberRow struct {
 	Installed bool
 	// Verified: the checkout was seen on the machine's disk since its current
 	// connection (project_daemons.verified_at >= daemon_attachment.attached_at).
-	Verified        bool
+	Verified bool
+	// Restarting: the machine is connected and its daemon reports it is
+	// draining for a restart (DaemonUpgrade.Restarting).
+	Restarting      bool
 	WorkflowsJSON   *string
 	PresetsJSON     *string
 	CatalogPushedAt *time.Time

@@ -50,6 +50,9 @@ import { useVirtualizer, type ReactVirtualizer, type VirtualItem } from "@tansta
 /** Within this many px of the end counts as "at the bottom" (following). */
 export const END_THRESHOLD_PX = 4;
 
+/** How long the scroll that opens a transcript at its end may take to land. */
+const OPENING_MS = 1000;
+
 /**
  * While a press is held, no position counts as "at the end": the
  * virtualizer's at-end checks compare a non-negative distance against this.
@@ -155,6 +158,9 @@ export function useTimelineVirtualizer(params: {
   const [footerHeight, setFooterHeight] = useState(0);
   const [atBottom, setAtBottom] = useState(true);
   const atBottomRef = useRef(true);
+  // When the opening scroll to the end began; null once it has landed. Until
+  // then the reader is on the way to the end, wherever scrollTop is.
+  const openingSinceRef = useRef<number | null>(null);
   // State, not a ref: the threshold is an option the adapter re-applies on
   // every render, so the suspension has to be part of what we render with.
   const [pressHeld, setPressHeld] = useState(false);
@@ -209,6 +215,7 @@ export function useTimelineVirtualizer(params: {
       // an unconditional setState would re-render the transcript on each one,
       // undoing directDomUpdates.
       const next = distanceFromEnd(element) <= END_THRESHOLD_PX;
+      if (next) openingSinceRef.current = null;
       if (next !== atBottomRef.current) {
         atBottomRef.current = next;
         setAtBottom(next);
@@ -232,8 +239,22 @@ export function useTimelineVirtualizer(params: {
   useLayoutEffect(() => {
     if (!scroller || openedRef.current || count === 0) return;
     openedRef.current = true;
+    openingSinceRef.current = performance.now();
     virtualizer.scrollToEnd({ behavior: "auto" });
   }, [scroller, count, virtualizer]);
+
+  // A reader who scrolls while the transcript opens has chosen where to be.
+  useEffect(() => {
+    if (!scroller) return;
+    const chose = () => {
+      openingSinceRef.current = null;
+    };
+    const events = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    for (const event of events) scroller.addEventListener(event, chose, { passive: true });
+    return () => {
+      for (const event of events) scroller.removeEventListener(event, chose);
+    };
+  }, [scroller]);
 
   // A held press suspends following; release restores it.
   useEffect(() => {
@@ -298,7 +319,11 @@ export function useTimelineVirtualizer(params: {
     const delta = paddingStart - previousPaddingStartRef.current;
     previousPaddingStartRef.current = paddingStart;
     if (!scroller || delta === 0 || count === 0) return;
-    if (atBottomRef.current && !pressHeldRef.current) {
+    // A chat whose messages are already loaded mounts before the floating bar
+    // is measured: that first measurement must not end the opening scroll at
+    // the top of the chat.
+    const opening = openingSinceRef.current !== null && performance.now() - openingSinceRef.current < OPENING_MS;
+    if ((atBottomRef.current || opening) && !pressHeldRef.current) {
       virtualizer.scrollToEnd({ behavior: "auto" });
     } else {
       virtualizer.scrollBy(delta, { behavior: "auto" });

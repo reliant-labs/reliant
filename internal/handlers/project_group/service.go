@@ -31,7 +31,7 @@ type Groups interface {
 // Members resolves a group's members for a caller, and decides which of a
 // list of projects a caller may read. projectgroups.Resolver satisfies it.
 type Members interface {
-	Resolve(ctx context.Context, userID string, groups []*core.ProjectGroup) (map[string][]projectgroups.Member, error)
+	ResolveGroups(ctx context.Context, userID string, groups []*core.ProjectGroup) (map[string]projectgroups.Resolved, error)
 	Readable(ctx context.Context, userID string, ids []string) (map[string]projectgroups.Member, error)
 }
 
@@ -61,6 +61,8 @@ type Deps struct {
 	Groups Groups
 	// Members resolves a group's members for the caller.
 	Members Members
+	// Shares shares a group's projects with its org (share.go).
+	Shares Shares
 	// Tx opens the transaction an edit reads, decides and writes in.
 	Tx TxRunner
 	// Orgs names the org a list or a create acts in. Without one (a
@@ -84,6 +86,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Members == nil {
 		return fmt.Errorf("project_group: Deps.Members is required")
+	}
+	if d.Shares == nil {
+		return fmt.Errorf("project_group: Deps.Shares is required")
 	}
 	if d.Tx == nil {
 		return fmt.Errorf("project_group: Deps.Tx is required")

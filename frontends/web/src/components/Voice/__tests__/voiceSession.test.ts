@@ -8,33 +8,45 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { micProblemOf } from "../audio";
-import { bearerProtocols, buildSettings, DEFAULT_TUNING, voiceSessionUrl } from "../voiceProtocol";
-import { VoiceSession, summarizeLatency, type SpokenTurn, type ToolRunner } from "../voiceSession";
+import { createLightTools } from "../lightTools";
+import { bearerProtocols, boundedHistory, buildSettings, DEFAULT_TUNING, resumeSessionUrl, voiceSessionUrl, type HistoryLine } from "../voiceProtocol";
+import { VoiceSession, summarizeLatency, type SpokenTurn, type ToolRunner, type TranscriptEntry } from "../voiceSession";
 import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory } from "./fakes";
 
 const URL_ = "wss://api.example.com/v1/voice/session";
 
-function setup(opts: { run?: ToolRunner["run"]; protocols?: () => Promise<string[]> } = {}) {
+function setup(opts: { run?: ToolRunner["run"]; protocols?: () => Promise<string[]>; prompt?: (said: HistoryLine[]) => Promise<string> } = {}) {
   const clock = { now: 0 };
   const { sockets, create } = socketFactory();
   const audio = new FakeAudio(clock);
-  const run = vi.fn(opts.run ?? (async () => '{"ok":true}'));
+  const run = vi.fn<ToolRunner["run"]>(opts.run ?? (async () => ({ content: '{"ok":true}' })));
+  const personSpoke = vi.fn();
+  const untrustedText = vi.fn();
+  const prepare = vi.fn(async () => ({ definitions: [{ name: "spawn_status", description: "d", parameters: { type: "object" } }], instructions: "" }));
   const turns: SpokenTurn[] = [];
   const onMicReady = vi.fn();
+  let wall = 1_000_000;
+  let key = 0;
   const session = new VoiceSession({
     url: URL_,
     protocols: opts.protocols ?? (async () => bearerProtocols("session-jwt")),
     createSocket: create,
     audio,
-    tools: { definitions: [{ name: "spawn_status", description: "d", parameters: { type: "object" } }], run },
-    prompt: "be brief",
+    tools: { prepare, run, personSpoke, untrustedText, displayName: () => "Check a sub-agent" },
+    prompt: opts.prompt ?? "be brief",
     greeting: "Hi.",
     now: () => clock.now,
-    wallNow: () => 1_000_000,
+    wallNow: () => wall,
+    newKey: () => `key-${++key}`,
     onMicReady,
     onTurn: (t) => turns.push(t),
   });
-  return { clock, sockets, audio, run, session, turns, onMicReady };
+  /** Moves the wall clock with the fake timers. */
+  const pass = async (ms: number) => {
+    wall += ms;
+    await vi.advanceTimersByTimeAsync(ms);
+  };
+  return { clock, sockets, audio, run, prepare, personSpoke, untrustedText, session, turns, onMicReady, pass };
 }
 
 async function connect(t: ReturnType<typeof setup>) {
@@ -107,6 +119,7 @@ describe("VoiceSession", () => {
     expect(ws.sent).toHaveLength(0);
 
     ws.server(SESSION_EVENT);
+    await flush(); // the tools are listed first
     const [settings] = ws.json();
     expect(settings).toMatchObject({ type: "settings", prompt: "be brief", greeting: "Hi." });
     expect((settings.tools as Array<{ name: string }>)[0].name).toBe("spawn_status");
@@ -189,7 +202,7 @@ describe("VoiceSession", () => {
     const entry = t.session.getState().transcript.find((e) => e.role === "agent");
     expect(entry).toMatchObject({ cut: true, heardChars: "First thing.".length });
     expect(t.session.getState().turns.find((x) => x.id === 2)?.cut).toBe(true);
-    expect(t.turns).toEqual([
+    expect(t.turns).toMatchObject([
       { speaker: "person", text: "Tell me everything", cut: false },
       { speaker: "agent", text: "First thing.", cut: true },
     ]);
@@ -211,7 +224,7 @@ describe("VoiceSession", () => {
     // The greeting and the reply are still playing: what was said after them waits.
     expect(t.turns).toEqual([]);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(t.turns).toEqual([
+    expect(t.turns).toMatchObject([
       { speaker: "person", text: "What's the capital of France?", cut: false },
       { speaker: "agent", text: "Paris.", cut: false },
       { speaker: "person", text: "Thanks", cut: false },
@@ -223,21 +236,124 @@ describe("VoiceSession", () => {
     const ws = await connect(t);
     ws.server({ type: "user_turn", turn_id: 2, text: "Go on", eager: false });
     ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "Sure, so" });
+    ws.server({ type: "audio_start", turn_id: 2, kind: "reply" });
+    ws.audio(48 * 500);
+    ws.server({ type: "agent_done", turn_id: 2 });
+    t.clock.now = 600; // it has sounded, and the turn is not finished yet
+    await vi.advanceTimersByTimeAsync(100);
     t.session.stop();
     expect(t.session.getState().status).toBe("ended");
-    expect(t.turns.at(-1)).toEqual({ speaker: "agent", text: "Sure, so", cut: false });
+    expect(t.turns.at(-1)).toMatchObject({ speaker: "agent", text: "Sure, so", cut: false });
     expect(ws.closed).toEqual({ code: 1000, reason: "call ended" });
     expect(t.audio.onFrame).toBeNull(); // mic released
   });
 
   it("runs a tool call in the browser and returns its result", async () => {
-    const t = setup({ run: async () => '{"chats":[]}' });
+    const t = setup({ run: async () => ({ content: '{"chats":[]}', class: "untrusted_read" }) });
     const ws = await connect(t);
     ws.server({ type: "tool_call", turn_id: 2, id: "call_1", name: "spawn_status", arguments: "{}" });
     await flush();
     expect(t.run).toHaveBeenCalledWith("spawn_status", "{}");
-    expect(ws.json().at(-1)).toEqual({ type: "tool_result", id: "call_1", content: '{"chats":[]}' });
+    expect(ws.json().at(-1)).toEqual({ type: "tool_result", id: "call_1", content: '{"chats":[]}', class: "untrusted_read" });
     expect(t.session.getState().tools[0]).toMatchObject({ name: "spawn_status", status: "ok" });
+  });
+
+  it("sends each tool's class and whether it is withheld, and none for a tool that names no class", () => {
+    const tool = { description: "d", parameters: {} };
+    const s = buildSettings({ prompt: "p", tuning: DEFAULT_TUNING, functions: [{ ...tool, name: "a", class: "action", withheldAfterUntrusted: true, displayName: "Do it" }, { ...tool, name: "b", class: "untrusted_read" }, { ...tool, name: "c" }] });
+    expect(s.tools).toEqual([
+      { ...tool, name: "a", class: "action", withheld_after_untrusted: true },
+      { ...tool, name: "b", class: "untrusted_read", withheld_after_untrusted: false },
+      { ...tool, name: "c" },
+    ]);
+  });
+
+  describe("typed lines", () => {
+    const NEW_SERVER = { ...SESSION_EVENT, resumed: false };
+    async function live(t: ReturnType<typeof setup>) {
+      await t.session.start();
+      const ws = t.sockets[0];
+      ws.server(NEW_SERVER);
+      await flush();
+      ws.server({ type: "ready" });
+      return ws;
+    }
+
+    it("go to the voice agent, show at once, and are saved as the person's turn once the server has them", async () => {
+      const t = setup();
+      const ws = await live(t);
+      expect(t.session.typeText("  Tell the checkout chat to add tests ")).toBe(true);
+      const sent = ws.json().at(-1)!;
+      expect(sent).toMatchObject({ type: "user_text", text: "Tell the checkout chat to add tests" });
+      expect(t.session.getState().transcript.at(-1)).toMatchObject({ role: "user", key: sent.client_turn_id, pending: true });
+      expect(t.turns).toEqual([]);
+      ws.server({ type: "user_turn", turn_id: 2, text: "Tell the checkout chat to add tests", eager: false, typed: true, client_turn_id: sent.client_turn_id });
+      expect(t.turns).toEqual([{ key: sent.client_turn_id, speaker: "person", text: "Tell the checkout chat to add tests", cut: false }]);
+      expect(t.session.getState().transcript).toHaveLength(1); // the same line, not a second one
+      expect(t.personSpoke).toHaveBeenCalledTimes(1);
+    });
+
+    it("typed over the agent: the cut reply is saved before the line", async () => {
+      const t = setup();
+      const ws = await live(t);
+      ws.server({ type: "agent_text", turn_id: 1, kind: "reply", text: "First. Second." });
+      ws.server({ type: "audio_start", turn_id: 1, kind: "reply" });
+      ws.audio(48 * 1000);
+      t.session.typeText("Wait");
+      const id = ws.json().at(-1)!.client_turn_id;
+      ws.server({ type: "barge_in", turn_id: 1 });
+      ws.server({ type: "turn_cut", turn_id: 1, heard: "First.", generated: "First. Second.", played_ms: 300 });
+      ws.server({ type: "user_turn", turn_id: 2, text: "Wait", eager: false, typed: true, client_turn_id: id });
+      expect(t.turns.map((x) => x.text)).toEqual(["First.", "Wait"]);
+    });
+
+    it("one the server did not take before the connection dropped is sent again, and not told as history too", async () => {
+      const t = setup();
+      const ws = await live(t);
+      ws.server({ type: "user_turn", turn_id: 1, text: "Hello", eager: false });
+      t.session.typeText("Are you there?");
+      const id = ws.json().at(-1)!.client_turn_id;
+      ws.serverClose(1006);
+      expect(t.session.typeText("And this")).toBe(true); // typed while it reconnects
+      await t.pass(300);
+      const next = t.sockets[1];
+      next.server({ ...SESSION_EVENT, session_id: "s2", resumed: true });
+      await flush();
+      next.server({ type: "ready" });
+      expect(next.json().find((m) => m.type === "settings")?.history).toEqual([{ role: "user", content: "Hello" }]);
+      expect(next.json().filter((m) => m.type === "user_text").map((m) => m.text)).toEqual(["Are you there?", "And this"]);
+      expect(next.json().find((m) => m.type === "user_text")?.client_turn_id).toBe(id);
+      expect(t.prepare).toHaveBeenCalledTimes(2); // the tools are listed again
+    });
+
+    it("hanging up before the server took one still saves it", async () => {
+      const t = setup();
+      await live(t);
+      t.session.typeText("Never answered");
+      t.session.stop();
+      expect(t.turns.map((x) => x.text)).toEqual(["Never answered"]);
+    });
+
+    it("are refused by a call that cannot take them: an older server, or a line too long", async () => {
+      const old = setup();
+      await connect(old);
+      expect(old.session.typeText("Hi")).toBe(false);
+      const t = setup();
+      await live(t);
+      expect(t.session.typeText("x".repeat(4001))).toBe(false);
+      expect(t.session.getState().transcript).toEqual([]);
+    });
+  });
+
+  it("a call the server refused itself is not run, answered or shown", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    const before = ws.json().length;
+    ws.server({ type: "tool_refused", turn_id: 2, id: "call_1", name: "send_to_chat", reason: "untrusted_content" });
+    await flush();
+    expect(t.run).not.toHaveBeenCalled();
+    expect(ws.json()).toHaveLength(before);
+    expect(t.session.getState()).toMatchObject({ tools: [], warnings: [] });
   });
 
   it("narrate asks the server to speak; the narration leaves the queue when it is spoken and is saved as an agent turn", async () => {
@@ -255,7 +371,136 @@ describe("VoiceSession", () => {
     ws.server({ type: "agent_done", turn_id: 5 });
     expect(summarizeLatency(t.session.getState().turns).count).toBe(0);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(t.turns).toEqual([{ speaker: "agent", text: "The deploy chat finished.", cut: false }]);
+    expect(t.turns).toMatchObject([{ speaker: "agent", text: "The deploy chat finished.", cut: false }]);
+  });
+
+  it("a spoken update is told to the tools as others' words when it is sent, sent again, and when it is spoken after the person spoke", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    t.session.narrate("The poem is done.");
+    expect(t.untrustedText).toHaveBeenCalledTimes(1);
+    ws.server({ type: "user_turn", turn_id: 1, text: "Start another.", eager: false });
+    expect(t.untrustedText.mock.invocationCallOrder[0]).toBeLessThan(t.personSpoke.mock.invocationCallOrder[0]);
+    ws.server({ type: "agent_text", turn_id: 2, kind: "narration", text: "The poem" });
+    ws.server({ type: "agent_text", turn_id: 2, kind: "narration", text: " is done." });
+    expect(t.untrustedText).toHaveBeenCalledTimes(2);
+
+    t.session.narrate("The build is done.");
+    ws.serverClose(1006);
+    await t.pass(300);
+    t.sockets[1].server({ ...SESSION_EVENT, resumed: true });
+    await flush();
+    t.sockets[1].server({ type: "ready" });
+    expect(t.untrustedText).toHaveBeenCalledTimes(4);
+  });
+
+  describe("an update that arrives while the person is being answered", () => {
+    const narrated = (ws: { json(): Record<string, unknown>[] }) => ws.json().filter((m) => m.type === "narrate").map((m) => m.text);
+
+    /** A session on the real tools, one action among them, as the call makes it. */
+    async function withAction() {
+      const spawn = vi.fn(async () => ({ content: '{"ok":true}' }));
+      const tools = createLightTools({ chatId: async () => "chat-1", client: { spawn }, fallback: [{ name: "spawn", description: "", parameters: {}, class: "action", withheldAfterUntrusted: true }], shared: async () => false });
+      const t = setup({ run: (name, args) => tools.run(name, args) });
+      t.prepare.mockImplementation(() => tools.prepare() as never);
+      t.personSpoke.mockImplementation(() => tools.personSpoke());
+      t.untrustedText.mockImplementation(() => tools.untrustedText());
+      return { ...t, spawn, ws: await connect(t) };
+    }
+    const act = async (ws: Awaited<ReturnType<typeof withAction>>["ws"], turn: number) => {
+      ws.server({ type: "tool_call", turn_id: turn, id: `call_${turn}`, name: "spawn", arguments: "{}" });
+      await flush();
+      await flush();
+    };
+
+    it("does not stop what they asked for: the action runs once, and the update is said after it", async () => {
+      const t = await withAction();
+      t.ws.server({ type: "user_turn", turn_id: 1, text: "Run echo harbor too.", eager: false });
+      t.session.narrate("The first command finished.");
+      await act(t.ws, 1);
+      expect(t.spawn).toHaveBeenCalledTimes(1);
+      t.ws.server({ type: "agent_done", turn_id: 1 }); // its follow-up is still to come
+      expect(narrated(t.ws)).toEqual([]);
+      t.ws.server({ type: "agent_text", turn_id: 2, kind: "followup", text: "On it." });
+      t.ws.server({ type: "agent_done", turn_id: 2 });
+      expect(narrated(t.ws)).toEqual(["The first command finished."]);
+      // From the moment it is sent, nothing acts until the person speaks.
+      await act(t.ws, 2);
+      expect(t.spawn).toHaveBeenCalledTimes(1);
+      t.ws.server({ type: "agent_text", turn_id: 3, kind: "narration", text: "It finished." });
+      await act(t.ws, 3);
+      expect(t.spawn).toHaveBeenCalledTimes(1);
+      t.ws.server({ type: "user_turn", turn_id: 4, text: "Again.", eager: false });
+      await act(t.ws, 4);
+      expect(t.spawn).toHaveBeenCalledTimes(2);
+    });
+
+    it("goes out in the gap before their next turn, in order, and does not stop that turn's action", async () => {
+      const t = await withAction();
+      t.ws.server({ type: "user_turn", turn_id: 1, text: "One.", eager: false });
+      t.session.narrate("First.");
+      t.session.narrate("Second.");
+      t.ws.server({ type: "user_turn", turn_id: 2, text: "Two.", eager: false }); // over the reply
+      expect(narrated(t.ws)).toEqual(["First.", "Second."]);
+      await act(t.ws, 2);
+      expect(t.spawn).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes out when the reply is cut, after a refused call's question, and after 45 s whatever happens", async () => {
+      const t = await withAction();
+      t.ws.server({ type: "user_turn", turn_id: 1, text: "One.", eager: false });
+      t.session.narrate("Cut.");
+      t.ws.server({ type: "turn_cut", turn_id: 1, heard: "", generated: "" });
+      expect(narrated(t.ws)).toEqual(["Cut."]);
+
+      t.ws.server({ type: "user_turn", turn_id: 2, text: "Two.", eager: false });
+      t.session.narrate("Refused.");
+      t.ws.server({ type: "tool_refused", turn_id: 2, id: "call_r", name: "spawn", reason: "untrusted_content" });
+      t.ws.server({ type: "agent_done", turn_id: 2 });
+      expect(narrated(t.ws)).toHaveLength(1);
+      t.ws.server({ type: "agent_done", turn_id: 3 });
+      expect(narrated(t.ws)).toHaveLength(2);
+
+      t.ws.server({ type: "user_turn", turn_id: 4, text: "Three.", eager: false });
+      t.session.narrate("Late.");
+      await t.pass(44_000);
+      expect(narrated(t.ws)).toHaveLength(2);
+      await t.pass(1_100);
+      expect(narrated(t.ws)).toHaveLength(3);
+    });
+
+    it("is dropped when what it asks for is settled meanwhile, but not once the server has it", async () => {
+      const t = setup();
+      const ws = await connect(t);
+      t.session.narrate("Sent.", "q-0");
+      t.session.dropNarration("q-0");
+      expect(t.session.getState().narrationQueue).toHaveLength(1); // it is still to be said
+      ws.server({ type: "user_turn", turn_id: 1, text: "One.", eager: false });
+      t.session.narrate("A question.", "q-1");
+      t.session.narrate("The build is done.");
+      t.session.dropNarration("q-1");
+      ws.server({ type: "agent_done", turn_id: 1 });
+      expect(narrated(ws)).toEqual(["Sent.", "The build is done."]);
+    });
+
+    it("goes to the next connection once when this one drops, and nowhere after a hang-up", async () => {
+      const t = setup();
+      const ws = await connect(t);
+      ws.server({ type: "user_turn", turn_id: 1, text: "One.", eager: false });
+      t.session.narrate("The poem is done.");
+      ws.serverClose(1006);
+      await t.pass(300);
+      const next = t.sockets[1];
+      next.server({ ...SESSION_EVENT, resumed: true });
+      await flush();
+      next.server({ type: "ready" });
+      expect([narrated(ws), narrated(next)]).toEqual([[], ["The poem is done."]]);
+      next.server({ type: "user_turn", turn_id: 1, text: "Two.", eager: false });
+      t.session.narrate("The build is done.");
+      t.session.stop();
+      await t.pass(60_000);
+      expect(narrated(next)).toEqual(["The poem is done."]);
+    });
   });
 
   it("an error before the session is live fails it with its code; a refused sign-in never opens a socket", async () => {
@@ -296,11 +541,224 @@ describe("VoiceSession", () => {
     ws.serverClose(1000);
     expect(t.session.getState()).toMatchObject({ status: "ended", ended: { reason: "credit_exhausted", message: "Your credit ran out." } });
     expect(t.audio.interrupts).toBe(0); // the notice finishes playing
-    expect(t.turns).toEqual([
+    expect(t.turns).toMatchObject([
       { speaker: "person", text: "Keep going", cut: false },
       { speaker: "agent", text: "Your credit ran out, so I have to stop here.", cut: false },
     ]);
     // A notice is not a reply.
     expect(summarizeLatency(t.session.getState().turns).count).toBe(0);
+  });
+
+  it("a turn keeps one key from its first partial to its saved turn", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    ws.server({ type: "user_partial", text: "what's the" });
+    const key = t.session.getState().partialKey;
+    expect(key).toBeTruthy();
+    ws.server({ type: "user_partial", text: "what's the capital" });
+    expect(t.session.getState().partialKey).toBe(key);
+    ws.server({ type: "user_turn", turn_id: 2, text: "What's the capital?", eager: false });
+    expect(t.session.getState()).toMatchObject({ partial: "", partialKey: null });
+    expect(t.turns).toEqual([{ key, speaker: "person", text: "What's the capital?", cut: false }]);
+    ws.server({ type: "user_partial", text: "and" });
+    expect(t.session.getState().partialKey).not.toBe(key);
+  });
+
+  it("reveals a reply as it is spoken, whole words at a time, not as it is generated", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    const text = "One two three four five six seven eight nine ten.";
+    const entry = () => t.session.getState().transcript.at(-1) as Extract<TranscriptEntry, { role: "agent" }>;
+    ws.server({ type: "user_turn", turn_id: 2, text: "Count", eager: false });
+    ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text });
+    expect(entry()).toMatchObject({ spokenChars: 0, open: true }); // generated, not heard yet
+    ws.server({ type: "audio_start", turn_id: 2, kind: "reply" });
+    ws.audio(48 * 4000); // sounds 20 → 4020
+    ws.server({ type: "agent_done", turn_id: 2 });
+    t.clock.now = 2020; // halfway
+    await vi.advanceTimersByTimeAsync(100);
+    const half = text.slice(0, entry().spokenChars);
+    expect(half.length).toBeGreaterThan(15);
+    expect(half.length).toBeLessThan(35);
+    expect(text[half.length]).toBe(" "); // never mid-word
+    t.clock.now = 4300;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(entry()).toMatchObject({ spokenChars: text.length, open: false, cut: false });
+  });
+
+  it("hanging up before a reply has begun to sound saves nothing of it, and it does not count as said", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    ws.server({ type: "user_turn", turn_id: 2, text: "Go on", eager: false });
+    ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "Nobody heard this." });
+    t.session.stop();
+    expect(t.turns).toMatchObject([{ speaker: "person", text: "Go on" }]);
+    expect(t.session.getState().transcript.at(-1)).toMatchObject({ role: "agent", open: false, cut: true, heardChars: 0 });
+  });
+
+  it("hanging up mid-reply saves what was heard, marked cut", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    ws.server({ type: "user_turn", turn_id: 2, text: "Go on", eager: false });
+    ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "The first part was said. The second part was not said at all, it was only written." });
+    ws.server({ type: "audio_start", turn_id: 2, kind: "reply" });
+    ws.audio(48 * 5000);
+    t.clock.now = 1020; // one second of it
+    t.session.stop();
+    const saved = t.turns.at(-1)!;
+    expect(saved).toMatchObject({ speaker: "agent", cut: true });
+    expect("The first part was said. The second").toContain(saved.text);
+    expect(saved.text.length).toBeGreaterThan(5);
+  });
+
+  it("muted: silence goes up in place of the mic, at the same pace; unmuting sends the mic again", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    const loud = new Uint8Array(640).fill(9).buffer;
+    const last = () => new Uint8Array(ws.sent.filter((d): d is ArrayBuffer => d instanceof ArrayBuffer).at(-1)!);
+    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: 0 });
+    expect(last()[0]).toBe(9);
+    expect(t.session.level()).toBe(0.5);
+    t.session.setMuted(true);
+    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: 1 });
+    expect(last()).toHaveLength(640);
+    expect(last().every((b) => b === 0)).toBe(true);
+    expect(t.session.level()).toBe(0);
+    expect(t.session.getState().muted).toBe(true);
+    t.session.setMuted(false);
+    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: 2 });
+    expect(last()[0]).toBe(9);
+  });
+
+  describe("a dropped connection", () => {
+    it("reconnects by itself: same mic, the old session resumed, the call so far as history, no greeting", async () => {
+      const prompt = vi.fn(async () => "be brief");
+      const t = setup({ prompt });
+      const ws = await connect(t);
+      ws.server({ type: "user_turn", turn_id: 2, text: "Remember blue", eager: false });
+      ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "Blue it is." });
+      ws.server({ type: "audio_start", turn_id: 2, kind: "reply" });
+      ws.audio(48 * 500);
+      ws.server({ type: "agent_done", turn_id: 2 });
+      t.clock.now = 700;
+      await t.pass(700);
+      // Written, never spoken: the person did not hear it, so the call does not remember it.
+      ws.server({ type: "agent_text", turn_id: 3, kind: "narration", text: "Nobody heard this." });
+      ws.serverClose(1012, "service restart");
+      expect(t.session.getState().status).toBe("reconnecting");
+      expect(t.audio.onFrame).not.toBeNull(); // the mic was never let go
+      await t.pass(300);
+      expect(t.sockets).toHaveLength(2);
+      const next = t.sockets[1];
+      expect(new URL(next.url).searchParams.get("resume")).toBe("s1");
+      next.server({ ...SESSION_EVENT, session_id: "s2", resumed: true });
+      await flush();
+      expect(next.json()[0]).toMatchObject({
+        type: "settings",
+        greeting: "",
+        history: [
+          { role: "user", content: "Remember blue" },
+          { role: "assistant", content: "Blue it is." },
+        ],
+      });
+      expect(prompt).toHaveBeenLastCalledWith([], "");
+      next.server({ type: "ready" });
+      expect(t.session.getState()).toMatchObject({ status: "live", liveAt: 1_000_000, connectedAt: 1_001_000 });
+      expect(t.session.getState().transcript).toHaveLength(3);
+      expect(t.turns.map((turn) => turn.text)).not.toContain("Nobody heard this.");
+      // The new session numbers its turns from the start again.
+      next.server({ type: "user_turn", turn_id: 2, text: "Which colour?", eager: false });
+      expect(t.session.getState().transcript.at(-1)).toMatchObject({ role: "user", text: "Which colour?" });
+      // The next drop resumes the session it was on.
+      next.serverClose(1006);
+      await t.pass(300);
+      expect(new URL(t.sockets[2].url).searchParams.get("resume")).toBe("s2");
+    });
+
+    it("an older server that knows nothing of resuming gets the call so far in the prompt", async () => {
+      const prompt = vi.fn(async (said: HistoryLine[]) => said.map((l) => l.content).join("|"));
+      const t = setup({ prompt });
+      const ws = await connect(t);
+      ws.server({ type: "user_turn", turn_id: 2, text: "Remember blue", eager: false });
+      ws.serverClose(1006);
+      await t.pass(300);
+      t.sockets[1].server(SESSION_EVENT);
+      await flush();
+      const settings = t.sockets[1].json()[0];
+      expect(settings.prompt).toBe("Remember blue");
+      expect(settings).not.toHaveProperty("history");
+    });
+
+    it("keeps trying while the server is away, then says the call dropped, with the turns kept", async () => {
+      const t = setup();
+      const ws = await connect(t);
+      ws.server({ type: "user_turn", turn_id: 2, text: "Hello", eager: false });
+      ws.serverClose(1006);
+      for (let i = 0; i < 40 && t.session.getState().status === "reconnecting"; i++) {
+        await t.pass(4000);
+        const s = t.sockets.at(-1)!;
+        if (!s.closed && s.readyState === 1) s.serverClose(1006);
+      }
+      expect(t.sockets.length).toBeGreaterThan(5);
+      expect(t.session.getState()).toMatchObject({ status: "ended", lost: true });
+      expect(t.session.getState().transcript).toHaveLength(1);
+      expect(t.audio.onFrame).toBeNull();
+    });
+
+    it("credit running out meanwhile ends the call with that reason; a refusal that may pass is tried again", async () => {
+      const t = setup();
+      const ws = await connect(t);
+      ws.serverClose(1006);
+      await t.pass(300);
+      t.sockets[1].server({ type: "error", message: "A call is already live.", code: "concurrent_limit" });
+      t.sockets[1].serverClose(1008, "concurrent_limit");
+      expect(t.session.getState().status).toBe("reconnecting");
+      await t.pass(1000);
+      t.sockets[2].server({ type: "error", message: "Your credit is used up.", code: "credit_exhausted" });
+      expect(t.session.getState()).toMatchObject({ status: "error", errorCode: "credit_exhausted" });
+    });
+
+    it("an update asked for meanwhile is spoken once it is back; a tool result of the old session is not sent to the new one", async () => {
+      let finish!: (r: { content: string }) => void;
+      const t = setup({ run: () => new Promise((resolve) => { finish = resolve; }) });
+      const ws = await connect(t);
+      ws.server({ type: "tool_call", turn_id: 2, id: "call_1", name: "spawn_status", arguments: "{}" });
+      ws.serverClose(1006);
+      t.session.narrate("The poem is done.");
+      await t.pass(300);
+      const next = t.sockets[1];
+      next.server({ ...SESSION_EVENT, session_id: "s2", resumed: true });
+      await flush();
+      next.server({ type: "ready" });
+      finish({ content: '{"ok":true}' });
+      await flush();
+      expect(next.json().filter((m) => m.type === "narrate")).toEqual([{ type: "narrate", text: "The poem is done." }]);
+      expect(next.json().some((m) => m.type === "tool_result")).toBe(false);
+    });
+
+    it("hanging up while reconnecting ends it", async () => {
+      const t = setup();
+      const ws = await connect(t);
+      ws.serverClose(1006);
+      t.session.stop();
+      await t.pass(10_000);
+      expect(t.sockets).toHaveLength(1);
+      expect(t.session.getState()).toMatchObject({ status: "ended", lost: false });
+    });
+  });
+
+  it("a first connection that never answers fails instead of dialing for ever", async () => {
+    const t = setup();
+    await t.session.start();
+    await t.pass(16_000);
+    expect(t.session.getState()).toMatchObject({ status: "error", error: expect.stringContaining("could not be reached") });
+  });
+
+  it("bounds the history it sends, keeping the newest", () => {
+    const lines = Array.from({ length: 100 }, (_, i): HistoryLine => ({ role: "user", content: `line ${i}` }));
+    expect(boundedHistory(lines)).toHaveLength(60);
+    expect(boundedHistory(lines).at(-1)?.content).toBe("line 99");
+    expect(boundedHistory([{ role: "user", content: "x".repeat(20_000) }, { role: "user", content: "y".repeat(10_000) }])).toHaveLength(1);
+    expect(resumeSessionUrl("wss://a.example/v1/voice/session", null)).toBe("wss://a.example/v1/voice/session");
   });
 });
