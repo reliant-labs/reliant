@@ -71,7 +71,7 @@ function answered(scopes: string[]) {
 /** The member's org-wide box for one permission. */
 async function box(scope: string): Promise<HTMLInputElement> {
   await screen.findAllByText("dev@example.test");
-  // A page that folds the individual boxes away opens them first.
+  // The individual boxes are folded away until shown; once open, it says Hide.
   const show = screen.queryByRole("button", { name: /Show individual permissions/ });
   if (show) fireEvent.click(show);
   return screen.getByRole("checkbox", { name: `dev@example.test ${scope}` }) as HTMLInputElement;
