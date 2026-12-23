@@ -386,6 +386,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
   async function settleUnconfirmed(id: string, msgs: Message[]): Promise<void> {
     for (const request of unconfirmed) {
       const answer = await answerIn(id, msgs, request);
+      if (!unconfirmed.includes(request)) continue; // settled by another look meanwhile
       if (answer && "error" in answer) notDone(request, answer.error);
       const givenUp = !answer && now() > request.until;
       if (givenUp && !closed) opts.onNews?.(`Reliant never confirmed a ${request.tool} request. The user can see in the chat whether it was done.`);
@@ -403,6 +404,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       clients.approvals.listApprovalsByChat({ chatId: id }),
       history(id),
     ]);
+    if (unconfirmed.length > 0) await settleUnconfirmed(id, msgs);
     const reports = msgs
       .filter((m) => m.sender && m.sender.kind !== AgentMessageKind.UNSPECIFIED)
       .slice(-5)
@@ -413,7 +415,9 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       }));
     const pendingApprovals = approvals.approvals.filter((a) => a.status === ApprovalStatus.PENDING);
     return JSON.stringify({
-      delegated: agents.size > 0 || reports.length > 0,
+      delegated: agents.size > 0 || reports.length > 0 || unconfirmed.length > 0,
+      // Without these the model would take the work for never asked, and ask again.
+      requests_not_confirmed_yet: unconfirmed.map((r) => clip(`${r.tool} ${String(r.args.title ?? r.args.prompt ?? "")}`, 80)),
       delegate: res.chat?.activity === ChatActivity.RUNNING ? "working" : "idle",
       sub_agents_working: res.chat?.workingThreads ?? 0,
       sub_agents: [...agents].map(([agentId, title]) => ({ agent_id: agentId, title })),
@@ -454,8 +458,10 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
           .slice(i + 1)
           .find((r) => r.displayStyle !== DisplayStyle.TRANSCRIPT && r.role === MessageRole.ASSISTANT && textOf(r) && r.streamingState !== StreamingState.STREAMING && !r.contentBlocks.some((b) => b.type === ContentBlockType.TOOL_CALL));
         if (!answer) break; // not answered yet: the next poll speaks it
+        // Read together with a request, the reply may be about that instead.
+        const about = msgs.slice(i + 1, msgs.indexOf(answer)).some((r) => r.role === MessageRole.USER && textOf(r).startsWith(RELAY_PREFIX)) ? "What the chat said next" : "Report";
         const verb = report[2] === "completed" ? "finished" : report[2] === "failed" ? "failed" : "was cancelled";
-        say(`${clip(report[1], 80)} ${verb}. ${untrustedQuote("Report", textOf(answer))}`);
+        say(`${clip(report[1], 80)} ${verb}. ${untrustedQuote(about, textOf(answer))}`);
       }
       seen = m.seq;
     }

@@ -121,6 +121,7 @@ describe("a request and the setup turn", () => {
     const out = read(await s.vc.relay("spawn", poem));
     expect(out).toMatchObject({ ok: true, pending: true });
     expect(out.error).toBeUndefined();
+    expect(JSON.parse(await s.vc.status())).toMatchObject({ delegated: true, requests_not_confirmed_yet: ["spawn Poem"] });
     s.drain();
     s.call("spawn", poem, "t1");
     s.result("t1", spawned("agent-1"));
@@ -201,6 +202,23 @@ describe("requests that waited together", () => {
     const [a, b] = await Promise.all([s.vc.relay("spawn", poem), s.vc.relay("spawn_status", {})]);
     expect(read(a).result).toContain("agent-1");
     expect(read(b).result).toContain("One agent, working.");
+  });
+});
+
+describe("a sub-agent's end", () => {
+  const ended = (s: ReturnType<typeof server>) => s.rows.push(create(MessageSchema, { seq: 900n, chatId: CHAT, thread: CHAT, role: MessageRole.SYSTEM, displayStyle: DisplayStyle.INFO, contentBlocks: [{ type: ContentBlockType.TEXT, content: 'spawn "Poem" completed' }] }));
+
+  it("read together with a new request: the words beside that request's call are not its report, and the reply after both is not called one", async () => {
+    const s = server();
+    await s.vc.start("p1");
+    ended(s);
+    s.rows.push(create(MessageSchema, { seq: 901n, chatId: CHAT, thread: CHAT, role: MessageRole.USER, contentBlocks: [{ type: ContentBlockType.TEXT, content: relayMessage("spawn", poem, "r9") }] }));
+    s.rows.push(create(MessageSchema, { seq: 902n, chatId: CHAT, thread: CHAT, role: MessageRole.ASSISTANT, streamingState: StreamingState.COMPLETE, contentBlocks: [{ type: ContentBlockType.TEXT, content: "Starting that." }, { type: ContentBlockType.TOOL_CALL, toolName: "spawn", toolCallId: "t9", input: "{}" }] }));
+    await s.vc.poll();
+    expect(s.news).toEqual([]);
+    s.rows.push(create(MessageSchema, { seq: 903n, chatId: CHAT, thread: CHAT, role: MessageRole.ASSISTANT, streamingState: StreamingState.COMPLETE, contentBlocks: [{ type: ContentBlockType.TEXT, content: "Started another." }] }));
+    await s.vc.poll();
+    expect(s.news).toEqual([expect.stringMatching(/^Poem finished\. What the chat said next .*Started another/)]);
   });
 });
 
