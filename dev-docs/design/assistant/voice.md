@@ -3,9 +3,9 @@
 Voice lets a person talk to Reliant out loud. They press the mic in the chat
 composer, a fast front agent answers in a sentence or two, and anything that
 takes more than a moment goes to Reliant's own sub-agents, which report back
-by voice. Every call is backed by a real chat, the **voice chat**: the call's
-spoken turns are saved into it, and the sub-agents the call starts live under
-it. Voice is on for everyone, with no beta gate or flag, and bills through the
+by voice. Every call is held in a real chat: the one it was started from, or a
+new **voice chat**. That chat's timeline is the call screen: what is said appears there as it is said,
+and the sub-agents the call starts live under it. Voice is on for everyone, with no beta gate or flag, and bills through the
 user's normal billing.
 
 This document covers what the voice product is, how to use it, how it works,
@@ -35,37 +35,62 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
 1. **Start a call.** Press the mic beside the send button in any chat's
    composer, or in a new chat. The browser (or macOS, in the desktop app) asks
    for the microphone the first time.
-   - From a chat that is not a voice chat, or a new chat, the call starts a
-     new voice chat in that project, titled `Voice call · <date, time>`. It
-     appears in the sidebar like any chat.
+   - From a new chat, or a branched one whose agent has not run yet, the call
+     starts a new voice chat in that project, titled `Voice call · <date,
+     time>`. It appears in the sidebar like any chat.
+   - From any other of your chats the call is **in that chat**
+     ([below](#a-call-in-an-ordinary-chat)).
    - From a voice chat, the call **continues** it: the same chat, the same
      sub-agents, and the front agent is told the last ~40 spoken turns
      ("Earlier in this call").
+   - A chat other people can read asks first: who can read the call, and
+     **Start here**, **Start a private call** (a new voice chat) or Cancel.
+     Nothing listens before that. It asks too when it cannot find out who can
+     read the chat within 3 seconds.
 2. **Talk.** Ask a question, or ask for work: "start a sub-agent to fix the
    flaky test in the billing package". Talk over the agent to interrupt it.
    Ask "how's it going?" for a digest.
-3. **Watch the call bar.** On desktop, web and the desktop app, a call bar
-   sits at the top right of every page: the call's state (Listening,
-   Thinking, Speaking), the live transcript, the voice chat's pending
-   approvals, **Open chat** and **Hang up**. A reply you cut off shows the
-   part you did not hear struck through, marked "cut off". In the last two
-   minutes before the server's time limit it shows the time left.
-4. **Approve in the app.** Approvals are never given by voice. When a
-   sub-agent needs one, the agent says so and the approval card appears in
-   the call bar (the chat's ordinary approval card, so Approve, Deny and the
-   option buttons work as they do in the chat). A question a sub-agent asks
-   is answered in the voice chat.
-5. **Hang up.** The transcript is saved into the voice chat (it is saved as
-   the call goes, and flushed when it ends). Open the chat to read it: spoken
-   turns render as normal turns with a small "Spoken" marker.
+3. **Read along in the chat.** The call opens its chat. What you say appears
+   as you say it, and a reply fills in as it is spoken. The part of a reply
+   you cut off is struck through (until the page is reloaded: only what you
+   heard is saved). The composer becomes the call bar: the call's state
+   (Listening, Thinking, Speaking, Muted, Reconnecting), the time so far (in
+   the last two minutes before the server's limit, the time left), **Mute**
+   and **Hang up**. A short sound says when the call is listening.
+4. **Go anywhere.** While the call's chat is not on screen, one slim row shows
+   the call's state, says when something needs your approval, has Mute and
+   Hang up, and goes back to the chat. It has a row of its own in the page
+   (the bottom edge on desktop, the top edge on a phone), so it covers no
+   header.
+   A person who leaves before a new call's chat exists stays where they went,
+   with this row. Only the app's own move while a phone's page loads (to the
+   Chats list) is overridden, and the call's chat opens (`callPage.ts`).
+5. **Approve in the app.** Approvals are never given by voice. When a
+   sub-agent needs one, the agent says so and the chat's ordinary approval
+   card appears above the composer, with the command or call it would run
+   shown whole, whichever agent's thread it is waiting in. A question a sub-agent asks is answered
+   in the chat.
+6. **Hang up.** The transcript is saved as the call goes, and flushed when it
+   ends.
 
-On a phone the call is a pill at the top of the screen (state, time left,
-Hang up); tapping it opens the call sheet with the same transcript and
-approvals. The composer's mic on mobile reverses the mobile redesign's "no
-microphone button" rule, with the owner's approval
+Typing works during the call too. A line goes to the voice agent, which answers
+it aloud; it is shown and saved like a spoken one. A file, a code reference or a
+text over 4,000 characters goes to the chat's own agent instead, as does every
+line when the voice server is too old to take one.
+
+When the voice looks something up, a quiet line under that turn says so
+("Searched Gmail"). These lines are not saved: they last until the page is
+reloaded.
+
+A dropped connection (a deploy, a network change) comes back by itself in the
+same chat, for up to a minute. A machine that is asleep or offline does not
+hold the call up: the call talks while its chat waits for the machine.
+
+The composer's mic on mobile reverses the mobile redesign's "no microphone
+button" rule, with the owner's approval
 ([mobile-chat-redesign.md](../mobile-chat-redesign.md)).
 
-When the call cannot start, the call bar says why and offers one action:
+When the call cannot start, the composer says why and offers one action:
 
 | Cause | What it says | Action |
 |---|---|---|
@@ -80,7 +105,8 @@ When the call cannot start, the call bar says why and offers one action:
 The server may also end a live call (`ended`): out of credit, spend cap
 reached, the time limit (`max_session_seconds`, 30 minutes by default), or
 metering lost. It speaks a short notice first; the notice is saved in the
-transcript and the call bar shows the message with the same hints.
+transcript and the composer shows the message with the same hints. A call
+whose connection could not be brought back says so and offers to call again.
 
 With no control plane (a self-hosted app without Reliant's cloud), the mic is
 not shown: there is no voice service to call.
@@ -120,41 +146,232 @@ model finishes.
 |---|---|
 | `voiceProtocol.ts` | The wire: events, `settings`, the session URL, error codes and end reasons |
 | `audio.ts` | Mic capture (echo cancellation on: barge-in depends on it) and gapless playback |
-| `voiceSession.ts` | One call: opens the mic first, then the socket; plays audio; runs tool calls; barge-in; hands each finished spoken turn, in spoken order, to the transcript |
+| `voiceSession.ts` | One call: opens the mic first, then the socket; plays audio and reveals each reply as it is spoken; mute; runs tool calls; barge-in; reconnects a dropped socket; hands each finished spoken turn, in spoken order, to the transcript |
 | `voiceChat.ts` | The voice chat: created or continued at call start; relays the spawn tools; turns reports, questions and approvals into spoken updates |
-| `voiceTools.ts` | The voice model's tools |
+| `lightTools.ts` | The server's tool list: who runs each tool, and what is withheld after untrusted text |
+| `clientTools.ts` | The tools the app runs itself |
+| `voiceTools.ts` | Puts the two together with the voice chat's; the app's own five for a server with no list |
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
-| `VoiceMicButton.tsx`, `VoiceCallDock.tsx`, `CallTranscript.tsx`, `SpokenMarker.tsx` | The UI |
+| `liveTranscript.ts` | The call's turns as chat messages, until their saved rows arrive |
+| `callTimeline.ts` | What the timeline leaves out (the call's own requests to its chat's agent) and where a call begins |
+| `VoiceMicButton.tsx`, `ComposerCallBar.tsx`, `AwayCallBar.tsx`, `callParts.tsx`, `SpokenMarker.tsx` | The UI |
 
 The mic opens before anything else: a refused permission ends the attempt
 before the server mints a key or a voice chat is created.
 
+### Live turns become saved rows
+
+Each turn gets a UUID when its first word is heard. The live message in the
+timeline has that id, and so does the row `AppendVoiceTranscript` saves
+(`client_turn_id`), with the same text. When the row arrives on the chat's
+stream it replaces the live message in place: one timeline row throughout, no
+flicker and no duplicate. Live messages carry a placeholder `seq`, after every
+stored message and before one the composer is still sending.
+
+The voice agent's own traffic in its chat (the bootstrap message, each
+`Voice call request:`, and the delegate's one-line acknowledgement) is stored
+like any message and left out of the timeline. Tool calls, sub-agent cards and
+reports stay.
+
+### Reconnecting
+
+When a live socket closes, the app keeps the mic open, finishes the turns that
+were in flight (a reply is cut where the person stopped hearing it) and opens
+a new socket with `?resume=<previous session_id>`: at once, then every few
+seconds, for up to a minute. A server that answers `resumed: true` takes the
+conversation so far as `settings.history` and does not greet again. One that
+does not know the parameter starts a new session, and gets the same lines in
+the prompt. Out of credit, over a spend cap or without a billing org, the call
+ends with that reason. It also reconnects when the network returns or the page
+wakes from being frozen, because a socket can be dead without closing. Muting
+sends silence rather than nothing, so speech recognition stays connected.
+
 ### The voice chat and its tools
 
-The voice model has exactly five tools: `spawn`, `spawn_send`, `spawn_status`,
-`spawn_stop` (Reliant's own sub-agent tools) and `call_status` (an instant
-digest). Reliant's spawn family only runs inside a chat's workflow, so a call
-is backed by a real chat started through the normal `StartChat`: workflow
-`builtin://agent`, model tag `fast`, tools `spawn_send`/`spawn_status`/
-`spawn_stop` with `spawn` from the standard spawn presets, and the delegate
-system prompt (`DELEGATE_SYSTEM_PROMPT` in `voiceChat.ts`). Its agent is the
-**delegate**: each voice tool call is sent into the chat with `SendMessage` as
+The voice model's tools are the server's list for the chat (next section),
+asked for each time a connection opens. With a server that has no list, or one
+that does not answer within 6 seconds, the call has five of the app's own:
+`spawn`, `spawn_send`, `spawn_status`, `spawn_stop` (Reliant's sub-agent tools)
+and `call_status` (an instant digest). Reliant's spawn family only runs inside a chat's
+workflow, so a call is backed by a real chat started through the normal
+`StartChat`: workflow
+`builtin://agent`, model tag `fast`, `spawn` from the standard spawn presets,
+and the tools in `CHAT_AGENT_TOOLS` (`voiceChat.ts`): the rest of the spawn
+family, web search, reading files, writing one small file, and memory. Its agent answers what is typed
+when no call is on, under the same rules as the voice (`CHAT_AGENT_PROMPT`).
+During a call it is also the **delegate**: each spawn-family call of the voice
+is sent into the chat with `SendMessage` as
 an instruction to make that one call, Reliant's executor runs it, and the
 result is read back from the chat's root thread (`ListMessages`,
 `GetToolResult`). Nothing in the app defines or runs a Reliant tool.
+
+For about a second after the chat starts its run is going but no agent listens
+yet, and the server refuses a message (`run_no_listening_agent`). The request
+is then sent again as the same message until the agent listens, for as long as
+the run is going and the call would have waited anyway (`sendWhenHeard.ts`).
+
+A request that arrives while the chat's agent is mid-turn waits, and is saved
+only when its next turn begins: after the reply of the turn that never saw it
+(the setup turn's "Ready.", at the start of a call), and under an id of the
+server's own. So each request names itself in its text (`[ref …]`), and only
+what follows its own row can answer it (`relayAnswer.ts`). Requests that waited
+together are read together, so a call is matched to its request by its
+arguments; a call that could be for either is given to neither.
+
+The voice is told "error" only of a request known not to have been carried out,
+because it may start the work again on that. One that Reliant has, or may have,
+is "not confirmed yet": the call goes on looking, and says so if the request
+turns out not to have been carried out, or is still unconfirmed after five
+minutes.
 
 The chat is created when the call starts, not on the first spawn. The
 transcript needs a home from the first second, and starting the chat wakes the
 project's machine, so the first spawn no longer waits for it (the prototype
 measured that wait). Its first message is a fixed bootstrap ("A voice call
 started in this chat…") that the delegate answers with one word. A chat counts
-as a voice chat when its title starts with `Voice call` or its history holds
-transcript rows (`isVoiceChat`, the one test the app uses).
+as a voice chat when its title starts with `Voice call` or, once renamed, when
+its loaded history holds the bootstrap or a relayed request (`isVoiceChat`, the
+one test the app uses). Spoken lines alone do not make one: a call in an
+ordinary chat leaves those too.
 
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
+
+### A call in an ordinary chat
+
+The chat's own agent, on its own model, is not the voice's delegate and is
+never told to make one call. While the call is on:
+
+- **What the voice is given** (`voiceChat.view`, `chatView.ts`): the chat's
+  title, what it is doing, and its newest messages, at most 700 characters of
+  each and 6,000 in all, earlier calls' lines included. Tools appear by name
+  only. Hidden messages and tool results are left out, and what another agent
+  wrote is not shown as the person's words. It is quoted as untrusted, so tools
+  that act wait until the person first speaks. A reconnect reads it again.
+- **`call_status`** says how the chat is doing: its state, its agent's last
+  message, and the questions and approvals waiting. No model turn.
+- **Spoken updates:** the chat's run finished or failed (with its agent's last
+  message), or needs the person. Not each sub-agent, and not the person's own
+  pause.
+- **Work goes to the chat's own agent** (`handOff.ts`): the voice's `spawn`
+  becomes one message in the chat, `From a voice call: …`, sent after what was
+  said is saved. The agent does it, or starts sub-agents, as if it had been
+  typed, on its own model and in its own mode (in manual it stops for approval
+  as ever). Nothing is relayed, so nothing is done twice.
+  - One request is one message. What the person asks for between two of their
+    turns has one `client_message_id`: a send repeated after a lost answer is
+    the same message and starts no second run, and once the agent has it a
+    further `spawn` in that turn is refused.
+  - A busy agent reads it at its next step; one waiting for an answer or an
+    approval, after that. The voice says which.
+  - A run may end without having read work that was waiting for it. That end is
+    told as the end of its earlier work, and the new work's own when it comes.
+    What the agent wrote before it read the work is never told as its result.
+  - A send whose answer stays lost is "not confirmed", never failed.
+  - `spawn_send`, `spawn_status` and `spawn_stop` are not offered: there is no
+    sub-agent of the call's. The composer keeps the agent's Stop button while
+    nothing is typed.
+
+  This is a product choice, not a constraint. The other way, relaying `spawn`
+  as a voice chat does, is a change to `workTools` (`voiceTools.ts`) and to
+  `WORK_HERE` in the prompt.
+
+After hang-up, typing uses the chat's own agent and model, as before the call.
+
+### In a chat other people can read
+
+What is said on a call is saved in its chat, and sharing shows the
+conversation though not tool results. So while anyone else can read the chat
+(shared with the organization, or a person granted on it:
+`readChatAudience`):
+
+- Gmail, Calendar, Slack, the Inbox and other chats are not looked at. Their
+  tools are not offered; `read_chat` reads the call's own chat only. Asked for
+  one, the voice says a private call can.
+- One offered before the chat was shared is refused. Each such lookup asks the
+  server first who can read the chat, and no answer is a refusal. It asks again
+  once the lookup has answered, and throws the answer away if the chat was
+  shared meanwhile. Once it is found shared, the tools are listed again, one no longer listed is refused,
+  and the call counts as shared to its end.
+- The call bar says "Shared".
+- Memory follows its own rule, on the server: personal memory is never read in
+  a chat anyone else can read (`internal/memory/scope.go`).
+
+This holds in voice chats too.
+
+### Light tools: `LightToolService`
+
+A question one or two lookups can answer should not wait for an agent.
+`ListLightTools(chat_id)` returns the tools a chat's call can use now, with
+each one's name, words for the model, JSON Schema, class and runner, plus the
+instructions that go with the list; `RunLightTool(chat_id, name,
+arguments_json)` runs one. The allow-list is `internal/handlers/light_tool/catalog.go`
+and nothing else runs, whatever a client sends.
+
+| Group | Tools | Offered |
+|---|---|---|
+| Reliant, run by the client with existing RPCs | `whats_waiting`, `find_chats`, `read_chat`, `send_to_chat`, `recall`, `remember`, `pr_status`, `search_files`, `read_file`, `spawn`, `spawn_send`, `spawn_stop`, `spawn_status`, `call_status` | always (`recall` and `remember` not in a chat that excludes ambient memory) |
+| Web, run by the server | `web_search` | always |
+| Reliant Cloud, run by the server | `forge_status`, `forge_issues`, `forge_logs`, `forge_releases` | with a control plane, when the person has a forge app |
+| Connected apps, run by the server | `gmail_search`, `gmail_read`, `calendar_events`, `slack_read`, `github_search`, `github_read` | while the app is connected |
+
+A server tool is an adapter from a few speakable arguments onto what agents
+already have: an integration's tool or `websearch` through the tool executor
+(`internal/toolexec`), or a read tool of the hosted Reliant Cloud MCP connector
+(`mcpserver.ForgeReader`). It runs as the signed-in person, on their own chat
+only, with the chat's project, their connections and grants, and the
+organization's integrations policy. It runs in the api-server and never
+reaches a machine.
+
+**A chat other people can see.** What a call reads aloud is saved in its chat,
+so while anyone but the owner can see the chat (shared with the organization,
+or a member added: the check memory keeps personal facts by,
+`SeenOnlyByOwner`) the personal tools are off: Gmail, Google Calendar, Slack,
+`whats_waiting`, `find_chats` and `send_to_chat` are not listed, and `RunLightTool` refuses the
+ones it runs. It asks before and after each run, so sharing during a call takes
+effect at once, and it fails closed. `read_chat` stays, for the call's own chat;
+the client, which runs it, enforces that and lists the tools again when the
+chat's sharing changes. `ListLightToolsResponse.seen_by_others` says which case
+it is, and `instructions` has the model offer a private call instead.
+
+**Classes.** `untrusted_read` is text other people or programs wrote, `action`
+changes something. After an `untrusted_read` result the client neither offers
+nor runs a tool marked `withheld_after_untrusted` (every action, and
+`web_search`, which could carry what was read out of Reliant) until the person
+speaks or types again. So "tell the checkout chat to add tests" is a lookup, one
+short question ("Tell the checkout chat to add tests?"), and the message on
+"yes". `instructions` and `untrusted_notice` teach the model that. The same
+holds after a spoken update, which quotes sub-agents, questions and approvals,
+and from the start of a call until the person's first words, because the prompt
+may hold what was said or written before.
+
+The voice server refuses such a call too, when it knows the classes the app
+sends with the tools. The app does not rely on that (`lightTools.ts`).
+
+**Run by the app** (`clientTools.ts`), over RPCs it already uses: the Inbox,
+finding, reading and messaging chats, memory, pull requests, files, and the
+spawn family. `remember` saves for the person alone, never for a project's
+other readers. `find_chats` matches titles by word when the phrase as spoken
+finds nothing.
+
+**Bounds.** 12 seconds and 8,000 characters a call; untrusted text arrives
+labelled and quoted, with links and empty fields dropped.
+
+**Slack** reads one channel, optionally filtered by words over its last 90
+days or 200 messages a page. Workspace search is not possible with the
+connection Reliant makes: Slack's `search.messages` takes a user token with
+`search:read`, and Reliant stores the bot token only.
+
+**Choosing well.** `scripts/voice-tool-eval.sh` plays
+`internal/handlers/light_tool/testdata/tool_choice_cases.yaml` (realistic spoken
+requests, with multi-turn confirmations and hostile mail) against the live
+`fast` model and prints accuracy for the core list, with Reliant Cloud, with
+every app connected, and in a chat other people can see. Held-out cases are
+scored apart. A stronger model reads every conversation for false claims: words
+that say something was saved, sent or started when no tool call did it. Run it
+when a name, description or instruction changes.
 
 ### Spoken updates, driven by the chat's stream
 
@@ -167,8 +384,16 @@ and one at a time; there is no timer poll (the prototype polled every 3 s).
 report), each new pending question and each new pending approval into a
 `narrate` message, which the server speaks when nobody is talking. The same
 stream's approval events keep the voice chat's cached approvals live, which is
-what the call bar's approval card reads. A continued chat marks what was
+what the away bar's "Needs your approval" reads. A continued chat marks what was
 already there as seen, so only news is spoken.
+
+The app sends an update only between turns. From the moment it is sent, tools
+that act are refused until the person speaks, and the server says it only after
+the reply under way: sent during that reply, it would refuse what the person had
+just asked for. So an update waits for the end of the reply (its tools and what
+is said about them included), or for the person's next turn, and never longer
+than 45 s. Waiting updates keep their order. One whose question or approval is
+answered meanwhile is dropped. A new connection gets each unspoken one once.
 
 ### The transcript: `AppendVoiceTranscript`
 
@@ -182,12 +407,25 @@ may land between a tool call and its result. Each turn carries a client UUID,
 so a retried write saves nothing twice; a cut agent turn is stored as what the
 person heard followed by ` —`.
 
+**What the chat's agent hears.** The rows themselves never reach a model. The
+next message that starts or continues the agent's run carries what was said
+since its last turn, as one LLM-only (HIDDEN) message written immediately
+before it in the same transaction (`internal/spokencontext`): in `SendMessage`
+when the message is saved to the history, else when the mailbox is drained at a
+turn boundary. It is labelled as a call's transcript, bounded (the newest 80
+lines, 12,000 characters), and given once: `threads.unread_transcript_seq`
+marks the oldest line not yet given, set by the write of a line and taken by
+the write of the message. Hanging up is not a message, so it starts nothing.
+Lines saved after the message go with the following one, so a client flushes
+the transcript before it sends.
+
 The app buffers finished turns and writes them in batches of up to 50, one
 write at a time, in spoken order (`transcriptWriter.ts`). A turn is finished
 when: the person's turn arrives (`user_turn`); an agent reply has played out
 (or, when cut, at `turn_cut`, with only the heard text); a narration or the
-server's end-of-call notice has played out. The greeting is not saved. Hang-up
-flushes the buffer, as does a call the server ended. Never `SendMessage`: that
+server's end-of-call notice has played out. Hang-up flushes the buffer, as
+does a call the server ended; it is also flushed before anything is sent into
+the chat, so the chat reads in the order it happened. Never `SendMessage`: that
 would hand every spoken sentence to the delegate as a request.
 
 ### Desktop app
@@ -216,7 +454,7 @@ key (`voiceSession.test.ts`).
 **Approvals are a tap in the app, never a voice.** The voice agent holds no
 approval power: its prompt forbids approving, and the only way it starts work
 is `spawn` in the voice chat, under Reliant's normal permission model. Pending
-approvals are announced and shown in the call bar.
+approvals are announced, and shown in the chat above the composer.
 
 **Untrusted text is quoted as data.** Sub-agent reports, question text and
 approval titles reach the voice model (through `narrate` and `call_status`)
@@ -277,6 +515,12 @@ every run the script prints the user's new `voice_sessions` rows with the
 cost recomputed from their usage and rates, with no markup, beside what was billed and
 what the wallet ledger charged. `VOICE_E2E_SUB` picks the user (default the
 dev owner). The harness polls the voice chat instead of streaming it.
+
+**The UI without a stack.** The fixture overlay `chat-voice`
+(`src/fixtures/shop/overlays/voice.ts`) answers everything a call does except
+the voice session, with `FIXTURES_READ_ONLY` set to `false`: the chat it
+starts, its stream, the transcript writes, a sub-agent and an approval. A
+script that stands in for the WebSocket plays the server's side.
 
 **Dev-stack traps** (none are voice code): a managed daemon pod's dockerd
 takes 172.17.0.1, which is also `host.k3d.internal`, so the daemon cannot reach
@@ -339,22 +583,37 @@ still open (#5436).
   project; for another project, start a call there. (The prototype kept one
   delegate per project.)
 - **One call per user** (`concurrent_limit`), and one per app: the mic in
-  another chat during a call shows the call instead of starting one.
+  another chat during a call returns to the call instead of starting one.
 - **Mic capture uses `ScriptProcessorNode`** (deprecated; 64 ms buffers). An
   AudioWorklet needs a module URL the CSP's worker rules do not cover yet.
-- **The greeting is not saved**, and an agent reply cut off without a
-  `turn_cut` (the call ended mid-reply) is saved whole, unmarked as heard.
-- **Questions are answered in the chat**, not in the call bar; the call bar
-  pins approvals only.
+- **What was not heard is not saved.** The struck-through part of a cut reply
+  is kept by the page, so it is gone after a reload. Where a call ends or
+  drops mid-reply the cut is estimated from how long the audio played.
+- **Lookup lines are not saved.** "Searched Gmail" and the like are drawn by
+  the page during the call and go on reload; the transcript keeps only what was
+  said and typed.
+- **Some typed messages still go to the chat's own agent** during a call, not
+  to the voice: one with files or code references, one over 4,000 characters,
+  and any with a voice server that does not take typed text.
+- **An older voice chat keeps its relay-only agent.** The prompt is set when the
+  chat starts, so text typed there after a call gets the old rules.
+- **Work handed to an ordinary chat cannot be stopped by voice**, only with the
+  chat's Stop button.
+- **Sharing a chat during a call does not change the list the voice sees** until
+  the call reconnects. A tool no longer offered is refused when called.
+- **A renamed voice chat is told by its loaded messages.** One long enough that
+  no relayed request is loaded is treated as an ordinary chat.
+- **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`
   metadata flag is the reliable path for agents that ask for secrets.
 - **The first spawn may still wait** on a cold machine; the voice chat starts
-  at call start so the wait usually overlaps the greeting, and a spawn not
+  at call start so the wait usually overlaps the first exchange, and a spawn not
   confirmed within ~15 s returns `pending` (Reliant has it) rather than
   failing.
-- **Voice and memory are not connected.** Memory has a `voice` source kind
-  that nothing writes yet ([memory](memory.md)); the brief's
+- **Memory is only used on request.** The voice can `recall` and `remember`,
+  but nothing is learned from a call by itself: memory's `voice` source kind is
+  still unwritten ([memory](memory.md)), and the brief's
   `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
 - **Not in scope, by ruling:** no subscription voice, no phone calls or
   Twilio, in-app only, no fallback vendors.
@@ -367,7 +626,10 @@ still open (#5436).
 | One pipeline: Flux STT with eager start, think on tag `fast`, Aura TTS, all streaming; no fallbacks | Owner-approved | 2026-12-16 |
 | Billing: speech at Deepgram cost plus 5%, think like any model call; Reliant pays for nothing | Superseded (2026-12-22) | 2026-12-16 / 2026-12-18 |
 | Billing: speech at Deepgram cost with no markup (the 5% card fee is already taken at wallet top-up), think like any model call; Reliant pays for nothing | Owner-approved | 2026-12-22 |
+| The chat's timeline is the call screen, on web and mobile; the floating call box is removed | Owner-approved | 2026-12-22 |
 | The app never talks to Deepgram; Deepgram's model-improvement programme opted out | In the record | undated |
+| In a chat others can read, a call looks nothing up in the person's mail, calendar, Slack or other chats | Lead's ruling, from the owner's rule for personal memory | 2026-12-23 |
+| On a call in an ordinary chat, work goes to the chat's own agent as a message; `spawn` is not relayed | Lead's decision; the owner has been told and has not ruled | 2026-12-23 |
 | Agent tools: the spawn family through a backing chat, plus `call_status`; nothing custom | Owner-approved | 2026-12-16 |
 | Approvals never by voice; secret questions never read out | Owner-approved | 2026-12-21 |
 | Voice on for everyone, no beta gate or flag | Owner-approved | 2026-12-21 |

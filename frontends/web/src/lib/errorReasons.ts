@@ -42,6 +42,8 @@ export const ERROR_REASONS = [
   "daemon_not_connected",
   /** The machine re-registered but has not answered yet; the request was never sent (ErrDaemonReconnecting). */
   "daemon_reconnecting",
+  /** The machine's connection closed with the request in flight; it may have run, so only a read is asked again (ErrDaemonConnectionInterrupted). */
+  "daemon_interrupted",
   /** No machine exists for the request at all (ErrNoDaemon). Nothing to wait for. */
   "no_daemon",
   /** The machine refused new work in a worktree for a moment while it finalizes that worktree's recovery (ErrRecoveryFinalizing). Retry shortly; the machine is up. */

@@ -47,7 +47,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/catalogindex"
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
-	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
@@ -608,9 +607,16 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 	if err != nil {
 		return nil, fmt.Errorf("trigger service: %w", err)
 	}
+	linearAccess, err := wireLinearAccess(repo, d.ConnectionVault, d.Vault, d.Integrations.Webhooks)
+	if err != nil {
+		return nil, fmt.Errorf("trigger service: %w", err)
+	}
 	var access map[string]trigger.IntegrationAccess
-	if githubAccess != nil {
-		access = map[string]trigger.IntegrationAccess{ghaccess.IntegrationID: gitHubAccess{githubAccess}}
+	for id, a := range integrationAccess(githubAccess, linearAccess) {
+		if access == nil {
+			access = map[string]trigger.IntegrationAccess{}
+		}
+		access[id] = a
 	}
 	// An org's linked GitHub App installations: a moved trigger bound to
 	// one resumes only when its new org has it linked (ResumeAfterOrgMove).

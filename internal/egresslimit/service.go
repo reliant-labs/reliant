@@ -71,6 +71,8 @@ func (l Limits) WithDefaults() Limits {
 type Deps struct {
 	Logger *slog.Logger
 	// Clock defaults to the wall clock.
+	//
+	// forge:optional-dep
 	Clock Clock
 	// Limits are the budgets (zero fields default).
 	Limits Limits
@@ -156,7 +158,7 @@ func share(total, replicas int) int {
 // against another caller, and only then claims the in-flight slots, so a call
 // queued behind its own turn never inflates the user, org or host counts.
 func (s *service) Acquire(ctx context.Context, req Request) (func(), error) {
-	now := s.deps.Clock.Now()
+	now := s.deps.Clock.Now() // forge:optional-checked: New defaults it to the wall clock
 
 	var undo []func()
 	rollback := func() {

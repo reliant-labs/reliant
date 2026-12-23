@@ -14,6 +14,7 @@ import (
 	"go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
 	workflowpb "go.temporal.io/api/workflow/v1"
+	"go.temporal.io/api/workflowservice/v1"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -47,7 +48,10 @@ import (
 //     timeout: a run with only such nodes in flight has nothing in flight;
 //   - it has made no progress, i.e. its Temporal history has not grown, for
 //     the threshold: max(its idle ceiling, the longest in-flight node's
-//     timeout + grace), measured from the last progress this process saw;
+//     timeout + grace), measured from its newest history event, or from the
+//     last pass that found it parked, when that is later;
+//   - for the last StallSettle, every pass has found it idle with nobody
+//     parking it and the fleet polling;
 //   - nobody parks it: its chat's activity is RUNNING (not awaiting input,
 //     waiting for its machine, queued for a machine or on a usage limit), it
 //     has no pending question or approval and no paused row, and none of its
@@ -76,10 +80,15 @@ import (
 // about an activity tells a heartbeat from a long gate, and guessing wrong
 // stops a healthy run, so an unmarked node is always work.
 //
-// Streaks live in memory, like the progress watchdog's: a restart (or a
-// second replica) only restarts the count, and TerminateExecution refuses
-// a run that is no longer current, so the response is idempotent across
-// passes and replicas.
+// Streaks live in memory, like the progress watchdog's, but the idle time
+// does not: a process that meets a run for the first time reads when its
+// history last grew, so a restart does not start the count over (prod restarts
+// the api server several times a day). What a restart does lose is whether the
+// run was parked until a moment ago, or could not move because everything was
+// down with it; StallSettle is the time it gets to show that. A run whose
+// record another process already wrote is not reported again, and
+// TerminateExecution refuses a run that is no longer current, so the response
+// is idempotent across passes, restarts and replicas.
 
 // StallWatchdogMode is reconciler.stall_watchdog.
 type StallWatchdogMode string
@@ -118,6 +127,14 @@ const (
 	// parks the run: room for Temporal's timeout to fire and the node's
 	// retry backoff (a minute at most) to start the next attempt.
 	StallNodeGrace = 10 * time.Minute
+
+	// StallSettle is how long passes must find a run idle and unparked before
+	// it is stalled, however old its last activity is. A wait's end is
+	// written before the run hears of it, and may fall in a restart: the
+	// answer, resume or machine has reached the run by then (a waiting run
+	// rechecks its machine every 5 minutes at most). The checks start this
+	// long before the threshold, so they delay only a run met late.
+	StallSettle = 10 * time.Minute
 
 	// stallHistoryScanLimit bounds the history read that learns pending
 	// activities' timeouts (Temporal before 1.27 does not describe them).
@@ -184,7 +201,16 @@ type activityTimeouts struct {
 type stallObservation struct {
 	runID         string
 	historyLength int64
-	since         time.Time
+	// since is when the run last did anything, or was last seen parked. Until
+	// anchored, its history has not said, and since is when this process
+	// first saw the run.
+	since    time.Time
+	anchored bool
+	// settling is since when every pass has found the run unparked and the
+	// fleet polling; zero when the last check did not, or none was made.
+	settling time.Time
+	// parked: the last check found the run parked, so every pass checks.
+	parked bool
 	// timeouts caches what the history said about pending activities
 	// (history does not change while the streak holds).
 	timeouts map[string]activityTimeouts
@@ -196,13 +222,11 @@ type stallObservation struct {
 }
 
 // stallCandidate reports whether the run is in the shape the watchdog
-// watches at all: a running root run that is not a conversation, with no
-// pending workflow task, child or nexus operation, and none of the other
-// detectors' conditions.
+// judges: running, with no pending workflow task, child or nexus operation,
+// and none of the other detectors' conditions.
 func stallCandidate(wf *db.Workflow, s *TemporalWorkflowState) bool {
-	return wf.ParentID == nil && wf.Status == db.Active() &&
+	return wf.Status == db.Active() &&
 		s.IsRunning && s.RunID != "" &&
-		!isConversation(wf.WorkflowName) &&
 		!s.HasStuckTask && !s.HasWedgedWorkflowTask &&
 		!s.HasPendingWorkflowTask &&
 		s.PendingChildrenCount == 0 && s.PendingNexusCount == 0
@@ -221,17 +245,24 @@ func (r *Reconciler) watchStall(ctx context.Context, wf *db.Workflow, state *Tem
 	if r.stallMode == StallWatchdogOff || r.stallMode == "" {
 		return false
 	}
-	if !stallCandidate(wf, state) {
-		r.clearStallObservation(wf.ID)
+	if wf.ParentID != nil || isConversation(wf.WorkflowName) {
 		return false
 	}
 	now := r.clock()
-	obs := r.observeStall(wf.ID, state, now)
+	if !stallCandidate(wf, state) {
+		// Paused, or in a shape another detector or Temporal is moving:
+		// activity as of this pass.
+		r.stallMu.Lock()
+		r.stallObservations[wf.ID] = &stallObservation{runID: state.RunID, historyLength: state.HistoryLength, since: now, anchored: true}
+		r.stallMu.Unlock()
+		return false
+	}
+	obs := r.observeStall(ctx, wf.ID, state, now)
 	if obs.done {
 		return false
 	}
 	idle := now.Sub(obs.since)
-	if idle < r.stallMaxIdle {
+	if idle < r.stallMaxIdle-StallSettle && !obs.parked {
 		return false
 	}
 
@@ -244,7 +275,8 @@ func (r *Reconciler) watchStall(ctx context.Context, wf *db.Workflow, state *Tem
 	if b := bound.Sub(obs.since); b > threshold {
 		threshold = b
 	}
-	if idle < threshold {
+	if idle < threshold-StallSettle && !obs.parked {
+		r.unsettleStall(obs) // a node in flight started again
 		return false
 	}
 
@@ -253,19 +285,35 @@ func (r *Reconciler) watchStall(ctx context.Context, wf *db.Workflow, state *Tem
 	if err != nil {
 		logging.WarnContext(ctx, "[Reconciler] Stall watchdog could not check what parks the run - holding",
 			"workflowID", wf.ID, "chatID", wf.ChatID, "error", err)
+		r.unsettleStall(obs)
 		return false
 	}
 	if parked != "" {
 		logging.DebugContext(ctx, "[Reconciler] Stall watchdog: run is parked, not stalled",
 			"workflowID", wf.ID, "chatID", wf.ChatID, "parkedOn", parked)
-		r.clearStallObservation(wf.ID)
+		// The wait counts as activity: once it ends, the run has the whole
+		// threshold again.
+		r.stallMu.Lock()
+		obs.since, obs.anchored, obs.parked, obs.settling = now, true, true, time.Time{}
+		r.stallMu.Unlock()
 		return false
 	}
-	// A fleet that is down stalls everything for a known reason: hold.
+	// A fleet that is down stalls everything for a known reason: hold, and
+	// give every run StallSettle to move once it is back.
 	for _, kind := range []string{pollerTaskWorkflow, pollerTaskActivity} {
 		if active, pollErr := r.pollersActive(ctx, pollers, kind); pollErr != nil || !active {
+			r.unsettleStall(obs)
 			return false
 		}
+	}
+	r.stallMu.Lock()
+	obs.parked = false
+	if obs.settling.IsZero() {
+		obs.settling = now
+	}
+	r.stallMu.Unlock()
+	if idle < threshold || now.Sub(obs.settling) < StallSettle {
+		return false
 	}
 
 	reason := fmt.Sprintf("stalled: no node in flight for %s", idle.Round(time.Minute))
@@ -280,9 +328,13 @@ func (r *Reconciler) watchStall(ctx context.Context, wf *db.Workflow, state *Tem
 		"reason", reason,
 	}
 	if r.stallMode == StallWatchdogReport {
+		if r.recordStall(ctx, wf, obs, "detected", reason, idle, threshold) {
+			// Reported before a restart, or by the other replica.
+			r.settleStall(wf.ID)
+			return false
+		}
 		logging.WarnContext(ctx, "[Reconciler] Stall watchdog: run stalled (report only, nothing changed)", kv...)
 		r.recordAnomaly(stats, anomalyStallDetected)
-		r.recordStall(ctx, wf, obs, "detected", reason, idle, threshold)
 		r.settleStall(wf.ID)
 		return false
 	}
@@ -293,7 +345,7 @@ func (r *Reconciler) watchStall(ctx context.Context, wf *db.Workflow, state *Tem
 		// A newer execution (a person's turn, a later chain) replaced the
 		// one this streak watched, or it ended: nothing to stop.
 		logging.InfoContext(ctx, "[Reconciler] Stall watchdog: the stalled execution is no longer current; left alone", kv...)
-		r.clearStallObservation(wf.ID)
+		r.settleStall(wf.ID)
 		return false
 	case err != nil:
 		// Retried next pass: the streak stays.
@@ -314,16 +366,64 @@ func (r *Reconciler) watchStall(ctx context.Context, wf *db.Workflow, state *Tem
 }
 
 // observeStall returns the run's streak, starting a fresh one when the run
-// moved (another execution, or its history grew).
-func (r *Reconciler) observeStall(workflowID string, state *TemporalWorkflowState, now time.Time) *stallObservation {
+// moved (another execution, or its history grew). A run that moved since the
+// last pass did so just now; one this process has no streak for may have been
+// idle for hours, so its history is asked when it last grew.
+func (r *Reconciler) observeStall(ctx context.Context, workflowID string, state *TemporalWorkflowState, now time.Time) *stallObservation {
 	r.stallMu.Lock()
-	defer r.stallMu.Unlock()
 	obs := r.stallObservations[workflowID]
-	if obs == nil || obs.runID != state.RunID || obs.historyLength != state.HistoryLength {
-		obs = &stallObservation{runID: state.RunID, historyLength: state.HistoryLength, since: now}
+	first := obs == nil
+	if first || obs.runID != state.RunID || obs.historyLength != state.HistoryLength {
+		obs = &stallObservation{runID: state.RunID, historyLength: state.HistoryLength, since: now, anchored: !first}
 		r.stallObservations[workflowID] = obs
 	}
+	anchored := obs.anchored
+	r.stallMu.Unlock()
+	if anchored {
+		return obs
+	}
+
+	last, err := r.lastHistoryEventTime(ctx, workflowID, state.RunID)
+	if err != nil {
+		if first {
+			logging.WarnContext(ctx, "[Reconciler] Stall watchdog could not read when a run was last active - counting from now until it can",
+				"workflowID", workflowID, "error", err)
+		}
+		return obs
+	}
+	r.stallMu.Lock()
+	defer r.stallMu.Unlock()
+	obs.anchored = true
+	if last.Before(obs.since) {
+		obs.since = last
+	}
 	return obs
+}
+
+// lastHistoryEventTime is when the execution's history last grew: the time of
+// its newest event, the only one read.
+func (r *Reconciler) lastHistoryEventTime(ctx context.Context, workflowID, runID string) (time.Time, error) {
+	resp, err := r.tempClient.WorkflowService().GetWorkflowExecutionHistoryReverse(ctx, &workflowservice.GetWorkflowExecutionHistoryReverseRequest{
+		Namespace:       r.namespace,
+		Execution:       &commonpb.WorkflowExecution{WorkflowId: workflowID, RunId: runID},
+		MaximumPageSize: 1,
+	})
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read the newest event of %s: %w", workflowID, err)
+	}
+	events := resp.GetHistory().GetEvents()
+	if len(events) == 0 || events[0].GetEventTime() == nil {
+		return time.Time{}, fmt.Errorf("the newest event of %s has no time", workflowID)
+	}
+	return events[0].GetEventTime().AsTime(), nil
+}
+
+// unsettleStall starts StallSettle over: this pass did not find the run idle
+// and unparked with the fleet polling.
+func (r *Reconciler) unsettleStall(obs *stallObservation) {
+	r.stallMu.Lock()
+	defer r.stallMu.Unlock()
+	obs.settling = time.Time{}
 }
 
 // settleStall marks the streak handled, so a later pass neither reports nor
@@ -334,15 +434,6 @@ func (r *Reconciler) settleStall(workflowID string) {
 	if obs := r.stallObservations[workflowID]; obs != nil {
 		obs.done = true
 	}
-}
-
-func (r *Reconciler) clearStallObservation(workflowID string) {
-	if r.stallMode == StallWatchdogOff {
-		return
-	}
-	r.stallMu.Lock()
-	defer r.stallMu.Unlock()
-	delete(r.stallObservations, workflowID)
 }
 
 // pruneStallObservations drops the streaks of runs no longer in the pass.
@@ -566,10 +657,11 @@ func (r *Reconciler) stallParked(ctx context.Context, wf *db.Workflow) (string, 
 
 // recordStall writes the durable record of a stalled streak: one
 // node_observations row per run, streak and outcome (the unique index makes
-// a second pass, or a second replica, a no-op).
-func (r *Reconciler) recordStall(ctx context.Context, wf *db.Workflow, obs *stallObservation, outcome, reason string, idle, threshold time.Duration) {
+// a second pass, or a second replica, a no-op). It reports whether the record
+// was already there.
+func (r *Reconciler) recordStall(ctx context.Context, wf *db.Workflow, obs *stallObservation, outcome, reason string, idle, threshold time.Duration) bool {
 	if r.observations == nil {
-		return
+		return false
 	}
 	// A run id that cannot be learned is left empty, never guessed: the
 	// store then counts the row under its workflow, its documented arm for
@@ -591,7 +683,7 @@ func (r *Reconciler) recordStall(ctx context.Context, wf *db.Workflow, obs *stal
 		"reliant.workflow.name":           wf.WorkflowName,
 	})
 	events, _ := json.Marshal([]map[string]any{{"name": "reliant.reconciler.stall_" + outcome, "attributes": map[string]any{}}})
-	_, err = r.observations.InsertNodeObservation(ctx, &db.NodeObservation{
+	write, err := r.observations.InsertNodeObservation(ctx, &db.NodeObservation{
 		ID:         uuid.New().String(),
 		ChatID:     wf.ChatID,
 		WorkflowID: wf.ID,
@@ -608,5 +700,7 @@ func (r *Reconciler) recordStall(ctx context.Context, wf *db.Workflow, obs *stal
 	if err != nil {
 		logging.WarnContext(ctx, "[Reconciler] Stall watchdog could not record a stalled run",
 			"workflowID", wf.ID, "outcome", outcome, "error", err)
+		return false
 	}
+	return write == db.NodeObservationDuplicate
 }

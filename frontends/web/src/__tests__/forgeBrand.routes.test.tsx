@@ -92,6 +92,20 @@ function renderAt(routeTree: AnyRoute, path: string) {
   return router;
 }
 
+type CodeSplit = { preload: () => Promise<unknown> };
+
+/** The code-split components a visit to `path` renders. */
+function codeOf(routeTree: AnyRoute, path: string): CodeSplit[] {
+  const router = createRouter({ routeTree });
+  return router
+    .matchRoutes(path, {})
+    .map((m) => (router.routesById as Record<string, AnyRoute>)[m.routeId].options.component as Partial<CodeSplit> | undefined)
+    .filter((c): c is CodeSplit => !!c?.preload);
+}
+
+/** Loads `path`'s code, so a wait after it times the guard and not the import of the page's modules. */
+const loadCodeOf = (routeTree: AnyRoute, path: string) => Promise.all(codeOf(routeTree, path).map((c) => c.preload()));
+
 /** Where the tree's route at `path` sends a visit with `searchStr`: the href of the redirect its beforeLoad throws. */
 /** Where `path` sends a visitor (its beforeLoad's redirect): an href off the app, or a path in it. */
 async function handoffOf(routeTree: AnyRoute, path: string, searchStr: string): Promise<string | undefined> {
@@ -120,6 +134,11 @@ describe("the forge brand", () => {
     app = await loadTree("forge");
     tree = app.routeTree;
     window.history.replaceState(null, "", "/");
+    // /apps and /sites redirect to /projects, whose page the router loads
+    // before the guard can run. Its first import takes seconds on a busy
+    // machine: load it here, so the guard tests time the guard.
+    const router = createRouter({ routeTree: tree });
+    await router.loadRouteChunk(router.routesByPath["/projects" as never] as never);
   }, 60_000);
   afterAll(() => {
     app.shell.resetShellForTests();
@@ -166,12 +185,38 @@ describe("the forge brand", () => {
     expect(await handoffOf(tree, "/demo", "")).toBe("/forge/p/sample_shop");
   });
 
+  // While a guarded page's code is on its way the visitor sees nothing of it, and then is sent to sign in.
+  it("shows a signed-out visitor none of a guarded page while its code loads", async () => {
+    signOut();
+    const path = "/forge/p/shop/environments";
+    let arrive!: () => void;
+    const held = new Promise<void>((resolve) => (arrive = resolve));
+    const code = codeOf(tree, path);
+    expect(code.length).toBeGreaterThan(0);
+    const spies = code.map((c) => {
+      const load = c.preload.bind(c);
+      return vi.spyOn(c, "preload").mockImplementation(() => held.then(load));
+    });
+    try {
+      const router = renderAt(tree, path);
+      await waitFor(() => expect(spies.some((s) => s.mock.calls.length > 0)).toBe(true));
+      expect(document.body.textContent).toBe("");
+      arrive();
+      await Promise.all(code.map((c) => c.preload()));
+      await waitFor(() => expect(router.state.location.pathname).toBe("/auth"), { timeout: 15_000 });
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+      cleanup();
+    }
+  }, 120_000);
+
   it.each(["/apps", "/sites", "/forge/p/shop/environments"])("keeps %s behind the sign-in guard", async (path) => {
+    await loadCodeOf(tree, path);
     signOut();
     const router = renderAt(tree, path);
     await waitFor(() => expect(router.state.location.pathname).toBe("/auth"), { timeout: 15_000 });
     cleanup();
-  }, 30_000);
+  }, 120_000);
 
   // The ML tab is an org page: mounted under the sign-in layout (`_authenticated`,
   // routes.tsx AuthenticatedLayout) in both forms, and under `/o/$org`'s
@@ -201,6 +246,7 @@ describe("the forge brand", () => {
   it.each(["/forge/ml/fleet", "/forge/ml/fleet/nodes/n-1", "/o/acme/ml/fleet", "/o/acme/ml/setup"])(
     "sends a signed-out visit to %s to sign in, without mounting the ML page",
     async (path) => {
+      await loadCodeOf(tree, path);
       signOut();
       mlRouteMounts.count = 0;
       const router = renderAt(tree, path);
@@ -209,7 +255,7 @@ describe("the forge brand", () => {
       expect(mlRouteMounts.count).toBe(0);
       cleanup();
     },
-    30_000,
+    120_000,
   );
 });
 

@@ -13,6 +13,133 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.82.0" description="December 23, 2026">
+### 1 new feature, 6 fixes and 2 other changes
+
+Every pull request merged since v1.81.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **voice: a chat's agent hears what was said on the call** [#4994](https://github.com/reliant-labs/reliant/pull/4994)
+
+#### Changed
+
+- **web: prefetch the Monaco editor after the first page is up, not beside it** [#4972](https://github.com/reliant-labs/reliant/pull/4972)
+- **machines: desktop app 1.79.0 no longer stops a daemon you run yourself; update before opening it** [#5000](https://github.com/reliant-labs/reliant/pull/5000)
+
+#### Fixed
+
+- **web: empty password fields look empty; the save-account prompt says what it does** [#4997](https://github.com/reliant-labs/reliant/pull/4997)
+- **workflow: the stall watchdog counts idle time from the run's last activity, not the server's start** [#4991](https://github.com/reliant-labs/reliant/pull/4991)
+- **ci: a red scheduled run keeps an issue open until the schedule is green** [#4995](https://github.com/reliant-labs/reliant/pull/4995)
+- **web: let a temporary account sign in to an existing one, after a warning** [#5002](https://github.com/reliant-labs/reliant/pull/5002)
+- **web: a machine that is away is a wait, not an error, in the Commands panel and after a dropped read** [#4968](https://github.com/reliant-labs/reliant/pull/4968)
+- **daemonerr: a connection dropped mid-command is the machine's state, not a server error** [#4963](https://github.com/reliant-labs/reliant/pull/4963)
+
+</Update>
+
+<Update label="v1.81.0" description="December 23, 2026">
+### 1 new feature and 4 fixes
+
+Every pull request merged since v1.80.0 (set v1.72.0-rc.4, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **workflow: stall_watchdog: ignore marks a keep-alive node the stall watchdog does not count** [#4977](https://github.com/reliant-labs/reliant/pull/4977)
+
+#### Fixed
+
+- **runs: a terminal cascade's retried conflict is not an ERROR; one that runs out of retries is** [#4958](https://github.com/reliant-labs/reliant/pull/4958)
+- **approvals: an approval shows the calls it would run, in the chat and the Inbox** [#4992](https://github.com/reliant-labs/reliant/pull/4992)
+- **worktreereclaim: interrupted deletions finish while the repository's refs move** [#4982](https://github.com/reliant-labs/reliant/pull/4982)
+- **workflow: the requirements preflight waits for a restarting machine on a timer, not inside a 5-minute attempt** [#4964](https://github.com/reliant-labs/reliant/pull/4964)
+
+</Update>
+
+<Update label="v1.80.0" description="December 23, 2026">
+### 1 new feature, 2 fixes and 2 other changes
+
+Every pull request merged since v1.79.0 (set v1.72.0-rc.3, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **gateway: preview tunnels for self-hosted machines** [#4988](https://github.com/reliant-labs/reliant/pull/4988)
+
+#### Changed
+
+- **machines: warn that opening the desktop app can stop a daemon you run yourself** [#4979](https://github.com/reliant-labs/reliant/pull/4979)
+- **inbox: find failure episodes without walking skipped firings** [#4970](https://github.com/reliant-labs/reliant/pull/4970)
+
+#### Fixed
+
+- **projects: a purge that stops part way leaves less for the next pass** [#4986](https://github.com/reliant-labs/reliant/pull/4986)
+- **daemon: a declined overdue update backs off instead of draining again every 5 minutes** [#4962](https://github.com/reliant-labs/reliant/pull/4962)
+
+</Update>
+
+<Update label="v1.79.0" description="December 23, 2026">
+### 1 new feature, 5 fixes and 3 other changes
+
+Every pull request merged since v1.78.2 (set v1.72.0-rc.2, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **autopilot: the issue worker can be allowed to edit deploy configuration (off by default)** [#4959](https://github.com/reliant-labs/reliant/pull/4959)
+
+#### Changed
+
+- **release-gate: the hotfix test does not inherit the nightly gate's RG_RACE** [#4954](https://github.com/reliant-labs/reliant/pull/4954)
+- **pin: forge@918fb005eb51 (newest full-green forge main)** [#4974](https://github.com/reliant-labs/reliant/pull/4974)
+- **worktree: fixtures answer the missing-checkout probe; web guards fit the gate budget** [#4981](https://github.com/reliant-labs/reliant/pull/4981)
+
+#### Fixed
+
+- **llm: align Claude 5.6 subscription requests** [#4952](https://github.com/reliant-labs/reliant/pull/4952)
+- **workflow: a project repo missing on the machine no longer fails a run's worktree** [#4956](https://github.com/reliant-labs/reliant/pull/4956)
+- **web: a read the server does not implement yet is absent, not an error report** [#4955](https://github.com/reliant-labs/reliant/pull/4955)
+- **workflow: a finally or on_failure handler outlasts the wait for its machine** [#4960](https://github.com/reliant-labs/reliant/pull/4960)
+- **desktop: opening the app no longer stops a `reliant daemon` you run yourself (launchd, a systemd system service, nohup); if you run one beside the app, update the app** [#4978](https://github.com/reliant-labs/reliant/pull/4978)
+
+</Update>
+
+<Update label="v1.78.0" description="December 22, 2026">
+### 1 new feature, 1 fix and 3 other changes
+
+Every pull request merged since v1.77.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **models: add Claude Haiku 5.5 to fast and cheap, expand Fable 5.2 support** [#4945](https://github.com/reliant-labs/reliant/pull/4945)
+
+#### Changed
+
+- **pin: @reliantlabs/forge-web-runtime@0.14.8, as promoted in v1.70.0-rc.2** [#4942](https://github.com/reliant-labs/reliant/pull/4942)
+- **quarantine flaky TestDrainAgentMessages_ConcurrentDrainsInOneChatDoNotConflict (internal/workflow/runtime/activities/handlers)** [#4946](https://github.com/reliant-labs/reliant/pull/4946)
+- **pin: forge@cb9a92da1bca (newest full-green forge main)** [#4948](https://github.com/reliant-labs/reliant/pull/4948)
+
+#### Fixed
+
+- **web: Add to Home Screen opens its steps over the phone's nav, not inside it** [#4947](https://github.com/reliant-labs/reliant/pull/4947)
+
+</Update>
+
+<Update label="v1.77.0" description="December 22, 2026">
+### 2 new features and 2 other changes
+
+Every pull request merged since v1.76.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **chat: give chats without a project web, code search, image and question tools** [#4931](https://github.com/reliant-labs/reliant/pull/4931)
+- **web: the alert inbox shows one entry per Alertmanager notification group, its alerts listed under it** [#4940](https://github.com/reliant-labs/reliant/pull/4940)
+
+#### Changed
+
+- **pin: forge@0d386ba296d3 (newest full-green forge main)** [#4939](https://github.com/reliant-labs/reliant/pull/4939)
+- **move GitHub Actions to Node 24 versions** [#4941](https://github.com/reliant-labs/reliant/pull/4941)
+
+</Update>
+
 <Update label="v1.76.0" description="December 22, 2026">
 ### 1 new feature, 3 fixes and 2 other changes
 

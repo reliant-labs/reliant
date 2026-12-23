@@ -18,6 +18,8 @@ interface MCPServerListItemProps {
   name: string;
   displayName?: string;
   connected: boolean;
+  /** The machine did not report on this server, so whether it runs is not known. */
+  statusUnknown?: boolean;
   enabled?: boolean;
   scope?: ConfigScope;
   toolCount: number;
@@ -42,6 +44,7 @@ export function MCPServerListItem({
   name,
   displayName,
   connected,
+  statusUnknown = false,
   enabled = true,
   scope = ConfigScope.PROJECT,
   toolCount,
@@ -65,12 +68,20 @@ export function MCPServerListItem({
   const settingsRef = useRef<HTMLDivElement>(null);
 
   const title = displayName || name;
-  const statusText = !enabled ? "Inactive" : connected ? "Active" : "Disconnected";
-  const statusVariant: "warning" | "success" | "error" = !enabled
+  const statusText = !enabled
+    ? "Inactive"
+    : statusUnknown
+      ? "Status unknown"
+      : connected
+        ? "Active"
+        : "Disconnected";
+  const statusVariant: "warning" | "success" | "error" | "neutral" = !enabled
     ? "warning"
-    : connected
-      ? "success"
-      : "error";
+    : statusUnknown
+      ? "neutral"
+      : connected
+        ? "success"
+        : "error";
   const scopeLabel = SCOPE_LABELS[scope] ?? "Project";
 
   useEffect(() => {

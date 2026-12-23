@@ -3,7 +3,7 @@
 /**
  * An integration's logo, keyed off its manifest's `icon:` field
  * (IntegrationManifest.icon: "github", "slack", "gmail", "google", "google_calendar", "google_chat",
- * "google_docs", "google_drive", "google_sheets", "google_slides", "google_tasks", "attio", "twilio", "globe").
+ * "google_docs", "google_drive", "google_sheets", "google_slides", "google_tasks", "attio", "linear", "twilio", "globe").
  * One component everywhere an integration appears — the step palette, catalog
  * results, the action node and its config header, connections — so a new
  * integration gets its mark in one place.
@@ -18,17 +18,21 @@
  *    did.
  *  - Attio: theSVG (https://github.com/glincker/thesvg), MIT, Copyright (c)
  *    2025 thesvg.org. Simple Icons has no Attio mark.
+ *  - Linear: Linear's own logomark, logo-dark.svg from its brand kit
+ *    (https://linear.app/brand, Linear-Brand-Assets.zip), fetched 2026-12-23.
  *
  * Those licences cover the path data. The marks themselves are their owners'
  * trademarks, used here only to name the integration they belong to (GitHub:
  * https://github.com/logos, Slack: https://slack.com/brand-guidelines,
- * Twilio: https://www.twilio.com/company/brand, Attio: Attio's logo, Gmail,
+ * Twilio: https://www.twilio.com/company/brand, Attio: Attio's logo, Linear:
+ * https://linear.app/brand, Gmail,
  * Google and the Google Calendar, Chat, Docs, Drive, Sheets, Slides and Tasks
  * marks: Google's product logos).
  *
  * Colour: each mark renders in its brand colour where that colour reads on
- * both the light and the dark card; GitHub's near-black (#181717) and Attio's
- * (#2E3238) do not on dark, so they use `currentColor` like a monochrome mark. Brand
+ * both the light and the dark card; GitHub's near-black (#181717), Attio's
+ * (#2E3238) and Linear's monochrome mark (#222326 or white in its kit) do not on
+ * both, so they use `currentColor` like a monochrome mark. Brand
  * colours are fixed, not theme tokens, which is why they are literal fills.
  * An unknown icon name falls back to a neutral plug, never an empty square.
  */
@@ -146,6 +150,17 @@ const MARKS: Record<string, Mark> = {
       {
         fill: "currentColor",
         d: "m31.669 19.175l-2.673-4.279l-.016-.026l-.211-.336a2.16 2.16 0 0 0-1.838-1.022l-4.306-.014l-.3.481l-5.146 8.235l-.284.456l2.156 3.444a2.15 2.15 0 0 0 1.843 1.023h6.035a2.19 2.19 0 0 0 1.842-1.02l.213-.34s.008-.01.01-.015l2.677-4.284c.44-.7.44-1.605 0-2.303zm-.816 1.792l-2.677 4.284l-.037.052a.363.363 0 0 1-.579-.054l-2.678-4.284a1.2 1.2 0 0 1-.137-.969c.03-.105.076-.21.135-.306l2.674-4.28l.006-.01a.34.34 0 0 1 .213-.154q.04-.01.071-.014h.03c.062 0 .215.02.31.176l2.674 4.278c.244.39.244.891 0 1.28zM23.758 8.823a2.19 2.19 0 0 0 0-2.303l-2.673-4.278l-.223-.36a2.16 2.16 0 0 0-1.844-1.02h-6.034c-.754 0-1.442.381-1.844 1.022L.333 19.178a2.16 2.16 0 0 0-.002 2.301L3.23 26.12c.4.64 1.088 1.02 1.842 1.02h6.035c.758 0 1.446-.381 1.844-1.022l.22-.35v-.004s.005-.006.005-.008l2.154-3.445l6.384-10.218l2.041-3.268zm-.63-1.151c0 .22-.062.443-.187.64L12.355 25.255a.36.36 0 0 1-.31.17a.36.36 0 0 1-.31-.17l-2.676-4.286a1.22 1.22 0 0 1 0-1.28L19.645 2.752a.36.36 0 0 1 .31-.173c.062 0 .215.018.313.175L22.94 7.03c.125.197.187.42.187.64",
+      },
+    ],
+  },
+  // Linear's brand kit draws the mark on a 100x100 grid.
+  linear: {
+    kind: "brand",
+    viewBox: "0 0 100 100",
+    paths: [
+      {
+        fill: "currentColor",
+        d: "M1.22541 61.5228c-.2225-.9485.90748-1.5459 1.59638-.857L39.3342 97.1782c.6889.6889.0915 1.8189-.857 1.5964C20.0515 94.4522 5.54779 79.9485 1.22541 61.5228ZM.00189135 46.8891c-.01764375.2833.08887215.5599.28957165.7606L52.3503 99.7085c.2007.2007.4773.3075.7606.2896 2.3692-.1476 4.6938-.46 6.9624-.9259.7645-.157 1.0301-1.0963.4782-1.6481L2.57595 39.4485c-.55186-.5519-1.49117-.2863-1.648174.4782-.465915 2.2686-.77832 4.5932-.92588465 6.9624ZM4.21093 29.7054c-.16649.3738-.08169.8106.20765 1.1l64.77602 64.776c.2894.2894.7262.3742 1.1.2077 1.7861-.7956 3.5171-1.6927 5.1855-2.684.5521-.328.6373-1.0867.1832-1.5407L8.43566 24.3367c-.45409-.4541-1.21271-.3689-1.54074.1832-.99132 1.6684-1.88843 3.3994-2.68399 5.1855ZM12.6587 18.074c-.3701-.3701-.393-.9637-.0443-1.3541C21.7795 6.45931 35.1114 0 49.9519 0 77.5927 0 100 22.4073 100 50.0481c0 14.8405-6.4593 28.1724-16.7199 37.3375-.3903.3487-.984.3258-1.3542-.0443L12.6587 18.074Z",
       },
     ],
   },

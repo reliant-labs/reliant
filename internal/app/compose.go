@@ -96,6 +96,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
+	"github.com/reliant-labs/reliant/internal/handlers/light_tool"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
 	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
@@ -133,6 +134,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
+	"github.com/reliant-labs/reliant/internal/integrations/linearaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -1142,6 +1144,7 @@ func (g *Graph) newTriggerInbound() (*webhook.Inbound, error) {
 		GitHubAccess: g.GitHubAccess(),
 		DB:           g.ORM(),
 		Publisher:    g.UpdatePublisher(),
+		LinearAccess: g.LinearAccess(),
 	})
 }
 
@@ -1332,6 +1335,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineUsage:           g.EngineUsage(),
 		Wait:                  g.Wait(),
 		Memories:              g.Memories(),
+		LightTool:             g.LightTool(),
 	})
 }
 
@@ -2722,6 +2726,7 @@ func (g *Graph) newProjectGroup() (*project_group.Service, error) {
 		Config:  g.Cfg,
 		Groups:  store.NewProjectGroupExtStore(o),
 		Members: g.projectGroupResolver(),
+		Shares:  store.NewShareEventExtStore(o),
 		Tx:      o,
 		Orgs:    g.OrgResolver(),
 	})
@@ -3030,5 +3035,53 @@ func (g *Graph) newDBLocks() (dblock.Service, error) {
 func (g *Graph) newSessions() (*Sessions, error) {
 	return NewSessions(SessionsDeps{
 		Pools: g.DBPools(),
+	})
+}
+
+// newLinearAccess constructs the LinearAccess provider (NewLinearAccess, internal/app/providers_api.go).
+func (g *Graph) newLinearAccess() (*linearaccess.Refresher, error) {
+	return NewLinearAccess(LinearAccessDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		DB:              g.ORM(),
+		Vault:           g.Vault(),
+		Integrations:    g.IntegrationSettings(),
+	})
+}
+
+// newLinearAccessLoop constructs the LinearAccessLoop provider (NewLinearAccessLoop, internal/app/providers_api.go).
+func (g *Graph) newLinearAccessLoop() (*LinearAccessLoop, error) {
+	return NewLinearAccessLoop(LinearAccessLoopDeps{
+		Access: g.LinearAccess(),
+	})
+}
+
+// newLightTool constructs the light-tool handler (internal/handlers/light_tool).
+func (g *Graph) newLightTool() (*light_tool.Service, error) {
+	lt := g.LightTools()
+	deps := light_tool.Deps{
+		Logger:       g.Log,
+		Config:       g.Cfg,
+		Chats:        store.NewChatExtStore(g.ORM()),
+		Rows:         rowreads.Of(g.ORM()),
+		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
+		Executor:     lt.Executor,
+		Connections:  lt.Factory,
+		Forge:        nil, // optional — no provider
+	}
+	if lt.Forge != nil {
+		// Assigned only when there is one: a nil pointer in the interface
+		// would read as a control plane.
+		deps.Forge = lt.Forge
+	}
+	return light_tool.New(deps)
+}
+
+func (g *Graph) newLightTools() (*LightTools, error) {
+	return NewLightTools(LightToolsDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		Connections:     g.APIConnections(),
+		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Network:         g.ServerProcessConfig.GetNetwork(),
+		DB:              g.ORM(),
 	})
 }

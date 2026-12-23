@@ -177,8 +177,8 @@ export const Header = forwardRef<HeaderRef, HeaderProps>(
           style={{ paddingLeft: trafficLightPadding }}
         >
 
-          {/* The brand mark: the one place the signed-in shell says whose app
-              this is. After the macOS traffic lights (trafficLightPadding), a
+          {/* The brand mark while the nav is collapsed; open, the nav carries
+              it (sidebar/shellBrand.tsx). After the macOS traffic lights (trafficLightPadding), a
               link home. A real <a href> so a modifier-click opens a new tab;
               a plain click stays in the SPA. `no-color`: the global link color
               rule would otherwise tint it (the mark carries its own colors).

@@ -330,6 +330,8 @@ export function UpgradeAccount() {
           returnTo={returnTo}
           onLinked={() => goToReturnTo(returnTo, navigate)}
           submitLabel={forClaim ? 'Create account and claim' : undefined}
+          // A claim has its own way to an existing account just below.
+          offerSignIn={!forClaim}
         />
 
         {/* An email or provider that already belongs to a Reliant user cannot be

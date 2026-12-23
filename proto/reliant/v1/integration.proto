@@ -568,6 +568,12 @@ message IdentityProbe {
   // `connection.params` the connection's params (an mcp.url that names the
   // account, as a workspace segment, may be identified by its param).
   string mcp_tool = 10;
+  // Body is a literal JSON object sent as the request body, with
+  // Content-Type: application/json, for providers whose "who am I" is a
+  // POST (a GraphQL API's viewer query). It needs method POST and is never
+  // templated: no string in it, key or value, may contain {{. Encoded, it is
+  // at most 8 KiB. Unset, the probe sends no body.
+  google.protobuf.Value body = 11;
 }
 
 // ActionSpec is one operation: usable as a workflow node and, optionally, as

@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The voice agent's tools.
+ * The voice agent's tools: the server's list for the chat (lightTools.ts),
+ * and, for a server that has none, the ones defined here.
  *
  * Owner rulings (2026-12-16): heavy work goes through Reliant's own `spawn`
  * with its standard presets, beside a small set of tools, all from existing
@@ -22,7 +23,9 @@
 
 import type { ToolRunner } from "./voiceSession";
 import type { AgentFunction } from "./voiceProtocol";
-import { RELAYED_TOOLS, type RelayedTool, type VoiceChat } from "./voiceChat";
+import { createClientTools, type ClientToolClients } from "./clientTools";
+import { createLightTools, type ClientTool, type LightToolClient } from "./lightTools";
+import { RELAYED_TOOLS, type VoiceChat } from "./voiceChat";
 
 export const VOICE_TOOL_NAMES = [...RELAYED_TOOLS, "call_status"] as const;
 export type VoiceToolName = (typeof VOICE_TOOL_NAMES)[number];
@@ -35,6 +38,8 @@ const AGENT_ID = { type: "string", description: "The sub-agent's agent_id, from 
 export const VOICE_TOOL_DEFINITIONS: AgentFunction[] = [
   {
     name: "spawn",
+    class: "action",
+    withheldAfterUntrusted: true,
     description:
       "Start a Reliant sub-agent for real work (code, research, debugging, anything that takes more than a moment). Returns once Reliant has started it; you are told when it finishes.",
     parameters: {
@@ -49,6 +54,8 @@ export const VOICE_TOOL_DEFINITIONS: AgentFunction[] = [
   },
   {
     name: "spawn_send",
+    class: "action",
+    withheldAfterUntrusted: true,
     description: "Pass the user's words to a running sub-agent.",
     parameters: {
       type: "object",
@@ -58,40 +65,76 @@ export const VOICE_TOOL_DEFINITIONS: AgentFunction[] = [
   },
   {
     name: "spawn_status",
+    class: "untrusted_read",
     description: "Reliant's detailed status of one sub-agent (or all of them). Slower than call_status; use it when the user wants detail.",
     parameters: { type: "object", properties: { agent_id: AGENT_ID } },
   },
   {
     name: "spawn_stop",
+    class: "action",
+    withheldAfterUntrusted: true,
     description: "Stop a sub-agent.",
     parameters: { type: "object", properties: { agent_id: AGENT_ID }, required: ["agent_id"] },
   },
   {
     name: "call_status",
+    class: "untrusted_read",
     description:
       "A quick digest of the work started in this call: sub-agents, their latest reports, and questions or approvals waiting for the user. Instant.",
     parameters: { type: "object", properties: {} },
   },
 ];
 
-/** The tools of a call backed by a voice chat. */
-export function createVoiceTools(voiceChat: VoiceChat): ToolRunner {
+export interface VoiceToolsOptions {
+  light?: LightToolClient;
+  /** The app's clients for the tools it serves itself; none leaves only the voice chat's. */
+  clients?: ClientToolClients;
+  projectId: string;
+  beforeSend?: () => Promise<void>;
+  /** Whether anyone else can read the call's chat, asked now. */
+  shared: () => Promise<boolean>;
+  /** The call is in one of the person's ordinary chats, not in a voice chat. */
+  ordinary?: boolean;
+  listTimeoutMs?: number;
+}
+
+/**
+ * How a call hands work over. A voice chat's agent makes the voice's
+ * spawn-family call. An ordinary chat's own agent is given the work itself
+ * (handOff.ts): it is no sub-agent, so there is none to message, check or
+ * stop, and `call_status` says how it is doing.
+ */
+function workTools(voiceChat: VoiceChat, ordinary: boolean): Record<string, ClientTool> {
+  if (ordinary) return { spawn: voiceChat.handOff.spawn };
+  return Object.fromEntries(
+    RELAYED_TOOLS.map((name): [string, ClientTool] => [
+      name,
+      async (args) => {
+        const content = await voiceChat.relay(name, args);
+        return { content, isError: content.startsWith('{"error"') };
+      },
+    ]),
+  );
+}
+
+/** The tools of a call. */
+export function createVoiceTools(voiceChat: VoiceChat, opts: VoiceToolsOptions): ToolRunner {
+  const chatId = () => voiceChat.ready();
+  const own = { ...workTools(voiceChat, opts.ordinary ?? false), call_status: async () => ({ content: await voiceChat.status() }) };
+  const tools = createLightTools({
+    light: opts.light,
+    chatId,
+    client: { ...(opts.clients ? createClientTools(opts.clients, { chatId, projectId: opts.projectId, beforeSend: opts.beforeSend }) : {}), ...own },
+    fallback: VOICE_TOOL_DEFINITIONS.filter((d) => Object.hasOwn(own, d.name)),
+    shared: opts.shared,
+    readsChat: opts.ordinary,
+    listTimeoutMs: opts.listTimeoutMs,
+  });
   return {
-    definitions: VOICE_TOOL_DEFINITIONS,
-    async run(name: string, argsJson: string): Promise<string> {
-      let args: Record<string, unknown> = {};
-      try {
-        args = argsJson ? (JSON.parse(argsJson) as Record<string, unknown>) : {};
-      } catch {
-        return JSON.stringify({ error: "The tool arguments were not valid JSON." });
-      }
-      try {
-        if (name === "call_status") return await voiceChat.status();
-        if ((RELAYED_TOOLS as readonly string[]).includes(name)) return await voiceChat.relay(name as RelayedTool, args);
-        return JSON.stringify({ error: `Unknown tool ${name}.` });
-      } catch (err) {
-        return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
-      }
+    ...tools,
+    personSpoke() {
+      voiceChat.handOff.newRequest();
+      tools.personSpoke();
     },
   };
 }

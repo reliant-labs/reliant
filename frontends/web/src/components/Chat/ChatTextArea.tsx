@@ -107,9 +107,10 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
     const viewportHeight = useVisualViewport(isMobile)?.height;
 
     // A phone's composer has room for about 25 characters beside ⊕ and send,
-    // so the example was always cut mid-word ("Ask Reliant, e.g. "Write tests
-    // fo"). There it is the lead alone.
-    const defaultPlaceholder = isMobile ? "Ask Reliant…" : `Ask Reliant, e.g. "${examplePrompt}"`;
+    // so the example was always cut mid-word ("Describe a task, e.g. "Write
+    // te"). There it is the lead alone. The lead does not name the product:
+    // the nav's top already does (REL-46).
+    const defaultPlaceholder = isMobile ? "Describe a task…" : `Describe a task, e.g. "${examplePrompt}"`;
 
     /** Grow to fit the content, up to the cap, then scroll inside. */
     const adjustHeight = useCallback(() => {

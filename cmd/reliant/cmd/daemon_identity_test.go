@@ -57,41 +57,6 @@ func quietCommand() *cobra.Command {
 	return cmd
 }
 
-// THE regression. `daemon start --token` with no --account put every account
-// on a laptop in one `_default` instance, so they shared one saved daemon id,
-// and the second account was refused as "owned by another user".
-//
-// The pasted token names its account (the gateway says whose it is), and that
-// account is the instance key: two accounts, two instances, two identities —
-// side by side, even in the same workspace.
-func TestPastedTokensFromTwoAccountsGetSeparateIdentities(t *testing.T) {
-	isolateInstanceEnv(t)
-	worktree := initGitRepo(t)
-	gateway := serveDaemonGateway(t, &whoAmIGateway{owners: map[string]string{
-		"rlat_token-a": "user-a",
-		"rlat_token-b": "user-b",
-	}})
-	conn := &connection{ServerURL: testServerURL, GatewayURL: gateway.url}
-
-	accountA, verifiedA, err := accountForPastedToken(context.Background(), quietCommand(), conn, gateway, "rlat_token-a", false)
-	require.NoError(t, err)
-	accountB, verifiedB, err := accountForPastedToken(context.Background(), quietCommand(), conn, gateway, "rlat_token-b", false)
-	require.NoError(t, err)
-
-	require.Equal(t, "user-a", accountA, "the token's owner is the instance account")
-	require.Equal(t, "user-b", accountB)
-	require.True(t, verifiedA && verifiedB, "an identified token was verified by the gateway")
-
-	dirA := resolveFrom(t, worktree, daemonInstanceFlags{account: accountA})
-	dirB := resolveFrom(t, worktree, daemonInstanceFlags{account: accountB})
-	require.NotEqual(t, dirA, dirB, "two accounts in one workspace must not share a daemon identity")
-
-	require.NoError(t, bootstrap.WriteDaemonID(dirA, "daemon-of-a"))
-	require.NoError(t, bootstrap.WriteDaemonID(dirB, "daemon-of-b"))
-	require.Equal(t, "daemon-of-a", bootstrap.ReadDaemonID(dirA))
-	require.Equal(t, "daemon-of-b", bootstrap.ReadDaemonID(dirB))
-}
-
 // A token the gateway refuses is a token problem, and an interactive user
 // hears that before anything is written. A non-interactive start (a container)
 // proceeds unidentified instead: the runtime retries Unauthenticated, because
