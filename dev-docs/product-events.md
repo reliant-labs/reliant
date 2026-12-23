@@ -346,11 +346,10 @@ All times are in milliseconds.
 | prop | value |
 | --- | --- |
 | `ms` | how long the microphone was open |
-| `lost_ms` | what of that never reached the app |
+| `lost_ms` | what of that never reached the app, by the count of samples |
 | `start_lost_ms` | the part of it before the first sample |
-| `worklet` | the microphone was read on the audio thread at the end. `false` is the old way, which loses audio while the page is busy |
-| `fallback_ms` | how long after it opened the audio thread took over from the old way; `0` when the old way was never used, `ms` when it was used to the end |
-| `fallback_lost_ms` | what was lost while the old way was used |
+| `behind_ms` | how far the sound was behind the time of day at the end. It includes `lost_ms`, and also a pause in which the sample count stood still. Normally up to about 100; a sound card's clock can add some tens over a long call |
+| `read` | `worklet`: read on the audio thread. Otherwise the old way, which loses audio while the page is busy: `late` or `failed` (the module was not there when the microphone opened), or `unsupported` (Safari, Firefox) |
 
 ## Claim funnel (the `/claim` page)
 

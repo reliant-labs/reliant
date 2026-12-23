@@ -23,7 +23,7 @@ import { cn } from "../../lib/utils";
 import { useOpenCallChat } from "./callParts";
 import { useComposerOnCall } from "./ComposerCallBar";
 import { SharedCallNotice, type NoticeAudience } from "./SharedCallNotice";
-import { prepareMicrophone } from "./microphone";
+import { fetchMicrophone, prepareMicrophone } from "./microphone";
 import { isVoiceChat } from "./voiceChat";
 import { callActive, chatAudience, useVoiceCallStore, voiceAvailable } from "./voiceCallStore";
 import "./voiceCallRuntime";
@@ -57,8 +57,13 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
   }, [chatId]);
   const canCall = voiceAvailable();
   useEffect(() => {
-    if (canCall && !onCall) prepareMicrophone();
-  }, [canCall, onCall]);
+    if (!canCall || onCall) return;
+    fetchMicrophone();
+    // A finger gives no sign before it taps, and one that taps anything here may tap the mic next.
+    if (!projectId || !window.matchMedia?.("(hover: none)").matches) return;
+    window.addEventListener("pointerdown", prepareMicrophone, { capture: true, once: true });
+    return () => window.removeEventListener("pointerdown", prepareMicrophone, { capture: true });
+  }, [canCall, onCall, projectId]);
   if (here || !canCall) return null;
 
   const label = onCall ? "Return to the call" : projectId ? "Start a voice call" : "Open a project to start a voice call";
@@ -96,12 +101,19 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
     else startCall({ inChat: true });
   };
 
+  const aboutToCall = () => {
+    if (!onCall && projectId) prepareMicrophone();
+  };
+
   return (
     <>
       <Tooltip content={label} side="top" delay={300} triggerClassName="inline-flex">
         <button
           type="button"
           onClick={() => void onClick()}
+          onPointerEnter={aboutToCall}
+          onPointerDown={aboutToCall}
+          onFocus={aboutToCall}
           aria-busy={asking}
           disabled={!onCall && !projectId}
           aria-label={label}

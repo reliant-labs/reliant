@@ -19,7 +19,7 @@
  * starts sounding, `interrupt` drops everything queued at once (barge-in).
  */
 
-import { openMicrophone, type MicReport } from "./microphone";
+import { openMicrophone, prepareMicrophone, type MicReport } from "./microphone";
 import { OUTPUT_SAMPLE_RATE } from "./voiceProtocol";
 
 export interface MicFrame {
@@ -104,6 +104,7 @@ export function createBrowserAudio(onMicDone?: (report: MicReport) => void): Aud
         // An insecure origin has no mediaDevices at all.
         throw Object.assign(new Error("This page cannot use a microphone (it is not served over HTTPS)."), { name: "NotSupportedError" });
       }
+      prepareMicrophone(); // if the tap came without any sign before it
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
