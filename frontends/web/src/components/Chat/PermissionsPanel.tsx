@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Shield } from 'lucide-react';
 import { ApprovalActions } from './ApprovalActions';
 import { ApprovalBatchConfirm } from './ApprovalBatchConfirm';
+import { ApprovalCalls } from './ApprovalCalls';
 import { ApprovalCardView } from './ApprovalCardView';
 import { ApprovalOptionActions } from './ApprovalOptionActions';
 import { ConnectionProposalCard } from './ConnectionProposalCard';
@@ -148,6 +149,7 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
           return (
             <ApprovalItem
               key={approval.id}
+              chatId={chatId}
               approval={approval}
               apartReason={apartReason.get(approval.id)}
               shortcutKey={!batch && plan.together[0]?.id === approval.id ? shortcutKey : undefined}
@@ -203,12 +205,14 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
 }
 
 function ApprovalItem({
+  chatId,
   approval,
   apartReason,
   shortcutKey,
   onApprove,
   onDeny,
 }: {
+  chatId: string;
   approval: Approval;
   /** Why this approval is not in Approve all, when it is not. */
   apartReason?: string;
@@ -229,6 +233,7 @@ function ApprovalItem({
       )}
       {apartReason && <p className="text-ui text-warning-ink">{apartReason}</p>}
       <ApprovalCardView title={approval.title} bodyMarkdown={approval.bodyMarkdown} callArguments={approval.callArguments} />
+      <ApprovalCalls chatId={chatId} approval={approval} />
       <div className={cn("flex", surface === "desktop" ? "justify-end" : "w-full")}>
         {choices ? (
           <ApprovalOptionActions

@@ -29,6 +29,10 @@ export interface ToolApprovalUpdate {
   entity_id: string;
   /** Shared by the approvals one run step raised together (ApprovalCreate only). */
   batch_id?: string;
+  /** The workflow that raised it (Approval.workflowId), when known. */
+  workflow_id?: string;
+  /** The thread whose run raised it (Approval.threadId), when known. */
+  thread_id?: string;
   title: string;
   description?: string;
   body_markdown?: string;

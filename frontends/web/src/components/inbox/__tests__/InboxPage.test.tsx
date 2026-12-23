@@ -64,6 +64,11 @@ it("places questions and alerts before automation failures and housekeeping", ()
   ]);
 });
 
+// What an approval would run is read from the server (Chat/__tests__/ApprovalCalls.test.tsx).
+vi.mock("../../Chat/ApprovalCalls", () => ({
+  WaitingCalls: ({ chatId, approvalId }: { chatId: string; approvalId: string }) => <p>{`calls of ${approvalId} in ${chatId}`}</p>,
+}));
+
 const mocks = vi.hoisted(() => ({
   listInbox: vi.fn(),
   cleanupStorage: vi.fn(),
@@ -195,6 +200,7 @@ describe("InboxPage item kinds", () => {
     renderInboxAt(<InboxPage />);
     const row = await screen.findByTestId("inbox-item-approval:appr-1");
     expect(within(row).getByText("Deploy to production?")).toBeInTheDocument();
+    expect(within(row).getByText("calls of appr-1 in chat-1")).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: /hide/i })).toHaveAttribute("aria-expanded", "true");
 
     await userEvent.click(within(row).getByRole("button", { name: "Approve Nightly triage" }));

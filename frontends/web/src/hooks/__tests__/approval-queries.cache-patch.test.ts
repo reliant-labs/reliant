@@ -66,6 +66,13 @@ describe("approval cache patching", () => {
     expect(card.changeApproval).toMatchObject({ changeId: "chg-1", action: "roll_out", expectedRevision: 7n, variant: "treatment", everyone: true, environment: "prod" });
   });
 
+  it("a streamed approval names the run and thread that raised it, and its resolution keeps them", () => {
+    const base = { update_type: "approval" as const, id: "a1", chat_id: "c1", approval_type: "workflow_step" as const, entity_id: "e1", sequence_number: 1, created_at: now };
+    applyApprovalUpdate("c1", { ...base, title: "Approve tool execution?", status: "pending", workflow_id: "wf-agent", thread_id: "th-agent" });
+    applyApprovalUpdate("c1", { ...base, title: "", status: "approved" });
+    expect(list("c1")?.[0]).toMatchObject({ workflowId: "wf-agent", threadId: "th-agent", status: ApprovalStatus.APPROVED });
+  });
+
   it("patchApprovalsCache seeds an absent cache rather than dropping the event", () => {
     patchApprovalsCache("c1", (prev) => [...prev, create(ApprovalSchema, approval({ id: "a2" }))]);
     expect(list("c1")?.map((a) => a.id)).toEqual(["a2"]);
