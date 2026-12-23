@@ -24,14 +24,18 @@ type purgeRun struct {
 }
 
 // newPurgeRun installs DeleteUserProject's package-wide hook, so its tests are
-// not parallel.
-func newPurgeRun(t *testing.T, between func(ctx context.Context, r *purgeRun, batch int)) *purgeRun {
+// not parallel. seed adds to the project before it is scheduled, after which
+// it takes no more.
+func newPurgeRun(t *testing.T, between func(ctx context.Context, r *purgeRun, batch int), seed ...func(env *storetest.Env)) *purgeRun {
 	t.Helper()
 	due := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) // fixture data, not a clock
 	r := &purgeRun{env: storetest.New(t), due: due, now: due}
 	mustExec(t, r.env, `INSERT INTO chats (id, title, project_id, user_id, created_at, updated_at, last_active)
 		SELECT 'claim-chat-' || lpad(n::text, 3, '0'), 'c', $1, $2, now(), now(), now() FROM generate_series(1, 75) n`,
 		storetest.SeedProjectID, storetest.SeedUserID)
+	for _, add := range seed {
+		add(r.env)
+	}
 	mustExec(t, r.env, `UPDATE projects SET delete_after = $2 WHERE id = $1`, storetest.SeedProjectID, due)
 	t.Cleanup(store.SetProjectDeleteAfterThin(func(ctx context.Context, id string) {
 		if id == storetest.SeedProjectID {
@@ -230,12 +234,13 @@ func TestAPurgeRenewsItsClaimBetweenAWorktreesSlices(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()
-			r := newPurgeRun(t, func(context.Context, *purgeRun, int) {})
-			mustExec(t, r.env, `INSERT INTO worktrees (id, project_id, name, path, branch, base_branch, created_at, updated_at, last_active)
-				VALUES ('claim-wt', $1, 'claim-wt', '/srv/claim-wt', 'b', 'main', now(), now(), now())`, storetest.SeedProjectID)
-			mustExec(t, r.env, `INSERT INTO user_updates (id, user_id, sequence_number, project_id, worktree_id, update_type, entity_type, entity_id, data, created_at)
-				SELECT 'claim-uu-' || n, $1, 100000 + n, $2, 'claim-wt', 19, 1, 'claim-wt', '{}', now()
-				FROM generate_series(1, $3::int) n`, storetest.SeedUserID, storetest.SeedProjectID, updates)
+			r := newPurgeRun(t, func(context.Context, *purgeRun, int) {}, func(env *storetest.Env) {
+				mustExec(t, env, `INSERT INTO worktrees (id, project_id, name, path, branch, base_branch, created_at, updated_at, last_active)
+					VALUES ('claim-wt', $1, 'claim-wt', '/srv/claim-wt', 'b', 'main', now(), now(), now())`, storetest.SeedProjectID)
+				mustExec(t, env, `INSERT INTO user_updates (id, user_id, sequence_number, project_id, worktree_id, update_type, entity_type, entity_id, data, created_at)
+					SELECT 'claim-uu-' || n, $1, 100000 + n, $2, 'claim-wt', 19, 1, 'claim-wt', '{}', now()
+					FROM generate_series(1, $3::int) n`, storetest.SeedUserID, storetest.SeedProjectID, updates)
+			})
 			state := func() (left int, claimedAt time.Time) {
 				t.Helper()
 				if err := r.env.SQL.QueryRow(`SELECT (SELECT count(*) FROM user_updates WHERE worktree_id = 'claim-wt'), purge_started_at
