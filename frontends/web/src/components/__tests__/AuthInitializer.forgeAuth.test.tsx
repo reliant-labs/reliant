@@ -46,6 +46,9 @@ vi.mock("@/services/settingsSync", () => ({
   settingsSync: { initialize: () => settingsInitialize(), applyAppearanceSettingsToDOM: vi.fn() },
 }));
 
+const fetchMyOrgs = vi.fn(async () => ({ orgs: [], defaultOrgId: "" }));
+vi.mock("@/services/controlPlane/orgs", () => ({ fetchMyOrgs: () => fetchMyOrgs() }));
+
 import { AuthInitializer } from "../AuthInitializer";
 
 const forgeUser = { id: "acct-1", email: "a@example.com", app_metadata: { provider: "forge" }, email_confirmed_at: "1970-01-01T00:00:00.000Z" };
@@ -78,6 +81,7 @@ describe("AuthInitializer under forge sign-in", () => {
     expect(loadPrivacySettings).toHaveBeenCalledTimes(1);
     expect(fetchProjects).toHaveBeenCalledTimes(1);
     expect(getSession).not.toHaveBeenCalled();
+    expect(fetchMyOrgs, "a machine credential has no membership list").not.toHaveBeenCalled();
     localStorage.removeItem("reliant-api-key");
   });
 
@@ -104,5 +108,21 @@ describe("AuthInitializer under forge sign-in", () => {
     );
     await waitFor(() => expect(settingsInitialize).toHaveBeenCalledTimes(1), { timeout: 1000 });
     expect(getSession).toHaveBeenCalled();
+  });
+
+  it("asks for the membership list once there is a token, and never without a session", async () => {
+    forge = false;
+    authState = { ...signedIn, user: null, identity: null, session: null };
+    const view = render(<AuthInitializer><div /></AuthInitializer>);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(fetchMyOrgs).not.toHaveBeenCalled();
+    view.unmount();
+
+    authState = { ...signedIn, user: { id: "u1" }, identity: identityOf({ id: "u1" } as never) };
+    render(<AuthInitializer><div /></AuthInitializer>);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(fetchMyOrgs, "no token yet").not.toHaveBeenCalled();
+    getSession.mockResolvedValue({ data: { session: { access_token: "t" } } } as never);
+    await waitFor(() => expect(fetchMyOrgs).toHaveBeenCalledTimes(1));
   });
 });

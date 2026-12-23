@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, type AnyRouter } from "@tanstack/react-router";
 import { queryClient } from "../lib/query-client";
 import { applyDemoLayerToRouter } from "../lib/demoLayer";
+import { startFirstPageChunks } from "../lib/firstPageChunks";
 import { prefetchMonacoAfterFirstPage } from "../lib/monacoPrefetch";
 import ErrorBoundary from "./ErrorBoundary";
 import { AuthInitializer } from "./AuthInitializer";
@@ -18,6 +19,8 @@ import { EventBusProvider } from "../lib/event-context";
 // chunk, imported when this module evaluates — during boot, beside the config
 // wait — so it is not a waterfall behind the first render.
 const routerModule: Promise<{ router: AnyRouter }> = import("../routes");
+
+startFirstPageChunks();
 
 const ShellRouter = lazy(async () => {
   const { router } = await routerModule;

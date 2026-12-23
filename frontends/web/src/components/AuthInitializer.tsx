@@ -12,6 +12,7 @@ import { getAuthTokenProvider } from "@/api/authProvider";
 import { initTelemetry } from "@/lib/telemetry";
 import { settingsSync } from "@/services/settingsSync";
 import { isForgeShell } from "@/lib/shell";
+import { fetchMyOrgs } from "@/services/controlPlane/orgs";
 
 // NOTE: OAuth callback handling is done in authStore.initialize() to avoid duplicate listeners
 
@@ -101,6 +102,17 @@ export function AuthInitializer({ children }: AuthInitializerProps) {
   useEffect(() => {
     void initialize();
   }, [initialize]);
+
+  // The membership list, as soon as there is a session to ask with: every
+  // org-scoped page waits for it, and the first reader mounts with the route
+  // tree. That reader shares this request (one cache entry), errors included.
+  const isPerson = user !== null && !user.isApiKey;
+  useEffect(() => {
+    if (!initialized || loading || !userId || !isPerson) return;
+    void waitForCredential()
+      .then((ready) => (ready && getAuthIdentity()?.id === userId ? fetchMyOrgs() : null))
+      .catch(() => {});
+  }, [initialized, loading, userId, isPerson]);
 
   // Reset state when the user logs out or another user replaces them
   useEffect(() => {
