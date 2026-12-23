@@ -72,7 +72,7 @@ func (p *Placer) PlaceAs(ctx context.Context, userID, poolID, projectID string, 
 	if err != nil {
 		return Placement{}, err
 	}
-	if members, err = p.withDisk(ctx, members, turn.needs()...); err != nil {
+	if members, err = p.withDisk(ctx, pool, members, turn.needs()...); err != nil {
 		return Placement{}, err
 	}
 	return Placement{Pool: pool, Members: members, Decision: DecideTurn(pool, members, turn)}, nil
@@ -94,11 +94,12 @@ func (p *Placer) turn(ctx context.Context, pool Pool, ask Ask) (Turn, error) {
 }
 
 // takeTurn is the queue half of the slot guard, inside the launch
-// transaction and under the pool's row lock: ask may take a slot only when
-// the runs ahead of it leave it one (Admits over the members as they are
-// now), and is then taken out of the queue in the same transaction. It
-// returns a WaitingPrefix decline reason, or "" to proceed.
-func (p *Placer) takeTurn(ctx context.Context, pool Pool, projectID string, ask Ask) (string, error) {
+// transaction and under the pool's row lock: ask may take a slot on member
+// only when the runs ahead of it leave it one there (leftFor over the members
+// as they are now), and is then taken out of the queue in the same
+// transaction. It returns a WaitingPrefix decline reason when they leave it
+// none, MemberBusy when only another member is left to it, or "" to proceed.
+func (p *Placer) takeTurn(ctx context.Context, pool Pool, member Member, projectID string, ask Ask) (string, error) {
 	if p.queue == nil {
 		return "", nil
 	}
@@ -111,13 +112,17 @@ func (p *Placer) takeTurn(ctx context.Context, pool Pool, projectID string, ask 
 		if err != nil {
 			return "", err
 		}
-		if members, err = p.withDisk(ctx, members, turn.needs()...); err != nil {
+		if members, err = p.withDisk(ctx, pool, members, turn.needs()...); err != nil {
 			return "", err
 		}
-		if !Admits(pool, members, turn) {
+		left, ok := leftFor(pool, members, turn)
+		if !ok {
 			d := DecideTurn(pool, members, turn)
 			d.Kind, d.Gated, d.Free = Queue, true, FreeFor(pool, withRoom(members, turn.Disk), turn.Priority)
 			return d.Reason(pool.Name), nil
+		}
+		if !hasMember(left, member.DaemonID) {
+			return MemberBusy, nil
 		}
 	}
 	return "", p.dequeue(ctx, pool.ID, ask)
@@ -217,7 +222,7 @@ func (p *Placer) Wakeable(ctx context.Context, row *core.MachinePool) ([]Waiter,
 		if err != nil {
 			return nil, err
 		}
-		if members, err = p.withDisk(ctx, members, diskNeeds(ordered)...); err != nil {
+		if members, err = p.withDisk(ctx, pool, members, diskNeeds(ordered)...); err != nil {
 			return nil, err
 		}
 		for i, got := range Allocate(pool, members, ordered) {

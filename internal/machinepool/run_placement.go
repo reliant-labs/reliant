@@ -236,7 +236,7 @@ func (p *RunPlacer) placeOnPool(ctx context.Context, req RunRequest, from string
 		if err != nil {
 			return PlaceRunOutput{}, err
 		}
-		if members, err = p.withDisk(ctx, members, turn.needs()...); err != nil {
+		if members, err = p.withDisk(ctx, pool, members, turn.needs()...); err != nil {
 			return PlaceRunOutput{}, err
 		}
 		d := DecideTurn(pool, members, turn)
@@ -329,6 +329,9 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 		if err := p.pools.LockMachinePool(ctx, pool.ID); err != nil {
 			return "", fmt.Errorf("lock machine pool %s: %w", pool.Name, err)
 		}
+		if err := p.lockDisk(ctx, member, req.Disk); err != nil {
+			return "", err
+		}
 		if pool.MaxRunsPerMember <= 0 && req.Disk.MinFreeBytes == 0 {
 			return "", nil
 		}
@@ -346,7 +349,7 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 		}
 		// The chat takes a slot here, and its disk with it: a member it
 		// already holds admitted it before, and is not asked again.
-		if room, err := p.roomUnderLock(ctx, member, req.Disk); err != nil || !room {
+		if room, err := p.roomUnderLock(ctx, pool, member, req.Disk); err != nil || !room {
 			return MemberBusy, err
 		}
 		if pool.MaxRunsPerMember <= 0 {
@@ -359,7 +362,7 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 		if n >= pool.MemberCap(member, req.Priority) {
 			return MemberBusy, nil
 		}
-		return p.takeTurn(ctx, pool, req.ProjectID, req.ask())
+		return p.takeTurn(ctx, pool, member, req.ProjectID, req.ask())
 	}
 }
 
@@ -414,6 +417,9 @@ func (p *RunPlacer) record(ctx context.Context, req RunRequest, pool Pool, m Mem
 			// No slot taken (the chat's run is already on m): still out of
 			// the queue, in the transaction that places it.
 			if err := p.Dequeue(ctx, pool.ID, req.ask()); err != nil {
+				return err
+			}
+			if err := p.lockDisk(ctx, m, req.Disk); err != nil {
 				return err
 			}
 		}

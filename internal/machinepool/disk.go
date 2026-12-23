@@ -111,14 +111,18 @@ func (d Decision) neverReason(poolName string) string {
 
 // DiskStore reads machines' disks. store.MachinePoolExtStore implements it.
 type DiskStore interface {
-	// ListMachineDisk is the stored disk report of each of daemonIDs, and
-	// the disk kept there for the live runs pools placed on it.
-	ListMachineDisk(ctx context.Context, daemonIDs []string) ([]core.MachineDiskRow, error)
+	// ListMachineDisk is the stored disk report of each of daemonIDs that is
+	// userID's, and the disk kept there for the live runs pools placed on it.
+	ListMachineDisk(ctx context.Context, userID string, daemonIDs []string) ([]core.MachineDiskRow, error)
+	// LockMachineDisk orders, for the enclosing transaction, the placements
+	// that check or keep disk on one machine, whichever pool each is for. It
+	// is taken after the pool's lock (LockMachinePool).
+	LockMachineDisk(ctx context.Context, daemonID string) error
 }
 
-// withDisk is members with their disks read, when one of needs asks for free
+// withDisk is pool's members with their disks read, when one of needs asks for free
 // disk; otherwise members as they are, and nothing is read.
-func (p *Placer) withDisk(ctx context.Context, members []Member, needs ...DiskNeed) ([]Member, error) {
+func (p *Placer) withDisk(ctx context.Context, pool Pool, members []Member, needs ...DiskNeed) ([]Member, error) {
 	if !asksForDisk(needs) || len(members) == 0 {
 		return members, nil
 	}
@@ -126,7 +130,7 @@ func (p *Placer) withDisk(ctx context.Context, members []Member, needs ...DiskNe
 	for i, m := range members {
 		ids[i] = m.DaemonID
 	}
-	rows, err := p.store.ListMachineDisk(ctx, ids)
+	rows, err := p.store.ListMachineDisk(ctx, pool.UserID, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -153,14 +157,25 @@ func memberDisk(r core.MachineDiskRow, now time.Time) MemberDisk {
 
 func freeOf(v *reliantv1.DiskVolume) uint64 { return min(v.FreeBytes, v.TotalBytes) }
 
-// roomUnderLock is the disk half of the slot guard, under the pool's row lock:
-// whether member still has the room need asks for, counting the runs placed
+// lockDisk is the first disk step of the slot guard, after the pool's lock: a
+// run that checks member's disk or keeps some of it does so alone, across
+// every pool the machine is in (LockMachineDisk). One that does neither takes
+// no lock.
+func (p *Placer) lockDisk(ctx context.Context, member Member, need DiskNeed) error {
+	if need == (DiskNeed{}) {
+		return nil
+	}
+	return p.store.LockMachineDisk(ctx, member.DaemonID)
+}
+
+// roomUnderLock is the disk check of the slot guard, under lockDisk: whether
+// member still has the room need asks for, counting the runs any pool placed
 // there since it was chosen.
-func (p *Placer) roomUnderLock(ctx context.Context, member Member, need DiskNeed) (bool, error) {
+func (p *Placer) roomUnderLock(ctx context.Context, pool Pool, member Member, need DiskNeed) (bool, error) {
 	if need.MinFreeBytes == 0 {
 		return true, nil
 	}
-	ms, err := p.withDisk(ctx, []Member{member}, need)
+	ms, err := p.withDisk(ctx, pool, []Member{member}, need)
 	if err != nil {
 		return false, err
 	}
@@ -193,13 +208,15 @@ func (t Turn) needs() []DiskNeed { return append(diskNeeds(t.Ahead), t.Disk) }
 // alike, because the member it is on may lack the disk for one run and have
 // it for another.
 type memberSlots struct {
-	slots []freeSlots
-	disks []MemberDisk
+	members []Member
+	slots   []freeSlots
+	disks   []MemberDisk
 }
 
 func slotsByMember(pool Pool, members []Member) *memberSlots {
 	s := &memberSlots{}
 	for _, m := range runnable(members) {
+		s.members = append(s.members, m)
 		s.slots = append(s.slots, freeOn(pool, m))
 		s.disks = append(s.disks, m.Disk)
 	}
@@ -212,7 +229,7 @@ func slotsByMember(pool Pool, members []Member) *memberSlots {
 func (s *memberSlots) take(pool Pool, priority int, need DiskNeed) bool {
 	best := -1
 	for i, d := range s.disks {
-		if !s.slots[i].has(pool, priority) || d.headroom() < need.MinFreeBytes {
+		if !s.fits(i, pool, priority, need) {
 			continue
 		}
 		if best < 0 || d.headroom() < s.disks[best].headroom() {
@@ -224,4 +241,21 @@ func (s *memberSlots) take(pool Pool, priority int, need DiskNeed) bool {
 	}
 	s.disks[best].ReservedBytes += need.PerRunBytes
 	return s.slots[best].take(pool, priority)
+}
+
+// fits reports whether member i has a slot left for a run at priority, and
+// the disk need asks for.
+func (s *memberSlots) fits(i int, pool Pool, priority int, need DiskNeed) bool {
+	return s.slots[i].has(pool, priority) && s.disks[i].headroom() >= need.MinFreeBytes
+}
+
+// open is the members a run at priority that asks for need could still take.
+func (s *memberSlots) open(pool Pool, priority int, need DiskNeed) []Member {
+	var out []Member
+	for i, m := range s.members {
+		if s.fits(i, pool, priority, need) {
+			out = append(out, m)
+		}
+	}
+	return out
 }

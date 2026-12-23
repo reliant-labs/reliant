@@ -233,22 +233,18 @@ func Allocate(pool Pool, members []Member, ordered []Waiter) []bool {
 		}
 		return got
 	}
-	take := taker(pool, members, diskNeeds(ordered))
-	for i, w := range ordered {
-		got[i] = take(w.Priority, w.Disk)
-	}
-	return got
-}
-
-// taker hands out the free slots of members, one call a run: slots alike when
-// none of needs asks for free disk, by member when one does (memberSlots).
-func taker(pool Pool, members []Member, needs []DiskNeed) func(priority int, need DiskNeed) bool {
-	if asksForDisk(needs) {
+	if asksForDisk(diskNeeds(ordered)) {
 		s := slotsByMember(pool, members)
-		return func(priority int, need DiskNeed) bool { return s.take(pool, priority, need) }
+		for i, w := range ordered {
+			got[i] = s.take(pool, w.Priority, w.Disk)
+		}
+		return got
 	}
 	f := freeAcross(pool, members)
-	return func(priority int, _ DiskNeed) bool { return f.take(pool, priority) }
+	for i, w := range ordered {
+		got[i] = f.take(pool, w.Priority)
+	}
+	return got
 }
 
 // Admits reports whether the run whose turn this is may take a slot now: the
@@ -256,14 +252,52 @@ func taker(pool Pool, members []Member, needs []DiskNeed) func(priority int, nee
 // use. With no run ahead and no reserved slots it is whether any member that
 // can take a run has a free slot — placement as it was before the queue.
 func Admits(pool Pool, members []Member, turn Turn) bool {
+	_, ok := leftFor(pool, members, turn)
+	return ok
+}
+
+// leftFor is Admits, and the members the run may be placed on: every one when
+// a slot is any run's alike, since the runs ahead then need none in
+// particular; and when some run asks for free disk, only those the runs ahead
+// leave it a slot and the disk on. Placing it on another would take the one
+// member a run ahead can use.
+func leftFor(pool Pool, members []Member, turn Turn) (left []Member, ok bool) {
 	if pool.MaxRunsPerMember <= 0 {
-		return true
+		return members, true
 	}
-	take := taker(pool, members, turn.needs())
+	if asksForDisk(turn.needs()) {
+		s := slotsByMember(pool, members)
+		for _, w := range turn.Ahead {
+			s.take(pool, w.Priority, w.Disk)
+		}
+		left = s.open(pool, turn.Priority, turn.Disk)
+		return left, len(left) > 0
+	}
+	f := freeAcross(pool, members)
 	for _, w := range turn.Ahead {
-		take(w.Priority, w.Disk)
+		f.take(pool, w.Priority)
 	}
-	return take(turn.Priority, turn.Disk)
+	return members, f.take(pool, turn.Priority)
+}
+
+// among is the members of ms that are in left too.
+func among(ms, left []Member) []Member {
+	var out []Member
+	for _, m := range ms {
+		if hasMember(left, m.DaemonID) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func hasMember(ms []Member, daemonID string) bool {
+	for _, m := range ms {
+		if m.DaemonID == daemonID {
+			return true
+		}
+	}
+	return false
 }
 
 // withRoom is the members with the disk need asks for.

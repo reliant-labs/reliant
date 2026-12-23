@@ -228,15 +228,19 @@ func (p *Placer) SlotGuard(pool Pool, member Member) func(ctx context.Context) (
 // members of projectID as they are inside the lock) and takes the ask out of
 // the queue: placed and dequeued in one transaction. It returns a decline reason — MemberBusy, or a WaitingPrefix
 // one when the runs ahead are owed the slot — or "" to proceed. A run that
-// asks for free disk is declined MemberBusy too when the runs placed on the
-// member since it was chosen left it too little. A pool with no per-member
+// asks for free disk is declined MemberBusy too when the runs any pool placed
+// on the member since it was chosen left it too little: one that checks or
+// keeps disk also takes the machine's own lock (lockDisk). A pool with no per-member
 // bound checks nothing else.
 func (p *Placer) SlotGuardFor(pool Pool, member Member, projectID string, ask Ask) func(ctx context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		if err := p.store.LockMachinePool(ctx, pool.ID); err != nil {
 			return "", fmt.Errorf("lock machine pool %s: %w", pool.Name, err)
 		}
-		if room, err := p.roomUnderLock(ctx, member, ask.Disk); err != nil || !room {
+		if err := p.lockDisk(ctx, member, ask.Disk); err != nil {
+			return "", err
+		}
+		if room, err := p.roomUnderLock(ctx, pool, member, ask.Disk); err != nil || !room {
 			return MemberBusy, err
 		}
 		if pool.MaxRunsPerMember <= 0 {
@@ -249,7 +253,7 @@ func (p *Placer) SlotGuardFor(pool Pool, member Member, projectID string, ask As
 		if n >= pool.MemberCap(member, ask.Priority) {
 			return MemberBusy, nil
 		}
-		return p.takeTurn(ctx, pool, projectID, ask)
+		return p.takeTurn(ctx, pool, member, projectID, ask)
 	}
 }
 

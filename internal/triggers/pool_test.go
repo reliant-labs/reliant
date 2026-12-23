@@ -33,7 +33,9 @@ type fakePoolStore struct {
 	placed map[string][]string
 }
 
-func (s *fakePoolStore) ListMachineDisk(_ context.Context, daemonIDs []string) ([]core.MachineDiskRow, error) {
+func (s *fakePoolStore) LockMachineDisk(context.Context, string) error { return nil }
+
+func (s *fakePoolStore) ListMachineDisk(_ context.Context, _ string, daemonIDs []string) ([]core.MachineDiskRow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []core.MachineDiskRow

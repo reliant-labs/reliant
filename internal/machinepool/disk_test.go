@@ -117,6 +117,46 @@ func TestAdmits_Disk(t *testing.T) {
 	}
 }
 
+// A run admitted behind one that needs the roomy member is given the other,
+// however much busier it is, and the guard holds it to that: the roomy one is
+// the only member the run ahead can use.
+func TestDecideTurn_LeavesTheMemberARunAheadNeeds(t *testing.T) {
+	big := waiter("event:big", 0, 1, t0)
+	big.Disk = needs(100, 10)
+	roomy, tight := withFree(member("roomy", PhaseConnected, 0), 100), withFree(member("tight", PhaseConnected, 0), 60)
+	tight.LiveRuns = 5 // busy with other work: roomy is the least loaded
+	turn := Turn{Disk: needs(30, 10), Ahead: []Waiter{big}}
+	if d := DecideTurn(pool(1), []Member{roomy, tight}, turn); d.Kind != Run || d.Member.Name != "tight" {
+		t.Fatalf("got %v on %q, want run on tight: roomy is owed to the run ahead", d.Kind, d.Member.Name)
+	}
+	if d := DecideTurn(pool(1), []Member{roomy, tight}, Turn{Disk: needs(30, 10)}); d.Member.Name != "roomy" {
+		t.Fatalf("got %q with nobody ahead, want roomy, the least loaded", d.Member.Name)
+	}
+	// A run that asks for no disk leaves it too.
+	if d := DecideTurn(pool(1), []Member{roomy, tight}, Turn{Ahead: []Waiter{big}}); d.Kind != Run || d.Member.Name != "tight" {
+		t.Fatalf("got %v on %q, want run on tight", d.Kind, d.Member.Name)
+	}
+
+	s := newFakeRunStore(memberRow("roomy", "connected", 0), memberRow("tight", "connected", 0))
+	s.pools["cicd"].MaxRunsPerMember = 1
+	s.disks = map[string]core.MachineDiskRow{"id-roomy": diskRow(t, 100, t0), "id-tight": diskRow(t, 60, t0)}
+	q := &fakeQueue{}
+	p := NewPlacer(s).WithQueue(q).WithClock(func() time.Time { return t0 })
+	pl := PoolFromCore(s.pools["cicd"])
+	ahead, me := EventAsk("big", 0), EventAsk("me", 0)
+	ahead.Disk, me.Disk = needs(100, 10), needs(30, 10)
+	for _, ask := range []Ask{ahead, me} {
+		if err := p.Enroll(context.Background(), pl, "proj", ask); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for daemonID, want := range map[string]string{"id-roomy": MemberBusy, "id-tight": ""} {
+		if reason, err := p.SlotGuardFor(pl, Member{DaemonID: daemonID}, "proj", me)(context.Background()); err != nil || reason != want {
+			t.Fatalf("guard on %s = %q %v, want %q", daemonID, reason, err, want)
+		}
+	}
+}
+
 func diskRunStore(t *testing.T, free map[string]uint64) *fakeRunStore {
 	t.Helper()
 	s := newFakeRunStore(memberRow("low", "connected", 0), memberRow("room", "connected", 1))
@@ -155,8 +195,8 @@ func TestPlaceRun_Disk(t *testing.T) {
 	}
 
 	s = diskRunStore(t, map[string]uint64{"low": 1, "room": 1})
-	if out, err := NewRunPlacer(s, s, s).PlaceRun(ctx, diskRequest("wf-1", DiskNeed{})); err != nil || out.DaemonID != "id-low" || s.diskReads != 0 {
-		t.Fatalf("%+v %v after %d disk reads; want id-low, least loaded, and no disk read", out, err, s.diskReads)
+	if out, err := NewRunPlacer(s, s, s).PlaceRun(ctx, diskRequest("wf-1", DiskNeed{})); err != nil || out.DaemonID != "id-low" || s.diskReads+s.diskLocks != 0 {
+		t.Fatalf("%+v %v after %d disk reads and %d locks; want id-low, least loaded, and neither", out, err, s.diskReads, s.diskLocks)
 	}
 }
 

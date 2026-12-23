@@ -79,13 +79,16 @@ func TestMachineDisk(t *testing.T) {
 	event("done", need)
 	chat("plain", "md-a", true, core.Active()) // asked for nothing
 
-	rows, err := store.ListMachineDisk(ctx, env.ORM, []string{"md-a", "md-b", "gone"})
+	rows, err := store.ListMachineDisk(ctx, env.ORM, storetest.SeedUserID, []string{"md-a", "md-b", "gone"})
 	require.NoError(t, err)
 	require.Equal(t, []core.MachineDiskRow{
 		{DaemonID: "md-a", StorageState: `{"volumes":[]}`, ReservedBytes: 25 * gib},
 		{DaemonID: "md-b"},
 	}, rows)
-	rows, err = store.ListMachineDisk(ctx, env.ORM, nil)
+	rows, err = store.ListMachineDisk(ctx, env.ORM, "someone-else", []string{"md-a", "md-b"})
+	require.NoError(t, err)
+	require.Empty(t, rows, "another user's machines, named by id")
+	rows, err = store.ListMachineDisk(ctx, env.ORM, storetest.SeedUserID, nil)
 	require.NoError(t, err)
 	require.Empty(t, rows)
 

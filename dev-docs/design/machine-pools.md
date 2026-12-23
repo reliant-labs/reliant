@@ -252,12 +252,18 @@ so least-loaded placement kept choosing it while another member had room.
 - **`disk_per_run` is recorded, not computed**: on the launch event
   (`trigger_events.placement_disk_per_run`) or the run's placement
   (`run_machine_placements.disk_per_run`), in the transaction that takes the
-  slot. The slot guard reads the room again under the pool's row lock, so
-  concurrent launches cannot count on the same space. A run's whole share is
+  slot. The slot guard reads the room again under a lock of the machine's own
+  (`LockMachineDisk`, taken after the pool's row lock): a machine can be in
+  several pools, whose row locks do not exclude each other. So concurrent
+  launches cannot count on the same space. A run's whole share is
   kept until it ends, on top of what it has written: conservative on purpose.
 - **The queue** (below) carries each waiter's need
   (`machine_pool_waiters.min_free_disk`, `disk_per_run`), so a run waiting for
-  disk is owed no slot on a member that lacks it and holds nobody back.
+  disk is owed no slot on a member that lacks it and holds nobody back. When
+  any of them asks for disk the slots are no longer alike, so a run is placed
+  only on a member the runs ahead leave it (`leftFor`), not on the least
+  loaded one if that is the only one a run ahead can use. The guard checks
+  that too.
 - **Never.** When every member's disk is known and smaller than
   `min_free_disk`, the firing fails with that reason instead of waiting out its
   24 hours.

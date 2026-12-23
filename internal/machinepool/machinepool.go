@@ -251,7 +251,8 @@ func Decide(pool Pool, members []Member) Decision {
 //  5. Else Queue.
 //
 // A run that asks for free disk (Turn.Disk) is never given, and never wakes, a
-// member without the room, and one no member's whole disk could satisfy is
+// member without the room; when it or a run ahead asks for some, it is given
+// only a member the runs ahead leave it (leftFor); and one no member's whole disk could satisfy is
 // Never. A run that asks for none is placed by the rules above alone.
 //
 // With no run ahead and no reserved slots this is placement as it was before
@@ -310,10 +311,14 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 
 	switch {
 	case len(connected) > 0:
-		if len(turn.Ahead) > 0 && !Admits(pool, members, turn) {
-			// A slot is free, but the runs ahead are owed it: wait.
-			d.Gated, d.Free = true, FreeFor(pool, withRoom(members, turn.Disk), turn.Priority)
-			break
+		if len(turn.Ahead) > 0 {
+			left, ok := leftFor(pool, members, turn)
+			if !ok {
+				// A slot is free, but the runs ahead are owed it: wait.
+				d.Gated, d.Free = true, FreeFor(pool, withRoom(members, turn.Disk), turn.Priority)
+				break
+			}
+			connected = among(connected, left)
 		}
 		d.Kind, d.Member = Run, leastLoaded(pool, connected, turn.Key)
 	case coming:
