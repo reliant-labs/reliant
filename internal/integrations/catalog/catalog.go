@@ -32,6 +32,10 @@ type Action struct {
 type Catalog struct {
 	manifests []*reliantv1.IntegrationManifest
 	byKey     map[string]*reliantv1.IntegrationManifest
+	// agentOnly is every agent-only action by its agent tool's name. Workflow
+	// validation asks for one per tool node, and manifest.AgentOnly reads the
+	// manifest's whole tool snapshot for each action it is asked about.
+	agentOnly map[string]*Action
 }
 
 var (
@@ -62,11 +66,25 @@ func MustBuiltin() *Catalog {
 	return c
 }
 
-// New indexes the given manifests.
+// New indexes the given manifests, which must not change afterwards.
 func New(ms []*reliantv1.IntegrationManifest) *Catalog {
-	c := &Catalog{manifests: ms, byKey: map[string]*reliantv1.IntegrationManifest{}}
+	c := &Catalog{
+		manifests: ms,
+		byKey:     map[string]*reliantv1.IntegrationManifest{},
+		agentOnly: map[string]*Action{},
+	}
 	for _, m := range ms {
 		c.byKey[key(m.GetId(), m.GetVersion())] = m
+		for _, a := range m.GetActions() {
+			if !manifest.AgentOnly(m, a) {
+				continue
+			}
+			// The first action of a name keeps it.
+			tool := manifest.ToolName(m, a)
+			if _, dup := c.agentOnly[tool]; !dup {
+				c.agentOnly[tool] = &Action{Manifest: m, Spec: a}
+			}
+		}
 	}
 	return c
 }
@@ -157,12 +175,9 @@ func (c *Catalog) ResolveStep(uses string) (*Action, error) {
 // AgentOnlyTool reports the agent-only action whose agent tool is named tool,
 // so a workflow tool node naming it can be refused with an *AgentOnlyError.
 func (c *Catalog) AgentOnlyTool(tool string) (*AgentOnlyError, bool) {
-	for _, m := range c.manifests {
-		for _, a := range m.GetActions() {
-			if manifest.AgentOnly(m, a) && manifest.ToolName(m, a) == tool {
-				return &AgentOnlyError{Ref: tool, Action: &Action{Manifest: m, Spec: a}}, true
-			}
-		}
+	a, ok := c.agentOnly[tool]
+	if !ok {
+		return nil, false
 	}
-	return nil, false
+	return &AgentOnlyError{Ref: tool, Action: &Action{Manifest: a.Manifest, Spec: a.Spec}}, true
 }
