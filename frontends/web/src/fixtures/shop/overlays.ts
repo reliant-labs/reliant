@@ -47,6 +47,7 @@ import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
 import { waitsChatHandlers, waitsChatStream } from "./overlays/waits";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
+import { orgSharingOverlay } from "./overlays/orgSharing";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { overviewPortfolioOverlay } from "./overlays/portfolio";
@@ -359,6 +360,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "project-groups-default-scope": projectGroupsDefaultScopeOverlay,
   /** The same, as a new chat on it sees it: every project checked out on the cloud machine, and a group the editor creates answered and listed. */
   "project-groups-new-chat": projectGroupsNewChatOverlay,
+  /** Alex's projects private, the org's group "Reliant Labs" listing them, and "Design" resolving to nothing for Alex (overlays/orgSharing.ts). */
+  "org-sharing": orgSharingOverlay,
   /** The app's Code card: shop deployed from two repositories, held by Alex's fork and a teammate's shared project. */
   "app-code-card": () => defineFixturePack({ name: "app-code-card", scenario: serve(ProjectService, { listProjectsWithApps: appCodeCatalog }) }),
   /** The Setup Guide open, six of eight done (Onboarding/OnboardingChecklist.tsx). */
