@@ -1,0 +1,8 @@
+# The release that first shipped each lint rollout row and codemod declared
+# with releasekey.Next, one "<kind> <id> <version>" per line. WRITTEN BY THE
+# RELEASE, NEVER BY HAND: scripts/release-forge.sh's bookkeeping, a child of the
+# commit it tags, adds every key that commit declares Next and this file does
+# not name (internal/tools/releasekeys), in the commit that moves NEXT_VERSION.
+#
+# One exception: a pull request that TIGHTENS a rule listed here deletes its
+# line, so the rule warns again through the release that tightens it.
