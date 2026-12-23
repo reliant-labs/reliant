@@ -54,6 +54,10 @@ func (c MCPServerConfig) IsEnabled() bool {
 type serverScopeConfig struct {
 	Config MCPServerConfig
 	Scope  reliantv1.ConfigScope
+	// Shadowed are the copies of the same server name in broader scopes,
+	// which this one hides: the daemon runs only the narrowest, but
+	// UninstallServer deletes them all.
+	Shadowed []serverScopeConfig
 }
 
 func scopeToStoredMCPKey(scope reliantv1.ConfigScope) string {
@@ -107,7 +111,11 @@ func readMergedScopedServersFromStoredRecord(record *db.ProjectConfigRecord) map
 		}
 
 		for name, serverCfg := range cfg.MCPServers {
-			merged[name] = serverScopeConfig{Config: serverCfg, Scope: scope}
+			next := serverScopeConfig{Config: serverCfg, Scope: scope}
+			if hidden, ok := merged[name]; ok {
+				next.Shadowed = append(hidden.Shadowed, serverScopeConfig{Config: hidden.Config, Scope: hidden.Scope})
+			}
+			merged[name] = next
 		}
 	}
 

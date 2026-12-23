@@ -41,8 +41,13 @@
 # Issue titles, descriptions, comments and every name are written by
 # workspace users. They are marked x-untrusted in the output schemas.
 #
-# No triggers yet: Linear events arrive by webhook, which this integration
-# does not receive until that receiver ships.
+# Triggers arrive by the app's webhook (internal/integrations/webhook/linear),
+# which Linear creates in every workspace that authorizes the app, signed with
+# RELIANT_LINEAR_WEBHOOK_SECRET; without it they are refused. Every event is
+# about a team and reaches only triggers whose owner's own connection can see
+# that team and is to that workspace (internal/integrations/linearaccess).
+# An event's data is the parser's trimmed copy: titles, descriptions and
+# bodies are cut at 16 KiB, names at 256 bytes, labels at 50.
 id: linear
 version: 1
 display_name: Linear
@@ -237,3 +242,150 @@ actions:
           identifier: { type: string }
           url: { type: string }
           state: { type: object, properties: { id: { type: string }, name: { type: string, x-untrusted: true }, type: { type: string } } }
+
+triggers:
+  - id: issue.created
+    display_name: Issue created
+    summary: A new issue was created.
+    description: Fires once when an issue is created. An issue created with labels also fires Issue labeled, once per label.
+    keywords: [new, issue, ticket, opened]
+    events: [issue.created]
+    attributes:
+      - &a_team { name: team, description: The team's key., example: ENG }
+      - &a_team_id { name: team_id, description: The team's id., example: 9cfb482a-81e3-4154-b5b9-2c805e70a02d }
+      - &a_project { name: project, description: The project's name; empty when the issue has none., example: Website }
+      - &a_project_id { name: project_id, description: The project's id; empty when the issue has none., example: 2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9 }
+      - &a_state { name: state, description: The workflow state's name after the change., example: In Progress }
+      - &a_state_type { name: state_type, description: "triage, backlog, unstarted, started, completed, canceled or duplicate.", example: started }
+      - &a_priority { name: priority, description: "none, urgent, high, medium or low.", example: high }
+      - &a_assignee { name: assignee_id, description: The assignee's user id; empty when unassigned., example: b5ea5f1f-8adc-4f52-b4bd-ab4e84cf51ba }
+    data:
+      type: object
+      additionalProperties: false
+      required: [issue]
+      properties:
+        issue: &issue
+          type: object
+          additionalProperties: false
+          required: [id, identifier, title, url, team, state]
+          properties:
+            id: { type: string, description: "The issue's id, stable when it moves team." }
+            identifier: { type: string, description: "ENG-123; changes when the issue moves team." }
+            title: { type: string, description: UNTRUSTED. The issue's title., x-untrusted: true }
+            description: { type: string, description: "UNTRUSTED. The issue's Markdown, cut at 16 KiB.", x-untrusted: true }
+            url: { type: string }
+            priority: { type: string, enum: [none, urgent, high, medium, low] }
+            state: { type: object, additionalProperties: false, properties: { id: { type: string }, name: { type: string, x-untrusted: true }, type: { type: string } } }
+            team: { type: object, additionalProperties: false, properties: { id: { type: string }, key: { type: string }, name: { type: string, x-untrusted: true } } }
+            project: { type: object, additionalProperties: false, properties: { id: { type: string }, name: { type: string, x-untrusted: true } } }
+            assignee: { type: object, additionalProperties: false, properties: { id: { type: string }, name: { type: string, x-untrusted: true } } }
+            labels: { type: array, items: { type: string }, description: UNTRUSTED. Label names; at most 50., x-untrusted: true }
+
+  - id: issue.labeled
+    display_name: Issue labeled
+    summary: A label was added to an issue, or an issue was created with it.
+    description: >-
+      Fires once per label added, including each label an issue is created with. Match label to react to one
+      label, e.g. label: agent:ready.
+    keywords: [label, tag, triage]
+    events: [issue.labeled]
+    attributes:
+      - *a_team
+      - *a_team_id
+      - *a_project
+      - *a_project_id
+      - *a_state
+      - *a_state_type
+      - *a_priority
+      - *a_assignee
+      - { name: label, description: The label that was added., example: "agent:ready" }
+    data:
+      type: object
+      additionalProperties: false
+      required: [label, issue]
+      properties:
+        label: { type: object, additionalProperties: false, properties: { id: { type: string }, name: { type: string, x-untrusted: true } } }
+        issue: *issue
+
+  - id: issue.state_changed
+    display_name: Issue state changed
+    summary: An issue moved to another workflow state.
+    description: Fires when an issue's state changes. Match state for one state's name, or state_type for every state of a kind.
+    keywords: [status, state, moved, done, started]
+    events: [issue.state_changed]
+    attributes: [*a_team, *a_team_id, *a_project, *a_project_id, *a_state, *a_state_type, *a_priority, *a_assignee]
+    data:
+      type: object
+      additionalProperties: false
+      required: [previous_state_id, issue]
+      properties:
+        previous_state_id: { type: string, description: The state's id before the change. Linear sends no name for it. }
+        issue: *issue
+
+  - id: issue.assigned
+    display_name: Issue assigned
+    summary: An issue was assigned to someone.
+    description: Fires when an issue gets a new assignee. Clearing the assignee does not fire it.
+    keywords: [assign, assignee, owner]
+    events: [issue.assigned]
+    attributes: [*a_team, *a_team_id, *a_project, *a_project_id, *a_state, *a_state_type, *a_priority, *a_assignee]
+    data:
+      type: object
+      additionalProperties: false
+      required: [previous_assignee_id, issue]
+      properties:
+        previous_assignee_id: { type: string, description: The assignee before the change; empty when there was none. }
+        issue: *issue
+
+  - id: issue.updated
+    display_name: Issue updated
+    summary: Another field of an issue changed, such as its title or priority.
+    description: >-
+      Fires when the title, description, priority, estimate, due date, project, cycle, team or parent changes.
+      changed lists which. Labels, state and assignee have their own events.
+    keywords: [edit, change, priority, title]
+    events: [issue.updated]
+    attributes: [*a_team, *a_team_id, *a_project, *a_project_id, *a_state, *a_state_type, *a_priority, *a_assignee]
+    data:
+      type: object
+      additionalProperties: false
+      required: [changed, issue]
+      properties:
+        changed:
+          type: array
+          items: { type: string, enum: [title, description, priority, estimate, due_date, project, cycle, team, parent] }
+        issue: *issue
+
+  - id: comment.created
+    display_name: Comment created
+    summary: Someone commented on an issue.
+    description: Fires for each new comment or reply on an issue. Comments on documents and project updates do not fire it.
+    keywords: [comment, reply, mention]
+    events: [comment.created]
+    attributes:
+      - *a_team
+      - *a_team_id
+      - { name: is_reply, description: '"true" when the comment replies in a thread.', example: "false" }
+    data:
+      type: object
+      additionalProperties: false
+      required: [comment, issue]
+      properties:
+        comment:
+          type: object
+          additionalProperties: false
+          required: [id, body]
+          properties:
+            id: { type: string }
+            body: { type: string, description: "UNTRUSTED. The comment's Markdown, cut at 16 KiB.", x-untrusted: true }
+            url: { type: string }
+            parent_id: { type: string, description: The thread's root comment; empty for a top-level comment. }
+        issue:
+          type: object
+          additionalProperties: false
+          required: [id, identifier, title, url]
+          properties:
+            id: { type: string }
+            identifier: { type: string }
+            title: { type: string, description: UNTRUSTED. The issue's title., x-untrusted: true }
+            url: { type: string }

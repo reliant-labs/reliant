@@ -75,6 +75,18 @@ func (s *Service) InstallServer(
 	// bundled skills nor its dirScoped.
 	recommendedEntry := recommendedEntryFor(name, internalConfig)
 
+	// Settings' Replace installs the replacement for an install that needs
+	// attention under the server's own name, which a renamed install does not
+	// share with the entry. It is still that entry, and gets what the entry
+	// brings: dirScoped, required settings, bundled skills.
+	var replacing *config.RecommendedMCP
+	if hadPreviousCfg {
+		replacing = installReplacement(previousCfg, internalConfig)
+	}
+	if recommendedEntry == nil {
+		recommendedEntry = replacing
+	}
+
 	// The proto config has no dirScoped, so a server the catalog marks
 	// directory-scoped would lose it here and share one process, and one
 	// index, across every project. It comes from the entry instead.
@@ -82,7 +94,7 @@ func (s *Service) InstallServer(
 		internalConfig.DirScoped = true
 	}
 
-	if err := s.preflightMCPServer(ctx, checkout, name, internalConfig); err != nil {
+	if err := s.preflightMCPServerFor(internalConfig, recommendedEntry); err != nil {
 		logServerFailure(ctx, "MCP server install failed", err,
 			"operation", "install",
 			"server", name,
@@ -94,6 +106,14 @@ func (s *Service) InstallServer(
 			Message: fmt.Sprintf("Preflight failed: %v", err),
 			Name:    name,
 		}), nil
+	}
+
+	// A Replace runs to its end once it starts writing, even if the caller
+	// goes away (a closed tab): cut off, it would leave the old server
+	// overwritten and the new one unproven, with nothing to put the old one
+	// back. Each command to the machine has its own timeout.
+	if replacing != nil {
+		ctx = context.WithoutCancel(ctx)
 	}
 
 	// Add server to config file
@@ -165,6 +185,9 @@ func (s *Service) InstallServer(
 				"server", name,
 				"phase", "startup",
 			)
+			if replacing != nil {
+				return s.restoreReplacedServer(ctx, checkout, projectID, userID, scope, name, mcpConfig, previousCfg, err), nil
+			}
 			return connect.NewResponse(&reliantv1.InstallServerResponse{
 				Success: false,
 				Message: fmt.Sprintf("Server configuration saved, but failed to start. Fix configuration/runtime and retry restart. Error: %v", err),
@@ -353,9 +376,67 @@ func setRecommendedName(server *reliantv1.MCPServer, cfg MCPServerConfig) {
 	}
 }
 
-func (s *Service) preflightMCPServer(_ context.Context, _ projectcheckout.Target, name string, cfg config.MCPServer) error {
-	name = strings.ToLower(strings.TrimSpace(name))
+// restoreReplacedServer puts back the server a Replace from Settings was
+// replacing, once its replacement failed to start: the user asked to swap a
+// working-if-flawed server for another, not to be left with one that does not
+// start. The replacement's config is already saved, and the old server
+// stopped, so this writes the old config back, persists it, and starts it
+// again. startErr is why the replacement did not start.
+func (s *Service) restoreReplacedServer(
+	ctx context.Context,
+	checkout projectcheckout.Target,
+	projectID, userID string,
+	scope reliantv1.ConfigScope,
+	name string,
+	mcpConfig *MCPConfigFile,
+	previousCfg MCPServerConfig,
+	startErr error,
+) *connect.Response[reliantv1.InstallServerResponse] {
+	mcpConfig.MCPServers[name] = previousCfg
+	restoreErr := s.writeMCPConfigViaDaemon(ctx, checkout, scope, mcpConfig)
+	if restoreErr == nil {
+		restoreErr = s.persistStoredMCPConfigScopes(ctx, projectID, map[reliantv1.ConfigScope]*MCPConfigFile{
+			normalizeScope(scope): mcpConfig,
+		})
+	}
+	if restoreErr != nil {
+		logging.ErrorContext(ctx, "Failed to restore the replaced MCP server after its replacement failed to start", "error", restoreErr, "server", name)
+		// Keep the declared activity with success=false: the configuration
+		// may hold the replacement. Rollback errors are not exposed, as
+		// they may carry storage or transport details.
+		return connect.NewResponse(&reliantv1.InstallServerResponse{
+			Success: false,
+			Message: fmt.Sprintf("The new server did not start, and putting the old one back could not be confirmed. Check the server's configuration and retry when the machine is connected. Error: %v", startErr),
+			Name:    name,
+		})
+	}
+	activity.Skip(ctx) // the old configuration is back as it was
 
+	if previousCfg.IsEnabled() {
+		restartCtx, cancel := context.WithTimeout(ctx, installServerStartupTimeout)
+		defer cancel()
+		if err := s.mcpManagerFor(userID, checkout).AddProjectServer(restartCtx, checkout.Path, name, scopedConfigToInternal(previousCfg)); err != nil {
+			logServerFailure(ctx, "Restored MCP server did not restart", err,
+				"operation", "install",
+				"server", name,
+				"phase", "restore",
+			)
+		}
+	}
+	return connect.NewResponse(&reliantv1.InstallServerResponse{
+		Success: false,
+		Message: fmt.Sprintf("The new server did not start, so the old one was put back as it was. Error: %v", startErr),
+		Name:    name,
+	})
+}
+
+func (s *Service) preflightMCPServer(_ context.Context, _ projectcheckout.Target, name string, cfg config.MCPServer) error {
+	return s.preflightMCPServerFor(cfg, recommendedEntryFor(strings.ToLower(strings.TrimSpace(name)), cfg))
+}
+
+// preflightMCPServerFor checks cfg before it is saved, entry being the
+// recommended server it runs, if any.
+func (s *Service) preflightMCPServerFor(cfg config.MCPServer, entry *config.RecommendedMCP) error {
 	if cfg.Type == "" {
 		cfg.Type = config.MCPStdio
 	}
@@ -387,7 +468,6 @@ func (s *Service) preflightMCPServer(_ context.Context, _ projectcheckout.Target
 
 	// What a recommended server needs is declared once, by its entry's
 	// configFields, and holds only for a config that runs that entry.
-	entry := recommendedEntryFor(name, cfg)
 	if entry == nil {
 		return nil
 	}

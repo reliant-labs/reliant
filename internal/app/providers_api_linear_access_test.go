@@ -15,8 +15,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 )
 
-// Linear access is refreshed only on a deployment with a Linear OAuth
-// client: without one nobody can hold a Linear connection.
+// Linear access is refreshed only on a deployment that receives Linear
+// events and has a Linear OAuth client: without either nothing routes by it.
 func TestWireLinearAccess(t *testing.T) {
 	clients := func(id, secret string) connections.OAuthClients {
 		return func(integration string) (string, string) {
@@ -26,16 +26,18 @@ func TestWireLinearAccess(t *testing.T) {
 			return "", ""
 		}
 	}
+	const hook = "webhook-secret"
 	for name, cfg := range map[string]webhook.RegistryConfig{
-		"no oauth clients": {},
-		"no linear client": {OAuthClients: clients("", "")},
-		"no secret":        {OAuthClients: clients("client-id", "")},
+		"no oauth clients":  {LinearWebhookSecret: hook},
+		"no linear client":  {OAuthClients: clients("", ""), LinearWebhookSecret: hook},
+		"no client secret":  {OAuthClients: clients("client-id", ""), LinearWebhookSecret: hook},
+		"no webhook secret": {OAuthClients: clients("client-id", "client-secret")},
 	} {
 		r, err := wireLinearAccess(nil, nil, nil, cfg)
 		require.NoError(t, err, name)
 		assert.Nil(t, r, name)
 	}
-	_, err := wireLinearAccess(nil, nil, nil, webhook.RegistryConfig{OAuthClients: clients("client-id", "client-secret")})
+	_, err := wireLinearAccess(nil, nil, nil, webhook.RegistryConfig{OAuthClients: clients("client-id", "client-secret"), LinearWebhookSecret: hook})
 	assert.Error(t, err, "configured, it needs the database for saved connections")
 
 	access, err := NewLinearAccess(LinearAccessDeps{Integrations: &IntegrationSettings{}})
