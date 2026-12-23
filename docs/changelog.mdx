@@ -13,6 +13,31 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.82.0" description="December 23, 2026">
+### 1 new feature, 6 fixes and 2 other changes
+
+Every pull request merged since v1.81.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **voice: a chat's agent hears what was said on the call** [#4994](https://github.com/reliant-labs/reliant/pull/4994)
+
+#### Changed
+
+- **web: prefetch the Monaco editor after the first page is up, not beside it** [#4972](https://github.com/reliant-labs/reliant/pull/4972)
+- **machines: desktop app 1.79.0 no longer stops a daemon you run yourself; update before opening it** [#5000](https://github.com/reliant-labs/reliant/pull/5000)
+
+#### Fixed
+
+- **web: empty password fields look empty; the save-account prompt says what it does** [#4997](https://github.com/reliant-labs/reliant/pull/4997)
+- **workflow: the stall watchdog counts idle time from the run's last activity, not the server's start** [#4991](https://github.com/reliant-labs/reliant/pull/4991)
+- **ci: a red scheduled run keeps an issue open until the schedule is green** [#4995](https://github.com/reliant-labs/reliant/pull/4995)
+- **web: let a temporary account sign in to an existing one, after a warning** [#5002](https://github.com/reliant-labs/reliant/pull/5002)
+- **web: a machine that is away is a wait, not an error, in the Commands panel and after a dropped read** [#4968](https://github.com/reliant-labs/reliant/pull/4968)
+- **daemonerr: a connection dropped mid-command is the machine's state, not a server error** [#4963](https://github.com/reliant-labs/reliant/pull/4963)
+
+</Update>
+
 <Update label="v1.79.0" description="December 23, 2026">
 ### 1 new feature, 5 fixes and 3 other changes
 
