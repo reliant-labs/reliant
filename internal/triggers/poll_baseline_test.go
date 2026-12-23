@@ -128,11 +128,14 @@ func TestSyncPollsAPolledTriggerAtOnceOnlyWithoutACursorToResumeFrom(t *testing.
 			reg: &core.TriggerRegistration{Cursor: "7", RegistrationID: "conn-0"}},
 		{name: "a cursor that is not per connection is kept across a move",
 			reg: &core.TriggerRegistration{Cursor: "7", RegistrationID: "conn-0"}},
-		{name: "a disabled trigger is not polled", perConnection: true, disabled: true},
 		{name: "a paused trigger that resumes from the present is polled once, to forget its cursor", perConnection: true, disabled: true, want: true,
 			reg: &core.TriggerRegistration{Cursor: "7", RegistrationID: "conn-1"}},
-		{name: "a paused trigger that already forgot its cursor is not polled", perConnection: true, disabled: true,
+		// A poll may still be running (a baseline, with no registration or no
+		// cursor saved yet): only a poll behind it can forget what it saves.
+		{name: "a paused trigger that resumes from the present is polled behind a running baseline", perConnection: true, disabled: true, want: true},
+		{name: "a paused trigger that resumes from the present is polled even with no cursor saved yet", perConnection: true, disabled: true, want: true,
 			reg: &core.TriggerRegistration{RegistrationID: "conn-1"}},
+		{name: "a paused trigger that resumes from its cursor is not polled before its first poll", disabled: true},
 		{name: "a paused trigger that resumes from its cursor keeps it", disabled: true,
 			reg: &core.TriggerRegistration{Cursor: "7", RegistrationID: "conn-1"}},
 		{name: "a trigger whose connection was deleted is not polled", perConnection: true, noConnection: true},
@@ -190,7 +193,7 @@ func TestSyncWithoutPollStateOnlyConvergesTheSchedule(t *testing.T) {
 // polledTriggerOnTemporal is a polled trigger with a day-long interval on the
 // dev server's schedules, so any action it takes in a test is one Sync asked
 // for, never its interval.
-func polledTriggerOnTemporal(t *testing.T) (*Syncer, *pollRepo, *core.Trigger) {
+func polledTriggerOnTemporal(t *testing.T, poller Poller) (*Syncer, *pollRepo, *core.Trigger) {
 	t.Helper()
 	c := temporalForTest(t)
 	repo := &pollRepo{fakeRepo: newFakeRepo(), regs: map[string]*core.TriggerRegistration{}}
@@ -200,7 +203,7 @@ func polledTriggerOnTemporal(t *testing.T) (*Syncer, *pollRepo, *core.Trigger) {
 	trigger.Config = raw
 	repo.triggers[trigger.ID] = trigger
 	s := NewSyncer(c.ScheduleClient(), repo, "triggers-test-queue").
-		WithPollers(fakePollers{"feed": mailboxPoller{&scriptedPoller{}}}, repo)
+		WithPollers(fakePollers{"feed": poller}, repo)
 	cleanupSchedule(t, s, trigger.ID)
 	return s, repo, trigger
 }
@@ -226,15 +229,18 @@ func pollsTaken(t *testing.T, s *Syncer, triggerID string, want int) {
 // Against Temporal itself: a new polled trigger's schedule runs its first
 // poll now, not a day from now.
 func TestSyncOfANewPolledTriggerRunsItsBaselinePollAtOnce(t *testing.T) {
-	s, _, trigger := polledTriggerOnTemporal(t)
+	s, _, trigger := polledTriggerOnTemporal(t, mailboxPoller{&scriptedPoller{}})
 	require.NoError(t, s.Sync(context.Background(), trigger.ID))
 	pollsTaken(t, s, trigger.ID, 1)
 }
 
 // Against Temporal itself: a trigger created paused takes no poll, and
-// resuming it runs its baseline poll now.
+// resuming it runs its baseline poll now. The poller is one that resumes from
+// its cursor: one like Gmail's is polled once on a pause too (see below),
+// and with no worker here that poll would stay running ahead of the
+// baseline. The Gmail end-to-end test resumes a trigger created paused.
 func TestSyncOfAResumedPolledTriggerRunsItsBaselinePollAtOnce(t *testing.T) {
-	s, repo, trigger := polledTriggerOnTemporal(t)
+	s, repo, trigger := polledTriggerOnTemporal(t, &scriptedPoller{})
 	ctx := context.Background()
 	repo.triggers[trigger.ID].Enabled = false
 	require.NoError(t, s.Sync(ctx, trigger.ID))
@@ -252,7 +258,7 @@ func TestSyncOfAResumedPolledTriggerRunsItsBaselinePollAtOnce(t *testing.T) {
 // runs one poll although its schedule is paused, so the poll can forget the
 // cursor; no other poll runs while it is paused.
 func TestSyncOfAPausedPolledTriggerRunsOnePollToForgetItsCursor(t *testing.T) {
-	s, repo, trigger := polledTriggerOnTemporal(t)
+	s, repo, trigger := polledTriggerOnTemporal(t, mailboxPoller{&scriptedPoller{}})
 	ctx := context.Background()
 	repo.regs[trigger.ID] = &core.TriggerRegistration{TriggerID: trigger.ID, Cursor: "7", RegistrationID: "conn-1"}
 	require.NoError(t, s.Sync(ctx, trigger.ID))

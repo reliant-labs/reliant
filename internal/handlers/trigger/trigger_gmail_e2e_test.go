@@ -209,13 +209,24 @@ func triggerDefinition(t *testing.T, projectID, daemonID string, enabled bool, c
 	}
 }
 
+// tenantCreatedAt is every tenant project's timestamp: nothing here depends
+// on the wall clock.
+var tenantCreatedAt = time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)
+
 // newTenant makes a user with a project, a machine, a Gmail connection to
 // email and a trigger on it, created enabled or paused.
 func (e *gmailE2E) newTenant(t *testing.T, email string, enabled bool) gmailTenant {
 	t.Helper()
+	return e.newTenantWith(t, email, enabled, nil)
+}
+
+// newTenantWith is newTenant, calling beforeCreate (when set) once the
+// mailbox is connected and before the trigger is created.
+func (e *gmailE2E) newTenantWith(t *testing.T, email string, enabled bool, beforeCreate func()) gmailTenant {
+	t.Helper()
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
-	now := time.Now().UTC()
+	now := tenantCreatedAt
 	require.NoError(t, rowreads.Of(e.repo).CreateProject(e.ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Gmail E2E " + email, Path: t.TempDir(),
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -224,6 +235,9 @@ func (e *gmailE2E) newTenant(t *testing.T, email string, enabled bool) gmailTena
 	daemonID := uuid.NewString()
 	require.NoError(t, rowreads.Of(e.repo).UpsertDaemon(e.ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	conn := e.connectGmail(t, userID, email)
+	if beforeCreate != nil {
+		beforeCreate()
+	}
 	created, err := e.svc.CreateTrigger(e.as(userID),
 		connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: triggerDefinition(t, projectID, daemonID, enabled, nil)}))
 	require.NoError(t, err)
@@ -425,6 +439,39 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 	assert.Equal(t, items[0].GetItemId(), again2[0].GetItemId(), "the same episode, however often it is polled")
 }
 
+// A trigger paused while its first poll (the baseline) is still running
+// must still start from the present when resumed. That baseline saves its
+// cursor after the pause, so the pause asks for a poll queued behind it,
+// which forgets the cursor; the resume then takes a fresh baseline and mail
+// from the pause never fires.
+func TestGmailTriggerPausedDuringItsBaselineStartsFromThePresentEndToEnd(t *testing.T) {
+	if testing.Short() {
+		t.Skip("boots a Temporal dev server and a worker; skipped under -short")
+	}
+	e := newGmailE2E(t)
+	var hold *profileHold
+	erin := e.newTenantWith(t, "erin@example.org", true, func() { hold = e.google.holdNextProfile(t, "erin@example.org") })
+	testkit.Receive(t, "the baseline poll reads the mailbox's position", hold.arrived)
+	setEnabled := func(enabled bool) {
+		t.Helper()
+		_, err := e.svc.SetTriggerEnabled(e.as(erin.userID), connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: erin.trigger.GetId(), Enabled: enabled}))
+		require.NoError(t, err)
+	}
+
+	setEnabled(false)
+	hold.release()
+	testkit.Eventually(t, "the poll queued behind the baseline forgets the cursor the baseline saved", func() bool {
+		reg := e.registration(t, erin.trigger.GetId())
+		return reg != nil && reg.RegistrationID == erin.conn.ID && reg.Cursor == ""
+	})
+	e.google.deliver("erin@example.org", "f00001", "Invoice while paused", "billing@acme.example")
+	setEnabled(true)
+	e.awaitBaseline(t, erin, erin.conn.ID)
+	e.google.deliver("erin@example.org", "f00002", "Invoice after the resume", "billing@acme.example")
+	e.poll(t, erin)
+	assert.Equal(t, []string{erin.trigger.GetId() + ":f00002"}, e.recorded(t, erin), "the mail of the pause never fires")
+}
+
 // recorded is the messages the trigger recorded an event for, as sorted
 // dedupe keys. A poll records before it returns, and a message seen by two
 // polls is one event.
@@ -571,6 +618,46 @@ type fakeGoogle struct {
 	records     map[string][]gmailRecord
 	messages    map[string]map[string]any // id -> message
 	reads       map[string]int
+	// holds stop the next profile read of a mailbox (a poll's baseline).
+	holds map[string]*profileHold
+}
+
+// profileHold is a profile read held until released: arrived is closed when
+// the read reaches the fake, which answers it once release is called.
+type profileHold struct {
+	arrived  chan struct{}
+	released chan struct{}
+	once     sync.Once
+}
+
+func (h *profileHold) release() { h.once.Do(func() { close(h.released) }) }
+
+// holdNextProfile holds the next profile read of email's mailbox, until the
+// hold is released (at the latest when the test ends).
+func (g *fakeGoogle) holdNextProfile(t *testing.T, email string) *profileHold {
+	h := &profileHold{arrived: make(chan struct{}), released: make(chan struct{})}
+	t.Cleanup(h.release)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.holds == nil {
+		g.holds = map[string]*profileHold{}
+	}
+	g.holds[email] = h
+	return h
+}
+
+// takeHold is the hold on r, when r is a held profile read; it is taken
+// once.
+func (g *fakeGoogle) takeHold(r *http.Request) *profileHold {
+	if r.Host != "gmail.googleapis.com" || r.URL.Path != "/gmail/v1/users/me/profile" {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	email := g.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+	h := g.holds[email]
+	delete(g.holds, email)
+	return h
 }
 
 type gmailRecord struct {
@@ -645,6 +732,10 @@ func (g *fakeGoogle) runner() *httpaction.Runner {
 }
 
 func (g *fakeGoogle) serve(w http.ResponseWriter, r *http.Request) {
+	if h := g.takeHold(r); h != nil {
+		close(h.arrived)
+		<-h.released
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json; charset=UTF-8")

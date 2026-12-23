@@ -134,9 +134,12 @@ func (s *Syncer) pollerFor(t *core.Trigger) (Poller, bool) {
 // startup SyncAll, converge onto it alike.
 //
 // A paused trigger whose poller resumes from the present
-// (ResumesFromPresent) is polled once too while it still holds a cursor: the
-// schedule runs a poll asked for even while paused, and that poll forgets
-// the cursor (TriggerPoller.paused), so the resume starts from the present.
+// (ResumesFromPresent) is polled once too: the schedule runs a poll asked for
+// even while paused, after any poll still running, and that poll forgets the
+// cursor (TriggerPoller.paused), so the resume starts from the present. It is
+// asked for whatever the registration holds now: a poll still running (a
+// baseline, say, with no registration saved yet) may save a cursor after this
+// read, and only a poll behind it can forget that.
 func (s *Syncer) needsPollNow(ctx context.Context, t *core.Trigger) (bool, error) {
 	poller, ok := s.pollerFor(t)
 	if !ok || s.state == nil || t.ConnectionID == nil {
@@ -144,18 +147,15 @@ func (s *Syncer) needsPollNow(ctx context.Context, t *core.Trigger) (bool, error
 		// baseline to take.
 		return false, nil
 	}
-	if !t.Enabled && !resumesFromPresent(poller) {
-		return false, nil
+	if !t.Enabled {
+		return resumesFromPresent(poller), nil
 	}
 	reg, err := s.state.GetTriggerRegistration(ctx, t.ID)
 	switch {
 	case errors.Is(err, core.ErrTriggerRegistrationNotFound):
-		return t.Enabled, nil
+		return true, nil
 	case err != nil:
 		return false, fmt.Errorf("load registration for %s: %w", t.ID, err)
-	}
-	if !t.Enabled {
-		return reg.Cursor != "", nil
 	}
 	return resumeCursor(poller, reg, *t.ConnectionID) == "", nil
 }
