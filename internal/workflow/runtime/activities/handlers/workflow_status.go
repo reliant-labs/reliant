@@ -11,9 +11,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
-	"github.com/reliant-labs/reliant/internal/store"
 
-	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"go.temporal.io/sdk/activity"
@@ -24,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/rundiagnostics"
+	"github.com/reliant-labs/reliant/internal/terminaltx"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
@@ -199,7 +198,7 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 		// attention store serialize incident actors; SERIALIZABLE preserves
 		// the pre-existing terminal transaction's isolation and retries a
 		// waiter that raced a newer actor's commit.
-		trackErr = a.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+		trackErr = terminaltx.Run(ctx, a.repo, input.WorkflowID, func(txCtx context.Context) error {
 			attention = core.AttentionResult{} // reset on a retried transaction
 			if err := a.trackWorkflow(txCtx, input); err != nil {
 				return err
@@ -842,7 +841,7 @@ func (a *WorkflowStatusActivity) trackWorkflow(ctx context.Context, input Workfl
 		// The status, the subtree cascade and the run event commit together:
 		// written separately, a reconciler pass between them saw a terminal
 		// workflow over running threads and reaped them as a missed cascade.
-		return a.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+		return terminaltx.Run(ctx, a.repo, input.WorkflowID, func(txCtx context.Context) error {
 			if err := a.repo.UpdateWorkflowStatus(txCtx, input.WorkflowID, db.Failed()); err != nil {
 				return err
 			}
@@ -866,7 +865,7 @@ func (a *WorkflowStatusActivity) trackWorkflow(ctx context.Context, input Workfl
 		})
 
 	case "cancelled":
-		if err := a.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+		if err := terminaltx.Run(ctx, a.repo, input.WorkflowID, func(txCtx context.Context) error {
 			if err := a.repo.UpdateWorkflowStatus(txCtx, input.WorkflowID, db.Cancelled()); err != nil {
 				return err
 			}
@@ -1058,7 +1057,7 @@ func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input 
 // retry is safe.
 func (a *WorkflowStatusActivity) markWorkflowCompleted(ctx context.Context, input WorkflowStatusInput) error {
 	var transitionedTo string
-	if err := a.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+	if err := terminaltx.Run(ctx, a.repo, input.WorkflowID, func(txCtx context.Context) error {
 		if err := a.repo.UpdateWorkflowStatus(txCtx, input.WorkflowID, db.Completed()); err != nil {
 			return err
 		}
