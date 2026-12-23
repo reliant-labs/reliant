@@ -146,6 +146,8 @@ func TestForgeMemory_AnEditTheGuideDoesNotReadKeepsIt(t *testing.T) {
 	useFakePinnedForges(t)
 	renders := countEmbeddedRenders(t, nil)
 	dir := forgeDir(t, "plain", "")
+	// A first internal/ would change the root's listing, which is in the key.
+	writeRepoFile(t, filepath.Join(dir, "internal", "billing"), "charge.go", "package billing\n")
 	_, _ = forgeFrameworkMemory(dir)
 	writeRepoFile(t, filepath.Join(dir, "internal", "refunds"), "refund.go", "package refunds\n")
 	_, _ = forgeFrameworkMemory(dir)
