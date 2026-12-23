@@ -108,6 +108,40 @@ type UserConfigured interface {
 	UserConfiguresWebhook() bool
 }
 
+// AccessRouting is what an access-gated event (one with a ResourceKey) needs
+// to reach a trigger besides its owner's fresh access grant.
+type AccessRouting int
+
+const (
+	// AccessAndConnection also needs the trigger's own active connection to
+	// record the event's account. It is the rule for every provider that does
+	// not declare otherwise: a person's grants span every account they can see
+	// (a Linear user in two workspaces holds grants in both), so without it a
+	// trigger bound to one account would hear another's events.
+	AccessAndConnection AccessRouting = iota
+	// AccessOnly routes on the owner's grant alone, and the trigger may have
+	// no connection. GitHub declares it: one App installation is shared by
+	// many users, hosted GitHub tokens are delegated by control-plane with no
+	// connection row, and a connection's account is not the installation.
+	AccessOnly
+)
+
+// AccessRouted is implemented by a provider that declares its AccessRouting.
+// A provider that does not implement it gets AccessAndConnection: when in
+// doubt, an event reaches fewer triggers, never more.
+type AccessRouted interface {
+	AccessRouting() AccessRouting
+}
+
+// accessRoutingOf is p's declared AccessRouting, AccessAndConnection when it
+// declares none.
+func accessRoutingOf(p Provider) AccessRouting {
+	if ar, ok := p.(AccessRouted); ok && ar.AccessRouting() == AccessOnly {
+		return AccessOnly
+	}
+	return AccessAndConnection
+}
+
 // Request is an inbound delivery as a provider sees it.
 type Request struct {
 	// PublicURL is the URL the sender addressed — PUBLIC_URL plus the path
@@ -179,6 +213,13 @@ type Event struct {
 	// which is what an org-wide installation is. The connection-account path
 	// is not consulted for such an event.
 	ResourceKey string
+	// ConnectionScoped, on an access-gated event, ALSO requires the
+	// trigger's own active connection to record AccountKey (see
+	// AccessAndConnection). The receiver sets it from the provider's
+	// AccessRouting when the delivery is received, so it is stored with the
+	// delivery and the worker's relay applies the same rule without the
+	// provider at hand. A parser may set it itself; nothing clears it.
+	ConnectionScoped bool `json:",omitempty"`
 	// DeliveryID is the provider's id for this event, stable across its
 	// redeliveries (X-GitHub-Delivery, Slack event_id, Twilio MessageSid).
 	// It is the dedupe key, so a redelivery never fires twice.
