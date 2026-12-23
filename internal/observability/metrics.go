@@ -11,8 +11,6 @@ package observability
 import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
-
-	"github.com/reliant-labs/reliant/internal/auth/authmetrics"
 )
 
 // ─── Egress limiter ─────────────────────────────────────────────────────────
@@ -605,8 +603,8 @@ func initMetrics() {
 		NATSSubscriptionRefusalsTotal,
 		// Egress
 		EgressLimitedTotal,
-		// Authentication
-		authmetrics.CredentialsTotal,
+		// Authentication: reliant_auth_credentials_total is an OTel instrument
+		// (internal/auth/authmetrics), served here through gatherOTelMetrics.
 		// Client versions
 		ClientVersionTotal,
 		// Daemon link liveness
