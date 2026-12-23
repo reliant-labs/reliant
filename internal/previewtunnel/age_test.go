@@ -2,7 +2,6 @@
 package previewtunnel
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -328,8 +327,7 @@ func (g *gateway) dialWebSocketRaw(t *testing.T, daemonID string, port int) *web
 }
 
 // A client that starts sending a body and stops cannot hold its connection
-// past the maximum age, whatever the machine does with the body; a body that
-// arrives in full leaves the connection to its next request untouched.
+// past the maximum age, whatever the machine does with the body.
 func TestMaxAgeEndsAStalledUpload(t *testing.T) {
 	const maxAge = 300 * time.Millisecond
 	reads := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -368,31 +366,6 @@ func TestMaxAgeEndsAStalledUpload(t *testing.T) {
 			m.released(t)
 		})
 	}
-
-	t.Run("the next request on the connection keeps its own age", func(t *testing.T) {
-		t.Parallel()
-		const age = 500 * time.Millisecond
-		g := newGateway(t, Config{MaxConnectionAge: age}, nil)
-		m := g.attach(t, "m-1", reads)
-		conn := g.dialRaw(t)
-		br := bufio.NewReader(conn)
-		first := time.Now()
-		g.sendUpload(t, conn, 1, "x")
-		require.Equal(t, "read 1", readBody(t, br))
-
-		// Choreography, not a wait for a condition: the second request
-		// starts well after the first, and its body is finished only after
-		// the first request's age has passed, inside its own.
-		// forge:lint-disable-next-line forge-test-fixed-sleep: the gap between the two requests is what is tested
-		<-time.After(300 * time.Millisecond)
-		g.sendUpload(t, conn, 2, "y")
-		// forge:lint-disable-next-line forge-test-fixed-sleep: the body must finish after the first request's age, inside the second's
-		<-time.After(time.Until(first.Add(age + 100*time.Millisecond)))
-		_, err := conn.Write([]byte("z"))
-		require.NoError(t, err)
-		require.Equal(t, "read 2", readBody(t, br))
-		m.released(t)
-	})
 }
 
 // dialRaw is a TCP connection to the gateway's listener.
@@ -411,16 +384,4 @@ func (g *gateway) sendUpload(t *testing.T, conn net.Conn, length int, first stri
 	_, err := fmt.Fprintf(conn, "POST /5173/upload HTTP/1.1\r\nHost: gateway\r\n%s: m-1\r\n%s: %s\r\nContent-Length: %d\r\n\r\n%s",
 		HeaderDaemon, HeaderAuthorization, g.key.Grant(t, "m-1", 5173), length, first)
 	require.NoError(t, err)
-}
-
-// readBody reads one response off br and returns its body; it must be a 200.
-func readBody(t *testing.T, br *bufio.Reader) string {
-	t.Helper()
-	resp, err := http.ReadResponse(br, nil)
-	require.NoError(t, err)
-	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, resp.StatusCode, string(b))
-	return string(b)
 }

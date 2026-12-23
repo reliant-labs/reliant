@@ -74,6 +74,10 @@
         "IntegrationsWriteledger",
         "InternalControlPlane",
         "LLMUsageRetention",
+        "LightTool",
+        "LightTools",
+        "LinearAccess",
+        "LinearAccessLoop",
         "Llmusage",
         "Locks",
         "MCP",
@@ -325,6 +329,13 @@
         {
           "component": "Inbox",
           "service": "reliant.v1.InboxService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "LightTool",
+          "service": "reliant.v1.LightToolService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -50143,6 +50154,324 @@
       }
     },
     {
+      "name": "reliant.v1.LightToolService",
+      "proto_file": "reliant/v1/light_tool.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.LightToolService/ListLightTools",
+          "name": "ListLightTools",
+          "input": "reliant.v1.ListLightToolsRequest",
+          "output": "reliant.v1.ListLightToolsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.LightToolService/RunLightTool",
+          "name": "RunLightTool",
+          "input": "reliant.v1.RunLightToolRequest",
+          "output": "reliant.v1.RunLightToolResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "LightToolService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "ListLightTools",
+            "InputType": "ListLightToolsRequest",
+            "OutputType": "ListLightToolsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListLightToolsRequest",
+            "OutputTypeFQ": "reliant.v1.ListLightToolsResponse",
+            "InputProtoFile": "reliant/v1/light_tool.proto",
+            "OutputProtoFile": "reliant/v1/light_tool.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListLightTools lists the light tools this chat can use now, in the order\nto offer them to a model: the core ones, Reliant Cloud's when the\ndeployment has a control plane, and each app's only while the person has\nit connected and their organization allows it. While anyone but its owner\ncan see the chat, what is said in the call can be read by them too, so the\npersonal tools (Gmail, Google Calendar, Slack, whats_waiting, find_chats\nand send_to_chat, which needs an id from it) are left out and read_chat is for the call's own chat only, which the\nclient enforces. The list also describes the\ntools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),\nso one list holds every tool's name, words, schema and class.\n\nAsked with project_id, it is the list a new chat of the caller's in that\nproject would get, so that a call can be prepared while its chat is still\nbeing created. A new chat is its owner's alone, so seen_by_others is\nfalse. It grants nothing: RunLightTool still needs the chat, and checks it."
+          },
+          {
+            "Name": "RunLightTool",
+            "InputType": "RunLightToolRequest",
+            "OutputType": "RunLightToolResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RunLightToolRequest",
+            "OutputTypeFQ": "reliant.v1.RunLightToolResponse",
+            "InputProtoFile": "reliant/v1/light_tool.proto",
+            "OutputProtoFile": "reliant/v1/light_tool.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "a read the person asked for aloud; it changes nothing"
+            },
+            "Description": "RunLightTool runs one LIGHT_TOOL_RUNNER_SERVER tool and returns what it\nread, bounded. A tool that could not answer (bad arguments, the app not\nconnected, its access revoked, the organization's policy, a personal app\nin a chat other people can see, checked on every call, the provider\ndown, the time limit) is a response with is_error, whose content says why\nin words a model can relay. PERMISSION_DENIED is a name off the\nallow-list, or a tool the client runs; FAILED_PRECONDITION a chat that\nhas not started."
+          }
+        ],
+        "ProtoFile": "reliant/v1/light_tool.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "ListLightToolsRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "ListLightToolsResponse": [
+            {
+              "Name": "tools",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.LightTool"
+            },
+            {
+              "Name": "instructions",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "untrusted_notice",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "seen_by_others",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "RunLightToolRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "arguments_json",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RunLightToolResponse": [
+            {
+              "Name": "content",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "is_error",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "truncated",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "class",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.LightTool": [
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "parameters_json",
+              "kind": "string"
+            },
+            {
+              "name": "class",
+              "kind": "enum",
+              "type_name": "reliant.v1.LightToolClass"
+            },
+            {
+              "name": "runner",
+              "kind": "enum",
+              "type_name": "reliant.v1.LightToolRunner"
+            },
+            {
+              "name": "app",
+              "kind": "string"
+            },
+            {
+              "name": "display_name",
+              "kind": "string"
+            },
+            {
+              "name": "withheld_after_untrusted",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.ListLightToolsRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListLightToolsResponse": [
+            {
+              "name": "tools",
+              "kind": "message",
+              "type_name": "reliant.v1.LightTool",
+              "repeated": true
+            },
+            {
+              "name": "instructions",
+              "kind": "string"
+            },
+            {
+              "name": "untrusted_notice",
+              "kind": "string"
+            },
+            {
+              "name": "seen_by_others",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.RunLightToolRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              }
+            },
+            {
+              "name": "arguments_json",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.RunLightToolResponse": [
+            {
+              "name": "content",
+              "kind": "string"
+            },
+            {
+              "name": "is_error",
+              "kind": "bool"
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "class",
+              "kind": "enum",
+              "type_name": "reliant.v1.LightToolClass"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.LightTool": "reliant/v1/light_tool.proto",
+          "reliant.v1.ListLightToolsRequest": "reliant/v1/light_tool.proto",
+          "reliant.v1.ListLightToolsResponse": "reliant/v1/light_tool.proto",
+          "reliant.v1.RunLightToolRequest": "reliant/v1/light_tool.proto",
+          "reliant.v1.RunLightToolResponse": "reliant/v1/light_tool.proto"
+        },
+        "Enums": {
+          "reliant.v1.LightToolClass": [
+            "LIGHT_TOOL_CLASS_UNSPECIFIED",
+            "LIGHT_TOOL_CLASS_READ",
+            "LIGHT_TOOL_CLASS_UNTRUSTED_READ",
+            "LIGHT_TOOL_CLASS_ACTION"
+          ],
+          "reliant.v1.LightToolRunner": [
+            "LIGHT_TOOL_RUNNER_UNSPECIFIED",
+            "LIGHT_TOOL_RUNNER_SERVER",
+            "LIGHT_TOOL_RUNNER_CLIENT"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.LightToolClass": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.LightToolRunner": [
+            0,
+            1,
+            2
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.LightToolClass": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "LightToolClass"
+          },
+          "reliant.v1.LightToolRunner": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "LightToolRunner"
+          }
+        }
+      }
+    },
+    {
       "name": "reliant.v1.MCPService",
       "proto_file": "reliant/v1/mcp.proto",
       "methods": [
@@ -50982,6 +51311,11 @@
               "name": "scope",
               "kind": "enum",
               "type_name": "reliant.v1.ConfigScope"
+            },
+            {
+              "name": "recommended_name",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.MCPServerConfig": [
@@ -59736,7 +60070,7 @@
               "TargetKind": "project_group",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateProjectGroup creates a group in an organization. An ORG group may\nbe created only by an owner or admin of the organization (acting as a\nperson); a PRIVATE one by any live member. Every listed member must be a\nproject of the organization the caller may read (NOT_FOUND otherwise)."
+            "Description": "CreateProjectGroup creates a group in an organization. An ORG group may\nbe created only by an owner or admin of the organization (acting as a\nperson); a PRIVATE one by any live member. Every listed member must be a\nproject of the organization the caller may read (NOT_FOUND otherwise).\nAn ORG group can share the caller's own members with the organization\nas it is created (share_project_ids)."
           },
           {
             "Name": "UpdateProjectGroup",
@@ -59761,7 +60095,7 @@
               "TargetKind": "project_group",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateProjectGroup changes a group. Unset fields are left alone; a set\nmembers or tag_rule replaces the whole list. A listed member the caller\ncannot read is NOT_FOUND. Members someone else added that the caller\ncannot read are kept, after the caller's list, so an editor never drops\nwhat they cannot see. Making an ORG group PRIVATE is its creator's alone\n(it becomes theirs); making a PRIVATE group ORG needs an owner or admin."
+            "Description": "UpdateProjectGroup changes a group. Unset fields are left alone; a set\nmembers or tag_rule replaces the whole list. A listed member the caller\ncannot read is NOT_FOUND. Members someone else added that the caller\ncannot read are kept, after the caller's list, so an editor never drops\nwhat they cannot see. Making an ORG group PRIVATE is its creator's alone\n(it becomes theirs); making a PRIVATE group ORG needs an owner or admin.\nAn ORG group's change can share the caller's own member projects with\nthe organization in the same transaction (share_project_ids), and while\nthe group's share_added_projects is set each member the caller adds that\nthey own is shared too; only a project's owner ever shares it."
           },
           {
             "Name": "DeleteProjectGroup",
@@ -59822,6 +60156,16 @@
               "Name": "tag_rule",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "share_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "share_added_projects",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "CreateProjectGroupResponse": [
@@ -59830,6 +60174,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectGroup"
+            },
+            {
+              "Name": "shared_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "DeleteProjectGroupRequest": [
@@ -59908,6 +60257,21 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectGroupTagRule"
+            },
+            {
+              "Name": "share_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "share_added_projects",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "keep_private_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "UpdateProjectGroupResponse": [
@@ -59916,6 +60280,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectGroup"
+            },
+            {
+              "Name": "shared_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ]
         },
@@ -59954,6 +60323,15 @@
               "name": "tag_rule",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "share_project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "share_added_projects",
+              "kind": "bool"
             }
           ],
           "reliant.v1.CreateProjectGroupResponse": [
@@ -59961,6 +60339,11 @@
               "name": "group",
               "kind": "message",
               "type_name": "reliant.v1.ProjectGroup"
+            },
+            {
+              "name": "shared_project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.DeleteProjectGroupRequest": [
@@ -60173,6 +60556,14 @@
             {
               "name": "updated_at",
               "kind": "string"
+            },
+            {
+              "name": "share_added_projects",
+              "kind": "bool"
+            },
+            {
+              "name": "has_unreadable_members",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectGroupMembers": [
@@ -60227,6 +60618,21 @@
               "name": "tag_rule",
               "kind": "message",
               "type_name": "reliant.v1.ProjectGroupTagRule"
+            },
+            {
+              "name": "share_project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "share_added_projects",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "keep_private_project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.UpdateProjectGroupResponse": [
@@ -60234,6 +60640,11 @@
               "name": "group",
               "kind": "message",
               "type_name": "reliant.v1.ProjectGroup"
+            },
+            {
+              "name": "shared_project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ]
         },
@@ -79833,6 +80244,10 @@
               "kind": "map",
               "map_key_kind": "string",
               "map_value_kind": "string"
+            },
+            {
+              "name": "error_code",
+              "kind": "string"
             }
           ],
           "reliant.v1.DaemonHeartbeat": [
@@ -95150,6 +95565,54 @@
       "implementation_candidates": []
     },
     {
+      "id": "LightTool",
+      "name": "LightTool",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/light_tool.Service",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "LightTools",
+      "name": "LightTools",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.LightTools",
+      "source": {
+        "path": "internal/app/providers_light_tools.go",
+        "symbol": "NewLightTools"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "LinearAccess",
+      "name": "LinearAccess",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/integrations/linearaccess.Refresher",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewLinearAccess"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "LinearAccessLoop",
+      "name": "LinearAccessLoop",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.LinearAccessLoop",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewLinearAccessLoop"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "Llmusage",
       "name": "Llmusage",
       "kind": "component",
@@ -99862,6 +100325,162 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "LightTool",
+      "field": "ChatAudience",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.ChatAudience",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.ChatRows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Connections",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Connections",
+      "methods": [],
+      "candidates": [
+        "APIToolsFactory",
+        "WorkerToolsFactory"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Executor",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Executor",
+      "methods": [],
+      "candidates": [
+        "RemoteExecutor"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Forge",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Forge",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Orgs",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Projects",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Projects",
+      "methods": [],
+      "candidates": [
+        "Projectaccess"
+      ],
+      "providers": [
+        "Projectaccess"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Rows",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Rows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTools",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTools",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LinearAccess",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LinearAccess",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LinearAccess",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Llmusage",
       "field": "Ledger",
       "interface": "github.com/reliant-labs/reliant/internal/llmusage.Ledger",
@@ -101178,6 +101797,15 @@
         "OrgResolver"
       ],
       "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ProjectGroup",
+      "field": "Shares",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.Shares",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "ProjectGroup",
@@ -105534,6 +106162,30 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "LightTool.Connections",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "LightTool.Executor",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "LightTool.Forge",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Messagewrite.Attachments",
       "source": {
         "path": "internal/messagewrite/service.go",
@@ -105799,6 +106451,14 @@
     {
       "code": "binding_unresolved",
       "component": "ProjectGroup.Members",
+      "source": {
+        "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ProjectGroup.Shares",
       "source": {
         "path": "internal/handlers/project_group/service.go",
         "symbol": "New"

@@ -74,13 +74,14 @@ function billingHint(code: SessionErrorCode | SessionEndReason): Pick<CallProble
  * places one call at a time and a second start while one is live does
  * nothing, so the live call is in another tab or on another device.
  */
-export function callProblem(voice: Pick<VoiceState, "status" | "error" | "errorCode" | "micProblem" | "ended">, ctx: ProblemContext): CallProblem | null {
+export function callProblem(voice: Pick<VoiceState, "status" | "error" | "errorCode" | "micProblem" | "ended" | "lost">, ctx: ProblemContext): CallProblem | null {
   if (voice.ended) {
     const { reason, message } = voice.ended;
     if (reason === "max_duration") return { title: message || "The call reached its time limit.", detail: "Start a new call to keep going." };
     if (reason === "metering_lost") return { title: message || "The call ended: its usage could not be recorded.", action: { kind: "retry", label: "Call again" } };
     return { title: message || "The call ended.", ...billingHint(reason) };
   }
+  if (voice.lost) return { title: "The call dropped.", detail: "What was said is in the chat.", action: { kind: "retry", label: "Call again" } };
   if (voice.status !== "error") return null;
   if (voice.micProblem) return micHelp(voice.micProblem, ctx);
   const title = voice.error || "The call could not start.";
@@ -104,9 +105,9 @@ export function formatClock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** Seconds left before the server's time limit, shown only in the last two minutes; null otherwise. */
-export function remainingNearLimit(voice: Pick<VoiceState, "liveAt" | "maxSessionSeconds">, nowMs: number, windowSeconds = 120): number | null {
-  if (voice.liveAt === null || !voice.maxSessionSeconds) return null;
-  const left = voice.maxSessionSeconds - (nowMs - voice.liveAt) / 1000;
+/** Seconds left before the server's time limit (it counts from the last connection), shown only in the last two minutes; null otherwise. */
+export function remainingNearLimit(voice: Pick<VoiceState, "connectedAt" | "maxSessionSeconds">, nowMs: number, windowSeconds = 120): number | null {
+  if (voice.connectedAt === null || !voice.maxSessionSeconds) return null;
+  const left = voice.maxSessionSeconds - (nowMs - voice.connectedAt) / 1000;
   return left <= windowSeconds ? Math.max(0, Math.ceil(left)) : null;
 }

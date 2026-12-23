@@ -1,0 +1,153 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// LightToolService runs one quick read for a chat without a model turn: the
+// lookups a live voice call answers from ("any mail from the bank?", "is prod
+// healthy?") while the person waits on the line.
+//
+// A light tool is not a second tool system. The server runs each one with
+// what agents' tools already are: integration tools and web search through
+// the same executor, Reliant Cloud's through its hosted MCP connector; always
+// as the signed-in person, with the chat's project, the connections they have
+// already made, the grants those carry and their organization's policy. What
+// is added is a fixed allow-list, each entry's class, and bounds on time and
+// output.
+//
+// The caller's own chats only: a chat shared with them, or another person's,
+// is NOT_FOUND. Nothing here sends, writes, deploys, approves or reads a
+// secret; the list has no such tool, and a name off it is refused whatever
+// the client sends.
+service LightToolService {
+  // ListLightTools lists the light tools this chat can use now, in the order
+  // to offer them to a model: the core ones, Reliant Cloud's when the
+  // deployment has a control plane, and each app's only while the person has
+  // it connected and their organization allows it. While anyone but its owner
+  // can see the chat, what is said in the call can be read by them too, so the
+  // personal tools (Gmail, Google Calendar, Slack, whats_waiting, find_chats
+  // and send_to_chat, which needs an id from it) are left out and read_chat is for the call's own chat only, which the
+  // client enforces. The list also describes the
+  // tools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),
+  // so one list holds every tool's name, words, schema and class.
+  //
+  // Asked with project_id, it is the list a new chat of the caller's in that
+  // project would get, so that a call can be prepared while its chat is still
+  // being created. A new chat is its owner's alone, so seen_by_others is
+  // false. It grants nothing: RunLightTool still needs the chat, and checks it.
+  //
+  // forge:custom — a fixed catalog fitted to a chat, not a table.
+  rpc ListLightTools(ListLightToolsRequest) returns (ListLightToolsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // RunLightTool runs one LIGHT_TOOL_RUNNER_SERVER tool and returns what it
+  // read, bounded. A tool that could not answer (bad arguments, the app not
+  // connected, its access revoked, the organization's policy, a personal app
+  // in a chat other people can see, checked on every call, the provider
+  // down, the time limit) is a response with is_error, whose content says why
+  // in words a model can relay. PERMISSION_DENIED is a name off the
+  // allow-list, or a tool the client runs; FAILED_PRECONDITION a chat that
+  // has not started.
+  rpc RunLightTool(RunLightToolRequest) returns (RunLightToolResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "a read the person asked for aloud; it changes nothing"}
+    };
+  }
+}
+
+// LightToolClass says what a tool's use means for what may follow it.
+enum LightToolClass {
+  LIGHT_TOOL_CLASS_UNSPECIFIED = 0; // unknown to this client: treat as an action
+  LIGHT_TOOL_CLASS_READ = 1; // answers in Reliant's own words
+  LIGHT_TOOL_CLASS_UNTRUSTED_READ = 2; // answers with text other people or programs wrote
+  LIGHT_TOOL_CLASS_ACTION = 3; // changes something
+}
+
+// LightToolRunner says who runs a tool.
+enum LightToolRunner {
+  LIGHT_TOOL_RUNNER_UNSPECIFIED = 0; // unknown to this client: do not offer it
+  LIGHT_TOOL_RUNNER_SERVER = 1; // RunLightTool
+  LIGHT_TOOL_RUNNER_CLIENT = 2; // the client, with an existing RPC; one it does not implement is not offered
+}
+
+// LightTool is one tool as a model is offered it.
+message LightTool {
+  string name = 1;
+  // For the model, fitted to the chat (its repository, its forge project).
+  string description = 2;
+  // The arguments, as a JSON Schema object.
+  string parameters_json = 3;
+  LightToolClass class = 4;
+  LightToolRunner runner = 5;
+  // The app the tool reads: "" for Reliant's own, else "forge" or an
+  // integration id ("gmail", "google_calendar", "slack", "github").
+  string app = 6;
+  // For a person: "Search Gmail".
+  string display_name = 7;
+  // Once a result of class UNTRUSTED_READ is in the conversation, this tool
+  // is neither offered nor run until the person speaks or types again: it
+  // changes something, or it could carry what was read out of Reliant.
+  bool withheld_after_untrusted = 8;
+}
+
+message ListLightToolsRequest {
+  // A server older than project_id refuses a request without a chat_id as
+  // INVALID_ARGUMENT: a client then lists with the chat once it exists.
+  option (buf.validate.message).cel = {
+    id: "list_light_tools_of_one"
+    message: "exactly one of chat_id and project_id"
+    expression: "(this.chat_id == '') != (this.project_id == '')"
+  };
+  string chat_id = 1;
+  // The project a new chat is about to be started in. It must be one the
+  // caller may start a chat in, else NOT_FOUND. The chat is taken to use
+  // Reliant's memory; for one that does not, list with its chat_id.
+  string project_id = 2;
+  // With project_id, the organization the chat will be started in, as
+  // StartChatRequest.org_id. Ignored with chat_id: a chat has its own.
+  optional string org_id = 3;
+}
+
+message ListLightToolsResponse {
+  repeated LightTool tools = 1;
+  // For the model's prompt: how to use the tools together, above all that an
+  // action asked for after something was read is confirmed in one short
+  // question and done when the person agrees.
+  string instructions = 2;
+  // For the model, at the end of every untrusted result a client-run tool
+  // returns (RunLightTool's already end with it): the tools that act are off
+  // until the person speaks, so an action is asked about, never claimed.
+  string untrusted_notice = 3;
+  // Someone other than its owner can see the chat (shared with the
+  // organization, or a member added), so its personal tools are not listed.
+  // List again when the chat's sharing changes during a call.
+  bool seen_by_others = 4;
+}
+
+message RunLightToolRequest {
+  string chat_id = 1 [(buf.validate.field).string.min_len = 1];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // The model's arguments as it wrote them, a JSON object. Empty is {}.
+  string arguments_json = 3 [(buf.validate.field).string.max_bytes = 8192];
+}
+
+message RunLightToolResponse {
+  // For the model: at most 8,000 characters. Text of class UNTRUSTED_READ
+  // arrives labelled and quoted as data.
+  string content = 1;
+  // The tool could not answer; content says why.
+  bool is_error = 2;
+  // The answer was longer than the bound and was cut.
+  bool truncated = 3;
+  // The class of this result. An error Reliant words itself is a READ.
+  LightToolClass class = 4;
+}

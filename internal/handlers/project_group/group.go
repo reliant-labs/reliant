@@ -154,16 +154,17 @@ func (s *Service) memberList(ctx context.Context, userID, org string, ids []stri
 }
 
 // resolveOne resolves one group's members for the caller.
-func (s *Service) resolveOne(ctx context.Context, userID string, g *core.ProjectGroup) ([]projectgroups.Member, error) {
-	resolved, err := s.deps.Members.Resolve(ctx, userID, []*core.ProjectGroup{g})
+func (s *Service) resolveOne(ctx context.Context, userID string, g *core.ProjectGroup) (projectgroups.Resolved, error) {
+	resolved, err := s.deps.Members.ResolveGroups(ctx, userID, []*core.ProjectGroup{g})
 	if err != nil {
-		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve the project group"))
+		return projectgroups.Resolved{}, svcerr.WrapOr(err, svcerr.Internal("failed to resolve the project group"))
 	}
 	return resolved[g.ID], nil
 }
 
 // groupProto is g as the caller sees it, with its members resolved for them.
-func groupProto(ctx context.Context, userID string, g *core.ProjectGroup, members []projectgroups.Member) *pb.ProjectGroup {
+func groupProto(ctx context.Context, userID string, g *core.ProjectGroup, resolved projectgroups.Resolved) *pb.ProjectGroup {
+	members := resolved.Members
 	out := &pb.ProjectGroup{
 		Id:               g.ID,
 		OrgId:            g.OrgID,
@@ -177,6 +178,9 @@ func groupProto(ctx context.Context, userID string, g *core.ProjectGroup, member
 		CanEdit:          authz.ProjectGroupEditDenial(ctx, userID, g) == nil,
 		CreatedAt:        g.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:        g.UpdatedAt.UTC().Format(time.RFC3339),
+
+		ShareAddedProjects:   sharesAdded(g),
+		HasUnreadableMembers: resolved.Unreadable,
 	}
 	if authz.ProjectGroupVisibility(g) == core.ProjectGroupOrg {
 		out.Visibility = pb.ResourceVisibility_RESOURCE_VISIBILITY_ORG
@@ -203,6 +207,14 @@ func memberProtos(members []projectgroups.Member) []*pb.Project {
 		out = append(out, p)
 	}
 	return out
+}
+
+// nonNil is ids, or an empty list for none.
+func nonNil(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return ids
 }
 
 func orgOf(org *string) string {

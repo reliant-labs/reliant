@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 
 	"connectrpc.com/connect"
 
@@ -67,19 +69,18 @@ func (s *Service) InstallServer(
 	// Convert proto config to internal format
 	internalConfig := protoConfigToInternal(restoredConfig)
 
-	// Load recommended catalog entry for optional bundled skills installation.
-	var recommendedEntry *config.RecommendedMCP
-	if recommendedConfig, cfgErr := config.LoadRecommendedMCPs(); cfgErr == nil {
-		for i := range recommendedConfig.Recommended {
-			if recommendedConfig.Recommended[i].Name == name {
-				recommendedEntry = &recommendedConfig.Recommended[i]
-				break
-			}
-		}
-	}
+	// The catalog entry this install runs, if any: the same command and args,
+	// or URL and headers, under the entry's name. A server that only shares the
+	// name is the user's own and gets nothing from the entry, neither its
+	// bundled skills nor its dirScoped.
+	recommendedEntry := recommendedEntryFor(name, internalConfig)
 
-	// Docker host env detection is handled daemon-side during tool execution.
-	// No server-side DOCKER_HOST probing needed.
+	// The proto config has no dirScoped, so a server the catalog marks
+	// directory-scoped would lose it here and share one process, and one
+	// index, across every project. It comes from the entry instead.
+	if recommendedEntry != nil && recommendedEntry.Config.DirScoped {
+		internalConfig.DirScoped = true
+	}
 
 	if err := s.preflightMCPServer(ctx, checkout, name, internalConfig); err != nil {
 		logServerFailure(ctx, "MCP server install failed", err,
@@ -320,34 +321,39 @@ func (s *Service) installBundledSkillsForRecommended(ctx context.Context, checko
 	return fmt.Sprintf("Installed %d bundled skill file(s)", totalInstalled), nil
 }
 
-// checkResourceExistsViaDaemon checks whether a file/path exists on the
-// filesystem of the machine holding the project's checkout — the one the
-// server will run on.
-func (s *Service) checkResourceExistsViaDaemon(ctx context.Context, checkout projectcheckout.Target, path string) bool {
-	userID, ok := auth.GetUserIDFromContext(ctx)
-	if !ok || s.deps.Router == nil {
-		return false
-	}
-
-	payload, _ := json.Marshal(struct {
-		Path string `json:"path"`
-	}{Path: path})
-
-	respBytes, err := checkout.Send(ctx, s.deps.Router, userID, "mcp.check_resource", payload, 5000)
+// recommendedEntryFor returns the catalog entry that cfg installs under name:
+// the entry of that name, when cfg runs what it recommends. A server that only
+// shares the name is the user's own and gets nil, as does one installed from an
+// older version of the entry, which keeps the settings it was installed with.
+func recommendedEntryFor(name string, cfg config.MCPServer) *config.RecommendedMCP {
+	catalog, err := recommendedCatalog()
 	if err != nil {
-		return false
+		return nil
 	}
-
-	var resp struct {
-		Exists bool `json:"exists"`
+	for i := range catalog.Recommended {
+		entry := &catalog.Recommended[i]
+		if entry.Name == name && entry.Matches(cfg) {
+			return entry
+		}
 	}
-	if err := json.Unmarshal(respBytes, &resp); err != nil {
-		return false
-	}
-	return resp.Exists
+	return nil
 }
 
-func (s *Service) preflightMCPServer(ctx context.Context, checkout projectcheckout.Target, name string, cfg config.MCPServer) error {
+// recommendedCatalog is the embedded catalog, parsed once: it cannot change
+// while the process runs. Callers only read it.
+var recommendedCatalog = sync.OnceValues(config.LoadRecommendedMCPs)
+
+// setRecommendedName names, on a server as configured, the recommended entry
+// its configuration runs (recommendedEntryFor). Settings edits the entry's
+// guided fields only for such a server; any other has its own env keys.
+func setRecommendedName(server *reliantv1.MCPServer, cfg MCPServerConfig) {
+	if entry := recommendedEntryFor(server.GetName(), scopedConfigToInternal(cfg)); entry != nil {
+		name := entry.Name
+		server.RecommendedName = &name
+	}
+}
+
+func (s *Service) preflightMCPServer(_ context.Context, _ projectcheckout.Target, name string, cfg config.MCPServer) error {
 	name = strings.ToLower(strings.TrimSpace(name))
 
 	if cfg.Type == "" {
@@ -379,6 +385,13 @@ func (s *Service) preflightMCPServer(ctx context.Context, checkout projectchecko
 		return fmt.Errorf("unsupported MCP transport type: %s", cfg.Type)
 	}
 
+	// What a recommended server needs is declared once, by its entry's
+	// configFields, and holds only for a config that runs that entry.
+	entry := recommendedEntryFor(name, cfg)
+	if entry == nil {
+		return nil
+	}
+
 	envMap := make(map[string]string, len(cfg.Env))
 	for _, envVar := range cfg.Env {
 		parts := strings.SplitN(envVar, "=", 2)
@@ -388,60 +401,28 @@ func (s *Service) preflightMCPServer(ctx context.Context, checkout projectchecko
 		envMap[parts[0]] = parts[1]
 	}
 
-	requiredByServer := map[string][]string{
-		"context7":   {"CONTEXT7_API_KEY"},
-		"supabase":   {"SUPABASE_ACCESS_TOKEN"},
-		"github":     {"GITHUB_PERSONAL_ACCESS_TOKEN"},
-		"postgres":   {"POSTGRES_CONNECTION_STRING"},
-		"sqlite":     {"SQLITE_DB_PATH"},
-		"filesystem": {"ALLOWED_DIRECTORIES"},
-		"slack":      {"SLACK_BOT_TOKEN", "SLACK_TEAM_ID"},
-		"sentry":     {"SENTRY_ACCESS_TOKEN"},
-		"linear":     {"LINEAR_API_KEY"},
-	}
-
-	if required, ok := requiredByServer[name]; ok {
-		for _, key := range required {
-			if strings.TrimSpace(envMap[key]) == "" {
-				return fmt.Errorf("missing required configuration value: %s", key)
+	for _, field := range entry.ConfigFields {
+		value := strings.TrimSpace(envMap[field.Key])
+		if value == "" {
+			if field.Required {
+				return fmt.Errorf("missing required configuration value: %s", field.Key)
 			}
+			continue
 		}
-	}
-
-	if name == "zen" {
-		hasAnyProviderKey := strings.TrimSpace(envMap["OPENAI_API_KEY"]) != "" ||
-			strings.TrimSpace(envMap["GEMINI_API_KEY"]) != "" ||
-			strings.TrimSpace(envMap["OPENROUTER_API_KEY"]) != ""
-		if !hasAnyProviderKey {
-			return fmt.Errorf("zen requires at least one provider key (OPENAI_API_KEY, GEMINI_API_KEY, or OPENROUTER_API_KEY)")
+		// A ${VAR} reference is only a value once the daemon resolves it on
+		// the user's machine, so only a literal one can be checked here.
+		if field.ValidationRegex == "" || strings.Contains(value, "$") {
+			continue
 		}
-	}
-
-	if name == "postgres" {
-		conn := strings.TrimSpace(envMap["POSTGRES_CONNECTION_STRING"])
-		if conn != "" && !strings.HasPrefix(conn, "postgresql://") && !strings.HasPrefix(conn, "postgres://") {
-			return fmt.Errorf("POSTGRES_CONNECTION_STRING must start with postgres:// or postgresql://")
+		re, err := regexp.Compile(field.ValidationRegex)
+		if err != nil || re.MatchString(value) {
+			continue
 		}
-	}
-
-	if name == "sqlite" {
-		dbPath := strings.TrimSpace(envMap["SQLITE_DB_PATH"])
-		if dbPath == "" {
-			return fmt.Errorf("missing required configuration value: SQLITE_DB_PATH")
+		message := field.ValidationMessage
+		if message == "" {
+			message = "invalid format"
 		}
-		if !s.checkResourceExistsViaDaemon(ctx, checkout, dbPath) {
-			return fmt.Errorf("SQLITE_DB_PATH does not exist: %s", dbPath)
-		}
-	}
-
-	if name == "docker" {
-		host := strings.TrimSpace(envMap["DOCKER_HOST"])
-		if strings.HasPrefix(host, "unix://") {
-			socketPath := strings.TrimPrefix(host, "unix://")
-			if !s.checkResourceExistsViaDaemon(ctx, checkout, socketPath) {
-				return fmt.Errorf("docker socket not found at %s", socketPath)
-			}
-		}
+		return fmt.Errorf("%s: %s", field.Key, message)
 	}
 
 	return nil

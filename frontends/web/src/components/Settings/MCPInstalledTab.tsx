@@ -1,13 +1,20 @@
 import { Search } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { type MCPServer, type RecommendedServer, ConfigScope } from "../../hooks/mcp-queries";
+import { type MCPServer, type RecommendedServer, ConfigScope, isMcpServerStatusUnknown } from "../../hooks/mcp-queries";
 import Input from "../forge-ui/input";
 import Button from "@/components/forge-ui/button";
 import { MCPServerListItem } from "./MCPServerListItem";
 import { MCPTabs } from "./MCPTabs";
 import { getMcpIconUrl } from "./mcpAvatar";
+import { recommendedEntryFor } from "./mcpRecommendedMatch";
 
 type InstalledStatusFilter = "all" | "active" | "inactive" | "disconnected" | "needs-setup";
+
+// A server whose status is unknown (the machine gave no report) is not
+// disconnected: it counts only under All.
+function isDisconnected(server: MCPServer): boolean {
+  return server.enabled && !server.connected && !isMcpServerStatusUnknown(server);
+}
 
 interface MCPInstalledTabProps {
   installedServers: MCPServer[];
@@ -41,9 +48,11 @@ export function MCPInstalledTab({
     return new Map(recommendedServers.map((server) => [server.name, server]));
   }, [recommendedServers]);
 
+  // Only a server that runs its recommended entry is set up through that
+  // entry's fields; one that merely shares the name is not "needing setup".
   const hasSetupRequired = useCallback(
-    (serverName: string): boolean => {
-      const recommended = recommendedByName.get(serverName);
+    (server: MCPServer): boolean => {
+      const recommended = recommendedEntryFor(server, recommendedByName);
       return Boolean(recommended?.setupRequired);
     },
     [recommendedByName],
@@ -63,8 +72,8 @@ export function MCPInstalledTab({
         return false;
       }
 
-      const disconnected = server.enabled && !server.connected;
-      const needsSetup = disconnected && hasSetupRequired(server.name);
+      const disconnected = isDisconnected(server);
+      const needsSetup = disconnected && hasSetupRequired(server);
 
       switch (statusFilter) {
         case "active":
@@ -93,14 +102,14 @@ export function MCPInstalledTab({
   );
 
   const disconnectedCount = useMemo(
-    () => installedServers.filter((server) => server.enabled && !server.connected).length,
+    () => installedServers.filter(isDisconnected).length,
     [installedServers],
   );
 
   const needsSetupCount = useMemo(
     () =>
       installedServers.filter(
-        (server) => server.enabled && !server.connected && hasSetupRequired(server.name),
+        (server) => isDisconnected(server) && hasSetupRequired(server),
       ).length,
     [installedServers, hasSetupRequired],
   );
@@ -168,9 +177,9 @@ export function MCPInstalledTab({
         {filteredServers.length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
             {filteredServers.map((server) => {
-              const recommended = recommendedByName.get(server.name);
+              const recommended = recommendedEntryFor(server, recommendedByName);
               const displayName = server.serverInfo?.name || recommended?.displayName || server.name;
-              const needsSetup = server.enabled && !server.connected && Boolean(recommended?.setupRequired);
+              const needsSetup = isDisconnected(server) && hasSetupRequired(server);
 
               return (
                 <MCPServerListItem
@@ -178,6 +187,7 @@ export function MCPInstalledTab({
                   name={server.name}
                   displayName={displayName}
                   connected={server.connected}
+                  statusUnknown={isMcpServerStatusUnknown(server)}
                   enabled={server.enabled}
                   scope={server.scope}
                   toolCount={server.toolCount}

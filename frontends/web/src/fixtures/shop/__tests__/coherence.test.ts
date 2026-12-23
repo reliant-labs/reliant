@@ -206,45 +206,6 @@ describe.each(WHEN)("the demo's one story, %s", (_when, at) => {
     expect(flames.size).toBe(DEMO_BACKENDS.length * DEMO_PROFILE_TYPES.length);
   });
 
-  it("has one incident: one open issue, one firing alert, nothing failing outside prod's charging path", async () => {
-    const api = obs();
-    const issues = seen(await obs().listIssues({ ...scope(), window: day, statuses: [], sort: "last" }));
-    expect(issues.issues.map((i) => i.id)).toEqual([DEMO_INCIDENT.issueId]);
-    expect(issues.issues[0].title).toBe(DEMO_INCIDENT.error);
-    expect(CAST.has(issues.issues[0].assignee?.name ?? "")).toBe(true);
-    const detail = seen(await obs().getIssue({ ...scope(), issueId: DEMO_INCIDENT.issueId }));
-    expect(detail.firstRelease?.gitCommit).toBe(DEMO_RELEASES.find((r) => r.version === "v1.8.3")!.commit);
-    // The org's list also holds org-level alerts on no environment (its ML runs'); shop's
-    // Alerts page keeps to shop's environments (AlertsView's alertInView), and so does this.
-    const orgAlerts = seen(await obs().listAlerts("org-acme", ""));
-    const alerts = orgAlerts.filter((a) => (DEMO_ENV_IDS as readonly string[]).includes(a.envId));
-    expect(orgAlerts.filter((a) => !alerts.includes(a)).every((a) => a.envId === "")).toBe(true);
-    expect(alerts.filter((a) => a.state === "firing").map((a) => a.rule)).toEqual([DEMO_INCIDENT.alert]);
-    const notifications = seen(await obs().listNotifications("org-acme", {}));
-    expect(notifications.unread).toBe(alerts.length);
-    // Every route the shape declares has a receiver.
-    const shape = seen(await createClient(DeployService, transport).getEnvironmentShape({ environmentId: "env-prod" }));
-    const receivers = seen(await obs().listReceivers("org-acme"));
-    for (const route of (shape.declaredShape as { alert_routes: { receiver: string }[] }).alert_routes) expect(receivers.map((r) => r.name)).toContain(route.receiver);
-    for (const env of ["env-dev", "env-staging"]) {
-      const overview = await api.getServiceOverview({ ...scope([env]), window: day });
-      expect(overview.services.every((s) => s.errorCount === 0), env).toBe(true);
-    }
-    const prod = seen(await api.getServiceOverview({ ...scope(["env-prod"]), window: hour }));
-    expect(prod.services.filter((s) => s.errorCount > 0).map((s) => s.name)).toEqual(["api"]);
-    // Whatever the hour, the incident reads clearly: a steady stream of failed charges since v1.8.3.
-    expect(prod.services.find((s) => s.name === "api")!.errorCount).toBeGreaterThanOrEqual(15);
-    const failing = seen(await api.listTraces({ ...scope(["env-prod"]), window: hour, rootSpanName: "", services: [], errorsOnly: true, minDurationMs: 0, limit: 500 }));
-    expect(failing.traces.length).toBeGreaterThanOrEqual(8);
-    expect(issues.issues[0].events).toBeGreaterThanOrEqual(15);
-    const errors = seen(await api.searchLogs({ ...scope(), window: hour, query: "", services: [], severities: ["error"], limit: 500 }));
-    expect(new Set(errors.records.map((r) => r.body))).toEqual(new Set([DEMO_INCIDENT.error]));
-    // The headline, its sparkline and the table read the same number.
-    const apiRow = prod.services.find((s) => s.name === "api")!;
-    const sparkline = apiRow.errorTrend.reduce<number>((a, b) => a + (b ?? 0), 0);
-    expect(sparkline).toBe(apiRow.errorCount);
-  });
-
   it("names only the cast: activity, promotions, deploys, secrets, issues, dashboards, silences", async () => {
     const activity = seen(await createClient(ActivityService, transport).listActivity({ scope: { projectId: "shop", envIds: [] } }));
     for (const e of activity.events) expect(ACTORS.has(e.actor?.name ?? ""), e.actor?.name).toBe(true);

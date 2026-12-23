@@ -16,10 +16,10 @@ func DeleteUserProjectInSlices(ctx context.Context, db orm.Context, id, userID s
 	return deleteUserProject(ctx, db, id, userID, sizes)
 }
 
-// ChatSliceTx is the transaction each thinning slice of a project's delete runs
-// in.
-func ChatSliceTx(ctx context.Context, db orm.Context, f func(ctx context.Context) error) error {
-	return chatSliceTx(ctx, db, f)
+// ChatIndexTx is the transaction each thinning slice of a project's delete, and
+// each batch of its chats, runs in.
+func ChatIndexTx(ctx context.Context, db orm.Context, f func(ctx context.Context) error) error {
+	return chatIndexTx(ctx, db, f)
 }
 
 // ProjectDeleteSliceSQL is the statement of each thinning slice by what it
@@ -27,6 +27,17 @@ func ChatSliceTx(ctx context.Context, db orm.Context, f func(ctx context.Context
 func ProjectDeleteSliceSQL() map[string]string {
 	out := map[string]string{"messages": listMessageSliceSQL}
 	for _, step := range chatThinSteps {
+		out[step.name] = step.sql
+	}
+	return out
+}
+
+// ProjectDeleteBatchSQL is each statement of a chat batch's own transaction by
+// what it removes: ?0 the batch's chats. A chat deleted on its own
+// (RemoveChat) runs the same statements but projectChatPurgeSteps'.
+func ProjectDeleteBatchSQL() map[string]string {
+	out := map[string]string{"chats": deleteChatsSQL}
+	for _, step := range append(chatPurgeSteps[:len(chatPurgeSteps):len(chatPurgeSteps)], projectChatPurgeSteps...) {
 		out[step.name] = step.sql
 	}
 	return out

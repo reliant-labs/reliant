@@ -87,6 +87,32 @@ func TestDecideTurn_Disk(t *testing.T) {
 	}
 }
 
+// The restart and disk rules hold together: the member with the room is
+// draining and the one that serves lacks it, so the run waits, each member
+// saying its own reason, and the draining member's room is owed to nobody.
+func TestDecideTurn_DiskAndRestarting(t *testing.T) {
+	draining := withFree(member("draining", PhaseConnected, 0), 400)
+	draining.Restarting = true
+	low := withFree(member("low", PhaseConnected, 0), 85)
+	members, turn := []Member{draining, low}, Turn{Disk: needs(100, 10)}
+	d := DecideTurn(pool(8), members, turn)
+	if d.Kind != Queue {
+		t.Fatalf("got %v on %q, want queue", d.Kind, d.Member.Name)
+	}
+	for _, want := range []string{"draining: " + ReasonRestarting, "low: " + ReasonDisk} {
+		if reason := d.Reason("cicd"); !strings.Contains(reason, want) {
+			t.Errorf("reason %q does not say %q", reason, want)
+		}
+	}
+	if Admits(pool(8), members, turn) {
+		t.Error("the queue counts a restarting member's room as free")
+	}
+	members[0].Restarting = false
+	if d := DecideTurn(pool(8), members, turn); d.Kind != Run || d.Member.Name != "draining" {
+		t.Fatalf("got %v on %q, want run on the member with the room, serving again", d.Kind, d.Member.Name)
+	}
+}
+
 // A run waiting for disk is owed no slot it cannot use, so it holds nobody
 // back; one ahead that can use the last slot does, and the disk it will write
 // is counted too.

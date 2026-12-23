@@ -241,7 +241,7 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 		// refuse): a user error crosses the activity boundary as Benign.
 		return CreateWorktreeOutput{}, fmt.Errorf("create worktree: %w", err)
 	}
-	finishErr := workspacecreate.Finish(ctx, a.repo, machine, createReq, wt)
+	finishErr := retryAfterMachineRestart(workspacecreate.Finish(ctx, a.repo, machine, createReq, wt))
 	// Settled either way (ACTIVE or FAILED): tell connected clients.
 	if a.updates != nil {
 		if err := a.updates.EmitUserRefetch(ctx, chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{

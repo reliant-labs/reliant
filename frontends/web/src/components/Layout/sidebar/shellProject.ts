@@ -51,7 +51,7 @@ import { useChat } from "@/hooks/chat-queries";
 import { chatShellRouteOf } from "@/lib/chatRoute";
 import { orgFreePath } from "@/lib/paths/org";
 import { useProjectGroups } from "@/hooks/project-group-queries";
-import { resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
+import { groupNotSharedWithViewer, resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
 import { focusOfSearch, lensKey, lensOfKey, lensOfSearch, scopeOfSearch, type ScopeLens } from "@/lib/urlState/shellScope";
 import { publishShellScope, seededScope, useShellScopeStore } from "@/lib/urlState/shellScopeStore";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
@@ -509,6 +509,22 @@ export function useShellLensName(): string | null {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lensId, groups, catalog],
   );
+}
+
+/**
+ * The group the nav on screen shows (its published lens) when it is an org
+ * group none of whose projects is shared with the viewer
+ * (lib/projectGroups.ts groupNotSharedWithViewer): the page says so instead
+ * of showing an empty scope. Null for any other scope.
+ */
+export function useShellLensNotShared(): ScopeGroup | null {
+  const lens = useShellScopeStore((state) => state.published?.lens ?? null);
+  const { groups } = useProjectGroups();
+  const groupId = lens?.kind === "group" ? lens.groupId : null;
+  return useMemo(() => {
+    const group = groupId ? groups?.find((candidate) => candidate.id === groupId) : undefined;
+    return group && groupNotSharedWithViewer(group) ? group : null;
+  }, [groupId, groups]);
 }
 
 /**

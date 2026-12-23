@@ -1,0 +1,19 @@
+version: "v1.81.0"
+date: "2026-12-23"
+title: "1 new feature and 4 fixes"
+summary: "Every pull request merged since v1.80.0 (set v1.72.0-rc.4, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "workflow: stall_watchdog: ignore marks a keep-alive node the stall watchdog does not count"
+        description: "[#4977](https://github.com/reliant-labs/reliant/pull/4977)"
+  - title: "Fixed"
+    items:
+      - title: "runs: a terminal cascade's retried conflict is not an ERROR; one that runs out of retries is"
+        description: "[#4958](https://github.com/reliant-labs/reliant/pull/4958)"
+      - title: "approvals: an approval shows the calls it would run, in the chat and the Inbox"
+        description: "[#4992](https://github.com/reliant-labs/reliant/pull/4992)"
+      - title: "worktreereclaim: interrupted deletions finish while the repository's refs move"
+        description: "[#4982](https://github.com/reliant-labs/reliant/pull/4982)"
+      - title: "workflow: the requirements preflight waits for a restarting machine on a timer, not inside a 5-minute attempt"
+        description: "[#4964](https://github.com/reliant-labs/reliant/pull/4964)"

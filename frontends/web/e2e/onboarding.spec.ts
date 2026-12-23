@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
+import { LOADING_TEST_TIMEOUT_MS, onceLoaded } from './helpers/onceLoaded';
 
 // ---------------------------------------------------------------------------
 // Current onboarding model (see web/src/components/OnboardingFlow/stepConfig.ts)
@@ -591,6 +592,7 @@ test.describe('Onboarding Flow', () => {
   // ── Finish (local): auto-finalizes onto the existing project ───────────
 
   test('Finish: local compute reuses an existing project and exits without a picker', async ({ page }) => {
+    test.setTimeout(LOADING_TEST_TIMEOUT_MS);
     // Held, or the step finishes and leaves before the dialog can be waited
     // for — see holdRpc.
     const listProjects = await holdRpc(page, '**/reliant.v1.ProjectService/ListProjects', {
@@ -624,7 +626,10 @@ test.describe('Onboarding Flow', () => {
     listProjects.release();
     await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('start') === 'chat' && !url.searchParams.has('tour'), { timeout: 10_000 });
     await expect.poll(() => page.evaluate(contextProjectOfTab)).toBe('proj_existing');
-    await expect(dialog).toBeHidden();
+    // The URL is '/' before the page is: the chat home is a lazy route, and
+    // the onboarding page stays on screen until its code has arrived, which on
+    // a starved machine is longer than any fixed limit (helpers/onceLoaded).
+    await onceLoaded(page, (t) => expect(dialog).toBeHidden(t));
     expect(createProjectCalls).toEqual([]);
   });
 

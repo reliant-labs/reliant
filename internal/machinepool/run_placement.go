@@ -296,7 +296,7 @@ func withoutOwnSlot(members []Member, held, machineHeld map[string]bool) []Membe
 }
 
 // preferHeld is a member the chat already holds that could take the run now
-// (Decide's Run rules: eligible, connected, verified, a slot free once the
+// (Decide's Run rules: takesRunsNow, and a slot free once the
 // chat's own is not counted twice), least loaded first.
 func preferHeld(pool Pool, members []Member, held map[string]bool, key string) (Member, bool) {
 	if len(held) == 0 {
@@ -305,7 +305,7 @@ func preferHeld(pool Pool, members []Member, held map[string]bool, key string) (
 	expected := ExpectedCatalog(members)
 	var runnable []Member
 	for _, m := range sortedByName(members) {
-		if !held[m.DaemonID] || ineligible(m, expected) != "" || m.Phase != PhaseConnected || !m.Verified {
+		if !held[m.DaemonID] || !takesRunsNow(m, expected) {
 			continue
 		}
 		if limit := pool.MaxRunsPerMember; limit > 0 && m.PoolRuns >= limit {

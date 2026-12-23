@@ -1596,7 +1596,7 @@ schema ServerProcessConfigTLS:
     disable: bool = False
 
 # forge:section schema ServerProcessConfigIntegrations
-# forge:hash=6f7cc9b91c60afbd9b6b18b4c1a1ff6f06d5ef16301abcf41bbe310084043f7a
+# forge:hash=d901f63908e309375bc82889df45f5910ddb86e9a017b4facb4e6c9ab6b85770
 # ServerProcessConfigIntegrations is the integrations block (IntegrationsConfig) — author its values in config.k as `integrations.<field> = ...`.
 schema ServerProcessConfigIntegrations:
     # Externally reachable base URL of this deployment
@@ -1623,6 +1623,8 @@ schema ServerProcessConfigIntegrations:
     oauth_client_secrets: {str: ConfigSecretRef} = {}
     # Comma-separated owner/name repositories whose pull requests are recorded (none records none)
     pr_record_repositories: str = ""
+    # Linear app webhook signing secret (unset: Linear events are not received)
+    linear_webhook_secret: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "reliant_linear_webhook_secret" }
 
     check:
         all _k in oauth_client_ids { regex.match(_k, r"^[A-Za-z0-9_]+$") }, "oauth_client_ids: ${[_k for _k in oauth_client_ids if not regex.match(_k, r'^[A-Za-z0-9_]+$')]} cannot be a KEY of RELIANT_OAUTH_<KEY>_CLIENT_ID — a KEY is letters, digits and underscores"
@@ -1895,11 +1897,12 @@ SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
     "NATS_PASSWORD"
 
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV integrations
-    # forge:hash=4863a9310da224bb33d9ea1f2461b451dba0d1f4effff4b94b4493688d734c8c
+    # forge:hash=5c2eaf8c9dbaecf5589b7624b112efc654d057e31058ed2e393c733ad2da5265
     "RELIANT_VAULT_KEY"
     "RELIANT_SLACK_SIGNING_SECRET"
     "RELIANT_GITHUB_WEBHOOK_SECRET"
     "RELIANT_TEST_INTEGRATION_SECRET"
+    "RELIANT_LINEAR_WEBHOOK_SECRET"
 
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV pipeline
     # forge:hash=6594ffda7535afb64244644b45d9c43800553c8535ee696b11b5ab413288d403
@@ -1938,11 +1941,12 @@ SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
     "NATS_PASSWORD"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV integrations
-    # forge:hash=fc79f672b43160b266c40151720aa63e6628d18869bc3f3d4e13d376f0d9f36d
+    # forge:hash=4f66ef156bc841c0c9cb50d7f75e85dd046b22977df0778cc28430289557866a
     "RELIANT_VAULT_KEY"
     "RELIANT_SLACK_SIGNING_SECRET"
     "RELIANT_GITHUB_WEBHOOK_SECRET"
     "RELIANT_TEST_INTEGRATION_SECRET"
+    "RELIANT_LINEAR_WEBHOOK_SECRET"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV pipeline
     # forge:hash=c7f4d0012220917673ad816e9119ec61101768b73e2b640f49ba438c01fc155a
@@ -1992,11 +1996,12 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "NATS_PASSWORD" = forge.SecretRef {name = c.nats.password.name, key = c.nats.password.key, store_key = "NATS_PASSWORD", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets integrations
-        # forge:hash=caaff2795620f0c43f00320cdf8182dd1b4aaea6a382951b7933fa85bf89fd8b
+        # forge:hash=2cd72a29dc53ff1fcd5d904d2ffcbb9459ba73bc8a131cd7bfcbedf145993285
         "RELIANT_VAULT_KEY" = forge.SecretRef {name = c.integrations.vault_key.name, key = c.integrations.vault_key.key, store_key = "RELIANT_VAULT_KEY", optional = True}
         "RELIANT_SLACK_SIGNING_SECRET" = forge.SecretRef {name = c.integrations.slack_signing_secret.name, key = c.integrations.slack_signing_secret.key, store_key = "RELIANT_SLACK_SIGNING_SECRET", optional = True}
         "RELIANT_GITHUB_WEBHOOK_SECRET" = forge.SecretRef {name = c.integrations.github_webhook_secret.name, key = c.integrations.github_webhook_secret.key, store_key = "RELIANT_GITHUB_WEBHOOK_SECRET", optional = True}
         "RELIANT_TEST_INTEGRATION_SECRET" = forge.SecretRef {name = c.integrations.test_integration_secret.name, key = c.integrations.test_integration_secret.key, store_key = "RELIANT_TEST_INTEGRATION_SECRET", optional = True}
+        "RELIANT_LINEAR_WEBHOOK_SECRET" = forge.SecretRef {name = c.integrations.linear_webhook_secret.name, key = c.integrations.linear_webhook_secret.key, store_key = "RELIANT_LINEAR_WEBHOOK_SECRET", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets pipeline
         # forge:hash=7943ac5c471d0f0980b001af916026aca87ecfb896d6016baed95fec58c48cdd
@@ -2746,11 +2751,12 @@ ROOTS: {str: Root} = {
             "NATS_PASSWORD",
 
             # forge:section root api secrets integrations
-            # forge:hash=36c0423e1715ba45484395cb0d8c50525fa673490f57a31656949ae124efe28b
+            # forge:hash=0249b6e03a18ce8c95698d49d5f6384b048f3901055e3ddffd41dfb42900a729
             "RELIANT_VAULT_KEY",
             "RELIANT_SLACK_SIGNING_SECRET",
             "RELIANT_GITHUB_WEBHOOK_SECRET",
             "RELIANT_TEST_INTEGRATION_SECRET",
+            "RELIANT_LINEAR_WEBHOOK_SECRET",
 
             # forge:section root api secrets gtm
             # forge:hash=28385b00489d9b52f48b32775bcee9609c20935ad7c2434fbdfa12bd77b4c48d
@@ -3134,11 +3140,12 @@ ROOTS: {str: Root} = {
             "NATS_PASSWORD",
 
             # forge:section root worker secrets integrations
-            # forge:hash=62be97f89fd7f0be9795ed41c7097671ba89ca495adf2e8dee7c7c44c8e4800d
+            # forge:hash=9e9bc4639d97d0a033cdc52994ca2a651e42c9ba99dc7aa53683f1637e64187e
             "RELIANT_VAULT_KEY",
             "RELIANT_SLACK_SIGNING_SECRET",
             "RELIANT_GITHUB_WEBHOOK_SECRET",
             "RELIANT_TEST_INTEGRATION_SECRET",
+            "RELIANT_LINEAR_WEBHOOK_SECRET",
 
             # forge:section root worker secrets pipeline
             # forge:hash=a077fb7d21011d7bf8648cfea9e6441e8f0bcb0e42a7d2a101cdd2ffc8d6aaa9

@@ -1441,6 +1441,12 @@ message DaemonCommandResponse {
   // daemon (ToolResponse.trace_context has the same rules: untrusted, ids
   // only, a link at most). Empty from a daemon that predates the field.
   map<string, string> trace_context = 8;
+  // error_code says why the daemon refused the command without running it, for
+  // a refusal the sender acts on. "DAEMON_UPDATING" (the only one so far): the
+  // machine is draining for a restart and starts no new work; send the command
+  // again once it is back. Empty for every other failure, and from a daemon
+  // that predates the field, whose refusal is recognised by its error_message.
+  string error_code = 9;
 }
 
 // ============================================

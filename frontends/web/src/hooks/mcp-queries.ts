@@ -63,6 +63,21 @@ export interface MCPServer {
   resourcesEnabled: boolean;
   promptsEnabled: boolean;
   lastError?: string;
+  /**
+   * The recommended server this one's config runs, as the server decides it
+   * (same command and args, or URL). Unset for a custom server, one that only
+   * shares a recommended name, or one installed from an older entry.
+   */
+  recommendedName?: string;
+}
+
+/**
+ * The machine gave no report on an enabled server (offline, or too slow to
+ * answer), so whether it runs is not known. It is neither connected nor
+ * disconnected, and is shown and counted as neither.
+ */
+export function isMcpServerStatusUnknown(server: Pick<MCPServer, "enabled" | "connected" | "status">): boolean {
+  return server.enabled && !server.connected && server.status === MCPServerStatus.MCP_SERVER_STATUS_UNSPECIFIED;
 }
 
 export interface ConfigField {
@@ -124,6 +139,7 @@ function serverFromProto(proto: ProtoMCPServer): MCPServer {
     resourcesEnabled: proto.resourcesEnabled,
     promptsEnabled: proto.promptsEnabled,
     lastError: proto.lastError || undefined,
+    recommendedName: proto.recommendedName || undefined,
   };
 }
 
