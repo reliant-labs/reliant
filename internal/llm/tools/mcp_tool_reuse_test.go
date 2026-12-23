@@ -97,6 +97,7 @@ func TestMCPToolReuse_AnythingTheListDependsOnAsksAgain(t *testing.T) {
 		"a server is restarted":  func(k *MCPReuseKey) { k.Changed = "stamp-2" },
 		"no connection is known": func(k *MCPReuseKey) { k.Session = time.Time{} },
 		"no machine is known":    func(k *MCPReuseKey) { k.MachineID = "" },
+		"no config is known":     func(k *MCPReuseKey) { k.Config = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			cache, _ := reuseClock()
@@ -109,6 +110,17 @@ func TestMCPToolReuse_AnythingTheListDependsOnAsksAgain(t *testing.T) {
 			require.Equal(t, 2, rt.listings)
 		})
 	}
+}
+
+// An unknown config is not "no change": two turns that both could not tell
+// what it is reuse nothing from one another.
+func TestMCPToolReuse_AnUnknownConfigReusesNothing(t *testing.T) {
+	cache, _ := reuseClock()
+	f, rt, key := reuseFactory(cache, "/work/a"), reusableMachine("u1", "/work/a"), baseReuseKey()
+	key.Config = ""
+	require.Equal(t, MCPToolsLive, reuseTurn(f, rt, key).Source)
+	require.Equal(t, MCPToolsLive, reuseTurn(f, rt, key).Source)
+	require.Equal(t, 2, rt.listings)
 }
 
 // A list that may lack a server's tools is not kept, or that server would stay

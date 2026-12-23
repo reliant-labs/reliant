@@ -4,6 +4,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -195,5 +196,41 @@ func TestMCPConfigFingerprint(t *testing.T) {
 	assert.NotEqual(t, of(base), of(config.MCPServer{Command: "npx", Env: []string{"A=1", "B=3"}, Enabled: true}))
 	assert.NotEqual(t, of(base), of(config.MCPServer{Command: "npx", Env: env}), "a server switched off")
 	assert.NotContains(t, of(config.MCPServer{Env: []string{"TOKEN=secret"}}), "secret")
-	assert.Empty(t, mcpConfigFingerprint(nil))
+	assert.NotEqual(t, of(config.MCPServer{Env: []string{"A=1", "A=2"}}), of(config.MCPServer{Env: []string{"A=2", "A=1"}}),
+		"the later of two entries for one name counts")
+
+	none := mcpConfigFingerprint(&config.Config{})
+	assert.NotEmpty(t, none, "a config without servers is known")
+	assert.Equal(t, none, mcpConfigFingerprint(&config.Config{MCPServers: map[string]config.MCPServer{}}))
+	assert.NotEqual(t, none, of(base))
+	assert.Empty(t, mcpConfigFingerprint(nil), "a config that is not known")
+}
+
+// Every field of a server's config decides which tools it offers, or whether it
+// runs. One the fingerprint left out (json:"-", unexported) would be edited
+// without any agent noticing, so a new field fails here until it is covered.
+func TestMCPConfigFingerprint_CoversEveryFieldOfAServer(t *testing.T) {
+	of := func(s config.MCPServer) string {
+		return mcpConfigFingerprint(&config.Config{MCPServers: map[string]config.MCPServer{"docs": s}})
+	}
+	typ := reflect.TypeFor[config.MCPServer]()
+	for i := range typ.NumField() {
+		field := typ.Field(i)
+		require.True(t, field.IsExported(), "%s is not marshalled", field.Name)
+		var server config.MCPServer
+		v := reflect.ValueOf(&server).Elem().Field(i)
+		switch v.Kind() {
+		case reflect.String:
+			v.SetString("x")
+		case reflect.Bool:
+			v.SetBool(true)
+		case reflect.Slice:
+			v.Set(reflect.ValueOf([]string{"x"}))
+		case reflect.Map:
+			v.Set(reflect.ValueOf(map[string]string{"x": "y"}))
+		default:
+			t.Fatalf("%s is a %s: give it a value here", field.Name, v.Kind())
+		}
+		assert.NotEqual(t, of(config.MCPServer{}), of(server), "%s is not in the fingerprint", field.Name)
+	}
 }

@@ -40,13 +40,17 @@ type MCPReuseKey struct {
 	// Session is when the machine made the connection it is on; zero when it
 	// holds none, and then nothing is reused.
 	Session time.Time
-	// Config identifies the MCP servers in the config the machine synced.
+	// Config identifies the MCP servers in the config the machine synced; ""
+	// when that is not known, and then nothing is reused. A config without
+	// servers is known.
 	Config string
 	// Changed is the user's mcp.ToolsChangedSettingKey, "" when never set.
 	Changed string
 }
 
-func (k MCPReuseKey) reusable() bool { return k.MachineID != "" && !k.Session.IsZero() }
+func (k MCPReuseKey) reusable() bool {
+	return k.MachineID != "" && !k.Session.IsZero() && k.Config != ""
+}
 
 func (k MCPReuseKey) equal(o MCPReuseKey) bool {
 	return k.MachineID == o.MachineID && k.OrgID == o.OrgID && k.Session.Equal(o.Session) &&

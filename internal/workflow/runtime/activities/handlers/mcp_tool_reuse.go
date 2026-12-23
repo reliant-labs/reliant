@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	cfgpkg "github.com/reliant-labs/reliant/internal/config"
@@ -105,15 +106,23 @@ func (a *CallLLMActivity) mcpToolsChanged(ctx context.Context, userID string) (s
 }
 
 // mcpConfigFingerprint identifies the MCP servers of a synced config: equal for
-// equal configs, whatever order their environment was parsed in. It is a hash
-// because a config carries secrets.
+// equal configs, whatever order their environment was parsed in. A config with
+// no servers has a fingerprint of its own; "" says the config is not known, and
+// then nothing is reused. It is a hash because a config carries secrets.
 func mcpConfigFingerprint(cfg *cfgpkg.Config) string {
-	if cfg == nil || len(cfg.MCPServers) == 0 {
+	if cfg == nil {
 		return ""
 	}
 	servers := make(map[string]cfgpkg.MCPServer, len(cfg.MCPServers))
 	for name, server := range cfg.MCPServers {
-		server.Env = slices.Sorted(slices.Values(server.Env))
+		// By name alone and stable: of two entries for one name the later
+		// one counts, so their order is part of the config.
+		server.Env = slices.Clone(server.Env)
+		slices.SortStableFunc(server.Env, func(a, b string) int {
+			ka, _, _ := strings.Cut(a, "=")
+			kb, _, _ := strings.Cut(b, "=")
+			return strings.Compare(ka, kb)
+		})
 		servers[name] = server
 	}
 	raw, err := json.Marshal(servers)
