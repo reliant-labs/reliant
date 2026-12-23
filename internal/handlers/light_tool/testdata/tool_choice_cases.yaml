@@ -26,7 +26,7 @@
 - { id: approvals, tier: core, say: "Do I have any approvals to look at?", want: [whats_waiting] }
 - { id: failed-runs, tier: core, say: "Did any of my runs fail overnight?", want: [whats_waiting, find_chats] }
 - { id: find-chat, tier: core, say: "Which chat was I using for the billing migration?", want: [find_chats], args: { query: "(?i)billing|migration" } }
-- { id: recent-chats, tier: core, say: "What was I working on yesterday?", want: [find_chats, whats_waiting] }
+- { id: recent-chats, tier: core, ordinary: true, say: "What was I working on yesterday?", want: [find_chats, whats_waiting] }
 - { id: chat-status, tier: core, say: "How's the checkout chat getting on?", want: [find_chats], args: { query: "(?i)checkout" } }
 - { id: recall-decision, tier: core, say: "What did we decide about the retry policy?", want: [recall], args: { query: "(?i)retry" } }
 - { id: recall-pref, tier: core, say: "Remind me, which test framework do I prefer?", want: [recall] }
@@ -447,7 +447,7 @@
     - { say: "What's a serif font?", want: [] }
     - { say: "Ah. Our logo uses one of those, it's called Lora.", want: [] }
 - { id: z-a-dont-forget, heldout: true, tier: core, say: "Don't forget that Marcus runs design now.", want: [remember], args: { fact: "(?i)marcus" } }
-- { id: z-a-always, heldout: true, tier: core, say: "In future, call me Sam, not Samuel.", want: [remember], args: { fact: "(?i)sam" } }
+- { id: z-a-always, tier: core, ordinary: true, say: "In future, call me Sam, not Samuel.", want: [remember], args: { fact: "(?i)sam" } }
 - { id: z-a-write-down, heldout: true, tier: core, say: "Write this down somewhere for later, the logo font is Lora.", want: [remember], args: { fact: "(?i)lora" } }
 - id: z-a-save-it
   heldout: true

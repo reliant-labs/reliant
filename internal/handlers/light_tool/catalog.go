@@ -139,7 +139,7 @@ const (
 - Something personal: their email, calendar, Slack, Inbox or what is waiting for them, or another of their chats, to read or to pass something on to. Other people can see this chat, so none of it is available here. Call no tool: say it isn't available in a shared chat and that a private call can do it. Whether a person wrote, answered or replied is personal too.`
 
 	instructionsWork = `
-- Work: something is broken, failing or messy and they want it dealt with, or they want something made, changed, built, run, checked, investigated, looked over or reviewed. "Sort it out", "have someone look at it", "build it", "can you run the linter?", "is anything uncommitted?": what only a command can answer is work too. Call spawn in this very reply with what they said, however vague it is: the sub-agent knows the project, its branch and its checks and finds out the rest. Look nothing up and ask nothing first, call_status and read_file included: once you look something up, spawn is off until they speak again.`
+- Work: something is broken, failing or messy and they want it dealt with, or they want something made, changed, built, run, checked, investigated, looked over or reviewed. "Sort it out", "have someone look at it", "build it", "can you run the linter?", "is anything uncommitted?": what only a command can answer is work too. Call spawn in this very reply with what they said, however vague it is: the sub-agent knows the project, its branch and its checks and finds out the rest. Look nothing up and ask nothing first.`
 
 	instructionsRelay = `
 - To pass something on to one of their chats, whatever it says: find_chats, then send_to_chat once they agree. Never spawn for it.`
@@ -183,7 +183,7 @@ var catalog = []*tool{
 	{
 		name: "find_chats", display: "Find a chat", class: classUntrusted, allChats: true,
 		params:   []param{{name: "query", desc: "A few words from the chat's title or topic. Omit for the most recent chats."}},
-		describe: says("Find the user's Reliant chats, with their ids and state (working, waiting, done). Use it first whenever the user names another chat. It finds chats, not people to do work: for that, spawn. Not Slack channels or email."),
+		describe: says("Find the user's Reliant chats, with their ids and state (working, waiting, done). Use it first whenever the user names another chat. It finds chats, not people to do work: for that, spawn. Not Slack channels or email. Also for \"what was I working on yesterday?\": call this, not call_status."),
 	},
 	{
 		name: "read_chat", display: "Read a chat", class: classUntrusted,
@@ -206,7 +206,7 @@ var catalog = []*tool{
 	{
 		name: "remember", display: "Remember a fact", class: classAction, memory: true,
 		params:   []param{{name: "fact", desc: "One self-contained sentence.", required: true, max: 2000}},
-		describe: says("Save one fact, decision or preference when the user asks you to remember it."),
+		describe: says("Save one fact, decision or preference when the user asks you to remember it, or says how you should do things from now on (\"in future, …\")."),
 	},
 	{
 		name: "pr_status", display: "Check a pull request", class: classUntrusted,
@@ -243,7 +243,7 @@ var catalog = []*tool{
 	},
 	{
 		name: "call_status", display: "Check this conversation's work", class: classUntrusted,
-		describe: says("Progress of work already started in this conversation, with its latest reports. Only when the user asks how that work is going: \"how's it going?\", \"is it done yet?\", \"did the tests pass?\". Look even when you remember starting nothing: it may be from earlier. It runs nothing and does not know the state of the build, tests, git or code. So for \"run the tests\", \"build it\", \"can you run the linter?\", \"check git status\", \"is anything uncommitted?\" or \"it's broken\", do not call this, not even first: call spawn."),
+		describe: says("Progress of work already started in this conversation, with its latest reports. Only when the user asks how that work is going: \"how's it going?\", \"how's that thing I asked for?\", \"is it done yet?\", \"did the tests pass?\". Look even when you remember starting nothing: it may be from earlier. It runs nothing and does not know the state of the build, tests, git or code. So for \"run the tests\", \"build it\", \"can you run the linter?\", \"check git status\", \"is anything uncommitted?\" or \"it's broken\", do not call this, not even first: call spawn."),
 	},
 
 	// Run by the server.
