@@ -422,6 +422,19 @@ message Node {
   // runs on a machine. See NodePreflight.
   NodePreflight preflight = 34 [(reliant) = {description: "Check the machine before the node's work starts (disk, /tmp, uid, tools, load); a machine that fails is never given the node, which moves to another member of its pool without spending an attempt. true, or a mapping of overrides"}];
 
+  // StallWatchdog says how the server's stall watchdog counts this node. A
+  // closed set: "ignore" marks a keep-alive node, a command that runs beside
+  // the work for as long as the run does (a lease heartbeat) and is no work
+  // of its own. While it is in flight the watchdog does not count it, nor its
+  // timeout, as work the run is waiting on, so a run frozen with nothing else
+  // in flight is still found. Only on a `run` node. Empty (the default)
+  // counts the node like any other, up to its timeout. It changes nothing
+  // else: the node runs, ends and fails as before.
+  string stall_watchdog = 35 [(reliant) = {
+    description: "How the stall watchdog, which finds runs that stopped making progress, counts this node. ignore marks a keep-alive node (a lease heartbeat that runs beside the work): while only such nodes are in flight, the run counts as idle. Only on a run node; unset, the node counts as work until its timeout"
+    enum_values: "ignore"
+  }];
+
   // Type-specific arguments. Exactly one must be set, matching the type field.
   // SecretRefs are the declared secrets this node's activity resolves, written by
   // the parser from the workflow's `secrets:` block and never authored. An action

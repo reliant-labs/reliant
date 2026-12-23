@@ -2,6 +2,7 @@ package worktreereclaim
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,43 +91,92 @@ func TestRetirementGitPrivateStateMutationAtDisposalPreservesHistory(t *testing.
 	}
 }
 
-// A sweep reclaims a repository's checkouts concurrently: a sibling's capture
-// ref is not a change to this checkout's git state, its own capture ref and
-// any other ref still are.
-func TestRetirementGitStateIgnoresASiblingsCaptureRef(t *testing.T) {
+// A checkout's git state is its own: another checkout's branch, fetch or
+// capture leaves it alone, while its index, its reflog and the commit its
+// HEAD resolves to do not. sharedRefs sees the shared refs, less captures.
+func TestRetirementGitStateIsTheCheckoutsOwn(t *testing.T) {
 	f := newFixture(t)
 	w := f.worktree("state", "feat/state")
 	ctx := context.Background()
-	key := CaptureKey(w.Path)
 	state := func() retirementGitState {
 		t.Helper()
-		s, err := inspectRetirementGitState(ctx, w.Path, key)
+		s, err := inspectRetirementGitState(ctx, w.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	refs := func() [32]byte {
+		t.Helper()
+		s, err := sharedRefs(ctx, w.Path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return s
 	}
 	head := run(t, w.Path, "rev-parse", "HEAD")
-	base := state()
+	tip := run(t, f.project, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "elsewhere")
+	base, baseRefs := state(), refs()
 	run(t, f.project, "update-ref", captureRefDir(CaptureKey(filepath.Join(f.root, "sibling")))+"1-a", head)
+	if state() != base || refs() != baseRefs {
+		t.Fatal("a capture ref changed the git state")
+	}
+	run(t, f.project, "update-ref", "refs/heads/elsewhere", tip)
+	run(t, f.project, "update-ref", "refs/remotes/origin/elsewhere", tip)
 	if state() != base {
-		t.Fatal("a sibling's capture ref changed the git state")
+		t.Fatal("another branch changed the checkout's own git state")
 	}
-	run(t, f.project, "update-ref", captureRefDir(key)+"1-a", head)
-	own := state()
-	if own == base {
-		t.Fatal("its own capture ref left the git state unchanged")
+	if refs() == baseRefs {
+		t.Fatal("sharedRefs missed a branch")
 	}
-	run(t, f.project, "update-ref", "refs/heads/elsewhere", head)
-	if state() == own {
-		t.Fatal("a branch left the git state unchanged")
+	run(t, f.project, "update-ref", "refs/heads/feat/state", tip)
+	moved := state()
+	if moved == base {
+		t.Fatal("a move of its own branch left the git state unchanged")
 	}
-	all, err := inspectRetirementGitState(ctx, w.Path, "")
-	if err != nil {
-		t.Fatal(err)
+	write(t, filepath.Join(w.Path, "staged.txt"), "staged")
+	run(t, w.Path, "add", "staged.txt")
+	if state() == moved {
+		t.Fatal("a staged file left the git state unchanged")
 	}
-	run(t, f.project, "update-ref", captureRefDir(CaptureKey(filepath.Join(f.root, "sibling")))+"2-b", head)
-	if s, err := inspectRetirementGitState(ctx, w.Path, ""); err != nil || s == all {
-		t.Fatalf("with no key a sibling's capture ref binds: %v", err)
+}
+
+// Shared refs that move while an archived checkout is disposed of stop it
+// only when they were what preserved its history.
+func TestRetirementContinuesWhileSharedRefsMove(t *testing.T) {
+	heavyUnderShort(t, "two real automatic retirements")
+	for _, lose := range []bool{false, true} {
+		f := newFixture(t)
+		manyFiles(t, f, 40)
+		f.idle()
+		f.r.DisposalCheckEvery = 1
+		w := f.worktree("busy", "feat/busy")
+		f.commitIn(w, "feat/busy", "work.txt", "pushed\n", true)
+		tip, n := run(t, f.project, "rev-parse", "main"), 0
+		f.r.ProcessUse = func(context.Context, []string) error {
+			for _, q := range f.r.quarantined(w.ID) {
+				if !exists(q + ".disposing") {
+					continue
+				}
+				if n++; n > 5 {
+					continue
+				}
+				run(t, f.project, "update-ref", fmt.Sprintf("refs/heads/other-%d", n), tip)
+				if lose && n == 3 {
+					run(t, f.project, "update-ref", "-d", "refs/remotes/origin/feat/busy")
+				}
+			}
+			return nil
+		}
+		got := f.one(w)
+		if n < 5 && !lose {
+			t.Fatalf("only %d checks ran while disposing", n)
+		}
+		if !lose && (got.Outcome != OutcomeRemoved || exists(w.Path)) {
+			t.Fatalf("another branch's move stopped the retirement: %+v", got)
+		}
+		if lose && (got.Outcome != OutcomeHeld || !strings.Contains(got.Detail, "no longer preserved")) {
+			t.Fatalf("its only remote ref went away mid-disposal: %+v, want held", got)
+		}
 	}
 }

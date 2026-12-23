@@ -88624,6 +88624,10 @@
               "type_name": "reliant.v1.NodePreflight"
             },
             {
+              "name": "stall_watchdog",
+              "kind": "string"
+            },
+            {
               "name": "secret_refs",
               "kind": "message",
               "type_name": "reliant.v1.NodeSecretRef",

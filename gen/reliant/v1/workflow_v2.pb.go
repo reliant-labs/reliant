@@ -1899,6 +1899,15 @@ type Node struct {
 	// with every default); unset changes nothing. Only valid on a node that
 	// runs on a machine. See NodePreflight.
 	Preflight *NodePreflight `protobuf:"bytes,34,opt,name=preflight,proto3" json:"preflight,omitempty"`
+	// StallWatchdog says how the server's stall watchdog counts this node. A
+	// closed set: "ignore" marks a keep-alive node, a command that runs beside
+	// the work for as long as the run does (a lease heartbeat) and is no work
+	// of its own. While it is in flight the watchdog does not count it, nor its
+	// timeout, as work the run is waiting on, so a run frozen with nothing else
+	// in flight is still found. Only on a `run` node. Empty (the default)
+	// counts the node like any other, up to its timeout. It changes nothing
+	// else: the node runs, ends and fails as before.
+	StallWatchdog string `protobuf:"bytes,35,opt,name=stall_watchdog,json=stallWatchdog,proto3" json:"stall_watchdog,omitempty"`
 	// Type-specific arguments. Exactly one must be set, matching the type field.
 	// SecretRefs are the declared secrets this node's activity resolves, written by
 	// the parser from the workflow's `secrets:` block and never authored. An action
@@ -2036,6 +2045,13 @@ func (x *Node) GetPreflight() *NodePreflight {
 		return x.Preflight
 	}
 	return nil
+}
+
+func (x *Node) GetStallWatchdog() string {
+	if x != nil {
+		return x.StallWatchdog
+	}
+	return ""
 }
 
 func (x *Node) GetSecretRefs() []*NodeSecretRef {
@@ -10842,7 +10858,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x03tag\x18\x01 \x01(\tB\x1d\x82\xb5\x18\x19\n" +
 	"\x17Tag for preset matchingR\x03tag\x123\n" +
 	"\adefault\x18\x02 \x01(\tB\x19\x82\xb5\x18\x15\n" +
-	"\x13Default preset slugR\adefault\"\xc8\x17\n" +
+	"\x13Default preset slugR\adefault\"\xab\x1a\n" +
 	"\x04Node\x12f\n" +
 	"\x02id\x18\x01 \x01(\tBV\x82\xb5\x18R\n" +
 	"PUnique within the workflow; other nodes read this node's outputs as nodes.<id>.*R\x02id\x12r\n" +
@@ -10865,7 +10881,9 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x04role\x18\x1f \x01(\tBn\x82\xb5\x18j\n" +
 	"^The engine role this node acts in. Only reviewer, and only on a review node, which requires it\x12\breviewerR\x04role\x12\xa6\x02\n" +
 	"\tpreflight\x18\" \x01(\v2\x19.reliant.v1.NodePreflightB\xec\x01\x82\xb5\x18\xe7\x01\n" +
-	"\xe4\x01Check the machine before the node's work starts (disk, /tmp, uid, tools, load); a machine that fails is never given the node, which moves to another member of its pool without spending an attempt. true, or a mapping of overridesR\tpreflight\x12B\n" +
+	"\xe4\x01Check the machine before the node's work starts (disk, /tmp, uid, tools, load); a machine that fails is never given the node, which moves to another member of its pool without spending an attempt. true, or a mapping of overridesR\tpreflight\x12\xe0\x02\n" +
+	"\x0estall_watchdog\x18# \x01(\tB\xb8\x02\x82\xb5\x18\xb3\x02\n" +
+	"\xa8\x02How the stall watchdog, which finds runs that stopped making progress, counts this node. ignore marks a keep-alive node (a lease heartbeat that runs beside the work): while only such nodes are in flight, the run counts as idle. Only on a run node; unset, the node counts as work until its timeout\x12\x06ignoreR\rstallWatchdog\x12B\n" +
 	"\vsecret_refs\x18( \x03(\v2\x19.reliant.v1.NodeSecretRefB\x06\x82\xb5\x18\x02 \x01R\n" +
 	"secretRefs\x124\n" +
 	"\bcall_llm\x18\n" +

@@ -286,6 +286,12 @@ type SweepTotals struct {
 	Errors             int   `json:"errors"`
 	// HeldByReason counts the holds.
 	HeldByReason map[HeldReason]int `json:"held_by_reason,omitempty"`
+	// HeldBytes is the size of the files the held worktrees keep (DirSize), for
+	// those the pass measured; HeldUnmeasured counts the rest, held by a check that never
+	// reads their files (recently active, most of all).
+	HeldBytes         int64                `json:"held_bytes"`
+	HeldBytesByReason map[HeldReason]int64 `json:"held_bytes_by_reason,omitempty"`
+	HeldUnmeasured    int                  `json:"held_unmeasured"`
 }
 
 // SweepClone is a main checkout found under a root: reported, never managed.
@@ -371,13 +377,7 @@ func (r *Reclaimer) SweepMachine(ctx context.Context, opts SweepOptions) SweepRe
 	// before anything else looks at its repository. In mode on, an
 	// interrupted deletion is finished (finishDisposal), but only in the
 	// first half of the pass's budget: the rest is the new candidates'.
-	finishBy := time.Now().Add(opts.Budget / 2)
-	for i := range entries {
-		if needsRecovery(entries[i]) {
-			finish := opts.Mode == SweepOn && !opts.CaptureOnly && time.Now().Before(finishBy)
-			r.recoverReclaim(ctx, &entries[i], dir, finish)
-		}
-	}
+	r.recoverInterrupted(ctx, entries, opts, dir, time.Now().Add(opts.Budget/2))
 	// Cheapest-to-decide first is not the order that matters: what matters
 	// is reaching the worktrees worth reclaiming before the budget ends.
 	order := make([]int, len(entries))
@@ -618,6 +618,7 @@ func (r *Reclaimer) precheckInto(ctx context.Context, e *SweepEntry, opts SweepO
 	}
 	if inQuarantine(r.Root, e.Path) {
 		e.hold(ReasonQuarantined, "parked by a clean-up")
+		e.Bytes = r.cachedSize(ctx, e.Path)
 		return
 	}
 	if _, err := os.Lstat(e.Path); err != nil {
@@ -1051,7 +1052,7 @@ func (r *Reclaimer) cachedSize(ctx context.Context, path string) int64 {
 }
 
 func totals(entries []SweepEntry) SweepTotals {
-	t := SweepTotals{Seen: len(entries), HeldByReason: map[HeldReason]int{}}
+	t := SweepTotals{Seen: len(entries), HeldByReason: map[HeldReason]int{}, HeldBytesByReason: map[HeldReason]int64{}}
 	for _, e := range entries {
 		switch e.Outcome {
 		case OutcomeReclaimed:
@@ -1076,6 +1077,12 @@ func totals(entries []SweepEntry) SweepTotals {
 			if e.Outcome != OutcomeSweepDeferred {
 				t.Held++
 				t.HeldByReason[e.Reason]++
+				if e.Bytes > 0 {
+					t.HeldBytes += e.Bytes
+					t.HeldBytesByReason[e.Reason] += e.Bytes
+				} else {
+					t.HeldUnmeasured++
+				}
 			}
 		}
 	}

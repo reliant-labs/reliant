@@ -103,6 +103,8 @@ type mockReconcilerTemporalClient struct {
 	// historyByRun, when it names the run asked for, is that execution's
 	// history instead of historyEvents.
 	historyByRun map[string][]*historypb.HistoryEvent
+	// historyErr fails every history read.
+	historyErr error
 
 	// retryingWedge makes every describe report the pending workflow task
 	// one attempt further on: a worker keeps retrying it and it keeps
@@ -167,6 +169,9 @@ func (m *mockReconcilerTemporalClient) GetWorkflowHistory(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.getWorkflowHistoryCnt++
+	if m.historyErr != nil {
+		return failedHistoryIterator{m.historyErr}
+	}
 	if events, ok := m.historyByRun[runID]; ok {
 		return &fakeHistoryIterator{events: events}
 	}
@@ -183,6 +188,12 @@ func (m *mockReconcilerTemporalClient) setPollersActive(active bool) {
 	m.taskQueueResponses[enums.TASK_QUEUE_TYPE_WORKFLOW] = makePollersResponse(active)
 	m.taskQueueResponses[enums.TASK_QUEUE_TYPE_ACTIVITY] = makePollersResponse(active)
 }
+
+// failedHistoryIterator is a history that cannot be read.
+type failedHistoryIterator struct{ err error }
+
+func (f failedHistoryIterator) HasNext() bool                          { return true }
+func (f failedHistoryIterator) Next() (*historypb.HistoryEvent, error) { return nil, f.err }
 
 type fakeHistoryIterator struct {
 	events []*historypb.HistoryEvent

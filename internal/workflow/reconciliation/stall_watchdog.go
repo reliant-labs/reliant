@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
+	historypb "go.temporal.io/api/history/v1"
 	workflowpb "go.temporal.io/api/workflow/v1"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -21,6 +22,7 @@ import (
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	wfobserve "github.com/reliant-labs/reliant/internal/workflow/observe"
 	wfruntime "github.com/reliant-labs/reliant/internal/workflow/runtime"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // The stall watchdog is the server's answer to a run that stays RUNNING with
@@ -40,13 +42,16 @@ import (
 //     nexus operation, and no pending activity still inside its own timeout
 //     plus StallNodeGrace. A node runs as an activity whose start-to-close is
 //     the node's timeout, so a pending activity past timeout + grace is not
-//     work the run is waiting on;
+//     work the run is waiting on. A node marked stall_watchdog: ignore is a
+//     keep-alive (the lease heartbeat above) and never counts, nor does its
+//     timeout: a run with only such nodes in flight has nothing in flight;
 //   - it has made no progress, i.e. its Temporal history has not grown, for
 //     the threshold: max(its idle ceiling, the longest in-flight node's
 //     timeout + grace), measured from the last progress this process saw;
 //   - nobody parks it: its chat's activity is RUNNING (not awaiting input,
 //     waiting for its machine, queued for a machine or on a usage limit), it
-//     has no pending question or approval and no paused row;
+//     has no pending question or approval and no paused row, and none of its
+//     threads, sub-agents' included, is waiting out a usage limit;
 //   - the worker fleet is polling (a fleet that is down stalls every run for
 //     a known reason).
 //
@@ -67,6 +72,10 @@ import (
 // workflow-level knob may come later; the per-workflow cap is the run's own
 // `timeout:` (E2a).
 //
+// The keep-alive mark is the author's, per node (owner, 2026-12-20). Nothing
+// about an activity tells a heartbeat from a long gate, and guessing wrong
+// stops a healthy run, so an unmarked node is always work.
+//
 // Streaks live in memory, like the progress watchdog's: a restart (or a
 // second replica) only restarts the count, and TerminateExecution refuses
 // a run that is no longer current, so the response is idempotent across
@@ -81,6 +90,10 @@ const (
 	StallWatchdogReport  StallWatchdogMode = "report"
 	StallWatchdogEnforce StallWatchdogMode = "enforce"
 )
+
+// errStallHistoryTooLong: the history is past stallHistoryScanLimit. It only
+// grows, so it is not read again for the streak.
+var errStallHistoryTooLong = errors.New("history is too long to read")
 
 // ParseStallWatchdogMode reads a configured mode. Empty is off; anything
 // other than the three modes is an error, never a guess.
@@ -158,8 +171,12 @@ func pendingActivitiesOf(in []*workflowpb.PendingActivityInfo) []PendingActivity
 	return out
 }
 
-// activityTimeouts are an activity's own timeouts.
-type activityTimeouts struct{ startToClose, scheduleToClose time.Duration }
+// activityTimeouts are what an activity's scheduled event says of it: its own
+// timeouts, and whether its node is a keep-alive (stall_watchdog: ignore).
+type activityTimeouts struct {
+	startToClose, scheduleToClose time.Duration
+	keepAlive                     bool
+}
 
 // stallObservation is one run's no-progress streak: anchored to the Temporal
 // run id and history length it started at, so a new execution, or any
@@ -219,7 +236,7 @@ func (r *Reconciler) watchStall(ctx context.Context, wf *db.Workflow, state *Tem
 	}
 
 	// In flight: the latest a pending activity may still legitimately end.
-	bound, bounded := r.inFlightBound(ctx, wf, state, obs)
+	bound, keepAlives, bounded := r.inFlightBound(ctx, wf, state, obs)
 	if !bounded {
 		return false
 	}
@@ -252,11 +269,14 @@ func (r *Reconciler) watchStall(ctx context.Context, wf *db.Workflow, state *Tem
 	}
 
 	reason := fmt.Sprintf("stalled: no node in flight for %s", idle.Round(time.Minute))
+	if keepAlives > 0 {
+		reason = fmt.Sprintf("stalled: no node but a keep-alive in flight for %s", idle.Round(time.Minute))
+	}
 	kv := []any{
 		"workflowID", wf.ID, "chatID", wf.ChatID, "workflowName", wf.WorkflowName,
 		"temporalRunID", obs.runID, "historyLength", obs.historyLength,
 		"idle", idle.Round(time.Second), "threshold", threshold.Round(time.Second),
-		"pendingActivities", len(state.PendingActivities), "mode", string(r.stallMode),
+		"pendingActivities", len(state.PendingActivities), "keepAlives", keepAlives, "mode", string(r.stallMode),
 		"reason", reason,
 	}
 	if r.stallMode == StallWatchdogReport {
@@ -341,12 +361,16 @@ func (r *Reconciler) pruneStallObservations(running map[string]bool) {
 
 // inFlightBound is the latest time a pending activity of the run may still
 // legitimately end: its last start (or schedule) plus its own timeout, plus
-// StallNodeGrace. It reports false when a pending activity's timeout cannot
-// be learned: work that cannot be bounded is never called stalled.
-func (r *Reconciler) inFlightBound(ctx context.Context, wf *db.Workflow, state *TemporalWorkflowState, obs *stallObservation) (time.Time, bool) {
-	var bound time.Time
+// StallNodeGrace. Keep-alive activities are left out of it and counted. It
+// reports false when a pending activity's timeout cannot be learned: work
+// that cannot be bounded is never called stalled.
+//
+// Only the history says which activity is a keep-alive, so a run past its
+// idle ceiling with anything pending has it read, once per streak. When it
+// cannot be read, every activity counts as work.
+func (r *Reconciler) inFlightBound(ctx context.Context, wf *db.Workflow, state *TemporalWorkflowState, obs *stallObservation) (bound time.Time, keepAlives int, bounded bool) {
 	if len(state.PendingActivities) == 0 {
-		return bound, true
+		return bound, 0, true
 	}
 	missing := false
 	for _, pa := range state.PendingActivities {
@@ -356,35 +380,47 @@ func (r *Reconciler) inFlightBound(ctx context.Context, wf *db.Workflow, state *
 			}
 		}
 	}
-	if missing && obs.timeouts == nil {
+	if obs.timeouts == nil {
 		timeouts, startInput, err := r.pendingActivityTimeouts(ctx, wf.ID, obs.runID)
 		if err != nil {
-			logging.WarnContext(ctx, "[Reconciler] Stall watchdog could not read the run's history for its in-flight timeouts - holding",
-				"workflowID", wf.ID, "error", err)
-			return bound, false
+			logging.WarnContext(ctx, "[Reconciler] Stall watchdog could not read the run's history for its in-flight nodes - counting them all as work",
+				"workflowID", wf.ID, "holding", missing, "error", err)
+			if errors.Is(err, errStallHistoryTooLong) {
+				r.stallMu.Lock()
+				obs.timeouts = map[string]activityTimeouts{}
+				r.stallMu.Unlock()
+			}
+			if missing {
+				return bound, 0, false
+			}
+		} else {
+			r.stallMu.Lock()
+			obs.timeouts, obs.startInput = timeouts, startInput
+			r.stallMu.Unlock()
 		}
-		r.stallMu.Lock()
-		obs.timeouts, obs.startInput = timeouts, startInput
-		r.stallMu.Unlock()
 	}
 	for _, pa := range state.PendingActivities {
+		known, ok := obs.timeouts[pa.ActivityID]
+		if known.keepAlive {
+			keepAlives++
+			continue
+		}
 		t := activityTimeouts{startToClose: pa.StartToClose, scheduleToClose: pa.ScheduleToClose}
 		if t.startToClose <= 0 && t.scheduleToClose <= 0 {
-			known, ok := obs.timeouts[pa.ActivityID]
 			if !ok {
-				return bound, false
+				return bound, keepAlives, false
 			}
 			t = known
 		}
 		deadline, ok := activityDeadline(pa, t)
 		if !ok {
-			return bound, false
+			return bound, keepAlives, false
 		}
 		if deadline = deadline.Add(StallNodeGrace); deadline.After(bound) {
 			bound = deadline
 		}
 	}
-	return bound, true
+	return bound, keepAlives, true
 }
 
 // activityDeadline is when one pending activity's current attempt must end:
@@ -410,16 +446,29 @@ func activityDeadline(pa PendingActivity, t activityTimeouts) (time.Time, bool) 
 	return deadline, !deadline.IsZero()
 }
 
+// isKeepAliveEvent reports whether a scheduled activity's summary marks its
+// node a keep-alive (types.KeepAliveActivitySummary). One that does not decode
+// marks nothing.
+func (r *Reconciler) isKeepAliveEvent(ev *historypb.HistoryEvent) bool {
+	payload := ev.GetUserMetadata().GetSummary()
+	if payload == nil {
+		return false
+	}
+	var summary string
+	return r.dataConverter.FromPayload(payload, &summary) == nil && summary == types.KeepAliveActivitySummary
+}
+
 // pendingActivityTimeouts reads the run's history once for each scheduled
-// activity's timeouts, by activity id, and the execution's start input on
-// the way (nil when the history did not begin with the start event).
+// activity's timeouts and keep-alive mark, by activity id, and the
+// execution's start input on the way (nil when the history did not begin with
+// the start event).
 func (r *Reconciler) pendingActivityTimeouts(ctx context.Context, workflowID, runID string) (map[string]activityTimeouts, *commonpb.Payloads, error) {
 	out := make(map[string]activityTimeouts)
 	var startInput *commonpb.Payloads
 	iter := r.tempClient.GetWorkflowHistory(ctx, workflowID, runID, false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 	for n := 0; iter.HasNext(); n++ {
 		if n >= stallHistoryScanLimit {
-			return nil, nil, fmt.Errorf("history of %s is longer than %d events", workflowID, stallHistoryScanLimit)
+			return nil, nil, fmt.Errorf("%w: %s has more than %d events", errStallHistoryTooLong, workflowID, stallHistoryScanLimit)
 		}
 		ev, err := iter.Next()
 		if err != nil {
@@ -432,6 +481,7 @@ func (r *Reconciler) pendingActivityTimeouts(ctx context.Context, workflowID, ru
 			out[a.GetActivityId()] = activityTimeouts{
 				startToClose:    a.GetStartToCloseTimeout().AsDuration(),
 				scheduleToClose: a.GetScheduleToCloseTimeout().AsDuration(),
+				keepAlive:       r.isKeepAliveEvent(ev),
 			}
 		}
 	}
@@ -476,8 +526,13 @@ func (r *Reconciler) stallTelemetryRunID(ctx context.Context, wf *db.Workflow, o
 
 // stallParked names what legitimately parks the run ("" when nothing does):
 // its chat's activity when that is not RUNNING (awaiting input, waiting for
-// its machine, queued for a machine, a usage limit), or a pending question,
-// approval or paused row (awaitingUserInput).
+// its machine, queued for a machine, a usage limit), a pending question,
+// approval or paused row (awaitingUserInput), or a thread waiting out a usage
+// limit. The chat's activity shows only its root thread's wait: a workflow's
+// agents run on threads of their own, and one's wait is a single timer hours
+// long, so the run would read as RUNNING with nothing in flight. A marker
+// StallNodeGrace past its resume time parks nothing: that wait should have
+// ended.
 func (r *Reconciler) stallParked(ctx context.Context, wf *db.Workflow) (string, error) {
 	if r.chats != nil {
 		chat, err := r.chats.GetChat(ctx, wf.ChatID)
@@ -494,6 +549,17 @@ func (r *Reconciler) stallParked(ctx context.Context, wf *db.Workflow) (string, 
 	}
 	if waiting {
 		return "user input", nil
+	}
+	if r.usageLimits != nil {
+		waits, err := r.usageLimits.ListChatProviderBackoff(ctx, wf.ChatID)
+		if err != nil {
+			return "", fmt.Errorf("reading the run's usage-limit waits: %w", err)
+		}
+		for _, w := range waits {
+			if w.IsUsageLimit() && !w.WaitingSince.IsZero() && r.clock().Before(w.ResumeAt.Add(StallNodeGrace)) {
+				return "a thread's usage limit", nil
+			}
+		}
 	}
 	return "", nil
 }

@@ -322,7 +322,15 @@ func processGone(base string) bool { _, err := os.Stat(base); return os.IsNotExi
 // ESRCH) and tears down its descriptors (fd links read EACCES) before it is a
 // zombie; such a task never touches the filesystem again. PF_EXITING stays set
 // on the zombie, so this holds through reaping. Anything else unreadable holds.
-func processDone(base string) bool { return processGone(base) || processExiting(base) }
+//
+// Gone is asked again last: a process reaped while processExiting reads it
+// leaves nothing to read, which alone is not proof it was exiting.
+func processDone(base string) bool { return processDoneWith(base, processExiting) }
+
+func processDoneWith(base string, exiting func(string) bool) bool {
+	return processGone(base) || exiting(base) || processGone(base)
+}
+
 func processPathUses(path string, roots []string) bool {
 	path = strings.TrimSuffix(path, " (deleted)")
 	if !filepath.IsAbs(path) {
