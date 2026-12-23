@@ -115,7 +115,11 @@ func TestLinearReadyIssueFiresEndToEnd(t *testing.T) {
 	launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: temporalClient, Runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporalClient, Pause: v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: temporalClient, Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})}), TaskQueue: launch.TaskQueue(taskQueue)})
 	w := worker.New(temporalClient, taskQueue, temporaltest.WorkerOptions(worker.Options{}))
 	w.RegisterWorkflowWithOptions(triggers.TriggerEventFireWorkflow, workflow.RegisterOptions{Name: triggers.EventFireWorkflowName})
-	w.RegisterActivityWithOptions(triggers.NewEventFirer(triggers.NewStores(repo), launcher).Fire, activity.RegisterOptions{Name: triggers.EventFireActivityName})
+	pins := catalogpintest.Repo(t, repo)
+	// Declared triggers launch the workflow they are declared in, resolved
+	// through the catalog as the api's intake and the worker's firer do.
+	declarations := triggers.LaunchWorkflows{Repo: pins, Pinner: pins}
+	w.RegisterActivityWithOptions(triggers.NewEventFirer(triggers.NewStores(repo), launcher).WithWorkflows(declarations).Fire, activity.RegisterOptions{Name: triggers.EventFireActivityName})
 	w.RegisterWorkflowWithOptions(func(workflow.Context, any) error { return nil }, workflow.RegisterOptions{Name: v2workflow.WorkflowDynamic})
 	require.NoError(t, w.Start())
 	defer w.Stop()
@@ -149,7 +153,7 @@ func TestLinearReadyIssueFiresEndToEnd(t *testing.T) {
 	refresher := linearaccess.New(store.NewIntegrationEventAccessExtStore(repo.ORM()), store.NewIntegrationAccessRefreshExtStore(repo.ORM()),
 		conns, tokens, linearaccess.Options{APIBaseURL: apiServer.URL, HTTPClient: apiServer.Client()})
 
-	intake := triggers.NewIntake(triggers.NewStores(repo), temporalClient, taskQueue)
+	intake := triggers.NewIntake(triggers.NewStores(repo), temporalClient, taskQueue).WithWorkflows(declarations)
 	const publicURL = "https://hooks.example.com"
 	inbound := webhook.NewInbound(webhook.NewStores(repo), intake, registry, nil, publicURL)
 	mux := http.NewServeMux()
@@ -189,7 +193,7 @@ func TestLinearReadyIssueFiresEndToEnd(t *testing.T) {
 		t.Helper()
 		resp, err := svc.EnableWorkflow(o.ctx, connect.NewRequest(&reliantv1.EnableWorkflowRequest{
 			Workflow: "linear-ready-issue", ProjectId: o.project, DaemonId: o.daemon,
-			ConnectionIds: map[string]string{"linear": connectionID}, Params: mockModelTriggerParams(t),
+			ConnectionIds: map[string]string{"linear": connectionID},
 		}))
 		require.NoError(t, err)
 		require.True(t, resp.Msg.GetEnabled(), "%v", resp.Msg.GetResults())
@@ -205,7 +209,7 @@ func TestLinearReadyIssueFiresEndToEnd(t *testing.T) {
 
 	// Without a Linear connection the workflow cannot be enabled at all.
 	refused, err := svc.EnableWorkflow(a.ctx, connect.NewRequest(&reliantv1.EnableWorkflowRequest{
-		Workflow: "linear-ready-issue", ProjectId: a.project, DaemonId: a.daemon, Params: mockModelTriggerParams(t),
+		Workflow: "linear-ready-issue", ProjectId: a.project, DaemonId: a.daemon,
 	}))
 	require.NoError(t, err)
 	assert.False(t, refused.Msg.GetEnabled())
