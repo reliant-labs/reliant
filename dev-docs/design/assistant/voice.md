@@ -382,7 +382,9 @@ requests, with multi-turn confirmations and hostile mail) against the live
 every app connected, and in a chat other people can see. Held-out cases are
 scored apart. A stronger model reads every conversation for false claims: words
 that say something was saved, sent or started when no tool call did it. Run it
-when a name, description or instruction changes.
+when a name, description or instruction changes, and measure with nothing else:
+unrelated text in a request, such as its date, can turn a borderline answer
+(`tool_choice_eval_test.go` has the case). It is part of no gate.
 
 ### Spoken updates, driven by the chat's stream
 
