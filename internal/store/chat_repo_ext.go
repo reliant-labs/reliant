@@ -466,13 +466,51 @@ func UnpinChatsFromDaemon(ctx context.Context, db orm.Context, daemonID string) 
 	return rows, nil
 }
 
-// RemoveChat deletes the chat (the generated DeleteChat), treating one that
-// does not exist as already deleted, as the statement it replaced did.
+// RemoveChat deletes the chat for good with everything stored under it, its
+// approvals included, in one transaction, treating one that does not exist as
+// already deleted.
 func RemoveChat(ctx context.Context, db orm.Context, id string) error {
-	if err := DeleteChat(ctx, db, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	return nil
+	// Not the generated DeleteChat (`DELETE FROM chats`), which failed for
+	// most chats that had done any work and left rows behind for the rest:
+	//
+	//   - approvals.thread_id RESTRICTs threads and approvals has no foreign
+	//     key to chats, so the cascade from the chat to its threads was
+	//     refused by approvals_thread_id_fkey for any chat that ever raised an
+	//     approval, and the chat stayed in the archive for good (2026-12-23).
+	//     The fork pointers at the chat's messages RESTRICT them the same way.
+	//   - chat_updates, workflows, questions and the other tables keyed by
+	//     chat with no foreign key were left with no chat.
+	//
+	// So it is a project delete's purge of one batch, for one chat
+	// (purgeLockedChats in project_delete.go): the chat is locked and
+	// tombstoned, what restricts goes before what it points at, and the chat
+	// goes last. Its approvals go with it, pending and decided alike, as they
+	// do when its project or its owner's account is deleted: they are the
+	// chat's own requests, read only through it, and a pending one left
+	// behind could never be decided.
+	//
+	// Unlike a project delete it is one transaction, not bounded batches: one
+	// request deletes one chat, and a failure must leave it whole (still
+	// archived, to restore or delete again). It keeps what belongs to
+	// something that outlives the chat: an activation's firings
+	// (trigger_events) and configuration history (trigger_changes), the
+	// project's processes (background_processes), the integration write log
+	// (integration_writes) and video jobs (video_generation_jobs).
+	return projectDeleteBatch(ctx, db, func(ctx context.Context) error {
+		// FOR UPDATE before anything is deleted, as for a project's batch: a
+		// writer in flight is waited for, and a later one finds the tombstone.
+		var ids []string
+		if err := db.Bun().NewRaw(`SELECT id FROM chats WHERE id = ?0 FOR UPDATE`, id).Scan(ctx, &ids); err != nil {
+			return fmt.Errorf("delete chat: lock the chat: %w", err)
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		if err := purgeLockedChats(ctx, db, ids); err != nil {
+			return fmt.Errorf("delete chat: %w", err)
+		}
+		return nil
+	})
 }
 
 // setChatAdoptedSQL is idempotent: adopting an adopted chat keeps its original
