@@ -17,6 +17,9 @@
  *                hide, remove, its machines, sharing it with its org
  *                (ProjectSharingSection), and the move to another org.
  *
+ * The header says whether the owner's project is private or shared with its
+ * org, beside a Share button (ShareProjectDialog) on every tab.
+ *
  * The project comes from the org's catalog (useProjectCatalog), the same
  * answer the Projects list shows, so a project of another org is never shown
  * under this one (§3.4): it reads as "not in this organization". A project
@@ -31,7 +34,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useRouter } from "@tanstack/react-router";
-import { AlertTriangle, ExternalLink, FolderGit2, Globe, HardDrive, MessageSquare, SquarePen, Users } from "lucide-react";
+import { AlertTriangle, ExternalLink, FolderGit2, Globe, HardDrive, Lock, MessageSquare, SquarePen, Users } from "lucide-react";
 
 import { userMessage } from "@reliantlabs/forge-web-runtime";
 
@@ -54,7 +57,9 @@ import { useProjectStore, type Project } from "@/store/projectStore";
 
 import { AppSectionEmptyState } from "../Forge/Console/AppSectionEmptyState";
 import { AreaShell } from "../Layout/AreaShell";
+import { projectShareStateLabel, useShareProjectDialog } from "../Sharing/ProjectShareState";
 import { ProjectSharingSection } from "../Sharing/ProjectSharingSection";
+import { canShareProject } from "../Sharing/shareTargets";
 import { sectionsAppOf } from "../Layout/sidebar/shellProject";
 import { WorkspacesBody } from "../Settings/BranchesSection";
 import { MoveProjectOrgDialog } from "../Settings/projects/MoveProjectOrgDialog";
@@ -170,6 +175,10 @@ function useNewChatInProject(projectId: string): () => void {
 function ProjectHeader({ row, tab }: { row: ProjectCatalogRow; tab: Tab }) {
   const { active } = useActiveOrg();
   const newChat = useNewChatInProject(row.key);
+  // The owner's share toggle, beside the project's name: the state in words, and Share.
+  const share = useShareProjectDialog();
+  const shareable = !row.shared && canShareProject(row.project);
+  const sharedWithOrg = row.project.visibility === "org";
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -190,6 +199,15 @@ function ProjectHeader({ row, tab }: { row: ProjectCatalogRow; tab: Tab }) {
             {active?.name && <span>{active.name}</span>}
             {active?.name && <span aria-hidden>·</span>}
             <span>{row.shared ? "Shared with you, read-only" : checkoutText(row)}</span>
+            {shareable && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="inline-flex items-center gap-1" data-testid="project-share-state">
+                  {sharedWithOrg ? <Users className="h-3 w-3" aria-hidden="true" /> : <Lock className="h-3 w-3" aria-hidden="true" />}
+                  {projectShareStateLabel(row.project, share.orgName(row.project))}
+                </span>
+              </>
+            )}
             {row.project.description && (
               <>
                 <span aria-hidden>·</span>
@@ -200,6 +218,18 @@ function ProjectHeader({ row, tab }: { row: ProjectCatalogRow; tab: Tab }) {
         </div>
         {!row.shared && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {shareable && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => share.openShare(row.project)}
+                leftIcon={sharedWithOrg ? <Users className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                aria-label={sharedWithOrg ? `Shared with ${share.orgName(row.project)}: stop sharing` : `Share with ${share.orgName(row.project)}`}
+                data-testid="project-share"
+              >
+                {sharedWithOrg ? "Shared" : "Share"}
+              </Button>
+            )}
             <Button variant="secondary" size="sm" href={projectChatsPath(row.key)} leftIcon={<MessageSquare className="h-4 w-4" />}>
               Chats
             </Button>
@@ -227,6 +257,7 @@ function ProjectHeader({ row, tab }: { row: ProjectCatalogRow; tab: Tab }) {
           ))}
         </nav>
       )}
+      {share.dialog}
     </div>
   );
 }

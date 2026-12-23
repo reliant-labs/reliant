@@ -264,6 +264,15 @@ func (r Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, t
 	return chatviews.AmbientMemoryOver(r.Context)(ctx, chatID, threadID, requested)
 }
 
+// TakeUnreadTranscript hands over, once, the voice-call lines the thread's
+// agent has not been given (store.TakeUnreadTranscript).
+func (r Repo) TakeUnreadTranscript(ctx context.Context, chatID, threadID string, limit int) (*core.UnreadTranscript, error) {
+	if r.Context == nil {
+		return nil, ErrNoDatabase
+	}
+	return store.TakeUnreadTranscript(ctx, r.Context, chatID, threadID, limit)
+}
+
 // WithRepo returns repo with its row reads, whose writes publish through the
 // test database's publisher (db.TestDB.Pub): the tests'
 // form. Production passes the app's publisher (Publishing). A nil repo yields

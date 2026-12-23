@@ -323,13 +323,19 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 	// places on a pool itself, which reads it from the chat's firing).
 	turn := &poolTurn{since: ev.CreatedAt}
 	if !resuming {
-		priority, declared := placementPriority(ctx, workflows, ev, trigger, func() triggerspec.Scope {
+		scopeOf := func() triggerspec.Scope {
 			return ActivationScope(ctx, f.repo, trigger, decl, FilterInput{Kind: string(ev.Kind), TriggerID: trigger.ID, EventID: ev.ID, OccurredAt: ev.OccurredAt, Payload: ev.Payload, Sender: ev.Sender, Origin: ev.Origin}.Root())
-		})
+		}
+		priority, declared := placementPriority(ctx, workflows, ev, trigger, scopeOf)
 		if declared && ev.PlacementPriority == nil {
 			recordPlacementPriority(ctx, f.pools, ev.ID, priority)
 		}
 		turn.ask = machinepool.EventAsk(ev.ID, int(priority))
+		disk := placementDisk(ctx, workflows, trigger, scopeOf)
+		if err := recordPlacementDisk(ctx, f.pools, ev, disk); err != nil {
+			return nil, err
+		}
+		turn.ask.Disk = diskOf(disk)
 	}
 	res, launchErr := launchOnPoolAs(ctx, f.pools, f.launcher, trigger, launch.Event{
 		Kind:       ev.Kind,
@@ -371,6 +377,7 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 			if reason == capacityWaiting && capped {
 				f.wake.wakeNext(ctx, f.repo, trigger, limits, ev.Kind, ev.DedupeKey)
 			}
+			noteDiskWait(ctx, f.repo, ev.ID, ev.OutcomeDetail, reason, turn.ask.Disk)
 			if reason == capacityWaiting {
 				leavePoolTurn(ctx, f.pools, f.wake, f.repo, trigger, ev.ID, turn)
 			} else {

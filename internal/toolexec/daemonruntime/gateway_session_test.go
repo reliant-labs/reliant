@@ -32,9 +32,10 @@ func useTestSession(d *daemonClient, buf int) *gatewaySession {
 
 func newTestSession(buf int) *gatewaySession {
 	return &gatewaySession{
-		sendCh:   make(chan *reliantv1.DaemonMessage, buf),
-		done:     make(chan struct{}),
-		sendDone: make(chan struct{}),
+		sendCh:     make(chan *reliantv1.DaemonMessage, buf),
+		snapshotCh: make(chan *reliantv1.DaemonMessage),
+		done:       make(chan struct{}),
+		sendDone:   make(chan struct{}),
 	}
 }
 

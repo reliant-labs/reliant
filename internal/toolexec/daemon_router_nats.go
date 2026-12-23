@@ -1450,6 +1450,11 @@ func (r *NATSDaemonRouter) sendDaemonCommandData(ctx context.Context, userID, da
 			// said nothing.
 			return nil, fmt.Errorf("daemon command %q failed: %s", commandType, resp.ErrorMessage)
 		}
+		if isRestartRefusal(commandType, resp.ErrorCode, resp.ErrorMessage) {
+			// Draining for a restart: nothing ran (daemon_upgrade.go).
+			return nil, notDispatched(fmt.Errorf("daemon command %q: %w", commandType,
+				&daemonUpdatingError{until: r.daemonUpdatingUntil(ctx, userID, daemonID)}), daemonID)
+		}
 		if IsRecoveryRefusalText(resp.ErrorMessage) {
 			noteRecoveryRefusal(recoveryRefusedCommand)
 		}

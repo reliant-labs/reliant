@@ -18,6 +18,8 @@ import (
 // is within the kernel's cpu.weight range (1-10000); tier, when set, is a
 // valid CPU tier name, and one no machine configures by default is warned
 // about (it runs in a machine's default tier unless the machine lists it);
+// min_free_disk, when set, is a size or a CEL expression yielding one, and
+// disk_per_run a size (triggerspec.CompileMinFreeDisk, ParseDiskSize);
 // and at least one is set. The YAML parser checks the literals too; this
 // covers proto and builder callers.
 func validatePlacement(wf *reliantv1.Workflow, result *Result) {
@@ -40,10 +42,22 @@ func validatePlacement(wf *reliantv1.Workflow, result *Result) {
 				fmt.Sprintf("tier %q is not one of %s: a machine runs its commands in its default tier unless its cpu_tiers setting lists it", tier, strings.Join(cputier.WellKnown, ", ")))
 		}
 	}
+	if size := placement.GetMinFreeDisk(); size != "" {
+		if _, err := triggerspec.CompileMinFreeDisk(size); err != nil {
+			result.AddErrorWithSuggestion(CategoryStructure, nil, "placement.min_free_disk", "min_free_disk: "+err.Error(),
+				"min_free_disk is "+triggerspec.DiskSizeHint+", or a CEL expression over `trigger` yielding one, e.g. 'urgent' in trigger.payload.labels ? '30GiB' : '100GiB'")
+		}
+	}
+	if size := placement.GetDiskPerRun(); size != "" {
+		if _, err := triggerspec.ParseDiskSize(size); err != nil {
+			result.AddErrorWithSuggestion(CategoryStructure, nil, "placement.disk_per_run", "disk_per_run "+err.Error(),
+				"set disk_per_run to "+triggerspec.DiskSizeHint+", or remove it")
+		}
+	}
 	if priority == "" {
-		if placement.GetCpuWeight() == 0 && placement.GetTier() == "" {
-			result.AddErrorWithSuggestion(CategoryStructure, nil, "placement.priority", "placement needs priority, cpu_weight, tier or several",
-				"set priority to an integer (e.g. 10) or a CEL expression over `trigger`, cpu_weight to 1-10000, tier to a CPU tier, or remove placement")
+		if placement.GetCpuWeight() == 0 && placement.GetTier() == "" && placement.GetMinFreeDisk() == "" && placement.GetDiskPerRun() == "" {
+			result.AddErrorWithSuggestion(CategoryStructure, nil, "placement.priority", "placement needs priority, cpu_weight, tier, min_free_disk, disk_per_run or several",
+				"set priority to an integer (e.g. 10) or a CEL expression over `trigger`, cpu_weight to 1-10000, tier to a CPU tier, min_free_disk or disk_per_run to a size, or remove placement")
 		}
 		return
 	}

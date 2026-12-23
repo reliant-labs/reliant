@@ -70,7 +70,17 @@ func (p *Provider) identify(ctx context.Context, doer HTTPDoer, params map[strin
 	if method == "" {
 		method = http.MethodGet
 	}
-	req, err := http.NewRequestWithContext(ctx, method, target, nil)
+	// The body is the manifest's literal (validated at load: POST only, no
+	// templates), so nothing of the connection or the credential is in it.
+	payload, err := manifest.ProbeBody(probe)
+	if err != nil {
+		return Identity{}, &probeError{class: "unreachable"}
+	}
+	var reqBody io.Reader
+	if payload != nil {
+		reqBody = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, reqBody)
 	if err != nil {
 		return Identity{}, &probeError{class: "unreachable"}
 	}
@@ -79,6 +89,9 @@ func (p *Provider) identify(ctx context.Context, doer HTTPDoer, params map[strin
 	}
 	for k, v := range probe.GetHeaders() {
 		req.Header.Set(k, v)
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	if req.Header.Get("Accept") == "" {
 		req.Header.Set("Accept", "application/json")
