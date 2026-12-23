@@ -314,6 +314,22 @@ func TestListProjectsWithApps_DeletedProjectsAppsLeaveWithIt(t *testing.T) {
 	}
 }
 
+// scheduledAppsDeps is every dep ListProjectsWithApps and DeleteProject read,
+// real stores over repo, with apps as the org's control plane.
+func scheduledAppsDeps(t *testing.T, f *withAppsFixture, repo *db.TestDB, apps HostedApps) Deps {
+	t.Helper()
+	o := repo.ORM()
+	return Deps{
+		Logger: testkit.Logger(t), Config: &config.Config{},
+		Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo),
+		ProjectRows: store.NewProjectExtStore(o), Machines: store.NewDaemonExtStore(o), Repos: store.NewRepoExtStore(o),
+		Lookups: store.NewProjectExtStore(o), Installs: store.NewProjectDaemonExtStore(o),
+		Detachments: store.NewProjectDaemonDetachmentExtStore(o), ProjectConfigs: store.NewProjectConfigExtStore(o),
+		Ledger: store.NewProjectOrgMoveExtStore(o), Purges: projectpurge.New(projectpurge.Deps{DB: o}),
+		Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(o), Orgs: f.Membership, Apps: apps,
+	}
+}
+
 // An app scheduled for deletion stays in the list, where a released client
 // reaches its Cancel deletion, marked with purge_after wherever it is listed
 // (an app-only row, or a project's chip) so a current client lists it apart.
@@ -347,7 +363,7 @@ func TestListProjectsWithApps_ScheduledForDeletion(t *testing.T) {
 	}
 	list := func(apps []controlplane.HostedApp) *reliantv1.ListProjectsWithAppsResponse {
 		t.Helper()
-		svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: &fakeHostedApps{apps: apps}})))
+		svc := NewTestProject(t, WithProjectDeps(scheduledAppsDeps(t, f, repo, &fakeHostedApps{apps: apps})))
 		resp, err := listWithApps(t, svc, f.Viewer, "viewer-token", &org)
 		if err != nil {
 			t.Fatal(err)
@@ -401,8 +417,7 @@ func TestListProjectsWithApps_DeletedProjectsScheduledApp(t *testing.T) {
 			apps[i].PurgeAfter = &purge
 		}
 	}
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: &fakeHostedApps{apps: apps},
-		Purges: projectpurge.New(projectpurge.Deps{DB: repo.ORM()})})))
+	svc := NewTestProject(t, WithProjectDeps(scheduledAppsDeps(t, f, repo, &fakeHostedApps{apps: apps})))
 	if _, err := svc.DeleteProject(f.Owner, connect.NewRequest(&reliantv1.DeleteProjectRequest{ProjectId: f.SecretID})); err != nil {
 		t.Fatal(err)
 	}
