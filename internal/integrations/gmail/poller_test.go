@@ -530,6 +530,54 @@ func TestPollReadsPartlyFilledPagesWithinTheCap(t *testing.T) {
 	assert.Len(t, delivered, total)
 }
 
+// Between two polls of one large record, messages already delivered can leave
+// it (deleted or archived), or the record can go altogether. Every message
+// still there, and every one in the records after it, is delivered.
+func TestPollResumesInsideARecordThatShrank(t *testing.T) {
+	const total = gmail.MaxItemsPerPoll + 50
+	for name, tc := range map[string]struct {
+		left func(ids []string) []string // the first record's messages by the second poll
+	}{
+		"earlier messages gone": {func(ids []string) []string { return ids[10:] }},
+		"the last delivered message gone": {func(ids []string) []string {
+			return append(append([]string{}, ids[:gmail.MaxItemsPerPoll-1]...), ids[gmail.MaxItemsPerPoll:]...)
+		}},
+		"every delivered message gone": {func(ids []string) []string { return ids[gmail.MaxItemsPerPoll:] }},
+		"the whole record gone":        {func([]string) []string { return nil }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeGmail(t)
+			p := f.poller()
+			cursor := f.baseline(p).Cursor
+			ids, later := burstIDs(0xe00000, total), burstIDs(0xf00000, 60)
+			f.inboxRecord(ids)
+			f.inboxRecord(later)
+			res, err := f.poll(p, cursor)
+			require.NoError(t, err)
+			delivered := map[string]bool{}
+			for _, it := range res.Items {
+				delivered[it.ID] = true
+			}
+			require.Len(t, delivered, gmail.MaxItemsPerPoll)
+
+			left := tc.left(ids)
+			f.keepInFirstRecord(left)
+			for range 5 {
+				res, err = f.poll(p, res.Cursor)
+				require.NoError(t, err)
+				assert.LessOrEqual(t, len(res.Items), gmail.MaxItemsPerPoll)
+				for _, it := range res.Items {
+					delivered[it.ID] = true
+				}
+			}
+			assert.Empty(t, res.Items, "the burst drains")
+			for _, id := range append(left, later...) {
+				assert.True(t, delivered[id], "message %s was never delivered", id)
+			}
+		})
+	}
+}
+
 // A cursor stored by the release before inside-record cursors (a bare
 // history id) is read as before, and one this package cannot parse
 // re-baselines rather than failing forever.
@@ -543,7 +591,7 @@ func TestPollReadsABareHistoryIDAndRebaselinesAMalformedCursor(t *testing.T) {
 	require.Len(t, res.Items, 1)
 	assert.Equal(t, strconv.FormatUint(f.history, 10), res.Cursor, "a cursor at a record boundary is still a bare history id")
 
-	for _, bad := range []string{cursor + ":x", cursor + ":0", cursor + ":-1", "x:3"} {
+	for _, bad := range []string{cursor + ":", "x", "x:d00001"} {
 		res, err := f.poll(p, bad)
 		require.NoError(t, err, bad)
 		assert.NotEmpty(t, res.Gap, bad)

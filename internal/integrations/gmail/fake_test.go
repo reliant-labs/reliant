@@ -318,6 +318,28 @@ func (f *fakeGmail) inboxRecord(ids []string) {
 	f.records = append(f.records, historyRecord{id: f.history, messages: added})
 }
 
+// keepInFirstRecord leaves only messages ids in the oldest history record,
+// and drops the record when there are none.
+func (f *fakeGmail) keepInFirstRecord(ids []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(ids) == 0 {
+		f.records = f.records[1:]
+		return
+	}
+	keep := map[any]bool{}
+	for _, id := range ids {
+		keep[id] = true
+	}
+	var left []map[string]any
+	for _, m := range f.records[0].messages {
+		if keep[m["id"]] {
+			left = append(left, m)
+		}
+	}
+	f.records[0].messages = left
+}
+
 func (f *fakeGmail) requests() []recorded {
 	f.mu.Lock()
 	defer f.mu.Unlock()

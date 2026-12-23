@@ -37,8 +37,8 @@ import (
 //   - A poll reads and delivers at most MaxItemsPerPoll messages. Past that
 //     it stops at the next message, even inside a history record that adds
 //     several, and the cursor says where (parseCursor): the next poll carries
-//     on from that message, so a burst is delivered over several polls, never
-//     dropped or repeated.
+//     on from that message, so a burst is delivered over several polls and
+//     never dropped.
 
 // ID is the integration id.
 const ID = "gmail"
@@ -115,7 +115,7 @@ func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.
 		}
 		return &triggers.PollResult{Cursor: pos}, nil
 	}
-	from, skip, ok := parseCursor(req.Cursor)
+	from, after, ok := parseCursor(req.Cursor)
 	if !ok {
 		// Not a history id (a corrupted or foreign cursor): start over from
 		// now rather than fail every poll forever.
@@ -160,22 +160,31 @@ func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.
 		for _, rec := range h.History {
 			i := 0
 			if first {
-				// Resuming inside this record: its first skip messages
-				// were delivered by an earlier poll.
-				i, first = min(skip, len(rec.MessagesAdded)), false
+				// Resuming inside this record: its messages up to after
+				// were delivered by an earlier poll. Not there (deleted
+				// since, with or without its record), nothing is skipped:
+				// what is read again dedupes.
+				for j := range rec.MessagesAdded {
+					if after != "" && rec.MessagesAdded[j].Message.ID == after {
+						i = j + 1
+						break
+					}
+				}
+				first = false
 			}
+			last := "" // the last message of this record this poll reads
 			for ; i < len(rec.MessagesAdded); i++ {
 				m := rec.MessagesAdded[i].Message
 				if m.ID == "" || seen[m.ID] || hasLabel(m.LabelIDs, "SENT", "DRAFT") {
 					continue
 				}
 				if len(pending) >= MaxItemsPerPoll {
-					// Full: the next poll starts at this message, after
-					// the record before this one.
-					resume, full = formatCursor(done, i), true
+					// Full: the next poll starts after the last message
+					// read of this record, if any.
+					resume, full = formatCursor(done, last), true
 					break
 				}
-				seen[m.ID] = true
+				seen[m.ID], last = true, m.ID
 				pending = append(pending, pendingMessage{id: m.ID, threadID: m.ThreadID, labels: m.LabelIDs})
 			}
 			if full {
@@ -300,29 +309,23 @@ func (p *poller) rebaseline(ctx context.Context, c *api, why string) (*triggers.
 
 // A cursor is a history id, after which the next poll reads. A poll that
 // fills up inside a history record (one record can add many messages) stores
-// "<history id>:<n>": read after that history id, skipping the first n
-// messages of the first record there, which were delivered. A bare history
-// id, as every release before this one stored, is "<history id>:0".
-func parseCursor(cursor string) (from string, skip int, ok bool) {
-	from, n, hasSkip := strings.Cut(cursor, ":")
-	if _, err := strconv.ParseUint(from, 10, 64); err != nil {
-		return "", 0, false
+// "<history id>:<message id>": read after that history id, and in the first
+// record there after that message, which was delivered. It names the message,
+// not a count, because a delivered message can leave the record before the
+// next poll. Every release before this one stored a bare history id.
+func parseCursor(cursor string) (from, after string, ok bool) {
+	from, after, inside := strings.Cut(cursor, ":")
+	if _, err := strconv.ParseUint(from, 10, 64); err != nil || (inside && after == "") {
+		return "", "", false
 	}
-	if !hasSkip {
-		return from, 0, true
-	}
-	skip, err := strconv.Atoi(n)
-	if err != nil || skip <= 0 {
-		return "", 0, false
-	}
-	return from, skip, true
+	return from, after, true
 }
 
-func formatCursor(from string, skip int) string {
-	if skip == 0 {
+func formatCursor(from, after string) string {
+	if after == "" {
 		return from
 	}
-	return from + ":" + strconv.Itoa(skip)
+	return from + ":" + after
 }
 
 func hasLabel(labels []string, any ...string) bool {
