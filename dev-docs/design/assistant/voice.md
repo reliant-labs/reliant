@@ -251,8 +251,9 @@ conversation though not tool results. So while anyone else can read the chat
   tools are not offered; `read_chat` reads the call's own chat only. Asked for
   one, the voice says a private call can.
 - One offered before the chat was shared is refused. Each such lookup asks the
-  server first who can read the chat, and no answer is a refusal. Once shared,
-  the call counts as shared to its end.
+  server first who can read the chat, and no answer is a refusal. Once it is
+  found shared, the tools are listed again, one no longer listed is refused,
+  and the call counts as shared to its end.
 - The call bar says "Shared".
 - Memory follows its own rule, on the server: personal memory is never read in
   a chat anyone else can read (`internal/memory/scope.go`).
