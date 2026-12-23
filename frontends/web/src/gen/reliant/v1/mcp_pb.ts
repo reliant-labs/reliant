@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/mcp.proto.
  */
 export const file_reliant_v1_mcp: GenFile = /*@__PURE__*/
-  fileDesc("ChRyZWxpYW50L3YxL21jcC5wcm90bxIKcmVsaWFudC52MSLaAQoPTUNQU2VydmVyQ29uZmlnEg8KB2NvbW1hbmQYASABKAkSDAoEYXJncxgCIAMoCRIQCgNlbnYYAyADKAlCA4ABARIMCgR0eXBlGAQgASgJEhAKA3VybBgFIAEoCUgAiAEBEj4KB2hlYWRlcnMYBiADKAsyKC5yZWxpYW50LnYxLk1DUFNlcnZlckNvbmZpZy5IZWFkZXJzRW50cnlCA4ABARouCgxIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIGCgRfdXJsIi4KDU1DUFNlcnZlckluZm8SDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJIiwKB01DUFRvb2wSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCSK5AwoJTUNQU2VydmVyEgwKBG5hbWUYASABKAkSKwoGc3RhdHVzGAIgASgOMhsucmVsaWFudC52MS5NQ1BTZXJ2ZXJTdGF0dXMSEQoJY29ubmVjdGVkGAMgASgIEg8KB2hlYWx0aHkYBCABKAgSKwoGY29uZmlnGAUgASgLMhsucmVsaWFudC52MS5NQ1BTZXJ2ZXJDb25maWcSMwoLc2VydmVyX2luZm8YBiABKAsyGS5yZWxpYW50LnYxLk1DUFNlcnZlckluZm9IAIgBARISCgp0b29sX2NvdW50GAcgASgFEhkKEXJlc291cmNlc19lbmFibGVkGAggASgIEhcKD3Byb21wdHNfZW5hYmxlZBgJIAEoCBIXCgpsYXN0X2Vycm9yGAogASgJSAGIAQESDwoHZW5hYmxlZBgLIAEoCBImCgVzY29wZRgMIAEoDjIXLnJlbGlhbnQudjEuQ29uZmlnU2NvcGUSHQoQcmVjb21tZW5kZWRfbmFtZRgNIAEoCUgCiAEBQg4KDF9zZXJ2ZXJfaW5mb0INCgtfbGFzdF9lcnJvckITChFfcmVjb21tZW5kZWRfbmFtZSKFAgoLQ29uZmlnRmllbGQSCwoDa2V5GAEgASgJEg0KBWxhYmVsGAIgASgJEgwKBHR5cGUYAyABKAkSEAoIcmVxdWlyZWQYBCABKAgSGAoLcGxhY2Vob2xkZXIYBSABKAlIAIgBARIWCgloZWxwX3RleHQYBiABKAlIAYgBARIdChB2YWxpZGF0aW9uX3JlZ2V4GAcgASgJSAKIAQESHwoSdmFsaWRhdGlvbl9tZXNzYWdlGAggASgJSAOIAQFCDgoMX3BsYWNlaG9sZGVyQgwKCl9oZWxwX3RleHRCEwoRX3ZhbGlkYXRpb25fcmVnZXhCFQoTX3ZhbGlkYXRpb25fbWVzc2FnZSKMAwoRUmVjb21tZW5kZWRTZXJ2ZXISDAoEbmFtZRgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSEAoIY2F0ZWdvcnkYBCABKAkSGwoOc2V0dXBfcmVxdWlyZWQYBSABKAhIAIgBARIfChJzZXR1cF9pbnN0cnVjdGlvbnMYBiABKAlIAYgBARIcCg9jb25maWdfdGVtcGxhdGUYByABKAlIAogBARIuCg1jb25maWdfZmllbGRzGAggAygLMhcucmVsaWFudC52MS5Db25maWdGaWVsZBIVCghkb2NzX3VybBgJIAEoCUgDiAEBEisKBmNvbmZpZxgKIAEoCzIbLnJlbGlhbnQudjEuTUNQU2VydmVyQ29uZmlnEhEKCWluc3RhbGxlZBgLIAEoCEIRCg9fc2V0dXBfcmVxdWlyZWRCFQoTX3NldHVwX2luc3RydWN0aW9uc0ISChBfY29uZmlnX3RlbXBsYXRlQgsKCV9kb2NzX3VybCIwChJMaXN0U2VydmVyc1JlcXVlc3QSGgoKcHJvamVjdF9pZBgBIAEoCUIGukgDyAEBIkwKE0xpc3RTZXJ2ZXJzUmVzcG9uc2USJgoHc2VydmVycxgBIAMoCzIVLnJlbGlhbnQudjEuTUNQU2VydmVyEg0KBXRvdGFsGAIgASgFIjQKEEdldFNlcnZlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIjoKEUdldFNlcnZlclJlc3BvbnNlEiUKBnNlcnZlchgBIAEoCzIVLnJlbGlhbnQudjEuTUNQU2VydmVyIjkKFUdldFNlcnZlclRvb2xzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBG5hbWUYAiABKAkiSwoWR2V0U2VydmVyVG9vbHNSZXNwb25zZRIiCgV0b29scxgBIAMoCzITLnJlbGlhbnQudjEuTUNQVG9vbBINCgV0b3RhbBgCIAEoBSKNAQoUSW5zdGFsbFNlcnZlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEisKBmNvbmZpZxgDIAEoCzIbLnJlbGlhbnQudjEuTUNQU2VydmVyQ29uZmlnEiYKBXNjb3BlGAQgASgOMhcucmVsaWFudC52MS5Db25maWdTY29wZSJHChVJbnN0YWxsU2VydmVyUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEgwKBG5hbWUYAyABKAkiOgoWVW5pbnN0YWxsU2VydmVyUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBG5hbWUYAiABKAkiSQoXVW5pbnN0YWxsU2VydmVyUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEgwKBG5hbWUYAyABKAkiOAoUUmVzdGFydFNlcnZlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIkcKFVJlc3RhcnRTZXJ2ZXJSZXNwb25zZRIPCgdzdWNjZXNzGAEgASgIEg8KB21lc3NhZ2UYAiABKAkSDAoEbmFtZRgDIAEoCSI0ChZMaXN0UmVjb21tZW5kZWRSZXF1ZXN0EhoKCnByb2plY3RfaWQYASABKAlCBrpIA8gBASJcChdMaXN0UmVjb21tZW5kZWRSZXNwb25zZRIyCgtyZWNvbW1lbmRlZBgBIAMoCzIdLnJlbGlhbnQudjEuUmVjb21tZW5kZWRTZXJ2ZXISDQoFdG90YWwYAiABKAUipgEKGVVwZGF0ZVNlcnZlckNvbmZpZ1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEjsKA2VudhgDIAMoCzIuLnJlbGlhbnQudjEuVXBkYXRlU2VydmVyQ29uZmlnUmVxdWVzdC5FbnZFbnRyeRoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIj4KGlVwZGF0ZVNlcnZlckNvbmZpZ1Jlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSDwoHbWVzc2FnZRgCIAEoCSJMChdTZXRTZXJ2ZXJFbmFibGVkUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHZW5hYmxlZBgDIAEoCCJbChhTZXRTZXJ2ZXJFbmFibGVkUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEgwKBG5hbWUYAyABKAkSDwoHZW5hYmxlZBgEIAEoCCJiChZNb3ZlU2VydmVyU2NvcGVSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDAoEbmFtZRgCIAEoCRImCgVzY29wZRgDIAEoDjIXLnJlbGlhbnQudjEuQ29uZmlnU2NvcGUicQoXTW92ZVNlcnZlclNjb3BlUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEgwKBG5hbWUYAyABKAkSJgoFc2NvcGUYBCABKA4yFy5yZWxpYW50LnYxLkNvbmZpZ1Njb3BlKrgBCg9NQ1BTZXJ2ZXJTdGF0dXMSIQodTUNQX1NFUlZFUl9TVEFUVVNfVU5TUEVDSUZJRUQQABIdChlNQ1BfU0VSVkVSX1NUQVRVU19IRUFMVEhZEAESHwobTUNQX1NFUlZFUl9TVEFUVVNfVU5IRUFMVEhZEAISIgoeTUNQX1NFUlZFUl9TVEFUVVNfRElTQ09OTkVDVEVEEAMSHgoaTUNQX1NFUlZFUl9TVEFUVVNfRElTQUJMRUQQBDLQCgoKTUNQU2VydmljZRJQCgtMaXN0U2VydmVycxIeLnJlbGlhbnQudjEuTGlzdFNlcnZlcnNSZXF1ZXN0Gh8ucmVsaWFudC52MS5MaXN0U2VydmVyc1Jlc3BvbnNlIgASSgoJR2V0U2VydmVyEhwucmVsaWFudC52MS5HZXRTZXJ2ZXJSZXF1ZXN0Gh0ucmVsaWFudC52MS5HZXRTZXJ2ZXJSZXNwb25zZSIAElkKDkdldFNlcnZlclRvb2xzEiEucmVsaWFudC52MS5HZXRTZXJ2ZXJUb29sc1JlcXVlc3QaIi5yZWxpYW50LnYxLkdldFNlcnZlclRvb2xzUmVzcG9uc2UiABKeAQoNSW5zdGFsbFNlcnZlchIgLnJlbGlhbnQudjEuSW5zdGFsbFNlcnZlclJlcXVlc3QaIS5yZWxpYW50LnYxLkluc3RhbGxTZXJ2ZXJSZXNwb25zZSJIorsYRDpCCgdpbnN0YWxsEhIKCm1jcF9zZXJ2ZXISBG5hbWUqCnByb2plY3RfaWQqBXNjb3BlKhByZXNwb25zZS5zdWNjZXNzEo0BCg9Vbmluc3RhbGxTZXJ2ZXISIi5yZWxpYW50LnYxLlVuaW5zdGFsbFNlcnZlclJlcXVlc3QaIy5yZWxpYW50LnYxLlVuaW5zdGFsbFNlcnZlclJlc3BvbnNlIjGiuxgtOisKCXVuaW5zdGFsbBISCgptY3Bfc2VydmVyEgRuYW1lKgpwcm9qZWN0X2lkEr8BCg1SZXN0YXJ0U2VydmVyEiAucmVsaWFudC52MS5SZXN0YXJ0U2VydmVyUmVxdWVzdBohLnJlbGlhbnQudjEuUmVzdGFydFNlcnZlclJlc3BvbnNlImmiuxhlOmM6YXJlc3RhcnRzIGEgc2VydmVyIHByb2Nlc3MgZnJvbSBpdHMgdW5jaGFuZ2VkIGNvbmZpZzogcnVudGltZSByZWNvdmVyeSwgbm90IGEgY29uZmlndXJhdGlvbiBjaGFuZ2USXwoPTGlzdFJlY29tbWVuZGVkEiIucmVsaWFudC52MS5MaXN0UmVjb21tZW5kZWRSZXF1ZXN0GiMucmVsaWFudC52MS5MaXN0UmVjb21tZW5kZWRSZXNwb25zZSIDkAIBEpoBChJVcGRhdGVTZXJ2ZXJDb25maWcSJS5yZWxpYW50LnYxLlVwZGF0ZVNlcnZlckNvbmZpZ1JlcXVlc3QaJi5yZWxpYW50LnYxLlVwZGF0ZVNlcnZlckNvbmZpZ1Jlc3BvbnNlIjWiuxgxOi8KDXVwZGF0ZV9jb25maWcSEgoKbWNwX3NlcnZlchIEbmFtZSoKcHJvamVjdF9pZBKtAQoQU2V0U2VydmVyRW5hYmxlZBIjLnJlbGlhbnQudjEuU2V0U2VydmVyRW5hYmxlZFJlcXVlc3QaJC5yZWxpYW50LnYxLlNldFNlcnZlckVuYWJsZWRSZXNwb25zZSJOorsYSjpICgtzZXRfZW5hYmxlZBISCgptY3Bfc2VydmVyEgRuYW1lKgpwcm9qZWN0X2lkKgdlbmFibGVkKhByZXNwb25zZS5zdWNjZXNzEqcBCg9Nb3ZlU2VydmVyU2NvcGUSIi5yZWxpYW50LnYxLk1vdmVTZXJ2ZXJTY29wZVJlcXVlc3QaIy5yZWxpYW50LnYxLk1vdmVTZXJ2ZXJTY29wZVJlc3BvbnNlIkuiuxhHOkUKCm1vdmVfc2NvcGUSEgoKbWNwX3NlcnZlchIEbmFtZSoKcHJvamVjdF9pZCoFc2NvcGUqEHJlc3BvbnNlLnN1Y2Nlc3NCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge, file_reliant_v1_common]);
+  fileDesc("ChRyZWxpYW50L3YxL21jcC5wcm90bxIKcmVsaWFudC52MSLaAQoPTUNQU2VydmVyQ29uZmlnEg8KB2NvbW1hbmQYASABKAkSDAoEYXJncxgCIAMoCRIQCgNlbnYYAyADKAlCA4ABARIMCgR0eXBlGAQgASgJEhAKA3VybBgFIAEoCUgAiAEBEj4KB2hlYWRlcnMYBiADKAsyKC5yZWxpYW50LnYxLk1DUFNlcnZlckNvbmZpZy5IZWFkZXJzRW50cnlCA4ABARouCgxIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIGCgRfdXJsIi4KDU1DUFNlcnZlckluZm8SDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJIiwKB01DUFRvb2wSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCSL/AwoJTUNQU2VydmVyEgwKBG5hbWUYASABKAkSKwoGc3RhdHVzGAIgASgOMhsucmVsaWFudC52MS5NQ1BTZXJ2ZXJTdGF0dXMSEQoJY29ubmVjdGVkGAMgASgIEg8KB2hlYWx0aHkYBCABKAgSKwoGY29uZmlnGAUgASgLMhsucmVsaWFudC52MS5NQ1BTZXJ2ZXJDb25maWcSMwoLc2VydmVyX2luZm8YBiABKAsyGS5yZWxpYW50LnYxLk1DUFNlcnZlckluZm9IAIgBARISCgp0b29sX2NvdW50GAcgASgFEhkKEXJlc291cmNlc19lbmFibGVkGAggASgIEhcKD3Byb21wdHNfZW5hYmxlZBgJIAEoCBIXCgpsYXN0X2Vycm9yGAogASgJSAGIAQESDwoHZW5hYmxlZBgLIAEoCBImCgVzY29wZRgMIAEoDjIXLnJlbGlhbnQudjEuQ29uZmlnU2NvcGUSHQoQcmVjb21tZW5kZWRfbmFtZRgNIAEoCUgCiAEBEjYKCWF0dGVudGlvbhgOIAEoCzIeLnJlbGlhbnQudjEuTUNQU2VydmVyQXR0ZW50aW9uSAOIAQFCDgoMX3NlcnZlcl9pbmZvQg0KC19sYXN0X2Vycm9yQhMKEV9yZWNvbW1lbmRlZF9uYW1lQgwKCl9hdHRlbnRpb24imQIKEk1DUFNlcnZlckF0dGVudGlvbhIyCghzZXZlcml0eRgBIAEoDjIgLnJlbGlhbnQudjEuTUNQQXR0ZW50aW9uU2V2ZXJpdHkSDAoEcmFuaxgCIAEoBRIOCgZyZWFzb24YAyABKAkSDgoGZGV0YWlsGAQgASgJEigKA2ZpeBgFIAEoDjIbLnJlbGlhbnQudjEuTUNQQXR0ZW50aW9uRml4EhAKCGZpeF9ub3RlGAYgASgJEhgKC3JlcGxhY2VtZW50GAcgASgJSACIAQESEwoLbmVlZHNfc2V0dXAYCCABKAgSFwoKc2V0dXBfbm90ZRgJIAEoCUgBiAEBQg4KDF9yZXBsYWNlbWVudEINCgtfc2V0dXBfbm90ZSKFAgoLQ29uZmlnRmllbGQSCwoDa2V5GAEgASgJEg0KBWxhYmVsGAIgASgJEgwKBHR5cGUYAyABKAkSEAoIcmVxdWlyZWQYBCABKAgSGAoLcGxhY2Vob2xkZXIYBSABKAlIAIgBARIWCgloZWxwX3RleHQYBiABKAlIAYgBARIdChB2YWxpZGF0aW9uX3JlZ2V4GAcgASgJSAKIAQESHwoSdmFsaWRhdGlvbl9tZXNzYWdlGAggASgJSAOIAQFCDgoMX3BsYWNlaG9sZGVyQgwKCl9oZWxwX3RleHRCEwoRX3ZhbGlkYXRpb25fcmVnZXhCFQoTX3ZhbGlkYXRpb25fbWVzc2FnZSKMAwoRUmVjb21tZW5kZWRTZXJ2ZXISDAoEbmFtZRgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSEAoIY2F0ZWdvcnkYBCABKAkSGwoOc2V0dXBfcmVxdWlyZWQYBSABKAhIAIgBARIfChJzZXR1cF9pbnN0cnVjdGlvbnMYBiABKAlIAYgBARIcCg9jb25maWdfdGVtcGxhdGUYByABKAlIAogBARIuCg1jb25maWdfZmllbGRzGAggAygLMhcucmVsaWFudC52MS5Db25maWdGaWVsZBIVCghkb2NzX3VybBgJIAEoCUgDiAEBEisKBmNvbmZpZxgKIAEoCzIbLnJlbGlhbnQudjEuTUNQU2VydmVyQ29uZmlnEhEKCWluc3RhbGxlZBgLIAEoCEIRCg9fc2V0dXBfcmVxdWlyZWRCFQoTX3NldHVwX2luc3RydWN0aW9uc0ISChBfY29uZmlnX3RlbXBsYXRlQgsKCV9kb2NzX3VybCIwChJMaXN0U2VydmVyc1JlcXVlc3QSGgoKcHJvamVjdF9pZBgBIAEoCUIGukgDyAEBIkwKE0xpc3RTZXJ2ZXJzUmVzcG9uc2USJgoHc2VydmVycxgBIAMoCzIVLnJlbGlhbnQudjEuTUNQU2VydmVyEg0KBXRvdGFsGAIgASgFIjQKEEdldFNlcnZlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIjoKEUdldFNlcnZlclJlc3BvbnNlEiUKBnNlcnZlchgBIAEoCzIVLnJlbGlhbnQudjEuTUNQU2VydmVyIjkKFUdldFNlcnZlclRvb2xzUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBG5hbWUYAiABKAkiSwoWR2V0U2VydmVyVG9vbHNSZXNwb25zZRIiCgV0b29scxgBIAMoCzITLnJlbGlhbnQudjEuTUNQVG9vbBINCgV0b3RhbBgCIAEoBSKNAQoUSW5zdGFsbFNlcnZlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEisKBmNvbmZpZxgDIAEoCzIbLnJlbGlhbnQudjEuTUNQU2VydmVyQ29uZmlnEiYKBXNjb3BlGAQgASgOMhcucmVsaWFudC52MS5Db25maWdTY29wZSJHChVJbnN0YWxsU2VydmVyUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEgwKBG5hbWUYAyABKAkiOgoWVW5pbnN0YWxsU2VydmVyUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBG5hbWUYAiABKAkiSQoXVW5pbnN0YWxsU2VydmVyUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEgwKBG5hbWUYAyABKAkiOAoUUmVzdGFydFNlcnZlclJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIkcKFVJlc3RhcnRTZXJ2ZXJSZXNwb25zZRIPCgdzdWNjZXNzGAEgASgIEg8KB21lc3NhZ2UYAiABKAkSDAoEbmFtZRgDIAEoCSI0ChZMaXN0UmVjb21tZW5kZWRSZXF1ZXN0EhoKCnByb2plY3RfaWQYASABKAlCBrpIA8gBASJcChdMaXN0UmVjb21tZW5kZWRSZXNwb25zZRIyCgtyZWNvbW1lbmRlZBgBIAMoCzIdLnJlbGlhbnQudjEuUmVjb21tZW5kZWRTZXJ2ZXISDQoFdG90YWwYAiABKAUipgEKGVVwZGF0ZVNlcnZlckNvbmZpZ1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEjsKA2VudhgDIAMoCzIuLnJlbGlhbnQudjEuVXBkYXRlU2VydmVyQ29uZmlnUmVxdWVzdC5FbnZFbnRyeRoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIj4KGlVwZGF0ZVNlcnZlckNvbmZpZ1Jlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSDwoHbWVzc2FnZRgCIAEoCSJMChdTZXRTZXJ2ZXJFbmFibGVkUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHZW5hYmxlZBgDIAEoCCJbChhTZXRTZXJ2ZXJFbmFibGVkUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEgwKBG5hbWUYAyABKAkSDwoHZW5hYmxlZBgEIAEoCCJiChZNb3ZlU2VydmVyU2NvcGVSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDAoEbmFtZRgCIAEoCRImCgVzY29wZRgDIAEoDjIXLnJlbGlhbnQudjEuQ29uZmlnU2NvcGUicQoXTW92ZVNlcnZlclNjb3BlUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEgwKBG5hbWUYAyABKAkSJgoFc2NvcGUYBCABKA4yFy5yZWxpYW50LnYxLkNvbmZpZ1Njb3BlKrgBCg9NQ1BTZXJ2ZXJTdGF0dXMSIQodTUNQX1NFUlZFUl9TVEFUVVNfVU5TUEVDSUZJRUQQABIdChlNQ1BfU0VSVkVSX1NUQVRVU19IRUFMVEhZEAESHwobTUNQX1NFUlZFUl9TVEFUVVNfVU5IRUFMVEhZEAISIgoeTUNQX1NFUlZFUl9TVEFUVVNfRElTQ09OTkVDVEVEEAMSHgoaTUNQX1NFUlZFUl9TVEFUVVNfRElTQUJMRUQQBCqHAQoUTUNQQXR0ZW50aW9uU2V2ZXJpdHkSJgoiTUNQX0FUVEVOVElPTl9TRVZFUklUWV9VTlNQRUNJRklFRBAAEiMKH01DUF9BVFRFTlRJT05fU0VWRVJJVFlfQ1JJVElDQUwQARIiCh5NQ1BfQVRURU5USU9OX1NFVkVSSVRZX1dBUk5JTkcQAipxCg9NQ1BBdHRlbnRpb25GaXgSIQodTUNQX0FUVEVOVElPTl9GSVhfVU5TUEVDSUZJRUQQABIdChlNQ1BfQVRURU5USU9OX0ZJWF9SRVBMQUNFEAESHAoYTUNQX0FUVEVOVElPTl9GSVhfUkVNT1ZFEAIy0AoKCk1DUFNlcnZpY2USUAoLTGlzdFNlcnZlcnMSHi5yZWxpYW50LnYxLkxpc3RTZXJ2ZXJzUmVxdWVzdBofLnJlbGlhbnQudjEuTGlzdFNlcnZlcnNSZXNwb25zZSIAEkoKCUdldFNlcnZlchIcLnJlbGlhbnQudjEuR2V0U2VydmVyUmVxdWVzdBodLnJlbGlhbnQudjEuR2V0U2VydmVyUmVzcG9uc2UiABJZCg5HZXRTZXJ2ZXJUb29scxIhLnJlbGlhbnQudjEuR2V0U2VydmVyVG9vbHNSZXF1ZXN0GiIucmVsaWFudC52MS5HZXRTZXJ2ZXJUb29sc1Jlc3BvbnNlIgASngEKDUluc3RhbGxTZXJ2ZXISIC5yZWxpYW50LnYxLkluc3RhbGxTZXJ2ZXJSZXF1ZXN0GiEucmVsaWFudC52MS5JbnN0YWxsU2VydmVyUmVzcG9uc2UiSKK7GEQ6QgoHaW5zdGFsbBISCgptY3Bfc2VydmVyEgRuYW1lKgpwcm9qZWN0X2lkKgVzY29wZSoQcmVzcG9uc2Uuc3VjY2VzcxKNAQoPVW5pbnN0YWxsU2VydmVyEiIucmVsaWFudC52MS5Vbmluc3RhbGxTZXJ2ZXJSZXF1ZXN0GiMucmVsaWFudC52MS5Vbmluc3RhbGxTZXJ2ZXJSZXNwb25zZSIxorsYLTorCgl1bmluc3RhbGwSEgoKbWNwX3NlcnZlchIEbmFtZSoKcHJvamVjdF9pZBK/AQoNUmVzdGFydFNlcnZlchIgLnJlbGlhbnQudjEuUmVzdGFydFNlcnZlclJlcXVlc3QaIS5yZWxpYW50LnYxLlJlc3RhcnRTZXJ2ZXJSZXNwb25zZSJporsYZTpjOmFyZXN0YXJ0cyBhIHNlcnZlciBwcm9jZXNzIGZyb20gaXRzIHVuY2hhbmdlZCBjb25maWc6IHJ1bnRpbWUgcmVjb3ZlcnksIG5vdCBhIGNvbmZpZ3VyYXRpb24gY2hhbmdlEl8KD0xpc3RSZWNvbW1lbmRlZBIiLnJlbGlhbnQudjEuTGlzdFJlY29tbWVuZGVkUmVxdWVzdBojLnJlbGlhbnQudjEuTGlzdFJlY29tbWVuZGVkUmVzcG9uc2UiA5ACARKaAQoSVXBkYXRlU2VydmVyQ29uZmlnEiUucmVsaWFudC52MS5VcGRhdGVTZXJ2ZXJDb25maWdSZXF1ZXN0GiYucmVsaWFudC52MS5VcGRhdGVTZXJ2ZXJDb25maWdSZXNwb25zZSI1orsYMTovCg11cGRhdGVfY29uZmlnEhIKCm1jcF9zZXJ2ZXISBG5hbWUqCnByb2plY3RfaWQSrQEKEFNldFNlcnZlckVuYWJsZWQSIy5yZWxpYW50LnYxLlNldFNlcnZlckVuYWJsZWRSZXF1ZXN0GiQucmVsaWFudC52MS5TZXRTZXJ2ZXJFbmFibGVkUmVzcG9uc2UiTqK7GEo6SAoLc2V0X2VuYWJsZWQSEgoKbWNwX3NlcnZlchIEbmFtZSoKcHJvamVjdF9pZCoHZW5hYmxlZCoQcmVzcG9uc2Uuc3VjY2VzcxKnAQoPTW92ZVNlcnZlclNjb3BlEiIucmVsaWFudC52MS5Nb3ZlU2VydmVyU2NvcGVSZXF1ZXN0GiMucmVsaWFudC52MS5Nb3ZlU2VydmVyU2NvcGVSZXNwb25zZSJLorsYRzpFCgptb3ZlX3Njb3BlEhIKCm1jcF9zZXJ2ZXISBG5hbWUqCnByb2plY3RfaWQqBXNjb3BlKhByZXNwb25zZS5zdWNjZXNzQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_reliant_v1_common]);
 
 /**
  * MCPServerConfig represents the configuration for an MCP server
@@ -199,6 +199,17 @@ export type MCPServer = Message<"reliant.v1.MCPServer"> & {
    * @generated from field: optional string recommended_name = 13;
    */
   recommendedName?: string | undefined;
+
+  /**
+   * Why this server needs attention and what fixing it does: set only for an
+   * enabled server whose configuration runs something Reliant once
+   * recommended and now knows to be broken or unsafe, matched on what it runs
+   * (transport, command and args), never on its name. Nothing changes until
+   * the user acts on it.
+   *
+   * @generated from field: optional reliant.v1.MCPServerAttention attention = 14;
+   */
+  attention?: MCPServerAttention | undefined;
 };
 
 /**
@@ -207,6 +218,84 @@ export type MCPServer = Message<"reliant.v1.MCPServer"> & {
  */
 export const MCPServerSchema: GenMessage<MCPServer> = /*@__PURE__*/
   messageDesc(file_reliant_v1_mcp, 3);
+
+/**
+ * MCPServerAttention is a problem with an installed server and its fix, worded
+ * for the user.
+ *
+ * @generated from message reliant.v1.MCPServerAttention
+ */
+export type MCPServerAttention = Message<"reliant.v1.MCPServerAttention"> & {
+  /**
+   * @generated from field: reliant.v1.MCPAttentionSeverity severity = 1;
+   */
+  severity: MCPAttentionSeverity;
+
+  /**
+   * Orders servers that need attention, worst first: the lowest rank first.
+   *
+   * @generated from field: int32 rank = 2;
+   */
+  rank: number;
+
+  /**
+   * The problem in a few words, such as "Searches hang".
+   *
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+
+  /**
+   * The problem in a sentence or two.
+   *
+   * @generated from field: string detail = 4;
+   */
+  detail: string;
+
+  /**
+   * @generated from field: reliant.v1.MCPAttentionFix fix = 5;
+   */
+  fix: MCPAttentionFix;
+
+  /**
+   * What the fix button does, written to follow its name ("Replace" or
+   * "Remove"), such as "switches to Linear's own server.".
+   *
+   * @generated from field: string fix_note = 6;
+   */
+  fixNote: string;
+
+  /**
+   * REPLACE: the ListRecommended entry whose config replaces this one.
+   *
+   * @generated from field: optional string replacement = 7;
+   */
+  replacement?: string | undefined;
+
+  /**
+   * REPLACE: a setting the replacement requires has no stored value under its
+   * key in the server's scope, so the fix opens setup instead of installing at
+   * once.
+   *
+   * @generated from field: bool needs_setup = 8;
+   */
+  needsSetup: boolean;
+
+  /**
+   * REPLACE with setup: what the setup window says first, when it needs more
+   * than the replacement entry's own setup_instructions.
+   *
+   * @generated from field: optional string setup_note = 9;
+   */
+  setupNote?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.MCPServerAttention.
+ * Use `create(MCPServerAttentionSchema)` to create a new message.
+ */
+export const MCPServerAttentionSchema: GenMessage<MCPServerAttention> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_mcp, 4);
 
 /**
  * ConfigField represents a configuration field that needs user input
@@ -262,7 +351,7 @@ export type ConfigField = Message<"reliant.v1.ConfigField"> & {
  * Use `create(ConfigFieldSchema)` to create a new message.
  */
 export const ConfigFieldSchema: GenMessage<ConfigField> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 4);
+  messageDesc(file_reliant_v1_mcp, 5);
 
 /**
  * RecommendedServer represents a recommended MCP server that can be installed
@@ -331,7 +420,7 @@ export type RecommendedServer = Message<"reliant.v1.RecommendedServer"> & {
  * Use `create(RecommendedServerSchema)` to create a new message.
  */
 export const RecommendedServerSchema: GenMessage<RecommendedServer> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 5);
+  messageDesc(file_reliant_v1_mcp, 6);
 
 /**
  * @generated from message reliant.v1.ListServersRequest
@@ -348,7 +437,7 @@ export type ListServersRequest = Message<"reliant.v1.ListServersRequest"> & {
  * Use `create(ListServersRequestSchema)` to create a new message.
  */
 export const ListServersRequestSchema: GenMessage<ListServersRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 6);
+  messageDesc(file_reliant_v1_mcp, 7);
 
 /**
  * @generated from message reliant.v1.ListServersResponse
@@ -370,7 +459,7 @@ export type ListServersResponse = Message<"reliant.v1.ListServersResponse"> & {
  * Use `create(ListServersResponseSchema)` to create a new message.
  */
 export const ListServersResponseSchema: GenMessage<ListServersResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 7);
+  messageDesc(file_reliant_v1_mcp, 8);
 
 /**
  * @generated from message reliant.v1.GetServerRequest
@@ -392,7 +481,7 @@ export type GetServerRequest = Message<"reliant.v1.GetServerRequest"> & {
  * Use `create(GetServerRequestSchema)` to create a new message.
  */
 export const GetServerRequestSchema: GenMessage<GetServerRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 8);
+  messageDesc(file_reliant_v1_mcp, 9);
 
 /**
  * @generated from message reliant.v1.GetServerResponse
@@ -409,7 +498,7 @@ export type GetServerResponse = Message<"reliant.v1.GetServerResponse"> & {
  * Use `create(GetServerResponseSchema)` to create a new message.
  */
 export const GetServerResponseSchema: GenMessage<GetServerResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 9);
+  messageDesc(file_reliant_v1_mcp, 10);
 
 /**
  * @generated from message reliant.v1.GetServerToolsRequest
@@ -431,7 +520,7 @@ export type GetServerToolsRequest = Message<"reliant.v1.GetServerToolsRequest"> 
  * Use `create(GetServerToolsRequestSchema)` to create a new message.
  */
 export const GetServerToolsRequestSchema: GenMessage<GetServerToolsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 10);
+  messageDesc(file_reliant_v1_mcp, 11);
 
 /**
  * @generated from message reliant.v1.GetServerToolsResponse
@@ -453,7 +542,7 @@ export type GetServerToolsResponse = Message<"reliant.v1.GetServerToolsResponse"
  * Use `create(GetServerToolsResponseSchema)` to create a new message.
  */
 export const GetServerToolsResponseSchema: GenMessage<GetServerToolsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 11);
+  messageDesc(file_reliant_v1_mcp, 12);
 
 /**
  * @generated from message reliant.v1.InstallServerRequest
@@ -487,7 +576,7 @@ export type InstallServerRequest = Message<"reliant.v1.InstallServerRequest"> & 
  * Use `create(InstallServerRequestSchema)` to create a new message.
  */
 export const InstallServerRequestSchema: GenMessage<InstallServerRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 12);
+  messageDesc(file_reliant_v1_mcp, 13);
 
 /**
  * @generated from message reliant.v1.InstallServerResponse
@@ -514,7 +603,7 @@ export type InstallServerResponse = Message<"reliant.v1.InstallServerResponse"> 
  * Use `create(InstallServerResponseSchema)` to create a new message.
  */
 export const InstallServerResponseSchema: GenMessage<InstallServerResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 13);
+  messageDesc(file_reliant_v1_mcp, 14);
 
 /**
  * @generated from message reliant.v1.UninstallServerRequest
@@ -536,7 +625,7 @@ export type UninstallServerRequest = Message<"reliant.v1.UninstallServerRequest"
  * Use `create(UninstallServerRequestSchema)` to create a new message.
  */
 export const UninstallServerRequestSchema: GenMessage<UninstallServerRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 14);
+  messageDesc(file_reliant_v1_mcp, 15);
 
 /**
  * @generated from message reliant.v1.UninstallServerResponse
@@ -563,7 +652,7 @@ export type UninstallServerResponse = Message<"reliant.v1.UninstallServerRespons
  * Use `create(UninstallServerResponseSchema)` to create a new message.
  */
 export const UninstallServerResponseSchema: GenMessage<UninstallServerResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 15);
+  messageDesc(file_reliant_v1_mcp, 16);
 
 /**
  * @generated from message reliant.v1.RestartServerRequest
@@ -585,7 +674,7 @@ export type RestartServerRequest = Message<"reliant.v1.RestartServerRequest"> & 
  * Use `create(RestartServerRequestSchema)` to create a new message.
  */
 export const RestartServerRequestSchema: GenMessage<RestartServerRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 16);
+  messageDesc(file_reliant_v1_mcp, 17);
 
 /**
  * @generated from message reliant.v1.RestartServerResponse
@@ -612,7 +701,7 @@ export type RestartServerResponse = Message<"reliant.v1.RestartServerResponse"> 
  * Use `create(RestartServerResponseSchema)` to create a new message.
  */
 export const RestartServerResponseSchema: GenMessage<RestartServerResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 17);
+  messageDesc(file_reliant_v1_mcp, 18);
 
 /**
  * @generated from message reliant.v1.ListRecommendedRequest
@@ -629,7 +718,7 @@ export type ListRecommendedRequest = Message<"reliant.v1.ListRecommendedRequest"
  * Use `create(ListRecommendedRequestSchema)` to create a new message.
  */
 export const ListRecommendedRequestSchema: GenMessage<ListRecommendedRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 18);
+  messageDesc(file_reliant_v1_mcp, 19);
 
 /**
  * @generated from message reliant.v1.ListRecommendedResponse
@@ -651,7 +740,7 @@ export type ListRecommendedResponse = Message<"reliant.v1.ListRecommendedRespons
  * Use `create(ListRecommendedResponseSchema)` to create a new message.
  */
 export const ListRecommendedResponseSchema: GenMessage<ListRecommendedResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 19);
+  messageDesc(file_reliant_v1_mcp, 20);
 
 /**
  * @generated from message reliant.v1.UpdateServerConfigRequest
@@ -678,7 +767,7 @@ export type UpdateServerConfigRequest = Message<"reliant.v1.UpdateServerConfigRe
  * Use `create(UpdateServerConfigRequestSchema)` to create a new message.
  */
 export const UpdateServerConfigRequestSchema: GenMessage<UpdateServerConfigRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 20);
+  messageDesc(file_reliant_v1_mcp, 21);
 
 /**
  * @generated from message reliant.v1.UpdateServerConfigResponse
@@ -700,7 +789,7 @@ export type UpdateServerConfigResponse = Message<"reliant.v1.UpdateServerConfigR
  * Use `create(UpdateServerConfigResponseSchema)` to create a new message.
  */
 export const UpdateServerConfigResponseSchema: GenMessage<UpdateServerConfigResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 21);
+  messageDesc(file_reliant_v1_mcp, 22);
 
 /**
  * @generated from message reliant.v1.SetServerEnabledRequest
@@ -727,7 +816,7 @@ export type SetServerEnabledRequest = Message<"reliant.v1.SetServerEnabledReques
  * Use `create(SetServerEnabledRequestSchema)` to create a new message.
  */
 export const SetServerEnabledRequestSchema: GenMessage<SetServerEnabledRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 22);
+  messageDesc(file_reliant_v1_mcp, 23);
 
 /**
  * @generated from message reliant.v1.SetServerEnabledResponse
@@ -759,7 +848,7 @@ export type SetServerEnabledResponse = Message<"reliant.v1.SetServerEnabledRespo
  * Use `create(SetServerEnabledResponseSchema)` to create a new message.
  */
 export const SetServerEnabledResponseSchema: GenMessage<SetServerEnabledResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 23);
+  messageDesc(file_reliant_v1_mcp, 24);
 
 /**
  * @generated from message reliant.v1.MoveServerScopeRequest
@@ -786,7 +875,7 @@ export type MoveServerScopeRequest = Message<"reliant.v1.MoveServerScopeRequest"
  * Use `create(MoveServerScopeRequestSchema)` to create a new message.
  */
 export const MoveServerScopeRequestSchema: GenMessage<MoveServerScopeRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 24);
+  messageDesc(file_reliant_v1_mcp, 25);
 
 /**
  * @generated from message reliant.v1.MoveServerScopeResponse
@@ -818,7 +907,7 @@ export type MoveServerScopeResponse = Message<"reliant.v1.MoveServerScopeRespons
  * Use `create(MoveServerScopeResponseSchema)` to create a new message.
  */
 export const MoveServerScopeResponseSchema: GenMessage<MoveServerScopeResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_mcp, 25);
+  messageDesc(file_reliant_v1_mcp, 26);
 
 /**
  * MCPServerStatus indicates the health state of an MCP server
@@ -857,6 +946,71 @@ export enum MCPServerStatus {
  */
 export const MCPServerStatusSchema: GenEnum<MCPServerStatus> = /*@__PURE__*/
   enumDesc(file_reliant_v1_mcp, 0);
+
+/**
+ * How much harm a server that needs attention can do (MCPServerAttention).
+ *
+ * @generated from enum reliant.v1.MCPAttentionSeverity
+ */
+export enum MCPAttentionSeverity {
+  /**
+   * @generated from enum value: MCP_ATTENTION_SEVERITY_UNSPECIFIED = 0;
+   */
+  MCP_ATTENTION_SEVERITY_UNSPECIFIED = 0,
+
+  /**
+   * It can do harm as it runs, such as change data it should only read.
+   *
+   * @generated from enum value: MCP_ATTENTION_SEVERITY_CRITICAL = 1;
+   */
+  MCP_ATTENTION_SEVERITY_CRITICAL = 1,
+
+  /**
+   * It fails, or is no longer maintained.
+   *
+   * @generated from enum value: MCP_ATTENTION_SEVERITY_WARNING = 2;
+   */
+  MCP_ATTENTION_SEVERITY_WARNING = 2,
+}
+
+/**
+ * Describes the enum reliant.v1.MCPAttentionSeverity.
+ */
+export const MCPAttentionSeveritySchema: GenEnum<MCPAttentionSeverity> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_mcp, 1);
+
+/**
+ * What fixing a server that needs attention does (MCPServerAttention).
+ *
+ * @generated from enum reliant.v1.MCPAttentionFix
+ */
+export enum MCPAttentionFix {
+  /**
+   * @generated from enum value: MCP_ATTENTION_FIX_UNSPECIFIED = 0;
+   */
+  MCP_ATTENTION_FIX_UNSPECIFIED = 0,
+
+  /**
+   * InstallServer the replacement entry's config under the server's own name,
+   * in the scope it is shown from (MCPServer.scope).
+   *
+   * @generated from enum value: MCP_ATTENTION_FIX_REPLACE = 1;
+   */
+  MCP_ATTENTION_FIX_REPLACE = 1,
+
+  /**
+   * UninstallServer: there is no replacement.
+   *
+   * @generated from enum value: MCP_ATTENTION_FIX_REMOVE = 2;
+   */
+  MCP_ATTENTION_FIX_REMOVE = 2,
+}
+
+/**
+ * Describes the enum reliant.v1.MCPAttentionFix.
+ */
+export const MCPAttentionFixSchema: GenEnum<MCPAttentionFix> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_mcp, 2);
 
 /**
  * MCPService handles MCP (Model Context Protocol) server management

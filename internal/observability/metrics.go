@@ -664,5 +664,8 @@ func initMetrics() {
 		WaitDeliveryRetries,
 		WaitNudges,
 		WaitRateLimited,
+		// Trigger inbox
+		TriggerDeliveryOutcomes,
+		TriggerDeliveryRejections,
 	)
 }

@@ -61,7 +61,7 @@ type API struct {
 	DaemonEvents      *DaemonEventsConsumer
 	// GitHubAccess is nil without RELIANT_GITHUB_WEBHOOK_SECRET.
 	GitHubAccess *GitHubAccessLoop
-	// LinearAccess is nil without a Linear OAuth client.
+	// LinearAccess is nil without a Linear OAuth client and webhook secret.
 	LinearAccess *LinearAccessLoop
 	Reconciler   *WorkflowReconciler
 	// KeySweep is nil without a control plane.

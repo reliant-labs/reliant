@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -86,37 +87,69 @@ const runChildOfSQL = `
               AND te.payload->>'parent_chat_id' = ?1::text
               AND te.chat_id IS NOT NULL)`
 
-// runChatsWithActiveWorkflowSQL narrows the runs to chats with an ACTIVE
-// workflow. It changes no result where it is applied (onlyActiveRoots):
-// display_state stays the filter, and every run it can keep has an ACTIVE
-// root, which is a workflow of its own chat (a run's root workflow is its
-// chat's). What it changes is the plan. display_state is computed per row,
-// so a filter on it alone made Postgres read every chat the user owns
-// through chats_with_activity, then keep the few that are live: for the
-// heaviest prod account (8,967 unarchived of 121,785 chats on 2026-12-01)
-// a Seq Scan of chats and a hash of every workflow, 355ms warm and past the
-// web client's 10s budget under load (obs f0bf5f96: the side nav's live-run
-// count, useLiveRuns). With this the plan starts from idx_workflows_state's
-// few dozen ACTIVE workflows and probes chats by key: 5ms on the same data.
-// The state is a literal, not a parameter, so even a generic plan estimates
-// it from the column's statistics (few ACTIVE rows) as the view's own
-// probes are.
-var runChatsWithActiveWorkflowSQL = fmt.Sprintf(`r.chat_id IN (SELECT w.chat_id FROM workflows w WHERE w.state = %d)`, int32(core.WorkflowStateActive))
-
-// onlyActiveRoots reports whether every display state asked for is one an
-// ACTIVE root workflow derives: running, needs-input, waiting for a machine.
-func onlyActiveRoots(states []core.RunDisplayState) bool {
-	if len(states) == 0 {
-		return false
-	}
+// runStateChatsSQL narrows the runs to the chats that can be in one of states:
+// those with a workflow in the lifecycle those states derive from. It is ""
+// when it would not narrow (COMPLETED is asked for).
+//
+// It changes no result: display_state stays the filter, and a run's root
+// workflow is a workflow of its own chat, so every run the filter keeps is in
+// this set. What it changes is the plan. display_state is computed per row, so
+// a filter on it alone makes Postgres walk every chat the user owns, newest
+// first, until the page is full. States few runs are in never fill it: on the
+// heaviest prod account (183,744 chats on 2026-12-23) the Runs page's Live
+// filter matched about 45 and ran past the web client's 10s budget (obs
+// f0bf5f96). With this the plan starts from idx_workflows_state and probes
+// chats by key.
+//
+// Almost every run ends COMPLETED, so a page of those fills at once from the
+// newest chats, and starting from the workflows would read nearly all of them.
+//
+// A queued run may have no root workflow row, so no workflow finds it: those
+// chats come from idx_chats_no_root_workflow. A chat naming a root that does
+// not exist does not arise: every chat is created with its root workflow in one
+// transaction, and they are deleted in one.
+//
+// The states are literals, not parameters, so even a generic plan estimates
+// them from the columns' statistics as the view's own probes are.
+func runStateChatsSQL(userID string, states []core.RunDisplayState) (string, []any) {
+	var pending, active bool
+	var stopReasons []core.WorkflowStopReason
 	for _, st := range states {
 		switch st {
+		case core.RunDisplayQueued:
+			pending = true
 		case core.RunDisplayRunning, core.RunDisplayNeedsInput, core.RunDisplayWaitingForMachine:
+			active = true
+		case core.RunDisplayPaused:
+			stopReasons = append(stopReasons, core.StopReasonPaused)
+		case core.RunDisplayFailed:
+			stopReasons = append(stopReasons, core.StopReasonFailed)
+		case core.RunDisplayCancelled:
+			stopReasons = append(stopReasons, core.StopReasonCancelled)
 		default:
-			return false
+			return "", nil
 		}
 	}
-	return true
+	var lifecycles []string
+	if pending {
+		lifecycles = append(lifecycles, fmt.Sprintf("w.state = %d", int32(core.WorkflowStatePending)))
+	}
+	if active {
+		lifecycles = append(lifecycles, fmt.Sprintf("w.state = %d", int32(core.WorkflowStateActive)))
+	}
+	for _, reason := range stopReasons {
+		lifecycles = append(lifecycles, fmt.Sprintf("(w.state = %d AND w.stop_reason = %d)", int32(core.WorkflowStateStopped), int32(reason)))
+	}
+	if len(lifecycles) == 0 {
+		return "", nil
+	}
+	var args []any
+	chats := "SELECT w.chat_id FROM workflows w WHERE " + strings.Join(lifecycles, " OR ")
+	if pending {
+		chats += " UNION ALL SELECT nr.id FROM chats nr WHERE nr.user_id = ? AND nr.workflow_id IS NULL"
+		args = append(args, userID)
+	}
+	return "r.chat_id IN (" + chats + ")", args
 }
 
 var runRowColumns = columnsOf[runRow]("r")
@@ -195,6 +228,19 @@ func ListRuns(ctx context.Context, db orm.Context, filters core.RunListFilters) 
 		return nil, false, fmt.Errorf("a page cursor cannot be combined with last-active ordering")
 	}
 
+	var rows []runRow
+	if err := listRunsQuery(db, filters).Scan(ctx, &rows); err != nil {
+		return nil, false, fmt.Errorf("failed to list runs: %w", err)
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	return runItems(rows), hasMore, nil
+}
+
+// listRunsQuery selects ListRuns' page of filters, and one row more.
+func listRunsQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQuery {
 	q := selectRuns(db, filters.UserID, filters.ParentChatID, "")
 	if !filters.IncludeArchived {
 		q = q.Where("r.chat_state IS DISTINCT FROM ?", core.ChatStateArchived)
@@ -219,8 +265,8 @@ func ListRuns(ctx context.Context, db orm.Context, filters core.RunListFilters) 
 			states[i] = int32(st)
 		}
 		q = q.Where("r.display_state = ANY(?)", pgdialect.Array(states))
-		if onlyActiveRoots(filters.DisplayStates) {
-			q = q.Where(runChatsWithActiveWorkflowSQL)
+		if narrowed, args := runStateChatsSQL(filters.UserID, filters.DisplayStates); narrowed != "" {
+			q = q.Where(narrowed, args...)
 		}
 	}
 	if filters.StartedAfter != nil {
@@ -239,17 +285,7 @@ func ListRuns(ctx context.Context, db orm.Context, filters core.RunListFilters) 
 		q = q.OrderExpr("r.last_active DESC NULLS LAST")
 	}
 	// One extra row tells us whether another page exists without a count.
-	q = q.OrderExpr("r.created_at DESC, r.chat_id DESC").Limit(int64(limit + 1))
-
-	var rows []runRow
-	if err := q.Scan(ctx, &rows); err != nil {
-		return nil, false, fmt.Errorf("failed to list runs: %w", err)
-	}
-	hasMore := len(rows) > limit
-	if hasMore {
-		rows = rows[:limit]
-	}
-	return runItems(rows), hasMore, nil
+	return q.OrderExpr("r.created_at DESC, r.chat_id DESC").Limit(int64(filters.Limit + 1))
 }
 
 // LastRunPerWorkflow returns each workflow name's newest run, ordered by

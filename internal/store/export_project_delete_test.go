@@ -16,8 +16,12 @@ func DeleteUserProjectInSlices(ctx context.Context, db orm.Context, id, userID s
 	return deleteUserProject(ctx, db, id, userID, nil, sizes)
 }
 
+// WorktreeUpdateSliceSQL removes a slice of the updates that name a project's
+// worktrees: ?0 the project, ?1 the slice's rows.
+const WorktreeUpdateSliceSQL = worktreeUpdateSliceSQL
+
 // ChatIndexTx is the transaction each thinning slice of a project's delete, and
-// each batch of its chats, runs in.
+// each batch of its chats and worktrees, runs in.
 func ChatIndexTx(ctx context.Context, db orm.Context, f func(ctx context.Context) error) error {
 	return chatIndexTx(ctx, db, f)
 }

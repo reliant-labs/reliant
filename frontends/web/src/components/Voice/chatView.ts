@@ -55,16 +55,26 @@ function messageLine(m: Message): string | null {
   return parts.length > 0 ? `${speakerOf(m)}: ${parts.join(" ")}` : null;
 }
 
-/** The chat in at most `max` characters, oldest line first; "" for a chat with nothing to show. */
-export function chatView(chat: Pick<Chat, "title" | "activity"> | undefined, messages: readonly Message[], max: number): string {
+const EARLIER = "[Earlier messages are not shown.]";
+
+/**
+ * The chat in at most `max` characters, oldest line first; "" for a chat with
+ * nothing to show. `hasMore`: there are messages before `messages`.
+ */
+export function chatView(chat: Pick<Chat, "title" | "activity"> | undefined, messages: readonly Message[], max: number, hasMore = false): string {
   const head = chat ? `"${clip(chat.title || "Untitled chat", 120)}" is ${activityOf(chat)}.\n` : "";
   const lines: string[] = [];
-  let size = head.length;
+  let size = head.length + EARLIER.length + 1;
+  let cut = hasMore;
   // The newest that fit: what a person asks about is where the chat is now.
   for (const line of [...messages].sort(bySeq).reverse().flatMap((m) => messageLine(m) ?? [])) {
     size += line.length + 1;
-    if (size > max) break;
+    if (size > max) {
+      cut = true;
+      break;
+    }
     lines.unshift(line);
   }
+  if (cut) lines.unshift(EARLIER);
   return `${head}${lines.join("\n")}`;
 }

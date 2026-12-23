@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { type MCPServer, type RecommendedServer, ConfigScope, isMcpServerStatusUnknown } from "../../hooks/mcp-queries";
 import Input from "../forge-ui/input";
 import Button from "@/components/forge-ui/button";
+import { MCPAttentionPanel, type AttentionServer } from "./MCPAttentionPanel";
 import { MCPServerListItem } from "./MCPServerListItem";
 import { MCPTabs } from "./MCPTabs";
 import { getMcpIconUrl } from "./mcpAvatar";
@@ -25,6 +26,10 @@ interface MCPInstalledTabProps {
   onMoveScope: (name: string, scope: ConfigScope) => void;
   onViewTools: (name: string) => void;
   onRemove: (name: string) => void;
+  /** Replace on a server that needs attention (MCPServer.attention). */
+  onReplace?: (server: AttentionServer) => void;
+  /** Servers whose attention fix is in flight. */
+  attentionBusy?: ReadonlySet<string>;
   onGoToDiscover: () => void;
   loadingActions?: Record<string, "configure" | "restart" | "remove" | "toggle" | "scope" | "tools" | null>;
 }
@@ -38,6 +43,8 @@ export function MCPInstalledTab({
   onMoveScope,
   onViewTools,
   onRemove,
+  onReplace,
+  attentionBusy,
   onGoToDiscover,
   loadingActions = {},
 }: MCPInstalledTabProps) {
@@ -55,6 +62,12 @@ export function MCPInstalledTab({
       const recommended = recommendedEntryFor(server, recommendedByName);
       return Boolean(recommended?.setupRequired);
     },
+    [recommendedByName],
+  );
+
+  const displayNameFor = useCallback(
+    (server: MCPServer) =>
+      server.serverInfo?.name || recommendedEntryFor(server, recommendedByName)?.displayName || server.name,
     [recommendedByName],
   );
 
@@ -147,6 +160,14 @@ export function MCPInstalledTab({
 
   return (
     <div className="space-y-4">
+      <MCPAttentionPanel
+        servers={installedServers}
+        onReplace={(server) => onReplace?.(server)}
+        onRemove={onRemove}
+        busy={attentionBusy}
+        displayNameFor={displayNameFor}
+      />
+
       <div className="forge-ui relative">
         <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
@@ -177,8 +198,7 @@ export function MCPInstalledTab({
         {filteredServers.length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
             {filteredServers.map((server) => {
-              const recommended = recommendedEntryFor(server, recommendedByName);
-              const displayName = server.serverInfo?.name || recommended?.displayName || server.name;
+              const displayName = displayNameFor(server);
               const needsSetup = isDisconnected(server) && hasSetupRequired(server);
 
               return (
@@ -195,6 +215,7 @@ export function MCPInstalledTab({
                   promptsEnabled={server.promptsEnabled}
                   error={server.lastError}
                   needsSetup={needsSetup}
+                  needsAttention={Boolean(server.attention)}
                   iconSrc={getMcpIconUrl(server.name)}
                   avatarSeedParts={[server.name, displayName, String(server.scope)]}
                   onConfigure={() => onConfigure(server)}

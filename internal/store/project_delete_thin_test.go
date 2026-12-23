@@ -331,7 +331,7 @@ func TestProjectDeleteForeignKeyChecksNeverWalkAWholeIndex(t *testing.T) {
 
 	// What the batch deletes: each table its statements name first.
 	target := regexp.MustCompile(`DELETE FROM (\w+)`)
-	var tables []string
+	tables := []string{"worktrees"} // a batch of them runs under the same settings
 	for _, step := range store.ProjectDeleteBatchSQL() {
 		if m := target.FindStringSubmatch(step); m != nil {
 			tables = append(tables, m[1])
@@ -413,8 +413,64 @@ func TestProjectDeleteForeignKeyChecksNeverWalkAWholeIndex(t *testing.T) {
 	}
 	t.Logf("%d foreign keys checked; read sequentially: %v", len(references), sequential)
 	for _, name := range sequential {
-		if name != "agent_messages.chat_id" && name != "chats.source_general_chat_id" {
+		// triggers is small: about 100 rows in prod.
+		if name != "agent_messages.chat_id" && name != "chats.source_general_chat_id" && name != "triggers.worktree_id" {
 			t.Errorf("%s has no index a delete of the row it references can use, so each row deleted reads the whole table", name)
 		}
+	}
+}
+
+// A worktree's updates cascade from it, and one worktree can hold hundreds of
+// thousands, so a batch of worktrees is not a bounded amount of work: in prod
+// (2026-12-23) one of 50 took 24.5s of its 60s. So they go in row-bounded slices
+// first, and before the chats: after them, a slice would pass every update the
+// chats' slices deleted before it found a live one to stop at.
+func TestDeleteUserProjectTakesAWorktreesUpdatesInSlices(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	const updates, rowSlice = 12, 4
+	seedPurgeChat(t, env, storetest.SeedUserID, storetest.SeedProjectID, "wt-chat")
+	mustExec(t, env, `INSERT INTO worktrees (id, project_id, name, path, branch, base_branch, created_at, updated_at, last_active)
+		VALUES ('wt-updates', $1, 'wt-updates', '/srv/wt-updates', 'b', 'main', now(), now(), now())`, storetest.SeedProjectID)
+	mustExec(t, env, `INSERT INTO user_updates (id, user_id, sequence_number, project_id, worktree_id, chat_id, update_type, entity_type, entity_id, data, created_at)
+		SELECT 'wt-uu-' || n, $1, 100000 + n, $2, 'wt-updates', CASE WHEN n % 2 = 0 THEN 'wt-chat' END, 19, 1, 'wt-updates', '{}', now()
+		FROM generate_series(1, $3::int) n`, storetest.SeedUserID, storetest.SeedProjectID, updates)
+	// What each statement took of them, the cascade included, and whether the
+	// chat was still there.
+	mustExec(t, env, `CREATE TABLE update_slices (n int, chats int)`)
+	mustExec(t, env, `CREATE FUNCTION update_slices() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		INSERT INTO update_slices SELECT count(*), (SELECT count(*) FROM chats WHERE id = 'wt-chat')
+		FROM gone WHERE worktree_id = 'wt-updates' HAVING count(*) > 0; RETURN NULL; END $$`)
+	mustExec(t, env, `CREATE TRIGGER update_slices AFTER DELETE ON user_updates REFERENCING OLD TABLE AS gone
+		FOR EACH STATEMENT EXECUTE FUNCTION update_slices()`)
+
+	// Read by worktree, through a plain index scan, as every slice is.
+	var plan []string
+	if err := store.ChatIndexTx(ctx, env.ORM, func(ctx context.Context) error {
+		return env.ORM.Bun().NewRaw(`EXPLAIN (COSTS OFF) `+store.WorktreeUpdateSliceSQL, storetest.SeedProjectID, rowSlice).Scan(ctx, &plan)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if text := strings.Join(plan, "\n"); !strings.Contains(text, "Index Scan using idx_user_updates_worktree") {
+		t.Errorf("want the updates read through a plain scan of idx_user_updates_worktree. Plan:\n%s", text)
+	}
+
+	if err := store.DeleteUserProjectInSlices(ctx, env.ORM, storetest.SeedProjectID, storetest.SeedUserID, 3, rowSlice); err != nil {
+		t.Fatal(err)
+	}
+	var total, largest, afterChat, left int
+	if err := env.SQL.QueryRowContext(ctx, `SELECT coalesce(sum(n), 0), coalesce(max(n), 0), coalesce(sum(n) FILTER (WHERE chats = 0), 0),
+		(SELECT count(*) FROM worktrees WHERE id = 'wt-updates') FROM update_slices`).Scan(&total, &largest, &afterChat, &left); err != nil {
+		t.Fatal(err)
+	}
+	if total != updates || left != 0 {
+		t.Fatalf("%d of %d updates deleted, %d worktrees left, want all and none", total, updates, left)
+	}
+	if largest > rowSlice {
+		t.Errorf("one statement deleted %d of the worktree's updates, want at most a slice of %d", largest, rowSlice)
+	}
+	if afterChat != 0 {
+		t.Errorf("%d of the worktree's updates went after the chats, want them all before", afterChat)
 	}
 }
