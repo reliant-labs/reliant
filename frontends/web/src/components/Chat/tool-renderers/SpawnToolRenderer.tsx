@@ -358,8 +358,8 @@ function SpawnPreview({ ctx }: ToolContentProps) {
       ) : loadFailed ? (
         // Said for a finished agent too: a blank card would read as one that
         // did nothing.
-        <div role="alert" className="flex items-center gap-2 px-2 py-1 text-2xs text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate">Couldn&apos;t load this agent&apos;s activity.</span>
+        <div role="alert" className="flex items-center gap-2 px-2 py-1 text-meta text-muted-foreground">
+          <span className="min-w-0 flex-1">Couldn&apos;t load this agent&apos;s activity.</span>
           <Button
             variant="ghost"
             size="xs"
