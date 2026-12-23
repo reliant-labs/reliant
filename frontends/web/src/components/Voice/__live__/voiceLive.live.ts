@@ -407,9 +407,13 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
         const arrived = async () => (await clients.chat.listMessages({ chatId: targetId, threadId: targetId, recent: 50 })).messages.some((m) => m.role === MessageRole.USER && /rollback/i.test(m.contentBlocks.map((b) => b.content ?? "").join(" ")));
         const until = now() + 30_000;
         while (!(await arrived()) && now() < until) await sleep(1000);
-        report.sent_to_chat = { arguments: sent.ev.arguments, arrived: await arrived() };
+        const sending = () => session!.getState().tools.find((t) => t.name === "send_to_chat");
+        while (sending()?.status === "running" && now() < until) await sleep(100);
+        report.sent_to_chat = { arguments: sent.ev.arguments, result: sending()?.result, arrived: await arrived() };
         // A chat whose agent is busy gets it at its next step: the tool's own answer says which.
-        expect(session.getState().tools.find((t) => t.name === "send_to_chat")?.status).toBe("ok");
+        expect(sending()?.status, sending()?.result).toBe("ok");
+        // "Not confirmed" is no error either: then only the message itself shows it got there.
+        if ((JSON.parse(sending()!.result!) as { pending?: boolean }).pending) expect(await arrived(), "the message arrived").toBe(true);
         await sleep(4000);
       } else report.confirming_question = "this server lists no light tools";
 

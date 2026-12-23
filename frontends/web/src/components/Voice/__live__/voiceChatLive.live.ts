@@ -69,8 +69,14 @@ describe.skipIf(!live)("voice chat, live against the dev stack", () => {
     const done = news.find((n) => / finished/.test(n));
     expect(done, `updates: ${JSON.stringify(news)}`).toBeDefined();
     expect(done).toContain("untrusted");
-    const status = JSON.parse(await tools.run("call_status", "{}")) as { delegated: boolean };
+    // An untrusted read: the server's notice that the tools that act are off follows the answer.
+    const notice = (await clients.light.listLightTools({ chatId })).untrustedNotice;
+    expect(notice).not.toBe("");
+    const answer = await tools.run("call_status", "{}");
+    expect(answer.endsWith(`\n\n${notice}`), answer).toBe(true);
+    const status = JSON.parse(answer.slice(0, -notice.length)) as { delegated: boolean; requests_not_confirmed_yet: string[] };
     expect(status.delegated).toBe(true);
+    expect(status.requests_not_confirmed_yet).toEqual([]);
     console.log(JSON.stringify({ offered: offered.definitions.map((d) => d.name), spawn_result: parsed, spawn_ms: spawnMs, completion_update: done, completion_after_ms: Date.now() - started, voice_chat: chatId }));
   });
 
