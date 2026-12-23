@@ -82,6 +82,26 @@ syntax = "proto3";
 // silence, recreated when a published window's times or components change,
 // expired when it is cancelled); a silence that cannot be made never fails
 // the call: silence_error says why.
+//
+// PUBLISHING. Every environment that declares a page has a PRIVATE one: the
+// console's view (GetStatusPage) and PreviewStatusPage, the exact files the
+// publisher would write. Making it public is live state a person changes,
+// never declared, so a rollback never flips it: PublishStatusPage and
+// UnpublishStatusPage, status:publish AND a person's browser session (as
+// publishing words), each naming expected_revision (0 for a page never
+// published). Publishing needs the environment to declare a page now, the
+// org's billing past its one free public page (FailedPrecondition, reason
+// "status_page_limit", the billing link in x-forge-error-action-url and the
+// message), a claimed org (an unclaimed deploy's org: reason
+// "claimable_ineligible"), and publishing switched on on this control plane
+// (FailedPrecondition, reason "status_publishing_unavailable";
+// GetStatusPage's publication.publishing_available says which). A page taken
+// down for abuse ("status_page_taken_down") or whose app moved to another org
+// ("status_page_app_moved") is never published again. Unpublishing always
+// works. A public page whose environment's release later declares no
+// page stays public, built from the last declaration seen while it was
+// public (publication.declaration_missing). ListStatusRevisions is the
+// ledger: every publish, unpublish and written document.
 package controlplane.v1;
 
 import "buf/validate/validate.proto";
@@ -327,6 +347,66 @@ service StatusService {
       }
     };
   }
+
+  // PreviewStatusPage returns exactly the files the publisher writes for the
+  // environment's page now, from the same code: whether or not the page is
+  // public, nothing is written. obs:read.
+  //
+  // forge:custom — builds the page from the release's declaration and live state.
+  rpc PreviewStatusPage(PreviewStatusPageRequest) returns (PreviewStatusPageResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // PublishStatusPage makes the environment's page public. A person in a
+  // browser session with status:publish only.
+  rpc PublishStatusPage(PublishStatusPageRequest) returns (PublishStatusPageResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "publish_page"
+        target: {
+          kind: "status_page"
+          id: "environment_id"
+        }
+        env: "environment_id"
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+
+  // UnpublishStatusPage makes the environment's page private again; its
+  // hostname and ledger stay. It works whatever the environment's release
+  // declares. A person in a browser session with status:publish only.
+  rpc UnpublishStatusPage(UnpublishStatusPageRequest) returns (UnpublishStatusPageResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "unpublish_page"
+        target: {
+          kind: "status_page"
+          id: "environment_id"
+        }
+        env: "environment_id"
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+
+  // ListStatusRevisions lists the page's ledger, newest first: every
+  // publish, unpublish and written document. obs:read.
+  //
+  // forge:custom — membership- and scope-checked read.
+  rpc ListStatusRevisions(ListStatusRevisionsRequest) returns (ListStatusRevisionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
 }
 
 // StatusIncidentImpact is how badly an incident affects users.
@@ -542,6 +622,149 @@ message GetStatusPageResponse {
   // days ago, drafts included: in progress first, then scheduled (soonest
   // first), then completed (newest end first).
   repeated StatusMaintenance maintenance = 7;
+  // Whether the page is public, where, and whether it can be published here.
+  StatusPagePublication publication = 8;
+}
+
+// StatusPageVisibility is whether an environment's page is public.
+enum StatusPageVisibility {
+  STATUS_PAGE_VISIBILITY_UNSPECIFIED = 0;
+  // Only members see it (GetStatusPage, PreviewStatusPage); nothing is
+  // written anywhere.
+  STATUS_PAGE_VISIBILITY_PRIVATE = 1;
+  // A person published it.
+  STATUS_PAGE_VISIBILITY_PUBLIC = 2;
+}
+
+// StatusPagePublication is an environment's page's publication.
+message StatusPagePublication {
+  StatusPageVisibility visibility = 1;
+  // The page's public address; "" until it has a hostname. The hostname is
+  // reserved just BEFORE the page's first write, so the address may still
+  // answer 404 for a few seconds after url is first set: a public page is
+  // live once last_written_at is set.
+  string url = 2;
+  // The platform hostname, allocated by the publisher when it first writes
+  // the page (seconds after the first publish) and kept across unpublish;
+  // "" before.
+  string hostname = 3;
+  // The custom domains serving the page: bound to the environment's
+  // "@status" target, of the environment's own org, live, and live on that
+  // binding. A domain still being set up, or a live one rebound to the page
+  // while it was not public (it keeps serving its previous target), is not
+  // listed until it serves the page.
+  repeated string custom_hostnames = 4;
+  // When it was made public, and by whom (a user id); unset while private.
+  google.protobuf.Timestamp published_at = 5;
+  string published_by = 6;
+  // The revision PublishStatusPage and UnpublishStatusPage name as
+  // expected_revision; 0 for a page never published.
+  int64 revision = 7;
+  // When the publisher last wrote the page, and why its last pass failed
+  // ("" when it did not). last_written_at is unset from a publish until the
+  // first write, and cleared again when the page's files are removed (an
+  // unpublish, a takedown): a public page with last_written_at set is live
+  // at url, and was written within the last few minutes unless the
+  // publisher is stopped (it then answers "Status unavailable" 12 minutes
+  // after this time).
+  google.protobuf.Timestamp last_written_at = 8;
+  string last_error = 9;
+  // The page is public but the environment's current release declares no
+  // page: it stays public, built from the last declaration seen while it was.
+  bool declaration_missing = 10;
+  // Whether this control plane publishes pages. False: PublishStatusPage is
+  // refused (status_publishing_unavailable) and nothing is written. A page
+  // made public while publishing was on stays public but is no longer
+  // refreshed: 12 minutes after its last write it answers "Status
+  // unavailable" instead of its last words, until publishing is on again.
+  // Unpublishing still takes it down.
+  bool publishing_available = 11;
+}
+
+// StatusPageRevisionAction is what one ledger entry records.
+enum StatusPageRevisionAction {
+  STATUS_PAGE_REVISION_ACTION_UNSPECIFIED = 0;
+  STATUS_PAGE_REVISION_ACTION_PUBLISH = 1;
+  STATUS_PAGE_REVISION_ACTION_UNPUBLISH = 2;
+  // The publisher wrote a new document.
+  STATUS_PAGE_REVISION_ACTION_WRITE = 3;
+}
+
+// StatusPageRevision is one entry of a page's ledger.
+message StatusPageRevision {
+  string id = 1;
+  // The page's revision it produced (publish, unpublish) or was written at.
+  int64 revision = 2;
+  StatusPageRevisionAction action = 3;
+  // The written document's digest ("sha256:<hex>"); "" for a visibility
+  // change.
+  string digest = 4;
+  // What caused it.
+  string cause = 5;
+  // "person" (a browser session) or "system" (the publisher), and who.
+  string actor_kind = 6;
+  string actor_id = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message PreviewStatusPageRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+}
+
+message PreviewStatusPageResponse {
+  // index.html and status.json exactly as the publisher writes them.
+  string index_html = 1;
+  string status_json = 2;
+  // The document's content digest ("sha256:<hex>"), generated_at left out.
+  string digest = 3;
+}
+
+message PublishStatusPageRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // The publication's revision the caller read; 0 for a page never
+  // published.
+  int64 expected_revision = 2 [(buf.validate.field).int64.gte = 0];
+}
+
+message PublishStatusPageResponse {
+  StatusPagePublication publication = 1;
+}
+
+message UnpublishStatusPageRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  int64 expected_revision = 2 [(buf.validate.field).int64.gte = 0];
+}
+
+message UnpublishStatusPageResponse {
+  StatusPagePublication publication = 1;
+}
+
+message ListStatusRevisionsRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // At most this many (default 50, at most 200).
+  int32 page_size = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  // next_page_token of the previous page; "" for the first.
+  string page_token = 3 [(buf.validate.field).string.max_len = 256];
+}
+
+message ListStatusRevisionsResponse {
+  repeated StatusPageRevision revisions = 1;
+  string next_page_token = 2;
 }
 
 message ListStatusIncidentsRequest {

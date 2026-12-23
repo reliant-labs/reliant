@@ -17,6 +17,7 @@ syntax = "proto3";
 // so the public contract carries no stub for it.
 package controlplane.v1;
 
+import "controlplane/v1/deploy.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -279,6 +280,14 @@ message GrantEnvironment {
   // grantable is what the CALLER may grant on this environment: what they
   // hold org-wide or bound to it, limited to environment_scopes.
   repeated string grantable = 4;
+  // project is the app the environment belongs to: its forge.yaml `name`
+  // (deploy_environments.project, DeployApp.name). Several apps each have a
+  // `dev`, so name alone does not tell environments apart. Empty for an
+  // environment recorded before environments carried their app.
+  string project = 5;
+  // kind is the environment's kind (persistent, preview, local,
+  // self_managed). UNSPECIFIED only for a kind this server does not know.
+  DeployEnvironmentKind kind = 6;
 }
 
 // EnvironmentGrantSet is the COMPLETE set of a member's environment-bound
@@ -303,8 +312,9 @@ message ListOrgMemberGrantsResponse {
   // UI renders anything outside it as disabled rather than letting a member
   // attempt an edit the server will refuse. These are ORG-WIDE grants.
   repeated string grantable = 2;
-  // environments are the org's live environments, by name, each with what
-  // the caller may grant on it.
+  // environments are the org's live environments, by app (project) and then
+  // by name, those with no app last, each with what the caller may grant on
+  // it.
   repeated GrantEnvironment environments = 3;
   // environment_scopes are the permissions that may be bound to one
   // environment (orggrants.EnvScopes); any other permission is org-wide only.
