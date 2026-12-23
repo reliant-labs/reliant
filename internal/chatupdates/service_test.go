@@ -155,6 +155,10 @@ func TestEmitUserRefetch_ScopesTheEntity(t *testing.T) {
 	assert.Equal(t, project, f.pub.users[1].EntityID)
 	assert.Equal(t, worktree, f.pub.users[2].EntityID)
 	assert.Less(t, f.pub.users[0].SequenceNumber, f.pub.users[2].SequenceNumber)
+	assert.JSONEq(t, `{"type":"worktree_changes"}`, string(f.pub.users[2].Data), "not files_only unless told")
+
+	require.NoError(t, f.svc.EmitUserRefetch(ctx, f.userID, core.RefetchWorktreeChanges, core.RefetchOpts{ProjectID: &project, WorktreeID: &worktree, FilesOnly: true}))
+	assert.JSONEq(t, `{"type":"worktree_changes","files_only":true}`, string(f.pub.users[3].Data))
 }
 
 // An empty id never reaches the log, and an unwired publisher still writes.

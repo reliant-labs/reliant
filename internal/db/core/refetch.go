@@ -29,6 +29,8 @@ const (
 // RefetchData is the JSON payload of a refetch update, on either stream.
 type RefetchData struct {
 	Type RefetchType `json:"type"`
+	// FilesOnly is RefetchOpts.FilesOnly.
+	FilesOnly bool `json:"files_only,omitempty"`
 }
 
 // RefetchOpts scopes a user-level refetch to the project, worktree or chat it
@@ -37,4 +39,9 @@ type RefetchOpts struct {
 	ProjectID  *string
 	WorktreeID *string
 	ChatID     *string
+	// FilesOnly says a RefetchWorktreeChanges is about the workspace's files
+	// alone (a tool call edited them): of its row only last_active may have
+	// moved, so no list of workspaces gained, lost or renamed one. Set it only
+	// where that is certain; an event without it may have changed the row.
+	FilesOnly bool
 }

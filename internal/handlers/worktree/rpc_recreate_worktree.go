@@ -158,6 +158,7 @@ func (s *Service) RecreateWorktree(
 
 	// Unarchive all chats associated with this worktree
 	s.unarchiveWorktreeChats(ctx, userID, worktree)
+	s.emitWorktreeChanged(ctx, userID, worktree.ProjectID, worktree.ID)
 
 	out := &reliantv1.RecreateWorktreeResponse{
 		Message: "Worktree recreated successfully from branch",
