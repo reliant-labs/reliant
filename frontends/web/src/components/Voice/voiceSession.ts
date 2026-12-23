@@ -43,6 +43,7 @@
  */
 
 import { micProblemOf, type AudioIO, type MicFrame, type MicProblem } from "./audio";
+import { withoutLongSilence, type HeldFrame } from "./heldAudio";
 import {
   DEFAULT_TUNING,
   INPUT_SAMPLE_RATE,
@@ -387,7 +388,7 @@ export class VoiceSession {
   private micLevel = { rms: 0, at: 0 };
   private outLevels: Array<{ from: number; to: number; rms: number }> = [];
   /** The mic until the server is ready for it (onMicFrame). In memory only. */
-  private held: ArrayBuffer[] = [];
+  private held: HeldFrame[] = [];
   private heldBytes = 0;
   /** The call said it was listening, and has not been ready since. */
   private promised = false;
@@ -667,7 +668,7 @@ export class VoiceSession {
     }
     // A call that starts keeps everything; one that dropped says so, and keeps what is said once it is taken again.
     if (muted || this.heldFull() || (this.state.status !== "connecting" && !this.state.hearing)) return;
-    this.held.push(frame.pcm);
+    this.held.push({ pcm: frame.pcm, rms: frame.rms });
     this.heldBytes += frame.pcm.byteLength;
     if (this.heldFull() && this.state.hearing) {
       this.state.hearing = false;
@@ -679,10 +680,10 @@ export class VoiceSession {
     return this.heldBytes >= MAX_HELD_MS * PCM_BYTES_PER_MS;
   }
 
-  /** Sends what was said before the server was ready, in order, ahead of what is said now. */
+  /** Sends what was said before the server was ready, in order, ahead of what is said now; its long silences are left out. */
   private sendHeld(): void {
     this.promised = false;
-    for (const pcm of this.held) this.ws?.send(pcm);
+    for (const { pcm } of withoutLongSilence(this.held)) this.ws?.send(pcm);
     this.dropHeld();
   }
 

@@ -160,6 +160,7 @@ model finishes.
 | `voiceTools.ts` | Puts the two together with the voice chat's; the app's own five for a server with no list |
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
+| `heldAudio.ts` | Leaves long silences out of the audio kept before the server is ready |
 | `emptyChat.ts`, `openTabs.ts` | Puts away the chat of a call in which nothing was said |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
 | `liveTranscript.ts` | The call's turns as chat messages, until their saved rows arrive |
@@ -180,6 +181,13 @@ first, in order, on `ready`.
   sounds, when the server has taken the call (`session`): by then sign-in,
   credit and the call limit have been checked. The answer still waits for the
   chat and its tools.
+- **Silence is not sent** (`heldAudio.ts`). Kept audio is worked through at
+  about the speed it was said, so each second of silence in it made the first
+  answer a second later. What could be speech goes whole, with a third of a
+  second around it; longer silences are cut, and audio with no speech is not
+  sent. Silence is judged against the room. Noise that comes and goes is kept,
+  because it might be speech. Someone who talks at once still waits for their
+  own words to be worked through.
 - **At most 30 seconds.** Then the call says "Connecting…" again and keeps no
   more, so it never says it listens to what it will not send. The server gives
   up on `settings` after 15 seconds, so this is a backstop.

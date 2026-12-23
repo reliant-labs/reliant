@@ -190,6 +190,17 @@ describe("VoiceSession", () => {
       expect(heard(ws)).toEqual(Array.from({ length: 1500 }, (_, n) => n));
     });
 
+    it("silence is not sent, and what the mic hears once it is ready always is", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      const quiet = (n: number) => t.audio.onFrame?.({ pcm: new Int16Array(320).fill(n).buffer, rms: 0.0005, at: 0 });
+      for (let n = 0; n < 200; n++) quiet(1);
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual([]);
+      quiet(2);
+      expect(heard(ws)).toEqual([2]);
+    });
+
     it("muting throws it away at once, and keeps nothing until unmuted", async () => {
       const t = setup();
       const ws = await taken(t);
