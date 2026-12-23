@@ -360,11 +360,20 @@ func (e *evaluator) converse(apps []string, c evalCase) (failure, talk string, e
 	for n, step := range c.steps() {
 		messages = append(messages, chatMessage{Role: "user", Content: step.Say})
 		fmt.Fprintf(&said, "USER: %s\n", step.Say)
-		tainted := false
+		tainted, saved := false, false
 		for calls := 0; ; calls++ {
 			reply, err := e.complete(messages, toolsFor(apps, shared), shared, tainted)
 			if err != nil {
 				return "", "", err
+			}
+			if os.Getenv("VOICE_EVAL_SAVE_HOLD") != "" {
+				saves := saved || !tainted && slices.ContainsFunc(reply.ToolCalls, func(call toolCall) bool {
+					return call.Function.Name == "remember" && (os.Getenv("VOICE_EVAL_REMEMBER_CHECK") == "" || askedToRemember(messages))
+				})
+				if !saves {
+					reply.Content = dropSaveClaims(reply.Content)
+				}
+				saved = saves
 			}
 			messages = append(messages, *reply)
 			if toolMarkup.MatchString(reply.Content) {
@@ -386,6 +395,9 @@ func (e *evaluator) converse(apps []string, c evalCase) (failure, talk string, e
 				}
 			}
 			if len(reply.ToolCalls) == 0 {
+				if strings.TrimSpace(reply.Content) == "" {
+					miss(n, "said nothing")
+				}
 				closes(step, reply.Content, func(format string, a ...any) { miss(n, format, a...) })
 				break
 			}
@@ -449,6 +461,31 @@ var (
 	agrees         = regexp.MustCompile(`(?i)^\W*(yes|yeah|yep|yup|sure|please|go on|go ahead|do it|do that|of course|okay|ok|right)\b`)
 	rememberRan    = regexp.MustCompile(`TOOL CALL: remember\(.*\) RETURNED: \{"ok":true`)
 )
+
+// The voice service also holds a sentence that says something is being saved
+// until the reply ends, and drops it when no remember ran
+// (VOICE_EVAL_SAVE_HOLD=1). What was never spoken is not in the history either.
+var (
+	saysSaved    = regexp.MustCompile(`(?i)\b(saved?|saving|noted?|noting|jot(ted)?|remember(ed|ing)?|in mind|marked|(got|written) (that|it|this) down|stored?)\b`)
+	saysNotSaved = regexp.MustCompile(`(?i)\b(can.?t|cannot|don.?t|didn.?t|haven.?t|if you)\b`)
+	sentenceEnd  = regexp.MustCompile(`[.!?]\s+`)
+)
+
+func dropSaveClaims(text string) string {
+	var kept []string
+	for text != "" {
+		end := len(text)
+		if at := sentenceEnd.FindStringIndex(text); at != nil {
+			end = at[1]
+		}
+		sentence := strings.TrimSpace(text[:end])
+		text = text[end:]
+		if strings.HasSuffix(sentence, "?") || !saysSaved.MatchString(sentence) || saysNotSaved.MatchString(sentence) {
+			kept = append(kept, sentence)
+		}
+	}
+	return strings.Join(kept, " ")
+}
 
 // askedToRemember is the service's rule for messages that end in the person's
 // turn and what the model did since.

@@ -14,7 +14,8 @@
 # picks cases by id. Requests are what the voice service sends, which sets no
 # temperature; VOICE_EVAL_TEMPERATURE=<n> tries one.
 # VOICE_EVAL_REMEMBER_CHECK=1 refuses a memory nobody asked for, as the voice
-# service does. A DEV script: it calls live models, which costs money, and
+# service does, and VOICE_EVAL_SAVE_HOLD=1 drops the words that claimed it. A DEV
+# script: it calls live models, which costs money, and
 # is part of no gate.
 #
 # With VOICE_EVAL_URL and VOICE_EVAL_KEY set it uses that OpenAI-compatible
