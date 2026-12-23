@@ -116,7 +116,7 @@ export function createClientTools(clients: ClientToolClients, opts: ClientToolsO
    */
   const list = (label: string, lines: string[], none: string, leftOut: (shown: number) => string) => {
     let size = 0;
-    const fit = lines.filter((line) => (size += line.length + 1) <= MAX_CHARS);
+    const fit = lines.filter((line, i) => (size += line.length + (i > 0 ? 1 : 0)) <= MAX_CHARS);
     const rest = leftOut(fit.length);
     return { content: [fit.length > 0 ? untrustedBlock(label, fit.join("\n"), MAX_CHARS) : none, rest].filter(Boolean).join("\n") };
   };

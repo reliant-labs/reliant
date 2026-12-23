@@ -107,6 +107,21 @@ describe("find_chats", () => {
       }
     });
 
+    it("keeps the oldest day's count when the joined body fills exactly 6,000 characters", async () => {
+      const all = byDay(100, 1).map((c) => Object.assign(c, { title: "x".repeat(120) }));
+      serve(rpc.listChats, all);
+      const body = (out: string) => out.split("«")[1].split("»")[0];
+      const initial = body(await run("find_chats"));
+      // Consume only the room left after titles, without changing the day counts.
+      all[0].id += "x".repeat(6000 - initial.length);
+      const out = await run("find_chats");
+      expect(body(out)).toHaveLength(6000);
+      expect(body(out).split("\n").at(-1)).toBe("- Tuesday 15 September: 1 chat");
+      const counts = [...body(out).matchAll(/^- (?!")[^:]+: (\d+)/gm)].map((m) => Number(m[1]));
+      expect(counts.reduce((a, b) => a + b, 0)).toBe(92);
+      expect(out).not.toContain("[cut");
+    });
+
     it("the day is the person's own, on both sides of their midnight", async () => {
       clock = new Date(2026, 0, 1, 0, 5).getTime(); // five past midnight, New Year
       const at = (id: string, ...t: [number, number, number, number, number]) => create(ChatSchema, { id, title: id, lastActive: new Date(...t).toISOString() });
