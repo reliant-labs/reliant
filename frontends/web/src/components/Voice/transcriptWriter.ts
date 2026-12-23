@@ -8,8 +8,9 @@
  * delegate as a request.
  *
  * Turns are buffered and written in batches of at most 50, one write at a
- * time, in spoken order. Each turn gets its client_turn_id (a UUID) when it
- * is buffered, so a batch that failed is retried with the same ids and the
+ * time, in spoken order. A turn's client_turn_id is its transcript entry's
+ * key (a UUID), so the saved row takes the live one's place in the timeline
+ * (liveTranscript.ts), and a batch that failed is retried with the same ids and the
  * server saves nothing twice. `flush()` is awaited on hang-up.
  */
 
@@ -86,10 +87,10 @@ export class TranscriptWriter {
     this.schedule(0);
   }
 
-  add(turn: { speaker: "person" | "agent"; text: string; cut: boolean }): void {
+  add(turn: { key?: string; speaker: "person" | "agent"; text: string; cut: boolean }): void {
     const text = turn.text.trim().slice(0, MAX_TURN_CHARS);
     if (!text) return;
-    this.buffer.push({ clientTurnId: this.newId(), speaker: turn.speaker, text, cut: turn.speaker === "agent" && turn.cut });
+    this.buffer.push({ clientTurnId: turn.key ?? this.newId(), speaker: turn.speaker, text, cut: turn.speaker === "agent" && turn.cut });
     this.failures = 0;
     this.schedule(this.batchMs);
   }

@@ -45,6 +45,7 @@ func newGroupEnv(t *testing.T) *groupEnv {
 		Config:  &config.Config{},
 		Groups:  store.NewProjectGroupExtStore(o),
 		Members: projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)},
+		Shares:  store.NewShareEventExtStore(o),
 		Tx:      o,
 		Orgs:    f.Membership,
 	}))

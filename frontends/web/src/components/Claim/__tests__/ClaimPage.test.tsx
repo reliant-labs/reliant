@@ -37,6 +37,13 @@ vi.mock('@/lib/supabase', () => ({ supabase: { auth: { refreshSession: () => ref
 const goToBilling = vi.fn()
 vi.mock('@/hooks/useGoToBilling', () => ({ useGoToBilling: (from: string) => () => goToBilling(from) }))
 
+// Which sign-in the page runs (config.js AUTH_PROVIDER, cached per load): Supabase unless a block says forge.
+const forgeAuth = { on: false }
+vi.mock('@/lib/auth/forge-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth/forge-api')>()),
+  isForgeAuth: () => forgeAuth.on,
+}))
+
 const completes_ = vi.fn()
 
 const hardNavigate = vi.fn()
@@ -127,6 +134,7 @@ beforeEach(() => {
   auth.loading = false
   auth.signOut.mockResolvedValue(undefined)
   auth.adoptSession.mockResolvedValue({ id: 'anon-1', is_anonymous: true })
+  forgeAuth.on = false
   // A /claim entry is the forge journey (lib/forgeJourney.ts); these blocks are Reliant's, the forge block below pins its own.
   resetShellForTests('reliant')
   openLink()
@@ -797,6 +805,61 @@ describe('coming back upgraded (same user id) → CompleteClaim → the apps', (
 
     fireEvent.click(screen.getByRole('button', { name: /try again/i }))
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/projects', search: { show: 'apps', claimed: 'storefront' }, replace: true }))
+  })
+})
+
+// AUTH_PROVIDER "forge": no Supabase session exists to adopt, and a cookie
+// session cannot be installed from released tokens. "Claim it" is the
+// sign-in-to-claim path for everyone; the server's session is never asked for.
+describe('with forge sign-in', () => {
+  beforeEach(() => {
+    forgeAuth.on = true
+  })
+
+  it('"Claim it" signs in (or creates an account) and returns, without releasing or adopting the session', async () => {
+    const open = vi.fn()
+    arrive({ 'ClaimableService.GetClaim': { response: LIVE }, 'ClaimableService.OpenClaimSession': open })
+
+    expect(await screen.findByTestId('claim-hint')).toHaveTextContent(/sign in, or create a free account/i)
+    // The button already is "sign in to claim": no second block saying the same.
+    expect(screen.queryByTestId('claim-existing-account')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('claim-submit'))
+    await waitFor(() => expect(hardNavigate).toHaveBeenCalledWith('/auth?redirect=%2Fclaim'))
+    expect(open).not.toHaveBeenCalled()
+    expect(auth.adoptSession).not.toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalledWith(expect.objectContaining({ to: '/upgrade' }))
+    // The link is still good for the claim on the way back.
+    expect(readPendingClaim()?.token).toBe(TOKEN)
+    expect(track).toHaveBeenCalledWith('claim_started', { situation: 'signed-out', via: 'sign-in' })
+  })
+
+  it('back signed in, claims into the account without a Supabase refresh', async () => {
+    auth.user = { id: 'zitadel-1', email: 'me@example.com', is_anonymous: false }
+    const complete = vi.fn(() => ({ orgId: 'org_1', claimPath: 'membership', hostnames: [], holds: [] }))
+    arrive({
+      'ClaimableService.GetClaim': { response: LIVE },
+      'ClaimableService.GetClaimFreeSite': { response: {} },
+      'ClaimableService.CompleteClaim': complete,
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: /claim into my account/i }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/projects', search: { show: 'apps', claimed: 'storefront' }, replace: true }))
+    expect(complete).toHaveBeenCalledTimes(1)
+    expect(refreshSession).not.toHaveBeenCalled()
+  })
+
+  it('claimable_upgrade_required has no /upgrade to go to: it says to verify, with a retry', async () => {
+    auth.user = { id: 'zitadel-1', email: 'me@example.com', is_anonymous: false }
+    arrive({
+      'ClaimableService.GetClaim': { response: LIVE },
+      'ClaimableService.GetClaimFreeSite': { response: {} },
+      'ClaimableService.CompleteClaim': { error: refused('claimable_upgrade_required', Code.PermissionDenied) },
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: /claim into my account/i }))
+    expect(await screen.findByTestId('claim-finish-failed')).toHaveTextContent(/verified/i)
+    expect(navigate).not.toHaveBeenCalled()
   })
 })
 

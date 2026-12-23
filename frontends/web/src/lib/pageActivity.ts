@@ -97,6 +97,8 @@ export class PageActivity {
   private lastTick = 0;
   private ticker: ReturnType<typeof setInterval> | null = null;
   private started = false;
+  /** Active time the page last came back, or null if it never left. */
+  private resumedActive: number | null = null;
 
   constructor(options: PageActivityOptions = {}) {
     this.now = options.now ?? (() => Date.now());
@@ -140,6 +142,15 @@ export class PageActivity {
     return this.activeBase + Math.max(0, this.now() - this.activeSince);
   }
 
+  /**
+   * Active time at which the page last came back from being hidden, asleep or
+   * offline; null when it has not been away. A lost connection is not an
+   * absence: a server that stopped answering looks the same.
+   */
+  lastResumeActive(): number | null {
+    return this.resumedActive;
+  }
+
   isHidden(): boolean {
     return this.doc?.visibilityState === "hidden";
   }
@@ -161,6 +172,7 @@ export class PageActivity {
   }
 
   private emit(event: ResumeEvent): void {
+    if (event.reason !== "connection-lost") this.resumedActive = this.activeNow();
     for (const listener of [...this.listeners]) {
       try {
         listener(event);
@@ -171,6 +183,9 @@ export class PageActivity {
   }
 
   private onVisibilityChange = (): void => {
+    // A machine that slept with the tab in front can hide and show it as it
+    // wakes, before the next tick: the sleep is noticed here or never.
+    this.onTick();
     const now = this.now();
     if (this.isHidden()) {
       if (this.activeSince !== null) {

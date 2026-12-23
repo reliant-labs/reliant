@@ -60047,7 +60047,7 @@
               "TargetKind": "project_group",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateProjectGroup creates a group in an organization. An ORG group may\nbe created only by an owner or admin of the organization (acting as a\nperson); a PRIVATE one by any live member. Every listed member must be a\nproject of the organization the caller may read (NOT_FOUND otherwise)."
+            "Description": "CreateProjectGroup creates a group in an organization. An ORG group may\nbe created only by an owner or admin of the organization (acting as a\nperson); a PRIVATE one by any live member. Every listed member must be a\nproject of the organization the caller may read (NOT_FOUND otherwise).\nAn ORG group can share the caller's own members with the organization\nas it is created (share_project_ids)."
           },
           {
             "Name": "UpdateProjectGroup",
@@ -60072,7 +60072,7 @@
               "TargetKind": "project_group",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateProjectGroup changes a group. Unset fields are left alone; a set\nmembers or tag_rule replaces the whole list. A listed member the caller\ncannot read is NOT_FOUND. Members someone else added that the caller\ncannot read are kept, after the caller's list, so an editor never drops\nwhat they cannot see. Making an ORG group PRIVATE is its creator's alone\n(it becomes theirs); making a PRIVATE group ORG needs an owner or admin."
+            "Description": "UpdateProjectGroup changes a group. Unset fields are left alone; a set\nmembers or tag_rule replaces the whole list. A listed member the caller\ncannot read is NOT_FOUND. Members someone else added that the caller\ncannot read are kept, after the caller's list, so an editor never drops\nwhat they cannot see. Making an ORG group PRIVATE is its creator's alone\n(it becomes theirs); making a PRIVATE group ORG needs an owner or admin.\nAn ORG group's change can share the caller's own member projects with\nthe organization in the same transaction (share_project_ids), and while\nthe group's share_added_projects is set each member the caller adds that\nthey own is shared too; only a project's owner ever shares it."
           },
           {
             "Name": "DeleteProjectGroup",
@@ -60133,6 +60133,16 @@
               "Name": "tag_rule",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "share_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "share_added_projects",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "CreateProjectGroupResponse": [
@@ -60141,6 +60151,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectGroup"
+            },
+            {
+              "Name": "shared_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "DeleteProjectGroupRequest": [
@@ -60219,6 +60234,21 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectGroupTagRule"
+            },
+            {
+              "Name": "share_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "share_added_projects",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "keep_private_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "UpdateProjectGroupResponse": [
@@ -60227,6 +60257,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectGroup"
+            },
+            {
+              "Name": "shared_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ]
         },
@@ -60265,6 +60300,15 @@
               "name": "tag_rule",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "share_project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "share_added_projects",
+              "kind": "bool"
             }
           ],
           "reliant.v1.CreateProjectGroupResponse": [
@@ -60272,6 +60316,11 @@
               "name": "group",
               "kind": "message",
               "type_name": "reliant.v1.ProjectGroup"
+            },
+            {
+              "name": "shared_project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.DeleteProjectGroupRequest": [
@@ -60484,6 +60533,14 @@
             {
               "name": "updated_at",
               "kind": "string"
+            },
+            {
+              "name": "share_added_projects",
+              "kind": "bool"
+            },
+            {
+              "name": "has_unreadable_members",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectGroupMembers": [
@@ -60538,6 +60595,21 @@
               "name": "tag_rule",
               "kind": "message",
               "type_name": "reliant.v1.ProjectGroupTagRule"
+            },
+            {
+              "name": "share_project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "share_added_projects",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "keep_private_project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.UpdateProjectGroupResponse": [
@@ -60545,6 +60617,11 @@
               "name": "group",
               "kind": "message",
               "type_name": "reliant.v1.ProjectGroup"
+            },
+            {
+              "name": "shared_project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ]
         },
@@ -80144,6 +80221,10 @@
               "kind": "map",
               "map_key_kind": "string",
               "map_value_kind": "string"
+            },
+            {
+              "name": "error_code",
+              "kind": "string"
             }
           ],
           "reliant.v1.DaemonHeartbeat": [
@@ -90673,6 +90754,14 @@
             },
             {
               "name": "tier",
+              "kind": "string"
+            },
+            {
+              "name": "min_free_disk",
+              "kind": "string"
+            },
+            {
+              "name": "disk_per_run",
               "kind": "string"
             }
           ],
@@ -101599,6 +101688,15 @@
     },
     {
       "consumer": "ProjectGroup",
+      "field": "Shares",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.Shares",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "ProjectGroup",
       "field": "Tx",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.TxRunner",
       "methods": [],
@@ -106241,6 +106339,14 @@
     {
       "code": "binding_unresolved",
       "component": "ProjectGroup.Members",
+      "source": {
+        "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ProjectGroup.Shares",
       "source": {
         "path": "internal/handlers/project_group/service.go",
         "symbol": "New"

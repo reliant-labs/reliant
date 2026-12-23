@@ -30,6 +30,12 @@ type WaiterStore interface {
 	// one recorded on the firing that launched a chat (nil for none).
 	RecordTriggerEventPlacementPriority(ctx context.Context, eventID string, priority int32) error
 	GetChatPlacementPriority(ctx context.Context, chatID string) (*int32, error)
+	// RecordTriggerEventPlacementDisk records the disk a firing's workflow
+	// asks of a member, as its latest fire resolved it;
+	// GetChatPlacementDisk reads the one recorded on the firing that
+	// launched a chat (nil for none).
+	RecordTriggerEventPlacementDisk(ctx context.Context, eventID string, disk core.PlacementDisk) error
+	GetChatPlacementDisk(ctx context.Context, chatID string) (*core.PlacementDisk, error)
 }
 
 // wakeBatch bounds the pools one pool wake looks at, and pruneBatch the
@@ -66,6 +72,9 @@ func (p *Placer) PlaceAs(ctx context.Context, userID, poolID, projectID string, 
 	if err != nil {
 		return Placement{}, err
 	}
+	if members, err = p.withDisk(ctx, pool, members, turn.needs()...); err != nil {
+		return Placement{}, err
+	}
 	return Placement{Pool: pool, Members: members, Decision: DecideTurn(pool, members, turn)}, nil
 }
 
@@ -73,21 +82,24 @@ func (p *Placer) PlaceAs(ctx context.Context, userID, poolID, projectID string, 
 // Placer with no queue, has no queue: nobody is ahead.
 func (p *Placer) turn(ctx context.Context, pool Pool, ask Ask) (Turn, error) {
 	if p.queue == nil || pool.MaxRunsPerMember <= 0 {
-		return Turn{Priority: ask.Priority, Effective: ask.Priority, Key: ask.Key}, nil
+		return Turn{Priority: ask.Priority, Effective: ask.Priority, Key: ask.Key, Disk: ask.Disk}, nil
 	}
 	waiters, err := p.queue.ListMachinePoolWaiters(ctx, pool.ID)
 	if err != nil {
 		return Turn{}, fmt.Errorf("read the queue of machine pool %s: %w", pool.Name, err)
 	}
-	return TurnOf(waiters, ask.Key, ask.Priority, p.now()), nil
+	turn := TurnOf(waiters, ask.Key, ask.Priority, p.now())
+	turn.Disk = ask.Disk
+	return turn, nil
 }
 
 // takeTurn is the queue half of the slot guard, inside the launch
-// transaction and under the pool's row lock: ask may take a slot only when
-// the runs ahead of it leave it one (Admits over the members as they are
-// now), and is then taken out of the queue in the same transaction. It
-// returns a WaitingPrefix decline reason, or "" to proceed.
-func (p *Placer) takeTurn(ctx context.Context, pool Pool, projectID string, ask Ask) (string, error) {
+// transaction and under the pool's row lock: ask may take a slot on member
+// only when the runs ahead of it leave it one there (leftFor over the members
+// as they are now), and is then taken out of the queue in the same
+// transaction. It returns a WaitingPrefix decline reason when they leave it
+// none, MemberBusy when only another member is left to it, or "" to proceed.
+func (p *Placer) takeTurn(ctx context.Context, pool Pool, member Member, projectID string, ask Ask) (string, error) {
 	if p.queue == nil {
 		return "", nil
 	}
@@ -100,10 +112,17 @@ func (p *Placer) takeTurn(ctx context.Context, pool Pool, projectID string, ask 
 		if err != nil {
 			return "", err
 		}
-		if !Admits(pool, members, turn) {
+		if members, err = p.withDisk(ctx, pool, members, turn.needs()...); err != nil {
+			return "", err
+		}
+		left, ok := leftFor(pool, members, turn)
+		if !ok {
 			d := DecideTurn(pool, members, turn)
-			d.Kind, d.Gated, d.Free = Queue, true, FreeFor(pool, members, turn.Priority)
+			d.Kind, d.Gated, d.Free = Queue, true, FreeFor(pool, withRoom(members, turn.Disk), turn.Priority)
 			return d.Reason(pool.Name), nil
+		}
+		if !hasMember(left, member.DaemonID) {
+			return MemberBusy, nil
 		}
 	}
 	return "", p.dequeue(ctx, pool.ID, ask)
@@ -120,6 +139,7 @@ func (p *Placer) Enroll(ctx context.Context, pool Pool, projectID string, ask As
 	return p.queue.EnrollMachinePoolWaiter(ctx, &core.MachinePoolWaiter{
 		MachinePoolID: pool.ID, Key: ask.Key, UserID: pool.UserID, ProjectID: projectID,
 		TriggerEventID: ask.TriggerEventID, WorkflowID: ask.WorkflowID, Scope: ask.Scope, Priority: ask.Priority,
+		Disk: ask.Disk,
 	}, p.now())
 }
 
@@ -149,6 +169,16 @@ func (p *Placer) RecordEventPriority(ctx context.Context, eventID string, priori
 		return nil
 	}
 	return p.queue.RecordTriggerEventPlacementPriority(ctx, eventID, priority)
+}
+
+// RecordEventDisk records the disk a firing's workflow asks of a member, on
+// the firing's event: the run it launches holds PerRunBytes on its member, and
+// a run the workflow places on a pool itself asks for the same.
+func (p *Placer) RecordEventDisk(ctx context.Context, eventID string, disk DiskNeed) error {
+	if p.queue == nil || eventID == "" {
+		return nil
+	}
+	return p.queue.RecordTriggerEventPlacementDisk(ctx, eventID, disk)
 }
 
 // Wakeable is the firings waiting for row that would take a slot now, in
@@ -190,6 +220,9 @@ func (p *Placer) Wakeable(ctx context.Context, row *core.MachinePool) ([]Waiter,
 	for _, projectID := range names {
 		members, err := membersOf(ctx, p.store, row, projectID)
 		if err != nil {
+			return nil, err
+		}
+		if members, err = p.withDisk(ctx, pool, members, diskNeeds(ordered)...); err != nil {
 			return nil, err
 		}
 		for i, got := range Allocate(pool, members, ordered) {

@@ -3056,7 +3056,7 @@ func (m *MockThreadMemoryRepos) RecordThreadMemoryReposCalls() []MockThreadMemor
 var _ ThreadMemoryRepos = (*MockThreadMemoryRepos)(nil)
 
 // forge:section MockCallLLMStore
-// forge:hash=511ec97a45ec6d5f24e6717a14f2a022686dadbc6a3ad18e5604341a93e6de35
+// forge:hash=c2b912220a375e520b24719b3fe0eabfc2f8c8ef43c2b344f18af04cbd017f94
 
 // MockCallLLMStore is a test mock for the CallLLMStore interface.
 //
@@ -3122,6 +3122,7 @@ type MockCallLLMStore struct {
 	GetContentBlockByToolCallIDFunc                          func(context.Context, string) (*db.MessageContentBlock, error)
 	ListProjectDaemonsForProjectFunc                         func(context.Context, string) ([]*core.ProjectDaemon, error)
 	ChatPersonTurnAtFunc                                     func(context.Context, string) (*time.Time, error)
+	TakeUnreadTranscriptFunc                                 func(context.Context, string, string, int) (*core.UnreadTranscript, error)
 	ListContentBlocksForMessagesFunc                         func(context.Context, []string) ([]*db.MessageContentBlock, error)
 }
 
@@ -3618,6 +3619,15 @@ func (m *MockCallLLMStore) ChatPersonTurnAt(ctx context.Context, chatID string) 
 		return m.ChatPersonTurnAtFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockCallLLMStore", "ChatPersonTurnAt")
+}
+
+// TakeUnreadTranscript records the call and delegates to TakeUnreadTranscriptFunc when set.
+func (m *MockCallLLMStore) TakeUnreadTranscript(ctx context.Context, chatID string, threadID string, limit int) (*core.UnreadTranscript, error) {
+	m.Recorder.Record("TakeUnreadTranscript", ctx, chatID, threadID, limit)
+	if m.TakeUnreadTranscriptFunc != nil {
+		return m.TakeUnreadTranscriptFunc(ctx, chatID, threadID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockCallLLMStore", "TakeUnreadTranscript")
 }
 
 // ListContentBlocksForMessages records the call and delegates to ListContentBlocksForMessagesFunc when set.
@@ -4770,6 +4780,30 @@ func (m *MockCallLLMStore) ChatPersonTurnAtCalls() []MockCallLLMStoreChatPersonT
 		var r MockCallLLMStoreChatPersonTurnAtCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockCallLLMStoreTakeUnreadTranscriptCall is one recorded call of MockCallLLMStore.TakeUnreadTranscript, one
+// field per parameter.
+type MockCallLLMStoreTakeUnreadTranscriptCall struct {
+	Ctx      context.Context
+	ChatID   string
+	ThreadID string
+	Limit    int
+}
+
+// TakeUnreadTranscriptCalls returns every recorded TakeUnreadTranscript call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TakeUnreadTranscript").
+func (m *MockCallLLMStore) TakeUnreadTranscriptCalls() []MockCallLLMStoreTakeUnreadTranscriptCall {
+	var out []MockCallLLMStoreTakeUnreadTranscriptCall
+	for _, c := range m.Recorder.Calls("TakeUnreadTranscript") {
+		var r MockCallLLMStoreTakeUnreadTranscriptCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
 		out = append(out, r)
 	}
 	return out
@@ -7187,7 +7221,7 @@ func (m *MockDeleteWorktreeStore) ListProjectDaemonsForProjectCalls() []MockDele
 var _ DeleteWorktreeStore = (*MockDeleteWorktreeStore)(nil)
 
 // forge:section MockDrainAgentMessagesStore
-// forge:hash=7132ea326a5e8eaa485d3440565c81b1e01968c3b771457bed4ad3d1fe38b701
+// forge:hash=92115775a23bcd39e0e908555a6ecda2ed9f0e6facd2af94615c9830c00f5eaf
 
 // MockDrainAgentMessagesStore is a test mock for the DrainAgentMessagesStore interface.
 //
@@ -7198,9 +7232,10 @@ var _ DeleteWorktreeStore = (*MockDeleteWorktreeStore)(nil)
 // canonical "MockDrainAgentMessagesStore.<Method>Func not set" error.
 type MockDrainAgentMessagesStore struct {
 	contractkit.Recorder
-	RunTxFunc            func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
-	GetThreadFunc        func(context.Context, string) (*db.Thread, error)
-	CreateChatUpdateFunc func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
+	RunTxFunc                func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
+	GetThreadFunc            func(context.Context, string) (*db.Thread, error)
+	CreateChatUpdateFunc     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
+	TakeUnreadTranscriptFunc func(context.Context, string, string, int) (*core.UnreadTranscript, error)
 }
 
 // RunTx records the call and delegates to RunTxFunc when set.
@@ -7228,6 +7263,15 @@ func (m *MockDrainAgentMessagesStore) CreateChatUpdate(ctx context.Context, chat
 		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
 	return contractkit.MockNotSet("MockDrainAgentMessagesStore", "CreateChatUpdate")
+}
+
+// TakeUnreadTranscript records the call and delegates to TakeUnreadTranscriptFunc when set.
+func (m *MockDrainAgentMessagesStore) TakeUnreadTranscript(ctx context.Context, chatID string, threadID string, limit int) (*core.UnreadTranscript, error) {
+	m.Recorder.Record("TakeUnreadTranscript", ctx, chatID, threadID, limit)
+	if m.TakeUnreadTranscriptFunc != nil {
+		return m.TakeUnreadTranscriptFunc(ctx, chatID, threadID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockDrainAgentMessagesStore", "TakeUnreadTranscript")
 }
 
 // MockDrainAgentMessagesStoreRunTxCall is one recorded call of MockDrainAgentMessagesStore.RunTx, one
@@ -7293,6 +7337,30 @@ func (m *MockDrainAgentMessagesStore) CreateChatUpdateCalls() []MockDrainAgentMe
 		r.UpdateType, _ = c.Args[2].(reliantv1.ChatUpdateType)
 		r.EntityID, _ = c.Args[3].(string)
 		r.Data, _ = c.Args[4].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockDrainAgentMessagesStoreTakeUnreadTranscriptCall is one recorded call of MockDrainAgentMessagesStore.TakeUnreadTranscript, one
+// field per parameter.
+type MockDrainAgentMessagesStoreTakeUnreadTranscriptCall struct {
+	Ctx      context.Context
+	ChatID   string
+	ThreadID string
+	Limit    int
+}
+
+// TakeUnreadTranscriptCalls returns every recorded TakeUnreadTranscript call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TakeUnreadTranscript").
+func (m *MockDrainAgentMessagesStore) TakeUnreadTranscriptCalls() []MockDrainAgentMessagesStoreTakeUnreadTranscriptCall {
+	var out []MockDrainAgentMessagesStoreTakeUnreadTranscriptCall
+	for _, c := range m.Recorder.Calls("TakeUnreadTranscript") {
+		var r MockDrainAgentMessagesStoreTakeUnreadTranscriptCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
 		out = append(out, r)
 	}
 	return out

@@ -248,6 +248,11 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 		} else if err := s.deps.Messages.InsertMessage(txCtx, msg); err != nil {
 			return fmt.Errorf("failed to create message: %w", err)
 		}
+		if msg.TranscriptOnly() {
+			if err := s.deps.Threads.NoteUnreadTranscript(txCtx, thread, seq); err != nil {
+				return err
+			}
+		}
 
 		position := 0
 

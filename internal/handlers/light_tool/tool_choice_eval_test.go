@@ -545,8 +545,8 @@ func (e *evaluator) complete(messages []chatMessage, list []*tool, shared, taint
 			"name": t.name, "description": t.describe(sc), "parameters": json.RawMessage(schemaJSON(t.params)),
 		}})
 	}
-	// As the voice service asks: its reply limit, and no temperature unless
-	// VOICE_EVAL_TEMPERATURE tries one.
+	// The voice service's reply limit, and no temperature unless
+	// VOICE_EVAL_TEMPERATURE sets one.
 	request := map[string]any{"model": e.model, "messages": messages, "tools": defs, "max_tokens": 400}
 	if t, err := strconv.ParseFloat(os.Getenv("VOICE_EVAL_TEMPERATURE"), 64); err == nil {
 		request["temperature"] = t

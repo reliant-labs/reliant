@@ -16,7 +16,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const BackendManager = require('../src/backend-manager');
-const { RECORD_FILE, parseProbe, recordSpawnedDaemon, systemProcesses } = require('../src/daemon-ownership');
+const { LeftoverStillRunningError, RECORD_FILE, parseProbe, recordSpawnedDaemon, startPastLeftover, systemProcesses } = require('../src/daemon-ownership');
 
 const BOOT = Date.parse('2026-12-22T10:00:00Z');
 const at = (minutes) => BOOT + minutes * 60_000;
@@ -248,7 +248,7 @@ for (const status of ['ok', 'unknown']) {
     instance.processes.terminate = (pid) => stopped.push(pid);
     instance.processes.probeAsync = async () => ({ status, startedAt: at(0) });
     instance.getBinaryPath = () => assert.fail('spawned before shutdown');
-    await assert.rejects(instance.start(), /Please retry startup shortly/);
+    await assert.rejects(instance.start(), LeftoverStillRunningError);
     assert.deepEqual(stopped, [DAEMON], 'only graceful termination is attempted');
     assert.equal(instance.hasSweptOrphans, false);
     assert.ok(fs.existsSync(statePath));
@@ -259,6 +259,24 @@ for (const status of ['ok', 'unknown']) {
     assert.ok(!fs.existsSync(path.join(dataDir, RECORD_FILE)));
   });
 }
+
+test('the app offers to try again for as long as the leftover runs, and only then', async () => {
+  const leftover = new LeftoverStillRunningError(DAEMON);
+  const run = async (outcomes, answers) => {
+    let asked = 0;
+    const start = async () => {
+      const outcome = outcomes.shift();
+      if (outcome instanceof Error) throw outcome;
+      return outcome;
+    };
+    const result = await startPastLeftover(start, async () => answers[asked++]).catch((error) => error);
+    return { result, asked };
+  };
+  assert.deepEqual(await run([leftover, leftover, 9190], [true, true]), { result: 9190, asked: 2 });
+  assert.deepEqual(await run([leftover], [false]), { result: leftover, asked: 1 });
+  const broken = new Error('no such binary');
+  assert.deepEqual(await run([broken], []), { result: broken, asked: 0 });
+});
 
 test('a reused pid during shutdown proves the original process exited', async (t) => {
   const { instance, statePath, stopped } = setup(t, {
@@ -299,8 +317,8 @@ test('this process is read by the real probe', async () => {
   const here = systemProcesses.probe(process.pid);
   assert.equal(here.status, 'ok');
   assert.equal(here.ppid, process.ppid);
-  const age = Date.now() - here.startedAt;
-  assert.ok(age > -3000 && age < 10 * 60_000, `started ${age}ms ago`);
+  // Node's own start, a moment after the process's.
+  assert.ok(Math.abs(performance.timeOrigin - here.startedAt) < 60_000, `read ${here.startedAt}, node started at ${performance.timeOrigin}`);
   assert.deepEqual(await systemProcesses.probeAsync(process.pid), here);
   const exited = childProcess.spawnSync(process.execPath, ['-e', '']).pid;
   assert.equal(systemProcesses.probe(exited).status, 'gone');

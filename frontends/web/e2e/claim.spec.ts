@@ -286,6 +286,22 @@ test.describe('the whole new-human flow', () => {
     expect(mock.calls.map((c) => c.rpc)).toEqual(['GetClaim']);
   });
 
+  test('with forge sign-in, "Claim it" goes to sign in and back, releasing no session', async ({ page }) => {
+    const errors = collectErrors(page);
+    const mock = await arrive(page, { forgeAuth: true });
+    await expect(page.getByTestId('claim-hint')).toHaveText(/sign in, or create a free account/i, LOADED);
+    // The button is the sign-in path, so the separate "Already on Reliant?" block is not shown.
+    await expect(page.getByTestId('claim-existing-account')).toHaveCount(0);
+    await shot(page, 'forge-ready');
+
+    await page.getByTestId('claim-submit').click();
+    await expect(page).toHaveURL(/\/auth\?redirect=%2Fclaim$/, LOADED);
+    // No session was released or installed, so the link still works.
+    expect(mock.calls.map((c) => c.rpc)).toEqual(['GetClaim']);
+    expect(mock.gotrue.filter((g) => g.includes('/token') || g.includes('/user'))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
   test('a reason the page does not know gets a generic screen with a retry', async ({ page }) => {
     const mock = await arrive(page, { completeError: { code: 'permission_denied', reason: 'claimable_something_new', times: 1 } });
     await page.getByTestId('claim-submit').click();

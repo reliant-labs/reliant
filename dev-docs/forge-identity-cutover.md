@@ -154,6 +154,9 @@ control-plane OAuth issuer for **both** the workspace and Forge connectors
 (R9), with no Supabase fallback traffic still required. Use the issuer-labelled
 [`reliant_auth_credentials_total`](../internal/auth/authmetrics/authmetrics.go)
 series (`source="supabase"`) to show approximately zero Supabase traffic over
-14 days; absent or stale telemetry does not count as zero. Only then seek the
+14 days; absent or stale telemetry does not count as zero. It is an OTel counter
+exported with the rest of reliant-api's telemetry, so
+`reliant forge obs metrics describe prod reliant_auth_credentials_total` answers
+once a release carrying it serves traffic. Only then seek the
 owner's sign-off to retire the managed Supabase path (R10). This checklist does
 not retire or change self-host auth.

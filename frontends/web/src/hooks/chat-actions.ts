@@ -17,6 +17,7 @@
  * chat-pull-queries.ts and its neighbours.
  */
 
+import { beforeChatSend } from "../lib/beforeChatSend";
 import { create } from "@bufbuild/protobuf";
 
 import {
@@ -423,6 +424,7 @@ export async function sendMessage(
   },
 ): Promise<{ chatId: string; workflowId: string; runId: string; messageId: string; queued: boolean }> {
   logger.info("[chat-actions.sendMessage] DEBUG options:", { workflow_params: options?.workflow_params });
+  await beforeChatSend(chatId);
   const response = await client.sendMessage({
     clientMessageId: options?.client_message_id,
     chatId,
@@ -493,6 +495,7 @@ export async function sendAgentMessage(
   attachments?: string[],
   clientMessageId?: string,
 ): Promise<{ success: boolean; message: string }> {
+  await beforeChatSend(chatId);
   const response = await client.sendAgentMessage({
     chatId,
     threadId,
