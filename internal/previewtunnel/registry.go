@@ -2,6 +2,7 @@
 package previewtunnel
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -352,16 +353,50 @@ func (r *Registry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	defer t.release()
-	// The grant was checked as the connection opened. An upgraded one (a
-	// WebSocket) lives on past this check: ReverseProxy closes it when the
-	// request's context ends, which is at the latest here, or when the
-	// tunnel does.
-	ctx, cancel := context.WithTimeout(req.Context(), r.cfg.MaxConnectionAge)
+	// The grant was checked as the connection opened, so the connection
+	// ends MaxConnectionAge later, whatever it is doing then. Its context
+	// ends: the transport closes the machine's end, which releases a read or
+	// write waiting for bandwidth (meteredConn), and an upgraded connection
+	// (a WebSocket) is closed on the client's side (ageLimitedWriter). A
+	// response still going to a client that stopped reading meets its write
+	// deadline, a moment later so that the answer saying the age was reached
+	// (proxyError) can still be written.
+	deadline := time.Now().Add(r.cfg.MaxConnectionAge)
+	ctx, cancel := context.WithDeadlineCause(req.Context(), deadline, errMaxAge)
 	defer cancel()
+	_ = http.NewResponseController(w).SetWriteDeadline(deadline.Add(maxAgeAnswerGrace)) // unsupported only off a real server
 	req = req.WithContext(ctx)
 	r.meters.requests.Add(req.Context(), 1)
 	t.requests.Add(1)
-	t.proxy.ServeHTTP(w, req)
+	t.proxy.ServeHTTP(ageLimitedWriter{ResponseWriter: w, ctx: ctx}, req)
+}
+
+// errMaxAge is why a forwarded connection's context ends at
+// MaxConnectionAge.
+var errMaxAge = errors.New("the preview connection reached its maximum age")
+
+// maxAgeAnswerGrace is how long past the maximum age a response may still
+// be written: long enough for a short answer, too short to matter.
+const maxAgeAnswerGrace = time.Second
+
+// ageLimitedWriter is the ResponseWriter the proxy answers through. A
+// connection the proxy hijacks for an upgrade is closed when ctx ends: the
+// server's deadlines stop at the hijack, and the proxy's copy loops could
+// otherwise wait on a client that neither reads nor sends.
+type ageLimitedWriter struct {
+	http.ResponseWriter
+	ctx context.Context
+}
+
+func (w ageLimitedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w ageLimitedWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, brw, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	context.AfterFunc(w.ctx, func() { _ = conn.Close() })
+	return conn, brw, nil
 }
 
 // headerCount is how many values a request carried for a header.
@@ -647,10 +682,19 @@ func (t *Tunnel) dial(context.Context, string, string) (net.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errNoSession, err)
 	}
-	return &meteredConn{Conn: stream, t: t}, nil
+	ctx, cancel := context.WithCancel(t.ctx)
+	return &meteredConn{Conn: stream, t: t, ctx: ctx, cancel: cancel}, nil
 }
 
 func (t *Tunnel) proxyError(w http.ResponseWriter, req *http.Request, err error) {
+	if errors.Is(context.Cause(req.Context()), errMaxAge) {
+		// No answer from the machine before the connection's maximum age
+		// (a stream that could not open, a server that never answered).
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusGatewayTimeout)
+		_, _ = w.Write([]byte("the preview connection reached its maximum age; reload to open another\n"))
+		return
+	}
 	// Judged by the request's own context, not the error: a tunnel that closed
 	// while the request waited for bandwidth is context.Canceled too, and
 	// returning without an answer there would send the client an empty 200.
@@ -692,6 +736,17 @@ func (c *heardConn) Read(p []byte) (int, error) {
 type meteredConn struct {
 	net.Conn
 	t *Tunnel
+	// ctx ends when the connection is closed or the tunnel ends. A Read or
+	// Write waiting for bandwidth waits on it: closing the stream does not
+	// interrupt a wait, and the proxy ends a connection (its maximum age, a
+	// client that left) by closing it.
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+func (c *meteredConn) Close() error {
+	c.cancel()
+	return c.Conn.Close()
 }
 
 func (c *meteredConn) Read(p []byte) (int, error) {
@@ -702,7 +757,7 @@ func (c *meteredConn) Read(p []byte) (int, error) {
 	if n > 0 {
 		c.t.bytesFrom.Add(int64(n))
 		c.t.r.meters.bytes(c.t.ctx, directionFromMachine, n)
-		if werr := c.t.fromMach.WaitN(c.t.ctx, n); werr != nil && err == nil {
+		if werr := c.t.fromMach.WaitN(c.ctx, n); werr != nil && err == nil {
 			err = werr
 		}
 	}
@@ -714,7 +769,7 @@ func (c *meteredConn) Write(p []byte) (int, error) {
 	burst := c.t.toMachine.Burst()
 	for written < len(p) {
 		chunk := p[written:min(written+burst, len(p))]
-		if err := c.t.toMachine.WaitN(c.t.ctx, len(chunk)); err != nil {
+		if err := c.t.toMachine.WaitN(c.ctx, len(chunk)); err != nil {
 			return written, err
 		}
 		n, err := c.Conn.Write(chunk)
