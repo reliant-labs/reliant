@@ -230,18 +230,64 @@ function OrgMemberPermissions({ orgId, embedded }: { orgId: string | null; embed
   const canAdminister = grantable.includes(ADMIN_PERMISSION);
 
   const operations = useRef(new Map<string, number>());
+  // What the server last confirmed for each member: the list's set, or a
+  // successful update's answer. A refusal goes back here, never to what was
+  // rendered before the edit: with two quick edits, the second one's "before"
+  // holds the first one's optimistic change, which the server may refuse too.
+  const confirmed = useRef(new Map<string, Edit>());
+  // Per member, the updates in flight together and how many were accepted.
+  const inFlight = useRef(new Map<string, { count: number; accepted: number }>());
   const save = async (member: Member, next: Edit) => {
     if (!orgId || !isCurrent()) return;
     const operation = (operations.current.get(member.userId) ?? 0) + 1;
     operations.current.set(member.userId, operation);
     const isLatest = () => isCurrent() && operations.current.get(member.userId) === operation;
-    const previous: Edit = { scopes: member.scopes, environmentGrants: member.environmentGrants };
+    const burst = inFlight.current.get(member.userId) ?? { count: 0, accepted: 0 };
+    inFlight.current.set(member.userId, burst);
+    burst.count += 1;
+    // With nothing else in flight, what is rendered is what the server
+    // confirmed: the list's set, or what the last edits settled on.
+    if (burst.count === 1) {
+      confirmed.current.set(member.userId, { scopes: member.scopes, environmentGrants: member.environmentGrants });
+    }
+    const lastConfirmed = () => confirmed.current.get(member.userId)!;
     const apply = (edit: Edit) =>
       setMembers((current) =>
         current.map((m) => (m.userId === member.userId ? { ...m, ...edit } : m))
       );
     const bump = (by: number) =>
       setSaving((s) => ({ ...s, [member.userId]: Math.max(0, (s[member.userId] ?? 0) + by) }));
+    // Two overlapping updates both accepted: whichever the server applied last
+    // is what it holds, and the order the answers arrived in does not say
+    // which. Read it rather than guess, unless a newer edit has begun, whose
+    // own answer settles it.
+    const reread = async () => {
+      const asOf = operations.current.get(member.userId);
+      try {
+        const res = await listMemberPermissions(orgId);
+        if (!isCurrent() || operations.current.get(member.userId) !== asOf) return;
+        const fresh = res.members.find((m) => m.userId === member.userId);
+        if (!fresh) return;
+        const held: Edit = { scopes: fresh.scopes, environmentGrants: fresh.environmentGrants };
+        confirmed.current.set(member.userId, held);
+        apply(held);
+      } catch (err) {
+        if (!isCurrent()) return;
+        console.error("Failed to re-read member permissions:", err);
+        setError(`Could not confirm what ${member.email} now holds. Reload the page to see it.`);
+      }
+    };
+    // Once nothing is in flight for this member, show what the server holds.
+    const settle = () => {
+      burst.count -= 1;
+      if (burst.count > 0) return;
+      inFlight.current.delete(member.userId);
+      if (burst.accepted > 1) {
+        void reread();
+        return;
+      }
+      apply(lastConfirmed());
+    };
 
     // Only the environments this grid shows are sent. A grant on one the
     // server no longer lists (deleted) is inert, and naming it would be
@@ -255,15 +301,23 @@ function OrgMemberPermissions({ orgId, embedded }: { orgId: string | null; embed
     bump(1);
     try {
       const updated = await updateMemberPermissions(member.userId, next.scopes, orgId, environmentGrants);
-      if (!isLatest()) return;
-      apply({ scopes: updated.scopes, environmentGrants: updated.environmentGrants });
+      if (!isCurrent()) return;
+      const answer: Edit = { scopes: updated.scopes, environmentGrants: updated.environmentGrants };
+      // Kept even when a later edit superseded this one: if that edit is
+      // refused, this is what the server holds.
+      confirmed.current.set(member.userId, answer);
+      burst.accepted += 1;
+      if (isLatest()) apply(answer);
     } catch (err) {
       if (!isLatest()) return;
       console.error("Failed to update member permissions:", err);
-      apply(previous);
+      apply(lastConfirmed());
       setError(memberPermissionErrorMessage(err, member.email));
     } finally {
-      if (isCurrent()) bump(-1);
+      if (isCurrent()) {
+        bump(-1);
+        settle();
+      }
     }
   };
 
