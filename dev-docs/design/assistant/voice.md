@@ -56,7 +56,7 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    heard is saved). The composer becomes the call bar: the call's state
    (Listening, Thinking, Speaking, Muted, Reconnecting), the time so far (in
    the last two minutes before the server's limit, the time left), **Mute**
-   and **Hang up**. "Go ahead, still connecting…" means it hears you
+   and **Hang up**. "Go ahead, connecting…" means it hears you
    already; "Listening", with a short sound, that it can answer too. Talk from
    the first of them on; the answer may take a moment more
    ([below](#the-first-words)).
@@ -178,8 +178,7 @@ need the chat (`StartChat`) and its tools (`ListLightTools`): a second to four.
 Audio that reached it earlier would be dropped, so the app keeps it and sends it
 first, in order, on `ready`.
 
-- **Kept from the moment the mic opens.** The call says "Go ahead, still
-  connecting…" when the server has taken the call (`session`): by then sign-in,
+- **Kept from the moment the mic opens.** The call says "Go ahead, connecting…" when the server has taken the call (`session`): by then sign-in,
   credit and the call limit have been checked. It says "Listening", and sounds,
   only on `ready`, because the answer waits for the chat and its tools.
 - **Silence is not sent** (`heldAudio.ts`). Kept audio is worked through at

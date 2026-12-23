@@ -212,7 +212,7 @@ describe("the call UI", () => {
     act(() => h.sockets[0].server(SESSION_EVENT));
     // What is said from here on is kept, so it says so, but not that it listens: the answer still waits.
     const status = screen.getByRole("status"); // one live region, so a screen reader is told of each change
-    expect(status).toHaveTextContent("Go ahead, still connecting…");
+    expect(status).toHaveTextContent("Go ahead, connecting…");
     expect(h.cues).toBe(0);
     await act(flush);
     act(() => h.sockets[0].server({ type: "ready" }));

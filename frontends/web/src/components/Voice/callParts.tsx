@@ -28,7 +28,7 @@ const keepsWhatIsSaid = (s: Pick<VoiceCallState, "phase" | "voice">) => (s.phase
 /** Where the call is, in a word or a few. */
 export function callStatusLabel(s: Pick<VoiceCallState, "phase" | "voice" | "saving">): string {
   // Not "Listening": the answer to what is said now waits for the connection.
-  if (keepsWhatIsSaid(s)) return s.voice.muted ? "Muted" : s.phase === "starting" ? "Go ahead, still connecting…" : "Go ahead, reconnecting…";
+  if (keepsWhatIsSaid(s)) return s.voice.muted ? "Muted" : s.phase === "starting" ? "Go ahead, connecting…" : "Go ahead, reconnecting…";
   if (s.phase === "starting") return "Connecting…";
   if (s.phase === "reconnecting") return "Reconnecting…";
   if (s.phase === "live") {
@@ -139,8 +139,9 @@ export function CallControls({ s }: { s: VoiceCallState }) {
 export function CallStatus({ s }: { s: VoiceCallState }) {
   const clock = useCallClock(s);
   return (
-    <span className="flex min-w-0 items-baseline gap-2">
-      <span role="status" className="truncate text-ui font-medium text-foreground" data-testid="voice-call-status">
+    // Wraps rather than cuts: on a narrow phone the clock goes under the words.
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span role="status" className="min-w-0 text-ui font-medium text-foreground" data-testid="voice-call-status">
         {callStatusLabel(s)}
       </span>
       {clock && (
