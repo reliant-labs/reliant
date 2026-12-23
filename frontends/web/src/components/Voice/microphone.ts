@@ -8,15 +8,16 @@
  * drops, or hands over twice, what comes while the page is busy: opening the
  * call's chat alone cost 100 to 400 ms of speech.
  *
- * READY BEFORE THE TAP. A worklet module belongs to one AudioContext, so the
- * context of the next call is made ahead, suspended, and the module loaded
- * into it (prepareMicrophone). That asks for no permission.
+ * READY BEFORE THE MIC, OR NOT USED. A worklet module belongs to one
+ * AudioContext, so the context of the next call is made ahead, suspended, and
+ * the module loaded into it (prepareMicrophone). That asks for no permission.
+ * A call waits a tenth of a second for it at most, because the first words
+ * would be lost, and never takes it up later: loading a module into a running context can stop its
+ * sound (4 of 60 times in Chrome for 128 to 368 ms, in WebKit always for
+ * longer). Such a call reads the old node, in a context of its own.
  *
- * NOT READY, and the call starts with the old node at once and changes to the
- * worklet when it has loaded: waiting for it would lose the first words. A clock runs beside the mic, a second channel
- * that counts samples, so both nodes say which samples they read: each is
- * handed on once and in order, whichever read it, and what is missing is
- * counted.
+ * ONLY IN CHROMIUM (Chrome, Edge, the desktop app). A context made before the
+ * mic opens is not tried on an iPhone, where opening one sets the sound up anew.
  */
 
 import type { MicSamples } from "./micProcessor";
@@ -27,83 +28,82 @@ import { INPUT_SAMPLE_RATE } from "./voiceProtocol";
 export type MicReport = {
   /** How long it was open, in ms. */
   ms: number;
-  /** What of that was never handed on. */
+  /** What of that was never handed on, by the count of samples. */
   lostMs: number;
   /** The part of it before the first sample. */
   startLostMs: number;
-  /** The worklet was reading at the end. */
-  worklet: boolean;
-  /** How long after it opened the worklet took over from the old node, or the end; 0 when the old node was never used. */
-  fallbackMs: number;
-  /** What the browser dropped while the old node was read. */
-  fallbackLostMs: number;
+  /** How far the sound was behind the time of day at the end: also what was lost while the count itself stood still. */
+  behindMs: number;
+  /** "worklet", or why the old node was read: its module was "late", "failed", or the browser is "unsupported". */
+  read: "worklet" | "late" | "failed" | "unsupported";
 };
 
-interface MicContext {
+interface Prepared {
   ctx: AudioContext;
-  /** The worklet module: loaded, or not to be had. Null while it loads. */
+  /** The module: loaded, or not to be had. Null while it loads. */
   loaded: boolean | null;
-  settled: Promise<boolean>;
+  settled: Promise<void>;
 }
 
 /** The old node's frame, in samples. */
 const FRAME = 1024;
-/** The clock counts from 1 to this and starts again after 65 s: whole numbers a 32-bit float holds. */
+/** The old node's clock counts from 1 to this and starts again after 65 s: whole numbers a 32-bit float holds. */
 const CLOCK = 2 ** 20;
-/** How long the worklet's frames wait for the old node's last one, which a busy page may drop. */
-const CHANGE_WITHIN_MS = 500;
+/** About a second. Of so many frames the least late one counts: any may come late because the page is busy. */
+const LAST_FRAMES = 16;
+/** What the audio clock may be behind even at its best. So much after unmuting is still silence, rather than anything said before. */
+const CLOCK_BEHIND_MS = 32;
+/** How long an open mic waits for a module that is nearly there: a tap that follows the pointer at once beats it by 10 to 30 ms. */
+const WORKLET_WITHIN_MS = 100;
 
-const msOf = (samples: number) => Math.round((samples / INPUT_SAMPLE_RATE) * 1000);
-
-function newContext(): MicContext {
-  const ctx = new AudioContext({ sampleRate: INPUT_SAMPLE_RATE });
-  const settled = ctx.audioWorklet ? ctx.audioWorklet.addModule(micProcessorUrl).then(() => true, () => false) : Promise.resolve(false);
-  const mic: MicContext = { ctx, loaded: null, settled };
-  void settled.then((loaded) => (mic.loaded = loaded));
-  return mic;
-}
-
+const msOf = (samples: number) => (samples / INPUT_SAMPLE_RATE) * 1000;
+const newContext = () => new AudioContext({ sampleRate: INPUT_SAMPLE_RATE });
 const close = (ctx: AudioContext) => void ctx.close().catch(() => undefined);
+const hasWorklet = () => typeof AudioWorkletNode !== "undefined" && "userAgentData" in navigator;
 
 /** The next call's. */
-let next: MicContext | null = null;
+let next: Prepared | null = null;
 let fetched = false;
 
-function makeNext(): void {
-  if (next) return;
-  next = newContext();
-  // Made after a tap, it would start by itself and keep the sound device busy.
-  void next.ctx.suspend().catch(() => undefined);
-}
-
-/**
- * Gets the next call's microphone ready, short of opening it. Before the
- * person has touched the page only the file is fetched: a context made then
- * is a warning in the console of everyone who opens the app. Only Chromium
- * gets a context made before its microphone is open: Safari sets its sound up
- * again when one opens, and that order is not tried there.
- */
-export function prepareMicrophone(): void {
-  if (typeof AudioWorkletNode === "undefined") return;
-  const chromium = "userAgentData" in navigator;
-  if (chromium && navigator.userActivation?.hasBeenActive) return makeNext();
-  if (fetched) return;
+/** Gets the module's file, so that loading it later needs no network. */
+export function fetchMicrophone(): void {
+  if (fetched || !hasWorklet()) return;
   fetched = true;
-  void fetch(micProcessorUrl).catch(() => undefined);
-  if (!chromium) return;
-  const touched = () => {
-    for (const type of ["pointerdown", "keydown"]) window.removeEventListener(type, touched, true);
-    makeNext();
-  };
-  for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, touched, true);
+  void fetch(micProcessorUrl).catch(() => (fetched = false));
 }
 
-function takeContext(): MicContext {
+/** Gets the next call's microphone ready, short of opening it: for someone about to call, since it makes an AudioContext. */
+export function prepareMicrophone(): void {
+  if (!hasWorklet() || (next && next.loaded !== false)) return;
+  if (next) close(next.ctx);
+  const ctx = newContext();
+  // Made after a tap, it would start by itself and keep the sound device busy.
+  void ctx.suspend().catch(() => undefined);
+  const mic: Prepared = { ctx, loaded: null, settled: Promise.resolve() };
+  mic.settled = ctx.audioWorklet.addModule(micProcessorUrl).then(
+    () => void (mic.loaded = true),
+    () => void (mic.loaded = false),
+  );
+  next = mic;
+}
+
+/** The context to read the mic in, running: the prepared one, or a new one that no module is loading into. */
+async function takeContext(): Promise<{ ctx: AudioContext; read: MicReport["read"] }> {
   const mic = next;
   next = null;
-  if (mic && mic.loaded !== false) return mic;
-  if (mic) close(mic.ctx);
-  return newContext();
+  if (mic) {
+    const running = mic.ctx.resume();
+    if (mic.loaded === null) await Promise.race([mic.settled, new Promise((resolve) => setTimeout(resolve, WORKLET_WITHIN_MS))]);
+    if (mic.loaded) {
+      await running;
+      return { ctx: mic.ctx, read: "worklet" };
+    }
+    void running.catch(() => undefined);
+    close(mic.ctx);
+  }
+  const ctx = newContext();
+  await ctx.resume();
+  return { ctx, read: !hasWorklet() ? "unsupported" : mic?.loaded === false ? "failed" : "late" };
 }
 
 /** Tests: forget the prepared one. */
@@ -112,13 +112,7 @@ export function resetMicrophoneForTests(): void {
   fetched = false;
 }
 
-interface Samples {
-  samples: Float32Array;
-  /** The clock's count at the first of them. */
-  start: number;
-}
-
-/** The parts of an old node's frame that were read in one go, by their time: a busy page can leave it half written over. */
+/** The parts of an old node's frame that were read in one go, by the clock: a busy page can leave it half written over. */
 function unbroken(mic: Float32Array, clock: Float32Array): Array<{ samples: Float32Array; clock: number }> {
   const parts: Array<{ samples: Float32Array; clock: number }> = [];
   let from = 0;
@@ -132,155 +126,123 @@ function unbroken(mic: Float32Array, clock: Float32Array): Array<{ samples: Floa
 
 /**
  * Reads `stream`, which has just been opened. `onSamples` gets each stretch of
- * it once, in order, with the performance.now() of its last sample. `stop`
- * says how it went.
+ * it once, in order, with the performance.now() of its last sample, which may
+ * be a little too early (CLOCK_BEHIND_MS). `stop` says how it went.
  */
 export function openMicrophone(stream: MediaStream, onSamples: (samples: Float32Array, at: number) => void): { started: Promise<void>; stop(): MicReport } {
   const opened = performance.now();
-  const mic = takeContext();
-  const { ctx } = mic;
+  let read: MicReport["read"] = hasWorklet() ? "late" : "unsupported";
   let stopped = false;
-  let input: ChannelMergerNode | null = null;
-  const undo: Array<() => void> = [];
+  let release = () => {};
 
   let first: number | null = null;
   let startLostMs = 0;
-  /** The count up to which the mic was handed on. */
+  /** The sample count up to which the mic was handed on. */
   let heard = 0;
   let lost = 0;
-  /** The clock's highest count so far, by which the next reading is taken past its restarts. */
-  let latest = 0;
-  /**
-   * The context's sample count when the clock's was 0. Until the worklet says
-   * it exactly this is a little too low, so a sample counts as earlier than it
-   * was: said while muted, never the other way round.
-   */
+  let behind: number[] = [];
+  /** The context's sample count when that count was 0. */
   let origin = 0;
 
-  /** performance.now() of the sample `count`. */
-  const timeOf = (count: number) => performance.now() - Math.max(0, ctx.currentTime - (count + origin) / INPUT_SAMPLE_RATE) * 1000;
-
-  function countOf(clock: number): number {
-    const ahead = (((clock - 1 - latest) % CLOCK) + CLOCK) % CLOCK;
-    const count = latest + (ahead < CLOCK / 2 ? ahead : ahead - CLOCK);
-    latest = Math.max(latest, count);
-    return count;
+  let ahead: number[] = [];
+  /**
+   * performance.now() of the sample `count`, rather too early than too late.
+   * The context's clock is behind by a while that varies, and a sample taken
+   * for later than it was could be one that was said while muted: so it is
+   * placed by the reading that was least behind.
+   */
+  function timeOf(ctx: AudioContext, count: number): number {
+    ahead = [...ahead, performance.now() - ctx.currentTime * 1000].slice(-LAST_FRAMES);
+    return Math.min(...ahead) + msOf(count + origin);
   }
 
-  function handOn({ samples, start }: Samples): void {
+  function handOn(ctx: AudioContext, samples: Float32Array, start: number): void {
     if (first === null) {
       first = heard = start;
-      startLostMs = Math.max(0, timeOf(start) - opened);
+      startLostMs = Math.max(0, timeOf(ctx, start) - opened);
     }
     const fresh = samples.subarray(Math.max(0, heard - start));
     if (fresh.length === 0) return;
     lost += Math.max(0, start - heard);
     heard = start + samples.length;
-    onSamples(fresh, timeOf(heard));
+    behind = [...behind, performance.now() - opened - msOf(heard - first - lost)].slice(-LAST_FRAMES);
+    onSamples(fresh, timeOf(ctx, heard) - CLOCK_BEHIND_MS);
   }
 
-  /** Connects a node that reads the mic. It only runs with a destination; it writes silence there, so nothing is heard. */
-  function connect(node: AudioNode): () => void {
-    input!.connect(node);
+  /** Reads `source` with `node`. It only runs with a destination; it writes silence there, so nothing is heard. */
+  function connect(ctx: AudioContext, source: AudioNode, node: AudioNode): void {
+    source.connect(node);
     node.connect(ctx.destination);
-    return () => {
-      input!.disconnect(node);
+    release = () => {
+      source.disconnect();
       node.disconnect();
+      close(ctx);
     };
   }
 
-  /** The worklet's frames, until all the old node read before them has come. Null when it reads alone. */
-  let waiting: Samples[] | null = null;
-  let fallback = { samples: 0, lost: 0 };
-  let worklet = false;
-
-  function readWorklet(): void {
-    const node = new AudioWorkletNode(ctx, "reliant-mic", { channelCount: 2, channelCountMode: "explicit", channelInterpretation: "discrete" });
+  function readWorklet(ctx: AudioContext, source: AudioNode): void {
+    const node = new AudioWorkletNode(ctx, "reliant-mic", { channelCount: 1, channelCountMode: "explicit" });
     node.port.onmessage = ({ data }: MessageEvent<MicSamples>) => {
-      const frame = { samples: data.samples, start: countOf(data.clock) };
-      origin = data.end - (frame.start + frame.samples.length);
-      if (!waiting) return handOn(frame);
-      if (waiting.push(frame) === 1) setTimeout(change, CHANGE_WITHIN_MS);
+      if (!stopped) handOn(ctx, data.samples, data.end - data.samples.length);
     };
-    const disconnect = connect(node);
-    undo.push(() => {
-      node.port.onmessage = null;
-      disconnect();
-    });
+    connect(ctx, source, node);
   }
 
-  let stopOldNode: (() => void) | null = null;
+  /** A clock runs beside the mic, a second channel that counts samples: it says which ones a frame holds. */
+  function readOldNode(ctx: AudioContext, source: AudioNode): void {
+    const input = ctx.createChannelMerger(2);
+    source.connect(input, 0, 0);
+    const clock = ctx.createBufferSource();
+    clock.buffer = ctx.createBuffer(1, CLOCK, INPUT_SAMPLE_RATE);
+    const counts = clock.buffer.getChannelData(0);
+    for (let i = 0; i < CLOCK; i++) counts[i] = i + 1;
+    clock.loop = true;
+    clock.connect(input, 0, 1);
+    // A little too low, so a sample counts as earlier than it was: said while muted, never the other way round.
+    origin = Math.floor(ctx.currentTime * INPUT_SAMPLE_RATE);
+    clock.start();
 
-  function readOldNode(): void {
-    waiting = [];
+    /** The highest count so far, by which the next reading is taken past the clock's restarts. */
+    let latest = 0;
+    const countOf = (reading: number): number => {
+      const ahead = (((reading - 1 - latest) % CLOCK) + CLOCK) % CLOCK;
+      const count = latest + (ahead < CLOCK / 2 ? ahead : ahead - CLOCK);
+      latest = Math.max(latest, count);
+      return count;
+    };
     const node = ctx.createScriptProcessor(FRAME, 2, 1);
     node.onaudioprocess = ({ inputBuffer }) => {
-      const parts = unbroken(inputBuffer.getChannelData(0), inputBuffer.getChannelData(1)).map(({ samples, clock }) => ({ samples, start: countOf(clock) }));
-      for (const part of parts.sort((a, b) => a.start - b.start)) {
-        const from = waiting?.[0]?.start ?? Infinity;
-        if (part.start < from) handOn(part);
-        if (part.start + part.samples.length >= from) return change();
-      }
+      if (stopped) return;
+      unbroken(inputBuffer.getChannelData(0), inputBuffer.getChannelData(1))
+        .map((part) => ({ samples: part.samples, start: countOf(part.clock) }))
+        .sort((a, b) => a.start - b.start)
+        .forEach((part) => handOn(ctx, part.samples, part.start));
     };
-    const disconnect = connect(node);
-    stopOldNode = () => {
-      node.onaudioprocess = null;
-      disconnect();
-    };
-    undo.push(() => stopOldNode?.());
-  }
-
-  /** From the old node to the worklet, at the sample where the worklet began. */
-  function change(): void {
-    if (stopped || !waiting) return;
-    const frames = waiting;
-    waiting = null;
-    stopOldNode?.();
-    stopOldNode = null;
-    worklet = true;
-    handOn(frames[0]);
-    fallback = { samples: frames[0].start - first!, lost };
-    frames.slice(1).forEach(handOn);
+    connect(ctx, input, node);
   }
 
   async function start(): Promise<void> {
-    await ctx.resume();
-    if (stopped) return;
-    input = ctx.createChannelMerger(2);
-    ctx.createMediaStreamSource(stream).connect(input, 0, 0);
-    const clock = ctx.createBufferSource();
-    clock.buffer = ctx.createBuffer(1, CLOCK, INPUT_SAMPLE_RATE);
-    const count = clock.buffer.getChannelData(0);
-    for (let i = 0; i < CLOCK; i++) count[i] = i + 1;
-    clock.loop = true;
-    clock.connect(input, 0, 1);
-    origin = Math.floor(ctx.currentTime * INPUT_SAMPLE_RATE);
-    clock.start();
-    worklet = mic.loaded === true;
-    if (worklet) return readWorklet();
-    readOldNode();
-    void mic.settled.then((loaded) => {
-      if (loaded && !stopped) readWorklet();
-    });
+    const { ctx, ...taken } = await takeContext();
+    if (stopped) return close(ctx);
+    read = taken.read;
+    const source = ctx.createMediaStreamSource(stream);
+    if (read === "worklet") readWorklet(ctx, source);
+    else readOldNode(ctx, source);
   }
 
   return {
     started: start(),
     stop() {
       stopped = true;
-      undo.forEach((f) => f());
-      close(ctx);
-      if (first === null) startLostMs = performance.now() - opened; // it never gave a sample
-      const start = Math.round(startLostMs);
-      const read = { samples: heard - (first ?? heard), lost };
-      const old = worklet ? fallback : read;
+      release();
+      const open = performance.now() - opened;
+      if (first === null) startLostMs = open; // it never gave a sample
       return {
-        ms: start + msOf(read.samples),
-        lostMs: start + msOf(read.lost),
-        startLostMs: start,
-        worklet,
-        fallbackMs: old.samples > 0 ? start + msOf(old.samples) : 0,
-        fallbackLostMs: msOf(old.lost),
+        ms: Math.round(open),
+        lostMs: Math.round(startLostMs + msOf(lost)),
+        startLostMs: Math.round(startLostMs),
+        behindMs: Math.round(first === null ? open : Math.max(0, Math.min(...behind))),
+        read,
       };
     },
   };

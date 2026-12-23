@@ -657,11 +657,13 @@ still open (#5436).
   delegate per project.)
 - **One call per user** (`concurrent_limit`), and one per app: the mic in
   another chat during a call returns to the call instead of starting one.
-- **Until the AudioWorklet is loaded, a busy page loses words.** The mic is then
-  read with a `ScriptProcessorNode`, on the page's own thread
-  (`microphone.ts`). Chrome and the desktop app load it at the person's first
-  tap or key press in the app; elsewhere it loads once the mic is open. A
-  browser that cannot load it stays with the old node for the whole call.
+- **In Safari and Firefox a busy page loses words**, and so does a call in Chrome
+  or the desktop app whose microphone module was not loaded a tenth of a second
+  after the mic opened.
+  The mic is then read with a `ScriptProcessorNode`, on the page's own thread
+  (`microphone.ts`), for the whole call: loading the module into a running call
+  can stop its sound. Loading starts when the pointer or the focus comes to the
+  mic button, and on a touch screen at the first touch of a page that has one.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.

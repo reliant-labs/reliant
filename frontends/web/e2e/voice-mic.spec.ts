@@ -32,14 +32,21 @@ test.use({
   launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] },
 });
 
-async function startCall(page: Page): Promise<void> {
+/** `late`: the microphone module is held back in the page until __letModuleIn(); Playwright does not route a worklet's request. */
+async function startCall(page: Page, { late }: { late: boolean }): Promise<void> {
   await page.route('**/config.js', (route) =>
     route.fulfill({ status: 200, contentType: 'text/javascript', body: `window.__FORGE_CONFIG__ = ${JSON.stringify(CONFIG)};` }),
   );
-  await page.addInitScript((numbers) => {
+  await page.addInitScript(({ numbers, late }) => {
     const w = window as unknown as VoiceWindow & { __forgeFixtures: object };
     w.__forgeFixtures = { now: Date.now(), overlays: ['chat-voice', 'empty-reads'] };
     w.__voice = null;
+    const addModule = AudioWorklet.prototype.addModule;
+    AudioWorklet.prototype.addModule = async function (...args) {
+      if (late) await new Promise<void>((resolve) => Object.assign(window, { __letModuleIn: resolve }));
+      await addModule.apply(this, args);
+      Object.assign(window, { __moduleIn: true });
+    };
     AudioContext.prototype.createMediaStreamSource = function () {
       const source = this.createBufferSource();
       source.buffer = this.createBuffer(1, numbers, this.sampleRate);
@@ -64,9 +71,12 @@ async function startCall(page: Page): Promise<void> {
         return socket;
       },
     });
-  }, NUMBERS);
+  }, { numbers: NUMBERS, late });
   await page.goto('/new');
-  await page.getByTestId('voice-mic-button').first().click({ timeout: 30_000 });
+  const mic = page.getByTestId('voice-mic-button').first();
+  await mic.hover({ timeout: 30_000 });
+  if (!late) await page.waitForFunction(() => '__moduleIn' in window);
+  await mic.click();
   await page.waitForFunction(() => (window as unknown as VoiceWindow).__voice);
   await page.evaluate(() => {
     const { __voice: voice } = window as unknown as VoiceWindow;
@@ -104,30 +114,20 @@ test('a busy page loses nothing the person says on a call', async ({ page }) => 
   page.on('console', (message) => {
     if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) cspViolations.push(message.text());
   });
-  await startCall(page);
+  await startCall(page, { late: false });
   await expect.poll(() => sentFrames(page), { message: 'the microphone is sent' }).toBeGreaterThan(5);
   await keepBusy(page);
   expect(await jumps(page, 0)).toEqual([]);
   expect(cspViolations, 'no Content-Security-Policy violations').toEqual([]);
 });
 
-test('a call whose microphone module comes late starts without it, and takes it up without repeating or reordering a sample', async ({ page }) => {
+test('a call whose microphone module comes late starts without it and goes on without it, repeating and reordering nothing', async ({ page }) => {
   test.setTimeout(60_000);
-  let letIn!: () => void;
-  const late = new Promise<void>((resolve) => (letIn = resolve));
-  await page.route(/micProcessor/, async (route) => {
-    await late;
-    await route.continue();
-  });
-  await startCall(page);
+  await startCall(page, { late: true });
   await expect.poll(() => sentFrames(page), { message: 'the microphone is sent before the module is there' }).toBeGreaterThan(5);
-  const module = page.waitForResponse(/micProcessor/);
-  letIn();
-  await (await module).finished();
-  const atChange = await sentFrames(page);
-  await expect.poll(() => sentFrames(page)).toBeGreaterThan(atChange + 20);
-  const afterChange = await sentFrames(page);
+  await page.evaluate(() => (window as unknown as { __letModuleIn(): void }).__letModuleIn());
+  const whenLetIn = await sentFrames(page);
+  await expect.poll(() => sentFrames(page)).toBeGreaterThan(whenLetIn + 20);
   await keepBusy(page);
   expect((await jumps(page, 0)).filter((missing) => missing < 0), 'samples sent again or out of order').toEqual([]);
-  expect(await jumps(page, afterChange), 'missing once the worklet reads').toEqual([]);
 });
