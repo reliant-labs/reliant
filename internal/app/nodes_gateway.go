@@ -114,10 +114,7 @@ func NewDaemonListener(d DaemonListenerDeps) (*grpcserver.DaemonListener, error)
 // and answers its lookups on.
 type PreviewTunnelsDeps struct {
 	Gateway *config.GatewayConfig
-	// InternalSecret is INTERNAL_SERVICE_SECRET, which workspace-proxy's
-	// requests are verified against; empty refuses every request.
-	InternalSecret string
-	NATS           *NATSConn
+	NATS    *NATSConn
 }
 
 // NewPreviewTunnels is the registry of the preview tunnels self-hosted
@@ -130,10 +127,17 @@ func NewPreviewTunnels(d PreviewTunnelsDeps) (*previewtunnel.Registry, error) {
 		return nil, err
 	}
 	return previewtunnel.NewRegistry(previewtunnel.Config{
-		Endpoint:          endpoint,
-		InternalSecret:    d.InternalSecret,
+		Endpoint: endpoint,
+		// Every request carries a preview grant for its machine and port,
+		// verified against these public keys; none refuses every request.
+		Grants: previewtunnel.GrantConfig{
+			Keys:     d.Gateway.GetPreviewGrantKeys(),
+			Issuer:   d.Gateway.GetPreviewGrantIssuer(),
+			Audience: d.Gateway.GetPreviewGrantAudience(),
+		},
 		MaxConnections:    int(d.Gateway.GetPreviewTunnelMaxConnections()),
 		MaxBytesPerSecond: d.Gateway.GetPreviewTunnelMaxBytesPerSecond(),
+		MaxConnectionAge:  d.Gateway.GetPreviewTunnelMaxConnectionAge().AsDuration(),
 	}, d.NATS.Conn)
 }
 
@@ -146,7 +150,8 @@ type PreviewTunnelListenerDeps struct {
 
 // NewPreviewTunnelListener is the tunnel listener (PREVIEW_TUNNEL_PORT on
 // BIND_ADDRESS): plain HTTP that workspace-proxy forwards self-hosted
-// machines' preview requests to. Cluster-internal; never exposed.
+// machines' preview requests to, each with its preview grant.
+// Cluster-internal; never exposed.
 func NewPreviewTunnelListener(d PreviewTunnelListenerDeps) (*previewtunnel.Listener, error) {
 	addr := net.JoinHostPort(d.Gateway.GetBindAddress(), strconv.Itoa(int(d.Gateway.GetPreviewTunnelPort())))
 	return previewtunnel.NewListener(addr, d.Tunnels), nil
