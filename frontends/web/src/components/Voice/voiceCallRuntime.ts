@@ -38,6 +38,7 @@ import { chatServiceKeys } from "../../hooks/chat-service-hooks_gen";
 import { flushPendingDrafts } from "../../lib/draftFlush";
 import { queryClient } from "../../lib/query-client";
 import { toast } from "../../lib/toast-manager";
+import { requestOrgId } from "../../api/orgInterceptor";
 import { useAttachmentStore } from "../../store/attachmentStore";
 import { useWorkspaceStateStore } from "../../store/workspaceStateStore";
 import { createBrowserAudio } from "./audio";
@@ -192,6 +193,7 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     watchChat,
     onConnectionDoubt,
     keepAwake,
+    orgId: requestOrgId,
     thinkTag: "fast",
   };
 }

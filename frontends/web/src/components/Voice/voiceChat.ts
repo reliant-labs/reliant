@@ -113,6 +113,8 @@ Requests from the voice call:
 export interface VoiceChatOptions {
   /** The voice think tag; the delegate runs on its model. */
   thinkTag: string;
+  /** The organization a new chat is started in; unset, the app's at that moment. */
+  orgId?: string | null;
   /** Called with each spoken update (sub-agent report, question, approval). */
   onNews?: (text: string, about?: string) => void;
   /** What an update was `about` (a question, an approval) no longer waits for the person. */
@@ -238,6 +240,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
 
   let chatId: string | null = null;
   let ready: Promise<string> | null = null;
+  let startFailed = false;
   /** The call is in an ordinary chat (join), not in one made for calls. */
   let ordinary = false;
   /** That chat's run was going at the last look. */
@@ -293,6 +296,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     ready = clients.chat
       .startChat({
         projectId,
+        ...(opts.orgId ? { orgId: opts.orgId } : {}),
         title,
         workflow: "builtin://agent",
         workflowParams: buildWorkflowParamsPayload({
@@ -309,6 +313,8 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
         chatId = res.chat.id;
         return res.chat.id;
       });
+    startFailed = false;
+    ready.catch(() => (startFailed = true));
     return ready;
   }
 
@@ -411,19 +417,24 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     };
     /** Whether a send that failed may have arrived all the same. */
     const mayHaveIt = (err: unknown) => chatId !== null && isUnsure(err);
-    const pending = JSON.stringify({ ok: true, pending: true, note: `Reliant has the ${tool} request; it has not confirmed it yet. Do not ask for it again: the user is told if it does not go through.` });
+    const pending = () =>
+      JSON.stringify({
+        ok: true,
+        pending: true,
+        note: `${chatId ? `Reliant has the ${tool} request; it has not confirmed it yet.` : `This call's chat is still being created, so the ${tool} request has not gone in; it goes in once the chat exists.`} Do not ask for it again: the user is told if it does not go through.`,
+      });
 
     const delivery = deliver(request);
     const sent = await within(delivery, deadline);
     if (!sent) {
       // The chat, or its machine, is still starting. The request goes in when it can.
       void delivery.then(lookLater, (err) => (mayHaveIt(err) ? lookLater() : notDone(request, errorText(err))));
-      return pending;
+      return pending();
     }
     if ("error" in sent) {
       if (!mayHaveIt(sent.error)) return errorAnswer(errorText(sent.error));
       lookLater();
-      return pending;
+      return pending();
     }
     const id = await chat();
     while (now() < deadline) {
@@ -433,7 +444,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       if (answer) return JSON.stringify(answer);
     }
     lookLater();
-    return pending;
+    return pending();
   }
 
   /** Tells the person that a request the voice said was on its way was not carried out. */
@@ -469,7 +480,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
 
   /** call_status: this call's delegated work, from existing RPCs only. */
   async function status(): Promise<string> {
-    if (!chatId) return JSON.stringify({ delegated: false, note: "The call's chat is still starting." });
+    if (!chatId) return JSON.stringify({ delegated: false, note: startFailed ? "The call's chat could not be created, so nothing was started." : "The call's chat is still starting: nothing asked for has begun yet." });
     const id = chatId;
     const [res, questions, approvals, msgs] = await Promise.all([
       clients.chat.getChat({ chatId: id }),

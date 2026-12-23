@@ -54,6 +54,8 @@ export interface VoiceCallDeps {
   audience(chatId: string): Promise<ChatAudience>;
   /** Watches a chat's update stream: onActivity on every event. Returns the stop. */
   watchChat(chatId: string, onActivity: () => void): () => void;
+  /** The organization the app acts in now; null while it is not known. */
+  orgId?(): string | null;
   /** The model tag the voice chat's delegate runs on. */
   thinkTag: string;
   /** Calls back when a live connection may have died unnoticed (the network came back, the page was frozen). Returns the stop. */
@@ -301,8 +303,11 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         },
       });
       let session: VoiceSession | null = null;
+      // Fixed here: the person may change organization while the chat is made and its tools are listed.
+      const orgId = d.orgId?.() ?? null;
       const voiceChat = createVoiceChat(d.clients, {
         thinkTag: d.thinkTag,
+        orgId,
         debounceMs: d.debounceMs,
         onNews: (text, about) => session?.narrate(text, about),
         onSettled: (about) => session?.dropNarration(about),
@@ -331,7 +336,15 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       let before: Promise<string[]> | null = null;
       /** The ordinary chat the call is in, as it is now: read for each connection. */
       let view: Promise<string> = Promise.resolve("");
-      const tools = createVoiceTools(voiceChat, { light: d.light, clients: d.toolClients, projectId: opts.projectId, beforeSend: () => writer.flush(), shared, ordinary });
+      const tools = createVoiceTools(voiceChat, { light: d.light, clients: d.toolClients, projectId: opts.projectId, beforeSend: () => writer.flush(), shared, ordinary, newChat: opts.continueChatId ? undefined : { orgId } });
+      /** The chat could not be made: said once, as soon as the call can speak. */
+      let chatLost = false;
+      const sayChatLost = () => {
+        const { status } = session!.getState();
+        if (!chatLost || status !== "live") return;
+        chatLost = false;
+        session!.narrate("Reliant could not create this call's chat. Nothing said on this call is saved, and no work can be started from it. After hanging up, the user can press Retry saving to keep what was said.");
+      };
       const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, unwatch: null, release: [], finishing: null, tidying: null, title: voiceChatTitle(), from: d.page?.() ?? null, spoke: false, opts };
       session = new VoiceSession({
         url,
@@ -372,6 +385,8 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
             },
             (err) => {
               if (current === call) set({ chatError: `The call's chat could not be created: ${errorText(err)}` });
+              chatLost = true;
+              sayChatLost();
             },
           );
         },
@@ -384,6 +399,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
           // The sound says "go ahead" the moment the call listens, the first time and after a drop.
           if (voice.status === "live" && !live) audio.cue?.();
           live = voice.status === "live";
+          sayChatLost();
           if (voice.status === "ended" || voice.status === "error") void finishOnce(call);
         },
       });
