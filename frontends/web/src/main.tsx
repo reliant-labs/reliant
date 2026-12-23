@@ -46,8 +46,6 @@ import { logger } from "./lib/logger";
 import { Root } from "./components/Root";
 import { STARTUP_SPINNER_MARKUP } from "./components/icons/StartupSpinnerMark";
 
-import { prefetchMonaco } from "./lib/monacoManager";
-import { shouldPreloadMonaco } from "./lib/monacoPreload";
 import { waitForConfig, isConfigReady, renderConfigError } from "./lib/configReady";
 import { bootFixtures } from "./lib/fixturesBoot";
 import { startChanges } from "./lib/changesStore";
@@ -110,20 +108,6 @@ if (!isConfigReady()) {
   }
 } else {
   logger.info('[Main] ✅ Backend configuration already available (dev mode or reload)');
-}
-
-// Warm the editor chunk in the background, after the page has loaded and gone
-// idle, so Monaco is ready by the time someone opens a code editor/diff view.
-// It is our own lazy chunk (lib/monacoBundle), never part of first paint.
-//
-// Skipped on the mobile surface and on unauthenticated entry routes such as
-// /oauth/consent — see lib/monacoPreload for why each is excluded. Reading the
-// pathname rather than the router is deliberate: this runs before React
-// mounts, and the predicate is pure.
-if (shouldPreloadMonaco(window.location.pathname)) {
-  prefetchMonaco();
-} else {
-  logger.info('[Main] ⏭️  Skipping the Monaco prefetch (no editor on this surface)');
 }
 
 // NOTE: Static data prefetch moved to AuthGuard.tsx to run AFTER authentication is ready
