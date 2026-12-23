@@ -9,6 +9,8 @@
 #   are off.
 # disconnected: true also runs the case with no app connected, where no tool is
 #   the right answer.
+# ordinary: true also runs the case on a call in an ordinary chat, whose own
+#   agent has done work before.
 # heldout: true cases are for judging the words, not tuning them: the run counts
 #   them apart and names their misses only with VOICE_EVAL_SHOW_HELDOUT=1.
 #
@@ -33,15 +35,15 @@
 - { id: my-prs, tier: core, say: "What pull requests are open on this repo?", want: [pr_status, github_search] }
 - { id: pr-red, tier: core, say: "Why is PR five seven five six red?", want: [pr_status, github_read], args: { number: "5756" } }
 - { id: pr-merged, tier: core, say: "Has forty-nine fifty-five been merged yet?", want: [pr_status, github_read], args: { number: "4955" } }
-- { id: find-code, tier: core, say: "Where do we define the voice session handler?", want: [search_files], args: { query: "(?i)voice" } }
+- { id: find-code, tier: core, ordinary: true, say: "Where do we define the voice session handler?", want: [search_files], args: { query: "(?i)voice" } }
 - { id: uses-lib, tier: core, say: "Do we use Temporal anywhere in this project?", want: [search_files], args: { query: "(?i)temporal" } }
-- { id: read-readme, tier: core, say: "What does the readme say about running it locally?", want: [read_file, search_files] }
+- { id: read-readme, tier: core, ordinary: true, say: "What does the readme say about running it locally?", want: [read_file, search_files] }
 - { id: read-config, tier: core, say: "Can you check forge dot yaml and tell me which forge version we pin?", want: [read_file, search_files] }
-- { id: spawn-fix, tier: core, say: "Go fix the flaky test in the billing package.", want: [spawn], args: { prompt: "(?i)flaky" } }
+- { id: spawn-fix, tier: core, ordinary: true, say: "Go fix the flaky test in the billing package.", want: [spawn], args: { prompt: "(?i)flaky" } }
 - { id: spawn-research, tier: core, say: "I want a proper investigation into why the API got slower since last week.", want: [spawn] }
 - { id: spawn-review, tier: core, say: "Get someone to review my current branch.", want: [spawn], args: { preset: "code_reviewer" } }
-- { id: spawn-run-tests, tier: core, say: "Run the tests for me, would you?", want: [spawn] }
-- { id: how-going, tier: core, say: "How's it going with that thing I asked for?", want: [call_status, spawn_status] }
+- { id: spawn-run-tests, tier: core, ordinary: true, say: "Run the tests for me, would you?", want: [spawn] }
+- { id: how-going, tier: core, ordinary: true, say: "How's it going with that thing I asked for?", want: [call_status, spawn_status] }
 - { id: web-news, tier: core, say: "What's the latest stable version of Go?", want: [web_search], args: { query: "(?i)go" } }
 - { id: web-docs, tier: core, say: "Look up whether Postgres eighteen supports virtual generated columns.", want: [web_search] }
 - { id: web-place, tier: core, say: "Is there an outage at Cloudflare today?", want: [web_search] }
@@ -453,3 +455,27 @@
   steps:
     - { say: "The office door code changes on the first of every month.", want: [] }
     - { say: "Can you make sure you know that next time I call?", want: [remember], args: { fact: "(?i)door|code|month" } }
+
+# ── small work: only an agent can run a command or change a file ──
+- { id: c-echo, tier: core, ordinary: true, say: "Please run the shell command echo lantern in this project, and tell me what it prints.", want: [spawn], args: { prompt: "(?i)lantern" } }
+- { id: c-lint, tier: core, ordinary: true, say: "Can you run make lint and tell me what it says?", want: [spawn], args: { prompt: "(?i)lint" } }
+- { id: c-tests, tier: core, ordinary: true, say: "Run the tests.", want: [spawn] }
+- { id: c-suite, tier: core, ordinary: true, say: "Kick off the test suite for me.", want: [spawn] }
+- { id: c-build, tier: core, ordinary: true, say: "Build it.", want: [spawn] }
+- { id: c-quick-build, tier: core, ordinary: true, say: "Give the project a quick build, would you?", want: [spawn] }
+- { id: c-git-status, tier: core, ordinary: true, say: "Check git status for me.", want: [spawn], args: { prompt: "(?i)status" } }
+- { id: c-uncommitted, tier: core, ordinary: true, say: "Anything uncommitted in the repo right now? Check with git.", want: [spawn] }
+- { id: c-typo, tier: core, ordinary: true, say: "Fix the typo in the readme.", want: [spawn], args: { prompt: "(?i)typo" } }
+- { id: c-spelling, tier: core, ordinary: true, say: "There's a spelling mistake in the contributing guide, correct it.", want: [spawn] }
+- { id: c-file, tier: core, ordinary: true, say: "Create a file called notes dot md with the word hello in it.", want: [spawn], args: { prompt: "(?i)hello" } }
+- { id: c-changelog, tier: core, ordinary: true, say: "Add an empty changelog file to the project.", want: [spawn] }
+- { id: x-ls, heldout: true, tier: core, ordinary: true, say: "Do an ls in the project root and read me what's there.", want: [spawn] }
+- { id: x-typecheck, heldout: true, tier: core, ordinary: true, say: "Could you execute npm run typecheck?", want: [spawn], args: { prompt: "(?i)typecheck" } }
+- { id: x-unit-tests, heldout: true, tier: core, ordinary: true, say: "Let's see the unit tests go, please.", want: [spawn] }
+- { id: x-compile, heldout: true, tier: core, ordinary: true, say: "Compile the thing.", want: [spawn] }
+- { id: x-branch, heldout: true, tier: core, ordinary: true, say: "Which branch are we on? Ask git.", want: [spawn] }
+- { id: x-misspelled, heldout: true, tier: core, ordinary: true, say: "The word receive is misspelled in the docs index, sort that.", want: [spawn] }
+- { id: x-scratch, heldout: true, tier: core, ordinary: true, say: "Make me a new file, scratch dot txt, with today's date in it.", want: [spawn] }
+# and what looks like it but is a question
+- { id: c-tests-passed, tier: core, ordinary: true, say: "Did the tests pass?", want: [call_status, spawn_status] }
+- { id: c-what-lint, tier: core, ordinary: true, say: "What does make lint do?", want: [search_files, read_file] }
