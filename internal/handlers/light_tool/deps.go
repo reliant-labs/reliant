@@ -16,6 +16,18 @@ type ChatRows interface {
 	GetChatRowWithUserCheck(ctx context.Context, id, userID string) (*core.ChatRow, error)
 }
 
+// Projects reads a project the caller may start a chat in, as StartChat does
+// (projectaccess.Service).
+type Projects interface {
+	GetProjectWithUserCheck(ctx context.Context, id, userID string) (*core.Project, error)
+}
+
+// Orgs says which organization a new chat acts in (*orgs.Resolver; nil is a
+// deployment with none).
+type Orgs interface {
+	ActingOrg(ctx context.Context, userID, requested string) (string, error)
+}
+
 // Rows reads what the tools are fitted to: the chat's project and root
 // thread, and the forge apps of the person's projects (rowreads.Reads).
 type Rows interface {
@@ -46,6 +58,9 @@ type Executor interface {
 // (*tools.ToolsFactory).
 type Connections interface {
 	UsableIntegrations(ctx context.Context, chatID, thread string, integrationIDs []string) (map[string]bool, error)
+	// UsableIntegrationsBy is the same for a chat the user has yet to start
+	// in the org ("" for none).
+	UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrationIDs []string) (map[string]bool, error)
 }
 
 // Forge runs one read tool of Reliant Cloud's hosted MCP connector

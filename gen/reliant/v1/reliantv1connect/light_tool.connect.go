@@ -56,6 +56,11 @@ type LightToolServiceClient interface {
 	// tools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),
 	// so one list holds every tool's name, words, schema and class.
 	//
+	// Asked with project_id, it is the list a new chat of the caller's in that
+	// project would get, so that a call can be prepared while its chat is still
+	// being created. A new chat is its owner's alone, so seen_by_others is
+	// false. It grants nothing: RunLightTool still needs the chat, and checks it.
+	//
 	// forge:custom — a fixed catalog fitted to a chat, not a table.
 	ListLightTools(context.Context, *connect.Request[v1.ListLightToolsRequest]) (*connect.Response[v1.ListLightToolsResponse], error)
 	// RunLightTool runs one LIGHT_TOOL_RUNNER_SERVER tool and returns what it
@@ -124,6 +129,11 @@ type LightToolServiceHandler interface {
 	// client enforces. The list also describes the
 	// tools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),
 	// so one list holds every tool's name, words, schema and class.
+	//
+	// Asked with project_id, it is the list a new chat of the caller's in that
+	// project would get, so that a call can be prepared while its chat is still
+	// being created. A new chat is its owner's alone, so seen_by_others is
+	// false. It grants nothing: RunLightTool still needs the chat, and checks it.
 	//
 	// forge:custom — a fixed catalog fitted to a chat, not a table.
 	ListLightTools(context.Context, *connect.Request[v1.ListLightToolsRequest]) (*connect.Response[v1.ListLightToolsResponse], error)

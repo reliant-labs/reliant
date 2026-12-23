@@ -84,6 +84,29 @@ func TestUsableIntegrations_SavedConnectionIsUsableForItsOwnersRuns(t *testing.T
 	assert.Empty(t, got, "alice's connection is not usable from bob's run")
 }
 
+// Before a run exists, the person who would own it is asked about: the same
+// answer their run gets, from the saved connection, else the delegated
+// authority.
+func TestUsableIntegrationsBy_IsWhatTheirRunWouldGet(t *testing.T) {
+	e := newEnv(t)
+	e.githubPAT("alice")
+	ctx := context.Background()
+	broker := &ownerBroker{connected: map[string]bool{"carol": true}}
+	source := e.withBroker(broker)
+	for user, want := range map[string]map[string]bool{"alice": {"github": true}, "bob": {}, "carol": {"github": true}} {
+		run, err := source.UsableIntegrations(ctx, e.newRun(user), specs(t, "github", "slack"))
+		require.NoError(t, err)
+		got, err := source.UsableIntegrationsBy(ctx, user, "", specs(t, "github", "slack"))
+		require.NoError(t, err)
+		assert.Equal(t, want, got, user)
+		assert.Equal(t, run, got, user)
+	}
+	assert.NotContains(t, broker.asked, "alice", "a saved connection is not passed over for the broker")
+	got, err := source.UsableIntegrationsBy(ctx, "", "", specs(t, "github"))
+	require.NoError(t, err)
+	assert.Empty(t, got, "nobody")
+}
+
 // Checking is not using: no `used` event, no last-used bump, so asking before
 // every model turn leaves the connection's audit trail alone.
 func TestUsableIntegrations_RecordsNoUse(t *testing.T) {

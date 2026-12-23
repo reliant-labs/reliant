@@ -9,16 +9,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"buf.build/go/protovalidate"
 	"connectrpc.com/connect"
+	"github.com/google/go-cmp/cmp"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/testing/protocmp"
 
 	"github.com/reliant-labs/forge/pkg/crypto"
 	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
@@ -34,6 +38,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/mcpserver"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
+	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -217,7 +222,7 @@ func newEnv(t *testing.T) *env {
 
 	e.svc, err = New(Deps{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Config: &config.Config{},
-		Chats: store.NewChatExtStore(repo.ORM()), Rows: rowreads.Of(repo.ORM()), ChatAudience: store.NewMemoryScopeExtStore(repo.ORM()),
+		Chats: store.NewChatExtStore(repo.ORM()), Rows: rowreads.Of(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Orgs: e.f.Membership, ChatAudience: store.NewMemoryScopeExtStore(repo.ORM()),
 		Executor: executor, Connections: factory, Forge: mcpserver.NewForgeReader(broker),
 	})
 	require.NoError(t, err)
@@ -440,6 +445,86 @@ func TestLightTools_NoMemoryWhereItIsExcluded(t *testing.T) {
 	assert.NotContains(t, listed, "recall")
 	assert.NotContains(t, listed, "remember")
 	assert.Contains(t, listed, "spawn")
+}
+
+// A call is prepared while its chat is being created: asked for the project,
+// the list is word for word what the new chat then gets.
+func TestLightTools_ListedForAChatNotStartedYet(t *testing.T) {
+	e := newEnv(t)
+	e.onlyOwner() // as StartChat makes a chat
+	org := viewertest.OrgID
+	list := func(ctx context.Context, req *pb.ListLightToolsRequest) *pb.ListLightToolsResponse {
+		t.Helper()
+		res, err := e.svc.ListLightTools(ctx, connect.NewRequest(req))
+		require.NoError(t, err)
+		return res.Msg
+	}
+	offers := func(res *pb.ListLightToolsResponse, name string) bool {
+		return slices.ContainsFunc(res.GetTools(), func(tl *pb.LightTool) bool { return tl.GetName() == name })
+	}
+	same := func(ctx context.Context, github bool, why string) {
+		t.Helper()
+		of := list(ctx, &pb.ListLightToolsRequest{ChatId: e.f.ChatID})
+		for _, named := range []*string{nil, &org} {
+			got := list(ctx, &pb.ListLightToolsRequest{ProjectId: e.f.ProjectID, OrgId: named})
+			assert.Empty(t, cmp.Diff(of, got, protocmp.Transform()), why)
+			assert.False(t, got.GetSeenByOthers(), why)
+			assert.Equal(t, github, offers(got, "github_search"), why)
+			assert.True(t, offers(got, "recall"), why)
+		}
+	}
+	same(e.f.Owner, false, "nothing connected")
+	conn := e.connectGitHub()
+	e.gh.set(func(g *fakeGitHub) { g.seen = nil })
+	same(e.f.Owner, true, "GitHub connected")
+
+	prev := orgpolicy.EnforcementOf(orgpolicy.PointIntegrations)
+	orgpolicy.SetProcessEnforcement(orgpolicy.PointIntegrations, orgpolicy.EnforcementEnforce)
+	t.Cleanup(func() { orgpolicy.SetProcessEnforcement(orgpolicy.PointIntegrations, prev) })
+	same(orgpolicy.WithResolver(e.f.Owner, orgpolicy.New(policySource{allowed: []string{"slack"}})), false, "the organization allows neither app")
+	assert.Empty(t, e.gh.requests(), "listing uses no connection")
+	require.NoError(t, e.conns.Delete(context.Background(), e.f.OwnerID, conn.ID))
+	same(e.f.Owner, false, "disconnected")
+
+	// Sharing the project shares no chat started in it.
+	var shared string
+	require.NoError(t, e.f.Repo.ORM().Bun().NewRaw(`SELECT visibility FROM projects WHERE id = ?`, e.f.ProjectID).Scan(context.Background(), &shared))
+	assert.Equal(t, "org", shared)
+}
+
+func TestLightTools_ListedForAProjectOnlyToWhoMayStartAChatInIt(t *testing.T) {
+	e := newEnv(t)
+	ask := func(ctx context.Context, req *pb.ListLightToolsRequest) error {
+		_, err := e.svc.ListLightTools(ctx, connect.NewRequest(req))
+		return err
+	}
+	for who, ctx := range map[string]context.Context{"a person the project is shared with": e.f.Viewer, "an outsider": e.f.Outsider, "an org admin": e.f.Admin} {
+		err := ask(ctx, &pb.ListLightToolsRequest{ProjectId: e.f.ProjectID})
+		assert.True(t, svcerr.IsNotFound(err), "%s: %v", who, err)
+		missing := ask(ctx, &pb.ListLightToolsRequest{ProjectId: "no-such-project"})
+		require.Error(t, missing)
+		assert.Equal(t, missing.Error(), err.Error(), "%s cannot tell that it exists", who)
+	}
+	assert.True(t, svcerr.IsInvalidArgument(ask(e.f.Owner, &pb.ListLightToolsRequest{})), "neither id")
+	assert.True(t, svcerr.IsInvalidArgument(ask(e.f.Owner, &pb.ListLightToolsRequest{ChatId: e.f.ChatID, ProjectId: e.f.ProjectID})), "both ids")
+	// As StartChat answers an organization that is not theirs.
+	other := viewertest.OtherOrgID
+	assert.True(t, svcerr.IsPermissionDenied(ask(e.f.Owner, &pb.ListLightToolsRequest{ProjectId: e.f.ProjectID, OrgId: &other})))
+}
+
+// The app tells a server that cannot list by project by this refusal.
+func TestLightTools_ListRequestNamesExactlyOne(t *testing.T) {
+	for _, tc := range []struct {
+		req *pb.ListLightToolsRequest
+		ok  bool
+	}{
+		{&pb.ListLightToolsRequest{}, false},
+		{&pb.ListLightToolsRequest{ChatId: "c"}, true},
+		{&pb.ListLightToolsRequest{ProjectId: "p"}, true},
+		{&pb.ListLightToolsRequest{ChatId: "c", ProjectId: "p"}, false},
+	} {
+		assert.Equal(t, tc.ok, protovalidate.Validate(tc.req) == nil, "%v", tc.req)
+	}
 }
 
 // What is read aloud is saved in the call's chat: nothing personal is listed
