@@ -2422,7 +2422,13 @@ type IdentityProbe struct {
 	// CEL over that result instead of an HTTP response, with
 	// `connection.params` the connection's params (an mcp.url that names the
 	// account, as a workspace segment, may be identified by its param).
-	McpTool       string `protobuf:"bytes,10,opt,name=mcp_tool,json=mcpTool,proto3" json:"mcp_tool,omitempty"`
+	McpTool string `protobuf:"bytes,10,opt,name=mcp_tool,json=mcpTool,proto3" json:"mcp_tool,omitempty"`
+	// Body is a literal JSON object sent as the request body, with
+	// Content-Type: application/json, for providers whose "who am I" is a
+	// POST (a GraphQL API's viewer query). It needs method POST and is never
+	// templated: no string in it, key or value, may contain {{. Encoded, it is
+	// at most 8 KiB. Unset, the probe sends no body.
+	Body          *structpb.Value `protobuf:"bytes,11,opt,name=body,proto3" json:"body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2525,6 +2531,13 @@ func (x *IdentityProbe) GetMcpTool() string {
 		return x.McpTool
 	}
 	return ""
+}
+
+func (x *IdentityProbe) GetBody() *structpb.Value {
+	if x != nil {
+		return x.Body
+	}
+	return nil
 }
 
 // ActionSpec is one operation: usable as a workflow node and, optionally, as
@@ -3830,7 +3843,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x18\n" +
 	"\apattern\x18\x04 \x01(\tR\apattern\x12#\n" +
-	"\rdefault_value\x18\x05 \x01(\tR\fdefaultValue\"\xef\x02\n" +
+	"\rdefault_value\x18\x05 \x01(\tR\fdefaultValue\"\x9b\x03\n" +
 	"\rIdentityProbe\x12\x16\n" +
 	"\x06method\x18\x01 \x01(\tR\x06method\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x12\n" +
@@ -3843,7 +3856,8 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\rroutes_events\x18\b \x01(\bR\froutesEvents\x12\x1b\n" +
 	"\tsender_id\x18\t \x01(\tR\bsenderId\x12\x19\n" +
 	"\bmcp_tool\x18\n" +
-	" \x01(\tR\amcpTool\x1a:\n" +
+	" \x01(\tR\amcpTool\x12*\n" +
+	"\x04body\x18\v \x01(\v2\x16.google.protobuf.ValueR\x04body\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc0\x04\n" +
@@ -4057,28 +4071,29 @@ var file_reliant_v1_integration_proto_depIdxs = []int32{
 	18, // 34: reliant.v1.OAuth2Auth.revoke:type_name -> reliant.v1.RevokeSpec
 	20, // 35: reliant.v1.ApiKeyAuth.reliant_token:type_name -> reliant.v1.ReliantTokenMint
 	43, // 36: reliant.v1.IdentityProbe.headers:type_name -> reliant.v1.IdentityProbe.HeadersEntry
-	26, // 37: reliant.v1.ActionSpec.tool:type_name -> reliant.v1.ToolSpec
-	46, // 38: reliant.v1.ActionSpec.params:type_name -> google.protobuf.Struct
-	27, // 39: reliant.v1.ActionSpec.request:type_name -> reliant.v1.HttpRequestSpec
-	31, // 40: reliant.v1.ActionSpec.output:type_name -> reliant.v1.OutputSpec
-	44, // 41: reliant.v1.HttpRequestSpec.query:type_name -> reliant.v1.HttpRequestSpec.QueryEntry
-	45, // 42: reliant.v1.HttpRequestSpec.headers:type_name -> reliant.v1.HttpRequestSpec.HeadersEntry
-	47, // 43: reliant.v1.HttpRequestSpec.body:type_name -> google.protobuf.Value
-	29, // 44: reliant.v1.HttpRequestSpec.pagination:type_name -> reliant.v1.PaginationSpec
-	30, // 45: reliant.v1.HttpRequestSpec.errors:type_name -> reliant.v1.ErrorRule
-	28, // 46: reliant.v1.HttpRequestSpec.fan_out:type_name -> reliant.v1.FanOutSpec
-	27, // 47: reliant.v1.FanOutSpec.request:type_name -> reliant.v1.HttpRequestSpec
-	46, // 48: reliant.v1.OutputSpec.schema:type_name -> google.protobuf.Struct
-	33, // 49: reliant.v1.TriggerSpec.attributes:type_name -> reliant.v1.TriggerAttribute
-	46, // 50: reliant.v1.TriggerSpec.data:type_name -> google.protobuf.Struct
-	2,  // 51: reliant.v1.McpBackend.ToolsEntry.value:type_name -> reliant.v1.McpToolOverride
-	3,  // 52: reliant.v1.McpToolOverride.ParamsEntry.value:type_name -> reliant.v1.McpParamOverride
-	11, // 53: reliant.v1.TypeOptionsSpec.ScopeEntry.value:type_name -> reliant.v1.TypeScopeSpec
-	54, // [54:54] is the sub-list for method output_type
-	54, // [54:54] is the sub-list for method input_type
-	54, // [54:54] is the sub-list for extension type_name
-	54, // [54:54] is the sub-list for extension extendee
-	0,  // [0:54] is the sub-list for field type_name
+	47, // 37: reliant.v1.IdentityProbe.body:type_name -> google.protobuf.Value
+	26, // 38: reliant.v1.ActionSpec.tool:type_name -> reliant.v1.ToolSpec
+	46, // 39: reliant.v1.ActionSpec.params:type_name -> google.protobuf.Struct
+	27, // 40: reliant.v1.ActionSpec.request:type_name -> reliant.v1.HttpRequestSpec
+	31, // 41: reliant.v1.ActionSpec.output:type_name -> reliant.v1.OutputSpec
+	44, // 42: reliant.v1.HttpRequestSpec.query:type_name -> reliant.v1.HttpRequestSpec.QueryEntry
+	45, // 43: reliant.v1.HttpRequestSpec.headers:type_name -> reliant.v1.HttpRequestSpec.HeadersEntry
+	47, // 44: reliant.v1.HttpRequestSpec.body:type_name -> google.protobuf.Value
+	29, // 45: reliant.v1.HttpRequestSpec.pagination:type_name -> reliant.v1.PaginationSpec
+	30, // 46: reliant.v1.HttpRequestSpec.errors:type_name -> reliant.v1.ErrorRule
+	28, // 47: reliant.v1.HttpRequestSpec.fan_out:type_name -> reliant.v1.FanOutSpec
+	27, // 48: reliant.v1.FanOutSpec.request:type_name -> reliant.v1.HttpRequestSpec
+	46, // 49: reliant.v1.OutputSpec.schema:type_name -> google.protobuf.Struct
+	33, // 50: reliant.v1.TriggerSpec.attributes:type_name -> reliant.v1.TriggerAttribute
+	46, // 51: reliant.v1.TriggerSpec.data:type_name -> google.protobuf.Struct
+	2,  // 52: reliant.v1.McpBackend.ToolsEntry.value:type_name -> reliant.v1.McpToolOverride
+	3,  // 53: reliant.v1.McpToolOverride.ParamsEntry.value:type_name -> reliant.v1.McpParamOverride
+	11, // 54: reliant.v1.TypeOptionsSpec.ScopeEntry.value:type_name -> reliant.v1.TypeScopeSpec
+	55, // [55:55] is the sub-list for method output_type
+	55, // [55:55] is the sub-list for method input_type
+	55, // [55:55] is the sub-list for extension type_name
+	55, // [55:55] is the sub-list for extension extendee
+	0,  // [0:55] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_integration_proto_init() }

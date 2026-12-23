@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -752,8 +753,8 @@ func validateProbe(p *reliantv1.IdentityProbe, conn *reliantv1.ConnectionSpec, p
 	if p.GetMcpTool() != "" {
 		// The probe calls the tool with no arguments; ok, external_id and
 		// label read its result.
-		if p.GetUrl() != "" || p.GetPath() != "" || p.GetMethod() != "" || len(p.GetHeaders()) > 0 {
-			return fmt.Errorf("connection.probe.mcp_tool takes no url, path, method or headers")
+		if p.GetUrl() != "" || p.GetPath() != "" || p.GetMethod() != "" || len(p.GetHeaders()) > 0 || p.GetBody() != nil {
+			return fmt.Errorf("connection.probe.mcp_tool takes no url, path, method, headers or body")
 		}
 	} else if (p.GetUrl() == "") == (p.GetPath() == "") {
 		return fmt.Errorf("connection.probe needs exactly one of url or path (or mcp_tool)")
@@ -784,6 +785,9 @@ func validateProbe(p *reliantv1.IdentityProbe, conn *reliantv1.ConnectionSpec, p
 			return fmt.Errorf("connection.probe.headers: %q must be a literal header", k)
 		}
 	}
+	if err := validateProbeBody(p); err != nil {
+		return err
+	}
 	if p.GetExternalId() == "" {
 		return fmt.Errorf("connection.probe.external_id is required")
 	}
@@ -796,6 +800,91 @@ func validateProbe(p *reliantv1.IdentityProbe, conn *reliantv1.ConnectionSpec, p
 		}
 	}
 	return nil
+}
+
+// MaxProbeBodyBytes bounds connection.probe.body, encoded: a probe asks one
+// "who am I" question, never carries a payload.
+const MaxProbeBodyBytes = 8 << 10
+
+// ProbeBody is the request body a probe sends: its literal body encoded as
+// JSON, or nil when it declares none. Load-time validation and the runtime
+// both encode it here, so the bytes checked are the bytes sent.
+func ProbeBody(p *reliantv1.IdentityProbe) ([]byte, error) {
+	if p.GetBody() == nil {
+		return nil, nil
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(p.GetBody().AsInterface()); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
+// validateProbeBody checks a probe's body: an object, sent only by POST, with
+// nothing in it a template could fill. A probe runs before the connection is
+// trusted, so it never interpolates anything into what it sends.
+func validateProbeBody(p *reliantv1.IdentityProbe) error {
+	if p.GetBody() == nil {
+		return nil
+	}
+	if p.GetMethod() != "POST" {
+		return fmt.Errorf("connection.probe.body needs method POST")
+	}
+	obj, ok := p.GetBody().AsInterface().(map[string]any)
+	if !ok {
+		return fmt.Errorf("connection.probe.body must be a JSON object")
+	}
+	if where := templatedString(obj, "connection.probe.body"); where != "" {
+		return fmt.Errorf("%s: a probe body is a literal; {{ }} is not allowed", where)
+	}
+	for k := range p.GetHeaders() {
+		if strings.EqualFold(k, "Content-Type") {
+			return fmt.Errorf("connection.probe.headers: a probe with a body is sent as application/json; Content-Type is not declared")
+		}
+	}
+	raw, err := ProbeBody(p)
+	if err != nil {
+		return fmt.Errorf("connection.probe.body: %w", err)
+	}
+	if len(raw) > MaxProbeBodyBytes {
+		return fmt.Errorf("connection.probe.body is %d bytes encoded, more than %d", len(raw), MaxProbeBodyBytes)
+	}
+	return nil
+}
+
+// templatedString is the path of the first key or string in v that holds a
+// template opening ({{), or "" when none does. Keys are walked in sorted
+// order so the error names the same place every load.
+func templatedString(v any, where string) string {
+	switch t := v.(type) {
+	case string:
+		if tmpl.HasExpr(t) {
+			return where
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			if tmpl.HasExpr(k) {
+				return fmt.Sprintf("%s key %q", where, k)
+			}
+			if got := templatedString(t[k], where+"."+k); got != "" {
+				return got
+			}
+		}
+	case []any:
+		for i, e := range t {
+			if got := templatedString(e, fmt.Sprintf("%s[%d]", where, i)); got != "" {
+				return got
+			}
+		}
+	}
+	return ""
 }
 
 func checkPath(p string) error {
