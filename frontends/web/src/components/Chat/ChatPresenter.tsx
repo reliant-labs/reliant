@@ -77,7 +77,7 @@ import { useChatActivity } from "../../store/activityStore";
 import { TakeOverRunBar, useAdoptOnSend } from "./TakeOverRunBar";
 import { FLOATING_BAR_SURFACE, FLOATING_BOTTOM_EDGE, useFloatingChrome } from "./floatingChrome";
 import { cn } from "../../lib/utils";
-import { useLiveTurns, withLiveTurns } from "../Voice/liveTranscript";
+import { useLiveTurns, useToolUses, withLiveTurns, withToolUses } from "../Voice/liveTranscript";
 import { withoutCallPlumbing } from "../Voice/callTimeline";
 import { useComposerOnCall } from "../Voice/ComposerCallBar";
 
@@ -661,6 +661,7 @@ export const ChatPresenter = memo(function ChatPresenter({
   // A voice call in this chat: its turns, as they are said, until their saved
   // rows arrive (Voice/liveTranscript.ts).
   const liveTurns = useLiveTurns(chatId);
+  const toolUses = useToolUses(chatId);
   const onCall = useComposerOnCall(chatId);
   // The transcript, and with it that footer, is only drawn once there is
   // something in it.
@@ -681,11 +682,11 @@ export const ChatPresenter = memo(function ChatPresenter({
   // memo()'d — filtering on every render would hand it a fresh array each
   // pass and defeat that memo entirely.
   const timelineMessages = useMemo(() => {
-    if (!selectedThreadMessages) return withoutCallPlumbing(withLiveTurns(messages, liveTurns));
+    if (!selectedThreadMessages) return withToolUses(withoutCallPlumbing(withLiveTurns(messages, liveTurns)), toolUses);
     return selectedThreadMessages.filter(
       (message: Message) => message.role !== MessageRole.TOOL
     );
-  }, [selectedThreadMessages, messages, liveTurns]);
+  }, [selectedThreadMessages, messages, liveTurns, toolUses]);
 
   // Catch-up overlay, for the timeline in view: the chat's (main thread) or
   // the selected side thread's (lib/timelineCatchUp). Delayed so a quick

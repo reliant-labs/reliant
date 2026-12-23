@@ -16,6 +16,12 @@ import { ChatStream } from "@reliantlabs/sdk/client";
 import { ChatService } from "../../gen/reliant/v1/chat_pb";
 import { ApprovalService } from "../../gen/reliant/v1/approval_pb";
 import { QuestionService } from "../../gen/reliant/v1/question_pb";
+import { FileSystemService } from "../../gen/reliant/v1/filesystem_pb";
+import { InboxService } from "../../gen/reliant/v1/inbox_pb";
+import { LightToolService } from "../../gen/reliant/v1/light_tool_pb";
+import { MemoryService } from "../../gen/reliant/v1/memory_pb";
+import { ProjectService } from "../../gen/reliant/v1/project_pb";
+import { PullRequestRecordService } from "../../gen/reliant/v1/pull_request_record_pb";
 import { StreamingService } from "../../gen/reliant/v1/streaming_pb";
 import { getAuthTokenProvider } from "../../api/authProvider";
 import { applyApprovalUpdate } from "../../hooks/approval-queries";
@@ -103,6 +109,15 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
         getChat: chat.getChat,
       },
       questions: connectClient(QuestionService), approvals: connectClient(ApprovalService),
+    },
+    light: connectClient(LightToolService),
+    toolClients: {
+      chat,
+      inbox: connectClient(InboxService),
+      memory: connectClient(MemoryService),
+      pullRequests: connectClient(PullRequestRecordService),
+      projects: connectClient(ProjectService),
+      files: connectClient(FileSystemService),
     },
     transcriptSink: chatTranscriptSink(chat),
     watchChat,

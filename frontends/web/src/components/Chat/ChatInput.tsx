@@ -52,6 +52,7 @@ import { toast } from "../../lib/toast-manager";
 import { ComposerActionSlot } from "./ChatActionButtons";
 import { VoiceMicButton } from "../Voice/VoiceMicButton";
 import { ComposerCallBar, useComposerOnCall } from "../Voice/ComposerCallBar";
+import { takesTyping, typeOnCall, useVoiceCallStore } from "../Voice/voiceCallStore";
 import { useChatInputState } from "./useChatInputState";
 import { useDragAndDrop } from "../../hooks/useDragAndDrop";
 import { DragDropOverlay } from "./DragDropOverlay";
@@ -1167,6 +1168,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     // A voice call started here works in the chat's project.
     const voiceProjectId = chatForStatus?.projectId ?? currentProjectFromStore?.id;
     const onCall = useComposerOnCall(chatId);
+    // On a call that takes typing, a line goes to the voice agent, whatever the chat's own agent is doing.
+    const typesToCall = useVoiceCallStore((s) => takesTyping(s, chatId));
 
     // Thread color for border - non-main threads get their color
     const threadBorderColor = useMemo(() => {
@@ -1335,7 +1338,20 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       await answerQuestion(chatId, pendingQuestion.questionId, answer);
     }, [chatId, pendingQuestion]);
 
+    /**
+     * Sends a plain line to the call's voice agent. False for anything it
+     * cannot take (a file, a code reference, a very long text): that goes to
+     * the chat's own agent, as with no call.
+     */
+    const sendToCall = (): boolean => {
+      if (!typesToCall || attachments.length > 0 || contexts.length > 0 || uploading || uploadQueue.hasPending() || machineUploads.length > 0) return false;
+      if (extractMarkers(input).contexts.length > 0 || !typeOnCall(chatId, input)) return false;
+      handleClearInput();
+      return true;
+    };
+
     const handleSend = async () => {
+      if (sendToCall()) return;
       if (disabled || sendingRef.current || queueingRef.current || uploading || uploadQueue.hasPending() || machineUploading) return;
       if (canConfigure && hasUnsetParams) {
         // The server refuses a run missing a required input; take the user
@@ -2152,7 +2168,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                         onStop={handleStop}
                         onQueue={handleQueue}
                         disabled={disabled || (mobile && sending) || !isMessagingAllowed}
-                        isStreaming={effectiveStreaming}
+                        isStreaming={effectiveStreaming && !typesToCall}
                         chatId={chatId}
                         placeholder={onCall ? "Or type a message" : placeholder}
                         slashCommands={slashCommandList}
@@ -2228,7 +2244,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                           onSend={handleSend}
                           onStop={handleStop}
                           onQueue={handleQueue}
-                          isStreaming={effectiveStreaming}
+                          isStreaming={effectiveStreaming && !typesToCall}
                           hasContent={hasContent}
                           hasText={hasText || attachments.length > 0 || machineUploadsDone}
                           disabled={sendDisabled}

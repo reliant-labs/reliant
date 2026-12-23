@@ -39,7 +39,6 @@ import { isDaemonConnectingError } from "../../lib/daemon-errors";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { newClientMessageId } from "../../lib/pendingSends";
 import { runRecipientRefusal } from "../../lib/runRecipient";
-import { flushCallTranscript } from "../Voice/voiceCallStore";
 
 import type { Approval } from "../../gen/reliant/v1/approval_pb";
 
@@ -178,8 +177,6 @@ export function ChatContainer({
       // A send that fails for good stays in the transcript as "Not sent", with
       // Retry (chatStore.markSendFailed).
       const clientMessageId = newClientMessageId();
-      // Typed during a call: what was said before it is saved before it.
-      await flushCallTranscript(chatId);
       const performSend = async () => {
         if (!currentChat) {
           logger.info(

@@ -66,11 +66,19 @@ export function bearerProtocols(token: string | null): string[] {
   return token ? ["bearer", token] : [];
 }
 
+/** What a tool's result means for what may follow it (LightToolClass, as the socket spells it). */
+export type ToolClass = "read" | "untrusted_read" | "action";
+
 /** A tool the front agent may call (sent in settings; run in the browser). */
 export interface AgentFunction {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
+  class?: ToolClass;
+  /** Neither offered nor run after an untrusted_read result until the person speaks or types again. */
+  withheldAfterUntrusted?: boolean;
+  /** For a person: "Search Gmail". Not sent. */
+  displayName?: string;
 }
 
 export interface TurnTuning {
@@ -89,7 +97,12 @@ export function buildSettings(input: { prompt: string; functions: AgentFunction[
   return {
     type: "settings",
     prompt: input.prompt,
-    tools: input.functions.map((f) => ({ name: f.name, description: f.description, parameters: f.parameters })),
+    tools: input.functions.map((f) => ({
+      name: f.name,
+      description: f.description,
+      parameters: f.parameters,
+      ...(f.class ? { class: f.class, withheld_after_untrusted: f.withheldAfterUntrusted ?? false } : {}),
+    })),
     greeting: input.greeting ?? "",
     eot_threshold: input.tuning.eotThreshold,
     eager_eot_threshold: Math.min(input.tuning.eagerEotThreshold, input.tuning.eotThreshold),
@@ -110,6 +123,9 @@ export type SessionErrorCode = "credit_exhausted" | "spend_cap_reached" | "no_bi
  */
 export type SessionEndReason = "credit_exhausted" | "spend_cap_reached" | "max_duration" | "metering_lost";
 
+/** The longest line `user_text` takes, in characters (code points). */
+export const MAX_USER_TEXT_CHARS = 4000;
+
 /** The server's default call length, when its session event names none. */
 export const DEFAULT_MAX_SESSION_SECONDS = 1800;
 
@@ -126,7 +142,7 @@ export type ServerEvent =
       max_session_seconds?: number;
       input_sample_rate?: number;
       output_sample_rate?: number;
-      /** The session continues a dropped one (`?resume=`) and takes settings.history; absent from an older server. */
+      /** The session continues a dropped one (`?resume=`) and takes settings.history. Absent from an older server, which also takes no `user_text`. */
       resumed?: boolean;
     }
   | { type: "ready" }
@@ -134,15 +150,17 @@ export type ServerEvent =
   | { type: "user_started"; text?: string }
   | { type: "eager"; turn_id: number; text: string }
   | { type: "resumed"; turn_id: number }
-  | { type: "user_turn"; turn_id: number; text: string; eager: boolean }
+  | { type: "user_turn"; turn_id: number; text: string; eager: boolean; typed?: boolean; client_turn_id?: string }
   | { type: "agent_text"; turn_id: number; kind: string; text: string }
   | { type: "audio_start"; turn_id: number; kind: string }
   | { type: "tool_call"; turn_id: number; id: string; name: string; arguments: string }
+  /** A call the server refused itself (untrusted text was just read): the model asks the person instead. Nothing to answer. */
+  | { type: "tool_refused"; turn_id: number; id: string; name: string; reason: string }
   | { type: "agent_done"; turn_id: number }
   | { type: "barge_in"; turn_id: number }
   | { type: "turn_cut"; turn_id: number; heard: string; generated: string; played_ms: number }
   | ({ type: "latency"; turn_id: number; kind: string } & ServerLatency)
-  | { type: "error"; message: string; code?: SessionErrorCode }
+  | { type: "error"; message: string; code?: SessionErrorCode | "user_text_too_long"; client_turn_id?: string }
   | { type: "ended"; reason: SessionEndReason; message: string };
 
 export interface ServerLatency {
