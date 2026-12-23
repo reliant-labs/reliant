@@ -278,10 +278,12 @@ func TestRefreshDropsATeamThePersonLeft(t *testing.T) {
 // cannot be read.
 func TestIncompleteListingKeepsTheLastSnapshot(t *testing.T) {
 	cases := map[string]func(lin *fakeLinear, conns *fakeConns){
-		"second page fails":  func(lin *fakeLinear, _ *fakeConns) { lin.failPage["tok-a"] = [2]int{1, http.StatusInternalServerError} },
-		"rate limited":       func(lin *fakeLinear, _ *fakeConns) { lin.failPage["tok-b"] = [2]int{0, http.StatusTooManyRequests} },
-		"graphql error":      func(lin *fakeLinear, _ *fakeConns) { lin.gqlError["tok-b"] = "INTERNAL_SERVER_ERROR" },
-		"token unavailable":  func(_ *fakeLinear, c *fakeConns) { c.tokens["cb"] = &connections.Error{Code: connections.CodeUnavailable, Message: "later"} },
+		"second page fails": func(lin *fakeLinear, _ *fakeConns) { lin.failPage["tok-a"] = [2]int{1, http.StatusInternalServerError} },
+		"rate limited":      func(lin *fakeLinear, _ *fakeConns) { lin.failPage["tok-b"] = [2]int{0, http.StatusTooManyRequests} },
+		"graphql error":     func(lin *fakeLinear, _ *fakeConns) { lin.gqlError["tok-b"] = "INTERNAL_SERVER_ERROR" },
+		"token unavailable": func(_ *fakeLinear, c *fakeConns) {
+			c.tokens["cb"] = &connections.Error{Code: connections.CodeUnavailable, Message: "later"}
+		},
 		"connections unread": func(_ *fakeLinear, c *fakeConns) { c.err = errors.New("db down") },
 	}
 	for name, breakIt := range cases {
@@ -320,9 +322,11 @@ func TestOneDeadConnectionAmongSeveral(t *testing.T) {
 	cases := map[string]func(lin *fakeLinear, conns *fakeConns){
 		"needs reauth status": func(_ *fakeLinear, c *fakeConns) { c.conns["alice"][0].Status = core.ConnectionStatusNeedsReauth },
 		"revoked status":      func(_ *fakeLinear, c *fakeConns) { c.conns["alice"][0].Status = core.ConnectionStatusRevoked },
-		"refresh refused":     func(_ *fakeLinear, c *fakeConns) { c.tokens["ca"] = &connections.Error{Code: connections.CodeNeedsReauth} },
-		"deleted meanwhile":   func(_ *fakeLinear, c *fakeConns) { delete(c.tokens, "ca") },
-		"token rejected 401":  func(lin *fakeLinear, _ *fakeConns) { delete(lin.users, "tok-a") },
+		"refresh refused": func(_ *fakeLinear, c *fakeConns) {
+			c.tokens["ca"] = &connections.Error{Code: connections.CodeNeedsReauth}
+		},
+		"deleted meanwhile":  func(_ *fakeLinear, c *fakeConns) { delete(c.tokens, "ca") },
+		"token rejected 401": func(lin *fakeLinear, _ *fakeConns) { delete(lin.users, "tok-a") },
 		"authentication error": func(lin *fakeLinear, _ *fakeConns) {
 			lin.gqlError["tok-a"] = "AUTHENTICATION_ERROR"
 		},
