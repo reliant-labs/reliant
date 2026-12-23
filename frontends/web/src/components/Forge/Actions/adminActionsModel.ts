@@ -59,8 +59,6 @@ export function whyNotText(reason: AdminUnavailable, env: string, roles: readonl
       return roles.length > 0
         ? `No one holds the ${list(roles)} role in ${env}. Give it to someone in ${env}'s KCL (forge.AdminActions roles).`
         : `No one holds any of its roles in ${env}.`;
-    case "person_required":
-      return `It is a dangerous action, so only a person signed in to the console or \`forge admin\` runs it, never a token or an agent acting for you.`;
     case "action_disabled":
       return `${env}'s KCL turns this action off (forge.AdminActions actions).`;
     case "environment_disabled":
@@ -69,6 +67,8 @@ export function whyNotText(reason: AdminUnavailable, env: string, roles: readonl
       return `This control plane can't run admin actions for ${env}'s runtime yet.`;
     case "keys_not_delivered":
       return `${env}'s signing keys haven't reached the app yet. They are delivered on its next deploy.`;
+    case "person_required":
+      return `It is a dangerous action, so only a person runs it in ${env}: signed in to the console, or with forge admin. A token or an agent can't.`;
     case "unknown":
       return `It can't be run in ${env} right now.`;
   }

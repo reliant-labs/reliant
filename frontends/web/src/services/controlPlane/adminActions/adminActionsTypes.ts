@@ -24,7 +24,7 @@ export type AdminUnavailable =
   | "no_capability"
   | "keys_not_delivered"
   | "role_unheld"
-  /** A dangerous action, and the caller is software (a token, an agent): only a person runs it. */
+  /** A dangerous action, and the caller's credential is software's (a token, an agent acting for a person). */
   | "person_required"
   /** A value this web does not know yet (the enum only grows): shown as "not available". */
   | "unknown";

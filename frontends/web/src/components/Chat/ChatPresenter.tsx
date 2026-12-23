@@ -20,6 +20,7 @@ import { PersonalFundingPrompt } from "./PersonalFundingPrompt";
 import { usageLimitWaitOf } from "@/lib/usageLimitWait";
 import { ChatMessagesContainer } from "./ChatMessagesContainer";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
+import { ThreadLoadError } from "./ThreadLoadError";
 import { TimelineCatchUpOverlay, TimelineCatchUpStatus } from "./TimelineCatchUpOverlay";
 import { useDelayedVisibility } from "../../hooks/useDelayedVisibility";
 import {
@@ -450,10 +451,12 @@ export const ChatPresenter = memo(function ChatPresenter({
   // chatId is `string | null` on this component's props, while the hook takes
   // `string | undefined` — both mean "no chat selected", so normalize at the
   // boundary rather than widening the hook.
-  const { data: selectedThreadMessages } = useThreadMessages(
-    chatId ?? undefined,
-    selectedSideThreadId,
-  );
+  const {
+    data: selectedThreadMessages,
+    loadFailed: threadLoadFailed,
+    isRetrying: isRetryingThread,
+    retry: retryThread,
+  } = useThreadMessages(chatId ?? undefined, selectedSideThreadId);
 
   // Wrapper to inject selectedThreadId into onSendMessage
   const handleSendWithThread = useCallback(
@@ -844,7 +847,11 @@ export const ChatPresenter = memo(function ChatPresenter({
           {/* display:contents, so this wrapper is invisible to layout; it
               exists to make the content under the catch-up overlay inert. */}
           <div className="contents" inert={catchUpOverlayVisible || undefined}>
-            {showsTimeline && renderTimeline()}
+            {threadLoadFailed ? (
+              <ThreadLoadError retrying={isRetryingThread} onRetry={retryThread} />
+            ) : (
+              showsTimeline && renderTimeline()
+            )}
           </div>
           {/* Overlaid rather than inserted, so the transcript never shifts
               when it appears or lifts. */}
@@ -855,7 +862,7 @@ export const ChatPresenter = memo(function ChatPresenter({
               band between the transcript and the composer (queued strip,
               background-work pill, permissions) can never sit on top of it. */}
           <ScrollToBottomButton
-            visible={!timelineAtBottom}
+            visible={!timelineAtBottom && !threadLoadFailed}
             onClick={scrollToBottom}
           />
         </ChatMessagesContainer>
@@ -1027,7 +1034,7 @@ export const ChatPresenter = memo(function ChatPresenter({
             />
           ) : !(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && isFocused ? (
             <div className="flex-shrink-0">
-              {currentChat?.generalChat ? <GeneralChatComposer key={chatId} draftKey={`chat:${currentChat.orgId}:${chatId}`} onReply={async (message, attachments, params) => { await handleSend(message, attachments, undefined, params); }} onStop={onStopStreaming} busy={isChatBusy} /> : <ChatInputWrapper
+              {currentChat?.generalChat ? <GeneralChatComposer key={chatId} chatId={chatId ?? undefined} chatOrgId={currentChat.orgId ?? null} draftKey={`chat:${currentChat.orgId}:${chatId}`} onReply={async (message, attachments, params) => { await handleSend(message, attachments, undefined, params); }} onStop={onStopStreaming} busy={isChatBusy} /> : <ChatInputWrapper
                 ref={chatInputRef}
                 onScrollToBottom={scrollToBottom}
                 onSend={handleSend}

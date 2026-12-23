@@ -294,9 +294,6 @@ export function CancelAppDeletionDialog({
                 Cancelling does not restart the environments the deletion stopped. They stay stopped until someone starts
                 each one from its page.
               </p>
-              <p data-testid="cancel-app-deletion-status-page">
-                A status page the deletion made private stays private until someone makes it public again.
-              </p>
             </div>
             <GrantNote flow={flow} />
             <div className="flex justify-end gap-2 border-t border-border pt-4">
@@ -331,7 +328,6 @@ function DeleteOutcome({ project }: { project: string }) {
             Every environment of <span className="font-mono text-ink">{project}</span> stops, and its compute charges end
           </li>
           <li>Deploys, promotions and new environments for it are refused</li>
-          <li>Any public status page of its environments becomes private</li>
         </ul>
       </div>
       <div className="space-y-1.5" data-testid="delete-app-purged">

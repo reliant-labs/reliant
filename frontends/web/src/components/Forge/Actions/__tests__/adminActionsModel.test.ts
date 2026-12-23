@@ -219,7 +219,7 @@ describe("words", () => {
     expect(whyNotText("action_disabled", "prod")).toContain("forge.AdminActions actions");
     expect(whyNotText("keys_not_delivered", "prod")).toContain("next deploy");
     expect(whyNotText("no_capability", "prod")).toContain("can't run admin actions");
-    expect(whyNotText("person_required", "prod")).toContain("only a person signed in");
+    expect(whyNotText("person_required", "prod")).toContain("only a person runs it in prod");
     expect(whyNotText("unknown", "prod")).toContain("can't be run in prod");
   });
 

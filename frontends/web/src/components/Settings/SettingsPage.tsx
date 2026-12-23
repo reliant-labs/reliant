@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { SettingsViewerTab } from "./SettingsViewerTab";
 import { useSettingsClose } from "@/hooks/useSettingsClose";
+import { hasOpenEscapeLayer } from "@/hooks/useEscapeLayer";
 import {
   DEFAULT_SETTINGS_SECTION,
   isSettingsSection,
@@ -68,9 +69,11 @@ export function SettingsPage() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const target = e.target as HTMLElement;
+      // A portalled menu's capture listener can run after this one. Leave
+      // Escape to the open layer instead of navigating away from Settings.
       if (
         target.closest("input, textarea, select, [contenteditable='true']") ||
-        document.querySelector('[aria-modal="true"]')
+        hasOpenEscapeLayer()
       ) {
         return;
       }

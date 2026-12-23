@@ -93,7 +93,7 @@ function catalog(): ProjectCatalog {
     orgId: "org-1",
     hostedAppsState: HostedAppsState.OK,
     projects: [project("shop", "2026-03-01T00:00:00Z"), project("notes", "2026-02-01T00:00:00Z"), project("team-api", "2026-01-01T00:00:00Z", true)],
-    unlinkedApps: [hosted("ledger")],
+    unlinkedApps: [hosted("ledger", { environments: ["prod"] })],
   });
 }
 
