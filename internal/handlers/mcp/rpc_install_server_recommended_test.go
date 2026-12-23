@@ -27,6 +27,7 @@ type recommendedInstall struct {
 	mu      sync.Mutex
 	written string
 	starts  int
+	bundles int
 }
 
 func newRecommendedInstall(t *testing.T) *recommendedInstall {
@@ -63,6 +64,7 @@ func newRecommendedInstall(t *testing.T) *recommendedInstall {
 			r.starts++
 			return []byte(`{"success":true}`), nil
 		case "mcp.install_skill_bundle":
+			r.bundles++
 			return []byte(`{"installed":1}`), nil
 		default:
 			return nil, errors.New("unexpected command: " + command)
@@ -369,4 +371,23 @@ func TestListServers_NamesTheRecommendedEntryOnlyForAConfigThatRunsIt(t *testing
 		"serena":   "serena",
 		"my-tool":  "",
 	}, got)
+}
+
+// A server named like an entry with a bundled skill, but running something
+// else, is the user's own: installing it writes no skill into the project.
+func TestInstallServer_CustomServerNamedLikeAnEntryGetsNoBundledSkill(t *testing.T) {
+	t.Parallel()
+	r := newRecommendedInstall(t)
+	resp := r.install(t, "github", &reliantv1.MCPServerConfig{Command: "my-github-mcp", Env: []string{"GITHUB_PERSONAL_ACCESS_TOKEN=x"}})
+	require.True(t, resp.Success, resp.Message)
+	r.mu.Lock()
+	bundles := r.bundles
+	r.mu.Unlock()
+	assert.Zero(t, bundles, "the github entry's skill bundle was installed for a custom server")
+
+	resp = r.install(t, "github", catalogConfig(t, "github", "GITHUB_PERSONAL_ACCESS_TOKEN=x"))
+	require.True(t, resp.Success, resp.Message)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	assert.Equal(t, 1, r.bundles, "the github entry installs its skill bundle")
 }

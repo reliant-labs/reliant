@@ -69,22 +69,16 @@ func (s *Service) InstallServer(
 	// Convert proto config to internal format
 	internalConfig := protoConfigToInternal(restoredConfig)
 
-	// Load recommended catalog entry for optional bundled skills installation.
-	var recommendedEntry *config.RecommendedMCP
-	if recommendedConfig, cfgErr := config.LoadRecommendedMCPs(); cfgErr == nil {
-		for i := range recommendedConfig.Recommended {
-			if recommendedConfig.Recommended[i].Name == name {
-				recommendedEntry = &recommendedConfig.Recommended[i]
-				break
-			}
-		}
-	}
+	// The catalog entry this install runs, if any: the same command and args,
+	// or URL, under the entry's name. A server that only shares the name is
+	// the user's own and gets nothing from the entry, neither its bundled
+	// skills nor its dirScoped.
+	recommendedEntry := recommendedEntryFor(name, internalConfig)
 
 	// The proto config has no dirScoped, so a server the catalog marks
 	// directory-scoped would lose it here and share one process, and one
-	// index, across every project. It comes from the entry instead, and only
-	// for a config that runs what the entry recommends.
-	if recommendedEntry != nil && recommendedEntry.Config.DirScoped && recommendedEntry.Matches(internalConfig) {
+	// index, across every project. It comes from the entry instead.
+	if recommendedEntry != nil && recommendedEntry.Config.DirScoped {
 		internalConfig.DirScoped = true
 	}
 
