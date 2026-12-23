@@ -47,6 +47,9 @@ const (
 	// ToolsDaemonServiceWhoAmIProcedure is the fully-qualified name of the ToolsDaemonService's WhoAmI
 	// RPC.
 	ToolsDaemonServiceWhoAmIProcedure = "/reliant.v1.ToolsDaemonService/WhoAmI"
+	// ToolsDaemonServiceConnectPreviewTunnelProcedure is the fully-qualified name of the
+	// ToolsDaemonService's ConnectPreviewTunnel RPC.
+	ToolsDaemonServiceConnectPreviewTunnelProcedure = "/reliant.v1.ToolsDaemonService/ConnectPreviewTunnel"
 )
 
 // ToolsDaemonServiceClient is a client for the reliant.v1.ToolsDaemonService service.
@@ -78,6 +81,31 @@ type ToolsDaemonServiceClient interface {
 	// It answers only about the caller's own credential.
 	//   - UNAUTHENTICATED: not a live daemon credential.
 	WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error)
+	// ConnectPreviewTunnel carries a self-hosted machine's preview traffic: the
+	// machine has no address the platform can dial, so it opens this stream
+	// and the gateway sends the machine's preview requests down it.
+	//
+	// The daemon's first frame is `open`, naming the daemon id its
+	// RegistrationAck returned; the gateway answers `ack`. Every later frame,
+	// both ways, is `data`: one byte stream carrying a yamux session in which
+	// the GATEWAY is the client (it opens one yamux stream per HTTP
+	// connection) and the DAEMON is the server (it serves HTTP/1.1 on each
+	// stream with its preview forwarder, to its own loopback only).
+	//
+	// It never shares ConnectDaemon: a page load must not queue behind, or
+	// fail, a tool call. One tunnel per daemon per gateway replica; a newer one
+	// replaces the older. A draining replica sends yamux GoAway, and the daemon
+	// opens a tunnel elsewhere while the requests in flight here finish.
+	//   - PERMISSION_DENIED: the credential may not carry this daemon's
+	//     previews (a daemon-bound credential naming another id; an unbound one
+	//     naming a daemon its account does not own, or one reserved for bound
+	//     credentials).
+	//   - UNAUTHENTICATED: the credential was revoked (the control plane's
+	//     disconnect command ends the tunnel with the tool stream).
+	//   - UNAVAILABLE: this replica is draining, or replaced the tunnel; open
+	//     another.
+	//   - UNIMPLEMENTED: an older gateway, or one with no tunnel listener.
+	ConnectPreviewTunnel(context.Context) *connect.BidiStreamForClient[v1.PreviewTunnelFrame, v1.PreviewTunnelFrame]
 }
 
 // NewToolsDaemonServiceClient constructs a client for the reliant.v1.ToolsDaemonService service. By
@@ -116,15 +144,22 @@ func NewToolsDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		connectPreviewTunnel: connect.NewClient[v1.PreviewTunnelFrame, v1.PreviewTunnelFrame](
+			httpClient,
+			baseURL+ToolsDaemonServiceConnectPreviewTunnelProcedure,
+			connect.WithSchema(toolsDaemonServiceMethods.ByName("ConnectPreviewTunnel")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // toolsDaemonServiceClient implements ToolsDaemonServiceClient.
 type toolsDaemonServiceClient struct {
-	connectDaemon    *connect.Client[v1.DaemonMessage, v1.ServerMessage]
-	connectGateway   *connect.Client[v1.ServerMessage, v1.DaemonMessage]
-	reportToolResult *connect.Client[v1.ReportToolResultRequest, v1.ReportToolResultResponse]
-	whoAmI           *connect.Client[v1.WhoAmIRequest, v1.WhoAmIResponse]
+	connectDaemon        *connect.Client[v1.DaemonMessage, v1.ServerMessage]
+	connectGateway       *connect.Client[v1.ServerMessage, v1.DaemonMessage]
+	reportToolResult     *connect.Client[v1.ReportToolResultRequest, v1.ReportToolResultResponse]
+	whoAmI               *connect.Client[v1.WhoAmIRequest, v1.WhoAmIResponse]
+	connectPreviewTunnel *connect.Client[v1.PreviewTunnelFrame, v1.PreviewTunnelFrame]
 }
 
 // ConnectDaemon calls reliant.v1.ToolsDaemonService.ConnectDaemon.
@@ -145,6 +180,11 @@ func (c *toolsDaemonServiceClient) ReportToolResult(ctx context.Context, req *co
 // WhoAmI calls reliant.v1.ToolsDaemonService.WhoAmI.
 func (c *toolsDaemonServiceClient) WhoAmI(ctx context.Context, req *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error) {
 	return c.whoAmI.CallUnary(ctx, req)
+}
+
+// ConnectPreviewTunnel calls reliant.v1.ToolsDaemonService.ConnectPreviewTunnel.
+func (c *toolsDaemonServiceClient) ConnectPreviewTunnel(ctx context.Context) *connect.BidiStreamForClient[v1.PreviewTunnelFrame, v1.PreviewTunnelFrame] {
+	return c.connectPreviewTunnel.CallBidiStream(ctx)
 }
 
 // ToolsDaemonServiceHandler is an implementation of the reliant.v1.ToolsDaemonService service.
@@ -176,6 +216,31 @@ type ToolsDaemonServiceHandler interface {
 	// It answers only about the caller's own credential.
 	//   - UNAUTHENTICATED: not a live daemon credential.
 	WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error)
+	// ConnectPreviewTunnel carries a self-hosted machine's preview traffic: the
+	// machine has no address the platform can dial, so it opens this stream
+	// and the gateway sends the machine's preview requests down it.
+	//
+	// The daemon's first frame is `open`, naming the daemon id its
+	// RegistrationAck returned; the gateway answers `ack`. Every later frame,
+	// both ways, is `data`: one byte stream carrying a yamux session in which
+	// the GATEWAY is the client (it opens one yamux stream per HTTP
+	// connection) and the DAEMON is the server (it serves HTTP/1.1 on each
+	// stream with its preview forwarder, to its own loopback only).
+	//
+	// It never shares ConnectDaemon: a page load must not queue behind, or
+	// fail, a tool call. One tunnel per daemon per gateway replica; a newer one
+	// replaces the older. A draining replica sends yamux GoAway, and the daemon
+	// opens a tunnel elsewhere while the requests in flight here finish.
+	//   - PERMISSION_DENIED: the credential may not carry this daemon's
+	//     previews (a daemon-bound credential naming another id; an unbound one
+	//     naming a daemon its account does not own, or one reserved for bound
+	//     credentials).
+	//   - UNAUTHENTICATED: the credential was revoked (the control plane's
+	//     disconnect command ends the tunnel with the tool stream).
+	//   - UNAVAILABLE: this replica is draining, or replaced the tunnel; open
+	//     another.
+	//   - UNIMPLEMENTED: an older gateway, or one with no tunnel listener.
+	ConnectPreviewTunnel(context.Context, *connect.BidiStream[v1.PreviewTunnelFrame, v1.PreviewTunnelFrame]) error
 }
 
 // NewToolsDaemonServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -210,6 +275,12 @@ func NewToolsDaemonServiceHandler(svc ToolsDaemonServiceHandler, opts ...connect
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	toolsDaemonServiceConnectPreviewTunnelHandler := connect.NewBidiStreamHandler(
+		ToolsDaemonServiceConnectPreviewTunnelProcedure,
+		svc.ConnectPreviewTunnel,
+		connect.WithSchema(toolsDaemonServiceMethods.ByName("ConnectPreviewTunnel")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.ToolsDaemonService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ToolsDaemonServiceConnectDaemonProcedure:
@@ -220,6 +291,8 @@ func NewToolsDaemonServiceHandler(svc ToolsDaemonServiceHandler, opts ...connect
 			toolsDaemonServiceReportToolResultHandler.ServeHTTP(w, r)
 		case ToolsDaemonServiceWhoAmIProcedure:
 			toolsDaemonServiceWhoAmIHandler.ServeHTTP(w, r)
+		case ToolsDaemonServiceConnectPreviewTunnelProcedure:
+			toolsDaemonServiceConnectPreviewTunnelHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -243,4 +316,8 @@ func (UnimplementedToolsDaemonServiceHandler) ReportToolResult(context.Context, 
 
 func (UnimplementedToolsDaemonServiceHandler) WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ToolsDaemonService.WhoAmI is not implemented"))
+}
+
+func (UnimplementedToolsDaemonServiceHandler) ConnectPreviewTunnel(context.Context, *connect.BidiStream[v1.PreviewTunnelFrame, v1.PreviewTunnelFrame]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ToolsDaemonService.ConnectPreviewTunnel is not implemented"))
 }
