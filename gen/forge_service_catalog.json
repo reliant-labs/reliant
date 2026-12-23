@@ -593,7 +593,6 @@
         "gateway"
       ],
       "components": [
-        "ActivitySubscriber",
         "ChatUpdateHub",
         "ConnectionListeners",
         "DBPools",
@@ -94510,18 +94509,6 @@
       "source": {
         "path": "internal/app/providers_worker.go",
         "symbol": "NewAccountUsagePoller"
-      },
-      "methods": [],
-      "implementation_candidates": []
-    },
-    {
-      "id": "ActivitySubscriber",
-      "name": "ActivitySubscriber",
-      "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/app.ActivitySubscriber",
-      "source": {
-        "path": "internal/app/nodes_gateway.go",
-        "symbol": "NewActivitySubscriber"
       },
       "methods": [],
       "implementation_candidates": []

@@ -16,7 +16,6 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/daemonactivity"
 	"github.com/reliant-labs/reliant/internal/daemonevents"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/daemonquery"
@@ -372,35 +371,6 @@ func registerConnectionListeners(reg connectionRegistrar, nc *nats.Conn, src dae
 		"subjectPattern", daemonquery.SubjectQueryPrefix+"user.<userID>.any-live",
 	)
 	return out
-}
-
-// ActivitySubscriber is the cross-process activity ping subscriber: the
-// control-plane LLM proxy publishes to daemon.v1.activity.user.<userID> when
-// forwarding a call, and it bumps lastActivity for that user's daemons so the
-// status query reflects real usage between heartbeats.
-type ActivitySubscriber struct{ s *daemonactivity.Subscriber }
-
-// ActivitySubscriberDeps is the connection it subscribes on and the service
-// whose daemons it bumps.
-type ActivitySubscriberDeps struct {
-	NATS        *NATSConn
-	ToolsDaemon *tools_daemon.Service
-}
-
-// NewActivitySubscriber builds and starts the subscriber.
-func NewActivitySubscriber(d ActivitySubscriberDeps) (*ActivitySubscriber, error) {
-	s := daemonactivity.NewSubscriber()
-	if err := s.Start(d.NATS.Conn, d.ToolsDaemon); err != nil {
-		return nil, fmt.Errorf("failed to start daemon activity subscriber: %w", err)
-	}
-	logging.Info("Daemon activity subscriber started", "subjectPattern", daemonactivity.SubjectWildcard)
-	return &ActivitySubscriber{s: s}, nil
-}
-
-// Close unsubscribes.
-func (a *ActivitySubscriber) Close(context.Context) error {
-	a.s.Stop()
-	return nil
 }
 
 // DisconnectSubscriber is the control plane's disconnect command, received:
