@@ -17,7 +17,9 @@ const opts = { skip: !hasJq && "jq not on PATH" };
 
 const FAKE_GH = `#!/usr/bin/env bash
 case "$1 $2" in
-  "api "*/workflows/*) f="\${2#*/workflows/}"; cat "$FIX/runs-\${f%%/*}.json" ;;
+  "api "*/workflows/*) f="\${2#*/workflows/}"; ev=""
+    case "$2" in *event=*) ev="\${2#*event=}"; ev="\${ev%%&*}" ;; esac
+    jq --arg ev "$ev" '.workflow_runs |= map(select($ev == "" or .event == $ev))' "$FIX/runs-\${f%%/*}.json" ;;
   "api "*/jobs*) f="\${2#*/actions/runs/}"; cat "$FIX/jobs-\${f%%/*}.json" ;;
   "issue list") l=""; p=""; for a in "$@"; do [ "$p" = --label ] && l="$a"; p="$a"; done
     if [ -f "$FIX/issues-$l.json" ]; then cat "$FIX/issues-$l.json"; else echo "[]"; fi ;;
@@ -27,8 +29,8 @@ case "$1 $2" in
 esac
 `;
 
-const run = (id, conclusion) => ({
-  id, name: "CI", conclusion, html_url: `https://x/runs/${id}`,
+const run = (id, conclusion, event = "schedule") => ({
+  id, name: "CI", event, conclusion, html_url: `https://x/runs/${id}`,
   created_at: `2026-12-${id}T06:17:00Z`, head_sha: "0123456789abcdef",
 });
 const failed = { jobs: [{ name: "Release gate (go 4/4)", conclusion: "failure", html_url: "https://x/job/1", steps: [{}] }] };
@@ -68,6 +70,14 @@ test("a red schedule opens one issue, reopens it, and repeats itself once a day"
 
 test("the schedule's next green closes it", opts, () => {
   assert.deepEqual(report([run(23, "success"), run(22, "failure")], { issues: issue("OPEN") }), ["issue close 7"]);
+});
+
+test("a green push or dispatch run neither hides a red schedule nor closes its issue", opts, () => {
+  const runs = [run(24, "success", "push"), run(23, "success", "workflow_dispatch"), run(22, "failure")];
+  assert.deepEqual(report(runs), ["issue create --title"]);
+  assert.deepEqual(report(runs, { issues: issue("OPEN"), view: reported(1) }), []);
+  // Nor does a red push open one for a schedule that is green.
+  assert.deepEqual(report([run(24, "failure", "push"), run(22, "success")]), []);
 });
 
 test("a run cancelled while it ran is red; one cancelled in the queue is passed over", opts, () => {
