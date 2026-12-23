@@ -11,17 +11,18 @@
  * workflow's own question with no calls waiting) shows nothing here.
  */
 
+import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ApprovalService, ApprovalType, type Approval } from "../../gen/reliant/v1/approval_pb";
-import { ContentBlockType, MessageRole } from "../../gen/reliant/v1/chat_pb";
+import { ContentBlockType, DisplayStyle, MessageRole } from "../../gen/reliant/v1/chat_pb";
 import type { Message } from "../../types/chat";
 import * as chatActions from "../../hooks/chat-actions";
 import { fetchContentBlockBodies } from "../../hooks/content-block-bodies";
 import { toolBaseName } from "../../lib/toolAction";
 import { reliantClient } from "../../lib/reliantClient";
 
-/** Enough of a thread's end to hold the message the run stopped at. */
-const RECENT = 6;
+/** Enough of a thread's end to hold the message the run stopped at, with a call's spoken turns saved after it. */
+const RECENT = 50;
 
 export interface WaitingCall {
   id: string;
@@ -32,13 +33,16 @@ export interface WaitingCall {
   elidedBlockId?: string;
 }
 
-/** The calls a thread stopped at: its last message's, when none has a result yet. */
-export function waitingCalls(messages: readonly Pick<Message, "role" | "seq" | "contentBlocks">[]): WaitingCall[] {
+/**
+ * The calls a thread stopped at: those of the agent's last message, when none
+ * has a result yet. A voice call's spoken turns are not the agent's messages.
+ */
+export function waitingCalls(messages: readonly Pick<Message, "role" | "seq" | "contentBlocks" | "displayStyle">[]): WaitingCall[] {
   const ordered = [...messages].sort((a, b) => Number((a.seq ?? 0n) - (b.seq ?? 0n)));
   const answered = new Set(
     ordered.flatMap((m) => (m.contentBlocks ?? []).flatMap((b) => (b.type === ContentBlockType.TOOL_RESULT && b.toolCallId ? [b.toolCallId] : []))),
   );
-  const last = [...ordered].reverse().find((m) => m.role === MessageRole.ASSISTANT);
+  const last = [...ordered].reverse().find((m) => m.role === MessageRole.ASSISTANT && m.displayStyle !== DisplayStyle.TRANSCRIPT);
   const calls = (last?.contentBlocks ?? []).flatMap((b) =>
     b.type === ContentBlockType.TOOL_CALL && b.toolCallId
       ? [{ id: b.toolCallId, name: b.toolName ?? "", input: b.input ?? "", ...(b.bodyElided ? { elidedBlockId: b.id } : {}) }]
@@ -111,7 +115,7 @@ export function WaitingCalls({ chatId, approvalId, threadId }: { chatId: string;
   if (!calls.data) {
     return (
       <p className="text-ui text-warning-ink" data-testid="approval-calls-unknown">
-        Reliant could not load what this would run. Open the agent&apos;s thread to see it before you approve.
+        You can&apos;t see what this would run: Reliant could not load it. Open the agent&apos;s thread to check before you approve.
       </p>
     );
   }
@@ -121,11 +125,37 @@ export function WaitingCalls({ chatId, approvalId, threadId }: { chatId: string;
       {calls.data.map((call) => (
         <li key={call.id} className="min-w-0">
           <p className="text-meta text-muted-foreground">{toolBaseName(call.name)}</p>
-          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/60 bg-background px-3 py-2 font-mono text-code text-foreground [overflow-wrap:anywhere]">
-            {callText(call.input) || "(no arguments)"}
-          </pre>
+          <CallInput text={callText(call.input) || "(no arguments)"} />
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The input in a box that scrolls, and says so: a phone draws no scrollbar, and a cut-off command reads as a whole one. */
+function CallInput({ text }: { text: string }) {
+  const box = useRef<HTMLPreElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text]);
+  return (
+    <>
+      <pre
+        ref={box}
+        tabIndex={cut ? 0 : undefined}
+        className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/60 bg-background px-3 py-2 font-mono text-code text-foreground [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {text}
+      </pre>
+      {cut && <p className="mt-1 text-meta text-warning-ink">There is more than fits here. Scroll to read all of it.</p>}
+    </>
   );
 }

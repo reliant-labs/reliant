@@ -4,9 +4,9 @@
 
 import { create } from "@bufbuild/protobuf";
 import { screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalSchema, ApprovalStatus, ApprovalType } from "../../../gen/reliant/v1/approval_pb";
-import { ContentBlockType, MessageRole, MessageSchema } from "../../../gen/reliant/v1/chat_pb";
+import { ContentBlockType, DisplayStyle, MessageRole, MessageSchema } from "../../../gen/reliant/v1/chat_pb";
 import { renderWithQuery } from "../../../test/renderWithQuery";
 import { ApprovalCalls, WaitingCalls, callText, waitingCalls } from "../ApprovalCalls";
 
@@ -29,13 +29,39 @@ beforeEach(() => {
   fetchContentBlockBodies.mockReset();
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("ApprovalCalls", () => {
+  it("shows the main agent's waiting command, read from the chat's own thread", async () => {
+    listMessages.mockResolvedValue({ messages: [assistant(1, [call("c1", '{"command":"make deploy"}')])] });
+    renderWithQuery(<ApprovalCalls chatId="chat-1" approval={approval({ threadId: "chat-1" })} />);
+    expect(await screen.findByText("make deploy")).toBeInTheDocument();
+    expect(listMessages).toHaveBeenCalledWith("chat-1", { threadId: "chat-1", recent: 50 });
+  });
+
+  it("a long command is whole in the page, and the card says there is more to scroll to", async () => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(160);
+    const command = [...Array.from({ length: 60 }, (_, i) => `echo step ${i}`), "rm -rf /data"].join("\n");
+    listMessages.mockResolvedValue({ messages: [assistant(1, [call("c1", JSON.stringify({ command }))])] });
+    renderWithQuery(<ApprovalCalls chatId="chat-1" approval={approval()} />);
+    const box = await screen.findByText(/rm -rf/);
+    expect(box.textContent).toBe(command);
+    expect(box).toHaveAttribute("tabindex", "0");
+    expect(screen.getByText(/Scroll to read all of it/)).toBeInTheDocument();
+  });
+
+  it("spoken turns saved after the call do not hide it", () => {
+    const spoken = create(MessageSchema, { id: "m9", seq: 9n, role: MessageRole.ASSISTANT, displayStyle: DisplayStyle.TRANSCRIPT, contentBlocks: [{ type: ContentBlockType.TEXT, content: "It needs your approval." }] });
+    expect(waitingCalls([assistant(1, [call("c1", "{}")]), spoken]).map((c) => c.id)).toEqual(["c1"]);
+  });
+
   it("shows a sub-agent's waiting command, read from the sub-agent's own thread", async () => {
     listMessages.mockResolvedValue({ messages: [assistant(1, [call("c0", '{"command":"ls"}')]), result(2, "c0"), assistant(3, [call("c1", '{"command":"git push origin main"}')])] });
     renderWithQuery(<ApprovalCalls chatId="chat-1" approval={approval()} />);
     expect(await screen.findByText("git push origin main")).toBeInTheDocument();
     expect(screen.queryByText("ls")).toBeNull();
-    expect(listMessages).toHaveBeenCalledWith("chat-1", { threadId: "th-agent", recent: 6 });
+    expect(listMessages).toHaveBeenCalledWith("chat-1", { threadId: "th-agent", recent: 50 });
   });
 
   it("shows every call of the batch it approves", async () => {
@@ -58,15 +84,21 @@ describe("ApprovalCalls", () => {
     listMessages.mockResolvedValue({ messages: [assistant(1, [call("c1", '{"command":"git push origin main"}')])] });
     renderWithQuery(<WaitingCalls chatId="chat-1" approvalId="a1" />);
     expect(await screen.findByText("git push origin main")).toBeInTheDocument();
-    expect(listMessages).toHaveBeenCalledWith("chat-1", { threadId: "th-agent", recent: 6 });
+    expect(listMessages).toHaveBeenCalledWith("chat-1", { threadId: "th-agent", recent: 50 });
   });
 
   it("says so when it cannot tell what would run", async () => {
     listApprovalsByChat.mockResolvedValue({ approvals: [approval({ threadId: undefined })] });
     renderWithQuery(<ApprovalCalls chatId="chat-1" approval={approval({ threadId: undefined })} />);
-    expect(await screen.findByTestId("approval-calls-unknown")).toHaveTextContent("could not load what this would run");
+    expect(await screen.findByTestId("approval-calls-unknown")).toHaveTextContent("You can't see what this would run");
     expect(listMessages).not.toHaveBeenCalled();
   });
+
+  it("says so when the read fails, rather than showing only the title", async () => {
+    listMessages.mockRejectedValue(new Error("offline"));
+    renderWithQuery(<ApprovalCalls chatId="chat-1" approval={approval()} />);
+    expect(await screen.findByTestId("approval-calls-unknown", undefined, { timeout: 8000 })).toHaveTextContent("You can't see what this would run");
+  }, 10_000);
 
   it("adds nothing to an approval that describes itself", () => {
     const { container } = renderWithQuery(<ApprovalCalls chatId="chat-1" approval={approval({ approvalType: ApprovalType.TOOL_CALL })} />);
