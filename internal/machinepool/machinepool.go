@@ -83,6 +83,10 @@ type Member struct {
 	// while Installed still holds, so a connected member takes runs only once
 	// this is true.
 	Verified bool
+	// Restarting: the member is connected but draining for a restart (an
+	// update), so it refuses new work until it is back, or until its daemon
+	// gives the update up and serves again.
+	Restarting bool
 	// CatalogDigest is CatalogDigest of the project catalog this machine last
 	// synced; "" when it has synced none.
 	CatalogDigest   string
@@ -215,6 +219,7 @@ const (
 	ReasonDisconnected   = "disconnected"
 	ReasonStarting       = "starting"
 	ReasonVerifying      = "connected; checking its checkout"
+	ReasonRestarting     = "restarting for an update; takes no new runs until it is back"
 	ReasonDisk           = "not enough disk"
 	ReasonDiskTooSmall   = "its whole disk is"
 )
@@ -241,7 +246,9 @@ func Decide(pool Pool, members []Member) Decision {
 //     slots are only for high priority) whose checkout was verified since it
 //     connected: Run, least loaded first (leastLoaded) — unless
 //     the runs queued ahead of it are owed every slot it could use (Admits):
-//     then it waits its turn (Queue, Gated).
+//     then it waits its turn (Queue, Gated). A member draining for a restart
+//     is passed over: it refuses the run's first command. It is not waited
+//     for like a starting one, since a drain can outlast waking another.
 //  3. Else, if a member is on its way (starting, or connected and still
 //     verifying its checkout): Queue. The run waits for that member rather
 //     than waking another machine.
@@ -281,6 +288,10 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 		// would send the owner looking at load rather than at the machine.
 		if m.Phase == PhaseDisconnected {
 			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonDisconnected})
+			continue
+		}
+		if m.Restarting {
+			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonRestarting})
 			continue
 		}
 		if limit := pool.MemberCap(m, turn.Priority); limit > 0 && m.PoolRuns >= limit {
@@ -370,6 +381,12 @@ func ineligible(m Member, expected string) string {
 		return ReasonCatalogDiffers
 	}
 	return ""
+}
+
+// takesRunsNow reports whether m can take a run now, load aside: eligible,
+// connected, not draining for a restart, and with its checkout verified.
+func takesRunsNow(m Member, expected string) bool {
+	return ineligible(m, expected) == "" && m.Phase == PhaseConnected && !m.Restarting && m.Verified
 }
 
 // leastLoaded is the member with the lowest load (live runs over its share

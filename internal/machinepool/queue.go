@@ -314,13 +314,12 @@ func withRoom(members []Member, need DiskNeed) []Member {
 	return out
 }
 
-// runnable is the members that can take a run now, load aside: eligible,
-// connected, and with their checkout verified.
+// runnable is the members that can take a run now, load aside (takesRunsNow).
 func runnable(members []Member) []Member {
 	expected := ExpectedCatalog(members)
 	var out []Member
 	for _, m := range members {
-		if ineligible(m, expected) == "" && m.Phase == PhaseConnected && m.Verified {
+		if takesRunsNow(m, expected) {
 			out = append(out, m)
 		}
 	}

@@ -164,6 +164,9 @@ Rules, in order:
    then to the one ranked first by a hash of the run's queue key and the
    member's id (rendezvous hashing): spread across runs, the same answer for
    the same run, and never by name (name order sent every tie to cicd).
+   A member **draining for a restart** (its daemon is installing an update) is
+   connected but refuses new work, so it is passed over like a full one until
+   it is back, or until its daemon gives the update up and serves again.
 3. Otherwise a **starting** member, in the same order. The run's preflight
    waits for it.
 4. Otherwise a **suspended** member: the run is pinned to it, and the run's
