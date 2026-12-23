@@ -653,7 +653,8 @@ test('quitting after a crash cancels the restart that was due', async (t) => {
   assert.equal(children.length, 1, 'a daemon was started after the app stopped it');
 });
 
-test('a daemon that ignores SIGTERM is killed, and its late exit leaves the next one alone', async (t) => {
+for (const failure of [null, 'SIGTERM false', 'SIGTERM throw', 'SIGKILL false', 'SIGKILL throw']) {
+test(`a replacement waits for confirmed exit after forced kill (${failure || 'signals delivered'})`, async (t) => {
   const tick = fakeClock(t);
   const { manager, settleCreds, connect } = harness(t);
   settleCreds();
@@ -662,11 +663,25 @@ test('a daemon that ignores SIGTERM is killed, and its late exit leaves the next
   connect(first);
   await tick(500);
   await started;
+  const kill = first.kill.bind(first);
+  first.kill = (signal) => {
+    if (failure?.startsWith(signal)) {
+      first.signals.push(signal);
+      if (failure.endsWith('throw')) throw new Error('signal delivery failed');
+      return false;
+    }
+    return kill(signal);
+  };
   const restarted = authChange(manager, null, 'ada');
   await tick(manager.shutdownTimeout);
   assert.deepEqual(first.signals, ['SIGTERM', 'SIGKILL']);
-  const second = await spawned(2);
+  await assertPending(manager.stopping, 'stop completed before the daemon exited');
+  await assertPending(restarted, 'restart completed before the daemon exited');
+  assert.equal(children.length, 1, 'replacement spawned before exit confirmation');
+  assert.equal(manager.process, first);
+  assert.equal(manager.isShuttingDown, true);
   first.exit(null, 'SIGKILL');
+  const second = await spawned(2);
   connect(second);
   await tick(500);
   await restarted;
@@ -675,6 +690,7 @@ test('a daemon that ignores SIGTERM is killed, and its late exit leaves the next
   assert.equal(manager.isRunning, true);
   assert.equal(children.length, 2);
 });
+}
 
 test('the Try Again dialog says what is wrong, and quitting declines it', async () => {
   const shown = [];

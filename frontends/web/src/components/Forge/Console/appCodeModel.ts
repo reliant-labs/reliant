@@ -72,8 +72,9 @@ function linkOf(app: AppChipModel): AppCodeProject["link"] | undefined {
 }
 
 export function appCode(catalog: ProjectCatalog, appName: string): AppCode {
-  // Any chip, or the app-only row, that carries the org's record of the app.
-  const hosted = catalog.rows.flatMap(rowApps).find((app) => app.name === appName && app.hosted)?.hosted;
+  // Any chip, or the app-only row (one scheduled for deletion included: its
+  // page is where the deletion is cancelled), that carries the org's record.
+  const hosted = [...catalog.rows.flatMap(rowApps), ...(catalog.scheduled ?? []).map((row) => row.app)].find((app) => app.name === appName && app.hosted)?.hosted;
 
   const yours: AppCodeProject[] = [];
   const shared: AppCodeProject[] = [];

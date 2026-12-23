@@ -2056,15 +2056,18 @@ class BackendManager {
         resolve();
       };
 
-      // Set a timeout for forced kill
+      // Signal delivery is not exit confirmation, even for SIGKILL. If delivery
+      // fails, keep the stop pending too: a replacement cannot safely take the
+      // daemon's instance lock until this child actually exits.
       const forceKillTimeout = setTimeout(() => {
         log.warn('[BackendManager] Force killing daemon after timeout');
         try {
-          child.kill('SIGKILL');
+          if (!child.kill('SIGKILL')) {
+            log.error('Failed to send SIGKILL; waiting for daemon exit');
+          }
         } catch (e) {
-          log.error('Error force killing:', e);
+          log.error('Error force killing; waiting for daemon exit:', e);
         }
-        cleanup();
       }, this.shutdownTimeout);
 
       // Listen for exit
@@ -2074,13 +2077,14 @@ class BackendManager {
         cleanup();
       });
 
-      // Try graceful shutdown with SIGTERM
+      // Try graceful shutdown with SIGTERM. A failed signal still needs the
+      // forced-kill deadline and exit confirmation, not a successful stop.
       try {
-        child.kill('SIGTERM');
+        if (!child.kill('SIGTERM')) {
+          log.error('Failed to send SIGTERM; waiting for daemon exit or forced kill');
+        }
       } catch (error) {
-        log.error('Error sending SIGTERM:', error);
-        clearTimeout(forceKillTimeout);
-        cleanup();
+        log.error('Error sending SIGTERM; waiting for daemon exit or forced kill:', error);
       }
     });
   }

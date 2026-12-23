@@ -299,7 +299,8 @@ type DeployServiceClient interface {
 	// `name` deployed in the org — with where each was cut and deployed from
 	// (docs/design/unified-shell-and-projects.md §8.1, §8.3). Read authority is
 	// ListEnvironments': deploy:read in the org. The reliant project id a source
-	// was reported with is never returned.
+	// was reported with is never returned. Apps scheduled for deletion are
+	// listed only as ListDeployAppsRequest.include_scheduled_for_deletion says.
 	ListApps(context.Context, *connect.Request[v1.ListDeployAppsRequest]) (*connect.Response[v1.ListDeployAppsResponse], error)
 	UpdateEnvironment(context.Context, *connect.Request[v1.UpdateDeployEnvironmentRequest]) (*connect.Response[v1.UpdateDeployEnvironmentResponse], error)
 	// DeleteEnvironment tears down the environment: its deployments, workloads,
@@ -1980,7 +1981,8 @@ type DeployServiceHandler interface {
 	// `name` deployed in the org — with where each was cut and deployed from
 	// (docs/design/unified-shell-and-projects.md §8.1, §8.3). Read authority is
 	// ListEnvironments': deploy:read in the org. The reliant project id a source
-	// was reported with is never returned.
+	// was reported with is never returned. Apps scheduled for deletion are
+	// listed only as ListDeployAppsRequest.include_scheduled_for_deletion says.
 	ListApps(context.Context, *connect.Request[v1.ListDeployAppsRequest]) (*connect.Response[v1.ListDeployAppsResponse], error)
 	UpdateEnvironment(context.Context, *connect.Request[v1.UpdateDeployEnvironmentRequest]) (*connect.Response[v1.UpdateDeployEnvironmentResponse], error)
 	// DeleteEnvironment tears down the environment: its deployments, workloads,
