@@ -272,7 +272,10 @@ nor runs a tool marked `withheld_after_untrusted` (every action, and
 `web_search`, which could carry what was read out of Reliant) until the person
 speaks or types again. So "tell the checkout chat to add tests" is a lookup, one
 short question ("Tell the checkout chat to add tests?"), and the message on
-"yes". `instructions` and `untrusted_notice` teach the model that.
+"yes". `instructions` and `untrusted_notice` teach the model that. The same
+holds after a spoken update, which quotes sub-agents, questions and approvals,
+and from the start of a call until the person's first words, because the prompt
+may hold what was said or written before.
 
 The voice server refuses such a call too, when it knows the classes the app
 sends with the tools. The app does not rely on that (`lightTools.ts`).
@@ -298,7 +301,8 @@ granted on it: `readChatAudience`), Gmail, Calendar, Slack, the Inbox and other
 chats are not looked at. The server does not list their tools; the app offers
 none of them whatever the server lists, and `read_chat` reads the call's own
 chat only. A chat may be shared during a call, so each such lookup first asks
-who can read it, and no answer is a refusal. Once it is found shared, the tools
+who can read it, and no answer is a refusal. It asks again once the lookup has
+answered, and throws the answer away if the chat was shared meanwhile. Once it is found shared, the tools
 are listed again, one no longer listed is refused, and the call counts as
 shared to its end. Personal memory follows the same rule on the server
 (`internal/memory/scope.go`).

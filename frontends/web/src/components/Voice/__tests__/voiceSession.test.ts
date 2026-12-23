@@ -20,6 +20,7 @@ function setup(opts: { run?: ToolRunner["run"]; protocols?: () => Promise<string
   const audio = new FakeAudio(clock);
   const run = vi.fn<ToolRunner["run"]>(opts.run ?? (async () => ({ content: '{"ok":true}' })));
   const personSpoke = vi.fn();
+  const untrustedText = vi.fn();
   const prepare = vi.fn(async () => ({ definitions: [{ name: "spawn_status", description: "d", parameters: { type: "object" } }], instructions: "" }));
   const turns: SpokenTurn[] = [];
   const onMicReady = vi.fn();
@@ -30,7 +31,7 @@ function setup(opts: { run?: ToolRunner["run"]; protocols?: () => Promise<string
     protocols: opts.protocols ?? (async () => bearerProtocols("session-jwt")),
     createSocket: create,
     audio,
-    tools: { prepare, run, personSpoke, displayName: () => "Check a sub-agent" },
+    tools: { prepare, run, personSpoke, untrustedText, displayName: () => "Check a sub-agent" },
     prompt: opts.prompt ?? "be brief",
     greeting: "Hi.",
     now: () => clock.now,
@@ -44,7 +45,7 @@ function setup(opts: { run?: ToolRunner["run"]; protocols?: () => Promise<string
     wall += ms;
     await vi.advanceTimersByTimeAsync(ms);
   };
-  return { clock, sockets, audio, run, prepare, personSpoke, session, turns, onMicReady, pass };
+  return { clock, sockets, audio, run, prepare, personSpoke, untrustedText, session, turns, onMicReady, pass };
 }
 
 async function connect(t: ReturnType<typeof setup>) {
@@ -370,6 +371,26 @@ describe("VoiceSession", () => {
     expect(summarizeLatency(t.session.getState().turns).count).toBe(0);
     await vi.advanceTimersByTimeAsync(1000);
     expect(t.turns).toMatchObject([{ speaker: "agent", text: "The deploy chat finished.", cut: false }]);
+  });
+
+  it("a spoken update is told to the tools as others' words when it is sent, sent again, and when it is spoken after the person spoke", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    t.session.narrate("The poem is done.");
+    expect(t.untrustedText).toHaveBeenCalledTimes(1);
+    ws.server({ type: "user_turn", turn_id: 1, text: "Start another.", eager: false });
+    expect(t.untrustedText.mock.invocationCallOrder[0]).toBeLessThan(t.personSpoke.mock.invocationCallOrder[0]);
+    ws.server({ type: "agent_text", turn_id: 2, kind: "narration", text: "The poem" });
+    ws.server({ type: "agent_text", turn_id: 2, kind: "narration", text: " is done." });
+    expect(t.untrustedText).toHaveBeenCalledTimes(2);
+
+    t.session.narrate("The build is done.");
+    ws.serverClose(1006);
+    await t.pass(300);
+    t.sockets[1].server({ ...SESSION_EVENT, resumed: true });
+    await flush();
+    t.sockets[1].server({ type: "ready" });
+    expect(t.untrustedText).toHaveBeenCalledTimes(4);
   });
 
   it("an error before the session is live fails it with its code; a refused sign-in never opens a socket", async () => {

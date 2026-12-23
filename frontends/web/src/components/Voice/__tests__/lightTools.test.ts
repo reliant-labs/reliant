@@ -35,6 +35,7 @@ function setup(opts: { tools?: typeof LIST; list?: LightToolClient["listLightToo
     listTimeoutMs: opts.listTimeoutMs,
     shared: opts.shared ?? (async () => false),
   });
+  tools.personSpoke(); // as the first turn of a call does
   return { tools, runLightTool, send };
 }
 const names = async (t: ReturnType<typeof setup>) => (await t.tools.prepare()).definitions.map((d) => d.name);
@@ -145,6 +146,35 @@ describe("light tools", () => {
       expect((await t.tools.run("web_search", "{}")).isError).toBeFalsy();
     });
 
+    it.each([
+      ["whats_waiting", "{}"],
+      ["find_chats", "{}"],
+      ["read_chat", '{"chat_id":"chat-2"}'],
+    ])("shared, or not to be told, while %s was read here: what it read is thrown away", async (name, args) => {
+      for (const after of [async () => true, async () => Promise.reject(new Error("down"))]) {
+        let shared: () => Promise<boolean> = async () => false;
+        let answer!: () => void;
+        const slow = { ...client, [name]: () => new Promise<{ content: string }>((r) => (answer = () => r({ content: "private words" }))) };
+        const t = setup({ tools: EVERYTHING, client: slow, shared: () => shared() });
+        await t.tools.prepare();
+        const reading = t.tools.run(name, args);
+        await vi.waitFor(() => expect(answer).toBeDefined());
+        shared = after;
+        answer();
+        const result = await reading;
+        expect(result).toMatchObject({ isError: true, class: "read" });
+        expect(result.content).toContain("Not looked up");
+        expect(result.content).not.toContain("private words");
+      }
+    });
+
+    it("shared while a message was being sent: it was sent, and is said to be", async () => {
+      let shared = false;
+      const t = setup({ client: { find_chats: async () => ({ content: "" }), send_to_chat: async () => ((shared = true), { content: "sent" }) }, shared: async () => shared });
+      await t.tools.prepare();
+      expect(await t.tools.run("send_to_chat", "{}")).toMatchObject({ content: "sent" });
+    });
+
     it("an answer about who reads the chat that never comes does not keep the call from starting", async () => {
       expect(await names(setup({ tools: EVERYTHING, client, shared: () => new Promise(() => undefined), listTimeoutMs: 5 }))).toEqual(["read_chat", "recall", "pr_status", "web_search", "github_search"]);
     });
@@ -180,6 +210,22 @@ describe("light tools", () => {
       expect((await t.tools.run("find_chats", "{}")).isError).toBeFalsy(); // reading on is fine
       t.tools.personSpoke();
       expect((await t.tools.run("send_to_chat", "{}")).content).toBe("sent");
+    });
+
+    it("an unasked update that quotes others withholds them too, and so does the start of a call", async () => {
+      const t = setup();
+      await t.tools.prepare();
+      t.tools.untrustedText();
+      for (const name of ["send_to_chat", "web_search"]) expect((await t.tools.run(name, "{}")).content).toContain("Not done");
+      await t.tools.prepare(); // a reconnect
+      expect((await t.tools.run("send_to_chat", "{}")).content).toContain("Not done");
+      expect(t.send).not.toHaveBeenCalled();
+      t.tools.personSpoke();
+      expect((await t.tools.run("send_to_chat", "{}")).content).toBe("sent");
+
+      const fresh = createLightTools({ chatId: async () => "chat-1", client: { spawn: t.send }, fallback: [{ name: "spawn", description: "", parameters: {}, class: "action", withheldAfterUntrusted: true }], shared: async () => false });
+      await fresh.prepare();
+      expect((await fresh.run("spawn", "{}")).content).toContain("Not done");
     });
 
     it("an error in Reliant's own words withholds nothing", async () => {

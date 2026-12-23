@@ -94,8 +94,8 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
   /** The tools now offered were listed with the chat known to be shared. */
   let listedShared = false;
   let notice = "";
-  /** Untrusted text was read since the person last spoke or typed. */
-  let tainted = false;
+  /** Untrusted text may have reached the model since the person last spoke or typed. A call starts so: its prompt may hold what was said before. */
+  let tainted = true;
 
   const listTimeoutMs = opts.listTimeoutMs ?? LIST_TIMEOUT_MS;
 
@@ -199,17 +199,27 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
       if (tainted && tool.withheldAfterUntrusted) {
         return failed(`Not done: the user has not spoken since you read something other people wrote. Ask them one short question naming what you would do. ${notice}`.trim());
       }
-      if (personal.has(name) && !(await readsOwnChat(name, argsJson))) {
+      const isPrivate = personal.has(name) && !(await readsOwnChat(name, argsJson));
+      if (isPrivate) {
         const refused = await notPrivate();
         if (refused) return refused;
       }
       const result = onServer.has(name) ? await runOnServer(name, argsJson) : await runHere(tool, argsJson);
+      // The chat may have been shared while this was read; the server asks again itself. Not of an
+      // action: it is done, and its answer holds nothing private.
+      if (isPrivate && !onServer.has(name) && tool.class !== "action") {
+        const refused = await notPrivate();
+        if (refused) return refused;
+      }
       // Whenever it was asked for: the person has not spoken since the model was given this.
       if (result.class === "untrusted_read") tainted = true;
       return result;
     },
     personSpoke() {
       tainted = false;
+    },
+    untrustedText() {
+      tainted = true;
     },
     displayName: (name) => tools.get(name)?.displayName ?? null,
   };
