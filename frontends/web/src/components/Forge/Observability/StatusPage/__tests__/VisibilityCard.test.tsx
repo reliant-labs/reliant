@@ -431,11 +431,11 @@ describe("the preview", () => {
     expect(fake.callsOf("PreviewStatusPage")[0].req).toMatchObject({ environmentId: "env-prod" });
   });
 
-  it("says links work on the published page only", async () => {
+  it("says links work on the public page only", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     mount(statusFake({ incidents: [], publication: fakePublication() }));
     await user.click(within(await card()).getByTestId("status-visibility-preview"));
-    expect(await screen.findByTestId("status-preview-links")).toHaveTextContent("Links work on the published page, not in this preview.");
+    expect(await screen.findByTestId("status-preview-links")).toHaveTextContent("Links work on the public page, not in this preview.");
   });
 
   it("a frame's first load never re-reads; a link clicked inside it (a second load) re-reads exactly once and starts the frame over", async () => {

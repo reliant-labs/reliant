@@ -98,7 +98,7 @@ describe("the page", () => {
     const checkout = await screen.findByTestId("status-component-checkout");
     // The first cell also holds the phone's stacked Measured line (sm:hidden); the Measured column is hidden below sm.
     expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["CheckoutMeasured: Degraded", "Degraded", "OutageOverridden"]);
-    expect(within(checkout).getByTestId("status-component-measured-stacked")).toHaveClass("sm:hidden");
+    expect(within(checkout).getByTestId("status-component-measured-stacked")).toHaveClass("sm:hidden", "flex-wrap");
     expect(within(checkout).getAllByRole("cell")[1]).toHaveClass("hidden", "sm:table-cell");
     expect(screen.getByRole("columnheader", { name: "Measured" })).toHaveClass("hidden", "sm:table-cell");
     expect(screen.getByTestId("status-overridden-checkout")).toHaveAttribute("href", HREFS.incident("si-1"));

@@ -369,7 +369,7 @@ function ComponentsCard({ title, live, components, incidentHref, maintenanceHref
                 <td className="px-4 py-2">
                   <div className="text-ink">{component.name}</div>
                   {component.description && <div className="text-meta text-ink-muted">{component.description}</div>}
-                  <div className="flex items-center gap-1 text-meta text-ink-muted sm:hidden" data-testid="status-component-measured-stacked">
+                  <div className="flex flex-wrap items-center gap-x-1 text-meta text-ink-muted sm:hidden" data-testid="status-component-measured-stacked">
                     Measured: <ComponentStateLabel state={component.measuredState} />
                   </div>
                 </td>
@@ -528,7 +528,8 @@ function MaintenanceCard({ windows, components, showPast, onShowPast, loading, e
           <tr className="text-left text-meta text-ink-muted">
             <th className="px-4 py-2 font-medium">Window</th>
             <th className="px-4 py-2 font-medium">Status</th>
-            <th className="px-4 py-2 font-medium">When</th>
+            {/* On a phone, the window's times stack under its name, as an incident's start does. */}
+            <th className="hidden px-4 py-2 font-medium sm:table-cell">When</th>
           </tr>
         </thead>
         {sections.map((section) => (
@@ -550,11 +551,14 @@ function MaintenanceCard({ windows, components, showPast, onShowPast, loading, e
                       {maintenance.componentIds.map((id) => names.get(id) ?? id).join(", ")}
                       {drafts > 0 && ` · ${drafts} draft${drafts === 1 ? "" : "s"} to publish`}
                     </div>
+                    <div className="text-meta text-ink-muted sm:hidden" data-testid="status-maintenance-when-stacked">
+                      {formatWindow(tsMs(maintenance.startsAt), tsMs(maintenance.endsAt))}
+                    </div>
                   </td>
                   <td className="px-4 py-2">
                     <MaintenanceStep maintenance={maintenance} />
                   </td>
-                  <td className="px-4 py-2 text-meta text-ink-muted">{formatWindow(tsMs(maintenance.startsAt), tsMs(maintenance.endsAt))}</td>
+                  <td className="hidden px-4 py-2 text-meta text-ink-muted sm:table-cell">{formatWindow(tsMs(maintenance.startsAt), tsMs(maintenance.endsAt))}</td>
                 </tr>
               );
             })}

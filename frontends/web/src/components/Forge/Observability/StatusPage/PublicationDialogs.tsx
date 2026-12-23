@@ -311,7 +311,7 @@ export interface PreviewDialogProps {
  * taken as such a click: the preview is read again and the frame starts over
  * with the bytes (the first load of each mount never counts, so this cannot
  * loop; a failed re-read says so instead of a blank frame). The caption says
- * links work on the published page only.
+ * links work on the public page only.
  * The page's headline turns into "Last known: …" after 2 minutes; the
  * preview is re-read every minute (useStatusPagePreview), so it never does
  * here.
@@ -369,7 +369,7 @@ export function PreviewDialog({ open, onClose, environmentId, live, onPublish }:
       ) : (
         <div className="space-y-2">
           <p className="text-meta text-ink-muted" data-testid="status-preview-links">
-            Links work on the published page, not in this preview.
+            Links work on the public page, not in this preview.
           </p>
           <iframe
             key={`${generation}`}

@@ -107,6 +107,13 @@ describe("the maintenance card", () => {
     expect(within(scheduled).getByTestId("status-maintenance-sm-1")).toHaveTextContent("Upgrading the checkout database");
     expect(within(scheduled).getByTestId("status-maintenance-sm-1")).toHaveTextContent("Draft");
     expect(within(scheduled).getByTestId("status-maintenance-sm-1")).toHaveTextContent("1 draft to publish");
+    // Below sm the When column is hidden and the window's times stack under its name.
+    const stacked = within(scheduled).getByTestId("status-maintenance-when-stacked");
+    expect(stacked).toHaveClass("sm:hidden");
+    const when = within(within(scheduled).getByTestId("status-maintenance-sm-1")).getAllByRole("cell")[2];
+    expect(when).toHaveClass("hidden", "sm:table-cell");
+    expect(stacked.textContent).toBe(when.textContent);
+    expect(screen.getByRole("columnheader", { name: "When" })).toHaveClass("hidden", "sm:table-cell");
 
     const storefront = screen.getByTestId("status-component-storefront");
     expect(within(storefront).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["StorefrontMeasured: Operational", "Operational", "MaintenanceUnder maintenance"]);
