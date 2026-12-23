@@ -1,5 +1,5 @@
 import { useEffect, useMemo, memo } from "react";
-import { ListTree, Loader2, XCircle } from "lucide-react";
+import { ListTree, Loader2 } from "lucide-react";
 import { QuietRow } from "./QuietRow";
 import { ToolExecution, durableStatusToDisplayStatus, workflowLifecycleToDisplayStatus, type ToolResultData } from "./ToolExecution";
 import { useSurface } from "../../lib/surfaceContext";
@@ -163,14 +163,10 @@ function ToolExecutionGroupComponent({
     return `${head} and ${rest} other ${rest === 1 ? "tool" : "tools"}`;
   }, [executions]);
 
-  const hasAnyErrors = summary.errors > 0;
-
   // Open while its calls run (what the agent is doing now), closed once they
-  // finish — the reverse of the old default, which hid live work behind one
-  // row and kept finished work open. The user's toggle wins either way.
+  // settle, including failures. The user's toggle wins either way.
   const { expanded, toggle } = useToolGroupExpansion({
     live: summary.running > 0,
-    failed: hasAnyErrors,
     pendingApproval: hasPendingApprovals,
     collapseAll: surface !== "desktop",
   });
@@ -191,19 +187,22 @@ function ToolExecutionGroupComponent({
       icon={
         summary.running > 0 ? (
           <Loader2 className="size-3.5 animate-spin text-primary-ink" />
-        ) : hasAnyErrors ? (
-          <XCircle className="size-4 text-destructive-ink" />
         ) : (
           <ListTree className="size-4" />
         )
       }
       expanded={expanded}
       onToggle={toggle}
-      ariaLabel={headerLabel}
+      ariaLabel={[
+        headerLabel,
+        summary.running > 0 && `${summary.running} running`,
+        summary.errors > 0 && `${summary.errors} failed`,
+        summary.cancelled > 0 && `${summary.cancelled} cancelled`,
+      ].filter(Boolean).join(", ")}
       trailing={
-        <span className="text-meta tabular-nums">
+        <span className="flex items-center gap-1.5 text-meta tabular-nums text-muted-foreground">
           {summary.running > 0 && <span>{summary.running} running</span>}
-          {summary.errors > 0 && <span className="text-destructive-ink">{summary.errors} failed</span>}
+          {summary.errors > 0 && <span>{summary.errors} failed</span>}
           {summary.cancelled > 0 && <span>{summary.cancelled} cancelled</span>}
           {summary.completed > 0 && <span className="sr-only">{summary.completed} done</span>}
         </span>

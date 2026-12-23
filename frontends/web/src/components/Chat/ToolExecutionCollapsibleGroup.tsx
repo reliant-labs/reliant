@@ -5,9 +5,10 @@
  */
 
 import { memo, useEffect, useMemo } from 'react';
-import { Eye, Loader2, XCircle } from 'lucide-react';
-import { ToolExecution, type ToolResultData } from './ToolExecution';
+import { Eye, Loader2 } from 'lucide-react';
+import { ToolExecution, durableStatusToDisplayStatus, type ToolResultData } from './ToolExecution';
 import type { Approval } from '../../gen/reliant/v1/approval_pb';
+import type { ToolCallStatus } from '../../gen/reliant/v1/chat_pb';
 import { generateReadOnlyToolsSummary } from '../../lib/toolFormatters';
 import { useSurface } from '../../lib/surfaceContext';
 import { ApprovalStatus } from '../../gen/reliant/v1/approval_pb';
@@ -24,6 +25,7 @@ type ToolCallData = {
   name: string;
   input?: Record<string, unknown> | string;
   finished?: boolean;
+  durableStatus?: ToolCallStatus;
   content_block_id?: string;
   /** `input` is a skeleton of an elided input (see messageProcessor's ToolCallData). */
   inputElided?: boolean;
@@ -64,19 +66,21 @@ function ToolExecutionCollapsibleGroupComponent({
     }))
   );
 
-  const failed = executions.filter(
-    ({ status, result }) => status === 'failed' || result?.is_error
-  ).length;
+  // Results may be absent on reload, so use the durable status as a fallback.
+  let failed = 0;
+  let running = 0;
+  for (const { call, status, result } of executions) {
+    const effective = status ?? durableStatusToDisplayStatus(call.durableStatus);
+    if (effective === 'failed' || result?.is_error) {
+      failed += 1;
+    } else if (result === undefined && effective !== 'completed' && effective !== 'backgrounded' && effective !== 'cancelled' && effective !== 'denied') {
+      running += 1;
+    }
+  }
 
-  // Check if all tools are completed or running in background
-  const allCompleted = executions.every(
-    ({ status, result }) => status === 'completed' || status === 'backgrounded' || result !== undefined
-  );
-
-  // Open while a read is still running, closed once all of them are done.
+  // Open while a read is still running, closed once all of them settle.
   const { expanded, toggle } = useToolGroupExpansion({
-    live: !allCompleted,
-    failed: failed > 0,
+    live: running > 0,
     pendingApproval: executions.some(({ approval }) => approval?.status === ApprovalStatus.PENDING),
     collapseAll: surface !== 'desktop',
   });
@@ -94,10 +98,8 @@ function ToolExecutionCollapsibleGroupComponent({
       as="button"
       data-testid="read-only-tool-group"
       icon={
-        !allCompleted ? (
+        running > 0 ? (
           <Loader2 className="size-3.5 animate-spin text-primary-ink" />
-        ) : failed > 0 ? (
-          <XCircle className="size-4 text-destructive-ink" />
         ) : (
           <Eye className="size-4" />
         )
@@ -106,7 +108,7 @@ function ToolExecutionCollapsibleGroupComponent({
       onToggle={toggle}
       ariaLabel={failed > 0 ? `${summaryText}, ${failed} failed` : summaryText}
       trailing={
-        failed > 0 ? <span className="text-meta tabular-nums text-destructive-ink">{failed} failed</span> : undefined
+        failed > 0 ? <span className="text-meta tabular-nums text-muted-foreground">{failed} failed</span> : undefined
       }
       detail={
         <div className="flex flex-col gap-0.5">
