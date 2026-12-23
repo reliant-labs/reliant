@@ -217,7 +217,7 @@ func newEnv(t *testing.T) *env {
 
 	e.svc, err = New(Deps{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Config: &config.Config{},
-		Chats: store.NewChatExtStore(repo.ORM()), Rows: rowreads.Of(repo.ORM()), Visibility: store.NewMemoryScopeExtStore(repo.ORM()),
+		Chats: store.NewChatExtStore(repo.ORM()), Rows: rowreads.Of(repo.ORM()), ChatAudience: store.NewMemoryScopeExtStore(repo.ORM()),
 		Executor: executor, Connections: factory, Forge: mcpserver.NewForgeReader(broker),
 	})
 	require.NoError(t, err)
@@ -542,6 +542,6 @@ func TestLightTools_NothingPersonalInAChatOthersSee(t *testing.T) {
 	// Who sees the chat cannot be told: as if everyone did.
 	e.onlyOwner()
 	whileRunning = func() {}
-	e.svc.deps.Visibility = &StubVisibility{}
+	e.svc.deps.ChatAudience = &StubChatAudience{}
 	refused("unreadable")
 }

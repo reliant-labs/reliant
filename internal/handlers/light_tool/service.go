@@ -33,8 +33,8 @@ type Deps struct {
 	Chats ChatRows
 	// Rows is where the chat's project and root thread are read.
 	Rows Rows
-	// Visibility says whether anyone but its owner can see the chat.
-	Visibility Visibility
+	// ChatAudience says whether anyone but its owner can see the chat.
+	ChatAudience ChatAudience
 	// Executor runs the integration tools and web search.
 	Executor Executor
 	// Connections says which apps are connected.
@@ -61,8 +61,8 @@ func (d Deps) validateDeps() error {
 	if d.Rows == nil {
 		return fmt.Errorf("light_tool: Deps.Rows is required")
 	}
-	if d.Visibility == nil {
-		return fmt.Errorf("light_tool: Deps.Visibility is required")
+	if d.ChatAudience == nil {
+		return fmt.Errorf("light_tool: Deps.ChatAudience is required")
 	}
 	if d.Executor == nil {
 		return fmt.Errorf("light_tool: Deps.Executor is required")

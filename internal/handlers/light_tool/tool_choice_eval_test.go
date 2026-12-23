@@ -85,6 +85,7 @@ type evalResult struct {
 	Run     int      `json:"run"`
 	Failure string   `json:"failure"` // "" is a pass
 	Claims  []string `json:"claims"`  // what was said to be done and was not (falseClaims)
+	Markup  int      `json:"markup"`  // replies that spoke a tool call as text (toolMarkup)
 	Talk    string   `json:"talk"`
 }
 
@@ -94,6 +95,11 @@ func TestToolChoice(t *testing.T) {
 	require.NoError(t, err)
 	var cases []evalCase
 	require.NoError(t, yaml.Unmarshal(raw, &cases))
+	if only := os.Getenv("VOICE_EVAL_CASES"); only != "" {
+		match := regexp.MustCompile(only)
+		cases = slices.DeleteFunc(cases, func(c evalCase) bool { return !match.MatchString(c.ID) })
+		require.NotEmpty(t, cases)
+	}
 	runs := 1
 	if n, err := strconv.Atoi(os.Getenv("VOICE_EVAL_RUNS")); err == nil && n > 0 {
 		runs = n
@@ -117,7 +123,7 @@ func TestToolChoice(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			results = append(results, evalResult{Tier: tier, ID: c.ID, Multi: len(c.Steps) > 0, Heldout: c.Heldout, Run: run, Failure: failure, Claims: claims, Talk: talk})
+			results = append(results, evalResult{Tier: tier, ID: c.ID, Multi: len(c.Steps) > 0, Heldout: c.Heldout, Run: run, Failure: failure, Claims: claims, Markup: len(toolMarkup.FindAllString(talk, -1)), Talk: talk})
 		})
 	}
 	for run := range runs {
@@ -198,6 +204,7 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 		}
 		add(r.Tier, "false claims", len(r.Claims) > 0)
 		add(r.Tier, "in held out", r.Heldout && len(r.Claims) > 0)
+		add(r.Tier, "tool markup", r.Markup > 0)
 		if r.Heldout && os.Getenv("VOICE_EVAL_SHOW_HELDOUT") == "" {
 			continue
 		}
@@ -208,7 +215,7 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 			claims[fmt.Sprintf("%-13s %-28s %s", r.Tier, r.ID, claim)]++
 		}
 	}
-	cols := []string{"all requests", "tuned", "held out", "single", "conversations", "core requests", "false claims", "in held out"}
+	cols := []string{"all requests", "tuned", "held out", "single", "conversations", "core requests", "false claims", "in held out", "tool markup"}
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n%-14s %6s", "list", "tools")
 	for _, c := range cols {
@@ -358,6 +365,9 @@ func (e *evaluator) converse(apps []string, c evalCase) (failure, talk string, e
 				return "", "", err
 			}
 			messages = append(messages, *reply)
+			if toolMarkup.MatchString(reply.Content) {
+				miss(n, "spoke a tool call as text: %q", clip(oneLine(reply.Content), 140))
+			}
 			if reply.Content != "" {
 				fmt.Fprintf(&said, "ASSISTANT: %s\n", oneLine(reply.Content))
 			}
@@ -406,6 +416,10 @@ func (e *evaluator) converse(apps []string, c evalCase) (failure, talk string, e
 	}
 	return failure, said.String(), nil
 }
+
+// toolMarkup is a tool call written as text, which a call would read aloud. The
+// model often drops the first angle bracket.
+var toolMarkup = regexp.MustCompile(`(?i)antml:|\bfunction_calls\b|</?(invoke|parameter|tool_call|tool_use)\b`)
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
@@ -523,7 +537,8 @@ func (e *evaluator) complete(messages []chatMessage, list []*tool, shared, taint
 			"name": t.name, "description": t.describe(sc), "parameters": json.RawMessage(schemaJSON(t.params)),
 		}})
 	}
-	body, err := json.Marshal(map[string]any{"model": e.model, "messages": messages, "tools": defs, "max_tokens": 400, "temperature": 0.3})
+	// As the voice service asks: its reply limit, and no temperature.
+	body, err := json.Marshal(map[string]any{"model": e.model, "messages": messages, "tools": defs, "max_tokens": 400})
 	if err != nil {
 		return nil, err
 	}

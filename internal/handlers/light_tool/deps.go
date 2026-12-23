@@ -27,9 +27,9 @@ type Rows interface {
 	GetThread(ctx context.Context, id string) (*core.Thread, error)
 }
 
-// Visibility says who can see a chat, by the rule Reliant's memory keeps
+// ChatAudience says who can see a chat, by the rule Reliant's memory keeps
 // personal facts by (store.MemoryScopeExtStore).
-type Visibility interface {
+type ChatAudience interface {
 	// GetMemoryChatContext's SeenOnlyByOwner is true while no one but the
 	// chat's owner can read it: not shared with its org, no member added.
 	GetMemoryChatContext(ctx context.Context, chatID string) (*store.MemoryChatContext, error)
