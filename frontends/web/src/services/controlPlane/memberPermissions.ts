@@ -20,6 +20,7 @@
 
 import { Code, ConnectError } from "@connectrpc/connect";
 
+import { DeployEnvironmentKind } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import { AccessTokenService } from "@/gen/controlplane/services/access_token/v1/access_token_pb";
 import { errorScopes, hasErrorReason } from "@/lib/errorReasons";
 import { getControlPlaneClient } from "./client";
@@ -42,14 +43,43 @@ export interface MemberPermissions {
   environmentGrants: EnvironmentGrant[];
 }
 
-/** An environment a permission can be bound to: a column of the grid. */
+/**
+ * What sort of environment it is. "unknown" is a kind this client does not
+ * know, and what a server older than GrantEnvironment.kind sends.
+ */
+export type GrantEnvironmentKind = "persistent" | "preview" | "local" | "self_managed" | "unknown";
+
+/** An environment a permission can be bound to. */
 export interface GrantEnvironment {
   id: string;
   name: string;
+  /**
+   * The app it belongs to (its forge.yaml `name`): several apps each have a
+   * `dev`, so the name alone does not say which. "" for an environment
+   * recorded before environments carried their app, and from a server older
+   * than GrantEnvironment.project.
+   */
+  project: string;
+  kind: GrantEnvironmentKind;
   /** Secret writes there need a step-up. Display only. */
   protected: boolean;
   /** What the CALLER may grant on this environment. */
   grantable: string[];
+}
+
+function kindFromWire(kind: DeployEnvironmentKind | undefined): GrantEnvironmentKind {
+  switch (kind) {
+    case DeployEnvironmentKind.PERSISTENT:
+      return "persistent";
+    case DeployEnvironmentKind.PREVIEW:
+      return "preview";
+    case DeployEnvironmentKind.LOCAL:
+      return "local";
+    case DeployEnvironmentKind.SELF_MANAGED:
+      return "self_managed";
+    default:
+      return "unknown";
+  }
 }
 
 export interface MemberPermissionsList {
@@ -91,6 +121,10 @@ export async function listMemberPermissions(orgId: string): Promise<MemberPermis
     environments: res.environments.map((e) => ({
       id: e.id,
       name: e.name,
+      // A server older than control-plane #5889 sends neither: the defaults
+      // read as no app recorded, and a kind this client cannot place.
+      project: e.project,
+      kind: kindFromWire(e.kind),
       protected: e.protected,
       grantable: [...e.grantable],
     })),

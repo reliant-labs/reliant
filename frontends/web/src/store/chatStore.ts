@@ -125,6 +125,7 @@ import {
   upsertChatInListCache,
   patchChatCaches,
   getChatFromCache,
+  takeListRead,
 } from "../hooks/chat-queries";
 import {
   setMessagesInCache,
@@ -1291,7 +1292,10 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
         // In the tab's org, once it is known: with no org, every org's chats.
         const org = getOrgScope();
         const { orgId } = org.ready ? org : await whenOrgScopeReady();
-        const response = await chatActions.listChats(scope ?? undefined, { orgId });
+        const read = () => chatActions.listChats(scope ?? undefined, { orgId });
+        // The first load comes right behind the sidebar's own read of this list.
+        const sidebarRead = get().hasLoaded ? null : takeListRead(scope ?? undefined, orgId);
+        const response = await (sidebarRead?.catch(read) ?? read());
         const chatList = response.chats;
         const lastUserUpdateSequence = response.lastUserUpdateSequence;
 
