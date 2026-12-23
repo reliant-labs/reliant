@@ -47,8 +47,10 @@ var generalChatBindings = map[string]map[string]string{
 // was offered any tool. It names no tool, so it stays true as generalChatTools
 // grows.
 const generalChatToolsNote = "Use your tools when an answer depends on current or external " +
-	"information. You have no access to the user's computer, files or accounts. If a task needs them, " +
-	"tell the user they can move this conversation into a project with \"Continue in a project\"."
+	"information. You can see files the user attaches to this conversation: images and text are " +
+	"provided in the conversation, and documents can be read with read_attachment when offered. You have no " +
+	"access to the user's computer, other files or accounts. If a task needs them, tell the user " +
+	"they can move this conversation into a project with \"Continue in a project\"."
 
 // generalChatToolsConfig is the tools_config a general chat's turn runs with:
 // the node's preloaded tools that generalChatTools allows, bound by

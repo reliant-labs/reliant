@@ -455,7 +455,13 @@ export class VoiceSession {
       this.d.audio.close();
       return;
     }
-    this.d.onMicReady?.();
+    try {
+      this.d.onMicReady?.();
+    } catch (err) {
+      // The caller may have lost permission to start while the mic was opening.
+      this.fail(err instanceof Error ? err.message : String(err));
+      return;
+    }
     await this.connect();
   }
 

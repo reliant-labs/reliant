@@ -36,7 +36,7 @@ export interface ClientToolClients {
 export interface ClientToolsOptions {
   /** The call's chat, once it exists. */
   chatId: () => Promise<string>;
-  projectId: string;
+  projectId: string | null;
   /** Awaited before a message goes to a chat (the call's transcript is saved first). */
   beforeSend?: () => Promise<void>;
   newId?: () => string;
@@ -270,6 +270,7 @@ export function createClientTools(clients: ClientToolClients, opts: ClientToolsO
     },
 
     async pr_status(args) {
+      if (!opts.projectId) return refused("This call has no project. Start a call in a project to check its pull requests.");
       const project = (await clients.projects.getProject({ projectId: opts.projectId }, RPC)).project;
       const repository = gitHubRepoSlug(project?.remoteUrl ?? "");
       if (!repository) return refused("This project has no GitHub repository.");
@@ -292,6 +293,7 @@ export function createClientTools(clients: ClientToolClients, opts: ClientToolsO
     },
 
     async search_files(args) {
+      if (!opts.projectId) return refused("This call has no project. Start a call in a project to search its files.");
       const query = text(args.query);
       if (!query) return refused("query is required.");
       const res = await clients.files.searchFiles({ projectId: opts.projectId, chatId: await opts.chatId(), query, maxResults: 30, contextLines: 0 }, RPC);
@@ -302,6 +304,7 @@ export function createClientTools(clients: ClientToolClients, opts: ClientToolsO
     },
 
     async read_file(args) {
+      if (!opts.projectId) return refused("This call has no project. Start a call in a project to read its files.");
       const path = text(args.path);
       if (!path) return refused("path is required.");
       const res = await clients.files.getFileContent({ projectId: opts.projectId, chatId: await opts.chatId(), path }, RPC);
