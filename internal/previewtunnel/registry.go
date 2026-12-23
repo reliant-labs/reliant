@@ -301,8 +301,9 @@ func (r *Registry) forget(t *Tunnel) {
 // headers, sent through the machine's tunnel. Before anything else it checks
 // the request's preview grant (grant.go): signed by a configured key, for
 // exactly the machine the request names and the port its path starts with.
-// Both tunnel headers are removed before the request goes on, and the
-// forwarded connection ends MaxConnectionAge after it opened.
+// Both tunnel headers are removed before the request goes on, no request
+// trailer goes on, and the forwarded connection ends MaxConnectionAge after
+// it opened.
 func (r *Registry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	authz, authzOK := singleHeader(req.Header, HeaderAuthorization)
 	daemonID, daemonOK := singleHeader(req.Header, HeaderDaemon)
@@ -546,6 +547,11 @@ func (r *Registry) newTunnel(daemonID, userID string, session *yamux.Session) *T
 					pr.Out.Header[key] = vals
 				}
 			}
+			// No request trailers go on, the tunnel's own names included:
+			// the outgoing request has none to announce, and values the
+			// incoming body fills in as it is read land on pr.In, not here.
+			// Response trailers are untouched.
+			pr.Out.Trailer = nil
 		},
 		Transport: t.transport,
 		// SSE and streamed HTML go out as the server writes them.

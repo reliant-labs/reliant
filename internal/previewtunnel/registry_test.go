@@ -2,6 +2,7 @@
 package previewtunnel
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -545,4 +546,47 @@ func TestGoAwayWatcherFollowsTheFraming(t *testing.T) {
 	default:
 		t.Fatal("a GoAway split across reads was missed")
 	}
+}
+
+// No request trailer reaches the machine, whether the client sends it after
+// the body or the request arrives with it filled in; response trailers come
+// back as the machine sent them.
+func TestRequestTrailersStopAtTheGateway(t *testing.T) {
+	g := newGateway(t, Config{}, nil)
+	seen := make(chan http.Header, 2)
+	g.attach(t, "m-1", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		seen <- r.Trailer.Clone()
+		w.Header().Set("Trailer", "X-Machine-Trailer")
+		_, _ = w.Write([]byte("ok"))
+		w.Header().Set("X-Machine-Trailer", "from-the-machine")
+	}))
+	grant := g.key.Grant(t, "m-1", 5173)
+
+	conn, err := net.Dial("tcp", strings.TrimPrefix(g.url, "http://"))
+	require.NoError(t, err)
+	defer conn.Close()
+	_, err = conn.Write([]byte("POST /5173/ HTTP/1.1\r\nHost: gateway\r\n" +
+		HeaderDaemon + ": m-1\r\n" + HeaderAuthorization + ": " + grant + "\r\n" +
+		"Transfer-Encoding: chunked\r\nTrailer: " + HeaderAuthorization + ", " + HeaderDaemon + ", X-Client-Trailer\r\n" +
+		"Connection: close\r\n\r\n" +
+		"1\r\nx\r\n0\r\n" +
+		HeaderAuthorization + ": " + grant + "\r\n" + HeaderDaemon + ": m-2\r\nX-Client-Trailer: from-the-client\r\n\r\n"))
+	require.NoError(t, err)
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	require.NoError(t, err)
+	body, _ := io.ReadAll(resp.Body)
+	require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
+	require.Equal(t, "from-the-machine", resp.Trailer.Get("X-Machine-Trailer"), "response trailers go back")
+	require.Empty(t, testkit.Receive(t, "the trailers the machine saw", (<-chan http.Header)(seen)))
+
+	req := httptest.NewRequest(http.MethodPost, "/5173/", strings.NewReader("x"))
+	req.ContentLength = -1
+	req.Header.Set(HeaderDaemon, "m-1")
+	req.Header.Set(HeaderAuthorization, grant)
+	req.Trailer = http.Header{HeaderAuthorization: {grant}, HeaderDaemon: {"m-2"}, "X-Client-Trailer": {"filled-in"}}
+	rec := httptest.NewRecorder()
+	g.r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Empty(t, testkit.Receive(t, "the trailers the machine saw", (<-chan http.Header)(seen)))
 }
