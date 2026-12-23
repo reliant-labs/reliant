@@ -121,9 +121,18 @@ func WithDaemonReconnectWait(ctx context.Context, observe DaemonWaitObserver) co
 // WithoutDaemonReconnectWait undoes WithDaemonReconnectWait for the round
 // trips made with ctx: a call that has somewhere else to run (a
 // PlacementPreferDaemon tool) fails over at once instead of waiting out the
-// daemon's grace period.
+// daemon's grace period, and a caller with a longer wait of its own (the
+// requirements preflight, on a workflow timer) hears at once that the machine
+// is away. RemoteExecutor.ExecuteTool leaves the choice as it finds it.
 func WithoutDaemonReconnectWait(ctx context.Context) context.Context {
 	return context.WithValue(ctx, reconnectWaitKey{}, (*reconnectWait)(nil))
+}
+
+// reconnectWaitChosen reports whether ctx's caller already decided about
+// waiting, either way.
+func reconnectWaitChosen(ctx context.Context) bool {
+	_, ok := ctx.Value(reconnectWaitKey{}).(*reconnectWait)
+	return ok
 }
 
 func reconnectWaitFrom(ctx context.Context) *reconnectWait {

@@ -219,8 +219,8 @@ func (e *RemoteExecutor) ExecuteTool(ctx context.Context, req *ToolRequest) (*To
 	// the router, and server-placed ones (view, write, edit) reach the
 	// user's files through it. A caller that wants to hear about the wait
 	// (execute_tools, which shows the run as waiting for its machine) set
-	// its own observer already.
-	if reconnectWaitFrom(ctx) == nil {
+	// its own observer already, and one that does its own waiting opted out.
+	if !reconnectWaitChosen(ctx) {
 		ctx = WithDaemonReconnectWait(ctx, nil)
 	}
 
