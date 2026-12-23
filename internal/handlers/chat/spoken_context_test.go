@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -195,6 +196,9 @@ func TestTakeUnreadTranscript(t *testing.T) {
 	assert.Equal(t, []string{"four"}, lines)
 
 	// Lines being written while others are taken: each is given exactly once.
+	// A write that lost every one of its transaction's retries says so
+	// (Aborted) and saved nothing; a caller repeats it under the same turn id,
+	// as the app does.
 	const writers, each = 4, 8
 	var taken []string
 	done := make(chan struct{})
@@ -202,12 +206,17 @@ func TestTakeUnreadTranscript(t *testing.T) {
 	for w := range writers {
 		g.Go(func() error {
 			for i := range each {
-				_, err := service.AppendVoiceTranscript(ctx, connect.NewRequest(&reliantv1.AppendVoiceTranscriptRequest{
-					ChatId: fx.chatID,
-					Turns:  []*reliantv1.VoiceTranscriptTurn{voiceTurn(reliantv1.VoiceSpeaker_VOICE_SPEAKER_PERSON, fmt.Sprintf("w%d-%d", w, i), false)},
-				}))
-				if err != nil {
-					return err
+				turn := voiceTurn(reliantv1.VoiceSpeaker_VOICE_SPEAKER_PERSON, fmt.Sprintf("w%d-%d", w, i), false)
+				for {
+					_, err := service.AppendVoiceTranscript(ctx, connect.NewRequest(&reliantv1.AppendVoiceTranscriptRequest{
+						ChatId: fx.chatID, Turns: []*reliantv1.VoiceTranscriptTurn{turn},
+					}))
+					if err == nil {
+						break
+					}
+					if svcerr.Code(err) != connect.CodeAborted {
+						return err
+					}
 				}
 			}
 			return nil

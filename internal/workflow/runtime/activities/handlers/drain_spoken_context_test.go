@@ -46,10 +46,10 @@ func TestDrainAgentMessages_DeliversWhatWasSaidInACall(t *testing.T) {
 	createMessageWithToolResult(t, repo, chatID, threadID, cw, 3, "call_1", "ok")
 	speak(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "Okay, I'll leave it.")
 
-	from := uuid.NewString()
+	from, sent := uuid.NewString(), time.Date(2026, 12, 22, 15, 4, 5, 0, time.UTC)
 	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: from, ChatID: chatID})
 	require.NoError(t, err)
-	enqueueDrainTestMessage(t, repo, chatID, from, threadID, "tests are green", time.Now().UTC())
+	enqueueDrainTestMessage(t, repo, chatID, from, threadID, "tests are green", sent)
 	drain := func() {
 		t.Helper()
 		var out DrainAgentMessagesOutput
@@ -67,7 +67,7 @@ func TestDrainAgentMessages_DeliversWhatWasSaidInACall(t *testing.T) {
 	assert.Contains(t, history[4].Content().Text, "1 message queued")
 	assert.Equal(t, "tests are green", history[5].Content().Text)
 
-	enqueueDrainTestMessage(t, repo, chatID, from, threadID, "anything else?", time.Now().UTC())
+	enqueueDrainTestMessage(t, repo, chatID, from, threadID, "anything else?", sent.Add(time.Minute))
 	drain()
 	again, err := LoadMessagesForLLM(ctx, rowreads.WithRepo(repo), toolCallsOf(repo), chatID, threadID, nil)
 	require.NoError(t, err)

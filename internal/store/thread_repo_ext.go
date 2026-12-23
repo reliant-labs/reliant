@@ -383,6 +383,9 @@ func CascadeTerminalStatusToThreadSubtree(ctx context.Context, db orm.Context, w
 // oldest). Called in the transaction that writes the line, after it took the
 // line's numbers, so it holds the counters TakeUnreadTranscript locks.
 func NoteUnreadTranscript(ctx context.Context, db orm.Context, threadID string, seq int64) error {
+	// The row is written even when the marker would not move: a writer whose
+	// snapshot predates a take still sees the old marker, and only this write
+	// makes it conflict and retry. Skipped, its line would never be given.
 	_, err := db.Bun().NewRaw(`UPDATE threads SET unread_transcript_seq = LEAST(unread_transcript_seq, ?1) WHERE id = ?0`, threadID, seq).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("note unread transcript: %w", err)
