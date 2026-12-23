@@ -212,3 +212,78 @@ func TestPurgingNowTakesTheProjectFromARunningPurge(t *testing.T) {
 		t.Errorf("%d projects and %d chats left, want none", projects, chats)
 	}
 }
+
+// One worktree's updates go in slices, and the claim is renewed between them:
+// a purge can spend longer than the lease there, before its first chat. One
+// whose project another worker took after a slice deletes no further slice.
+func TestAPurgeRenewsItsClaimBetweenAWorktreesSlices(t *testing.T) {
+	const updates, slice = 12, 4
+	for _, c := range []struct {
+		name       string
+		taken      bool
+		wantErr    error
+		wantLeft   int
+		wantClaims int
+	}{
+		{name: "it keeps the project", wantClaims: 3},
+		{name: "another worker took it after the first slice", taken: true, wantErr: core.ErrProjectPurgeClaimLost, wantLeft: updates - slice, wantClaims: 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			r := newPurgeRun(t, func(context.Context, *purgeRun, int) {})
+			mustExec(t, r.env, `INSERT INTO worktrees (id, project_id, name, path, branch, base_branch, created_at, updated_at, last_active)
+				VALUES ('claim-wt', $1, 'claim-wt', '/srv/claim-wt', 'b', 'main', now(), now(), now())`, storetest.SeedProjectID)
+			mustExec(t, r.env, `INSERT INTO user_updates (id, user_id, sequence_number, project_id, worktree_id, update_type, entity_type, entity_id, data, created_at)
+				SELECT 'claim-uu-' || n, $1, 100000 + n, $2, 'claim-wt', 19, 1, 'claim-wt', '{}', now()
+				FROM generate_series(1, $3::int) n`, storetest.SeedUserID, storetest.SeedProjectID, updates)
+			state := func() (left int, claimedAt time.Time) {
+				t.Helper()
+				if err := r.env.SQL.QueryRow(`SELECT (SELECT count(*) FROM user_updates WHERE worktree_id = 'claim-wt'), purge_started_at
+					FROM projects WHERE id = $1`, storetest.SeedProjectID).Scan(&left, &claimedAt); err != nil {
+					t.Fatal(err)
+				}
+				return left, claimedAt
+			}
+
+			claim, claimed, err := store.ClaimProjectPurge(ctx, r.env.ORM, storetest.SeedProjectID, r.now, projectpurge.Lease)
+			if err != nil || !claimed {
+				t.Fatalf("claimed %v, %v; want the project", claimed, err)
+			}
+			const every = 5 * time.Minute
+			hold := store.HoldProjectPurge(claim, every, func() time.Time { return r.now })
+
+			// Each slice takes longer than a renewal is due in. claims is the
+			// claim each slice of the worktree's updates was deleted under.
+			seen, claims := updates, map[int64]bool{}
+			err = store.DeleteClaimedProjectInSlices(ctx, r.env.ORM, hold, slice, func() {
+				left, at := state()
+				if left == seen {
+					return
+				}
+				seen = left
+				claims[at.UnixMicro()] = true
+				r.now = r.now.Add(every + time.Minute)
+				if c.taken {
+					mustExec(t, r.env, `UPDATE projects SET purge_started_at = purge_started_at + interval '1 minute' WHERE id = $1`, storetest.SeedProjectID)
+				}
+			})
+			if !errors.Is(err, c.wantErr) {
+				t.Fatalf("the purge ended %v, want %v", err, c.wantErr)
+			}
+			if len(claims) != c.wantClaims {
+				t.Errorf("the slices were deleted under %d claims, want %d: one renewed before each", len(claims), c.wantClaims)
+			}
+			if seen != c.wantLeft {
+				t.Errorf("%d of the worktree's %d updates left, want %d", seen, updates, c.wantLeft)
+			}
+			if c.taken {
+				if projects, chats := r.left(t); projects != 1 || chats != 75 {
+					t.Errorf("%d projects and %d chats left, want the project and its 75 chats", projects, chats)
+				}
+				if left, _ := state(); left != c.wantLeft {
+					t.Errorf("%d updates left at the end, want %d", left, c.wantLeft)
+				}
+			}
+		})
+	}
+}
