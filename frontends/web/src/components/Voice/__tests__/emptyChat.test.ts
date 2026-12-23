@@ -109,6 +109,14 @@ describe("a call that ended with nothing said", () => {
     expect(t.did).toEqual([]);
   });
 
+  it("is kept when a call starts in it while the server is asked", async () => {
+    const t = setup();
+    const running = t.run();
+    t.world.inUse = true;
+    expect(await running).toBe(false);
+    expect(t.did).toEqual([]);
+  });
+
   it.each<[string, (w: ReturnType<typeof setup>["world"]) => void]>([
     ["a late spoken turn", (w) => w.rows.push(row(MessageRole.USER, "Wait", { displayStyle: DisplayStyle.TRANSCRIPT }))],
     ["a late message", (w) => w.queued.push({})],

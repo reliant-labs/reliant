@@ -262,6 +262,25 @@ describe("the call UI", () => {
       expect(useVoiceCallStore.getState()).toMatchObject({ phase: "idle", chatId: null });
     });
 
+    it.each([true, false])("a call started in the chat while it is put away waits for that, and gets a new chat if it is gone (%s)", async (gone) => {
+      const h = harness();
+      const { putAway } = await call(h);
+      let done!: (gone: boolean) => void;
+      putAway.mockImplementation(() => new Promise((resolve) => (done = resolve)));
+      await hangUp();
+      act(() => useVoiceCallStore.getState().dismiss());
+      const again = useVoiceCallStore.getState().start({ projectId: "p1", projectName: "x", continueChatId: CHAT });
+      await act(flush);
+      expect(h.sockets).toHaveLength(1);
+      await act(async () => {
+        done(gone);
+        await again;
+        await flush();
+      });
+      expect(h.sockets).toHaveLength(2);
+      expect(h.chat.startChat).toHaveBeenCalledTimes(gone ? 2 : 1);
+    });
+
     it("a call that failed keeps saying why, and trying again makes a new chat", async () => {
       const h = harness();
       const { putAway } = await call(h);

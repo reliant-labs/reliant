@@ -144,7 +144,7 @@ function putAwayChat(id: string, title: string, from: string | null, inUse: () =
     {
       clients: { chat, questions: connectClient(QuestionService), approvals: connectClient(ApprovalService) },
       audience: (chatId) => readChatAudience({ chat, sharing }, chatId),
-      inUse: async (chatId) => inUse() || hasDraft(chatId) || (await openInAnotherTab(chatId)),
+      inUse: async (chatId) => (await openInAnotherTab(chatId)) || hasDraft(chatId) || inUse(),
       leave: (chatId) => leaveChat(chatId, from),
       archive: (chatId) => setArchived(chatId, true),
       restore: (chatId) => setArchived(chatId, false),

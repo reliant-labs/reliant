@@ -319,6 +319,9 @@ archived, and restored if anything came. When restoring fails too, the person
 is told it is in the Archived list. Someone looking at the chat is taken back
 to where they started the call.
 
+Archiving stops whatever runs in a chat, so a call started in one while it is
+put away waits for that, and starts a new chat if it is gone.
+
 A page that closes during this has the chat remembered on the device
 (`unfinishedTidy.ts`). The next page load finishes, 10 seconds after the sign-in
 is known, with the same checks, for the same account and once per chat. A chat

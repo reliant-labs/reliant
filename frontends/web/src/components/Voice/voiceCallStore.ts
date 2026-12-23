@@ -201,6 +201,8 @@ interface Call {
 }
 
 let current: Call | null = null;
+/** The empty chats being put away now (tidy), and whether each was. */
+const puttingAway = new Map<string, Promise<boolean>>();
 
 /** How loud the call is right now, 0..1 (the level meter reads it every frame). */
 export function callLevel(): number {
@@ -235,7 +237,11 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     const id = await call.chatReady.catch(() => null);
     if (!id) return;
     const inCall = () => current !== call && get().chatId === id && callActive(get().phase);
-    if (!(await put({ id, title: call.title, from: call.from, inCall }).catch(() => false)) || current !== call) return;
+    const putting = put({ id, title: call.title, from: call.from, inCall }).catch(() => false);
+    puttingAway.set(id, putting);
+    const gone = await putting;
+    puttingAway.delete(id);
+    if (!gone || current !== call) return;
     // What went wrong stays on screen, where the call was started; trying again makes a new chat.
     const ended = get();
     if (ended.phase === "ended" && !ended.voice.ended && !ended.voice.lost) ended.dismiss();
@@ -283,8 +289,16 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     originChatId: null,
     arrived: false,
 
-    async start(opts) {
-      if (callActive(get().phase) || get().saving || current?.writer.pending()) return;
+    async start(asked) {
+      let opts = asked;
+      const busy = () => callActive(get().phase) || get().saving || !!current?.writer.pending();
+      if (busy()) return;
+      // Archiving stops what runs in a chat: a call in one being put away waits, and gets a new chat if it is gone.
+      const putting = opts.continueChatId ? puttingAway.get(opts.continueChatId) : undefined;
+      if (putting) {
+        if (await putting) opts = { ...opts, continueChatId: null, ordinary: false };
+        if (busy()) return;
+      }
       const d = deps();
       const url = d.sessionUrl();
       if (url === null) {
@@ -483,6 +497,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
 /** Tests: forget the current call and reset the store. */
 export function resetVoiceCallForTests(): void {
   current = null;
+  puttingAway.clear();
   publishLiveTranscript(initialVoiceState(), null);
   useVoiceCallStore.setState({
     phase: "idle",

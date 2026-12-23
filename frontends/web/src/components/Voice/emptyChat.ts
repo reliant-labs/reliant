@@ -83,8 +83,8 @@ async function untouched(d: EmptyChatDeps, chatId: string, title: string, archiv
 export async function putAwayIfEmpty(d: EmptyChatDeps, chatId: string, title: string): Promise<boolean> {
   const empty = async (archived: boolean) => {
     try {
-      const [inUse, nothingThere] = await Promise.all([d.inUse(chatId), untouched(d, chatId, title, archived)]);
-      return !inUse && nothingThere;
+      // Whether it is in use is asked last: the server's answers take long enough to start a call in it.
+      return (await untouched(d, chatId, title, archived)) && !(await d.inUse(chatId));
     } catch {
       return false; // not known is not empty
     }
