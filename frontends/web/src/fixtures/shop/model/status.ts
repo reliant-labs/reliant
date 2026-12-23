@@ -18,6 +18,13 @@
  * so Order tracking shows as under maintenance; and the on-call agent has
  * scheduled tomorrow night's storefront search rebuild, a draft waiting for
  * a person to publish it.
+ *
+ * The page is PUBLIC (the publication, publicationOf): maya published it
+ * three weeks ago, Reliant last wrote it two minutes ago, and it answers at
+ * status.shop.example.com (bound to prod's @status) and at its platform
+ * address. The overlays (overlays/statusPage.ts) show it private, with its
+ * last update failed, and a publish refused by the free page limit.
+ * PreviewStatusPage answers the page in forge's markup (statusPageHtml.ts).
  */
 
 import { create } from "@bufbuild/protobuf";
@@ -31,14 +38,46 @@ import {
   StatusIncidentStatus,
   StatusMaintenanceSchema,
   StatusMaintenanceStatus,
+  StatusPagePublicationSchema,
+  StatusPageVisibility,
   StatusUpdateState,
   type GetStatusPageResponse,
   type StatusIncident,
   type StatusMaintenance,
+  type StatusPagePublication,
   type StatusUpdate,
 } from "@/gen/controlplane/services/status/v1/status_pb";
 
 import { DAY, DEMO_INCIDENT, DEMO_ORG, demoPerson, HOUR, incidentStartMs, MINUTE } from "../shopStory";
+import { renderPreviewPage } from "./statusPageHtml";
+
+/** The page's custom domain (prod's @status binding, handlers/console.ts DEMO_DOMAINS) and its platform address. */
+export const STATUS_PAGE_DOMAIN = "status.shop.example.com";
+export const STATUS_PAGE_HOST = "shop-prod-status-4q7k2m.sites.reliantlabs.dev";
+
+/** How the page's publication reads: as the story has it, or as an overlay puts it. */
+export type ShopPublication = "public" | "private" | "failed-update";
+
+/** prod's publication at `now`, as `kind` puts it. */
+export function publicationOf(now: number, kind: ShopPublication = "public"): StatusPagePublication {
+  if (kind === "private") {
+    return create(StatusPagePublicationSchema, { visibility: StatusPageVisibility.PRIVATE, revision: 0n, publishingAvailable: true });
+  }
+  const failed = kind === "failed-update";
+  return create(StatusPagePublicationSchema, {
+    visibility: StatusPageVisibility.PUBLIC,
+    url: `https://${STATUS_PAGE_HOST}/`,
+    hostname: STATUS_PAGE_HOST,
+    customHostnames: [STATUS_PAGE_DOMAIN],
+    publishedAt: ts(now - 21 * DAY),
+    publishedBy: maya.id,
+    revision: 4n,
+    // A failed pass keeps the last good page: it was written 8 minutes ago, and ages into "Status unavailable" in 4.
+    lastWrittenAt: ts(now - (failed ? 8 : 2) * MINUTE),
+    lastError: failed ? "The page couldn't be written: the storage service didn't answer. Reliant tries again on its next pass." : "",
+    publishingAvailable: true,
+  });
+}
 
 /** The environment whose release declares a status page. */
 export const STATUS_PAGE_ENV = DEMO_INCIDENT.envId;
@@ -288,9 +327,11 @@ export interface ShopStatusAnswers {
   incidents(envId: string, includeResolved: boolean): StatusIncident[];
   /** The env's maintenance windows, newest start first (none is past yet). */
   maintenance(envId: string): StatusMaintenance[];
+  /** The page the publisher would write now (PreviewStatusPage's index_html), or null when the env declares none. */
+  previewHtml(envId: string): string | null;
 }
 
-export function shopStatusAnswers(now: number): ShopStatusAnswers {
+export function shopStatusAnswers(now: number, publication: ShopPublication = "public"): ShopStatusAnswers {
   const open = openIncident(now, STATUS_PAGE_ENV);
   const resolved = resolvedIncident(now, STATUS_PAGE_ENV);
   const running = runningMaintenance(now, STATUS_PAGE_ENV);
@@ -326,7 +367,12 @@ export function shopStatusAnswers(now: number): ShopStatusAnswers {
         canDraft: true,
         canPublish: true,
         maintenance: [running, scheduled],
+        publication: publicationOf(now, publication),
       });
+    },
+    previewHtml(envId) {
+      if (envId !== STATUS_PAGE_ENV) return null;
+      return previewPage(now, open, running);
     },
     incidents(envId, includeResolved) {
       if (envId !== STATUS_PAGE_ENV) return [];
@@ -337,4 +383,42 @@ export function shopStatusAnswers(now: number): ShopStatusAnswers {
       return [scheduled, running];
     },
   };
+}
+
+/** What the publisher would write for prod now: the story's page in forge's markup (statusPageHtml.ts). */
+function previewPage(now: number, open: StatusIncident, running: StatusMaintenance): string {
+  const days = (dips: readonly number[]) => Array.from({ length: 90 }, (_, i) => (dips.includes(i) ? ("warn" as const) : ("ok" as const)));
+  const published = (updates: readonly StatusUpdate[]) => updates.filter((u) => u.state === StatusUpdateState.PUBLISHED && !u.hiddenAt).reverse();
+  const at = (u: StatusUpdate) => new Date(Number(u.publishedAt?.seconds ?? 0n) * 1000);
+  return renderPreviewPage({
+    title: "Shop status",
+    generatedAt: new Date(now),
+    banner: { tone: "degraded", said: "Partial outage", detail: `<a href="#incident-${open.id}">1 incident</a> in progress, below. Order tracking is under maintenance.` },
+    components: [
+      { name: "Storefront", description: "Browsing and search", state: "operational", days: days([61]), uptime: "99.98%" },
+      { name: "Checkout", description: "Placing orders and paying", state: "degraded", manual: true, days: days([89]), uptime: "99.91%" },
+      { name: "Order tracking", state: "maintenance", days: days([80]), uptime: "99.97%" },
+    ],
+    incidents: [
+      {
+        id: open.id,
+        title: open.title,
+        meta: `<span class="i-major">Major impact</span> · Checkout · Since ${new Date(Number(open.startedAt?.seconds ?? 0n) * 1000).toISOString().slice(11, 16)} UTC`,
+        updates: published(open.updates).map((u) => ({ status: u.status === StatusIncidentStatus.IDENTIFIED ? "identified" : "investigating", word: u.status === StatusIncidentStatus.IDENTIFIED ? "Identified" : "Investigating", at: at(u), body: u.body })),
+      },
+    ],
+    maintenance: [
+      {
+        id: running.id,
+        title: running.title,
+        meta: "In progress · Order tracking",
+        updates: published(running.updates).map((u) => ({
+          status: u.maintenanceStatus === StatusMaintenanceStatus.IN_PROGRESS ? "in_progress" : "scheduled",
+          word: u.maintenanceStatus === StatusMaintenanceStatus.IN_PROGRESS ? "In progress" : "Scheduled",
+          at: at(u),
+          body: u.body,
+        })),
+      },
+    ],
+  });
 }

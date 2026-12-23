@@ -36,6 +36,7 @@ import {
   DOMAIN_STATE_EXPLANATIONS,
   DOMAIN_STATE_NEXT_STEPS,
   bindingSummary,
+  boundTo,
   domainIsStuck,
   type ForgeDomain,
 } from "@/services/forge/domains";
@@ -130,7 +131,7 @@ export function DomainDetail({
           {domain.binding
             ? domain.binding.redirectTo
               ? bindingSummary(domain.binding)
-              : `${domain.binding.target} in ${envNameFor(domain.binding.environmentId)}`
+              : boundTo(domain.binding, envNameFor(domain.binding.environmentId))
             : "Not serving anything yet. Choose a target to point it at."}
         </p>
       </section>

@@ -21,7 +21,10 @@
  *   private, never written              "private"
  *   private, last_written_at SET        "going-offline": its files are still
  *                                       there for about a minute; never plain
- *                                       Private until they are removed
+ *                                       Private until they are removed. Publish
+ *                                       is offered (undoing a mistaken
+ *                                       unpublish: publishing again before the
+ *                                       removal pass keeps the page whole)
  *   public, last_written_at unset       "publishing": not live yet, even when
  *                                       url is set (it can still answer 404)
  *   public, written                     "public", with what visitors see now:
@@ -39,6 +42,7 @@ import { timestampMs } from "@bufbuild/protobuf/wkt";
 
 import { StatusPageVisibility, type StatusPagePublication } from "@/gen/controlplane/services/status/v1/status_pb";
 import { errorActionUrl, hasErrorReason } from "@/lib/errorReasons";
+import { appOrigin, forgeAppHost } from "@/lib/shell";
 
 /** How long after its last write a public page answers "Status unavailable" (status.proto, publishing_available). */
 export const STALE_AFTER_MS = 12 * 60_000;
@@ -69,7 +73,7 @@ export type PublicationState =
    */
   | { kind: "unavailable"; supported: boolean; neverPublished: boolean; revision: bigint }
   | { kind: "private"; neverPublished: boolean; revision: bigint }
-  | { kind: "going-offline"; revision: bigint; addresses: PageAddress[] }
+  | { kind: "going-offline"; revision: bigint; addresses: PageAddress[]; publishingAvailable: boolean }
   /** Published, not written yet. `stuck`: publishing is off here, so it will not be written until it is on again. */
   | { kind: "publishing"; stuck: boolean; revision: bigint; addresses: PageAddress[]; publishedAtMs: number | null; publishedBy: string }
   | {
@@ -138,7 +142,7 @@ export function publicationState(publication: StatusPagePublication | undefined,
   switch (publication.visibility) {
     case StatusPageVisibility.PRIVATE:
       // Its files are still served until the publisher removes them, whatever else is true.
-      if (writtenAtMs !== null) return { kind: "going-offline", revision, addresses };
+      if (writtenAtMs !== null) return { kind: "going-offline", revision, addresses, publishingAvailable: publication.publishingAvailable };
       if (!publication.publishingAvailable) return { kind: "unavailable", supported: true, neverPublished, revision };
       return { kind: "private", neverPublished, revision };
     case StatusPageVisibility.PUBLIC: {
@@ -191,8 +195,15 @@ export const isLive = (state: PublicationState): boolean => state.kind === "publ
 export const isTransitional = (state: PublicationState): boolean =>
   state.kind === "going-offline" || (state.kind === "publishing" && !state.stuck) || (state.kind === "public" && state.visitors.kind === "aging");
 
-/** Whether Publish may be offered: known private here, publishing on (a person's rights are the caller's to check). */
-export const canOfferPublish = (state: PublicationState): boolean => state.kind === "private";
+/**
+ * Whether Publish may be offered: known private with publishing on, or being
+ * taken offline with publishing on (undoing a mistaken unpublish). A person's
+ * rights are the caller's to check.
+ */
+export const canOfferPublish = (state: PublicationState): boolean => state.kind === "private" || (state.kind === "going-offline" && state.publishingAvailable);
+
+/** How long "being taken offline" may last before the card says it is taking longer than usual. */
+export const OFFLINE_SLOW_AFTER_MS = 3 * 60_000;
 
 /** Whether Unpublish may be offered: the page is, or is becoming, public. Unpublishing always works (status.proto). */
 export const canOfferUnpublish = (state: PublicationState): boolean => state.kind === "publishing" || state.kind === "public" || state.kind === "unknown";
@@ -239,8 +250,22 @@ export type PublicationRefusal =
   /** Anything else: the control plane did not answer, or answered something this page does not know. */
   | { kind: "failed" };
 
-export function publicationRefusal(error: unknown): PublicationRefusal {
-  if (hasErrorReason(error, "status_page_limit")) return { kind: "page-limit", billingUrl: errorActionUrl(error) };
+/**
+ * The origins a refusal's billing link may go to: the console's own, and
+ * Reliant's app (APP_URL, and the forge host serving the same bundle). Any
+ * other link in an error is never made a button: the message is shown
+ * without it.
+ */
+export function trustedLinkOrigins(): string[] {
+  const origins = new Set<string>([appOrigin()]);
+  const forge = forgeAppHost();
+  if (forge) origins.add(`https://${forge}`);
+  if (typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null") origins.add(window.location.origin);
+  return [...origins];
+}
+
+export function publicationRefusal(error: unknown, origins: readonly string[] = trustedLinkOrigins()): PublicationRefusal {
+  if (hasErrorReason(error, "status_page_limit")) return { kind: "page-limit", billingUrl: errorActionUrl(error, (url) => origins.includes(url.origin)) };
   if (hasErrorReason(error, "status_revision_conflict")) return { kind: "conflict" };
   if (hasErrorReason(error, "console_session_required")) return { kind: "session-required" };
   if (hasErrorReason(error, "status_publishing_unavailable")) return { kind: "publishing-unavailable" };

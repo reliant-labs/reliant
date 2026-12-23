@@ -44,6 +44,15 @@
  * current binding is pre-selected, and "nothing yet" is not offered — taking
  * a domain off the air is the detail view's "Stop serving", a separate and
  * deliberate action.
+ *
+ * ── THE STATUS PAGE IS A TARGET, BY ITS NAME ────────────────────────────────
+ *
+ * An environment whose release declares a status page, on a control plane
+ * that publishes pages, also offers "Status page" (`@status`). While the page
+ * is not public the dialog says so: the domain starts serving it once it is,
+ * and a domain already live keeps serving its current site until then. A
+ * control plane that refuses the target says it isn't available yet, never
+ * its raw refusal.
  */
 
 import { useId, useMemo, useState } from "react";
@@ -51,7 +60,7 @@ import { AlertTriangle } from "lucide-react";
 
 import Modal from "@/components/forge-ui/modal";
 import { cn } from "@/lib/utils";
-import { DOMAIN_TARGET_KIND_LABELS, type DomainTarget } from "@/services/forge/domains";
+import { DOMAIN_TARGET_KIND_LABELS, STATUS_PAGE_TARGET, STATUS_TARGET_UNAVAILABLE, statusTargetUnavailable, type DomainTarget } from "@/services/forge/domains";
 
 /** One environment the domain can be bound into, with the targets inside it. */
 export interface DomainTargetEnv {
@@ -63,6 +72,13 @@ export interface DomainTargetEnv {
   targets: DomainTarget[];
   /** The target list has not been read yet — distinct from "this env serves nothing". */
   targetsLoading?: boolean;
+  /**
+   * The environment's status page, when a domain can serve it (its release
+   * declares one and the control plane publishes pages); absent otherwise.
+   * `public`: the page is public and written, so the domain serves it as soon
+   * as the domain is live.
+   */
+  statusPage?: { public: boolean };
 }
 
 /** A binding as the dialog pre-selects it when re-binding. */
@@ -167,7 +183,9 @@ export function AddDomainDialog({
   const effectiveEnvId = selectedEnv?.environmentId ?? "";
   const effectiveMode: TargetMode = envs.length === 0 && !rebinding ? "none" : mode;
   const targets = selectedEnv?.targets ?? [];
-  const targetValid = targets.some((option) => option.name === target);
+  const targetValid = targets.some((option) => option.name === target) || (target === STATUS_PAGE_TARGET && !!selectedEnv?.statusPage);
+  // The target the last submit named: a refusal of the status page reads as "not available yet".
+  const [submittedTarget, setSubmittedTarget] = useState<string | undefined>(undefined);
 
   const normalized = (fixedHostname ?? hostname).trim().toLowerCase().replace(/\.$/, "");
   const duplicate = !rebinding && takenHostnames.includes(normalized);
@@ -193,6 +211,7 @@ export function AddDomainDialog({
   const submit = () => {
     setTouched(true);
     if (!canSubmit) return;
+    setSubmittedTarget(effectiveMode === "workload" ? target : undefined);
     void onSubmit({
       hostname: normalized,
       environmentId: effectiveMode === "none" ? undefined : effectiveEnvId,
@@ -380,7 +399,7 @@ export function AddDomainDialog({
             role="alert"
           >
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{error.message}</span>
+            <span data-testid="domain-dialog-error">{statusTargetUnavailable(submittedTarget, error) ? STATUS_TARGET_UNAVAILABLE : error.message}</span>
           </div>
         )}
       </form>
@@ -409,8 +428,9 @@ function TargetPicker({
   className: string;
 }) {
   const targets = env?.targets ?? [];
+  const statusPage = env?.statusPage;
 
-  if (targets.length === 0) {
+  if (targets.length === 0 && !statusPage) {
     return (
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-ink">Target</span>
@@ -445,7 +465,7 @@ function TargetPicker({
       </label>
       <select
         id={id}
-        value={targets.some((option) => option.name === value) ? value : ""}
+        value={targets.some((option) => option.name === value) || (value === STATUS_PAGE_TARGET && statusPage) ? value : ""}
         onChange={(event) => onChange(event.target.value)}
         className={className}
       >
@@ -455,11 +475,21 @@ function TargetPicker({
             {option.name} — {DOMAIN_TARGET_KIND_LABELS[option.kind]}
           </option>
         ))}
+        {statusPage && <option value={STATUS_PAGE_TARGET}>Status page — {env?.name}’s public status page</option>}
       </select>
-      <p className="text-2xs text-ink-muted">
-        Services with an exposed port and static sites deployed to {env?.name}. A domain cannot
-        point at a worker, a job or a database — none of them answer HTTP.
-      </p>
+      {value === STATUS_PAGE_TARGET && statusPage ? (
+        <p className="text-2xs text-ink-muted" data-testid="domain-target-status-page">
+          {statusPage.public
+            ? `Serves ${env?.name}’s public status page once the domain is live.`
+            : `${env?.name}’s status page is private. The domain starts serving it once the page is public; a domain that is already live keeps serving its current site until then.`}
+        </p>
+      ) : (
+        <p className="text-2xs text-ink-muted">
+          Services with an exposed port and static sites deployed to {env?.name}
+          {statusPage ? ", and its status page" : ""}. A domain cannot point at a worker, a job or a
+          database — none of them answer HTTP.
+        </p>
+      )}
     </div>
   );
 }

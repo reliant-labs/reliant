@@ -33,7 +33,7 @@
  * Preview / Publish… / Open page, then the ⋯ menu.
  */
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Copy, Ellipsis, Eye, EyeOff, ExternalLink, Globe, History, Link2, Lock, TriangleAlert } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
@@ -46,7 +46,7 @@ import { cn } from "@/lib/utils";
 import { formatWhen } from "../format";
 import { useObsReadOnly } from "../obsReadOnly";
 import { PreviewDialog, PublishDialog, RevisionsDialog, UnpublishDialog } from "./PublicationDialogs";
-import { canOfferPublish, canOfferUnpublish, canPreview, canTargetDomain, publicationState, type PageAddress, type PublicationState } from "./publication";
+import { canOfferPublish, canOfferUnpublish, canPreview, canTargetDomain, OFFLINE_SLOW_AFTER_MS, publicationState, type PageAddress, type PublicationState } from "./publication";
 
 export interface VisibilityCardProps {
   environmentId: string;
@@ -70,6 +70,8 @@ export function VisibilityCard({ environmentId, envName, publication, canPublish
   const lockTitle = readOnly ? reason : undefined;
   const [dialog, setDialog] = useState<"publish" | "unpublish" | "preview" | "history" | null>(null);
   const publisher = useMemberEmail(state.kind === "public" || state.kind === "publishing" ? state.publishedBy : "");
+  const offlineSince = useFirstSeen(state.kind === "going-offline" ? `${environmentId}:${state.revision}` : null, now);
+  const offlineSlow = offlineSince !== null && now - offlineSince > OFFLINE_SLOW_AFTER_MS;
 
   const publishable = canPublish && canOfferPublish(state);
   const unpublishable = canPublish && canOfferUnpublish(state);
@@ -127,7 +129,7 @@ export function VisibilityCard({ environmentId, envName, publication, canPublish
   return (
     <>
       <CardFrame state={state} envName={envName} actions={actions}>
-        <CardBody state={state} canPublish={canPublish} publisher={publisher} now={now} />
+        <CardBody state={state} canPublish={canPublish} publisher={publisher} now={now} offlineSlow={offlineSlow} />
       </CardFrame>
 
       <PublishDialog
@@ -222,7 +224,20 @@ function Tile({ state }: { state: PublicationState }) {
 
 const NEED_PUBLISH = "To publish it you need the status:publish permission, signed in to the console in a browser.";
 
-function CardBody({ state, canPublish, publisher, now }: { state: PublicationState; canPublish: boolean; publisher: string | null; now: number }) {
+function CardBody({
+  state,
+  canPublish,
+  publisher,
+  now,
+  offlineSlow,
+}: {
+  state: PublicationState;
+  canPublish: boolean;
+  publisher: string | null;
+  now: number;
+  /** Being taken offline for longer than about 3 minutes. */
+  offlineSlow: boolean;
+}) {
   const heading = (text: string, aside?: string) => (
     <div className="flex flex-wrap items-center gap-x-2">
       <h2 className="text-section text-ink" data-testid="status-visibility-heading">
@@ -266,9 +281,13 @@ function CardBody({ state, canPublish, publisher, now }: { state: PublicationSta
       return (
         <>
           {heading("Being taken offline")}
-          {muted(
-            `It was unpublished. For about a minute, until Reliant removes it, visitors may still open it${state.addresses.length > 0 ? ` at ${hostsSentence(state.addresses)}` : ""}. Nobody can once it says Private.`,
-            "status-visibility-going-offline"
+          {offlineSlow
+            ? note("This is taking longer than usual, and the page may still be open.", "status-visibility-going-offline-slow")
+            : muted("It may still open for about a minute.", "status-visibility-going-offline")}
+          {state.addresses.length > 0 && (
+            <p className="break-all text-meta text-ink-muted" data-testid="status-visibility-going-offline-at">
+              At {hostsSentence(state.addresses)}
+            </p>
           )}
         </>
       );
@@ -398,6 +417,20 @@ function warningOf(state: PublicationState, envName: string): { title: string; b
     }
   }
   return title ? { title, body } : null;
+}
+
+/**
+ * When `key` was first seen by this page (a state's start, as far as this tab
+ * knows), or null while there is no key. A new key starts over.
+ */
+function useFirstSeen(key: string | null, now: number): number | null {
+  const [seen, setSeen] = useState<{ key: string; at: number } | null>(null);
+  useEffect(() => {
+    if (key === null) setSeen(null);
+    else setSeen((current) => (current?.key === key ? current : { key, at: Date.now() }));
+  }, [key]);
+  if (key === null || seen?.key !== key) return key === null ? null : now;
+  return seen.at;
 }
 
 // ── The chip beside the title ───────────────────────────────────────────────

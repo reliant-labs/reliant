@@ -389,23 +389,27 @@ const REASON_HEADER = "x-forge-error-reason";
 
 /**
  * The link where a person resolves `err` (a page limit's billing setup), or
- * null: the x-forge-error-action-url header, else the https link the
- * refusal's own message names (control-plane writes it there too, for a
- * browser the header is hidden from). Only an https URL is ever returned.
+ * null: the x-forge-error-action-url header first, else (an older control
+ * plane, whose header a cross-origin browser cannot read) the link the
+ * refusal's own message names. A link is returned ONLY when `allowed` accepts
+ * it: an error's text is not trusted to choose where a button goes, so the
+ * caller names the origins it would link to (the console's own, Reliant's
+ * app). Only https (or the console's own origin) is ever considered.
  */
-export function errorActionUrl(err: unknown): string | null {
+export function errorActionUrl(err: unknown, allowed: (url: URL) => boolean): string | null {
   const ce = asConnectError(err);
   if (!ce) return null;
-  const candidates = [ce.metadata.get(ACTION_URL_HEADER) ?? "", ...(ce.rawMessage.match(/https:\/\/[^\s"'<>]+/g) ?? [])];
+  const candidates = [ce.metadata.get(ACTION_URL_HEADER) ?? "", ...(ce.rawMessage.match(/https?:\/\/[^\s"'<>]+/g) ?? [])];
   for (const candidate of candidates) {
     const trimmed = candidate.trim().replace(/[.,;:)\]]+$/, "");
     if (!trimmed) continue;
+    let url: URL;
     try {
-      const url = new URL(trimmed);
-      if (url.protocol === "https:") return url.href;
+      url = new URL(trimmed);
     } catch {
-      // Not a URL: try the next.
+      continue;
     }
+    if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password && allowed(url)) return url.href;
   }
   return null;
 }
@@ -418,9 +422,9 @@ const ERROR_SCOPES_HEADER = "x-forge-error-scopes";
 
 /**
  * Where a person resolves a refusal (control-plane's ActionURLHeader): a
- * status_page_limit's billing link. Not in forge's default CORS expose list,
- * so a cross-origin browser may not see it: errorActionUrl falls back to the
- * link the same refusal's message ends with.
+ * status_page_limit's billing link. An older control plane does not expose it
+ * to a cross-origin browser, so errorActionUrl falls back to the link the
+ * same refusal's message ends with.
  */
 const ACTION_URL_HEADER = "x-forge-error-action-url";
 

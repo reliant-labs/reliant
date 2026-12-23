@@ -27,11 +27,12 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 
 import {
   statusServiceKeys,
   statusServiceMutations,
+  statusServiceQueries,
   useGetStatusPage,
   useListStatusIncidentsInfinite,
   useListStatusMaintenanceInfinite,
@@ -43,7 +44,7 @@ import { useMembers } from "@/components/Settings/cloud/members/useMembers";
 import { useActiveOrg } from "@/hooks/useOrgs";
 import { obsRetry, obsRetryDelay } from "@/services/controlPlane/observability/errors";
 import { describeStatusError, statusErrorKind, type StatusErrorKind, type StatusWriteSubject } from "@/components/Forge/Observability/StatusPage/statusModel";
-import { isTransitional, publicationRefusal, publicationState, type PublicationRefusal } from "@/components/Forge/Observability/StatusPage/publication";
+import { canTargetDomain, isLive, isTransitional, publicationRefusal, publicationState, type PublicationRefusal } from "@/components/Forge/Observability/StatusPage/publication";
 
 /** An answer that will not change on a retry (not declared, not here, not allowed, not served) is never retried. */
 export function statusRetry(failureCount: number, error: unknown): boolean {
@@ -243,4 +244,32 @@ export function usePublicationWrite() {
 
   const clear = useCallback(() => setRefusal(null), []);
   return { run, refusal, pending, clear };
+}
+
+/** Whether a custom domain can serve an environment's status page, and whether the page is live. */
+export interface StatusPageTarget {
+  public: boolean;
+}
+
+/**
+ * For each environment id, whether a custom domain can be pointed at its
+ * status page (`@status`): its release declares a page (GetStatusPage
+ * answers) and the control plane publishes pages (publication present,
+ * publishing_available). An environment without a page, a refused read, an
+ * older control plane, or one still being read is absent: the domain picker
+ * offers no status page for it. Stable across renders while no read changes.
+ */
+export function useStatusPageTargets(environmentIds: readonly string[]): ReadonlyMap<string, StatusPageTarget> {
+  return useQueries({
+    queries: environmentIds.map((environmentId) => statusServiceQueries.getStatusPage({ environmentId }, { ...READ })),
+    combine: (results) => {
+      const out = new Map<string, StatusPageTarget>();
+      results.forEach((result, index) => {
+        const publication = result.data?.publication;
+        if (!result.data || !canTargetDomain(publication)) return;
+        out.set(environmentIds[index], { public: isLive(publicationState(publication, Date.now())) });
+      });
+      return out;
+    },
+  });
 }

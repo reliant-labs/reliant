@@ -1,0 +1,55 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * The status page's publication in the states shop's story does not have
+ * (its prod page is public and healthy: model/status.ts publicationOf), for
+ * Observability › Uptime & Status page:
+ *
+ *   status-page-private        never published; Preview and Publish… offered
+ *   status-page-failed-update  public, the publisher's last pass failed: the
+ *                              page is 8 minutes old and ages into "Status
+ *                              unavailable" in 4
+ *   status-page-refused        private, and Publish answers the org's free
+ *                              page limit (status_page_limit) with the billing
+ *                              link in x-forge-error-action-url
+ *
+ * The public demo is read-only, so its Publish… is disabled: the refused
+ * dialog is reached from the preview harness (ConsoleFixturePreview), where
+ * writes are not locked.
+ */
+
+import { Code } from "@connectrpc/connect";
+
+import { StatusService } from "@/gen/controlplane/services/status/v1/status_pb";
+
+import { failing } from "../../overlay";
+import { defineFixturePack, type FixturePack } from "../../transport";
+import { statusHandlers } from "../handlers/status";
+import { DEMO_SCOPE } from "../handlers/scope";
+import { demoNow } from "../shopStory";
+import type { ShopPublication } from "../model/status";
+
+/** The billing link a page-limit refusal carries: prod's page in the console, on Reliant's app (a trusted origin). */
+export const STATUS_PAGE_BILLING_URL = "https://app.reliantlabs.io/forge/p/shop/environments/prod";
+
+/** What control-plane's refusal says (internal/handlers/status/publication.go pageLimit). */
+export const STATUS_PAGE_LIMIT_MESSAGE = `this organization already has its 1 free public status page; publishing another needs Reliant Cloud billing: set it up from ${STATUS_PAGE_BILLING_URL}`;
+
+const publicationAs = (name: string, publication: ShopPublication): FixturePack =>
+  defineFixturePack({ name, scenario: statusHandlers(demoNow, DEMO_SCOPE, publication) });
+
+export const statusPageOverlays: Readonly<Record<string, () => FixturePack>> = {
+  "status-page-private": () => publicationAs("status-page-private", "private"),
+  "status-page-failed-update": () => publicationAs("status-page-failed-update", "failed-update"),
+  "status-page-refused": () =>
+    defineFixturePack({
+      name: "status-page-refused",
+      extends: [
+        publicationAs("status-page-refused.private", "private"),
+        failing("status-page-refused.publish", StatusService.method.publishStatusPage, Code.FailedPrecondition, STATUS_PAGE_LIMIT_MESSAGE, {
+          "x-forge-error-reason": "status_page_limit",
+          "x-forge-error-action-url": STATUS_PAGE_BILLING_URL,
+        }),
+      ],
+    }),
+};
