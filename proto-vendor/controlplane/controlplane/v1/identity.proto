@@ -170,6 +170,21 @@ message IdentityApp {
   google.protobuf.Timestamp broker_expires_at = 3;
 }
 
+// IdentityClientApp is one mobile app a hosted identity's broker signs in, as
+// recorded from the environment's declaration (forge.ClientApp). Nothing is
+// registered at the identity provider for it: the broker's own allowlist of
+// hand-off redirects is what admits it.
+message IdentityClientApp {
+  string name = 1;
+  // The private-use redirects, as recorded.
+  repeated string redirects = 2;
+  // The https universal-link redirects, as recorded.
+  repeated string native_redirects = 3;
+  // Why the control plane cannot honour this app, as one sentence a CLI can
+  // print as it stands. Empty when it can.
+  string problem = 4;
+}
+
 // IdentityDelivery is one destination the instance's outputs are delivered to.
 message IdentityDelivery {
   string kind = 1;

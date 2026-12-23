@@ -17,6 +17,7 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -28,6 +29,69 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+// Where a person's confirmation address stands.
+type ConfirmationAddressStatus int32
+
+const (
+	ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_UNSPECIFIED ConfirmationAddressStatus = 0
+	// Codes go to address.
+	ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_SET ConfirmationAddressStatus = 1
+	// Codes are refused until the person confirms an address with a code sent
+	// to confirm_from.
+	ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_NEEDS_CONFIRMATION ConfirmationAddressStatus = 2
+	// Nothing on record to confirm an address from: codes are refused, and
+	// support can help.
+	ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_UNAVAILABLE ConfirmationAddressStatus = 3
+	// No address confirmed yet: codes go to the sign-in address (confirm_from)
+	// until the person confirms one.
+	ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_UNCONFIRMED ConfirmationAddressStatus = 4
+)
+
+// Enum value maps for ConfirmationAddressStatus.
+var (
+	ConfirmationAddressStatus_name = map[int32]string{
+		0: "CONFIRMATION_ADDRESS_STATUS_UNSPECIFIED",
+		1: "CONFIRMATION_ADDRESS_STATUS_SET",
+		2: "CONFIRMATION_ADDRESS_STATUS_NEEDS_CONFIRMATION",
+		3: "CONFIRMATION_ADDRESS_STATUS_UNAVAILABLE",
+		4: "CONFIRMATION_ADDRESS_STATUS_UNCONFIRMED",
+	}
+	ConfirmationAddressStatus_value = map[string]int32{
+		"CONFIRMATION_ADDRESS_STATUS_UNSPECIFIED":        0,
+		"CONFIRMATION_ADDRESS_STATUS_SET":                1,
+		"CONFIRMATION_ADDRESS_STATUS_NEEDS_CONFIRMATION": 2,
+		"CONFIRMATION_ADDRESS_STATUS_UNAVAILABLE":        3,
+		"CONFIRMATION_ADDRESS_STATUS_UNCONFIRMED":        4,
+	}
+)
+
+func (x ConfirmationAddressStatus) Enum() *ConfirmationAddressStatus {
+	p := new(ConfirmationAddressStatus)
+	*p = x
+	return p
+}
+
+func (x ConfirmationAddressStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConfirmationAddressStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_user_v1_user_proto_enumTypes[0].Descriptor()
+}
+
+func (ConfirmationAddressStatus) Type() protoreflect.EnumType {
+	return &file_services_user_v1_user_proto_enumTypes[0]
+}
+
+func (x ConfirmationAddressStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConfirmationAddressStatus.Descriptor instead.
+func (ConfirmationAddressStatus) EnumDescriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{0}
+}
 
 type GetCurrentUserRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -817,11 +881,430 @@ func (x *DeleteCurrentUserAccountResponse) GetRefundPending() bool {
 	return false
 }
 
+type GetConfirmationAddressRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetConfirmationAddressRequest) Reset() {
+	*x = GetConfirmationAddressRequest{}
+	mi := &file_services_user_v1_user_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetConfirmationAddressRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetConfirmationAddressRequest) ProtoMessage() {}
+
+func (x *GetConfirmationAddressRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_user_v1_user_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetConfirmationAddressRequest.ProtoReflect.Descriptor instead.
+func (*GetConfirmationAddressRequest) Descriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{15}
+}
+
+type GetConfirmationAddressResponse struct {
+	state  protoimpl.MessageState    `protogen:"open.v1"`
+	Status ConfirmationAddressStatus `protobuf:"varint,1,opt,name=status,proto3,enum=controlplane.v1.ConfirmationAddressStatus" json:"status,omitempty"`
+	// The confirmation address, masked (j***@example.com). Empty unless SET.
+	Address string `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	// The address a change is confirmed from, masked.
+	ConfirmFrom string `protobuf:"bytes,3,opt,name=confirm_from,json=confirmFrom,proto3" json:"confirm_from,omitempty"`
+	// An open change request: the new address, masked, and when its codes
+	// expire.
+	PendingTo        string                 `protobuf:"bytes,4,opt,name=pending_to,json=pendingTo,proto3" json:"pending_to,omitempty"`
+	PendingExpiresAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=pending_expires_at,json=pendingExpiresAt,proto3" json:"pending_expires_at,omitempty"`
+	// Codes follow this status now. False while the confirmation address is
+	// being introduced: every code still goes to the sign-in address.
+	Enforced      bool `protobuf:"varint,6,opt,name=enforced,proto3" json:"enforced,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetConfirmationAddressResponse) Reset() {
+	*x = GetConfirmationAddressResponse{}
+	mi := &file_services_user_v1_user_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetConfirmationAddressResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetConfirmationAddressResponse) ProtoMessage() {}
+
+func (x *GetConfirmationAddressResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_user_v1_user_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetConfirmationAddressResponse.ProtoReflect.Descriptor instead.
+func (*GetConfirmationAddressResponse) Descriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GetConfirmationAddressResponse) GetStatus() ConfirmationAddressStatus {
+	if x != nil {
+		return x.Status
+	}
+	return ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_UNSPECIFIED
+}
+
+func (x *GetConfirmationAddressResponse) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *GetConfirmationAddressResponse) GetConfirmFrom() string {
+	if x != nil {
+		return x.ConfirmFrom
+	}
+	return ""
+}
+
+func (x *GetConfirmationAddressResponse) GetPendingTo() string {
+	if x != nil {
+		return x.PendingTo
+	}
+	return ""
+}
+
+func (x *GetConfirmationAddressResponse) GetPendingExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PendingExpiresAt
+	}
+	return nil
+}
+
+func (x *GetConfirmationAddressResponse) GetEnforced() bool {
+	if x != nil {
+		return x.Enforced
+	}
+	return false
+}
+
+type BeginConfirmationAddressChangeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NewAddress    string                 `protobuf:"bytes,1,opt,name=new_address,json=newAddress,proto3" json:"new_address,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginConfirmationAddressChangeRequest) Reset() {
+	*x = BeginConfirmationAddressChangeRequest{}
+	mi := &file_services_user_v1_user_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginConfirmationAddressChangeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginConfirmationAddressChangeRequest) ProtoMessage() {}
+
+func (x *BeginConfirmationAddressChangeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_user_v1_user_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginConfirmationAddressChangeRequest.ProtoReflect.Descriptor instead.
+func (*BeginConfirmationAddressChangeRequest) Descriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *BeginConfirmationAddressChangeRequest) GetNewAddress() string {
+	if x != nil {
+		return x.NewAddress
+	}
+	return ""
+}
+
+type BeginConfirmationAddressChangeResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Where the two codes went, masked.
+	FromSentTo string                 `protobuf:"bytes,1,opt,name=from_sent_to,json=fromSentTo,proto3" json:"from_sent_to,omitempty"`
+	ToSentTo   string                 `protobuf:"bytes,2,opt,name=to_sent_to,json=toSentTo,proto3" json:"to_sent_to,omitempty"`
+	ExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// The new address is the one on record: one code was sent, typed as
+	// from_code.
+	OneCode       bool `protobuf:"varint,4,opt,name=one_code,json=oneCode,proto3" json:"one_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginConfirmationAddressChangeResponse) Reset() {
+	*x = BeginConfirmationAddressChangeResponse{}
+	mi := &file_services_user_v1_user_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginConfirmationAddressChangeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginConfirmationAddressChangeResponse) ProtoMessage() {}
+
+func (x *BeginConfirmationAddressChangeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_user_v1_user_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginConfirmationAddressChangeResponse.ProtoReflect.Descriptor instead.
+func (*BeginConfirmationAddressChangeResponse) Descriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *BeginConfirmationAddressChangeResponse) GetFromSentTo() string {
+	if x != nil {
+		return x.FromSentTo
+	}
+	return ""
+}
+
+func (x *BeginConfirmationAddressChangeResponse) GetToSentTo() string {
+	if x != nil {
+		return x.ToSentTo
+	}
+	return ""
+}
+
+func (x *BeginConfirmationAddressChangeResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *BeginConfirmationAddressChangeResponse) GetOneCode() bool {
+	if x != nil {
+		return x.OneCode
+	}
+	return false
+}
+
+type CompleteConfirmationAddressChangeRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The code sent to the address on record.
+	FromCode string `protobuf:"bytes,1,opt,name=from_code,json=fromCode,proto3" json:"from_code,omitempty"`
+	// The code sent to the new address; empty when one_code.
+	ToCode        string `protobuf:"bytes,2,opt,name=to_code,json=toCode,proto3" json:"to_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompleteConfirmationAddressChangeRequest) Reset() {
+	*x = CompleteConfirmationAddressChangeRequest{}
+	mi := &file_services_user_v1_user_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompleteConfirmationAddressChangeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompleteConfirmationAddressChangeRequest) ProtoMessage() {}
+
+func (x *CompleteConfirmationAddressChangeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_user_v1_user_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompleteConfirmationAddressChangeRequest.ProtoReflect.Descriptor instead.
+func (*CompleteConfirmationAddressChangeRequest) Descriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *CompleteConfirmationAddressChangeRequest) GetFromCode() string {
+	if x != nil {
+		return x.FromCode
+	}
+	return ""
+}
+
+func (x *CompleteConfirmationAddressChangeRequest) GetToCode() string {
+	if x != nil {
+		return x.ToCode
+	}
+	return ""
+}
+
+type CompleteConfirmationAddressChangeResponse struct {
+	state         protoimpl.MessageState          `protogen:"open.v1"`
+	Address       *GetConfirmationAddressResponse `protobuf:"bytes,1,opt,name=address,proto3" json:"address,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompleteConfirmationAddressChangeResponse) Reset() {
+	*x = CompleteConfirmationAddressChangeResponse{}
+	mi := &file_services_user_v1_user_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompleteConfirmationAddressChangeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompleteConfirmationAddressChangeResponse) ProtoMessage() {}
+
+func (x *CompleteConfirmationAddressChangeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_user_v1_user_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompleteConfirmationAddressChangeResponse.ProtoReflect.Descriptor instead.
+func (*CompleteConfirmationAddressChangeResponse) Descriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *CompleteConfirmationAddressChangeResponse) GetAddress() *GetConfirmationAddressResponse {
+	if x != nil {
+		return x.Address
+	}
+	return nil
+}
+
+type CancelConfirmationAddressChangeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelConfirmationAddressChangeRequest) Reset() {
+	*x = CancelConfirmationAddressChangeRequest{}
+	mi := &file_services_user_v1_user_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelConfirmationAddressChangeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelConfirmationAddressChangeRequest) ProtoMessage() {}
+
+func (x *CancelConfirmationAddressChangeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_user_v1_user_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelConfirmationAddressChangeRequest.ProtoReflect.Descriptor instead.
+func (*CancelConfirmationAddressChangeRequest) Descriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{21}
+}
+
+type CancelConfirmationAddressChangeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cancelled     bool                   `protobuf:"varint,1,opt,name=cancelled,proto3" json:"cancelled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelConfirmationAddressChangeResponse) Reset() {
+	*x = CancelConfirmationAddressChangeResponse{}
+	mi := &file_services_user_v1_user_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelConfirmationAddressChangeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelConfirmationAddressChangeResponse) ProtoMessage() {}
+
+func (x *CancelConfirmationAddressChangeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_user_v1_user_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelConfirmationAddressChangeResponse.ProtoReflect.Descriptor instead.
+func (*CancelConfirmationAddressChangeResponse) Descriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *CancelConfirmationAddressChangeResponse) GetCancelled() bool {
+	if x != nil {
+		return x.Cancelled
+	}
+	return false
+}
+
 var File_services_user_v1_user_proto protoreflect.FileDescriptor
 
 const file_services_user_v1_user_proto_rawDesc = "" +
 	"\n" +
-	"\x1bservices/user/v1/user.proto\x12\x0fcontrolplane.v1\x1a\x1ccontrolplane/v1/shared.proto\x1a\x1cgoogle/protobuf/struct.proto\"\x17\n" +
+	"\x1bservices/user/v1/user.proto\x12\x0fcontrolplane.v1\x1a\x1ccontrolplane/v1/shared.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x17\n" +
 	"\x15GetCurrentUserRequest\"C\n" +
 	"\x16GetCurrentUserResponse\x12)\n" +
 	"\x04user\x18\x01 \x01(\v2\x15.controlplane.v1.UserR\x04user\"I\n" +
@@ -864,13 +1347,51 @@ const file_services_user_v1_user_proto_rawDesc = "" +
 	" DeleteCurrentUserAccountResponse\x12C\n" +
 	"\bblockers\x18\x01 \x03(\v2'.controlplane.v1.AccountDeletionBlockerR\bblockers\x12H\n" +
 	"\x06wallet\x18\x02 \x01(\v20.controlplane.v1.AccountDeletionWalletSettlementR\x06wallet\x12%\n" +
-	"\x0erefund_pending\x18\x03 \x01(\bR\rrefundPending2\xc0\x04\n" +
+	"\x0erefund_pending\x18\x03 \x01(\bR\rrefundPending\"\x1f\n" +
+	"\x1dGetConfirmationAddressRequest\"\xa6\x02\n" +
+	"\x1eGetConfirmationAddressResponse\x12B\n" +
+	"\x06status\x18\x01 \x01(\x0e2*.controlplane.v1.ConfirmationAddressStatusR\x06status\x12\x18\n" +
+	"\aaddress\x18\x02 \x01(\tR\aaddress\x12!\n" +
+	"\fconfirm_from\x18\x03 \x01(\tR\vconfirmFrom\x12\x1d\n" +
+	"\n" +
+	"pending_to\x18\x04 \x01(\tR\tpendingTo\x12H\n" +
+	"\x12pending_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10pendingExpiresAt\x12\x1a\n" +
+	"\benforced\x18\x06 \x01(\bR\benforced\"H\n" +
+	"%BeginConfirmationAddressChangeRequest\x12\x1f\n" +
+	"\vnew_address\x18\x01 \x01(\tR\n" +
+	"newAddress\"\xbe\x01\n" +
+	"&BeginConfirmationAddressChangeResponse\x12 \n" +
+	"\ffrom_sent_to\x18\x01 \x01(\tR\n" +
+	"fromSentTo\x12\x1c\n" +
+	"\n" +
+	"to_sent_to\x18\x02 \x01(\tR\btoSentTo\x129\n" +
+	"\n" +
+	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x19\n" +
+	"\bone_code\x18\x04 \x01(\bR\aoneCode\"`\n" +
+	"(CompleteConfirmationAddressChangeRequest\x12\x1b\n" +
+	"\tfrom_code\x18\x01 \x01(\tR\bfromCode\x12\x17\n" +
+	"\ato_code\x18\x02 \x01(\tR\x06toCode\"v\n" +
+	")CompleteConfirmationAddressChangeResponse\x12I\n" +
+	"\aaddress\x18\x01 \x01(\v2/.controlplane.v1.GetConfirmationAddressResponseR\aaddress\"(\n" +
+	"&CancelConfirmationAddressChangeRequest\"G\n" +
+	"'CancelConfirmationAddressChangeResponse\x12\x1c\n" +
+	"\tcancelled\x18\x01 \x01(\bR\tcancelled*\xfb\x01\n" +
+	"\x19ConfirmationAddressStatus\x12+\n" +
+	"'CONFIRMATION_ADDRESS_STATUS_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fCONFIRMATION_ADDRESS_STATUS_SET\x10\x01\x122\n" +
+	".CONFIRMATION_ADDRESS_STATUS_NEEDS_CONFIRMATION\x10\x02\x12+\n" +
+	"'CONFIRMATION_ADDRESS_STATUS_UNAVAILABLE\x10\x03\x12+\n" +
+	"'CONFIRMATION_ADDRESS_STATUS_UNCONFIRMED\x10\x042\x88\t\n" +
 	"\vUserService\x12a\n" +
 	"\x0eGetCurrentUser\x12&.controlplane.v1.GetCurrentUserRequest\x1a'.controlplane.v1.GetCurrentUserResponse\x12^\n" +
 	"\rUpdateProfile\x12%.controlplane.v1.UpdateProfileRequest\x1a&.controlplane.v1.UpdateProfileResponse\x12m\n" +
 	"\x12CompleteOnboarding\x12*.controlplane.v1.CompleteOnboardingRequest\x1a+.controlplane.v1.CompleteOnboardingResponse\x12~\n" +
 	"\x16PreviewAccountDeletion\x12..controlplane.v1.PreviewAccountDeletionRequest\x1a/.controlplane.v1.PreviewAccountDeletionResponse\"\x03\x90\x02\x01\x12\x7f\n" +
-	"\x18DeleteCurrentUserAccount\x120.controlplane.v1.DeleteCurrentUserAccountRequest\x1a1.controlplane.v1.DeleteCurrentUserAccountResponseB\xcf\x01\n" +
+	"\x18DeleteCurrentUserAccount\x120.controlplane.v1.DeleteCurrentUserAccountRequest\x1a1.controlplane.v1.DeleteCurrentUserAccountResponse\x12~\n" +
+	"\x16GetConfirmationAddress\x12..controlplane.v1.GetConfirmationAddressRequest\x1a/.controlplane.v1.GetConfirmationAddressResponse\"\x03\x90\x02\x01\x12\x91\x01\n" +
+	"\x1eBeginConfirmationAddressChange\x126.controlplane.v1.BeginConfirmationAddressChangeRequest\x1a7.controlplane.v1.BeginConfirmationAddressChangeResponse\x12\x9a\x01\n" +
+	"!CompleteConfirmationAddressChange\x129.controlplane.v1.CompleteConfirmationAddressChangeRequest\x1a:.controlplane.v1.CompleteConfirmationAddressChangeResponse\x12\x94\x01\n" +
+	"\x1fCancelConfirmationAddressChange\x127.controlplane.v1.CancelConfirmationAddressChangeRequest\x1a8.controlplane.v1.CancelConfirmationAddressChangeResponseB\xcf\x01\n" +
 	"\x13com.controlplane.v1B\tUserProtoP\x01ZPgithub.com/reliant-labs/reliant/gen/controlplane/services/user/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -885,51 +1406,74 @@ func file_services_user_v1_user_proto_rawDescGZIP() []byte {
 	return file_services_user_v1_user_proto_rawDescData
 }
 
-var file_services_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_services_user_v1_user_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_services_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_services_user_v1_user_proto_goTypes = []any{
-	(*GetCurrentUserRequest)(nil),            // 0: controlplane.v1.GetCurrentUserRequest
-	(*GetCurrentUserResponse)(nil),           // 1: controlplane.v1.GetCurrentUserResponse
-	(*UpdateProfileRequest)(nil),             // 2: controlplane.v1.UpdateProfileRequest
-	(*UpdateProfileResponse)(nil),            // 3: controlplane.v1.UpdateProfileResponse
-	(*CompleteOnboardingRequest)(nil),        // 4: controlplane.v1.CompleteOnboardingRequest
-	(*CompleteOnboardingResponse)(nil),       // 5: controlplane.v1.CompleteOnboardingResponse
-	(*AccountDeletionBlocker)(nil),           // 6: controlplane.v1.AccountDeletionBlocker
-	(*WalletRefundDestination)(nil),          // 7: controlplane.v1.WalletRefundDestination
-	(*AccountDeletionWalletQuote)(nil),       // 8: controlplane.v1.AccountDeletionWalletQuote
-	(*AccountDeletionWalletSettlement)(nil),  // 9: controlplane.v1.AccountDeletionWalletSettlement
-	(*PreviewAccountDeletionRequest)(nil),    // 10: controlplane.v1.PreviewAccountDeletionRequest
-	(*PreviewAccountDeletionResponse)(nil),   // 11: controlplane.v1.PreviewAccountDeletionResponse
-	(*AccountDeletionConfirmed)(nil),         // 12: controlplane.v1.AccountDeletionConfirmed
-	(*DeleteCurrentUserAccountRequest)(nil),  // 13: controlplane.v1.DeleteCurrentUserAccountRequest
-	(*DeleteCurrentUserAccountResponse)(nil), // 14: controlplane.v1.DeleteCurrentUserAccountResponse
-	(*v1.User)(nil),                          // 15: controlplane.v1.User
-	(*structpb.Struct)(nil),                  // 16: google.protobuf.Struct
+	(ConfirmationAddressStatus)(0),                    // 0: controlplane.v1.ConfirmationAddressStatus
+	(*GetCurrentUserRequest)(nil),                     // 1: controlplane.v1.GetCurrentUserRequest
+	(*GetCurrentUserResponse)(nil),                    // 2: controlplane.v1.GetCurrentUserResponse
+	(*UpdateProfileRequest)(nil),                      // 3: controlplane.v1.UpdateProfileRequest
+	(*UpdateProfileResponse)(nil),                     // 4: controlplane.v1.UpdateProfileResponse
+	(*CompleteOnboardingRequest)(nil),                 // 5: controlplane.v1.CompleteOnboardingRequest
+	(*CompleteOnboardingResponse)(nil),                // 6: controlplane.v1.CompleteOnboardingResponse
+	(*AccountDeletionBlocker)(nil),                    // 7: controlplane.v1.AccountDeletionBlocker
+	(*WalletRefundDestination)(nil),                   // 8: controlplane.v1.WalletRefundDestination
+	(*AccountDeletionWalletQuote)(nil),                // 9: controlplane.v1.AccountDeletionWalletQuote
+	(*AccountDeletionWalletSettlement)(nil),           // 10: controlplane.v1.AccountDeletionWalletSettlement
+	(*PreviewAccountDeletionRequest)(nil),             // 11: controlplane.v1.PreviewAccountDeletionRequest
+	(*PreviewAccountDeletionResponse)(nil),            // 12: controlplane.v1.PreviewAccountDeletionResponse
+	(*AccountDeletionConfirmed)(nil),                  // 13: controlplane.v1.AccountDeletionConfirmed
+	(*DeleteCurrentUserAccountRequest)(nil),           // 14: controlplane.v1.DeleteCurrentUserAccountRequest
+	(*DeleteCurrentUserAccountResponse)(nil),          // 15: controlplane.v1.DeleteCurrentUserAccountResponse
+	(*GetConfirmationAddressRequest)(nil),             // 16: controlplane.v1.GetConfirmationAddressRequest
+	(*GetConfirmationAddressResponse)(nil),            // 17: controlplane.v1.GetConfirmationAddressResponse
+	(*BeginConfirmationAddressChangeRequest)(nil),     // 18: controlplane.v1.BeginConfirmationAddressChangeRequest
+	(*BeginConfirmationAddressChangeResponse)(nil),    // 19: controlplane.v1.BeginConfirmationAddressChangeResponse
+	(*CompleteConfirmationAddressChangeRequest)(nil),  // 20: controlplane.v1.CompleteConfirmationAddressChangeRequest
+	(*CompleteConfirmationAddressChangeResponse)(nil), // 21: controlplane.v1.CompleteConfirmationAddressChangeResponse
+	(*CancelConfirmationAddressChangeRequest)(nil),    // 22: controlplane.v1.CancelConfirmationAddressChangeRequest
+	(*CancelConfirmationAddressChangeResponse)(nil),   // 23: controlplane.v1.CancelConfirmationAddressChangeResponse
+	(*v1.User)(nil),                                   // 24: controlplane.v1.User
+	(*structpb.Struct)(nil),                           // 25: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),                     // 26: google.protobuf.Timestamp
 }
 var file_services_user_v1_user_proto_depIdxs = []int32{
-	15, // 0: controlplane.v1.GetCurrentUserResponse.user:type_name -> controlplane.v1.User
-	15, // 1: controlplane.v1.UpdateProfileResponse.user:type_name -> controlplane.v1.User
-	16, // 2: controlplane.v1.CompleteOnboardingRequest.onboarding_data:type_name -> google.protobuf.Struct
-	7,  // 3: controlplane.v1.AccountDeletionWalletQuote.destinations:type_name -> controlplane.v1.WalletRefundDestination
-	7,  // 4: controlplane.v1.AccountDeletionWalletSettlement.destinations:type_name -> controlplane.v1.WalletRefundDestination
-	6,  // 5: controlplane.v1.PreviewAccountDeletionResponse.blockers:type_name -> controlplane.v1.AccountDeletionBlocker
-	8,  // 6: controlplane.v1.PreviewAccountDeletionResponse.wallet:type_name -> controlplane.v1.AccountDeletionWalletQuote
-	6,  // 7: controlplane.v1.DeleteCurrentUserAccountResponse.blockers:type_name -> controlplane.v1.AccountDeletionBlocker
-	9,  // 8: controlplane.v1.DeleteCurrentUserAccountResponse.wallet:type_name -> controlplane.v1.AccountDeletionWalletSettlement
-	0,  // 9: controlplane.v1.UserService.GetCurrentUser:input_type -> controlplane.v1.GetCurrentUserRequest
-	2,  // 10: controlplane.v1.UserService.UpdateProfile:input_type -> controlplane.v1.UpdateProfileRequest
-	4,  // 11: controlplane.v1.UserService.CompleteOnboarding:input_type -> controlplane.v1.CompleteOnboardingRequest
-	10, // 12: controlplane.v1.UserService.PreviewAccountDeletion:input_type -> controlplane.v1.PreviewAccountDeletionRequest
-	13, // 13: controlplane.v1.UserService.DeleteCurrentUserAccount:input_type -> controlplane.v1.DeleteCurrentUserAccountRequest
-	1,  // 14: controlplane.v1.UserService.GetCurrentUser:output_type -> controlplane.v1.GetCurrentUserResponse
-	3,  // 15: controlplane.v1.UserService.UpdateProfile:output_type -> controlplane.v1.UpdateProfileResponse
-	5,  // 16: controlplane.v1.UserService.CompleteOnboarding:output_type -> controlplane.v1.CompleteOnboardingResponse
-	11, // 17: controlplane.v1.UserService.PreviewAccountDeletion:output_type -> controlplane.v1.PreviewAccountDeletionResponse
-	14, // 18: controlplane.v1.UserService.DeleteCurrentUserAccount:output_type -> controlplane.v1.DeleteCurrentUserAccountResponse
-	14, // [14:19] is the sub-list for method output_type
-	9,  // [9:14] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	24, // 0: controlplane.v1.GetCurrentUserResponse.user:type_name -> controlplane.v1.User
+	24, // 1: controlplane.v1.UpdateProfileResponse.user:type_name -> controlplane.v1.User
+	25, // 2: controlplane.v1.CompleteOnboardingRequest.onboarding_data:type_name -> google.protobuf.Struct
+	8,  // 3: controlplane.v1.AccountDeletionWalletQuote.destinations:type_name -> controlplane.v1.WalletRefundDestination
+	8,  // 4: controlplane.v1.AccountDeletionWalletSettlement.destinations:type_name -> controlplane.v1.WalletRefundDestination
+	7,  // 5: controlplane.v1.PreviewAccountDeletionResponse.blockers:type_name -> controlplane.v1.AccountDeletionBlocker
+	9,  // 6: controlplane.v1.PreviewAccountDeletionResponse.wallet:type_name -> controlplane.v1.AccountDeletionWalletQuote
+	7,  // 7: controlplane.v1.DeleteCurrentUserAccountResponse.blockers:type_name -> controlplane.v1.AccountDeletionBlocker
+	10, // 8: controlplane.v1.DeleteCurrentUserAccountResponse.wallet:type_name -> controlplane.v1.AccountDeletionWalletSettlement
+	0,  // 9: controlplane.v1.GetConfirmationAddressResponse.status:type_name -> controlplane.v1.ConfirmationAddressStatus
+	26, // 10: controlplane.v1.GetConfirmationAddressResponse.pending_expires_at:type_name -> google.protobuf.Timestamp
+	26, // 11: controlplane.v1.BeginConfirmationAddressChangeResponse.expires_at:type_name -> google.protobuf.Timestamp
+	17, // 12: controlplane.v1.CompleteConfirmationAddressChangeResponse.address:type_name -> controlplane.v1.GetConfirmationAddressResponse
+	1,  // 13: controlplane.v1.UserService.GetCurrentUser:input_type -> controlplane.v1.GetCurrentUserRequest
+	3,  // 14: controlplane.v1.UserService.UpdateProfile:input_type -> controlplane.v1.UpdateProfileRequest
+	5,  // 15: controlplane.v1.UserService.CompleteOnboarding:input_type -> controlplane.v1.CompleteOnboardingRequest
+	11, // 16: controlplane.v1.UserService.PreviewAccountDeletion:input_type -> controlplane.v1.PreviewAccountDeletionRequest
+	14, // 17: controlplane.v1.UserService.DeleteCurrentUserAccount:input_type -> controlplane.v1.DeleteCurrentUserAccountRequest
+	16, // 18: controlplane.v1.UserService.GetConfirmationAddress:input_type -> controlplane.v1.GetConfirmationAddressRequest
+	18, // 19: controlplane.v1.UserService.BeginConfirmationAddressChange:input_type -> controlplane.v1.BeginConfirmationAddressChangeRequest
+	20, // 20: controlplane.v1.UserService.CompleteConfirmationAddressChange:input_type -> controlplane.v1.CompleteConfirmationAddressChangeRequest
+	22, // 21: controlplane.v1.UserService.CancelConfirmationAddressChange:input_type -> controlplane.v1.CancelConfirmationAddressChangeRequest
+	2,  // 22: controlplane.v1.UserService.GetCurrentUser:output_type -> controlplane.v1.GetCurrentUserResponse
+	4,  // 23: controlplane.v1.UserService.UpdateProfile:output_type -> controlplane.v1.UpdateProfileResponse
+	6,  // 24: controlplane.v1.UserService.CompleteOnboarding:output_type -> controlplane.v1.CompleteOnboardingResponse
+	12, // 25: controlplane.v1.UserService.PreviewAccountDeletion:output_type -> controlplane.v1.PreviewAccountDeletionResponse
+	15, // 26: controlplane.v1.UserService.DeleteCurrentUserAccount:output_type -> controlplane.v1.DeleteCurrentUserAccountResponse
+	17, // 27: controlplane.v1.UserService.GetConfirmationAddress:output_type -> controlplane.v1.GetConfirmationAddressResponse
+	19, // 28: controlplane.v1.UserService.BeginConfirmationAddressChange:output_type -> controlplane.v1.BeginConfirmationAddressChangeResponse
+	21, // 29: controlplane.v1.UserService.CompleteConfirmationAddressChange:output_type -> controlplane.v1.CompleteConfirmationAddressChangeResponse
+	23, // 30: controlplane.v1.UserService.CancelConfirmationAddressChange:output_type -> controlplane.v1.CancelConfirmationAddressChangeResponse
+	22, // [22:31] is the sub-list for method output_type
+	13, // [13:22] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_services_user_v1_user_proto_init() }
@@ -942,13 +1486,14 @@ func file_services_user_v1_user_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_user_v1_user_proto_rawDesc), len(file_services_user_v1_user_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   15,
+			NumEnums:      1,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_services_user_v1_user_proto_goTypes,
 		DependencyIndexes: file_services_user_v1_user_proto_depIdxs,
+		EnumInfos:         file_services_user_v1_user_proto_enumTypes,
 		MessageInfos:      file_services_user_v1_user_proto_msgTypes,
 	}.Build()
 	File_services_user_v1_user_proto = out.File

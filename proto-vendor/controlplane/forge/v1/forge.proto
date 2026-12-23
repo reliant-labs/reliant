@@ -492,6 +492,19 @@ message AdminFieldOptions {
   // On a response field: cleared before an operator sees the response,
   // as debug_redact fields are.
   bool redact = 4;
+
+  // On a repeated message field of an admin action's response: each item
+  // is a row of this subject (a table, as db/migrations creates it, and
+  // as an action's (forge.v1.method).admin.subject names it), so a result
+  // table offers that subject's actions on every row, prefilled by their
+  // from_row columns from the item's fields. Recorded in the manifest as
+  // x-forge-row-subject on the field's schema.
+  //
+  //   message GetCustomerResponse {
+  //     // The customer's machines.
+  //     repeated Daemon daemons = 3 [(forge.v1.admin_field) = { row_subject: "daemons" }];
+  //   }
+  string row_subject = 5;
 }
 
 // ActivityOptions declares the activity event an rpc records, or that it

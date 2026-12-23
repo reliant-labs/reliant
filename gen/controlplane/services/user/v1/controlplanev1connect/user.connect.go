@@ -54,6 +54,18 @@ const (
 	// UserServiceDeleteCurrentUserAccountProcedure is the fully-qualified name of the UserService's
 	// DeleteCurrentUserAccount RPC.
 	UserServiceDeleteCurrentUserAccountProcedure = "/controlplane.v1.UserService/DeleteCurrentUserAccount"
+	// UserServiceGetConfirmationAddressProcedure is the fully-qualified name of the UserService's
+	// GetConfirmationAddress RPC.
+	UserServiceGetConfirmationAddressProcedure = "/controlplane.v1.UserService/GetConfirmationAddress"
+	// UserServiceBeginConfirmationAddressChangeProcedure is the fully-qualified name of the
+	// UserService's BeginConfirmationAddressChange RPC.
+	UserServiceBeginConfirmationAddressChangeProcedure = "/controlplane.v1.UserService/BeginConfirmationAddressChange"
+	// UserServiceCompleteConfirmationAddressChangeProcedure is the fully-qualified name of the
+	// UserService's CompleteConfirmationAddressChange RPC.
+	UserServiceCompleteConfirmationAddressChangeProcedure = "/controlplane.v1.UserService/CompleteConfirmationAddressChange"
+	// UserServiceCancelConfirmationAddressChangeProcedure is the fully-qualified name of the
+	// UserService's CancelConfirmationAddressChange RPC.
+	UserServiceCancelConfirmationAddressChangeProcedure = "/controlplane.v1.UserService/CancelConfirmationAddressChange"
 )
 
 // UserServiceClient is a client for the controlplane.v1.UserService service.
@@ -83,6 +95,26 @@ type UserServiceClient interface {
 	// nothing else was deleted, and retrying is safe (it replays the same
 	// refund rather than issuing another).
 	DeleteCurrentUserAccount(context.Context, *connect.Request[v1.DeleteCurrentUserAccountRequest]) (*connect.Response[v1.DeleteCurrentUserAccountResponse], error)
+	// GetConfirmationAddress is where the caller's security codes go: the
+	// confirmation address every emailed one-time code (protected secrets,
+	// database restores, app deletion, change approvals) is sent to. It is
+	// kept apart from the sign-in address and never follows it. Masked.
+	GetConfirmationAddress(context.Context, *connect.Request[v1.GetConfirmationAddressRequest]) (*connect.Response[v1.GetConfirmationAddressResponse], error)
+	// BeginConfirmationAddressChange asks to make new_address the caller's
+	// confirmation address. It emails one code to the address on record
+	// (confirm_from) and one to new_address; both, typed back, make the change.
+	// A signed-in person only: a token or CLI login is refused. Without an
+	// address on record to confirm from, the reason is
+	// confirmation_address_no_anchor and the person is pointed to support.
+	BeginConfirmationAddressChange(context.Context, *connect.Request[v1.BeginConfirmationAddressChangeRequest]) (*connect.Response[v1.BeginConfirmationAddressChangeResponse], error)
+	// CompleteConfirmationAddressChange redeems the two codes. On success every
+	// open security approval of the caller is cancelled and the replaced
+	// address is told. A wrong, expired or used code is one error, reason
+	// confirmation_code_invalid.
+	CompleteConfirmationAddressChange(context.Context, *connect.Request[v1.CompleteConfirmationAddressChangeRequest]) (*connect.Response[v1.CompleteConfirmationAddressChangeResponse], error)
+	// CancelConfirmationAddressChange withdraws the caller's open request: its
+	// codes stop working.
+	CancelConfirmationAddressChange(context.Context, *connect.Request[v1.CancelConfirmationAddressChangeRequest]) (*connect.Response[v1.CancelConfirmationAddressChangeResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the controlplane.v1.UserService service. By default,
@@ -127,16 +159,45 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("DeleteCurrentUserAccount")),
 			connect.WithClientOptions(opts...),
 		),
+		getConfirmationAddress: connect.NewClient[v1.GetConfirmationAddressRequest, v1.GetConfirmationAddressResponse](
+			httpClient,
+			baseURL+UserServiceGetConfirmationAddressProcedure,
+			connect.WithSchema(userServiceMethods.ByName("GetConfirmationAddress")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		beginConfirmationAddressChange: connect.NewClient[v1.BeginConfirmationAddressChangeRequest, v1.BeginConfirmationAddressChangeResponse](
+			httpClient,
+			baseURL+UserServiceBeginConfirmationAddressChangeProcedure,
+			connect.WithSchema(userServiceMethods.ByName("BeginConfirmationAddressChange")),
+			connect.WithClientOptions(opts...),
+		),
+		completeConfirmationAddressChange: connect.NewClient[v1.CompleteConfirmationAddressChangeRequest, v1.CompleteConfirmationAddressChangeResponse](
+			httpClient,
+			baseURL+UserServiceCompleteConfirmationAddressChangeProcedure,
+			connect.WithSchema(userServiceMethods.ByName("CompleteConfirmationAddressChange")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelConfirmationAddressChange: connect.NewClient[v1.CancelConfirmationAddressChangeRequest, v1.CancelConfirmationAddressChangeResponse](
+			httpClient,
+			baseURL+UserServiceCancelConfirmationAddressChangeProcedure,
+			connect.WithSchema(userServiceMethods.ByName("CancelConfirmationAddressChange")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // userServiceClient implements UserServiceClient.
 type userServiceClient struct {
-	getCurrentUser           *connect.Client[v1.GetCurrentUserRequest, v1.GetCurrentUserResponse]
-	updateProfile            *connect.Client[v1.UpdateProfileRequest, v1.UpdateProfileResponse]
-	completeOnboarding       *connect.Client[v1.CompleteOnboardingRequest, v1.CompleteOnboardingResponse]
-	previewAccountDeletion   *connect.Client[v1.PreviewAccountDeletionRequest, v1.PreviewAccountDeletionResponse]
-	deleteCurrentUserAccount *connect.Client[v1.DeleteCurrentUserAccountRequest, v1.DeleteCurrentUserAccountResponse]
+	getCurrentUser                    *connect.Client[v1.GetCurrentUserRequest, v1.GetCurrentUserResponse]
+	updateProfile                     *connect.Client[v1.UpdateProfileRequest, v1.UpdateProfileResponse]
+	completeOnboarding                *connect.Client[v1.CompleteOnboardingRequest, v1.CompleteOnboardingResponse]
+	previewAccountDeletion            *connect.Client[v1.PreviewAccountDeletionRequest, v1.PreviewAccountDeletionResponse]
+	deleteCurrentUserAccount          *connect.Client[v1.DeleteCurrentUserAccountRequest, v1.DeleteCurrentUserAccountResponse]
+	getConfirmationAddress            *connect.Client[v1.GetConfirmationAddressRequest, v1.GetConfirmationAddressResponse]
+	beginConfirmationAddressChange    *connect.Client[v1.BeginConfirmationAddressChangeRequest, v1.BeginConfirmationAddressChangeResponse]
+	completeConfirmationAddressChange *connect.Client[v1.CompleteConfirmationAddressChangeRequest, v1.CompleteConfirmationAddressChangeResponse]
+	cancelConfirmationAddressChange   *connect.Client[v1.CancelConfirmationAddressChangeRequest, v1.CancelConfirmationAddressChangeResponse]
 }
 
 // GetCurrentUser calls controlplane.v1.UserService.GetCurrentUser.
@@ -162,6 +223,28 @@ func (c *userServiceClient) PreviewAccountDeletion(ctx context.Context, req *con
 // DeleteCurrentUserAccount calls controlplane.v1.UserService.DeleteCurrentUserAccount.
 func (c *userServiceClient) DeleteCurrentUserAccount(ctx context.Context, req *connect.Request[v1.DeleteCurrentUserAccountRequest]) (*connect.Response[v1.DeleteCurrentUserAccountResponse], error) {
 	return c.deleteCurrentUserAccount.CallUnary(ctx, req)
+}
+
+// GetConfirmationAddress calls controlplane.v1.UserService.GetConfirmationAddress.
+func (c *userServiceClient) GetConfirmationAddress(ctx context.Context, req *connect.Request[v1.GetConfirmationAddressRequest]) (*connect.Response[v1.GetConfirmationAddressResponse], error) {
+	return c.getConfirmationAddress.CallUnary(ctx, req)
+}
+
+// BeginConfirmationAddressChange calls controlplane.v1.UserService.BeginConfirmationAddressChange.
+func (c *userServiceClient) BeginConfirmationAddressChange(ctx context.Context, req *connect.Request[v1.BeginConfirmationAddressChangeRequest]) (*connect.Response[v1.BeginConfirmationAddressChangeResponse], error) {
+	return c.beginConfirmationAddressChange.CallUnary(ctx, req)
+}
+
+// CompleteConfirmationAddressChange calls
+// controlplane.v1.UserService.CompleteConfirmationAddressChange.
+func (c *userServiceClient) CompleteConfirmationAddressChange(ctx context.Context, req *connect.Request[v1.CompleteConfirmationAddressChangeRequest]) (*connect.Response[v1.CompleteConfirmationAddressChangeResponse], error) {
+	return c.completeConfirmationAddressChange.CallUnary(ctx, req)
+}
+
+// CancelConfirmationAddressChange calls
+// controlplane.v1.UserService.CancelConfirmationAddressChange.
+func (c *userServiceClient) CancelConfirmationAddressChange(ctx context.Context, req *connect.Request[v1.CancelConfirmationAddressChangeRequest]) (*connect.Response[v1.CancelConfirmationAddressChangeResponse], error) {
+	return c.cancelConfirmationAddressChange.CallUnary(ctx, req)
 }
 
 // UserServiceHandler is an implementation of the controlplane.v1.UserService service.
@@ -191,6 +274,26 @@ type UserServiceHandler interface {
 	// nothing else was deleted, and retrying is safe (it replays the same
 	// refund rather than issuing another).
 	DeleteCurrentUserAccount(context.Context, *connect.Request[v1.DeleteCurrentUserAccountRequest]) (*connect.Response[v1.DeleteCurrentUserAccountResponse], error)
+	// GetConfirmationAddress is where the caller's security codes go: the
+	// confirmation address every emailed one-time code (protected secrets,
+	// database restores, app deletion, change approvals) is sent to. It is
+	// kept apart from the sign-in address and never follows it. Masked.
+	GetConfirmationAddress(context.Context, *connect.Request[v1.GetConfirmationAddressRequest]) (*connect.Response[v1.GetConfirmationAddressResponse], error)
+	// BeginConfirmationAddressChange asks to make new_address the caller's
+	// confirmation address. It emails one code to the address on record
+	// (confirm_from) and one to new_address; both, typed back, make the change.
+	// A signed-in person only: a token or CLI login is refused. Without an
+	// address on record to confirm from, the reason is
+	// confirmation_address_no_anchor and the person is pointed to support.
+	BeginConfirmationAddressChange(context.Context, *connect.Request[v1.BeginConfirmationAddressChangeRequest]) (*connect.Response[v1.BeginConfirmationAddressChangeResponse], error)
+	// CompleteConfirmationAddressChange redeems the two codes. On success every
+	// open security approval of the caller is cancelled and the replaced
+	// address is told. A wrong, expired or used code is one error, reason
+	// confirmation_code_invalid.
+	CompleteConfirmationAddressChange(context.Context, *connect.Request[v1.CompleteConfirmationAddressChangeRequest]) (*connect.Response[v1.CompleteConfirmationAddressChangeResponse], error)
+	// CancelConfirmationAddressChange withdraws the caller's open request: its
+	// codes stop working.
+	CancelConfirmationAddressChange(context.Context, *connect.Request[v1.CancelConfirmationAddressChangeRequest]) (*connect.Response[v1.CancelConfirmationAddressChangeResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -231,6 +334,31 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("DeleteCurrentUserAccount")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceGetConfirmationAddressHandler := connect.NewUnaryHandler(
+		UserServiceGetConfirmationAddressProcedure,
+		svc.GetConfirmationAddress,
+		connect.WithSchema(userServiceMethods.ByName("GetConfirmationAddress")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceBeginConfirmationAddressChangeHandler := connect.NewUnaryHandler(
+		UserServiceBeginConfirmationAddressChangeProcedure,
+		svc.BeginConfirmationAddressChange,
+		connect.WithSchema(userServiceMethods.ByName("BeginConfirmationAddressChange")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceCompleteConfirmationAddressChangeHandler := connect.NewUnaryHandler(
+		UserServiceCompleteConfirmationAddressChangeProcedure,
+		svc.CompleteConfirmationAddressChange,
+		connect.WithSchema(userServiceMethods.ByName("CompleteConfirmationAddressChange")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userServiceCancelConfirmationAddressChangeHandler := connect.NewUnaryHandler(
+		UserServiceCancelConfirmationAddressChangeProcedure,
+		svc.CancelConfirmationAddressChange,
+		connect.WithSchema(userServiceMethods.ByName("CancelConfirmationAddressChange")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceGetCurrentUserProcedure:
@@ -243,6 +371,14 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServicePreviewAccountDeletionHandler.ServeHTTP(w, r)
 		case UserServiceDeleteCurrentUserAccountProcedure:
 			userServiceDeleteCurrentUserAccountHandler.ServeHTTP(w, r)
+		case UserServiceGetConfirmationAddressProcedure:
+			userServiceGetConfirmationAddressHandler.ServeHTTP(w, r)
+		case UserServiceBeginConfirmationAddressChangeProcedure:
+			userServiceBeginConfirmationAddressChangeHandler.ServeHTTP(w, r)
+		case UserServiceCompleteConfirmationAddressChangeProcedure:
+			userServiceCompleteConfirmationAddressChangeHandler.ServeHTTP(w, r)
+		case UserServiceCancelConfirmationAddressChangeProcedure:
+			userServiceCancelConfirmationAddressChangeHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -270,4 +406,20 @@ func (UnimplementedUserServiceHandler) PreviewAccountDeletion(context.Context, *
 
 func (UnimplementedUserServiceHandler) DeleteCurrentUserAccount(context.Context, *connect.Request[v1.DeleteCurrentUserAccountRequest]) (*connect.Response[v1.DeleteCurrentUserAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.UserService.DeleteCurrentUserAccount is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) GetConfirmationAddress(context.Context, *connect.Request[v1.GetConfirmationAddressRequest]) (*connect.Response[v1.GetConfirmationAddressResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.UserService.GetConfirmationAddress is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) BeginConfirmationAddressChange(context.Context, *connect.Request[v1.BeginConfirmationAddressChangeRequest]) (*connect.Response[v1.BeginConfirmationAddressChangeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.UserService.BeginConfirmationAddressChange is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) CompleteConfirmationAddressChange(context.Context, *connect.Request[v1.CompleteConfirmationAddressChangeRequest]) (*connect.Response[v1.CompleteConfirmationAddressChangeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.UserService.CompleteConfirmationAddressChange is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) CancelConfirmationAddressChange(context.Context, *connect.Request[v1.CancelConfirmationAddressChangeRequest]) (*connect.Response[v1.CancelConfirmationAddressChangeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.UserService.CancelConfirmationAddressChange is not implemented"))
 }

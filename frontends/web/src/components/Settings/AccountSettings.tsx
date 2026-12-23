@@ -4,6 +4,7 @@ import { useAuthStore } from '../../store/authStore'
 import { LogOut, User, CheckCircle, Trash2 } from 'lucide-react'
 import Button from '@/components/forge-ui/button';
 import { LinkedAccounts } from '../LinkedAccounts'
+import { ConfirmationAddressSection } from './ConfirmationAddressSection'
 import { DeleteAccountDialog } from './DeleteAccountDialog'
 import { SettingsPageHeader } from "./SettingsPageHeader";
 import { authPath } from "@/lib/paths";
@@ -163,6 +164,8 @@ function SupabaseAccountSettings() {
           </Button>
         </div>
       </div>
+
+      <ConfirmationAddressSection signInEmail={email ?? undefined} />
 
       <div className="rounded-lg border border-destructive/30 bg-card p-6 space-y-4">
         <div>
