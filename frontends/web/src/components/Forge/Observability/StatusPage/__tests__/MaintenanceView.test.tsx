@@ -40,6 +40,7 @@ const HREFS: StatusPageHrefs = {
   maintenance: (id) => `/forge/p/shop/observability/status-page?env=prod&maintenance=${id}`,
   list: "/forge/p/shop/observability/status-page?env=prod",
   dashboards: "/forge/p/shop/observability/dashboards?env=prod",
+  domains: "/forge/p/shop/domains?env=prod",
 };
 
 /** The page as the console mounts it, with a control that switches the environment and keeps the URL's window. */

@@ -542,7 +542,7 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
     },
     /** Another person changes the publication (publishes or unpublishes it elsewhere): its revision moves on. */
     changePublication: (change: Partial<Omit<StatusPagePublication, "$typeName">>) => {
-      pub = create(StatusPagePublicationSchema, { ...pub, ...change, revision: BigInt(pub?.revision ?? 0n) + 1n });
+      pub = create(StatusPagePublicationSchema, { ...(pub ? { ...pub, $typeName: undefined } : {}), ...change, revision: BigInt(pub?.revision ?? 0n) + 1n });
     },
   };
 }
