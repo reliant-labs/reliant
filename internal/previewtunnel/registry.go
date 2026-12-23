@@ -376,15 +376,11 @@ func (r *Registry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		// watch for the client going away is never cut short by it.
 		_ = rc.SetReadDeadline(deadline)
 	}
-	req = req.WithContext(context.WithValue(ctx, requestContextKey{}, ctx))
+	req = req.WithContext(ctx)
 	r.meters.requests.Add(req.Context(), 1)
 	t.requests.Add(1)
 	t.proxy.ServeHTTP(ageLimitedWriter{ResponseWriter: w, ctx: ctx}, req)
 }
-
-// requestContextKey carries a forwarded request's context to Tunnel.dial:
-// net/http dials on a context detached from the request, keeping its values.
-type requestContextKey struct{}
 
 // errMaxAge is why a forwarded connection's context ends at
 // MaxConnectionAge.
@@ -512,13 +508,12 @@ type Tunnel struct {
 
 	mu     sync.Mutex
 	active int
-	// abandonedOpens counts stream opens still pending after the request
-	// that started them gave up (abandonedOpenCap).
-	abandonedOpens int
-	draining       bool
-	closed         bool
-	err            error
-	done           chan struct{}
+	// pendingOpens counts the stream opens in progress (maxPendingOpens).
+	pendingOpens int
+	draining     bool
+	closed       bool
+	err          error
+	done         chan struct{}
 
 	requests  atomic.Int64
 	bytesTo   atomic.Int64
@@ -698,54 +693,39 @@ func (t *Tunnel) close(reason error) {
 // errNoSession is a dial on a tunnel whose session has ended.
 var errNoSession = errors.New("preview tunnel session is gone")
 
-// errOpensStuck is a dial refused because abandonedOpenCap stream opens on
-// the tunnel are still pending after their requests gave up.
+// errOpensStuck is a dial refused because the tunnel already has its most
+// stream opens pending (maxPendingOpens).
 var errOpensStuck = errors.New("preview tunnel: too many stream opens are pending")
 
-// abandonedOpenCap is how many stream opens one tunnel may have pending
-// after the requests that started them gave up. On a healthy session an
-// open takes far less time than a request lives, so an open its request
-// outlasted (its maximum age, or a client that left) says the session is not
-// opening streams. An open cannot be cancelled: it waits until the session
-// opens it or ends. So past this many, the tunnel refuses new requests at
-// once (limit) rather than start opens that would only pile up. Small,
-// because a handful is already that evidence; and it counts only abandoned
-// opens, so a burst of live requests, each holding an open for a moment,
-// never meets it.
-const abandonedOpenCap = 8
+// stuckOpenAllowance is how many stream opens beyond MaxConnections one
+// tunnel may have pending. An open cannot be cancelled: it waits until the
+// session opens it or ends, whatever happened to the request that started it.
+// A live request holds a connection, so live opens are at most
+// MaxConnections; past that, the extra pending opens are ones whose requests
+// gave up, which says the session is not opening streams. A handful of those
+// is evidence enough, so the tunnel then refuses new requests at once
+// (limit) rather than start opens that would only pile up.
+const stuckOpenAllowance = 8
+
+// maxPendingOpens is the most stream opens t may have pending at once.
+func (t *Tunnel) maxPendingOpens() int { return t.r.cfg.MaxConnections + stuckOpenAllowance }
 
 // dial opens one yamux stream: one HTTP connection to the daemon's
-// forwarder. An open the request gives up on holds a place under
-// abandonedOpenCap until the open itself returns: when the session opens it
-// (net/http then closes the connection nobody wants) or ends.
-func (t *Tunnel) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+// forwarder. It holds a place under maxPendingOpens from before the open
+// until the open itself returns, when the session opens the stream (for a
+// request that gave up, net/http then closes it) or ends.
+func (t *Tunnel) dial(context.Context, string, string) (net.Conn, error) {
 	t.mu.Lock()
-	stuck := t.abandonedOpens >= abandonedOpenCap
-	t.mu.Unlock()
-	if stuck {
+	if t.pendingOpens >= t.maxPendingOpens() {
+		t.mu.Unlock()
 		return nil, errOpensStuck
 	}
-	if reqCtx, ok := ctx.Value(requestContextKey{}).(context.Context); ok {
-		var opened, abandoned bool // under t.mu
-		stop := context.AfterFunc(reqCtx, func() {
-			t.mu.Lock()
-			defer t.mu.Unlock()
-			if !opened {
-				abandoned = true
-				t.abandonedOpens++
-			}
-		})
-		defer func() {
-			stop()
-			t.mu.Lock()
-			defer t.mu.Unlock()
-			opened = true
-			if abandoned {
-				t.abandonedOpens--
-			}
-		}()
-	}
+	t.pendingOpens++
+	t.mu.Unlock()
 	stream, err := t.session.Open()
+	t.mu.Lock()
+	t.pendingOpens--
+	t.mu.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errNoSession, err)
 	}

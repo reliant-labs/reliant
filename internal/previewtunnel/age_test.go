@@ -184,7 +184,7 @@ func TestMaxAgeEndsAConnectionToAStalledClient(t *testing.T) {
 func TestMaxAgeAnswersARequestWhoseStreamCannotOpen(t *testing.T) {
 	const maxAge = 300 * time.Millisecond
 	g := newGateway(t, Config{MaxConnectionAge: maxAge}, nil)
-	m := g.attachStuck(t, "m-1")
+	m, _ := g.attachStuck(t, "m-1")
 
 	opened := time.Now()
 	resp := g.request(t, http.MethodGet, "/5173/", "m-1", g.grant(t, "m-1", "/5173/"), nil)
@@ -196,8 +196,9 @@ func TestMaxAgeAnswersARequestWhoseStreamCannotOpen(t *testing.T) {
 
 // attachStuck attaches daemonID over a session that accepts no stream, with
 // every stream the session may have waiting for the machine to accept it
-// already opened: the next open cannot complete until the session ends.
-func (g *gateway) attachStuck(t *testing.T, daemonID string) *machine {
+// already opened: the next open cannot complete until the session ends, or
+// the machine starts serving it (the returned func).
+func (g *gateway) attachStuck(t *testing.T, daemonID string) (*machine, func(http.Handler)) {
 	t.Helper()
 	gwSide, machineSide := net.Pipe()
 	session, err := yamux.Server(machineSide, YamuxConfig())
@@ -209,56 +210,27 @@ func (g *gateway) attachStuck(t *testing.T, daemonID string) *machine {
 		_, err := tunnel.session.Open()
 		require.NoError(t, err)
 	}
-	return &machine{tunnel: tunnel}
+	serve := func(h http.Handler) {
+		srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second}
+		go func() { _ = srv.Serve(session) }()
+		t.Cleanup(func() { _ = srv.Close() })
+	}
+	return &machine{tunnel: tunnel}, serve
 }
 
-// abandoned is how many of the tunnel's stream opens are pending after
-// their requests gave up.
-func (m *machine) abandoned() int {
+// pending is how many stream opens the tunnel has in progress.
+func (m *machine) pending() int {
 	m.tunnel.mu.Lock()
 	defer m.tunnel.mu.Unlock()
-	return m.tunnel.abandonedOpens
+	return m.tunnel.pendingOpens
 }
 
-// Requests whose streams cannot open leave at most abandonedOpenCap opens
-// pending: past it the tunnel answers limit at once and starts no open. The
-// session ending gives every place back.
-func TestAbandonedStreamOpensAreCapped(t *testing.T) {
-	g := newGateway(t, Config{MaxConnectionAge: 100 * time.Millisecond}, nil)
-	m := g.attachStuck(t, "m-1")
-
-	var timedOut, limited int
-	for range abandonedOpenCap + 8 {
-		resp := g.request(t, http.MethodGet, "/5173/", "m-1", g.grant(t, "m-1", "/5173/"), nil)
-		switch resp.StatusCode {
-		case http.StatusGatewayTimeout:
-			require.Zero(t, limited, "a request timed out after the cap was reached")
-			timedOut++
-		case http.StatusTooManyRequests:
-			require.Equal(t, ErrorLimit, resp.Header.Get(HeaderError))
-			limited++
-		default:
-			t.Fatalf("status %d", resp.StatusCode)
-		}
-	}
-	require.GreaterOrEqual(t, timedOut, abandonedOpenCap)
-	require.GreaterOrEqual(t, limited, 5)
-	require.Equal(t, abandonedOpenCap, m.abandoned(), "no open was started past the cap")
-	m.released(t)
-
-	m.tunnel.Close(nil)
-	testkit.Eventually(t, "every abandoned open returning", func() bool { return m.abandoned() == 0 })
-}
-
-// A burst of requests on a healthy tunnel, every one holding a stream open
-// for a moment, never meets the cap on abandoned opens.
-func TestABurstOfRequestsIsNotCapped(t *testing.T) {
-	g := newGateway(t, Config{}, nil)
-	m := g.attach(t, "m-1", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
-	const burst = 200
-	codes := make(chan int, burst)
+// get sends n requests for m-1 at once and returns their statuses.
+func (g *gateway) get(t *testing.T, n int) []int {
+	t.Helper()
+	codes := make(chan int, n)
 	grant := g.grant(t, "m-1", "/5173/")
-	for range burst {
+	for range n {
 		go func() {
 			req, _ := http.NewRequest(http.MethodGet, g.url+"/5173/", nil)
 			req.Header.Set(HeaderDaemon, "m-1")
@@ -273,10 +245,73 @@ func TestABurstOfRequestsIsNotCapped(t *testing.T) {
 			codes <- resp.StatusCode
 		}()
 	}
-	for range burst {
-		require.Equal(t, http.StatusOK, testkit.Receive(t, "an answer", (<-chan int)(codes)))
+	out := make([]int, 0, n)
+	for range n {
+		out = append(out, testkit.Receive(t, "an answer", (<-chan int)(codes)))
 	}
-	require.Zero(t, m.abandoned())
+	return out
+}
+
+// Requests whose streams cannot open, however many expire together, leave at
+// most MaxConnections + stuckOpenAllowance opens pending: past it the tunnel
+// answers limit at once and starts no open. Once the machine accepts streams
+// again every place comes back and the same session serves.
+func TestPendingStreamOpensAreBounded(t *testing.T) {
+	const maxConns = 4
+	bound := maxConns + stuckOpenAllowance
+	g := newGateway(t, Config{MaxConnectionAge: 100 * time.Millisecond, MaxConnections: maxConns}, nil)
+	m, serve := g.attachStuck(t, "m-1")
+
+	var timedOut, limited int
+	for range 6 { // 24 requests, a connection cap's worth at a time
+		for _, code := range g.get(t, maxConns) {
+			switch code {
+			case http.StatusGatewayTimeout:
+				timedOut++
+			case http.StatusTooManyRequests:
+				limited++
+			default:
+				t.Fatalf("status %d", code)
+			}
+		}
+		require.LessOrEqual(t, m.pending(), bound)
+	}
+	require.Equal(t, bound, timedOut, "each request until the bound waited for its open")
+	require.Equal(t, 6*maxConns-bound, limited)
+	require.Equal(t, bound, m.pending())
+
+	// At the bound the next request is refused and starts no open.
+	resp := g.request(t, http.MethodGet, "/5173/", "m-1", g.grant(t, "m-1", "/5173/"), nil)
+	require.Equal(t, http.StatusTooManyRequests, resp.StatusCode)
+	require.Equal(t, ErrorLimit, resp.Header.Get(HeaderError))
+	require.Equal(t, bound, m.pending())
+	m.released(t)
+
+	serve(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	testkit.Eventually(t, "every pending open returning", func() bool { return m.pending() == 0 })
+	require.Equal(t, []int{http.StatusOK}, g.get(t, 1), "the same session serves again")
+	require.Zero(t, m.pending())
+}
+
+// The session ending gives back every place its stuck opens held.
+func TestPendingStreamOpensReturnWhenTheSessionEnds(t *testing.T) {
+	g := newGateway(t, Config{MaxConnectionAge: 100 * time.Millisecond, MaxConnections: 4}, nil)
+	m, _ := g.attachStuck(t, "m-1")
+	g.get(t, 4)
+	require.Equal(t, 4, m.pending())
+	m.tunnel.Close(nil)
+	testkit.Eventually(t, "every pending open returning", func() bool { return m.pending() == 0 })
+}
+
+// 200 requests at once on a healthy tunnel, each holding an open for a
+// moment, all pass, and give every place back.
+func TestABurstOfRequestsIsNotCapped(t *testing.T) {
+	g := newGateway(t, Config{}, nil)
+	m := g.attach(t, "m-1", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	for _, code := range g.get(t, 200) {
+		require.Equal(t, http.StatusOK, code)
+	}
+	require.Zero(t, m.pending())
 }
 
 // dialWebSocketRaw opens a WebSocket to the machine's port, reading nothing.
