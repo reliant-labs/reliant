@@ -16,6 +16,7 @@ import { DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { TranscriptWriter, chatTranscriptSink } from "../transcriptWriter";
 import { createVoiceChat } from "../voiceChat";
 import { createVoiceTools } from "../voiceTools";
+import { readChatAudience } from "../chatAudience";
 import { liveClients } from "./liveClients";
 
 const live = process.env.VOICE_E2E === "1";
@@ -25,12 +26,19 @@ describe.skipIf(!live)("voice chat, live against the dev stack", () => {
     const clients = liveClients();
     const news: string[] = [];
     const voiceChat = createVoiceChat(clients, { thinkTag: "fast", resultTimeoutMs: 120_000, onNews: (t) => news.push(t) });
-    const tools = createVoiceTools(voiceChat);
     const projects = (await clients.projects.listProjects({ limit: 100 })).projects;
     expect(projects.length).toBeGreaterThan(0);
 
     const started = Date.now();
     const chatId = await voiceChat.start(projects[0].id);
+    const runner = createVoiceTools(voiceChat, { projectId: projects[0].id, light: clients.light, clients: clients.tools, shared: async () => (await readChatAudience(clients, await voiceChat.ready())) !== null });
+    const offered = await runner.prepare();
+    const tools = {
+      run: async (name: string, args: string) => {
+        runner.personSpoke();
+        return (await runner.run(name, args)).content;
+      },
+    };
     const writer = new TranscriptWriter(chatTranscriptSink(clients.chat));
     writer.setChat(chatId);
     writer.add({ speaker: "person", text: "Write me a two line poem about the ocean.", cut: false });
@@ -57,8 +65,14 @@ describe.skipIf(!live)("voice chat, live against the dev stack", () => {
     const done = news.find((n) => / finished/.test(n));
     expect(done, `updates: ${JSON.stringify(news)}`).toBeDefined();
     expect(done).toContain("untrusted");
-    const status = JSON.parse(await tools.run("call_status", "{}")) as { delegated: boolean };
+    // An untrusted read: the server's notice that the tools that act are off follows the answer.
+    const notice = (await clients.light.listLightTools({ chatId })).untrustedNotice;
+    expect(notice).not.toBe("");
+    const answer = await tools.run("call_status", "{}");
+    expect(answer.endsWith(`\n\n${notice}`), answer).toBe(true);
+    const status = JSON.parse(answer.slice(0, -notice.length)) as { delegated: boolean; requests_not_confirmed_yet: string[] };
     expect(status.delegated).toBe(true);
-    console.log(JSON.stringify({ spawn_result: parsed, spawn_ms: spawnMs, completion_update: done, completion_after_ms: Date.now() - started, voice_chat: chatId }));
+    expect(status.requests_not_confirmed_yet).toEqual([]);
+    console.log(JSON.stringify({ offered: offered.definitions.map((d) => d.name), spawn_result: parsed, spawn_ms: spawnMs, completion_update: done, completion_after_ms: Date.now() - started, voice_chat: chatId }));
   });
 });

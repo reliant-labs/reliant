@@ -32,16 +32,53 @@ export function voiceSessionUrl(base: string, page: string = globalThis.location
   return u.toString();
 }
 
+/** The URL that picks a dropped session up again: the server ends (and bills) the old one and does not greet. */
+export function resumeSessionUrl(url: string, sessionId: string | null): string {
+  if (!sessionId) return url;
+  const u = new URL(url);
+  u.searchParams.set("resume", sessionId);
+  return u.toString();
+}
+
+/** A line of the conversation so far, sent when a call reconnects. */
+export interface HistoryLine {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** The server's bounds on settings.history; the newest lines are kept. */
+const MAX_HISTORY_LINES = 60;
+const MAX_HISTORY_CHARS = 24_000;
+
+export function boundedHistory(lines: HistoryLine[]): HistoryLine[] {
+  const kept: HistoryLine[] = [];
+  let chars = 0;
+  for (let i = lines.length - 1; i >= 0 && kept.length < MAX_HISTORY_LINES; i--) {
+    chars += lines[i].content.length;
+    if (chars > MAX_HISTORY_CHARS) break;
+    kept.unshift(lines[i]);
+  }
+  return kept;
+}
+
 /** The WebSocket subprotocols that carry the session token. */
 export function bearerProtocols(token: string | null): string[] {
   return token ? ["bearer", token] : [];
 }
+
+/** What a tool's result means for what may follow it (LightToolClass, as the socket spells it). */
+export type ToolClass = "read" | "untrusted_read" | "action";
 
 /** A tool the front agent may call (sent in settings; run in the browser). */
 export interface AgentFunction {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
+  class?: ToolClass;
+  /** Neither offered nor run after an untrusted_read result until the person speaks or types again. */
+  withheldAfterUntrusted?: boolean;
+  /** For a person: "Search Gmail". Not sent. */
+  displayName?: string;
 }
 
 export interface TurnTuning {
@@ -56,15 +93,21 @@ export interface TurnTuning {
 export const DEFAULT_TUNING: TurnTuning = { eotThreshold: 0.7, eagerEotThreshold: 0.4, eotTimeoutMs: 3000 };
 
 /** The first message the browser sends: what the server's agent says and can do. */
-export function buildSettings(input: { prompt: string; functions: AgentFunction[]; tuning: TurnTuning; greeting?: string }) {
+export function buildSettings(input: { prompt: string; functions: AgentFunction[]; tuning: TurnTuning; greeting?: string; history?: HistoryLine[] }) {
   return {
     type: "settings",
     prompt: input.prompt,
-    tools: input.functions.map((f) => ({ name: f.name, description: f.description, parameters: f.parameters })),
+    tools: input.functions.map((f) => ({
+      name: f.name,
+      description: f.description,
+      parameters: f.parameters,
+      ...(f.class ? { class: f.class, withheld_after_untrusted: f.withheldAfterUntrusted ?? false } : {}),
+    })),
     greeting: input.greeting ?? "",
     eot_threshold: input.tuning.eotThreshold,
     eager_eot_threshold: Math.min(input.tuning.eagerEotThreshold, input.tuning.eotThreshold),
     eot_timeout_ms: input.tuning.eotTimeoutMs,
+    ...(input.history && input.history.length > 0 ? { history: boundedHistory(input.history) } : {}),
   };
 }
 
@@ -79,6 +122,9 @@ export type SessionErrorCode = "credit_exhausted" | "spend_cap_reached" | "no_bi
  * then closes 1000). A hang-up by the person sends nothing.
  */
 export type SessionEndReason = "credit_exhausted" | "spend_cap_reached" | "max_duration" | "metering_lost";
+
+/** The longest line `user_text` takes, in characters (code points). */
+export const MAX_USER_TEXT_CHARS = 4000;
 
 /** The server's default call length, when its session event names none. */
 export const DEFAULT_MAX_SESSION_SECONDS = 1800;
@@ -96,21 +142,25 @@ export type ServerEvent =
       max_session_seconds?: number;
       input_sample_rate?: number;
       output_sample_rate?: number;
+      /** The session continues a dropped one (`?resume=`) and takes settings.history. Absent from an older server, which also takes no `user_text`. */
+      resumed?: boolean;
     }
   | { type: "ready" }
   | { type: "user_partial"; text: string }
   | { type: "user_started"; text?: string }
   | { type: "eager"; turn_id: number; text: string }
   | { type: "resumed"; turn_id: number }
-  | { type: "user_turn"; turn_id: number; text: string; eager: boolean }
+  | { type: "user_turn"; turn_id: number; text: string; eager: boolean; typed?: boolean; client_turn_id?: string }
   | { type: "agent_text"; turn_id: number; kind: string; text: string }
   | { type: "audio_start"; turn_id: number; kind: string }
   | { type: "tool_call"; turn_id: number; id: string; name: string; arguments: string }
+  /** A call the server refused itself (untrusted text was just read): the model asks the person instead. Nothing to answer. */
+  | { type: "tool_refused"; turn_id: number; id: string; name: string; reason: string }
   | { type: "agent_done"; turn_id: number }
   | { type: "barge_in"; turn_id: number }
   | { type: "turn_cut"; turn_id: number; heard: string; generated: string; played_ms: number }
   | ({ type: "latency"; turn_id: number; kind: string } & ServerLatency)
-  | { type: "error"; message: string; code?: SessionErrorCode }
+  | { type: "error"; message: string; code?: SessionErrorCode | "user_text_too_long"; client_turn_id?: string }
   | { type: "ended"; reason: SessionEndReason; message: string };
 
 export interface ServerLatency {

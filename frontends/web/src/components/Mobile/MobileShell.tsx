@@ -69,6 +69,7 @@ import { MobileNavDrawer } from "./MobileNavDrawer";
 import { MobileNavigationFeedback } from "./MobileNavigationFeedback";
 import { MobileInboxBadgeSync } from "./MobileInboxBadgeSync";
 import { MobileScopeSync } from "./MobileScopeSync";
+import { AwayCallBar } from "../Voice/AwayCallBar";
 import { useCurrentUser } from "@/hooks/useOnboardingQueries";
 import { useUpdateStreamConnection } from "@/hooks/useUpdateStreamConnection";
 import { useProjectStore } from "../../store/projectStore";
@@ -181,6 +182,8 @@ export function MobileShell() {
 
   return (
     <MobileLayout>
+      {/* A voice call whose chat is not on screen: a row above the screen's own header. */}
+      <AwayCallBar />
       {/* The routed screens size themselves with `h-full`, so they need a
           parent whose height flex has already resolved — without this wrapper
           they'd claim the full viewport past the shell's `overflow-hidden`

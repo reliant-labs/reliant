@@ -106,10 +106,12 @@ export interface AppShellFrameProps {
    * Omitted, the matched routes decide, as for every app page.
    */
   always?: boolean;
+  /** A row under every page (the app's: a voice call whose chat is not on screen). */
+  footer?: ReactNode;
   children: ReactNode;
 }
 
-export function AppShellFrame({ nav, guide, publicPreview = false, always = false, children }: AppShellFrameProps) {
+export function AppShellFrame({ nav, guide, publicPreview = false, always = false, footer, children }: AppShellFrameProps) {
   // The RENDERED matches, like the keyboard host: mid-navigation the location
   // already names the destination while the page on screen is still the old one.
   const pathname = useRouterState({
@@ -196,7 +198,9 @@ export function AppShellFrame({ nav, guide, publicPreview = false, always = fals
         )}
         {/* The shell's ONE main landmark: pages inside it render their body as a plain region (PageMain). */}
         <div role={inShell ? "main" : undefined} className={inShell ? "flex h-full min-w-0 flex-1 flex-col" : "contents"} data-testid={inShell ? "shell-main" : undefined}>
-          {children}
+          {/* The page keeps the full height it asks for, less the footer's row when there is one. */}
+          <div className={inShell ? "flex min-h-0 flex-1 flex-col" : "contents"}>{children}</div>
+          {footer}
         </div>
         {inShell && guide && (
           <Suspense fallback={null}>
