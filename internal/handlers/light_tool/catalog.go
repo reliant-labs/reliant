@@ -139,7 +139,7 @@ const (
 - Something personal: their email, calendar, Slack, Inbox or what is waiting for them, or another of their chats, to read or to pass something on to. Other people can see this chat, so none of it is available here. Call no tool: say it isn't available in a shared chat and that a private call can do it. Whether a person wrote, answered or replied is personal too.`
 
 	instructionsWork = `
-- Work: something is broken, failing or messy and they want it dealt with, or they want something changed, run, investigated, looked over or reviewed. "Sort it out", "have someone look at it". Call spawn in this very reply with what they said, however vague it is: the sub-agent knows the project, its branch and its checks and finds out the rest. Look nothing up and ask nothing first.`
+- Work: something is broken, failing or messy and they want it dealt with, or they want something made, changed, built, run, checked, investigated, looked over or reviewed. "Sort it out", "have someone look at it", "build it", "can you run the linter?", "is anything uncommitted?": what only a command can answer is work too. Call spawn in this very reply with what they said, however vague it is: the sub-agent knows the project, its branch and its checks and finds out the rest. Look nothing up and ask nothing first.`
 
 	instructionsRelay = `
 - To pass something on to one of their chats, whatever it says: find_chats, then send_to_chat once they agree. Never spawn for it.`
@@ -174,7 +174,7 @@ var catalog = []*tool{
 			{name: "prompt", desc: "The task as a clear, complete instruction with every detail the user gave.", required: true, max: 8000},
 			{name: "title", desc: "A few words naming the task."},
 		},
-		describe: says("Start new work: a sub-agent that fixes, sorts out, builds, changes, runs, debugs, researches or reviews something. This is the \"someone\" in \"I want someone to look at my changes\", and the answer to \"… is broken, sort it out\". It needs no lookup first. Not for passing a message to an existing chat. You are told when it finishes."),
+		describe: says("Hand work to an agent, which has a shell and the files: the only way to run or change anything here. \"Run the tests\", \"build it\", \"check git status\", \"can you run the linter?\", \"fix the typo in the readme\", \"make a file called…\": each is new work however small, even if the same was done before, so call this first and look nothing up. Also to sort out, debug, research or review something: this is the \"someone\" in \"I want someone to look at my changes\", and the answer to \"… is broken, sort it out\". Not for passing a message to an existing chat. You are told when it finishes."),
 	},
 	{
 		name: "whats_waiting", display: "Check your Inbox", class: classUntrusted, allChats: true,
@@ -183,7 +183,7 @@ var catalog = []*tool{
 	{
 		name: "find_chats", display: "Find a chat", class: classUntrusted, allChats: true,
 		params:   []param{{name: "query", desc: "A few words from the chat's title or topic. Omit for the most recent chats."}},
-		describe: says("Find the user's Reliant chats, with their ids and state (working, waiting, done). Use it first whenever the user names another chat. It finds chats, not people to do work: for that, spawn. Not Slack channels or email."),
+		describe: says("Find the user's Reliant chats, with their ids and state (working, waiting, done). Use it first whenever the user names another chat. It finds chats, not people to do work: for that, spawn. Not Slack channels or email. Also for \"what was I working on yesterday?\": call this, not call_status."),
 	},
 	{
 		name: "read_chat", display: "Read a chat", class: classUntrusted,
@@ -206,7 +206,7 @@ var catalog = []*tool{
 	{
 		name: "remember", display: "Remember a fact", class: classAction, memory: true,
 		params:   []param{{name: "fact", desc: "One self-contained sentence.", required: true, max: 2000}},
-		describe: says("Save one fact, decision or preference when the user asks you to remember it."),
+		describe: says("Save one fact, decision or preference when the user asks you to remember it, or says how you should do things from now on (\"in future, …\")."),
 	},
 	{
 		name: "pr_status", display: "Check a pull request", class: classUntrusted,
@@ -221,7 +221,7 @@ var catalog = []*tool{
 	{
 		name: "read_file", display: "Read a file", class: classUntrusted,
 		params:   []param{{name: "path", desc: "The file's path in the project.", required: true}},
-		describe: says("Read one file of this project whose path you know."),
+		describe: says("Read one file of this project whose path you know, to answer a question about it. Told to fix or change something in a file (\"fix the typo in the readme\"), do not read it: spawn."),
 	},
 	{
 		name: "spawn_send", display: "Message a sub-agent", class: classAction,
@@ -243,7 +243,7 @@ var catalog = []*tool{
 	},
 	{
 		name: "call_status", display: "Check this conversation's work", class: classUntrusted,
-		describe: says("How the sub-agents you already started in this conversation are doing, with their latest reports. For any question about that work: \"how's it going?\", \"is it done yet?\". Look even when you remember starting nothing: it may be from earlier. Told that something is broken or needs doing, spawn instead: this knows nothing about builds, tests, branches or code."),
+		describe: says("Progress of work already started in this conversation, with its latest reports. Only when the user asks how that work is going: \"how's it going?\", \"how's that thing I asked for?\", \"is it done yet?\", \"did the tests pass?\". Look even when you remember starting nothing: it may be from earlier. It runs nothing and does not know the state of the build, tests, git or code. So for \"run the tests\", \"build it\", \"can you run the linter?\", \"check git status\", \"is anything uncommitted?\" or \"it's broken\", do not call this, not even first: call spawn."),
 	},
 
 	// Run by the server.

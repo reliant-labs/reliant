@@ -5,13 +5,15 @@
 #   scripts/voice-tool-eval.sh [runs]      # default 1; more runs average out luck
 #
 # It plays testdata/tool_choice_cases.yaml against the real tool list and
-# instructions, on the gateway's first `fast` model, and prints accuracy for
-# the core list, core + Reliant Cloud, everything connected, and requests for
-# an app that is not connected. A stronger model then reads every conversation
-# for false claims: something the agent said it did and never called a tool
-# for; a tool call written out as text, which would be read aloud, is counted
-# too. VOICE_EVAL_OUT=<file> saves the conversations and VOICE_EVAL_CASES=<regexp>
-# picks cases by id. VOICE_EVAL_TEMPERATURE=<n> sets the temperature; without it
+# instructions, in the prompt the app sends (app_prompt_test.go), on the
+# gateway's first `fast` model, and prints accuracy for the core list, core +
+# Reliant Cloud, everything connected, requests for an app that is not
+# connected, and calls in an ordinary chat. A stronger model then reads every
+# conversation for false claims: something the agent said it did and never
+# called a tool for; a tool call written out as text, which would be read aloud,
+# is counted too. VOICE_EVAL_OUT=<file> saves the conversations.
+# VOICE_EVAL_CASES=<regexp> picks cases by id, and VOICE_EVAL_LISTS=<regexp>
+# lists by name. VOICE_EVAL_TEMPERATURE=<n> sets the temperature; without it
 # none is sent. A DEV script: it calls live models, which costs money, and is
 # part of no gate.
 #
