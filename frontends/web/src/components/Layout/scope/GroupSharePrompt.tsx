@@ -36,9 +36,12 @@ export function shareConfirmLabel({ ticked, becomesShared }: { ticked: number; b
 }
 
 /** Why the prompt is shown: the group is (or will be) seen by everyone, its projects are not. */
-export function sharePromptReason({ count, orgName, becomesShared }: { count: number; orgName: string; becomesShared: boolean }): string {
+export function sharePromptReason({ count, orgName, becomesShared, added = false }: { count: number; orgName: string; becomesShared: boolean; added?: boolean }): string {
   const these = count === 1 ? "it" : "them";
   const is = count === 1 ? "is" : "are";
+  if (added && !becomesShared) {
+    return `Everyone in ${orgName} sees this group, but the ${projectCount(count)} you’re adding ${is} private to you, so they won’t see ${these} unless you share ${these}.`;
+  }
   return becomesShared
     ? `Everyone in ${orgName} will see this group, but ${projectCount(count)} in it ${is} private to you, so they won't see ${these} unless you share ${these}.`
     : `Everyone in ${orgName} already sees this group, but ${projectCount(count)} in it ${is} private to you, so they don't see ${these}.`;
@@ -47,6 +50,8 @@ export function sharePromptReason({ count, orgName, becomesShared }: { count: nu
 export interface GroupSharePromptProps {
   orgName: string;
   becomesShared: boolean;
+  /** The candidates are the projects this edit adds (to a group already shared). */
+  added?: boolean;
   candidates: readonly { id: string; name: string }[];
   ticked: readonly string[];
   onToggle: (id: string) => void;
@@ -57,11 +62,11 @@ export interface GroupSharePromptProps {
   onShareAdded: (on: boolean) => void;
 }
 
-export function GroupSharePrompt({ orgName, becomesShared, candidates, ticked, onToggle, othersPrivate, shareAdded, onShareAdded }: GroupSharePromptProps) {
+export function GroupSharePrompt({ orgName, becomesShared, added = false, candidates, ticked, onToggle, othersPrivate, shareAdded, onShareAdded }: GroupSharePromptProps) {
   return (
     <div className="space-y-5" data-testid="group-share-prompt">
       <p className="text-ui text-muted-foreground" data-testid="group-share-reason">
-        {sharePromptReason({ count: candidates.length, orgName, becomesShared })}
+        {sharePromptReason({ count: candidates.length, orgName, becomesShared, added })}
       </p>
 
       <section className="space-y-2" aria-labelledby="group-share-list">

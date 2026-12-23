@@ -59933,6 +59933,11 @@
               "Name": "share_added_projects",
               "ProtoType": "bool",
               "IsOptional": true
+            },
+            {
+              "Name": "keep_private_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "UpdateProjectGroupResponse": [
@@ -60289,6 +60294,11 @@
               "name": "share_added_projects",
               "kind": "bool",
               "optional": true
+            },
+            {
+              "name": "keep_private_project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.UpdateProjectGroupResponse": [

@@ -306,9 +306,16 @@ export function createGroupRequest(draft: GroupDraft, orgId: string | null | und
 
 /**
  * The fields `draft` changes from `group`: unset fields are left alone
- * (UpdateProjectGroupRequest). `shareProjectIds` as createGroupRequest's.
+ * (UpdateProjectGroupRequest). `shareProjectIds` as createGroupRequest's;
+ * `keepPrivateProjectIds` are the projects the person left unticked, which
+ * the server must not share even while the group shares what is added.
  */
-export function updateGroupRequest(group: ScopeGroup, draft: GroupDraft, shareProjectIds: readonly string[] = []): UpdateProjectGroupRequest {
+export function updateGroupRequest(
+  group: ScopeGroup,
+  draft: GroupDraft,
+  shareProjectIds: readonly string[] = [],
+  keepPrivateProjectIds: readonly string[] = [],
+): UpdateProjectGroupRequest {
   const name = draft.name.trim();
   const explicit = draft.membership === "explicit";
   const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -326,6 +333,7 @@ export function updateGroupRequest(group: ScopeGroup, draft: GroupDraft, sharePr
         ? create(ProjectGroupTagRuleSchema, { tags: draft.tagRule })
         : undefined,
     shareProjectIds: draft.visibility === "org" ? [...shareProjectIds] : [],
+    keepPrivateProjectIds: [...keepPrivateProjectIds],
     // Only an explicit org group carries it; making the group private or a tag rule clears it on the server.
     shareAddedProjects:
       draft.visibility === "org" && draft.membership === "explicit" && sharesAddedProjects(draft) !== !!group.shareAddedProjects

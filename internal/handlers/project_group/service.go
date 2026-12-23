@@ -35,14 +35,6 @@ type Members interface {
 	Readable(ctx context.Context, userID string, ids []string) (map[string]projectgroups.Member, error)
 }
 
-// Shares writes a project's visibility with its share event: the writer
-// SharingService.SetProjectVisibility uses. store.ShareEventExtStore
-// satisfies it. It runs in the edit's transaction (Deps.Tx), so a group's
-// change and the shares it makes land together.
-type Shares interface {
-	ApplyShareChange(ctx context.Context, c core.ShareChange) (bool, error)
-}
-
 // OrgResolver names the org a request acts in. *orgs.Resolver is one.
 type OrgResolver interface {
 	// Named is the org the request names, once the caller is verified a

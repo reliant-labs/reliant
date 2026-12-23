@@ -112,8 +112,9 @@ export function GroupEditorDialog({
   const [tagInput, setTagInput] = useState("");
   const [tagInputError, setTagInputError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  // The share step (GroupSharePrompt) and the projects ticked in it.
+  // The share step (GroupSharePrompt): the projects it lists (fixed when it opens), those ticked, and why it opened.
   const [step, setStep] = useState<"form" | "share">("form");
+  const [prompt, setPrompt] = useState<{ candidates: { id: string; name: string }[]; added: boolean }>({ candidates: [], added: false });
   const [shareIds, setShareIds] = useState<string[]>([]);
   const [shareAddedTouched, setShareAddedTouched] = useState(false);
   const queryClient = useQueryClient();
@@ -170,6 +171,11 @@ export function GroupEditorDialog({
   // Projects the group lists that only their owners can share (never named: the editor may not read them).
   const othersPrivate = draft.visibility === "org" && !!group?.hasUnreadableMembers;
   const becomesShared = group?.visibility !== "org";
+  // Of those, the ones this edit adds to a group already shared with the org (the rest were there before).
+  const addedCandidates = useMemo(
+    () => (group?.visibility === "org" ? shareCandidates.filter((p) => !group.memberIds.includes(p.id)) : shareCandidates),
+    [group, shareCandidates],
+  );
   const listedMembers = useMemo(() => {
     const q = memberQuery.trim().toLowerCase();
     const filtered = q ? rows.filter((row) => row.name.toLowerCase().includes(q)) : rows;
@@ -182,10 +188,16 @@ export function GroupEditorDialog({
 
   useEffect(() => setConfirmDelete(false), [draft]);
 
-  const openSharePrompt = () => {
-    setShareIds(shareCandidates.map((p) => p.id));
-    // Mockup c: "share projects added later" starts ticked, unless the person has set it themselves.
-    if (!shareAddedTouched && draft.membership === "explicit" && !group?.shareAddedProjects) set({ shareAddedProjects: true });
+  /**
+   * Opens the share step on `candidates`, all ticked. "Share projects added
+   * later" starts ticked (mockup c) when the group becomes shared or the
+   * person asked to share its private members, unless they set it
+   * themselves; otherwise it shows what is stored.
+   */
+  const openSharePrompt = (candidates: { id: string; name: string }[], { added = false, pretickLater = false } = {}) => {
+    setPrompt({ candidates: candidates.map(({ id, name }) => ({ id, name })), added });
+    setShareIds(candidates.map((p) => p.id));
+    if (pretickLater && !shareAddedTouched && draft.membership === "explicit") set({ shareAddedProjects: true });
     setStep("share");
   };
 
@@ -200,14 +212,25 @@ export function GroupEditorDialog({
   const save = () => {
     setTried(true);
     if (hasErrors(errors) || busy) return;
-    // An org group whose projects are private to the editor: ask first (mockup c).
-    if (step === "form" && shareCandidates.length > 0) {
-      openSharePrompt();
-      return;
+    // Ask first (mockup c) only when the save would leave the editor's own projects private in a
+    // group everyone sees for the first time: a group becoming (or created) shared, or projects this
+    // edit adds to one. An unrelated edit (a rename) saves directly; the inline box shares the rest.
+    if (step === "form" && draft.visibility === "org") {
+      if (becomesShared && shareCandidates.length > 0) {
+        openSharePrompt(shareCandidates, { pretickLater: true });
+        return;
+      }
+      if (!becomesShared && addedCandidates.length > 0) {
+        openSharePrompt(addedCandidates, { added: true });
+        return;
+      }
     }
-    const ids = step === "share" ? shareIds.filter((id) => shareCandidates.some((p) => p.id === id)) : [];
+    const listed = step === "share" ? prompt.candidates.map((p) => p.id) : [];
+    const ids = shareIds.filter((id) => listed.includes(id));
+    // Every project listed and left unticked stays private, even while the group shares what is added.
+    const keepPrivate = listed.filter((id) => !ids.includes(id));
     if (group) {
-      update.mutate(updateGroupRequest(group, draft, ids), {
+      update.mutate(updateGroupRequest(group, draft, ids, keepPrivate), {
         onSuccess: (res) => {
           announceShared(res.sharedProjectIds, draft.name.trim());
           onClose();
@@ -308,7 +331,8 @@ export function GroupEditorDialog({
         <GroupSharePrompt
           orgName={orgName}
           becomesShared={becomesShared}
-          candidates={shareCandidates}
+          added={prompt.added}
+          candidates={prompt.candidates}
           ticked={shareIds}
           onToggle={(id) => setShareIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))}
           othersPrivate={othersPrivate}
@@ -546,7 +570,7 @@ export function GroupEditorDialog({
                     {projectCount(shareCandidates.length)} in this group {shareCandidates.length === 1 ? "is" : "are"} private to you, so others in {orgName} won’t see{" "}
                     {shareCandidates.length === 1 ? "it" : "them"}.
                   </p>
-                  <Button variant="outline" size="sm" onClick={openSharePrompt} data-testid="group-editor-share-projects">
+                  <Button variant="outline" size="sm" onClick={() => openSharePrompt(shareCandidates, { pretickLater: true })} data-testid="group-editor-share-projects">
                     Share {projectCount(shareCandidates.length)}…
                   </Button>
                 </div>

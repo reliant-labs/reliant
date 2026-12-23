@@ -24,6 +24,14 @@ import (
 // its share event together, while the org_feed_projects trigger reports it to
 // the org's feed. Nothing here ever makes a project private.
 
+// Shares writes a project's visibility with its share event: the writer
+// SharingService.SetProjectVisibility uses. store.ShareEventExtStore
+// satisfies it. It runs in the edit's transaction (Deps.Tx), so a group's
+// change and the shares it makes land together.
+type Shares interface {
+	ApplyShareChange(ctx context.Context, c core.ShareChange) (bool, error)
+}
+
 // The x-forge-error-reason values a share is refused with: the same ones
 // SharingService.SetProjectVisibility answers (internal/handlers/sharing).
 const (
@@ -105,11 +113,29 @@ func memberOf(g *core.ProjectGroup, p *core.Project, listed map[string]bool) boo
 	return false
 }
 
+// keepPrivate is the set of a request's keep_private_project_ids: projects
+// the person chose not to share. One also asked to be shared is
+// INVALID_ARGUMENT: the request contradicts itself.
+func keepPrivate(share, keep []string) (map[string]bool, error) {
+	out := make(map[string]bool, len(keep))
+	for _, id := range keep {
+		if id = strings.TrimSpace(id); id != "" {
+			out[id] = true
+		}
+	}
+	for _, id := range share {
+		if out[strings.TrimSpace(id)] {
+			return nil, svcerr.InvalidArgument("project " + id + " is both to share and to keep private: name it in one list")
+		}
+	}
+	return out, nil
+}
+
 // addedOwnShares is the projects an edit added to g (its members now, less
 // before) that userID owns and has not shared, while g shares what is added
-// (sharesAdded). Another person's project is never among them: only its
-// owner shares it.
-func (s *Service) addedOwnShares(ctx context.Context, userID string, g *core.ProjectGroup, before []string) ([]*core.Project, error) {
+// (sharesAdded), less those the person chose to keep private (kept).
+// Another person's project is never among them: only its owner shares it.
+func (s *Service) addedOwnShares(ctx context.Context, userID string, g *core.ProjectGroup, before []string, kept map[string]bool) ([]*core.Project, error) {
 	if !sharesAdded(g) {
 		return nil, nil
 	}
@@ -119,7 +145,7 @@ func (s *Service) addedOwnShares(ctx context.Context, userID string, g *core.Pro
 	}
 	var added []string
 	for _, id := range g.MemberIDs {
-		if !had[id] {
+		if !had[id] && !kept[id] {
 			added = append(added, id)
 		}
 	}

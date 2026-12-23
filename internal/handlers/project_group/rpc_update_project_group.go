@@ -27,6 +27,11 @@ func (s *Service) UpdateProjectGroup(
 ) (*connect.Response[pb.UpdateProjectGroupResponse], error) {
 	userID := auth.MustGetUserID(ctx)
 	msg := req.Msg
+	// The projects the person chose to keep private: never shared by this edit.
+	kept, err := keepPrivate(msg.GetShareProjectIds(), msg.GetKeepPrivateProjectIds())
+	if err != nil {
+		return nil, err
+	}
 	decided, err := s.visibleGroup(ctx, userID, msg.GetGroupId(), s.deps.Groups.GetProjectGroup)
 	if err != nil {
 		return nil, err
@@ -82,7 +87,7 @@ func (s *Service) UpdateProjectGroup(
 		if err != nil {
 			return err
 		}
-		added, err := s.addedOwnShares(ctx, userID, g, before)
+		added, err := s.addedOwnShares(ctx, userID, g, before, kept)
 		if err != nil {
 			return err
 		}

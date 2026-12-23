@@ -272,6 +272,62 @@ func TestProjectGroupShareAddedProjects(t *testing.T) {
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 }
 
+// A project the person chose to keep private is never shared by the edit that
+// adds it, whether that edit turns share_added_projects on or it was on
+// already: keep_private_project_ids wins over the flag.
+func TestProjectGroupKeepsAnAddedProjectPrivateWhenAsked(t *testing.T) {
+	e := newGroupEnv(t)
+	f := e.f
+	a := e.project(t, f.AdminID, "a")
+	kept := e.project(t, f.AdminID, "kept")
+	shared := e.project(t, f.AdminID, "shared")
+	later := e.project(t, f.AdminID, "later")
+
+	g, err := e.create(f.Admin, explicit("Team", orgWide, a))
+	require.NoError(t, err)
+
+	t.Run("the flag turned on in the same request", func(t *testing.T) {
+		resp, err := e.update(f.Admin, &pb.UpdateProjectGroupRequest{
+			GroupId: g.GetId(), ShareAddedProjects: ptr.Of(true),
+			Members:               &pb.ProjectGroupMembers{ProjectIds: []string{a, kept, shared}},
+			ShareProjectIds:       []string{shared},
+			KeepPrivateProjectIds: []string{kept},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{shared}, resp.GetSharedProjectIds())
+		assert.Equal(t, "org", e.visibility(t, shared))
+		assert.Empty(t, e.visibility(t, kept), "unticked stays private")
+		assert.Empty(t, e.shareEvents(t, kept))
+	})
+
+	t.Run("the flag already on", func(t *testing.T) {
+		resp, err := e.update(f.Admin, &pb.UpdateProjectGroupRequest{
+			GroupId:               g.GetId(),
+			Members:               &pb.ProjectGroupMembers{ProjectIds: []string{a, kept, shared, later}},
+			KeepPrivateProjectIds: []string{later},
+		})
+		require.NoError(t, err)
+		assert.Empty(t, resp.GetSharedProjectIds())
+		assert.Empty(t, e.visibility(t, later))
+		assert.Empty(t, e.visibility(t, kept))
+	})
+
+	t.Run("an id in both lists is refused, and nothing lands", func(t *testing.T) {
+		other := e.project(t, f.AdminID, "other")
+		_, err := e.update(f.Admin, &pb.UpdateProjectGroupRequest{
+			GroupId:               g.GetId(),
+			Members:               &pb.ProjectGroupMembers{ProjectIds: []string{a, kept, shared, later, other}},
+			ShareProjectIds:       []string{other},
+			KeepPrivateProjectIds: []string{other},
+		})
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
+		assert.Empty(t, e.visibility(t, other))
+		row, err := store.GetProjectGroup(context.Background(), f.Repo.ORM(), g.GetId())
+		require.NoError(t, err)
+		assert.NotContains(t, row.MemberIDs, other)
+	})
+}
+
 // A tag-rule group offers the one-time share but never shares what a tag
 // adds: share_added_projects is an explicit group's alone.
 func TestProjectGroupTagRuleSharesOnlyWhenAsked(t *testing.T) {

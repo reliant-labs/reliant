@@ -296,13 +296,22 @@ message UpdateProjectGroupRequest {
   // an EXPLICIT ORG group (after the change); making the group PRIVATE or
   // TAG_RULE clears it. Clearing it makes nothing private.
   optional bool share_added_projects = 8;
+  // Projects this change adds that it must NOT share, even while the group
+  // shares what is added (share_added_projects): the ones the person chose
+  // to keep private. An id also in share_project_ids is INVALID_ARGUMENT.
+  // Naming a project that stays private anyway changes nothing.
+  repeated string keep_private_project_ids = 9 [(buf.validate.field).repeated = {
+    max_items: 200
+    unique: true
+  }];
 }
 
 message UpdateProjectGroupResponse {
   ProjectGroup group = 1;
   // The projects this request shared with the organization: those listed in
   // share_project_ids, and the caller's own projects it added while
-  // share_added_projects is set (each was private before it).
+  // share_added_projects is set, less keep_private_project_ids (each was
+  // private before it).
   repeated string shared_project_ids = 2;
 }
 

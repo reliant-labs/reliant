@@ -719,8 +719,13 @@ type UpdateProjectGroupRequest struct {
 	// an EXPLICIT ORG group (after the change); making the group PRIVATE or
 	// TAG_RULE clears it. Clearing it makes nothing private.
 	ShareAddedProjects *bool `protobuf:"varint,8,opt,name=share_added_projects,json=shareAddedProjects,proto3,oneof" json:"share_added_projects,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Projects this change adds that it must NOT share, even while the group
+	// shares what is added (share_added_projects): the ones the person chose
+	// to keep private. An id also in share_project_ids is INVALID_ARGUMENT.
+	// Naming a project that stays private anyway changes nothing.
+	KeepPrivateProjectIds []string `protobuf:"bytes,9,rep,name=keep_private_project_ids,json=keepPrivateProjectIds,proto3" json:"keep_private_project_ids,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *UpdateProjectGroupRequest) Reset() {
@@ -809,12 +814,20 @@ func (x *UpdateProjectGroupRequest) GetShareAddedProjects() bool {
 	return false
 }
 
+func (x *UpdateProjectGroupRequest) GetKeepPrivateProjectIds() []string {
+	if x != nil {
+		return x.KeepPrivateProjectIds
+	}
+	return nil
+}
+
 type UpdateProjectGroupResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Group *ProjectGroup          `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
 	// The projects this request shared with the organization: those listed in
 	// share_project_ids, and the caller's own projects it added while
-	// share_added_projects is set (each was private before it).
+	// share_added_projects is set, less keep_private_project_ids (each was
+	// private before it).
 	SharedProjectIds []string `protobuf:"bytes,2,rep,name=shared_project_ids,json=sharedProjectIds,proto3" json:"shared_project_ids,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
@@ -1008,7 +1021,7 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"\a_org_id\"z\n" +
 	"\x1aCreateProjectGroupResponse\x12.\n" +
 	"\x05group\x18\x01 \x01(\v2\x18.reliant.v1.ProjectGroupR\x05group\x12,\n" +
-	"\x12shared_project_ids\x18\x02 \x03(\tR\x10sharedProjectIds\"\xb0\x04\n" +
+	"\x12shared_project_ids\x18\x02 \x03(\tR\x10sharedProjectIds\"\xf6\x04\n" +
 	"\x19UpdateProjectGroupRequest\x12\"\n" +
 	"\bgroup_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\agroupId\x12\"\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18dH\x00R\x04name\x88\x01\x01\x12O\n" +
@@ -1023,7 +1036,8 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"\amembers\x18\x05 \x01(\v2\x1f.reliant.v1.ProjectGroupMembersR\amembers\x12:\n" +
 	"\btag_rule\x18\x06 \x01(\v2\x1f.reliant.v1.ProjectGroupTagRuleR\atagRule\x127\n" +
 	"\x11share_project_ids\x18\a \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x0fshareProjectIds\x125\n" +
-	"\x14share_added_projects\x18\b \x01(\bH\x03R\x12shareAddedProjects\x88\x01\x01B\a\n" +
+	"\x14share_added_projects\x18\b \x01(\bH\x03R\x12shareAddedProjects\x88\x01\x01\x12D\n" +
+	"\x18keep_private_project_ids\x18\t \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x15keepPrivateProjectIdsB\a\n" +
 	"\x05_nameB\r\n" +
 	"\v_visibilityB\r\n" +
 	"\v_membershipB\x17\n" +

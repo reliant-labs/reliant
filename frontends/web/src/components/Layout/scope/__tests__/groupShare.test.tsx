@@ -131,6 +131,44 @@ describe("the group editor's share prompt", () => {
     expect(req.memberProjectIds).toEqual(["control-plane", "forge", "landing", "teammates"]);
   });
 
+  it("saves an unrelated edit of an already-shared group directly, never re-offering what was kept private", () => {
+    const shared = group({ id: "g", name: "Reliant Labs", memberIds: ["control-plane", "forge", "landing"] });
+    render(<GroupEditorDialog group={shared} onClose={() => {}} />);
+    fireEvent.change(screen.getByTestId("group-editor-name"), { target: { value: "Reliant" } });
+    fireEvent.click(screen.getByTestId("group-editor-save"));
+    expect(screen.queryByTestId("group-share-prompt")).toBeNull();
+    expect(state.update).toHaveBeenCalledOnce();
+    const [req] = state.update.mock.calls[0];
+    expect(req.name).toBe("Reliant");
+    expect(req.shareProjectIds).toEqual([]);
+    expect(req.shareAddedProjects).toBeUndefined();
+  });
+
+  it.each([
+    { flag: "off", stored: false },
+    { flag: "already on", stored: true },
+  ])("asks about only the private projects an edit adds, and sends an unticked one as kept private (flag $flag)", ({ stored }) => {
+    const shared = group({ id: "g", name: "Reliant Labs", memberIds: ["control-plane", "landing"], shareAddedProjects: stored });
+    render(<GroupEditorDialog group={shared} onClose={() => {}} />);
+    fireEvent.click(within(screen.getByTestId("group-editor-members")).getByText("forge"));
+    fireEvent.click(screen.getByTestId("group-editor-save"));
+    // Only forge, the project this edit adds: control-plane was there before.
+    const candidates = within(screen.getByTestId("group-share-candidates"));
+    expect(candidates.getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.getByTestId("group-share-candidate-forge")).toBeChecked();
+    expect(screen.getByTestId("group-share-reason")).toHaveTextContent("the 1 project you’re adding is private to you");
+    // "Share later" shows what is stored; it is not pre-ticked for an edit that adds a project.
+    expect(within(screen.getByTestId("group-share-added")).getByRole("checkbox")).toHaveProperty("checked", stored);
+
+    fireEvent.click(screen.getByTestId("group-share-candidate-forge"));
+    expect(screen.getByTestId("group-share-confirm")).toHaveTextContent("Save without sharing");
+    fireEvent.click(screen.getByTestId("group-share-confirm"));
+    const [req] = state.update.mock.calls[0];
+    expect(req.members.projectIds).toEqual(["control-plane", "landing", "forge"]);
+    expect(req.shareProjectIds).toEqual([]);
+    expect(req.keepPrivateProjectIds).toEqual(["forge"]);
+  });
+
   it("offers an already-shared group's private projects too, and says when only other people can share some", () => {
     const shared = group({ id: "g", name: "Reliant Labs", memberIds: ["control-plane", "forge", "landing"], hasUnreadableMembers: true });
     render(<GroupEditorDialog group={shared} onClose={() => {}} />);
@@ -174,7 +212,7 @@ describe("the group editor's share prompt", () => {
     const rule = group({ id: "g", name: "Mobile", membership: "tag_rule", tagRule: ["team:mobile"], memberIds: ["mobile"] });
     render(<GroupEditorDialog group={rule} onClose={() => {}} />);
     expect(screen.queryByTestId("group-editor-share-added")).toBeNull();
-    fireEvent.click(screen.getByTestId("group-editor-save"));
+    fireEvent.click(screen.getByTestId("group-editor-share-projects"));
     expect(screen.getByTestId("group-share-prompt")).toBeInTheDocument();
     expect(screen.queryByTestId("group-share-added")).toBeNull();
     fireEvent.click(screen.getByTestId("group-share-confirm"));
