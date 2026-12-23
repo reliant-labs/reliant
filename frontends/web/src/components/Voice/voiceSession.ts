@@ -87,6 +87,8 @@ export interface ToolRunner {
   run(name: string, argsJson: string): Promise<ToolResult>;
   /** The person spoke or typed: what was withheld after untrusted text may run again. */
   personSpoke(): void;
+  /** Text others wrote reaches the model outside a tool's result (a spoken update). */
+  untrustedText(): void;
   /** The tool's name for a person ("Search Gmail"), or null. */
   displayName(name: string): string | null;
 }
@@ -696,8 +698,14 @@ export class VoiceSession {
   narrate(text: string): void {
     if (this.state.status !== "live" && this.state.status !== "reconnecting") return;
     this.state.narrationQueue.push(text); // sent again on a new connection if it was not spoken
-    if (this.state.status === "live") this.send({ type: "narrate", text });
+    if (this.state.status === "live") this.sendNarration(text);
     this.emit();
+  }
+
+  /** An update quotes sub-agents, questions and approvals, so nothing acts on it before the person speaks. */
+  private sendNarration(text: string): void {
+    this.d.tools.untrustedText();
+    this.send({ type: "narrate", text });
   }
 
   /**
@@ -821,7 +829,7 @@ export class VoiceSession {
           this.sendHeld();
           this.state.connectedAt = this.d.wallNow();
           this.state.liveAt ??= this.state.connectedAt;
-          for (const text of this.state.narrationQueue) this.send({ type: "narrate", text });
+          for (const text of this.state.narrationQueue) this.sendNarration(text);
           for (const e of this.pendingTyped()) {
             if (this.state.canType) this.sendTyped(e);
             else this.settleTyped(e.key);
@@ -886,7 +894,11 @@ export class VoiceSession {
           this.agentEntries.set(ev.turn_id, entry);
           this.state.transcript.push(entry);
           this.queueTurn(entry.id, null, false);
-          if (kind === "narration") this.state.narrationQueue.shift();
+          if (kind === "narration") {
+            this.state.narrationQueue.shift();
+            // It waited for a quiet moment: the person may have spoken since it was sent.
+            this.d.tools.untrustedText();
+          }
         }
         entry.text += ev.text;
         this.state.agentThinking = false;
