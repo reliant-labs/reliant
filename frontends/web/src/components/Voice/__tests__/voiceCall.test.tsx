@@ -210,12 +210,14 @@ describe("the call UI", () => {
 
     view.show({ chatId: CHAT });
     act(() => h.sockets[0].server(SESSION_EVENT));
-    // What is said from here on is kept, so it says so, and sounds, before the server is ready.
-    expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
-    expect(h.cues).toBe(1);
+    // What is said from here on is kept, so it says so, but not that it listens: the answer still waits.
+    const status = screen.getByRole("status"); // one live region, so a screen reader is told of each change
+    expect(status).toHaveTextContent("Go ahead, still connecting…");
+    expect(h.cues).toBe(0);
     await act(flush);
     act(() => h.sockets[0].server({ type: "ready" }));
-    expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("Listening");
     expect(h.cues).toBe(1); // once
     expect(screen.getByTestId("voice-elapsed")).toHaveTextContent("0:00");
     expect(screen.queryByTestId("voice-away-bar")).toBeNull();

@@ -80,7 +80,7 @@ type ProblemState = Pick<VoiceState, "status" | "error" | "errorCode" | "micProb
  */
 export function callProblem(voice: ProblemState, ctx: ProblemContext): CallProblem | null {
   const problem = problemFor(voice, ctx);
-  // It said it was listening: never leave them thinking it was heard.
+  // It said to go ahead: never leave them thinking it was heard.
   if (!problem || voice.status !== "error" || !voice.unheard) return problem;
   const unheard = voice.liveAt === null ? "The call did not start, so nothing you said was heard." : UNHEARD_SINCE_DROP;
   return { ...problem, detail: [unheard, problem.detail].filter(Boolean).join(" ") };

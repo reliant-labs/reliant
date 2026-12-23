@@ -325,7 +325,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         if (audience && current === call) set({ audience });
         return audience !== null;
       };
-      let listening = false;
+      let live = false;
       /** The spoken turns of the chat before this call, read once. */
       let before: Promise<string[]> | null = null;
       /** The ordinary chat the call is in, as it is now: read for each connection. */
@@ -381,8 +381,8 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
           set({ voice, phase: phaseOf(voice.status) });
           publishLiveTranscript(voice, get().chatId);
           // The sound says "go ahead" the moment the call listens, the first time and after a drop.
-          if (voice.hearing && !listening) audio.cue?.();
-          listening = voice.hearing;
+          if (voice.status === "live" && !live) audio.cue?.();
+          live = voice.status === "live";
           if (voice.status === "ended" || voice.status === "error") void finishOnce(call);
         },
       });

@@ -56,8 +56,9 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    heard is saved). The composer becomes the call bar: the call's state
    (Listening, Thinking, Speaking, Muted, Reconnecting), the time so far (in
    the last two minutes before the server's limit, the time left), **Mute**
-   and **Hang up**. A short sound says when the call is listening: talk from
-   then on, even if the answer takes a moment more
+   and **Hang up**. "Go ahead, still connecting…" means it hears you
+   already; "Listening", with a short sound, that it can answer too. Talk from
+   the first of them on; the answer may take a moment more
    ([below](#the-first-words)).
 4. **Go anywhere.** While the call's chat is not on screen, one slim row shows
    the call's state, says when something needs your approval, has Mute and
@@ -177,10 +178,10 @@ need the chat (`StartChat`) and its tools (`ListLightTools`): a second to four.
 Audio that reached it earlier would be dropped, so the app keeps it and sends it
 first, in order, on `ready`.
 
-- **Kept from the moment the mic opens.** The call says "Listening", and
-  sounds, when the server has taken the call (`session`): by then sign-in,
-  credit and the call limit have been checked. The answer still waits for the
-  chat and its tools.
+- **Kept from the moment the mic opens.** The call says "Go ahead, still
+  connecting…" when the server has taken the call (`session`): by then sign-in,
+  credit and the call limit have been checked. It says "Listening", and sounds,
+  only on `ready`, because the answer waits for the chat and its tools.
 - **Silence is not sent** (`heldAudio.ts`). Kept audio is worked through at
   about the speed it was said, so each second of silence in it made the first
   answer a second later. What could be speech goes whole, with a third of a
@@ -195,7 +196,8 @@ first, in order, on `ready`.
   while muted is kept. It goes to one connection, once.
 - **If the call then fails,** the notice says nothing was heard.
 - **After a drop** the call says "Reconnecting…" and keeps nothing until the
-  server has taken it again; from then on the same rules hold.
+  server has taken it again ("Go ahead, reconnecting…"); from then on the same
+  rules hold.
 - **Billing:** the server counts the audio bytes it passes on, so kept audio is
   billed once, like any other. It has no limit on how fast audio may arrive.
 

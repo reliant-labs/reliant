@@ -25,9 +25,10 @@ const isMac = () => typeof navigator !== "undefined" && /mac/i.test(navigator.pl
 /** Not live yet, but the person can talk: what they say is kept until it is. */
 const keepsWhatIsSaid = (s: Pick<VoiceCallState, "phase" | "voice">) => (s.phase === "starting" || s.phase === "reconnecting") && s.voice.hearing;
 
-/** One word for where the call is. */
+/** Where the call is, in a word or a few. */
 export function callStatusLabel(s: Pick<VoiceCallState, "phase" | "voice" | "saving">): string {
-  if (keepsWhatIsSaid(s)) return s.voice.muted ? "Muted" : "Listening";
+  // Not "Listening": the answer to what is said now waits for the connection.
+  if (keepsWhatIsSaid(s)) return s.voice.muted ? "Muted" : s.phase === "starting" ? "Go ahead, still connecting…" : "Go ahead, reconnecting…";
   if (s.phase === "starting") return "Connecting…";
   if (s.phase === "reconnecting") return "Reconnecting…";
   if (s.phase === "live") {

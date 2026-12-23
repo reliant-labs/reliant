@@ -209,7 +209,7 @@ export interface VoiceState {
    * sent first.
    */
   hearing: boolean;
-  /** The call failed after it had said it was listening: what was kept meanwhile (speech or silence) was never sent. */
+  /** The call failed after it had said to go ahead: what was kept meanwhile (speech or silence) was never sent. */
   unheard: boolean;
   status: SessionStatus;
   /** The think model the server resolved, with its tag. */
@@ -392,7 +392,7 @@ export class VoiceSession {
   /** The mic until the server is ready for it (onMicFrame). In memory only. */
   private held: HeldFrame[] = [];
   private heldBytes = 0;
-  /** The call said it was listening, and has not been ready since. */
+  /** The call said to go ahead, and has not been ready since. */
   private promised = false;
 
   constructor(deps: VoiceSessionDeps) {
