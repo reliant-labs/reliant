@@ -232,6 +232,45 @@ A resumed fire (its event already launched) is **never re-placed**. The chat
 exists and is pinned to its member, and moving it would split the run from its
 checkout.
 
+## Disk
+
+A run may ask for free disk on its member: its workflow's
+`placement.min_free_disk` and `placement.disk_per_run` (owner, 2026-12-22;
+`internal/machinepool/disk.go`). It came from the `pr` workflow: its own
+100 GiB floor refused every run on a full build box, which left that box idle,
+so least-loaded placement kept choosing it while another member had room.
+
+- **Room** is the free space of the volume holding the machine's home and
+  worktrees, as its daemon last reported it (`daemons.storage_state`), less the
+  `disk_per_run` of the live runs any pool placed there. A member takes the run
+  when that is at least `min_free_disk`. The machine-wide pressure bit is not
+  used: it asserts at 75% used, which on a large disk is still room for many
+  runs.
+- **Unknown is not full.** A report older than `DiskReportMaxAge` (15 minutes),
+  or none, passes no member over. So a long-suspended member is woken, and
+  judged once it has reported.
+- **`disk_per_run` is recorded, not computed**: on the launch event
+  (`trigger_events.placement_disk_per_run`) or the run's placement
+  (`run_machine_placements.disk_per_run`), in the transaction that takes the
+  slot. The slot guard reads the room again under a lock of the machine's own
+  (`LockMachineDisk`, taken after the pool's row lock): a machine can be in
+  several pools, whose row locks do not exclude each other. So concurrent
+  launches cannot count on the same space. A run's whole share is
+  kept until it ends, on top of what it has written: conservative on purpose.
+- **The queue** (below) carries each waiter's need
+  (`machine_pool_waiters.min_free_disk`, `disk_per_run`), so a run waiting for
+  disk is owed no slot on a member that lacks it and holds nobody back. When
+  any of them asks for disk the slots are no longer alike, so a run is placed
+  only on a member the runs ahead leave it (`leftFor`), not on the least
+  loaded one if that is the only one a run ahead can use. The guard checks
+  that too.
+- **Never.** When every member's disk is known and smaller than
+  `min_free_disk`, the firing fails with that reason instead of waiting out its
+  24 hours.
+- A run that asks for none is placed exactly as before, and no disk is read.
+- The merge queue's gate and build jobs choose their member through
+  `MembersOf`, and ask for no disk.
+
 ## Priority and reserved slots
 
 reliant#4091 (owner decision 2026-11-30). A pool with `max_runs_per_member > 0`

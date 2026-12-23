@@ -72,6 +72,9 @@ func (*fullOrFreePlacer) WakeableIn(context.Context, string, string) ([]machinep
 }
 
 func (*fullOrFreePlacer) RecordEventPriority(context.Context, string, int32) error { return nil }
+func (*fullOrFreePlacer) RecordEventDisk(context.Context, string, machinepool.DiskNeed) error {
+	return nil
+}
 
 // The incident of bug 91fc4fc4: the pr workflow's activations run on two
 // machine pools and share one capacity scope (max_running 12). A pr-reliant

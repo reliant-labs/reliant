@@ -90363,6 +90363,14 @@
             {
               "name": "tier",
               "kind": "string"
+            },
+            {
+              "name": "min_free_disk",
+              "kind": "string"
+            },
+            {
+              "name": "disk_per_run",
+              "kind": "string"
             }
           ],
           "reliant.v1.WorkflowRequirements": [

@@ -76,6 +76,88 @@ func workflowPlacementPriority(ctx context.Context, workflows WorkflowResolver, 
 	return placementOf(wf)
 }
 
+// placementDisk is the disk a firing asks of a pool member: its workflow's
+// placement.min_free_disk, a size or a CEL expression over the firing's
+// `trigger` root (scopeOf, built only for one), and disk_per_run. nil when the
+// workflow asks for none. Unlike the priority it is resolved by every fire,
+// so correcting a workflow frees the firings already waiting on it. A value
+// that does not evaluate is logged and asks for nothing, as a machine whose
+// disk cannot be read is taken as having room.
+func placementDisk(ctx context.Context, workflows WorkflowResolver, t *core.Trigger, scopeOf func() triggerspec.Scope) *core.PlacementDisk {
+	if workflows == nil {
+		return nil
+	}
+	wf, err := resolveTriggerWorkflow(ctx, workflows, t)
+	if err != nil {
+		return nil
+	}
+	minFree, perRun := wf.GetPlacement().GetMinFreeDisk(), wf.GetPlacement().GetDiskPerRun()
+	if minFree == "" && perRun == "" {
+		return nil
+	}
+	var disk core.PlacementDisk
+	compiled, err := triggerspec.CompileMinFreeDisk(minFree)
+	if err == nil {
+		if n, ok := compiled.Literal(); ok {
+			disk.MinFreeBytes = n
+		} else {
+			disk.MinFreeBytes, err = compiled.Evaluate(scopeOf())
+		}
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "machine pool: placement.min_free_disk did not evaluate; the firing asks for no free disk",
+			"trigger_id", t.ID, "error", err)
+	}
+	if perRun != "" {
+		if disk.PerRunBytes, err = triggerspec.ParseDiskSize(perRun); err != nil {
+			slog.WarnContext(ctx, "machine pool: placement.disk_per_run is not a size; no disk is kept for the run",
+				"trigger_id", t.ID, "error", err)
+		}
+	}
+	return &disk
+}
+
+// diskOf is disk, or no disk for nil.
+func diskOf(disk *core.PlacementDisk) machinepool.DiskNeed {
+	if disk == nil {
+		return machinepool.DiskNeed{}
+	}
+	return *disk
+}
+
+// recordPlacementDisk records the disk a firing asks for on its event row ev,
+// when it is not what the row says already. An error is returned: a run
+// launched with its share unrecorded would not be counted, and the member
+// could be filled.
+func recordPlacementDisk(ctx context.Context, placer Placer, ev *core.TriggerEvent, disk *core.PlacementDisk) error {
+	if placer == nil || ev == nil || ev.ID == "" || diskOf(disk) == diskOf(ev.PlacementDisk) {
+		return nil
+	}
+	if err := placer.RecordEventDisk(ctx, ev.ID, diskOf(disk)); err != nil {
+		return err
+	}
+	ev.PlacementDisk = disk
+	return nil
+}
+
+// noteDiskWait keeps why a firing that asks for free disk still waits on its
+// event (outcome_detail), where the runs list and the trigger's history show
+// it. Only such a firing's: any other waits as it always has. Best effort.
+func noteDiskWait(ctx context.Context, events pendingNoter, eventID, recorded, reason string, disk machinepool.DiskNeed) {
+	if disk.MinFreeBytes == 0 || eventID == "" || recorded == reason {
+		return
+	}
+	// Still pending, with a new detail; an event settled meanwhile is left.
+	if _, err := events.SettlePendingTriggerEvent(ctx, eventID, core.TriggerEventPending, reason, nil); err != nil {
+		slog.WarnContext(ctx, "machine pool: could not record why a firing waits", "event_id", eventID, "error", err)
+	}
+}
+
+// pendingNoter is the write noteDiskWait makes.
+type pendingNoter interface {
+	SettlePendingTriggerEvent(ctx context.Context, id string, outcome core.TriggerEventOutcome, detail string, def *core.TriggerEventDefinition) (bool, error)
+}
+
 func placementOf(wf *reliantv1.Workflow) string {
 	return strings.TrimSpace(wf.GetPlacement().GetPriority())
 }
@@ -112,7 +194,9 @@ func keepPoolTurn(ctx context.Context, placer Placer, wake *capacityWake, queue 
 	ask := turn.ask
 	if ask.TriggerEventID == "" {
 		// A scheduled firing's event row was written by this wait.
+		disk := ask.Disk
 		ask = machinepool.EventAsk(eventID, ask.Priority)
+		ask.Disk = disk
 	}
 	keep := true
 	if capped {
