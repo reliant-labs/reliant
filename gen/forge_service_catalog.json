@@ -79910,6 +79910,10 @@
               "kind": "map",
               "map_key_kind": "string",
               "map_value_kind": "string"
+            },
+            {
+              "name": "error_code",
+              "kind": "string"
             }
           ],
           "reliant.v1.DaemonHeartbeat": [
