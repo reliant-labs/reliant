@@ -49,7 +49,7 @@ import { answerForThisTab, openInAnotherTab } from "./openTabs";
 import { readChatAudience } from "./chatAudience";
 import { chatTranscriptSink } from "./transcriptWriter";
 import { finishTidying, hasUnfinishedTidy, remembered } from "./unfinishedTidy";
-import { callActive, registerVoiceCallRuntime, useVoiceCallStore, type VoiceCallDeps } from "./voiceCallStore";
+import { callActive, registerVoiceCallRuntime, useVoiceCallStore, whilePuttingAway, type VoiceCallDeps } from "./voiceCallStore";
 import { bearerProtocols, voiceSessionUrl } from "./voiceProtocol";
 import type { SocketLike } from "./voiceSession";
 
@@ -175,7 +175,7 @@ function finishTidyingOnceSignedIn(): void {
           const call = useVoiceCallStore.getState();
           return isPageOfChat(page().split(/[?#]/)[0], id) || (call.chatId === id && callActive(call.phase));
         };
-        return putAwayChat(id, title, null, inUse);
+        return whilePuttingAway(id, () => putAwayChat(id, title, null, inUse));
       });
     }, FINISH_TIDYING_AFTER_MS);
   };

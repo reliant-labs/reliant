@@ -201,8 +201,23 @@ interface Call {
 }
 
 let current: Call | null = null;
-/** The empty chats being put away now (tidy), and whether each was. */
+/** The empty chats being put away now, and whether each was. */
 const puttingAway = new Map<string, Promise<boolean>>();
+
+/**
+ * Puts chat `id` away with `put`, after a call or for a page that closed too
+ * soon. Whether it is gone. Archiving stops what runs in a chat, so a call
+ * started in it meanwhile waits for this (start).
+ */
+export async function whilePuttingAway(id: string, put: () => Promise<boolean>): Promise<boolean> {
+  const putting = put().catch(() => false);
+  puttingAway.set(id, putting);
+  try {
+    return await putting;
+  } finally {
+    if (puttingAway.get(id) === putting) puttingAway.delete(id);
+  }
+}
 
 /** How loud the call is right now, 0..1 (the level meter reads it every frame). */
 export function callLevel(): number {
@@ -237,10 +252,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     const id = await call.chatReady.catch(() => null);
     if (!id) return;
     const inCall = () => current !== call && get().chatId === id && callActive(get().phase);
-    const putting = put({ id, title: call.title, from: call.from, inCall }).catch(() => false);
-    puttingAway.set(id, putting);
-    const gone = await putting;
-    puttingAway.delete(id);
+    const gone = await whilePuttingAway(id, () => put({ id, title: call.title, from: call.from, inCall }));
     if (!gone || current !== call) return;
     // What went wrong stays on screen, where the call was started; trying again makes a new chat.
     const ended = get();
@@ -293,7 +305,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       let opts = asked;
       const busy = () => callActive(get().phase) || get().saving || !!current?.writer.pending();
       if (busy()) return;
-      // Archiving stops what runs in a chat: a call in one being put away waits, and gets a new chat if it is gone.
+      // A call in a chat being put away waits, and gets a new chat if it is gone (whilePuttingAway).
       const putting = opts.continueChatId ? puttingAway.get(opts.continueChatId) : undefined;
       if (putting) {
         if (await putting) opts = { ...opts, continueChatId: null, ordinary: false };
