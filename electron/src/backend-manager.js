@@ -38,6 +38,23 @@ const DEFAULT_GATEWAY_URL = ''; // Empty means the daemon will derive from the A
 // identified at all". Not a slug — no real instance can collide with it.
 const DAEMON_INSTANCE_UNKNOWN = '(unstamped)';
 
+/** A start that stop() called off before it had a daemon. Nothing failed. */
+class StartCancelledError extends Error {
+  constructor() {
+    super('The daemon start was cancelled');
+    this.name = 'StartCancelledError';
+  }
+}
+
+/** A start gave up on ensureDaemonCreds(). Starting again later works. */
+class CredentialsStillSettlingError extends Error {
+  constructor(timeoutMs) {
+    super(`The daemon's credentials did not settle within ${timeoutMs}ms`);
+    this.name = 'CredentialsStillSettlingError';
+    this.canTryAgain = true;
+  }
+}
+
 class BackendManager {
   /**
    * @param {{ authStorage?: { loadStoredAuth: () => object|null } }} [opts]
@@ -54,6 +71,15 @@ class BackendManager {
     // The port once the renderer may have it (waitForPort), and who is waiting.
     this.announcedPort = null;
     this.portWaiters = [];
+    this.starting = null; // The start in flight; there is never a second (see start)
+    this.stopping = null; // Settles when the stop in flight has finished
+    this.crashTimer = null; // The next restart after a crash
+    this.stoppedOnPurpose = new WeakSet(); // Children whose exit is not a crash
+    this.leftoverCheck = null; // { dataDir, done }: a leftover daemon being stopped
+    this.credentialRun = null; // The last ensureDaemonCreds() still to settle
+    // Who may refresh the stored session: see handSessionToRenderer.
+    this.rendererHasSession = false;
+    this.sessionRefresh = null;
     this.useTLS = process.env.DISABLE_TLS !== 'true'; // TLS enabled by default unless DISABLE_TLS=true
     this.isRunning = false;
     this.isShuttingDown = false;
@@ -825,7 +851,7 @@ class BackendManager {
 
     this._credRepairInFlight = true;
     try {
-      const outcome = await this.ensureDaemonCreds(); // never throws, by contract
+      const outcome = await this.settleCredentials(); // never throws, by contract
 
       switch (outcome) {
         case daemonCreds.ENSURE_MINTED:
@@ -1300,25 +1326,19 @@ class BackendManager {
    * A daemon an earlier run left behind can take its whole drain to stop, and
    * the renderer does not wait for that either: see releaseRenderer.
    *
-   * A start that failed resolves too, with the port it had chosen (null if it
-   * got none), as does `timeout`. Never rejects.
+   * It has no timeout of its own: one would hand the port out in the middle of
+   * that refresh. start() bounds each of its steps instead, and a start that
+   * fails answers too, with the port it had chosen (null if it got none).
+   * Never rejects.
    */
-  waitForPort(timeout = this.startupTimeout) {
+  waitForPort() {
     if (this.announcedPort) return Promise.resolve(this.announcedPort);
-    return new Promise((resolve) => {
-      const settle = (port) => {
-        clearTimeout(timer);
-        this.portWaiters = this.portWaiters.filter((waiter) => waiter !== settle);
-        resolve(port);
-      };
-      const timer = setTimeout(() => settle(this.daemonPort), timeout);
-      this.portWaiters.push(settle);
-    });
+    return new Promise((resolve) => this.portWaiters.push(resolve));
   }
 
   announcePort(port) {
     this.announcedPort = port;
-    for (const settle of this.portWaiters) settle(port);
+    for (const resolve of this.portWaiters.splice(0)) resolve(port);
   }
 
   /**
@@ -1326,10 +1346,11 @@ class BackendManager {
    * port is a stand-in, one nothing listens on now: start() chooses the
    * daemon's own once any leftover is gone, and announces it if it differs.
    */
-  async releaseRenderer() {
+  async releaseRenderer(attempt) {
     if (this.announcedPort || process.env.RELIANT_EXTERNAL_BACKEND) return;
     try {
-      this.announcePort(await this.choosePort());
+      const port = await this.choosePort();
+      if (!attempt.cancelled) this.announcePort(port);
     } catch (error) {
       log.warn('[BackendManager] No port to give the renderer yet:', error.message);
     }
@@ -1367,14 +1388,22 @@ class BackendManager {
    * A genuine startup failure (never wrote a record, disconnected, wrong
    * pid — anything NOT "awaiting credentials") still rejects on timeout,
    * preserving the existing crash-detection contract callers rely on.
+   *
+   * `attempt` is the start that is waiting: once it is cancelled, the daemon it
+   * waited for is no longer the one in `this.process`.
    */
-  async waitForReady(timeout = null) {
+  async waitForReady(timeout = null, attempt = null) {
     const actualTimeout = timeout || this.startupTimeout;
 
     return new Promise((resolve, reject) => {
       const startTime = Date.now();
 
       const checkReady = async () => {
+        if (attempt?.cancelled) {
+          reject(new StartCancelledError());
+          return;
+        }
+
         // The daemon doesn't expose a local HTTP health endpoint; readiness is
         // read out of the runtime record it publishes. See checkHealth().
         try {
@@ -1532,9 +1561,86 @@ class BackendManager {
     return `gateway stream is "${state.stream || 'unknown'}"${detail}`;
   }
 
-  async start() {
+  /**
+   * Start the daemon. Resolves with its port.
+   *
+   * One start runs at a time, and a call while one is in flight joins it: two
+   * would spawn two daemons for one data directory, and the first one's failure
+   * would kill the second one's child. stop() cancels the one in flight, which
+   * then never spawns. Its callers get the outcome of the start that replaced it
+   * (restart), or StartCancelledError when none did.
+   */
+  start() {
+    if (this.starting) {
+      log.info('[BackendManager] start() called while one is in flight; joining it');
+      return this.starting.done;
+    }
+    const attempt = { cancelled: false, childExited: false };
+    attempt.cancellation = new Promise((_, reject) => {
+      attempt.cancel = () => {
+        attempt.cancelled = true;
+        reject(new StartCancelledError());
+      };
+    });
+    attempt.cancellation.catch(() => {}); // it may be cancelled between two steps
+    this.starting = attempt;
+    attempt.done = this.runStart(attempt).then(
+      (port) => {
+        if (this.starting === attempt) this.starting = null;
+        return port;
+      },
+      (error) => {
+        if (this.starting === attempt) this.starting = null;
+        if (attempt.cancelled && this.starting) return this.starting.done;
+        throw error;
+      }
+    );
+    return attempt.done;
+  }
+
+  /** Call off the start in flight, if any: from here on it spawns nothing. */
+  cancelStart() {
+    const attempt = this.starting;
+    if (!attempt) return;
+    log.info('[BackendManager] Cancelling the start in flight');
+    this.starting = null;
+    attempt.cancel();
+  }
+
+  /** stop(), then start(), as one: a start in flight is replaced, not joined. */
+  restart() {
+    void this.stop();
+    return this.start();
+  }
+
+  /**
+   * cleanupLeftoverDaemon(), joined when a cancelled start left one running for
+   * the same daemon: a second SIGTERM makes a draining daemon exit at once.
+   */
+  checkForLeftover() {
+    const dataDir = this.daemonDataDir();
+    if (this.leftoverCheck?.dataDir !== dataDir) {
+      const check = { dataDir };
+      const over = () => {
+        if (this.leftoverCheck === check) this.leftoverCheck = null;
+      };
+      this.leftoverCheck = check;
+      check.done = this.cleanupLeftoverDaemon();
+      check.done.then(over, over);
+    }
+    return this.leftoverCheck.done;
+  }
+
+  /** start()'s body. Every wait in it goes through `step`, which ends when the start is cancelled. */
+  async runStart(attempt) {
+    const step = (work) => Promise.race([work, attempt.cancellation]);
     const startTime = Date.now();
     log.info('[BackendManager] start() called');
+
+    if (this.stopping) {
+      log.info('[BackendManager] Daemon is shutting down, waiting...');
+      await step(this.stopping);
+    }
 
     // Stop the daemon a crashed earlier run left on our data directory, or ours
     // could not take its lock. Cold start only: on a restart we just watched our
@@ -1543,12 +1649,12 @@ class BackendManager {
       // The renderer does not wait for that daemon to stop, unless this start
       // has credentials to mint: the mint may refresh the stored session (see
       // waitForPort), and writes daemon.json, which that daemon still reads.
-      if (this.daemonCredsAreSettled()) await this.releaseRenderer();
+      if (this.daemonCredsAreSettled()) await step(this.releaseRenderer(attempt));
       try {
-        await this.cleanupLeftoverDaemon();
+        await step(this.checkForLeftover());
       } catch (error) {
         // The app works without its machine, and nothing else will release it.
-        await this.releaseRenderer();
+        if (!attempt.cancelled) await this.releaseRenderer(attempt);
         throw error;
       }
       this.hasSweptOrphans = true;
@@ -1579,26 +1685,9 @@ class BackendManager {
       return this.daemonPort;
     }
 
-    if (this.isShuttingDown) {
-      log.info('[BackendManager] Daemon is shutting down, waiting...');
-      // Wait for shutdown to complete using event-driven approach
-      await new Promise((resolve) => {
-        const checkShutdown = () => {
-          if (!this.isShuttingDown) {
-            resolve();
-          } else {
-            // Check again in next tick
-            setImmediate(checkShutdown);
-          }
-        };
-        checkShutdown();
-      });
-      return this.start();
-    }
-
     try {
       // Find available port for daemon (or use env var if set by dev script)
-      this.daemonPort = await this.choosePort();
+      this.daemonPort = await step(this.choosePort());
 
       // Get binary path
       const binaryPath = this.getBinaryPath();
@@ -1637,19 +1726,21 @@ class BackendManager {
       // maybeRepairDaemonCredentials retries for as long as the daemon idles
       // without credentials. Re-arm it so each start gets its own episode.
       this.resetDaemonCredentialRepair();
-      await this.ensureDaemonCreds();
+      await step(this.credentialsWithin(this.startupTimeout));
+      if (attempt.cancelled) throw new StartCancelledError();
 
       // From here the renderer can load: see waitForPort.
       this.announcePort(this.daemonPort);
 
-      this.process = spawn(binaryPath.command, binaryPath.args, {
+      const child = spawn(binaryPath.command, binaryPath.args, {
         cwd: process.cwd(),
         stdio: stdio,
         env: backendEnv,
         windowsHide: true  // Prevent console window from appearing on Windows
       });
+      this.process = child;
 
-      const daemonPid = this.process.pid;
+      const daemonPid = child.pid;
       const dataDir = this.daemonDataDir();
       log.info('[BackendManager] Daemon process started with PID:', daemonPid);
 
@@ -1664,13 +1755,13 @@ class BackendManager {
       // CRITICAL: Keep stdin stream alive for the "Suicide Pact" pattern to work correctly.
       // The Go backend monitors stdin for EOF to detect when the parent process dies.
       // If we don't keep this stream alive, Node.js may auto-close it, causing premature shutdown.
-      if (this.process.stdin) {
+      if (child.stdin) {
         // Prevent errors from crashing the process
-        this.process.stdin.on('error', (err) => {
+        child.stdin.on('error', (err) => {
           log.debug('[BackendManager] stdin stream error (expected on shutdown):', err.message);
         });
         // Keep the stream referenced to prevent garbage collection
-        this.stdinStream = this.process.stdin;
+        this.stdinStream = child.stdin;
       }
 
       // Read the daemon's stdout in EVERY mode.
@@ -1681,11 +1772,11 @@ class BackendManager {
       // is up without waiting on the 250ms stat poll — and dev is where the
       // sign-in restart is exercised most, so skipping it there would leave the
       // fast path untested by everyday use.
-      this.process.stdout.on('data', (data) => {
+      child.stdout.on('data', (data) => {
         this.consumeDaemonStdout(data.toString());
       });
 
-      this.process.stderr.on('data', (data) => {
+      child.stderr.on('data', (data) => {
         const output = data.toString().trim();
         // Every mode, same reason as stdout: dev no longer inherits this fd.
         if (output) {
@@ -1693,19 +1784,23 @@ class BackendManager {
         }
       });
 
-      this.process.on('error', (error) => {
+      child.on('error', (error) => {
         log.error('Failed to start daemon process:', error);
         this.isRunning = false;
       });
 
-      this.process.on('exit', (code, signal) => {
+      child.on('exit', (code, signal) => {
         log.info(`[BackendManager] Daemon process exited (code: ${code}, signal: ${signal})`);
+        daemonOwnership.forgetDaemon(dataDir, daemonPid);
+        attempt.childExited = true;
+        // An exit can be reported after the next daemon was started: that one
+        // is not this one's to clear or restart.
+        if (this.process && this.process !== child) return;
         this.isRunning = false;
         this.process = null;
-        daemonOwnership.forgetDaemon(dataDir, daemonPid);
 
         // Auto-restart on crash if not intentionally shutting down
-        if (!this.isShuttingDown && !this.intentionalShutdown && code !== 0) {
+        if (!this.stoppedOnPurpose.has(child) && !this.isShuttingDown && !this.intentionalShutdown && code !== 0) {
           log.error('Daemon crashed unexpectedly, attempting restart...');
           // Look again before the restart: a daemon that died badly leaves its
           // runtime record behind, and the check clears it.
@@ -1724,7 +1819,7 @@ class BackendManager {
       // process exists and did not crash"; isReady()/checkHealth() is the
       // separate, correct place to ask "can it serve a tool call right now".
       const readyStart = Date.now();
-      const ready = await this.waitForReady();
+      const ready = await step(this.waitForReady(null, attempt));
       if (ready) {
         log.info(`[BackendManager] ✓ Daemon ready in ${Date.now() - readyStart}ms`);
       } else {
@@ -1737,6 +1832,8 @@ class BackendManager {
       return this.daemonPort;
 
     } catch (error) {
+      // stop() deals with the daemon, and this.process may be the next start's.
+      if (attempt.cancelled) throw error;
       log.error('[BackendManager] Failed to start daemon:', error);
       log.error('[BackendManager] Error stack:', error.stack);
       await this.cleanup();
@@ -1773,8 +1870,65 @@ class BackendManager {
       // mint uses the stored token as before.
       authUrl: process.env.RELIANT_AUTH_URL || process.env.VITE_SUPABASE_URL || '',
       authAnonKey: process.env.RELIANT_AUTH_KEY || process.env.VITE_SUPABASE_ANON_KEY || '',
+      refreshExclusively: (refresh) => this.refreshBeforeRenderer(refresh),
       logger: log,
     });
+  }
+
+  /**
+   * ensureDaemonCreds(), after any run still going. A start that was cancelled
+   * in the middle of one leaves it running, and two at once would both refresh
+   * the stored session with the one refresh token.
+   */
+  settleCredentials() {
+    const run = Promise.resolve(this.credentialRun).then(() => this.ensureDaemonCreds());
+    this.credentialRun = run;
+    const over = () => {
+      if (this.credentialRun === run) this.credentialRun = null;
+    };
+    run.then(over, over);
+    return run;
+  }
+
+  /** settleCredentials() for a start, which must end: its caller offers to try again. */
+  async credentialsWithin(timeoutMs) {
+    let timer;
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new CredentialsStillSettlingError(timeoutMs)), timeoutMs);
+    });
+    try {
+      return await Promise.race([this.settleCredentials(), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * The renderer is about to read the stored session (`auth:load`).
+   *
+   * A refresh token works once, so only one side may refresh: this process
+   * until the renderer has read the session, the renderer from then on. Holding
+   * back the port does not ensure it, because the renderer stops waiting for one
+   * after 25 seconds, and because a start can come after it loaded (Try Again,
+   * a sign-in). So this waits for a refresh in flight, whose result the renderer
+   * then reads, and allows none after it. A mint that needed one fails, and
+   * maybeRepairDaemonCredentials retries it with the session the renderer saved.
+   */
+  async handSessionToRenderer() {
+    this.rendererHasSession = true;
+    await this.sessionRefresh?.catch(() => {});
+  }
+
+  /** Runs `refresh`, which stores its result, unless the renderer has the session. */
+  async refreshBeforeRenderer(refresh) {
+    if (this.rendererHasSession) throw new Error('the app window has this session and refreshes it');
+    const run = refresh();
+    this.sessionRefresh = run;
+    try {
+      return await run;
+    } finally {
+      this.sessionRefresh = null;
+    }
   }
 
   /** Whether ensureDaemonCreds() has nothing to mint, refresh or remove. */
@@ -1796,12 +1950,23 @@ class BackendManager {
     }
     this.process = null;
     this.isRunning = false;
-    // A start that failed still releases the renderer: the app works without its machine.
-    this.announcePort(this.daemonPort ?? this.announcedPort);
+    // A start that failed still releases the renderer: the app works without its
+    // machine. One that gave up on its credentials does so once they settle.
+    const port = this.daemonPort ?? this.announcedPort;
     this.daemonPort = null;
+    if (!this.credentialRun) {
+      this.announcePort(port);
+      return;
+    }
+    const release = () => {
+      if (!this.starting && !this.announcedPort) this.announcePort(port);
+    };
+    this.credentialRun.then(release, release);
   }
 
   async handleCrash() {
+    // One failed restart is reported twice: by its start() and by its child's exit.
+    if (this.crashTimer) return;
     if (this.restartAttempts >= this.maxRestartAttempts) {
       log.error(`[BackendManager] Max restart attempts (${this.maxRestartAttempts}) reached, giving up`);
       // Emit an event or notify the main window about the failure
@@ -1813,13 +1978,17 @@ class BackendManager {
 
     log.info(`[BackendManager] Restart attempt ${this.restartAttempts}/${this.maxRestartAttempts} in ${delay}ms...`);
 
-    setTimeout(async () => {
+    this.crashTimer = setTimeout(async () => {
+      this.crashTimer = null;
       try {
+        // A start whose daemon died is still waiting for it: replace that one.
+        if (this.starting?.childExited) this.cancelStart();
         await this.start();
         log.info('[BackendManager] Daemon restarted successfully');
         // Reset attempts after successful restart
         this.restartAttempts = 0;
       } catch (error) {
+        if (error instanceof StartCancelledError) return;
         log.error('[BackendManager] Failed to restart daemon:', error);
         // Will retry if attempts remaining
         this.handleCrash();
@@ -1835,10 +2004,24 @@ class BackendManager {
       return;
     }
 
-    if (!this.process || this.isShuttingDown) {
-      return;
-    }
+    // Nothing starts a daemon from here until start() is called again.
+    clearTimeout(this.crashTimer);
+    this.crashTimer = null;
+    this.cancelStart();
+    this.announcedPort = null; // waiters get the next start's port
 
+    if (this.stopping) return this.stopping;
+    if (!this.process) return;
+
+    this.stopping = this.stopChild(this.process).finally(() => {
+      this.stopping = null;
+    });
+    return this.stopping;
+  }
+
+  /** SIGTERM `child`, and SIGKILL it after shutdownTimeout. Resolves once it is gone. */
+  stopChild(child) {
+    this.stoppedOnPurpose.add(child);
     this.intentionalShutdown = true; // Mark as intentional shutdown
     this.isShuttingDown = true;
     log.info('[BackendManager] Stopping daemon gracefully...');
@@ -1853,7 +2036,6 @@ class BackendManager {
         this.process = null;
         this.isRunning = false;
         this.daemonPort = null;
-        this.announcedPort = null; // waiters get the next start's port
         this.isShuttingDown = false;
         this.intentionalShutdown = false; // Reset for next start
         resolve();
@@ -1861,19 +2043,17 @@ class BackendManager {
 
       // Set a timeout for forced kill
       const forceKillTimeout = setTimeout(() => {
-        if (this.process && !this.process.killed) {
-          log.warn('[BackendManager] Force killing daemon after timeout');
-          try {
-            this.process.kill('SIGKILL');
-          } catch (e) {
-            log.error('Error force killing:', e);
-          }
+        log.warn('[BackendManager] Force killing daemon after timeout');
+        try {
+          child.kill('SIGKILL');
+        } catch (e) {
+          log.error('Error force killing:', e);
         }
         cleanup();
       }, this.shutdownTimeout);
 
       // Listen for exit
-      this.process.once('exit', (code, signal) => {
+      child.once('exit', (code, signal) => {
         log.info(`[BackendManager] Daemon exited gracefully (code: ${code}, signal: ${signal})`);
         clearTimeout(forceKillTimeout);
         cleanup();
@@ -1881,7 +2061,7 @@ class BackendManager {
 
       // Try graceful shutdown with SIGTERM
       try {
-        this.process.kill('SIGTERM');
+        child.kill('SIGTERM');
       } catch (error) {
         log.error('Error sending SIGTERM:', error);
         clearTimeout(forceKillTimeout);
@@ -1959,6 +2139,7 @@ class BackendManager {
 
   // Emergency cleanup - called on app crash
   emergencyStop() {
+    this.cancelStart();
     if (this.process && !this.process.killed) {
       try {
         this.process.kill('SIGKILL');
@@ -1986,5 +2167,8 @@ BackendManager.CRED_REPAIR_MAX_BACKOFF_MS = 30_000;
 // fine enough not to add noticeable latency on top of the backoff above,
 // since maybeRepairDaemonCredentials decides for itself whether it is due.
 BackendManager.CRED_REPAIR_TICK_MS = 1_000;
+
+BackendManager.StartCancelledError = StartCancelledError;
+BackendManager.CredentialsStillSettlingError = CredentialsStillSettlingError;
 
 module.exports = BackendManager;

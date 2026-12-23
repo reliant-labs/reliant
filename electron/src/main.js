@@ -56,7 +56,7 @@ const { handleUncaughtException } = require("./uncaught-exception");
 const path = require("path");
 const fs = require("fs");
 const BackendManager = require("./backend-manager");
-const { LeftoverStillRunningError, startPastLeftover } = require("./daemon-ownership");
+const { startPastLeftover } = require("./daemon-ownership");
 const {
   defaultAccelerators,
   resolveMenuAccelerators,
@@ -1410,8 +1410,7 @@ async function restartBackendForAuthPrincipalChange(previousSession, nextSession
   });
 
   const restartStart = Date.now();
-  await backendManager.stop();
-  const port = await backendManager.start();
+  const port = await backendManager.restart();
   log.info('[Auth] Backend restart complete', {
     reason,
     port,
@@ -1907,8 +1906,7 @@ ipcMain.handle("show-notification", (event, options) => {
 ipcMain.handle("restart-backend", async () => {
   if (backendManager) {
     try {
-      await backendManager.stop();
-      const port = await backendManager.start();
+      const port = await backendManager.restart();
 
       // Send new port to all windows
       BrowserWindow.getAllWindows().forEach((window) => {
@@ -2481,6 +2479,7 @@ function surfaceMainWindowAfterBrowser() {
 
 ipcMain.handle("auth:load", async () => {
   try {
+    if (backendManager) await backendManager.handSessionToRenderer();
     // Report an unreadable blob to the renderer instead of letting it look
     // like "no session" — see buildAuthLoadReply for why that distinction is
     // the whole bug. `takeLoadFailure` drains an incident discovered by an
@@ -4165,10 +4164,19 @@ app.whenReady().then(async () => {
     // Not modal and not synchronous: the windows stay usable while it is open.
     const { response } = await dialog.showMessageBox({
       type: "warning",
-      message: "Reliant's daemon from last time is still running",
-      detail:
-        "It is finishing the work it had when Reliant closed. Agents can't use this computer until it stops. " +
-        "Try again in a moment, or reopen Reliant later.",
+      ...(error instanceof BackendManager.CredentialsStillSettlingError
+        ? {
+            message: "Reliant couldn't connect this computer yet",
+            detail:
+              "Checking your sign-in is taking too long. Agents can't use this computer until that works. " +
+              "Check your internet connection and try again, or reopen Reliant later.",
+          }
+        : {
+            message: "Reliant's daemon from last time is still running",
+            detail:
+              "It is finishing the work it had when Reliant closed. Agents can't use this computer until it stops. " +
+              "Try again in a moment, or reopen Reliant later.",
+          }),
       buttons: ["Try Again", "Not Now"],
       defaultId: 0,
       cancelId: 1,
@@ -4190,8 +4198,8 @@ app.whenReady().then(async () => {
     return port;
   }).catch((error) => {
     log.error("Failed to start backend:", error);
-    // The person has already seen, and answered, what a leftover daemon means.
-    if (!(error instanceof LeftoverStillRunningError)) {
+    // The person has already answered the Try Again dialog, or is quitting.
+    if (!error.canTryAgain && !(error instanceof BackendManager.StartCancelledError)) {
       dialog.showErrorBox(
         "Backend Error",
         "Failed to start the backend service. Please check the logs and try again."

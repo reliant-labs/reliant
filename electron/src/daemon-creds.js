@@ -891,8 +891,10 @@ function daemonPATIsSettled({ authStorage, apiUrl, logger }) {
  *   gatewayUrl?: string,
  *   authUrl?: string,
  *   authAnonKey?: string,
+ *   refreshExclusively?: (refresh: () => Promise<void>) => Promise<void>,
  *   logger?: { debug?: Function, info?: Function, warn?: Function, error?: Function },
- * }} args
+ * }} args `refreshExclusively` runs the session refresh, its save included, or
+ *   rejects when someone else now refreshes that session.
  */
 async function ensureDaemonPATForOrigin({
   authStorage,
@@ -901,6 +903,7 @@ async function ensureDaemonPATForOrigin({
   gatewayUrl,
   authUrl,
   authAnonKey,
+  refreshExclusively = (refresh) => refresh(),
   logger,
 }) {
   const log = logger || NOOP_LOGGER;
@@ -1003,8 +1006,10 @@ async function ensureDaemonPATForOrigin({
     if (canRefresh && sessionNeedsRefresh(session)) {
       log.info?.('[daemon-creds] ensureDaemonPATForOrigin: stored access token expired/expiring — refreshing session before mint');
       try {
-        applyRefreshedSession(
-          await refreshSupabaseSession({ authUrl, anonKey: authAnonKey, session, logger: log })
+        await refreshExclusively(async () =>
+          applyRefreshedSession(
+            await refreshSupabaseSession({ authUrl, anonKey: authAnonKey, session, logger: log })
+          )
         );
       } catch (refreshErr) {
         // Not fatal: fall through and mint with the stored token — identical
@@ -1037,8 +1042,10 @@ async function ensureDaemonPATForOrigin({
       }
       log.info?.('[daemon-creds] ensureDaemonPATForOrigin: mint got 401 — refreshing session and retrying once');
       try {
-        applyRefreshedSession(
-          await refreshSupabaseSession({ authUrl, anonKey: authAnonKey, session, logger: log })
+        await refreshExclusively(async () =>
+          applyRefreshedSession(
+            await refreshSupabaseSession({ authUrl, anonKey: authAnonKey, session, logger: log })
+          )
         );
       } catch (refreshErr) {
         log.warn?.('[daemon-creds] ensureDaemonPATForOrigin: session refresh after 401 failed, falling back to daemon flow:', refreshErr.message);

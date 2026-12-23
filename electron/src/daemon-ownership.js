@@ -134,19 +134,21 @@ class LeftoverStillRunningError extends Error {
   constructor(pid) {
     super(`Leftover daemon PID ${pid} is still draining or its exit could not be verified. Please retry startup shortly.`);
     this.name = 'LeftoverStillRunningError';
+    this.canTryAgain = true;
   }
 }
 
 /**
- * `start()`, asked again for as long as a leftover daemon is still running and
- * `tryAgain(error)` resolves true. Any other failure is thrown at once.
+ * `start()`, asked again for as long as it fails on something that passes by
+ * itself (`canTryAgain`: a leftover daemon still running) and `tryAgain(error)`
+ * resolves true. Any other failure is thrown at once.
  */
 async function startPastLeftover(start, tryAgain) {
   for (;;) {
     try {
       return await start();
     } catch (error) {
-      if (!(error instanceof LeftoverStillRunningError) || !(await tryAgain(error))) throw error;
+      if (!error.canTryAgain || !(await tryAgain(error))) throw error;
     }
   }
 }
