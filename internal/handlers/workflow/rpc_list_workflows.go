@@ -169,10 +169,12 @@ func (s *Service) ListWorkflows(
 
 	// 3. Load user's workflows from database (user-owned, available across all projects).
 	// Default listing is chat-safe: only workflows a run would accept — status
-	// complete, visible, and passing validation NOW (validity is never stored;
-	// a complete workflow can fall behind a stricter validator). Management UIs
-	// such as the Workflow Hub opt into every workflow, drafts included, with
-	// include_hidden=true; each carries its status and current findings.
+	// complete, visible, and passing validation NOW (validity is never stored
+	// with the workflow, only remembered by this process while nothing it
+	// depends on changes; a complete workflow can fall behind a stricter
+	// validator). Management UIs such as the Workflow Hub opt into every
+	// workflow, drafts included, with include_hidden=true; each carries its
+	// status and current findings.
 	drafts, draftsErr := catalog.Drafts()
 	if draftsErr != nil {
 		logging.ErrorContext(ctx, "Failed to list workflows from database", "error", draftsErr, "user_id", userID, "include_hidden", req.Msg.GetIncludeHidden())
@@ -193,7 +195,14 @@ func (s *Service) ListWorkflows(
 			if !req.Msg.GetIncludeHidden() && (draft.IsHidden || draft.Status != db.WorkflowDraftStatusComplete) {
 				continue
 			}
-			check := validateWorkflowDefinitionWith([]byte(draft.Definition), validationLoader)
+			// The caller is gone: what is left to validate is for nobody.
+			if err := ctx.Err(); err != nil {
+				return nil, svcerr.Wrap(err)
+			}
+			check, err := validateSavedWorkflow(ctx, userID, []byte(draft.Definition), validationLoader)
+			if err != nil {
+				return nil, svcerr.Wrap(err)
+			}
 			if !req.Msg.GetIncludeHidden() && !check.valid() {
 				continue
 			}
