@@ -286,7 +286,7 @@ func TestPurgeClaimRollsBackWhenAppIntentFails(t *testing.T) {
 	require.NoError(t, err)
 	p, err := store.GetProject(owner, f.repo.ORM(), f.project)
 	require.NoError(t, err)
-	err = f.purges.ClaimProjectPurgeNow(owner, f.project, core.ProjectDecision{OwnerUserID: p.UserID, OrgID: p.OrgID})
+	_, err = f.purges.ClaimProjectPurgeNow(owner, f.project, core.ProjectDecision{OwnerUserID: p.UserID, OrgID: p.OrgID})
 	require.ErrorContains(t, err, "app intent failed")
 	p, err = store.GetProject(owner, f.repo.ORM(), f.project)
 	require.NoError(t, err)
@@ -303,7 +303,8 @@ func TestPurgeClaimRetainsAppsAfterRequestCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(owner)
 	p, err := store.GetProject(owner, f.repo.ORM(), f.project)
 	require.NoError(t, err)
-	require.NoError(t, f.purges.ClaimProjectPurgeNow(ctx, f.project, core.ProjectDecision{OwnerUserID: p.UserID, OrgID: p.OrgID}))
+	claim, err := f.purges.ClaimProjectPurgeNow(ctx, f.project, core.ProjectDecision{OwnerUserID: p.UserID, OrgID: p.OrgID})
+	require.NoError(t, err)
 	cancel() // No inline attempt survives the request.
 	rows, err := store.ListAppDeletions(owner, f.repo.ORM(), f.project)
 	require.NoError(t, err)
@@ -312,7 +313,7 @@ func TestPurgeClaimRetainsAppsAfterRequestCancellation(t *testing.T) {
 		assert.Equal(t, store.AppDeletionWantPurgeNow, row.Want)
 		assert.Equal(t, store.AppDeletionStatePending, row.State)
 	}
-	_, err = f.purges.PurgeClaimedProject(owner, f.project, f.owner)
+	_, err = f.purges.PurgeClaimedProject(owner, claim)
 	require.NoError(t, err)
 	worker := projectappdelete.New(projectappdelete.Deps{DB: f.repo.ORM(), ControlPlane: cp, Now: func() time.Time { return deleteNow }})
 	_, err = worker.Converge(owner, time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC), 50)

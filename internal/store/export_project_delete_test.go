@@ -13,7 +13,7 @@ import (
 func DeleteUserProjectInSlices(ctx context.Context, db orm.Context, id, userID string, messages, rows int) error {
 	sizes := defaultProjectDeleteSizes
 	sizes.messages, sizes.rows = messages, rows
-	return deleteUserProject(ctx, db, id, userID, sizes)
+	return deleteUserProject(ctx, db, id, userID, nil, sizes)
 }
 
 // ChatIndexTx is the transaction each thinning slice of a project's delete, and

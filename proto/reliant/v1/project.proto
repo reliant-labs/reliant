@@ -574,9 +574,10 @@ message Project {
   optional string delete_after = 18;
   // Who scheduled the deletion: the owner, or an org admin.
   optional string deleted_by_user_id = 19;
-  // When a purge began deleting the project (RFC 3339); from then on it
-  // cannot be restored, only purged (PurgeProjectNow resumes it). Set only
-  // by ListDeletedProjects with include_purging.
+  // When a purge took the project, or last renewed its hold on it (RFC 3339):
+  // it moves while the purge runs. Once set the project cannot be restored,
+  // only purged (PurgeProjectNow resumes it). Set only by ListDeletedProjects
+  // with include_purging.
   optional string purge_started_at = 20;
   // remote_key is remote_url reduced to the repository it names: on GitHub,
   // GitLab and Bitbucket the SSH and HTTPS forms of one repository share it;

@@ -582,9 +582,10 @@ type Project struct {
 	DeleteAfter *string `protobuf:"bytes,18,opt,name=delete_after,json=deleteAfter,proto3,oneof" json:"delete_after,omitempty"`
 	// Who scheduled the deletion: the owner, or an org admin.
 	DeletedByUserId *string `protobuf:"bytes,19,opt,name=deleted_by_user_id,json=deletedByUserId,proto3,oneof" json:"deleted_by_user_id,omitempty"`
-	// When a purge began deleting the project (RFC 3339); from then on it
-	// cannot be restored, only purged (PurgeProjectNow resumes it). Set only
-	// by ListDeletedProjects with include_purging.
+	// When a purge took the project, or last renewed its hold on it (RFC 3339):
+	// it moves while the purge runs. Once set the project cannot be restored,
+	// only purged (PurgeProjectNow resumes it). Set only by ListDeletedProjects
+	// with include_purging.
 	PurgeStartedAt *string `protobuf:"bytes,20,opt,name=purge_started_at,json=purgeStartedAt,proto3,oneof" json:"purge_started_at,omitempty"`
 	// remote_key is remote_url reduced to the repository it names: on GitHub,
 	// GitLab and Bitbucket the SSH and HTTPS forms of one repository share it;

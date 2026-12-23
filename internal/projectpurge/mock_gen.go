@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=848aa2f92eeac8270a61ef8f97a55bd1566ce40302231c2912d301bec148a7d7
+// forge:hash=976681814b1bb0a79690675a811c89eebb78e2b7c7a22027fb51c5e4dccbf16b
 
 // MockService is a test mock for the Service interface.
 //
@@ -30,8 +30,8 @@ type MockService struct {
 	contractkit.Recorder
 	ScheduleProjectDeletionFunc func(context.Context, string, string, time.Time, core.ProjectDecision) (core.ProjectDeletion, error)
 	RestoreProjectFunc          func(context.Context, string, core.ProjectDecision) ([]string, error)
-	ClaimProjectPurgeNowFunc    func(context.Context, string, core.ProjectDecision) error
-	PurgeClaimedProjectFunc     func(context.Context, string, string) ([]string, error)
+	ClaimProjectPurgeNowFunc    func(context.Context, string, core.ProjectDecision) (core.ProjectPurgeClaim, error)
+	PurgeClaimedProjectFunc     func(context.Context, core.ProjectPurgeClaim) ([]string, error)
 	ListDeletedProjectsFunc     func(context.Context, string, *core.OrgScope, bool) ([]*core.Project, error)
 	PurgeDueProjectsFunc        func(context.Context, time.Time, time.Duration, int) (Result, error)
 }
@@ -55,19 +55,19 @@ func (m *MockService) RestoreProject(ctx context.Context, id string, decided cor
 }
 
 // ClaimProjectPurgeNow records the call and delegates to ClaimProjectPurgeNowFunc when set.
-func (m *MockService) ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) error {
+func (m *MockService) ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) (core.ProjectPurgeClaim, error) {
 	m.Recorder.Record("ClaimProjectPurgeNow", ctx, id, decided)
 	if m.ClaimProjectPurgeNowFunc != nil {
 		return m.ClaimProjectPurgeNowFunc(ctx, id, decided)
 	}
-	return contractkit.MockNotSet("MockService", "ClaimProjectPurgeNow")
+	return *new(core.ProjectPurgeClaim), contractkit.MockNotSet("MockService", "ClaimProjectPurgeNow")
 }
 
 // PurgeClaimedProject records the call and delegates to PurgeClaimedProjectFunc when set.
-func (m *MockService) PurgeClaimedProject(ctx context.Context, id string, owner string) ([]string, error) {
-	m.Recorder.Record("PurgeClaimedProject", ctx, id, owner)
+func (m *MockService) PurgeClaimedProject(ctx context.Context, claim core.ProjectPurgeClaim) ([]string, error) {
+	m.Recorder.Record("PurgeClaimedProject", ctx, claim)
 	if m.PurgeClaimedProjectFunc != nil {
-		return m.PurgeClaimedProjectFunc(ctx, id, owner)
+		return m.PurgeClaimedProjectFunc(ctx, claim)
 	}
 	return nil, contractkit.MockNotSet("MockService", "PurgeClaimedProject")
 }
@@ -164,8 +164,7 @@ func (m *MockService) ClaimProjectPurgeNowCalls() []MockServiceClaimProjectPurge
 // field per parameter.
 type MockServicePurgeClaimedProjectCall struct {
 	Ctx   context.Context
-	ID    string
-	Owner string
+	Claim core.ProjectPurgeClaim
 }
 
 // PurgeClaimedProjectCalls returns every recorded PurgeClaimedProject call, oldest first, with
@@ -175,8 +174,7 @@ func (m *MockService) PurgeClaimedProjectCalls() []MockServicePurgeClaimedProjec
 	for _, c := range m.Recorder.Calls("PurgeClaimedProject") {
 		var r MockServicePurgeClaimedProjectCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.Owner, _ = c.Args[2].(string)
+		r.Claim, _ = c.Args[1].(core.ProjectPurgeClaim)
 		out = append(out, r)
 	}
 	return out
