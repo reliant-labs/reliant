@@ -74,6 +74,7 @@ RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE kind=string flag="" default="168h" requ
 RELIANT_IDLE_RECLAIM_SCRATCH_STRIP_IDLE kind=string flag="" default="48h" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_IDLE_RECLAIM_STALE_WORK kind=string flag="" default="48h" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE kind=string flag="" default="72h" required=false optional=false sensitive=false allowed=[] aliases=[]
+RELIANT_LINEAR_WEBHOOK_SECRET kind=string flag="" default="" required=false optional=true sensitive=true allowed=[] aliases=[]
 RELIANT_LLM_STREAM_CONTENT_STALL_TIMEOUT kind=google.protobuf.Duration flag="" default="5m" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_LLM_STREAM_IDLE_TIMEOUT kind=google.protobuf.Duration flag="" default="90s" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT kind=google.protobuf.Duration flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]

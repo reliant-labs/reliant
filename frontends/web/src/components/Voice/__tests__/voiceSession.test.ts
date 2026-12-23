@@ -755,8 +755,12 @@ describe("VoiceSession", () => {
     expect(last().every((b) => b === 0)).toBe(true);
     expect(t.session.level()).toBe(0);
     expect(t.session.getState().muted).toBe(true);
+    t.clock.now += 100;
     t.session.setMuted(false);
-    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: 2 });
+    // Said while muted, and only arriving now: the page was busy.
+    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now - 20 });
+    expect(last().every((b) => b === 0)).toBe(true);
+    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now });
     expect(last()[0]).toBe(9);
   });
 

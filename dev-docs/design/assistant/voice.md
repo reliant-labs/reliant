@@ -417,6 +417,15 @@ spawn family. `remember` saves for the person alone, never for a project's
 other readers. `find_chats` matches titles by word when the phrase as spoken
 finds nothing.
 
+**A list that is cut says so.** One that is cut without a word is taken for all
+there is: the voice told someone with 9 chats from yesterday that there were
+none. So each of these tools says what it left out, outside the quoted text.
+Without a query, `find_chats` gives the 8 newest chats in full and the older
+ones, of the 100 most recent, by day: each day with its count and some titles.
+When it gets too long, titles go, never a day. It ends with where the list ends
+if there are older chats. Days and times are the person's own, in the time zone
+the prompt names, not the server's UTC.
+
 **Bounds.** 12 seconds and 8,000 characters a call; untrusted text arrives
 labelled and quoted, with links and empty fields dropped.
 
@@ -645,8 +654,8 @@ still open (#5436).
   delegate per project.)
 - **One call per user** (`concurrent_limit`), and one per app: the mic in
   another chat during a call returns to the call instead of starting one.
-- **Mic capture uses `ScriptProcessorNode`** (deprecated; 64 ms buffers). An
-  AudioWorklet needs a module URL the CSP's worker rules do not cover yet.
+- **Where the browser has no AudioWorklet, a busy page loses words.** The mic
+  is then read with a `ScriptProcessorNode`, on the page's own thread.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.

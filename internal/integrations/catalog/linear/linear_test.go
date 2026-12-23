@@ -123,7 +123,12 @@ func TestLinearConnectionShape(t *testing.T) {
 	assert.Equal(t, "https://api.linear.app", conn.GetBaseUrl())
 	assert.Empty(t, conn.GetAllowedHosts())
 	assert.False(t, conn.GetAllowAnyPublicHost())
-	assert.Empty(t, m.GetTriggers(), "Linear's triggers ship with its webhook receiver, not before")
+	var events []string
+	for _, tr := range m.GetTriggers() {
+		events = append(events, tr.GetEvents()...)
+	}
+	assert.Equal(t, []string{"issue.created", "issue.labeled", "issue.state_changed", "issue.assigned", "issue.updated", "comment.created"}, events,
+		"the six events the webhook parser emits (internal/integrations/webhook/linear)")
 	require.Len(t, conn.GetAuth(), 1, "OAuth only: an API key creates no webhook, so its triggers could never fire")
 	oa, ok := manifest.Method(conn, manifest.AuthOAuth2)
 	require.True(t, ok)

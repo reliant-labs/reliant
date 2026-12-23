@@ -177,6 +177,13 @@ func (idx *Index) Search(q Query) (*Result, error) {
 		if matches[i].score != matches[j].score {
 			return matches[i].score > matches[j].score
 		}
+		// Ties sort by ref without its "@<major>", so an action comes before
+		// its dotted variants (issue.comment before issue.comment.list; with
+		// the version left on, "." sorts before "@").
+		bi, bj := unversioned(matches[i].entry.Ref), unversioned(matches[j].entry.Ref)
+		if bi != bj {
+			return bi < bj
+		}
 		return matches[i].entry.Ref < matches[j].entry.Ref
 	})
 
@@ -196,6 +203,14 @@ func (idx *Index) Search(q Query) (*Result, error) {
 		res.NextPageToken = encodePageToken(end, q.fingerprint())
 	}
 	return res, nil
+}
+
+// unversioned is a ref without its "@<major>" suffix.
+func unversioned(ref string) string {
+	if i := strings.LastIndexByte(ref, '@'); i >= 0 {
+		return ref[:i]
+	}
+	return ref
 }
 
 func facets(counts map[string]int) []Facet {

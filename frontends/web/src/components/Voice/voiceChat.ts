@@ -206,6 +206,8 @@ function isSecretApproval(a: Approval): boolean {
 
 /** How far back a look at the chat goes. */
 const HISTORY_ROWS = 60;
+/** The latest reports call_status gives. */
+const MAX_REPORTS = 5;
 /** One attempt to send a request, so that a lost answer leaves time for another. */
 const SEND_TIMEOUT_MS = 6_000;
 /** How long poll() looks for the answer to a request that was not confirmed in time. */
@@ -349,6 +351,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       res.chat,
       root.filter((m) => m.displayStyle !== DisplayStyle.TRANSCRIPT || m.seq <= first),
       VIEW_CHARS,
+      page.hasMore,
     );
     return text && untrustedBlock("The chat", text, VIEW_CHARS);
   }
@@ -399,7 +402,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     if (spawned) agents.set(spawned[1], typeof request.args.title === "string" ? request.args.title : clip(String(request.args.prompt ?? ""), 60));
     const result = content.replace(/<system>[\s\S]*?<\/system>/g, "");
     // What a sub-agent is doing is in its own words.
-    return { ok: true, result: request.tool === "spawn_status" ? untrustedQuote("Status", result, 1200) : clip(result, 600) };
+    return { ok: true, result: request.tool === "spawn_status" ? untrustedBlock("Status", result, 1200) : clip(result, 600) };
   }
 
   /**
@@ -489,9 +492,9 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       history(id),
     ]);
     if (unconfirmed.length > 0) await settleUnconfirmed(id, msgs);
-    const reports = msgs
-      .filter((m) => m.sender && m.sender.kind !== AgentMessageKind.UNSPECIFIED)
-      .slice(-5)
+    const reported = msgs.filter((m) => m.sender && m.sender.kind !== AgentMessageKind.UNSPECIFIED);
+    const reports = reported
+      .slice(-MAX_REPORTS)
       .map((m) => ({
         agent: m.sender?.title || m.sender?.threadId,
         kind: AgentMessageKind[m.sender?.kind ?? 0]?.toLowerCase(),
@@ -516,6 +519,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       sub_agents_working: res.chat?.workingThreads ?? 0,
       sub_agents: [...agents].map(([agentId, title]) => ({ agent_id: agentId, title })),
       recent_reports: reports,
+      ...(reported.length > reports.length || msgs.length >= HISTORY_ROWS ? { reports_note: `Only the latest reports are shown, at most ${MAX_REPORTS}; there may be earlier ones.` } : {}),
       questions: questions.questions.map((q) => (isSecretQuestion(q) ? "A sub-agent needs something in the app." : untrustedQuote("Question", questionText(q), 200))),
       approvals_waiting: pendingApprovals.length,
     });

@@ -77,6 +77,7 @@
     Webhooks: webhook.RegistryConfig {
       SlackSigningSecret: "slack-signing"
       GitHubWebhookSecret: "gh-webhook"
+      LinearWebhookSecret: "linear-webhook"
       OAuthClients: func(set=false)
       PublicURL: "https://public.surface.test"
       TestIntegrationSecret: "test-integration"
