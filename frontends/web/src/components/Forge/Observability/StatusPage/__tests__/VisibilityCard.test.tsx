@@ -14,7 +14,7 @@
 
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
@@ -379,6 +379,49 @@ describe("the preview", () => {
     expect(frame.getAttribute("sandbox")).toBe("");
     expect(screen.getByText("Exactly what visitors would see if you published now. Nobody outside your organization can see it.")).toBeInTheDocument();
     expect(fake.callsOf("PreviewStatusPage")[0].req).toMatchObject({ environmentId: "env-prod" });
+  });
+
+  it("says links work on the published page only", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    mount(statusFake({ incidents: [], publication: fakePublication() }));
+    await user.click(within(await card()).getByTestId("status-visibility-preview"));
+    expect(await screen.findByTestId("status-preview-links")).toHaveTextContent("Links work on the published page, not in this preview.");
+  });
+
+  it("a frame's first load never re-reads; a link clicked inside it (a second load) re-reads exactly once and starts the frame over", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const fake = statusFake({ incidents: [], publication: fakePublication() });
+    mount(fake);
+    await user.click(within(await card()).getByTestId("status-visibility-preview"));
+    const first = await screen.findByTestId("status-preview-frame");
+    // The frame's own first load (jsdom loads a srcdoc frame, as a browser does) re-reads nothing.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.callsOf("PreviewStatusPage")).toHaveLength(1);
+    // The page's own Reload (or any link) navigates the frame: its second load.
+    fireEvent.load(first);
+    await waitFor(() => expect(fake.callsOf("PreviewStatusPage")).toHaveLength(2));
+    const second = await screen.findByTestId("status-preview-frame");
+    expect(second).not.toBe(first);
+    expect(second.getAttribute("srcdoc")).toBe(PREVIEW_HTML);
+    // The new frame's own first load is not a click: no loop.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.callsOf("PreviewStatusPage")).toHaveLength(2);
+  });
+
+  it("says so plainly when the re-read after a click inside the frame fails, never a blank frame", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const fake = statusFake({ incidents: [], publication: fakePublication() });
+    mount(fake);
+    await user.click(within(await card()).getByTestId("status-visibility-preview"));
+    const frame = await screen.findByTestId("status-preview-frame");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.callsOf("PreviewStatusPage")).toHaveLength(1);
+    fake.refuse("PreviewStatusPage", new ConnectError("storage returned 503 Service Unavailable", Code.Unavailable));
+    fireEvent.load(frame);
+    const error = await screen.findByTestId("status-preview-error");
+    expect(error).toHaveTextContent("The preview couldn’t be built right now");
+    expect(error).not.toHaveTextContent("503");
+    expect(screen.queryByTestId("status-preview-frame")).toBeNull();
   });
 
   it("says so when the preview cannot be built, never a raw error", async () => {

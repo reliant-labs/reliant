@@ -278,9 +278,13 @@ export interface PreviewDialogProps {
  * https:). `sandbox=""` gives it an opaque origin with no scripts, forms or
  * top navigation: the page has no script, and must never reach the console.
  *
- * THE PAGE'S OWN "Reload" LINK navigates the frame to itself, which a srcdoc
- * frame cannot load. So a second load of the frame is taken as that click:
- * the preview is read again and the frame starts over with the new bytes.
+ * THE PAGE'S LINKS resolve against the console's URL (a srcdoc frame's base),
+ * so its own "Reload" (href="") loads the console page into the frame,
+ * script-less and blank, and an outside link loads that site. A second load
+ * of one mounted frame is taken as such a click: the preview is read again
+ * and the frame starts over with the bytes (the first load of each mount
+ * never counts, so this cannot loop; a failed re-read says so instead of a
+ * blank frame). The caption says links work on the published page only.
  * The page's headline turns into "Last known: …" after 2 minutes; the
  * preview is re-read every minute (useStatusPagePreview), so it never does
  * here.
@@ -336,16 +340,21 @@ export function PreviewDialog({ open, onClose, environmentId, live, onPublish }:
           The preview couldn’t be built right now. The page itself is not affected. Close this and try again in a moment.
         </p>
       ) : (
-        <iframe
-          key={`${generation}`}
-          title={live ? "The public status page" : "Preview of the public status page"}
-          sandbox=""
-          referrerPolicy="no-referrer"
-          srcDoc={html}
-          onLoad={onFrameLoad}
-          className="block h-[620px] max-h-[70vh] w-full rounded-lg border border-border/60"
-          data-testid="status-preview-frame"
-        />
+        <div className="space-y-2">
+          <p className="text-meta text-ink-muted" data-testid="status-preview-links">
+            Links work on the published page, not in this preview.
+          </p>
+          <iframe
+            key={`${generation}`}
+            title={live ? "The public status page" : "Preview of the public status page"}
+            sandbox=""
+            referrerPolicy="no-referrer"
+            srcDoc={html}
+            onLoad={onFrameLoad}
+            className="block h-[620px] max-h-[70vh] w-full rounded-lg border border-border/60"
+            data-testid="status-preview-frame"
+          />
+        </div>
       )}
     </Modal>
   );
