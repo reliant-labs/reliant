@@ -51,6 +51,7 @@ import Button from "@/components/forge-ui/button";
 import { cn } from "@/lib/utils";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
 import {
+  editOutcome,
   listMemberPermissions,
   memberPermissionErrorMessage,
   updateMemberPermissions,
@@ -85,6 +86,33 @@ export function MemberPermissions(props: MemberPermissionsProps = {}) {
   // Separate lifetimes also protect A → B → A: A's first request must not
   // overwrite a newer roster merely because the selected id matches again.
   return <OrgMemberPermissions key={orgId ?? ""} orgId={orgId} {...props} />;
+}
+
+/** What the page says about one member whose permissions it may be wrong about. */
+interface Notice {
+  email: string;
+  text: string;
+  /** Still unknown: the warning stays, with a way to read again. */
+  unsettled: boolean;
+}
+
+function sameSet(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((s) => b.includes(s));
+}
+
+/** Whether two complete sets grant the same, in any order. */
+function sameEdit(a: Edit, b: Edit): boolean {
+  const bound = (e: Edit) => e.environmentGrants.filter((g) => g.scopes.length > 0);
+  const ab = bound(a);
+  const bb = bound(b);
+  return (
+    sameSet(a.scopes, b.scopes) &&
+    ab.length === bb.length &&
+    ab.every((g) => {
+      const other = bb.find((h) => h.environmentId === g.environmentId);
+      return other !== undefined && sameSet(g.scopes, other.scopes);
+    })
+  );
 }
 
 /** Whom to show with nothing chosen: the first member whose grants this page edits. */
@@ -167,6 +195,68 @@ function OrgMemberPermissions({
   // An ambiguous burst stays unresolved until an authoritative read completes,
   // even if another edit starts (and is refused) while that read is pending.
   const unresolved = useRef(new Set<string>());
+  // Members unresolved because an edit's answer was lost (editOutcome), and
+  // the last complete set sent for each: what a re-read is compared with.
+  const lostAnswer = useRef(new Set<string>());
+  const attempted = useRef(new Map<string, Edit>());
+  // Per member, unlike `error`: an edit to someone else never clears it, and
+  // an unsettled one stays until a re-read succeeds.
+  const [notices, setNotices] = useState<Record<string, Notice>>({});
+  const notify = (userId: string, notice: Notice | null) =>
+    setNotices((current) => {
+      const next = { ...current };
+      if (notice) next[userId] = notice;
+      else delete next[userId];
+      return next;
+    });
+  const applyTo = (userId: string, edit: Edit) =>
+    setMembers((current) => current.map((m) => (m.userId === userId ? { ...m, ...edit } : m)));
+
+  // Read what the server holds for one unresolved member and show it. A newer
+  // edit invalidates the read, and arranges its own when it settles.
+  const reread = async ({ userId, email }: Pick<Member, "userId" | "email">) => {
+    if (!orgId) return;
+    const asOf = operations.current.get(userId);
+    try {
+      const res = await listMemberPermissions(orgId);
+      if (!isCurrent() || operations.current.get(userId) !== asOf) return;
+      const lost = lostAnswer.current.has(userId);
+      unresolved.current.delete(userId);
+      lostAnswer.current.delete(userId);
+      const fresh = res.members.find((m) => m.userId === userId);
+      if (!fresh) {
+        confirmed.current.delete(userId);
+        setMembers((current) => current.filter((m) => m.userId !== userId));
+        notify(userId, { email, unsettled: false, text: `${email} is no longer in this organization, so their permissions are not shown.` });
+        return;
+      }
+      const held: Edit = { scopes: fresh.scopes, environmentGrants: fresh.environmentGrants };
+      confirmed.current.set(userId, held);
+      applyTo(userId, held);
+      if (!lost) {
+        notify(userId, null);
+        return;
+      }
+      const sent = attempted.current.get(userId);
+      const saved = sent !== undefined && sameEdit(sent, held);
+      notify(userId, {
+        email,
+        unsettled: false,
+        text: `The answer to your change to ${email}'s permissions was lost. Reading them again shows ${saved ? "your change was saved" : "your change was not saved"}; what is shown is what they hold now.`,
+      });
+    } catch (err) {
+      if (!isCurrent() || operations.current.get(userId) !== asOf) return;
+      console.error("Failed to re-read member permissions:", err);
+      notify(userId, {
+        email,
+        unsettled: true,
+        text: lostAnswer.current.has(userId)
+          ? `The answer to your change to ${email}'s permissions was lost, and reading them again failed, so what is shown may not be what they hold.`
+          : `Could not confirm what ${email} now holds: reading their permissions again failed, so what is shown may not be what they hold.`,
+      });
+    }
+  };
+
   const save = async (member: Member, next: Edit) => {
     if (!orgId || !isCurrent()) return;
     const operation = (operations.current.get(member.userId) ?? 0) + 1;
@@ -181,41 +271,20 @@ function OrgMemberPermissions({
       confirmed.current.set(member.userId, { scopes: member.scopes, environmentGrants: member.environmentGrants });
     }
     const lastConfirmed = () => confirmed.current.get(member.userId)!;
-    const apply = (edit: Edit) =>
-      setMembers((current) =>
-        current.map((m) => (m.userId === member.userId ? { ...m, ...edit } : m))
-      );
+    const apply = (edit: Edit) => applyTo(member.userId, edit);
     const bump = (by: number) =>
       setSaving((s) => ({ ...s, [member.userId]: Math.max(0, (s[member.userId] ?? 0) + by) }));
+    // Once nothing is in flight for this member, show what the server holds.
     // Two overlapping updates both accepted: whichever the server applied last
     // is what it holds, and the order the answers arrived in does not say
-    // which. Read it rather than guess. A newer edit invalidates this read,
-    // but must arrange its own read when it settles.
-    const reread = async () => {
-      const asOf = operations.current.get(member.userId);
-      try {
-        const res = await listMemberPermissions(orgId);
-        if (!isCurrent() || operations.current.get(member.userId) !== asOf) return;
-        const fresh = res.members.find((m) => m.userId === member.userId);
-        if (!fresh) return;
-        const held: Edit = { scopes: fresh.scopes, environmentGrants: fresh.environmentGrants };
-        confirmed.current.set(member.userId, held);
-        unresolved.current.delete(member.userId);
-        apply(held);
-      } catch (err) {
-        if (!isCurrent()) return;
-        console.error("Failed to re-read member permissions:", err);
-        setError(`Could not confirm what ${member.email} now holds. Reload the page to see it.`);
-      }
-    };
-    // Once nothing is in flight for this member, show what the server holds.
+    // which. A lost answer says nothing either. Read it rather than guess.
     const settle = () => {
       burst.count -= 1;
       if (burst.count > 0) return;
       inFlight.current.delete(member.userId);
       if (burst.accepted > 1 || unresolved.current.has(member.userId)) {
         unresolved.current.add(member.userId);
-        void reread();
+        void reread(member);
         return;
       }
       apply(lastConfirmed());
@@ -229,7 +298,11 @@ function OrgMemberPermissions({
 
     // Optimistic, then reverted below if the server refuses.
     apply({ scopes: next.scopes, environmentGrants });
+    attempted.current.set(member.userId, { scopes: next.scopes, environmentGrants });
     setError(null);
+    // A settled notice about this member is answered by this edit; an
+    // unsettled one stays until a re-read succeeds.
+    if (!unresolved.current.has(member.userId)) notify(member.userId, null);
     bump(1);
     try {
       const updated = await updateMemberPermissions(member.userId, next.scopes, orgId, environmentGrants);
@@ -241,6 +314,21 @@ function OrgMemberPermissions({
       burst.accepted += 1;
       if (isLatest()) apply(answer);
     } catch (err) {
+      if (!isCurrent()) return;
+      if (editOutcome(err) === "unknown") {
+        // The server may have applied it and lost only the answer, so the
+        // confirmed set is no longer known: neither revert to it nor say
+        // nothing changed. settle() reads what the server holds.
+        console.error("Lost the answer to a member permissions update:", err);
+        unresolved.current.add(member.userId);
+        lostAnswer.current.add(member.userId);
+        notify(member.userId, {
+          email: member.email,
+          unsettled: true,
+          text: `The answer to your change to ${member.email}'s permissions was lost, so it is not known whether it was saved. Reading them again…`,
+        });
+        return;
+      }
       if (!isLatest()) return;
       console.error("Failed to update member permissions:", err);
       apply(lastConfirmed());
@@ -315,6 +403,28 @@ function OrgMemberPermissions({
           <p className="text-sm text-destructive-ink">{error}</p>
         </div>
       )}
+
+      {Object.entries(notices).map(([userId, notice]) => (
+        <div
+          key={userId}
+          role={notice.unsettled ? "alert" : "status"}
+          data-testid={`permissions-notice-${userId}`}
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3"
+        >
+          <p className="min-w-0 flex-1 text-sm text-warning-ink">{notice.text}</p>
+          {notice.unsettled && (
+            <Button
+              variant="outline"
+              size="xs"
+              aria-label={`Check ${notice.email} again`}
+              disabled={(saving[userId] ?? 0) > 0}
+              onClick={() => void reread({ userId, email: notice.email })}
+            >
+              Check again
+            </Button>
+          )}
+        </div>
+      ))}
 
       {!loading && !canAdminister && (
         <p className="text-xs text-muted-foreground">
