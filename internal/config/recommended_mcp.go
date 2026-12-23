@@ -3,6 +3,7 @@ package config
 import (
 	"embed"
 	"fmt"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 )
@@ -67,16 +68,21 @@ type MCPServerConfig struct {
 	Headers map[string]string `yaml:"headers,omitempty"`
 	Type    string            `yaml:"type"`
 	URL     string            `yaml:"url,omitempty"`
+	// DirScoped is MCPServer.DirScoped. The catalog's proto has no field for
+	// it, so InstallServer copies it from here onto a config that matches
+	// the entry (Matches).
+	DirScoped bool `yaml:"dirScoped,omitempty"`
 }
 
 // ToMCPServer converts MCPServerConfig to the internal MCPServer format
 func (c MCPServerConfig) ToMCPServer() MCPServer {
 	server := MCPServer{
-		Command: c.Command,
-		Args:    c.Args,
-		Headers: c.Headers,
-		Type:    MCPType(c.Type),
-		URL:     c.URL,
+		Command:   c.Command,
+		Args:      c.Args,
+		Headers:   c.Headers,
+		Type:      MCPType(c.Type),
+		URL:       c.URL,
+		DirScoped: c.DirScoped,
 	}
 
 	// Convert env from map to []string
@@ -88,6 +94,31 @@ func (c MCPServerConfig) ToMCPServer() MCPServer {
 	}
 
 	return server
+}
+
+// Matches reports whether server runs what this entry recommends: the same
+// transport and command and args for stdio, the same URL for http and sse,
+// each as written in the catalog with its ${VAR} references unexpanded. Env
+// values and headers are not compared: they hold what the user entered.
+//
+// A server that shares an entry's name but runs something else is the
+// user's own, as is one installed from an older version of the entry, so
+// what the entry requires does not apply to it.
+func (r RecommendedMCP) Matches(server MCPServer) bool {
+	want := r.Config.ToMCPServer()
+	if want.Type == "" {
+		want.Type = MCPStdio
+	}
+	if server.Type == "" {
+		server.Type = MCPStdio
+	}
+	if server.Type != want.Type {
+		return false
+	}
+	if want.Type == MCPStdio {
+		return server.Command == want.Command && slices.Equal(server.Args, want.Args)
+	}
+	return server.URL == want.URL
 }
 
 // LoadRecommendedMCPs loads the recommended MCPs from the embedded YAML file
