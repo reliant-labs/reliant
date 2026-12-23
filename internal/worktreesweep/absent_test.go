@@ -262,6 +262,7 @@ func TestSweep_FindingTheFolderForgetsTheAnswers(t *testing.T) {
 
 	f := newAbsentFixture()
 	require.NotEmpty(t, f.pass(t))
+	require.NotNil(t, f.row().CleanupMetadata, "the answer was remembered")
 	require.Contains(t, f.row().CleanupMetadata.LiveAbsent, "d")
 
 	f.now = f.now.Add(10 * time.Minute)
