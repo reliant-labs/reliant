@@ -123,10 +123,6 @@ func (c *client) Initialize(ctx context.Context) error {
 		// so a client spawned directly (tests, one-off CLI use) simply gets no
 		// substitution.
 		cmdArgs := append([]string(nil), launch.Args...)
-		if launch.Command == "uvx" && !hasArg(cmdArgs, "--native-tls") {
-			// Prefer uv's native-tls mode to use OS trust roots on managed/corporate machines.
-			cmdArgs = append([]string{"--native-tls"}, cmdArgs...)
-		}
 
 		// Resolve command via login shell so nvm/non-standard PATH entries are found.
 		finder := cmdutil.NewCommandFinder(launch.Command)
@@ -142,10 +138,8 @@ func (c *client) Initialize(ctx context.Context) error {
 
 		env = sanitizeMCPSubprocessEnv(env)
 
-		// uvx defaults to a bundled trust store which can miss enterprise/root CAs.
-		// Prefer native OS trust unless caller explicitly set UV_NATIVE_TLS.
-		if launch.Command == "uvx" && !hasEnvKey(env, "UV_NATIVE_TLS") {
-			env = append(env, "UV_NATIVE_TLS=1")
+		if launch.Command == "uvx" {
+			env = withUVSystemCerts(env)
 		}
 
 		// Start the process in its resolved directory. Unset until now, so every
@@ -654,13 +648,20 @@ func hasEnvKey(env []string, key string) bool {
 	return false
 }
 
-func hasArg(args []string, target string) bool {
-	for _, a := range args {
-		if a == target {
-			return true
+// withUVSystemCerts has uv trust the OS certificate store, which holds the
+// root CAs of managed and corporate machines that uv's bundled store lacks,
+// unless env already chooses a store. It is set through the environment, not
+// a flag, because uv renamed the setting: before 0.11 only UV_NATIVE_TLS is
+// read, from 0.11 UV_SYSTEM_CERTS is too, and from 0.14 UV_NATIVE_TLS is
+// ignored and the --native-tls flag is refused outright. A variable a version
+// does not know is ignored, so both are set.
+func withUVSystemCerts(env []string) []string {
+	for _, key := range []string{"UV_NATIVE_TLS", "UV_SYSTEM_CERTS", "UV_TLS_CA_STORE"} {
+		if hasEnvKey(env, key) {
+			return env
 		}
 	}
-	return false
+	return append(env, "UV_NATIVE_TLS=1", "UV_SYSTEM_CERTS=1")
 }
 
 func sanitizeMCPSubprocessEnv(env []string) []string {
