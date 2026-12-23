@@ -13,6 +13,31 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.79.0" description="December 23, 2026">
+### 1 new feature, 5 fixes and 3 other changes
+
+Every pull request merged since v1.78.2 (set v1.72.0-rc.2, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **autopilot: the issue worker can be allowed to edit deploy configuration (off by default)** [#4959](https://github.com/reliant-labs/reliant/pull/4959)
+
+#### Changed
+
+- **release-gate: the hotfix test does not inherit the nightly gate's RG_RACE** [#4954](https://github.com/reliant-labs/reliant/pull/4954)
+- **pin: forge@918fb005eb51 (newest full-green forge main)** [#4974](https://github.com/reliant-labs/reliant/pull/4974)
+- **worktree: fixtures answer the missing-checkout probe; web guards fit the gate budget** [#4981](https://github.com/reliant-labs/reliant/pull/4981)
+
+#### Fixed
+
+- **llm: align Claude 5.6 subscription requests** [#4952](https://github.com/reliant-labs/reliant/pull/4952)
+- **workflow: a project repo missing on the machine no longer fails a run's worktree** [#4956](https://github.com/reliant-labs/reliant/pull/4956)
+- **web: a read the server does not implement yet is absent, not an error report** [#4955](https://github.com/reliant-labs/reliant/pull/4955)
+- **workflow: a finally or on_failure handler outlasts the wait for its machine** [#4960](https://github.com/reliant-labs/reliant/pull/4960)
+- **desktop: opening the app no longer stops a `reliant daemon` you run yourself (launchd, a systemd system service, nohup); if you run one beside the app, update the app** [#4978](https://github.com/reliant-labs/reliant/pull/4978)
+
+</Update>
+
 <Update label="v1.76.0" description="December 22, 2026">
 ### 1 new feature, 3 fixes and 2 other changes
 
