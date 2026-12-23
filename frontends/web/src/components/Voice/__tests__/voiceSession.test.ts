@@ -234,6 +234,11 @@ describe("VoiceSession", () => {
     const ws = await connect(t);
     ws.server({ type: "user_turn", turn_id: 2, text: "Go on", eager: false });
     ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "Sure, so" });
+    ws.server({ type: "audio_start", turn_id: 2, kind: "reply" });
+    ws.audio(48 * 500);
+    ws.server({ type: "agent_done", turn_id: 2 });
+    t.clock.now = 600; // it has sounded, and the turn is not finished yet
+    await vi.advanceTimersByTimeAsync(100);
     t.session.stop();
     expect(t.session.getState().status).toBe("ended");
     expect(t.turns.at(-1)).toMatchObject({ speaker: "agent", text: "Sure, so", cut: false });
@@ -450,6 +455,16 @@ describe("VoiceSession", () => {
     expect(entry()).toMatchObject({ spokenChars: text.length, open: false, cut: false });
   });
 
+  it("hanging up before a reply has begun to sound saves nothing of it, and it does not count as said", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    ws.server({ type: "user_turn", turn_id: 2, text: "Go on", eager: false });
+    ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "Nobody heard this." });
+    t.session.stop();
+    expect(t.turns).toMatchObject([{ speaker: "person", text: "Go on" }]);
+    expect(t.session.getState().transcript.at(-1)).toMatchObject({ role: "agent", open: false, cut: true, heardChars: 0 });
+  });
+
   it("hanging up mid-reply saves what was heard, marked cut", async () => {
     const t = setup();
     const ws = await connect(t);
@@ -491,7 +506,13 @@ describe("VoiceSession", () => {
       const ws = await connect(t);
       ws.server({ type: "user_turn", turn_id: 2, text: "Remember blue", eager: false });
       ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "Blue it is." });
+      ws.server({ type: "audio_start", turn_id: 2, kind: "reply" });
+      ws.audio(48 * 500);
       ws.server({ type: "agent_done", turn_id: 2 });
+      t.clock.now = 700;
+      await t.pass(700);
+      // Written, never spoken: the person did not hear it, so the call does not remember it.
+      ws.server({ type: "agent_text", turn_id: 3, kind: "narration", text: "Nobody heard this." });
       ws.serverClose(1012, "service restart");
       expect(t.session.getState().status).toBe("reconnecting");
       expect(t.audio.onFrame).not.toBeNull(); // the mic was never let go
@@ -511,8 +532,9 @@ describe("VoiceSession", () => {
       });
       expect(prompt).toHaveBeenLastCalledWith([], "");
       next.server({ type: "ready" });
-      expect(t.session.getState()).toMatchObject({ status: "live", liveAt: 1_000_000, connectedAt: 1_000_300 });
-      expect(t.session.getState().transcript).toHaveLength(2);
+      expect(t.session.getState()).toMatchObject({ status: "live", liveAt: 1_000_000, connectedAt: 1_001_000 });
+      expect(t.session.getState().transcript).toHaveLength(3);
+      expect(t.turns.map((turn) => turn.text)).not.toContain("Nobody heard this.");
       // The new session numbers its turns from the start again.
       next.server({ type: "user_turn", turn_id: 2, text: "Which colour?", eager: false });
       expect(t.session.getState().transcript.at(-1)).toMatchObject({ role: "user", text: "Which colour?" });

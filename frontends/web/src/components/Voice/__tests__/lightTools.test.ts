@@ -190,7 +190,7 @@ describe("light tools", () => {
       expect((await t.tools.run("send_to_chat", "{}")).content).toBe("sent");
     });
 
-    it("a result that arrives after the person spoke again does not withhold what they asked for", async () => {
+    it("a result that arrives after the person spoke again withholds all the same, until they speak once more", async () => {
       let answer!: () => void;
       const t = setup({ client: { find_chats: () => new Promise((r) => (answer = () => r({ content: "found" }))), send_to_chat: async () => ({ content: "sent" }) } });
       await t.tools.prepare();
@@ -199,6 +199,8 @@ describe("light tools", () => {
       await vi.waitFor(() => expect(answer).toBeDefined());
       answer();
       await late;
+      expect((await t.tools.run("send_to_chat", "{}")).content).toContain("Not done");
+      t.tools.personSpoke();
       expect((await t.tools.run("send_to_chat", "{}")).content).toBe("sent");
     });
 

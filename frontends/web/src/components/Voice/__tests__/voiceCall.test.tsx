@@ -485,7 +485,12 @@ describe("the call UI", () => {
     act(() => {
       ws.server({ type: "user_turn", turn_id: 2, text: "What's the capital of France?", eager: false });
       ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "Paris, and" });
+      ws.server({ type: "audio_start", turn_id: 2, kind: "reply" });
+      ws.audio(48 * 200);
+      ws.server({ type: "agent_done", turn_id: 2 });
     });
+    h.clock.now = 5_000; // all there is of it has sounded
+    await act(async () => new Promise((r) => setTimeout(r, 150)));
     await act(async () => {
       await useVoiceCallStore.getState().hangUp();
     });
