@@ -148,7 +148,7 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
       <Card padding="none">
         <div className="border-b border-border-subtle px-4 py-3">
           <h3 className="text-ui font-medium text-ink">Components</h3>
-          <p className="text-meta text-ink-muted">An override replaces what the probes measure on the public page, labelled, while this incident is published and not resolved.</p>
+          <p className="text-meta text-ink-muted">{words.overrideNote}</p>
         </div>
         <table className="w-full text-ui" aria-label="Affected components">
           <thead>
@@ -233,7 +233,7 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
         </ol>
       </section>
 
-      <UpdateDialog mode={editing} onClose={() => setEditing(null)} subject={incident} onSaved={(next) => done(next, "Draft saved. Nothing is public until it is published.")} />
+      <UpdateDialog mode={editing} onClose={() => setEditing(null)} subject={incident} onSaved={(next) => done(next, words.draftSaved)} />
       <PublishDialog
         update={publishing}
         onClose={() => setPublishing(null)}

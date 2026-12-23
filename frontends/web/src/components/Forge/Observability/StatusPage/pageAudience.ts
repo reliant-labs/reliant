@@ -22,29 +22,44 @@ export const PageAudienceContext = createContext<boolean>(true);
 /** Whether what is published on this page may be seen outside the organization now or within a minute. */
 export const usePageSeenOutside = (): boolean => useContext(PageAudienceContext);
 
-/** The page is private: the sentence every "it shows" notice ends with instead. */
-export const PRIVATE_PAGE_NOTE = "The status page is private, so nobody outside your organization sees it.";
+/**
+ * Two verbs, never mixed: an UPDATE (or an incident, a window) is published;
+ * the PAGE is made public. "Once it is published" could mean either, and
+ * the two mean opposite things for who sees an update.
+ */
 
-/** On a private page, what every dialog that drafts or publishes adds: publishing does not reach anyone outside either. */
-const PRIVATE_EVEN_PUBLISHED = "The status page is private, so nobody outside your organization sees it, even once it is published.";
+/** The page is private: the sentence every "it shows" notice ends with instead. */
+export const PRIVATE_PAGE_NOTE = "The status page is private, so only your organization sees it.";
+
+/** The page is private: what changes if it is made public. */
+export const IF_MADE_PUBLIC = "If the page is made public later, everyone does.";
+
+/** On a private page, what every dialog that drafts adds: publishing the update does not reach anyone outside either. */
+const PRIVATE_DRAFT_NOTE = "The status page is private: publishing the update shows it only to your organization. If the page is made public later, everyone sees it.";
 
 export const audienceWords = (outside: boolean) => ({
   /** Open incident's description. */
   openIncident: outside
     ? "This drafts the incident and its first update. Nothing is public until a person publishes that update."
-    : `This drafts the incident and its first update. ${PRIVATE_EVEN_PUBLISHED}`,
+    : `This drafts the incident and its first update. ${PRIVATE_DRAFT_NOTE}`,
   /** Schedule maintenance's description. */
   scheduleMaintenance: outside
     ? "This drafts the window and its first update. Nothing is public until a person publishes that update."
-    : `This drafts the window and its first update. ${PRIVATE_EVEN_PUBLISHED}`,
+    : `This drafts the window and its first update. ${PRIVATE_DRAFT_NOTE}`,
   /** A new or edited draft update's description. */
-  draftUpdate: outside ? "This saves a draft. Nothing is public until a person publishes it." : `This saves a draft. ${PRIVATE_EVEN_PUBLISHED}`,
+  draftUpdate: outside ? "This saves a draft. Nothing is public until a person publishes it." : `This saves a draft. ${PRIVATE_DRAFT_NOTE}`,
   /** Resolve incident's description. */
   draftResolution: outside
     ? "This drafts the resolution. The incident resolves when a person publishes it."
-    : `This drafts the resolution. The incident resolves when a person publishes it. ${PRIVATE_EVEN_PUBLISHED}`,
+    : `This drafts the resolution. The incident resolves when a person publishes it. ${PRIVATE_DRAFT_NOTE}`,
   /** After an update of an incident or window is published. */
-  published: outside ? `Published. The status page shows it ${PUBLIC_DELAY}.` : `Published. ${PRIVATE_PAGE_NOTE}`,
+  published: outside ? `Published. The status page shows it ${PUBLIC_DELAY}.` : `Published. ${PRIVATE_PAGE_NOTE} ${IF_MADE_PUBLIC}`,
+  /** After a draft is saved. */
+  draftSaved: outside ? "Draft saved. Nothing is public until a person publishes it." : `Draft saved. ${PRIVATE_DRAFT_NOTE}`,
+  /** The incident's components card: an override's reach. */
+  overrideNote: outside
+    ? "An override replaces what the probes measure on the public page, labelled, while this incident is published and not resolved."
+    : `An override replaces what the probes measure on the status page, labelled, while this incident is published and not resolved. ${PRIVATE_PAGE_NOTE}`,
   /** After a published update is hidden. */
   hidden: outside ? `Hidden. It leaves the status page ${PUBLIC_DELAY}.` : "Hidden. It no longer shows on the status page.",
   /** The hide dialog's description. */

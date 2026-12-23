@@ -207,7 +207,7 @@ export function MaintenanceDetail({ maintenance: read, components, canDraft, can
         </ol>
       </section>
 
-      <UpdateDialog mode={editing} onClose={() => setEditing(null)} subject={maintenance} onSaved={(next) => done(next, "Draft saved. Nothing is public until it is published.")} />
+      <UpdateDialog mode={editing} onClose={() => setEditing(null)} subject={maintenance} onSaved={(next) => done(next, words.draftSaved)} />
       <PublishDialog
         update={publishing}
         onClose={() => setPublishing(null)}
@@ -279,7 +279,7 @@ function SilenceNote({ maintenance }: { maintenance: StatusMaintenance }) {
   } else if (!maintenance.silenceAlerts) {
     text = "Uptime alerts are not silenced during this window.";
   } else if (!maintenance.publishedAt) {
-    text = "The uptime alerts of these components are silenced for the window once it is published.";
+    text = "The uptime alerts of these components are silenced for the window once the window is published.";
   } else if (maintenance.status === StatusMaintenanceStatus.SCHEDULED || maintenance.status === StatusMaintenanceStatus.IN_PROGRESS) {
     text = "No alert silence is in force yet.";
   } else {

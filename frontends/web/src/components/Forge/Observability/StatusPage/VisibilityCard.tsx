@@ -222,7 +222,7 @@ function Tile({ state }: { state: PublicationState }) {
 
 // ── The words ───────────────────────────────────────────────────────────────
 
-const NEED_PUBLISH = "To publish it you need the status:publish permission, signed in to the console in a browser.";
+const NEED_PUBLISH = "To make it public you need the status:publish permission, signed in to the console in a browser.";
 
 function CardBody({
   state,
@@ -262,7 +262,7 @@ function CardBody({
       return (
         <>
           {heading("Private")}
-          {muted(`Only people in your organization can see this page.${state.neverPublished ? " It has never been published." : ""}`)}
+          {muted(`Only people in your organization can see this page.${state.neverPublished ? " It has never been made public." : ""}`)}
           {note(
             state.supported ? "Publishing isn't available on this control plane yet, so the page can't be made public." : "Publishing isn't available yet.",
             "status-visibility-unavailable"
@@ -273,7 +273,7 @@ function CardBody({
       return (
         <>
           {heading("Private")}
-          {muted(`Only people in your organization can see this page. ${state.neverPublished ? "It has never been published." : "It isn't published now."}`)}
+          {muted(`Only people in your organization can see this page. ${state.neverPublished ? "It has never been made public." : "It isn't public now."}`)}
           {!canPublish && note(NEED_PUBLISH, "status-visibility-need-publish")}
         </>
       );
@@ -297,7 +297,7 @@ function CardBody({
           {heading("Publishing, not live yet")}
           {state.stuck
             ? note(
-                "It was published, but publishing is switched off on this control plane, so Reliant can't write it yet. Nobody outside your organization can open it until it is live.",
+                "It was made public, but publishing is switched off on this control plane, so Reliant can't write it yet. Nobody outside your organization can open it until it is live.",
                 "status-visibility-publishing-stuck"
               )
             : muted("Reliant is writing the public page. Nobody outside your organization can open it until it is live, usually within a minute.", "status-visibility-publishing")}
@@ -313,7 +313,7 @@ function CardBody({
     case "public": {
       const facts = [
         `${state.visitors.kind === "current" ? "Updated" : "Last updated"} ${when(state.writtenAtMs, now)}`,
-        state.publishedAtMs !== null ? `Published ${when(state.publishedAtMs, now)}${publisher ? ` by ${publisher}` : ""}` : "",
+        state.publishedAtMs !== null ? `Made public ${when(state.publishedAtMs, now)}${publisher ? ` by ${publisher}` : ""}` : "",
       ].filter(Boolean);
       return (
         <>
@@ -415,7 +415,7 @@ function warningOf(state: PublicationState, envName: string): { title: string; b
     body.push(`Publishing is switched off on this control plane. Visitors see the version from ${at(state.writtenAtMs)}, and from ${at(state.visitors.unavailableAtMs)} “Status unavailable”.`);
   }
   if (state.declarationMissing) {
-    const line = "It stays public, built from the last declaration. To keep it, deploy a release that declares it. If you unpublish it now, you can't publish it again until a release does.";
+    const line = "It stays public, built from the last declaration. To keep it, deploy a release that declares it. If you make it private now, you can't make it public again until a release does.";
     if (title) body.push(`${envName}’s current release no longer declares this page. ${line}`);
     else {
       title = `${envName}’s current release no longer declares this page`;

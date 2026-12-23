@@ -16,7 +16,7 @@ import Tag from "@/components/forge-ui/tag";
 import type { StatusComponentState, StatusIncident, StatusMaintenance, StatusUpdate } from "@/gen/controlplane/services/status/v1/status_pb";
 
 import { formatWhen } from "../format";
-import { PRIVATE_PAGE_NOTE, usePageSeenOutside } from "./pageAudience";
+import { IF_MADE_PUBLIC, PRIVATE_PAGE_NOTE, usePageSeenOutside } from "./pageAudience";
 import {
   authorLabel,
   COMPONENT_STATES,
@@ -108,8 +108,8 @@ export function PublicPreviewBox({ preview }: { preview: PublicPreview }) {
             ? `Publishing makes this ${noun} public: the status page shows it ${PUBLIC_DELAY}, exactly as below.`
             : `Publishing adds this update to the public status page ${PUBLIC_DELAY}, exactly as below. A published update can't be edited, only hidden.`
           : preview.firstPublish
-            ? `Publishing puts this ${noun} on the status page, exactly as below. ${PRIVATE_PAGE_NOTE} Once the page is published, everyone does.`
-            : `Publishing adds this update to the status page, exactly as below. ${PRIVATE_PAGE_NOTE} Once the page is published, everyone does. A published update can't be edited, only hidden.`}
+            ? `Publishing puts this ${noun} on the status page, exactly as below. The page is private, so only your organization sees it. ${IF_MADE_PUBLIC}`
+            : `Publishing adds this update to the status page, exactly as below. The page is private, so only your organization sees it. ${IF_MADE_PUBLIC} A published update can't be edited, only hidden.`}
       </p>
       {preview.firstPublish && (
         <div className="space-y-0.5">

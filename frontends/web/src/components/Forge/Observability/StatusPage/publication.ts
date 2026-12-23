@@ -276,27 +276,27 @@ export function publicationRefusal(error: unknown): PublicationRefusal {
 export function publicationRefusalText(refusal: PublicationRefusal, action: "publish" | "unpublish"): string {
   switch (refusal.kind) {
     case "page-limit":
-      return "Your organization gets one public status page free, and another environment is using it. Set up Reliant Cloud billing to publish this one too, or unpublish the other first.";
+      return "Your organization gets one public status page free, and another environment is using it. Set up Reliant Cloud billing to make this one public too, or make the other private first.";
     case "conflict":
       return action === "publish"
-        ? "Someone else published or unpublished this page while you were deciding, so nothing changed. It now shows the latest: check it, then decide again."
+        ? "Someone else made this page public or private while you were deciding, so nothing changed. It now shows the latest: check it, then decide again."
         : "Someone else changed this page while you were deciding, so nothing changed. It now shows the latest: check it, then decide again.";
     case "session-required":
-      return `Only a person signed in to the console in a browser can ${action} a status page. This session can't (a CLI login, a token, or an agent acting for you): open the console in your browser and do it there.`;
+      return `Only a person signed in to the console in a browser can ${action === "publish" ? "make a status page public" : "make a status page private"}. This session can't (a CLI login, a token, or an agent acting for you): open the console in your browser and do it there.`;
     case "publishing-unavailable":
       return "Publishing isn't available on this control plane yet, so the page stays private.";
     case "claim-first":
-      return "This app's organization hasn't been claimed yet. Claim it first, then publish its status page.";
+      return "This app's organization hasn't been claimed yet. Claim it first, then make its status page public.";
     case "taken-down":
-      return "Reliant took this status page down, and it can't be published again. Contact support@reliantlabs.io if you think that is a mistake.";
+      return "Reliant took this status page down, and it can't be made public again. Contact support@reliantlabs.io if you think that is a mistake.";
     case "app-moved":
-      return "This app moved to another organization, so this environment's status page can't be published again.";
+      return "This app moved to another organization, so this environment's status page can't be made public again.";
     case "not-declared":
-      return "This environment's current release doesn't declare a status page, so it can't be published. Deploy a release that declares one.";
+      return "This environment's current release doesn't declare a status page, so it can't be made public. Deploy a release that declares one.";
     case "denied":
-      return `You don't have permission to ${action} this status page: it needs status:publish.`;
+      return `You don't have permission to make this status page ${action === "publish" ? "public" : "private"}: it needs status:publish.`;
     case "not-served":
-      return "This control plane doesn't publish status pages yet.";
+      return "This control plane can't make status pages public yet.";
     default:
       // The request may still have been applied (a timeout): never say which way it went, show the re-read state.
       return "The control plane didn't answer, so this page may or may not have changed. It now shows the latest: check it before you try again.";

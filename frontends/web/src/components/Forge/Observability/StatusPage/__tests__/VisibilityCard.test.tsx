@@ -131,10 +131,10 @@ describe("the visibility card, row by row", () => {
     await expectPrivateLook();
   });
 
-  it("private, published before (revision past 0): says it isn't published now, never \"never\"", async () => {
+  it("private, public before (revision past 0): says it isn't public now, never \"never\"", async () => {
     mount(statusFake({ incidents: [], publication: fakePublication({ revision: 6n }) }));
     const section = await card();
-    expect(section).toHaveTextContent("Only people in your organization can see this page. It isn't published now.");
+    expect(section).toHaveTextContent("Only people in your organization can see this page. It isn't public now.");
     expect(section).not.toHaveTextContent(/never/i);
   });
 
@@ -142,7 +142,7 @@ describe("the visibility card, row by row", () => {
     mount(statusFake({ incidents: [], publication: fakePublication() }));
     const section = await card();
     expect(section).toHaveAttribute("data-state", "private");
-    expect(section).toHaveTextContent("Only people in your organization can see this page. It has never been published.");
+    expect(section).toHaveTextContent("Only people in your organization can see this page. It has never been made public.");
     expect(within(section).getByTestId("status-visibility-publish")).toBeEnabled();
     expect(chip()).toHaveTextContent("Private");
     await expectPrivateLook();
@@ -152,7 +152,7 @@ describe("the visibility card, row by row", () => {
     mount(statusFake({ incidents: [], canPublish: false, publication: fakePublication() }));
     const section = await card();
     expect(within(section).queryByTestId("status-visibility-publish")).toBeNull();
-    expect(within(section).getByTestId("status-visibility-need-publish")).toHaveTextContent("To publish it you need the status:publish permission, signed in to the console in a browser.");
+    expect(within(section).getByTestId("status-visibility-need-publish")).toHaveTextContent("To make it public you need the status:publish permission, signed in to the console in a browser.");
     expect(within(section).getByTestId("status-visibility-preview")).toBeEnabled();
   });
 
@@ -209,7 +209,7 @@ describe("the visibility card, row by row", () => {
   it("public, by a member the roster does not have: the name is left out, never the id", async () => {
     mount(statusFake({ incidents: [], publication: livePublication() }), <Harness />, false);
     const facts = await screen.findByTestId("status-visibility-facts");
-    expect(facts).toHaveTextContent("Published");
+    expect(facts).toHaveTextContent("Made public");
     expect(facts).not.toHaveTextContent("user-ada");
     expect(facts).not.toHaveTextContent(" by ");
   });
@@ -251,7 +251,7 @@ describe("the visibility card, row by row", () => {
     mount(statusFake({ incidents: [], publication: livePublication({ declarationMissing: true }) }));
     const warning = await screen.findByTestId("status-visibility-warning");
     expect(warning).toHaveTextContent("prod’s current release no longer declares this page");
-    expect(warning).toHaveTextContent("If you unpublish it now, you can't publish it again until a release does.");
+    expect(warning).toHaveTextContent("If you make it private now, you can't make it public again until a release does.");
     expect(chip()).toHaveTextContent("Public · Not declared");
   });
 
@@ -303,7 +303,7 @@ describe("publishing", () => {
     await user.click(await screen.findByTestId("status-publish-page-submit"));
     expect(await screen.findByText("This page is still private")).toBeInTheDocument();
     const refused = screen.getByTestId("status-publish-refused");
-    expect(refused).toHaveTextContent("Not published: your free public page is in use");
+    expect(refused).toHaveTextContent("Not made public: your free public page is in use");
     // One billing sentence, not two.
     expect(refused.textContent?.match(/billing/gi)).toHaveLength(1);
     expect(screen.queryByTestId("status-publish-billing-ask")).toBeNull();
@@ -333,7 +333,7 @@ describe("publishing", () => {
   });
 
   it.each([
-    ["console_session_required", Code.PermissionDenied, "Only a person signed in to the console in a browser can publish a status page"],
+    ["console_session_required", Code.PermissionDenied, "Only a person signed in to the console in a browser can make a status page public"],
     ["status_publishing_unavailable", Code.FailedPrecondition, "Publishing isn't available on this control plane yet"],
     ["claimable_ineligible", Code.FailedPrecondition, "hasn't been claimed yet"],
   ])("refused with %s: says so in the dialog, and publishes nothing", async (reason, code, words) => {
@@ -356,7 +356,7 @@ describe("publishing", () => {
     fake.changePublication({});
     const reads = fake.callsOf("GetStatusPage").length;
     await user.click(await screen.findByTestId("status-publish-page-submit"));
-    expect(await screen.findByTestId("status-publication-error")).toHaveTextContent("Someone else published or unpublished this page");
+    expect(await screen.findByTestId("status-publication-error")).toHaveTextContent("Someone else made this page public or private");
     await waitFor(() => expect(fake.callsOf("GetStatusPage").length).toBeGreaterThan(reads));
     expect(fake.callsOf("PublishStatusPage")).toHaveLength(1);
     await user.click(screen.getByTestId("status-publish-page-submit"));
@@ -392,7 +392,7 @@ describe("unpublishing", () => {
     expect(dialog).not.toHaveTextContent("within seconds");
     expect(dialog).toHaveTextContent("status.shop.example.com");
     expect(dialog).toHaveTextContent("shop-status-7f3k2q.sites.reliantlabs.dev");
-    expect(dialog).toHaveTextContent("publishing again brings it back at the same place, with no new domain setup");
+    expect(dialog).toHaveTextContent("making it public again brings it back at the same place, with no new domain setup");
     await waitFor(() => expect(screen.getByTestId("status-unpublish-keep")).toHaveFocus());
     await user.click(screen.getByTestId("status-unpublish-submit"));
     await waitFor(() => expect(fake.callsOf("UnpublishStatusPage")).toHaveLength(1));
@@ -427,7 +427,7 @@ describe("the preview", () => {
     const frame = await screen.findByTestId("status-preview-frame");
     expect(frame.getAttribute("srcdoc")).toBe(PREVIEW_HTML);
     expect(frame.getAttribute("sandbox")).toBe("");
-    expect(screen.getByText("Exactly what visitors would see if you published now. Nobody outside your organization can see it.")).toBeInTheDocument();
+    expect(screen.getByText("Exactly what visitors would see if the page were made public now. Nobody outside your organization can see it.")).toBeInTheDocument();
     expect(fake.callsOf("PreviewStatusPage")[0].req).toMatchObject({ environmentId: "env-prod" });
   });
 
@@ -522,11 +522,13 @@ describe("the page around the card", () => {
     mount(statusFake({ publication: fakePublication() }), <Harness initialIncident="si-1" />);
     await user.click(within(await screen.findByTestId("status-update-su-1")).getByTestId("status-publish"));
     const preview = screen.getByTestId("status-public-preview");
-    expect(preview).toHaveTextContent("The status page is private, so nobody outside your organization sees it.");
+    expect(preview).toHaveTextContent("The page is private, so only your organization sees it. If the page is made public later, everyone does.");
+    expect(screen.getByTestId("status-publish-submit")).toHaveTextContent("Publish update");
     expect(preview).not.toHaveTextContent("within about a minute");
+    expect(screen.getByRole("dialog").textContent).not.toMatch(/\b(it|the page|the status page) is published\b/i);
     await user.click(screen.getByTestId("status-publish-submit"));
     const notice = await screen.findByTestId("status-write-notice");
-    expect(notice).toHaveTextContent("nobody outside your organization sees it");
+    expect(notice).toHaveTextContent("only your organization sees it");
     expect(notice).not.toHaveTextContent("within about a minute");
   });
 
@@ -535,15 +537,17 @@ describe("the page around the card", () => {
     ["public", () => livePublication(), false],
   ] as const)("on a %s page, opening, scheduling, drafting and resolving say who sees it", async (_, publication, privatePage) => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const NOBODY = "The status page is private, so nobody outside your organization sees it, even once it is published.";
+    const PRIVATE = "The status page is private: publishing the update shows it only to your organization. If the page is made public later, everyone sees it.";
     const check = (dialog: HTMLElement, publicSentence: string) => {
       if (privatePage) {
-        expect(dialog).toHaveTextContent(NOBODY);
+        expect(dialog).toHaveTextContent(PRIVATE);
         expect(dialog).not.toHaveTextContent("Nothing is public until");
       } else {
         expect(dialog).toHaveTextContent(publicSentence);
-        expect(dialog).not.toHaveTextContent("nobody outside");
+        expect(dialog).not.toHaveTextContent("only to your organization");
       }
+      // "it is published" / "the page is published" could mean the page: an update is published, the page is made public.
+      expect(dialog.textContent).not.toMatch(/\b(it|the page|the status page) is published\b/i);
     };
     mount(statusFake({ publication: publication() }), <Harness initialIncident="si-1" />);
     await user.click(await screen.findByRole("button", { name: "Open incident" }));

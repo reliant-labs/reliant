@@ -356,6 +356,7 @@ export interface PublishDialogProps<T extends StatusSubject> {
 
 export function PublishDialog<T extends StatusSubject>({ update: opened, onClose, subject, components, onPublished }: PublishDialogProps<T>) {
   const id = useId();
+  const outside = usePageSeenOutside();
   const write = useStatusWrite(writeSubject(subject));
   const [body, setBody] = useState("");
   // The draft as the person last saw it: what the preview showed when they chose to publish.
@@ -422,7 +423,7 @@ export function PublishDialog<T extends StatusSubject>({ update: opened, onClose
             Cancel
           </Button>
           <Button variant="primary" onClick={() => void submit()} disabled={!canSubmit} loading={write.pending} data-testid="status-publish-submit">
-            Publish to status page
+            {outside ? "Publish to status page" : "Publish update"}
           </Button>
         </>
       }

@@ -94,7 +94,7 @@ function PageLimitDialog({ open, onClose, text }: { open: boolean; onClose: () =
         <div className="flex items-start gap-3">
           <TriangleAlert className="h-5 w-5 shrink-0 text-warning-ink" aria-hidden="true" />
           <div className="text-sm">
-            <p className="font-semibold text-warning-ink">Not published: your free public page is in use</p>
+            <p className="font-semibold text-warning-ink">Not made public: your free public page is in use</p>
             <p className="mt-1 text-ink">{text}</p>
             {!canSetUp && (
               <p className="mt-1 text-ink" data-testid="status-publish-billing-ask">
@@ -163,7 +163,7 @@ export function PublishDialog({ open, onClose, environmentId, state, components,
             </Bullet>
             <Bullet icon={<Check className="h-4 w-4 text-success-ink" aria-hidden="true" />}>Whether each one is working now, and its daily uptime for up to 90 days</Bullet>
             <Bullet icon={<Check className="h-4 w-4 text-success-ink" aria-hidden="true" />}>
-              The incidents and maintenance you have already published, with their updates, and each one you publish from now on
+              The incidents and maintenance you have already published, with their updates, and every update you publish from now on
             </Bullet>
           </ul>
         </div>
@@ -180,7 +180,7 @@ export function PublishDialog({ open, onClose, environmentId, state, components,
           </button>{" "}
           to see exactly what goes out.
         </p>
-        <p className="text-meta text-ink-muted">It goes live within about a minute of publishing.</p>
+        <p className="text-meta text-ink-muted">It goes live within about a minute of being made public.</p>
         {refusal && <RefusalAlert text={publicationRefusalText(refusal, "publish")} />}
       </div>
     </Modal>
@@ -258,7 +258,7 @@ export function UnpublishDialog({ open, onClose, environmentId, envName, state }
               ))}
             </ul>
             <p>
-              {addresses.length === 1 ? "It is" : "They are"} kept for this page, so publishing again brings it back at the same place, with no new domain setup. Your incidents, maintenance and
+              {addresses.length === 1 ? "It is" : "They are"} kept for this page, so making it public again brings it back at the same place, with no new domain setup. Your incidents, maintenance and
               history stay here, visible only to your organization.
             </p>
           </>
@@ -343,7 +343,7 @@ export function PreviewDialog({ open, onClose, environmentId, live, onPublish }:
       description={
         live
           ? "Exactly what the public page says now: the page Reliant writes next."
-          : "Exactly what visitors would see if you published now. Nobody outside your organization can see it."
+          : "Exactly what visitors would see if the page were made public now. Nobody outside your organization can see it."
       }
       footer={
         <>
@@ -408,7 +408,7 @@ export function RevisionsDialog({ open, onClose, environmentId }: { open: boolea
       onClose={onClose}
       size="lg"
       title="Publishing history"
-      description="Every publish and unpublish, and every version of the public page Reliant wrote, newest first."
+      description="Every time the page was made public or private, and every version of the public page Reliant wrote, newest first."
       footer={
         <Button variant="ghost" size="lg" onClick={onClose}>
           Close
