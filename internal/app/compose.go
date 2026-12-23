@@ -1718,7 +1718,11 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 
 // newMCP constructs the mcp handler (internal/handlers/mcp).
 func (g *Graph) newMCP() (*mcp.Service, error) {
+	rows := rowreads.Publishing(g.ORM(), g.UpdatePublisher())
 	return mcp.New(mcp.Deps{
+		SetUserSetting: func(ctx context.Context, userID, key, value string) error {
+			return rows.SetString(ctx, userID, nil, key, value)
+		},
 		Refetch:        chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Projects:       g.Projectaccess(),
 		ProjectConfigs: store.NewProjectConfigExtStore(g.ORM()),
