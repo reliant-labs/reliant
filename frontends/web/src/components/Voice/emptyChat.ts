@@ -12,17 +12,20 @@
  * anything came.
  */
 
-import { ChatActivity, ChatState, ContentBlockType, DisplayStyle, MessageRole, type Message } from "../../gen/reliant/v1/chat_pb";
+import type { Client } from "@connectrpc/connect";
+import { ChatActivity, ChatState, ContentBlockType, DisplayStyle, MessageRole, type ChatService, type Message } from "../../gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "../../gen/reliant/v1/common_pb";
 import type { ChatAudience } from "./chatAudience";
 import { textOf } from "./chatView";
 import { VOICE_CHAT_BOOTSTRAP, type VoiceChatClients } from "./voiceChat";
 
 export interface EmptyChatDeps {
-  clients: VoiceChatClients;
+  clients: Pick<VoiceChatClients, "questions" | "approvals"> & { chat: Pick<Client<typeof ChatService>, "getChat" | "listMessages" | "listQueuedAgentMessages"> };
   audience(chatId: string): Promise<ChatAudience>;
   /** On this device: a draft or an attachment in its composer, another call in it, or the chat open in another tab. */
   inUse(chatId: string): Promise<boolean>;
+  /** Takes a person who is looking at the chat back to where they were. Returns the way back to it. */
+  leave(chatId: string): () => void;
   archive(chatId: string): Promise<unknown>;
   restore(chatId: string): Promise<unknown>;
 }
@@ -35,12 +38,12 @@ const SETTING_UP = [ChatActivity.IDLE, ChatActivity.RUNNING, ChatActivity.WAITIN
 /** The setup message, or the agent's words to it. */
 function isSetup(m: Message): boolean {
   if (m.displayStyle !== undefined && m.displayStyle !== DisplayStyle.UNSPECIFIED) return false;
-  if (m.sender || !m.contentBlocks.every((b) => b.type === ContentBlockType.TEXT || b.type === ContentBlockType.REASONING)) return false;
+  if (m.sender || m.attachments.length > 0 || !m.contentBlocks.every((b) => b.type === ContentBlockType.TEXT || b.type === ContentBlockType.THINKING || b.type === ContentBlockType.REDACTED_THINKING)) return false;
   return m.role === MessageRole.ASSISTANT || (m.role === MessageRole.USER && textOf(m) === VOICE_CHAT_BOOTSTRAP);
 }
 
 /** Whether the server holds nothing of `chatId` but its setup, and it is as the call made it. */
-async function untouched(d: EmptyChatDeps, chatId: string, title: string, state: ChatState | null): Promise<boolean> {
+async function untouched(d: EmptyChatDeps, chatId: string, title: string, archived: boolean): Promise<boolean> {
   const [{ chat }, page, queued, questions, approvals, audience] = await Promise.all([
     d.clients.chat.getChat({ chatId }, RPC),
     d.clients.chat.listMessages({ chatId, recent: ROWS }, RPC), // every thread: a sub-agent's too
@@ -52,7 +55,8 @@ async function untouched(d: EmptyChatDeps, chatId: string, title: string, state:
   return (
     !!chat &&
     chat.title === title &&
-    (state === null || (chat.state !== state && SETTING_UP.includes(chat.activity))) &&
+    // Archiving stops the setup turn, whatever that leaves as its activity.
+    (archived || (chat.state !== ChatState.ARCHIVED && SETTING_UP.includes(chat.activity))) &&
     chat.workingThreads <= 1 &&
     chat.visibility !== ResourceVisibility.ORG &&
     audience === null &&
@@ -67,21 +71,24 @@ async function untouched(d: EmptyChatDeps, chatId: string, title: string, state:
 
 /** Puts away the chat a call made, if it is empty. Whether it did. */
 export async function putAwayIfEmpty(d: EmptyChatDeps, chatId: string, title: string): Promise<boolean> {
-  const empty = async (state: ChatState | null) => {
+  const empty = async (archived: boolean) => {
     try {
-      return !(await d.inUse(chatId)) && (await untouched(d, chatId, title, state));
+      const [inUse, nothingThere] = await Promise.all([d.inUse(chatId), untouched(d, chatId, title, archived)]);
+      return !inUse && nothingThere;
     } catch {
       return false; // not known is not empty
     }
   };
-  if (!(await empty(ChatState.ARCHIVED))) return false;
+  if (!(await empty(false))) return false;
+  const comeBack = d.leave(chatId);
   try {
     await d.archive(chatId);
+    if (await empty(true)) return true;
   } catch {
-    return false;
+    // It may have been archived all the same.
   }
-  if (await empty(null)) return true;
-  // Something arrived in between: the chat is theirs again.
+  // Something arrived in between, or nobody can say: the chat is theirs again.
   await d.restore(chatId);
+  comeBack();
   return false;
 }
