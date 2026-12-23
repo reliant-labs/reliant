@@ -109,6 +109,9 @@ type RegistryConfig struct {
 	// GitHubWebhookSecret verifies the GitHub App's deliveries; empty
 	// receives none.
 	GitHubWebhookSecret string
+	// LinearWebhookSecret verifies the Linear app's deliveries; empty
+	// receives none, and Linear triggers are refused.
+	LinearWebhookSecret string
 	// OAuthClients are the deployment's integration OAuth clients; a polled
 	// integration is registered only when its client is configured.
 	OAuthClients connections.OAuthClients
@@ -121,7 +124,7 @@ type RegistryConfig struct {
 }
 
 // RegistryFor builds the provider registry this deployment receives for.
-// Wave-1 providers (GitHub, Slack, Twilio) register here, each gated on its
+// Wave-1 providers (GitHub, Slack, Twilio) and Linear register here, each gated on its
 // own deployment secret; polled integrations (Gmail) on the OAuth client their
 // connections need, and Reliant Cloud always (its connections hold a token
 // the user pastes, and it polls only the manifest's fixed origin). The test provider is registered only when
@@ -142,6 +145,14 @@ func RegistryFor(cfg RegistryConfig) (*Registry, error) {
 	// are refused at write time.
 	if secret := strings.TrimSpace(cfg.GitHubWebhookSecret); secret != "" {
 		if err := r.Register(NewGitHubProvider(secret)); err != nil {
+			return nil, err
+		}
+	}
+	// Linear: the one OAuth app's webhook, in every workspace that
+	// authorized it. Without its secret nothing could be verified, so the
+	// route stays 404 and Linear triggers are refused at write time.
+	if secret := strings.TrimSpace(cfg.LinearWebhookSecret); secret != "" {
+		if err := r.Register(NewLinearProvider(secret)); err != nil {
 			return nil, err
 		}
 	}

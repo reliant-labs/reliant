@@ -121,9 +121,8 @@ message GatewayConfig {
   // workspace-proxy forwards a self-hosted machine's preview requests to
   // (`/<userPort>/<path>`, with the X-Reliant-Tunnel-* headers). It is never
   // a public port: only workspace-proxy may reach it, and every request must
-  // carry an internal-service token (ServerProcessConfig
-  // control_plane.internal_service_secret); without the secret it refuses
-  // everything.
+  // carry a preview grant for its machine and port, signed by one of
+  // preview_grant_keys; without those keys it refuses everything.
   int32 preview_tunnel_port = 25 [
     (forge.v1.config) = {
       env_var: "PREVIEW_TUNNEL_PORT"
@@ -164,5 +163,41 @@ message GatewayConfig {
       description: "Bandwidth one machine's preview tunnel may use, in bytes per second in each direction (traffic past it is slowed)"
     },
     (buf.validate.field).int64.gte = 65536
+  ];
+
+  // The public keys the preview tunnel listener verifies preview grants
+  // with: a JSON Web Key Set of EC P-256 keys, each with its own kid. A
+  // grant is an ES256 JWT for one machine (machine_id) and one port, valid
+  // for at most two minutes (internal/previewtunnel/grant.go). List the next
+  // key beside the current one to rotate. Public keys only: an entry with a
+  // private part is refused. Unset, or unreadable, the listener refuses
+  // every request.
+  string preview_grant_keys = 29 [(forge.v1.config) = {
+    env_var: "PREVIEW_GRANT_KEYS"
+    description: "JSON Web Key Set of the EC P-256 public keys preview grants are signed with (unset: the preview tunnel listener refuses every request)"
+  }];
+  // The iss every preview grant must carry; it names the environment, so a
+  // grant made for another one is refused. Required with preview_grant_keys.
+  string preview_grant_issuer = 30 [(forge.v1.config) = {
+    env_var: "PREVIEW_GRANT_ISSUER"
+    description: "Issuer (iss) every preview grant must carry"
+  }];
+  // The aud every preview grant must carry; it names the environment too.
+  // Required with preview_grant_keys.
+  string preview_grant_audience = 31 [(forge.v1.config) = {
+    env_var: "PREVIEW_GRANT_AUDIENCE"
+    description: "Audience (aud) every preview grant must carry"
+  }];
+  // How long one connection through a preview tunnel (an open WebSocket, an
+  // event stream, a slow request) may stay open. Its grant is checked when
+  // it opens; past this age it is closed, and the browser reconnects with a
+  // fresh one. A connection also ends when its machine's tunnel does.
+  google.protobuf.Duration preview_tunnel_max_connection_age = 32 [
+    (forge.v1.config) = {
+      env_var: "PREVIEW_TUNNEL_MAX_CONNECTION_AGE"
+      default_value: "12h"
+      description: "Longest one connection through a preview tunnel (a WebSocket, an event stream) stays open"
+    },
+    (buf.validate.field).duration.gte = {seconds: 1}
   ];
 }

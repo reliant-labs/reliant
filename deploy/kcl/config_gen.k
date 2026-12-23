@@ -1368,7 +1368,7 @@ databaseConfigEnvMap = lambda c: DatabaseConfig, config_secrets: [str] -> {str: 
 }
 
 # forge:section schema GatewayConfig
-# forge:hash=4fc6f60f0dfd755e0d7b6c2bff7ffe6b89b3e2b9443418f30b92b05650ee2682
+# forge:hash=2f7a087d11e0e40b19dbf801373dad344f1ef77ff2799812652b648333c39952
 schema GatewayConfig:
     # Daemon bidi-streaming gRPC listen port
     daemon_port: int = 9190
@@ -1398,6 +1398,14 @@ schema GatewayConfig:
     preview_tunnel_max_connections: int = 256
     # Bandwidth one machine's preview tunnel may use, in bytes per second in each direction (traffic past it is slowed)
     preview_tunnel_max_bytes_per_second: int = 16777216
+    # JSON Web Key Set of the EC P-256 public keys preview grants are signed with (unset: the preview tunnel listener refuses every request)
+    preview_grant_keys: str = ""
+    # Issuer (iss) every preview grant must carry
+    preview_grant_issuer: str = ""
+    # Audience (aud) every preview grant must carry
+    preview_grant_audience: str = ""
+    # Longest one connection through a preview tunnel (a WebSocket, an event stream) stays open
+    preview_tunnel_max_connection_age: str = "12h"
 
     check:
         bind_address != "", "bind_address = \"\" cannot reach the process: an empty BIND_ADDRESS counts as unset, so it would load the default \"0.0.0.0\" — set a value, or pass --bind-address= in the workload's args to make it empty"
@@ -1406,6 +1414,7 @@ schema GatewayConfig:
         liveness_paths != "", "liveness_paths = \"\" cannot reach the process: an empty LIVENESS_PATHS counts as unset, so it would load the default \"/health,/healthz\" — set a value, or change its default in the proto"
         readiness_paths != "", "readiness_paths = \"\" cannot reach the process: an empty READINESS_PATHS counts as unset, so it would load the default \"/ready,/readyz\" — set a value, or change its default in the proto"
         machine_stats_label != "", "machine_stats_label = \"\" cannot reach the process: an empty MACHINE_STATS_LABEL counts as unset, so it would load the default \"monitor=platform\" — set a value, or change its default in the proto"
+        preview_tunnel_max_connection_age != "", "preview_tunnel_max_connection_age = \"\" cannot reach the process: an empty PREVIEW_TUNNEL_MAX_CONNECTION_AGE counts as unset, so it would load the default \"12h\" — set a value"
 
 # forge:section env-map gatewayConfigEnvMap
 # forge:hash=75338f8396ade46e7bb1b1e73e8d3602328b23801bc177205a4e6967b731288c
@@ -1452,7 +1461,7 @@ gatewayConfigEnvMap = lambda c: GatewayConfig, config_secrets: [str] -> {str: st
         "gatewayConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of GatewayConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section gatewayConfigEnvMap values (root)
-        # forge:hash=1500fe95224c921ef338e15d0ec7e7cfef168430d2999dae78e878dc7984fea5
+        # forge:hash=7887663cb7a6e0c765ffec00c32df371fdd0a10e0580224e3c7cacc613d2784c
         "TOOLS_DAEMON_PORT" = str(c.daemon_port)
         "HEALTH_PORT" = str(c.health_port)
         "BIND_ADDRESS" = c.bind_address
@@ -1467,6 +1476,10 @@ gatewayConfigEnvMap = lambda c: GatewayConfig, config_secrets: [str] -> {str: st
         "PREVIEW_TUNNEL_ADVERTISE_ADDR" = c.preview_tunnel_advertise_addr
         "PREVIEW_TUNNEL_MAX_CONNECTIONS" = str(c.preview_tunnel_max_connections)
         "PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND" = str(c.preview_tunnel_max_bytes_per_second)
+        "PREVIEW_GRANT_KEYS" = c.preview_grant_keys
+        "PREVIEW_GRANT_ISSUER" = c.preview_grant_issuer
+        "PREVIEW_GRANT_AUDIENCE" = c.preview_grant_audience
+        "PREVIEW_TUNNEL_MAX_CONNECTION_AGE" = c.preview_tunnel_max_connection_age
 
         # forge:section gatewayConfigEnvMap values (end)
         # forge:hash=2b8f6204f2c68402c876fd8d54a8c388e760c33f13a08e1ad2b5ed8fa2dc72af
@@ -1583,7 +1596,7 @@ schema ServerProcessConfigTLS:
     disable: bool = False
 
 # forge:section schema ServerProcessConfigIntegrations
-# forge:hash=6f7cc9b91c60afbd9b6b18b4c1a1ff6f06d5ef16301abcf41bbe310084043f7a
+# forge:hash=d901f63908e309375bc82889df45f5910ddb86e9a017b4facb4e6c9ab6b85770
 # ServerProcessConfigIntegrations is the integrations block (IntegrationsConfig) — author its values in config.k as `integrations.<field> = ...`.
 schema ServerProcessConfigIntegrations:
     # Externally reachable base URL of this deployment
@@ -1610,6 +1623,8 @@ schema ServerProcessConfigIntegrations:
     oauth_client_secrets: {str: ConfigSecretRef} = {}
     # Comma-separated owner/name repositories whose pull requests are recorded (none records none)
     pr_record_repositories: str = ""
+    # Linear app webhook signing secret (unset: Linear events are not received)
+    linear_webhook_secret: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "reliant_linear_webhook_secret" }
 
     check:
         all _k in oauth_client_ids { regex.match(_k, r"^[A-Za-z0-9_]+$") }, "oauth_client_ids: ${[_k for _k in oauth_client_ids if not regex.match(_k, r'^[A-Za-z0-9_]+$')]} cannot be a KEY of RELIANT_OAUTH_<KEY>_CLIENT_ID — a KEY is letters, digits and underscores"
@@ -1882,11 +1897,12 @@ SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
     "NATS_PASSWORD"
 
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV integrations
-    # forge:hash=4863a9310da224bb33d9ea1f2461b451dba0d1f4effff4b94b4493688d734c8c
+    # forge:hash=5c2eaf8c9dbaecf5589b7624b112efc654d057e31058ed2e393c733ad2da5265
     "RELIANT_VAULT_KEY"
     "RELIANT_SLACK_SIGNING_SECRET"
     "RELIANT_GITHUB_WEBHOOK_SECRET"
     "RELIANT_TEST_INTEGRATION_SECRET"
+    "RELIANT_LINEAR_WEBHOOK_SECRET"
 
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV pipeline
     # forge:hash=6594ffda7535afb64244644b45d9c43800553c8535ee696b11b5ab413288d403
@@ -1925,11 +1941,12 @@ SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
     "NATS_PASSWORD"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV integrations
-    # forge:hash=fc79f672b43160b266c40151720aa63e6628d18869bc3f3d4e13d376f0d9f36d
+    # forge:hash=4f66ef156bc841c0c9cb50d7f75e85dd046b22977df0778cc28430289557866a
     "RELIANT_VAULT_KEY"
     "RELIANT_SLACK_SIGNING_SECRET"
     "RELIANT_GITHUB_WEBHOOK_SECRET"
     "RELIANT_TEST_INTEGRATION_SECRET"
+    "RELIANT_LINEAR_WEBHOOK_SECRET"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV pipeline
     # forge:hash=c7f4d0012220917673ad816e9119ec61101768b73e2b640f49ba438c01fc155a
@@ -1979,11 +1996,12 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "NATS_PASSWORD" = forge.SecretRef {name = c.nats.password.name, key = c.nats.password.key, store_key = "NATS_PASSWORD", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets integrations
-        # forge:hash=caaff2795620f0c43f00320cdf8182dd1b4aaea6a382951b7933fa85bf89fd8b
+        # forge:hash=2cd72a29dc53ff1fcd5d904d2ffcbb9459ba73bc8a131cd7bfcbedf145993285
         "RELIANT_VAULT_KEY" = forge.SecretRef {name = c.integrations.vault_key.name, key = c.integrations.vault_key.key, store_key = "RELIANT_VAULT_KEY", optional = True}
         "RELIANT_SLACK_SIGNING_SECRET" = forge.SecretRef {name = c.integrations.slack_signing_secret.name, key = c.integrations.slack_signing_secret.key, store_key = "RELIANT_SLACK_SIGNING_SECRET", optional = True}
         "RELIANT_GITHUB_WEBHOOK_SECRET" = forge.SecretRef {name = c.integrations.github_webhook_secret.name, key = c.integrations.github_webhook_secret.key, store_key = "RELIANT_GITHUB_WEBHOOK_SECRET", optional = True}
         "RELIANT_TEST_INTEGRATION_SECRET" = forge.SecretRef {name = c.integrations.test_integration_secret.name, key = c.integrations.test_integration_secret.key, store_key = "RELIANT_TEST_INTEGRATION_SECRET", optional = True}
+        "RELIANT_LINEAR_WEBHOOK_SECRET" = forge.SecretRef {name = c.integrations.linear_webhook_secret.name, key = c.integrations.linear_webhook_secret.key, store_key = "RELIANT_LINEAR_WEBHOOK_SECRET", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets pipeline
         # forge:hash=7943ac5c471d0f0980b001af916026aca87ecfb896d6016baed95fec58c48cdd
@@ -2733,11 +2751,12 @@ ROOTS: {str: Root} = {
             "NATS_PASSWORD",
 
             # forge:section root api secrets integrations
-            # forge:hash=36c0423e1715ba45484395cb0d8c50525fa673490f57a31656949ae124efe28b
+            # forge:hash=0249b6e03a18ce8c95698d49d5f6384b048f3901055e3ddffd41dfb42900a729
             "RELIANT_VAULT_KEY",
             "RELIANT_SLACK_SIGNING_SECRET",
             "RELIANT_GITHUB_WEBHOOK_SECRET",
             "RELIANT_TEST_INTEGRATION_SECRET",
+            "RELIANT_LINEAR_WEBHOOK_SECRET",
 
             # forge:section root api secrets gtm
             # forge:hash=28385b00489d9b52f48b32775bcee9609c20935ad7c2434fbdfa12bd77b4c48d
@@ -2810,7 +2829,7 @@ ROOTS: {str: Root} = {
             "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
             # forge:section root gateway env (root)
-            # forge:hash=224b7de6d962515bdaad54990b5464dca7859f54d21f87d2ba3455955390f453
+            # forge:hash=4c5010083e7abb0b31b82663f64ed7f71a7bc907a0b8256bbfd0443a6059ca55
             "DATABASE_DRIVER",
             "RELIANT_DB_MAX_OPEN_CONNS",
             "RELIANT_DB_MAX_IDLE_CONNS",
@@ -2830,6 +2849,10 @@ ROOTS: {str: Root} = {
             "PREVIEW_TUNNEL_ADVERTISE_ADDR",
             "PREVIEW_TUNNEL_MAX_CONNECTIONS",
             "PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND",
+            "PREVIEW_GRANT_KEYS",
+            "PREVIEW_GRANT_ISSUER",
+            "PREVIEW_GRANT_AUDIENCE",
+            "PREVIEW_TUNNEL_MAX_CONNECTION_AGE",
 
             # forge:section root gateway env control_plane
             # forge:hash=34ed4a7a45395dcc94e4614ba28a406b9b390755ba94e07fb069c8a3e4440263
@@ -3117,11 +3140,12 @@ ROOTS: {str: Root} = {
             "NATS_PASSWORD",
 
             # forge:section root worker secrets integrations
-            # forge:hash=62be97f89fd7f0be9795ed41c7097671ba89ca495adf2e8dee7c7c44c8e4800d
+            # forge:hash=9e9bc4639d97d0a033cdc52994ca2a651e42c9ba99dc7aa53683f1637e64187e
             "RELIANT_VAULT_KEY",
             "RELIANT_SLACK_SIGNING_SECRET",
             "RELIANT_GITHUB_WEBHOOK_SECRET",
             "RELIANT_TEST_INTEGRATION_SECRET",
+            "RELIANT_LINEAR_WEBHOOK_SECRET",
 
             # forge:section root worker secrets pipeline
             # forge:hash=a077fb7d21011d7bf8648cfea9e6441e8f0bcb0e42a7d2a101cdd2ffc8d6aaa9

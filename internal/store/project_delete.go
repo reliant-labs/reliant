@@ -323,14 +323,17 @@ var projectDeleteBeforeFinal atomic.Pointer[func(ctx context.Context, projectID 
 var projectDeleteAfterThin atomic.Pointer[func(ctx context.Context, projectID string)]
 
 // purgeProjectContents runs the batch loops: the flat history the project's
-// chats are not indexed by, then its chats a batch at a time (the bulk under
-// the batch in row-bounded slices, then the chats with what is left under
-// them), its worktrees, then its remaining updates.
+// chats are not indexed by, its worktrees' updates, then its chats a batch at a
+// time (the bulk under the batch in row-bounded slices, then the chats with
+// what is left under them), its worktrees, then its remaining updates.
 func purgeProjectContents(ctx context.Context, db orm.Context, id string, sizes projectDeleteSizes) error {
 	for _, step := range projectThinSteps {
 		if err := projectDeleteUntilShort(ctx, db, projectDeleteBatch, sizes.rows, step.sql, id); err != nil {
 			return fmt.Errorf("delete project: thin %s: %w", step.name, err)
 		}
+	}
+	if err := projectDeleteUntilShort(ctx, db, chatIndexTx, sizes.rows, worktreeUpdateSliceSQL, id); err != nil {
+		return fmt.Errorf("delete project: thin worktree user_updates: %w", err)
 	}
 	worktreeBatch, updateBatch := sizes.worktrees, sizes.updates
 
@@ -372,9 +375,9 @@ func purgeProjectContents(ctx context.Context, db orm.Context, id string, sizes 
 		}
 	}
 
-	// Worktrees. Each takes its user_updates with it and clears the threads and
-	// triggers that named it.
-	if err := projectDeleteUntilShort(ctx, db, projectDeleteBatch, worktreeBatch, `
+	// Worktrees. Each clears the threads and triggers that named it and takes
+	// any of its user_updates written since the slices above.
+	if err := projectDeleteUntilShort(ctx, db, chatIndexTx, worktreeBatch, `
 		DELETE FROM worktrees WHERE id IN (
 			SELECT id FROM worktrees WHERE project_id = ?0 ORDER BY id LIMIT ?1)`, id); err != nil {
 		return fmt.Errorf("delete project: worktrees: %w", err)
@@ -383,7 +386,7 @@ func purgeProjectContents(ctx context.Context, db orm.Context, id string, sizes 
 	// The updates that name the project and neither a chat nor a worktree of
 	// it. On a long-lived project these alone are hundreds of thousands of
 	// rows, which is too many to leave to the project row's cascade.
-	if err := projectDeleteUntilShort(ctx, db, projectDeleteBatch, updateBatch, `
+	if err := projectDeleteUntilShort(ctx, db, chatIndexTx, updateBatch, `
 		DELETE FROM user_updates WHERE id IN (
 			SELECT id FROM user_updates WHERE project_id = ?0 LIMIT ?1)`, id); err != nil {
 		return fmt.Errorf("delete project: user updates: %w", err)
@@ -461,6 +464,17 @@ var chatThinSteps = []struct{ name, sql string }{
 		DELETE FROM tool_call_usage WHERE (id, attempt) IN (
 			SELECT id, attempt FROM tool_call_usage WHERE chat_id = ANY(` + batchChatIDs + `) LIMIT ?1)`},
 }
+
+// worktreeUpdateSliceSQL removes up to ?1 user_updates that name a worktree of
+// the project, ?0 being its id. They cascade from the worktree, and one worktree
+// can hold hundreds of thousands, so a batch of worktrees is not a bounded
+// amount of work: one of 50 took 24.5s in prod (2026-12-23). They go before the
+// chats do, while a slice still finds live rows to stop at rather than passing
+// every one the chats' slices deleted.
+const worktreeUpdateSliceSQL = `
+	DELETE FROM user_updates WHERE id IN (
+		SELECT id FROM user_updates WHERE worktree_id = ANY(ARRAY(
+			SELECT id FROM worktrees WHERE project_id = ?0)) LIMIT ?1)`
 
 // projectThinSteps each remove up to ?1 rows under the whole project, ?0 being
 // its id, before its chats go. Process output precedes its parent processes.
@@ -648,10 +662,11 @@ func projectDeleteBatch(ctx context.Context, db orm.Context, f func(ctx context.
 	})
 }
 
-// chatIndexTx is projectDeleteBatch for a slice under a batch of chats, and for
-// the batch itself, read through plain index scans so that later statements
-// skip the dead rows it passes (see "A pass leaves less for the next one"
-// above). The queries its foreign keys run are planned under the same settings.
+// chatIndexTx is projectDeleteBatch for a slice under a batch of chats, for the
+// batch itself, and for the project's worktrees and updates, read through plain
+// index scans so that later statements skip the dead rows it passes (see "A pass
+// leaves less for the next one" above). The queries its foreign keys run are
+// planned under the same settings.
 // A table that no index serves is still read sequentially, as it was:
 // agent_messages by chat, which is small, and chats by source_general_chat_id
 // (TestProjectDeleteForeignKeyChecksNeverWalkAWholeIndex holds the list, and
