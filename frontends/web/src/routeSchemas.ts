@@ -569,7 +569,7 @@ export const settingsSearchSchema = z.object({
   // Every other value is a surface that sent the user to billing
   // (hooks/useGoToBilling's BillingOrigin); billing offers the way back.
   from: z
-    .enum(["onboarding", "forge", "connectors", "machines", "chat", "runs", "inbox", "reliant-ai", "credit", "upgrade", "claim"])
+    .enum(["onboarding", "forge", "connectors", "machines", "chat", "runs", "inbox", "reliant-ai", "credit", "upgrade", "claim", "status-page"])
     .optional(),
   // The exact URL to return to, captured at the moment the user left. Carries
   // onboarding's `plan` search param — the wizard's ENTIRE state — so the trip

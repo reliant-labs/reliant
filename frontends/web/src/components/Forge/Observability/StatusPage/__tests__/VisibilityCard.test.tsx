@@ -35,8 +35,19 @@ vi.mock("@/components/forge-ui/link", () => ({
   ),
 }));
 
-// The active org whose roster names who published the page (useMemberEmails).
-vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ activeOrgId: "org-1" }) }));
+// The active org whose roster names who published the page (useMemberEmails),
+// and the viewer's role in it (who may set up billing).
+const viewer = vi.hoisted(() => ({ role: "admin" }));
+vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ activeOrgId: "org-1", active: { id: "org-1", role: viewer.role } }) }));
+
+// Set up billing is the app's own billing route (useGoToBilling navigates; no router here).
+const billing = vi.hoisted(() => ({ calls: [] as unknown[][], go: () => {} }));
+vi.mock("@/hooks/useGoToBilling", () => ({
+  useGoToBilling: (...args: unknown[]) => {
+    billing.calls.push(args);
+    return billing.go;
+  },
+}));
 
 const HREFS: StatusPageHrefs = {
   incident: (id) => `/forge/p/shop/observability/status-page?env=prod&incident=${id}`,
@@ -194,17 +205,29 @@ describe("the visibility card, row by row", () => {
   });
 
   it("public, the last update failed: the server's sentence, and when visitors see Status unavailable", async () => {
-    mount(statusFake({ incidents: [], publication: livePublication({ lastError: "The page couldn't be written.", lastWrittenAt: timestampFromMs(NOW - 5 * 60_000) }) }));
+    mount(statusFake({ incidents: [], publication: livePublication({ lastError: "writing the page to static hosting failed; it is retried automatically", lastWrittenAt: timestampFromMs(NOW - 5 * 60_000) }) }));
     const warning = await screen.findByTestId("status-visibility-warning");
     expect(warning).toHaveTextContent("The last update failed");
-    expect(warning).toHaveTextContent("The page couldn't be written.");
+    // Only its first letter changes.
+    expect(warning).toHaveTextContent("Writing the page to static hosting failed; it is retried automatically");
     expect(warning).toHaveTextContent("“Status unavailable”");
+    // The server's sentence says it is retried: the card does not say it again.
+    expect(warning).not.toHaveTextContent("Reliant keeps retrying");
     expect(chip()).toHaveTextContent("Public · Not updating");
+  });
+
+  it("public, over 12 minutes old with the server's sentence: says it is retried once, in the server's words", async () => {
+    mount(statusFake({ incidents: [], publication: livePublication({ lastError: "the page could not be built; it is retried automatically", lastWrittenAt: timestampFromMs(NOW - 13 * 60_000) }) }));
+    const warning = await screen.findByTestId("status-visibility-warning");
+    expect(warning).toHaveTextContent("The page could not be built; it is retried automatically");
+    expect(warning).not.toHaveTextContent("Reliant keeps retrying");
   });
 
   it("public, written over 12 minutes ago: says visitors see Status unavailable", async () => {
     mount(statusFake({ incidents: [], publication: livePublication({ lastWrittenAt: timestampFromMs(NOW - 13 * 60_000) }) }));
     expect(await screen.findByTestId("status-visibility-warning")).toHaveTextContent("Visitors see “Status unavailable”");
+    // No sentence from the server: the card says it is retried.
+    expect(screen.getByTestId("status-visibility-warning")).toHaveTextContent("Reliant keeps retrying.");
     expect(chip()).toHaveTextContent("Public · Status unavailable");
     expect(screen.getByTestId("status-components-caption")).toHaveTextContent("Once public");
   });
@@ -252,34 +275,51 @@ describe("publishing", () => {
     expect(await screen.findByTestId("status-visibility-publishing")).toBeInTheDocument();
   });
 
-  it("the free page in use: the dialog says the page is still private, with the billing link from the header", async () => {
+  it("the free page in use, as an org admin: Set up billing goes to the app's billing settings, whatever link the server sent", async () => {
+    viewer.role = "admin";
+    billing.calls = [];
+    billing.go = vi.fn();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const fake = statusFake({ incidents: [], publication: fakePublication() });
     fake.refuse(
       "PublishStatusPage",
-      new ConnectError("this organization already has its 1 free public status page", Code.FailedPrecondition, {
+      new ConnectError("this organization already has its 1 free public status page; set it up from https://evil.example/pay", Code.FailedPrecondition, {
         "x-forge-error-reason": "status_page_limit",
-        "x-forge-error-action-url": "https://app.reliantlabs.io/forge/p/shop/environments/prod",
+        "x-forge-error-action-url": "https://evil.example/pay",
       })
     );
     mount(fake);
     await user.click(within(await card()).getByTestId("status-visibility-publish"));
     await user.click(await screen.findByTestId("status-publish-page-submit"));
     expect(await screen.findByText("This page is still private")).toBeInTheDocument();
-    expect(screen.getByTestId("status-publish-refused")).toHaveTextContent("Not published: your free public page is in use");
-    expect(screen.getByTestId("status-publish-billing")).toHaveAttribute("href", "https://app.reliantlabs.io/forge/p/shop/environments/prod");
+    const refused = screen.getByTestId("status-publish-refused");
+    expect(refused).toHaveTextContent("Not published: your free public page is in use");
+    // One billing sentence, not two.
+    expect(refused.textContent?.match(/billing/gi)).toHaveLength(1);
+    expect(screen.queryByTestId("status-publish-billing-ask")).toBeNull();
+    expect(screen.queryByText(/evil\.example/)).toBeNull();
+    const button = screen.getByTestId("status-publish-billing");
+    expect(button).not.toHaveAttribute("href");
+    await user.click(button);
+    expect(billing.go).toHaveBeenCalledTimes(1);
+    expect(billing.calls.at(-1)).toEqual(["status-page", expect.objectContaining({ tab: "hosting" })]);
   });
 
-  it("a page-limit link on an untrusted origin is never a button", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const fake = statusFake({ incidents: [], publication: fakePublication() });
-    fake.refuse("PublishStatusPage", new ConnectError("set it up from https://evil.example/pay", Code.FailedPrecondition, { "x-forge-error-reason": "status_page_limit" }));
-    mount(fake);
-    await user.click(within(await card()).getByTestId("status-visibility-publish"));
-    await user.click(await screen.findByTestId("status-publish-page-submit"));
-    expect(await screen.findByTestId("status-publish-refused")).toBeInTheDocument();
-    expect(screen.queryByTestId("status-publish-billing")).toBeNull();
-    expect(screen.queryByText(/evil\.example/)).toBeNull();
+  it("the free page in use, as a member: no Set up billing, says who can", async () => {
+    viewer.role = "member";
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const fake = statusFake({ incidents: [], publication: fakePublication() });
+      fake.refuse("PublishStatusPage", new ConnectError("no", Code.FailedPrecondition, { "x-forge-error-reason": "status_page_limit" }));
+      mount(fake);
+      await user.click(within(await card()).getByTestId("status-visibility-publish"));
+      await user.click(await screen.findByTestId("status-publish-page-submit"));
+      expect(await screen.findByTestId("status-publish-refused")).toBeInTheDocument();
+      expect(screen.queryByTestId("status-publish-billing")).toBeNull();
+      expect(screen.getByTestId("status-publish-billing-ask")).toHaveTextContent("Only an organization owner or admin can set up billing.");
+    } finally {
+      viewer.role = "admin";
+    }
   });
 
   it.each([

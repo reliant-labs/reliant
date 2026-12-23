@@ -166,41 +166,31 @@ describe("canTargetDomain", () => {
 });
 
 describe("publicationRefusal", () => {
-  const ORIGINS = ["https://app.reliantlabs.io"];
-  const limit = (message: string, link?: string) =>
-    new ConnectError(message, Code.FailedPrecondition, { "x-forge-error-reason": "status_page_limit", ...(link ? { "x-forge-error-action-url": link } : {}) });
-
-  it("reads the page limit's billing link from the header first, else the message, only on a trusted origin", () => {
-    expect(publicationRefusal(limit("no", "https://app.reliantlabs.io/forge/p/shop/environments/prod"), ORIGINS)).toEqual({
-      kind: "page-limit",
-      billingUrl: "https://app.reliantlabs.io/forge/p/shop/environments/prod",
+  it("the page limit is a kind, never a link from the error", () => {
+    const limit = new ConnectError("set it up from https://evil.example/pay", Code.FailedPrecondition, {
+      "x-forge-error-reason": "status_page_limit",
+      "x-forge-error-action-url": "https://evil.example/pay",
     });
-    expect(publicationRefusal(limit("needs billing: set it up from https://app.reliantlabs.io/forge/p/shop/environments/prod."), ORIGINS)).toEqual({
-      kind: "page-limit",
-      billingUrl: "https://app.reliantlabs.io/forge/p/shop/environments/prod",
-    });
-    // An untrusted origin, in the header or the text, is never a link.
-    expect(publicationRefusal(limit("set it up from https://evil.example/pay", "https://evil.example/pay"), ORIGINS)).toEqual({ kind: "page-limit", billingUrl: null });
-    expect(publicationRefusal(limit("set it up from https://user:pw@app.reliantlabs.io/x"), ORIGINS)).toEqual({ kind: "page-limit", billingUrl: null });
+    expect(publicationRefusal(limit)).toEqual({ kind: "page-limit" });
   });
 
   it("names each refusal by its reason, never its prose", () => {
-    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_revision_conflict"), ORIGINS)).toEqual({ kind: "conflict" });
-    expect(publicationRefusal(reasonError(Code.PermissionDenied, "console_session_required"), ORIGINS)).toEqual({ kind: "session-required" });
-    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_publishing_unavailable"), ORIGINS)).toEqual({ kind: "publishing-unavailable" });
-    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "claimable_ineligible"), ORIGINS)).toEqual({ kind: "claim-first" });
-    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_page_taken_down"), ORIGINS)).toEqual({ kind: "taken-down" });
-    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_page_app_moved"), ORIGINS)).toEqual({ kind: "app-moved" });
-    expect(publicationRefusal(reasonError(Code.NotFound, "status_page_not_declared"), ORIGINS)).toEqual({ kind: "not-declared" });
-    expect(publicationRefusal(new ConnectError("no", Code.PermissionDenied), ORIGINS)).toEqual({ kind: "denied" });
-    expect(publicationRefusal(new ConnectError("no", Code.Unimplemented), ORIGINS)).toEqual({ kind: "not-served" });
-    expect(publicationRefusal(new ConnectError("storage returned 503 Service Unavailable", Code.Internal), ORIGINS)).toEqual({ kind: "failed" });
+    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_revision_conflict"))).toEqual({ kind: "conflict" });
+    expect(publicationRefusal(reasonError(Code.PermissionDenied, "console_session_required"))).toEqual({ kind: "session-required" });
+    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_publishing_unavailable"))).toEqual({ kind: "publishing-unavailable" });
+    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "claimable_ineligible"))).toEqual({ kind: "claim-first" });
+    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_page_taken_down"))).toEqual({ kind: "taken-down" });
+    expect(publicationRefusal(reasonError(Code.FailedPrecondition, "status_page_app_moved"))).toEqual({ kind: "app-moved" });
+    expect(publicationRefusal(reasonError(Code.NotFound, "status_page_not_declared"))).toEqual({ kind: "not-declared" });
+    expect(publicationRefusal(new ConnectError("no", Code.PermissionDenied))).toEqual({ kind: "denied" });
+    expect(publicationRefusal(new ConnectError("no", Code.Unimplemented))).toEqual({ kind: "not-served" });
+    expect(publicationRefusal(new ConnectError("storage returned 503 Service Unavailable", Code.Internal))).toEqual({ kind: "failed" });
   });
 
   it("never shows a raw storage error, and never claims which way an unanswered request went", () => {
     const text = publicationRefusalText({ kind: "failed" }, "publish");
     expect(text).not.toMatch(/503|storage/i);
     expect(text).toContain("may or may not have changed");
-    expect(publicationRefusalText({ kind: "page-limit", billingUrl: null }, "publish")).toContain("one public status page free");
+    expect(publicationRefusalText({ kind: "page-limit" }, "publish")).toContain("one public status page free");
   });
 });

@@ -109,6 +109,11 @@ describe("the page", () => {
     expect(row).toHaveTextContent("Checkout is failing");
     expect(row).toHaveTextContent("Draft");
     expect(row).toHaveTextContent("1 draft to publish");
+    // On a phone the Impact and Started columns are hidden and stack under the name instead.
+    expect(within(row).getByTestId("status-incident-stacked")).toHaveClass("sm:hidden");
+    expect(within(row).getByTestId("status-incident-stacked").textContent).toMatch(/^(Unknown impact|Minor|Major|Critical) · \S/);
+    expect(screen.getByRole("columnheader", { name: "Impact" })).toHaveClass("hidden", "sm:table-cell");
+    expect(screen.getByRole("columnheader", { name: "Started" })).toHaveClass("hidden", "sm:table-cell");
     expect(screen.queryByTestId("status-incident-si-old")).toBeNull();
     await user.click(screen.getByTestId("status-include-resolved"));
     expect(await screen.findByTestId("status-incident-si-old")).toHaveTextContent("Resolved");

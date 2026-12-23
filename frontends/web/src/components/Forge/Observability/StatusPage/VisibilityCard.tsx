@@ -381,6 +381,9 @@ function AddressLine({ address }: { address: PageAddress }) {
   );
 }
 
+/** The publisher's sentence starts lower-case (it is also a log line); only its first letter changes. */
+const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /**
  * What a live page's visitors see that the person should know, worst first:
  * "Status unavailable", the last update failed (with the publisher's own
@@ -392,18 +395,21 @@ function warningOf(state: PublicationState, envName: string): { title: string; b
   const body: string[] = [];
   let title = "";
   const at = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+  // The publisher's sentence (its `public:` text) already says whether it is
+  // retried, so the card says so only when there is none.
+  const lastError = sentenceCase(state.lastError);
   if (state.visitors.kind === "unavailable") {
     title = "Visitors see “Status unavailable”";
     body.push(
       `The page hasn't been updated since ${at(state.writtenAtMs)}, more than 12 minutes ago, so it answers “Status unavailable” instead of its last words.${
-        state.publishingAvailable ? " Reliant keeps retrying." : " Publishing is switched off on this control plane; it comes back once it is on again."
+        !state.publishingAvailable ? " Publishing is switched off on this control plane; it comes back once it is on again." : lastError ? "" : " Reliant keeps retrying."
       }`
     );
-    if (state.lastError) body.push(state.lastError);
-  } else if (state.lastError) {
+    if (lastError) body.push(lastError);
+  } else if (lastError) {
     title = "The last update failed";
-    if (state.visitors.kind === "aging") body.push(`Visitors see the version from ${at(state.writtenAtMs)}. From ${at(state.visitors.unavailableAtMs)} they see “Status unavailable” instead. Reliant keeps retrying.`);
-    body.push(state.lastError);
+    if (state.visitors.kind === "aging") body.push(`Visitors see the version from ${at(state.writtenAtMs)}. From ${at(state.visitors.unavailableAtMs)} they see “Status unavailable” instead.`);
+    body.push(lastError);
   } else if (!state.publishingAvailable && state.visitors.kind === "aging") {
     title = "The public page isn't being updated";
     body.push(`Publishing is switched off on this control plane. Visitors see the version from ${at(state.writtenAtMs)}, and from ${at(state.visitors.unavailableAtMs)} “Status unavailable”.`);

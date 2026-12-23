@@ -10,8 +10,8 @@
  *                              page is 8 minutes old and ages into "Status
  *                              unavailable" in 4
  *   status-page-refused        private, and Publish answers the org's free
- *                              page limit (status_page_limit) with the billing
- *                              link in x-forge-error-action-url
+ *                              page limit (status_page_limit), headers as
+ *                              control-plane sends them
  *
  * The public demo is read-only, so its Publish… is disabled: the refused
  * dialog is reached from the preview harness (ConsoleFixturePreview), where
@@ -29,7 +29,7 @@ import { DEMO_SCOPE } from "../handlers/scope";
 import { demoNow } from "../shopStory";
 import type { ShopPublication } from "../model/status";
 
-/** The billing link a page-limit refusal carries: prod's page in the console, on Reliant's app (a trusted origin). */
+/** The link a page-limit refusal carries, as control-plane sends it (for clients outside Reliant; the console links its own billing settings). */
 export const STATUS_PAGE_BILLING_URL = "https://app.reliantlabs.io/forge/p/shop/environments/prod";
 
 /** What control-plane's refusal says (internal/handlers/status/publication.go pageLimit). */

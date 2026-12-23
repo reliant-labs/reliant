@@ -9,7 +9,8 @@
  *                    uptime, every incident and maintenance update already
  *                    published and each one from now on) and what never does.
  *                    A refusal is said in the dialog: the org's free page in
- *                    use (with the billing link), a changed revision (the
+ *                    use (Set up billing, for an org owner or admin; who can,
+ *                    for anyone else), a changed revision (the
  *                    page is re-read and the person decides again), no
  *                    browser session, publishing off, an unclaimed org.
  *   UnpublishDialog  "Take this status page offline?": the addresses that
@@ -28,13 +29,17 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ExternalLink, Lock, TriangleAlert } from "lucide-react";
+import { Check, Lock, TriangleAlert } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
 import Modal from "@/components/forge-ui/modal";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { StatusPageRevisionAction, type StatusPageComponent } from "@/gen/controlplane/services/status/v1/status_pb";
 import { useMemberEmails, usePublicationWrite, useStatusPagePreview, useStatusRevisions } from "@/hooks/status-queries";
+import { useGoToBilling } from "@/hooks/useGoToBilling";
+import { useActiveOrg } from "@/hooks/useOrgs";
+import { useOrgScope } from "@/lib/orgScope";
+import { canAdministerMembers } from "@/services/controlPlane/members";
 
 import { formatWhen } from "../format";
 import { canOfferPublish, publicationRefusalText, type PageAddress, type PublicationState } from "./publication";
@@ -55,6 +60,53 @@ function RefusalAlert({ text }: { text: string }) {
 }
 
 // ── Publish ─────────────────────────────────────────────────────────────────
+
+/**
+ * The org's free public page is in use. This runs inside Reliant, so Set up
+ * billing is the app's own billing settings (the hosting tab, carrying this
+ * page as the way back), never a link out of an error. Billing is an org
+ * owner's or admin's to set up: anyone else is told who can, as the queued
+ * deploy banner does, rather than sent to a purchase they may not make.
+ */
+function PageLimitDialog({ open, onClose, text }: { open: boolean; onClose: () => void; text: string }) {
+  const { active } = useActiveOrg();
+  const canSetUp = canAdministerMembers(active?.role);
+  const goToBilling = useGoToBilling("status-page", { orgId: useOrgScope().orgId, tab: "hosting" });
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="This page is still private"
+      footer={
+        <>
+          <Button variant="ghost" size="lg" onClick={onClose} autoFocus>
+            Close
+          </Button>
+          {canSetUp && (
+            <Button variant="primary" size="lg" onClick={goToBilling} data-testid="status-publish-billing">
+              Set up billing
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div role="alert" className="rounded-lg border border-warning-border bg-warning-surface p-4" data-testid="status-publish-refused">
+        <div className="flex items-start gap-3">
+          <TriangleAlert className="h-5 w-5 shrink-0 text-warning-ink" aria-hidden="true" />
+          <div className="text-sm">
+            <p className="font-semibold text-warning-ink">Not published: your free public page is in use</p>
+            <p className="mt-1 text-ink">{text}</p>
+            {!canSetUp && (
+              <p className="mt-1 text-ink" data-testid="status-publish-billing-ask">
+                Only an organization owner or admin can set up billing. Ask one to.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 export interface PublishDialogProps {
   open: boolean;
@@ -82,38 +134,7 @@ export function PublishDialog({ open, onClose, environmentId, state, components,
     if (published) onClose();
   };
 
-  if (refusal?.kind === "page-limit") {
-    return (
-      <Modal
-        open={open}
-        onClose={onClose}
-        title="This page is still private"
-        footer={
-          <>
-            <Button variant="ghost" size="lg" onClick={onClose} autoFocus>
-              Close
-            </Button>
-            {refusal.billingUrl && (
-              <Button variant="primary" size="lg" leftIcon={<ExternalLink />} href={refusal.billingUrl} target="_blank" rel="noopener noreferrer" data-testid="status-publish-billing">
-                Set up billing
-              </Button>
-            )}
-          </>
-        }
-      >
-        <div role="alert" className="rounded-lg border border-warning-border bg-warning-surface p-4" data-testid="status-publish-refused">
-          <div className="flex items-start gap-3">
-            <TriangleAlert className="h-5 w-5 shrink-0 text-warning-ink" aria-hidden="true" />
-            <div className="text-sm">
-              <p className="font-semibold text-warning-ink">Not published: your free public page is in use</p>
-              <p className="mt-1 text-ink">{publicationRefusalText(refusal, "publish")}</p>
-              {!refusal.billingUrl && <p className="mt-1 text-ink">Set up billing in Reliant → Settings → Billing.</p>}
-            </div>
-          </div>
-        </div>
-      </Modal>
-    );
-  }
+  if (refusal?.kind === "page-limit") return <PageLimitDialog open={open} onClose={onClose} text={publicationRefusalText(refusal, "publish")} />;
 
   const names = components.map((component) => component.name);
   return (

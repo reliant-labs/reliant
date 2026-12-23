@@ -428,8 +428,9 @@ function IncidentsCard({ incidents, components, loading, error, includeResolved,
           <tr className="text-left text-meta text-ink-muted">
             <th className="px-4 py-2 font-medium">Incident</th>
             <th className="px-4 py-2 font-medium">Status</th>
-            <th className="px-4 py-2 font-medium">Impact</th>
-            <th className="px-4 py-2 font-medium">Started</th>
+            {/* On a phone, impact and start stack under the incident's name, so the table stays inside its card. */}
+            <th className="hidden px-4 py-2 font-medium sm:table-cell">Impact</th>
+            <th className="hidden px-4 py-2 font-medium sm:table-cell">Started</th>
           </tr>
         </thead>
         <tbody>
@@ -446,12 +447,15 @@ function IncidentsCard({ incidents, components, loading, error, includeResolved,
                     {drafts > 0 && ` · ${drafts} draft${drafts === 1 ? "" : "s"} to publish`}
                     {!incident.public && incident.publishedAt && " · hidden from the page"}
                   </div>
+                  <div className="text-meta text-ink-muted sm:hidden" data-testid="status-incident-stacked">
+                    {IMPACT_LABELS[incident.impact]} · <When ms={tsMs(incident.startedAt)} />
+                  </div>
                 </td>
                 <td className="px-4 py-2">
                   <IncidentStep incident={incident} />
                 </td>
-                <td className="px-4 py-2 text-ink-muted">{IMPACT_LABELS[incident.impact]}</td>
-                <td className="px-4 py-2">
+                <td className="hidden px-4 py-2 text-ink-muted sm:table-cell">{IMPACT_LABELS[incident.impact]}</td>
+                <td className="hidden px-4 py-2 sm:table-cell">
                   <When ms={tsMs(incident.startedAt)} />
                 </td>
               </tr>

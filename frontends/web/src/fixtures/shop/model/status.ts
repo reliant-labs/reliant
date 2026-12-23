@@ -74,7 +74,7 @@ export function publicationOf(now: number, kind: ShopPublication = "public"): St
     revision: 4n,
     // A failed pass keeps the last good page: it was written 8 minutes ago, and ages into "Status unavailable" in 4.
     lastWrittenAt: ts(now - (failed ? 8 : 2) * MINUTE),
-    lastError: failed ? "The page couldn't be written: the storage service didn't answer. Reliant tries again on its next pass." : "",
+    lastError: failed ? "writing the page to static hosting failed; it is retried automatically" : "",
     publishingAvailable: true,
   });
 }

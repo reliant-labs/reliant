@@ -41,8 +41,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { timestampMs } from "@bufbuild/protobuf/wkt";
 
 import { StatusPageVisibility, type StatusPagePublication } from "@/gen/controlplane/services/status/v1/status_pb";
-import { errorActionUrl, hasErrorReason } from "@/lib/errorReasons";
-import { appOrigin, forgeAppHost } from "@/lib/shell";
+import { hasErrorReason } from "@/lib/errorReasons";
 
 /** How long after its last write a public page answers "Status unavailable" (status.proto, publishing_available). */
 export const STALE_AFTER_MS = 12 * 60_000;
@@ -228,8 +227,12 @@ export const canTargetDomain = (publication: StatusPagePublication | undefined):
  * transport failure is never shown raw.
  */
 export type PublicationRefusal =
-  /** status_page_limit: the org's free public page is in use. The billing link, when the server sent one. */
-  | { kind: "page-limit"; billingUrl: string | null }
+  /**
+   * status_page_limit: the org's free public page is in use. The dialog runs
+   * inside Reliant, so it links the app's own billing settings; the link the
+   * server also sends (x-forge-error-action-url) is for clients outside it.
+   */
+  | { kind: "page-limit" }
   /** status_revision_conflict: the publication moved since it was read; it is re-read and the person decides again. */
   | { kind: "conflict" }
   /** console_session_required: a CLI login, a token or an agent acting for the person. */
@@ -250,22 +253,8 @@ export type PublicationRefusal =
   /** Anything else: the control plane did not answer, or answered something this page does not know. */
   | { kind: "failed" };
 
-/**
- * The origins a refusal's billing link may go to: the console's own, and
- * Reliant's app (APP_URL, and the forge host serving the same bundle). Any
- * other link in an error is never made a button: the message is shown
- * without it.
- */
-export function trustedLinkOrigins(): string[] {
-  const origins = new Set<string>([appOrigin()]);
-  const forge = forgeAppHost();
-  if (forge) origins.add(`https://${forge}`);
-  if (typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null") origins.add(window.location.origin);
-  return [...origins];
-}
-
-export function publicationRefusal(error: unknown, origins: readonly string[] = trustedLinkOrigins()): PublicationRefusal {
-  if (hasErrorReason(error, "status_page_limit")) return { kind: "page-limit", billingUrl: errorActionUrl(error, (url) => origins.includes(url.origin)) };
+export function publicationRefusal(error: unknown): PublicationRefusal {
+  if (hasErrorReason(error, "status_page_limit")) return { kind: "page-limit" };
   if (hasErrorReason(error, "status_revision_conflict")) return { kind: "conflict" };
   if (hasErrorReason(error, "console_session_required")) return { kind: "session-required" };
   if (hasErrorReason(error, "status_publishing_unavailable")) return { kind: "publishing-unavailable" };
