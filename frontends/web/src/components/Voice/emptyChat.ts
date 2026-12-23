@@ -40,8 +40,13 @@ const RESTORE_AGAIN_MS = [1_000, 3_000];
 /** What a chat that only got its setup message can be doing. */
 const SETTING_UP = [ChatActivity.IDLE, ChatActivity.RUNNING, ChatActivity.WAITING_FOR_DAEMON];
 
-/** The setup message, or the agent's words to it. */
+/**
+ * The setup message, the agent's words to it, or a note Reliant hides because
+ * it is for the model alone (a project without code): nobody's words are
+ * hidden, and what a hidden note goes with has a row of its own.
+ */
 function isSetup(m: Message): boolean {
+  if (m.displayStyle === DisplayStyle.HIDDEN) return true;
   if (m.displayStyle !== undefined && m.displayStyle !== DisplayStyle.UNSPECIFIED) return false;
   if (m.sender || m.attachments.length > 0 || !m.contentBlocks.every((b) => b.type === ContentBlockType.TEXT || b.type === ContentBlockType.THINKING || b.type === ContentBlockType.REDACTED_THINKING)) return false;
   return m.role === MessageRole.ASSISTANT || (m.role === MessageRole.USER && textOf(m) === VOICE_CHAT_BOOTSTRAP);

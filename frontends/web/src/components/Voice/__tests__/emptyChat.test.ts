@@ -72,6 +72,7 @@ describe("a call that ended with nothing said", () => {
   it.each([
     ["its agent has not answered yet", (w: ReturnType<typeof setup>["world"]) => void w.rows.pop()],
     ["its agent is ready", () => undefined],
+    ["Reliant left the model a hidden note", (w: ReturnType<typeof setup>["world"]) => void w.rows.push(row(MessageRole.SYSTEM, "This project has no code yet.", { displayStyle: DisplayStyle.HIDDEN }))],
     ["its machine is still waking", (w: ReturnType<typeof setup>["world"]) => void (w.chat.activity = ChatActivity.WAITING_FOR_DAEMON)],
   ])("its chat is put away, and the person taken back first: %s", async (_when, change) => {
     const t = setup();
