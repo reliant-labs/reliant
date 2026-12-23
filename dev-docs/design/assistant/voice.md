@@ -464,7 +464,14 @@ still open (#5436).
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.
-- **Typed text goes to the chat's own agent**, not to the voice agent.
+- **Lookup lines are not saved.** "Searched Gmail" and the like are drawn by
+  the page during the call and go on reload; the transcript keeps only what was
+  said and typed.
+- **Some typed messages still go to the chat's own agent** during a call, not
+  to the voice: one with files or code references, one over 4,000 characters,
+  and any with a voice server that does not take typed text.
+- **An older voice chat keeps its relay-only agent.** The prompt is set when the
+  chat starts, so text typed there after a call gets the old rules.
 - **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`
@@ -473,8 +480,9 @@ still open (#5436).
   at call start so the wait usually overlaps the first exchange, and a spawn not
   confirmed within ~15 s returns `pending` (Reliant has it) rather than
   failing.
-- **Voice and memory are not connected.** Memory has a `voice` source kind
-  that nothing writes yet ([memory](memory.md)); the brief's
+- **Memory is only used on request.** The voice can `recall` and `remember`,
+  but nothing is learned from a call by itself: memory's `voice` source kind is
+  still unwritten ([memory](memory.md)), and the brief's
   `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
 - **Not in scope, by ruling:** no subscription voice, no phone calls or
   Twilio, in-app only, no fallback vendors.
