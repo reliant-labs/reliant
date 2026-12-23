@@ -260,6 +260,7 @@ describe("the call UI", () => {
       expect(h.chat.startChat).not.toHaveBeenCalled();
       expect(h.watched).toEqual([own]);
       expect(promptOf(ws)).toContain("Agent: Two tests still fail.");
+      expect(promptOf(ws)).toContain("you cannot start a sub-agent");
       expect(promptOf(ws)).not.toContain("Other people can read this chat");
       expect(screen.queryByTestId("voice-call-shared")).toBeNull();
       act(() => ws.server({ type: "user_turn", turn_id: 1, text: "Which ones?" }));
