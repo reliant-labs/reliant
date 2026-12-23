@@ -1767,6 +1767,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		// The stall watchdog's (stall_watchdog.go); inert while it is off.
 		Runs:          terminator,
 		Observations:  store.NewNodeObservationExtStore(d.DB),
+		UsageLimits:   store.NewProviderBackoffExtStore(d.DB),
 		DataConverter: d.Temporal.DataConverter,
 	})
 	r.SetResetGuard(d.ResetGuard)

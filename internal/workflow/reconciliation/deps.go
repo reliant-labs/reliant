@@ -19,6 +19,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
@@ -99,6 +100,12 @@ type Deps struct {
 	// (node_observations, source "reconciler"). nil: logs and metrics only.
 	// forge:optional-dep
 	Observations StallRecorder
+	// UsageLimits reads which of a chat's threads wait out a provider's usage
+	// limit, a wait the stall watchdog never calls a stall.
+	// store.ProviderBackoffExtStore satisfies it. nil: only the root
+	// thread's wait is known, through the chat's activity.
+	// forge:optional-dep
+	UsageLimits UsageLimitWaits
 	// DataConverter decodes a run's start input, from which the stall
 	// watchdog learns the run id its record counts under: the Temporal
 	// client's own converter, claim-check store included. nil: a converter
@@ -121,6 +128,12 @@ type RunTerminator interface {
 // satisfies it.
 type StallRecorder interface {
 	InsertNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error)
+}
+
+// UsageLimitWaits reads the backoff marker of every thread of a chat that has
+// one, by thread id.
+type UsageLimitWaits interface {
+	ListChatProviderBackoff(ctx context.Context, chatID string) (map[string]core.ProviderBackoff, error)
 }
 
 // ToolCallLists lists the tool-call rows the stranded-spawn and
