@@ -206,10 +206,10 @@ func IDString(v any) string {
 // or the other, as its step was given it; an event names it both ways (the
 // echo's Scope and AltScope). "" for an empty ref.
 //
-// An identifier is unique only within a workspace, so a scope by identifier
-// may hold writes from two workspaces: every Linear match also compares ids
-// that are globally unique (a comment, a state, a label, a user), never the
-// scope alone.
+// An identifier is unique only within a workspace. The recorder resolves it
+// to a UUID before sending a write. Identifier scopes are retained only to
+// find completed legacy writes by globally unique object ID; they must never
+// be used for intent matching.
 func LinearScope(issueRef string) string {
 	ref := strings.TrimSpace(issueRef)
 	if ref == "" {

@@ -12,9 +12,10 @@
 // The gateway side is a Registry of the tunnels this replica holds, the
 // lookup it answers on NATS (daemon.v1.query.<daemonID>.preview-tunnel, so
 // workspace-proxy learns which replica holds a machine's tunnel), and the
-// HTTP handler workspace-proxy forwards to. The daemon side
-// (internal/toolexec/daemonruntime) opens the tunnel and serves its preview
-// forwarder on it. This file is what both sides share. The contract with
+// HTTP handler workspace-proxy forwards to, which lets a request through
+// only with a preview grant for its machine and port (grant.go). The daemon
+// side (internal/toolexec/daemonruntime) opens the tunnel and serves its
+// preview forwarder on it. This file is what both sides share. The contract with
 // workspace-proxy is control-plane's docs/design/byo-preview-tunnel.md.
 //
 // No contract.go: its one consumer, ToolsDaemonService, declares the seam it
@@ -44,9 +45,10 @@ import (
 const (
 	// HeaderDaemon names the machine whose tunnel the request goes through.
 	HeaderDaemon = "X-Reliant-Tunnel-Daemon"
-	// HeaderAuthorization carries workspace-proxy's internal-service token,
-	// "Bearer <token>". A header of its own, so the user's own
-	// Authorization reaches their server untouched.
+	// HeaderAuthorization carries the request's preview grant, "Bearer
+	// <grant>" (grant.go): signed by the control plane for this machine and
+	// port. A header of its own, so the user's own Authorization reaches
+	// their server untouched.
 	HeaderAuthorization = "X-Reliant-Tunnel-Authorization"
 	// HeaderError says why the gateway refused a request itself, as
 	// opposed to the user's server answering with that status.
@@ -57,6 +59,11 @@ const (
 	ErrorNoTunnel = "no-tunnel"
 	// ErrorLimit (429): the machine is at its connection cap.
 	ErrorLimit = "limit"
+	// ErrorGrant (401, 403): the request's preview grant does not let it
+	// through (the body names why, as a Grant* reason). workspace-proxy
+	// drops the grant it holds for the machine and port; another one comes
+	// only with a fresh decision.
+	ErrorGrant = "grant"
 )
 
 // DefaultPort is the gateway's tunnel listener port (GatewayConfig

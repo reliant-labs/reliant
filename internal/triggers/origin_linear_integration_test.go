@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/provenance"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook/linear"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -68,7 +69,13 @@ type linearRunner struct {
 	during func()
 }
 
-func (r linearRunner) RunAuthenticated(context.Context, *reliantv1.IntegrationManifest, *reliantv1.ActionSpec, map[string]any, httpaction.CredentialSource, httpaction.CallSite) (*httpaction.Result, error) {
+func (r linearRunner) RunAuthenticated(_ context.Context, _ *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, params map[string]any, _ httpaction.CredentialSource, _ httpaction.CallSite) (*httpaction.Result, error) {
+	if a.GetId() == "issue.get" {
+		return &httpaction.Result{StatusCode: 200, Data: map[string]any{"id": linIssueUUID}}, nil
+	}
+	if params["issue_id"] != linIssueUUID {
+		return nil, fmt.Errorf("write did not use the resolved issue UUID: %v", params["issue_id"])
+	}
 	if r.during != nil {
 		r.during()
 	}
@@ -93,7 +100,7 @@ func (s *scenario) writeLinear(t *testing.T, workflow, action string, params, re
 		}))
 	}
 	runner := linearRunner{result: &httpaction.Result{StatusCode: 200, Data: result}, during: during}
-	_, err := s.recorder.Wrap(runner).RunAuthenticated(ctx, &reliantv1.IntegrationManifest{Id: "linear"}, mutatingAction(action), params, nil, httpaction.CallSite{RunID: chatID})
+	_, err := s.recorder.Wrap(runner).RunAuthenticated(ctx, &reliantv1.IntegrationManifest{Id: "linear", Actions: []*reliantv1.ActionSpec{{Id: "issue.get"}}}, mutatingAction(action), params, nil, httpaction.CallSite{RunID: chatID})
 	require.NoError(t, err)
 	return chatID
 }
@@ -207,17 +214,43 @@ func firstDelivery(t *testing.T, _ *scenario, fixture string, tweak func(doc, da
 func TestALinearEchoThatBeatsTheResponseIsStillOurs(t *testing.T) {
 	s := newLinearScenario(t, linearCommentWorkflow)
 	body := "Fixed in the latest build."
-	var inFlight *AcceptResult
-	run := s.writeLinear(t, scenarioWorkflow, "comment.create", map[string]any{"issue_id": linIssueUUID, "body": body},
+	var inFlight, otherWorkspace *AcceptResult
+	run := s.writeLinear(t, scenarioWorkflow, "comment.create", map[string]any{"issue_id": "ENG-42", "body": body},
 		map[string]any{"id": "c0ffee00-0000-4000-8000-000000000002"}, func() {
+			otherWorkspace = s.deliverLinear(t, "Comment.create", "d-other-workspace", func(doc, data map[string]any) {
+				ourComment("c0ffee00-0000-4000-8000-000000000003", body)(doc, data)
+				doc["organizationId"] = "11111111-1111-4111-8111-000000000002"
+				data["issue"].(map[string]any)["id"] = "99999999-9999-4999-8999-000000000002"
+			})["comment.created"]
 			inFlight = s.deliverLinear(t, "Comment.create", "d-race", ourComment("c0ffee00-0000-4000-8000-000000000002", body))["comment.created"]
 		})
+	require.NotNil(t, otherWorkspace)
+	assert.Equal(t, core.TriggerEventPending, otherWorkspace.Outcome, "identical identifier and body in another workspace must fire")
 	require.NotNil(t, inFlight)
 	assert.Equal(t, core.TriggerEventSkipped, inFlight.Outcome)
 	assert.Contains(t, inFlight.Detail, "caused by run "+run+" of this workflow (intent match)")
 
 	same := s.deliverLinear(t, "Comment.create", "d-copy", ourComment("bbbbbbbb-bbbb-4bbb-8bbb-0000000000aa", body))["comment.created"]
 	assert.Equal(t, core.TriggerEventPending, same.Outcome, "a person's identical words are not our comment once its id is known: %s", same.Detail)
+}
+
+func TestLinearLegacyIdentifierIntentNeverMatchesAcrossWorkspaces(t *testing.T) {
+	c := provenance.Correlation{
+		ObjectKind: provenance.KindComment, Events: []string{"comment.created"},
+		BodySHA256: provenance.BodyDigest("identical reply"),
+	}
+	w := &core.IntegrationWrite{
+		Integration: "linear", Scope: provenance.LinearScope("ENG-42"),
+		Target: provenance.LinearScope("ENG-42"), Correlation: c.Map(),
+		Status: core.IntegrationWriteIntent,
+	}
+	for _, issue := range []string{linIssueUUID, "99999999-9999-4999-8999-000000000002"} {
+		echo := &provenance.Echo{
+			Correlation: c, EventType: "comment.created", Scope: provenance.LinearScope(issue),
+			AltScope: provenance.LinearScope("ENG-42"), Target: provenance.LinearScope(issue),
+		}
+		assert.False(t, intentMatches(w, echo), "legacy identifier alone cannot establish a workspace")
+	}
 }
 
 // One update that adds a label and moves the state is several events, each

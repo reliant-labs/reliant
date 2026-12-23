@@ -198,6 +198,12 @@ func echoableBy(w *core.IntegrationWrite, echo *provenance.Echo) bool {
 // ledger cannot know a creation's number yet), but at least one content field
 // must agree, so a bare "same repository, same event type" never attributes.
 func intentMatches(w *core.IntegrationWrite, echo *provenance.Echo) bool {
+	// Linear's primary scope names the globally unique issue UUID. Never
+	// intent-match a legacy identifier scope: ENG-42 can exist in multiple
+	// workspaces. Completed legacy comments still match by their object ID.
+	if w.Integration == "linear" && w.Scope != echo.Scope {
+		return false
+	}
 	c := provenance.CorrelationFromMap(w.Correlation)
 	if !sameObjectKind(c.ObjectKind, echo.ObjectKind) || !contains(c.Events, echo.EventType) {
 		return false

@@ -168,9 +168,9 @@ func planFor(integration, action string, params map[string]any) plan {
 	return p
 }
 
-// planLinear plans a native Linear write. Its scope is the issue, as the step
-// named it (provenance.LinearScope): the workspace is not known until the
-// connection answers, and the issue is what both the write and its echo name.
+// planLinear plans a native Linear write. Its scope is the issue UUID
+// (provenance.LinearScope): the recorder resolves workspace-local identifiers
+// before planning and sending the write.
 // ok is false for an action that makes no write an event can echo.
 //
 //   - comment.create echoes as comment.created. Once the call returns, the
