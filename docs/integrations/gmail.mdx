@@ -62,6 +62,15 @@ Google's Gmail MCP server always sends from the primary address. For an agent th
 
 The `message.received` event fires for each new message added to the **inbox**. Sent mail and drafts never fire. Gmail is checked by polling roughly every five minutes, so expect that delay. The payload carries headers and a snippet, not the body; read the whole message with `message.get` using `trigger.payload.data.message_id`.
 
+### Where it starts
+
+The trigger's first check records where the mailbox is and fires nothing, so mail that was already there never starts a run. Reliant runs that check as soon as the trigger is turned on, whether it was just created or was paused, so mail that arrives a moment later is new mail and fires.
+
+- **Another mailbox.** If you point the trigger at a different Gmail connection, it starts over from that mailbox's present, at once: mail already in that mailbox never fires.
+- **Reconnecting.** Reconnecting the same mailbox keeps its connection, so the trigger carries on where it stopped. Mail that arrived while the connection needed reconnecting fires once it works again.
+
+### Choosing which mail starts a run
+
 You can `match` on `from`, `to`, `subject`, `label_ids` (comma-separated, in Gmail's order) and `thread_id`, or filter in CEL on fields such as `trigger.payload.data.subject` and `.snippet`.
 
 ## Example: read a new invoice email and tell Slack

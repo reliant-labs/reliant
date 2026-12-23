@@ -91,6 +91,9 @@ type historyList struct {
 	HistoryID     string `json:"historyId"`
 }
 
+// CursorPerConnection implements Service: a history id is one mailbox's.
+func (p *poller) CursorPerConnection() bool { return true }
+
 // Poll implements Service.
 func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.PollResult, error) {
 	c, err := newAPI(p.baseURL, p.runner.Client(), req.Credential)

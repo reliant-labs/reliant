@@ -22,7 +22,9 @@ import (
 // new item to the same Intake a webhook delivery goes through.
 //
 // The first poll is a BASELINE: it records where the feed is now and fires
-// nothing, so enabling a trigger never replays the inbox. Every later item is
+// nothing, so enabling a trigger never replays the inbox. The syncer runs it
+// as soon as the trigger is enabled (Syncer.needsPollNow), not at the next
+// interval, so what arrives in between is not swallowed by it. Every later item is
 // an event whose dedupe key is "<trigger id>:<item id>", so a re-poll that
 // sees an item again — a cursor that did not advance, a provider that
 // re-lists — cannot fire it twice.
@@ -137,6 +139,40 @@ type Pollers interface {
 	Poller(integration string) (Poller, bool)
 }
 
+// PerConnectionCursor is implemented by a Poller whose cursor is a position
+// in its connection's own account (Gmail's history id is one mailbox's). A
+// trigger moved to another connection then starts from a fresh baseline
+// there: the old account's position would replay the new one's mail, or skip
+// it. A poller without it keeps its cursor when the trigger's connection
+// changes; reliant_cloud's cursor is a position in each followed project's
+// feed, which reads the same through any of the owner's tokens.
+type PerConnectionCursor interface {
+	CursorPerConnection() bool
+}
+
+// PollState reads a polled trigger's stored position. Stores satisfies it.
+type PollState interface {
+	GetTriggerRegistration(ctx context.Context, triggerID string) (*core.TriggerRegistration, error)
+}
+
+// resumeCursor is the cursor a trigger's next poll through connectionID
+// resumes from: reg's, unless poller's cursors are per connection and reg
+// was taken through another one, when it is "" (a fresh baseline). A
+// registration naming no connection is taken as connectionID's: every one
+// stored before the connection was recorded on it is, and resetting those on
+// upgrade would re-baseline every live trigger and lose what arrived since
+// its last poll.
+func resumeCursor(poller Poller, reg *core.TriggerRegistration, connectionID string) string {
+	if reg == nil {
+		return ""
+	}
+	if c, ok := poller.(PerConnectionCursor); ok && c.CursorPerConnection() &&
+		reg.RegistrationID != "" && reg.RegistrationID != connectionID {
+		return ""
+	}
+	return reg.Cursor
+}
+
 // PollInput is the poll workflow's and activity's input.
 type PollInput struct {
 	TriggerID string `json:"trigger_id"`
@@ -234,6 +270,10 @@ func (p *TriggerPoller) Poll(ctx context.Context, in PollInput) (*PollOutput, er
 	case err != nil:
 		return nil, fmt.Errorf("load registration for %s: %w", trigger.ID, err)
 	}
+	// The cursor is recorded with the connection it was taken through, so a
+	// trigger moved to another mailbox starts over from a baseline there.
+	reg.Cursor = resumeCursor(poller, reg, conn.ID)
+	reg.RegistrationID = conn.ID
 	baseline := reg.Cursor == ""
 
 	if conn.Status == core.ConnectionStatusNeedsReauth {

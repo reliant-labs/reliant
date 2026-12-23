@@ -402,3 +402,16 @@ func TestPollRecoversFromARevokedTokenByRefreshing(t *testing.T) {
 	assert.Equal(t, httpaction.CodeNeedsReauth, ce.Code)
 	assert.Equal(t, 1, calls, "one refresh per rejection, never a retry loop")
 }
+
+// The poller the registry holds (wrapped in forge's middleware) says its
+// cursor is one mailbox's, so a trigger moved to another mailbox starts from
+// a fresh baseline there.
+func TestThePollersCursorIsPerMailbox(t *testing.T) {
+	f := newFakeGmail(t)
+	p, err := gmail.NewInstrumented(gmail.Deps{BaseURL: f.manifest().GetConnection().GetBaseUrl(), Runner: f.runner()})
+	require.NoError(t, err)
+	var poller triggers.Poller = p
+	c, ok := poller.(triggers.PerConnectionCursor)
+	require.True(t, ok)
+	assert.True(t, c.CursorPerConnection())
+}

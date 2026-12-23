@@ -1507,8 +1507,9 @@ type ScheduleSyncerDeps struct {
 //
 //forge:root-only api
 func NewScheduleSyncer(d ScheduleSyncerDeps) (*triggers.Syncer, error) {
-	return triggers.NewSyncer(d.Temporal.Client.ScheduleClient(), triggers.NewStoresPublishing(d.DB, d.Publisher), v2workflow.SharedTaskQueue).
-		WithPolledIntegrations(d.Pollers.IsPolled), nil
+	stores := triggers.NewStoresPublishing(d.DB, d.Publisher)
+	return triggers.NewSyncer(d.Temporal.Client.ScheduleClient(), stores, v2workflow.SharedTaskQueue).
+		WithPollers(d.Pollers, stores), nil
 }
 
 // TriggerScheduleSync converges every trigger's Temporal Schedule onto its

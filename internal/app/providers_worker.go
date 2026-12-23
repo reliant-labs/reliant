@@ -603,7 +603,8 @@ type WorkerTriggerDeps struct {
 //forge:root-only worker
 func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 	repo, temporalClient := d.DB, d.Temporal.Client
-	syncer, fires := trigger.TemporalBackend(temporalClient, triggers.NewStoresPublishing(repo, d.Publisher), v2workflow.SharedTaskQueue, d.Pollers.IsPolled)
+	stores := triggers.NewStoresPublishing(repo, d.Publisher)
+	syncer, fires := trigger.TemporalBackend(temporalClient, stores, v2workflow.SharedTaskQueue, d.Pollers, stores)
 	githubAccess, err := wireGitHubAccess(repo, d.ConnectionVault, d.Vault, d.ControlPlane, d.Integrations.Webhooks)
 	if err != nil {
 		return nil, fmt.Errorf("trigger service: %w", err)

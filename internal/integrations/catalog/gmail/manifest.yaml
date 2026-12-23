@@ -785,7 +785,9 @@ triggers:
     description: >-
       Fires for each new message added to the INBOX (sent and draft messages
       never fire). Polled from Gmail's history about every five minutes, so
-      expect that delay. Match on from or label_ids, or filter in CEL on
+      expect that delay; the first poll, which fires nothing for mail already
+      there, runs as soon as the trigger is turned on. Match on from or
+      label_ids, or filter in CEL on
       trigger.payload.data.subject / .snippet. The payload carries headers and
       the snippet, not the body: read the full message with Get email
       (gmail/message.get) using trigger.payload.data.message_id.
