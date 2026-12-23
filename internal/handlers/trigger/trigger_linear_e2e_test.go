@@ -17,6 +17,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
@@ -26,6 +27,7 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -48,6 +50,7 @@ import (
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The fixtures' workspace and team (internal/integrations/webhook/linear/testdata).
@@ -112,7 +115,31 @@ func TestLinearReadyIssueFiresEndToEnd(t *testing.T) {
 	temporalClient := startTriggerDevServer(t)
 	taskQueue := "trigger-linear-e2e-" + uuid.NewString()
 
-	launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: temporalClient, Runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporalClient, Pause: v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: temporalClient, Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})}), TaskQueue: launch.TaskQueue(taskQueue)})
+	// The nil deps are this test's choice, and each is documented as doing
+	// nothing: no run is interrupted, stopped or rate-limited here, and every
+	// trigger names its machine.
+	workflows := store.NewWorkflowExtStore(repo.ORM())
+	chats := store.NewChatsWithActivityExtStore(repo.ORM())
+	rows := rowreads.WithRepo(repo)
+	launcher := launch.New(launch.Deps{
+		Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo),
+		Chats: chats, Workflows: workflows, Worktrees: store.NewWorktreeExtStore(repo.ORM()),
+		Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()),
+		TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()),
+		Selections: store.NewChatSelectionExtStore(repo.ORM()),
+		Threads: threads.New(threads.Deps{
+			Repo: rows, Chats: chataccess.NewFromORM(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()),
+			Senders: store.NewThreadExtStore(repo.ORM()), Signaler: nil, ToolCanceler: nil,
+		}),
+		Temporal: temporalClient,
+		Runs: runs.New(runs.Deps{
+			Repo: rows, Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo),
+			Chats: chats, Workflows: workflows, Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporalClient,
+			Pause: v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: temporalClient, Store: rows, Workflows: workflows}),
+			Waits: nil,
+		}),
+		TaskQueue: launch.TaskQueue(taskQueue), Pinner: nil,
+	})
 	w := worker.New(temporalClient, taskQueue, temporaltest.WorkerOptions(worker.Options{}))
 	w.RegisterWorkflowWithOptions(triggers.TriggerEventFireWorkflow, workflow.RegisterOptions{Name: triggers.EventFireWorkflowName})
 	pins := catalogpintest.Repo(t, repo)
@@ -161,10 +188,16 @@ func TestLinearReadyIssueFiresEndToEnd(t *testing.T) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	svc := NewTestTrigger(t, WithTriggerDeps(realStores(repo, Deps{Repo: catalogpintest.Repo(t, repo), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), Projects: projectaccesstest.For(repo),
+	svc := NewTestTrigger(t, WithTriggerDeps(Deps{
+		Logger: testkit.Logger(t), Config: config.Defaults(),
+		Repo: catalogpintest.Repo(t, repo), Chats: store.NewChatExtStore(repo.ORM()), Owners: realOwners(t, repo),
+		Firings: store.NewTriggerEventExtStore(repo.ORM()), WebhookSecrets: store.NewTriggerExtStore(repo.ORM()),
+		Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()),
+		Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()),
+		Projects: projectaccesstest.For(repo), Pools: store.NewMachinePoolExtStore(repo.ORM()), OrgMoves: &MockOrgMoveResumer{},
 		Integrations: &configv1.IntegrationsConfig{PublicUrl: publicURL}, Catalog: registry, Intake: intake,
 		Access: map[string]IntegrationAccess{"linear": e2eLinearAccess{refresher}},
-	})))
+	}))
 
 	// --- three people enable the workflow from its YAML --------------------
 	yaml, err := os.ReadFile(filepath.Join("testdata", "linear-ready-issue.yaml"))
