@@ -8,7 +8,9 @@
  *     that says how many it shares, sent in the group's own request;
  *   - an already-shared group offers it too (the owner's own case), and says
  *     when it lists projects only other people can share, never naming them;
- *   - "share projects added later" is offered for an explicit group only.
+ *   - "share projects added later" is offered for an explicit group only;
+ *   - a teammate whose org group resolves to nothing is told its projects are
+ *     not shared with them, in the switcher and in the nav.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -70,6 +72,8 @@ vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
 }));
 
 const { GroupEditorDialog } = await import("../GroupEditor");
+const { ScopeSwitcherPanel } = await import("../ScopeSwitcher");
+const { ScopeNavSection } = await import("../ScopeNavSection");
 
 function render(ui: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
@@ -177,5 +181,30 @@ describe("the group editor's share prompt", () => {
     const [req] = state.update.mock.calls[0];
     expect(req.shareProjectIds).toEqual(["mobile"]);
     expect(req.shareAddedProjects).toBeUndefined();
+  });
+});
+
+describe("a teammate's org group whose projects are not shared with them", () => {
+  const empty = group({ id: "g-empty", name: "Reliant Labs", canEdit: false, hasUnreadableMembers: true });
+
+  it("says so in the switcher, without naming or counting them", () => {
+    state.groups = [empty];
+    render(<ScopeSwitcherPanel pathname="/" onClose={() => {}} />);
+    const label = screen.getByTestId("scope-group-not-shared-g-empty");
+    expect(label).toHaveTextContent("Its projects aren’t shared with you yet");
+    expect(label.textContent).not.toMatch(/\d/);
+  });
+
+  it("says so in the nav for the group's lens", () => {
+    state.groups = [empty];
+    const shell = { lens: { kind: "group", groupId: "g-empty" }, catalog, mode: "many", ids: [] } as never;
+    render(<ScopeNavSection shell={shell} pathname="/" onNavigate={() => {}} />);
+    expect(screen.getByTestId("scope-nav-not-shared")).toHaveTextContent("Its projects aren’t shared with you yet. Ask the people who own them to share them with Acme.");
+  });
+
+  it("an empty group with nothing hidden from them reads as before", () => {
+    state.groups = [{ ...empty, hasUnreadableMembers: false }];
+    render(<ScopeSwitcherPanel pathname="/" onClose={() => {}} />);
+    expect(screen.queryByTestId("scope-group-not-shared-g-empty")).toBeNull();
   });
 });
