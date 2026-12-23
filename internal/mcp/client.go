@@ -125,8 +125,7 @@ func (c *client) Initialize(ctx context.Context) error {
 		cmdArgs := append([]string(nil), launch.Args...)
 
 		// Resolve command via login shell so nvm/non-standard PATH entries are found.
-		finder := cmdutil.NewCommandFinder(launch.Command)
-		resolvedCmd, err := finder.Find()
+		resolvedCmd, err := resolveCommand(launch.Command)
 		if err != nil {
 			resolvedCmd = launch.Command // fall back to original
 		}
@@ -646,6 +645,14 @@ func hasEnvKey(env []string, key string) bool {
 		}
 	}
 	return false
+}
+
+// resolveCommand finds a stdio server's executable: common install paths
+// first, then PATH, then a login shell, so nvm and other non-standard PATH
+// entries are found. A variable so a test can launch a fake in its place;
+// the common paths are searched before PATH, so a test cannot win by PATH.
+var resolveCommand = func(name string) (string, error) {
+	return cmdutil.NewCommandFinder(name).Find()
 }
 
 // withUVSystemCerts has uv trust the OS certificate store, which holds the
