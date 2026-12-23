@@ -38,6 +38,8 @@ export const CONTEXTS = [
   // Innermost: transient surfaces that fully capture input while open.
   "modal",
   "slash-menu",
+  // A composer is recording what someone says.
+  "dictation",
   // Editing surfaces.
   "monaco",
   "terminal",
@@ -111,6 +113,7 @@ export function detectActiveContexts(
     if (document.querySelector('[data-slash-menu-open="true"]')) {
       active.push("slash-menu");
     }
+    if (document.querySelector('[data-dictating="true"]')) active.push("dictation");
     if (chatOnScreen()) active.push("chat-view");
   }
 

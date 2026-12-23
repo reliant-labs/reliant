@@ -20,6 +20,8 @@ import {
   type SlashCommand,
   type SlashCommandMenuHandle,
 } from "./SlashCommandMenu";
+import type { Dictation } from "../Voice/dictation";
+import { useDictatedBox } from "../Voice/useDictation";
 import "./chat-composer.css";
 
 /**
@@ -65,6 +67,8 @@ interface ChatTextAreaProps {
    * composers where a leading slash is ordinary text).
    */
   slashCommands?: SlashCommand[];
+  /** Puts what someone says into the box. */
+  dictation?: Dictation;
 }
 
 /** Focus the composer with the caret after any draft, ready to keep typing. */
@@ -87,6 +91,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
       chatId,
       isolated = false,
       slashCommands,
+      dictation,
     },
     ref,
   ) {
@@ -95,6 +100,8 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
     // Expose the internal ref to the parent
     useImperativeHandle(ref, () => textareaRef.current!, []);
+    const box = useDictatedBox(dictation, textareaRef, value, onChange);
+    const { shown, change, onKey, onFocus: boxFocused } = box;
     const activeChatId = useActiveChatId();
 
     // A new example when switching chats (keyed on the active chat, not
@@ -152,21 +159,22 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
     useLayoutEffect(() => {
       adjustHeight();
-    }, [value, adjustHeight]);
+    }, [shown, adjustHeight]);
 
     const handleFocus = useCallback(() => {
+      boxFocused();
       // When text input is focused, just ensure chat is active.
       // Don't clear viewer - allow both to remain visible.
       if (activeChatId && !isolated) {
         useChatNavigationStore.getState().navigateToChat(activeChatId);
       }
-    }, [activeChatId, isolated]);
+    }, [activeChatId, isolated, boxFocused]);
 
     const handleChange = useCallback(
       (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        onChange(e.target.value);
+        change(e.target.value, e.target.selectionEnd);
       },
-      [onChange],
+      [change],
     );
 
     // What the send key does: send, queue into the running agent, or (with no
@@ -196,6 +204,11 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
         // belong to it, not to send/stop. It returns false for anything it does
         // not use, so ordinary typing falls straight through.
         if (slashMenuRef.current?.handleKeyDown(e)) {
+          return;
+        }
+
+        if (onKey(e)) {
+          e.preventDefault();
           return;
         }
 
@@ -231,7 +244,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
         e.preventDefault();
         submit();
       },
-      [isStreaming, onStop, coarsePointer, submit],
+      [isStreaming, onStop, coarsePointer, submit, onKey],
     );
 
     // Focus request from elsewhere in the app (e.g. after attaching a file).
@@ -278,8 +291,8 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
         const { selectionStart, selectionEnd } = el;
         const next =
-          value.slice(0, selectionStart) + "\n" + value.slice(selectionEnd);
-        onChange(next);
+          shown.slice(0, selectionStart) + "\n" + shown.slice(selectionEnd);
+        change(next, selectionStart + 1);
 
         // Restore the caret after the inserted newline once React has
         // re-rendered with the new value.
@@ -292,13 +305,13 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
       window.addEventListener("composer-insert-newline", handleNewline);
       return () =>
         window.removeEventListener("composer-insert-newline", handleNewline);
-    }, [value, onChange, coarsePointer, submit]);
+    }, [shown, change, coarsePointer, submit]);
 
     // Clear the composer before a slash command runs, so the "/whatever" text is
     // not left behind as a message the user never meant to send.
     const clearComposer = useCallback(() => {
-      onChange("");
-    }, [onChange]);
+      change("");
+    }, [change]);
 
     // Cmd+/ opens the menu without typing a slash, so it works mid-sentence.
     // Routed through events because the shortcut is dispatched globally while
@@ -321,11 +334,13 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
           aria-label="Message the agent"
           ref={textareaRef}
           rows={1}
-          value={value}
+          value={shown}
           disabled={disabled}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
           onFocus={handleFocus}
+          onPointerDown={box.onPointerDown}
+          {...box.composing}
           data-testid="chat-input"
           data-context="chat-input"
           placeholder={placeholder || defaultPlaceholder}
@@ -349,7 +364,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
         {slashCommands && slashCommands.length > 0 && (
           <SlashCommandMenu
             ref={slashMenuRef}
-            value={value}
+            value={shown}
             commands={slashCommands}
             anchorRef={textareaRef}
             onConsume={clearComposer}

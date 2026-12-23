@@ -64,9 +64,10 @@ const SILENT = 0.2;
  * each frame, so a level never re-renders the composer. Still under reduced
  * motion.
  */
-export function LevelMeter({ phase, muted }: { phase: VoiceCallState["phase"]; muted: boolean }) {
+export function LevelBars({ live, pulse, level: levelNow }: { live: boolean; pulse: boolean; level: () => number }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const live = phase === "live" && !muted;
+  const read = useRef(levelNow);
+  read.current = levelNow;
   useEffect(() => {
     const bars = ref.current ? (Array.from(ref.current.children) as HTMLElement[]) : [];
     const rest = () => bars.forEach((b) => (b.style.height = `${SILENT * 100}%`));
@@ -76,7 +77,7 @@ export function LevelMeter({ phase, muted }: { phase: VoiceCallState["phase"]; m
     let frame = 0;
     const tick = (t: number) => {
       // Speech sits around 0.02 to 0.2 RMS; the root spreads the quiet end out.
-      const level = Math.min(1, Math.sqrt(callLevel()) * 2);
+      const level = Math.min(1, Math.sqrt(read.current()) * 2);
       shown += (level - shown) * (level > shown ? 0.5 : 0.15);
       bars.forEach((b, i) => {
         const sway = 0.8 + 0.2 * Math.sin(t / 110 + i * 1.7);
@@ -88,12 +89,16 @@ export function LevelMeter({ phase, muted }: { phase: VoiceCallState["phase"]; m
     return () => cancelAnimationFrame(frame);
   }, [live]);
   return (
-    <span ref={ref} aria-hidden className={cn("flex h-4 w-4 shrink-0 items-center justify-between", !live && phase !== "live" && callActive(phase) && "animate-pulse")}>
+    <span ref={ref} aria-hidden className={cn("flex h-4 w-4 shrink-0 items-center justify-between", pulse && "animate-pulse")}>
       {BARS.map((_, i) => (
         <span key={i} className={cn("w-[3px] rounded-full", live ? "bg-info" : "bg-muted-foreground")} />
       ))}
     </span>
   );
+}
+
+export function LevelMeter({ phase, muted }: { phase: VoiceCallState["phase"]; muted: boolean }) {
+  return <LevelBars live={phase === "live" && !muted} pulse={phase !== "live" && callActive(phase)} level={callLevel} />;
 }
 
 /** Mute and Hang up. */
@@ -152,6 +157,10 @@ export function problemOf(s: Pick<VoiceCallState, "voice">): CallProblem | null 
 
 /** What went wrong, and the one thing to do about it. */
 export function CallProblemNotice({ s, problem }: { s: VoiceCallState; problem: CallProblem }) {
+  return <ProblemNotice problem={problem} onRetry={() => void s.retry()} />;
+}
+
+export function ProblemNotice({ problem, onRetry }: { problem: CallProblem; onRetry: () => void }) {
   const navigate = useNavigate();
   const action = problem.action;
   return (
@@ -167,7 +176,7 @@ export function CallProblemNotice({ s, problem }: { s: VoiceCallState; problem: 
           className="touch:min-h-[44px]"
           data-testid="voice-problem-action"
           onClick={() => {
-            if (action.kind === "retry") void s.retry();
+            if (action.kind === "retry") onRetry();
             else void navigate({ to: action.href });
           }}
         >
