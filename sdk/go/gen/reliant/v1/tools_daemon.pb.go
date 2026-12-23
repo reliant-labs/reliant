@@ -6862,7 +6862,13 @@ type DaemonCommandResponse struct {
 	// The traceparent of the DaemonCommandRequest this answers, echoed by the
 	// daemon (ToolResponse.trace_context has the same rules: untrusted, ids
 	// only, a link at most). Empty from a daemon that predates the field.
-	TraceContext  map[string]string `protobuf:"bytes,8,rep,name=trace_context,json=traceContext,proto3" json:"trace_context,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	TraceContext map[string]string `protobuf:"bytes,8,rep,name=trace_context,json=traceContext,proto3" json:"trace_context,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// error_code says why the daemon refused the command without running it, for
+	// a refusal the sender acts on. "DAEMON_UPDATING" (the only one so far): the
+	// machine is draining for a restart and starts no new work; send the command
+	// again once it is back. Empty for every other failure, and from a daemon
+	// that predates the field, whose refusal is recognised by its error_message.
+	ErrorCode     string `protobuf:"bytes,9,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6944,6 +6950,13 @@ func (x *DaemonCommandResponse) GetTraceContext() map[string]string {
 		return x.TraceContext
 	}
 	return nil
+}
+
+func (x *DaemonCommandResponse) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
 }
 
 // TerminalInputMessage sends raw PTY input bytes (server -> daemon)
@@ -8034,7 +8047,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\texec_mode\x18\x04 \x01(\tR\bexecMode\x12%\n" +
 	"\x0eexec_allowlist\x18\x05 \x03(\tR\rexecAllowlist\x12\x1d\n" +
 	"\n" +
-	"expires_at\x18\x06 \x01(\tR\texpiresAt\"\xfb\x02\n" +
+	"expires_at\x18\x06 \x01(\tR\texpiresAt\"\x9a\x03\n" +
 	"\x15DaemonCommandResponse\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12!\n" +
@@ -8043,7 +8056,9 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\apayload\x18\x04 \x01(\fR\apayload\x12#\n" +
 	"\rerror_message\x18\x05 \x01(\tR\ferrorMessage\x12,\n" +
 	"\x12handler_elapsed_ms\x18\a \x01(\x03R\x10handlerElapsedMs\x12X\n" +
-	"\rtrace_context\x18\b \x03(\v23.reliant.v1.DaemonCommandResponse.TraceContextEntryR\ftraceContext\x1a?\n" +
+	"\rtrace_context\x18\b \x03(\v23.reliant.v1.DaemonCommandResponse.TraceContextEntryR\ftraceContext\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\t \x01(\tR\terrorCode\x1a?\n" +
 	"\x11TraceContextEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe3\x01\n" +

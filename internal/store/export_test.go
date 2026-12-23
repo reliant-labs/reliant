@@ -7,3 +7,7 @@ const (
 	CascadeTerminalStatusToThreadSubtreeSQL = cascadeTerminalStatusToThreadSubtreeSQL
 	ReapOrphanedThreadsSQL                  = reapOrphanedThreadsSQL
 )
+
+func MemberLiveRunsSQL(daemonExpr, poolExpr string) string {
+	return memberLiveRunsSQL(daemonExpr, poolExpr)
+}

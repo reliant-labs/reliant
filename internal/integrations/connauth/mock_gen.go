@@ -18,7 +18,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=02bbca35fbbc89fc552450343c4cb905626d53b6a0260981169d765fda78bd3e
+// forge:hash=5a0019eaccbd4bae357e9726b8a784ee463928aa9792ffbf25a8f3efbcf1631e
 
 // MockService is a test mock for the Service interface.
 //
@@ -31,6 +31,7 @@ type MockService struct {
 	contractkit.Recorder
 	CredentialFunc             func(context.Context, httpaction.CredentialRequest) (httpaction.Credential, error)
 	UsableIntegrationsFunc     func(context.Context, string, map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
+	UsableIntegrationsByFunc   func(context.Context, string, string, map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
 	UsableConnectionsFunc      func(context.Context, string, map[string]string) (map[string]bool, error)
 	ForTriggerFunc             func(context.Context, string) (httpaction.Credential, error)
 	BrokerFunc                 func(string) (DelegatedBroker, bool)
@@ -56,6 +57,15 @@ func (m *MockService) UsableIntegrations(ctx context.Context, runID string, inte
 		return m.UsableIntegrationsFunc(ctx, runID, integrations)
 	}
 	return nil, contractkit.MockNotSet("MockService", "UsableIntegrations")
+}
+
+// UsableIntegrationsBy records the call and delegates to UsableIntegrationsByFunc when set.
+func (m *MockService) UsableIntegrationsBy(ctx context.Context, userID string, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
+	m.Recorder.Record("UsableIntegrationsBy", ctx, userID, orgID, integrations)
+	if m.UsableIntegrationsByFunc != nil {
+		return m.UsableIntegrationsByFunc(ctx, userID, orgID, integrations)
+	}
+	return nil, contractkit.MockNotSet("MockService", "UsableIntegrationsBy")
 }
 
 // UsableConnections records the call and delegates to UsableConnectionsFunc when set.
@@ -158,6 +168,30 @@ func (m *MockService) UsableIntegrationsCalls() []MockServiceUsableIntegrationsC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.RunID, _ = c.Args[1].(string)
 		r.Integrations, _ = c.Args[2].(map[string]*reliantv1.ConnectionSpec)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUsableIntegrationsByCall is one recorded call of MockService.UsableIntegrationsBy, one
+// field per parameter.
+type MockServiceUsableIntegrationsByCall struct {
+	Ctx          context.Context
+	UserID       string
+	OrgID        string
+	Integrations map[string]*reliantv1.ConnectionSpec
+}
+
+// UsableIntegrationsByCalls returns every recorded UsableIntegrationsBy call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UsableIntegrationsBy").
+func (m *MockService) UsableIntegrationsByCalls() []MockServiceUsableIntegrationsByCall {
+	var out []MockServiceUsableIntegrationsByCall
+	for _, c := range m.Recorder.Calls("UsableIntegrationsBy") {
+		var r MockServiceUsableIntegrationsByCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Integrations, _ = c.Args[3].(map[string]*reliantv1.ConnectionSpec)
 		out = append(out, r)
 	}
 	return out
@@ -307,7 +341,7 @@ func (m *MockService) ActivationRepositoryOfCalls() []MockServiceActivationRepos
 var _ Service = (*MockService)(nil)
 
 // forge:section MockResolver
-// forge:hash=04ef6a22a769299e4744f9d0ebcecedc0b1a62ca94fd8eb017e8f9ed964cf753
+// forge:hash=52c2078f8342bbea13e80d930659eb1e1e66f2150f798d57986bec5cce4592c7
 
 // MockResolver is a test mock for the Resolver interface.
 //
@@ -323,6 +357,7 @@ type MockResolver struct {
 	ForUserFunc    func(context.Context, string, connections.Ref) (*connections.Resolved, error)
 	OwnerOfFunc    func(context.Context, string) (string, error)
 	UsableFunc     func(context.Context, connections.CallSite, []connections.Ref) (map[connections.Ref]error, error)
+	UsableByFunc   func(context.Context, string, string, connections.Ref) error
 }
 
 // ForCall records the call and delegates to ForCallFunc when set.
@@ -368,6 +403,15 @@ func (m *MockResolver) Usable(ctx context.Context, call connections.CallSite, re
 		return m.UsableFunc(ctx, call, refs)
 	}
 	return nil, contractkit.MockNotSet("MockResolver", "Usable")
+}
+
+// UsableBy records the call and delegates to UsableByFunc when set.
+func (m *MockResolver) UsableBy(ctx context.Context, userID string, orgID string, ref connections.Ref) error {
+	m.Recorder.Record("UsableBy", ctx, userID, orgID, ref)
+	if m.UsableByFunc != nil {
+		return m.UsableByFunc(ctx, userID, orgID, ref)
+	}
+	return contractkit.MockNotSet("MockResolver", "UsableBy")
 }
 
 // MockResolverForCallCall is one recorded call of MockResolver.ForCall, one
@@ -471,6 +515,30 @@ func (m *MockResolver) UsableCalls() []MockResolverUsableCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Call, _ = c.Args[1].(connections.CallSite)
 		r.Refs, _ = c.Args[2].([]connections.Ref)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockResolverUsableByCall is one recorded call of MockResolver.UsableBy, one
+// field per parameter.
+type MockResolverUsableByCall struct {
+	Ctx    context.Context
+	UserID string
+	OrgID  string
+	Ref    connections.Ref
+}
+
+// UsableByCalls returns every recorded UsableBy call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UsableBy").
+func (m *MockResolver) UsableByCalls() []MockResolverUsableByCall {
+	var out []MockResolverUsableByCall
+	for _, c := range m.Recorder.Calls("UsableBy") {
+		var r MockResolverUsableByCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Ref, _ = c.Args[3].(connections.Ref)
 		out = append(out, r)
 	}
 	return out

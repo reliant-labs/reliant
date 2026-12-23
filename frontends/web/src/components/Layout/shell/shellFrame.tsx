@@ -71,6 +71,12 @@ export interface ShellFrame {
   inShell: boolean;
   /** The nav is docked beside the page, so the page does not reach the window's left edge. */
   navDocked: boolean;
+  /**
+   * The nav's first row is the macOS title strip, beside the window buttons
+   * (the macOS app, not in full screen), and carries the brand
+   * (sidebar/shellBrand.tsx). Omitted, false.
+   */
+  titleStrip?: boolean;
 }
 
 export const ShellFrameContext = createContext<ShellFrame>({ inShell: false, navDocked: false });

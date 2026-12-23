@@ -19,7 +19,10 @@ import { END_THRESHOLD_PX, useTimelineVirtualizer } from "./useTimelineVirtualiz
 import { FLOATING_BAR_SURFACE, useFloatingChrome, useFloatingChromeInsets } from "../floatingChrome";
 import { useSurface } from "../../../lib/surfaceContext";
 import { transcriptDateLabels } from "./transcriptPresentation";
-import { GitBranch, ArrowRightLeft, Plus, ArrowUp, Route, Loader2 } from "lucide-react";
+import { Mic, GitBranch, ArrowRightLeft, Plus, ArrowUp, Route, Loader2 } from "lucide-react";
+import { callStarts } from "../../Voice/callTimeline";
+import { isToolUse } from "../../Voice/liveTranscript";
+import { ToolUseLine } from "../../Voice/SpokenMarker";
 import Tooltip from "../../forge-ui/tooltip";
 import { createPortal } from "react-dom";
 import { ChatMessage } from "../ChatMessage";
@@ -77,6 +80,8 @@ interface InterleavedTimelineProps {
   selectedThreads?: Set<string> | null;
   /** Whether the chat is currently streaming (used to hide branch icon on latest message) */
   isStreaming?: boolean;
+  /** A voice call is on in this chat: no row keeps its actions on screen while people talk (hover still shows them). */
+  onCall?: boolean;
   /** Callback when the transcript arrives at, or leaves, the bottom */
   onAtBottomStateChange?: (atBottom: boolean) => void;
   /** Footer element rendered at the bottom of the transcript (e.g. thinking indicator) */
@@ -795,6 +800,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
   workflowExecution,
   selectedThreads,
   isStreaming = false,
+  onCall = false,
   onAtBottomStateChange,
   footer,
   onSelectThread,
@@ -1121,8 +1127,8 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
   // The row whose actions stay on screen: the end of the latest turn, which
   // is not always the last row (a notice or a fold can follow the answer).
   const latestEndIndex = useMemo(
-    () => latestTurnEnd(timelineItems, turnEndByRow, { live: isStreaming }),
-    [timelineItems, turnEndByRow, isStreaming],
+    () => (onCall ? -1 : latestTurnEnd(timelineItems, turnEndByRow, { live: isStreaming })),
+    [timelineItems, turnEndByRow, isStreaming, onCall],
   );
   const rhythmByRow = useMemo(() => turnRhythm(timelineItems), [timelineItems]);
 
@@ -1614,6 +1620,8 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
       <>
         {isCompactionMessage(msg) ? (
           <CompactionMessage message={msg} chatId={chatId} />
+        ) : isToolUse(msg) ? (
+          <ToolUseLine text={msg.contentBlocks[0]?.content ?? ""} />
         ) : msg.displayStyle && msg.displayStyle !== DisplayStyle.TRANSCRIPT ? (
           <SystemNotificationMessage message={msg} />
         ) : (
@@ -1642,6 +1650,12 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
     ? transcriptDateLabels(timelineItems.flatMap((item) => item.type === "message" ? [item.message] : []))
     : new Map<string, string>(), [isMobile, timelineItems]);
 
+  // One caption where a voice call begins, not a mark on every spoken turn.
+  const spokenStarts = useMemo(
+    () => callStarts(timelineItems.flatMap((item) => (item.type === "message" ? [item.message] : []))),
+    [timelineItems],
+  );
+
   const renderRow = useCallback((index: number, item: TimelineItem) => {
     // After a search jump, briefly ring the target so the eye can find it —
     // landing mid-conversation with no cue makes the jump feel like it failed.
@@ -1649,6 +1663,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
     const isHighlighted = highlightedRowKey !== null && rowKey === highlightedRowKey;
     // A message's later prose rows (keyed) never repeat its date.
     const dateLabel = item.type === "message" && !item.key ? dateLabels.get(item.message.id) : undefined;
+    const callStart = item.type === "message" && !item.key && spokenStarts.has(item.message.id);
 
     return (
       <div
@@ -1673,6 +1688,12 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
               <time dateTime={item.message.createdAt}>{dateLabel}</time>
             </div>
           )}
+          {callStart && (
+            <div className="flex items-center justify-center gap-1.5 pb-4 text-meta text-muted-foreground" data-testid="voice-call-caption">
+              <Mic className="h-3 w-3" aria-hidden />
+              Voice call
+            </div>
+          )}
           <div
             className={cn(
               isHighlighted &&
@@ -1684,7 +1705,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
         </div>
       </div>
     );
-  }, [dateLabels, highlightedRowKey, measureRow, renderItem, rhythmByRow]);
+  }, [dateLabels, highlightedRowKey, measureRow, renderItem, rhythmByRow, spokenStarts]);
 
   if (timelineItems.length === 0) {
     return (

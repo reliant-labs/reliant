@@ -434,9 +434,8 @@ func noBotIdentity(req httpaction.CredentialRequest) error {
 
 // UsableIntegrations implements Service.
 func (s *source) UsableIntegrations(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
-	usable := map[string]bool{}
 	if s == nil || s.resolver == nil || len(integrations) == 0 {
-		return usable, nil
+		return map[string]bool{}, nil
 	}
 	refs := make([]connections.Ref, 0, len(integrations))
 	for id, spec := range integrations {
@@ -444,14 +443,34 @@ func (s *source) UsableIntegrations(ctx context.Context, runID string, integrati
 	}
 	results, err := s.resolver.Usable(ctx, connections.CallSite{RunID: runID, Placement: connections.PlacementServer}, refs)
 	if err != nil {
-		return usable, mapError(err)
+		return map[string]bool{}, mapError(err)
 	}
+	return s.usableOf(ctx, integrations, results, func() (string, error) { return s.resolver.OwnerOf(ctx, runID) }), nil
+}
+
+// UsableIntegrationsBy implements Service.
+func (s *source) UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
+	if s == nil || s.resolver == nil || userID == "" {
+		return map[string]bool{}, nil
+	}
+	results := make(map[connections.Ref]error, len(integrations))
+	for id, spec := range integrations {
+		ref := refFor("", id, spec)
+		results[ref] = s.resolver.UsableBy(ctx, userID, orgID, ref)
+	}
+	return s.usableOf(ctx, integrations, results, func() (string, error) { return userID, nil }), nil
+}
+
+// usableOf is which of integrations a call could find a credential for, given
+// the resolver's answer for each one's default connection: that connection,
+// else, when there is none at all, the delegated authority's for the owner.
+func (s *source) usableOf(ctx context.Context, integrations map[string]*reliantv1.ConnectionSpec, results map[connections.Ref]error, ownerOf func() (string, error)) map[string]bool {
+	usable := map[string]bool{}
 	var (
 		owner    string
 		ownerErr error
 	)
-	for _, ref := range refs {
-		err := results[ref]
+	for ref, err := range results {
 		if err == nil {
 			usable[ref.IntegrationID] = true
 			continue
@@ -464,7 +483,7 @@ func (s *source) UsableIntegrations(ctx context.Context, runID string, integrati
 			continue
 		}
 		if owner == "" && ownerErr == nil {
-			owner, ownerErr = s.resolver.OwnerOf(ctx, runID)
+			owner, ownerErr = ownerOf()
 		}
 		if ownerErr != nil {
 			continue
@@ -473,7 +492,7 @@ func (s *source) UsableIntegrations(ctx context.Context, runID string, integrati
 			usable[ref.IntegrationID] = true
 		}
 	}
-	return usable, nil
+	return usable
 }
 
 // UsableConnections implements Service.

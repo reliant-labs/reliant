@@ -85,6 +85,7 @@ export class FakeAudio implements AudioIO {
     this.interrupts++;
     this.queuedUntil = this.clock.now;
   }
+  cue?: () => void;
   close() {}
   mic(at: number) {
     this.onFrame?.({ pcm: new ArrayBuffer(640), rms: 0.3, at });

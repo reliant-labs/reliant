@@ -68,6 +68,10 @@ type Event struct {
 	// recorded on the event row (core.TriggerEvent.PlacementPriority). nil
 	// for every other start.
 	PlacementPriority *int32
+	// PlacementDisk is the disk the firing's workflow asks of a pool member,
+	// recorded on the event row (core.TriggerEvent.PlacementDisk): the
+	// launched run holds its share from the launch transaction on.
+	PlacementDisk *core.PlacementDisk
 }
 
 // SeedMessage is one message written to the root thread before the run starts.

@@ -18,6 +18,8 @@ interface MCPServerListItemProps {
   name: string;
   displayName?: string;
   connected: boolean;
+  /** The machine did not report on this server, so whether it runs is not known. */
+  statusUnknown?: boolean;
   enabled?: boolean;
   scope?: ConfigScope;
   toolCount: number;
@@ -25,6 +27,8 @@ interface MCPServerListItemProps {
   promptsEnabled?: boolean;
   error?: string;
   needsSetup?: boolean;
+  /** The server flagged it (MCPServer.attention); the panel above says why. */
+  needsAttention?: boolean;
   iconSrc?: string;
   avatarSeedParts?: string[];
   onConfigure: () => void;
@@ -42,6 +46,7 @@ export function MCPServerListItem({
   name,
   displayName,
   connected,
+  statusUnknown = false,
   enabled = true,
   scope = ConfigScope.PROJECT,
   toolCount,
@@ -49,6 +54,7 @@ export function MCPServerListItem({
   promptsEnabled = false,
   error,
   needsSetup = false,
+  needsAttention = false,
   iconSrc,
   avatarSeedParts,
   onConfigure,
@@ -65,12 +71,20 @@ export function MCPServerListItem({
   const settingsRef = useRef<HTMLDivElement>(null);
 
   const title = displayName || name;
-  const statusText = !enabled ? "Inactive" : connected ? "Active" : "Disconnected";
-  const statusVariant: "warning" | "success" | "error" = !enabled
+  const statusText = !enabled
+    ? "Inactive"
+    : statusUnknown
+      ? "Status unknown"
+      : connected
+        ? "Active"
+        : "Disconnected";
+  const statusVariant: "warning" | "success" | "error" | "neutral" = !enabled
     ? "warning"
-    : connected
-      ? "success"
-      : "error";
+    : statusUnknown
+      ? "neutral"
+      : connected
+        ? "success"
+        : "error";
   const scopeLabel = SCOPE_LABELS[scope] ?? "Project";
 
   useEffect(() => {
@@ -123,6 +137,11 @@ export function MCPServerListItem({
               <span className="min-w-0 truncate font-medium text-sm">{title}</span>
               <Badge variant={statusVariant} label={statusText} />
               <Tag className="shrink-0 max-w-[8rem] truncate">{scopeLabel}</Tag>
+              {needsAttention && (
+                <Tag tone="warning" className="shrink-0">
+                  Needs attention
+                </Tag>
+              )}
             </div>
 
             <div className="mt-1 flex min-h-5 items-center gap-2 overflow-hidden text-xs text-muted-foreground">

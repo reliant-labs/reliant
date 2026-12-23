@@ -68,6 +68,8 @@ func (s *Service) ListServers(
 	for _, name := range names {
 		scoped := scopedServers[name]
 		server := mcpServerFromConfig(name, scoped)
+		setRecommendedName(server, scoped.Config)
+		setAttention(server, scoped)
 		if !scoped.Config.IsEnabled() {
 			server.Status = reliantv1.MCPServerStatus_MCP_SERVER_STATUS_DISABLED
 		} else {

@@ -19,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/project_group.proto.
  */
 export const file_reliant_v1_project_group: GenFile = /*@__PURE__*/
-  fileDesc("Ch5yZWxpYW50L3YxL3Byb2plY3RfZ3JvdXAucHJvdG8SCnJlbGlhbnQudjEizgIKDFByb2plY3RHcm91cBIKCgJpZBgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBARIaChJjcmVhdGVkX2J5X3VzZXJfaWQYAyABKAkSDAoEbmFtZRgEIAEoCRIyCgp2aXNpYmlsaXR5GAUgASgOMh4ucmVsaWFudC52MS5SZXNvdXJjZVZpc2liaWxpdHkSNgoKbWVtYmVyc2hpcBgGIAEoDjIiLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwTWVtYmVyc2hpcBIQCgh0YWdfcnVsZRgHIAMoCRIaChJtZW1iZXJfcHJvamVjdF9pZHMYCCADKAkSFAoMbWVtYmVyX2NvdW50GAkgASgFEhAKCGNhbl9lZGl0GAogASgIEhIKCmNyZWF0ZWRfYXQYCyABKAkSEgoKdXBkYXRlZF9hdBgMIAEoCUIJCgdfb3JnX2lkIjoKGExpc3RQcm9qZWN0R3JvdXBzUmVxdWVzdBITCgZvcmdfaWQYASABKAlIAIgBAUIJCgdfb3JnX2lkIkUKGUxpc3RQcm9qZWN0R3JvdXBzUmVzcG9uc2USKAoGZ3JvdXBzGAEgAygLMhgucmVsaWFudC52MS5Qcm9qZWN0R3JvdXAiMwoWR2V0UHJvamVjdEdyb3VwUmVxdWVzdBIZCghncm91cF9pZBgBIAEoCUIHukgEcgIQASJoChdHZXRQcm9qZWN0R3JvdXBSZXNwb25zZRInCgVncm91cBgBIAEoCzIYLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwEiQKB21lbWJlcnMYAiADKAsyEy5yZWxpYW50LnYxLlByb2plY3QiNwoTUHJvamVjdEdyb3VwTWVtYmVycxIgCgtwcm9qZWN0X2lkcxgBIAMoCUILukgIkgEFEMgBGAEiLwoTUHJvamVjdEdyb3VwVGFnUnVsZRIYCgR0YWdzGAEgAygJQgq6SAeSAQQQFBgBIp8CChlDcmVhdGVQcm9qZWN0R3JvdXBSZXF1ZXN0EhMKBm9yZ19pZBgBIAEoCUgAiAEBEhcKBG5hbWUYAiABKAlCCbpIBnIEEAEYZBI+Cgp2aXNpYmlsaXR5GAMgASgOMh4ucmVsaWFudC52MS5SZXNvdXJjZVZpc2liaWxpdHlCCrpIB4IBBBgBGAISQgoKbWVtYmVyc2hpcBgEIAEoDjIiLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwTWVtYmVyc2hpcEIKukgHggEEGAEYAhInChJtZW1iZXJfcHJvamVjdF9pZHMYBSADKAlCC7pICJIBBRDIARgBEhwKCHRhZ19ydWxlGAYgAygJQgq6SAeSAQQQFBgBQgkKB19vcmdfaWQiRQoaQ3JlYXRlUHJvamVjdEdyb3VwUmVzcG9uc2USJwoFZ3JvdXAYASABKAsyGC5yZWxpYW50LnYxLlByb2plY3RHcm91cCLuAgoZVXBkYXRlUHJvamVjdEdyb3VwUmVxdWVzdBIZCghncm91cF9pZBgBIAEoCUIHukgEcgIQARIcCgRuYW1lGAIgASgJQgm6SAZyBBABGGRIAIgBARJDCgp2aXNpYmlsaXR5GAMgASgOMh4ucmVsaWFudC52MS5SZXNvdXJjZVZpc2liaWxpdHlCCrpIB4IBBBgBGAJIAYgBARJHCgptZW1iZXJzaGlwGAQgASgOMiIucmVsaWFudC52MS5Qcm9qZWN0R3JvdXBNZW1iZXJzaGlwQgq6SAeCAQQYARgCSAKIAQESMAoHbWVtYmVycxgFIAEoCzIfLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwTWVtYmVycxIxCgh0YWdfcnVsZRgGIAEoCzIfLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwVGFnUnVsZUIHCgVfbmFtZUINCgtfdmlzaWJpbGl0eUINCgtfbWVtYmVyc2hpcCJFChpVcGRhdGVQcm9qZWN0R3JvdXBSZXNwb25zZRInCgVncm91cBgBIAEoCzIYLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwIjYKGURlbGV0ZVByb2plY3RHcm91cFJlcXVlc3QSGQoIZ3JvdXBfaWQYASABKAlCB7pIBHICEAEiHAoaRGVsZXRlUHJvamVjdEdyb3VwUmVzcG9uc2UqkAEKFlByb2plY3RHcm91cE1lbWJlcnNoaXASKAokUFJPSkVDVF9HUk9VUF9NRU1CRVJTSElQX1VOU1BFQ0lGSUVEEAASJQohUFJPSkVDVF9HUk9VUF9NRU1CRVJTSElQX0VYUExJQ0lUEAESJQohUFJPSkVDVF9HUk9VUF9NRU1CRVJTSElQX1RBR19SVUxFEAIy7QYKE1Byb2plY3RHcm91cFNlcnZpY2USrgEKEUxpc3RQcm9qZWN0R3JvdXBzEiQucmVsaWFudC52MS5MaXN0UHJvamVjdEdyb3Vwc1JlcXVlc3QaJS5yZWxpYW50LnYxLkxpc3RQcm9qZWN0R3JvdXBzUmVzcG9uc2UiTJACAaK7GEU6QzpBcmVhZC1vbmx5OiBsaXN0cyBncm91cHMgYW5kIHRoZWlyIG1lbWJlcnMgYXMgdGhlIGNhbGxlciBzZWVzIHRoZW0SowEKD0dldFByb2plY3RHcm91cBIiLnJlbGlhbnQudjEuR2V0UHJvamVjdEdyb3VwUmVxdWVzdBojLnJlbGlhbnQudjEuR2V0UHJvamVjdEdyb3VwUmVzcG9uc2UiR5ACAaK7GEA6Pjo8cmVhZC1vbmx5OiBvbmUgZ3JvdXAgYW5kIGl0cyBtZW1iZXJzIGFzIHRoZSBjYWxsZXIgc2VlcyB0aGVtEscBChJDcmVhdGVQcm9qZWN0R3JvdXASJS5yZWxpYW50LnYxLkNyZWF0ZVByb2plY3RHcm91cFJlcXVlc3QaJi5yZWxpYW50LnYxLkNyZWF0ZVByb2plY3RHcm91cFJlc3BvbnNlImKiuxheOlwKBmNyZWF0ZRI3Cg1wcm9qZWN0X2dyb3VwEhFyZXNwb25zZS5ncm91cC5pZBoTcmVzcG9uc2UuZ3JvdXAubmFtZSoZcmVzcG9uc2UuZ3JvdXAudmlzaWJpbGl0eRKjAQoSVXBkYXRlUHJvamVjdEdyb3VwEiUucmVsaWFudC52MS5VcGRhdGVQcm9qZWN0R3JvdXBSZXF1ZXN0GiYucmVsaWFudC52MS5VcGRhdGVQcm9qZWN0R3JvdXBSZXNwb25zZSI+orsYOjo4CgZ1cGRhdGUSLgoNcHJvamVjdF9ncm91cBIIZ3JvdXBfaWQaE3Jlc3BvbnNlLmdyb3VwLm5hbWUSjgEKEkRlbGV0ZVByb2plY3RHcm91cBIlLnJlbGlhbnQudjEuRGVsZXRlUHJvamVjdEdyb3VwUmVxdWVzdBomLnJlbGlhbnQudjEuRGVsZXRlUHJvamVjdEdyb3VwUmVzcG9uc2UiKaK7GCU6IwoGZGVsZXRlEhkKDXByb2plY3RfZ3JvdXASCGdyb3VwX2lkQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_reliant_v1_common, file_reliant_v1_project]);
+  fileDesc("Ch5yZWxpYW50L3YxL3Byb2plY3RfZ3JvdXAucHJvdG8SCnJlbGlhbnQudjEijAMKDFByb2plY3RHcm91cBIKCgJpZBgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBARIaChJjcmVhdGVkX2J5X3VzZXJfaWQYAyABKAkSDAoEbmFtZRgEIAEoCRIyCgp2aXNpYmlsaXR5GAUgASgOMh4ucmVsaWFudC52MS5SZXNvdXJjZVZpc2liaWxpdHkSNgoKbWVtYmVyc2hpcBgGIAEoDjIiLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwTWVtYmVyc2hpcBIQCgh0YWdfcnVsZRgHIAMoCRIaChJtZW1iZXJfcHJvamVjdF9pZHMYCCADKAkSFAoMbWVtYmVyX2NvdW50GAkgASgFEhAKCGNhbl9lZGl0GAogASgIEhIKCmNyZWF0ZWRfYXQYCyABKAkSEgoKdXBkYXRlZF9hdBgMIAEoCRIcChRzaGFyZV9hZGRlZF9wcm9qZWN0cxgNIAEoCBIeChZoYXNfdW5yZWFkYWJsZV9tZW1iZXJzGA4gASgIQgkKB19vcmdfaWQiOgoYTGlzdFByb2plY3RHcm91cHNSZXF1ZXN0EhMKBm9yZ19pZBgBIAEoCUgAiAEBQgkKB19vcmdfaWQiRQoZTGlzdFByb2plY3RHcm91cHNSZXNwb25zZRIoCgZncm91cHMYASADKAsyGC5yZWxpYW50LnYxLlByb2plY3RHcm91cCIzChZHZXRQcm9qZWN0R3JvdXBSZXF1ZXN0EhkKCGdyb3VwX2lkGAEgASgJQge6SARyAhABImgKF0dldFByb2plY3RHcm91cFJlc3BvbnNlEicKBWdyb3VwGAEgASgLMhgucmVsaWFudC52MS5Qcm9qZWN0R3JvdXASJAoHbWVtYmVycxgCIAMoCzITLnJlbGlhbnQudjEuUHJvamVjdCI3ChNQcm9qZWN0R3JvdXBNZW1iZXJzEiAKC3Byb2plY3RfaWRzGAEgAygJQgu6SAiSAQUQyAEYASIvChNQcm9qZWN0R3JvdXBUYWdSdWxlEhgKBHRhZ3MYASADKAlCCrpIB5IBBBAUGAEi5QIKGUNyZWF0ZVByb2plY3RHcm91cFJlcXVlc3QSEwoGb3JnX2lkGAEgASgJSACIAQESFwoEbmFtZRgCIAEoCUIJukgGcgQQARhkEj4KCnZpc2liaWxpdHkYAyABKA4yHi5yZWxpYW50LnYxLlJlc291cmNlVmlzaWJpbGl0eUIKukgHggEEGAEYAhJCCgptZW1iZXJzaGlwGAQgASgOMiIucmVsaWFudC52MS5Qcm9qZWN0R3JvdXBNZW1iZXJzaGlwQgq6SAeCAQQYARgCEicKEm1lbWJlcl9wcm9qZWN0X2lkcxgFIAMoCUILukgIkgEFEMgBGAESHAoIdGFnX3J1bGUYBiADKAlCCrpIB5IBBBAUGAESJgoRc2hhcmVfcHJvamVjdF9pZHMYByADKAlCC7pICJIBBRDIARgBEhwKFHNoYXJlX2FkZGVkX3Byb2plY3RzGAggASgIQgkKB19vcmdfaWQiYQoaQ3JlYXRlUHJvamVjdEdyb3VwUmVzcG9uc2USJwoFZ3JvdXAYASABKAsyGC5yZWxpYW50LnYxLlByb2plY3RHcm91cBIaChJzaGFyZWRfcHJvamVjdF9pZHMYAiADKAkigQQKGVVwZGF0ZVByb2plY3RHcm91cFJlcXVlc3QSGQoIZ3JvdXBfaWQYASABKAlCB7pIBHICEAESHAoEbmFtZRgCIAEoCUIJukgGcgQQARhkSACIAQESQwoKdmlzaWJpbGl0eRgDIAEoDjIeLnJlbGlhbnQudjEuUmVzb3VyY2VWaXNpYmlsaXR5Qgq6SAeCAQQYARgCSAGIAQESRwoKbWVtYmVyc2hpcBgEIAEoDjIiLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwTWVtYmVyc2hpcEIKukgHggEEGAEYAkgCiAEBEjAKB21lbWJlcnMYBSABKAsyHy5yZWxpYW50LnYxLlByb2plY3RHcm91cE1lbWJlcnMSMQoIdGFnX3J1bGUYBiABKAsyHy5yZWxpYW50LnYxLlByb2plY3RHcm91cFRhZ1J1bGUSJgoRc2hhcmVfcHJvamVjdF9pZHMYByADKAlCC7pICJIBBRDIARgBEiEKFHNoYXJlX2FkZGVkX3Byb2plY3RzGAggASgISAOIAQESLQoYa2VlcF9wcml2YXRlX3Byb2plY3RfaWRzGAkgAygJQgu6SAiSAQUQyAEYAUIHCgVfbmFtZUINCgtfdmlzaWJpbGl0eUINCgtfbWVtYmVyc2hpcEIXChVfc2hhcmVfYWRkZWRfcHJvamVjdHMiYQoaVXBkYXRlUHJvamVjdEdyb3VwUmVzcG9uc2USJwoFZ3JvdXAYASABKAsyGC5yZWxpYW50LnYxLlByb2plY3RHcm91cBIaChJzaGFyZWRfcHJvamVjdF9pZHMYAiADKAkiNgoZRGVsZXRlUHJvamVjdEdyb3VwUmVxdWVzdBIZCghncm91cF9pZBgBIAEoCUIHukgEcgIQASIcChpEZWxldGVQcm9qZWN0R3JvdXBSZXNwb25zZSqQAQoWUHJvamVjdEdyb3VwTWVtYmVyc2hpcBIoCiRQUk9KRUNUX0dST1VQX01FTUJFUlNISVBfVU5TUEVDSUZJRUQQABIlCiFQUk9KRUNUX0dST1VQX01FTUJFUlNISVBfRVhQTElDSVQQARIlCiFQUk9KRUNUX0dST1VQX01FTUJFUlNISVBfVEFHX1JVTEUQAjLtBgoTUHJvamVjdEdyb3VwU2VydmljZRKuAQoRTGlzdFByb2plY3RHcm91cHMSJC5yZWxpYW50LnYxLkxpc3RQcm9qZWN0R3JvdXBzUmVxdWVzdBolLnJlbGlhbnQudjEuTGlzdFByb2plY3RHcm91cHNSZXNwb25zZSJMkAIBorsYRTpDOkFyZWFkLW9ubHk6IGxpc3RzIGdyb3VwcyBhbmQgdGhlaXIgbWVtYmVycyBhcyB0aGUgY2FsbGVyIHNlZXMgdGhlbRKjAQoPR2V0UHJvamVjdEdyb3VwEiIucmVsaWFudC52MS5HZXRQcm9qZWN0R3JvdXBSZXF1ZXN0GiMucmVsaWFudC52MS5HZXRQcm9qZWN0R3JvdXBSZXNwb25zZSJHkAIBorsYQDo+OjxyZWFkLW9ubHk6IG9uZSBncm91cCBhbmQgaXRzIG1lbWJlcnMgYXMgdGhlIGNhbGxlciBzZWVzIHRoZW0SxwEKEkNyZWF0ZVByb2plY3RHcm91cBIlLnJlbGlhbnQudjEuQ3JlYXRlUHJvamVjdEdyb3VwUmVxdWVzdBomLnJlbGlhbnQudjEuQ3JlYXRlUHJvamVjdEdyb3VwUmVzcG9uc2UiYqK7GF46XAoGY3JlYXRlEjcKDXByb2plY3RfZ3JvdXASEXJlc3BvbnNlLmdyb3VwLmlkGhNyZXNwb25zZS5ncm91cC5uYW1lKhlyZXNwb25zZS5ncm91cC52aXNpYmlsaXR5EqMBChJVcGRhdGVQcm9qZWN0R3JvdXASJS5yZWxpYW50LnYxLlVwZGF0ZVByb2plY3RHcm91cFJlcXVlc3QaJi5yZWxpYW50LnYxLlVwZGF0ZVByb2plY3RHcm91cFJlc3BvbnNlIj6iuxg6OjgKBnVwZGF0ZRIuCg1wcm9qZWN0X2dyb3VwEghncm91cF9pZBoTcmVzcG9uc2UuZ3JvdXAubmFtZRKOAQoSRGVsZXRlUHJvamVjdEdyb3VwEiUucmVsaWFudC52MS5EZWxldGVQcm9qZWN0R3JvdXBSZXF1ZXN0GiYucmVsaWFudC52MS5EZWxldGVQcm9qZWN0R3JvdXBSZXNwb25zZSIporsYJTojCgZkZWxldGUSGQoNcHJvamVjdF9ncm91cBIIZ3JvdXBfaWRCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge, file_reliant_v1_common, file_reliant_v1_project]);
 
 /**
  * ProjectGroup is a named group of projects, resolved for the caller.
@@ -106,6 +106,28 @@ export type ProjectGroup = Message<"reliant.v1.ProjectGroup"> & {
    * @generated from field: string updated_at = 12;
    */
   updatedAt: string;
+
+  /**
+   * "Share projects added to this group later": while set, an EXPLICIT ORG
+   * group shares with the organization each project an editor adds to it
+   * that the editor owns, as it is added (the share SetProjectVisibility
+   * makes, recorded the same way). It never shares a project the editor
+   * does not own, and clearing it makes nothing private. False for a group
+   * that never set it.
+   *
+   * @generated from field: bool share_added_projects = 13;
+   */
+  shareAddedProjects: boolean;
+
+  /**
+   * True when an EXPLICIT group lists projects of its organization the
+   * caller may not read (private projects of other people): a teammate's
+   * empty org group, or an editor's members only their owners can share.
+   * Never says which projects, or how many.
+   *
+   * @generated from field: bool has_unreadable_members = 14;
+   */
+  hasUnreadableMembers: boolean;
 };
 
 /**
@@ -278,6 +300,24 @@ export type CreateProjectGroupRequest = Message<"reliant.v1.CreateProjectGroupRe
    * @generated from field: repeated string tag_rule = 6;
    */
   tagRule: string[];
+
+  /**
+   * Projects to share with the organization in the same transaction that
+   * creates the group (an ORG group only): each must be one of its members
+   * that the caller owns, and is shared as SetProjectVisibility shares it.
+   * One the caller may not share refuses the whole request, so the group
+   * and its shares land together or not at all. Already shared: no change.
+   *
+   * @generated from field: repeated string share_project_ids = 7;
+   */
+  shareProjectIds: string[];
+
+  /**
+   * Sets ProjectGroup.share_added_projects (an EXPLICIT ORG group only).
+   *
+   * @generated from field: bool share_added_projects = 8;
+   */
+  shareAddedProjects: boolean;
 };
 
 /**
@@ -295,6 +335,14 @@ export type CreateProjectGroupResponse = Message<"reliant.v1.CreateProjectGroupR
    * @generated from field: reliant.v1.ProjectGroup group = 1;
    */
   group?: ProjectGroup | undefined;
+
+  /**
+   * The projects this request shared with the organization (each was
+   * private before it).
+   *
+   * @generated from field: repeated string shared_project_ids = 2;
+   */
+  sharedProjectIds: string[];
 };
 
 /**
@@ -345,6 +393,36 @@ export type UpdateProjectGroupRequest = Message<"reliant.v1.UpdateProjectGroupRe
    * @generated from field: reliant.v1.ProjectGroupTagRule tag_rule = 6;
    */
   tagRule?: ProjectGroupTagRule | undefined;
+
+  /**
+   * Projects to share with the organization in the same transaction as the
+   * change, once the group is (or becomes) ORG: each must be one of its
+   * members after the change that the caller owns, and is shared as
+   * SetProjectVisibility shares it. One the caller may not share refuses
+   * the whole request. Already shared: no change.
+   *
+   * @generated from field: repeated string share_project_ids = 7;
+   */
+  shareProjectIds: string[];
+
+  /**
+   * Set: sets or clears ProjectGroup.share_added_projects. Setting it needs
+   * an EXPLICIT ORG group (after the change); making the group PRIVATE or
+   * TAG_RULE clears it. Clearing it makes nothing private.
+   *
+   * @generated from field: optional bool share_added_projects = 8;
+   */
+  shareAddedProjects?: boolean | undefined;
+
+  /**
+   * Projects this change adds that it must NOT share, even while the group
+   * shares what is added (share_added_projects): the ones the person chose
+   * to keep private. An id also in share_project_ids is INVALID_ARGUMENT.
+   * Naming a project that stays private anyway changes nothing.
+   *
+   * @generated from field: repeated string keep_private_project_ids = 9;
+   */
+  keepPrivateProjectIds: string[];
 };
 
 /**
@@ -362,6 +440,16 @@ export type UpdateProjectGroupResponse = Message<"reliant.v1.UpdateProjectGroupR
    * @generated from field: reliant.v1.ProjectGroup group = 1;
    */
   group?: ProjectGroup | undefined;
+
+  /**
+   * The projects this request shared with the organization: those listed in
+   * share_project_ids, and the caller's own projects it added while
+   * share_added_projects is set, less keep_private_project_ids (each was
+   * private before it).
+   *
+   * @generated from field: repeated string shared_project_ids = 2;
+   */
+  sharedProjectIds: string[];
 };
 
 /**
@@ -492,6 +580,8 @@ export const ProjectGroupService: GenService<{
    * be created only by an owner or admin of the organization (acting as a
    * person); a PRIVATE one by any live member. Every listed member must be a
    * project of the organization the caller may read (NOT_FOUND otherwise).
+   * An ORG group can share the caller's own members with the organization
+   * as it is created (share_project_ids).
    * forge:custom — validates the members against what the caller may read and decides who may create an org group
    *
    * @generated from rpc reliant.v1.ProjectGroupService.CreateProjectGroup
@@ -508,6 +598,10 @@ export const ProjectGroupService: GenService<{
    * cannot read are kept, after the caller's list, so an editor never drops
    * what they cannot see. Making an ORG group PRIVATE is its creator's alone
    * (it becomes theirs); making a PRIVATE group ORG needs an owner or admin.
+   * An ORG group's change can share the caller's own member projects with
+   * the organization in the same transaction (share_project_ids), and while
+   * the group's share_added_projects is set each member the caller adds that
+   * they own is shared too; only a project's owner ever shares it.
    * forge:custom — replaces lists while keeping members the editor cannot see; decides who may edit
    *
    * @generated from rpc reliant.v1.ProjectGroupService.UpdateProjectGroup

@@ -53,6 +53,8 @@ vi.mock("@/hooks/sidebar-project-queries", () => ({
   }),
 }));
 vi.mock("../../Forge/orgAuthority", () => ({ useOrgAuthority: () => state.authority }));
+// The org's name for a row's share state (useShareProjectDialog).
+vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ orgs: [{ id: "org-1", name: "Acme" }], active: { id: "org-1", name: "Acme" } }) }));
 vi.mock("@/hooks/useDaemonStatus", () => ({ useDaemonStatus: () => ({ daemons: [] }) }));
 vi.mock("@/store/addProjectDialogStore", () => ({ openAddProject: vi.fn() }));
 vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
@@ -77,7 +79,7 @@ function hosted(name: string, over: Partial<WireHostedApp> = {}): WireHostedApp 
 }
 
 function project(id: string, lastActive: string): WireProjectWithApps {
-  return { project: create(ProjectSchema, { id, name: id, path: `/home/me/${id}`, lastActive }), repos: [], apps: [], checkouts: [] };
+  return { project: create(ProjectSchema, { id, name: id, path: `/home/me/${id}`, lastActive, orgId: "org-1" }), repos: [], apps: [], checkouts: [] };
 }
 
 const PURGE = "2026-03-08T12:00:00Z";
@@ -173,6 +175,20 @@ describe("Not deployed", () => {
     expect(screen.getByTestId("projects-selected-count")).toHaveTextContent("3 selected");
     fireEvent.click(screen.getByTestId("projects-bulk-delete"));
     expect(screen.getByTestId("bulk-dialog")).toHaveAttribute("data-keys", "app:demo-01,app:demo-02,app:spike-03");
+  });
+
+  it("keeps each project's share state beside the folds, and a folded row hides for you only", () => {
+    render(<ProjectsBody />);
+    const rowOf = (key: string) => screen.getAllByTestId("projects-row").find((r) => r.getAttribute("data-row-key") === key)!;
+    expect(within(rowOf("shop")).getByTestId("projects-row-share-state")).toHaveTextContent("Private·Share");
+
+    fireEvent.click(screen.getByTestId("projects-section-not_deployed-toggle"));
+    const folded = rowOf("app:demo-01");
+    // An app-only row has no share state (a project's alone); its menu hides it for you.
+    expect(within(folded).queryByTestId("projects-row-share-state")).toBeNull();
+    fireEvent.click(within(folded).getByTestId("projects-row-menu"));
+    expect(screen.getByTestId("projects-row-hide")).toHaveTextContent("Hide for me");
+    expect(screen.queryByTestId("projects-row-share")).toBeNull();
   });
 
   it("offers a member no Select all to delete", () => {

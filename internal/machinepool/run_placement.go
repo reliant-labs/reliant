@@ -100,11 +100,16 @@ type RunRequest struct {
 	// it): the order it waits in the pool's queue, and whether it may use
 	// the pool's reserved slots.
 	Priority int
+	// Disk is the disk the run asks of its member (PlaceRunActivity resolves
+	// it).
+	Disk DiskNeed
 }
 
 // ask is the request's ask in its pool's queue.
 func (r RunRequest) ask() Ask {
-	return RunAsk(r.WorkflowID, r.Scope, r.Priority)
+	ask := RunAsk(r.WorkflowID, r.Scope, r.Priority)
+	ask.Disk = r.Disk
+	return ask
 }
 
 // runPlaceAttempts bounds re-placing after a concurrent placement took the
@@ -231,7 +236,13 @@ func (p *RunPlacer) placeOnPool(ctx context.Context, req RunRequest, from string
 		if err != nil {
 			return PlaceRunOutput{}, err
 		}
+		if members, err = p.withDisk(ctx, pool, members, turn.needs()...); err != nil {
+			return PlaceRunOutput{}, err
+		}
 		d := DecideTurn(pool, members, turn)
+		if d.Kind == Never {
+			return named(PlaceRunOutput{Exhausted: true, Reason: d.Reason(pool.Name)}, pool), nil
+		}
 		if d.Kind != Run {
 			return p.wait(ctx, req, pool, d), nil
 		}
@@ -285,7 +296,7 @@ func withoutOwnSlot(members []Member, held, machineHeld map[string]bool) []Membe
 }
 
 // preferHeld is a member the chat already holds that could take the run now
-// (Decide's Run rules: eligible, connected, verified, a slot free once the
+// (Decide's Run rules: takesRunsNow, and a slot free once the
 // chat's own is not counted twice), least loaded first.
 func preferHeld(pool Pool, members []Member, held map[string]bool, key string) (Member, bool) {
 	if len(held) == 0 {
@@ -294,7 +305,7 @@ func preferHeld(pool Pool, members []Member, held map[string]bool, key string) (
 	expected := ExpectedCatalog(members)
 	var runnable []Member
 	for _, m := range sortedByName(members) {
-		if !held[m.DaemonID] || ineligible(m, expected) != "" || m.Phase != PhaseConnected || !m.Verified {
+		if !held[m.DaemonID] || !takesRunsNow(m, expected) {
 			continue
 		}
 		if limit := pool.MaxRunsPerMember; limit > 0 && m.PoolRuns >= limit {
@@ -318,7 +329,10 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 		if err := p.pools.LockMachinePool(ctx, pool.ID); err != nil {
 			return "", fmt.Errorf("lock machine pool %s: %w", pool.Name, err)
 		}
-		if pool.MaxRunsPerMember <= 0 {
+		if err := p.lockDisk(ctx, member, req.Disk); err != nil {
+			return "", err
+		}
+		if pool.MaxRunsPerMember <= 0 && req.Disk.MinFreeBytes == 0 {
 			return "", nil
 		}
 		held, err := p.heldMembers(ctx, req, pool)
@@ -333,6 +347,14 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 		if held[member.DaemonID] {
 			return "", p.Dequeue(ctx, pool.ID, req.ask())
 		}
+		// The chat takes a slot here, and its disk with it: a member it
+		// already holds admitted it before, and is not asked again.
+		if room, err := p.roomUnderLock(ctx, pool, member, req.Disk); err != nil || !room {
+			return MemberBusy, err
+		}
+		if pool.MaxRunsPerMember <= 0 {
+			return "", nil
+		}
 		n, err := p.pools.CountMachinePoolMemberLiveRuns(ctx, pool.ID, member.DaemonID)
 		if err != nil {
 			return "", err
@@ -340,7 +362,7 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 		if n >= pool.MemberCap(member, req.Priority) {
 			return MemberBusy, nil
 		}
-		return p.takeTurn(ctx, pool, req.ProjectID, req.ask())
+		return p.takeTurn(ctx, pool, member, req.ProjectID, req.ask())
 	}
 }
 
@@ -397,10 +419,14 @@ func (p *RunPlacer) record(ctx context.Context, req RunRequest, pool Pool, m Mem
 			if err := p.Dequeue(ctx, pool.ID, req.ask()); err != nil {
 				return err
 			}
+			if err := p.lockDisk(ctx, m, req.Disk); err != nil {
+				return err
+			}
 		}
 		placement := &core.RunMachinePlacement{
 			WorkflowID: req.WorkflowID, Scope: req.Scope, UserID: req.UserID, ChatID: req.ChatID,
 			MachinePoolID: pool.ID, Selector: pool.Selector, DaemonID: m.DaemonID,
+			DiskPerRunBytes: req.Disk.PerRunBytes,
 		}
 		var err error
 		if from != "" {

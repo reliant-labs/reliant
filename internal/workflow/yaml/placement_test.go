@@ -152,3 +152,33 @@ func TestWorkflowPlacementTier(t *testing.T) {
 		})
 	}
 }
+
+// placement.min_free_disk and disk_per_run are strings (a size, or an
+// expression for the first), each enough alone, and round-trip as written.
+func TestWorkflowPlacementDisk(t *testing.T) {
+	const expr = "'urgent' in trigger.payload.labels ? '30GiB' : '100GiB'"
+	for _, tc := range []struct{ placement, minFree, perRun string }{
+		{"{min_free_disk: 100GiB}", "100GiB", ""},
+		{"{disk_per_run: 10GiB}", "", "10GiB"},
+		{"{priority: 10, min_free_disk: \"" + expr + "\", disk_per_run: 10GiB}", expr, "10GiB"},
+	} {
+		t.Run(tc.placement, func(t *testing.T) {
+			wf, err := ParseWorkflow(placedWorkflow(tc.placement))
+			require.NoError(t, err)
+			require.Equal(t, tc.minFree, wf.GetPlacement().GetMinFreeDisk())
+			require.Equal(t, tc.perRun, wf.GetPlacement().GetDiskPerRun())
+			encoded, err := MarshalWorkflow(wf)
+			require.NoError(t, err)
+			again, err := ParseWorkflow(encoded)
+			require.NoError(t, err)
+			require.Equal(t, wf, again)
+		})
+	}
+	for _, placement := range []string{
+		"{min_free_disk: 100}", "{min_free_disk: ''}", "{min_free_disk: [1]}", "{min_free_disk: null}",
+		"{disk_per_run: 10}", "{disk_per_run: true}",
+	} {
+		_, err := ParseWorkflow(placedWorkflow(placement))
+		require.Error(t, err, placement)
+	}
+}

@@ -292,6 +292,6 @@ func (v *Verified) Bind(ctx context.Context) context.Context {
 			ctx = withEndUser(ctx, endUser)
 		}
 	}
-	authmetrics.CredentialsTotal.WithLabelValues(c.Credential.Label(), string(v.Source), v.Method.Channel.String()).Inc()
+	authmetrics.CountCredential(ctx, c.Credential.Label(), string(v.Source), v.Method.Channel.String())
 	return telemetry.BindUser(ctx, c.Sub)
 }
