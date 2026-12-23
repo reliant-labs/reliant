@@ -1502,7 +1502,7 @@ function handleRefetch(update: UserUpdate) {
     streamInvalidation.invalidate(STREAM_INVALIDATED_SCOPES.mcp);
   }
   // refetchStore subscribers (useRepoChanges, useFileTreePushRefresh).
-  triggerRefetch(refetchType, update.entity_id);
+  triggerRefetch(refetchType, update.entity_id, update.project_id || undefined);
 
   // Also emit via event bus
   try {

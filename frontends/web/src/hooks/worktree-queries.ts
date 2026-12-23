@@ -21,7 +21,7 @@
  * workspace's files change (every file-mutating tool call), when its creation
  * settles, and when it is archived or restored behind the user's back (the
  * worktree tool, the sweeper, archiving its chat). Each event invalidates the
- * reads that name that workspace plus every workspace list — never another
+ * reads that name that workspace plus its project's lists — never another
  * workspace's diffs, which are daemon round trips.
  */
 
@@ -49,6 +49,7 @@ import {
   type StaleWorktree as ProtoStaleWorktree,
   type Worktree as ProtoWorktree,
 } from "../gen/reliant/v1/worktree_pb";
+import { createCoalescedInvalidator, documentVisibility } from "../lib/coalescedInvalidation";
 import { logger } from "../lib/logger";
 import { queryClient as appQueryClient } from "../lib/query-client";
 import { toast } from "../lib/toast-manager";
@@ -460,27 +461,51 @@ function isListQuery(query: Query): boolean {
  * it and every workspace list. Other workspaces' reads — diffs, git status —
  * and discovery are left alone: each is a round trip to a machine. Without an
  * id, the whole service.
- *
- * `lists: "stale"` marks the lists stale without refetching the mounted ones
- * (they refetch on their next mount or window focus) — for an event that
- * names a workspace the lists already hold and is most likely file churn.
  */
-export async function invalidateWorktreeQueries(
-  qc: QueryClient,
-  worktreeId?: string,
-  options?: { lists?: "refetch" | "stale" },
-): Promise<void> {
+export async function invalidateWorktreeQueries(qc: QueryClient, worktreeId?: string): Promise<void> {
   if (!worktreeId) return qc.invalidateQueries({ queryKey: worktreeServiceKeys.all });
-  const listsRefetch = (options?.lists ?? "refetch") === "refetch";
-  await Promise.all([
-    qc.invalidateQueries({
-      queryKey: worktreeServiceKeys.all,
-      predicate: (query) => (listsRefetch && isListQuery(query)) || requestOf(query)?.worktreeId === worktreeId,
-    }),
-    listsRefetch
-      ? Promise.resolve()
-      : qc.invalidateQueries({ queryKey: worktreeServiceKeys.all, predicate: isListQuery, refetchType: "none" }),
-  ]);
+  await qc.invalidateQueries({
+    queryKey: worktreeServiceKeys.all,
+    predicate: (query) => isListQuery(query) || requestOf(query)?.worktreeId === worktreeId,
+  });
+}
+
+/**
+ * What a list shows of a workspace in `projectId` (undefined: any project) may
+ * have changed. Not the main-workspace read, once it holds its row: another
+ * workspace's change does not move that one.
+ */
+function listShows(query: Query, worktreeId: string, projectId: string | undefined): boolean {
+  const request = requestOf(query);
+  if (projectId && request?.projectId !== projectId) return false;
+  if (!request?.mainOnly) return true;
+  const [main] = rowsIn(query.state.data);
+  return !main || main.id === worktreeId;
+}
+
+// `worktree_changes` fires on every file-changing tool call of every agent, so
+// its refetches are joined: each scope below at most once per interval, and
+// none while the page is hidden (it reads what went stale once, when shown).
+const STREAM_REFETCH_INTERVAL_MS = 2_000;
+const streamInvalidation = createCoalescedInvalidator(appQueryClient, STREAM_REFETCH_INTERVAL_MS, {
+  visibility: documentVisibility,
+});
+
+/** Drop pending stream-driven refetches. Exported for tests. */
+export function resetWorktreeStreamInvalidation(): void {
+  streamInvalidation.reset();
+}
+
+/** Refetch what a `worktree_changes` event for one workspace can have changed. */
+function refetchChangedWorktree(worktreeId: string, projectId: string | undefined): void {
+  for (const scope of LIST_SCOPES) {
+    streamInvalidation.invalidate(scope, (query) => listShows(query, worktreeId, projectId));
+  }
+  const names = (query: Query) => requestOf(query)?.worktreeId === worktreeId;
+  const rows = worktreeServiceKeys.getWorktree.all;
+  streamInvalidation.invalidate(rows, names);
+  // Diffs and git status come from the machine: apart, so a slow one holds up no row.
+  streamInvalidation.invalidate(worktreeServiceKeys.all, (query) => names(query) && !partialMatchKey(query.queryKey, rows));
 }
 
 /** Refetch every workspace list (live, main, archived) — after a change made outside this app's writes. */
@@ -599,20 +624,18 @@ export function resetWorktreeAnnouncements(): void {
  * is re-read by id whether or not anything has it mounted, so the toast and
  * the selection's path never wait on a component.
  */
-export async function handleWorktreeChanges(event: RefetchEvent, qc: QueryClient = appQueryClient): Promise<void> {
+export async function handleWorktreeChanges(event: RefetchEvent): Promise<void> {
   const id = event.entityId;
-  const known = id ? getCachedWorktree(id, qc) : undefined;
-  const pending = !!id && (pendingCreates.has(id) || known?.status === WorktreeStatus.CREATING);
-  // The event fires on every file-mutating tool call, so for a workspace the
-  // lists already hold it is almost always file churn: refresh that
-  // workspace's own reads (its row included) and only mark the lists stale.
-  // A workspace no list holds yet (one an agent just made) or a create
-  // settling moves the lists themselves.
-  await invalidateWorktreeQueries(qc, id, { lists: known && !pending ? "stale" : "refetch" });
-  if (!id || !pending) return;
+  if (!id) {
+    streamInvalidation.invalidate(worktreeServiceKeys.all);
+    return;
+  }
+  const pending = pendingCreates.has(id) || getCachedWorktree(id)?.status === WorktreeStatus.CREATING;
+  refetchChangedWorktree(id, event.projectId);
+  if (!pending) return;
   logger.info("[Worktrees] Pending worktree changed, refreshing", { worktreeId: id });
   try {
-    const settled = await fetchWorktree(id, { fresh: true, qc });
+    const settled = await fetchWorktree(id, { fresh: true });
     if (settled.status === WorktreeStatus.CREATING) return;
     pendingCreates.delete(id);
     if (settled.status === WorktreeStatus.FAILED) announceCreateFailed(settled);

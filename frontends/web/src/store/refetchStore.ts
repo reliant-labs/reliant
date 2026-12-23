@@ -28,6 +28,8 @@ export type RefetchType =
 export interface RefetchEvent {
   type: RefetchType;
   entityId?: string;
+  /** The project the entity is in, when the update names it. */
+  projectId?: string;
 }
 
 // Subscription callback
@@ -78,6 +80,7 @@ export const useRefetchStore = create<RefetchStoreState>()(() => ({
 export function triggerRefetch(
   type: RefetchType,
   entityId?: string,
+  projectId?: string,
 ): void {
   const key = debounceKey(type, entityId);
   const existing = debounceTimers.get(key);
@@ -96,7 +99,7 @@ export function triggerRefetch(
       },
     }));
 
-    const event: RefetchEvent = { type, entityId };
+    const event: RefetchEvent = { type, entityId, projectId };
 
     // Notify callback subscribers
     const subs = subscribers.get(type);
