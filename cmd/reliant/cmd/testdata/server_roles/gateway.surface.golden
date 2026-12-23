@@ -36,6 +36,10 @@ NATS_USER kind=string flag="" default="" required=false optional=false sensitive
 OTEL_ENABLED kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 OTEL_EXPORTER_OTLP_ENDPOINT kind=string flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 PPROF_ADDR kind=string flag="pprof-addr" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
+PREVIEW_TUNNEL_ADVERTISE_ADDR kind=string flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
+PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND kind=int64 flag="" default="16777216" required=false optional=false sensitive=false allowed=[] aliases=[]
+PREVIEW_TUNNEL_MAX_CONNECTIONS kind=int32 flag="" default="256" required=false optional=false sensitive=false allowed=[] aliases=[]
+PREVIEW_TUNNEL_PORT kind=int32 flag="preview-tunnel-port" default="9192" required=false optional=false sensitive=false allowed=[] aliases=[]
 PRE_STOP_DELAY kind=google.protobuf.Duration flag="" default="5s" required=false optional=false sensitive=false allowed=[] aliases=[]
 PROMETHEUS_ENABLED kind=bool flag="" default="true" required=false optional=false sensitive=false allowed=[] aliases=[]
 PROXY_HOST kind=string flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
@@ -137,6 +141,7 @@ WORKSPACE_URL_SCHEME kind=string flag="" default="https" required=false optional
 --log-format shorthand="" type=string default=""
 --log-level shorthand="" type=string default=""
 --pprof-addr shorthand="" type=string default=""
+--preview-tunnel-port shorthand="" type=int32 default="9192"
 --streaming-driver shorthand="" type=string default="nats"
 --temporal-host shorthand="" type=string default="localhost"
 --temporal-namespace shorthand="" type=string default="reliant"

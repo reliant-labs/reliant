@@ -124,6 +124,33 @@ func TestDaemonNoTraceRelayReachesConfig(t *testing.T) {
 	}
 }
 
+// The preview tunnel opt-out loads from its variable and from the flag, as
+// the span relay's does: the tunnel is on unset and with "false", off with
+// "true" or --no-preview-tunnel.
+func TestDaemonNoPreviewTunnelReachesConfig(t *testing.T) {
+	const env = "RELIANT_DAEMON_NO_PREVIEW_TUNNEL"
+	for _, tc := range []struct {
+		name, value string
+		args        []string
+		want        bool
+	}{
+		{name: "unset"},
+		{name: "rendered false", value: "false"},
+		{name: "rendered true", value: "true", want: true},
+		{name: "flag", args: []string{"--no-preview-tunnel"}, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(env, tc.value)
+			if tc.value == "" {
+				require.NoError(t, os.Unsetenv(env))
+			}
+			cfg, err := loadDaemonConfig(daemonCommandWithArgs(t, "start", tc.args...))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, cfg.GetNoPreviewTunnel())
+		})
+	}
+}
+
 // fetch's reach into the user's own network is an explicit opt-in: off unless
 // RELIANT_FETCH_ALLOW_PRIVATE_NETWORK is set, and carried into the daemon's Host.
 func TestDaemonFetchAllowPrivateNetworkIsAnOptIn(t *testing.T) {

@@ -316,6 +316,12 @@ type (
 	PreviewReplayResponse                    = sdk.PreviewReplayResponse
 	PreviewTriggerMatchesRequest             = sdk.PreviewTriggerMatchesRequest
 	PreviewTriggerMatchesResponse            = sdk.PreviewTriggerMatchesResponse
+	PreviewTunnelAck                         = sdk.PreviewTunnelAck
+	PreviewTunnelFrame                       = sdk.PreviewTunnelFrame
+	PreviewTunnelFrame_Ack                   = sdk.PreviewTunnelFrame_Ack
+	PreviewTunnelFrame_Data                  = sdk.PreviewTunnelFrame_Data
+	PreviewTunnelFrame_Open                  = sdk.PreviewTunnelFrame_Open
+	PreviewTunnelOpen                        = sdk.PreviewTunnelOpen
 	ProcessOutputChunkMessage                = sdk.ProcessOutputChunkMessage
 	ProcessOutputSubscribeMessage            = sdk.ProcessOutputSubscribeMessage
 	ProcessOutputUnsubscribeMessage          = sdk.ProcessOutputUnsubscribeMessage

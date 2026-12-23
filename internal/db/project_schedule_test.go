@@ -2,7 +2,10 @@
 package db
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -180,6 +183,120 @@ func TestProjectPurgeRunsAfterTheWindowOnce(t *testing.T) {
 	assert.Zero(t, res.Purged)
 	_, err = f.purges.RestoreProject(f.ctx, f.project, f.decided())
 	assert.ErrorIs(t, err, core.ErrProjectNotFound)
+}
+
+// A project too large for one pass is purged over several: each pass that
+// stops part way leaves the chats it finished gone, so the next has less to do
+// (in prod, 2026-12-21, every pass after the first timed out on the same work
+// and deleted nothing). Until it is gone the project stays hidden and cannot
+// be restored, and once it is well past its date a failure is logged as an
+// error, which becomes an issue somebody sees.
+//
+// Not parallel: it reads the process's default logger.
+func TestProjectPurgeFinishesOverSeveralPasses(t *testing.T) {
+	f := newDeleteFixture(t)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		_, err := f.repo.ORM().Exec(f.ctx, query, args...)
+		require.NoError(t, err)
+	}
+	chatsLeft := func() int {
+		t.Helper()
+		var n int
+		require.NoError(t, f.repo.ORM().QueryRow(f.ctx, `SELECT count(*) FROM chats WHERE project_id = $1`, f.project).Scan(&n))
+		return n
+	}
+	// 61 chats with the fixture's, which sorts first: batches of 25, 25, 11.
+	exec(`INSERT INTO chats (id, title, project_id, user_id, created_at, updated_at, last_active)
+		SELECT 'chunk-' || to_char(n, 'FM00'), 'chat', $1, $2, now(), now(), now() FROM generate_series(0, 59) n`, f.project, f.owner)
+	exec(`INSERT INTO chat_updates (id, chat_id, sequence_number, update_type, entity_id, data, created_at)
+		SELECT id || '-' || n, id, n, 2, 'ent', '{}', now() FROM chats, generate_series(1, 3) n WHERE id LIKE 'chunk-%'`)
+	// stopAt makes the purge of one chat's updates fail as a statement
+	// timeout does.
+	exec(`CREATE TABLE purge_stop (chat_id text)`)
+	exec(`CREATE FUNCTION purge_stop() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		IF EXISTS (SELECT 1 FROM purge_stop s WHERE s.chat_id = OLD.chat_id) THEN
+			RAISE EXCEPTION 'canceling statement due to statement timeout' USING ERRCODE = '57014';
+		END IF;
+		RETURN OLD; END $$`)
+	exec(`CREATE TRIGGER purge_stop BEFORE DELETE ON chat_updates FOR EACH ROW EXECUTE FUNCTION purge_stop()`)
+	stopAt := func(chat string) {
+		t.Helper()
+		exec(`DELETE FROM purge_stop`)
+		exec(`INSERT INTO purge_stop VALUES ($1)`, chat)
+	}
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	failureLevel := func() string {
+		t.Helper()
+		level := ""
+		for _, line := range bytes.Split(logs.Bytes(), []byte("\n")) {
+			var rec struct {
+				Level     string `json:"level"`
+				ProjectID string `json:"project_id"`
+				Error     string `json:"error"`
+			}
+			if json.Unmarshal(line, &rec) == nil && rec.ProjectID == f.project && rec.Error != "" {
+				level = rec.Level
+			}
+		}
+		logs.Reset()
+		return level
+	}
+
+	due := deleteClock.Add(-time.Minute)
+	_, err := f.purges.ScheduleProjectDeletion(f.ctx, f.project, f.owner, due, f.decided())
+	require.NoError(t, err)
+
+	now := deleteClock
+	for _, pass := range []struct {
+		stopAt string
+		left   int
+		level  string
+	}{
+		{"chunk-40", 36, "WARN"},  // the first 25 went
+		{"chunk-40", 36, "WARN"},  // nothing more could
+		{"chunk-55", 11, "WARN"},  // it resumes, and gets further
+		{"chunk-55", 11, "ERROR"}, // three leases overdue
+	} {
+		stopAt(pass.stopAt)
+		res, err := f.purges.PurgeDueProjects(f.ctx, now, time.Hour, 50)
+		require.NoError(t, err)
+		require.Equal(t, 1, res.Failed)
+		require.Zero(t, res.Purged)
+		assert.Equal(t, pass.left, chatsLeft(), "stopped at %s", pass.stopAt)
+		assert.Equal(t, pass.level, failureLevel(), "stopped at %s, %s after it was due", pass.stopAt, now.Sub(due))
+
+		projects, chats := f.listed(t)
+		assert.False(t, projects, "a half-purged project is not listed")
+		assert.False(t, chats, "nor are the chats it still has")
+		_, err = projectaccesstest.For(f.repo).GetProjectWithUserCheck(f.ctx, f.project, f.owner)
+		assert.ErrorIs(t, err, core.ErrProjectNotFound)
+		_, err = f.purges.RestoreProject(f.ctx, f.project, f.decided())
+		assert.ErrorIs(t, err, core.ErrProjectPurgeStarted)
+		deleted, err := f.purges.ListDeletedProjects(f.ctx, f.owner, nil, false)
+		require.NoError(t, err)
+		assert.Empty(t, deleted, "it is not offered for restore")
+		now = now.Add(time.Hour + time.Minute)
+	}
+
+	exec(`DELETE FROM purge_stop`)
+	res, err := f.purges.PurgeDueProjects(f.ctx, now, time.Hour, 50)
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.Purged)
+	assert.Zero(t, chatsLeft())
+	var updates int
+	require.NoError(t, f.repo.ORM().QueryRow(f.ctx, `SELECT count(*) FROM chat_updates WHERE chat_id LIKE 'chunk-%'`).Scan(&updates))
+	assert.Zero(t, updates)
+	_, err = store.GetProject(f.ctx, f.repo.ORM(), f.project)
+	require.Error(t, err)
+
+	res, err = f.purges.PurgeDueProjects(f.ctx, now.Add(2*time.Hour), time.Hour, 50)
+	require.NoError(t, err)
+	assert.Equal(t, projectpurge.Result{}, res, "an already purged project is a no-op")
 }
 
 func TestProjectRestoreIsRefusedOncePurgeBegins(t *testing.T) {
