@@ -15,9 +15,16 @@
  *
  * Validation is lib/projectGroups.ts validateGroupDraft, shown once the person
  * tries to save. A new group opens in the shell when it is created.
+ *
+ * A group everyone in the org sees, whose projects are private to the person
+ * editing it, looks empty to everyone else. So saving such a group (new, made
+ * org, or already org: the owner's own case) goes through a second step,
+ * GroupSharePrompt: those projects listed and ticked, one button that shares
+ * the group's change and the ticked projects in one request.
  */
 
 import { useEffect, useId, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Check, Lock, Search, Tag as TagIcon, Users, X } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
@@ -25,6 +32,8 @@ import Input from "@/components/forge-ui/input";
 import Modal from "@/components/forge-ui/modal";
 import { useCreateProjectGroup, useDeleteProjectGroup, useUpdateProjectGroup } from "@/hooks/project-group-service-hooks_gen";
 import { useIsOrgAdmin, useProjectTagCounts } from "@/hooks/project-group-queries";
+import { projectServiceKeys } from "@/hooks/project-service-hooks_gen";
+import { sharingServiceKeys } from "@/hooks/sharing-service-hooks_gen";
 import { useActiveOrg } from "@/hooks/useOrgs";
 import { useOrgScope } from "@/lib/orgScope";
 import {
@@ -32,6 +41,7 @@ import {
   draftOfGroup,
   emptyGroupDraft,
   hasErrors,
+  privateOwnMembers,
   projectsTagged,
   scopeGroupFromProto,
   updateGroupRequest,
@@ -42,12 +52,16 @@ import {
 } from "@/lib/projectGroups";
 import { latestPathname } from "@/lib/chatRoute";
 import { normalizeTag } from "@/lib/urlState/shellScope";
+import { toast } from "@/lib/toast-manager";
 import { cn } from "@/lib/utils";
 import type { ProjectCatalogRow } from "@/services/projects/catalog";
+
+import { canShareProject } from "../../Sharing/shareTargets";
 
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
 import { ProjectMark } from "../ProjectMark";
 import { closeGroupEditor, listenForGroupEditorRequests, useGroupEditorStore } from "./groupEditorStore";
+import { GroupSharePrompt, projectCount, shareConfirmLabel } from "./GroupSharePrompt";
 import { GroupMark, TagText } from "./ScopeMarks";
 import { useScopeActions, useScopeGroups, useScopeNow } from "./scopeActions";
 
@@ -98,6 +112,11 @@ export function GroupEditorDialog({
   const [tagInput, setTagInput] = useState("");
   const [tagInputError, setTagInputError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The share step (GroupSharePrompt) and the projects ticked in it.
+  const [step, setStep] = useState<"form" | "share">("form");
+  const [shareIds, setShareIds] = useState<string[]>([]);
+  const [shareAddedTouched, setShareAddedTouched] = useState(false);
+  const queryClient = useQueryClient();
   const create = useCreateProjectGroup({ meta: { silenceErrorToast: true } });
   const update = useUpdateProjectGroup({ meta: { silenceErrorToast: true } });
   const remove = useDeleteProjectGroup({ meta: { silenceErrorToast: true } });
@@ -133,6 +152,24 @@ export function GroupEditorDialog({
     () => projectsTagged(rows.map((row) => ({ id: row.project.id, name: row.name, tags: row.project.tags })), draft.tagRule),
     [rows, draft.tagRule],
   );
+  // The person's own private members, which the org would not see (only an org group has any).
+  const shareCandidates = useMemo(
+    () =>
+      privateOwnMembers(
+        draft,
+        rows.map((row) => ({
+          id: row.project.id,
+          name: row.name,
+          tags: row.project.tags,
+          shareable: !row.shared && canShareProject(row.project),
+          shared: row.project.visibility === "org",
+        })),
+      ),
+    [draft, rows],
+  );
+  // Projects the group lists that only their owners can share (never named: the editor may not read them).
+  const othersPrivate = draft.visibility === "org" && !!group?.hasUnreadableMembers;
+  const becomesShared = group?.visibility !== "org";
   const listedMembers = useMemo(() => {
     const q = memberQuery.trim().toLowerCase();
     const filtered = q ? rows.filter((row) => row.name.toLowerCase().includes(q)) : rows;
@@ -145,15 +182,42 @@ export function GroupEditorDialog({
 
   useEffect(() => setConfirmDelete(false), [draft]);
 
+  const openSharePrompt = () => {
+    setShareIds(shareCandidates.map((p) => p.id));
+    // Mockup c: "share projects added later" starts ticked, unless the person has set it themselves.
+    if (!shareAddedTouched && draft.membership === "explicit" && !group?.shareAddedProjects) set({ shareAddedProjects: true });
+    setStep("share");
+  };
+
+  /** The projects the request shared changed what others read: the lists re-read them, and the person is told. */
+  const announceShared = (shared: readonly string[], name: string) => {
+    if (shared.length === 0) return;
+    void queryClient.invalidateQueries({ queryKey: projectServiceKeys.all });
+    void queryClient.invalidateQueries({ queryKey: sharingServiceKeys.all });
+    toast.success(`Shared ${name} and ${projectCount(shared.length)} with ${orgName}`);
+  };
+
   const save = () => {
     setTried(true);
     if (hasErrors(errors) || busy) return;
-    if (group) {
-      update.mutate(updateGroupRequest(group, draft), { onSuccess: () => onClose() });
+    // An org group whose projects are private to the editor: ask first (mockup c).
+    if (step === "form" && shareCandidates.length > 0) {
+      openSharePrompt();
       return;
     }
-    create.mutate(createGroupRequest(draft, orgId), {
+    const ids = step === "share" ? shareIds.filter((id) => shareCandidates.some((p) => p.id === id)) : [];
+    if (group) {
+      update.mutate(updateGroupRequest(group, draft, ids), {
+        onSuccess: (res) => {
+          announceShared(res.sharedProjectIds, draft.name.trim());
+          onClose();
+        },
+      });
+      return;
+    }
+    create.mutate(createGroupRequest(draft, orgId, ids), {
       onSuccess: (res) => {
+        announceShared(res.sharedProjectIds, draft.name.trim());
         onClose();
         if (!res.group) return;
         const id = scopeGroupFromProto(res.group).id;
@@ -222,6 +286,46 @@ export function GroupEditorDialog({
   );
 
   const orgLocked = !isAdmin && group?.visibility !== "org";
+
+  if (step === "share") {
+    return (
+      <Modal
+        open
+        onClose={onClose}
+        size="md"
+        title={`Share “${draft.name.trim()}” with ${orgName}`}
+        footer={
+          <div className="flex w-full items-center justify-end gap-2">
+            <Button variant="outline" onClick={() => setStep("form")} disabled={busy} data-testid="group-share-back">
+              Back
+            </Button>
+            <Button variant="primary" loading={create.isPending || update.isPending} onClick={save} data-testid="group-share-confirm">
+              {shareConfirmLabel({ ticked: shareIds.length, becomesShared })}
+            </Button>
+          </div>
+        }
+      >
+        <GroupSharePrompt
+          orgName={orgName}
+          becomesShared={becomesShared}
+          candidates={shareCandidates}
+          ticked={shareIds}
+          onToggle={(id) => setShareIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))}
+          othersPrivate={othersPrivate}
+          shareAdded={draft.membership === "explicit" ? !!draft.shareAddedProjects : null}
+          onShareAdded={(on) => {
+            setShareAddedTouched(true);
+            set({ shareAddedProjects: on });
+          }}
+        />
+        {failure ? (
+          <p role="alert" className="mt-4 rounded-md border border-destructive/40 bg-background px-3 py-2 text-ui text-destructive-ink" data-testid="group-editor-error">
+            {errorText(failure)}
+          </p>
+        ) : null}
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -417,6 +521,43 @@ export function GroupEditorDialog({
             )}
           </div>
           {shown.visibility ? <p className="text-meta text-destructive-ink">{shown.visibility}</p> : null}
+          {draft.visibility === "org" && draft.membership === "explicit" ? (
+            <label className="flex cursor-pointer items-start gap-3 px-1 pt-1" data-testid="group-editor-share-added">
+              <input
+                type="checkbox"
+                className="mt-1 size-4 accent-primary"
+                checked={!!draft.shareAddedProjects}
+                onChange={(e) => {
+                  setShareAddedTouched(true);
+                  set({ shareAddedProjects: e.target.checked });
+                }}
+              />
+              <span className="flex min-w-0 flex-col">
+                <span className="text-ui text-foreground">Share projects added to this group later</span>
+                <span className="text-meta text-muted-foreground">Only projects you own. You can make any of them private again.</span>
+              </span>
+            </label>
+          ) : null}
+          {shareCandidates.length > 0 || othersPrivate ? (
+            <div className="space-y-2 rounded-lg border border-border/60 bg-background px-3 py-2.5" data-testid="group-editor-private-members">
+              {shareCandidates.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="min-w-0 flex-1 text-meta text-muted-foreground">
+                    {projectCount(shareCandidates.length)} in this group {shareCandidates.length === 1 ? "is" : "are"} private to you, so others in {orgName} won’t see{" "}
+                    {shareCandidates.length === 1 ? "it" : "them"}.
+                  </p>
+                  <Button variant="outline" size="sm" onClick={openSharePrompt} data-testid="group-editor-share-projects">
+                    Share {projectCount(shareCandidates.length)}…
+                  </Button>
+                </div>
+              ) : null}
+              {othersPrivate ? (
+                <p className="text-meta text-muted-foreground" data-testid="group-editor-others-private">
+                  It also lists projects other people keep private. Only their owners can share them.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {failure ? (

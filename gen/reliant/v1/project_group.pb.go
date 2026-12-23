@@ -104,10 +104,22 @@ type ProjectGroup struct {
 	// PRIVATE group, an owner or admin of its org for an ORG group.
 	CanEdit bool `protobuf:"varint,10,opt,name=can_edit,json=canEdit,proto3" json:"can_edit,omitempty"`
 	// RFC 3339.
-	CreatedAt     string `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     string `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CreatedAt string `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt string `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// "Share projects added to this group later": while set, an EXPLICIT ORG
+	// group shares with the organization each project an editor adds to it
+	// that the editor owns, as it is added (the share SetProjectVisibility
+	// makes, recorded the same way). It never shares a project the editor
+	// does not own, and clearing it makes nothing private. False for a group
+	// that never set it.
+	ShareAddedProjects bool `protobuf:"varint,13,opt,name=share_added_projects,json=shareAddedProjects,proto3" json:"share_added_projects,omitempty"`
+	// True when an EXPLICIT group lists projects of its organization the
+	// caller may not read (private projects of other people): a teammate's
+	// empty org group, or an editor's members only their owners can share.
+	// Never says which projects, or how many.
+	HasUnreadableMembers bool `protobuf:"varint,14,opt,name=has_unreadable_members,json=hasUnreadableMembers,proto3" json:"has_unreadable_members,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *ProjectGroup) Reset() {
@@ -222,6 +234,20 @@ func (x *ProjectGroup) GetUpdatedAt() string {
 		return x.UpdatedAt
 	}
 	return ""
+}
+
+func (x *ProjectGroup) GetShareAddedProjects() bool {
+	if x != nil {
+		return x.ShareAddedProjects
+	}
+	return false
+}
+
+func (x *ProjectGroup) GetHasUnreadableMembers() bool {
+	if x != nil {
+		return x.HasUnreadableMembers
+	}
+	return false
 }
 
 type ListProjectGroupsRequest struct {
@@ -517,9 +543,17 @@ type CreateProjectGroupRequest struct {
 	MemberProjectIds []string `protobuf:"bytes,5,rep,name=member_project_ids,json=memberProjectIds,proto3" json:"member_project_ids,omitempty"`
 	// The rule of a TAG_RULE group (at least one tag). Must be empty for
 	// EXPLICIT. Each tag is `key:value` (see Project.tags).
-	TagRule       []string `protobuf:"bytes,6,rep,name=tag_rule,json=tagRule,proto3" json:"tag_rule,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TagRule []string `protobuf:"bytes,6,rep,name=tag_rule,json=tagRule,proto3" json:"tag_rule,omitempty"`
+	// Projects to share with the organization in the same transaction that
+	// creates the group (an ORG group only): each must be one of its members
+	// that the caller owns, and is shared as SetProjectVisibility shares it.
+	// One the caller may not share refuses the whole request, so the group
+	// and its shares land together or not at all. Already shared: no change.
+	ShareProjectIds []string `protobuf:"bytes,7,rep,name=share_project_ids,json=shareProjectIds,proto3" json:"share_project_ids,omitempty"`
+	// Sets ProjectGroup.share_added_projects (an EXPLICIT ORG group only).
+	ShareAddedProjects bool `protobuf:"varint,8,opt,name=share_added_projects,json=shareAddedProjects,proto3" json:"share_added_projects,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *CreateProjectGroupRequest) Reset() {
@@ -594,11 +628,28 @@ func (x *CreateProjectGroupRequest) GetTagRule() []string {
 	return nil
 }
 
+func (x *CreateProjectGroupRequest) GetShareProjectIds() []string {
+	if x != nil {
+		return x.ShareProjectIds
+	}
+	return nil
+}
+
+func (x *CreateProjectGroupRequest) GetShareAddedProjects() bool {
+	if x != nil {
+		return x.ShareAddedProjects
+	}
+	return false
+}
+
 type CreateProjectGroupResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Group         *ProjectGroup          `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Group *ProjectGroup          `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	// The projects this request shared with the organization (each was
+	// private before it).
+	SharedProjectIds []string `protobuf:"bytes,2,rep,name=shared_project_ids,json=sharedProjectIds,proto3" json:"shared_project_ids,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CreateProjectGroupResponse) Reset() {
@@ -638,6 +689,13 @@ func (x *CreateProjectGroupResponse) GetGroup() *ProjectGroup {
 	return nil
 }
 
+func (x *CreateProjectGroupResponse) GetSharedProjectIds() []string {
+	if x != nil {
+		return x.SharedProjectIds
+	}
+	return nil
+}
+
 type UpdateProjectGroupRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	GroupId    string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
@@ -650,9 +708,19 @@ type UpdateProjectGroupRequest struct {
 	// Set: replaces an EXPLICIT group's member list (see UpdateProjectGroup).
 	Members *ProjectGroupMembers `protobuf:"bytes,5,opt,name=members,proto3" json:"members,omitempty"`
 	// Set: replaces a TAG_RULE group's rule.
-	TagRule       *ProjectGroupTagRule `protobuf:"bytes,6,opt,name=tag_rule,json=tagRule,proto3" json:"tag_rule,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TagRule *ProjectGroupTagRule `protobuf:"bytes,6,opt,name=tag_rule,json=tagRule,proto3" json:"tag_rule,omitempty"`
+	// Projects to share with the organization in the same transaction as the
+	// change, once the group is (or becomes) ORG: each must be one of its
+	// members after the change that the caller owns, and is shared as
+	// SetProjectVisibility shares it. One the caller may not share refuses
+	// the whole request. Already shared: no change.
+	ShareProjectIds []string `protobuf:"bytes,7,rep,name=share_project_ids,json=shareProjectIds,proto3" json:"share_project_ids,omitempty"`
+	// Set: sets or clears ProjectGroup.share_added_projects. Setting it needs
+	// an EXPLICIT ORG group (after the change); making the group PRIVATE or
+	// TAG_RULE clears it. Clearing it makes nothing private.
+	ShareAddedProjects *bool `protobuf:"varint,8,opt,name=share_added_projects,json=shareAddedProjects,proto3,oneof" json:"share_added_projects,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *UpdateProjectGroupRequest) Reset() {
@@ -727,11 +795,29 @@ func (x *UpdateProjectGroupRequest) GetTagRule() *ProjectGroupTagRule {
 	return nil
 }
 
+func (x *UpdateProjectGroupRequest) GetShareProjectIds() []string {
+	if x != nil {
+		return x.ShareProjectIds
+	}
+	return nil
+}
+
+func (x *UpdateProjectGroupRequest) GetShareAddedProjects() bool {
+	if x != nil && x.ShareAddedProjects != nil {
+		return *x.ShareAddedProjects
+	}
+	return false
+}
+
 type UpdateProjectGroupResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Group         *ProjectGroup          `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Group *ProjectGroup          `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	// The projects this request shared with the organization: those listed in
+	// share_project_ids, and the caller's own projects it added while
+	// share_added_projects is set (each was private before it).
+	SharedProjectIds []string `protobuf:"bytes,2,rep,name=shared_project_ids,json=sharedProjectIds,proto3" json:"shared_project_ids,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *UpdateProjectGroupResponse) Reset() {
@@ -767,6 +853,13 @@ func (*UpdateProjectGroupResponse) Descriptor() ([]byte, []int) {
 func (x *UpdateProjectGroupResponse) GetGroup() *ProjectGroup {
 	if x != nil {
 		return x.Group
+	}
+	return nil
+}
+
+func (x *UpdateProjectGroupResponse) GetSharedProjectIds() []string {
+	if x != nil {
+		return x.SharedProjectIds
 	}
 	return nil
 }
@@ -856,7 +949,7 @@ var File_reliant_v1_project_group_proto protoreflect.FileDescriptor
 const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"\n" +
 	"\x1ereliant/v1/project_group.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x17reliant/v1/common.proto\x1a\x18reliant/v1/project.proto\"\xcf\x03\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x17reliant/v1/common.proto\x1a\x18reliant/v1/project.proto\"\xb7\x04\n" +
 	"\fProjectGroup\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01\x12+\n" +
@@ -876,7 +969,9 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\v \x01(\tR\tcreatedAt\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\f \x01(\tR\tupdatedAtB\t\n" +
+	"updated_at\x18\f \x01(\tR\tupdatedAt\x120\n" +
+	"\x14share_added_projects\x18\r \x01(\bR\x12shareAddedProjects\x124\n" +
+	"\x16has_unreadable_members\x18\x0e \x01(\bR\x14hasUnreadableMembersB\t\n" +
 	"\a_org_id\"A\n" +
 	"\x18ListProjectGroupsRequest\x12\x1a\n" +
 	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
@@ -893,7 +988,7 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"projectIds\"5\n" +
 	"\x13ProjectGroupTagRule\x12\x1e\n" +
 	"\x04tags\x18\x01 \x03(\tB\n" +
-	"\xbaH\a\x92\x01\x04\x10\x14\x18\x01R\x04tags\"\xdf\x02\n" +
+	"\xbaH\a\x92\x01\x04\x10\x14\x18\x01R\x04tags\"\xca\x03\n" +
 	"\x19CreateProjectGroupRequest\x12\x1a\n" +
 	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18dR\x04name\x12J\n" +
@@ -907,10 +1002,13 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"membership\x129\n" +
 	"\x12member_project_ids\x18\x05 \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x10memberProjectIds\x12%\n" +
 	"\btag_rule\x18\x06 \x03(\tB\n" +
-	"\xbaH\a\x92\x01\x04\x10\x14\x18\x01R\atagRuleB\t\n" +
-	"\a_org_id\"L\n" +
+	"\xbaH\a\x92\x01\x04\x10\x14\x18\x01R\atagRule\x127\n" +
+	"\x11share_project_ids\x18\a \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x0fshareProjectIds\x120\n" +
+	"\x14share_added_projects\x18\b \x01(\bR\x12shareAddedProjectsB\t\n" +
+	"\a_org_id\"z\n" +
 	"\x1aCreateProjectGroupResponse\x12.\n" +
-	"\x05group\x18\x01 \x01(\v2\x18.reliant.v1.ProjectGroupR\x05group\"\xa7\x03\n" +
+	"\x05group\x18\x01 \x01(\v2\x18.reliant.v1.ProjectGroupR\x05group\x12,\n" +
+	"\x12shared_project_ids\x18\x02 \x03(\tR\x10sharedProjectIds\"\xb0\x04\n" +
 	"\x19UpdateProjectGroupRequest\x12\"\n" +
 	"\bgroup_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\agroupId\x12\"\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18dH\x00R\x04name\x88\x01\x01\x12O\n" +
@@ -923,12 +1021,16 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"\xbaH\a\x82\x01\x04\x18\x01\x18\x02H\x02R\n" +
 	"membership\x88\x01\x01\x129\n" +
 	"\amembers\x18\x05 \x01(\v2\x1f.reliant.v1.ProjectGroupMembersR\amembers\x12:\n" +
-	"\btag_rule\x18\x06 \x01(\v2\x1f.reliant.v1.ProjectGroupTagRuleR\atagRuleB\a\n" +
+	"\btag_rule\x18\x06 \x01(\v2\x1f.reliant.v1.ProjectGroupTagRuleR\atagRule\x127\n" +
+	"\x11share_project_ids\x18\a \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x0fshareProjectIds\x125\n" +
+	"\x14share_added_projects\x18\b \x01(\bH\x03R\x12shareAddedProjects\x88\x01\x01B\a\n" +
 	"\x05_nameB\r\n" +
 	"\v_visibilityB\r\n" +
-	"\v_membership\"L\n" +
+	"\v_membershipB\x17\n" +
+	"\x15_share_added_projects\"z\n" +
 	"\x1aUpdateProjectGroupResponse\x12.\n" +
-	"\x05group\x18\x01 \x01(\v2\x18.reliant.v1.ProjectGroupR\x05group\"?\n" +
+	"\x05group\x18\x01 \x01(\v2\x18.reliant.v1.ProjectGroupR\x05group\x12,\n" +
+	"\x12shared_project_ids\x18\x02 \x03(\tR\x10sharedProjectIds\"?\n" +
 	"\x19DeleteProjectGroupRequest\x12\"\n" +
 	"\bgroup_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\agroupId\"\x1c\n" +
 	"\x1aDeleteProjectGroupResponse*\x90\x01\n" +

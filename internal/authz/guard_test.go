@@ -270,7 +270,10 @@ var shareGuard = struct {
 		// ProjectGroupService: project_groups.visibility is who sees the GROUP.
 		"internal/store/project_group_repo_ext.go": "a project group's own visibility (who sees the group); it shares no row, and a group's members are resolved per viewer, never widening access (internal/projectgroups)",
 	},
-	applyCallers: []string{"internal/db/", "internal/store/", "internal/handlers/sharing/"},
+	// ProjectGroupService shares a group's members with the org in the group's
+	// own transaction (owner, 2026-12-22): each change decided by
+	// ProjectShareChange, exactly as SetProjectVisibility decides it.
+	applyCallers: []string{"internal/db/", "internal/store/", "internal/handlers/sharing/", "internal/handlers/project_group/"},
 	viewerReadSites: map[string]string{
 		"internal/store/memory_repo_ext.go":                            "source chats are authorized separately; inaccessible provenance and provenance on non-personal surfaces is redacted; matrix: internal/memory TestSharedFactRedactsPrivateSource",
 		"internal/handlers/chat/rpc_get_chat.go":                       "GetChat (chatproto.ForViewer)",

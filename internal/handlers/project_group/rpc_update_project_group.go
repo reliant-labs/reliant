@@ -19,7 +19,8 @@ import (
 // admin check asks control-plane, which no row lock should wait on). The edit
 // itself then reads the group again under its row lock, refuses with ABORTED
 // if what the decision rested on (its creator, org or visibility) moved in
-// between, and writes: two edits never interleave.
+// between, and writes: two edits never interleave. The shares an edit makes
+// (share.go) land in the same transaction.
 func (s *Service) UpdateProjectGroup(
 	ctx context.Context,
 	req *connect.Request[pb.UpdateProjectGroupRequest],
@@ -52,6 +53,7 @@ func (s *Service) UpdateProjectGroup(
 		}
 	}
 	var updated *core.ProjectGroup
+	var shared []string
 	// READ COMMITTED: correctness comes from the group's row lock
 	// (LockProjectGroup), not from snapshot isolation.
 	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
@@ -63,11 +65,29 @@ func (s *Service) UpdateProjectGroup(
 			authz.ProjectGroupVisibility(g) != authz.ProjectGroupVisibility(decided) {
 			return svcerr.Aborted("the group changed while you were editing it; try again")
 		}
+		before := append([]string(nil), g.MemberIDs...)
 		if err := s.applyUpdate(ctx, userID, g, msg); err != nil {
+			return err
+		}
+		if err := shareAddedFlag(g, msg.ShareAddedProjects); err != nil {
 			return err
 		}
 		if err := s.deps.Groups.ReplaceProjectGroup(ctx, g); err != nil {
 			return svcerr.WrapOr(err, svcerr.Internal("failed to update the project group"))
+		}
+		// The shares land in this transaction too: the projects asked for,
+		// then the caller's own projects this edit added while the group
+		// shares what is added. Only a project's owner shares it.
+		asked, err := s.requestedShares(ctx, userID, g, msg.GetShareProjectIds())
+		if err != nil {
+			return err
+		}
+		added, err := s.addedOwnShares(ctx, userID, g, before)
+		if err != nil {
+			return err
+		}
+		if shared, err = s.shareProjects(ctx, userID, append(asked, added...)); err != nil {
+			return err
 		}
 		updated = g
 		return nil
@@ -75,11 +95,14 @@ func (s *Service) UpdateProjectGroup(
 	if err != nil {
 		return nil, err
 	}
-	members, err := s.resolveOne(ctx, userID, updated)
+	resolved, err := s.resolveOne(ctx, userID, updated)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&pb.UpdateProjectGroupResponse{Group: groupProto(ctx, userID, updated, members)}), nil
+	return connect.NewResponse(&pb.UpdateProjectGroupResponse{
+		Group:            groupProto(ctx, userID, updated, resolved),
+		SharedProjectIds: nonNil(shared),
+	}), nil
 }
 
 // applyUpdate applies msg to g, which the caller may change.
