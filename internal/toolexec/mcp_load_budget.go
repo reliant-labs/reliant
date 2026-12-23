@@ -34,7 +34,8 @@ var mcpLoadFailureCooldown = 2 * time.Minute
 // next turn should ask. The pause only bounds a hold that lasts: one worker
 // asks one machine at most once per mcpBusyPause, whatever the number of
 // turns. As a failure it silenced the machine for mcpLoadFailureCooldown, and
-// about half of a day's MCP turns ran on an old tool list or none.
+// a sixth of the MCP turns of an afternoon (2026-12-23) ran on an old tool list
+// or none.
 var mcpBusyPause = 5 * time.Second
 
 // mcpLoadCommandTimeout is how long the daemon is given to answer
