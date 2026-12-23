@@ -17,6 +17,7 @@ import Combobox from "@/components/forge-ui/combobox";
 import {
   LEVELS,
   ORG_PERMISSIONS,
+  byDisplayOrder,
   changeLevel,
   isSensitive,
   levelById,
@@ -42,6 +43,9 @@ export function OrgWideCard(props: MemberPanelProps) {
   const save = (scopes: string[]) => onSave({ scopes, environmentGrants: member.environmentGrants });
 
   const offered = LEVELS.filter((l) => l.id === standing.id || l.scopes.every((s) => grantable.includes(s)));
+  // A level left out says why: the permissions in it the caller lacks.
+  const withheld = LEVELS.filter((l) => !offered.includes(l));
+  const lacking = byDisplayOrder([...new Set(withheld.flatMap((l) => l.scopes.filter((s) => !grantable.includes(s))))]);
   const pickLevel = (to: LevelId) => {
     const change = changeLevel(member.scopes, to);
     if (change.removed.length > 0) {
@@ -96,6 +100,20 @@ export function OrgWideCard(props: MemberPanelProps) {
           ))}
         </select>
       </div>
+
+      {locked === null && withheld.length > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground" data-testid="permissions-level-withheld">
+          {withheld.map((l) => l.name).join(" and ")} {withheld.length === 1 ? "isn't" : "aren't"} offered: you can only
+          grant what you hold, and you don&apos;t hold{" "}
+          {lacking.map((s, i) => (
+            <span key={s}>
+              {i > 0 && ", "}
+              {shortLabel(s)} (<span className="font-mono">{s}</span>)
+            </span>
+          ))}
+          . Permissions you do hold can still be added one at a time.
+        </p>
+      )}
 
       {pending && (
         <div

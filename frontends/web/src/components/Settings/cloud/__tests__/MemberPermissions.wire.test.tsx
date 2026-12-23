@@ -483,6 +483,31 @@ describe("MemberPermissions: levels", () => {
     expect(options).not.toContain("Developer");
   });
 
+  it("says which permission keeps a level out of the picker, and still offers the rest one at a time", async () => {
+    // An owner whose grant rows lack events:read (before control-plane #5889's
+    // backfill): Viewer and Developer both hold it, so neither can be granted.
+    const { calls } = setup(grants({ grantable: ADMIN_SET.filter((s) => s !== "events:read") }));
+    await screen.findByTestId("permissions-member-u-dev");
+    const options = within(levelSelect()).getAllByRole("option").map((o) => o.textContent);
+    expect(options).not.toContain("Viewer");
+    expect(options).not.toContain("Developer");
+    const why = screen.getByTestId("permissions-level-withheld");
+    expect(why).toHaveTextContent("Viewer and Developer aren't offered");
+    expect(why).toHaveTextContent("you don't hold Read platform events (events:read)");
+    expect(why).not.toHaveTextContent("deploy:read");
+
+    showIndividual();
+    fireEvent.click(box("dev@example.test vuln:read"));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect([...calls[0].scopes].sort()).toEqual(["deploy:read", "vuln:read"]);
+  });
+
+  it("says nothing about levels when every one is offered", async () => {
+    setup();
+    await screen.findByTestId("permissions-member-u-dev");
+    expect(screen.queryByTestId("permissions-level-withheld")).toBeNull();
+  });
+
   it("removes an extra with its chip and adds one from Add", async () => {
     const { calls } = setup(developerWithQuery());
     await screen.findByTestId("permissions-member-u-dev");
