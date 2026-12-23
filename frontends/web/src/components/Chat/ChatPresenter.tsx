@@ -1027,7 +1027,7 @@ export const ChatPresenter = memo(function ChatPresenter({
             />
           ) : !(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && isFocused ? (
             <div className="flex-shrink-0">
-              {currentChat?.generalChat ? <GeneralChatComposer key={chatId} draftKey={`chat:${currentChat.orgId}:${chatId}`} onReply={async (message, attachments, params) => { await handleSend(message, attachments, undefined, params); }} onStop={onStopStreaming} busy={isChatBusy} /> : <ChatInputWrapper
+              {currentChat?.generalChat ? <GeneralChatComposer key={chatId} chatId={chatId ?? undefined} chatOrgId={currentChat.orgId ?? null} draftKey={`chat:${currentChat.orgId}:${chatId}`} onReply={async (message, attachments, params) => { await handleSend(message, attachments, undefined, params); }} onStop={onStopStreaming} busy={isChatBusy} /> : <ChatInputWrapper
                 ref={chatInputRef}
                 onScrollToBottom={scrollToBottom}
                 onSend={handleSend}

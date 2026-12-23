@@ -18,7 +18,7 @@ import { cn } from "../../lib/utils";
 import { CallControls, CallProblemNotice, CallStatus, DismissCall, LevelMeter, RetrySaving, problemOf, useOpenCallChat } from "./callParts";
 import { isPageOfChat, personMovedTo } from "./callPage";
 import { useCallHome } from "./ComposerCallBar";
-import { callActive, useVoiceCallStore } from "./voiceCallStore";
+import { callActive, canAutoOpenCall, useVoiceCallStore } from "./voiceCallStore";
 
 /** Whether the call needs the bar: nothing on screen shows it, and there is something to show. */
 function useAway(): boolean {
@@ -45,7 +45,14 @@ function useOpenNewCallChat(): void {
   }, [pathname]);
   useEffect(() => {
     if (!chatId || useVoiceCallStore.getState().arrived || isPageOfChat(pathname, chatId)) return;
-    open.current(() => !useVoiceCallStore.getState().arrived);
+    open.current(() => {
+      if (useVoiceCallStore.getState().arrived) return false;
+      if (!canAutoOpenCall(chatId)) {
+        if (useVoiceCallStore.getState().chatId === chatId) useVoiceCallStore.getState().setArrived();
+        return false;
+      }
+      return true;
+    });
   }, [chatId, pathname]);
 }
 
