@@ -91,29 +91,42 @@ export interface VoiceToolsOptions {
   clients?: ClientToolClients;
   projectId: string;
   beforeSend?: () => Promise<void>;
+  /** Whether anyone else can read the call's chat, asked now. */
+  shared: () => Promise<boolean>;
+  /** The call is in one of the person's ordinary chats, not in a voice chat. */
+  ordinary?: boolean;
   listTimeoutMs?: number;
 }
 
-/** The voice chat's own tools: the spawn family and call_status. */
-function voiceChatTools(voiceChat: VoiceChat): Record<string, ClientTool> {
-  const relayed = RELAYED_TOOLS.map((name): [string, ClientTool] => [
-    name,
-    async (args) => {
-      const content = await voiceChat.relay(name, args);
-      return { content, isError: content.startsWith('{"error"') };
-    },
-  ]);
-  return { ...Object.fromEntries(relayed), call_status: async () => ({ content: await voiceChat.status() }) };
+/**
+ * How a call hands work over. A voice chat's agent makes the voice's
+ * spawn-family call. An ordinary chat's agent makes no calls for the voice,
+ * so there the spawn family is not offered.
+ */
+function workTools(voiceChat: VoiceChat, ordinary: boolean): Record<string, ClientTool> {
+  if (ordinary) return {};
+  return Object.fromEntries(
+    RELAYED_TOOLS.map((name): [string, ClientTool] => [
+      name,
+      async (args) => {
+        const content = await voiceChat.relay(name, args);
+        return { content, isError: content.startsWith('{"error"') };
+      },
+    ]),
+  );
 }
 
-/** The tools of a call backed by a voice chat. */
+/** The tools of a call. */
 export function createVoiceTools(voiceChat: VoiceChat, opts: VoiceToolsOptions): ToolRunner {
   const chatId = () => voiceChat.ready();
+  const own = { ...workTools(voiceChat, opts.ordinary ?? false), call_status: async () => ({ content: await voiceChat.status() }) };
   return createLightTools({
     light: opts.light,
     chatId,
-    client: { ...(opts.clients ? createClientTools(opts.clients, { chatId, projectId: opts.projectId, beforeSend: opts.beforeSend }) : {}), ...voiceChatTools(voiceChat) },
-    fallback: VOICE_TOOL_DEFINITIONS,
+    client: { ...(opts.clients ? createClientTools(opts.clients, { chatId, projectId: opts.projectId, beforeSend: opts.beforeSend }) : {}), ...own },
+    fallback: VOICE_TOOL_DEFINITIONS.filter((d) => Object.hasOwn(own, d.name)),
+    shared: opts.shared,
+    readsChat: opts.ordinary,
     listTimeoutMs: opts.listTimeoutMs,
   });
 }

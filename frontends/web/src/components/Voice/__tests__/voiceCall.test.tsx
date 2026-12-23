@@ -15,13 +15,18 @@ import { create } from "@bufbuild/protobuf";
 import {
   ChatSchema,
   DisplayStyle,
+  GetChatResponseSchema,
   ListMessagesResponseSchema,
+  MessageRole,
   MessageSchema,
   SendMessageResponseSchema,
   StartChatResponseSchema,
+  WorkflowState,
 } from "../../../gen/reliant/v1/chat_pb";
 import { ListApprovalsByChatResponseSchema } from "../../../gen/reliant/v1/approval_pb";
 import { ListPendingQuestionsResponseSchema } from "../../../gen/reliant/v1/question_pb";
+import { ResourceVisibility } from "../../../gen/reliant/v1/common_pb";
+import type { ChatAudience } from "../chatAudience";
 import { appMovesTo, resetCallPageForTests } from "../callPage";
 import { callProblem, formatClock, remainingNearLimit } from "../callProblem";
 import { TranscriptWriter, type TranscriptTurnInput } from "../transcriptWriter";
@@ -41,12 +46,14 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("../voiceCallRuntime", () => ({}));
 const approvals: { pending: unknown[] } = { pending: [] };
 vi.mock("../../../hooks/approval-queries", () => ({ usePendingApprovals: () => ({ data: { approvals: approvals.pending } }) }));
-const chatCache: Record<string, { title: string }> = {};
+const chatCache: Record<string, { title: string; orgId?: string; visibility?: ResourceVisibility; workflowState?: WorkflowState }> = {};
 const messageCache: Record<string, unknown[]> = {};
 vi.mock("../../../hooks/chat-queries", () => ({
   getChatFromCache: (id: string) => chatCache[id],
   resolveChat: async (id: string) => chatCache[id],
+  useChat: (id?: string) => ({ data: id ? chatCache[id] : undefined }),
 }));
+vi.mock("../../../hooks/useOrgs", () => ({ useActiveOrg: () => ({ orgs: [{ id: "o1", name: "Acme" }] }) }));
 vi.mock("../../../hooks/message-queries", () => ({ getMessagesFromCache: (id: string) => messageCache[id] ?? [] }));
 const openChat = vi.fn();
 vi.mock("../../../store/openChat", () => ({ openChat }));
@@ -74,8 +81,9 @@ function harness(opts: { url?: string | null } = {}) {
     sendMessage: vi.fn(async () => create(SendMessageResponseSchema, { chatId: CHAT })),
     listMessages: vi.fn(async () => create(ListMessagesResponseSchema, { messages: [] })),
     getToolResult: vi.fn(),
-    getChat: vi.fn(),
+    getChat: vi.fn(async () => create(GetChatResponseSchema, { chat: create(ChatSchema, { title: "Fix the build" }) })),
   };
+  const audience = vi.fn(async (_chatId: string): Promise<ChatAudience> => null);
   const clients = {
     chat,
     questions: { listPendingQuestions: vi.fn(async () => create(ListPendingQuestionsResponseSchema, { questions: [] })) },
@@ -87,6 +95,7 @@ function harness(opts: { url?: string | null } = {}) {
     createSocket,
     createAudio: () => audio,
     clients,
+    audience,
     transcriptSink: {
       append: vi.fn(async (chatId: string, turns: TranscriptTurnInput[]) => {
         appended.push({ chatId, turns });
@@ -107,6 +116,7 @@ function harness(opts: { url?: string | null } = {}) {
     appended,
     watched,
     chat,
+    audience,
     deps,
     clock,
     get cues() {
@@ -187,7 +197,7 @@ describe("the call UI", () => {
   it("starts from the composer's mic: the composer is the call bar at once, a new voice chat is made in the project and opened; Hang up ends it", async () => {
     const h = harness();
     chatCache[CHAT] = { title: "Voice call" };
-    const view = renderCall({ chatId: "other-chat" });
+    const view = renderCall();
     fireEvent.click(screen.getByTestId("voice-mic-button"));
     // On the tap, before anything has answered.
     expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Connecting…");
@@ -220,8 +230,7 @@ describe("the call UI", () => {
 
   it("from a voice chat, the mic continues it: no new chat, and the front agent hears the earlier turns", async () => {
     const h = harness();
-    chatCache[CHAT] = { title: "Fix the build" };
-    messageCache[CHAT] = [create(MessageSchema, { displayStyle: DisplayStyle.TRANSCRIPT })];
+    chatCache[CHAT] = { title: "Voice call · Dec 21, 9:05 AM" };
     h.chat.listMessages.mockImplementation(async () =>
       create(ListMessagesResponseSchema, {
         messages: [create(MessageSchema, { seq: 1n, thread: CHAT, role: 1, displayStyle: DisplayStyle.TRANSCRIPT, contentBlocks: [{ type: 1, content: "Start the deploy" }] })],
@@ -232,6 +241,106 @@ describe("the call UI", () => {
     expect(h.chat.startChat).not.toHaveBeenCalled();
     const settings = ws.json().find((m) => m.type === "settings");
     expect(settings?.prompt).toContain("You: Start the deploy");
+  });
+
+  describe("from an ordinary chat", () => {
+    const own = "chat-9";
+    const promptOf = (ws: { json(): Array<Record<string, unknown>> }) => String(ws.json().find((m) => m.type === "settings")?.prompt);
+    beforeEach(() => {
+      chatCache[own] = { title: "Fix the build", orgId: "o1" };
+    });
+
+    it("the call is in that chat: none is made, the voice is shown what it holds, and what is said is saved there", async () => {
+      const h = harness();
+      h.chat.listMessages.mockImplementation(async () =>
+        create(ListMessagesResponseSchema, { messages: [create(MessageSchema, { seq: 1n, thread: own, role: MessageRole.ASSISTANT, contentBlocks: [{ type: 1, content: "Two tests still fail." }] })] }),
+      );
+      renderCall({ chatId: own });
+      const ws = await goLive(h);
+      expect(h.chat.startChat).not.toHaveBeenCalled();
+      expect(h.watched).toEqual([own]);
+      expect(promptOf(ws)).toContain("Agent: Two tests still fail.");
+      expect(promptOf(ws)).not.toContain("Other people can read this chat");
+      expect(screen.queryByTestId("voice-call-shared")).toBeNull();
+      act(() => ws.server({ type: "user_turn", turn_id: 1, text: "Which ones?" }));
+      fireEvent.click(screen.getByTestId("voice-hang-up"));
+      await act(flush);
+      expect(h.appended.map((a) => a.chatId)).toEqual([own]);
+      expect(h.chat.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it("one whose agent has not run yet has nowhere to save it: a new voice chat", async () => {
+      const h = harness();
+      chatCache[own].workflowState = WorkflowState.PENDING;
+      renderCall({ chatId: own });
+      await goLive(h);
+      expect(h.chat.startChat).toHaveBeenCalledTimes(1);
+    });
+
+    it("shared with the organization: says who can read the call before anything listens; Cancel starts nothing", async () => {
+      const h = harness();
+      const capture = vi.spyOn(h.audio, "startCapture");
+      chatCache[own].visibility = ResourceVisibility.ORG;
+      h.audience.mockResolvedValue("org");
+      renderCall({ chatId: own });
+      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      expect(screen.getByRole("dialog")).toHaveTextContent("This chat is shared with Acme. Members can read everything said in the call.");
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await act(flush);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(capture).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      fireEvent.click(screen.getByTestId("voice-start-shared"));
+      await act(flush);
+      act(() => {
+        h.sockets[0].server(SESSION_EVENT);
+        h.sockets[0].server({ type: "ready" });
+      });
+      await act(flush);
+      expect(h.chat.startChat).not.toHaveBeenCalled();
+      expect(screen.getByTestId("voice-call-shared")).toHaveTextContent("Shared");
+      expect(promptOf(h.sockets[0])).toContain("Other people can read this chat");
+    });
+
+    it("shared with people, or from another device: the server's answer asks too, and a private call is a new voice chat", async () => {
+      const h = harness();
+      h.audience.mockResolvedValue("people");
+      renderCall({ chatId: own });
+      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      await act(flush);
+      expect(screen.getByRole("dialog")).toHaveTextContent("shared with other people");
+      expect(h.sockets).toHaveLength(0);
+      h.audience.mockResolvedValue(null);
+      fireEvent.click(screen.getByTestId("voice-start-private"));
+      await act(flush);
+      expect(h.chat.startChat).toHaveBeenCalledTimes(1);
+      expect(h.watched).toEqual([CHAT]);
+    });
+
+    it("a person who left the chat while it was asked is not put on a call", async () => {
+      const h = harness();
+      let answer!: (a: ChatAudience) => void;
+      h.audience.mockImplementation(() => new Promise((r) => (answer = r)));
+      const view = renderCall({ chatId: own });
+      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      view.show({ page: "other" });
+      await act(async () => answer(null));
+      await act(flush);
+      expect(h.sockets).toHaveLength(0);
+    });
+
+    it("shared during the call: the bar says so, and still does once it is private again", async () => {
+      const h = harness();
+      const view = renderCall({ chatId: own });
+      await goLive(h);
+      expect(screen.queryByTestId("voice-call-shared")).toBeNull();
+      act(() => useVoiceCallStore.setState({ audience: "org" }));
+      expect(screen.getByTestId("voice-call-shared")).toBeInTheDocument();
+      view.show({ page: "other" });
+      view.show({ page: "chat" });
+      expect(screen.getByTestId("voice-call-shared")).toBeInTheDocument();
+    });
   });
 
   it("what is said shows in the timeline as it is said, and the saved rows take its place: no duplicate, the same row", async () => {
@@ -338,7 +447,7 @@ describe("the call UI", () => {
     act(() => h.sockets[1].server({ type: "ready" }));
     expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
     expect(rows()).toEqual(["Keep this"]);
-    expect(h.chat.startChat).toHaveBeenCalledTimes(1);
+    expect(h.watched).toEqual([CHAT]);
   });
 
   describe("away from the call's chat", () => {
@@ -470,7 +579,7 @@ describe("the call UI", () => {
   it("needs no machine: the call talks, and shows what is said, while the chat is still waiting for one", async () => {
     const h = harness();
     h.chat.startChat.mockImplementation(() => new Promise(() => undefined));
-    renderCall({ chatId: "other-chat" });
+    renderCall();
     const ws = await goLive(h);
     expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
     act(() => ws.server({ type: "user_turn", turn_id: 2, text: "Are you there?", eager: false }));

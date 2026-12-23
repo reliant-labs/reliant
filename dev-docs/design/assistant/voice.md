@@ -3,8 +3,8 @@
 Voice lets a person talk to Reliant out loud. They press the mic in the chat
 composer, a fast front agent answers in a sentence or two, and anything that
 takes more than a moment goes to Reliant's own sub-agents, which report back
-by voice. Every call is backed by a real chat, the **voice chat**, and that
-chat's timeline is the call screen: what is said appears there as it is said,
+by voice. Every call is held in a real chat: the one it was started from, or a
+new **voice chat**. That chat's timeline is the call screen: what is said appears there as it is said,
 and the sub-agents the call starts live under it. Voice is on for everyone, with no beta gate or flag, and bills through the
 user's normal billing.
 
@@ -35,12 +35,17 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
 1. **Start a call.** Press the mic beside the send button in any chat's
    composer, or in a new chat. The browser (or macOS, in the desktop app) asks
    for the microphone the first time.
-   - From a chat that is not a voice chat, or a new chat, the call starts a
-     new voice chat in that project, titled `Voice call · <date, time>`. It
-     appears in the sidebar like any chat.
+   - From a new chat, or a branched one whose agent has not run yet, the call
+     starts a new voice chat in that project, titled `Voice call · <date,
+     time>`. It appears in the sidebar like any chat.
+   - From any other of your chats the call is **in that chat**
+     ([below](#a-call-in-an-ordinary-chat)).
    - From a voice chat, the call **continues** it: the same chat, the same
      sub-agents, and the front agent is told the last ~40 spoken turns
      ("Earlier in this call").
+   - A chat other people can read asks first: who can read the call, and
+     **Start here**, **Start a private call** (a new voice chat) or Cancel.
+     Nothing listens before that.
 2. **Talk.** Ask a question, or ask for work: "start a sub-agent to fix the
    flaky test in the billing package". Talk over the agent to interrupt it.
    Ask "how's it going?" for a digest.
@@ -206,11 +211,53 @@ transcript needs a home from the first second, and starting the chat wakes the
 project's machine, so the first spawn no longer waits for it (the prototype
 measured that wait). Its first message is a fixed bootstrap ("A voice call
 started in this chat…") that the delegate answers with one word. A chat counts
-as a voice chat when its title starts with `Voice call` or its history holds
-transcript rows (`isVoiceChat`, the one test the app uses).
+as a voice chat when its title starts with `Voice call` or, once renamed, when
+its loaded history holds the bootstrap or a relayed request (`isVoiceChat`, the
+one test the app uses). Spoken lines alone do not make one: a call in an
+ordinary chat leaves those too.
 
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
+
+### A call in an ordinary chat
+
+The chat's own agent, on its own model, is not the voice's delegate and is
+never told to make one call. While the call is on:
+
+- **What the voice is given** (`voiceChat.view`, `chatView.ts`): the chat's
+  title, what it is doing, and its newest messages, at most 700 characters of
+  each and 6,000 in all, earlier calls' lines included. Tools appear by name
+  only. Hidden messages and tool results are left out, and what another agent
+  wrote is not shown as the person's words. It is quoted as untrusted, so tools
+  that act wait until the person first speaks. A reconnect reads it again.
+- **`call_status`** says how the chat is doing: its state, its agent's last
+  message, and the questions and approvals waiting. No model turn.
+- **Spoken updates:** the chat's run finished or failed (with its agent's last
+  message), or needs the person. Not each sub-agent, and not the person's own
+  pause.
+- **The spawn family is not offered.** How the voice hands work to such a chat
+  is one function, `workTools` (`voiceTools.ts`).
+
+After hang-up, typing uses the chat's own agent and model, as before the call.
+
+### In a chat other people can read
+
+What is said on a call is saved in its chat, and sharing shows the
+conversation though not tool results. So while anyone else can read the chat
+(shared with the organization, or a person granted on it:
+`readChatAudience`):
+
+- Gmail, Calendar, Slack, the Inbox and other chats are not looked at. Their
+  tools are not offered; `read_chat` reads the call's own chat only. Asked for
+  one, the voice says a private call can.
+- One offered before the chat was shared is refused. Each such lookup asks the
+  server first who can read the chat, and no answer is a refusal. Once shared,
+  the call counts as shared to its end.
+- The call bar says "Shared".
+- Memory follows its own rule, on the server: personal memory is never read in
+  a chat anyone else can read (`internal/memory/scope.go`).
+
+This holds in voice chats too.
 
 ### Light tools: `LightToolService`
 
@@ -472,6 +519,10 @@ still open (#5436).
   and any with a voice server that does not take typed text.
 - **An older voice chat keeps its relay-only agent.** The prompt is set when the
   chat starts, so text typed there after a call gets the old rules.
+- **A call in an ordinary chat cannot start work there yet.** The voice reads
+  the chat and looks things up; for work, type it, or call from a voice chat.
+- **A renamed voice chat is told by its loaded messages.** One long enough that
+  no relayed request is loaded is treated as an ordinary chat.
 - **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`
@@ -497,6 +548,7 @@ still open (#5436).
 | Billing: speech at Deepgram cost with no markup (the 5% card fee is already taken at wallet top-up), think like any model call; Reliant pays for nothing | Owner-approved | 2026-12-22 |
 | The chat's timeline is the call screen, on web and mobile; the floating call box is removed | Owner-approved | 2026-12-22 |
 | The app never talks to Deepgram; Deepgram's model-improvement programme opted out | In the record | undated |
+| In a chat others can read, a call looks nothing up in the person's mail, calendar, Slack or other chats | Lead's ruling, from the owner's rule for personal memory | 2026-12-23 |
 | Agent tools: the spawn family through a backing chat, plus `call_status`; nothing custom | Owner-approved | 2026-12-16 |
 | Approvals never by voice; secret questions never read out | Owner-approved | 2026-12-21 |
 | Voice on for everyone, no beta gate or flag | Owner-approved | 2026-12-21 |

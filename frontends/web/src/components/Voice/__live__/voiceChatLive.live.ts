@@ -16,6 +16,7 @@ import { DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { TranscriptWriter, chatTranscriptSink } from "../transcriptWriter";
 import { createVoiceChat } from "../voiceChat";
 import { createVoiceTools } from "../voiceTools";
+import { readChatAudience } from "../chatAudience";
 import { liveClients } from "./liveClients";
 
 const live = process.env.VOICE_E2E === "1";
@@ -30,7 +31,7 @@ describe.skipIf(!live)("voice chat, live against the dev stack", () => {
 
     const started = Date.now();
     const chatId = await voiceChat.start(projects[0].id);
-    const runner = createVoiceTools(voiceChat, { projectId: projects[0].id, light: clients.light, clients: clients.tools });
+    const runner = createVoiceTools(voiceChat, { projectId: projects[0].id, light: clients.light, clients: clients.tools, shared: async () => (await readChatAudience(clients, await voiceChat.ready())) !== null });
     const offered = await runner.prepare();
     const tools = {
       run: async (name: string, args: string) => {
