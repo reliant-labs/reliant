@@ -9,14 +9,18 @@
  * and spoken turns written with AppendVoiceTranscript come back from
  * ListMessages as TRANSCRIPT rows. Run by scripts/voice-e2e.sh
  * (vitest.voice-live.config.ts).
+ *
+ * And in an ordinary chat: work is one message to the chat's own agent, a
+ * second while it works waits for its next step, and its end is told.
  */
 
 import { describe, expect, it } from "vitest";
-import { DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
+import { ChatActivity, DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { TranscriptWriter, chatTranscriptSink } from "../transcriptWriter";
 import { createVoiceChat } from "../voiceChat";
 import { createVoiceTools } from "../voiceTools";
 import { readChatAudience } from "../chatAudience";
+import { HAND_OFF_PREFIX } from "../handOff";
 import { liveClients } from "./liveClients";
 
 const live = process.env.VOICE_E2E === "1";
@@ -68,5 +72,55 @@ describe.skipIf(!live)("voice chat, live against the dev stack", () => {
     const status = JSON.parse(await tools.run("call_status", "{}")) as { delegated: boolean };
     expect(status.delegated).toBe(true);
     console.log(JSON.stringify({ offered: offered.definitions.map((d) => d.name), spawn_result: parsed, spawn_ms: spawnMs, completion_update: done, completion_after_ms: Date.now() - started, voice_chat: chatId }));
+  });
+
+  it("in an ordinary chat, hands work to the chat's own agent: one message, one run, and a second while it is busy waits", { timeout: 12 * 60_000 }, async () => {
+    const clients = liveClients();
+    const news: string[] = [];
+    const project = (await clients.projects.listProjects({ limit: 100 })).projects[0];
+    const chatId = (await clients.chat.startChat({ projectId: project.id, title: "Ordinary chat for a call", messages: [{ role: MessageRole.USER, content: "Reply with the single word: ready." }] })).chat!.id;
+    const activity = async () => (await clients.chat.getChat({ chatId })).chat?.activity;
+    const until = async (what: string, done: () => boolean | Promise<boolean>) => {
+      const deadline = Date.now() + 5 * 60_000;
+      while (!(await done())) {
+        if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}; updates: ${JSON.stringify(news)}`);
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    };
+    await until("the chat's first answer", async () => (await activity()) === ChatActivity.IDLE);
+
+    const voiceChat = createVoiceChat(clients, { thinkTag: "fast", onNews: (t) => news.push(t) });
+    await voiceChat.join(chatId);
+    expect(await voiceChat.view()).toContain("ready");
+    const tools = createVoiceTools(voiceChat, { projectId: project.id, ordinary: true, light: clients.light, clients: clients.tools, shared: async () => (await readChatAudience(clients, chatId)) !== null });
+    const offered = (await tools.prepare()).definitions.map((d) => d.name);
+    expect(offered).toContain("spawn");
+    expect(offered).not.toContain("spawn_stop");
+    const spawn = (prompt: string) => tools.run("spawn", JSON.stringify({ preset: "general", prompt }));
+
+    tools.personSpoke();
+    const first = await spawn("Run the shell command `sleep 20 && echo tide`, then say what it printed. Do not use a sub-agent.");
+    expect(first.isError, first.content).toBeFalsy();
+    expect((await spawn("Run it again.")).content).toContain("Not sent again");
+    await until("the run", async () => (await activity()) === ChatActivity.RUNNING);
+    tools.personSpoke();
+    const second = await spawn("When that is done, also say the word: harbour.");
+    expect(second.isError, second.content).toBeFalsy();
+    expect(second.content).toContain("next step");
+
+    await until("the end of the run", async () => {
+      await voiceChat.poll();
+      return news.some((n) => n.startsWith("The chat's agent finished"));
+    });
+    const rows = (await clients.chat.listMessages({ chatId, threadId: chatId, recent: 200 })).messages;
+    const handed = rows.filter((m) => m.role === MessageRole.USER && m.contentBlocks.some((b) => b.content?.startsWith(HAND_OFF_PREFIX)));
+    expect(handed).toHaveLength(2);
+    const said = rows.filter((m) => m.role === MessageRole.ASSISTANT).flatMap((m) => m.contentBlocks.map((b) => b.content ?? "")).join(" ").toLowerCase();
+    expect(said).toContain("tide");
+    expect(said).toContain("harbour");
+    // The two were one run, so its end is told once.
+    expect(news.filter((n) => n.startsWith("The chat's agent finished"))).toHaveLength(1);
+    voiceChat.close();
+    console.log(JSON.stringify({ ordinary_chat: chatId, offered, first: first.content, second: second.content, news }));
   });
 });

@@ -235,8 +235,24 @@ never told to make one call. While the call is on:
 - **Spoken updates:** the chat's run finished or failed (with its agent's last
   message), or needs the person. Not each sub-agent, and not the person's own
   pause.
-- **The spawn family is not offered.** How the voice hands work to such a chat
-  is one function, `workTools` (`voiceTools.ts`).
+- **Work goes to the chat's own agent** (`handOff.ts`): the voice's `spawn`
+  becomes one message in the chat, `From a voice call: …`, sent after what was
+  said is saved. The agent does it, or starts sub-agents, as if it had been
+  typed, on its own model and in its own mode (in manual it stops for approval
+  as ever). Nothing is relayed, so nothing is done twice.
+  - One request is one message. What the person asks for between two of their
+    turns has one `client_message_id`: a send repeated after a lost answer is
+    the same message and starts no second run, and once the agent has it a
+    further `spawn` in that turn is refused.
+  - A busy agent reads it at its next step; one waiting for an answer or an
+    approval, after that. The voice says which.
+  - `spawn_send`, `spawn_status` and `spawn_stop` are not offered: there is no
+    sub-agent of the call's. The composer keeps the agent's Stop button while
+    nothing is typed.
+
+  This is a product choice, not a constraint. The other way, relaying `spawn`
+  as a voice chat does, is a change to `workTools` (`voiceTools.ts`) and to
+  `WORK_HERE` in the prompt.
 
 After hang-up, typing uses the chat's own agent and model, as before the call.
 
@@ -520,8 +536,10 @@ still open (#5436).
   and any with a voice server that does not take typed text.
 - **An older voice chat keeps its relay-only agent.** The prompt is set when the
   chat starts, so text typed there after a call gets the old rules.
-- **A call in an ordinary chat cannot start work there yet.** The voice reads
-  the chat and looks things up; for work, type it, or call from a voice chat.
+- **Work handed to an ordinary chat cannot be stopped by voice**, only with the
+  chat's Stop button.
+- **Sharing a chat during a call does not change the list the voice sees** until
+  the call reconnects. A tool no longer offered is refused when called.
 - **A renamed voice chat is told by its loaded messages.** One long enough that
   no relayed request is loaded is treated as an ordinary chat.
 - **Questions are answered in the chat**, never by voice.
@@ -550,6 +568,7 @@ still open (#5436).
 | The chat's timeline is the call screen, on web and mobile; the floating call box is removed | Owner-approved | 2026-12-22 |
 | The app never talks to Deepgram; Deepgram's model-improvement programme opted out | In the record | undated |
 | In a chat others can read, a call looks nothing up in the person's mail, calendar, Slack or other chats | Lead's ruling, from the owner's rule for personal memory | 2026-12-23 |
+| On a call in an ordinary chat, work goes to the chat's own agent as a message; `spawn` is not relayed | Lead's decision; the owner has been told and has not ruled | 2026-12-23 |
 | Agent tools: the spawn family through a backing chat, plus `call_status`; nothing custom | Owner-approved | 2026-12-16 |
 | Approvals never by voice; secret questions never read out | Owner-approved | 2026-12-21 |
 | Voice on for everyone, no beta gate or flag | Owner-approved | 2026-12-21 |

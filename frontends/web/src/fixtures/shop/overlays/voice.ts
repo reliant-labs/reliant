@@ -6,8 +6,8 @@
  * back as a live server streams it. The voice session itself is a WebSocket
  * and no fixture's: the capture script plays the server's side of it.
  *
- * A call started from another chat of the shop's stays in that chat, and what
- * is said joins its messages. "Move tax rates behind the pricing config" is
+ * A call started from another chat of the shop's stays in that chat: what is
+ * said, and the work it hands over, join its messages. "Move tax rates behind the pricing config" is
  * shared with the organization.
  *
  * The voice agent's `spawn` starts a sub-agent that keeps running; its
@@ -46,8 +46,8 @@ export function voiceChatPack() {
   let approving = false;
   let sequence = 0;
 
-  /** How many lines were said on calls in the shop's other chats. */
-  let saidElsewhere = 0;
+  /** How many messages calls added to the shop's other chats. */
+  let addedElsewhere = 0;
 
   const emit = (updateType: ChatUpdateType, entityId: string, data: unknown, chatId = VOICE_CHAT_ID) => {
     sequence++;
@@ -72,6 +72,15 @@ export function voiceChatPack() {
     });
     messages.push(message);
     emit(ChatUpdateType.MESSAGE, id, { message: toJson(MessageSchema, message) });
+  };
+  /** A message in one of the shop's other chats, streamed to it. */
+  const addElsewhere = (chatId: string, id: string, role: MessageRole, content: string, displayStyle?: DisplayStyle) => {
+    const seq = BigInt(100_000 + ++addedElsewhere);
+    const at = new Date(demoNow()).toISOString();
+    const message = create(MessageSchema, {
+      id, chatId, seq, sequenceNumber: seq, thread: chatId, role, displayStyle, streamingState: StreamingState.COMPLETE, contentBlocks: [{ id: `${id}-b0`, index: 0, ...text(content) }], createdAt: at, updatedAt: at,
+    });
+    emit(ChatUpdateType.MESSAGE, id, { message: toJson(MessageSchema, message) }, chatId);
   };
   const text = (content: string): Block => ({ type: ContentBlockType.TEXT, content });
 
@@ -115,6 +124,10 @@ export function voiceChatPack() {
       },
       sendMessage: (req) => {
         const content = req.messages[0]?.content ?? "";
+        if (!mine(req)) {
+          addElsewhere(req.chatId, req.clientMessageId ?? `elsewhere-${addedElsewhere}`, MessageRole.USER, content);
+          return { chatId: req.chatId };
+        }
         add(MessageRole.USER, [text(content)]);
         if (content.includes("`spawn`")) {
           spawned = true;
@@ -138,13 +151,7 @@ export function voiceChatPack() {
         for (const t of req.turns) {
           const person = t.speaker === VoiceSpeaker.PERSON;
           if (!mine(req)) {
-            const seq = BigInt(100_000 + ++saidElsewhere);
-            const at = new Date(demoNow()).toISOString();
-            const message = create(MessageSchema, {
-              id: t.clientTurnId, chatId: req.chatId, seq, sequenceNumber: seq, thread: req.chatId, role: person ? MessageRole.USER : MessageRole.ASSISTANT, displayStyle: DisplayStyle.TRANSCRIPT,
-              streamingState: StreamingState.COMPLETE, contentBlocks: [{ id: `${t.clientTurnId}-b0`, index: 0, ...text(t.text) }], createdAt: at, updatedAt: at,
-            });
-            emit(ChatUpdateType.MESSAGE, message.id, { message: toJson(MessageSchema, message) }, req.chatId);
+            addElsewhere(req.chatId, t.clientTurnId, person ? MessageRole.USER : MessageRole.ASSISTANT, t.text, DisplayStyle.TRANSCRIPT);
             continue;
           }
           add(person ? MessageRole.USER : MessageRole.ASSISTANT, [text(t.cut ? `${t.text} —` : t.text)], { id: t.clientTurnId, displayStyle: DisplayStyle.TRANSCRIPT });
