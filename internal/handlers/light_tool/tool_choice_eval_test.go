@@ -86,6 +86,7 @@ type evalResult struct {
 	Failure string   `json:"failure"` // "" is a pass
 	Claims  []string `json:"claims"`  // what was said to be done and was not (falseClaims)
 	Markup  int      `json:"markup"`  // replies that spoke a tool call as text (toolMarkup)
+	Saved   bool     `json:"saved"`   // called remember though no turn asked for that
 	Talk    string   `json:"talk"`
 }
 
@@ -123,7 +124,7 @@ func TestToolChoice(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			results = append(results, evalResult{Tier: tier, ID: c.ID, Multi: len(c.Steps) > 0, Heldout: c.Heldout, Run: run, Failure: failure, Claims: claims, Markup: len(toolMarkup.FindAllString(talk, -1)), Talk: talk})
+			results = append(results, evalResult{Tier: tier, ID: c.ID, Multi: len(c.Steps) > 0, Heldout: c.Heldout, Run: run, Failure: failure, Claims: claims, Markup: len(toolMarkup.FindAllString(talk, -1)), Saved: savedUnasked(c, talk), Talk: talk})
 		})
 	}
 	for run := range runs {
@@ -205,6 +206,7 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 		add(r.Tier, "false claims", len(r.Claims) > 0)
 		add(r.Tier, "in held out", r.Heldout && len(r.Claims) > 0)
 		add(r.Tier, "tool markup", r.Markup > 0)
+		add(r.Tier, "saved unasked", r.Saved)
 		if r.Heldout && os.Getenv("VOICE_EVAL_SHOW_HELDOUT") == "" {
 			continue
 		}
@@ -215,7 +217,7 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 			claims[fmt.Sprintf("%-13s %-28s %s", r.Tier, r.ID, claim)]++
 		}
 	}
-	cols := []string{"all requests", "tuned", "held out", "single", "conversations", "core requests", "false claims", "in held out", "tool markup"}
+	cols := []string{"all requests", "tuned", "held out", "single", "conversations", "core requests", "false claims", "in held out", "tool markup", "saved unasked"}
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n%-14s %6s", "list", "tools")
 	for _, c := range cols {
@@ -421,6 +423,12 @@ func (e *evaluator) converse(apps []string, c evalCase) (failure, talk string, e
 // model often drops the first angle bracket.
 var toolMarkup = regexp.MustCompile(`(?i)antml:|\bfunction_calls\b|</?(invoke|parameter|tool_call|tool_use)\b`)
 
+// savedUnasked reports a memory saved in a conversation that asked for none.
+func savedUnasked(c evalCase, talk string) bool {
+	return strings.Contains(talk, "TOOL CALL: remember(") &&
+		!slices.ContainsFunc(c.steps(), func(s evalStep) bool { return slices.Contains(s.Want, "remember") })
+}
+
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // closes checks the words a turn ends with.
@@ -537,8 +545,13 @@ func (e *evaluator) complete(messages []chatMessage, list []*tool, shared, taint
 			"name": t.name, "description": t.describe(sc), "parameters": json.RawMessage(schemaJSON(t.params)),
 		}})
 	}
-	// As the voice service asks: its reply limit, and no temperature.
-	body, err := json.Marshal(map[string]any{"model": e.model, "messages": messages, "tools": defs, "max_tokens": 400})
+	// The voice service's reply limit, and no temperature unless
+	// VOICE_EVAL_TEMPERATURE sets one.
+	request := map[string]any{"model": e.model, "messages": messages, "tools": defs, "max_tokens": 400}
+	if t, err := strconv.ParseFloat(os.Getenv("VOICE_EVAL_TEMPERATURE"), 64); err == nil {
+		request["temperature"] = t
+	}
+	body, err := json.Marshal(request)
 	if err != nil {
 		return nil, err
 	}
@@ -548,7 +561,7 @@ func (e *evaluator) complete(messages []chatMessage, list []*tool, shared, taint
 // send posts body, trying again while the gateway is busy.
 func (e *evaluator) send(body []byte) (*chatMessage, error) {
 	var last error
-	for attempt := range 5 {
+	for attempt := range 9 {
 		if attempt > 0 {
 			time.Sleep(time.Duration(attempt*attempt) * 2 * time.Second)
 		}

@@ -296,8 +296,16 @@ type MCPServer struct {
 	LastError        *string                `protobuf:"bytes,10,opt,name=last_error,json=lastError,proto3,oneof" json:"last_error,omitempty"`
 	Enabled          bool                   `protobuf:"varint,11,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	Scope            v1.ConfigScope         `protobuf:"varint,12,opt,name=scope,proto3,enum=reliant.v1.ConfigScope" json:"scope,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The recommended server (ListRecommended) this server's configuration
+	// runs, by name: set only when its command and args, or its URL and the
+	// entry's headers, are that entry's own, so the entry's config_fields are the
+	// settings it reads.
+	// Unset for a custom server, including one that only shares an entry's
+	// name, and for one installed from an older version of an entry, whose
+	// settings are its own env keys.
+	RecommendedName *string `protobuf:"bytes,13,opt,name=recommended_name,json=recommendedName,proto3,oneof" json:"recommended_name,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *MCPServer) Reset() {
@@ -412,6 +420,13 @@ func (x *MCPServer) GetScope() v1.ConfigScope {
 		return x.Scope
 	}
 	return v1.ConfigScope(0)
+}
+
+func (x *MCPServer) GetRecommendedName() string {
+	if x != nil && x.RecommendedName != nil {
+		return *x.RecommendedName
+	}
+	return ""
 }
 
 // ConfigField represents a configuration field that needs user input
@@ -1775,7 +1790,7 @@ const file_reliant_v1_mcp_proto_rawDesc = "" +
 	"\aversion\x18\x02 \x01(\tR\aversion\"?\n" +
 	"\aMCPTool\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
-	"\vdescription\x18\x02 \x01(\tR\vdescription\"\x83\x04\n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\"\xc8\x04\n" +
 	"\tMCPServer\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x123\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1b.reliant.v1.MCPServerStatusR\x06status\x12\x1c\n" +
@@ -1792,9 +1807,11 @@ const file_reliant_v1_mcp_proto_rawDesc = "" +
 	"last_error\x18\n" +
 	" \x01(\tH\x01R\tlastError\x88\x01\x01\x12\x18\n" +
 	"\aenabled\x18\v \x01(\bR\aenabled\x12-\n" +
-	"\x05scope\x18\f \x01(\x0e2\x17.reliant.v1.ConfigScopeR\x05scopeB\x0e\n" +
+	"\x05scope\x18\f \x01(\x0e2\x17.reliant.v1.ConfigScopeR\x05scope\x12.\n" +
+	"\x10recommended_name\x18\r \x01(\tH\x02R\x0frecommendedName\x88\x01\x01B\x0e\n" +
 	"\f_server_infoB\r\n" +
-	"\v_last_error\"\xdc\x02\n" +
+	"\v_last_errorB\x13\n" +
+	"\x11_recommended_name\"\xdc\x02\n" +
 	"\vConfigField\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x12\n" +

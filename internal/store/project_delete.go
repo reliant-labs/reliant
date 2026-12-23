@@ -123,9 +123,11 @@ const (
 	projectDeleteLockTimeout = "10s"
 )
 
-// chatPurgeSteps removes everything stored for a set of chats, ?0 being their
-// ids. Read it top to bottom as "what restricts goes before what it points
-// at; the chats themselves go last".
+// chatPurgeSteps removes everything stored under a set of chats, ?0 being
+// their ids, except the chats themselves. Read it top to bottom as "what
+// restricts goes before what it points at". purgeLockedChats runs it, for a
+// batch of a project's chats and for one chat deleted on its own
+// (RemoveChat).
 //
 // A step that finds its rows through another table takes that table's ids as
 // an array, `= ANY(ARRAY(SELECT ...))`, never `IN (SELECT ...)`: as an array
@@ -192,26 +194,64 @@ var chatPurgeSteps = []struct{ name, sql string }{
 	{"provider_backoff", `DELETE FROM provider_backoff WHERE chat_id = ANY(?0)`},
 	// (integration_writes, trigger_changes and video_generation_jobs, also
 	// keyed by chat, have no chat_id index: the thinning slices take them for
-	// the whole project, one scan a slice rather than one a chat batch.)
+	// the whole project, one scan a slice rather than one a chat batch. A
+	// chat deleted on its own leaves them: see RemoveChat.)
 
-	// Rows whose chat_id is ON DELETE SET NULL: the chats' delete would keep
-	// them with no chat, and the project row's cascade sets their trigger or
-	// project to NULL too, so nothing reaches them afterwards. Before chats.
-	// The bulk of a process's output went in the thinning slices.
+	// The pull requests the chats produced: keyed by chat with no foreign
+	// key. A link writer selects its chat FOR KEY SHARE, so one in flight is
+	// waited for by this batch's FOR UPDATE and its row is deleted here.
+	{"chat_pr_links", `DELETE FROM chat_pr_links WHERE chat_id = ANY(?0)`},
+}
+
+// projectChatPurgeSteps removes, for a batch of a project's chats (?0), the
+// rows whose chat_id is ON DELETE SET NULL: the chats' delete would keep them
+// with no chat, and the project row's cascade sets their trigger or project
+// to NULL too, so nothing reaches them afterwards. Before chats. The bulk of a
+// process's output went in the thinning slices.
+//
+// Only a project's delete runs these. A chat deleted on its own keeps them,
+// as their foreign keys say: a firing stays in its activation's history (and
+// may still hold a capacity slot, ListTriggerCapacityExecutions), and a
+// process stays its project's.
+var projectChatPurgeSteps = []struct{ name, sql string }{
 	{"trigger_events", `DELETE FROM trigger_events WHERE chat_id = ANY(?0)`},
 	{"background_process_output", `
 		DELETE FROM background_process_output
 		WHERE process_id = ANY(ARRAY(SELECT id FROM background_processes WHERE chat_id = ANY(?0)))`},
 	{"background_processes", `DELETE FROM background_processes WHERE chat_id = ANY(?0)`},
-	// The pull requests the chats produced: keyed by chat with no foreign
-	// key. A link writer selects its chat FOR KEY SHARE, so one in flight is
-	// waited for by this batch's FOR UPDATE and its row is deleted here.
-	{"chat_pr_links", `DELETE FROM chat_pr_links WHERE chat_id = ANY(?0)`},
-
-	// The chats, and what still cascades from them (user_updates, run_events,
-	// chat_selections).
-	{"chats", `DELETE FROM chats WHERE id = ANY(?0)`},
 }
+
+// purgeLockedChats deletes chats the caller's transaction has locked FOR
+// UPDATE, with everything stored under them (chatPurgeSteps, then the extra
+// steps the caller passes), the chats last. It tombstones them first, the
+// chat_write_admission protocol purgeProjectContents describes, so a writer
+// that comes after the lock is refused.
+func purgeLockedChats(ctx context.Context, db orm.Context, ids []string, extra ...struct{ name, sql string }) error {
+	if _, err := db.Bun().NewRaw(`INSERT INTO purged_chats (chat_id) SELECT unnest(?0::text[]) ON CONFLICT DO NOTHING`, pgdialect.Array(ids)).Exec(ctx); err != nil {
+		return fmt.Errorf("tombstone chats: %w", err)
+	}
+	// A step execution names its workflow, not its chat: one
+	// written after the workflow is gone is refused by this
+	// tombstone (20261114225415_chat_purge_workflow_admission).
+	if _, err := db.Bun().NewRaw(`INSERT INTO purged_workflows (workflow_id, chat_id)
+		SELECT id, chat_id FROM workflows WHERE chat_id = ANY(?0) ON CONFLICT DO NOTHING`, pgdialect.Array(ids)).Exec(ctx); err != nil {
+		return fmt.Errorf("tombstone workflows: %w", err)
+	}
+	for _, step := range append(chatPurgeSteps[:len(chatPurgeSteps):len(chatPurgeSteps)], extra...) {
+		if _, err := db.Bun().NewRaw(step.sql, pgdialect.Array(ids)).Exec(ctx); err != nil {
+			return fmt.Errorf("%s: %w", step.name, err)
+		}
+	}
+	if _, err := db.Bun().NewRaw(deleteChatsSQL, pgdialect.Array(ids)).Exec(ctx); err != nil {
+		return fmt.Errorf("chats: %w", err)
+	}
+	return nil
+}
+
+// deleteChatsSQL deletes the chats (?0) purgeLockedChats has emptied, and
+// what still cascades from them (user_updates, run_events, chat_selections,
+// chat_members and the rest).
+const deleteChatsSQL = `DELETE FROM chats WHERE id = ANY(?0)`
 
 // DeleteUserProject deletes the user's project and everything it owns. A
 // project that is missing or another user's is left alone, without an error.
@@ -325,22 +365,7 @@ func purgeProjectContents(ctx context.Context, db orm.Context, id string, sizes 
 			if len(ids) == 0 {
 				return nil
 			}
-			if _, err := db.Bun().NewRaw(`INSERT INTO purged_chats (chat_id) SELECT unnest(?0::text[]) ON CONFLICT DO NOTHING`, pgdialect.Array(ids)).Exec(ctx); err != nil {
-				return fmt.Errorf("tombstone chats: %w", err)
-			}
-			// A step execution names its workflow, not its chat: one
-			// written after the workflow is gone is refused by this
-			// tombstone (20261114225415_chat_purge_workflow_admission).
-			if _, err := db.Bun().NewRaw(`INSERT INTO purged_workflows (workflow_id, chat_id)
-				SELECT id, chat_id FROM workflows WHERE chat_id = ANY(?0) ON CONFLICT DO NOTHING`, pgdialect.Array(ids)).Exec(ctx); err != nil {
-				return fmt.Errorf("tombstone workflows: %w", err)
-			}
-			for _, step := range chatPurgeSteps {
-				if _, err := db.Bun().NewRaw(step.sql, pgdialect.Array(ids)).Exec(ctx); err != nil {
-					return fmt.Errorf("%s: %w", step.name, err)
-				}
-			}
-			return nil
+			return purgeLockedChats(ctx, db, ids, projectChatPurgeSteps...)
 		})
 		if err != nil {
 			return fmt.Errorf("delete project: chats: %w", err)

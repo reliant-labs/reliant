@@ -45,7 +45,8 @@ type fakeGmail struct {
 	records []historyRecord
 	// expiredBefore makes history.list 404 for any startHistoryId below it.
 	expiredBefore uint64
-	// historyPageSize overrides how many records one history page carries.
+	// historyPageSize overrides how many records one history page carries,
+	// at most the request's maxResults.
 	historyPageSize int
 	unauthorized    bool
 	sent            []map[string]any
@@ -163,6 +164,10 @@ func (f *fakeGmail) historyList(w http.ResponseWriter, q url.Values) {
 	size := f.historyPageSize
 	if size <= 0 {
 		size = 100
+	}
+	// A page is at most the maxResults asked for, as Gmail's is.
+	if n, err := strconv.Atoi(q.Get("maxResults")); err == nil && n > 0 && n < size {
+		size = n
 	}
 	offset := 0
 	if tok := q.Get("pageToken"); tok != "" {
@@ -291,6 +296,48 @@ func (f *fakeGmail) addMessage(id, thread string, labels []string, headers map[s
 	}
 	f.history += 3 // history ids are increasing but not contiguous
 	f.records = append(f.records, historyRecord{id: f.history, messages: []map[string]any{{"id": id, "threadId": thread, "labelIds": labels}}})
+}
+
+// inboxRecord adds INBOX messages ids, all in one history record, as Gmail
+// does when several messages arrive at once.
+func (f *fakeGmail) inboxRecord(ids []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var added []map[string]any
+	for _, id := range ids {
+		labels := []string{"UNREAD", "INBOX"}
+		f.messages[id] = map[string]any{
+			"id": id, "threadId": "th" + id, "labelIds": labels, "snippet": "snippet of " + id, "internalDate": "1791000000000",
+			"payload": map[string]any{"mimeType": "text/plain", "body": map[string]any{"size": 0}, "headers": []any{
+				map[string]any{"name": "From", "value": "ann@x.com"}, map[string]any{"name": "Subject", "value": "batch"},
+			}},
+		}
+		added = append(added, map[string]any{"id": id, "threadId": "th" + id, "labelIds": labels})
+	}
+	f.history += 3
+	f.records = append(f.records, historyRecord{id: f.history, messages: added})
+}
+
+// keepInFirstRecord leaves only messages ids in the oldest history record,
+// and drops the record when there are none.
+func (f *fakeGmail) keepInFirstRecord(ids []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(ids) == 0 {
+		f.records = f.records[1:]
+		return
+	}
+	keep := map[any]bool{}
+	for _, id := range ids {
+		keep[id] = true
+	}
+	var left []map[string]any
+	for _, m := range f.records[0].messages {
+		if keep[m["id"]] {
+			left = append(left, m)
+		}
+	}
+	f.records[0].messages = left
 }
 
 func (f *fakeGmail) requests() []recorded {

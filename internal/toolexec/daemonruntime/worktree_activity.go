@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -667,7 +668,11 @@ func beginRecoveryCommand(ctx context.Context, name string, payload []byte) (con
 	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) || processRegistryReadCommand(name) || homeDirCommand(name) {
 		return ctx, func() {}, nil
 	}
-	id, release, err := recoveryAdmissions.beginID(recoveryCommandPaths(name, payload), insideOnlyCommand(name))
+	paths := recoveryCommandPaths(name, payload)
+	if len(paths) == 0 {
+		paths = homeListingPaths(ctx, name, payload)
+	}
+	id, release, err := recoveryAdmissions.beginID(paths, insideOnlyCommand(name))
 	if err != nil {
 		return ctx, nil, err
 	}
@@ -675,6 +680,30 @@ func beginRecoveryCommand(ctx context.Context, name string, payload []byte) (con
 		ctx = context.WithValue(ctx, ownAdmissionKey{}, id)
 	}
 	return ctx, release, nil
+}
+
+// homeListingPaths is the scope of a directory listing that names no path: the
+// home directory, which is what its handler then lists. The project picker
+// opens that way, and admitted with unknown scope it was refused while ANY
+// worktree on the machine finalized a recovery, and called the machine offline
+// (prod 2026-12-23). nil (unknown) for any other command, a payload that does
+// not parse, and a confined caller, whose absent path means its grant instead
+// (handleFSListDir).
+func homeListingPaths(ctx context.Context, name string, payload []byte) []string {
+	if name != "fs.list_dir" && name != fsListMachineDirCommand {
+		return nil
+	}
+	var req struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(payload, &req) != nil || req.Path != "" || daemonpolicy.FromContext(ctx) != nil {
+		return nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	return []string{home}
 }
 
 // recoveryCommandPaths is the complete path scope of a command, inferred from
