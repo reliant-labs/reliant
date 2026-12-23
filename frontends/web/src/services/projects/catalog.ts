@@ -361,7 +361,7 @@ export function isScheduledForDeletion(app: AppChipModel): boolean {
  * page folds these under "Not deployed". A project row never is: it is the
  * person's code, whatever its apps do.
  */
-export function isUndeployedAppRow(row: CatalogRow): row is AppOnlyCatalogRow {
+export function isUndeployedAppRow(row: CatalogRow): boolean {
   return row.kind === "app" && row.app.environments.length === 0;
 }
 
