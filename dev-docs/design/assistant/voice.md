@@ -65,8 +65,16 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    shown whole, whichever agent's thread it is waiting in. A question a sub-agent asks is answered
    in the chat.
 6. **Hang up.** The transcript is saved as the call goes, and flushed when it
-   ends. Typing works during the call too: the message goes to the chat's own
-   agent, after what was said before it.
+   ends.
+
+Typing works during the call too. A line goes to the voice agent, which answers
+it aloud; it is shown and saved like a spoken one. A file, a code reference or a
+text over 4,000 characters goes to the chat's own agent instead, as does every
+line when the voice server is too old to take one.
+
+When the voice looks something up, a quiet line under that turn says so
+("Searched Gmail"). These lines are not saved: they last until the page is
+reloaded.
 
 A dropped connection (a deploy, a network change) comes back by itself in the
 same chat, for up to a minute. A machine that is asleep or offline does not
@@ -134,7 +142,9 @@ model finishes.
 | `audio.ts` | Mic capture (echo cancellation on: barge-in depends on it) and gapless playback |
 | `voiceSession.ts` | One call: opens the mic first, then the socket; plays audio and reveals each reply as it is spoken; mute; runs tool calls; barge-in; reconnects a dropped socket; hands each finished spoken turn, in spoken order, to the transcript |
 | `voiceChat.ts` | The voice chat: created or continued at call start; relays the spawn tools; turns reports, questions and approvals into spoken updates |
-| `voiceTools.ts` | The voice model's tools |
+| `lightTools.ts` | The server's tool list: who runs each tool, and what is withheld after untrusted text |
+| `clientTools.ts` | The tools the app runs itself |
+| `voiceTools.ts` | Puts the two together with the voice chat's; the app's own five for a server with no list |
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
@@ -174,14 +184,19 @@ sends silence rather than nothing, so speech recognition stays connected.
 
 ### The voice chat and its tools
 
-The voice model has exactly five tools: `spawn`, `spawn_send`, `spawn_status`,
-`spawn_stop` (Reliant's own sub-agent tools) and `call_status` (an instant
-digest). Reliant's spawn family only runs inside a chat's workflow, so a call
-is backed by a real chat started through the normal `StartChat`: workflow
-`builtin://agent`, model tag `fast`, tools `spawn_send`/`spawn_status`/
-`spawn_stop` with `spawn` from the standard spawn presets, and the delegate
-system prompt (`DELEGATE_SYSTEM_PROMPT` in `voiceChat.ts`). Its agent is the
-**delegate**: each voice tool call is sent into the chat with `SendMessage` as
+The voice model's tools are the server's list for the chat (next section),
+asked for each time a connection opens. With a server that has no list, or one
+that does not answer within 6 seconds, the call has five of the app's own:
+`spawn`, `spawn_send`, `spawn_status`, `spawn_stop` (Reliant's sub-agent tools)
+and `call_status` (an instant digest). Reliant's spawn family only runs inside a chat's
+workflow, so a call is backed by a real chat started through the normal
+`StartChat`: workflow
+`builtin://agent`, model tag `fast`, `spawn` from the standard spawn presets,
+and the tools in `CHAT_AGENT_TOOLS` (`voiceChat.ts`): the rest of the spawn
+family, web search, reading files, writing one small file, and memory. Its agent answers what is typed
+when no call is on, under the same rules as the voice (`CHAT_AGENT_PROMPT`).
+During a call it is also the **delegate**: each spawn-family call of the voice
+is sent into the chat with `SendMessage` as
 an instruction to make that one call, Reliant's executor runs it, and the
 result is read back from the chat's root thread (`ListMessages`,
 `GetToolResult`). Nothing in the app defines or runs a Reliant tool.
@@ -215,6 +230,91 @@ transcript rows (`isVoiceChat`, the one test the app uses).
 
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
+
+### Light tools: `LightToolService`
+
+A question one or two lookups can answer should not wait for an agent.
+`ListLightTools(chat_id)` returns the tools a chat's call can use now, with
+each one's name, words for the model, JSON Schema, class and runner, plus the
+instructions that go with the list; `RunLightTool(chat_id, name,
+arguments_json)` runs one. The allow-list is `internal/handlers/light_tool/catalog.go`
+and nothing else runs, whatever a client sends.
+
+| Group | Tools | Offered |
+|---|---|---|
+| Reliant, run by the client with existing RPCs | `whats_waiting`, `find_chats`, `read_chat`, `send_to_chat`, `recall`, `remember`, `pr_status`, `search_files`, `read_file`, `spawn`, `spawn_send`, `spawn_stop`, `spawn_status`, `call_status` | always (`recall` and `remember` not in a chat that excludes ambient memory) |
+| Web, run by the server | `web_search` | always |
+| Reliant Cloud, run by the server | `forge_status`, `forge_issues`, `forge_logs`, `forge_releases` | with a control plane, when the person has a forge app |
+| Connected apps, run by the server | `gmail_search`, `gmail_read`, `calendar_events`, `slack_read`, `github_search`, `github_read` | while the app is connected |
+
+A server tool is an adapter from a few speakable arguments onto what agents
+already have: an integration's tool or `websearch` through the tool executor
+(`internal/toolexec`), or a read tool of the hosted Reliant Cloud MCP connector
+(`mcpserver.ForgeReader`). It runs as the signed-in person, on their own chat
+only, with the chat's project, their connections and grants, and the
+organization's integrations policy. It runs in the api-server and never
+reaches a machine.
+
+**A chat other people can see.** What a call reads aloud is saved in its chat,
+so while anyone but the owner can see the chat (shared with the organization,
+or a member added: the check memory keeps personal facts by,
+`SeenOnlyByOwner`) the personal tools are off: Gmail, Google Calendar, Slack,
+`whats_waiting`, `find_chats` and `send_to_chat` are not listed, and `RunLightTool` refuses the
+ones it runs. It asks before and after each run, so sharing during a call takes
+effect at once, and it fails closed. `read_chat` stays, for the call's own chat;
+the client, which runs it, enforces that and lists the tools again when the
+chat's sharing changes. `ListLightToolsResponse.seen_by_others` says which case
+it is, and `instructions` has the model offer a private call instead.
+
+**Classes.** `untrusted_read` is text other people or programs wrote, `action`
+changes something. After an `untrusted_read` result the client neither offers
+nor runs a tool marked `withheld_after_untrusted` (every action, and
+`web_search`, which could carry what was read out of Reliant) until the person
+speaks or types again. So "tell the checkout chat to add tests" is a lookup, one
+short question ("Tell the checkout chat to add tests?"), and the message on
+"yes". `instructions` and `untrusted_notice` teach the model that. The same
+holds after a spoken update, which quotes sub-agents, questions and approvals,
+and from the start of a call until the person's first words, because the prompt
+may hold what was said or written before.
+
+The voice server refuses such a call too, when it knows the classes the app
+sends with the tools. The app does not rely on that (`lightTools.ts`).
+
+**Run by the app** (`clientTools.ts`), over RPCs it already uses: the Inbox,
+finding, reading and messaging chats, memory, pull requests, files, and the
+spawn family. `remember` saves for the person alone, never for a project's
+other readers. `find_chats` matches titles by word when the phrase as spoken
+finds nothing.
+
+**Bounds.** 12 seconds and 8,000 characters a call; untrusted text arrives
+labelled and quoted, with links and empty fields dropped.
+
+**Slack** reads one channel, optionally filtered by words over its last 90
+days or 200 messages a page. Workspace search is not possible with the
+connection Reliant makes: Slack's `search.messages` takes a user token with
+`search:read`, and Reliant stores the bot token only.
+
+**In a chat other people can read.** What is said on a call is saved in its
+chat, and sharing shows the conversation though not tool results. So while
+anyone else can read the chat (shared with the organization, or a person
+granted on it: `readChatAudience`), Gmail, Calendar, Slack, the Inbox and other
+chats are not looked at. The server does not list their tools; the app offers
+none of them whatever the server lists, and `read_chat` reads the call's own
+chat only. A chat may be shared during a call, so each such lookup first asks
+who can read it, and no answer is a refusal. It asks again once the lookup has
+answered, and throws the answer away if the chat was shared meanwhile. Once it is found shared, the tools
+are listed again, one no longer listed is refused, and the call counts as
+shared to its end. Personal memory follows the same rule on the server
+(`internal/memory/scope.go`).
+
+**Choosing well.** `scripts/voice-tool-eval.sh` plays
+`internal/handlers/light_tool/testdata/tool_choice_cases.yaml` (realistic spoken
+requests, with multi-turn confirmations and hostile mail) against the live
+`fast` model and prints accuracy for the core list, with Reliant Cloud, with
+every app connected, and in a chat other people can see. Held-out cases are
+scored apart. A stronger model reads every conversation for false claims: words
+that say something was saved, sent or started when no tool call did it. Run it
+when a name, description or instruction changes.
 
 ### Spoken updates, driven by the chat's stream
 
@@ -424,7 +524,14 @@ still open (#5436).
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.
-- **Typed text goes to the chat's own agent**, not to the voice agent.
+- **Lookup lines are not saved.** "Searched Gmail" and the like are drawn by
+  the page during the call and go on reload; the transcript keeps only what was
+  said and typed.
+- **Some typed messages still go to the chat's own agent** during a call, not
+  to the voice: one with files or code references, one over 4,000 characters,
+  and any with a voice server that does not take typed text.
+- **An older voice chat keeps its relay-only agent.** The prompt is set when the
+  chat starts, so text typed there after a call gets the old rules.
 - **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`
@@ -433,8 +540,9 @@ still open (#5436).
   at call start so the wait usually overlaps the first exchange, and a spawn not
   confirmed within ~15 s returns `pending` (Reliant has it) rather than
   failing.
-- **Voice and memory are not connected.** Memory has a `voice` source kind
-  that nothing writes yet ([memory](memory.md)); the brief's
+- **Memory is only used on request.** The voice can `recall` and `remember`,
+  but nothing is learned from a call by itself: memory's `voice` source kind is
+  still unwritten ([memory](memory.md)), and the brief's
   `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
 - **Not in scope, by ruling:** no subscription voice, no phone calls or
   Twilio, in-app only, no fallback vendors.

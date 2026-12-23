@@ -46,6 +46,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	"github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
+	"github.com/reliant-labs/reliant/internal/handlers/light_tool"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
 	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
@@ -114,6 +115,7 @@ var userServices = []string{
 	enginev1connect.EngineUsageServiceName,
 	reliantv1connect.WaitServiceName,
 	reliantv1connect.MemoryServiceName,
+	reliantv1connect.LightToolServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -151,6 +153,7 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		EngineUsage:           &engine_usage.Service{},
 		Wait:                  &wait.Service{},
 		Memories:              &memories.Service{},
+		LightTool:             &light_tool.Service{},
 	})
 	require.NoError(t, err)
 	return routes

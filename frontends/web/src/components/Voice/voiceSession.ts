@@ -10,8 +10,10 @@
  *                chat is created (onMicReady is the go-ahead for both)
  *   audio        mic frames up once the session is live; agent audio played
  *                as it arrives, attributed to the turn its audio_start named
- *   tools        tool_call → tools.run (the app's own Connect clients) →
- *                tool_result
+ *   tools        listed anew for each connection (tools.prepare); tool_call →
+ *                tools.run (the app's own Connect clients) → tool_result
+ *   typing       typeText(line) → user_text: a turn like a spoken one, kept
+ *                until the server takes it (a new connection gets it again)
  *   barge-in     barge_in → playback dropped at once, and the server told how
  *                much of the turn was actually played (it turns that into
  *                the heard text: turn_cut)
@@ -42,6 +44,7 @@
 import { micProblemOf, type AudioIO, type MicFrame, type MicProblem } from "./audio";
 import {
   DEFAULT_TUNING,
+  MAX_USER_TEXT_CHARS,
   buildSettings,
   resumeSessionUrl,
   type AgentFunction,
@@ -50,6 +53,7 @@ import {
   type ServerLatency,
   type SessionEndReason,
   type SessionErrorCode,
+  type ToolClass,
   type TurnTuning,
 } from "./voiceProtocol";
 
@@ -67,9 +71,23 @@ export interface SocketLike {
 
 export type SocketFactory = (url: string, protocols: string[]) => SocketLike;
 
+export interface ToolResult {
+  content: string;
+  isError?: boolean;
+  /** The class of this result, when it is not the tool's own. */
+  class?: ToolClass;
+}
+
 export interface ToolRunner {
-  definitions: AgentFunction[];
-  run(name: string, argsJson: string): Promise<string>;
+  /** The tools to offer on a new connection, and how the model is to use them ("" when nobody said). */
+  prepare(): Promise<{ definitions: AgentFunction[]; instructions: string }>;
+  run(name: string, argsJson: string): Promise<ToolResult>;
+  /** The person spoke or typed: what was withheld after untrusted text may run again. */
+  personSpoke(): void;
+  /** Text others wrote reaches the model outside a tool's result (a spoken update). */
+  untrustedText(): void;
+  /** The tool's name for a person ("Search Gmail"), or null. */
+  displayName(name: string): string | null;
 }
 
 /** A finished spoken turn, as it is saved into the voice chat. */
@@ -92,8 +110,9 @@ export interface VoiceSessionDeps {
   audio: AudioIO;
   tools: ToolRunner;
   /** The front agent's prompt, or how to build it (awaited each time the server asks for
-   * settings). `said`: this call's lines so far, when it reconnected to a server that does not take them as history. */
-  prompt: string | ((said: HistoryLine[]) => Promise<string>);
+   * settings). `said`: this call's lines so far, when it reconnected to a server that does not take them as history.
+   * `instructions`: how to use the tools, as their list came with ("" for none). */
+  prompt: string | ((said: HistoryLine[], instructions: string) => Promise<string>);
   tuning?: TurnTuning;
   greeting?: string;
   /** performance.now()-like clock (latency, playback). */
@@ -112,7 +131,15 @@ export interface VoiceSessionDeps {
 export type TurnKind = "reply" | "followup" | "narration" | "greeting" | "notice";
 
 export type TranscriptEntry =
-  | { id: number; key: string; at: number; role: "user"; text: string }
+  | {
+      id: number;
+      key: string;
+      at: number;
+      role: "user";
+      text: string;
+      /** Typed, and not yet taken by the server. */
+      pending?: boolean;
+    }
   | {
       id: number;
       /** Names the turn from its first word to its saved row. */
@@ -134,8 +161,16 @@ export type TranscriptEntry =
 
 export interface ToolLogEntry {
   id: string;
+  /** Names this use on the page (ids repeat across connections). */
+  key: string;
+  /** The key of the transcript entry it came after. */
+  after: string | null;
+  /** The tool's name for a person, or null. */
+  displayName: string | null;
   name: string;
   args: string;
+  /** When it was asked for (wall clock ms). */
+  at: number;
   status: "running" | "ok" | "error" | "cancelled";
   result?: string;
   startedAt: number;
@@ -174,6 +209,8 @@ export interface VoiceState {
   lost: boolean;
   /** The mic is muted. */
   muted: boolean;
+  /** The server takes typed lines (typeText). */
+  canType: boolean;
   warnings: string[];
   transcript: TranscriptEntry[];
   partial: string;
@@ -208,6 +245,7 @@ export function initialVoiceState(): VoiceState {
     ended: null,
     lost: false,
     muted: false,
+    canType: false,
     warnings: [],
     transcript: [],
     partial: "",
@@ -295,6 +333,7 @@ interface AudioTurn {
 }
 
 type AgentEntry = Extract<TranscriptEntry, { role: "agent" }>;
+type UserEntry = Extract<TranscriptEntry, { role: "user" }>;
 
 /** A transcript entry on its way to onTurn: `turn` once finished (null: nothing to save). */
 interface Outgoing {
@@ -309,6 +348,8 @@ export class VoiceSession {
   private state: VoiceState = initialVoiceState();
   private ws: SocketLike | null = null;
   private nextId = 1;
+  /** The tools for the connection being opened. */
+  private offer: ReturnType<ToolRunner["prepare"]> | null = null;
   private agentEntries = new Map<number, AgentEntry>();
   private audioTurns = new Map<number, AudioTurn>();
   private audioTurnId: number | null = null;
@@ -415,6 +456,7 @@ export class VoiceSession {
     const ws = this.d.createSocket(this.drop ? resumeSessionUrl(this.d.url, this.sessionId) : this.d.url, protocols);
     ws.binaryType = "arraybuffer";
     this.ws = ws;
+    this.offer = this.d.tools.prepare();
     this.clearConnectTimer();
     this.connectTimer = setTimeout(() => this.onSocketGone(ws, null), CONNECT_TIMEOUT_MS);
     ws.onmessage = (ev) => {
@@ -530,6 +572,7 @@ export class VoiceSession {
 
   private teardown(letPlaybackFinish: boolean): void {
     this.settleTurns(letPlaybackFinish);
+    for (const e of this.pendingTyped()) this.settleTyped(e.key);
     if (!letPlaybackFinish) this.d.audio.interrupt();
     this.d.audio.stopCapture();
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -598,8 +641,50 @@ export class VoiceSession {
   narrate(text: string): void {
     if (this.state.status !== "live" && this.state.status !== "reconnecting") return;
     this.state.narrationQueue.push(text); // sent again on a new connection if it was not spoken
-    if (this.state.status === "live") this.send({ type: "narrate", text });
+    if (this.state.status === "live") this.sendNarration(text);
     this.emit();
+  }
+
+  /** An update quotes sub-agents, questions and approvals, so nothing acts on it before the person speaks. */
+  private sendNarration(text: string): void {
+    this.d.tools.untrustedText();
+    this.send({ type: "narrate", text });
+  }
+
+  /**
+   * A line the person typed: said to the voice agent, answered aloud, and
+   * saved like a spoken one. False when this call cannot take it (an older
+   * server, too long): it is the caller's to send another way.
+   */
+  typeText(line: string): boolean {
+    const text = line.trim();
+    if (!text || !this.state.canType || !this.active() || [...text].length > MAX_USER_TEXT_CHARS) return false;
+    const entry: UserEntry = { id: this.nextId++, key: this.d.newKey(), at: this.d.wallNow(), role: "user", text, pending: true };
+    this.state.transcript.push(entry);
+    this.queueTurn(entry.id, { key: entry.key, speaker: "person", text, cut: false }, false);
+    if (this.state.status === "live") this.sendTyped(entry);
+    this.emit();
+    return true;
+  }
+
+  private sendTyped(entry: UserEntry): void {
+    this.send({ type: "user_text", text: entry.text, client_turn_id: entry.key });
+  }
+
+  private pendingTyped(): UserEntry[] {
+    return this.state.transcript.filter((e): e is UserEntry => e.role === "user" && !!e.pending);
+  }
+
+  /** The server has a typed line, or never will: it is a finished turn. Whether there was one. */
+  private settleTyped(key: string): boolean {
+    const at = this.state.transcript.findIndex((e) => e.role === "user" && e.key === key && e.pending);
+    if (at < 0) return false;
+    const entry = this.state.transcript[at] as UserEntry;
+    this.state.transcript[at] = { ...entry, pending: false };
+    const out = this.outgoing.find((o) => o.entryId === entry.id);
+    if (out) out.done = true;
+    this.drainTurns();
+    return true;
   }
 
   // ── Transcript ────────────────────────────────────────────────────────
@@ -670,6 +755,7 @@ export class VoiceSession {
       case "session":
         this.sessionId = ev.session_id || null;
         this.resumed = ev.resumed === true;
+        this.state.canType = typeof ev.resumed === "boolean";
         this.state.model = `${ev.think_model} (tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
         this.state.maxSessionSeconds = typeof ev.max_session_seconds === "number" && ev.max_session_seconds > 0 ? ev.max_session_seconds : null;
         void this.sendSettings();
@@ -682,7 +768,11 @@ export class VoiceSession {
           this.state.status = "live";
           this.state.connectedAt = this.d.wallNow();
           this.state.liveAt ??= this.state.connectedAt;
-          for (const text of this.state.narrationQueue) this.send({ type: "narrate", text });
+          for (const text of this.state.narrationQueue) this.sendNarration(text);
+          for (const e of this.pendingTyped()) {
+            if (this.state.canType) this.sendTyped(e);
+            else this.settleTyped(e.key);
+          }
           this.emit();
         }
         break;
@@ -704,15 +794,21 @@ export class VoiceSession {
         break;
       case "user_turn": {
         this.eotAt.set(ev.turn_id, this.d.now());
+        this.d.tools.personSpoke();
+        const reply = this.turn(ev.turn_id, "reply");
+        reply.userText = reply.userText ? `${reply.userText}\n${ev.text}` : ev.text;
+        reply.eager = ev.eager;
+        this.state.agentThinking = true;
+        if (ev.typed && ev.client_turn_id && this.settleTyped(ev.client_turn_id)) {
+          this.emit();
+          break;
+        }
         const key = this.state.partialKey ?? this.d.newKey();
         const at = this.state.partialKey ? this.state.partialAt : this.d.wallNow();
         this.clearPartial();
-        this.state.agentThinking = true;
         const id = this.nextId++;
         this.state.transcript.push({ id, key, at, role: "user", text: ev.text });
         this.queueTurn(id, { key, speaker: "person", text: ev.text, cut: false }, true);
-        this.turn(ev.turn_id, "reply").userText = ev.text;
-        this.turn(ev.turn_id, "reply").eager = ev.eager;
         this.emit();
         break;
       }
@@ -737,7 +833,11 @@ export class VoiceSession {
           this.agentEntries.set(ev.turn_id, entry);
           this.state.transcript.push(entry);
           this.queueTurn(entry.id, null, false);
-          if (kind === "narration") this.state.narrationQueue.shift();
+          if (kind === "narration") {
+            this.state.narrationQueue.shift();
+            // It waited for a quiet moment: the person may have spoken since it was sent.
+            this.d.tools.untrustedText();
+          }
         }
         entry.text += ev.text;
         this.state.agentThinking = false;
@@ -790,6 +890,11 @@ export class VoiceSession {
         break;
       case "error":
         this.state.warnings = [...this.state.warnings, ev.message];
+        if (ev.code === "user_text_too_long") {
+          if (ev.client_turn_id) this.settleTyped(ev.client_turn_id);
+          this.emit();
+          break;
+        }
         // A reconnect refused for good ends the call; any other refusal closes the socket, which tries again.
         if (this.state.status === "connecting" || (this.state.status === "reconnecting" && ev.code && TERMINAL_CODES.includes(ev.code))) {
           this.fail(ev.message, { errorCode: ev.code ?? null });
@@ -804,20 +909,24 @@ export class VoiceSession {
     const ws = this.ws;
     const said = this.drop ? this.said() : [];
     let prompt: string;
+    let functions: AgentFunction[];
     try {
-      prompt = typeof this.d.prompt === "string" ? this.d.prompt : await this.d.prompt(this.resumed ? [] : said);
+      const offer = await (this.offer ??= this.d.tools.prepare());
+      functions = offer.definitions;
+      prompt = typeof this.d.prompt === "string" ? this.d.prompt : await this.d.prompt(this.resumed ? [] : said, offer.instructions);
     } catch (err) {
       this.fail(`The call could not be prepared: ${err instanceof Error ? err.message : String(err)}`);
       return;
     }
     if (this.ws !== ws) return;
-    this.send(buildSettings({ prompt, functions: this.d.tools.definitions, tuning: this.d.tuning, greeting: this.drop ? "" : this.d.greeting, history: this.resumed ? said : undefined }));
+    this.send(buildSettings({ prompt, functions, tuning: this.d.tuning, greeting: this.drop ? "" : this.d.greeting, history: this.resumed ? said : undefined }));
   }
 
   /** The call so far, as the model should remember it: a cut reply up to where the person stopped hearing it. */
   private said(): HistoryLine[] {
     return this.state.transcript.flatMap((e): HistoryLine[] => {
-      if (e.role === "user") return [{ role: "user", content: e.text }];
+      // A typed line the server has not taken yet is sent again, as itself.
+      if (e.role === "user") return e.pending ? [] : [{ role: "user", content: e.text }];
       const content = (e.cut && e.heardChars !== null ? e.text.slice(0, e.heardChars) : e.text).trim();
       return e.kind === "greeting" || !content ? [] : [{ role: "assistant", content }];
     });
@@ -917,15 +1026,25 @@ export class VoiceSession {
 
   private runTool(id: string, name: string, args: string): void {
     const ws = this.ws;
-    const entry: ToolLogEntry = { id, name, args, status: "running", startedAt: this.d.now() };
+    const entry: ToolLogEntry = {
+      id,
+      key: this.d.newKey(),
+      after: this.state.transcript.at(-1)?.key ?? null,
+      displayName: this.d.tools.displayName(name),
+      name,
+      args,
+      at: this.d.wallNow(),
+      status: "running",
+      startedAt: this.d.now(),
+    };
     this.state.tools.push(entry);
     this.emit();
-    void this.d.tools.run(name, args).then((content) => {
+    void this.d.tools.run(name, args).then((result) => {
       entry.ms = Math.round(this.d.now() - entry.startedAt);
-      entry.result = content;
-      entry.status = content.startsWith('{"error"') ? "error" : "ok";
+      entry.result = result.content;
+      entry.status = result.isError ? "error" : "ok";
       // A call of a connection since dropped: its session is gone.
-      if (this.ws === ws) this.send({ type: "tool_result", id, content });
+      if (this.ws === ws) this.send({ type: "tool_result", id, content: result.content, ...(result.class ? { class: result.class } : {}) });
       this.emit();
     });
   }

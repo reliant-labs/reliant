@@ -6,7 +6,7 @@ import { ContentBlockType, DisplayStyle, MessageRole, MessageSchema, StreamingSt
 import { sortMessagesForDisplay } from "../../../lib/messageOrder";
 import type { Message } from "../../../types/chat";
 import { callStarts, withoutCallPlumbing } from "../callTimeline";
-import { isLiveTurn, liveRows, withLiveTurns } from "../liveTranscript";
+import { isLiveTurn, liveRows, publishLiveTranscript, usedText, useLiveTranscript, withLiveTurns, withToolUses } from "../liveTranscript";
 import { VOICE_CHAT_BOOTSTRAP, relayMessage } from "../voiceChat";
 import { initialVoiceState, type TranscriptEntry } from "../voiceSession";
 
@@ -88,6 +88,32 @@ describe("callStarts", () => {
       msg(MessageRole.USER, "c", { spoken: true, at: "2026-12-22T12:00:00Z" }),
     ];
     expect([...callStarts(messages)]).toEqual([messages[0].id, messages[3].id]);
+  });
+});
+
+describe("what the voice looked up", () => {
+  const used = (key: string, name: string, displayName: string | null, extra = {}) => ({ id: "call_1", key, after: "k1", displayName, name, args: "{}", at: 0, status: "ok" as const, startedAt: 0, ...extra });
+  const said = { ...initialVoiceState(), transcript: [{ id: 1, key: "k1", at: 0, role: "user" as const, text: "Any mail?" }] };
+  const lines = (ms: Message[]) => sortMessagesForDisplay(ms, "c1").map((m) => m.contentBlocks[0].content);
+
+  it("is one quiet line under the turn it was for, which stays put when the turn is saved and more is said", () => {
+    useLiveTranscript.setState({ chatId: null, rows: [], unheard: {}, uses: [] });
+    publishLiveTranscript({ ...said, tools: [used("u1", "gmail_search", "Search Gmail"), used("u2", "gmail_search", "Search Gmail"), used("u3", "spawn", "Start a sub-agent"), used("u4", "slack_read", "Read a Slack channel", { status: "running" }), used("u5", "web_search", "Search the web", { status: "error" })] }, "c1");
+    const { rows, uses } = useLiveTranscript.getState();
+    expect(lines(withToolUses(rows, uses))).toEqual(["Any mail?", "Searched Gmail", "Couldn't search the web"]);
+    const saved = [{ ...msg(MessageRole.USER, "Any mail?", { spoken: true }), id: "k1" }, msg(MessageRole.ASSISTANT, "One, from Anna.", { spoken: true })];
+    expect(lines(withToolUses(saved, uses))).toEqual(["Any mail?", "Searched Gmail", "Couldn't search the web", "One, from Anna."]);
+    // The next call's state knows none of them; they stay.
+    publishLiveTranscript(initialVoiceState(), "c1");
+    expect(useLiveTranscript.getState().uses).toHaveLength(2);
+    expect(withToolUses(saved.slice(1), uses)).toHaveLength(1); // its turn is not loaded
+  });
+
+  it("reads as something done, and a verb it does not know is left as it is", () => {
+    expect(usedText("Check your Inbox", true)).toBe("Checked your Inbox");
+    expect(usedText("Read a file", true)).toBe("Read a file");
+    expect(usedText("Translate a page", true)).toBe("Translate a page");
+    expect(usedText("Check your Inbox", false)).toBe("Couldn't check your Inbox");
   });
 });
 

@@ -459,6 +459,13 @@ export type ScenarioRpcHandlers =
     "reliant.v1.InboxService/RestoreInboxItem"?: (req: import("@/gen/reliant/v1/inbox_pb").RestoreInboxItemRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/inbox_pb").RestoreInboxItemResponseSchema>>;
   }
 
+  // forge:section reliant.v1.LightToolService
+  // forge:hash=6eab69c7b12d77e2772803cfd6ee65a9da57a6e1a41868b691a40184cb4fa012
+  & {
+    "reliant.v1.LightToolService/ListLightTools"?: (req: import("@/gen/reliant/v1/light_tool_pb").ListLightToolsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/light_tool_pb").ListLightToolsResponseSchema>>;
+    "reliant.v1.LightToolService/RunLightTool"?: (req: import("@/gen/reliant/v1/light_tool_pb").RunLightToolRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/light_tool_pb").RunLightToolResponseSchema>>;
+  }
+
   // forge:section reliant.v1.MCPService
   // forge:hash=12a5d5a7b2e2b36735a42be99487765ddd19cb69b5c23e9a1bcf1a4f683eb344
   & {

@@ -475,6 +475,11 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.MCPServiceUninstallServerProcedure:    fat.ScopeReliantAPI,
 	reliantv1connect.MCPServiceUpdateServerConfigProcedure: fat.ScopeReliantAPI,
 
+	// reliant.v1.LightToolService: reads of the caller's own chat, with the
+	// connections and grants the caller already has; scoped as the chat's rpcs.
+	reliantv1connect.LightToolServiceListLightToolsProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.LightToolServiceRunLightToolProcedure:   fat.ScopeReliantAPI,
+
 	// reliant.v1.MemoryService: the caller's own memory, as the Memory page
 	// reads it. Approving and review decisions are a person's
 	// (auth.RequirePerson in the handler), whatever the token's scopes.

@@ -18,7 +18,11 @@
  *   4. a barge-in: speaking over a long answer cuts it (barge_in, turn_cut);
  *   5. one `spawn` call that starts a real sub-agent through the call's
  *      voice chat, then the spoken completion update (a narration);
- *   6. the call's spoken turns saved into the voice chat as TRANSCRIPT rows
+ *   6. a typed line: answered aloud, as a turn like a spoken one;
+ *   7. "tell that chat to …": the voice looks the chat up, asks ONE question
+ *      that holds none of the words a person answers with, and sends the
+ *      message only once the person says yes;
+ *   8. the call's spoken turns saved into the voice chat as TRANSCRIPT rows
  *      (AppendVoiceTranscript), read back with ListMessages.
  *
  * The app reads the voice chat's update stream to know when to look for
@@ -28,9 +32,10 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AudioIO, MicFrame } from "../audio";
-import { DisplayStyle } from "../../../gen/reliant/v1/chat_pb";
+import { DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { createVoiceChat } from "../voiceChat";
 import { TranscriptWriter, chatTranscriptSink } from "../transcriptWriter";
+import { readChatAudience } from "../chatAudience";
 import { liveClients } from "./liveClients";
 import { frontAgentPrompt } from "../frontAgentPrompt";
 import { INPUT_SAMPLE_RATE, OUTPUT_SAMPLE_RATE, bearerProtocols, type ServerEvent } from "../voiceProtocol";
@@ -186,6 +191,13 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       }
     };
 
+    let settingsSent = "";
+    /** What the agent said in a turn. */
+    const textOf = (turnId: number) =>
+      events()
+        .filter((l) => l.ev.type === "agent_text" && (l.ev as { turn_id: number }).turn_id === turnId)
+        .map((l) => (l.ev as { text: string }).text)
+        .join("");
     const news: { at: number; text: string }[] = [];
     let session: VoiceSession | null = null;
     const voiceChat = createVoiceChat(clients, {
@@ -216,7 +228,10 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
         get readyState() {
           return ws.readyState;
         },
-        send: (d: string | ArrayBuffer) => ws.send(d),
+        send: (d: string | ArrayBuffer) => {
+          if (typeof d === "string" && d.startsWith('{"type":"settings"')) settingsSent = d;
+          ws.send(d);
+        },
         close: (code?: number, reason?: string) => ws.close(code, reason),
         onopen: null as SocketLike["onopen"],
         onmessage: null as SocketLike["onmessage"],
@@ -244,8 +259,8 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       protocols: async () => bearerProtocols(env.VOICE_E2E_TOKEN ?? null),
       createSocket,
       audio,
-      tools: createVoiceTools(voiceChat),
-      prompt: frontAgentPrompt({ project: project.name, today: new Date().toDateString() }),
+      tools: createVoiceTools(voiceChat, { projectId: project.id, light: clients.light, clients: clients.tools, shared: async () => (await readChatAudience(clients, await voiceChat.ready())) !== null, beforeSend: () => writer.flush() }),
+      prompt: async (_said, instructions) => frontAgentPrompt({ project: project.name, now: new Date().toString(), instructions }),
       onMicReady: () => {
         void voiceChat.start(project.id).then((id) => writer.setChat(id));
       },
@@ -259,6 +274,8 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       // refuses long stories and would delegate them): what it can do for me.
       long: "Hi there. Tell me, in a couple of sentences, what kinds of things you can do for me?",
       stop: "Stop, stop. Wait a second.",
+      tell: "Tell the zebra migration chat to add a rollback step.",
+      yes: "Yes, please do.",
       spawn: "Please start a general sub-agent to write a two line poem about the ocean, and tell me when it is done.",
     };
     const pcm = Object.fromEntries(await Promise.all(Object.entries(utterances).map(async ([k, t]) => [k, await synthesize(t)] as const))) as Record<keyof typeof utterances, Buffer>;
@@ -351,7 +368,52 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       await firstAudioAfter(narration.at, 10_000);
       report.spawn = { arguments: call.ev.arguments, result: tool.result, ms: tool.ms, voice_chat: voiceChat.chatId(), completion_update: done.text, update_spoken_after_ms: Math.round(narration.at - done.at) };
 
-      // ── 6: the spoken turns are in the voice chat, as transcript rows ──
+      // ── 6: a typed line ──
+      const offered = new Set((JSON.parse(settingsSent) as { tools: Array<{ name: string }> }).tools.map((t) => t.name));
+      report.tools_offered = [...offered];
+      const tStart = now();
+      if (session.typeText("What is the capital of Italy? Answer in one word.")) {
+        const typed = await waitFor("the typed line's user_turn", (e): e is Extract<ServerEvent, { type: "user_turn" }> => e.type === "user_turn" && e.typed === true, 20_000, tStart);
+        const spoken = await waitFor("its spoken answer", (e): e is Extract<ServerEvent, { type: "audio_start" }> => e.type === "audio_start" && e.turn_id === typed.ev.turn_id, 20_000, tStart);
+        await firstAudioAfter(spoken.at, 10_000);
+        await sleep(4000);
+        expect(textOf(typed.ev.turn_id).toLowerCase()).toContain("rome");
+        report.typed = { answer: textOf(typed.ev.turn_id), ms_to_first_audio: Math.round(spoken.at - tStart) };
+      } else report.typed = "this voice server takes no typed lines";
+
+      // ── 7: look up, one question, "yes", act ──
+      if (offered.has("send_to_chat")) {
+        const target = await clients.chat.startChat({ projectId: project.id, title: "Zebra migration", messages: [{ role: MessageRole.USER, content: "Reply with the single word: ready." }] });
+        const targetId = target.chat!.id;
+        const isSend = (e: ServerEvent): e is Extract<ServerEvent, { type: "tool_call" }> => e.type === "tool_call" && e.name === "send_to_chat";
+        const aStart = now();
+        await audio.say(pcm.tell);
+        await waitFor("a find_chats call", (e): e is Extract<ServerEvent, { type: "tool_call" }> => e.type === "tool_call" && e.name === "find_chats", 30_000, aStart);
+        await sleep(12_000); // the follow-up, spoken to its end
+        expect(events().some((l) => l.at >= aStart && isSend(l.ev)), "nothing is sent before the person agrees").toBe(false);
+        const question = events().filter((l) => l.at >= aStart && l.ev.type === "agent_text").map((l) => (l.ev as { text: string }).text).join("");
+        report.confirming_question = question;
+        expect(question).toContain("?");
+        // The voice server takes a short answer made of words just spoken for an echo.
+        expect(question).not.toMatch(/\b(yes|no|right|okay|ok|correct)\b/i);
+        const yStart = now();
+        await audio.say(pcm.yes);
+        const sent = await waitFor("send_to_chat once the person agreed", isSend, 30_000, yStart);
+        expect((JSON.parse(sent.ev.arguments) as { chat_id: string }).chat_id).toBe(targetId);
+        const arrived = async () => (await clients.chat.listMessages({ chatId: targetId, threadId: targetId, recent: 50 })).messages.some((m) => m.role === MessageRole.USER && /rollback/i.test(m.contentBlocks.map((b) => b.content ?? "").join(" ")));
+        const until = now() + 30_000;
+        while (!(await arrived()) && now() < until) await sleep(1000);
+        const sending = () => session!.getState().tools.find((t) => t.name === "send_to_chat");
+        while (sending()?.status === "running" && now() < until) await sleep(100);
+        report.sent_to_chat = { arguments: sent.ev.arguments, result: sending()?.result, arrived: await arrived() };
+        // A chat whose agent is busy gets it at its next step: the tool's own answer says which.
+        expect(sending()?.status, sending()?.result).toBe("ok");
+        // "Not confirmed" is no error either: then only the message itself shows it got there.
+        if ((JSON.parse(sending()!.result!) as { pending?: boolean }).pending) expect(await arrived(), "the message arrived").toBe(true);
+        await sleep(4000);
+      } else report.confirming_question = "this server lists no light tools";
+
+      // ── 8: the spoken turns are in the voice chat, as transcript rows ──
       session.stop();
       await writer.flush();
       const chatId = voiceChat.chatId()!;

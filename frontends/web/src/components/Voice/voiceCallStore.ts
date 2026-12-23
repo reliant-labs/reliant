@@ -25,12 +25,16 @@
 
 import { create } from "zustand";
 import type { AudioIO } from "./audio";
+import type { ChatAudience } from "./chatAudience";
 import { frontAgentPrompt } from "./frontAgentPrompt";
 import { publishLiveTranscript } from "./liveTranscript";
 import { TranscriptWriter, type TranscriptSink } from "./transcriptWriter";
 import { createVoiceChat, type VoiceChat, type VoiceChatClients } from "./voiceChat";
 import { VoiceSession, initialVoiceState, type SocketFactory, type VoiceState } from "./voiceSession";
 import { createVoiceTools } from "./voiceTools";
+import type { ClientToolClients } from "./clientTools";
+import type { LightToolClient } from "./lightTools";
+import { onBeforeChatSend } from "../../lib/beforeChatSend";
 
 export interface VoiceCallDeps {
   /** The voice session's ws(s) URL; null when this app has no control plane. */
@@ -39,7 +43,12 @@ export interface VoiceCallDeps {
   createSocket: SocketFactory;
   createAudio(): AudioIO;
   clients: VoiceChatClients;
+  /** The server's light tools, and the clients of the ones the app serves itself. */
+  light?: LightToolClient;
+  toolClients?: ClientToolClients;
   transcriptSink: TranscriptSink;
+  /** Who else can read a chat, asked of the server now. */
+  audience(chatId: string): Promise<ChatAudience>;
   /** Watches a chat's update stream: onActivity on every event. Returns the stop. */
   watchChat(chatId: string, onActivity: () => void): () => void;
   /** The model tag the voice chat's delegate runs on. */
@@ -135,6 +144,10 @@ function phaseOf(status: VoiceState["status"]): CallPhase {
   return status === "connecting" ? "starting" : status;
 }
 
+/** "Tuesday 22 December 2026, 14:05, Europe/London": what "today at three" means to the person. */
+const spokenNow = (at = new Date()) =>
+  `${at.toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}, ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 interface Call {
@@ -163,6 +176,20 @@ export function callLevel(): number {
 export async function flushCallTranscript(chatId: string | null | undefined): Promise<void> {
   if (chatId && current && useVoiceCallStore.getState().chatId === chatId) await current.writer.flush();
 }
+
+onBeforeChatSend(flushCallTranscript);
+
+/**
+ * Says a typed line to the voice agent of `chatId`'s call. False when there is
+ * no such call, or it cannot take the line: it goes to the chat's own agent.
+ */
+export function typeOnCall(chatId: string | null | undefined, text: string): boolean {
+  return !!chatId && !!current && useVoiceCallStore.getState().chatId === chatId && current.session.typeText(text);
+}
+
+/** Whether `chatId`'s call takes typed lines now. */
+export const takesTyping = (s: Pick<VoiceCallState, "phase" | "chatId" | "voice">, chatId: string | null | undefined): boolean =>
+  !!chatId && s.chatId === chatId && callActive(s.phase) && s.voice.canType;
 
 export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
   async function finish(call: Call): Promise<void> {
@@ -230,6 +257,9 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         beforeSend: () => writer.flush(),
       });
       const audio = d.createAudio();
+      let sharedOnce = false;
+      /** Whether others read the call's chat. Shared once is shared for the call: what was looked up before may still be said. */
+      const shared = async (): Promise<boolean> => (sharedOnce ||= (await d.audience(await voiceChat.ready())) !== null);
       /** The spoken turns of the chat before this call, read once. */
       let before: Promise<string[]> | null = null;
       const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, unwatch: null, release: [], finishing: null, opts };
@@ -238,11 +268,11 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         protocols: () => d.protocols(),
         createSocket: d.createSocket,
         audio,
-        tools: createVoiceTools(voiceChat),
-        prompt: async (said) => {
+        tools: createVoiceTools(voiceChat, { light: d.light, clients: d.toolClients, projectId: opts.projectId, beforeSend: () => writer.flush(), shared }),
+        prompt: async (said, instructions) => {
           before ??= opts.continueChatId ? voiceChat.earlierInCall(opts.continueChatId).catch(() => []) : Promise.resolve([]);
           const earlier = [...(await before), ...said.map((l) => `${l.role === "user" ? "You" : "Reliant"}: ${l.content}`)];
-          return frontAgentPrompt({ project: opts.projectName, today: new Date().toDateString(), earlier });
+          return frontAgentPrompt({ project: opts.projectName, now: spokenNow(), instructions, earlier });
         },
         now: d.now,
         wallNow: d.wallNow,

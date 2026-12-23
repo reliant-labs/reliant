@@ -16,6 +16,13 @@ import { ChatStream } from "@reliantlabs/sdk/client";
 import { ChatService } from "../../gen/reliant/v1/chat_pb";
 import { ApprovalService } from "../../gen/reliant/v1/approval_pb";
 import { QuestionService } from "../../gen/reliant/v1/question_pb";
+import { FileSystemService } from "../../gen/reliant/v1/filesystem_pb";
+import { InboxService } from "../../gen/reliant/v1/inbox_pb";
+import { LightToolService } from "../../gen/reliant/v1/light_tool_pb";
+import { MemoryService } from "../../gen/reliant/v1/memory_pb";
+import { ProjectService } from "../../gen/reliant/v1/project_pb";
+import { PullRequestRecordService } from "../../gen/reliant/v1/pull_request_record_pb";
+import { SharingService } from "../../gen/reliant/v1/sharing_pb";
 import { StreamingService } from "../../gen/reliant/v1/streaming_pb";
 import { getAuthTokenProvider } from "../../api/authProvider";
 import { applyApprovalUpdate } from "../../hooks/approval-queries";
@@ -26,6 +33,7 @@ import { pageActivity, streamPageEnvironment } from "../../lib/pageActivity";
 import { TRANSCRIPT_TOOL_BODIES } from "../../lib/toolBodies";
 import type { ChatUpdate, ToolApprovalUpdate } from "../../types/streaming";
 import { createBrowserAudio } from "./audio";
+import { readChatAudience } from "./chatAudience";
 import { chatTranscriptSink } from "./transcriptWriter";
 import { registerVoiceCallRuntime, type VoiceCallDeps } from "./voiceCallStore";
 import { bearerProtocols, voiceSessionUrl } from "./voiceProtocol";
@@ -84,6 +92,7 @@ function keepAwake(): () => void {
 
 export function browserVoiceCallDeps(): VoiceCallDeps {
   const chat = connectClient(ChatService);
+  const sharing = connectClient(SharingService);
   return {
     sessionUrl: () => {
       const base = controlPlaneBaseUrl();
@@ -104,6 +113,16 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
       },
       questions: connectClient(QuestionService), approvals: connectClient(ApprovalService),
     },
+    light: connectClient(LightToolService),
+    toolClients: {
+      chat,
+      inbox: connectClient(InboxService),
+      memory: connectClient(MemoryService),
+      pullRequests: connectClient(PullRequestRecordService),
+      projects: connectClient(ProjectService),
+      files: connectClient(FileSystemService),
+    },
+    audience: (chatId) => readChatAudience({ chat, sharing }, chatId),
     transcriptSink: chatTranscriptSink(chat),
     watchChat,
     onConnectionDoubt,

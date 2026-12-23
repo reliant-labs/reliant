@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Reliant Labs
 
+import { Search } from "lucide-react";
+import { QUIET_ROW_ICON_SLOT_CLASS } from "../Chat/QuietRow";
 import { cn } from "../../lib/utils";
 import { CUT_MARK, useLiveTranscript } from "./liveTranscript";
 
@@ -36,5 +38,17 @@ export function SpokenText({ messageId, text, className }: { messageId: string; 
         </>
       )}
     </p>
+  );
+}
+
+/** What the voice looked up or did for a turn ("Searched Gmail"), as quiet as an activity row. */
+export function ToolUseLine({ text }: { text: string }) {
+  return (
+    <div data-testid="voice-tool-use" className="flex min-h-7 min-w-0 items-center gap-2 py-1 text-ui text-muted-foreground">
+      <span className={QUIET_ROW_ICON_SLOT_CLASS} aria-hidden="true">
+        <Search className="size-4" />
+      </span>
+      <span className="min-w-0 break-words">{text}</span>
+    </div>
   );
 }

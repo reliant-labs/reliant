@@ -17,6 +17,7 @@ import {
   ChatActivity, ChatService, ContentBlockType, DisplayStyle, MessageRole, MessageSchema, StreamingState, VoiceSpeaker, WorkflowState, WorkflowStopReason,
   type ContentBlockSchema, type Message,
 } from "@/gen/reliant/v1/chat_pb";
+import { LightToolClass, LightToolRunner, LightToolService } from "@/gen/reliant/v1/light_tool_pb";
 import { ChatStreamEventSchema, ChatUpdateType, type ChatStreamEvent, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
 
 import { chatHandlers } from "../handlers/reliant/chats";
@@ -138,6 +139,18 @@ export function voiceChatPack() {
         return { messages: own, total: own.length, count: own.length, hasMore: false, oldestSeq: 1n };
       },
       getWorkflowExecutions: (req) => (mine(req) ? { allRootWorkflows: [tree()] } : other(chatRpc("GetWorkflowExecutions"), req)),
+    }),
+    ...serve(LightToolService, {
+      listLightTools: () => ({
+        instructions: "Look things up yourself.",
+        tools: [
+          { name: "whats_waiting", displayName: "Check your Inbox", class: LightToolClass.UNTRUSTED_READ, runner: LightToolRunner.CLIENT },
+          { name: "gmail_search", displayName: "Search Gmail", class: LightToolClass.UNTRUSTED_READ, runner: LightToolRunner.SERVER },
+          { name: "spawn", displayName: "Start a sub-agent", class: LightToolClass.ACTION, runner: LightToolRunner.CLIENT, withheldAfterUntrusted: true },
+          { name: "spawn_send", displayName: "Message a sub-agent", class: LightToolClass.ACTION, runner: LightToolRunner.CLIENT, withheldAfterUntrusted: true },
+        ],
+      }),
+      runLightTool: () => ({ content: "One message.", class: LightToolClass.UNTRUSTED_READ }),
     }),
     ...serve(ApprovalService, {
       listApprovalsByChat: (req) =>

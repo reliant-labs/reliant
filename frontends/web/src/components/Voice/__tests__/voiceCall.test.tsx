@@ -25,7 +25,7 @@ import { ListPendingQuestionsResponseSchema } from "../../../gen/reliant/v1/ques
 import { appMovesTo, resetCallPageForTests } from "../callPage";
 import { callProblem, formatClock, remainingNearLimit } from "../callProblem";
 import { TranscriptWriter, type TranscriptTurnInput } from "../transcriptWriter";
-import { configureVoiceCall, resetVoiceCallForTests, useVoiceCallStore, type VoiceCallDeps } from "../voiceCallStore";
+import { configureVoiceCall, resetVoiceCallForTests, typeOnCall, useVoiceCallStore, type VoiceCallDeps } from "../voiceCallStore";
 import type { VoiceChatClients } from "../voiceChat";
 import { initialVoiceState } from "../voiceSession";
 import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory } from "./fakes";
@@ -87,6 +87,7 @@ function harness(opts: { url?: string | null } = {}) {
     createSocket,
     createAudio: () => audio,
     clients,
+    audience: async () => null,
     transcriptSink: {
       append: vi.fn(async (chatId: string, turns: TranscriptTurnInput[]) => {
         appended.push({ chatId, turns });
@@ -286,6 +287,26 @@ describe("the call UI", () => {
     view.show({ saved });
     expect(rows()[1]).toBe("First thing. Second thing.");
     expect(screen.getByTestId("voice-unheard")).toHaveTextContent(/^Second thing\.$/);
+  });
+
+  it("a typed line is said to the voice agent: it shows at once, is saved once like a spoken one, and starts no run", async () => {
+    const h = harness();
+    chatCache[CHAT] = { title: "Voice call" };
+    renderCall({ chatId: CHAT });
+    fireEvent.click(screen.getByTestId("voice-mic-button"));
+    await act(flush);
+    const ws = h.sockets[0];
+    ws.server({ ...SESSION_EVENT, resumed: false });
+    await act(flush);
+    act(() => ws.server({ type: "ready" }));
+    expect(typeOnCall("another-chat", "Hi")).toBe(false);
+    act(() => void typeOnCall(CHAT, "Any mail from Anna?"));
+    expect(rows()).toEqual(["Any mail from Anna?"]);
+    const id = ws.json().find((m) => m.type === "user_text")?.client_turn_id;
+    act(() => ws.server({ type: "user_turn", turn_id: 2, text: "Any mail from Anna?", eager: false, typed: true, client_turn_id: id }));
+    expect(rows()).toEqual(["Any mail from Anna?"]);
+    await waitFor(() => expect(h.appended.flatMap((a) => a.turns)).toEqual([{ clientTurnId: id, speaker: "person", text: "Any mail from Anna?", cut: false }]));
+    expect(h.chat.sendMessage).not.toHaveBeenCalled();
   });
 
   it("Mute sends silence and says so; the state still shows the agent", async () => {
