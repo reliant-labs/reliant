@@ -291,8 +291,9 @@ conversation though not tool results. So while anyone else can read the chat
   tools are not offered; `read_chat` reads the call's own chat only. Asked for
   one, the voice says a private call can.
 - One offered before the chat was shared is refused. Each such lookup asks the
-  server first who can read the chat, and no answer is a refusal. Once it is
-  found shared, the tools are listed again, one no longer listed is refused,
+  server first who can read the chat, and no answer is a refusal. It asks again
+  once the lookup has answered, and throws the answer away if the chat was
+  shared meanwhile. Once it is found shared, the tools are listed again, one no longer listed is refused,
   and the call counts as shared to its end.
 - The call bar says "Shared".
 - Memory follows its own rule, on the server: personal memory is never read in
@@ -341,7 +342,10 @@ nor runs a tool marked `withheld_after_untrusted` (every action, and
 `web_search`, which could carry what was read out of Reliant) until the person
 speaks or types again. So "tell the checkout chat to add tests" is a lookup, one
 short question ("Tell the checkout chat to add tests?"), and the message on
-"yes". `instructions` and `untrusted_notice` teach the model that.
+"yes". `instructions` and `untrusted_notice` teach the model that. The same
+holds after a spoken update, which quotes sub-agents, questions and approvals,
+and from the start of a call until the person's first words, because the prompt
+may hold what was said or written before.
 
 The voice server refuses such a call too, when it knows the classes the app
 sends with the tools. The app does not rely on that (`lightTools.ts`).
