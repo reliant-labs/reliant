@@ -8,7 +8,8 @@
  *   mic          opened FIRST, before any socket: a refused permission ends
  *                the attempt before the server mints anything or a voice
  *                chat is created (onMicReady is the go-ahead for both)
- *   audio        mic frames up once the session is live; agent audio played
+ *   audio        mic frames up once the session is live, what was said since
+ *                the server took the call first; agent audio played
  *                as it arrives, attributed to the turn its audio_start named
  *   tools        listed anew for each connection (tools.prepare); tool_call →
  *                tools.run (the app's own Connect clients) → tool_result
@@ -191,7 +192,7 @@ export interface TurnLatency {
   cut: boolean;
 }
 
-/** What is said before the server is ready is kept up to this long, the newest of it. */
+/** What is said before the server is ready is kept up to this long; past it the call no longer says it listens. */
 const MAX_HELD_MS = 30_000;
 /** linear16 mono from the mic. */
 const PCM_BYTES_PER_MS = (INPUT_SAMPLE_RATE * 2) / 1000;
@@ -205,6 +206,8 @@ export interface VoiceState {
    * sent first.
    */
   hearing: boolean;
+  /** The call failed after it had said it was listening: what was kept meanwhile (speech or silence) was never sent. */
+  unheard: boolean;
   status: SessionStatus;
   /** The think model the server resolved, with its tag. */
   model: string | null;
@@ -249,6 +252,7 @@ export function initialVoiceState(): VoiceState {
   return {
     status: "idle",
     hearing: false,
+    unheard: false,
     model: null,
     error: null,
     errorCode: null,
@@ -414,6 +418,7 @@ export class VoiceSession {
   private fail(message: string, extra: Partial<Pick<VoiceState, "errorCode" | "micProblem">> = {}): void {
     this.state.status = "error";
     this.state.error = message;
+    this.state.unheard = this.held.length > 0;
     Object.assign(this.state, extra);
     this.teardown(false);
     this.emit();
@@ -512,6 +517,7 @@ export class VoiceSession {
   private dropSocket(): void {
     const ws = this.ws;
     this.ws = null;
+    this.state.hearing = false; // what is held already goes to the next connection
     this.clearConnectTimer();
     try {
       ws?.close(1000, "reconnecting");
@@ -528,6 +534,7 @@ export class VoiceSession {
     const drop = (this.drop ??= { at: this.d.wallNow(), attempts: 0 });
     if (this.d.wallNow() - drop.at >= RECONNECT_FOR_MS) {
       this.state.lost = true;
+      this.state.unheard = this.held.length > 0;
       this.end(false);
       return;
     }
@@ -569,11 +576,12 @@ export class VoiceSession {
     if (this.active()) this.end(false);
   }
 
-  /** Send silence instead of the mic. The mic stays open, so unmuting is instant. */
+  /** Send silence instead of the mic, and nothing said before that is still here. The mic stays open, so unmuting is instant. */
   setMuted(muted: boolean): void {
     if (this.state.muted === muted) return;
     this.state.muted = muted;
     this.micLevel.rms = 0;
+    if (muted) this.dropHeld();
     this.emit();
   }
 
@@ -589,6 +597,8 @@ export class VoiceSession {
     for (const e of this.pendingTyped()) this.settleTyped(e.key);
     if (!letPlaybackFinish) this.d.audio.interrupt();
     this.d.audio.stopCapture();
+    this.state.hearing = false;
+    this.dropHeld();
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.clearConnectTimer();
@@ -649,14 +659,21 @@ export class VoiceSession {
     const muted = this.state.muted;
     this.micLevel = { rms: muted ? 0 : frame.rms, at: this.d.now() };
     if (!this.state.hearing || this.ws?.readyState !== OPEN) return;
-    const pcm = muted ? new ArrayBuffer(frame.pcm.byteLength) : frame.pcm;
     if (this.state.status === "live") {
-      this.ws.send(pcm);
+      this.ws.send(muted ? new ArrayBuffer(frame.pcm.byteLength) : frame.pcm);
       return;
     }
-    this.held.push(pcm);
-    this.heldBytes += pcm.byteLength;
-    while (this.heldBytes > MAX_HELD_MS * PCM_BYTES_PER_MS) this.heldBytes -= this.held.shift()!.byteLength;
+    if (muted) return;
+    this.held.push(frame.pcm);
+    this.heldBytes += frame.pcm.byteLength;
+    if (this.heldFull()) {
+      this.state.hearing = false;
+      this.emit();
+    }
+  }
+
+  private heldFull(): boolean {
+    return this.heldBytes >= MAX_HELD_MS * PCM_BYTES_PER_MS;
   }
 
   /** Sends what was said before the server was ready, in order, ahead of what is said now. */
@@ -785,7 +802,7 @@ export class VoiceSession {
         this.state.canType = typeof ev.resumed === "boolean";
         this.state.model = `${ev.think_model} (tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
         this.state.maxSessionSeconds = typeof ev.max_session_seconds === "number" && ev.max_session_seconds > 0 ? ev.max_session_seconds : null;
-        this.state.hearing = true;
+        this.state.hearing = !this.heldFull();
         void this.sendSettings();
         this.emit();
         break;
@@ -794,6 +811,7 @@ export class VoiceSession {
           this.clearConnectTimer();
           this.drop = null;
           this.state.status = "live";
+          this.state.hearing = true;
           this.sendHeld();
           this.state.connectedAt = this.d.wallNow();
           this.state.liveAt ??= this.state.connectedAt;

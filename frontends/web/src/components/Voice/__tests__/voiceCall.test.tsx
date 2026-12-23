@@ -209,13 +209,14 @@ describe("the call UI", () => {
     await waitFor(() => expect(openChat).toHaveBeenCalledWith({ title: "Voice call" }));
 
     view.show({ chatId: CHAT });
-    act(() => {
-      h.sockets[0].server(SESSION_EVENT);
-      h.sockets[0].server({ type: "ready" });
-    });
-    await act(flush);
+    act(() => h.sockets[0].server(SESSION_EVENT));
+    // What is said from here on is kept, so it says so, and sounds, before the server is ready.
     expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
-    expect(h.cues).toBe(1); // and it sounds
+    expect(h.cues).toBe(1);
+    await act(flush);
+    act(() => h.sockets[0].server({ type: "ready" }));
+    expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
+    expect(h.cues).toBe(1); // once
     expect(screen.getByTestId("voice-elapsed")).toHaveTextContent("0:00");
     expect(screen.queryByTestId("voice-away-bar")).toBeNull();
 
