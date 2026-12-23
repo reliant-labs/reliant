@@ -422,7 +422,7 @@ describe("the microphone", () => {
     for (const [from, to] of muted) {
       expect(loud.filter((n) => n >= from && n < to), `said while muted from ${from} to ${to}`).toEqual([]);
       // Back within two frames of unmuting, and what the clock may lag.
-      expect(loud.find((n) => n >= to)! - to).toBeLessThanOrEqual(2 * OLD_FRAME + 6 * QUANTUM);
+      expect(loud.find((n) => n >= to)! - to).toBeLessThanOrEqual(2 * OLD_FRAME + 6 * QUANTUM + 32 * MS);
     }
   });
 });

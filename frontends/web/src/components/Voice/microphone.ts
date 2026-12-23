@@ -51,6 +51,8 @@ const FRAME = 1024;
 const CLOCK = 2 ** 20;
 /** About a second. Of so many frames the least late one counts: any may come late because the page is busy. */
 const LAST_FRAMES = 16;
+/** What the audio clock may be behind even at its best. So much after unmuting is still silence, rather than anything said before. */
+const CLOCK_BEHIND_MS = 32;
 /** How long an open mic waits for a module that is nearly there: a tap that follows the pointer at once beats it by 10 to 30 ms. */
 const WORKLET_WITHIN_MS = 100;
 
@@ -124,8 +126,8 @@ function unbroken(mic: Float32Array, clock: Float32Array): Array<{ samples: Floa
 
 /**
  * Reads `stream`, which has just been opened. `onSamples` gets each stretch of
- * it once, in order, with the performance.now() of its last sample. `stop`
- * says how it went.
+ * it once, in order, with the performance.now() of its last sample, which may
+ * be a little too early (CLOCK_BEHIND_MS). `stop` says how it went.
  */
 export function openMicrophone(stream: MediaStream, onSamples: (samples: Float32Array, at: number) => void): { started: Promise<void>; stop(): MicReport } {
   const opened = performance.now();
@@ -164,7 +166,7 @@ export function openMicrophone(stream: MediaStream, onSamples: (samples: Float32
     lost += Math.max(0, start - heard);
     heard = start + samples.length;
     behind = [...behind, performance.now() - opened - msOf(heard - first - lost)].slice(-LAST_FRAMES);
-    onSamples(fresh, timeOf(ctx, heard));
+    onSamples(fresh, timeOf(ctx, heard) - CLOCK_BEHIND_MS);
   }
 
   /** Reads `source` with `node`. It only runs with a destination; it writes silence there, so nothing is heard. */
