@@ -220,6 +220,7 @@ func TestALinearEchoThatBeatsTheResponseIsStillOurs(t *testing.T) {
 			otherWorkspace = s.deliverLinear(t, "Comment.create", "d-other-workspace", func(doc, data map[string]any) {
 				ourComment("c0ffee00-0000-4000-8000-000000000003", body)(doc, data)
 				doc["organizationId"] = "11111111-1111-4111-8111-000000000002"
+				data["issueId"] = "99999999-9999-4999-8999-000000000002"
 				data["issue"].(map[string]any)["id"] = "99999999-9999-4999-8999-000000000002"
 			})["comment.created"]
 			inFlight = s.deliverLinear(t, "Comment.create", "d-race", ourComment("c0ffee00-0000-4000-8000-000000000002", body))["comment.created"]
