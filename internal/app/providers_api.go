@@ -54,6 +54,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
+	"github.com/reliant-labs/reliant/internal/integrations/accessrefresh"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/catalogindex"
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
@@ -1097,8 +1098,8 @@ func wireGitHubAccess(repo orm.Context, conns connectionvault.Service, keys vaul
 	if err != nil {
 		return nil, err
 	}
-	var grants ghaccess.Grants
-	var refreshes ghaccess.Refreshes
+	var grants accessrefresh.Grants
+	var refreshes accessrefresh.Refreshes
 	if repo != nil {
 		grants = store.NewIntegrationEventAccessExtStore(repo)
 		refreshes = store.NewIntegrationAccessRefreshExtStore(repo)
