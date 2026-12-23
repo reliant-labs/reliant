@@ -25,6 +25,7 @@ import { PullRequestRecordService } from "../../gen/reliant/v1/pull_request_reco
 import { SharingService } from "../../gen/reliant/v1/sharing_pb";
 import { StreamingService } from "../../gen/reliant/v1/streaming_pb";
 import { getAuthTokenProvider } from "../../api/authProvider";
+import { trackEvent } from "../../lib/analytics";
 import { applyApprovalUpdate } from "../../hooks/approval-queries";
 import { connectClient, controlPlaneBaseUrl } from "../../lib/connect";
 import { logger } from "../../lib/logger";
@@ -101,7 +102,7 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     protocols: async () => bearerProtocols(await getAuthTokenProvider().getToken()),
     // A real WebSocket is a SocketLike; its handlers are just typed narrower.
     createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as SocketLike,
-    createAudio: createBrowserAudio,
+    createAudio: () => createBrowserAudio(({ ms, lostMs, worklet }) => trackEvent("voice_call_mic", { ms, lostMs, worklet })),
     clients: {
       chat: {
         // An asleep machine never holds the call up: the call talks while its chat waits for the machine.

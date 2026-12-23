@@ -593,8 +593,8 @@ still open (#5436).
   delegate per project.)
 - **One call per user** (`concurrent_limit`), and one per app: the mic in
   another chat during a call returns to the call instead of starting one.
-- **Mic capture uses `ScriptProcessorNode`** (deprecated; 64 ms buffers). An
-  AudioWorklet needs a module URL the CSP's worker rules do not cover yet.
+- **Where the browser has no AudioWorklet, a busy page loses words.** The mic
+  is then read with a `ScriptProcessorNode`, on the page's own thread.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.
