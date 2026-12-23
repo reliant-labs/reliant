@@ -211,6 +211,8 @@ const ReleasesPreview = lazyRoute(
   () => import('./components/Forge/Releases/__preview__/ReleasesPreview'), 'default')
 const AdminApprovalsInboxPreview = lazyRoute(
   () => import('./components/inbox/__preview__/AdminApprovalsInboxPreview'), 'default')
+const SecurityCodeAddressPreview = lazyRoute(
+  () => import('./components/Settings/__preview__/SecurityCodeAddressPreview'), 'default')
 const DataPreview = lazyRoute(
   () => import('./components/Forge/Data/__preview__/DataPreview'), 'default')
 const AdminActionsPreview = lazyRoute(
@@ -916,6 +918,14 @@ const inboxAdminApprovalsPreviewRoute = createRoute({
   component: () => <DevOnlyRoute><AdminApprovalsInboxPreview /></DevOnlyRoute>,
 })
 
+// The account page's Security code address section, every state, over a
+// UserService overlay — no backend.
+const settingsSecurityCodeAddressPreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings-security-code-address-preview',
+  component: () => <DevOnlyRoute><SecurityCodeAddressPreview /></DevOnlyRoute>,
+})
+
 const forgeDataPreviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/forge-data-preview',
@@ -1492,6 +1502,7 @@ export const routeTree = rootRoute.addChildren([
   forgeStoragePreviewRoute,
   forgeDataPreviewRoute,
   inboxAdminApprovalsPreviewRoute,
+  settingsSecurityCodeAddressPreviewRoute,
   forgeAdminActionsPreviewRoute,
   forgeDashboardsPreviewRoute,
   forgeMetricsPreviewRoute,

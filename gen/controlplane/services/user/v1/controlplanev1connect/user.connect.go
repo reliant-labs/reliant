@@ -95,25 +95,22 @@ type UserServiceClient interface {
 	// nothing else was deleted, and retrying is safe (it replays the same
 	// refund rather than issuing another).
 	DeleteCurrentUserAccount(context.Context, *connect.Request[v1.DeleteCurrentUserAccountRequest]) (*connect.Response[v1.DeleteCurrentUserAccountResponse], error)
-	// GetConfirmationAddress is where the caller's security codes go: the
-	// confirmation address every emailed one-time code (protected secrets,
-	// database restores, app deletion, change approvals) is sent to. It is
-	// kept apart from the sign-in address and never follows it. Masked.
+	// GetConfirmationAddress returns the caller's saved security-code address
+	// and its verification status. Address values are masked. A person signed
+	// in to the web app only. Where the feature is not available the reason is
+	// confirmation_address_not_available.
 	GetConfirmationAddress(context.Context, *connect.Request[v1.GetConfirmationAddressRequest]) (*connect.Response[v1.GetConfirmationAddressResponse], error)
-	// BeginConfirmationAddressChange asks to make new_address the caller's
-	// confirmation address. It emails one code to the address on record
-	// (confirm_from) and one to new_address; both, typed back, make the change.
-	// A signed-in person only: a token or CLI login is refused. Without an
-	// address on record to confirm from, the reason is
-	// confirmation_address_no_anchor and the person is pointed to support.
+	// BeginConfirmationAddressChange asks to save new_address. A code is
+	// emailed to the address on record (confirm_from) and one to new_address;
+	// when they are the same, one code. A person signed in to the web app only.
 	BeginConfirmationAddressChange(context.Context, *connect.Request[v1.BeginConfirmationAddressChangeRequest]) (*connect.Response[v1.BeginConfirmationAddressChangeResponse], error)
-	// CompleteConfirmationAddressChange redeems the two codes. On success every
-	// open security approval of the caller is cancelled and the replaced
-	// address is told. A wrong, expired or used code is one error, reason
-	// confirmation_code_invalid.
+	// CompleteConfirmationAddressChange redeems the codes of the caller's open
+	// request and saves the address. A wrong, expired or used code is one
+	// error, reason confirmation_code_invalid. A person signed in to the web
+	// app only.
 	CompleteConfirmationAddressChange(context.Context, *connect.Request[v1.CompleteConfirmationAddressChangeRequest]) (*connect.Response[v1.CompleteConfirmationAddressChangeResponse], error)
 	// CancelConfirmationAddressChange withdraws the caller's open request: its
-	// codes stop working.
+	// codes stop working. A person signed in to the web app only.
 	CancelConfirmationAddressChange(context.Context, *connect.Request[v1.CancelConfirmationAddressChangeRequest]) (*connect.Response[v1.CancelConfirmationAddressChangeResponse], error)
 }
 
@@ -274,25 +271,22 @@ type UserServiceHandler interface {
 	// nothing else was deleted, and retrying is safe (it replays the same
 	// refund rather than issuing another).
 	DeleteCurrentUserAccount(context.Context, *connect.Request[v1.DeleteCurrentUserAccountRequest]) (*connect.Response[v1.DeleteCurrentUserAccountResponse], error)
-	// GetConfirmationAddress is where the caller's security codes go: the
-	// confirmation address every emailed one-time code (protected secrets,
-	// database restores, app deletion, change approvals) is sent to. It is
-	// kept apart from the sign-in address and never follows it. Masked.
+	// GetConfirmationAddress returns the caller's saved security-code address
+	// and its verification status. Address values are masked. A person signed
+	// in to the web app only. Where the feature is not available the reason is
+	// confirmation_address_not_available.
 	GetConfirmationAddress(context.Context, *connect.Request[v1.GetConfirmationAddressRequest]) (*connect.Response[v1.GetConfirmationAddressResponse], error)
-	// BeginConfirmationAddressChange asks to make new_address the caller's
-	// confirmation address. It emails one code to the address on record
-	// (confirm_from) and one to new_address; both, typed back, make the change.
-	// A signed-in person only: a token or CLI login is refused. Without an
-	// address on record to confirm from, the reason is
-	// confirmation_address_no_anchor and the person is pointed to support.
+	// BeginConfirmationAddressChange asks to save new_address. A code is
+	// emailed to the address on record (confirm_from) and one to new_address;
+	// when they are the same, one code. A person signed in to the web app only.
 	BeginConfirmationAddressChange(context.Context, *connect.Request[v1.BeginConfirmationAddressChangeRequest]) (*connect.Response[v1.BeginConfirmationAddressChangeResponse], error)
-	// CompleteConfirmationAddressChange redeems the two codes. On success every
-	// open security approval of the caller is cancelled and the replaced
-	// address is told. A wrong, expired or used code is one error, reason
-	// confirmation_code_invalid.
+	// CompleteConfirmationAddressChange redeems the codes of the caller's open
+	// request and saves the address. A wrong, expired or used code is one
+	// error, reason confirmation_code_invalid. A person signed in to the web
+	// app only.
 	CompleteConfirmationAddressChange(context.Context, *connect.Request[v1.CompleteConfirmationAddressChangeRequest]) (*connect.Response[v1.CompleteConfirmationAddressChangeResponse], error)
 	// CancelConfirmationAddressChange withdraws the caller's open request: its
-	// codes stop working.
+	// codes stop working. A person signed in to the web app only.
 	CancelConfirmationAddressChange(context.Context, *connect.Request[v1.CancelConfirmationAddressChangeRequest]) (*connect.Response[v1.CancelConfirmationAddressChangeResponse], error)
 }
 

@@ -15,6 +15,7 @@ vi.mock("../../../store/authStore", () => ({
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => mocks.navigate }));
 vi.mock("../../LinkedAccounts", () => ({ LinkedAccounts: () => null }));
 vi.mock("../DeleteAccountDialog", () => ({ DeleteAccountDialog: () => null }));
+vi.mock("../ConfirmationAddressSection", () => ({ ConfirmationAddressSection: () => null }));
 
 const { AccountSettings } = await import("../AccountSettings");
 

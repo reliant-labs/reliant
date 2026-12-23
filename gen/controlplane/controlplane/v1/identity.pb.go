@@ -422,10 +422,17 @@ type IdentitySocialStatus struct {
 	// applied: the provider exists with the current client secret and is in
 	// the login policy. pending: not applied yet. secret_missing: the
 	// environment's managed secret holding its client id or secret is unset.
+	// secret_denied: that secret is named where the identity reconciler may
+	// not read it (hosted identity inputs are RELIANT_IDENTITY_INPUT_<NAME>);
+	// the provider stays off and the rest of the identity converges. More
+	// states may be added; treat an unknown one as not applied.
 	State string `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
 	// When the provider was last written (created, or updated with a rotated
 	// secret), or first found current by the running reconciler.
-	AppliedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=applied_at,json=appliedAt,proto3" json:"applied_at,omitempty"`
+	AppliedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=applied_at,json=appliedAt,proto3" json:"applied_at,omitempty"`
+	// Why the provider is not applied, when the state alone does not say: for
+	// secret_denied, the secret and the naming rule. Never a secret value.
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -481,6 +488,13 @@ func (x *IdentitySocialStatus) GetAppliedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *IdentitySocialStatus) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 // IdentitySocialCheck is one declared social provider's sign-in check
 // (CheckSocialSignIn): the authorize URL the issuer built for a sign-in it
 // started, or why none was started. It carries no secret: a client id is
@@ -496,7 +510,8 @@ type IdentitySocialCheck struct {
 	// refused. Empty when one was.
 	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
 	// The provider's state as IdentitySocialStatus reports it (applied |
-	// pending | secret_missing). Only an applied provider is started.
+	// pending | secret_missing | secret_denied). Only an applied provider is
+	// started.
 	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
 	// What the authorize URL carries.
 	RedirectUri string   `protobuf:"bytes,5,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`
@@ -1442,12 +1457,13 @@ const file_controlplane_v1_identity_proto_rawDesc = "" +
 	"\x13IdentityEnvironment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
-	"\aproject\x18\x03 \x01(\tR\aproject\"{\n" +
+	"\aproject\x18\x03 \x01(\tR\aproject\"\x93\x01\n" +
 	"\x14IdentitySocialStatus\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x129\n" +
 	"\n" +
-	"applied_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tappliedAt\"\xae\x02\n" +
+	"applied_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tappliedAt\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xae\x02\n" +
 	"\x13IdentitySocialCheck\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x19\n" +
 	"\bauth_url\x18\x02 \x01(\tR\aauthUrl\x12\x14\n" +

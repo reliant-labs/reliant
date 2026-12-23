@@ -30,21 +30,18 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Where a person's confirmation address stands.
+// The verification status of the caller's security-code address.
 type ConfirmationAddressStatus int32
 
 const (
 	ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_UNSPECIFIED ConfirmationAddressStatus = 0
-	// Codes go to address.
+	// An address is saved.
 	ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_SET ConfirmationAddressStatus = 1
-	// Codes are refused until the person confirms an address with a code sent
-	// to confirm_from.
+	// Verify an address using confirm_from.
 	ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_NEEDS_CONFIRMATION ConfirmationAddressStatus = 2
-	// Nothing on record to confirm an address from: codes are refused, and
-	// support can help.
+	// Self-service verification is unavailable; contact support.
 	ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_UNAVAILABLE ConfirmationAddressStatus = 3
-	// No address confirmed yet: codes go to the sign-in address (confirm_from)
-	// until the person confirms one.
+	// No security-code address has been verified.
 	ConfirmationAddressStatus_CONFIRMATION_ADDRESS_STATUS_UNCONFIRMED ConfirmationAddressStatus = 4
 )
 
@@ -917,22 +914,23 @@ func (*GetConfirmationAddressRequest) Descriptor() ([]byte, []int) {
 	return file_services_user_v1_user_proto_rawDescGZIP(), []int{15}
 }
 
+// The caller's saved security-code address and its verification status.
+// Address values in this response are masked.
 type GetConfirmationAddressResponse struct {
-	state  protoimpl.MessageState    `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether an address is saved or additional verification is needed.
 	Status ConfirmationAddressStatus `protobuf:"varint,1,opt,name=status,proto3,enum=controlplane.v1.ConfirmationAddressStatus" json:"status,omitempty"`
-	// The confirmation address, masked (j***@example.com). Empty unless SET.
+	// Saved address, masked. Empty when none is saved.
 	Address string `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
-	// The address a change is confirmed from, masked.
+	// Address used to verify a requested change, masked.
 	ConfirmFrom string `protobuf:"bytes,3,opt,name=confirm_from,json=confirmFrom,proto3" json:"confirm_from,omitempty"`
-	// An open change request: the new address, masked, and when its codes
-	// expire.
+	// Destination of a pending address change, masked.
 	PendingTo        string                 `protobuf:"bytes,4,opt,name=pending_to,json=pendingTo,proto3" json:"pending_to,omitempty"`
 	PendingExpiresAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=pending_expires_at,json=pendingExpiresAt,proto3" json:"pending_expires_at,omitempty"`
-	// Codes follow this status now. False while the confirmation address is
-	// being introduced: every code still goes to the sign-in address.
-	Enforced      bool `protobuf:"varint,6,opt,name=enforced,proto3" json:"enforced,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The pending change sent one code, to confirm_from.
+	PendingOneCode bool `protobuf:"varint,6,opt,name=pending_one_code,json=pendingOneCode,proto3" json:"pending_one_code,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetConfirmationAddressResponse) Reset() {
@@ -1000,9 +998,9 @@ func (x *GetConfirmationAddressResponse) GetPendingExpiresAt() *timestamppb.Time
 	return nil
 }
 
-func (x *GetConfirmationAddressResponse) GetEnforced() bool {
+func (x *GetConfirmationAddressResponse) GetPendingOneCode() bool {
 	if x != nil {
-		return x.Enforced
+		return x.PendingOneCode
 	}
 	return false
 }
@@ -1053,12 +1051,11 @@ func (x *BeginConfirmationAddressChangeRequest) GetNewAddress() string {
 
 type BeginConfirmationAddressChangeResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Where the two codes went, masked.
+	// Where the codes went, masked.
 	FromSentTo string                 `protobuf:"bytes,1,opt,name=from_sent_to,json=fromSentTo,proto3" json:"from_sent_to,omitempty"`
 	ToSentTo   string                 `protobuf:"bytes,2,opt,name=to_sent_to,json=toSentTo,proto3" json:"to_sent_to,omitempty"`
 	ExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	// The new address is the one on record: one code was sent, typed as
-	// from_code.
+	// One code was sent, to from_sent_to; type it as from_code.
 	OneCode       bool `protobuf:"varint,4,opt,name=one_code,json=oneCode,proto3" json:"one_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1126,7 +1123,7 @@ type CompleteConfirmationAddressChangeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The code sent to the address on record.
 	FromCode string `protobuf:"bytes,1,opt,name=from_code,json=fromCode,proto3" json:"from_code,omitempty"`
-	// The code sent to the new address; empty when one_code.
+	// The code sent to the new address; empty when one code was sent.
 	ToCode        string `protobuf:"bytes,2,opt,name=to_code,json=toCode,proto3" json:"to_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1257,8 +1254,9 @@ func (*CancelConfirmationAddressChangeRequest) Descriptor() ([]byte, []int) {
 }
 
 type CancelConfirmationAddressChangeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cancelled     bool                   `protobuf:"varint,1,opt,name=cancelled,proto3" json:"cancelled,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// False when there was no open request.
+	Cancelled     bool `protobuf:"varint,1,opt,name=cancelled,proto3" json:"cancelled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1348,17 +1346,17 @@ const file_services_user_v1_user_proto_rawDesc = "" +
 	"\bblockers\x18\x01 \x03(\v2'.controlplane.v1.AccountDeletionBlockerR\bblockers\x12H\n" +
 	"\x06wallet\x18\x02 \x01(\v20.controlplane.v1.AccountDeletionWalletSettlementR\x06wallet\x12%\n" +
 	"\x0erefund_pending\x18\x03 \x01(\bR\rrefundPending\"\x1f\n" +
-	"\x1dGetConfirmationAddressRequest\"\xa6\x02\n" +
+	"\x1dGetConfirmationAddressRequest\"\xb4\x02\n" +
 	"\x1eGetConfirmationAddressResponse\x12B\n" +
 	"\x06status\x18\x01 \x01(\x0e2*.controlplane.v1.ConfirmationAddressStatusR\x06status\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12!\n" +
 	"\fconfirm_from\x18\x03 \x01(\tR\vconfirmFrom\x12\x1d\n" +
 	"\n" +
 	"pending_to\x18\x04 \x01(\tR\tpendingTo\x12H\n" +
-	"\x12pending_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10pendingExpiresAt\x12\x1a\n" +
-	"\benforced\x18\x06 \x01(\bR\benforced\"H\n" +
-	"%BeginConfirmationAddressChangeRequest\x12\x1f\n" +
-	"\vnew_address\x18\x01 \x01(\tR\n" +
+	"\x12pending_expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10pendingExpiresAt\x12(\n" +
+	"\x10pending_one_code\x18\x06 \x01(\bR\x0ependingOneCode\"M\n" +
+	"%BeginConfirmationAddressChangeRequest\x12$\n" +
+	"\vnew_address\x18\x01 \x01(\tB\x03\x80\x01\x01R\n" +
 	"newAddress\"\xbe\x01\n" +
 	"&BeginConfirmationAddressChangeResponse\x12 \n" +
 	"\ffrom_sent_to\x18\x01 \x01(\tR\n" +
@@ -1367,10 +1365,10 @@ const file_services_user_v1_user_proto_rawDesc = "" +
 	"to_sent_to\x18\x02 \x01(\tR\btoSentTo\x129\n" +
 	"\n" +
 	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x19\n" +
-	"\bone_code\x18\x04 \x01(\bR\aoneCode\"`\n" +
-	"(CompleteConfirmationAddressChangeRequest\x12\x1b\n" +
-	"\tfrom_code\x18\x01 \x01(\tR\bfromCode\x12\x17\n" +
-	"\ato_code\x18\x02 \x01(\tR\x06toCode\"v\n" +
+	"\bone_code\x18\x04 \x01(\bR\aoneCode\"j\n" +
+	"(CompleteConfirmationAddressChangeRequest\x12 \n" +
+	"\tfrom_code\x18\x01 \x01(\tB\x03\x80\x01\x01R\bfromCode\x12\x1c\n" +
+	"\ato_code\x18\x02 \x01(\tB\x03\x80\x01\x01R\x06toCode\"v\n" +
 	")CompleteConfirmationAddressChangeResponse\x12I\n" +
 	"\aaddress\x18\x01 \x01(\v2/.controlplane.v1.GetConfirmationAddressResponseR\aaddress\"(\n" +
 	"&CancelConfirmationAddressChangeRequest\"G\n" +

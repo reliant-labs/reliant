@@ -97,13 +97,15 @@ export const ERROR_REASONS = [
   "credential_request_not_pending",
   /** Approve/Deny of a secret request card whose control-plane request is still pending: the person's own decision did not land (handlers/approval). FailedPrecondition. */
   "secret_request_still_pending",
-  /** A one-time code cannot be sent until the account's security code address is confirmed (control-plane internal/stepup). FailedPrecondition. */
-  "confirmation_address_required",
-  /** A security code address code is wrong, expired or used (control-plane UserService). PermissionDenied. */
+  /** Saving a security code address is not available on this deployment (control-plane UserService). FailedPrecondition. */
+  "confirmation_address_not_available",
+  /** A security code address code is wrong, expired or used, or the request ended (replaced, withdrawn, out of attempts) (control-plane UserService). PermissionDenied. */
   "confirmation_code_invalid",
-  /** The security code address cannot be set from the account page; support recovers it (control-plane UserService). FailedPrecondition. */
-  "confirmation_address_no_anchor",
-  /** The security code address is changed only by a person signed in to the web app (control-plane UserService). PermissionDenied. */
+  /** There is no address on the account to verify a change from; support helps (control-plane UserService). FailedPrecondition. */
+  "confirmation_address_no_address",
+  /** The address on record changed while the request was made; reload and start again (control-plane UserService). Aborted. */
+  "confirmation_address_moved",
+  /** The security code address is seen and changed only by a person signed in to the web app (control-plane UserService). PermissionDenied. */
   "confirmation_address_person_only",
   /** ScheduleAppDeletion with a batch_id the batch step-up does not cover: not listed, already used, or expired (control-plane deploy, BeginAppsStepUp). FailedPrecondition. */
   "app_batch_step_up_required",

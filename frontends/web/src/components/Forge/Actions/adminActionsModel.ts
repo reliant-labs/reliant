@@ -59,6 +59,8 @@ export function whyNotText(reason: AdminUnavailable, env: string, roles: readonl
       return roles.length > 0
         ? `No one holds the ${list(roles)} role in ${env}. Give it to someone in ${env}'s KCL (forge.AdminActions roles).`
         : `No one holds any of its roles in ${env}.`;
+    case "person_required":
+      return "It is a dangerous action: only a person signed in to the Forge console, or with `forge admin`, runs it.";
     case "action_disabled":
       return `${env}'s KCL turns this action off (forge.AdminActions actions).`;
     case "environment_disabled":

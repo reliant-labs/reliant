@@ -22,7 +22,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file services/user/v1/user.proto.
  */
 export const file_services_user_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChtzZXJ2aWNlcy91c2VyL3YxL3VzZXIucHJvdG8SD2NvbnRyb2xwbGFuZS52MSIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QiPQoWR2V0Q3VycmVudFVzZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUuY29udHJvbHBsYW5lLnYxLlVzZXIiOAoUVXBkYXRlUHJvZmlsZVJlcXVlc3QSDAoEbmFtZRgBIAEoCRISCgphdmF0YXJfdXJsGAIgASgJIjwKFVVwZGF0ZVByb2ZpbGVSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUuY29udHJvbHBsYW5lLnYxLlVzZXIiTQoZQ29tcGxldGVPbmJvYXJkaW5nUmVxdWVzdBIwCg9vbmJvYXJkaW5nX2RhdGEYASABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IhwKGkNvbXBsZXRlT25ib2FyZGluZ1Jlc3BvbnNlIjgKFkFjY291bnREZWxldGlvbkJsb2NrZXISDgoGcmVhc29uGAEgASgJEg4KBmRldGFpbBgCIAEoCSJXChdXYWxsZXRSZWZ1bmREZXN0aW5hdGlvbhISCgpjYXJkX2JyYW5kGAEgASgJEhIKCmNhcmRfbGFzdDQYAiABKAkSFAoMYW1vdW50X2NlbnRzGAMgASgDIssBChpBY2NvdW50RGVsZXRpb25XYWxsZXRRdW90ZRIUCgxyZWZ1bmRfY2VudHMYASABKAMSPgoMZGVzdGluYXRpb25zGAIgAygLMiguY29udHJvbHBsYW5lLnYxLldhbGxldFJlZnVuZERlc3RpbmF0aW9uEhoKEnVucmVmdW5kYWJsZV9jZW50cxgDIAEoAxIdChVmb3JmZWl0ZWRfcHJvbW9fY2VudHMYBCABKAMSHAoUaW5jbHVkZXNfc2VydmljZV9mZWUYBiABKAgiswEKH0FjY291bnREZWxldGlvbldhbGxldFNldHRsZW1lbnQSFgoOcmVmdW5kZWRfY2VudHMYASABKAMSPgoMZGVzdGluYXRpb25zGAIgAygLMiguY29udHJvbHBsYW5lLnYxLldhbGxldFJlZnVuZERlc3RpbmF0aW9uEhkKEXJlZnVuZF9vd2VkX2NlbnRzGAMgASgDEh0KFWZvcmZlaXRlZF9wcm9tb19jZW50cxgEIAEoAyIfCh1QcmV2aWV3QWNjb3VudERlbGV0aW9uUmVxdWVzdCKuAQoeUHJldmlld0FjY291bnREZWxldGlvblJlc3BvbnNlEjkKCGJsb2NrZXJzGAEgAygLMicuY29udHJvbHBsYW5lLnYxLkFjY291bnREZWxldGlvbkJsb2NrZXISFAoMZGFlbW9uX2NvdW50GAIgASgFEjsKBndhbGxldBgDIAEoCzIrLmNvbnRyb2xwbGFuZS52MS5BY2NvdW50RGVsZXRpb25XYWxsZXRRdW90ZSIaChhBY2NvdW50RGVsZXRpb25Db25maXJtZWQiIQofRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVxdWVzdCK3AQogRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVzcG9uc2USOQoIYmxvY2tlcnMYASADKAsyJy5jb250cm9scGxhbmUudjEuQWNjb3VudERlbGV0aW9uQmxvY2tlchJACgZ3YWxsZXQYAiABKAsyMC5jb250cm9scGxhbmUudjEuQWNjb3VudERlbGV0aW9uV2FsbGV0U2V0dGxlbWVudBIWCg5yZWZ1bmRfcGVuZGluZxgDIAEoCCIfCh1HZXRDb25maXJtYXRpb25BZGRyZXNzUmVxdWVzdCLhAQoeR2V0Q29uZmlybWF0aW9uQWRkcmVzc1Jlc3BvbnNlEjoKBnN0YXR1cxgBIAEoDjIqLmNvbnRyb2xwbGFuZS52MS5Db25maXJtYXRpb25BZGRyZXNzU3RhdHVzEg8KB2FkZHJlc3MYAiABKAkSFAoMY29uZmlybV9mcm9tGAMgASgJEhIKCnBlbmRpbmdfdG8YBCABKAkSNgoScGVuZGluZ19leHBpcmVzX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghlbmZvcmNlZBgGIAEoCCI8CiVCZWdpbkNvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2VSZXF1ZXN0EhMKC25ld19hZGRyZXNzGAEgASgJIpQBCiZCZWdpbkNvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2VSZXNwb25zZRIUCgxmcm9tX3NlbnRfdG8YASABKAkSEgoKdG9fc2VudF90bxgCIAEoCRIuCgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghvbmVfY29kZRgEIAEoCCJOCihDb21wbGV0ZUNvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2VSZXF1ZXN0EhEKCWZyb21fY29kZRgBIAEoCRIPCgd0b19jb2RlGAIgASgJIm0KKUNvbXBsZXRlQ29uZmlybWF0aW9uQWRkcmVzc0NoYW5nZVJlc3BvbnNlEkAKB2FkZHJlc3MYASABKAsyLy5jb250cm9scGxhbmUudjEuR2V0Q29uZmlybWF0aW9uQWRkcmVzc1Jlc3BvbnNlIigKJkNhbmNlbENvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2VSZXF1ZXN0IjwKJ0NhbmNlbENvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2VSZXNwb25zZRIRCgljYW5jZWxsZWQYASABKAgq+wEKGUNvbmZpcm1hdGlvbkFkZHJlc3NTdGF0dXMSKwonQ09ORklSTUFUSU9OX0FERFJFU1NfU1RBVFVTX1VOU1BFQ0lGSUVEEAASIwofQ09ORklSTUFUSU9OX0FERFJFU1NfU1RBVFVTX1NFVBABEjIKLkNPTkZJUk1BVElPTl9BRERSRVNTX1NUQVRVU19ORUVEU19DT05GSVJNQVRJT04QAhIrCidDT05GSVJNQVRJT05fQUREUkVTU19TVEFUVVNfVU5BVkFJTEFCTEUQAxIrCidDT05GSVJNQVRJT05fQUREUkVTU19TVEFUVVNfVU5DT05GSVJNRUQQBDLJDgoLVXNlclNlcnZpY2USaQoOR2V0Q3VycmVudFVzZXISJi5jb250cm9scGxhbmUudjEuR2V0Q3VycmVudFVzZXJSZXF1ZXN0GicuY29udHJvbHBsYW5lLnYxLkdldEN1cnJlbnRVc2VyUmVzcG9uc2UiBqK7GAIIARK7AQoNVXBkYXRlUHJvZmlsZRIlLmNvbnRyb2xwbGFuZS52MS5VcGRhdGVQcm9maWxlUmVxdWVzdBomLmNvbnRyb2xwbGFuZS52MS5VcGRhdGVQcm9maWxlUmVzcG9uc2UiW6K7GFcIATpTOlFwZXJzb25hbCBhY2NvdW50IGFuZCBiaWxsaW5nIHNlbGYtc2VydmljZSwgbm90IG9yZyBhY3Rpdml0eTsgYXVkaXRfbG9nIHJlY29yZHMgaXQSygEKEkNvbXBsZXRlT25ib2FyZGluZxIqLmNvbnRyb2xwbGFuZS52MS5Db21wbGV0ZU9uYm9hcmRpbmdSZXF1ZXN0GisuY29udHJvbHBsYW5lLnYxLkNvbXBsZXRlT25ib2FyZGluZ1Jlc3BvbnNlIluiuxhXCAE6UzpRcGVyc29uYWwgYWNjb3VudCBhbmQgYmlsbGluZyBzZWxmLXNlcnZpY2UsIG5vdCBvcmcgYWN0aXZpdHk7IGF1ZGl0X2xvZyByZWNvcmRzIGl0EtkBChZQcmV2aWV3QWNjb3VudERlbGV0aW9uEi4uY29udHJvbHBsYW5lLnYxLlByZXZpZXdBY2NvdW50RGVsZXRpb25SZXF1ZXN0Gi8uY29udHJvbHBsYW5lLnYxLlByZXZpZXdBY2NvdW50RGVsZXRpb25SZXNwb25zZSJekAIBorsYVwgBOlM6UXBlcnNvbmFsIGFjY291bnQgYW5kIGJpbGxpbmcgc2VsZi1zZXJ2aWNlLCBub3Qgb3JnIGFjdGl2aXR5OyBhdWRpdF9sb2cgcmVjb3JkcyBpdBLcAQoYRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50EjAuY29udHJvbHBsYW5lLnYxLkRlbGV0ZUN1cnJlbnRVc2VyQWNjb3VudFJlcXVlc3QaMS5jb250cm9scGxhbmUudjEuRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVzcG9uc2UiW6K7GFcIATpTOlFwZXJzb25hbCBhY2NvdW50IGFuZCBiaWxsaW5nIHNlbGYtc2VydmljZSwgbm90IG9yZyBhY3Rpdml0eTsgYXVkaXRfbG9nIHJlY29yZHMgaXQSzQEKFkdldENvbmZpcm1hdGlvbkFkZHJlc3MSLi5jb250cm9scGxhbmUudjEuR2V0Q29uZmlybWF0aW9uQWRkcmVzc1JlcXVlc3QaLy5jb250cm9scGxhbmUudjEuR2V0Q29uZmlybWF0aW9uQWRkcmVzc1Jlc3BvbnNlIlKQAgGiuxhLCAE6RzpFcGVyc29uYWwgYWNjb3VudCBzZWxmLXNlcnZpY2UsIG5vdCBvcmcgYWN0aXZpdHk7IGF1ZGl0X2xvZyByZWNvcmRzIGl0EuIBCh5CZWdpbkNvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2USNi5jb250cm9scGxhbmUudjEuQmVnaW5Db25maXJtYXRpb25BZGRyZXNzQ2hhbmdlUmVxdWVzdBo3LmNvbnRyb2xwbGFuZS52MS5CZWdpbkNvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2VSZXNwb25zZSJPorsYSwgBOkc6RXBlcnNvbmFsIGFjY291bnQgc2VsZi1zZXJ2aWNlLCBub3Qgb3JnIGFjdGl2aXR5OyBhdWRpdF9sb2cgcmVjb3JkcyBpdBLrAQohQ29tcGxldGVDb25maXJtYXRpb25BZGRyZXNzQ2hhbmdlEjkuY29udHJvbHBsYW5lLnYxLkNvbXBsZXRlQ29uZmlybWF0aW9uQWRkcmVzc0NoYW5nZVJlcXVlc3QaOi5jb250cm9scGxhbmUudjEuQ29tcGxldGVDb25maXJtYXRpb25BZGRyZXNzQ2hhbmdlUmVzcG9uc2UiT6K7GEsIATpHOkVwZXJzb25hbCBhY2NvdW50IHNlbGYtc2VydmljZSwgbm90IG9yZyBhY3Rpdml0eTsgYXVkaXRfbG9nIHJlY29yZHMgaXQS5QEKH0NhbmNlbENvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2USNy5jb250cm9scGxhbmUudjEuQ2FuY2VsQ29uZmlybWF0aW9uQWRkcmVzc0NoYW5nZVJlcXVlc3QaOC5jb250cm9scGxhbmUudjEuQ2FuY2VsQ29uZmlybWF0aW9uQWRkcmVzc0NoYW5nZVJlc3BvbnNlIk+iuxhLCAE6RzpFcGVyc29uYWwgYWNjb3VudCBzZWxmLXNlcnZpY2UsIG5vdCBvcmcgYWN0aXZpdHk7IGF1ZGl0X2xvZyByZWNvcmRzIGl0Qs8BChNjb20uY29udHJvbHBsYW5lLnYxQglVc2VyUHJvdG9QAVpQZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vY29udHJvbHBsYW5lL3NlcnZpY2VzL3VzZXIvdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_controlplane_v1_shared, file_forge_v1_forge, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChtzZXJ2aWNlcy91c2VyL3YxL3VzZXIucHJvdG8SD2NvbnRyb2xwbGFuZS52MSIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QiPQoWR2V0Q3VycmVudFVzZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUuY29udHJvbHBsYW5lLnYxLlVzZXIiOAoUVXBkYXRlUHJvZmlsZVJlcXVlc3QSDAoEbmFtZRgBIAEoCRISCgphdmF0YXJfdXJsGAIgASgJIjwKFVVwZGF0ZVByb2ZpbGVSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUuY29udHJvbHBsYW5lLnYxLlVzZXIiTQoZQ29tcGxldGVPbmJvYXJkaW5nUmVxdWVzdBIwCg9vbmJvYXJkaW5nX2RhdGEYASABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IhwKGkNvbXBsZXRlT25ib2FyZGluZ1Jlc3BvbnNlIjgKFkFjY291bnREZWxldGlvbkJsb2NrZXISDgoGcmVhc29uGAEgASgJEg4KBmRldGFpbBgCIAEoCSJXChdXYWxsZXRSZWZ1bmREZXN0aW5hdGlvbhISCgpjYXJkX2JyYW5kGAEgASgJEhIKCmNhcmRfbGFzdDQYAiABKAkSFAoMYW1vdW50X2NlbnRzGAMgASgDIssBChpBY2NvdW50RGVsZXRpb25XYWxsZXRRdW90ZRIUCgxyZWZ1bmRfY2VudHMYASABKAMSPgoMZGVzdGluYXRpb25zGAIgAygLMiguY29udHJvbHBsYW5lLnYxLldhbGxldFJlZnVuZERlc3RpbmF0aW9uEhoKEnVucmVmdW5kYWJsZV9jZW50cxgDIAEoAxIdChVmb3JmZWl0ZWRfcHJvbW9fY2VudHMYBCABKAMSHAoUaW5jbHVkZXNfc2VydmljZV9mZWUYBiABKAgiswEKH0FjY291bnREZWxldGlvbldhbGxldFNldHRsZW1lbnQSFgoOcmVmdW5kZWRfY2VudHMYASABKAMSPgoMZGVzdGluYXRpb25zGAIgAygLMiguY29udHJvbHBsYW5lLnYxLldhbGxldFJlZnVuZERlc3RpbmF0aW9uEhkKEXJlZnVuZF9vd2VkX2NlbnRzGAMgASgDEh0KFWZvcmZlaXRlZF9wcm9tb19jZW50cxgEIAEoAyIfCh1QcmV2aWV3QWNjb3VudERlbGV0aW9uUmVxdWVzdCKuAQoeUHJldmlld0FjY291bnREZWxldGlvblJlc3BvbnNlEjkKCGJsb2NrZXJzGAEgAygLMicuY29udHJvbHBsYW5lLnYxLkFjY291bnREZWxldGlvbkJsb2NrZXISFAoMZGFlbW9uX2NvdW50GAIgASgFEjsKBndhbGxldBgDIAEoCzIrLmNvbnRyb2xwbGFuZS52MS5BY2NvdW50RGVsZXRpb25XYWxsZXRRdW90ZSIaChhBY2NvdW50RGVsZXRpb25Db25maXJtZWQiIQofRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVxdWVzdCK3AQogRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVzcG9uc2USOQoIYmxvY2tlcnMYASADKAsyJy5jb250cm9scGxhbmUudjEuQWNjb3VudERlbGV0aW9uQmxvY2tlchJACgZ3YWxsZXQYAiABKAsyMC5jb250cm9scGxhbmUudjEuQWNjb3VudERlbGV0aW9uV2FsbGV0U2V0dGxlbWVudBIWCg5yZWZ1bmRfcGVuZGluZxgDIAEoCCIfCh1HZXRDb25maXJtYXRpb25BZGRyZXNzUmVxdWVzdCLpAQoeR2V0Q29uZmlybWF0aW9uQWRkcmVzc1Jlc3BvbnNlEjoKBnN0YXR1cxgBIAEoDjIqLmNvbnRyb2xwbGFuZS52MS5Db25maXJtYXRpb25BZGRyZXNzU3RhdHVzEg8KB2FkZHJlc3MYAiABKAkSFAoMY29uZmlybV9mcm9tGAMgASgJEhIKCnBlbmRpbmdfdG8YBCABKAkSNgoScGVuZGluZ19leHBpcmVzX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIYChBwZW5kaW5nX29uZV9jb2RlGAYgASgIIkEKJUJlZ2luQ29uZmlybWF0aW9uQWRkcmVzc0NoYW5nZVJlcXVlc3QSGAoLbmV3X2FkZHJlc3MYASABKAlCA4ABASKUAQomQmVnaW5Db25maXJtYXRpb25BZGRyZXNzQ2hhbmdlUmVzcG9uc2USFAoMZnJvbV9zZW50X3RvGAEgASgJEhIKCnRvX3NlbnRfdG8YAiABKAkSLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIb25lX2NvZGUYBCABKAgiWAooQ29tcGxldGVDb25maXJtYXRpb25BZGRyZXNzQ2hhbmdlUmVxdWVzdBIWCglmcm9tX2NvZGUYASABKAlCA4ABARIUCgd0b19jb2RlGAIgASgJQgOAAQEibQopQ29tcGxldGVDb25maXJtYXRpb25BZGRyZXNzQ2hhbmdlUmVzcG9uc2USQAoHYWRkcmVzcxgBIAEoCzIvLmNvbnRyb2xwbGFuZS52MS5HZXRDb25maXJtYXRpb25BZGRyZXNzUmVzcG9uc2UiKAomQ2FuY2VsQ29uZmlybWF0aW9uQWRkcmVzc0NoYW5nZVJlcXVlc3QiPAonQ2FuY2VsQ29uZmlybWF0aW9uQWRkcmVzc0NoYW5nZVJlc3BvbnNlEhEKCWNhbmNlbGxlZBgBIAEoCCr7AQoZQ29uZmlybWF0aW9uQWRkcmVzc1N0YXR1cxIrCidDT05GSVJNQVRJT05fQUREUkVTU19TVEFUVVNfVU5TUEVDSUZJRUQQABIjCh9DT05GSVJNQVRJT05fQUREUkVTU19TVEFUVVNfU0VUEAESMgouQ09ORklSTUFUSU9OX0FERFJFU1NfU1RBVFVTX05FRURTX0NPTkZJUk1BVElPThACEisKJ0NPTkZJUk1BVElPTl9BRERSRVNTX1NUQVRVU19VTkFWQUlMQUJMRRADEisKJ0NPTkZJUk1BVElPTl9BRERSRVNTX1NUQVRVU19VTkNPTkZJUk1FRBAEMskOCgtVc2VyU2VydmljZRJpCg5HZXRDdXJyZW50VXNlchImLmNvbnRyb2xwbGFuZS52MS5HZXRDdXJyZW50VXNlclJlcXVlc3QaJy5jb250cm9scGxhbmUudjEuR2V0Q3VycmVudFVzZXJSZXNwb25zZSIGorsYAggBErsBCg1VcGRhdGVQcm9maWxlEiUuY29udHJvbHBsYW5lLnYxLlVwZGF0ZVByb2ZpbGVSZXF1ZXN0GiYuY29udHJvbHBsYW5lLnYxLlVwZGF0ZVByb2ZpbGVSZXNwb25zZSJborsYVwgBOlM6UXBlcnNvbmFsIGFjY291bnQgYW5kIGJpbGxpbmcgc2VsZi1zZXJ2aWNlLCBub3Qgb3JnIGFjdGl2aXR5OyBhdWRpdF9sb2cgcmVjb3JkcyBpdBLKAQoSQ29tcGxldGVPbmJvYXJkaW5nEiouY29udHJvbHBsYW5lLnYxLkNvbXBsZXRlT25ib2FyZGluZ1JlcXVlc3QaKy5jb250cm9scGxhbmUudjEuQ29tcGxldGVPbmJvYXJkaW5nUmVzcG9uc2UiW6K7GFcIATpTOlFwZXJzb25hbCBhY2NvdW50IGFuZCBiaWxsaW5nIHNlbGYtc2VydmljZSwgbm90IG9yZyBhY3Rpdml0eTsgYXVkaXRfbG9nIHJlY29yZHMgaXQS2QEKFlByZXZpZXdBY2NvdW50RGVsZXRpb24SLi5jb250cm9scGxhbmUudjEuUHJldmlld0FjY291bnREZWxldGlvblJlcXVlc3QaLy5jb250cm9scGxhbmUudjEuUHJldmlld0FjY291bnREZWxldGlvblJlc3BvbnNlIl6QAgGiuxhXCAE6UzpRcGVyc29uYWwgYWNjb3VudCBhbmQgYmlsbGluZyBzZWxmLXNlcnZpY2UsIG5vdCBvcmcgYWN0aXZpdHk7IGF1ZGl0X2xvZyByZWNvcmRzIGl0EtwBChhEZWxldGVDdXJyZW50VXNlckFjY291bnQSMC5jb250cm9scGxhbmUudjEuRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVxdWVzdBoxLmNvbnRyb2xwbGFuZS52MS5EZWxldGVDdXJyZW50VXNlckFjY291bnRSZXNwb25zZSJborsYVwgBOlM6UXBlcnNvbmFsIGFjY291bnQgYW5kIGJpbGxpbmcgc2VsZi1zZXJ2aWNlLCBub3Qgb3JnIGFjdGl2aXR5OyBhdWRpdF9sb2cgcmVjb3JkcyBpdBLNAQoWR2V0Q29uZmlybWF0aW9uQWRkcmVzcxIuLmNvbnRyb2xwbGFuZS52MS5HZXRDb25maXJtYXRpb25BZGRyZXNzUmVxdWVzdBovLmNvbnRyb2xwbGFuZS52MS5HZXRDb25maXJtYXRpb25BZGRyZXNzUmVzcG9uc2UiUpACAaK7GEsIATpHOkVwZXJzb25hbCBhY2NvdW50IHNlbGYtc2VydmljZSwgbm90IG9yZyBhY3Rpdml0eTsgYXVkaXRfbG9nIHJlY29yZHMgaXQS4gEKHkJlZ2luQ29uZmlybWF0aW9uQWRkcmVzc0NoYW5nZRI2LmNvbnRyb2xwbGFuZS52MS5CZWdpbkNvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2VSZXF1ZXN0GjcuY29udHJvbHBsYW5lLnYxLkJlZ2luQ29uZmlybWF0aW9uQWRkcmVzc0NoYW5nZVJlc3BvbnNlIk+iuxhLCAE6RzpFcGVyc29uYWwgYWNjb3VudCBzZWxmLXNlcnZpY2UsIG5vdCBvcmcgYWN0aXZpdHk7IGF1ZGl0X2xvZyByZWNvcmRzIGl0EusBCiFDb21wbGV0ZUNvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2USOS5jb250cm9scGxhbmUudjEuQ29tcGxldGVDb25maXJtYXRpb25BZGRyZXNzQ2hhbmdlUmVxdWVzdBo6LmNvbnRyb2xwbGFuZS52MS5Db21wbGV0ZUNvbmZpcm1hdGlvbkFkZHJlc3NDaGFuZ2VSZXNwb25zZSJPorsYSwgBOkc6RXBlcnNvbmFsIGFjY291bnQgc2VsZi1zZXJ2aWNlLCBub3Qgb3JnIGFjdGl2aXR5OyBhdWRpdF9sb2cgcmVjb3JkcyBpdBLlAQofQ2FuY2VsQ29uZmlybWF0aW9uQWRkcmVzc0NoYW5nZRI3LmNvbnRyb2xwbGFuZS52MS5DYW5jZWxDb25maXJtYXRpb25BZGRyZXNzQ2hhbmdlUmVxdWVzdBo4LmNvbnRyb2xwbGFuZS52MS5DYW5jZWxDb25maXJtYXRpb25BZGRyZXNzQ2hhbmdlUmVzcG9uc2UiT6K7GEsIATpHOkVwZXJzb25hbCBhY2NvdW50IHNlbGYtc2VydmljZSwgbm90IG9yZyBhY3Rpdml0eTsgYXVkaXRfbG9nIHJlY29yZHMgaXRCzwEKE2NvbS5jb250cm9scGxhbmUudjFCCVVzZXJQcm90b1ABWlBnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvdXNlci92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_controlplane_v1_shared, file_forge_v1_forge, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message controlplane.v1.GetCurrentUserRequest
@@ -415,31 +415,35 @@ export const GetConfirmationAddressRequestSchema: GenMessage<GetConfirmationAddr
   messageDesc(file_services_user_v1_user, 15);
 
 /**
+ * The caller's saved security-code address and its verification status.
+ * Address values in this response are masked.
+ *
  * @generated from message controlplane.v1.GetConfirmationAddressResponse
  */
 export type GetConfirmationAddressResponse = Message<"controlplane.v1.GetConfirmationAddressResponse"> & {
   /**
+   * Whether an address is saved or additional verification is needed.
+   *
    * @generated from field: controlplane.v1.ConfirmationAddressStatus status = 1;
    */
   status: ConfirmationAddressStatus;
 
   /**
-   * The confirmation address, masked (j***@example.com). Empty unless SET.
+   * Saved address, masked. Empty when none is saved.
    *
    * @generated from field: string address = 2;
    */
   address: string;
 
   /**
-   * The address a change is confirmed from, masked.
+   * Address used to verify a requested change, masked.
    *
    * @generated from field: string confirm_from = 3;
    */
   confirmFrom: string;
 
   /**
-   * An open change request: the new address, masked, and when its codes
-   * expire.
+   * Destination of a pending address change, masked.
    *
    * @generated from field: string pending_to = 4;
    */
@@ -451,12 +455,11 @@ export type GetConfirmationAddressResponse = Message<"controlplane.v1.GetConfirm
   pendingExpiresAt?: Timestamp | undefined;
 
   /**
-   * Codes follow this status now. False while the confirmation address is
-   * being introduced: every code still goes to the sign-in address.
+   * The pending change sent one code, to confirm_from.
    *
-   * @generated from field: bool enforced = 6;
+   * @generated from field: bool pending_one_code = 6;
    */
-  enforced: boolean;
+  pendingOneCode: boolean;
 };
 
 /**
@@ -488,7 +491,7 @@ export const BeginConfirmationAddressChangeRequestSchema: GenMessage<BeginConfir
  */
 export type BeginConfirmationAddressChangeResponse = Message<"controlplane.v1.BeginConfirmationAddressChangeResponse"> & {
   /**
-   * Where the two codes went, masked.
+   * Where the codes went, masked.
    *
    * @generated from field: string from_sent_to = 1;
    */
@@ -505,8 +508,7 @@ export type BeginConfirmationAddressChangeResponse = Message<"controlplane.v1.Be
   expiresAt?: Timestamp | undefined;
 
   /**
-   * The new address is the one on record: one code was sent, typed as
-   * from_code.
+   * One code was sent, to from_sent_to; type it as from_code.
    *
    * @generated from field: bool one_code = 4;
    */
@@ -532,7 +534,7 @@ export type CompleteConfirmationAddressChangeRequest = Message<"controlplane.v1.
   fromCode: string;
 
   /**
-   * The code sent to the new address; empty when one_code.
+   * The code sent to the new address; empty when one code was sent.
    *
    * @generated from field: string to_code = 2;
    */
@@ -581,6 +583,8 @@ export const CancelConfirmationAddressChangeRequestSchema: GenMessage<CancelConf
  */
 export type CancelConfirmationAddressChangeResponse = Message<"controlplane.v1.CancelConfirmationAddressChangeResponse"> & {
   /**
+   * False when there was no open request.
+   *
    * @generated from field: bool cancelled = 1;
    */
   cancelled: boolean;
@@ -594,7 +598,7 @@ export const CancelConfirmationAddressChangeResponseSchema: GenMessage<CancelCon
   messageDesc(file_services_user_v1_user, 22);
 
 /**
- * Where a person's confirmation address stands.
+ * The verification status of the caller's security-code address.
  *
  * @generated from enum controlplane.v1.ConfirmationAddressStatus
  */
@@ -605,31 +609,28 @@ export enum ConfirmationAddressStatus {
   UNSPECIFIED = 0,
 
   /**
-   * Codes go to address.
+   * An address is saved.
    *
    * @generated from enum value: CONFIRMATION_ADDRESS_STATUS_SET = 1;
    */
   SET = 1,
 
   /**
-   * Codes are refused until the person confirms an address with a code sent
-   * to confirm_from.
+   * Verify an address using confirm_from.
    *
    * @generated from enum value: CONFIRMATION_ADDRESS_STATUS_NEEDS_CONFIRMATION = 2;
    */
   NEEDS_CONFIRMATION = 2,
 
   /**
-   * Nothing on record to confirm an address from: codes are refused, and
-   * support can help.
+   * Self-service verification is unavailable; contact support.
    *
    * @generated from enum value: CONFIRMATION_ADDRESS_STATUS_UNAVAILABLE = 3;
    */
   UNAVAILABLE = 3,
 
   /**
-   * No address confirmed yet: codes go to the sign-in address (confirm_from)
-   * until the person confirms one.
+   * No security-code address has been verified.
    *
    * @generated from enum value: CONFIRMATION_ADDRESS_STATUS_UNCONFIRMED = 4;
    */
@@ -709,10 +710,10 @@ export const UserService: GenService<{
     output: typeof DeleteCurrentUserAccountResponseSchema;
   },
   /**
-   * GetConfirmationAddress is where the caller's security codes go: the
-   * confirmation address every emailed one-time code (protected secrets,
-   * database restores, app deletion, change approvals) is sent to. It is
-   * kept apart from the sign-in address and never follows it. Masked.
+   * GetConfirmationAddress returns the caller's saved security-code address
+   * and its verification status. Address values are masked. A person signed
+   * in to the web app only. Where the feature is not available the reason is
+   * confirmation_address_not_available.
    *
    * @generated from rpc controlplane.v1.UserService.GetConfirmationAddress
    */
@@ -722,12 +723,9 @@ export const UserService: GenService<{
     output: typeof GetConfirmationAddressResponseSchema;
   },
   /**
-   * BeginConfirmationAddressChange asks to make new_address the caller's
-   * confirmation address. It emails one code to the address on record
-   * (confirm_from) and one to new_address; both, typed back, make the change.
-   * A signed-in person only: a token or CLI login is refused. Without an
-   * address on record to confirm from, the reason is
-   * confirmation_address_no_anchor and the person is pointed to support.
+   * BeginConfirmationAddressChange asks to save new_address. A code is
+   * emailed to the address on record (confirm_from) and one to new_address;
+   * when they are the same, one code. A person signed in to the web app only.
    *
    * @generated from rpc controlplane.v1.UserService.BeginConfirmationAddressChange
    */
@@ -737,10 +735,10 @@ export const UserService: GenService<{
     output: typeof BeginConfirmationAddressChangeResponseSchema;
   },
   /**
-   * CompleteConfirmationAddressChange redeems the two codes. On success every
-   * open security approval of the caller is cancelled and the replaced
-   * address is told. A wrong, expired or used code is one error, reason
-   * confirmation_code_invalid.
+   * CompleteConfirmationAddressChange redeems the codes of the caller's open
+   * request and saves the address. A wrong, expired or used code is one
+   * error, reason confirmation_code_invalid. A person signed in to the web
+   * app only.
    *
    * @generated from rpc controlplane.v1.UserService.CompleteConfirmationAddressChange
    */
@@ -751,7 +749,7 @@ export const UserService: GenService<{
   },
   /**
    * CancelConfirmationAddressChange withdraws the caller's open request: its
-   * codes stop working.
+   * codes stop working. A person signed in to the web app only.
    *
    * @generated from rpc controlplane.v1.UserService.CancelConfirmationAddressChange
    */

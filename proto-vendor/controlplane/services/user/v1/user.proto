@@ -69,10 +69,10 @@ service UserService {
     };
   }
 
-  // GetConfirmationAddress is where the caller's security codes go: the
-  // confirmation address every emailed one-time code (protected secrets,
-  // database restores, app deletion, change approvals) is sent to. It is
-  // kept apart from the sign-in address and never follows it. Masked.
+  // GetConfirmationAddress returns the caller's saved security-code address
+  // and its verification status. Address values are masked. A person signed
+  // in to the web app only. Where the feature is not available the reason is
+  // confirmation_address_not_available.
   rpc GetConfirmationAddress(GetConfirmationAddressRequest) returns (GetConfirmationAddressResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
@@ -80,22 +80,19 @@ service UserService {
       activity: {none: "personal account self-service, not org activity; audit_log records it"}
     };
   }
-  // BeginConfirmationAddressChange asks to make new_address the caller's
-  // confirmation address. It emails one code to the address on record
-  // (confirm_from) and one to new_address; both, typed back, make the change.
-  // A signed-in person only: a token or CLI login is refused. Without an
-  // address on record to confirm from, the reason is
-  // confirmation_address_no_anchor and the person is pointed to support.
+  // BeginConfirmationAddressChange asks to save new_address. A code is
+  // emailed to the address on record (confirm_from) and one to new_address;
+  // when they are the same, one code. A person signed in to the web app only.
   rpc BeginConfirmationAddressChange(BeginConfirmationAddressChangeRequest) returns (BeginConfirmationAddressChangeResponse) {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "personal account self-service, not org activity; audit_log records it"}
     };
   }
-  // CompleteConfirmationAddressChange redeems the two codes. On success every
-  // open security approval of the caller is cancelled and the replaced
-  // address is told. A wrong, expired or used code is one error, reason
-  // confirmation_code_invalid.
+  // CompleteConfirmationAddressChange redeems the codes of the caller's open
+  // request and saves the address. A wrong, expired or used code is one
+  // error, reason confirmation_code_invalid. A person signed in to the web
+  // app only.
   rpc CompleteConfirmationAddressChange(CompleteConfirmationAddressChangeRequest) returns (CompleteConfirmationAddressChangeResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -103,7 +100,7 @@ service UserService {
     };
   }
   // CancelConfirmationAddressChange withdraws the caller's open request: its
-  // codes stop working.
+  // codes stop working. A person signed in to the web app only.
   rpc CancelConfirmationAddressChange(CancelConfirmationAddressChangeRequest) returns (CancelConfirmationAddressChangeResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -225,58 +222,55 @@ message DeleteCurrentUserAccountResponse {
   bool refund_pending = 3;
 }
 
-// Where a person's confirmation address stands.
+// The verification status of the caller's security-code address.
 enum ConfirmationAddressStatus {
   CONFIRMATION_ADDRESS_STATUS_UNSPECIFIED = 0;
-  // Codes go to address.
+  // An address is saved.
   CONFIRMATION_ADDRESS_STATUS_SET = 1;
-  // Codes are refused until the person confirms an address with a code sent
-  // to confirm_from.
+  // Verify an address using confirm_from.
   CONFIRMATION_ADDRESS_STATUS_NEEDS_CONFIRMATION = 2;
-  // Nothing on record to confirm an address from: codes are refused, and
-  // support can help.
+  // Self-service verification is unavailable; contact support.
   CONFIRMATION_ADDRESS_STATUS_UNAVAILABLE = 3;
-  // No address confirmed yet: codes go to the sign-in address (confirm_from)
-  // until the person confirms one.
+  // No security-code address has been verified.
   CONFIRMATION_ADDRESS_STATUS_UNCONFIRMED = 4;
 }
 
 message GetConfirmationAddressRequest {}
 
+// The caller's saved security-code address and its verification status.
+// Address values in this response are masked.
 message GetConfirmationAddressResponse {
+  // Whether an address is saved or additional verification is needed.
   ConfirmationAddressStatus status = 1;
-  // The confirmation address, masked (j***@example.com). Empty unless SET.
+  // Saved address, masked. Empty when none is saved.
   string address = 2;
-  // The address a change is confirmed from, masked.
+  // Address used to verify a requested change, masked.
   string confirm_from = 3;
-  // An open change request: the new address, masked, and when its codes
-  // expire.
+  // Destination of a pending address change, masked.
   string pending_to = 4;
   google.protobuf.Timestamp pending_expires_at = 5;
-  // Codes follow this status now. False while the confirmation address is
-  // being introduced: every code still goes to the sign-in address.
-  bool enforced = 6;
+  // The pending change sent one code, to confirm_from.
+  bool pending_one_code = 6;
 }
 
 message BeginConfirmationAddressChangeRequest {
-  string new_address = 1;
+  string new_address = 1 [debug_redact = true];
 }
 
 message BeginConfirmationAddressChangeResponse {
-  // Where the two codes went, masked.
+  // Where the codes went, masked.
   string from_sent_to = 1;
   string to_sent_to = 2;
   google.protobuf.Timestamp expires_at = 3;
-  // The new address is the one on record: one code was sent, typed as
-  // from_code.
+  // One code was sent, to from_sent_to; type it as from_code.
   bool one_code = 4;
 }
 
 message CompleteConfirmationAddressChangeRequest {
   // The code sent to the address on record.
-  string from_code = 1;
-  // The code sent to the new address; empty when one_code.
-  string to_code = 2;
+  string from_code = 1 [debug_redact = true];
+  // The code sent to the new address; empty when one code was sent.
+  string to_code = 2 [debug_redact = true];
 }
 
 message CompleteConfirmationAddressChangeResponse {
@@ -286,5 +280,6 @@ message CompleteConfirmationAddressChangeResponse {
 message CancelConfirmationAddressChangeRequest {}
 
 message CancelConfirmationAddressChangeResponse {
+  // False when there was no open request.
   bool cancelled = 1;
 }
