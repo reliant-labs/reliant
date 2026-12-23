@@ -199,7 +199,8 @@ temporal_worker = fw.Workload {
 # and the preview tunnel listener (PREVIEW_TUNNEL_PORT) workspace-proxy
 # forwards self-hosted machines' preview requests to. That one is never
 # exposed: only workspace-proxy may reach it (control-plane's NetworkPolicy),
-# and every request must carry an internal-service token.
+# and every request must carry a preview grant for its machine and port
+# (PREVIEW_GRANT_KEYS).
 daemon_gateway = fw.Workload {
     name = "daemon-gateway"
     kind = "service"

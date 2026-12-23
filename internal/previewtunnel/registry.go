@@ -20,7 +20,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/time/rate"
 
-	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/daemonquery"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/natsutil"
@@ -38,6 +37,11 @@ const (
 	// 16 MiB/s, far past what a dev preview needs, low enough that one
 	// machine cannot take a replica's network.
 	DefaultMaxBytesPerSecond = 16 << 20
+	// DefaultMaxConnectionAge is how long one forwarded connection (a
+	// request, an open WebSocket, an event stream) may stay open on the
+	// grant it was opened with; GatewayConfig
+	// preview_tunnel_max_connection_age.
+	DefaultMaxConnectionAge = 12 * time.Hour
 )
 
 // Config configures a Registry.
@@ -46,9 +50,14 @@ type Config struct {
 	// where workspace-proxy reaches its tunnel listener (ResolveEndpoint).
 	// Empty answers no lookups, so no request is ever routed here.
 	Endpoint string
-	// InternalSecret verifies workspace-proxy's internal-service token
-	// (auth.ValidInternalServiceBearer). Empty refuses every request.
-	InternalSecret string
+	// Grants verifies the preview grant every request carries (grant.go).
+	// No keys refuses every request.
+	Grants GrantConfig
+	// MaxConnectionAge ends a forwarded connection (an open WebSocket, an
+	// event stream, a slow request) this long after it opened; 0 is
+	// DefaultMaxConnectionAge. A grant is checked when the connection
+	// opens, so this bounds how long one grant keeps a connection open.
+	MaxConnectionAge time.Duration
 	// MaxConnections caps one machine's connections; 0 is
 	// DefaultMaxConnections.
 	MaxConnections int
@@ -68,6 +77,7 @@ type Config struct {
 // keeps serving the requests in flight on it.
 type Registry struct {
 	cfg    Config
+	grants *grantVerifier
 	meters *meters
 	// lookups is this replica's one subscription to every machine's lookup;
 	// nil when it answers none.
@@ -100,14 +110,24 @@ func NewRegistry(cfg Config, nc *nats.Conn) (*Registry, error) {
 	if cfg.MaxBytesPerSecond <= 0 {
 		cfg.MaxBytesPerSecond = DefaultMaxBytesPerSecond
 	}
-	if cfg.InternalSecret == "" {
-		logging.Warn(logPrefix + " No internal-service secret (INTERNAL_SERVICE_SECRET): the tunnel listener refuses every request")
+	if cfg.MaxConnectionAge <= 0 {
+		cfg.MaxConnectionAge = DefaultMaxConnectionAge
+	}
+	grants, err := newGrantVerifier(cfg.Grants)
+	switch {
+	case err != nil:
+		// A gateway serves every machine's daemon stream; a preview key it
+		// cannot read refuses previews, not the gateway.
+		logging.Error(logPrefix+" Preview grant keys are misconfigured: the tunnel listener refuses every request", "error", err)
+	case grants == nil:
+		logging.Warn(logPrefix + " No preview grant keys (PREVIEW_GRANT_KEYS): the tunnel listener refuses every request")
 	}
 	if cfg.Endpoint == "" {
 		logging.Warn(logPrefix + " No tunnel endpoint to advertise: this replica answers no preview tunnel lookups")
 	}
 	r := &Registry{
 		cfg:    cfg,
+		grants: grants,
 		meters: newMeters(cfg.MeterProvider),
 		routes: make(map[string]*Tunnel),
 		live:   make(map[*Tunnel]struct{}),
@@ -277,46 +297,148 @@ func (r *Registry) forget(t *Tunnel) {
 
 // ServeHTTP is the tunnel listener's handler: workspace-proxy's forwarded
 // preview request, `<METHOD> /<userPort>/<path>` with the X-Reliant-Tunnel-*
-// headers, sent through the machine's tunnel. The internal token is checked
-// before anything else, and both tunnel headers are removed before the
-// request goes on.
+// headers, sent through the machine's tunnel. Before anything else it checks
+// the request's preview grant (grant.go): signed by a configured key, for
+// exactly the machine the request names and the port its path starts with.
+// Both tunnel headers are removed before the request goes on, and the
+// forwarded connection ends MaxConnectionAge after it opened.
 func (r *Registry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	if !auth.ValidInternalServiceBearer(req.Header.Get(HeaderAuthorization), r.cfg.InternalSecret) {
-		r.refuse(w, req, http.StatusUnauthorized, refusalUnauthorized, "")
-		return
-	}
-	daemonID := strings.TrimSpace(req.Header.Get(HeaderDaemon))
+	authz, authzOK := singleHeader(req.Header, HeaderAuthorization)
+	daemonID, daemonOK := singleHeader(req.Header, HeaderDaemon)
 	req.Header.Del(HeaderAuthorization)
 	req.Header.Del(HeaderDaemon)
-	if daemonID == "" {
-		r.refuse(w, req, http.StatusBadRequest, refusalBadRequest, "")
+	switch {
+	case authzOK == headerRepeated || daemonOK != headerOne:
+		r.refuse(w, req, http.StatusBadRequest, refusalBadRequest, "", "")
+		return
+	case authzOK == headerAbsent:
+		r.refuseGrant(w, req, http.StatusUnauthorized, GrantMissing, "")
 		return
 	}
+	port, ok := RequestPort(req)
+	if !ok {
+		r.refuse(w, req, http.StatusBadRequest, refusalBadRequest, "", "")
+		return
+	}
+	token, ok := strings.CutPrefix(authz, "Bearer ")
+	if !ok || token == "" || strings.ContainsAny(token, " \t") {
+		r.refuseGrant(w, req, http.StatusUnauthorized, GrantMissing, "")
+		return
+	}
+	grant, reason, kid := r.grants.verify(token)
+	switch {
+	case grant == nil:
+		r.refuseGrant(w, req, http.StatusUnauthorized, reason, kid)
+		return
+	case grant.MachineID != daemonID:
+		r.refuseGrant(w, req, http.StatusForbidden, GrantOtherMachine, kid)
+		return
+	case grant.Port != port:
+		r.refuseGrant(w, req, http.StatusForbidden, GrantOtherPort, kid)
+		return
+	}
+
 	t := r.route(daemonID)
 	if t == nil || !t.heardRecently() {
-		r.refuse(w, req, http.StatusServiceUnavailable, refusalNoTunnel, ErrorNoTunnel)
+		r.refuse(w, req, http.StatusServiceUnavailable, refusalNoTunnel, ErrorNoTunnel, "")
 		return
 	}
 	switch t.acquire() {
 	case acquireClosed:
-		r.refuse(w, req, http.StatusServiceUnavailable, refusalNoTunnel, ErrorNoTunnel)
+		r.refuse(w, req, http.StatusServiceUnavailable, refusalNoTunnel, ErrorNoTunnel, "")
 		return
 	case acquireAtCap:
-		r.refuse(w, req, http.StatusTooManyRequests, refusalLimit, ErrorLimit)
+		r.refuse(w, req, http.StatusTooManyRequests, refusalLimit, ErrorLimit, "")
 		return
 	}
 	defer t.release()
+	// The grant was checked as the connection opened. An upgraded one (a
+	// WebSocket) lives on past this check: ReverseProxy closes it when the
+	// request's context ends, which is at the latest here, or when the
+	// tunnel does.
+	ctx, cancel := context.WithTimeout(req.Context(), r.cfg.MaxConnectionAge)
+	defer cancel()
+	req = req.WithContext(ctx)
 	r.meters.requests.Add(req.Context(), 1)
 	t.requests.Add(1)
 	t.proxy.ServeHTTP(w, req)
 }
 
-func (r *Registry) refuse(w http.ResponseWriter, req *http.Request, status int, reason refusal, tunnelError string) {
+// headerCount is how many values a request carried for a header.
+type headerCount int
+
+const (
+	headerAbsent headerCount = iota
+	headerOne
+	headerRepeated
+)
+
+// singleHeader is name's one value. Repeated, or present but empty, is not
+// one value: a request must not leave the listener to choose.
+func singleHeader(h http.Header, name string) (string, headerCount) {
+	switch vals := h.Values(name); {
+	case len(vals) == 0:
+		return "", headerAbsent
+	case len(vals) > 1:
+		return "", headerRepeated
+	case vals[0] == "":
+		return "", headerAbsent
+	default:
+		return vals[0], headerOne
+	}
+}
+
+// RequestPort is the port a forwarded request's path starts with, read from
+// the path exactly as the listener forwards it (URL.EscapedPath, which is
+// what the machine receives): `/<port>` or `/<port>/...`, the port a decimal
+// 1-65535 with no sign or leading zero. A request in any other form is
+// refused, as is a path the machine or a server behind it could read as
+// another: an encoded slash or backslash, a backslash, or a "." or ".."
+// segment, encoded or not.
+func RequestPort(req *http.Request) (int, bool) {
+	if !strings.HasPrefix(req.RequestURI, "/") {
+		return 0, false // absolute-form, authority-form or "*"
+	}
+	path := req.URL.EscapedPath()
+	seg, rest, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	port, ok := parseGrantPort([]byte(seg))
+	if !ok || !strings.HasPrefix(path, "/") {
+		return 0, false
+	}
+	lower := strings.ToLower(path)
+	if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") || strings.Contains(path, "\\") {
+		return 0, false
+	}
+	for _, s := range strings.Split(rest, "/") {
+		switch strings.ReplaceAll(strings.ToLower(s), "%2e", ".") {
+		case ".", "..":
+			return 0, false
+		}
+	}
+	return port, true
+}
+
+// refuseGrant refuses a request whose grant does not let it through. The log
+// line carries the reason and the grant's key id, never the grant.
+func (r *Registry) refuseGrant(w http.ResponseWriter, req *http.Request, status int, reason, kid string) {
+	logging.InfoContext(req.Context(), logPrefix+" Refused a request's preview grant", "reason", reason, "kid", kid)
+	metric := refusalUnauthorized
+	if status == http.StatusForbidden {
+		metric = refusalForbidden
+	}
+	r.refuse(w, req, status, metric, ErrorGrant, reason)
+}
+
+func (r *Registry) refuse(w http.ResponseWriter, req *http.Request, status int, reason refusal, tunnelError, detail string) {
 	r.meters.refuse(req.Context(), reason)
 	if tunnelError != "" {
 		w.Header().Set(HeaderError, tunnelError)
 	}
-	http.Error(w, string(reason), status)
+	body := string(reason)
+	if detail != "" {
+		body += ": " + detail
+	}
+	http.Error(w, body, status)
 }
 
 // Tunnel is one machine's preview tunnel on this replica.
@@ -536,7 +658,7 @@ func (t *Tunnel) proxyError(w http.ResponseWriter, req *http.Request, err error)
 		return // the client left
 	}
 	if errors.Is(err, errNoSession) {
-		t.r.refuse(w, req, http.StatusServiceUnavailable, refusalNoTunnel, ErrorNoTunnel)
+		t.r.refuse(w, req, http.StatusServiceUnavailable, refusalNoTunnel, ErrorNoTunnel, "")
 		return
 	}
 	logging.WarnContext(req.Context(), logPrefix+" Request through the preview tunnel failed", "daemonID", t.daemonID, "error", err)
