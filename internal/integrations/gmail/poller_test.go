@@ -457,3 +457,96 @@ func TestPollRecoversFromARevokedTokenByRefreshing(t *testing.T) {
 	assert.Equal(t, httpaction.CodeNeedsReauth, ce.Code)
 	assert.Equal(t, 1, calls, "one refresh per rejection, never a retry loop")
 }
+
+// drainBurst polls from cursor until total messages are delivered, at most
+// polls times. It checks that every poll reads at most MaxItemsPerPoll
+// messages and moves the cursor, and that no message is delivered twice.
+func drainBurst(t *testing.T, f *fakeGmail, p gmail.Service, cursor string, total, polls int) (delivered map[string]bool, used int) {
+	t.Helper()
+	delivered = map[string]bool{}
+	for ; used < polls && len(delivered) < total; used++ {
+		f.reset()
+		res, err := f.poll(p, cursor)
+		require.NoError(t, err)
+		reads := 0
+		for _, r := range f.requests() {
+			if strings.HasPrefix(r.Path, prefix+"/messages/") {
+				reads++
+			}
+		}
+		assert.LessOrEqual(t, reads, gmail.MaxItemsPerPoll, "messages read in poll %d", used+1)
+		require.NotEqual(t, cursor, res.Cursor, "poll %d moved the cursor", used+1)
+		for _, it := range res.Items {
+			assert.False(t, delivered[it.ID], "message %s delivered twice", it.ID)
+			delivered[it.ID] = true
+		}
+		cursor = res.Cursor
+	}
+	res, err := f.poll(p, cursor)
+	require.NoError(t, err)
+	assert.Empty(t, res.Items, "nothing is left after the burst")
+	return delivered, used
+}
+
+func burstIDs(base, n int) []string {
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("%06x", base+i)
+	}
+	return ids
+}
+
+// One history record can add many messages. A poll still reads at most
+// MaxItemsPerPoll of them and stores where it stopped inside the record, so
+// the next poll carries on from the next message: none is read twice or
+// skipped.
+func TestPollReadsARecordOfManyMessagesOverSeveralPolls(t *testing.T) {
+	f := newFakeGmail(t)
+	p := f.poller()
+	cursor := f.baseline(p).Cursor
+	const total = 2*gmail.MaxItemsPerPoll + 50
+	f.inboxRecord(burstIDs(0xb00000, total))
+	delivered, polls := drainBurst(t, f, p, cursor, total, 5)
+	assert.Len(t, delivered, total, "every message of the record fires")
+	assert.Equal(t, 3, polls)
+}
+
+// Pages of history records adding different numbers of messages, so a page
+// boundary falls short of the cap and the next page would pass it: reads stay
+// within the cap and every message is delivered once.
+func TestPollReadsPartlyFilledPagesWithinTheCap(t *testing.T) {
+	f := newFakeGmail(t)
+	f.historyPageSize = 7
+	p := f.poller()
+	cursor := f.baseline(p).Cursor
+	total, next := 0, 0xc00000
+	for i := range 40 {
+		n := []int{1, 3, 1, 9, 2}[i%5]
+		f.inboxRecord(burstIDs(next, n))
+		next += n
+		total += n
+	}
+	delivered, _ := drainBurst(t, f, p, cursor, total, 10)
+	assert.Len(t, delivered, total)
+}
+
+// A cursor stored by the release before inside-record cursors (a bare
+// history id) is read as before, and one this package cannot parse
+// re-baselines rather than failing forever.
+func TestPollReadsABareHistoryIDAndRebaselinesAMalformedCursor(t *testing.T) {
+	f := newFakeGmail(t)
+	p := f.poller()
+	cursor := f.baseline(p).Cursor
+	f.inbox("d00001", "ann@x.com", "after the baseline")
+	res, err := f.poll(p, cursor)
+	require.NoError(t, err)
+	require.Len(t, res.Items, 1)
+	assert.Equal(t, strconv.FormatUint(f.history, 10), res.Cursor, "a cursor at a record boundary is still a bare history id")
+
+	for _, bad := range []string{cursor + ":x", cursor + ":0", cursor + ":-1", "x:3"} {
+		res, err := f.poll(p, bad)
+		require.NoError(t, err, bad)
+		assert.NotEmpty(t, res.Gap, bad)
+		assert.Empty(t, res.Items, bad)
+	}
+}

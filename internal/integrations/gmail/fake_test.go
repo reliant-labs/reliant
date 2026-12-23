@@ -298,6 +298,26 @@ func (f *fakeGmail) addMessage(id, thread string, labels []string, headers map[s
 	f.records = append(f.records, historyRecord{id: f.history, messages: []map[string]any{{"id": id, "threadId": thread, "labelIds": labels}}})
 }
 
+// inboxRecord adds INBOX messages ids, all in one history record, as Gmail
+// does when several messages arrive at once.
+func (f *fakeGmail) inboxRecord(ids []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var added []map[string]any
+	for _, id := range ids {
+		labels := []string{"UNREAD", "INBOX"}
+		f.messages[id] = map[string]any{
+			"id": id, "threadId": "th" + id, "labelIds": labels, "snippet": "snippet of " + id, "internalDate": "1791000000000",
+			"payload": map[string]any{"mimeType": "text/plain", "body": map[string]any{"size": 0}, "headers": []any{
+				map[string]any{"name": "From", "value": "ann@x.com"}, map[string]any{"name": "Subject", "value": "batch"},
+			}},
+		}
+		added = append(added, map[string]any{"id": id, "threadId": "th" + id, "labelIds": labels})
+	}
+	f.history += 3
+	f.records = append(f.records, historyRecord{id: f.history, messages: added})
+}
+
 func (f *fakeGmail) requests() []recorded {
 	f.mu.Lock()
 	defer f.mu.Unlock()
