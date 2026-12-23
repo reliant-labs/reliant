@@ -56,6 +56,11 @@ type TestDelivery struct {
 // ID implements Provider.
 func (p *TestProvider) ID() string { return TestProviderID }
 
+// AccessRouting implements AccessRouted. The test provider stands in for
+// GitHub's access-gated routing in tests and e2e stacks, so it routes the
+// same way.
+func (p *TestProvider) AccessRouting() AccessRouting { return AccessOnly }
+
 // SignTestDelivery is the signature a sender of a test-provider delivery puts
 // in TestSignatureHeader: HMAC-SHA256 under secret over the public URL, a NUL,
 // and the body.

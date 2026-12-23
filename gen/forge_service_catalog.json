@@ -76,6 +76,8 @@
         "LLMUsageRetention",
         "LightTool",
         "LightTools",
+        "LinearAccess",
+        "LinearAccessLoop",
         "Llmusage",
         "Locks",
         "MCP",
@@ -95566,6 +95568,30 @@
       "implementation_candidates": []
     },
     {
+      "id": "LinearAccess",
+      "name": "LinearAccess",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/integrations/linearaccess.Refresher",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewLinearAccess"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "LinearAccessLoop",
+      "name": "LinearAccessLoop",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.LinearAccessLoop",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewLinearAccessLoop"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "Llmusage",
       "name": "Llmusage",
       "kind": "component",
@@ -100365,6 +100391,45 @@
       ],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LinearAccess",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LinearAccess",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LinearAccess",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
       ],
       "resolution": "composition_expression"
     },
