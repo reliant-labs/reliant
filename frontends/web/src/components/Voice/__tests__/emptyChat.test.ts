@@ -26,6 +26,7 @@ function setup() {
     audience: null as ChatAudience,
     inUse: false,
     failing: "",
+    restoreFails: 0,
     /** What happens as the chat is archived. */
     meanwhile: () => undefined as void,
   };
@@ -57,7 +58,12 @@ function setup() {
       world.chat.activity = ChatActivity.ERROR; // its setup turn was stopped
       world.meanwhile();
     },
-    restore: async () => void did.push("restore"),
+    restore: async () => {
+      did.push("restore");
+      if (world.restoreFails-- > 0) throw new Error("unreachable");
+    },
+    leftArchived: () => void did.push("say where it is"),
+    sleep: async () => undefined,
   } as unknown as EmptyChatDeps;
   return { world, did, run: () => putAwayIfEmpty(d, CHAT, TITLE) };
 }
@@ -111,6 +117,21 @@ describe("a call that ended with nothing said", () => {
     t.world.meanwhile = () => change(t.world);
     expect(await t.run()).toBe(false);
     expect(t.did).toEqual(["leave", "archive", "restore", "come back"]);
+  });
+
+  it("a restore that fails is tried again; when it never works the person is told where the chat is", async () => {
+    const late = (fails: number) => {
+      const t = setup();
+      t.world.restoreFails = fails;
+      t.world.meanwhile = () => void t.world.rows.push(row(MessageRole.USER, "Wait", { displayStyle: DisplayStyle.TRANSCRIPT }));
+      return t;
+    };
+    const once = late(1);
+    expect(await once.run()).toBe(false);
+    expect(once.did).toEqual(["leave", "archive", "restore", "restore", "come back"]);
+    const never = late(99);
+    expect(await never.run()).toBe(false);
+    expect(never.did).toEqual(["leave", "archive", "restore", "restore", "restore", "say where it is", "come back"]);
   });
 
   it("is restored when nobody can say whether it was archived", async () => {

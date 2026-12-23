@@ -28,10 +28,15 @@ export interface EmptyChatDeps {
   leave(chatId: string): () => void;
   archive(chatId: string): Promise<unknown>;
   restore(chatId: string): Promise<unknown>;
+  /** The chat holds something and could not be restored: the person is told where it is. */
+  leftArchived(chatId: string): void;
+  sleep?(ms: number): Promise<void>;
 }
 
 const RPC = { timeoutMs: 8_000 };
 const ROWS = 50;
+/** Waits before another try to restore a chat. */
+const RESTORE_AGAIN_MS = [1_000, 3_000];
 /** What a chat that only got its setup message can be doing. */
 const SETTING_UP = [ChatActivity.IDLE, ChatActivity.RUNNING, ChatActivity.WAITING_FOR_DAEMON];
 
@@ -88,7 +93,15 @@ export async function putAwayIfEmpty(d: EmptyChatDeps, chatId: string, title: st
     // It may have been archived all the same.
   }
   // Something arrived in between, or nobody can say: the chat is theirs again.
-  await d.restore(chatId);
+  const sleep = d.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const restore = () => d.restore(chatId).then(() => true, () => false);
+  let restored = await restore();
+  for (const ms of RESTORE_AGAIN_MS) {
+    if (restored) break;
+    await sleep(ms);
+    restored = await restore();
+  }
+  if (!restored) d.leftArchived(chatId);
   comeBack();
   return false;
 }

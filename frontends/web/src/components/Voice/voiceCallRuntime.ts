@@ -37,6 +37,7 @@ import { chatKeys } from "../../hooks/chat-queries";
 import { chatServiceKeys } from "../../hooks/chat-service-hooks_gen";
 import { flushPendingDrafts } from "../../lib/draftFlush";
 import { queryClient } from "../../lib/query-client";
+import { toast } from "../../lib/toast-manager";
 import { useAttachmentStore } from "../../store/attachmentStore";
 import { useWorkspaceStateStore } from "../../store/workspaceStateStore";
 import { createBrowserAudio } from "./audio";
@@ -149,6 +150,10 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
           leave: (chatId) => leaveChat(chatId, from),
           archive: (chatId) => setArchived(chatId, true),
           restore: (chatId) => setArchived(chatId, false),
+          leftArchived: (chatId) =>
+            toast.notify("Your voice call's chat is in the Archived list. It could not be restored.", {
+              action: { label: "Restore", onClick: () => void setArchived(chatId, false).catch((err: unknown) => toast.error(err)) },
+            }),
         },
         id,
         title,

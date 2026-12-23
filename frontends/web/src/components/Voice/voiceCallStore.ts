@@ -235,7 +235,8 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     const inCall = () => current !== call && get().chatId === id && callActive(get().phase);
     if (!(await put({ id, title: call.title, from: call.from, inCall }).catch(() => false)) || current !== call) return;
     // What went wrong stays on screen, where the call was started; trying again makes a new chat.
-    if (get().phase === "ended") get().dismiss();
+    const ended = get();
+    if (ended.phase === "ended" && !ended.voice.ended && !ended.voice.lost) ended.dismiss();
     else set({ chatId: null, arrived: false });
   }
 
