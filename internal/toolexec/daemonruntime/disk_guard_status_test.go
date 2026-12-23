@@ -15,12 +15,12 @@ func TestSweepStatus_SaysWhatTheSweepReclaimedAndWhyItKeptTheRest(t *testing.T) 
 	rep := worktreereclaim.SweepReport{
 		Mode: worktreereclaim.SweepOn, StartedAt: now.Add(-20 * time.Minute),
 		Totals: worktreereclaim.SweepTotals{
-			Seen: 727, Reclaimed: 3, ReclaimedBytes: 2 << 30, Held: 700, NeedsApproval: 24,
+			Seen: 727, Reclaimed: 3, ReclaimedBytes: 2 << 30, Held: 700, HeldBytes: 30 << 30, NeedsApproval: 24,
 			HeldByReason: map[worktreereclaim.HeldReason]int{"recently_active": 400, "archive_protocol": 200, "data": 90, "locked": 10},
 		},
 	}
 	got := sweepStatus(rep, now)
-	want := "the worktree sweep at 19:10 UTC reclaimed 3 of 727 worktrees (2.1 GB), kept 700 (recently_active 400, archive_protocol 200, data 90), 24 wait for a person's approval (`reliant worktree reclaim report` lists each)"
+	want := "the worktree sweep at 19:10 UTC reclaimed 3 of 727 worktrees (2.1 GB), kept 700 (recently_active 400, archive_protocol 200, data 90) holding about 32 GB, 24 wait for a person's approval (`reliant worktree reclaim report` lists each)"
 	if got != want {
 		t.Errorf("sweepStatus =\n%s\nwant\n%s", got, want)
 	}

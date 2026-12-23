@@ -31,6 +31,7 @@ These fields are available on **all** node types. They provide shared functional
 | `observe` | NodeObserve | No | What the node records when it finishes: span attributes, events (a decision is an event named decision) and metrics, as templates over output.*. Never fails the node |
 | `role` | string | No | The engine role this node acts in. Only reviewer, and only on a review node, which requires it (enum: reviewer) |
 | `preflight` | NodePreflight | No | Check the machine before the node's work starts (disk, /tmp, uid, tools, load); a machine that fails is never given the node, which moves to another member of its pool without spending an attempt. true, or a mapping of overrides |
+| `stall_watchdog` | string | No | How the stall watchdog, which finds runs that stopped making progress, counts this node. ignore marks a keep-alive node (a lease heartbeat that runs beside the work): while only such nodes are in flight, the run counts as idle. Only on a run node; unset, the node counts as work until its timeout (enum: ignore) |
 
 ### Thread Configuration
 
