@@ -94,7 +94,8 @@ export function relayAnswer(rows: readonly Message[], ref: string): RelayAnswer 
     for (const call of calls) {
       const asked = waiting.filter((r) => r.tool === call.toolName);
       // The agent may word an argument its own way: with one request waiting, the call is its.
-      const request = asked.find((r) => carriesOut(call, r)) ?? (asked.length === 1 ? asked[0] : undefined);
+      const exact = asked.filter((r) => carriesOut(call, r));
+      const request = exact.length === 1 ? exact[0] : asked.length === 1 ? asked[0] : undefined;
       if (request) claim(request, call);
       else if (asked.length > 1) unclaimed.push(call);
     }
@@ -102,10 +103,15 @@ export function relayAnswer(rows: readonly Message[], ref: string): RelayAnswer 
     if (calls.length > 0 || m.streamingState === StreamingState.STREAMING || !textOf(m)) continue;
 
     // The turn is over: what is still waiting was not carried out, unless a call could have been for it.
-    for (const request of waiting) {
+    const left = waiting;
+    for (const request of left) {
       const maybe = unclaimed.filter((c) => c.toolName === request.tool);
       const rivals = waiting.filter((r) => r.tool === request.tool);
+      // The same thing asked for twice, and done as often: which call is whose makes no difference.
+      const twins = left.filter((r) => r.tool === request.tool && JSON.stringify(r.args) === JSON.stringify(request.args));
+      const theirs = maybe.filter((c) => carriesOut(c, request));
       if (maybe.length === 1 && rivals.length === 1) claim(request, maybe[0]);
+      else if (twins.length > 1 && theirs.length >= twins.length) claim(request, theirs[twins.indexOf(request)]);
       else if (request.ref === ref) return maybe.length === 0 ? { kind: "no_call", reply: textOf(m) } : null;
     }
     if (mine) break;
