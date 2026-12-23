@@ -462,6 +462,42 @@ describe("MemberPermissions: levels", () => {
     await waitFor(() => expect(levelSelect()).toHaveValue("viewer"));
   });
 
+  it.each(["chip", "checkbox"])("invalidates a downgrade confirmation when an extra is revoked by %s", async (control) => {
+    const { calls } = setup(developerWithQuery(), (req) => ({
+      member: {
+        userId: req.userId, email: "dev@example.test", role: "member", scopes: req.scopes,
+        environmentGrants: req.environmentGrants?.environments ?? [],
+      },
+    }));
+    await screen.findByTestId("permissions-member-u-dev");
+
+    fireEvent.change(levelSelect(), { target: { value: "viewer" } });
+    expect(screen.getByTestId("permissions-level-confirm")).toBeInTheDocument();
+    if (control === "chip") {
+      fireEvent.click(screen.getByRole("button", { name: "Remove Query databases (db:query) from dev@example.test" }));
+    } else {
+      showIndividual();
+      fireEvent.click(box("dev@example.test db:query"));
+    }
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(levelSelect()).not.toBeDisabled());
+    expect(calls[0].scopes).not.toContain("db:query");
+    expect(screen.queryByTestId("permissions-level-confirm")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change level" })).toBeNull();
+    expect(levelSelect()).toHaveValue("developer");
+
+    // The downgrade must be picked and confirmed again against the revoked set.
+    fireEvent.change(levelSelect(), { target: { value: "viewer" } });
+    fireEvent.click(within(screen.getByTestId("permissions-level-confirm")).getByRole("button", { name: "Change level" }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect([...calls[1].scopes].sort()).toEqual(
+      ["changes:read", "deploy:read", "domain:read", "events:read", "tests:read", "vuln:read"],
+    );
+    expect(envGrantsOf(calls[1])).toEqual({ "env-prod": ["secret:write"] });
+    await waitFor(() => expect(levelSelect()).toHaveValue("viewer"));
+  });
+
   it("saves a change that only adds at once", async () => {
     const { calls } = setup();
     await screen.findByTestId("permissions-member-u-dev");

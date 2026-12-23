@@ -38,7 +38,14 @@ export function OrgWideCard(props: MemberPanelProps) {
   const { member, grantable, locked, onSave } = props;
   const headingId = useId();
   const standing = levelOf(member.scopes);
-  const [pending, setPending] = useState<{ to: LevelId; change: LevelChange } | null>(null);
+  const scopesKey = JSON.stringify([...member.scopes].sort());
+  const [pending, setPending] = useState<{ to: LevelId; change: LevelChange; scopesKey: string } | null>(null);
+
+  // A confirmation only authorizes the changes shown for its original scopes.
+  // Invalidate during render so no stale confirmation can be committed or saved.
+  if (pending && pending.scopesKey !== scopesKey) {
+    setPending(null);
+  }
 
   const save = (scopes: string[]) => onSave({ scopes, environmentGrants: member.environmentGrants });
 
@@ -49,7 +56,7 @@ export function OrgWideCard(props: MemberPanelProps) {
   const pickLevel = (to: LevelId) => {
     const change = changeLevel(member.scopes, to);
     if (change.removed.length > 0) {
-      setPending({ to, change });
+      setPending({ to, change, scopesKey });
       return;
     }
     setPending(null);
