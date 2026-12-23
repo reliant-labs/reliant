@@ -23,7 +23,7 @@ Each machine's daemon does the reclaiming, on that machine only. Before it delet
     ```
 
     ```text terminal
-    mode dry-run, pass finished 2026-11-20 09:52:48: 2 worktrees; auto-safe 1 (0K), auto-capture 0 (-), needs approval 1 (0K), held 0, reclaimed 0 (- freed)
+    mode dry-run, pass finished 2026-11-20 09:52:48: 2 worktrees; auto-safe 1 (0K), auto-capture 0 (-), needs approval 1 (0K), held 0 (about -; 0 not measured), reclaimed 0 (- freed)
 
     CLASS           OUTCOME            SIZE  IDLE      PATH                    KEY                 WHY
     auto_safe       would_reclaim      0K    144h0m0s  .../app-feature-done    p-dfe9d53e8fd8995f  clean, HEAD on a remote, idle 144h0m0s
@@ -35,7 +35,7 @@ Each machine's daemon does the reclaiming, on that machine only. Before it delet
     - **`auto_safe`**: clean, with HEAD on a remote, idle for a day. Reclaimed without asking.
     - **`auto_capture`**: its only unsaved work is commits on no remote, commits on no branch, or files a tool writes (`.forge/`, `gen/`, `*_gen.go`, `*_gen.json`, `*-hooks.ts`, an untracked `node_modules` or build output, a file marked `Code generated ... DO NOT EDIT.`), idle for three days. Captured, then reclaimed without asking: the capture holds every byte of that work, so `reliant worktree restore` brings it back.
     - **`needs_approval`**: holds other work only it has (a hand edit to any other file, with or without unpushed commits beside it), idle for about five days. Removed only after a person approves it.
-    - **`held`**: kept, with the reason in **WHY**. A worktree a process is using is one example.
+    - **`held`**: kept, with the reason in **WHY**. A worktree a process is using is one example. The summary line says about how much disk the held ones keep, and how many were not measured: one that was used recently is held without reading its files. A `quarantined` one is a removal that stopped part-way, because a process opened it or the daemon restarted. Its work is in the capture **WHY** names, and later passes finish it.
 
     Main checkouts and clones are never reclaimed. `reliant worktree reclaim report` prints the last pass's report again, and `--roots path[:depth]` limits the scan to the directories you name.
   </Step>
