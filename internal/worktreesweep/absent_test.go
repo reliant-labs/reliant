@@ -149,7 +149,9 @@ func TestSweep_AsksEachMachineOnceADayAboutAFolderItDoesNotHave(t *testing.T) {
 			everyone := map[string][]string{"d": {"w"}, "e": {"w"}}
 			require.Equal(t, everyone, f.pass(t))
 			assert.Nil(t, f.row().DeletedAt, "a live row is never archived for it")
-			assert.Nil(t, f.row().CleanupMetadata.CheckedAt, "nor recorded as checked")
+			if m := f.row().CleanupMetadata; m != nil {
+				assert.Nil(t, m.CheckedAt, "nor recorded as checked")
+			}
 
 			// The API server restarts: what it knew is what the row stores.
 			raw, err := json.Marshal(f.row().CleanupMetadata)
