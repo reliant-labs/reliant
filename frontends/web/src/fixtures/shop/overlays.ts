@@ -38,7 +38,8 @@ import { defineFixturePack, type FixturePack } from "../transport";
 import catalogJson from "./data/catalog.json?raw";
 import { accountScenarioHandlers } from "./handlers/account";
 import { chatHandlers } from "./handlers/reliant/chats";
-import { gtmAccess, gtmHandlers } from "./handlers/reliant/gtm";
+import { gtmHandlers } from "./handlers/reliant/gtm";
+import { gtmAccess } from "./handlers/reliant/gtmAccess";
 import { serve } from "./handlers/serve";
 import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
@@ -420,7 +421,7 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   /** Tests › Cost ranked: GetTestCost answered and "test-cost" advertised (overlays/testsCost.ts). shop's story ranks no CI cost. */
   "tests-cost": () => testsCostOverlays["tests-cost"],
   /**
-   * The early-access areas granted to the shop user's org: GTM (handlers/reliant/gtm.ts gtmAccess).
+   * The early-access areas granted to the shop user's org: GTM (handlers/reliant/gtmAccess.ts).
    * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot
    * harness names it on every page, so the GTM surfaces stay covered.
    */
