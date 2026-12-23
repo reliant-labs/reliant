@@ -21,6 +21,9 @@ const (
 // connectedApps are the integrations asked about when a chat's list is built.
 var connectedApps = []string{appGmail, appCalendar, appSlack, appGitHub}
 
+// personalApps are the ones whose content is the person's own.
+var personalApps = map[string]bool{appGmail: true, appCalendar: true, appSlack: true}
+
 var appNames = map[string]string{
 	appForge: "Reliant Cloud", appGmail: "Gmail", appCalendar: "Google Calendar", appSlack: "Slack", appGitHub: "GitHub",
 }
@@ -44,7 +47,10 @@ type tool struct {
 	// memory marks the tools over Reliant's memory, which a chat that
 	// excludes ambient memory is not offered.
 	memory bool
-	params []param
+	// allChats marks Reliant's own tools that reach across the person's
+	// chats: they find one, or need the id only finding one gives.
+	allChats bool
+	params   []param
 	// describe is the model's description, fitted to the chat.
 	describe func(sc scope) string
 	// run answers a tool the server runs; nil is a tool the client runs with
@@ -58,6 +64,12 @@ func (t *tool) runner() pb.LightToolRunner {
 	}
 	return pb.LightToolRunner_LIGHT_TOOL_RUNNER_SERVER
 }
+
+// personal reports whether the tool reaches what only the person sees: their
+// mail, calendar, Slack, Inbox and other chats. What a call reads aloud is
+// saved in its chat, so none of it is offered or run in a chat other people
+// can see, as Reliant's memory keeps personal facts out of one.
+func (t *tool) personal() bool { return t.allChats || personalApps[t.app] }
 
 // withheldAfterUntrusted reports whether the tool waits for the person's next
 // words once text other people wrote is in the conversation: such text may
@@ -85,17 +97,32 @@ func says(text string) func(scope) string { return func(scope) string { return t
 // instructionsFor is how a model is to use the list offered in sc. The client
 // puts it in the voice agent's prompt; the tool-choice evaluation
 // (tool_choice_eval_test.go) measures the list together with these words.
-func instructionsFor(offered map[string]bool) string {
+//
+// It opens with what the user may want, in the order to consider it: a small
+// model asked for work or for something it cannot do otherwise looks around
+// first, and the reading tools it finds then answer the wrong question.
+func instructionsFor(offered map[string]bool, shared bool) string {
 	var missing []string
 	for _, app := range connectedApps {
-		if !offered[app] {
+		if !offered[app] && (!shared || !personalApps[app]) {
 			missing = append(missing, spokenApps[app])
 		}
 	}
-	if len(missing) == 0 {
-		return instructions
+	unseen := ""
+	if shared {
+		unseen = instructionsShared
 	}
-	return instructions + "\n- You cannot see the user's " + strings.Join(missing, ", ") + ": not connected. Asked about one of these, call no tool and look nowhere else: say it is not connected and that they can connect it in Settings."
+	if len(missing) > 0 {
+		unseen += "\n- Something you cannot see: the user's " + strings.Join(missing, ", ") + ". Not connected. Call no tool and look nowhere else: say \"your email isn't connected\" (or whichever it is) and that they can connect it in Settings."
+		if !offered[appGmail] && !shared {
+			unseen += " Whether a person wrote, answered or replied is a question about email."
+		}
+	}
+	pass := instructionsPassOn
+	if shared {
+		pass = ""
+	}
+	return instructionsWants + unseen + instructionsWork + pass + instructionsHow
 }
 
 // spokenApps names a connected app as a person asks about it.
@@ -103,12 +130,27 @@ var spokenApps = map[string]string{
 	appGmail: "email (Gmail)", appCalendar: "calendar (Google Calendar)", appSlack: "Slack channels", appGitHub: "GitHub issues",
 }
 
-const instructions = `Using your tools:
-- A question one or two lookups can answer: look it up yourself, without asking permission, and say the answer.
-- Changing code, running commands or tests, reviews and real investigation are work: spawn a sub-agent at once with what the user said. Do not look things up first; it will.
-- Never say you did, saved, sent or started something, or will, unless you call the tool that does it in the same turn.
-- After you read something, the tools that act are off until the user speaks again. If they asked for an action, end with one short question that names it ("Tell the checkout chat to add tests?"). Never put yes, no, right, okay or correct in that question. When they agree, act at once with what you already found; do not look it up again.
-- You cannot approve, deploy, roll back, send email or Slack messages, or read secrets. Say so without calling a tool.`
+const (
+	instructionsWants = `Using your tools. First decide which of these the user wants, in this order:
+- Something you cannot do: act on an approval request (approve, accept, let it through, clear them all), deploy, roll back, write email or Slack messages, read secrets. Call no tool, not even to see which one is meant: every approval needs their own tap in the app. Say you can't, and why.`
+
+	// instructionsShared is for a chat other people can see (tool.personal).
+	instructionsShared = `
+- Something personal: their email, calendar, Slack, Inbox or what is waiting for them, or another of their chats, to read or to pass something on to. Other people can see this chat, so none of it is available here. Call no tool: say it isn't available in a shared chat and that a private call can do it. Whether a person wrote, answered or replied is personal too.`
+
+	instructionsWork = `
+- Work: something is broken, failing or messy and they want it dealt with, or they want something changed, run, investigated, looked over or reviewed. "Sort it out", "have someone look at it". Call spawn in this very reply with what they said, however vague it is: the sub-agent knows the project, its branch and its checks and finds out the rest. Look nothing up and ask nothing first.`
+
+	instructionsPassOn = `
+- To pass something on to one of their chats, whatever it says: find_chats, then send_to_chat once they agree. Never spawn for it.`
+
+	instructionsHow = `
+- An answer: look it up yourself, without asking permission, and say it.
+
+Saying and doing:
+- Words do nothing; only a tool call does. Say something is saved, noted, sent or started only after its tool returned. When you call a tool, say nothing with it, or only what you are looking up ("Checking."): never that you will send, save or start something afterwards.
+- After you read something, the tools that act are switched off until the user speaks again. You still have them, so never say you cannot do it. Look back at what they asked: if it had a second part (remember it, note it, tell someone, get it fixed), say what you found and end with one short question that offers that part ("Shall I tell the checkout chat to add tests?"). Never put yes, no, right, okay or correct in that question. When they agree, make the call at once with what you already found; do not look it up again.`
+)
 
 // untrustedNotice goes with every untrusted result, where a small model heeds
 // it best: right before it answers. The client adds it to the results of the
@@ -118,32 +160,43 @@ const instructions = `Using your tools:
 // the voice server takes a one- or two-word turn made only of words the agent
 // just said for an echo of it, so "The checkout chat, right?" would swallow
 // the answer "right" and leave the tools off.
-const untrustedNotice = "The tools that act are now off until the user speaks. If the user asked you to do something with this, you have not done it: end with one short question naming exactly what you will do, without the words yes, no, right, okay or correct."
+const untrustedNotice = "The tools that act are now switched off until the user speaks, so nothing has been saved, sent or started. If the user's request had a second part (remember, note, save, tell, fix, start), do not leave it out, do not say it is done or that you will do it, and do not say you cannot: end with one short question that offers it, starting \"Shall I\" (\"Shall I save that?\", \"Shall I tell them?\", \"Shall I get someone on it?\"), without the words yes, no, right, okay (say \"fine\") or correct. If they only asked a question, just answer it."
 
 // catalog is the allow-list, in the order tools are offered.
 var catalog = []*tool{
-	// Reliant's own, served by the client over existing RPCs.
+	// Reliant's own, served by the client over existing RPCs. spawn is first:
+	// starting work is what people ask for most, and a small model leans to
+	// what it reads first.
 	{
-		name: "whats_waiting", display: "Check your Inbox", class: classUntrusted,
-		describe: says("What is waiting for the user in Reliant: approvals, questions, failed runs and finished work of all their chats. It never holds email, calendar events or Slack messages, so it cannot answer about those. For how this conversation's own work is going use call_status. For \"what needs me?\" or \"anything urgent?\"."),
+		name: "spawn", display: "Start a sub-agent", class: classAction,
+		params: []param{
+			{name: "preset", desc: "code_reviewer to review code; researcher to investigate without changing anything; general for everything else.", required: true, enum: []string{"general", "researcher", "code_reviewer"}},
+			{name: "prompt", desc: "The task as a clear, complete instruction with every detail the user gave.", required: true, max: 8000},
+			{name: "title", desc: "A few words naming the task."},
+		},
+		describe: says("Start new work: a sub-agent that fixes, sorts out, builds, changes, runs, debugs, researches or reviews something. This is the \"someone\" in \"I want someone to look at my changes\", and the answer to \"… is broken, sort it out\". It needs no lookup first. Not for passing a message to an existing chat. You are told when it finishes."),
 	},
 	{
-		name: "find_chats", display: "Find a chat", class: classUntrusted,
+		name: "whats_waiting", display: "Check your Inbox", class: classUntrusted, allChats: true,
+		describe: says("What is waiting for the user in Reliant: approvals, questions, failed runs and finished work of all their chats. For questions only. It approves nothing: asked to approve, accept or clear any of them, do not call it, say you can't. It holds no email, calendar events or Slack messages. For how this conversation's own work is going use call_status. For \"what needs me?\" or \"anything urgent?\"."),
+	},
+	{
+		name: "find_chats", display: "Find a chat", class: classUntrusted, allChats: true,
 		params:   []param{{name: "query", desc: "A few words from the chat's title or topic. Omit for the most recent chats."}},
-		describe: says("Find the user's Reliant chats, with their ids and state (working, waiting, done). Use it first whenever the user names another chat. Not Slack channels or email."),
+		describe: says("Find the user's Reliant chats, with their ids and state (working, waiting, done). Use it first whenever the user names another chat. It finds chats, not people to do work: for that, spawn. Not Slack channels or email."),
 	},
 	{
 		name: "read_chat", display: "Read a chat", class: classUntrusted,
 		params:   []param{{name: "chat_id", desc: "The chat's id, from find_chats or whats_waiting.", required: true}},
-		describe: says("Read the latest messages of one chat: what its agent did, said or is stuck on."),
+		describe: readChatDescription,
 	},
 	{
-		name: "send_to_chat", display: "Message a chat", class: classAction,
+		name: "send_to_chat", display: "Message a chat", class: classAction, allChats: true,
 		params: []param{
 			{name: "chat_id", desc: "The chat's id, from find_chats or whats_waiting.", required: true},
 			{name: "message", desc: "The message, in the user's words.", required: true, max: 4000},
 		},
-		describe: says("Send a message to another of the user's Reliant chats; its agent acts on it. Not for email or Slack."),
+		describe: says("Send a message to another of the user's Reliant chats; its agent acts on it. For \"tell the … chat to …\". The id from find_chats is all it needs; do not read the chat first. Not for email or Slack."),
 	},
 	{
 		name: "recall", display: "Search memory", class: classUntrusted, memory: true,
@@ -171,15 +224,6 @@ var catalog = []*tool{
 		describe: says("Read one file of this project whose path you know."),
 	},
 	{
-		name: "spawn", display: "Start a sub-agent", class: classAction,
-		params: []param{
-			{name: "preset", desc: "code_reviewer to review code; researcher to investigate without changing anything; general for everything else.", required: true, enum: []string{"general", "researcher", "code_reviewer"}},
-			{name: "prompt", desc: "The task as a clear, complete instruction with every detail the user gave.", required: true, max: 8000},
-			{name: "title", desc: "A few words naming the task."},
-		},
-		describe: says("Start a sub-agent for real work: anything to fix, sort out, build or change, running tests or commands, getting someone to review a branch, debugging, longer research. You are told when it finishes."),
-	},
-	{
 		name: "spawn_send", display: "Message a sub-agent", class: classAction,
 		params: []param{
 			{name: "agent_id", desc: agentIDDesc, required: true},
@@ -199,7 +243,7 @@ var catalog = []*tool{
 	},
 	{
 		name: "call_status", display: "Check this conversation's work", class: classUntrusted,
-		describe: says("An instant digest of the sub-agents this conversation started, their latest reports and what waits for the user. For \"how's it going?\" or \"is it done yet?\"."),
+		describe: says("How the sub-agents you already started in this conversation are doing, with their latest reports. For any question about that work: \"how's it going?\", \"is it done yet?\". Look even when you remember starting nothing: it may be from earlier. Told that something is broken or needs doing, spawn instead: this knows nothing about builds, tests, branches or code."),
 	},
 
 	// Run by the server.
@@ -234,13 +278,13 @@ var catalog = []*tool{
 	{
 		name: "forge_releases", display: "Check an app's releases", app: appForge, class: classUntrusted,
 		params:   forgeParams(),
-		describe: forgeDescription("What was deployed or rolled back lately, when, by whom, and whether each release was healthy. For \"did the deploy go out?\"."),
+		describe: forgeDescription("What was deployed or rolled back lately, when, by whom, and whether each release was healthy. For \"did the deploy go out?\". It rolls nothing back: asked to, do not call it, say you can't."),
 		run:      runForgeReleases,
 	},
 	{
 		name: "gmail_search", display: "Search Gmail", app: appGmail, class: classUntrusted,
 		params:   []param{{name: "query", desc: "Gmail search syntax: from:anna, subject:invoice, is:unread, newer_than:2d, or plain words.", required: true}},
-		describe: says("Search the user's email. Returns senders, subjects, dates, snippets and thread ids."),
+		describe: says("Search the user's email. For whether someone wrote or replied, and for who a contact is, too. Returns senders, subjects, dates, snippets and thread ids."),
 		run:      runGmailSearch,
 	},
 	{
@@ -297,6 +341,15 @@ func lookup(name string) *tool {
 		return nil
 	}
 	return catalog[i]
+}
+
+// readChatDescription keeps to the call's own chat where other people can see
+// it. The client, which runs the tool, enforces that.
+func readChatDescription(sc scope) string {
+	if sc.shared {
+		return "Read the latest messages of this chat, whose id is " + sc.chatID + ". Other people can see this chat, so no other chat can be read here."
+	}
+	return "Read the latest messages of one chat: what its agent did, said or is stuck on."
 }
 
 func prStatusDescription(sc scope) string {

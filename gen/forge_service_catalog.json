@@ -50197,7 +50197,7 @@
             "Activity": {
               "Mutating": false
             },
-            "Description": "ListLightTools lists the light tools this chat can use now, in the order\nto offer them to a model: the core ones, Reliant Cloud's when the\ndeployment has a control plane, and each app's only while the person has\nit connected and their organization allows it. It also describes the\ntools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),\nso one list holds every tool's name, words, schema and class."
+            "Description": "ListLightTools lists the light tools this chat can use now, in the order\nto offer them to a model: the core ones, Reliant Cloud's when the\ndeployment has a control plane, and each app's only while the person has\nit connected and their organization allows it. While anyone but its owner\ncan see the chat, what is said in the call can be read by them too, so the\npersonal tools (Gmail, Google Calendar, Slack, whats_waiting, find_chats\nand send_to_chat, which needs an id from it) are left out and read_chat is for the call's own chat only, which the\nclient enforces. The list also describes the\ntools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),\nso one list holds every tool's name, words, schema and class."
           },
           {
             "Name": "RunLightTool",
@@ -50219,7 +50219,7 @@
               "Declared": true,
               "None": "a read the person asked for aloud; it changes nothing"
             },
-            "Description": "RunLightTool runs one LIGHT_TOOL_RUNNER_SERVER tool and returns what it\nread, bounded. A tool that could not answer (bad arguments, the app not\nconnected, its access revoked, the organization's policy, the provider\ndown, the time limit) is a response with is_error, whose content says why\nin words a model can relay. PERMISSION_DENIED is a name off the\nallow-list, or a tool the client runs; FAILED_PRECONDITION a chat that\nhas not started."
+            "Description": "RunLightTool runs one LIGHT_TOOL_RUNNER_SERVER tool and returns what it\nread, bounded. A tool that could not answer (bad arguments, the app not\nconnected, its access revoked, the organization's policy, a personal app\nin a chat other people can see, checked on every call, the provider\ndown, the time limit) is a response with is_error, whose content says why\nin words a model can relay. PERMISSION_DENIED is a name off the\nallow-list, or a tool the client runs; FAILED_PRECONDITION a chat that\nhas not started."
           }
         ],
         "ProtoFile": "reliant/v1/light_tool.proto",
@@ -50247,6 +50247,11 @@
             {
               "Name": "untrusted_notice",
               "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "seen_by_others",
+              "ProtoType": "bool",
               "IsOptional": false
             }
           ],
@@ -50351,6 +50356,10 @@
             {
               "name": "untrusted_notice",
               "kind": "string"
+            },
+            {
+              "name": "seen_by_others",
+              "kind": "bool"
             }
           ],
           "reliant.v1.RunLightToolRequest": [
@@ -100217,6 +100226,17 @@
       "consumer": "LightTool",
       "field": "Rows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Rows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Visibility",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Visibility",
       "methods": [],
       "candidates": [],
       "providers": [

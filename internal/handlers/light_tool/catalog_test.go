@@ -192,8 +192,8 @@ func TestInstructionsNameWhatIsNotConnected(t *testing.T) {
 	for _, app := range connectedApps {
 		all[app] = true
 	}
-	assert.Equal(t, instructions, instructionsFor(all))
+	assert.NotContains(t, instructionsFor(all, false), "ot connected")
 	delete(all, appSlack)
-	assert.True(t, strings.Contains(instructionsFor(all), "cannot see the user's Slack channels: not connected"))
+	assert.Contains(t, instructionsFor(all, false), "cannot see: the user's Slack channels. Not connected.")
 	assert.True(t, slices.Contains(connectedApps, appSlack))
 }

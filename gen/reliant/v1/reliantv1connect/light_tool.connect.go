@@ -48,7 +48,11 @@ type LightToolServiceClient interface {
 	// ListLightTools lists the light tools this chat can use now, in the order
 	// to offer them to a model: the core ones, Reliant Cloud's when the
 	// deployment has a control plane, and each app's only while the person has
-	// it connected and their organization allows it. It also describes the
+	// it connected and their organization allows it. While anyone but its owner
+	// can see the chat, what is said in the call can be read by them too, so the
+	// personal tools (Gmail, Google Calendar, Slack, whats_waiting, find_chats
+	// and send_to_chat, which needs an id from it) are left out and read_chat is for the call's own chat only, which the
+	// client enforces. The list also describes the
 	// tools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),
 	// so one list holds every tool's name, words, schema and class.
 	//
@@ -56,7 +60,8 @@ type LightToolServiceClient interface {
 	ListLightTools(context.Context, *connect.Request[v1.ListLightToolsRequest]) (*connect.Response[v1.ListLightToolsResponse], error)
 	// RunLightTool runs one LIGHT_TOOL_RUNNER_SERVER tool and returns what it
 	// read, bounded. A tool that could not answer (bad arguments, the app not
-	// connected, its access revoked, the organization's policy, the provider
+	// connected, its access revoked, the organization's policy, a personal app
+	// in a chat other people can see, checked on every call, the provider
 	// down, the time limit) is a response with is_error, whose content says why
 	// in words a model can relay. PERMISSION_DENIED is a name off the
 	// allow-list, or a tool the client runs; FAILED_PRECONDITION a chat that
@@ -112,7 +117,11 @@ type LightToolServiceHandler interface {
 	// ListLightTools lists the light tools this chat can use now, in the order
 	// to offer them to a model: the core ones, Reliant Cloud's when the
 	// deployment has a control plane, and each app's only while the person has
-	// it connected and their organization allows it. It also describes the
+	// it connected and their organization allows it. While anyone but its owner
+	// can see the chat, what is said in the call can be read by them too, so the
+	// personal tools (Gmail, Google Calendar, Slack, whats_waiting, find_chats
+	// and send_to_chat, which needs an id from it) are left out and read_chat is for the call's own chat only, which the
+	// client enforces. The list also describes the
 	// tools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),
 	// so one list holds every tool's name, words, schema and class.
 	//
@@ -120,7 +129,8 @@ type LightToolServiceHandler interface {
 	ListLightTools(context.Context, *connect.Request[v1.ListLightToolsRequest]) (*connect.Response[v1.ListLightToolsResponse], error)
 	// RunLightTool runs one LIGHT_TOOL_RUNNER_SERVER tool and returns what it
 	// read, bounded. A tool that could not answer (bad arguments, the app not
-	// connected, its access revoked, the organization's policy, the provider
+	// connected, its access revoked, the organization's policy, a personal app
+	// in a chat other people can see, checked on every call, the provider
 	// down, the time limit) is a response with is_error, whose content says why
 	// in words a model can relay. PERMISSION_DENIED is a name off the
 	// allow-list, or a tool the client runs; FAILED_PRECONDITION a chat that
