@@ -1177,8 +1177,9 @@ type LinearAccessDeps struct {
 // NewLinearAccess builds the refresher that keeps Linear trigger owners' team
 // access fresh — Linear events are access-gated by team, and also need the
 // trigger's own connection to the event's workspace — or nothing (nil) when
-// this deployment has no Linear OAuth client (RELIANT_OAUTH_LINEAR_CLIENT_ID
-// and _CLIENT_SECRET), since nobody can hold a Linear connection then.
+// this deployment receives no Linear events (RELIANT_LINEAR_WEBHOOK_SECRET
+// unset) or has no Linear OAuth client (RELIANT_OAUTH_LINEAR_CLIENT_ID and
+// _CLIENT_SECRET), since nobody can hold a Linear connection then.
 //
 //forge:root-only api
 func NewLinearAccess(d LinearAccessDeps) (*linearaccess.Refresher, error) {
@@ -1195,7 +1196,8 @@ func (linearAccess) AccessNoun() string { return "teams" }
 
 // wireLinearAccess is NewLinearAccess over its parts.
 func wireLinearAccess(repo orm.Context, conns connectionvault.Service, keys vault.Service, hooks webhook.RegistryConfig) (*linearaccess.Refresher, error) {
-	if hooks.OAuthClients == nil {
+	// No webhook secret, no Linear events: nothing routes by this access.
+	if hooks.OAuthClients == nil || strings.TrimSpace(hooks.LinearWebhookSecret) == "" {
 		return nil, nil
 	}
 	if id, secret := hooks.OAuthClients(linearaccess.IntegrationID); strings.TrimSpace(id) == "" || strings.TrimSpace(secret) == "" {
@@ -1220,13 +1222,13 @@ type LinearAccessLoop struct{ refresher *linearaccess.Refresher }
 
 // LinearAccessLoopDeps is the refresher the loop runs.
 type LinearAccessLoopDeps struct {
-	// nil without a Linear OAuth client.
+	// nil without a Linear OAuth client and webhook secret.
 	// forge:optional-dep
 	Access *linearaccess.Refresher
 }
 
 // NewLinearAccessLoop is the refresh loop, or nothing (nil) when this
-// deployment has no Linear OAuth client.
+// deployment has no Linear OAuth client or webhook secret.
 //
 //forge:root-only api
 func NewLinearAccessLoop(d LinearAccessLoopDeps) (*LinearAccessLoop, error) {
@@ -1314,7 +1316,7 @@ type TriggerInboundDeps struct {
 	// nil without RELIANT_GITHUB_WEBHOOK_SECRET.
 	// forge:optional-dep
 	GitHubAccess *ghaccess.Refresher
-	// nil without a Linear OAuth client.
+	// nil without a Linear OAuth client and webhook secret.
 	// forge:optional-dep
 	LinearAccess *linearaccess.Refresher
 }
