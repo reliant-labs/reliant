@@ -82,40 +82,30 @@ func seedSubAgentThread(t *testing.T, env *storetest.Env, chat string) string {
 func assertNoRowOfChat(t *testing.T, env *storetest.Env, chat string, tombstoned bool) {
 	t.Helper()
 	ctx := context.Background()
-	rows, err := env.SQL.QueryContext(ctx, `
-		SELECT table_name, column_name FROM information_schema.columns
+	var cols []struct {
+		Table  string `bun:"table_name"`
+		Column string `bun:"column_name"`
+	}
+	if err := env.ORM.Bun().NewRaw(`
+		SELECT table_name::text, column_name::text FROM information_schema.columns
 		WHERE table_schema = 'public' AND column_name IN ('chat_id', 'thread_id', 'message_id')
 		  AND table_name NOT IN ('purged_chats', 'purged_workflows')
 		  AND table_name IN (SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE')
-		ORDER BY table_name, column_name`)
-	if err != nil {
+		ORDER BY table_name, column_name`).Scan(ctx, &cols); err != nil {
 		t.Fatal(err)
 	}
-	type col struct{ table, column string }
-	var cols []col
-	for rows.Next() {
-		var c col
-		if err := rows.Scan(&c.table, &c.column); err != nil {
-			t.Fatal(err)
-		}
-		cols = append(cols, c)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	_ = rows.Close()
 	if len(cols) == 0 {
 		t.Fatal("the schema has no chat_id, thread_id or message_id column")
 	}
 	for _, c := range cols {
 		// Every id this test writes under the chat starts with its name.
-		q := fmt.Sprintf(`SELECT count(*) FROM %q WHERE %q::text = $1 OR %q::text LIKE $1 || '-%%'`, c.table, c.column, c.column)
+		q := fmt.Sprintf(`SELECT count(*) FROM %q WHERE %q::text = $1 OR %q::text LIKE $1 || '-%%'`, c.Table, c.Column, c.Column)
 		var n int
 		if err := env.SQL.QueryRowContext(ctx, q, chat).Scan(&n); err != nil {
-			t.Fatalf("%s.%s: %v", c.table, c.column, err)
+			t.Fatalf("%s.%s: %v", c.Table, c.Column, err)
 		}
 		if n != 0 {
-			t.Errorf("%s: %d rows name the deleted chat by %s", c.table, n, c.column)
+			t.Errorf("%s: %d rows name the deleted chat by %s", c.Table, n, c.Column)
 		}
 	}
 	if !tombstoned {
