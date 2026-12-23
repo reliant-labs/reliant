@@ -51295,6 +51295,11 @@
               "name": "scope",
               "kind": "enum",
               "type_name": "reliant.v1.ConfigScope"
+            },
+            {
+              "name": "recommended_name",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.MCPServerConfig": [

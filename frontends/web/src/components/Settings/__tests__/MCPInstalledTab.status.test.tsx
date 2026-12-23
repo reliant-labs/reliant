@@ -23,9 +23,9 @@ function server(name: string, overrides: Partial<MCPServer>): MCPServer {
 
 const servers: MCPServer[] = [
   server("running", { status: MCPServerStatus.MCP_SERVER_STATUS_HEALTHY, connected: true, healthy: true }),
-  server("stopped", { status: MCPServerStatus.MCP_SERVER_STATUS_DISCONNECTED }),
+  server("stopped", { status: MCPServerStatus.MCP_SERVER_STATUS_DISCONNECTED, recommendedName: "stopped" }),
   // The machine gave no report: UNSPECIFIED, neither connected nor known to be down.
-  server("unreported", {}),
+  server("unreported", { recommendedName: "unreported" }),
   server("turned-off", { status: MCPServerStatus.MCP_SERVER_STATUS_DISABLED, enabled: false }),
 ];
 

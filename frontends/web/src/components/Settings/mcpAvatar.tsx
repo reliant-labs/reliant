@@ -18,17 +18,16 @@ const DISCOVER_MCP_ICON_URLS: Record<string, string> = {
   "chrome-devtools":
     "https://raw.githubusercontent.com/ChromeDevTools/devtools-logo/master/logos/svg/chrome-devtools-square-64.svg",
   context7: "https://context7.com/brand/context7-icon-dark.svg",
-  supabase:
-    "https://raw.githubusercontent.com/supabase/supabase/master/packages/common/assets/images/supabase-logo-icon.svg",
   linear: "https://raw.githubusercontent.com/linear/linear/master/docs/logo.svg",
   serena: "https://raw.githubusercontent.com/oraios/serena/main/resources/serena-logo.svg",
   github: "https://cdn.simpleicons.org/github/181717",
   sqlite: "https://cdn.simpleicons.org/sqlite/003B57",
   postgres: "https://cdn.simpleicons.org/postgresql/4169E1",
   slack: slackIcon,
-  sentry: "https://cdn.simpleicons.org/sentry/362D59",
   aws: amazonawsIcon,
   docker: "https://cdn.simpleicons.org/docker/2496ED",
+  playwright: "https://playwright.dev/img/playwright-logo.svg",
+  stripe: "https://cdn.simpleicons.org/stripe/635BFF",
 };
 
 function normalizeName(value: string): string {
