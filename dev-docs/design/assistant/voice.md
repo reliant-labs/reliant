@@ -174,10 +174,12 @@ sends silence rather than nothing, so speech recognition stays connected.
 
 ### The voice chat and its tools
 
-The voice model has exactly five tools: `spawn`, `spawn_send`, `spawn_status`,
-`spawn_stop` (Reliant's own sub-agent tools) and `call_status` (an instant
-digest). Reliant's spawn family only runs inside a chat's workflow, so a call
-is backed by a real chat started through the normal `StartChat`: workflow
+The app gives the voice model five tools of its own: `spawn`, `spawn_send`,
+`spawn_status`, `spawn_stop` (Reliant's own sub-agent tools) and `call_status`
+(an instant digest). The server lists those and the quick lookups below; an app
+that reads that list offers all of them. Reliant's spawn family only runs inside a chat's
+workflow, so a call is backed by a real chat started through the normal
+`StartChat`: workflow
 `builtin://agent`, model tag `fast`, tools `spawn_send`/`spawn_status`/
 `spawn_stop` with `spawn` from the standard spawn presets, and the delegate
 system prompt (`DELEGATE_SYSTEM_PROMPT` in `voiceChat.ts`). Its agent is the
@@ -196,6 +198,53 @@ transcript rows (`isVoiceChat`, the one test the app uses).
 
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
+
+### Light tools: `LightToolService`
+
+A question one or two lookups can answer should not wait for an agent.
+`ListLightTools(chat_id)` returns the tools a chat's call can use now, with
+each one's name, words for the model, JSON Schema, class and runner, plus the
+instructions that go with the list; `RunLightTool(chat_id, name,
+arguments_json)` runs one. The allow-list is `internal/handlers/light_tool/catalog.go`
+and nothing else runs, whatever a client sends.
+
+| Group | Tools | Offered |
+|---|---|---|
+| Reliant, run by the client with existing RPCs | `whats_waiting`, `find_chats`, `read_chat`, `send_to_chat`, `recall`, `remember`, `pr_status`, `search_files`, `read_file`, `spawn`, `spawn_send`, `spawn_stop`, `spawn_status`, `call_status` | always (`recall` and `remember` not in a chat that excludes ambient memory) |
+| Web, run by the server | `web_search` | always |
+| Reliant Cloud, run by the server | `forge_status`, `forge_issues`, `forge_logs`, `forge_releases` | with a control plane, when the person has a forge app |
+| Connected apps, run by the server | `gmail_search`, `gmail_read`, `calendar_events`, `slack_read`, `github_search`, `github_read` | while the app is connected |
+
+A server tool is an adapter from a few speakable arguments onto what agents
+already have: an integration's tool or `websearch` through the tool executor
+(`internal/toolexec`), or a read tool of the hosted Reliant Cloud MCP connector
+(`mcpserver.ForgeReader`). It runs as the signed-in person, on their own chat
+only, with the chat's project, their connections and grants, and the
+organization's integrations policy. It runs in the api-server and never
+reaches a machine.
+
+**Classes.** `untrusted_read` is text other people or programs wrote, `action`
+changes something. After an `untrusted_read` result the client neither offers
+nor runs a tool marked `withheld_after_untrusted` (every action, and
+`web_search`, which could carry what was read out of Reliant) until the person
+speaks or types again. So "tell the checkout chat to add tests" is a lookup, one
+short question ("Tell the checkout chat to add tests?"), and the message on
+"yes". `instructions` and `untrusted_notice` teach the model that.
+
+**Bounds.** 12 seconds and 8,000 characters a call; untrusted text arrives
+labelled and quoted, with links and empty fields dropped.
+
+**Slack** reads one channel, optionally filtered by words over its last 90
+days or 200 messages a page. Workspace search is not possible with the
+connection Reliant makes: Slack's `search.messages` takes a user token with
+`search:read`, and Reliant stores the bot token only.
+
+**Choosing well.** `scripts/voice-tool-eval.sh` plays
+`internal/handlers/light_tool/testdata/tool_choice_cases.yaml` (realistic spoken
+requests, with multi-turn confirmations and hostile mail) against the live
+`fast` model and prints accuracy for the core list, with Reliant Cloud, and
+with every app connected. Run it when a name, description or instruction
+changes.
 
 ### Spoken updates, driven by the chat's stream
 
