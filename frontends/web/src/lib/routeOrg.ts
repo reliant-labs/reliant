@@ -37,13 +37,19 @@ import { announceOrgArrival } from "./orgArrivalNotice";
  *   legacy   a page outside the org tree (Settings, the mobile tree, an
  *            org-less path with the flag off): the tab's org applies, as it
  *            did before U3 (store/activeOrgStore);
- *   pending  an org URL loaded fresh, before its first resolution commits:
- *            nothing is named; org-scoped reads wait and implicit requests
- *            are held;
+ *   pending  an org page whose org is still being resolved: nothing is named;
+ *            org-scoped reads wait and implicit requests are held;
  *   member   a committed org page the person is in: everything names it;
  *   denied   a committed org page that is not theirs, nobody signed in, or a
  *            membership list that failed: nothing is named, and implicit
  *            requests are refused rather than sent with the previous org.
+ *
+ * A SLOW resolution commits twice. After its pending time (1 s) the router
+ * commits the page early, to show the layout's pendingComponent, and it runs
+ * its commit hooks for that commit only: the answer later lands in the
+ * committed matches with no hook. So the early commit is `pending`, and the
+ * layout settles the scope when it renders the answer (settleRouteOrgScope,
+ * orgRoutes.tsx).
  *
  * Entering a member org also updates the tab's org (the mirror code outside
  * the org tree reads): written here, at commit, and never by a load that might
@@ -80,7 +86,13 @@ export interface RouteOrgChoice extends RouteOrg {
 /** The org scope of the committed route (see the module comment). */
 export type RouteOrgScope =
   | { kind: "legacy" }
-  | { kind: "pending" }
+  | {
+      kind: "pending";
+      /** The URL's org segment being resolved: a request held here is for that org only. */
+      segment?: string;
+      /** The previous account's page, until the next account's resolves: nobody's requests. */
+      accountChange?: true;
+    }
   | { kind: "member"; org: RouteOrg }
   | { kind: "denied"; reason: Exclude<OrgRouteState["kind"], "member"> | "unresolved" };
 
@@ -92,6 +104,8 @@ export function orgSegment(org: RouteOrg): string {
 interface MatchLike {
   routeId: string;
   context?: unknown;
+  params?: unknown;
+  status?: string;
 }
 
 /** Membership and the account epoch that resolved it. Cached matches may outlive that account. */
@@ -106,8 +120,10 @@ export function routeOrgScopeOfMatches(matches: readonly MatchLike[] | undefined
   if (!layout) return LEGACY;
   const context = layout.context as Partial<OrgRouteContext> | undefined;
   const state = context?.orgRoute;
-  if (!state) return { kind: "denied", reason: "unresolved" };
-  if (context?.orgRouteEpoch !== currentRouteOrgEpoch()) return PENDING;
+  const segment = (layout.params as { org?: string } | undefined)?.org;
+  // No answer: the beforeLoad failed outright, or is still running.
+  if (!state) return layout.status === "error" ? { kind: "denied", reason: "unresolved" } : pendingAt(segment);
+  if (context?.orgRouteEpoch !== currentRouteOrgEpoch()) return pendingAt(segment);
   if (state.kind === "member") return { kind: "member", org: state.org };
   return { kind: "denied", reason: state.kind };
 }
@@ -124,12 +140,18 @@ export function currentRouteOrgEpoch(): number {
 }
 
 const LEGACY: RouteOrgScope = { kind: "legacy" };
-const PENDING: RouteOrgScope = { kind: "pending" };
+const pendingAt = (segment: string | undefined): RouteOrgScope => ({ kind: "pending", ...(segment ? { segment } : {}) });
 
 /** A page load that starts on an org URL is pending until its first commit; any other starts legacy. */
 function initialScope(): RouteOrgScope {
   if (typeof window === "undefined") return LEGACY;
-  return /^\/o\/[^/]+/.test(window.location.pathname) ? PENDING : LEGACY;
+  const segment = /^\/o\/([^/]+)/.exec(window.location.pathname)?.[1];
+  if (!segment) return LEGACY;
+  try {
+    return pendingAt(decodeURIComponent(segment));
+  } catch {
+    return pendingAt(segment);
+  }
 }
 
 export const useRouteOrgScope = create<{ scope: RouteOrgScope }>(() => ({ scope: initialScope() }));
@@ -143,6 +165,7 @@ function sameScope(a: RouteOrgScope, b: RouteOrgScope): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === "member" && b.kind === "member") return a.org.id === b.org.id && a.org.slug === b.org.slug;
   if (a.kind === "denied" && b.kind === "denied") return a.reason === b.reason;
+  if (a.kind === "pending" && b.kind === "pending") return a.segment === b.segment && a.accountChange === b.accountChange;
   return true;
 }
 
@@ -165,7 +188,10 @@ interface RouterLike {
 
 /** Drop the previous account's scope synchronously; do not reroute until auth is installed. */
 export function clearRouteOrgForAccountTransition(): void {
-  if (getRouteOrgScope().kind !== "legacy") commitRouteOrgScope(PENDING);
+  const scope = getRouteOrgScope();
+  if (scope.kind === "legacy") return;
+  const segment = scope.kind === "member" ? orgSegment(scope.org) : scope.kind === "pending" ? scope.segment : undefined;
+  commitRouteOrgScope({ ...pendingAt(segment), kind: "pending", accountChange: true });
 }
 
 /** Re-resolve even an unchanged URL using the new account's membership cache. */
@@ -202,13 +228,26 @@ export const routeOrgScopeHooks = {
   onStay: syncFromRouter,
 };
 
+/**
+ * The layout rendered an answer the router committed without its hooks (a slow
+ * resolution, see the module comment): bring the scope to the committed
+ * matches. A no-op when a hook already did (so an arrival is announced once),
+ * and while there is no answer yet.
+ */
+export function settleRouteOrgScope(): void {
+  const router = (globalThis as { __RELIANT_ROUTER?: RouterLike }).__RELIANT_ROUTER;
+  if (!router?.state) return;
+  const scope = routeOrgScopeOfMatches(router.state.matches);
+  if (scope.kind !== "pending" && !sameScope(getRouteOrgScope(), scope)) syncFromRouter();
+}
+
 /** The org of the page on screen, or null outside the org tree and on an org page that names no member org. */
 export function currentRouteOrg(): RouteOrg | null {
   const scope = getRouteOrgScope();
   return scope.kind === "member" ? scope.org : null;
 }
 
-/** Resolves with the scope once it is not pending (the first commit of a page load that starts on an org URL). */
+/** Resolves with the scope once it is not pending. */
 export function whenRouteOrgSettled(): Promise<RouteOrgScope> {
   const now = getRouteOrgScope();
   if (now.kind !== "pending") return Promise.resolve(now);
