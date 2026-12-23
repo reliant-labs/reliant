@@ -134,6 +134,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
+	"github.com/reliant-labs/reliant/internal/integrations/linearaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -1143,6 +1144,7 @@ func (g *Graph) newTriggerInbound() (*webhook.Inbound, error) {
 		GitHubAccess: g.GitHubAccess(),
 		DB:           g.ORM(),
 		Publisher:    g.UpdatePublisher(),
+		LinearAccess: g.LinearAccess(),
 	})
 }
 
@@ -3033,6 +3035,23 @@ func (g *Graph) newDBLocks() (dblock.Service, error) {
 func (g *Graph) newSessions() (*Sessions, error) {
 	return NewSessions(SessionsDeps{
 		Pools: g.DBPools(),
+	})
+}
+
+// newLinearAccess constructs the LinearAccess provider (NewLinearAccess, internal/app/providers_api.go).
+func (g *Graph) newLinearAccess() (*linearaccess.Refresher, error) {
+	return NewLinearAccess(LinearAccessDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		DB:              g.ORM(),
+		Vault:           g.Vault(),
+		Integrations:    g.IntegrationSettings(),
+	})
+}
+
+// newLinearAccessLoop constructs the LinearAccessLoop provider (NewLinearAccessLoop, internal/app/providers_api.go).
+func (g *Graph) newLinearAccessLoop() (*LinearAccessLoop, error) {
+	return NewLinearAccessLoop(LinearAccessLoopDeps{
+		Access: g.LinearAccess(),
 	})
 }
 

@@ -1,0 +1,21 @@
+version: "v1.80.0"
+date: "2026-12-23"
+title: "1 new feature, 2 fixes and 2 other changes"
+summary: "Every pull request merged since v1.79.0 (set v1.72.0-rc.3, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "gateway: preview tunnels for self-hosted machines"
+        description: "[#4988](https://github.com/reliant-labs/reliant/pull/4988)"
+  - title: "Changed"
+    items:
+      - title: "machines: warn that opening the desktop app can stop a daemon you run yourself"
+        description: "[#4979](https://github.com/reliant-labs/reliant/pull/4979)"
+      - title: "inbox: find failure episodes without walking skipped firings"
+        description: "[#4970](https://github.com/reliant-labs/reliant/pull/4970)"
+  - title: "Fixed"
+    items:
+      - title: "projects: a purge that stops part way leaves less for the next pass"
+        description: "[#4986](https://github.com/reliant-labs/reliant/pull/4986)"
+      - title: "daemon: a declined overdue update backs off instead of draining again every 5 minutes"
+        description: "[#4962](https://github.com/reliant-labs/reliant/pull/4962)"
