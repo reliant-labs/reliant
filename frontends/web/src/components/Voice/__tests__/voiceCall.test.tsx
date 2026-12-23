@@ -229,6 +229,67 @@ describe("the call UI", () => {
     expect(screen.getByTestId("voice-mic-button")).toBeEnabled();
   });
 
+  describe("a call that ends with nothing said", () => {
+    async function call(h: ReturnType<typeof harness>, opts: { chatId?: string } = {}) {
+      const putAway = vi.fn(async (_chat: Parameters<NonNullable<VoiceCallDeps["putAwayIfEmpty"]>>[0]) => true);
+      h.deps.putAwayIfEmpty = putAway;
+      h.deps.page = () => "/new?project=p1";
+      renderCall(opts);
+      const ws = await goLive(h);
+      return { putAway, ws };
+    }
+    const hangUp = async () => {
+      await act(async () => useVoiceCallStore.getState().hangUp());
+      await act(flush);
+    };
+
+    it("puts away the chat it made, named as it named it, with where the person was; and the call is gone from the screen", async () => {
+      const h = harness();
+      const { putAway } = await call(h);
+      await hangUp();
+      expect(putAway).toHaveBeenCalledTimes(1);
+      const [{ title }] = h.chat.startChat.mock.calls[0] as unknown as [{ title: string }];
+      expect(putAway.mock.calls[0][0]).toMatchObject({ id: CHAT, title, from: "/new?project=p1" });
+      expect(putAway.mock.calls[0][0].inCall()).toBe(false);
+      expect(useVoiceCallStore.getState()).toMatchObject({ phase: "idle", chatId: null });
+    });
+
+    it("a call that failed keeps saying why, and trying again makes a new chat", async () => {
+      const h = harness();
+      const { putAway } = await call(h);
+      act(() => h.sockets[0].server({ type: "ended", reason: "credit_exhausted", message: "Out of credit." }));
+      act(() => h.sockets[0].serverClose(1000));
+      await act(flush);
+      expect(putAway).toHaveBeenCalledTimes(1);
+      expect(useVoiceCallStore.getState()).toMatchObject({ phase: "ended", chatId: null });
+      await act(async () => useVoiceCallStore.getState().retry());
+      expect(h.chat.startChat).toHaveBeenCalledTimes(2);
+    });
+
+    it.each<[string, (ws: ReturnType<typeof harness>["sockets"][0]) => void]>([
+      ["the person only began to speak", (ws) => ws.server({ type: "user_partial", text: "So" })],
+      ["the person spoke", (ws) => ws.server({ type: "user_turn", turn_id: 1, text: "Hello", eager: false })],
+      ["the person typed", () => void typeOnCall(CHAT, "Hello")],
+      ["the agent spoke", (ws) => ws.server({ type: "agent_text", turn_id: 1, kind: "reply", text: "Hi." })],
+      ["a tool was asked for", (ws) => ws.server({ type: "tool_call", turn_id: 1, id: "x", name: "call_status", arguments: "{}" })],
+    ])("keeps it when %s", async (_what, happens) => {
+      const h = harness();
+      const { putAway, ws } = await call(h);
+      act(() => ws.server({ ...SESSION_EVENT, resumed: false })); // a server that takes typed lines
+      act(() => happens(ws));
+      await hangUp();
+      expect(putAway).not.toHaveBeenCalled();
+    });
+
+    it("never touches a chat that was there before the call", async () => {
+      const h = harness();
+      chatCache[CHAT] = { title: "Voice call · Dec 21, 9:05 AM" };
+      const { putAway } = await call(h, { chatId: CHAT });
+      await hangUp();
+      expect(putAway).not.toHaveBeenCalled();
+    });
+  });
+
   it("from a voice chat, the mic continues it: no new chat, and the front agent hears the earlier turns", async () => {
     const h = harness();
     chatCache[CHAT] = { title: "Voice call · Dec 21, 9:05 AM" };
