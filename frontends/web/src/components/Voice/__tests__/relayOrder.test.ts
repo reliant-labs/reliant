@@ -258,6 +258,23 @@ describe("delivery", () => {
     expect(read(await s.vc.relay("spawn", poem)).error).toBe("no machine");
   });
 
+  it("a machine that is still waking: not confirmed, and the same request goes in once it is up", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = server();
+      await s.vc.start("p1");
+      s.sendMessage.mockRejectedValueOnce(new ConnectError("the machine is starting", Code.Unavailable, { "x-forge-error-reason": "daemon_starting" }));
+      expect(read(await s.vc.relay("spawn", poem))).toMatchObject({ ok: true, pending: true });
+      expect(s.accepted).toEqual([]);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(s.accepted).toHaveLength(1);
+      expect(new Set(s.sendMessage.mock.calls.map(([req]) => req.clientMessageId)).size).toBe(1);
+      s.vc.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("an answer that keeps getting lost is not confirmed: Reliant may have it", async () => {
     const s = server();
     await s.vc.start("p1");
