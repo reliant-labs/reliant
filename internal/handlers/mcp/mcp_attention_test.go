@@ -80,7 +80,10 @@ func newAttentionProject(t *testing.T, scopes map[string]map[string]mcp.MCPServe
 	store.GetProjectConfigRecordFunc = func(_ context.Context, id string) (*core.ProjectConfigRecord, error) {
 		return &core.ProjectConfigRecord{ProjectID: id, MCPConfigs: snapshot()}, nil
 	}
-	store.UpsertProjectConfigRecordFunc = func(_ context.Context, record *core.ProjectConfigRecord) error {
+	store.UpsertProjectConfigRecordFunc = func(ctx context.Context, record *core.ProjectConfigRecord) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		return json.Unmarshal([]byte(*record.MCPConfigs), &p.stored)
@@ -395,6 +398,40 @@ func TestReplace_ThatFailsToStartRestoresTheOldServer(t *testing.T) {
 
 	after, _ := p.list(t)
 	assert.Equal(t, "Searches hang", after["linear"].GetAttention().GetReason(), "the old server is still there, still flagged")
+}
+
+// Closing the page while the replacement starts does not cut the Replace
+// short: the caller is gone, and the old server is still put back.
+func TestReplace_ThatFailsAfterTheCallerLeftStillRestoresTheOldServer(t *testing.T) {
+	t.Parallel()
+	old := oldLinear(map[string]string{"LINEAR_API_KEY": linearKey})
+	p := newAttentionProject(t, map[string]map[string]mcp.MCPServerConfig{"project": {"linear": old}})
+	servers, _ := p.list(t)
+	ctx, leave := context.WithCancel(userCtx())
+	defer leave()
+	var starts []string
+	p.startErr = func(cfg map[string]any) string {
+		url, _ := cfg["url"].(string)
+		starts = append(starts, url)
+		leave()
+		if url != "" {
+			return "401 Unauthorized"
+		}
+		return ""
+	}
+	resp, err := p.svc.InstallServer(ctx, connect.NewRequest(&reliantv1.InstallServerRequest{
+		ProjectId: "p-1", Name: "linear", Scope: servers["linear"].GetScope(), Config: replaceConfig(t, servers["linear"]),
+	}))
+	require.NoError(t, err)
+	assert.Contains(t, resp.Msg.GetMessage(), "the old one was put back")
+
+	written, _ := p.lastWritten(t, "linear")
+	assert.Equal(t, old.Args, written.Args, "on the machine")
+	after, _ := p.list(t)
+	assert.Equal(t, "Searches hang", after["linear"].GetAttention().GetReason(), "in the stored snapshot")
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	assert.Equal(t, []string{"https://mcp.linear.app/mcp", ""}, starts, "the old server was started again")
 }
 
 // An install over a server that needs no attention keeps today's behaviour:

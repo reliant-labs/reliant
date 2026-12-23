@@ -108,6 +108,14 @@ func (s *Service) InstallServer(
 		}), nil
 	}
 
+	// A Replace runs to its end once it starts writing, even if the caller
+	// goes away (a closed tab): cut off, it would leave the old server
+	// overwritten and the new one unproven, with nothing to put the old one
+	// back. Each command to the machine has its own timeout.
+	if replacing != nil {
+		ctx = context.WithoutCancel(ctx)
+	}
+
 	// Add server to config file
 	mcpConfig.MCPServers[name] = convertToMCPServerConfig(internalConfig)
 
