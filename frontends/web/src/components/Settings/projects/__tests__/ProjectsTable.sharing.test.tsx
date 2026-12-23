@@ -5,7 +5,8 @@
  * shares it from there: people looked for Share on this page and found only
  * rename, hide and remove. The same rule as the project's own Sharing
  * section (canShareProject): a control plane, a project of an org, its
- * owner. A project shared with the viewer says so, with no action.
+ * owner. Settings › Projects lists only the caller's own projects
+ * (ListProjects), so a project shared with them never appears here.
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -66,7 +67,6 @@ describe("ProjectsTable's Sharing column", () => {
         projects={[
           project("private", { org_id: "acme" }),
           project("shared", { org_id: "acme", visibility: "org" }),
-          project("theirs", { org_id: "acme", visibility: "org", viewer_access: true }),
           project("no-org"),
         ]}
         onOpen={vi.fn()}
@@ -77,13 +77,16 @@ describe("ProjectsTable's Sharing column", () => {
     );
     expect(screen.getByRole("columnheader", { name: "Sharing" })).toBeInTheDocument();
     expect(screen.getByTestId("settings-project-share-private")).toHaveTextContent("Private·Share");
-    expect(screen.getByTestId("settings-project-share-shared")).toHaveTextContent("Shared with Acme");
-    expect(screen.queryByTestId("settings-project-share-theirs")).toBeNull();
-    expect(screen.getByTestId("settings-project-sharing-theirs")).toHaveTextContent("Shared with you");
+    // Narrow: "Shared", the org in the accessible label; it still opens the dialog that stops sharing.
+    const shared = screen.getByTestId("settings-project-share-shared");
+    expect(shared).toHaveTextContent(/^Shared$/);
+    expect(shared).toHaveAccessibleName("Project shared is shared with Acme: stop sharing");
     expect(screen.getByTestId("settings-project-sharing-no-org")).toHaveTextContent("—");
 
     fireEvent.click(screen.getByTestId("settings-project-share-private"));
     expect(onShare).toHaveBeenCalledWith(expect.objectContaining({ id: "private" }));
+    fireEvent.click(shared);
+    expect(onShare).toHaveBeenLastCalledWith(expect.objectContaining({ id: "shared" }));
   });
 
   it("offers no action without a control plane", () => {

@@ -92,7 +92,9 @@ const catalog = () =>
     unlinkedApps: [],
   });
 
-const projects = () => packJson(ListProjectsResponseSchema, { projects: PROJECTS.map(project), total: PROJECTS.length });
+// ListProjects answers the caller's own projects only (internal/handlers/project ListProjects).
+const own = PROJECTS.filter((p) => p.owner === "alex");
+const projects = () => packJson(ListProjectsResponseSchema, { projects: own.map(project), total: own.length });
 
 function group(fields: { id: string; name: string; members: string[]; canEdit: boolean; hidden: boolean }): ProjectGroup {
   const memberProjectIds = fields.members.map(id);

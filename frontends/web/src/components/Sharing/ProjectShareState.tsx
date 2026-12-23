@@ -66,12 +66,15 @@ export function ProjectShareStateButton({
   onShare,
   className,
   testId,
+  compact = false,
 }: {
   project: Project;
   orgName: string;
   onShare: (project: Project) => void;
   className?: string;
   testId?: string;
+  /** A narrow column: "Shared" alone, the org named by the tooltip and the accessible label. */
+  compact?: boolean;
 }) {
   const shared = project.visibility === "org";
   const Icon = shared ? Users : Lock;
@@ -93,7 +96,7 @@ export function ProjectShareStateButton({
         )}
       >
         <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span className={shared ? "truncate" : "shrink-0"}>{projectShareStateLabel(project, orgName)}</span>
+        <span className={shared && !compact ? "truncate" : "shrink-0"}>{compact && shared ? "Shared" : projectShareStateLabel(project, orgName)}</span>
         {!shared && (
           <>
             <span aria-hidden="true">·</span>

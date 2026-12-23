@@ -148,7 +148,7 @@ export function ProjectsTable({
           {
             key: "sharing",
             header: "Sharing",
-            width: "12rem",
+            width: "10rem",
             interactive: true,
             className: "max-sm:hidden",
             headerClassName: "max-sm:hidden",
@@ -160,10 +160,12 @@ export function ProjectsTable({
                   onShare={onShare}
                   className="-ml-2"
                   testId={`settings-project-share-${project.id}`}
+                  compact
                 />
               ) : (
+                // A project of no org (or no control plane): there is no one to share it with.
                 <span className="text-meta text-muted-foreground" data-testid={`settings-project-sharing-${project.id}`}>
-                  {project.viewer_access ? "Shared with you" : "—"}
+                  —
                 </span>
               ),
           } satisfies DataTableColumn<ProjectRow>,
