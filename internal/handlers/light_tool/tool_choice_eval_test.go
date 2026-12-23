@@ -32,6 +32,15 @@ import (
 // It calls a live model, so it is behind the voiceeval tag and never part of a
 // gate; scripts/voice-tool-eval.sh runs it. It fails on nothing but a broken
 // run: the numbers are for a person to judge.
+//
+// Measure wordings with this alone, never with a script that builds requests of
+// its own. One did, and differed in the date, one tool's description and the
+// reply limit: "And what's the weather in Dubai today?" then searched the web 0
+// times of 15, against 10 of 15 for this evaluation's request (2026-12-23), so
+// text that has nothing to do with a request can turn it. For the same reason a
+// single pass proves little: repeat what changed, for both wordings, with
+// VOICE_EVAL_CASES. A request that passes only some of the time here may go
+// either way on a real call, whose date and project differ from the ones played.
 
 type evalStep struct {
 	Say    string            `yaml:"say"`

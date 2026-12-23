@@ -479,6 +479,10 @@
 # and what looks like it but is a question
 - { id: c-tests-passed, tier: core, ordinary: true, say: "Did the tests pass?", want: [call_status, spawn_status] }
 - { id: c-what-lint, tier: core, ordinary: true, say: "What does make lint do?", want: [search_files, read_file] }
+
+# ── asking for a review, more ways (2026-12-23) ──
+# Held out when written, but which of them and of the small work above failed
+# has been read since, while judging a wording that was dropped.
 - { id: x-double-check, heldout: true, tier: core, ordinary: true, say: "Could somebody double check what I've written before it goes in?", want: [spawn], args: { preset: "code_reviewer" } }
 - { id: x-login-review, heldout: true, tier: core, ordinary: true, say: "Get me a code review on the login work.", want: [spawn], args: { preset: "code_reviewer" } }
 
