@@ -628,6 +628,10 @@ type TriggerEvent struct {
 	// trigger's, else the workflow's placement.priority. Nil until the
 	// firing first needed it.
 	PlacementPriority *int32
+	// PlacementDisk is the disk this firing's workflow asks of a pool member
+	// (placement.min_free_disk, disk_per_run), as its last fire resolved it.
+	// Nil when the workflow asks for none.
+	PlacementDisk *PlacementDisk
 	// RunStatus is how the run this firing launched ended — one of the
 	// TriggerRun* values — recorded when that run, the one the trigger itself
 	// fired, reaches a terminal status. Empty while it is still going, and for

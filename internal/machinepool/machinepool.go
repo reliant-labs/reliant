@@ -18,6 +18,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/machinepreflight"
 )
 
 // Phase is a member's state as placement sees it: the same vocabulary a
@@ -89,6 +91,9 @@ type Member struct {
 	// synced; "" when it has synced none.
 	CatalogDigest   string
 	CatalogPushedAt time.Time
+	// Disk is the member's disk, read only when a run being placed, or one
+	// ahead of it, asks for free disk (Placer.withDisk); unknown otherwise.
+	Disk MemberDisk
 }
 
 func (m Member) label() string {
@@ -110,6 +115,9 @@ const (
 	// later placement puts it on the member once the member is connected and
 	// its checkout verified (wake, then place).
 	Wake
+	// Never: every member's whole disk is smaller than the free disk the run
+	// asks for, so waiting cannot help. The caller fails the run with Reason.
+	Never
 )
 
 func (k Kind) String() string {
@@ -118,6 +126,8 @@ func (k Kind) String() string {
 		return "run"
 	case Wake:
 		return "wake"
+	case Never:
+		return "never"
 	default:
 		return "queue"
 	}
@@ -149,6 +159,8 @@ type Decision struct {
 	Gated bool
 	// Free is the free slots this run could use when it was Gated.
 	Free int
+	// Disk is the disk the run asked for.
+	Disk DiskNeed
 }
 
 // Reason explains a Queue decision in one line, naming why each member was
@@ -159,6 +171,8 @@ func (d Decision) Reason(poolName string) string {
 		return fmt.Sprintf("placed on %s of pool %s", d.Member.label(), poolName)
 	case Wake:
 		return fmt.Sprintf("%s%s (waking %s; the run is placed once it is up and its checkout is verified)", WaitingPrefix, poolName, d.Member.label())
+	case Never:
+		return d.neverReason(poolName)
 	}
 	if len(d.Skipped) == 0 && !d.Gated {
 		return fmt.Sprintf("%s%s: it has no members (label machines to match its selector)", WaitingPrefix, poolName)
@@ -206,6 +220,8 @@ const (
 	ReasonStarting       = "starting"
 	ReasonVerifying      = "connected; checking its checkout"
 	ReasonRestarting     = "restarting for an update; takes no new runs until it is back"
+	ReasonDisk           = "not enough disk"
+	ReasonDiskTooSmall   = "its whole disk is"
 )
 
 // WaitingPrefix starts every reason a run waits for a pool with.
@@ -241,13 +257,25 @@ func Decide(pool Pool, members []Member) Decision {
 //     comes up empty (wake, then place).
 //  5. Else Queue.
 //
+// A run that asks for free disk (Turn.Disk) is never given, and never wakes, a
+// member without the room; when it or a run ahead asks for some, it is given
+// only a member the runs ahead leave it (leftFor); and one no member's whole disk could satisfy is
+// Never. A run that asks for none is placed by the rules above alone.
+//
 // With no run ahead and no reserved slots this is placement as it was before
 // the queue. Members are listed (Skipped) in name order; who wins a tie is
 // leastLoaded's, never the name.
 func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 	ordered := sortedByName(members)
 	expected := ExpectedCatalog(ordered)
-	d := Decision{Kind: Queue, ExpectedCatalog: expected, Ahead: len(turn.Ahead), Priority: turn.Effective}
+	d := Decision{Kind: Queue, ExpectedCatalog: expected, Ahead: len(turn.Ahead), Priority: turn.Effective, Disk: turn.Disk}
+	if neverFits(ordered, turn.Disk) {
+		d.Kind = Never
+		for _, m := range ordered {
+			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonDiskTooSmall + " " + machinepreflight.FormatBytes(m.Disk.TotalBytes)})
+		}
+		return d
+	}
 
 	var connected, suspended []Member
 	coming := false
@@ -270,6 +298,10 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: pool.fullReason(m, turn.Priority)})
 			continue
 		}
+		if !m.hasRoom(turn.Disk) {
+			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: m.diskReason(turn.Disk)})
+			continue
+		}
 		switch m.Phase {
 		case PhaseConnected:
 			if !m.Verified {
@@ -290,10 +322,14 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 
 	switch {
 	case len(connected) > 0:
-		if len(turn.Ahead) > 0 && !Admits(pool, members, turn) {
-			// A slot is free, but the runs ahead are owed it: wait.
-			d.Gated, d.Free = true, FreeFor(pool, members, turn.Priority)
-			break
+		if len(turn.Ahead) > 0 {
+			left, ok := leftFor(pool, members, turn)
+			if !ok {
+				// A slot is free, but the runs ahead are owed it: wait.
+				d.Gated, d.Free = true, FreeFor(pool, withRoom(members, turn.Disk), turn.Priority)
+				break
+			}
+			connected = among(connected, left)
 		}
 		d.Kind, d.Member = Run, leastLoaded(pool, connected, turn.Key)
 	case coming:

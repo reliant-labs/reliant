@@ -404,6 +404,10 @@ so it cannot disagree with a local run:
 - **A red main is surfaced.** `gate-health.yml` audits main's newest CI run
   after every run on main, and keeps one issue labelled `ci:main-red` open while
   it is red. It also fails unless that run's `Release gate` job ran and passed.
+- **A red schedule is surfaced.** `scheduled-red.yml` (twice a day) keeps one issue labelled
+  `ci:scheduled-red` per workflow whose newest scheduled run is red, ci.yml's nightly
+  included; only that schedule's next green run closes it. A new scheduled workflow is
+  covered with nothing to add.
 - **license-gate and Pin Drift** (`task licenses`, `task pin:drift`,
   `task pin:ancestry`) run on a PR only when it touches a dependency manifest,
   a lockfile, the pin or their own scripts; on main, always.

@@ -604,6 +604,8 @@
         "OrgPolicyResolver",
         "OrgResolver",
         "Pprof",
+        "PreviewTunnelListener",
+        "PreviewTunnels",
         "Projectaccess",
         "StateDerivation",
         "TLSFiles",
@@ -5337,6 +5339,11 @@
             },
             {
               "name": "decided_by",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "thread_id",
               "kind": "string",
               "optional": true
             }
@@ -79183,6 +79190,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ToolsDaemonService/ConnectPreviewTunnel",
+          "name": "ConnectPreviewTunnel",
+          "input": "reliant.v1.PreviewTunnelFrame",
+          "output": "reliant.v1.PreviewTunnelFrame",
+          "client_streaming": true,
+          "server_streaming": true,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ToolsDaemonService/ReportToolResult",
           "name": "ReportToolResult",
           "input": "reliant.v1.ReportToolResultRequest",
@@ -79295,6 +79312,28 @@
               "Mutating": false
             },
             "Description": "WhoAmI names the account the presented daemon credential acts as, and\ndoes nothing else: no daemon row is read or written and nothing connects.\n\n`reliant daemon start --token` asks it before choosing where the daemon's\nstate lives. A machine keeps one daemon identity per (server, account,\nworkspace), and until the gateway says whose token was pasted the CLI\ncannot know which account's identity to load. Without it every account on\none laptop shared a single saved daemon id, and the second account to\nconnect was refused as \"owned by another user\".\n\nIt answers only about the caller's own credential.\n  - UNAUTHENTICATED: not a live daemon credential."
+          },
+          {
+            "Name": "ConnectPreviewTunnel",
+            "InputType": "PreviewTunnelFrame",
+            "OutputType": "PreviewTunnelFrame",
+            "ClientStreaming": true,
+            "ServerStreaming": true,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.PreviewTunnelFrame",
+            "OutputTypeFQ": "reliant.v1.PreviewTunnelFrame",
+            "InputProtoFile": "reliant/v1/tools_daemon.proto",
+            "OutputProtoFile": "reliant/v1/tools_daemon.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "a self-hosted machine's preview transport: carries HTTP for its preview links and records no activity of its own"
+            },
+            "Description": "ConnectPreviewTunnel carries a self-hosted machine's preview traffic: the\nmachine has no address the platform can dial, so it opens this stream\nand the gateway sends the machine's preview requests down it.\n\nThe daemon's first frame is `open`, naming the daemon id its\nRegistrationAck returned; the gateway answers `ack`. Every later frame,\nboth ways, is `data`: one byte stream carrying a yamux session in which\nthe GATEWAY is the client (it opens one yamux stream per HTTP\nconnection) and the DAEMON is the server (it serves HTTP/1.1 on each\nstream with its preview forwarder, to its own loopback only).\n\nIt never shares ConnectDaemon: a page load must not queue behind, or\nfail, a tool call. One tunnel per daemon per gateway replica; a newer one\nreplaces the older. A draining replica sends yamux GoAway, and the daemon\nopens a tunnel elsewhere while the requests in flight here finish.\n  - PERMISSION_DENIED: the credential may not carry this daemon's\n    previews (a daemon-bound credential naming another id; an unbound one\n    naming a daemon its account does not own, or one reserved for bound\n    credentials).\n  - UNAUTHENTICATED: the credential was revoked (the control plane's\n    disconnect command ends the tunnel with the tool stream).\n  - UNAVAILABLE: this replica is draining, or replaced the tunnel; open\n    another.\n  - UNIMPLEMENTED: an older gateway, or one with no tunnel listener."
           }
         ],
         "ProtoFile": "reliant/v1/tools_daemon.proto",
@@ -79396,6 +79435,25 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.DaemonTraceSpans"
+            }
+          ],
+          "PreviewTunnelFrame": [
+            {
+              "Name": "open",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.PreviewTunnelOpen"
+            },
+            {
+              "Name": "ack",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.PreviewTunnelAck"
+            },
+            {
+              "Name": "data",
+              "ProtoType": "bytes",
+              "IsOptional": false
             }
           ],
           "ReportToolResultRequest": [
@@ -80693,6 +80751,32 @@
               "optional": true
             }
           ],
+          "reliant.v1.PreviewTunnelAck": [],
+          "reliant.v1.PreviewTunnelFrame": [
+            {
+              "name": "open",
+              "kind": "message",
+              "type_name": "reliant.v1.PreviewTunnelOpen",
+              "oneof": "frame"
+            },
+            {
+              "name": "ack",
+              "kind": "message",
+              "type_name": "reliant.v1.PreviewTunnelAck",
+              "oneof": "frame"
+            },
+            {
+              "name": "data",
+              "kind": "bytes",
+              "oneof": "frame"
+            }
+          ],
+          "reliant.v1.PreviewTunnelOpen": [
+            {
+              "name": "daemon_id",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.ProcessOutputChunkMessage": [
             {
               "name": "process_id",
@@ -81594,6 +81678,9 @@
           "reliant.v1.LocalModelRefresh": "reliant/v1/tools_daemon.proto",
           "reliant.v1.MachineHealth": "reliant/v1/tools_daemon.proto",
           "reliant.v1.MachineStats": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.PreviewTunnelAck": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.PreviewTunnelFrame": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.PreviewTunnelOpen": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ProcessOutputChunkMessage": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ProcessOutputSubscribeMessage": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ProcessOutputUnsubscribeMessage": "reliant/v1/tools_daemon.proto",
@@ -88537,6 +88624,10 @@
               "type_name": "reliant.v1.NodePreflight"
             },
             {
+              "name": "stall_watchdog",
+              "kind": "string"
+            },
+            {
               "name": "secret_refs",
               "kind": "message",
               "type_name": "reliant.v1.NodeSecretRef",
@@ -90271,6 +90362,14 @@
             },
             {
               "name": "tier",
+              "kind": "string"
+            },
+            {
+              "name": "min_free_disk",
+              "kind": "string"
+            },
+            {
+              "name": "disk_per_run",
               "kind": "string"
             }
           ],
@@ -95539,6 +95638,30 @@
       "source": {
         "path": "internal/handlers/preset/service.go",
         "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "PreviewTunnelListener",
+      "name": "PreviewTunnelListener",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/previewtunnel.Listener",
+      "source": {
+        "path": "internal/app/nodes_gateway.go",
+        "symbol": "NewPreviewTunnelListener"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "PreviewTunnels",
+      "name": "PreviewTunnels",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/previewtunnel.Registry",
+      "source": {
+        "path": "internal/app/nodes_gateway.go",
+        "symbol": "NewPreviewTunnels"
       },
       "methods": [],
       "implementation_candidates": []
@@ -103044,6 +103167,19 @@
       "candidates": [],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
+      "field": "PreviewTunnels",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.PreviewTunnels",
+      "methods": [],
+      "candidates": [
+        "PreviewTunnels"
+      ],
+      "providers": [
+        "PreviewTunnels"
       ],
       "resolution": "composition_expression"
     },

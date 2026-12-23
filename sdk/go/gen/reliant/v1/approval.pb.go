@@ -391,7 +391,12 @@ type Approval struct {
 	// expired, its run ended), for a Reliant Engine end user's decision, and on
 	// an approval decided before this was recorded, which its chat's owner
 	// decided.
-	DecidedBy     *string `protobuf:"bytes,31,opt,name=decided_by,json=decidedBy,proto3,oneof" json:"decided_by,omitempty"`
+	DecidedBy *string `protobuf:"bytes,31,opt,name=decided_by,json=decidedBy,proto3,oneof" json:"decided_by,omitempty"`
+	// ThreadId is the thread whose run raised it, when known. An agent's
+	// approval step (APPROVAL_TYPE_WORKFLOW_STEP) names no calls of its own: the
+	// ones it asks about are at the end of this thread. workflow_id does not
+	// stand in for it, since a nested workflow runs under its parent's.
+	ThreadId      *string `protobuf:"bytes,33,opt,name=thread_id,json=threadId,proto3,oneof" json:"thread_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -590,6 +595,13 @@ func (x *Approval) GetChangeApproval() *ChangeApprovalCard {
 func (x *Approval) GetDecidedBy() string {
 	if x != nil && x.DecidedBy != nil {
 		return *x.DecidedBy
+	}
+	return ""
+}
+
+func (x *Approval) GetThreadId() string {
+	if x != nil && x.ThreadId != nil {
+		return *x.ThreadId
 	}
 	return ""
 }
@@ -2243,7 +2255,7 @@ var File_reliant_v1_approval_proto protoreflect.FileDescriptor
 const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\n" +
 	"\x19reliant/v1/approval.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xc0\v\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xf0\v\n" +
 	"\bApproval\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12=\n" +
@@ -2275,7 +2287,8 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\x0esecret_request\x18\x1d \x01(\v2\x1d.reliant.v1.SecretRequestCardH\rR\rsecretRequest\x88\x01\x01\x12L\n" +
 	"\x0fchange_approval\x18\x1e \x01(\v2\x1e.reliant.v1.ChangeApprovalCardH\x0eR\x0echangeApproval\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"decided_by\x18\x1f \x01(\tH\x0fR\tdecidedBy\x88\x01\x01B\x0e\n" +
+	"decided_by\x18\x1f \x01(\tH\x0fR\tdecidedBy\x88\x01\x01\x12 \n" +
+	"\tthread_id\x18! \x01(\tH\x10R\bthreadId\x88\x01\x01B\x0e\n" +
 	"\f_descriptionB\x10\n" +
 	"\x0e_denial_reasonB\x0e\n" +
 	"\f_resolved_atB\r\n" +
@@ -2291,7 +2304,9 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\x11_connection_grantB\x11\n" +
 	"\x0f_secret_requestB\x12\n" +
 	"\x10_change_approvalB\r\n" +
-	"\v_decided_byJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16J\x04\b\x16\x10\x17R\ttool_nameR\ftool_call_idR\n" +
+	"\v_decided_byB\f\n" +
+	"\n" +
+	"_thread_idJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16J\x04\b\x16\x10\x17R\ttool_nameR\ftool_call_idR\n" +
 	"tool_inputR\x10integration_nameR\x10integration_icon\"\x9a\x03\n" +
 	"\x13ConnectionGrantCard\x12\x1d\n" +
 	"\n" +

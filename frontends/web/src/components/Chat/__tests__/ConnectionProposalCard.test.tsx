@@ -51,6 +51,9 @@ vi.mock("../../workflow/connections/ConnectIntegrationDialog", () => ({
   },
 }));
 
+// What an approval would run is read from the server (ApprovalCalls.test.tsx).
+vi.mock("../ApprovalCalls", () => ({ ApprovalCalls: ({ chatId, approval }: { chatId: string; approval: { id: string } }) => <p>{`calls of ${approval.id} in ${chatId}`}</p> }));
+
 vi.mock("../../../store/chatStoreHooks", () => ({ useActiveChatId: () => "chat-1" }));
 vi.mock("../../../hooks/approval-queries", () => ({
   usePendingApprovals: () => ({ data: { approvals: mocks.pending } }),
