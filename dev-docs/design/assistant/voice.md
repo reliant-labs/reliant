@@ -162,7 +162,7 @@ model finishes.
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
 | `heldAudio.ts` | Leaves long silences out of the audio kept before the server is ready |
-| `emptyChat.ts`, `openTabs.ts` | Puts away the chat of a call in which nothing was said |
+| `emptyChat.ts`, `openTabs.ts`, `unfinishedTidy.ts` | Puts away the chat of a call in which nothing was said |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
 | `liveTranscript.ts` | The call's turns as chat messages, until their saved rows arrive |
 | `callTimeline.ts` | What the timeline leaves out (the call's own requests to its chat's agent) and where a call begins |
@@ -318,6 +318,11 @@ so a late row could be deleted unseen. The chat is looked at again once it is
 archived, and restored if anything came. When restoring fails too, the person
 is told it is in the Archived list. Someone looking at the chat is taken back
 to where they started the call.
+
+A page that closes during this has the chat remembered on the device
+(`unfinishedTidy.ts`). The next page load finishes, 10 seconds after the sign-in
+is known, with the same checks, for the same account and once per chat. A chat
+then on screen, or on a call, is in use and stays.
 
 ### A call in an ordinary chat
 
@@ -684,6 +689,8 @@ still open (#5436).
   the call reconnects. A tool no longer offered is refused when called.
 - **A renamed voice chat is told by its loaded messages.** One long enough that
   no relayed request is loaded is treated as an ordinary chat.
+- **A page that closes before the call's chat exists** leaves that chat in the
+  sidebar, empty: there is no id to remember yet.
 - **An empty call's chat that is open on another device** is archived all the
   same: only this browser's tabs are known. It can be restored.
 - **Questions are answered in the chat**, never by voice.
