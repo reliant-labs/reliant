@@ -66,9 +66,8 @@ type GatewayConfig struct {
 	// workspace-proxy forwards a self-hosted machine's preview requests to
 	// (`/<userPort>/<path>`, with the X-Reliant-Tunnel-* headers). It is never
 	// a public port: only workspace-proxy may reach it, and every request must
-	// carry an internal-service token (ServerProcessConfig
-	// control_plane.internal_service_secret); without the secret it refuses
-	// everything.
+	// carry a preview grant for its machine and port, signed by one of
+	// preview_grant_keys; without those keys it refuses everything.
 	PreviewTunnelPort int32 `protobuf:"varint,25,opt,name=preview_tunnel_port,json=previewTunnelPort,proto3" json:"preview_tunnel_port,omitempty"`
 	// The host:port this replica answers a preview tunnel lookup with
 	// (daemon.v1.query.<daemonID>.preview-tunnel). Unset: this replica's own
@@ -82,8 +81,27 @@ type GatewayConfig struct {
 	// The bandwidth one machine's tunnel may use, in bytes per second, in each
 	// direction. Traffic past it is slowed, never refused.
 	PreviewTunnelMaxBytesPerSecond int64 `protobuf:"varint,28,opt,name=preview_tunnel_max_bytes_per_second,json=previewTunnelMaxBytesPerSecond,proto3" json:"preview_tunnel_max_bytes_per_second,omitempty"`
-	unknownFields                  protoimpl.UnknownFields
-	sizeCache                      protoimpl.SizeCache
+	// The public keys the preview tunnel listener verifies preview grants
+	// with: a JSON Web Key Set of EC P-256 keys, each with its own kid. A
+	// grant is an ES256 JWT for one machine (machine_id) and one port, valid
+	// for at most two minutes (internal/previewtunnel/grant.go). List the next
+	// key beside the current one to rotate. Public keys only: an entry with a
+	// private part is refused. Unset, or unreadable, the listener refuses
+	// every request.
+	PreviewGrantKeys string `protobuf:"bytes,29,opt,name=preview_grant_keys,json=previewGrantKeys,proto3" json:"preview_grant_keys,omitempty"`
+	// The iss every preview grant must carry; it names the environment, so a
+	// grant made for another one is refused. Required with preview_grant_keys.
+	PreviewGrantIssuer string `protobuf:"bytes,30,opt,name=preview_grant_issuer,json=previewGrantIssuer,proto3" json:"preview_grant_issuer,omitempty"`
+	// The aud every preview grant must carry; it names the environment too.
+	// Required with preview_grant_keys.
+	PreviewGrantAudience string `protobuf:"bytes,31,opt,name=preview_grant_audience,json=previewGrantAudience,proto3" json:"preview_grant_audience,omitempty"`
+	// How long one connection through a preview tunnel (an open WebSocket, an
+	// event stream, a slow request) may stay open. Its grant is checked when
+	// it opens; past this age it is closed, and the browser reconnects with a
+	// fresh one. A connection also ends when its machine's tunnel does.
+	PreviewTunnelMaxConnectionAge *durationpb.Duration `protobuf:"bytes,32,opt,name=preview_tunnel_max_connection_age,json=previewTunnelMaxConnectionAge,proto3" json:"preview_tunnel_max_connection_age,omitempty"`
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *GatewayConfig) Reset() {
@@ -214,11 +232,39 @@ func (x *GatewayConfig) GetPreviewTunnelMaxBytesPerSecond() int64 {
 	return 0
 }
 
+func (x *GatewayConfig) GetPreviewGrantKeys() string {
+	if x != nil {
+		return x.PreviewGrantKeys
+	}
+	return ""
+}
+
+func (x *GatewayConfig) GetPreviewGrantIssuer() string {
+	if x != nil {
+		return x.PreviewGrantIssuer
+	}
+	return ""
+}
+
+func (x *GatewayConfig) GetPreviewGrantAudience() string {
+	if x != nil {
+		return x.PreviewGrantAudience
+	}
+	return ""
+}
+
+func (x *GatewayConfig) GetPreviewTunnelMaxConnectionAge() *durationpb.Duration {
+	if x != nil {
+		return x.PreviewTunnelMaxConnectionAge
+	}
+	return nil
+}
+
 var File_reliant_config_v1_gateway_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_gateway_config_proto_rawDesc = "" +
 	"\n" +
-	"&reliant/config/v1/gateway_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xe7\x14\n" +
+	"&reliant/config/v1/gateway_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xb5\x1a\n" +
 	"\rGatewayConfig\x12~\n" +
 	"\vdaemon_port\x18\x0e \x01(\x05B]\xbaH\b\x1a\x06\x18\xff\xff\x03(\x01\x82\xce\x18N\n" +
 	"\x11TOOLS_DAEMON_PORT\x12\vdaemon-port\x1a\x049190*&Daemon bidi-streaming gRPC listen portR\n" +
@@ -252,7 +298,15 @@ const file_reliant_config_v1_gateway_config_proto_rawDesc = "" +
 	"\x1epreview_tunnel_max_connections\x18\x1b \x01(\x05B\xa4\x01\xbaH\x04\x1a\x02(\x01\x82\xce\x18\x98\x01\n" +
 	"\x1ePREVIEW_TUNNEL_MAX_CONNECTIONS\x1a\x03256*qMost preview connections (in-flight requests and WebSockets) one machine may have open through its tunnel at onceR\x1bpreviewTunnelMaxConnections\x12\xfe\x01\n" +
 	"#preview_tunnel_max_bytes_per_second\x18\x1c \x01(\x03B\xb0\x01\xbaH\x06\"\x04(\x80\x80\x04\x82\xce\x18\xa2\x01\n" +
-	"#PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND\x1a\b16777216*qBandwidth one machine's preview tunnel may use, in bytes per second in each direction (traffic past it is slowed)R\x1epreviewTunnelMaxBytesPerSecond:\x1e\xca\xc1\x18\x1a\n" +
+	"#PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND\x1a\b16777216*qBandwidth one machine's preview tunnel may use, in bytes per second in each direction (traffic past it is slowed)R\x1epreviewTunnelMaxBytesPerSecond\x12\xd1\x01\n" +
+	"\x12preview_grant_keys\x18\x1d \x01(\tB\xa2\x01\x82\xce\x18\x9d\x01\n" +
+	"\x12PREVIEW_GRANT_KEYS*\x86\x01JSON Web Key Set of the EC P-256 public keys preview grants are signed with (unset: the preview tunnel listener refuses every request)R\x10previewGrantKeys\x12y\n" +
+	"\x14preview_grant_issuer\x18\x1e \x01(\tBG\x82\xce\x18C\n" +
+	"\x14PREVIEW_GRANT_ISSUER*+Issuer (iss) every preview grant must carryR\x12previewGrantIssuer\x12\x81\x01\n" +
+	"\x16preview_grant_audience\x18\x1f \x01(\tBK\x82\xce\x18G\n" +
+	"\x16PREVIEW_GRANT_AUDIENCE*-Audience (aud) every preview grant must carryR\x14previewGrantAudience\x12\xf8\x01\n" +
+	"!preview_tunnel_max_connection_age\x18  \x01(\v2\x19.google.protobuf.DurationB\x92\x01\xbaH\a\xaa\x01\x042\x02\b\x01\x82\xce\x18\x83\x01\n" +
+	"!PREVIEW_TUNNEL_MAX_CONNECTION_AGE\x1a\x0312h*YLongest one connection through a preview tunnel (a WebSocket, an event stream) stays openR\x1dpreviewTunnelMaxConnectionAge:\x1e\xca\xc1\x18\x1a\n" +
 	"\areliant\x12\x06server\x12\agatewayJ\x04\b\x01\x10\x02J\x04\b\n" +
 	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x11\x10\x12J\x04\b2\x103R\rcontrol_planeR\bdatabaseR\x04natsR\x03tlsR\x05drainR\bdata_dirR\robservabilityB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 
@@ -276,11 +330,12 @@ var file_reliant_config_v1_gateway_config_proto_goTypes = []any{
 var file_reliant_config_v1_gateway_config_proto_depIdxs = []int32{
 	1, // 0: reliant.config.v1.GatewayConfig.pre_stop_delay:type_name -> google.protobuf.Duration
 	1, // 1: reliant.config.v1.GatewayConfig.shutdown_timeout:type_name -> google.protobuf.Duration
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1, // 2: reliant.config.v1.GatewayConfig.preview_tunnel_max_connection_age:type_name -> google.protobuf.Duration
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_gateway_config_proto_init() }

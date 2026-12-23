@@ -44,13 +44,13 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
-	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/daemonquery"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/previewtunnel"
+	"github.com/reliant-labs/reliant/internal/previewtunnel/previewtunneltest"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/servergateway"
@@ -61,7 +61,22 @@ import (
 	"github.com/reliant-labs/reliant/pkg/daemonwire"
 )
 
-const tunnelSecret = "preview-tunnel-e2e-secret"
+// tunnelKey signs the preview grants every replica here verifies.
+var (
+	tunnelKeyOnce sync.Once
+	tunnelKey     *previewtunneltest.Key
+)
+
+func grantKey(t *testing.T) *previewtunneltest.Key {
+	tunnelKeyOnce.Do(func() { tunnelKey = previewtunneltest.NewKey(t, "e2e") })
+	return tunnelKey
+}
+
+// previewGrant is a grant for daemonID and port, as workspace-proxy carries it.
+func previewGrant(t *testing.T, daemonID string, port int) string {
+	t.Helper()
+	return grantKey(t).Grant(t, daemonID, port)
+}
 
 // tunnelFleet is what a gateway deployment's replicas share.
 type tunnelFleet struct {
@@ -125,7 +140,11 @@ func (f *tunnelFleet) replica(t *testing.T, cfg previewtunnel.Config) *tunnelRep
 	ctx, cancel := context.WithCancel(context.Background())
 	require.NoError(t, tunnel.Listen(ctx))
 	cfg.Endpoint = tunnel.Addr().String()
-	cfg.InternalSecret = tunnelSecret
+	cfg.Grants = previewtunnel.GrantConfig{
+		Keys:     previewtunneltest.KeySet(grantKey(t)),
+		Issuer:   previewtunneltest.Issuer,
+		Audience: previewtunneltest.Audience,
+	}
 	registry, err = previewtunnel.NewRegistry(cfg, nc)
 	require.NoError(t, err)
 	ran := make(chan error, 1)
@@ -271,19 +290,12 @@ func forward(t *testing.T, endpoint, method, daemonID string, userPort int, path
 	require.NoError(t, err)
 	req.Header.Set(previewtunnel.HeaderDaemon, daemonID)
 	if authz {
-		req.Header.Set(previewtunnel.HeaderAuthorization, internalBearer(t))
+		req.Header.Set(previewtunnel.HeaderAuthorization, previewGrant(t, daemonID, userPort))
 	}
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	return resp
-}
-
-func internalBearer(t *testing.T) string {
-	t.Helper()
-	tok, err := auth.SignInternalServiceToken(tunnelSecret)
-	require.NoError(t, err)
-	return "Bearer " + tok
 }
 
 func body(t *testing.T, resp *http.Response) string {
@@ -301,8 +313,8 @@ func loopbackServer(t *testing.T, h http.Handler) int {
 	return srv.Listener.Addr().(*net.TCPAddr).Port
 }
 
-// A loopback-only server answers through the tunnel; a request without the
-// internal token never reaches it.
+// A loopback-only server answers through the tunnel; a request without a
+// preview grant never reaches it.
 func TestPreviewTunnelReachesALoopbackOnlyServer(t *testing.T) {
 	f := newTunnelFleet(t)
 	gw := f.replica(t, previewtunnel.Config{})
@@ -322,7 +334,7 @@ func TestPreviewTunnelReachesALoopbackOnlyServer(t *testing.T) {
 	require.Equal(t, fmt.Sprintf("path=/src/app.ts?v=1 host=localhost:%d", port), body(t, resp))
 
 	resp = forward(t, gw.endpoint, http.MethodGet, daemon.id, port, "/", false)
-	require.Equal(t, http.StatusUnauthorized, resp.StatusCode, "no internal token: refused before anything else")
+	require.Equal(t, http.StatusUnauthorized, resp.StatusCode, "no grant: refused before anything else")
 	require.EqualValues(t, 1, reached.Load(), "the refused request never reached the server")
 
 	// A port nothing listens on is the forwarder's answer, worded for a
@@ -366,7 +378,7 @@ func TestPreviewTunnelCarriesAWebSocketWithinTheConnectionCap(t *testing.T) {
 
 	header := http.Header{}
 	header.Set(previewtunnel.HeaderDaemon, daemon.id)
-	header.Set(previewtunnel.HeaderAuthorization, internalBearer(t))
+	header.Set(previewtunnel.HeaderAuthorization, previewGrant(t, daemon.id, port))
 	ws, resp, err := websocket.DefaultDialer.Dial(fmt.Sprintf("ws://%s/%d/hmr", gw.endpoint, port), header)
 	require.NoError(t, err)
 	defer resp.Body.Close()
@@ -414,7 +426,7 @@ func TestPreviewTunnelLargeDownloadLeavesToolCallsAlone(t *testing.T) {
 	go func() {
 		req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("http://%s/%d/bundle.bin", gw.endpoint, port), nil)
 		req.Header.Set(previewtunnel.HeaderDaemon, daemon.id)
-		req.Header.Set(previewtunnel.HeaderAuthorization, internalBearer(t))
+		req.Header.Set(previewtunnel.HeaderAuthorization, previewGrant(t, daemon.id, port))
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			downloaded <- [32]byte{}
@@ -472,7 +484,7 @@ func TestPreviewTunnelMovesOffADrainingReplica(t *testing.T) {
 	go func() {
 		req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("http://%s/%d/slow", a.endpoint, port), nil)
 		req.Header.Set(previewtunnel.HeaderDaemon, daemon.id)
-		req.Header.Set(previewtunnel.HeaderAuthorization, internalBearer(t))
+		req.Header.Set(previewtunnel.HeaderAuthorization, previewGrant(t, daemon.id, port))
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			inFlight <- err.Error()

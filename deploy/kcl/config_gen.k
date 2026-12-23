@@ -1368,7 +1368,7 @@ databaseConfigEnvMap = lambda c: DatabaseConfig, config_secrets: [str] -> {str: 
 }
 
 # forge:section schema GatewayConfig
-# forge:hash=4fc6f60f0dfd755e0d7b6c2bff7ffe6b89b3e2b9443418f30b92b05650ee2682
+# forge:hash=2f7a087d11e0e40b19dbf801373dad344f1ef77ff2799812652b648333c39952
 schema GatewayConfig:
     # Daemon bidi-streaming gRPC listen port
     daemon_port: int = 9190
@@ -1398,6 +1398,14 @@ schema GatewayConfig:
     preview_tunnel_max_connections: int = 256
     # Bandwidth one machine's preview tunnel may use, in bytes per second in each direction (traffic past it is slowed)
     preview_tunnel_max_bytes_per_second: int = 16777216
+    # JSON Web Key Set of the EC P-256 public keys preview grants are signed with (unset: the preview tunnel listener refuses every request)
+    preview_grant_keys: str = ""
+    # Issuer (iss) every preview grant must carry
+    preview_grant_issuer: str = ""
+    # Audience (aud) every preview grant must carry
+    preview_grant_audience: str = ""
+    # Longest one connection through a preview tunnel (a WebSocket, an event stream) stays open
+    preview_tunnel_max_connection_age: str = "12h"
 
     check:
         bind_address != "", "bind_address = \"\" cannot reach the process: an empty BIND_ADDRESS counts as unset, so it would load the default \"0.0.0.0\" — set a value, or pass --bind-address= in the workload's args to make it empty"
@@ -1406,6 +1414,7 @@ schema GatewayConfig:
         liveness_paths != "", "liveness_paths = \"\" cannot reach the process: an empty LIVENESS_PATHS counts as unset, so it would load the default \"/health,/healthz\" — set a value, or change its default in the proto"
         readiness_paths != "", "readiness_paths = \"\" cannot reach the process: an empty READINESS_PATHS counts as unset, so it would load the default \"/ready,/readyz\" — set a value, or change its default in the proto"
         machine_stats_label != "", "machine_stats_label = \"\" cannot reach the process: an empty MACHINE_STATS_LABEL counts as unset, so it would load the default \"monitor=platform\" — set a value, or change its default in the proto"
+        preview_tunnel_max_connection_age != "", "preview_tunnel_max_connection_age = \"\" cannot reach the process: an empty PREVIEW_TUNNEL_MAX_CONNECTION_AGE counts as unset, so it would load the default \"12h\" — set a value"
 
 # forge:section env-map gatewayConfigEnvMap
 # forge:hash=75338f8396ade46e7bb1b1e73e8d3602328b23801bc177205a4e6967b731288c
@@ -1452,7 +1461,7 @@ gatewayConfigEnvMap = lambda c: GatewayConfig, config_secrets: [str] -> {str: st
         "gatewayConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of GatewayConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section gatewayConfigEnvMap values (root)
-        # forge:hash=1500fe95224c921ef338e15d0ec7e7cfef168430d2999dae78e878dc7984fea5
+        # forge:hash=7887663cb7a6e0c765ffec00c32df371fdd0a10e0580224e3c7cacc613d2784c
         "TOOLS_DAEMON_PORT" = str(c.daemon_port)
         "HEALTH_PORT" = str(c.health_port)
         "BIND_ADDRESS" = c.bind_address
@@ -1467,6 +1476,10 @@ gatewayConfigEnvMap = lambda c: GatewayConfig, config_secrets: [str] -> {str: st
         "PREVIEW_TUNNEL_ADVERTISE_ADDR" = c.preview_tunnel_advertise_addr
         "PREVIEW_TUNNEL_MAX_CONNECTIONS" = str(c.preview_tunnel_max_connections)
         "PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND" = str(c.preview_tunnel_max_bytes_per_second)
+        "PREVIEW_GRANT_KEYS" = c.preview_grant_keys
+        "PREVIEW_GRANT_ISSUER" = c.preview_grant_issuer
+        "PREVIEW_GRANT_AUDIENCE" = c.preview_grant_audience
+        "PREVIEW_TUNNEL_MAX_CONNECTION_AGE" = c.preview_tunnel_max_connection_age
 
         # forge:section gatewayConfigEnvMap values (end)
         # forge:hash=2b8f6204f2c68402c876fd8d54a8c388e760c33f13a08e1ad2b5ed8fa2dc72af
@@ -2816,7 +2829,7 @@ ROOTS: {str: Root} = {
             "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
             # forge:section root gateway env (root)
-            # forge:hash=224b7de6d962515bdaad54990b5464dca7859f54d21f87d2ba3455955390f453
+            # forge:hash=4c5010083e7abb0b31b82663f64ed7f71a7bc907a0b8256bbfd0443a6059ca55
             "DATABASE_DRIVER",
             "RELIANT_DB_MAX_OPEN_CONNS",
             "RELIANT_DB_MAX_IDLE_CONNS",
@@ -2836,6 +2849,10 @@ ROOTS: {str: Root} = {
             "PREVIEW_TUNNEL_ADVERTISE_ADDR",
             "PREVIEW_TUNNEL_MAX_CONNECTIONS",
             "PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND",
+            "PREVIEW_GRANT_KEYS",
+            "PREVIEW_GRANT_ISSUER",
+            "PREVIEW_GRANT_AUDIENCE",
+            "PREVIEW_TUNNEL_MAX_CONNECTION_AGE",
 
             # forge:section root gateway env control_plane
             # forge:hash=34ed4a7a45395dcc94e4614ba28a406b9b390755ba94e07fb069c8a3e4440263
