@@ -18,7 +18,8 @@
  *   barge-in     barge_in → playback dropped at once, and the server told how
  *                much of the turn was actually played (it turns that into
  *                the heard text: turn_cut)
- *   narration    narrate(text) → the server speaks it when nobody is talking
+ *   narration    narrate(text) → the server speaks it when nobody is talking;
+ *                sent between turns, never while one is being answered
  *   transcript   every finished spoken turn, in spoken order, to onTurn (the
  *                call saves them into its voice chat): the person's turn at
  *                user_turn; an agent turn once its audio has finished playing,
@@ -202,6 +203,15 @@ const PCM_BYTES_PER_MS = (INPUT_SAMPLE_RATE * 2) / 1000;
 
 export type SessionStatus = "idle" | "connecting" | "live" | "reconnecting" | "ended" | "error";
 
+/** A status update for the agent to say. */
+export interface Narration {
+  text: string;
+  /** What it asks of the person, when that may be settled before it is said (dropNarration). */
+  about?: string;
+  /** This connection's server has it. */
+  sent: boolean;
+}
+
 export interface VoiceState {
   /**
    * The person is heard: the server took the call. It may not be ready yet (it
@@ -239,8 +249,8 @@ export interface VoiceState {
   agentSpeaking: boolean;
   tools: ToolLogEntry[];
   turns: TurnLatency[];
-  /** Narrations sent and not yet spoken. */
-  narrationQueue: string[];
+  /** Narrations not yet spoken: sent, or held until the reply to the person is done. */
+  narrationQueue: Narration[];
   /** When the call went live (wall clock ms). */
   liveAt: number | null;
   /** When the current connection went live: the server's time limit counts from here. */
@@ -318,6 +328,8 @@ const CONNECT_TIMEOUT_MS = 15_000;
 /** How long a dropped call keeps trying to come back. */
 const RECONNECT_FOR_MS = 60_000;
 const RECONNECT_DELAYS_MS = [250, 1000, 2000, 4000];
+/** The longest an update waits for the reply under way, its tools (20 s each at most) included. */
+const HOLD_UPDATE_MS = 45_000;
 
 /** Reasons a reconnect cannot get past: the call ends with them. */
 const TERMINAL_CODES: readonly string[] = ["credit_exhausted", "spend_cap_reached", "no_billing_org"];
@@ -378,6 +390,11 @@ export class VoiceSession {
   private revealTimer: ReturnType<typeof setInterval> | null = null;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The person's turn being answered, its tools included; null when nothing is. */
+  private answering: number | null = null;
+  private answeringTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Turns that called a tool: another turn follows with what it answered. */
+  private toolTurns = new Set<number>();
   /** Reconnect attempts since the drop, and when it dropped; null while connected. */
   private drop: { at: number; attempts: number } | null = null;
   /** The server's id for the last session, which the next connection resumes. */
@@ -625,6 +642,8 @@ export class VoiceSession {
    * server's final text of a turn is one.
    */
   private settleTurns(allHeard = false): void {
+    this.forgetReply();
+    for (const n of this.state.narrationQueue) n.sent = false;
     for (const t of this.finishTimers.values()) clearTimeout(t);
     this.finishTimers.clear();
     if (this.speakingTimer) clearTimeout(this.speakingTimer);
@@ -695,17 +714,60 @@ export class VoiceSession {
   }
 
   /** Have the agent say a status update when nobody is talking. */
-  narrate(text: string): void {
+  narrate(text: string, about?: string): void {
     if (this.state.status !== "live" && this.state.status !== "reconnecting") return;
-    this.state.narrationQueue.push(text); // sent again on a new connection if it was not spoken
-    if (this.state.status === "live") this.sendNarration(text);
+    this.state.narrationQueue.push({ text, about, sent: false }); // sent again on a new connection if it was not spoken
+    this.sendNarrations();
     this.emit();
   }
 
-  /** An update quotes sub-agents, questions and approvals, so nothing acts on it before the person speaks. */
-  private sendNarration(text: string): void {
-    this.d.tools.untrustedText();
-    this.send({ type: "narrate", text });
+  /** What an update asked for is settled: it is not said, unless the server already has it. */
+  dropNarration(about: string): void {
+    const kept = this.state.narrationQueue.filter((n) => n.sent || n.about !== about);
+    if (kept.length === this.state.narrationQueue.length) return;
+    this.state.narrationQueue = kept;
+    this.emit();
+  }
+
+  /**
+   * Sends the updates that wait, in order. An update quotes sub-agents,
+   * questions and approvals, so from here on nothing acts before the person
+   * speaks. The server says it only after the reply under way; sent during
+   * one, it would refuse what the person has just asked for, over words the
+   * model has not seen.
+   */
+  private sendNarrations(): void {
+    if (this.state.status !== "live" || this.answering !== null) return;
+    for (const n of this.state.narrationQueue) {
+      if (n.sent) continue;
+      n.sent = true;
+      this.d.tools.untrustedText();
+      this.send({ type: "narrate", text: n.text });
+    }
+  }
+
+  /** The reply to the person's turn `turnId` begins: updates wait for its end. */
+  private answers(turnId: number): void {
+    this.answering = turnId;
+    this.answeringTimer = setTimeout(() => this.answered(), HOLD_UPDATE_MS);
+  }
+
+  /** The reply is over: the gap that waiting updates are sent in. */
+  private answered(): void {
+    this.forgetReply();
+    this.sendNarrations();
+  }
+
+  private forgetReply(): void {
+    this.answering = null;
+    if (this.answeringTimer) clearTimeout(this.answeringTimer);
+    this.answeringTimer = null;
+    this.toolTurns.clear();
+  }
+
+  /** Turn `turnId` is over. The reply is not, when that was an earlier turn or a tool's answer is still to be said. */
+  private turnOver(turnId: number, cut: boolean): void {
+    if (this.answering !== null && turnId >= this.answering && (cut || !this.toolTurns.has(turnId))) this.answered();
   }
 
   /**
@@ -829,7 +891,7 @@ export class VoiceSession {
           this.sendHeld();
           this.state.connectedAt = this.d.wallNow();
           this.state.liveAt ??= this.state.connectedAt;
-          for (const text of this.state.narrationQueue) this.sendNarration(text);
+          this.sendNarrations();
           for (const e of this.pendingTyped()) {
             if (this.state.canType) this.sendTyped(e);
             else this.settleTyped(e.key);
@@ -855,7 +917,9 @@ export class VoiceSession {
         break;
       case "user_turn": {
         this.eotAt.set(ev.turn_id, this.d.now());
+        this.answered(); // before their words, which lift what an update withholds
         this.d.tools.personSpoke();
+        this.answers(ev.turn_id);
         const reply = this.turn(ev.turn_id, "reply");
         reply.userText = reply.userText ? `${reply.userText}\n${ev.text}` : ev.text;
         reply.eager = ev.eager;
@@ -898,6 +962,7 @@ export class VoiceSession {
             this.state.narrationQueue.shift();
             // It waited for a quiet moment: the person may have spoken since it was sent.
             this.d.tools.untrustedText();
+            this.answered(); // the server says one only when no reply is under way
           }
         }
         entry.text += ev.text;
@@ -910,7 +975,11 @@ export class VoiceSession {
         if (!this.audioTurns.has(ev.turn_id)) this.audioTurns.set(ev.turn_id, { firstPlayAt: null, scheduledMs: 0, cut: false, complete: false });
         this.turn(ev.turn_id, ev.kind as TurnKind);
         break;
+      case "tool_refused":
+        this.toolTurns.add(ev.turn_id);
+        break;
       case "tool_call":
+        this.toolTurns.add(ev.turn_id);
         this.runTool(ev.id, ev.name, ev.arguments);
         break;
       case "agent_done": {
@@ -918,6 +987,7 @@ export class VoiceSession {
         const audio = this.audioTurns.get(ev.turn_id);
         if (audio) audio.complete = true;
         this.finishAfterPlayback(ev.turn_id);
+        this.turnOver(ev.turn_id, false);
         this.emit();
         break;
       }
@@ -933,6 +1003,7 @@ export class VoiceSession {
           this.finishAgent(entry, ev.heard);
         }
         this.turn(ev.turn_id, "reply").cut = true;
+        this.turnOver(ev.turn_id, true);
         this.emit();
         break;
       }

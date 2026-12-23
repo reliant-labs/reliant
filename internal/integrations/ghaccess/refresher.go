@@ -16,25 +16,14 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/observe"
-	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/accessrefresh"
 	"github.com/reliant-labs/reliant/internal/netguard"
 )
 
 const (
 	// DefaultAPIBaseURL is GitHub's REST API.
 	DefaultAPIBaseURL = "https://api.github.com"
-
-	// RefreshInterval is how often a trigger owner's access is re-read. It
-	// sits well inside webhook.AccessFreshness (an hour), so a healthy
-	// snapshot never ages out, and three failed refreshes in a row still
-	// leave time to recover before routing stops.
-	RefreshInterval = 10 * time.Minute
-	// pruneAfter drops grants nobody has refreshed in a day: routing stopped
-	// trusting them long before.
-	pruneAfter = 24 * time.Hour
-	// leaseFor bounds one replica's claim on refreshing one user.
-	leaseFor = 2 * time.Minute
 
 	// maxPages bounds one listing (100 per page): 5,000 installations or
 	// repositories per installation. A listing longer than this is an
@@ -58,22 +47,20 @@ type Options struct {
 	Logger     *slog.Logger
 }
 
-// maxLastError bounds the error text kept on a refresh row.
-const maxLastError = 500
-
-// Refresher re-reads users' GitHub access.
+// Refresher re-reads users' GitHub access. The schedule, leases, what a
+// success or a failure does to the grants, and pruning are accessrefresh's
+// (Refresh, RefreshDue, Run); this type reads GitHub for it.
 type Refresher struct {
-	grants    Grants
-	refreshes Refreshes
-	tokens    TokenSource
-	base      string
-	client    *http.Client
-	logger    *slog.Logger
-	now       func() time.Time
+	*accessrefresh.Refresher
+
+	tokens TokenSource
+	base   string
+	client *http.Client
+	now    func() time.Time
 }
 
 // New builds a Refresher.
-func New(grants Grants, refreshes Refreshes, tokens TokenSource, opts Options) *Refresher {
+func New(grants accessrefresh.Grants, refreshes accessrefresh.Refreshes, tokens TokenSource, opts Options) *Refresher {
 	base := strings.TrimSuffix(strings.TrimSpace(opts.APIBaseURL), "/")
 	if base == "" {
 		base = DefaultAPIBaseURL
@@ -82,106 +69,30 @@ func New(grants Grants, refreshes Refreshes, tokens TokenSource, opts Options) *
 	if client == nil {
 		client = observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: 30 * time.Second, Base: netguard.New().Transport()})
 	}
-	logger := opts.Logger
-	if logger == nil {
-		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
-	}
-	return &Refresher{grants: grants, refreshes: refreshes, tokens: tokens, base: base, client: client, logger: logger, now: time.Now}
+	r := &Refresher{tokens: tokens, base: base, client: client, now: time.Now}
+	r.Refresher = accessrefresh.New(accessrefresh.Config{
+		IntegrationID: IntegrationID,
+		Label:         "GitHub",
+		Package:       "ghaccess",
+		Source:        source{r},
+		Grants:        grants,
+		Refreshes:     refreshes,
+		Logger:        opts.Logger,
+		Now:           func() time.Time { return r.now() },
+	})
+	return r
 }
 
-// Refresh re-reads userID's access and replaces their grants with it.
-//
-// A permanent failure (see IsPermanent) clears the grants: access that can no
-// longer be confirmed is not kept. A transient failure writes nothing, so the
-// last snapshot stands until it ages out of webhook.AccessFreshness.
-func (r *Refresher) Refresh(ctx context.Context, userID string) error {
-	at := r.now().UTC()
-	grants, subject, err := r.read(ctx, userID)
-	if err != nil {
-		if IsPermanent(err) {
-			if clearErr := r.grants.ReplaceIntegrationAccess(ctx, userID, IntegrationID, "", at, nil); clearErr != nil {
-				return errors.Join(err, fmt.Errorf("clear access: %w", clearErr))
-			}
-		}
-		return err
-	}
-	// Only the successful provider snapshot commits independently of activation.
-	// Token renewal and failure cleanup must join their caller's transaction.
-	// Snapshot rows are not read by activation and remain valid on rollback;
-	// joining their writes would make concurrent activations conflict.
-	ctx = orm.Detached(ctx)
-	if err := r.grants.ReplaceIntegrationAccess(ctx, userID, IntegrationID, subject, at, grants); err != nil {
-		return fmt.Errorf("ghaccess: record access: %w", err)
-	}
-	return nil
+// source is the Refresher as accessrefresh reads it.
+type source struct{ r *Refresher }
+
+var _ accessrefresh.Source = source{}
+
+func (s source) Read(ctx context.Context, userID string) ([]core.IntegrationAccessGrant, string, error) {
+	return s.r.read(ctx, userID)
 }
 
-// RefreshDue refreshes every user with an enabled GitHub trigger whose
-// refresh is due and whose lease this replica wins, then prunes grants
-// nobody has refreshed in a day.
-func (r *Refresher) RefreshDue(ctx context.Context) {
-	owners, err := r.refreshes.ListIntegrationTriggerOwners(ctx, IntegrationID)
-	if err != nil {
-		r.logger.WarnContext(ctx, "listing GitHub trigger owners failed", "error", err)
-		return
-	}
-	for _, userID := range owners {
-		if ctx.Err() != nil {
-			return
-		}
-		now := r.now().UTC()
-		ok, err := r.refreshes.ClaimIntegrationAccessRefresh(ctx, userID, IntegrationID, now, now.Add(leaseFor), now.Add(-RefreshInterval))
-		if err != nil {
-			r.logger.WarnContext(ctx, "claiming a GitHub access refresh failed", "user_id", userID, "error", err)
-			continue
-		}
-		if !ok {
-			continue
-		}
-		refreshErr := r.Refresh(ctx, userID)
-		if refreshErr != nil {
-			r.logger.WarnContext(ctx, "GitHub access refresh failed", "user_id", userID, "permanent", IsPermanent(refreshErr), "error", refreshErr)
-		}
-		if err := r.finish(ctx, userID, refreshErr); err != nil {
-			r.logger.WarnContext(ctx, "recording a GitHub access refresh failed", "user_id", userID, "error", err)
-		}
-	}
-	if _, err := r.grants.PruneIntegrationAccess(ctx, r.now().Add(-pruneAfter)); err != nil {
-		r.logger.WarnContext(ctx, "pruning stale GitHub access failed", "error", err)
-	}
-}
-
-// finish releases the lease and records the outcome: refreshed_at moves only
-// on success, and the stored error is cut to maxLastError bytes.
-func (r *Refresher) finish(ctx context.Context, userID string, refreshErr error) error {
-	lastError := ""
-	if refreshErr != nil {
-		lastError = refreshErr.Error()
-		if len(lastError) > maxLastError {
-			lastError = lastError[:maxLastError]
-		}
-	}
-	return r.refreshes.FinishIntegrationAccessRefresh(context.WithoutCancel(ctx), userID, IntegrationID, r.now().UTC(), refreshErr == nil, lastError)
-}
-
-// Run refreshes due users every minute until ctx is done. Every api-server
-// replica may run it: leases keep two from refreshing one user at once.
-func (r *Refresher) Run(ctx context.Context) {
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-	for {
-		// One trace per pass, so its queries and GitHub calls nest under it.
-		_ = observe.RunRoot(ctx, "ghaccess.refresh_due", func(ctx context.Context) error {
-			r.RefreshDue(ctx)
-			return nil
-		})
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-}
+func (source) IsPermanent(err error) bool { return IsPermanent(err) }
 
 // read lists what userID's token can see.
 func (r *Refresher) read(ctx context.Context, userID string) ([]core.IntegrationAccessGrant, string, error) {

@@ -177,6 +177,56 @@ func TestAuthValidationErrors(t *testing.T) {
 	}
 }
 
+// A probe may POST a literal JSON object (a GraphQL "who am I"); ProbeBody is
+// exactly the bytes sent. Anything else about the body is refused at load.
+func TestProbeBody(t *testing.T) {
+	const query = `"{ viewer { id name } organization { id name urlKey } }"`
+	post := func(probe string) string {
+		doc := strings.Replace(authManifest, "    path: /me\n", probe, 1)
+		if doc == authManifest {
+			t.Fatal("fixture does not contain the probe path")
+		}
+		return doc
+	}
+	m, err := Parse([]byte(post("    method: POST\n    path: /graphql\n    body:\n      query: "+query+"\n      variables: { first: 1, tags: [\"<a&b>\"] }\n")), TrustCurated)
+	if err != nil {
+		t.Fatalf("a POST probe with a literal body must load: %v", err)
+	}
+	raw, err := ProbeBody(m.GetConnection().GetProbe())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"query":"{ viewer { id name } organization { id name urlKey } }","variables":{"first":1,"tags":["<a&b>"]}}`; string(raw) != want {
+		t.Errorf("ProbeBody = %s, want %s", raw, want)
+	}
+	m, err = Parse([]byte(authManifest), TrustCurated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := ProbeBody(m.GetConnection().GetProbe()); raw != nil || err != nil {
+		t.Errorf("a probe with no body sends none, got %q, %v", raw, err)
+	}
+
+	big := strings.Repeat("x", MaxProbeBodyBytes)
+	for name, tc := range map[string]struct{ probe, want string }{
+		"body with default method":   {"    path: /graphql\n    body: { query: " + query + " }\n", "connection.probe.body needs method POST"},
+		"body with GET":              {"    method: GET\n    path: /graphql\n    body: { query: " + query + " }\n", "connection.probe.body needs method POST"},
+		"templated value":            {"    method: POST\n    path: /graphql\n    body: { query: \"{{ connection.params.tenant }}\" }\n", "connection.probe.body.query: a probe body is a literal"},
+		"templated nested value":     {"    method: POST\n    path: /graphql\n    body: { variables: { ids: [a, \"{{ secret }}\"] } }\n", "connection.probe.body.variables.ids[1]: a probe body is a literal"},
+		"templated key":              {"    method: POST\n    path: /graphql\n    body: { \"{{ x }}\": 1 }\n", "a probe body is a literal"},
+		"array body":                 {"    method: POST\n    path: /graphql\n    body: [1, 2]\n", "connection.probe.body must be a JSON object"},
+		"string body":                {"    method: POST\n    path: /graphql\n    body: \"{}\"\n", "connection.probe.body must be a JSON object"},
+		"null body":                  {"    method: POST\n    path: /graphql\n    body: null\n", "connection.probe.body"},
+		"declared content type":      {"    method: POST\n    path: /graphql\n    headers: { Content-Type: text/plain }\n    body: { query: " + query + " }\n", "Content-Type is not declared"},
+		"too large":                  {"    method: POST\n    path: /graphql\n    body: { query: " + big + " }\n", "connection.probe.body is"},
+		"method outside GET or POST": {"    method: PUT\n    path: /graphql\n", `connection.probe.method "PUT" must be GET or POST`},
+	} {
+		if _, err := Parse([]byte(post(tc.probe)), TrustCurated); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want error containing %q, got %v", name, tc.want, err)
+		}
+	}
+}
+
 func TestAuthOptionalNeedsAMethod(t *testing.T) {
 	doc := strings.Replace(validHTTP, "base_url: https://api.example.com/v1", "base_url: https://api.example.com/v1\n  auth_optional: true", 1)
 	if _, err := Parse([]byte(doc), TrustCurated); err == nil || !strings.Contains(err.Error(), "auth_optional needs at least one connection.auth method") {

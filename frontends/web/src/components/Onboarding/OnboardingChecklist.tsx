@@ -29,6 +29,7 @@ import { ArrowUpRight, Calendar, CheckCircle2, ChevronDown, ChevronRight, Circle
 
 import { cn } from "../../lib/utils";
 import { trackEvent } from "../../lib/analytics";
+import { BOOK_DEMO_URL } from "../../lib/bookDemoLink";
 import { isPhoneViewport } from "../../lib/mobileRedirect";
 import { homePath, sandboxesPath, settingsPath, workflowLibraryPath } from "@/lib/paths";
 import { START_APP } from "../Apps/appStart";
@@ -326,7 +327,7 @@ export function OnboardingChecklist({
           </ul>
           <footer className="shrink-0 border-t border-border-subtle px-2 py-1.5">
             <a
-              href="https://cal.com/team/reliant/onboarding"
+              href={BOOK_DEMO_URL}
               target="_blank"
               rel="noopener noreferrer"
               className={cn(

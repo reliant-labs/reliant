@@ -346,6 +346,26 @@ describe("voice chat", () => {
     ]);
   });
 
+  it("says once when a question or approval it gave an update for no longer waits", async () => {
+    const f = fakeReliant();
+    const news: [string, string | undefined][] = [];
+    const settled: string[] = [];
+    const vc = createVoiceChat(f.clients, { thinkTag: "fast", onNews: (text, about) => news.push([text, about]), onSettled: (about) => settled.push(about) });
+    await vc.start("p1");
+    f.questions.push(create(QuestionInfoSchema, { questionId: "q1", metadata: JSON.stringify({ type: "ask_user", questions: [{ question: "Which license?" }] }) }));
+    f.approvals.push(create(ApprovalSchema, { id: "a1", title: "Deploy", status: ApprovalStatus.PENDING }));
+    await vc.poll();
+    expect(news.map(([, about]) => about)).toEqual(["q1", "a1"]);
+    await vc.poll();
+    expect(settled).toEqual([]);
+    f.questions.pop();
+    f.approvals[0].status = ApprovalStatus.APPROVED;
+    await vc.poll();
+    await vc.poll();
+    expect(settled).toEqual(["q1", "a1"]);
+    expect(news).toHaveLength(2);
+  });
+
   it("never reads out a question that asks for a secret, or a secret request", async () => {
     const f = fakeReliant();
     const news: string[] = [];

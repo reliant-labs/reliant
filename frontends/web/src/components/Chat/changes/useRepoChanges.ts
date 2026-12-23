@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isDaemonConnectingError } from "../../../lib/daemon-errors";
+import { isReadWaitingOnMachine } from "../../../lib/daemon-errors";
 import { logger } from "../../../lib/logger";
 import { matchesRefetchScope, subscribeToRefetch } from "../../../store/refetchStore";
 import { fetchChanges, getCachedData, invalidateCache, setCachedData } from "./gitStatusCache";
@@ -112,7 +112,7 @@ export function useRepoChanges({
         setCachedData(worktreeId, projectId, changesData, repoId);
       } catch (err) {
         if (!isCurrent()) return;
-        if (isDaemonConnectingError(err)) {
+        if (isReadWaitingOnMachine(err)) {
           setWaitingOnDaemon(true);
           return;
         }

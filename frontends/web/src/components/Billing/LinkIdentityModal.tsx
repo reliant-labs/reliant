@@ -78,7 +78,9 @@ export function LinkIdentityModal({
           </p>
         </div>
 
-        <LinkIdentityForm onLinked={onLinked} returnTo={returnTo} />
+        {/* Signing in elsewhere returns to the page, not the checkout:
+            SignInToAnotherAccount drops the query a purchase lives in. */}
+        <LinkIdentityForm onLinked={onLinked} returnTo={returnTo} offerSignIn />
       </div>
     </Modal>
   );

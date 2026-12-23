@@ -16,7 +16,27 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/rctx"
+)
+
+// errSearchBlocked reports that the search provider refused to answer: a bot
+// challenge or a rate limit. It says nothing about the query.
+var errSearchBlocked = errors.New("search provider blocked the request")
+
+// webSearchBlockedMessage is what the model reads for errSearchBlocked. It must
+// not read as "no results", which sends the model off rewording a good query.
+const webSearchBlockedMessage = "Search failed: the search provider (DuckDuckGo) blocked this request with a bot check or rate limit. " +
+	"No search was performed, so this does not mean there are no results, and rewording the query will not help. " +
+	"The block is usually temporary: try again later, or use the fetch tool on a URL you already know."
+
+// Outcomes of a search, as labelled in observability.WebSearchRequestsTotal.
+const (
+	webSearchProvider       = "duckduckgo"
+	webSearchOutcomeOK      = "ok"
+	webSearchOutcomeEmpty   = "empty"
+	webSearchOutcomeBlocked = "blocked"
+	webSearchOutcomeError   = "error"
 )
 
 type WebSearchParams struct {
@@ -147,7 +167,12 @@ func (t *webSearchTool) Execute(rctx *rctx.ToolContext, params WebSearchParams) 
 
 	// Perform the search using DuckDuckGo HTML
 	results, err := t.searchDuckDuckGo(rctx, params.Query)
+	observability.WebSearchRequestsTotal.WithLabelValues(webSearchProvider, webSearchOutcome(results, err)).Inc()
 	if err != nil {
+		if errors.Is(err, errSearchBlocked) {
+			logging.WarnContext(rctx.Context, "web search blocked by the provider", "provider", webSearchProvider, "error", err)
+			return NewTextErrorResponse(webSearchBlockedMessage), nil
+		}
 		if errors.Is(err, netguard.ErrBlockedAddress) {
 			return NewTextErrorResponse(fmt.Sprintf("Search failed: %v", err)), nil
 		}
@@ -185,6 +210,38 @@ func (t *webSearchTool) Execute(rctx *rctx.ToolContext, params WebSearchParams) 
 	}
 
 	return WithResponseMetadata(NewTextResponse(formattedResults), metadata), nil
+}
+
+// webSearchOutcome classifies a finished search for WebSearchRequestsTotal.
+func webSearchOutcome(results []searchResult, err error) string {
+	switch {
+	case errors.Is(err, errSearchBlocked):
+		return webSearchOutcomeBlocked
+	case err != nil:
+		return webSearchOutcomeError
+	case len(results) == 0:
+		return webSearchOutcomeEmpty
+	default:
+		return webSearchOutcomeOK
+	}
+}
+
+// isBlockedStatus reports whether a status is DuckDuckGo refusing us rather
+// than failing: it serves its bot challenge as 202.
+func isBlockedStatus(status int) bool {
+	switch status {
+	case http.StatusAccepted, http.StatusForbidden, http.StatusTooManyRequests:
+		return true
+	default:
+		return false
+	}
+}
+
+// isChallengePage reports whether a page is DuckDuckGo's bot challenge, whatever
+// status it came with. It matches the form, never the page's text, which a
+// genuine result could quote.
+func isChallengePage(doc *goquery.Document) bool {
+	return doc.Find(`form#challenge-form, form[action*="duckduckgo.com/anomaly.js"]`).Length() > 0
 }
 
 // booleanOpPattern matches standalone boolean operators like OR, AND in queries
@@ -243,6 +300,9 @@ func (t *webSearchTool) searchDuckDuckGo(rctx *rctx.ToolContext, query string) (
 		}
 	}()
 
+	if isBlockedStatus(resp.StatusCode) {
+		return nil, fmt.Errorf("%w: status %d", errSearchBlocked, resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
 		if len(body) > 500 {
@@ -255,6 +315,9 @@ func (t *webSearchTool) searchDuckDuckGo(rctx *rctx.ToolContext, query string) (
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse HTML: %w", err)
+	}
+	if isChallengePage(doc) {
+		return nil, fmt.Errorf("%w: challenge page with status %d", errSearchBlocked, resp.StatusCode)
 	}
 
 	var results []searchResult

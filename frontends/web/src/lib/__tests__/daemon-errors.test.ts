@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { ConnectError, Code } from "@connectrpc/connect";
 
-import { isDaemonConnectingError, isNoMachineError } from "../daemon-errors";
+import { isDaemonConnectingError, isNoMachineError, isReadWaitingOnMachine } from "../daemon-errors";
 import { classifyDaemonWait } from "../daemon-wait";
 
 // The exact message toolexec.ErrDaemonPending wraps its errors with (see
@@ -84,5 +84,20 @@ describe("isNoMachineError", () => {
 
     expect(isNoMachineError(withReason(PENDING_DAEMON_MESSAGE, Code.Unavailable, "daemon_starting"))).toBe(false);
     expect(isNoMachineError(withReason("no daemon connected for user", Code.Unavailable, "daemon_not_connected"))).toBe(false);
+  });
+});
+
+// toolexec.ErrDaemonConnectionInterrupted: the machine dropped mid-request.
+describe("isReadWaitingOnMachine", () => {
+  const dropped = withReason("your machine's connection dropped before it answered", Code.Unavailable, "daemon_interrupted");
+
+  it("waits on a read whose connection dropped, which a write must not resend", () => {
+    expect(isReadWaitingOnMachine(dropped)).toBe(true);
+    expect(isDaemonConnectingError(dropped)).toBe(false);
+  });
+
+  it("covers every connecting reason, and nothing by text alone", () => {
+    expect(isReadWaitingOnMachine(withReason("x", Code.Unavailable, "daemon_starting"))).toBe(true);
+    expect(isReadWaitingOnMachine(new ConnectError(dropped.rawMessage, Code.Unavailable))).toBe(false);
   });
 });

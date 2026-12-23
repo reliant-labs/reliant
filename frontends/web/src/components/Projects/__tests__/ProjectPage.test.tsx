@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 
+import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import { HostedAppsState, ProjectAppLink, ProjectInstallState, ProjectSchema } from "@/gen/reliant/v1/project_pb";
 import { catalogFromResponse, type ProjectCatalog, type WireHostedApp, type WireProjectWithApps } from "@/services/projects/catalog";
 
@@ -39,7 +40,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 vi.mock("@/hooks/project-catalog-queries", () => ({
   useProjectCatalog: () => ({ catalog: state.catalog, isLoading: false, error: null, refetch: vi.fn() }),
 }));
-vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ active: { name: "Acme" }, canSwitch: false }) }));
+vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ active: { name: "Acme" }, orgs: [{ id: "acme", name: "Acme" }], canSwitch: false }) }));
+// Sharing goes through the control plane; the share dialog has its own tests (ShareProjectDialog.test.tsx).
+vi.mock("@/services/controlPlane/config", () => ({ hasControlPlane: true }));
+vi.mock("../../Sharing/ShareProjectDialog", () => ({
+  ShareProjectDialog: ({ project }: { project: { id: string } }) => <div data-testid="share-project-dialog" data-project={project.id} />,
+}));
 vi.mock("@/hooks/sidebar-project-queries", () => ({
   useSidebarProjectPrefs: () => ({ prefs: { pinned: new Set(), hidden: new Set(), showAll: false }, writable: true, setHidden: vi.fn() }),
 }));
@@ -72,7 +78,7 @@ function hosted(name: string, over: Partial<WireHostedApp> = {}): WireHostedApp 
   return { name, createdAt: "2026-01-01T00:00:00Z", environments: [], hasStaticSite: false, sources: [], warning: "", ...over };
 }
 
-function project(id: string, over: Partial<WireProjectWithApps> & { viewerAccess?: boolean } = {}): WireProjectWithApps {
+function project(id: string, over: Partial<WireProjectWithApps> & { viewerAccess?: boolean; orgId?: string; visibility?: ResourceVisibility } = {}): WireProjectWithApps {
   return {
     project: create(ProjectSchema, {
       id,
@@ -82,6 +88,8 @@ function project(id: string, over: Partial<WireProjectWithApps> & { viewerAccess
       createdAt: "2025-01-01T00:00:00Z",
       updatedAt: "2025-01-01T00:00:00Z",
       viewerAccess: over.viewerAccess ?? false,
+      orgId: over.orgId,
+      visibility: over.visibility,
     }),
     repos: over.repos ?? [],
     apps: over.apps ?? [],
@@ -171,5 +179,37 @@ describe("a project's page", () => {
     state.params = { projectId: "elsewhere" };
     render(<ProjectPageBody tab="overview" />);
     expect(screen.getByTestId("project-not-found")).toHaveTextContent("No such project in this organization");
+  });
+});
+
+describe("sharing from the project's header", () => {
+  function withProjects(...projects: WireProjectWithApps[]) {
+    state.catalog = catalogFromResponse({ orgId: "acme", hostedAppsState: HostedAppsState.OK, projects, unlinkedApps: [] });
+  }
+
+  it("says the owner's project is private, and Share opens the dialog", () => {
+    withProjects(project("shop", { orgId: "acme" }));
+    render(<ProjectPageBody tab="overview" />);
+    expect(screen.getByTestId("project-share-state")).toHaveTextContent("Private");
+    fireEvent.click(screen.getByTestId("project-share"));
+    expect(screen.getByTestId("share-project-dialog")).toHaveAttribute("data-project", "shop");
+  });
+
+  it("says a shared project is shared with the org, on every tab", () => {
+    withProjects(project("shop", { orgId: "acme", visibility: ResourceVisibility.ORG }));
+    render(<ProjectPageBody tab="settings" />);
+    expect(screen.getByTestId("project-share-state")).toHaveTextContent("Shared with Acme");
+    expect(screen.getByTestId("project-share")).toHaveTextContent("Shared");
+  });
+
+  it("offers a viewer of a shared project nothing, and a project of no org nothing", () => {
+    withProjects(project("shop", { orgId: "acme", viewerAccess: true, visibility: ResourceVisibility.ORG }), project("notes"));
+    const { unmount } = render(<ProjectPageBody tab="overview" />);
+    expect(screen.queryByTestId("project-share")).toBeNull();
+    expect(screen.queryByTestId("project-share-state")).toBeNull();
+    unmount();
+    state.params = { projectId: "notes" };
+    render(<ProjectPageBody tab="overview" />);
+    expect(screen.queryByTestId("project-share")).toBeNull();
   });
 });

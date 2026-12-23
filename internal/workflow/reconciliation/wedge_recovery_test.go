@@ -36,13 +36,21 @@ func (m *mockReconcilerTemporalClient) WorkflowService() workflowservice.Workflo
 }
 
 func (f fakeWorkflowService) GetWorkflowExecutionHistoryReverse(
-	_ context.Context, _ *workflowservice.GetWorkflowExecutionHistoryReverseRequest, _ ...grpc.CallOption,
+	_ context.Context, req *workflowservice.GetWorkflowExecutionHistoryReverseRequest, _ ...grpc.CallOption,
 ) (*workflowservice.GetWorkflowExecutionHistoryReverseResponse, error) {
 	f.m.mu.Lock()
 	defer f.m.mu.Unlock()
-	reversed := make([]*historypb.HistoryEvent, 0, len(f.m.historyEvents))
-	for i := len(f.m.historyEvents) - 1; i >= 0; i-- {
-		reversed = append(reversed, f.m.historyEvents[i])
+	f.m.reverseHistoryCnt++
+	if f.m.historyErr != nil {
+		return nil, f.m.historyErr
+	}
+	events, ok := f.m.historyByRun[req.GetExecution().GetRunId()]
+	if !ok {
+		events = f.m.historyEvents
+	}
+	reversed := make([]*historypb.HistoryEvent, 0, len(events))
+	for i := len(events) - 1; i >= 0 && len(reversed) < int(req.GetMaximumPageSize()); i-- {
+		reversed = append(reversed, events[i])
 	}
 	return &workflowservice.GetWorkflowExecutionHistoryReverseResponse{
 		History: &historypb.History{Events: reversed},

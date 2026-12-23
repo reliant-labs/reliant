@@ -446,6 +446,14 @@ stream's approval events keep the voice chat's cached approvals live, which is
 what the away bar's "Needs your approval" reads. A continued chat marks what was
 already there as seen, so only news is spoken.
 
+The app sends an update only between turns. From the moment it is sent, tools
+that act are refused until the person speaks, and the server says it only after
+the reply under way: sent during that reply, it would refuse what the person had
+just asked for. So an update waits for the end of the reply (its tools and what
+is said about them included), or for the person's next turn, and never longer
+than 45 s. Waiting updates keep their order. One whose question or approval is
+answered meanwhile is dropped. A new connection gets each unspoken one once.
+
 ### The transcript: `AppendVoiceTranscript`
 
 There was no way to write into a chat without starting or queueing an agent
@@ -457,6 +465,18 @@ queueing a run. Prompt assembly drops them before tool-call pairing, so they
 may land between a tool call and its result. Each turn carries a client UUID,
 so a retried write saves nothing twice; a cut agent turn is stored as what the
 person heard followed by ` —`.
+
+**What the chat's agent hears.** The rows themselves never reach a model. The
+next message that starts or continues the agent's run carries what was said
+since its last turn, as one LLM-only (HIDDEN) message written immediately
+before it in the same transaction (`internal/spokencontext`): in `SendMessage`
+when the message is saved to the history, else when the mailbox is drained at a
+turn boundary. It is labelled as a call's transcript, bounded (the newest 80
+lines, 12,000 characters), and given once: `threads.unread_transcript_seq`
+marks the oldest line not yet given, set by the write of a line and taken by
+the write of the message. Hanging up is not a message, so it starts nothing.
+Lines saved after the message go with the following one, so a client flushes
+the transcript before it sends.
 
 The app buffers finished turns and writes them in batches of up to 50, one
 write at a time, in spoken order (`transcriptWriter.ts`). A turn is finished
