@@ -71,7 +71,7 @@ func TestMCPAttention_PinnedForms(t *testing.T) {
 func TestMCPAttention_CustomServersAreNotFlagged(t *testing.T) {
 	t.Parallel()
 	for name, server := range map[string]MCPServer{
-		"a custom server named postgres":   {Command: "my-postgres-mcp", Args: []string{"--read-only"}},
+		"a custom server named postgres":    {Command: "my-postgres-mcp", Args: []string{"--read-only"}},
 		"a custom http server named linear": {Type: MCPHTTP, URL: "https://linear.internal.example.com/mcp"},
 		"linear with an extra flag":         {Command: "npx", Args: []string{"-y", "linear-mcp-server", "--timeout", "30"}},
 		"zen with the mcp<2 workaround": {Command: "uvx", Args: []string{"--with", "mcp<2", "--from",
