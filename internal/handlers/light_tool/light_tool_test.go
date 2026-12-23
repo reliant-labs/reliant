@@ -138,6 +138,27 @@ func (c *fakeControlPlane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"projectId":"p-2","orgId":"`+viewertest.OtherOrgID+`"}`)
 	case strings.HasSuffix(r.URL.Path, "/ListEnvironments"):
 		_, _ = io.WriteString(w, `{"environments":[{"id":"env-1","name":"prod","project":"shop"}]}`)
+	case strings.HasSuffix(r.URL.Path, "/GetTenant"):
+		_, _ = io.WriteString(w, `{"tenant":{"orgId":"`+viewertest.OrgID+`"}}`)
+	case strings.HasSuffix(r.URL.Path, "/GetServiceOverview"):
+		scope, _ := body["scope"].(map[string]any)
+		if scope["orgId"] != viewertest.OrgID || !assert.ObjectsAreEqual([]any{"env-1"}, scope["envIds"]) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"code":"invalid_argument","message":"expected the chat's org and prod environment"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"services":[{"service":"shop-api","requestCount":"3600","errorCount":"36","errorRate":0.01,"p95Ms":80}]}`)
+	case strings.HasSuffix(r.URL.Path, "/ListIssues"),
+		strings.HasSuffix(r.URL.Path, "/ListAlerts"),
+		strings.HasSuffix(r.URL.Path, "/ListTelemetryDeliveries"),
+		strings.HasSuffix(r.URL.Path, "/SearchLogs"),
+		strings.HasSuffix(r.URL.Path, "/ListTraces"),
+		strings.HasSuffix(r.URL.Path, "/ListWorkloads"),
+		strings.HasSuffix(r.URL.Path, "/ListPromotions"),
+		strings.HasSuffix(r.URL.Path, "/ListReleases"),
+		strings.HasSuffix(r.URL.Path, "/ListConvergences"),
+		strings.HasSuffix(r.URL.Path, "/ListActivity"):
+		_, _ = io.WriteString(w, `{}`)
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"code":"not_found","message":"no such thing"}`)
@@ -349,7 +370,23 @@ func TestLightTools_ReliantCloudReadsAsThePerson(t *testing.T) {
 	e := newEnv(t)
 	assert.Contains(t, e.list(e.f.Owner)["forge_status"].GetDescription(), "Default app: shop")
 
-	res := e.mustRun(e.f.Owner, "forge_status", `{"env":"moon"}`)
+	res := e.mustRun(e.f.Owner, "forge_status", `{"env":"prod"}`)
+	assert.False(t, res.GetIsError(), res.GetContent())
+	assert.Equal(t, classUntrusted, res.GetClass())
+	assert.Contains(t, res.GetContent(), "forge.obs.status/v1")
+	assert.Contains(t, res.GetContent(), "shop-api")
+	assert.Contains(t, res.GetContent(), "3600")
+	assert.Contains(t, res.GetContent(), "80")
+	require.NotEmpty(t, e.cp.minted)
+	for _, person := range e.cp.minted {
+		assert.Equal(t, e.f.OwnerID+"@"+viewertest.OrgID, person)
+	}
+	require.NotEmpty(t, e.cp.bearers)
+	for _, b := range e.cp.bearers {
+		assert.Equal(t, "Bearer minted-read-token", b)
+	}
+
+	res = e.mustRun(e.f.Owner, "forge_status", `{"env":"moon"}`)
 	assert.Contains(t, res.GetContent(), "no such environment")
 	assert.Contains(t, res.GetContent(), "prod")
 	assert.Contains(t, e.cp.minted, e.f.OwnerID+"@"+viewertest.OrgID, "in the chat's organization")

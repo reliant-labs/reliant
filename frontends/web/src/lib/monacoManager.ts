@@ -97,29 +97,6 @@ class MonacoManager {
 // Export singleton instance
 export const monacoManager = new MonacoManager();
 
-/**
- * Warm the editor chunk in the background, once the page is idle, so it is
- * ready by the time someone opens a file or the workflow builder. Never on
- * the critical path: it waits for the load event and then for an idle period.
- */
-export function prefetchMonaco(): void {
-  if (typeof window === 'undefined') return;
-  const start = () => {
-    const warm = () => {
-      monacoManager.getMonaco().catch(() => {
-        // Logged by getMonaco; an editor opened later tries again.
-      });
-    };
-    if (typeof window.requestIdleCallback === 'function') {
-      window.requestIdleCallback(warm, { timeout: 5_000 });
-    } else {
-      setTimeout(warm, 1_000);
-    }
-  };
-  if (document.readyState === 'complete') start();
-  else window.addEventListener('load', start, { once: true });
-}
-
 // Export hook for React components
 export function useMonaco(): Monaco | null {
   const [monaco, setMonaco] = React.useState<Monaco | null>(() => monacoManager.current());

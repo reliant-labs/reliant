@@ -21,11 +21,15 @@ if [ -z "${VOICE_EVAL_KEY:-}" ]; then
   VOICE_EVAL_URL=${VOICE_EVAL_URL:-http://localhost:4000}
   master=$(docker inspect control-plane-litellm-1 --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^LITELLM_MASTER_KEY=//p')
   [ -n "$master" ] || { echo "voice-tool-eval: no dev LiteLLM; set VOICE_EVAL_URL and VOICE_EVAL_KEY" >&2; exit 1; }
-  VOICE_EVAL_KEY=$(curl -sf -X POST "$VOICE_EVAL_URL/key/generate" -H "Authorization: Bearer $master" -H 'Content-Type: application/json' \
-    -d '{"duration":"1h","max_budget":5,"models":["claude-haiku-4-5"],"metadata":{"purpose":"voice tool-choice evaluation"}}' | jq -r '.key // empty')
+  # Keep credentials out of curl's argv: headers and bodies use pipe FDs.
+  VOICE_EVAL_KEY=$(curl -sf -X POST "$VOICE_EVAL_URL/key/generate" \
+    -H @<(printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$master") \
+    --data-binary @<(printf '%s' '{"duration":"1h","max_budget":5,"models":["claude-haiku-4-5"],"metadata":{"purpose":"voice tool-choice evaluation"}}') | jq -r '.key // empty')
   [ -n "$VOICE_EVAL_KEY" ] || { echo "voice-tool-eval: LiteLLM did not mint a key" >&2; exit 1; }
   drop_key() {
-    curl -s -o /dev/null -X POST "$VOICE_EVAL_URL/key/delete" -H "Authorization: Bearer $master" -H 'Content-Type: application/json' -d "{\"keys\":[\"$VOICE_EVAL_KEY\"]}" || true
+    curl -s -o /dev/null -X POST "$VOICE_EVAL_URL/key/delete" \
+      -H @<(printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$master") \
+      --data-binary @<(printf '{"keys":["%s"]}' "$VOICE_EVAL_KEY") || true
   }
   trap drop_key EXIT
 fi

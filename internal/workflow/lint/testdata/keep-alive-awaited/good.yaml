@@ -1,0 +1,20 @@
+name: fixture
+entry: [lease]
+nodes:
+- id: lease
+  type: run
+  timeout: 5m
+  command: scripts/lease.sh take
+# The heartbeat runs beside the work; nothing waits on it.
+- id: heartbeat
+  type: run
+  stall_watchdog: ignore
+  timeout: 12h
+  command: scripts/lease.sh beat
+- id: work
+  type: run
+  timeout: 2h
+  command: task ci
+edges:
+- from: lease
+  default: [heartbeat, work]

@@ -39,6 +39,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { AlertTriangle, Bell, CalendarX, CheckCircle2, ChevronDown, Cpu, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, SquareTerminal, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { ApprovalType } from "@/gen/reliant/v1/approval_pb";
 import {
   InboxItemKind,
   type InboxAutomationDefinitionBroken,
@@ -66,6 +67,7 @@ import { useSurface } from "@/lib/surfaceContext";
 import { CardInset } from "../forge-ui/card";
 import { ApprovalActions } from "../Chat/ApprovalActions";
 import { ApprovalBatchConfirm } from "../Chat/ApprovalBatchConfirm";
+import { WaitingCalls } from "../Chat/ApprovalCalls";
 import { ApprovalCardView } from "../Chat/ApprovalCardView";
 import { parseApprovalCard, planApprovalBatch, type ApprovalBatchPlan } from "@/lib/approvalCard";
 import { SafeMarkdown } from "../Chat/SafeMarkdown";
@@ -1049,6 +1051,9 @@ function Expansion({
       <CardInset padding="sm" className="space-y-3">
         {apartReason && <p className="text-xs text-warning-ink">{apartReason}</p>}
         <ApprovalCardView title={title} hideLead={nested} />
+        {item.payload.value.approvalType === ApprovalType.WORKFLOW_STEP && (
+          <WaitingCalls chatId={item.chatId} approvalId={item.payload.value.approvalId} />
+        )}
         {parseApprovalCard(title).connectionProposal ? (
           <ProposalRowAction
             approvalId={item.payload.value.approvalId}

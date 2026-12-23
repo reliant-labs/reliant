@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 	"github.com/reliant-labs/reliant/internal/workflow/requirements"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -159,4 +161,58 @@ func TestRequirementsSkippedWithoutDeclarationOrForAChild(t *testing.T) {
 			env.AssertNotCalled(t, PreflightRequirementsActivityName, mock.Anything)
 		})
 	}
+}
+
+// A machine draining for an update takes over ten minutes. The run waits for
+// it on a timer between short checks, then reaches its first node, with no
+// error card and no failed attempt.
+func TestRequirementsWaitForAMachineNotTakingWork(t *testing.T) {
+	env := newRequirementsEnv()
+	backAt := env.Now().Add(12 * time.Minute)
+	var checks []map[string]interface{}
+	env.OnActivity(PreflightRequirementsActivityName, mock.Anything).
+		Return(func(in map[string]interface{}) (map[string]interface{}, error) {
+			checks = append(checks, in)
+			return map[string]interface{}{"waiting": env.Now().Before(backAt)}, nil
+		})
+	env.OnActivity("FirstNode", mock.Anything).Return(map[string]interface{}{}, nil).Once()
+	env.ExecuteWorkflow(requirementsWorkflow, requiresWorkflow, false)
+	require.NoError(t, env.GetWorkflowError())
+	env.AssertNotCalled(t, "WorkflowError", mock.Anything)
+	env.AssertExpectations(t)
+	require.Greater(t, len(checks), 2)
+	assert.Less(t, len(checks), 16, "a timer between checks, not a poll")
+	assert.Equal(t, true, checks[0]["machine_wait"])
+	assert.Nil(t, checks[0]["rechecking"])
+	assert.Equal(t, true, checks[1]["rechecking"])
+}
+
+// The wait is bounded: the check past the budget is the final one.
+func TestRequirementsMachineWaitIsBounded(t *testing.T) {
+	env := newRequirementsEnv()
+	start := env.Now()
+	env.OnActivity(PreflightRequirementsActivityName, mock.Anything).
+		Return(func(in map[string]interface{}) (map[string]interface{}, error) {
+			if final, _ := in["final"].(bool); final {
+				return nil, temporal.NewNonRetryableApplicationError("the run's machine did not take new work", "PreflightDaemonCheckFailed", nil)
+			}
+			return map[string]interface{}{"waiting": true}, nil
+		})
+	env.OnActivity("WorkflowError", mock.Anything).Return(map[string]interface{}{}, nil).Once()
+	env.ExecuteWorkflow(requirementsWorkflow, requiresWorkflow, false)
+	require.ErrorContains(t, env.GetWorkflowError(), "did not take new work")
+	assert.InDelta(t, requirementsMachineWaitBudget.Minutes(), env.Now().Sub(start).Minutes(), 2)
+	env.AssertExpectations(t)
+}
+
+// "Continue without machine" ends the wait cancelled, with no error card.
+func TestRequirementsMachineWaitAbandoned(t *testing.T) {
+	env := newRequirementsEnv()
+	env.OnActivity(PreflightRequirementsActivityName, mock.Anything).Return(map[string]interface{}{"waiting": true}, nil)
+	env.RegisterDelayedCallback(func() {
+		env.SignalWorkflow(machinewait.SignalName, machinewait.Signal{Abandon: true})
+	}, 2*time.Minute)
+	env.ExecuteWorkflow(requirementsWorkflow, requiresWorkflow, false)
+	require.True(t, isMachineWaitAbandoned(env.GetWorkflowError()))
+	env.AssertNotCalled(t, "WorkflowError", mock.Anything)
 }

@@ -434,6 +434,53 @@ func (m *MockStallRecorder) InsertNodeObservationCalls() []MockStallRecorderInse
 // Compile-time check.
 var _ StallRecorder = (*MockStallRecorder)(nil)
 
+// forge:section MockUsageLimitWaits
+// forge:hash=61bbf5bb4feb893c2e00665d8e26348a8d79449b8f4719ca49538c7215e7988b
+
+// MockUsageLimitWaits is a test mock for the UsageLimitWaits interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockUsageLimitWaits.<Method>Func not set" error.
+type MockUsageLimitWaits struct {
+	contractkit.Recorder
+	ListChatProviderBackoffFunc func(context.Context, string) (map[string]core.ProviderBackoff, error)
+}
+
+// ListChatProviderBackoff records the call and delegates to ListChatProviderBackoffFunc when set.
+func (m *MockUsageLimitWaits) ListChatProviderBackoff(ctx context.Context, chatID string) (map[string]core.ProviderBackoff, error) {
+	m.Recorder.Record("ListChatProviderBackoff", ctx, chatID)
+	if m.ListChatProviderBackoffFunc != nil {
+		return m.ListChatProviderBackoffFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockUsageLimitWaits", "ListChatProviderBackoff")
+}
+
+// MockUsageLimitWaitsListChatProviderBackoffCall is one recorded call of MockUsageLimitWaits.ListChatProviderBackoff, one
+// field per parameter.
+type MockUsageLimitWaitsListChatProviderBackoffCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListChatProviderBackoffCalls returns every recorded ListChatProviderBackoff call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListChatProviderBackoff").
+func (m *MockUsageLimitWaits) ListChatProviderBackoffCalls() []MockUsageLimitWaitsListChatProviderBackoffCall {
+	var out []MockUsageLimitWaitsListChatProviderBackoffCall
+	for _, c := range m.Recorder.Calls("ListChatProviderBackoff") {
+		var r MockUsageLimitWaitsListChatProviderBackoffCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ UsageLimitWaits = (*MockUsageLimitWaits)(nil)
+
 // forge:section MockToolCallLists
 // forge:hash=80ea3b9c83c3cde23e5beb9efc15626da61c5139f6c2568851f547468cd15830
 
