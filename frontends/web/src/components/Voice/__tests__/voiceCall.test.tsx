@@ -9,7 +9,7 @@
  * the Connect clients.
  */
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import {
@@ -69,7 +69,7 @@ const { VoiceMicButton } = await import("../VoiceMicButton");
 const CHAT = "voice-chat-1";
 const chatMade = () => create(StartChatResponseSchema, { chat: create(ChatSchema, { id: CHAT, title: "Voice call" }) });
 
-function harness(opts: { url?: string | null; light?: VoiceCallDeps["light"]; startChat?: () => Promise<StartChatResponse>; putAwayIfEmpty?: VoiceCallDeps["putAwayIfEmpty"] } = {}) {
+function harness(opts: { url?: string | null; light?: VoiceCallDeps["light"]; startChat?: () => Promise<StartChatResponse> } = {}) {
   const clock = { now: 0 };
   const audio = new FakeAudio(clock);
   const heard = { cues: 0 };
@@ -110,7 +110,6 @@ function harness(opts: { url?: string | null; light?: VoiceCallDeps["light"]; st
     }),
     orgId: () => "o1",
     light: opts.light,
-    putAwayIfEmpty: opts.putAwayIfEmpty,
     thinkTag: "fast",
     now: () => clock.now,
     debounceMs: 1,
@@ -237,96 +236,16 @@ describe("the call UI", () => {
     expect(screen.getByTestId("voice-mic-button")).toBeEnabled();
   });
 
-  describe("a call that ends with nothing said", () => {
-    async function call(h: ReturnType<typeof harness>, opts: { chatId?: string } = {}) {
-      const putAway = vi.fn(async (_chat: Parameters<NonNullable<VoiceCallDeps["putAwayIfEmpty"]>>[0]) => true);
-      h.deps.putAwayIfEmpty = putAway;
-      h.deps.page = () => "/new?project=p1";
-      renderCall(opts);
-      const ws = await goLive(h);
-      return { putAway, ws };
-    }
-    const hangUp = async () => {
-      await act(async () => useVoiceCallStore.getState().hangUp());
-      await act(flush);
-    };
-
-    it("puts away the chat it made, named as it named it, with where the person was; and the call is gone from the screen", async () => {
-      const h = harness();
-      const { putAway } = await call(h);
-      await hangUp();
-      expect(putAway).toHaveBeenCalledTimes(1);
-      const [{ title }] = h.chat.startChat.mock.calls[0] as unknown as [{ title: string }];
-      expect(putAway.mock.calls[0][0]).toMatchObject({ id: CHAT, title, from: "/new?project=p1" });
-      expect(putAway.mock.calls[0][0].inCall()).toBe(false);
-      expect(useVoiceCallStore.getState()).toMatchObject({ phase: "idle", chatId: null });
-    });
-
-    it.each([true, false])("a call started in the chat while it is put away waits for that, and gets a new chat if it is gone (%s)", async (gone) => {
-      const h = harness();
-      const { putAway } = await call(h);
-      let done!: (gone: boolean) => void;
-      putAway.mockImplementation(() => new Promise((resolve) => (done = resolve)));
-      await hangUp();
-      act(() => useVoiceCallStore.getState().dismiss());
-      const again = useVoiceCallStore.getState().start({ projectId: "p1", projectName: "x", continueChatId: CHAT });
-      await act(flush);
-      expect(h.sockets).toHaveLength(1);
-      await act(async () => {
-        done(gone);
-        await again;
-        await flush();
-      });
-      expect(h.sockets).toHaveLength(2);
-      expect(h.chat.startChat).toHaveBeenCalledTimes(gone ? 2 : 1);
-    });
-
-    it("a call that failed keeps saying why, and trying again makes a new chat", async () => {
-      const h = harness();
-      const { putAway } = await call(h);
-      act(() => h.sockets[0].server({ type: "ended", reason: "credit_exhausted", message: "Out of credit." }));
-      act(() => h.sockets[0].serverClose(1000));
-      await act(flush);
-      expect(putAway).toHaveBeenCalledTimes(1);
-      expect(useVoiceCallStore.getState()).toMatchObject({ phase: "ended", chatId: null });
-      await act(async () => useVoiceCallStore.getState().retry());
-      expect(h.chat.startChat).toHaveBeenCalledTimes(2);
-    });
-
-    it.each<[string, (ws: ReturnType<typeof harness>["sockets"][0]) => void]>([
-      ["the person only began to speak", (ws) => ws.server({ type: "user_partial", text: "So" })],
-      ["the person spoke", (ws) => ws.server({ type: "user_turn", turn_id: 1, text: "Hello", eager: false })],
-      ["the person typed", () => void typeOnCall(CHAT, "Hello")],
-      ["the agent spoke", (ws) => ws.server({ type: "agent_text", turn_id: 1, kind: "reply", text: "Hi." })],
-      ["a tool was asked for", (ws) => ws.server({ type: "tool_call", turn_id: 1, id: "x", name: "call_status", arguments: "{}" })],
-    ])("keeps it when %s", async (_what, happens) => {
-      const h = harness();
-      const { putAway, ws } = await call(h);
-      act(() => ws.server({ ...SESSION_EVENT, resumed: false })); // a server that takes typed lines
-      act(() => happens(ws));
-      await hangUp();
-      expect(putAway).not.toHaveBeenCalled();
-    });
-
-    it("never touches a chat that was there before the call", async () => {
-      const h = harness();
-      chatCache[CHAT] = { title: "Voice call · Dec 21, 9:05 AM" };
-      const { putAway } = await call(h, { chatId: CHAT });
-      await hangUp();
-      expect(putAway).not.toHaveBeenCalled();
-    });
-  });
-
   describe("a new chat that is still being created", () => {
     const LIST = create(ListLightToolsResponseSchema, {
       instructions: "<how>",
       tools: [create(LightToolSchema, { name: "spawn", parametersJson: '{"type":"object"}', class: LightToolClass.ACTION, runner: LightToolRunner.CLIENT, withheldAfterUntrusted: true })],
     });
 
-    async function calling(opts: { putAwayIfEmpty?: VoiceCallDeps["putAwayIfEmpty"] } = {}) {
+    async function calling() {
       const waiting: Array<{ resolve: (r: StartChatResponse) => void; reject: (e: Error) => void }> = [];
       const listLightTools = vi.fn(async (_req: unknown) => LIST);
-      const h = harness({ ...opts, light: { listLightTools, runLightTool: vi.fn() } as unknown as VoiceCallDeps["light"], startChat: () => new Promise((resolve, reject) => waiting.push({ resolve, reject })) });
+      const h = harness({ light: { listLightTools, runLightTool: vi.fn() } as unknown as VoiceCallDeps["light"], startChat: () => new Promise((resolve, reject) => waiting.push({ resolve, reject })) });
       renderCall();
       fireEvent.click(screen.getByTestId("voice-mic-button"));
       await act(flush);
@@ -453,31 +372,18 @@ describe("the call UI", () => {
       expect(ws.json().filter((m) => m.type === "narrate")).toHaveLength(1);
     });
 
-    it("hanging up first: what was said is saved when it exists; with nothing said it is put away", async () => {
-      const putAwayIfEmpty = vi.fn(async (_chat: { id: string }) => true);
-      const said = await calling({ putAwayIfEmpty });
-      act(() => said.ws.server({ type: "ready" }));
-      say(said.ws, 1, "Note this.");
-      let over = useVoiceCallStore.getState().hangUp();
+    it.each([["Note this."], []])("hanging up first: what was said is saved once it exists (%s)", async (...said: string[]) => {
+      const { h, ws, waiting } = await calling();
+      act(() => ws.server({ type: "ready" }));
+      said.forEach((text, i) => say(ws, i + 1, text));
+      const over = useVoiceCallStore.getState().hangUp();
       await act(flush);
       await act(async () => {
-        said.waiting[0].resolve(chatMade());
+        waiting[0].resolve(chatMade());
         await over;
       });
-      expect(said.h.appended.flatMap((a) => a.turns.map((x) => x.text))).toEqual(["Note this."]);
-      expect(putAwayIfEmpty).not.toHaveBeenCalled();
-
-      cleanup();
-      resetVoiceCallForTests();
-      const silent = await calling({ putAwayIfEmpty });
-      over = useVoiceCallStore.getState().hangUp();
-      await act(flush);
-      await act(async () => {
-        silent.waiting[0].resolve(chatMade());
-        await over;
-      });
-      await waitFor(() => expect(putAwayIfEmpty.mock.calls.map(([c]) => c.id)).toEqual([CHAT]));
-      expect(silent.h.appended).toEqual([]);
+      expect(h.appended.flatMap((a) => a.turns.map((x) => x.text))).toEqual(said);
+      expect(useVoiceCallStore.getState()).toMatchObject({ phase: "ended", chatId: CHAT, saveError: null });
     });
   });
 

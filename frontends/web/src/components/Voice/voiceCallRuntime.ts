@@ -32,24 +32,11 @@ import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { pageActivity, streamPageEnvironment } from "../../lib/pageActivity";
 import { TRANSCRIPT_TOOL_BODIES } from "../../lib/toolBodies";
 import type { ChatUpdate, ToolApprovalUpdate } from "../../types/streaming";
-import { archiveChat, unarchiveChat } from "../../hooks/chat-actions";
-import { chatKeys } from "../../hooks/chat-queries";
-import { chatServiceKeys } from "../../hooks/chat-service-hooks_gen";
-import { flushPendingDrafts } from "../../lib/draftFlush";
-import { queryClient } from "../../lib/query-client";
-import { toast } from "../../lib/toast-manager";
 import { requestOrgId } from "../../api/orgInterceptor";
-import { useAttachmentStore } from "../../store/attachmentStore";
-import { useAuthStore } from "../../store/authStore";
-import { useWorkspaceStateStore } from "../../store/workspaceStateStore";
 import { createBrowserAudio } from "./audio";
-import { isPageOfChat } from "./callPage";
-import { putAwayIfEmpty } from "./emptyChat";
-import { answerForThisTab, openInAnotherTab } from "./openTabs";
 import { readChatAudience } from "./chatAudience";
 import { chatTranscriptSink } from "./transcriptWriter";
-import { finishTidying, hasUnfinishedTidy, remembered } from "./unfinishedTidy";
-import { callActive, registerVoiceCallRuntime, useVoiceCallStore, whilePuttingAway, type VoiceCallDeps } from "./voiceCallStore";
+import { registerVoiceCallRuntime, type VoiceCallDeps } from "./voiceCallStore";
 import { bearerProtocols, voiceSessionUrl } from "./voiceProtocol";
 import type { SocketLike } from "./voiceSession";
 
@@ -104,98 +91,10 @@ function keepAwake(): () => void {
   };
 }
 
-interface RouterLike {
-  latestLocation?: { href: string };
-  state: { location: { href: string } };
-  navigate(options: { href: string; replace?: boolean }): unknown;
-}
-const router = () => (globalThis as { __RELIANT_ROUTER?: RouterLike }).__RELIANT_ROUTER ?? null;
-const page = () => router()?.latestLocation?.href ?? router()?.state.location.href ?? "/";
-
-/** Unsent words or files in the chat's composer on this device. */
-function hasDraft(chatId: string): boolean {
-  flushPendingDrafts();
-  const typed = Object.values(useWorkspaceStateStore.getState().projects).some((p) => Object.values(p.worktrees).some((w) => !!w.chatDrafts?.[chatId]?.trim()));
-  return typed || useAttachmentStore.getState().getAttachments(chatId).length > 0;
-}
-
-/** Leaves the chat's page for `to`. Returns the way back, for a person who has not gone elsewhere since. */
-function leaveChat(chatId: string, to: string | null): () => void {
-  const was = page();
-  if (!isPageOfChat(was.split(/[?#]/)[0], chatId)) return () => undefined;
-  const away = to && !isPageOfChat(to.split(/[?#]/)[0], chatId) ? to : "/";
-  void router()?.navigate({ href: away, replace: true });
-  return () => {
-    if (page() === away) void router()?.navigate({ href: was, replace: true });
-  };
-}
-
-async function setArchived(chatId: string, archived: boolean): Promise<void> {
-  await (archived ? archiveChat : unarchiveChat)(chatId);
-  void queryClient.invalidateQueries({ queryKey: chatKeys.lists() });
-  void queryClient.invalidateQueries({ queryKey: chatServiceKeys.archivedChat });
-}
-
-/** `inUse`: beside a draft and another tab, what else keeps the chat. */
-function putAwayChat(id: string, title: string, from: string | null, inUse: () => boolean): Promise<boolean> {
-  const chat = connectClient(ChatService);
-  const sharing = connectClient(SharingService);
-  return putAwayIfEmpty(
-    {
-      clients: { chat, questions: connectClient(QuestionService), approvals: connectClient(ApprovalService) },
-      audience: (chatId) => readChatAudience({ chat, sharing }, chatId),
-      inUse: async (chatId) => (await openInAnotherTab(chatId)) || hasDraft(chatId) || inUse(),
-      leave: (chatId) => leaveChat(chatId, from),
-      archive: (chatId) => setArchived(chatId, true),
-      restore: (chatId) => setArchived(chatId, false),
-      leftArchived: (chatId) =>
-        toast.notify("Your voice call's chat is in the Archived list. It could not be restored.", {
-          action: { label: "Restore", onClick: () => void setArchived(chatId, false).catch((err: unknown) => toast.error(err)) },
-        }),
-    },
-    id,
-    title,
-  );
-}
-
-/** How long after the sign-in is known: drafts are loaded, and a tab still putting the chat away is done. */
-const FINISH_TIDYING_AFTER_MS = 10_000;
-
-/** Puts away the empty chats a page that closed right after a call had left. A chat now on screen or on a call is in use. */
-function finishTidyingOnceSignedIn(): void {
-  if (!hasUnfinishedTidy()) return;
-  let waiting = true;
-  const go = (user: string | undefined) => {
-    if (!user || !waiting) return;
-    waiting = false;
-    stop();
-    setTimeout(() => {
-      void finishTidying(user, ({ id, title }) => {
-        const inUse = () => {
-          const call = useVoiceCallStore.getState();
-          return isPageOfChat(page().split(/[?#]/)[0], id) || (call.chatId === id && callActive(call.phase));
-        };
-        return whilePuttingAway(id, () => putAwayChat(id, title, null, inUse));
-      });
-    }, FINISH_TIDYING_AFTER_MS);
-  };
-  const stop = useAuthStore.subscribe((s) => go(s.user?.id));
-  go(useAuthStore.getState().user?.id);
-}
-
 export function browserVoiceCallDeps(): VoiceCallDeps {
   const chat = connectClient(ChatService);
   const sharing = connectClient(SharingService);
-  const questions = connectClient(QuestionService);
-  const approvals = connectClient(ApprovalService);
-  const audience = (chatId: string) => readChatAudience({ chat, sharing }, chatId);
   return {
-    page,
-    putAwayIfEmpty: ({ id, title, from, inCall }) => {
-      const tidy = () => putAwayChat(id, title, from, inCall);
-      const user = useAuthStore.getState().user?.id;
-      return user ? remembered({ id, title, user }, tidy) : tidy();
-    },
     sessionUrl: () => {
       const base = controlPlaneBaseUrl();
       return base === null ? null : voiceSessionUrl(base);
@@ -213,8 +112,7 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
         getToolResult: chat.getToolResult,
         getChat: chat.getChat,
       },
-      questions,
-      approvals,
+      questions: connectClient(QuestionService), approvals: connectClient(ApprovalService),
     },
     light: connectClient(LightToolService),
     toolClients: {
@@ -225,7 +123,7 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
       projects: connectClient(ProjectService),
       files: connectClient(FileSystemService),
     },
-    audience,
+    audience: (chatId) => readChatAudience({ chat, sharing }, chatId),
     transcriptSink: chatTranscriptSink(chat),
     watchChat,
     onConnectionDoubt,
@@ -236,5 +134,3 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
 }
 
 registerVoiceCallRuntime(browserVoiceCallDeps);
-answerForThisTab(() => page().split(/[?#]/)[0]);
-finishTidyingOnceSignedIn();

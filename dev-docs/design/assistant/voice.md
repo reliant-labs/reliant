@@ -74,9 +74,7 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    shown whole, whichever agent's thread it is waiting in. A question a sub-agent asks is answered
    in the chat.
 6. **Hang up.** The transcript is saved as the call goes, and flushed when it
-   ends. A call in which nothing was said, typed or done leaves no chat in the
-   sidebar: the one it made goes to the Archived list
-   ([below](#a-call-in-which-nothing-was-said)).
+   ends.
 
 Typing works during the call too. A line goes to the voice agent, which answers
 it aloud; it is shown and saved like a spoken one. A file, a code reference or a
@@ -162,7 +160,6 @@ model finishes.
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
 | `heldAudio.ts` | Leaves long silences out of the audio kept before the server is ready |
-| `emptyChat.ts`, `openTabs.ts`, `unfinishedTidy.ts` | Puts away the chat of a call in which nothing was said |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
 | `liveTranscript.ts` | The call's turns as chat messages, until their saved rows arrive |
 | `callTimeline.ts` | What the timeline leaves out (the call's own requests to its chat's agent) and where a call begins |
@@ -301,31 +298,6 @@ ordinary chat leaves those too.
 
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
-
-### A call in which nothing was said
-
-The chat a call made is put away when the call ends if nothing in it is
-anyone's (`emptyChat.ts`). All of this must hold, asked of the server at that
-moment: no row but the setup message and the agent's answer to it, in any
-thread; nothing queued; no question or approval; the name the call gave it; no
-other reader; no run waiting for the person. On this device: no draft or
-attachment, no other call in it, and no other tab showing it. A check that fails
-keeps the chat. A chat that was there before the call is never touched.
-
-It is **archived, not deleted**. The server deletes an archived chat without
-looking at what is in it, and still saves a spoken turn into an archived one,
-so a late row could be deleted unseen. The chat is looked at again once it is
-archived, and restored if anything came. When restoring fails too, the person
-is told it is in the Archived list. Someone looking at the chat is taken back
-to where they started the call.
-
-Archiving stops whatever runs in a chat, so a call started in one while it is
-put away waits for that, and starts a new chat if it is gone.
-
-A page that closes during this has the chat remembered on the device
-(`unfinishedTidy.ts`). The next page load finishes, 10 seconds after the sign-in
-is known, with the same checks, for the same account and once per chat. A chat
-then on screen, or on a call, is in use and stays.
 
 ### A call in an ordinary chat
 
@@ -692,10 +664,11 @@ still open (#5436).
   the call reconnects. A tool no longer offered is refused when called.
 - **A renamed voice chat is told by its loaded messages.** One long enough that
   no relayed request is loaded is treated as an ordinary chat.
-- **A page that closes before the call's chat exists** leaves that chat in the
-  sidebar, empty: there is no id to remember yet.
-- **An empty call's chat that is open on another device** is archived all the
-  same: only this browser's tabs are known. It can be restored.
+- **A call in which nothing was said leaves its empty chat in the sidebar.** The
+  chat is made when the mic opens. Archiving an empty one afterwards is not safe
+  from here: archiving stops what runs in a chat, and another tab or device may
+  have started a call in it since the app looked. The plan is to make the chat
+  only once something is said, typed or asked for.
 - **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`
