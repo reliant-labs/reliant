@@ -56,7 +56,7 @@ const { handleUncaughtException } = require("./uncaught-exception");
 const path = require("path");
 const fs = require("fs");
 const BackendManager = require("./backend-manager");
-const { LeftoverStillRunningError, startPastLeftover } = require("./daemon-ownership");
+const { askOnce, startPastLeftover } = require("./daemon-ownership");
 const {
   defaultAccelerators,
   resolveMenuAccelerators,
@@ -1161,7 +1161,7 @@ async function createWindow() {
         mainWindow.webContents.send("backend-port", finalPort);
       } catch (error) {
         log.error("Backend failed to become ready:", error);
-        const maybePort = backendManager.getPort();
+        const maybePort = backendManager.announcedPort; // not before credentials settle
         if (maybePort) {
           log.info("Sending fallback port:", maybePort);
           mainWindow.webContents.send("backend-port", maybePort);
@@ -1372,6 +1372,33 @@ function createTray() {
   }
 }
 
+// A daemon start met something that passes by itself. The launch and a sign-in
+// can wait for the same start: one question, and both get its answer.
+const askToTryAgain = askOnce(async (error) => {
+  log.warn("[Backend]", error.message);
+  // Not modal and not synchronous: the windows stay usable while it is open.
+  const { response } = await dialog.showMessageBox({
+    type: "warning",
+    ...(error instanceof BackendManager.CredentialsStillSettlingError
+      ? {
+          message: "Reliant couldn't connect this computer yet",
+          detail:
+            "Checking your sign-in is taking too long. Agents can't use this computer until that works. " +
+            "Check your internet connection and try again, or reopen Reliant later.",
+        }
+      : {
+          message: "Reliant's daemon from last time is still running",
+          detail:
+            "It is finishing the work it had when Reliant closed. Agents can't use this computer until it stops. " +
+            "Try again in a moment, or reopen Reliant later.",
+        }),
+    buttons: ["Try Again", "Not Now"],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  return response === 0 && !isQuitting;
+});
+
 async function restartBackendForAuthPrincipalChange(previousSession, nextSession, reason) {
   const change = describeAuthPrincipalChange(previousSession, nextSession);
   if (!change.changed) {
@@ -1385,6 +1412,10 @@ async function restartBackendForAuthPrincipalChange(previousSession, nextSession
       nextPrincipal: change.nextPrincipal,
     });
     return { restarted: false, reason: 'backend_manager_uninitialized' };
+  }
+
+  if (isQuitting) {
+    return { restarted: false, reason: 'quitting' };
   }
 
   const shouldRestart = shouldRestartBackendForAuthChange(previousSession, nextSession, {
@@ -1410,8 +1441,12 @@ async function restartBackendForAuthPrincipalChange(previousSession, nextSession
   });
 
   const restartStart = Date.now();
-  await backendManager.stop();
-  const port = await backendManager.start();
+  let begin = () => backendManager.restart();
+  const port = await startPastLeftover(() => {
+    const started = begin();
+    begin = () => backendManager.start();
+    return started;
+  }, askToTryAgain);
   log.info('[Auth] Backend restart complete', {
     reason,
     port,
@@ -1542,75 +1577,11 @@ ipcMain.handle("get-backend-port", async () => {
     }
   }
 
-  // First check if we already have a port
-  let port = backendManager.getPort();
-  log.debug("[IPC] Current backend port:", port, "type:", typeof port);
-
-  // If no port yet, backend might still be starting
-  if (!port) {
-    log.info("[IPC] No port available yet, waiting for backend to start...");
-    try {
-      // Wait for backend to start and get a port (this could take up to 15 seconds)
-      await backendManager.waitForReady();
-      port = backendManager.getPort();
-      log.info("[IPC] Backend started, port is now:", port);
-    } catch (error) {
-      log.error("[IPC] Failed to wait for backend to start:", error);
-      return null;
-    }
-  }
-
-  // Check if backend is actually ready to receive requests
-  const isReady = await backendManager.isReady();
-  log.debug("[IPC] Backend ready check:", isReady);
-
-  if (isReady && port) {
-    log.info(
-      "[IPC] Backend is ready, returning port:",
-      port,
-      "type:",
-      typeof port
-    );
-    return port;
-  }
-
-  // If backend has a port but isn't ready yet, wait for it
-  if (port && !isReady) {
-    log.info("[IPC] Backend has port but not ready, waiting...");
-    try {
-      // waitForReady() resolves `false` (does not throw) when the daemon is
-      // idling under --non-interactive awaiting sign-in — expected, not an
-      // error. The catch below only fires for a genuine startup failure.
-      const becameReady = await backendManager.waitForReady();
-      const finalPort = backendManager.getPort();
-      log.info(
-        becameReady ? "[IPC] Backend now ready, returning port:" : "[IPC] Backend still awaiting credentials, returning port anyway:",
-        finalPort,
-        "type:",
-        typeof finalPort
-      );
-      return finalPort;
-    } catch (error) {
-      log.error("[IPC] Backend failed to become ready:", error);
-
-      // In development with Air (external backend), don't show error dialogs
-      // Air hot reload causes brief backend unavailability which is expected
-      if (!process.env.RELIANT_EXTERNAL_BACKEND) {
-        dialog.showErrorBox(
-          "Backend Connection Error",
-          `We're having trouble connecting to the backend service. The application may not function properly.\n\nError: ${error.message}`
-        );
-      } else {
-        log.info("[IPC] Dev mode - suppressing error dialog during Air hot reload");
-      }
-
-      // Still return the port even if not ready, frontend will handle retries
-      return port;
-    }
-  }
-
-  log.error("[IPC] Unexpected state - no port available");
-  return null;
+  // Not waitForReady(): the renderer loads while the daemon connects. A start
+  // that failed is reported by the startup path, not here.
+  const port = await backendManager.waitForPort();
+  log.info("[IPC] Returning backend port:", port);
+  return port;
 });
 
 // Whether the daemon currently reports a live stream.
@@ -1971,8 +1942,7 @@ ipcMain.handle("show-notification", (event, options) => {
 ipcMain.handle("restart-backend", async () => {
   if (backendManager) {
     try {
-      await backendManager.stop();
-      const port = await backendManager.start();
+      const port = await backendManager.restart();
 
       // Send new port to all windows
       BrowserWindow.getAllWindows().forEach((window) => {
@@ -2545,6 +2515,7 @@ function surfaceMainWindowAfterBrowser() {
 
 ipcMain.handle("auth:load", async () => {
   try {
+    if (backendManager) await backendManager.handSessionToRenderer();
     // Report an unreadable blob to the renderer instead of letting it look
     // like "no session" — see buildAuthLoadReply for why that distinction is
     // the whole bug. `takeLoadFailure` drains an incident discovered by an
@@ -4224,21 +4195,6 @@ app.whenReady().then(async () => {
   // one, and must not show "Backend Error".
   const backendStartTime = Date.now();
   log.info("[Backend] Starting backend service in background...");
-  const askToTryAgain = async (error) => {
-    log.warn("[Backend]", error.message);
-    // Not modal and not synchronous: the windows stay usable while it is open.
-    const { response } = await dialog.showMessageBox({
-      type: "warning",
-      message: "Reliant's daemon from last time is still running",
-      detail:
-        "It is finishing the work it had when Reliant closed. Agents can't use this computer until it stops. " +
-        "Try again in a moment, or reopen Reliant later.",
-      buttons: ["Try Again", "Not Now"],
-      defaultId: 0,
-      cancelId: 1,
-    });
-    return response === 0;
-  };
   const backendStartPromise = startPastLeftover(() => backendManager.start(), askToTryAgain).then((port) => {
     log.info(`[Backend] ✓ Backend service started in ${Date.now() - backendStartTime}ms`);
     log.debug(`[Backend] Backend process running on port ${port} (may still be awaiting sign-in)`);
@@ -4254,8 +4210,8 @@ app.whenReady().then(async () => {
     return port;
   }).catch((error) => {
     log.error("Failed to start backend:", error);
-    // The person has already seen, and answered, what a leftover daemon means.
-    if (!(error instanceof LeftoverStillRunningError)) {
+    // The person has already answered the Try Again dialog, or is quitting.
+    if (!error.canTryAgain && !(error instanceof BackendManager.StartCancelledError)) {
       dialog.showErrorBox(
         "Backend Error",
         "Failed to start the backend service. Please check the logs and try again."

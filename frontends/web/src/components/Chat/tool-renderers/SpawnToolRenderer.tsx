@@ -7,7 +7,7 @@
  * In "inline" mode: falls through to the generic renderer.
  */
 
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useState, type MouseEvent } from "react";
 import {
   Check,
   CircleSlash,
@@ -15,6 +15,7 @@ import {
   Send,
   XCircle,
 } from "lucide-react";
+import Button from "@/components/forge-ui/button";
 import type { ToolContentProps } from "./types";
 import { GenericToolRenderer } from "./GenericToolRenderer";
 import { useToolResultsByCallId } from "../../../store/chatStoreHooks";
@@ -182,7 +183,7 @@ function SpawnPreview({ ctx }: ToolContentProps) {
   // this renderer only mounts when the card is opened, so opening the card is
   // what loads them. Live messages for the thread keep arriving through the
   // stream's fan-out once this read exists.
-  const { data: threadMessages, isPending } = useThreadMessages(
+  const { data: threadMessages, isPending, loadFailed, isRetrying, retry } = useThreadMessages(
     chatId,
     spawnThreadId,
     { recent: PREVIEW_FETCH_MESSAGES },
@@ -353,6 +354,23 @@ function SpawnPreview({ ctx }: ToolContentProps) {
               )}
             </div>
           ))}
+        </div>
+      ) : loadFailed ? (
+        // Said for a finished agent too: a blank card would read as one that
+        // did nothing.
+        <div role="alert" className="flex items-center gap-2 px-2 py-1 text-meta text-muted-foreground">
+          <span className="min-w-0 flex-1">Couldn&apos;t load this agent&apos;s activity.</span>
+          <Button
+            variant="ghost"
+            size="xs"
+            loading={isRetrying}
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              retry();
+            }}
+          >
+            Try again
+          </Button>
         </div>
       ) : isLoadingThread ? (
         // The child thread is being fetched — opening the card is what loads

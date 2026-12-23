@@ -830,6 +830,30 @@ async function refreshSupabaseSession({ authUrl, anonKey, session, logger }) {
 const NOOP_LOGGER = { debug() {}, info() {}, warn() {}, error() {} };
 
 /**
+ * Would ensureDaemonPATForOrigin leave everything as it is: no entry written
+ * or removed in daemon.json, no session refreshed? True when the signed-in
+ * user's PAT is already current, and when nobody is signed in. Reads only.
+ *
+ * @param {{ authStorage: { loadStoredAuth: () => object|null } | null, apiUrl: string,
+ *           logger?: object }} args
+ * @returns {boolean}
+ */
+function daemonPATIsSettled({ authStorage, apiUrl, logger }) {
+  try {
+    if (!authStorage || !endpointKey(apiUrl)) return true;
+    const session = authStorage.loadStoredAuth();
+    const sub = session?.user?.id;
+    const existing = readEntry({ apiUrl, sub, logger });
+    const pat = typeof existing?.pat === 'string' ? existing.pat : '';
+    if (pat && !ACCESS_TOKEN_RE.test(pat)) return false; // a legacy PAT is removed
+    if (!session?.access_token && typeof session?.cookie !== 'string') return true;
+    return Boolean(pat && sub && existing.sub === sub);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Pre-spawn orchestration: ensure ~/.reliant/daemon.json has a PAT entry for
  * the current `--server` origin that belongs to the currently signed-in user.
  *
@@ -867,8 +891,10 @@ const NOOP_LOGGER = { debug() {}, info() {}, warn() {}, error() {} };
  *   gatewayUrl?: string,
  *   authUrl?: string,
  *   authAnonKey?: string,
+ *   refreshExclusively?: (refresh: () => Promise<void>) => Promise<void>,
  *   logger?: { debug?: Function, info?: Function, warn?: Function, error?: Function },
- * }} args
+ * }} args `refreshExclusively` runs the session refresh, its save included, or
+ *   rejects when someone else now refreshes that session.
  */
 async function ensureDaemonPATForOrigin({
   authStorage,
@@ -877,6 +903,7 @@ async function ensureDaemonPATForOrigin({
   gatewayUrl,
   authUrl,
   authAnonKey,
+  refreshExclusively = (refresh) => refresh(),
   logger,
 }) {
   const log = logger || NOOP_LOGGER;
@@ -979,8 +1006,10 @@ async function ensureDaemonPATForOrigin({
     if (canRefresh && sessionNeedsRefresh(session)) {
       log.info?.('[daemon-creds] ensureDaemonPATForOrigin: stored access token expired/expiring — refreshing session before mint');
       try {
-        applyRefreshedSession(
-          await refreshSupabaseSession({ authUrl, anonKey: authAnonKey, session, logger: log })
+        await refreshExclusively(async () =>
+          applyRefreshedSession(
+            await refreshSupabaseSession({ authUrl, anonKey: authAnonKey, session, logger: log })
+          )
         );
       } catch (refreshErr) {
         // Not fatal: fall through and mint with the stored token — identical
@@ -1013,8 +1042,10 @@ async function ensureDaemonPATForOrigin({
       }
       log.info?.('[daemon-creds] ensureDaemonPATForOrigin: mint got 401 — refreshing session and retrying once');
       try {
-        applyRefreshedSession(
-          await refreshSupabaseSession({ authUrl, anonKey: authAnonKey, session, logger: log })
+        await refreshExclusively(async () =>
+          applyRefreshedSession(
+            await refreshSupabaseSession({ authUrl, anonKey: authAnonKey, session, logger: log })
+          )
         );
       } catch (refreshErr) {
         log.warn?.('[daemon-creds] ensureDaemonPATForOrigin: session refresh after 401 failed, falling back to daemon flow:', refreshErr.message);
@@ -1032,6 +1063,13 @@ async function ensureDaemonPATForOrigin({
         log.warn?.('[daemon-creds] ensureDaemonPATForOrigin: mint retry after refresh failed, falling back to daemon flow:', retryErr.message);
         return ENSURE_FAILED;
       }
+    }
+
+    // Signed out, or in as someone else, while the mint ran: sign-out has already
+    // removed this account's entry, and writing it now would bring it back.
+    if ((authStorage.loadStoredAuth()?.user?.id || '') !== (currentSub || '')) {
+      log.info?.('[daemon-creds] ensureDaemonPATForOrigin: the account changed during the mint, not storing its PAT');
+      return ENSURE_NO_SESSION;
     }
 
     try {
@@ -1266,6 +1304,7 @@ module.exports = {
   mintDaemonPAT,
   sessionNeedsRefresh,
   refreshSupabaseSession,
+  daemonPATIsSettled,
   ensureDaemonPATForOrigin,
   ENSURE_MINTED,
   ENSURE_ALREADY_CURRENT,
