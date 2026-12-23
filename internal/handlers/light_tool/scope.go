@@ -29,7 +29,9 @@ const integrationReliantCloud = "reliant_cloud"
 
 // scope is the caller's own chat, and what the tools are fitted to in it.
 type scope struct {
-	userID    string
+	userID string
+	// chatID and thread are "" for a chat that does not exist yet
+	// (openProjectScope).
 	chatID    string
 	thread    string
 	projectID string
@@ -67,12 +69,49 @@ func (s *Service) openScope(ctx context.Context, userID, chatID string) (scope, 
 	if err != nil {
 		return scope{}, svcerr.WrapOr(err, svcerr.Internal("failed to get the chat's project"))
 	}
+	s.fitToProject(ctx, &sc, project)
+	return sc, nil
+}
+
+// openProjectScope is the scope a new chat of the caller's in the project
+// would open. Who may start one and the organization it would be in are
+// StartChat's rules (launch.Launcher, chat.newChatOrgs), and as it makes a
+// chat its owner's alone, shared is false.
+func (s *Service) openProjectScope(ctx context.Context, userID, projectID, requestedOrg string) (scope, error) {
+	project, err := s.deps.Projects.GetProjectWithUserCheck(ctx, projectID, userID)
+	if err != nil {
+		return scope{}, svcerr.WrapOr(err, svcerr.Internal("failed to get the project"))
+	}
+	projectOrg := ""
+	if project.OrgID != nil {
+		projectOrg = *project.OrgID
+	}
+	requestedOrg = strings.TrimSpace(requestedOrg)
+	if requestedOrg == "" {
+		requestedOrg = projectOrg
+	}
+	org, err := s.deps.Orgs.ActingOrg(ctx, userID, requestedOrg)
+	if err != nil {
+		return scope{}, err
+	}
+	if projectOrg != "" {
+		if requestedOrg != projectOrg {
+			return scope{}, svcerr.FailedPrecondition("the project belongs to another organization")
+		}
+		org = projectOrg
+	}
+	sc := scope{userID: userID, projectID: project.ID, orgID: org}
+	s.fitToProject(ctx, &sc, project)
+	return sc, nil
+}
+
+// fitToProject fills in what the tools' words say of the chat's project.
+func (s *Service) fitToProject(ctx context.Context, sc *scope, project *core.Project) {
 	sc.project = project.Name
 	sc.repository = githubRepository(project)
 	if s.deps.Forge != nil {
-		s.readForgeApps(ctx, &sc, project)
+		s.readForgeApps(ctx, sc, project)
 	}
-	return sc, nil
 }
 
 // seenByOthers reports whether anyone but its owner can see the chat now. It
@@ -152,8 +191,12 @@ func githubRepository(project *core.Project) string {
 // excludesMemory reports whether the chat's agent works without Reliant's
 // memory (threads.exclude_ambient_memory). What is spoken is attached to that
 // agent's next message, so a memory read aloud would reach it: the memory
-// tools are withheld from the call too. It fails closed.
+// tools are withheld from the call too. It fails closed. A chat that does not
+// exist yet is taken to use it.
 func (s *Service) excludesMemory(ctx context.Context, sc scope) bool {
+	if sc.chatID == "" {
+		return false
+	}
 	thread, err := s.deps.Rows.GetThread(ctx, sc.thread)
 	if err != nil || thread == nil {
 		s.deps.Logger.WarnContext(ctx, "light tools: could not read whether the chat excludes memory; its memory tools are not offered",
@@ -171,7 +214,13 @@ func (s *Service) offers(ctx context.Context, sc scope) map[string]bool {
 	askCtx, cancel := context.WithTimeout(ctx, connectionsTimeout)
 	defer cancel()
 	asked := slices.DeleteFunc(slices.Clone(connectedApps), func(app string) bool { return sc.shared && personalApps[app] })
-	usable, err := s.deps.Connections.UsableIntegrations(askCtx, sc.chatID, sc.thread, asked)
+	var usable map[string]bool
+	var err error
+	if sc.chatID == "" {
+		usable, err = s.deps.Connections.UsableIntegrationsBy(askCtx, sc.userID, sc.orgID, asked)
+	} else {
+		usable, err = s.deps.Connections.UsableIntegrations(askCtx, sc.chatID, sc.thread, asked)
+	}
 	if err != nil {
 		s.deps.Logger.WarnContext(ctx, "light tools: could not tell which apps are connected; the rest are not offered",
 			"chat_id", sc.chatID, "usable", usable, "error", err)

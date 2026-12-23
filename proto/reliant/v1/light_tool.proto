@@ -36,6 +36,11 @@ service LightToolService {
   // tools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),
   // so one list holds every tool's name, words, schema and class.
   //
+  // Asked with project_id, it is the list a new chat of the caller's in that
+  // project would get, so that a call can be prepared while its chat is still
+  // being created. A new chat is its owner's alone, so seen_by_others is
+  // false. It grants nothing: RunLightTool still needs the chat, and checks it.
+  //
   // forge:custom — a fixed catalog fitted to a chat, not a table.
   rpc ListLightTools(ListLightToolsRequest) returns (ListLightToolsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -92,7 +97,21 @@ message LightTool {
 }
 
 message ListLightToolsRequest {
-  string chat_id = 1 [(buf.validate.field).string.min_len = 1];
+  // A server older than project_id refuses a request without a chat_id as
+  // INVALID_ARGUMENT: a client then lists with the chat once it exists.
+  option (buf.validate.message).cel = {
+    id: "list_light_tools_of_one"
+    message: "exactly one of chat_id and project_id"
+    expression: "(this.chat_id == '') != (this.project_id == '')"
+  };
+  string chat_id = 1;
+  // The project a new chat is about to be started in. It must be one the
+  // caller may start a chat in, else NOT_FOUND. The chat is taken to use
+  // Reliant's memory; for one that does not, list with its chat_id.
+  string project_id = 2;
+  // With project_id, the organization the chat will be started in, as
+  // StartChatRequest.org_id. Ignored with chat_id: a chat has its own.
+  optional string org_id = 3;
 }
 
 message ListLightToolsResponse {
