@@ -24,9 +24,10 @@
  *
  * AN ORDINARY CHAT. A call started from any other of the person's chats is in
  * that chat (join): its own agent, on its own model, is not the delegate and
- * is never told to make one call. The voice is given a bounded view of the
- * chat (view), call_status says how the chat is doing, and poll() speaks when
- * its run finishes, fails or needs the person.
+ * is never told to make one call: work goes to it as a message (handOff.ts).
+ * The voice is given a bounded view of the chat (view), call_status says how
+ * the chat is doing, and poll() speaks when its run finishes, fails or needs
+ * the person.
  *
  * Every piece is an existing RPC; nothing here defines or runs a Reliant
  * tool. Sub-agent reports reach the delegate's thread (a `spawn "<title>"
@@ -59,6 +60,7 @@ import type { QuestionService, QuestionInfo } from "../../gen/reliant/v1/questio
 import { buildWorkflowParamsPayload } from "../../hooks/chat-model";
 import { askUserQuestionItems, parseAskUserMetadata } from "../Chat/askUserUtils";
 import { activityOf, bySeq, chatView, textOf, type WithText } from "./chatView";
+import { createHandOff } from "./handOff";
 import { clip, untrustedBlock, untrustedQuote } from "./untrusted";
 
 export { untrustedQuote };
@@ -110,6 +112,8 @@ export interface VoiceChatOptions {
   thinkTag: string;
   /** Called with each spoken update (sub-agent report, question, approval). */
   onNews?: (text: string) => void;
+  /** Work handed to an ordinary chat's agent did not get there, after the voice was told it was on its way. */
+  onUndelivered?: (message: string) => void;
   /** Awaited before a request goes into the chat: what the person said is saved first, so it reads in order. */
   beforeSend?: () => Promise<void>;
   /** How long a relayed call waits for its result (under the server's 20 s tool timeout). */
@@ -560,6 +564,8 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
   }
 
   return {
+    /** Hands work to an ordinary chat's own agent. */
+    handOff: createHandOff({ chat: clients.chat, chatId: chat, beforeSend: opts.beforeSend, onUndelivered: opts.onUndelivered, newId }),
     start,
     resume,
     join,

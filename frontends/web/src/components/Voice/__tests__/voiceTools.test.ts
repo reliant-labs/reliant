@@ -407,13 +407,23 @@ describe("a call in an ordinary chat", () => {
     return { vc, news };
   }
 
-  it("starts no chat, sends its agent nothing, and offers no spawn family", async () => {
+  it("starts no chat; work goes to its own agent as one message for each time the person asks, and no sub-agent tool is offered", async () => {
     const f = fakeReliant();
     const { vc } = await joined(f);
-    const { definitions } = await createVoiceTools(vc, { projectId: "p1", shared: async () => false, ordinary: true }).prepare();
-    expect(definitions.map((d) => d.name)).toEqual(["call_status"]);
-    expect(f.chat.startChat).not.toHaveBeenCalled();
+    const tools = createVoiceTools(vc, { projectId: "p1", shared: async () => false, ordinary: true });
+    const { definitions } = await tools.prepare();
+    expect(definitions.map((d) => d.name)).toEqual(["spawn", "call_status"]);
     expect(f.chat.sendMessage).not.toHaveBeenCalled();
+    const ask = () => tools.run("spawn", '{"preset":"general","prompt":"Fix the build"}');
+    expect((await ask()).content).toContain("Not done"); // it has read the chat, and nobody has spoken
+    tools.personSpoke();
+    expect((await ask()).isError).toBeFalsy();
+    expect((await ask()).content).toContain("Not sent again");
+    expect(f.msgs.map((m) => m.contentBlocks[0].content)).toEqual(["From a voice call: Fix the build"]);
+    tools.personSpoke();
+    expect((await ask()).isError).toBeFalsy();
+    expect(f.chat.sendMessage).toHaveBeenCalledTimes(2);
+    expect(f.chat.startChat).not.toHaveBeenCalled();
   });
 
   it("the view: the newest messages, spoken ones marked, without hidden notes, tool results or this call's own lines", async () => {

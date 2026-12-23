@@ -115,7 +115,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   queryClient.clear();
-  act(() => useVoiceCallStore.setState({ phase: "idle", chatId: null, voice: initialVoiceState() }));
+  act(() => useVoiceCallStore.setState({ phase: "idle", chatId: null, ordinary: false, voice: initialVoiceState() }));
 });
 
 describe("typing during a voice call", () => {
@@ -127,6 +127,20 @@ describe("typing during a voice call", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(sendAgentMessageMock).not.toHaveBeenCalled();
     await waitFor(() => expect(editor.textContent).toBe(""));
+  });
+
+  it("in an ordinary chat its agent, at work, can be stopped until something is typed; a voice chat's helper has no such button", async () => {
+    onCall(true);
+    renderComposer(true);
+    expect(await screen.findByTestId("send-button")).toBeInTheDocument();
+    expect(screen.queryByTestId("stop-button")).toBeNull();
+    act(() => useVoiceCallStore.setState({ ordinary: true }));
+    expect(screen.getByTestId("stop-button")).toBeInTheDocument();
+    const editor = screen.getByTestId("chat-input");
+    editor.textContent = "and the docs";
+    fireEvent.input(editor);
+    expect(await screen.findByTestId("send-button")).toBeInTheDocument();
+    expect(screen.queryByTestId("stop-button")).toBeNull();
   });
 
   it("with an older voice server it goes to the chat's own agent, after what was said is saved", async () => {

@@ -1170,6 +1170,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     const onCall = useComposerOnCall(chatId);
     // On a call that takes typing, a line goes to the voice agent, whatever the chat's own agent is doing.
     const typesToCall = useVoiceCallStore((s) => takesTyping(s, chatId));
+    // In an ordinary chat the chat's own agent does the call's work: it can be stopped while nothing is typed.
+    const callKeepsStop = useVoiceCallStore((s) => s.ordinary);
 
     // Thread color for border - non-main threads get their color
     const threadBorderColor = useMemo(() => {
@@ -2244,7 +2246,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                           onSend={handleSend}
                           onStop={handleStop}
                           onQueue={handleQueue}
-                          isStreaming={effectiveStreaming && !typesToCall}
+                          isStreaming={effectiveStreaming && !(typesToCall && (hasText || !callKeepsStop))}
                           hasContent={hasContent}
                           hasText={hasText || attachments.length > 0 || machineUploadsDone}
                           disabled={sendDisabled}

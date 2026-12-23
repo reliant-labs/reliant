@@ -22,10 +22,11 @@ export interface FrontAgentPromptInput {
 }
 
 /**
- * Goes with workTools (voiceTools.ts), which offers no way to start work in an
- * ordinary chat, whatever the server's words about its tools say.
+ * What `spawn` means on a call in an ordinary chat (handOff.ts), whatever the
+ * server's words about its tools say of sub-agents.
  */
-const NO_WORK_HERE = "On this call you cannot start a sub-agent or hand work to the chat's agent, whatever is said above. Asked for work, say so, and that the user can type it in this chat for its agent.";
+const WORK_HERE =
+  "On this call the chat's agent does the work, not a sub-agent: spawn hands it over as one message in this chat. Put everything the user asked for in that one call. To add to work under way, call spawn again when they ask. You cannot stop it: the Stop button in this chat can.";
 
 export function frontAgentPrompt(opts: FrontAgentPromptInput): string {
   const tools = opts.instructions || `Your tools:
@@ -39,7 +40,7 @@ export function frontAgentPrompt(opts: FrontAgentPromptInput): string {
       ? `\n\nEarlier in this call (the user is continuing it; do not greet them again as if new):\n${opts.earlier.join("\n")}`
       : "";
   const chat = opts.chat
-    ? `\n\nThis call is in a chat the user already has with another agent, "the chat's agent". That agent did what the chat shows; you did not. What the chat held when this call connected:\n${opts.chat.view || "Nothing yet."}\nFor how it is doing now use call_status; for its newest messages, read_chat with chat_id ${opts.chat.id}.\n${NO_WORK_HERE}`
+    ? `\n\nThis call is in a chat the user already has with another agent, "the chat's agent". That agent did what the chat shows; you did not. What the chat held when this call connected:\n${opts.chat.view || "Nothing yet."}\nFor how it is doing now use call_status; for its newest messages, read_chat with chat_id ${opts.chat.id}.\n${WORK_HERE}`
     : "";
   const shared = opts.shared
     ? "\n\nOther people can read this chat, and what is said on this call is saved in it. So here you cannot look at the user's email, calendar, Slack, Inbox or other chats. Asked for one, say you can't in a shared chat, and that a private call, started from a new chat, can."

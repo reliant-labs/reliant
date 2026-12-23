@@ -100,11 +100,12 @@ export interface VoiceToolsOptions {
 
 /**
  * How a call hands work over. A voice chat's agent makes the voice's
- * spawn-family call. An ordinary chat's agent makes no calls for the voice,
- * so there the spawn family is not offered.
+ * spawn-family call. An ordinary chat's own agent is given the work itself
+ * (handOff.ts): it is no sub-agent, so there is none to message, check or
+ * stop, and `call_status` says how it is doing.
  */
 function workTools(voiceChat: VoiceChat, ordinary: boolean): Record<string, ClientTool> {
-  if (ordinary) return {};
+  if (ordinary) return { spawn: voiceChat.handOff.spawn };
   return Object.fromEntries(
     RELAYED_TOOLS.map((name): [string, ClientTool] => [
       name,
@@ -120,7 +121,7 @@ function workTools(voiceChat: VoiceChat, ordinary: boolean): Record<string, Clie
 export function createVoiceTools(voiceChat: VoiceChat, opts: VoiceToolsOptions): ToolRunner {
   const chatId = () => voiceChat.ready();
   const own = { ...workTools(voiceChat, opts.ordinary ?? false), call_status: async () => ({ content: await voiceChat.status() }) };
-  return createLightTools({
+  const tools = createLightTools({
     light: opts.light,
     chatId,
     client: { ...(opts.clients ? createClientTools(opts.clients, { chatId, projectId: opts.projectId, beforeSend: opts.beforeSend }) : {}), ...own },
@@ -129,4 +130,11 @@ export function createVoiceTools(voiceChat: VoiceChat, opts: VoiceToolsOptions):
     readsChat: opts.ordinary,
     listTimeoutMs: opts.listTimeoutMs,
   });
+  return {
+    ...tools,
+    personSpoke() {
+      voiceChat.handOff.newRequest();
+      tools.personSpoke();
+    },
+  };
 }

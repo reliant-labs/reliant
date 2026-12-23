@@ -260,7 +260,7 @@ describe("the call UI", () => {
       expect(h.chat.startChat).not.toHaveBeenCalled();
       expect(h.watched).toEqual([own]);
       expect(promptOf(ws)).toContain("Agent: Two tests still fail.");
-      expect(promptOf(ws)).toContain("you cannot start a sub-agent");
+      expect(promptOf(ws)).toContain("the chat's agent does the work, not a sub-agent");
       expect(promptOf(ws)).not.toContain("Other people can read this chat");
       expect(screen.queryByTestId("voice-call-shared")).toBeNull();
       act(() => ws.server({ type: "user_turn", turn_id: 1, text: "Which ones?" }));
@@ -268,6 +268,27 @@ describe("the call UI", () => {
       await act(flush);
       expect(h.appended.map((a) => a.chatId)).toEqual([own]);
       expect(h.chat.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it("a spoken request for work is one message to the chat's own agent, after what was said is saved", async () => {
+      const h = harness();
+      renderCall({ chatId: own });
+      const ws = await goLive(h);
+      h.chat.sendMessage.mockImplementation(async () => {
+        expect(h.appended.flatMap((a) => a.turns.map((t) => t.text))).toEqual(["Fix the build"]);
+        return create(SendMessageResponseSchema, { chatId: own });
+      });
+      act(() => {
+        ws.server({ type: "user_turn", turn_id: 2, text: "Fix the build", eager: true });
+        ws.server({ type: "tool_call", turn_id: 2, id: "c1", name: "spawn", arguments: '{"preset":"general","prompt":"Fix the build."}' });
+      });
+      await waitFor(() => expect(ws.json().filter((m) => m.type === "tool_result")).toHaveLength(1));
+      expect(ws.json().at(-1)).toMatchObject({ id: "c1", content: expect.stringContaining("The chat's agent is on it") });
+      expect(h.chat.sendMessage).toHaveBeenCalledTimes(1);
+      expect(h.chat.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ chatId: own, messages: [{ role: MessageRole.USER, content: "From a voice call: Fix the build." }] }), expect.anything());
+      fireEvent.click(screen.getByTestId("voice-hang-up"));
+      await act(flush);
+      expect(h.chat.sendMessage).toHaveBeenCalledTimes(1);
     });
 
     it("one whose agent has not run yet has nowhere to save it: a new voice chat", async () => {

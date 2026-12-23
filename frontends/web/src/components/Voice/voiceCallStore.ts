@@ -35,6 +35,9 @@ import { createVoiceTools } from "./voiceTools";
 import type { ClientToolClients } from "./clientTools";
 import type { LightToolClient } from "./lightTools";
 import { onBeforeChatSend } from "../../lib/beforeChatSend";
+import { toast } from "../../lib/toast-manager";
+import { HAND_OFF_PREFIX } from "./handOff";
+import { clip } from "./untrusted";
 
 export interface VoiceCallDeps {
   /** The voice session's ws(s) URL; null when this app has no control plane. */
@@ -88,6 +91,8 @@ export interface VoiceCallState {
   projectName: string | null;
   /** The call's voice chat, once it exists. */
   chatId: string | null;
+  /** The call is in one of the person's ordinary chats, whose own agent does the work. */
+  ordinary: boolean;
   /** Who else can read the call's chat. Once shared it counts as shared for the rest of the call. */
   audience: ChatAudience;
   /** The voice chat could not be created or read. */
@@ -236,6 +241,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     projectId: null,
     projectName: null,
     chatId: null,
+    ordinary: false,
     audience: null,
     chatError: null,
     saveError: null,
@@ -267,6 +273,11 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         thinkTag: d.thinkTag,
         debounceMs: d.debounceMs,
         onNews: (text) => session?.narrate(text),
+        // The call may be over by now, so it is shown as well as said.
+        onUndelivered: (message) => {
+          session?.narrate("What the user asked for did not reach the chat's agent. They can ask again.");
+          toast.error(`This did not reach the chat's agent: ${clip(message.slice(HAND_OFF_PREFIX.length), 200)}`);
+        },
         beforeSend: () => writer.flush(),
       });
       const audio = d.createAudio();
@@ -342,6 +353,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         projectId: opts.projectId,
         projectName: opts.projectName,
         chatId: opts.continueChatId ?? null,
+        ordinary,
         audience: null,
         chatError: null,
         saveError: null,
@@ -393,7 +405,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       if (callActive(get().phase) || get().saving || current?.writer.pending()) return;
       // The timeline keeps the call's last rows: a saved one may still be on its way down the chat's stream.
       current = null;
-      set({ phase: "idle", voice: initialVoiceState(), chatId: null, audience: null, chatError: null, saveError: null });
+      set({ phase: "idle", voice: initialVoiceState(), chatId: null, ordinary: false, audience: null, chatError: null, saveError: null });
     },
 
     setMuted(muted) {
@@ -416,6 +428,7 @@ export function resetVoiceCallForTests(): void {
     projectId: null,
     projectName: null,
     chatId: null,
+    ordinary: false,
     audience: null,
     chatError: null,
     saveError: null,
