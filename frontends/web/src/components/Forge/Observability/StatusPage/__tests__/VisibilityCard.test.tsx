@@ -303,7 +303,7 @@ describe("publishing", () => {
     mount(fake);
     await user.click(within(await card()).getByTestId("status-visibility-publish"));
     // Someone else publishes and unpublishes elsewhere: the revision moves on, still private.
-    fake.changePublication({ revision: 1n });
+    fake.changePublication({});
     const reads = fake.callsOf("GetStatusPage").length;
     await user.click(await screen.findByTestId("status-publish-page-submit"));
     expect(await screen.findByTestId("status-publication-error")).toHaveTextContent("Someone else published or unpublished this page");
@@ -311,7 +311,9 @@ describe("publishing", () => {
     expect(fake.callsOf("PublishStatusPage")).toHaveLength(1);
     await user.click(screen.getByTestId("status-publish-page-submit"));
     await waitFor(() => expect(fake.callsOf("PublishStatusPage")).toHaveLength(2));
-    expect(fake.callsOf("PublishStatusPage")[1].req).toMatchObject({ expectedRevision: 2n });
+    // The re-read revision (1), never the stale one (0).
+    expect(fake.callsOf("PublishStatusPage")[0].req).toMatchObject({ expectedRevision: 0n });
+    expect(fake.callsOf("PublishStatusPage")[1].req).toMatchObject({ expectedRevision: 1n });
   });
 
   it("the read-only demo shows Publish disabled with its reason", async () => {

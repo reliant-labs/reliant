@@ -139,6 +139,11 @@ describe("visitorView", () => {
     expect(visitorView(NOW - STALE_AFTER_MS, true, "", NOW)).toEqual({ kind: "unavailable" });
     expect(visitorView(NOW - STALE_AFTER_MS + 1, true, "", NOW)).toEqual({ kind: "current" });
   });
+
+  it("turns into Status unavailable exactly 12 minutes after the last write, as the public page does", () => {
+    expect(visitorView(NOW - 12 * MIN, true, "", NOW)).toEqual({ kind: "unavailable" });
+    expect(visitorView(NOW - 12 * MIN + 1, true, "", NOW)).toEqual({ kind: "current" });
+  });
 });
 
 describe("pageAddresses", () => {

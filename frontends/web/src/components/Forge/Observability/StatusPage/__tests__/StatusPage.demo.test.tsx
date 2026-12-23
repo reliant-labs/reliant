@@ -141,6 +141,18 @@ describe("the Uptime & Status page on the demo", () => {
     expect(screen.getByTestId("status-maintenance-detail")).toHaveTextContent("Not public");
   });
 
+  it("shows prod's page public and live at status.shop.example.com, published by maya, with nothing that writes", async () => {
+    demo();
+    const card = await screen.findByTestId("status-visibility");
+    expect(card).toHaveAttribute("data-state", "public");
+    expect(within(card).getByTestId("status-visibility-address")).toHaveAttribute("href", "https://status.shop.example.com/");
+    expect(within(card).getByTestId("status-visibility-also-at")).toHaveTextContent(".sites.reliantlabs.dev");
+    expect(screen.getByTestId("status-visibility-chip")).toHaveTextContent("Public");
+    // The incident is open, so the incidents lead the page, above the card.
+    const incident = await screen.findByTestId("status-incident-si-checkout-failing");
+    expect(incident.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("says staging declares no page, with the declaration to add", async () => {
     scope.env = "staging";
     demo();

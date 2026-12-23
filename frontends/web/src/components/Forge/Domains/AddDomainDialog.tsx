@@ -478,7 +478,7 @@ function TargetPicker({
         {statusPage && <option value={STATUS_PAGE_TARGET}>Status page — {env?.name}’s public status page</option>}
       </select>
       {value === STATUS_PAGE_TARGET && statusPage ? (
-        <p className="text-2xs text-ink-muted" data-testid="domain-target-status-page">
+        <p className="text-meta text-ink-muted" data-testid="domain-target-status-page">
           {statusPage.public
             ? `Serves ${env?.name}’s public status page once the domain is live.`
             : `${env?.name}’s status page is private. The domain starts serving it once the page is public; a domain that is already live keeps serving its current site until then.`}
