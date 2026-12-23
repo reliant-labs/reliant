@@ -3,7 +3,8 @@
 /**
  * Who besides the person can read a chat. What is said on a call is saved in
  * its chat, so in one that others read the call looks nothing up in the
- * person's mail, calendar, Slack or other chats (lightTools.ts).
+ * person's mail, calendar, Slack or other chats (lightTools.ts), and says who
+ * reads it before it starts (SharedCallNotice.tsx).
  */
 
 import { Code, ConnectError, type Client } from "@connectrpc/connect";

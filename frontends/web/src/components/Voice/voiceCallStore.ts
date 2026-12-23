@@ -35,6 +35,9 @@ import { createVoiceTools } from "./voiceTools";
 import type { ClientToolClients } from "./clientTools";
 import type { LightToolClient } from "./lightTools";
 import { onBeforeChatSend } from "../../lib/beforeChatSend";
+import { toast } from "../../lib/toast-manager";
+import { HAND_OFF_PREFIX } from "./handOff";
+import { clip } from "./untrusted";
 
 export interface VoiceCallDeps {
   /** The voice session's ws(s) URL; null when this app has no control plane. */
@@ -66,8 +69,10 @@ export interface VoiceCallDeps {
 export interface StartCallOptions {
   projectId: string;
   projectName: string;
-  /** Continue this voice chat instead of creating one. */
+  /** Hold the call in this chat instead of creating one. */
   continueChatId?: string | null;
+  /** That chat is an ordinary one of the person's, not a voice chat (isVoiceChat). */
+  ordinary?: boolean;
   /** The chat whose composer started the call; none for a new chat's. */
   originChatId?: string | null;
 }
@@ -86,6 +91,10 @@ export interface VoiceCallState {
   projectName: string | null;
   /** The call's voice chat, once it exists. */
   chatId: string | null;
+  /** The call is in one of the person's ordinary chats, whose own agent does the work. */
+  ordinary: boolean;
+  /** Who else can read the call's chat. Once shared it counts as shared for the rest of the call. */
+  audience: ChatAudience;
   /** The voice chat could not be created or read. */
   chatError: string | null;
   /** Transcript turns could not be saved (the last error). */
@@ -108,6 +117,9 @@ export interface VoiceCallState {
   setMuted(muted: boolean): void;
   setArrived(): void;
 }
+
+/** At most this often the stream's events ask again who reads the chat; a lookup that depends on it asks every time. */
+const AUDIENCE_EVERY_MS = 5_000;
 
 /** How long "Call ended" stays when there is nothing to act on. */
 const ENDED_NOTICE_MS = 6000;
@@ -138,6 +150,11 @@ export function voiceAvailable(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Who else can read `chatId`, before a call starts in it. */
+export function chatAudience(chatId: string): Promise<ChatAudience> {
+  return deps().audience(chatId);
 }
 
 function phaseOf(status: VoiceState["status"]): CallPhase {
@@ -224,6 +241,8 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     projectId: null,
     projectName: null,
     chatId: null,
+    ordinary: false,
+    audience: null,
     chatError: null,
     saveError: null,
     saving: false,
@@ -253,13 +272,28 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       const voiceChat = createVoiceChat(d.clients, {
         thinkTag: d.thinkTag,
         debounceMs: d.debounceMs,
-        onNews: (text) => session?.narrate(text),
+        onNews: (text, about) => session?.narrate(text, about),
+        onSettled: (about) => session?.dropNarration(about),
+        // The call may be over by now, so it is shown as well as said.
+        onUndelivered: (message) => {
+          session?.narrate("What the user asked for did not reach the chat's agent. They can ask again.");
+          toast.error(`This did not reach the chat's agent: ${clip(message.slice(HAND_OFF_PREFIX.length), 200)}`);
+        },
         beforeSend: () => writer.flush(),
       });
       const audio = d.createAudio();
-      let sharedOnce = false;
+      const ordinary = !!opts.continueChatId && !!opts.ordinary;
+      let audience: ChatAudience = null;
+      let audienceAskedAt = -Infinity;
       /** Whether others read the call's chat. Shared once is shared for the call: what was looked up before may still be said. */
-      const shared = async (): Promise<boolean> => (sharedOnce ||= (await d.audience(await voiceChat.ready())) !== null);
+      const shared = async (): Promise<boolean> => {
+        if (audience) return true;
+        audienceAskedAt = Date.now();
+        const now = await d.audience(await voiceChat.ready());
+        audience ??= now;
+        if (audience && current === call) set({ audience });
+        return audience !== null;
+      };
       /** The spoken turns of the chat before this call, read once. */
       let before: Promise<string[]> | null = null;
       const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, unwatch: null, release: [], finishing: null, opts };
@@ -268,16 +302,17 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         protocols: () => d.protocols(),
         createSocket: d.createSocket,
         audio,
-        tools: createVoiceTools(voiceChat, { light: d.light, clients: d.toolClients, projectId: opts.projectId, beforeSend: () => writer.flush(), shared }),
+        tools: createVoiceTools(voiceChat, { light: d.light, clients: d.toolClients, projectId: opts.projectId, beforeSend: () => writer.flush(), shared, ordinary }),
         prompt: async (said, instructions) => {
-          before ??= opts.continueChatId ? voiceChat.earlierInCall(opts.continueChatId).catch(() => []) : Promise.resolve([]);
+          const chat = ordinary ? { id: opts.continueChatId!, view: await voiceChat.view().catch(() => "(It could not be read.)") } : undefined;
+          before ??= opts.continueChatId && !ordinary ? voiceChat.earlierInCall(opts.continueChatId).catch(() => []) : Promise.resolve([]);
           const earlier = [...(await before), ...said.map((l) => `${l.role === "user" ? "You" : "Reliant"}: ${l.content}`)];
-          return frontAgentPrompt({ project: opts.projectName, now: spokenNow(), instructions, earlier });
+          return frontAgentPrompt({ project: opts.projectName, now: spokenNow(), instructions, earlier, chat, shared: audience !== null });
         },
         now: d.now,
         wallNow: d.wallNow,
         onMicReady: () => {
-          const ready = opts.continueChatId ? voiceChat.resume(opts.continueChatId) : voiceChat.start(opts.projectId);
+          const ready = opts.continueChatId ? (ordinary ? voiceChat.join : voiceChat.resume)(opts.continueChatId) : voiceChat.start(opts.projectId);
           call.chatReady = ready;
           ready.then(
             (chatId) => {
@@ -285,7 +320,12 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
               if (current !== call) return;
               set({ chatId });
               publishLiveTranscript(get().voice, chatId);
-              if (!call.finishing) call.unwatch = d.watchChat(chatId, () => voiceChat.notifyActivity());
+              if (!call.finishing) {
+                call.unwatch = d.watchChat(chatId, () => {
+                  voiceChat.notifyActivity();
+                  if (Date.now() - audienceAskedAt > AUDIENCE_EVERY_MS) void shared().catch(() => undefined);
+                });
+              }
             },
             (err) => {
               if (current === call) set({ chatError: `The call's chat could not be created: ${errorText(err)}` });
@@ -314,6 +354,8 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         projectId: opts.projectId,
         projectName: opts.projectName,
         chatId: opts.continueChatId ?? null,
+        ordinary,
+        audience: null,
         chatError: null,
         saveError: null,
         saving: false,
@@ -337,7 +379,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       set({ saving: true });
       try {
         if (!get().chatId && call.writer.pending()) {
-          const chatId = call.opts.continueChatId ? await call.voiceChat.resume(call.opts.continueChatId) : await call.voiceChat.start(call.opts.projectId);
+          const chatId = call.opts.continueChatId ? await (call.opts.ordinary ? call.voiceChat.join : call.voiceChat.resume)(call.opts.continueChatId) : await call.voiceChat.start(call.opts.projectId);
           call.writer.setChat(chatId);
           set({ chatId, chatError: null });
           publishLiveTranscript(get().voice, chatId);
@@ -364,7 +406,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       if (callActive(get().phase) || get().saving || current?.writer.pending()) return;
       // The timeline keeps the call's last rows: a saved one may still be on its way down the chat's stream.
       current = null;
-      set({ phase: "idle", voice: initialVoiceState(), chatId: null, chatError: null, saveError: null });
+      set({ phase: "idle", voice: initialVoiceState(), chatId: null, ordinary: false, audience: null, chatError: null, saveError: null });
     },
 
     setMuted(muted) {
@@ -387,6 +429,8 @@ export function resetVoiceCallForTests(): void {
     projectId: null,
     projectName: null,
     chatId: null,
+    ordinary: false,
+    audience: null,
     chatError: null,
     saveError: null,
     saving: false,

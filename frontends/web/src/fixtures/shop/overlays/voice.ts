@@ -6,6 +6,10 @@
  * back as a live server streams it. The voice session itself is a WebSocket
  * and no fixture's: the capture script plays the server's side of it.
  *
+ * A call started from another chat of the shop's stays in that chat: what is
+ * said, and the work it hands over, join its messages. "Move tax rates behind the pricing config" is
+ * shared with the organization.
+ *
  * The voice agent's `spawn` starts a sub-agent that keeps running; its
  * `spawn_send` makes that sub-agent ask for approval of a push.
  */
@@ -15,16 +19,18 @@ import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport
 import { ApprovalService, ApprovalStatus, ApprovalType } from "@/gen/reliant/v1/approval_pb";
 import {
   ChatActivity, ChatService, ContentBlockType, DisplayStyle, MessageRole, MessageSchema, StreamingState, VoiceSpeaker, WorkflowState, WorkflowStopReason,
-  type ContentBlockSchema, type Message,
+  type ContentBlockSchema, type GetChatResponse, type Message,
 } from "@/gen/reliant/v1/chat_pb";
+import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import { LightToolClass, LightToolRunner, LightToolService } from "@/gen/reliant/v1/light_tool_pb";
+import { SharingService } from "@/gen/reliant/v1/sharing_pb";
 import { ChatStreamEventSchema, ChatUpdateType, type ChatStreamEvent, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
 
 import { chatHandlers } from "../handlers/reliant/chats";
 import { chatStreamEvents } from "../handlers/reliant/streaming";
 import { serve } from "../handlers/serve";
 import { MINUTE, demoNow } from "../shopStory";
-import { chat, workflowIdOf } from "../workspace";
+import { CHAT_IDS, chat, workflowIdOf } from "../workspace";
 
 export const VOICE_CHAT_ID = "shop-chat-voice";
 const WF = workflowIdOf(VOICE_CHAT_ID);
@@ -35,23 +41,26 @@ type Block = MessageInitShape<typeof ContentBlockSchema>;
 
 export function voiceChatPack() {
   const messages: Message[] = [];
-  const open = new Set<(e: ChatStreamEvent) => void>();
+  const open = new Map<(e: ChatStreamEvent) => void, string>();
   let spawned = false;
   let approving = false;
   let sequence = 0;
 
-  const emit = (updateType: ChatUpdateType, entityId: string, data: unknown) => {
+  /** How many messages calls added to the shop's other chats. */
+  let addedElsewhere = 0;
+
+  const emit = (updateType: ChatUpdateType, entityId: string, data: unknown, chatId = VOICE_CHAT_ID) => {
     sequence++;
     const event = create(ChatStreamEventSchema, {
       event: {
         case: "updates",
         value: {
           latestSequence: BigInt(sequence),
-          updates: [{ updateType, sequenceNumber: BigInt(sequence), entityId, chatId: VOICE_CHAT_ID, dataJson: JSON.stringify(data), createdAt: new Date(demoNow()).toISOString() }],
+          updates: [{ updateType, sequenceNumber: BigInt(sequence), entityId, chatId, dataJson: JSON.stringify(data), createdAt: new Date(demoNow()).toISOString() }],
         },
       },
     });
-    for (const push of open) push(event);
+    for (const [push, id] of open) if (id === chatId) push(event);
   };
 
   const add = (role: MessageRole, blocks: Block[], extra: MessageInitShape<typeof MessageSchema> = {}) => {
@@ -63,6 +72,15 @@ export function voiceChatPack() {
     });
     messages.push(message);
     emit(ChatUpdateType.MESSAGE, id, { message: toJson(MessageSchema, message) });
+  };
+  /** A message in one of the shop's other chats, streamed to it. */
+  const addElsewhere = (chatId: string, id: string, role: MessageRole, content: string, displayStyle?: DisplayStyle) => {
+    const seq = BigInt(100_000 + ++addedElsewhere);
+    const at = new Date(demoNow()).toISOString();
+    const message = create(MessageSchema, {
+      id, chatId, seq, sequenceNumber: seq, thread: chatId, role, displayStyle, streamingState: StreamingState.COMPLETE, contentBlocks: [{ id: `${id}-b0`, index: 0, ...text(content) }], createdAt: at, updatedAt: at,
+    });
+    emit(ChatUpdateType.MESSAGE, id, { message: toJson(MessageSchema, message) }, chatId);
   };
   const text = (content: string): Block => ({ type: ContentBlockType.TEXT, content });
 
@@ -106,6 +124,10 @@ export function voiceChatPack() {
       },
       sendMessage: (req) => {
         const content = req.messages[0]?.content ?? "";
+        if (!mine(req)) {
+          addElsewhere(req.chatId, req.clientMessageId ?? `elsewhere-${addedElsewhere}`, MessageRole.USER, content);
+          return { chatId: req.chatId };
+        }
         add(MessageRole.USER, [text(content)]);
         if (content.includes("`spawn`")) {
           spawned = true;
@@ -128,11 +150,19 @@ export function voiceChatPack() {
       appendVoiceTranscript: (req) => {
         for (const t of req.turns) {
           const person = t.speaker === VoiceSpeaker.PERSON;
+          if (!mine(req)) {
+            addElsewhere(req.chatId, t.clientTurnId, person ? MessageRole.USER : MessageRole.ASSISTANT, t.text, DisplayStyle.TRANSCRIPT);
+            continue;
+          }
           add(person ? MessageRole.USER : MessageRole.ASSISTANT, [text(t.cut ? `${t.text} —` : t.text)], { id: t.clientTurnId, displayStyle: DisplayStyle.TRANSCRIPT });
         }
         return { messageIds: req.turns.map((t) => t.clientTurnId) };
       },
-      getChat: (req) => (mine(req) ? { chat: voiceChat() } : other(chatRpc("GetChat"), req)),
+      getChat: async (req) => {
+        if (mine(req)) return { chat: voiceChat() };
+        const res = (await other(chatRpc("GetChat"), req)) as GetChatResponse;
+        return req.chatId === CHAT_IDS.taxRates && res.chat ? { chat: { ...res.chat, visibility: ResourceVisibility.ORG } } : res;
+      },
       listMessages: (req) => {
         if (!mine(req)) return other(chatRpc("ListMessages"), req);
         const own = req.threadId === AGENT ? agentMessages() : req.threadId && req.threadId !== VOICE_CHAT_ID ? [] : messages;
@@ -140,12 +170,15 @@ export function voiceChatPack() {
       },
       getWorkflowExecutions: (req) => (mine(req) ? { allRootWorkflows: [tree()] } : other(chatRpc("GetWorkflowExecutions"), req)),
     }),
+    ...serve(SharingService, { listChatMembers: () => ({ memberCount: 0 }) }),
     ...serve(LightToolService, {
       listLightTools: () => ({
         instructions: "Look things up yourself.",
         tools: [
+          { name: "call_status", displayName: "Check this conversation's work", class: LightToolClass.UNTRUSTED_READ, runner: LightToolRunner.CLIENT },
+          { name: "web_search", displayName: "Search the web", class: LightToolClass.UNTRUSTED_READ, runner: LightToolRunner.SERVER, withheldAfterUntrusted: true },
           { name: "whats_waiting", displayName: "Check your Inbox", class: LightToolClass.UNTRUSTED_READ, runner: LightToolRunner.CLIENT },
-          { name: "gmail_search", displayName: "Search Gmail", class: LightToolClass.UNTRUSTED_READ, runner: LightToolRunner.SERVER },
+          { name: "gmail_search", displayName: "Search Gmail", app: "gmail", class: LightToolClass.UNTRUSTED_READ, runner: LightToolRunner.SERVER },
           { name: "spawn", displayName: "Start a sub-agent", class: LightToolClass.ACTION, runner: LightToolRunner.CLIENT, withheldAfterUntrusted: true },
           { name: "spawn_send", displayName: "Message a sub-agent", class: LightToolClass.ACTION, runner: LightToolRunner.CLIENT, withheldAfterUntrusted: true },
         ],
@@ -165,8 +198,8 @@ export function voiceChatPack() {
       queue.push(e);
       wake();
     };
+    open.set(push, req.chatId);
     if (mine(req)) {
-      open.add(push);
       yield create(ChatStreamEventSchema, {
         event: { case: "snapshot", value: { messages: [...messages], otherUpdates: [], latestSequence: BigInt(sequence), total: messages.length, hasMore: false, oldestSeq: 1n, threadTokenCount: 2_100n, compactionThreshold: 120_000n, activeWorkflows: [] } },
       });

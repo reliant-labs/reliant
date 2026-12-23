@@ -21,7 +21,7 @@ const LIST = [
   tool("gmail_search", UNTRUSTED_READ, SERVER, { app: "gmail" }),
 ];
 
-function setup(opts: { tools?: typeof LIST; list?: LightToolClient["listLightTools"]; chatId?: () => Promise<string>; client?: Record<string, ClientTool>; listTimeoutMs?: number; shared?: () => Promise<boolean> } = {}) {
+function setup(opts: { tools?: typeof LIST; list?: LightToolClient["listLightTools"]; chatId?: () => Promise<string>; client?: Record<string, ClientTool>; listTimeoutMs?: number; shared?: () => Promise<boolean>; readsChat?: boolean } = {}) {
   const runLightTool = vi.fn(async (_req: { chatId?: string; name?: string; argumentsJson?: string }) => create(RunLightToolResponseSchema, { content: "server says", class: UNTRUSTED_READ }));
   const send = vi.fn(async () => ({ content: "sent" }));
   const tools = createLightTools({
@@ -34,6 +34,7 @@ function setup(opts: { tools?: typeof LIST; list?: LightToolClient["listLightToo
     fallback: [{ name: "spawn", description: "the app's own", parameters: {} }],
     listTimeoutMs: opts.listTimeoutMs,
     shared: opts.shared ?? (async () => false),
+    readsChat: opts.readsChat,
   });
   tools.personSpoke(); // as the first turn of a call does
   return { tools, runLightTool, send };
@@ -193,6 +194,14 @@ describe("light tools", () => {
   });
 
   describe("after untrusted text", () => {
+    it("a call that starts with a view of its chat withholds actions until the person first speaks", async () => {
+      const t = setup({ readsChat: true });
+      await t.tools.prepare();
+      expect((await t.tools.run("send_to_chat", "{}")).content).toContain("Not done");
+      t.tools.personSpoke();
+      expect((await t.tools.run("send_to_chat", "{}")).content).toBe("sent");
+    });
+
     it.each(["find_chats", "gmail_search"])("read with %s, everything withheld is refused until the person speaks", async (reader) => {
       const t = setup();
       await t.tools.prepare();

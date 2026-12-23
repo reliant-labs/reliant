@@ -11,13 +11,14 @@
  */
 
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
-import { ChatActivity, ContentBlockType, DisplayStyle, MessageRole, type Chat, type ChatService, type Message, type SendMessageResponse } from "../../gen/reliant/v1/chat_pb";
+import { MessageRole, type Chat, type ChatService, type SendMessageResponse } from "../../gen/reliant/v1/chat_pb";
 import type { FileSystemService } from "../../gen/reliant/v1/filesystem_pb";
 import { InboxItemKind, type InboxItem, type InboxService } from "../../gen/reliant/v1/inbox_pb";
 import { MemoryKind, MemoryScope, MemoryStatus, type MemoryService } from "../../gen/reliant/v1/memory_pb";
 import type { ProjectService } from "../../gen/reliant/v1/project_pb";
 import type { PullRequestCheck, PullRequestRecord, PullRequestRecordService } from "../../gen/reliant/v1/pull_request_record_pb";
 import { gitHubRepoSlug } from "../Automations/oncallSetup";
+import { activityOf, chatView } from "./chatView";
 import type { ClientTool } from "./lightTools";
 import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
 import { clip, untrustedBlock } from "./untrusted";
@@ -49,20 +50,9 @@ const RPC = { timeoutMs: 12_000 };
 /** No attempt to send a message starts after this; the last may take 5 s more. */
 const SEND_WITHIN_MS = 10_000;
 const MAX_CHATS = 8;
-const MAX_MESSAGE_CHARS = 700;
 
 const refused = (message: string) => ({ content: JSON.stringify({ error: message }), isError: true });
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-
-const ACTIVITY: Partial<Record<ChatActivity, string>> = {
-  [ChatActivity.IDLE]: "done, nothing running",
-  [ChatActivity.RUNNING]: "working",
-  [ChatActivity.AWAITING_INPUT]: "waiting for the user",
-  [ChatActivity.ERROR]: "failed",
-  [ChatActivity.PAUSED]: "paused",
-  [ChatActivity.WAITING_FOR_DAEMON]: "waiting for its machine",
-};
-const activityOf = (chat: Chat) => ACTIVITY[chat.activity] ?? "waiting";
 
 function chatLine(chat: Chat): string {
   return `- "${clip(chat.title || "Untitled chat", 120)}" (chat_id ${chat.id}): ${activityOf(chat)}; last active ${chat.lastActive || "unknown"}`;
@@ -93,15 +83,6 @@ function inboxLine(item: InboxItem): string {
   const name = item.chatTitle || item.triggerName || item.workflowName || item.projectName;
   const detail = clip(inboxDetail(item), 200);
   return `- ${kind}${name ? `: "${clip(name, 120)}"` : ""}${item.chatId ? ` (chat_id ${item.chatId})` : ""}${detail ? `: ${detail}` : ""}; since ${item.waitingSince}`;
-}
-
-function messageLine(m: Message): string | null {
-  if (m.displayStyle === DisplayStyle.HIDDEN || m.role === MessageRole.TOOL) return null;
-  const said = m.contentBlocks.flatMap((b) => (b.type === ContentBlockType.TEXT && b.content ? [b.content] : [])).join(" ");
-  const ran = m.contentBlocks.flatMap((b) => (b.type === ContentBlockType.TOOL_CALL && b.toolName ? [b.toolName] : []));
-  const parts = [said ? clip(said, MAX_MESSAGE_CHARS) : "", ran.length > 0 ? `[used ${[...new Set(ran)].join(", ")}]` : ""].filter(Boolean);
-  if (parts.length === 0) return null;
-  return `${m.role === MessageRole.USER ? "User" : m.role === MessageRole.ASSISTANT ? "Agent" : "Note"}: ${parts.join(" ")}`;
 }
 
 const FAILED = new Set(["failure", "timed_out", "cancelled", "action_required", "startup_failure"]);
@@ -154,17 +135,7 @@ export function createClientTools(clients: ClientToolClients, opts: ClientToolsO
       const chatId = text(args.chat_id);
       if (!chatId) return refused("chat_id is required: find the chat first.");
       const [chat, page] = await Promise.all([clients.chat.getChat({ chatId }, RPC), clients.chat.listMessages({ chatId, threadId: chatId, recent: 20 }, RPC)]);
-      const ordered = [...page.messages].sort((a, b) => (a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0));
-      const lines: string[] = [];
-      let size = 0;
-      // The newest that fit: what a person asks about is where the chat is now.
-      for (const line of ordered.reverse().flatMap((m) => messageLine(m) ?? [])) {
-        size += line.length;
-        if (size > MAX_CHARS - 400) break;
-        lines.unshift(line);
-      }
-      const head = chat.chat ? `"${clip(chat.chat.title, 120)}" is ${activityOf(chat.chat)}.\n` : "";
-      return read("Chat", `${head}${lines.join("\n")}`, "The chat has no messages.");
+      return read("Chat", chatView(chat.chat, page.messages, MAX_CHARS - 100), "The chat has no messages.");
     },
 
     async send_to_chat(args) {

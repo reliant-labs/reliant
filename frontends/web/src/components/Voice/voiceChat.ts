@@ -22,6 +22,13 @@
  * for it. Starting a call from a voice chat continues that chat instead
  * (isVoiceChat).
  *
+ * AN ORDINARY CHAT. A call started from any other of the person's chats is in
+ * that chat (join): its own agent, on its own model, is not the delegate and
+ * is never told to make one call: work goes to it as a message (handOff.ts).
+ * The voice is given a bounded view of the chat (view), call_status says how
+ * the chat is doing, and poll() speaks when its run finishes, fails or needs
+ * the person.
+ *
  * Every piece is an existing RPC; nothing here defines or runs a Reliant
  * tool. Sub-agent reports reach the delegate's thread (a `spawn "<title>"
  * completed` line, then the delegate's answer with the report), questions
@@ -53,9 +60,11 @@ import type { QuestionService, QuestionInfo } from "../../gen/reliant/v1/questio
 import { buildWorkflowParamsPayload } from "../../hooks/chat-model";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { askUserQuestionItems, parseAskUserMetadata } from "../Chat/askUserUtils";
+import { activityOf, bySeq, chatView, textOf, type WithText } from "./chatView";
+import { createHandOff } from "./handOff";
 import { RELAY_PREFIX, relayAnswer, relayMessage, type RelayedRequest } from "./relayAnswer";
 import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
-import { clip, untrustedQuote } from "./untrusted";
+import { clip, untrustedBlock, untrustedQuote } from "./untrusted";
 
 export { RELAY_PREFIX, relayMessage, untrustedQuote };
 
@@ -105,7 +114,11 @@ export interface VoiceChatOptions {
   /** The voice think tag; the delegate runs on its model. */
   thinkTag: string;
   /** Called with each spoken update (sub-agent report, question, approval). */
-  onNews?: (text: string) => void;
+  onNews?: (text: string, about?: string) => void;
+  /** What an update was `about` (a question, an approval) no longer waits for the person. */
+  onSettled?: (about: string) => void;
+  /** Work handed to an ordinary chat's agent did not get there, after the voice was told it was on its way. */
+  onUndelivered?: (message: string) => void;
   /** Awaited before a request goes into the chat: what the person said is saved first, so it reads in order. */
   beforeSend?: () => Promise<void>;
   /** How long a relayed call waits for its result (under the server's 20 s tool timeout). */
@@ -125,13 +138,18 @@ export function voiceChatTitle(at: Date = new Date()): string {
 }
 
 /**
- * Whether a chat is a voice chat, so starting a call from it continues it:
- * its title is a voice chat's, or its history holds spoken turns. The one
- * test the app uses (the composer's mic, the call store).
+ * Whether a chat was made by a call, so its agent is the call's delegate: by
+ * its title, or, once renamed, by what only a call writes into it (its first
+ * message, a relayed request). Spoken turns say nothing: a call in an
+ * ordinary chat leaves those too. The one test the app uses.
  */
-export function isVoiceChat(chat: { title?: string | null; messages?: ReadonlyArray<Pick<Message, "displayStyle">> }): boolean {
+export function isVoiceChat(chat: { title?: string | null; messages?: ReadonlyArray<WithText & Pick<Message, "role">> }): boolean {
   if ((chat.title ?? "").startsWith(VOICE_CHAT_TITLE_PREFIX)) return true;
-  return (chat.messages ?? []).some((m) => m.displayStyle === DisplayStyle.TRANSCRIPT);
+  return (chat.messages ?? []).some((m) => {
+    if (m.role !== MessageRole.USER) return false;
+    const text = textOf(m);
+    return text === VOICE_CHAT_BOOTSTRAP || text.startsWith(RELAY_PREFIX);
+  });
 }
 
 function errorAnswer(message: string): string {
@@ -184,6 +202,8 @@ function isSecretApproval(a: Approval): boolean {
   return !!(a.secretRequest || a.secretUse);
 }
 
+/** How far back a look at the chat goes. */
+const HISTORY_ROWS = 60;
 /** One attempt to send a request, so that a lost answer leaves time for another. */
 const SEND_TIMEOUT_MS = 6_000;
 /** How long poll() looks for the answer to a request that was not confirmed in time. */
@@ -198,15 +218,15 @@ const SPAWNED = /agent_id: ([\w-]+)/;
 /** The line Reliant writes into a parent's thread when its sub-agent ends (drain_agent_messages.go spawnNotification). */
 const SPAWN_REPORT = /^spawn "(.+)" (completed|failed|cancelled)$/;
 
-function textOf(m: Message): string {
-  return m.contentBlocks
-    .filter((b) => b.type === ContentBlockType.TEXT && b.content)
-    .map((b) => b.content ?? "")
-    .join(" ")
-    .trim();
-}
+/** How much of an ordinary chat the voice is given: about 1,500 tokens of every turn of the call. */
+const VIEW_CHARS = 6_000;
+const VIEW_MESSAGES = 40;
+/** A slow read costs the voice its view, not the call its start. */
+const VIEW_RPC = { timeoutMs: 4_000 };
 
-const bySeq = (a: Message, b: Message) => (a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0);
+/** A run is going, or held up by something other than the person's own pause. */
+const isWorking = (activity: ChatActivity | undefined) =>
+  activity !== undefined && activity !== ChatActivity.IDLE && activity !== ChatActivity.ERROR && activity !== ChatActivity.PAUSED;
 
 export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOptions) {
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -218,9 +238,21 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
 
   let chatId: string | null = null;
   let ready: Promise<string> | null = null;
+  /** The call is in an ordinary chat (join), not in one made for calls. */
+  let ordinary = false;
+  /** That chat's run was going at the last look. */
+  let working = false;
+  /** Work handed to that chat's agent whose end has not been told, and the row it became once the agent read it. */
+  let handed: Array<{ text: string; seq?: bigint }> = [];
+  /** The newest message there was when the call joined it. */
+  let joinedAt = 0n;
+  /** The newest message there was when the view was first read; later spoken rows are this call's own. */
+  let viewedTo: bigint | null = null;
   let lastReportSeq = 0n;
   const questionsSeen = new Set<string>();
   const approvalsSeen = new Set<string>();
+  /** The questions and approvals an update was given for, until they are settled. */
+  const asking = new Set<string>();
   const agents = new Map<string, string>(); // agent_id → title
   let polling: Promise<void> | null = null;
   let pollAgain = false;
@@ -236,19 +268,22 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
   }
 
   /** The root thread (id = the chat id), oldest first. */
-  async function history(id: string, recent = 60): Promise<Message[]> {
+  async function history(id: string, recent = HISTORY_ROWS): Promise<Message[]> {
     const res = await clients.chat.listMessages({ chatId: id, recent, threadId: id });
     return [...res.messages].filter((m) => !m.thread || m.thread === id).sort(bySeq);
   }
 
   /** What is already in a continued chat counts as seen: only news from now on is spoken. */
   async function markSeen(id: string): Promise<void> {
-    const [msgs, questions, approvals] = await Promise.all([
+    const [msgs, questions, approvals, res] = await Promise.all([
       history(id, 1),
       clients.questions.listPendingQuestions({ chatId: id }),
       clients.approvals.listApprovalsByChat({ chatId: id }),
+      ordinary ? clients.chat.getChat({ chatId: id }) : null,
     ]);
+    working = isWorking(res?.chat?.activity);
     lastReportSeq = msgs.length ? msgs[msgs.length - 1].seq : 0n;
+    joinedAt = lastReportSeq;
     for (const q of questions.questions) questionsSeen.add(q.questionId);
     for (const a of approvals.approvals) approvalsSeen.add(a.id);
   }
@@ -285,6 +320,31 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       () => id, // Reading what was there is best effort: at worst an old report is spoken again.
     );
     return ready;
+  }
+
+  /** Puts the call in the person's ordinary chat `id`. */
+  function join(id: string): Promise<string> {
+    ordinary = true;
+    return resume(id);
+  }
+
+  /**
+   * An ordinary chat as it is now, quoted, for the voice agent's prompt; ""
+   * when it holds nothing. Read again on a reconnect, without what was said on
+   * this call: the prompt carries that itself.
+   */
+  async function view(): Promise<string> {
+    const id = await chat();
+    const [res, page] = await Promise.all([clients.chat.getChat({ chatId: id }, VIEW_RPC), clients.chat.listMessages({ chatId: id, recent: VIEW_MESSAGES, threadId: id }, VIEW_RPC)]);
+    const root = page.messages.filter((m) => !m.thread || m.thread === id);
+    const first = viewedTo ?? root.reduce((max, m) => (m.seq > max ? m.seq : max), 0n);
+    viewedTo = first;
+    const text = chatView(
+      res.chat,
+      root.filter((m) => m.displayStyle !== DisplayStyle.TRANSCRIPT || m.seq <= first),
+      VIEW_CHARS,
+    );
+    return text && untrustedBlock("The chat", text, VIEW_CHARS);
   }
 
   /**
@@ -427,6 +487,16 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
         about: untrustedQuote("Report", m.sender?.subject || textOf(m), 200),
       }));
     const pendingApprovals = approvals.approvals.filter((a) => a.status === ApprovalStatus.PENDING);
+    if (ordinary) {
+      const last = lastAnswer(msgs);
+      return JSON.stringify({
+        chat: res.chat ? activityOf(res.chat) : "unknown",
+        threads_working: res.chat?.workingThreads ?? 0,
+        last_message_of_its_agent: last ? untrustedQuote("Message", textOf(last), 600) : null,
+        questions: questions.questions.map((q) => (isSecretQuestion(q) ? "The chat needs something in the app." : untrustedQuote("Question", questionText(q), 200))),
+        approvals_waiting: pendingApprovals.length,
+      });
+    }
     return JSON.stringify({
       delegated: agents.size > 0 || reports.length > 0 || unconfirmed.length > 0,
       // Without these the model would take the work for never asked, and ask again.
@@ -440,15 +510,51 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     });
   }
 
-  /** One look for new sub-agent reports, questions and approvals; each becomes a spoken update. */
-  async function pollOnce(): Promise<void> {
-    if (!chatId) return;
-    const id = chatId;
-    const say = (text: string) => {
-      if (!closed) opts.onNews?.(text);
-    };
-    const msgs = await history(id);
-    if (unconfirmed.length > 0) await settleUnconfirmed(id, msgs);
+  /** The newest thing the chat's own agent wrote after `seq`. */
+  function lastAnswer(msgs: Message[], seq = 0n): Message | undefined {
+    return [...msgs].reverse().find(
+      (m) =>
+        m.seq > seq &&
+        m.role === MessageRole.ASSISTANT &&
+        m.displayStyle !== DisplayStyle.TRANSCRIPT &&
+        m.displayStyle !== DisplayStyle.HIDDEN &&
+        m.streamingState !== StreamingState.STREAMING &&
+        textOf(m) !== "",
+    );
+  }
+
+  /** An ordinary chat's news: its run ended. A run too short to be seen going is told by the answer it left. */
+  function speakRunEnd(activity: ChatActivity | undefined, msgs: Message[], say: (text: string) => void): void {
+    if (isWorking(activity)) {
+      working = true;
+      return;
+    }
+    // Work handed over is saved only when the agent reads it, which may be after the run that is ending.
+    const sinceJoin = msgs.length < HISTORY_ROWS || msgs[0].seq <= joinedAt;
+    let readTo = 0n;
+    const unread = handed.filter((h) => {
+      h.seq ??= msgs.find((m) => m.seq > joinedAt && m.role === MessageRole.USER && textOf(m) === h.text && !handed.some((o) => o.seq === m.seq))?.seq;
+      if (h.seq !== undefined && h.seq > readTo) readTo = h.seq;
+      return h.seq === undefined && sinceJoin; // else its row may lie further back
+    });
+    // What it wrote before it read the work says nothing of the work.
+    const answer = lastAnswer(msgs, readTo > lastReportSeq ? readTo : lastReportSeq);
+    const ended = working || !!answer;
+    if (!ended) return;
+    working = false;
+    if (msgs.length) lastReportSeq = msgs[msgs.length - 1].seq;
+    handed = unread;
+    // The person paused it themselves: that is no news to them.
+    if (activity === ChatActivity.PAUSED) return;
+    if (unread.length > 0 && activity !== ChatActivity.ERROR) {
+      say("The chat's agent finished its earlier work. It has not read the user's new request yet.");
+      return;
+    }
+    say(`The chat's agent ${activity === ChatActivity.ERROR ? "failed" : "finished"}.${answer ? ` ${untrustedQuote("Its last message", textOf(answer))}` : ""}`);
+  }
+
+  /** A voice chat's news: each sub-agent that ended since the last look. */
+  function speakReports(msgs: Message[], say: (text: string) => void): void {
     let seen = lastReportSeq;
     for (let i = 0; i < msgs.length; i++) {
       const m = msgs[i];
@@ -479,18 +585,46 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       seen = m.seq;
     }
     lastReportSeq = seen;
+  }
+
+  /** One look for new sub-agent reports, questions and approvals; each becomes a spoken update. */
+  async function pollOnce(): Promise<void> {
+    if (!chatId) return;
+    const id = chatId;
+    const say = (text: string, about?: string) => {
+      if (closed) return;
+      if (about) asking.add(about);
+      opts.onNews?.(text, about);
+    };
+    // The state first: a run seen ended has saved its last message.
+    const activity = ordinary ? (await clients.chat.getChat({ chatId: id })).chat?.activity : undefined;
+    const msgs = await history(id);
+    if (unconfirmed.length > 0) await settleUnconfirmed(id, msgs);
+    if (ordinary) speakRunEnd(activity, msgs, say);
+    else speakReports(msgs, say);
 
     const [questions, approvals] = await Promise.all([
       clients.questions.listPendingQuestions({ chatId: id }),
       clients.approvals.listApprovalsByChat({ chatId: id }),
     ]);
+    const asker = ordinary ? "The chat" : "A sub-agent";
+    const waiting = new Set([
+      ...questions.questions.map((q) => q.questionId),
+      ...approvals.approvals.filter((a) => a.status === ApprovalStatus.PENDING).map((a) => a.id),
+    ]);
+    for (const about of asking) {
+      if (waiting.has(about)) continue;
+      asking.delete(about);
+      if (!closed) opts.onSettled?.(about);
+    }
     for (const question of questions.questions) {
       if (questionsSeen.has(question.questionId)) continue;
       questionsSeen.add(question.questionId);
       say(
         isSecretQuestion(question)
-          ? "A sub-agent needs something in the app."
-          : `A sub-agent has a question for you; it is answered in the app. ${untrustedQuote("Question", questionText(question))}`,
+          ? `${asker} needs something in the app.`
+          : `${asker} has a question for you; it is answered in the app. ${untrustedQuote("Question", questionText(question))}`,
+        question.questionId,
       );
     }
     for (const approval of approvals.approvals) {
@@ -498,8 +632,9 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       approvalsSeen.add(approval.id);
       say(
         isSecretApproval(approval)
-          ? "A sub-agent needs something in the app."
-          : `A sub-agent is waiting for your approval; approve or deny it in the app. ${untrustedQuote("Request", approval.title, 160)}`,
+          ? `${asker} needs something in the app.`
+          : `${asker} is waiting for your approval; approve or deny it in the app. ${untrustedQuote("Request", approval.title, 160)}`,
+        approval.id,
       );
     }
   }
@@ -543,8 +678,12 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
   }
 
   return {
+    /** Hands work to an ordinary chat's own agent. */
+    handOff: createHandOff({ chat: clients.chat, chatId: chat, beforeSend: opts.beforeSend, onSent: (text) => void handed.push({ text }), onUndelivered: opts.onUndelivered, newId, now, sleep }),
     start,
     resume,
+    join,
+    view,
     earlierInCall,
     /** Resolves with the call's chat id once the chat exists. */
     ready: chat,

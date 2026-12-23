@@ -13,6 +13,8 @@
 
 import { useEffect, useLayoutEffect } from "react";
 import { create } from "zustand";
+import { useChat } from "../../hooks/chat-queries";
+import { ResourceVisibility } from "../../gen/reliant/v1/common_pb";
 import { CallControls, CallProblemNotice, CallStatus, DismissCall, LevelMeter, RetrySaving, problemOf } from "./callParts";
 import { callActive, useVoiceCallStore, type VoiceCallState } from "./voiceCallStore";
 import "./voiceCallRuntime";
@@ -51,6 +53,8 @@ function CallBar({ chatId }: { chatId?: string | null }) {
   }, [here, arrived, setArrived]);
 
   const active = callActive(s.phase);
+  // The app knows at once when the person shares it here; the call learns of the rest from the server.
+  const shared = useChat(s.chatId ?? undefined).data?.visibility === ResourceVisibility.ORG || s.audience !== null;
   const problem = active ? null : problemOf(s);
   const notes = [s.chatError, s.saveError].filter((n): n is string => !!n);
   const last = s.voice.partial || s.voice.transcript.at(-1)?.text;
@@ -64,6 +68,11 @@ function CallBar({ chatId }: { chatId?: string | null }) {
           <div className="flex min-w-0 flex-1 items-center gap-2.5 pl-1.5">
             {active && <LevelMeter phase={s.phase} muted={s.voice.muted} />}
             <CallStatus s={s} />
+            {active && shared && (
+              <span className="shrink-0 rounded-md bg-foreground/5 px-1.5 py-0.5 text-meta text-muted-foreground" title="Other people can read this chat and what is said on the call" data-testid="voice-call-shared">
+                Shared
+              </span>
+            )}
             {/* Until the chat exists there is no timeline to show it in. */}
             {active && !s.chatId && last && <span className="min-w-0 flex-1 truncate text-ui text-muted-foreground">{last}</span>}
           </div>

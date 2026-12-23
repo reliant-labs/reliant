@@ -45,6 +45,8 @@ export interface LightToolsOptions {
   fallback: AgentFunction[];
   /** Whether anyone else can read the call's chat, asked now. */
   shared: () => Promise<boolean>;
+  /** The call starts with untrusted text in its prompt (a view of its chat). */
+  readsChat?: boolean;
   /** How long the list may keep the call from starting (the voice server waits 15 s for its settings). */
   listTimeoutMs?: number;
 }
@@ -189,6 +191,7 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
 
   return {
     async prepare() {
+      if (opts.readsChat) tainted = true;
       const [res, others] = await Promise.all([list(), inTime(opts.shared())]);
       listedShared = others === true;
       return adopt(res, others !== false); // not known counts as shared
