@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
@@ -39,8 +40,10 @@ func savedWorkflow(slug, definition string) *db.WorkflowDraft {
 	return &db.WorkflowDraft{ID: slug, Name: slug, Slug: slug, Definition: definition, Status: db.WorkflowDraftStatusComplete, Version: 1}
 }
 
-func (d listVerdictDrafts) deps() Deps {
+func (d listVerdictDrafts) deps(logger *slog.Logger) Deps {
 	return Deps{
+		Logger: logger,
+		Config: config.Defaults(),
 		Repo: &MockRepository{
 			ListVisibilityOverridesFunc: func(context.Context, string, int32) (map[string]bool, error) { return nil, nil },
 			ListHiddenItemDefaultsFunc:  func(context.Context, int32) ([]string, error) { return nil, nil },
@@ -52,11 +55,14 @@ func (d listVerdictDrafts) deps() Deps {
 		Projects: &projectaccess.MockService{GetProjectWithUserCheckFunc: func(_ context.Context, id, userID string) (*core.Project, error) {
 			return &core.Project{ID: id, UserID: userID}, nil
 		}},
+		Triggers:    &MockTriggers{},
+		ProjectRows: &MockProjectReader{},
+		Pools:       &MockPools{},
 	}
 }
 
 func (d listVerdictDrafts) service(t *testing.T) *Service {
-	return NewTestWorkflow(t, WithWorkflowDeps(d.deps()))
+	return NewTestWorkflow(t, WithWorkflowDeps(d.deps(testkit.Logger(t))))
 }
 
 // listRoot lists userID's workflows and returns "root" as the library shows
@@ -197,8 +203,7 @@ func BenchmarkListWorkflows(b *testing.B) {
 	b.Logf("%d workflows, %d bytes", len(saved), total)
 
 	drafts := listVerdictDrafts{}
-	deps := drafts.deps()
-	svc, err := New(newTestWorkflowDeps(&testConfig{deps: &deps, logger: slog.New(slog.DiscardHandler), cfg: config.Defaults()}))
+	svc, err := New(drafts.deps(slog.New(slog.DiscardHandler)))
 	require.NoError(b, err)
 	list := func(userID string) {
 		drafts[userID] = saved
