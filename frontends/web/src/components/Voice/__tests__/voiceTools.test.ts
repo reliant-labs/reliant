@@ -277,6 +277,8 @@ describe("voice chat", () => {
     const tools = await toolsOf(await started(f));
     expect(JSON.parse(await tools.run("spawn_status", "{}")).result).toBe(untrustedQuote("Status", "the full result"));
     expect(JSON.parse(await tools.run("spawn_stop", '{"agent_id":"nope"}'))).toEqual({ error: "agent not found" });
+    f.runRequests(() => ({ content: "x".repeat(1300) }));
+    expect(JSON.parse(await tools.run("spawn_status", "{}")).result).toContain("[cut: there is more]");
   });
 
   it("says so when the chat's agent answered without making the call, and when Reliant has not confirmed in time", async () => {
@@ -329,6 +331,20 @@ describe("voice chat", () => {
       questions: [untrustedQuote("Question", "Which license?", 200)],
       approvals_waiting: 1,
     });
+  });
+
+  it("call_status says when there may be earlier reports than it shows", async () => {
+    const f = fakeReliant();
+    const tools = await toolsOf(await started(f));
+    const report = () => f.add({ role: MessageRole.USER, sender: create(MessageSenderSchema, { threadId: "a", title: "README", kind: AgentMessageKind.COMPLETION, subject: "Done" }), blocks: [] });
+    for (let i = 0; i < 5; i++) report();
+    const all = JSON.parse(await tools.run("call_status", "{}").then((r) => r.split("\n\n")[0]));
+    expect(all.recent_reports).toHaveLength(5);
+    expect(all.reports_note).toBeUndefined();
+    report();
+    const cut = JSON.parse(await tools.run("call_status", "{}").then((r) => r.split("\n\n")[0]));
+    expect(cut.recent_reports).toHaveLength(5);
+    expect(cut.reports_note).toContain("there may be earlier ones");
   });
 
   it("speaks each sub-agent report, question and approval once, quoted as untrusted", async () => {

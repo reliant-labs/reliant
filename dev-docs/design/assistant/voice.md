@@ -356,6 +356,15 @@ spawn family. `remember` saves for the person alone, never for a project's
 other readers. `find_chats` matches titles by word when the phrase as spoken
 finds nothing.
 
+**A list that is cut says so.** One that is cut without a word is taken for all
+there is: the voice told someone with 9 chats from yesterday that there were
+none. So each of these tools says what it left out, outside the quoted text.
+Without a query, `find_chats` gives the 8 newest chats in full and the older
+ones, of the 100 most recent, by day: each day with its count and some titles.
+When it gets too long, titles go, never a day. It ends with where the list ends
+if there are older chats. Days and times are the person's own, in the time zone
+the prompt names, not the server's UTC.
+
 **Bounds.** 12 seconds and 8,000 characters a call; untrusted text arrives
 labelled and quoted, with links and empty fields dropped.
 
