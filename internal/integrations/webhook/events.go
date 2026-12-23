@@ -149,7 +149,7 @@ func (e *EventsReceiver) serve(w http.ResponseWriter, r *http.Request) {
 		writeResponse(w, delivery.Respond)
 		return
 	}
-	scopeAccessEvents(provider, delivery.Events)
+	delivery.Events = scopeAccessEvents(ctx, provider, delivery.Events)
 
 	e.recordAndAck(ctx, w, providerID, delivery, nil, req.ReceivedAt)
 }
@@ -430,18 +430,30 @@ func (e *EventsReceiver) recordFor(ctx context.Context, batch *triggers.Batch, p
 	return nil
 }
 
-// scopeAccessEvents marks provider's access-gated events ConnectionScoped
-// unless it declares AccessOnly. Only events with a ResourceKey are touched,
-// so an AccessOnly provider's stored deliveries keep their bytes.
-func scopeAccessEvents(provider Provider, events []Event) {
-	if accessRoutingOf(provider) == AccessOnly {
-		return
+// scopeAccessEvents applies provider's AccessRouting to the events it
+// parsed, before they are stored or routed: unless it declares AccessOnly,
+// its access-gated events are marked ConnectionScoped, and an AccessRequired
+// provider's events without a ResourceKey are dropped. An AccessOnly
+// provider's events are returned untouched, so its stored deliveries keep
+// their bytes.
+func scopeAccessEvents(ctx context.Context, provider Provider, events []Event) []Event {
+	routing := accessRoutingOf(provider)
+	if routing == AccessOnly {
+		return events
 	}
-	for i := range events {
-		if events[i].ResourceKey != "" {
-			events[i].ConnectionScoped = true
+	kept := events[:0]
+	for _, ev := range events {
+		switch {
+		case ev.ResourceKey != "":
+			ev.ConnectionScoped = true
+		case routing == AccessRequired:
+			logging.WarnContext(ctx, "an access-required provider reported an event with no resource; dropped",
+				"provider", provider.ID(), "type", ev.Type)
+			continue
 		}
+		kept = append(kept, ev)
 	}
+	return kept
 }
 
 // routeByAccess hands an access-gated event to every trigger whose owner can

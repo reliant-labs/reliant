@@ -133,12 +133,12 @@ func (r *Registry) UserConfiguredURL(integration string) bool {
 
 // TriggerConnectionRequired reports whether integration's access-gated
 // events reach a trigger only through its own connection (the provider's
-// AccessRouting is AccessAndConnection), so activating one needs a
+// AccessRouting is not AccessOnly), so activating one needs a
 // connection. False for an integration with no registered provider: its
 // triggers are refused before this matters (HasInboundSource).
 func (r *Registry) TriggerConnectionRequired(integration string) bool {
 	p, ok := r.Provider(integration)
-	return ok && accessRoutingOf(p) == AccessAndConnection
+	return ok && accessRoutingOf(p) != AccessOnly
 }
 
 // IDs lists the registered provider ids, sorted.

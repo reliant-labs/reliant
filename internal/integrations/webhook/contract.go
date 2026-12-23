@@ -124,6 +124,14 @@ const (
 	// many users, hosted GitHub tokens are delegated by control-plane with no
 	// connection row, and a connection's account is not the installation.
 	AccessOnly
+	// AccessRequired is AccessAndConnection for a provider EVERY one of whose
+	// events is about a resource some members of the account cannot see
+	// (Linear: every issue and comment belongs to a team, and teams can be
+	// private). An event it reports without a ResourceKey is dropped at
+	// receipt instead of reaching every trigger connected to its account, so
+	// a parser that misses the resource delivers nothing rather than too
+	// much.
+	AccessRequired
 )
 
 // AccessRouted is implemented by a provider that declares its AccessRouting.
@@ -136,8 +144,11 @@ type AccessRouted interface {
 // accessRoutingOf is p's declared AccessRouting, AccessAndConnection when it
 // declares none.
 func accessRoutingOf(p Provider) AccessRouting {
-	if ar, ok := p.(AccessRouted); ok && ar.AccessRouting() == AccessOnly {
-		return AccessOnly
+	if ar, ok := p.(AccessRouted); ok {
+		switch r := ar.AccessRouting(); r {
+		case AccessOnly, AccessRequired:
+			return r
+		}
 	}
 	return AccessAndConnection
 }

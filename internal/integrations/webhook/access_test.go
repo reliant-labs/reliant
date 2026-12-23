@@ -310,10 +310,43 @@ func TestAccessRoutingDeclarations(t *testing.T) {
 	assert.Equal(t, AccessAndConnection, accessRoutingOf(linearLike{}), "undeclared is the narrower rule")
 	assert.Equal(t, AccessAndConnection, accessRoutingOf(NewSlackProvider("s")))
 
+	assert.Equal(t, AccessRequired, accessRoutingOf(teamRequired{}))
+
 	r := NewRegistry()
 	require.NoError(t, r.Register(linearLike{p: NewTestProvider("s")}))
+	require.NoError(t, r.Register(teamRequired{linearLike{p: NewTestProvider("s")}}))
 	require.NoError(t, r.Register(NewGitHubProvider("s")))
 	assert.True(t, r.TriggerConnectionRequired("linear"))
+	assert.True(t, r.TriggerConnectionRequired("teams"))
 	assert.False(t, r.TriggerConnectionRequired("github"))
 	assert.False(t, r.TriggerConnectionRequired("unregistered"))
+}
+
+// teamRequired declares AccessRequired: every event it reports must name a
+// team. It is what R5's Linear provider is expected to declare.
+type teamRequired struct{ linearLike }
+
+func (teamRequired) ID() string                   { return "teams" }
+func (teamRequired) AccessRouting() AccessRouting { return AccessRequired }
+
+// An AccessRequired provider's event that names no resource is dropped at
+// receipt: it never reaches the triggers connected to its account, which
+// the account-keyed path would otherwise route it to.
+func TestAccessRequiredDropsEventsWithoutAResource(t *testing.T) {
+	env := newEventsEnv(t, "https://api.example.com")
+	require.NoError(t, env.registry.Register(teamRequired{linearLike{p: env.provider}}))
+	tr := linearTrigger(t, "alice", "alice", "conn-a")
+	env.store.routes["teams"] = append(env.store.routes["teams"], &core.IntegrationTriggerRoute{
+		Trigger: tr, ConnectionAccount: "ws-a", ConnectionStatus: core.ConnectionStatusActive,
+	})
+	env.store.grantAccess("alice", "ws-a", "team-a", "")
+
+	noTeam := issueInTeam("d1", "ws-a", "")
+	rec := env.deliverTo(t, "teams", noTeam)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Empty(t, env.intake.all(), "no team, no delivery: not even to a connection to the workspace")
+
+	rec = env.deliverTo(t, "teams", issueInTeam("d2", "ws-a", "team-a"))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"alice"}, env.intake.triggerIDs())
 }
