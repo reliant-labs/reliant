@@ -3,8 +3,6 @@ import { useEffect, useRef, useState } from "react";
 export interface ToolGroupActivity {
   /** A call in the group is preparing, running, or waiting to start. */
   live: boolean;
-  /** A call in the group failed. */
-  failed: boolean;
   /** A call in the group is waiting on the user's approval. */
   pendingApproval: boolean;
   /**
@@ -16,14 +14,14 @@ export interface ToolGroupActivity {
 
 /**
  * Whether a tool group is open when the user has not chosen: open while its
- * work is live (so the transcript shows what the agent is doing now), while
- * it needs an approval, or when a call in it failed; closed once everything
- * in it finished cleanly, so finished work recedes.
+ * work is live (so the transcript shows what the agent is doing now) or it
+ * needs an approval. Settled calls recede even if some failed: their count
+ * remains in the header and their results are one disclosure away.
  */
-export function toolGroupAutoExpanded({ live, failed, pendingApproval, collapseAll }: ToolGroupActivity): boolean {
+export function toolGroupAutoExpanded({ live, pendingApproval, collapseAll }: ToolGroupActivity): boolean {
   if (pendingApproval) return true;
   if (collapseAll) return false;
-  return live || failed;
+  return live;
 }
 
 /**

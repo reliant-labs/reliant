@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/provenance"
 )
 
 // The fixtures' ids (testdata/README.md: constructed, not recorded).
@@ -279,4 +280,48 @@ func mustJSON(t *testing.T, v any) []byte {
 	b, err := json.Marshal(v)
 	require.NoError(t, err)
 	return b
+}
+
+// Every event carries the echo the loop guard matches on: the issue by both
+// its names, and only the one value its event reports.
+func TestEchoes(t *testing.T) {
+	scope, alt := "linear:issue:"+issueID, "linear:issue:ENG-42"
+	echoOf := func(name, typ string) []*provenance.Echo {
+		var out []*provenance.Echo
+		for _, ev := range parse(t, name).Events {
+			if ev.Type == typ {
+				require.NotNil(t, ev.Echo)
+				assert.Equal(t, typ, ev.Echo.EventType)
+				assert.Equal(t, scope, ev.Echo.Scope)
+				assert.Equal(t, alt, ev.Echo.AltScope)
+				out = append(out, ev.Echo)
+			}
+		}
+		require.NotEmpty(t, out, typ)
+		return out
+	}
+	labels := echoOf("Issue.update.labels_added", "issue.labeled")
+	assert.Equal(t, []string{labReady, labUI}, []string{labels[0].Label, labels[1].Label})
+	assert.Empty(t, labels[0].State)
+	state := echoOf("Issue.update.state", "issue.state_changed")[0]
+	assert.Equal(t, stateProg, state.State)
+	assert.Empty(t, state.Label)
+	assert.Equal(t, []string{assignee}, echoOf("Issue.update.assigned", "issue.assigned")[0].Assignees)
+	assert.Empty(t, echoOf("Issue.update.fields", "issue.updated")[0].State)
+	assert.Empty(t, echoOf("Issue.create", "issue.created")[0].ObjectID, "an issue event is never an id match")
+
+	c := echoOf("Comment.create", "comment.created")[0]
+	assert.Equal(t, provenance.KindComment, c.ObjectKind)
+	assert.Equal(t, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1", c.ObjectID)
+	assert.Equal(t, provenance.BodyDigest("Can you look at the retry logic here?"), c.BodySHA256)
+
+	// The digest is of the raw body, not of what Data keeps.
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(fixture(t, "Comment.create"), &doc))
+	long := strings.Repeat("x", MaxText+100)
+	doc["data"].(map[string]any)["body"] = long
+	p, err := Parse(mustJSON(t, doc))
+	require.NoError(t, err)
+	assert.Equal(t, provenance.BodyDigest(long), p.Events[0].Echo.BodySHA256)
+	assert.Less(t, len(p.Events[0].Data["comment"].(map[string]any)["body"].(string)), len(long))
 }
