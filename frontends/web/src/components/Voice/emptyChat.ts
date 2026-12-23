@@ -1,0 +1,87 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * A call that ends with nothing said leaves a chat nobody asked for. The
+ * chat is put away when this call made it and it holds nothing of anyone's:
+ * the server's rows say so at that moment, and whatever is unclear keeps it.
+ *
+ * ARCHIVED, NOT DELETED. The server deletes an archived chat without looking
+ * at what is in it, and still saves spoken turns into an archived one, so a
+ * row could arrive between the last look and a delete. In an archived chat it
+ * is kept; and the chat is looked at again once archived, and restored if
+ * anything came.
+ */
+
+import { ChatActivity, ChatState, ContentBlockType, DisplayStyle, MessageRole, type Message } from "../../gen/reliant/v1/chat_pb";
+import { ResourceVisibility } from "../../gen/reliant/v1/common_pb";
+import type { ChatAudience } from "./chatAudience";
+import { textOf } from "./chatView";
+import { VOICE_CHAT_BOOTSTRAP, type VoiceChatClients } from "./voiceChat";
+
+export interface EmptyChatDeps {
+  clients: VoiceChatClients;
+  audience(chatId: string): Promise<ChatAudience>;
+  /** On this device: a draft or an attachment in its composer, another call in it, or the chat open in another tab. */
+  inUse(chatId: string): Promise<boolean>;
+  archive(chatId: string): Promise<unknown>;
+  restore(chatId: string): Promise<unknown>;
+}
+
+const RPC = { timeoutMs: 8_000 };
+const ROWS = 50;
+/** What a chat that only got its setup message can be doing. */
+const SETTING_UP = [ChatActivity.IDLE, ChatActivity.RUNNING, ChatActivity.WAITING_FOR_DAEMON];
+
+/** The setup message, or the agent's words to it. */
+function isSetup(m: Message): boolean {
+  if (m.displayStyle !== undefined && m.displayStyle !== DisplayStyle.UNSPECIFIED) return false;
+  if (m.sender || !m.contentBlocks.every((b) => b.type === ContentBlockType.TEXT || b.type === ContentBlockType.REASONING)) return false;
+  return m.role === MessageRole.ASSISTANT || (m.role === MessageRole.USER && textOf(m) === VOICE_CHAT_BOOTSTRAP);
+}
+
+/** Whether the server holds nothing of `chatId` but its setup, and it is as the call made it. */
+async function untouched(d: EmptyChatDeps, chatId: string, title: string, state: ChatState | null): Promise<boolean> {
+  const [{ chat }, page, queued, questions, approvals, audience] = await Promise.all([
+    d.clients.chat.getChat({ chatId }, RPC),
+    d.clients.chat.listMessages({ chatId, recent: ROWS }, RPC), // every thread: a sub-agent's too
+    d.clients.chat.listQueuedAgentMessages({ chatId, threadId: chatId }, RPC),
+    d.clients.questions.listPendingQuestions({ chatId }, RPC),
+    d.clients.approvals.listApprovalsByChat({ chatId }, RPC),
+    d.audience(chatId),
+  ]);
+  return (
+    !!chat &&
+    chat.title === title &&
+    (state === null || (chat.state !== state && SETTING_UP.includes(chat.activity))) &&
+    chat.workingThreads <= 1 &&
+    chat.visibility !== ResourceVisibility.ORG &&
+    audience === null &&
+    !page.hasMore &&
+    page.messages.some((m) => m.role === MessageRole.USER) &&
+    page.messages.every(isSetup) &&
+    queued.messages.length === 0 &&
+    questions.questions.length === 0 &&
+    approvals.approvals.length === 0
+  );
+}
+
+/** Puts away the chat a call made, if it is empty. Whether it did. */
+export async function putAwayIfEmpty(d: EmptyChatDeps, chatId: string, title: string): Promise<boolean> {
+  const empty = async (state: ChatState | null) => {
+    try {
+      return !(await d.inUse(chatId)) && (await untouched(d, chatId, title, state));
+    } catch {
+      return false; // not known is not empty
+    }
+  };
+  if (!(await empty(ChatState.ARCHIVED))) return false;
+  try {
+    await d.archive(chatId);
+  } catch {
+    return false;
+  }
+  if (await empty(null)) return true;
+  // Something arrived in between: the chat is theirs again.
+  await d.restore(chatId);
+  return false;
+}
