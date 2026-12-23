@@ -16,7 +16,7 @@ import Tag from "@/components/forge-ui/tag";
 import type { StatusComponentState, StatusIncident, StatusMaintenance, StatusUpdate } from "@/gen/controlplane/services/status/v1/status_pb";
 
 import { formatWhen } from "../format";
-import { IF_MADE_PUBLIC, PRIVATE_PAGE_NOTE, usePageSeenOutside } from "./pageAudience";
+import { IF_MADE_PUBLIC, usePageSeenOutside } from "./pageAudience";
 import {
   authorLabel,
   COMPONENT_STATES,
