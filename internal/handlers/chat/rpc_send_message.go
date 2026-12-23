@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
@@ -122,6 +123,9 @@ func (s *Service) saveIncomingMessages(
 		}
 
 		if hasMessage {
+			if err := s.saveSpokenContext(txCtx, req.Msg.ChatId, thread, workflowID); err != nil {
+				return err
+			}
 			if clientID == "" {
 				savedMsg, err := s.deps.Writer.SaveMessageToThread(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), userContent, &workflowID, req.Msg.Attachments, nil)
 				if err != nil {
@@ -151,6 +155,22 @@ func (s *Service) saveIncomingMessages(
 		return "", err
 	}
 	return savedMessageID, nil
+}
+
+// saveSpokenContext writes, LLM-only and before the message a send saves in
+// the same transaction, what was said in the chat's voice calls since the
+// agent's last turn (internal/spokencontext). A send that is queued instead
+// gets it when the mailbox is drained.
+func (s *Service) saveSpokenContext(ctx context.Context, chatID, thread, workflowID string) error {
+	spoken, err := spokencontext.Take(ctx, s.deps.Repo, chatID, thread)
+	if err != nil || spoken == "" {
+		return err
+	}
+	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
+	if _, err := s.deps.Writer.SaveMessageToThread(ctx, chatID, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), spoken, &workflowID, nil, &hidden); err != nil {
+		return fmt.Errorf("failed to save the call's transcript for the agent: %w", err)
+	}
+	return nil
 }
 
 // queueIncomingMessage queues the user message a send contributes to thread in

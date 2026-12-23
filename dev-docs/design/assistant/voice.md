@@ -182,6 +182,18 @@ may land between a tool call and its result. Each turn carries a client UUID,
 so a retried write saves nothing twice; a cut agent turn is stored as what the
 person heard followed by ` —`.
 
+**What the chat's agent hears.** The rows themselves never reach a model. The
+next message that starts or continues the agent's run carries what was said
+since its last turn, as one LLM-only (HIDDEN) message written immediately
+before it in the same transaction (`internal/spokencontext`): in `SendMessage`
+when the message is saved to the history, else when the mailbox is drained at a
+turn boundary. It is labelled as a call's transcript, bounded (the newest 80
+lines, 12,000 characters), and given once: `threads.unread_transcript_seq`
+marks the oldest line not yet given, set by the write of a line and taken by
+the write of the message. Hanging up is not a message, so it starts nothing.
+Lines saved after the message go with the following one, so a client flushes
+the transcript before it sends.
+
 The app buffers finished turns and writes them in batches of up to 50, one
 write at a time, in spoken order (`transcriptWriter.ts`). A turn is finished
 when: the person's turn arrives (`user_turn`); an agent reply has played out
