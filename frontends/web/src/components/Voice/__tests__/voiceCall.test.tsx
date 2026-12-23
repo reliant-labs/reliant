@@ -2,14 +2,14 @@
 
 /**
  * The call UI end to end inside the page: the composer's mic starts a call,
- * the call bar shows its state, the live transcript (cut-off replies marked)
- * and the voice chat's approvals, Hang up ends it, and every spoken turn is
- * saved into the voice chat with AppendVoiceTranscript, never SendMessage.
- * Only the outside world is faked: the control-plane socket, the browser's
- * audio and the Connect clients.
+ * the composer becomes its call bar, what is said shows as chat messages, the
+ * away bar stands in when the call's chat is not on screen, and every spoken
+ * turn is saved with AppendVoiceTranscript, never SendMessage. Only the
+ * outside world is faked: the control-plane socket, the browser's audio and
+ * the Connect clients.
  */
 
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import {
@@ -22,20 +22,25 @@ import {
 } from "../../../gen/reliant/v1/chat_pb";
 import { ListApprovalsByChatResponseSchema } from "../../../gen/reliant/v1/approval_pb";
 import { ListPendingQuestionsResponseSchema } from "../../../gen/reliant/v1/question_pb";
+import { appMovesTo, resetCallPageForTests } from "../callPage";
 import { callProblem, formatClock, remainingNearLimit } from "../callProblem";
 import { TranscriptWriter, type TranscriptTurnInput } from "../transcriptWriter";
-import { configureVoiceCall, resetVoiceCallForTests, useVoiceCallStore, type VoiceCallDeps } from "../voiceCallStore";
+import { configureVoiceCall, resetVoiceCallForTests, typeOnCall, useVoiceCallStore, type VoiceCallDeps } from "../voiceCallStore";
 import type { VoiceChatClients } from "../voiceChat";
 import { initialVoiceState } from "../voiceSession";
 import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory } from "./fakes";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
+import type { Message } from "../../../types/chat";
 
 const navigate = vi.fn();
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
-vi.mock("../voiceCallRuntime", () => ({}));
-vi.mock("../../Chat/PermissionsPanel", () => ({
-  PermissionsPanel: ({ chatId }: { chatId?: string }) => <div data-testid="permissions-panel-stub">approvals of {chatId}</div>,
+const page = { pathname: "/" };
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => navigate,
+  useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) => select({ location: page }),
 }));
+vi.mock("../voiceCallRuntime", () => ({}));
+const approvals: { pending: unknown[] } = { pending: [] };
+vi.mock("../../../hooks/approval-queries", () => ({ usePendingApprovals: () => ({ data: { approvals: approvals.pending } }) }));
 const chatCache: Record<string, { title: string }> = {};
 const messageCache: Record<string, unknown[]> = {};
 vi.mock("../../../hooks/chat-queries", () => ({
@@ -43,9 +48,13 @@ vi.mock("../../../hooks/chat-queries", () => ({
   resolveChat: async (id: string) => chatCache[id],
 }));
 vi.mock("../../../hooks/message-queries", () => ({ getMessagesFromCache: (id: string) => messageCache[id] ?? [] }));
-vi.mock("../../../store/openChat", () => ({ openChat: vi.fn() }));
+const openChat = vi.fn();
+vi.mock("../../../store/openChat", () => ({ openChat }));
 
-const { VoiceCallDock } = await import("../VoiceCallDock");
+const { AwayCallBar } = await import("../AwayCallBar");
+const { ComposerCallBar } = await import("../ComposerCallBar");
+const { useLiveTranscript, useLiveTurns, withLiveTurns } = await import("../liveTranscript");
+const { SpokenText } = await import("../SpokenMarker");
 const { VoiceMicButton } = await import("../VoiceMicButton");
 
 const CHAT = "voice-chat-1";
@@ -53,6 +62,10 @@ const CHAT = "voice-chat-1";
 function harness(opts: { url?: string | null } = {}) {
   const clock = { now: 0 };
   const audio = new FakeAudio(clock);
+  const heard = { cues: 0 };
+  audio.cue = () => {
+    heard.cues++;
+  };
   const { sockets, create: createSocket } = socketFactory();
   const appended: Array<{ chatId: string; turns: TranscriptTurnInput[] }> = [];
   const watched: string[] = [];
@@ -74,6 +87,7 @@ function harness(opts: { url?: string | null } = {}) {
     createSocket,
     createAudio: () => audio,
     clients,
+    audience: async () => null,
     transcriptSink: {
       append: vi.fn(async (chatId: string, turns: TranscriptTurnInput[]) => {
         appended.push({ chatId, turns });
@@ -88,17 +102,53 @@ function harness(opts: { url?: string | null } = {}) {
     debounceMs: 1,
   };
   configureVoiceCall(deps);
-  return { audio, sockets, appended, watched, chat, deps, clock };
+  return {
+    audio,
+    sockets,
+    appended,
+    watched,
+    chat,
+    deps,
+    clock,
+    get cues() {
+      return heard.cues;
+    },
+  };
 }
 
-function renderCall(props: { chatId?: string; surface?: "desktop" | "mobile" } = {}) {
-  return render(
-    <SurfaceProvider surface={props.surface ?? "desktop"}>
-      <VoiceMicButton chatId={props.chatId} projectId="p1" projectName="landing" />
-      <VoiceCallDock />
-    </SurfaceProvider>,
+/** The parts of a chat a call touches: its timeline, its composer (call bar and mic), and the app's away bar. */
+function ChatScreen({ chatId, saved = [] }: { chatId?: string; saved?: Message[] }) {
+  const rows = withLiveTurns(saved, useLiveTurns(chatId));
+  return (
+    <>
+      <ol data-testid="timeline">
+        {rows.map((m) => (
+          <li key={m.id} data-id={m.id}>
+            <SpokenText messageId={m.id} text={m.contentBlocks[0]?.content ?? ""} />
+          </li>
+        ))}
+      </ol>
+      <ComposerCallBar chatId={chatId} />
+      <VoiceMicButton chatId={chatId} projectId="p1" projectName="landing" />
+    </>
   );
 }
+
+function screenFor(props: { chatId?: string; saved?: Message[]; surface?: "desktop" | "mobile"; page?: "chat" | "other" }) {
+  return (
+    <SurfaceProvider surface={props.surface ?? "desktop"}>
+      {props.page === "other" ? <p>Inbox</p> : <ChatScreen chatId={props.chatId} saved={props.saved} />}
+      <AwayCallBar />
+    </SurfaceProvider>
+  );
+}
+
+function renderCall(props: Parameters<typeof screenFor>[0] = {}) {
+  const view = render(screenFor(props));
+  return { ...view, show: (next: Parameters<typeof screenFor>[0]) => view.rerender(screenFor({ ...props, ...next })) };
+}
+
+const rows = () => screen.queryAllByRole("listitem").map((li) => li.textContent);
 
 async function goLive(h: ReturnType<typeof harness>) {
   fireEvent.click(screen.getByTestId("voice-mic-button"));
@@ -117,6 +167,11 @@ beforeEach(() => {
   for (const k of Object.keys(chatCache)) delete chatCache[k];
   for (const k of Object.keys(messageCache)) delete messageCache[k];
   navigate.mockReset();
+  openChat.mockReset();
+  page.pathname = "/";
+  resetCallPageForTests();
+  approvals.pending = [];
+  useLiveTranscript.setState({ chatId: null, rows: [], unheard: {} });
 });
 
 afterEach(() => {
@@ -130,23 +185,38 @@ describe("the call UI", () => {
     expect(screen.queryByTestId("voice-mic-button")).toBeNull();
   });
 
-  it("starts from the composer's mic: a new voice chat in the project, its stream watched, the call bar live; Hang up ends it", async () => {
+  it("starts from the composer's mic: the composer is the call bar at once, a new voice chat is made in the project and opened; Hang up ends it", async () => {
     const h = harness();
-    renderCall({ chatId: "other-chat" });
-    await goLive(h);
+    chatCache[CHAT] = { title: "Voice call" };
+    const view = renderCall({ chatId: "other-chat" });
+    fireEvent.click(screen.getByTestId("voice-mic-button"));
+    // On the tap, before anything has answered.
+    expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Connecting…");
+    expect(screen.queryByTestId("voice-mic-button")).toBeNull();
+    await act(flush);
     expect(h.chat.startChat).toHaveBeenCalledTimes(1);
     expect((h.chat.startChat.mock.calls[0] as unknown as [{ projectId: string }])[0].projectId).toBe("p1");
     expect(h.watched).toEqual([CHAT]);
+    await waitFor(() => expect(openChat).toHaveBeenCalledWith({ title: "Voice call" }));
+
+    view.show({ chatId: CHAT });
+    act(() => {
+      h.sockets[0].server(SESSION_EVENT);
+      h.sockets[0].server({ type: "ready" });
+    });
+    await act(flush);
     expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
-    expect(screen.getByTestId("voice-mic-button")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("voice-open-chat")).toBeInTheDocument();
+    expect(h.cues).toBe(1); // and it sounds
+    expect(screen.getByTestId("voice-elapsed")).toHaveTextContent("0:00");
+    expect(screen.queryByTestId("voice-away-bar")).toBeNull();
 
     fireEvent.click(screen.getByTestId("voice-hang-up"));
     await act(flush);
     expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Call ended");
     expect(h.sockets[0].closed?.code).toBe(1000);
     fireEvent.click(screen.getByTestId("voice-dismiss"));
-    expect(screen.queryByTestId("voice-call-dock")).toBeNull();
+    expect(screen.queryByTestId("voice-call-bar")).toBeNull();
+    expect(screen.getByTestId("voice-mic-button")).toBeEnabled();
   });
 
   it("from a voice chat, the mic continues it: no new chat, and the front agent hears the earlier turns", async () => {
@@ -165,12 +235,40 @@ describe("the call UI", () => {
     expect(settings?.prompt).toContain("You: Start the deploy");
   });
 
-  it("renders the live transcript: partials, and a reply cut off by the person marked with what they did not hear", async () => {
+  it("what is said shows in the timeline as it is said, and the saved rows take its place: no duplicate, the same row", async () => {
     const h = harness();
-    renderCall();
+    chatCache[CHAT] = { title: "Voice call" };
+    const view = renderCall({ chatId: CHAT });
     const ws = await goLive(h);
-    act(() => ws.server({ type: "user_partial", text: "tell me every" }));
-    expect(screen.getByTestId("voice-partial")).toHaveTextContent("tell me every");
+    act(() => ws.server({ type: "user_partial", text: "what's the capital" }));
+    expect(rows()).toEqual(["what's the capital"]);
+    const row = screen.getByRole("listitem");
+    act(() => ws.server({ type: "user_turn", turn_id: 2, text: "What's the capital of France?", eager: false }));
+    expect(rows()).toEqual(["What's the capital of France?"]);
+    expect(screen.getByRole("listitem")).toBe(row); // the same row, not a new one
+    act(() => {
+      ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "Paris." });
+      ws.server({ type: "agent_done", turn_id: 2 });
+    });
+    await waitFor(() => expect(rows()).toEqual(["What's the capital of France?", "Paris."]));
+    await waitFor(() => expect(h.appended.flatMap((a) => a.turns)).toHaveLength(2));
+
+    // The chat's stream delivers the rows, under the ids they were saved with.
+    const saved = h.appended.flatMap((a) => a.turns).map((t, i) =>
+      create(MessageSchema, { id: t.clientTurnId, seq: BigInt(i + 5), role: i === 0 ? 1 : 2, displayStyle: DisplayStyle.TRANSCRIPT, contentBlocks: [{ type: 1, content: t.text }] }),
+    );
+    view.show({ saved: saved.slice(0, 1) });
+    expect(rows()).toEqual(["What's the capital of France?", "Paris."]);
+    view.show({ saved });
+    expect(rows()).toEqual(["What's the capital of France?", "Paris."]);
+    expect(screen.getAllByRole("listitem")[0]).toBe(row);
+  });
+
+  it("a reply the person cut off keeps what they did not hear struck through, once saved too", async () => {
+    const h = harness();
+    chatCache[CHAT] = { title: "Voice call" };
+    const view = renderCall({ chatId: CHAT });
+    const ws = await goLive(h);
     act(() => {
       ws.server({ type: "user_turn", turn_id: 2, text: "Tell me everything", eager: false });
       ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "First thing. Second thing." });
@@ -179,36 +277,205 @@ describe("the call UI", () => {
       ws.server({ type: "barge_in", turn_id: 2 });
       ws.server({ type: "turn_cut", turn_id: 2, heard: "First thing.", generated: "First thing. Second thing.", played_ms: 300 });
     });
-    const transcript = screen.getByTestId("voice-transcript");
-    expect(transcript).toHaveTextContent("You · Tell me everything");
-    expect(transcript).toHaveTextContent("Reliant · First thing.");
-    expect(screen.getByTestId("voice-cut")).toHaveTextContent("cut off");
-    expect(screen.getByLabelText("not heard")).toHaveTextContent("Second thing.");
-    expect(screen.queryByTestId("voice-partial")).toBeNull();
+    expect(rows()[1]).toBe("First thing. Second thing.");
+    expect(screen.getByTestId("voice-unheard")).toHaveTextContent(/^Second thing\.$/);
+    await waitFor(() => expect(h.appended.flatMap((a) => a.turns)).toHaveLength(2));
+    const saved = h.appended.flatMap((a) => a.turns).map((t) =>
+      // The server ends a cut turn with a dash.
+      create(MessageSchema, { id: t.clientTurnId, displayStyle: DisplayStyle.TRANSCRIPT, contentBlocks: [{ type: 1, content: t.cut ? `${t.text} —` : t.text }] }),
+    );
+    view.show({ saved });
+    expect(rows()[1]).toBe("First thing. Second thing.");
+    expect(screen.getByTestId("voice-unheard")).toHaveTextContent(/^Second thing\.$/);
   });
 
-  it("the call bar's transcript scrolls in its own box", async () => {
+  it("a typed line is said to the voice agent: it shows at once, is saved once like a spoken one, and starts no run", async () => {
     const h = harness();
-    renderCall();
-    await goLive(h);
-    expect(screen.getByTestId("voice-transcript")).toHaveClass("max-h-64", "overflow-y-auto");
+    chatCache[CHAT] = { title: "Voice call" };
+    renderCall({ chatId: CHAT });
+    fireEvent.click(screen.getByTestId("voice-mic-button"));
+    await act(flush);
+    const ws = h.sockets[0];
+    ws.server({ ...SESSION_EVENT, resumed: false });
+    await act(flush);
+    act(() => ws.server({ type: "ready" }));
+    expect(typeOnCall("another-chat", "Hi")).toBe(false);
+    act(() => void typeOnCall(CHAT, "Any mail from Anna?"));
+    expect(rows()).toEqual(["Any mail from Anna?"]);
+    const id = ws.json().find((m) => m.type === "user_text")?.client_turn_id;
+    act(() => ws.server({ type: "user_turn", turn_id: 2, text: "Any mail from Anna?", eager: false, typed: true, client_turn_id: id }));
+    expect(rows()).toEqual(["Any mail from Anna?"]);
+    await waitFor(() => expect(h.appended.flatMap((a) => a.turns)).toEqual([{ clientTurnId: id, speaker: "person", text: "Any mail from Anna?", cut: false }]));
+    expect(h.chat.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("the mobile call sheet's transcript fills the sheet (the sheet scrolls), not a short box", async () => {
+  it("Mute sends silence and says so; the state still shows the agent", async () => {
     const h = harness();
-    renderCall({ surface: "mobile" });
-    await goLive(h);
-    act(() => useVoiceCallStore.getState().setSheetOpen(true));
-    const transcript = within(screen.getByRole("dialog")).getByTestId("voice-transcript");
-    expect(transcript).not.toHaveClass("max-h-64");
-    expect(transcript).not.toHaveClass("overflow-y-auto");
+    renderCall({ chatId: CHAT });
+    const ws = await goLive(h);
+    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
+    expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Muted");
+    expect(screen.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
+    h.audio.mic(1);
+    expect(ws.pcmFrames()).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
   });
 
-  it("pins the voice chat's pending approvals (the existing approval panel) in the call bar", async () => {
+  it("a dropped connection says so in the call bar, comes back in the same chat, and loses nothing", async () => {
     const h = harness();
-    renderCall();
-    await goLive(h);
-    expect(screen.getByTestId("permissions-panel-stub")).toHaveTextContent(`approvals of ${CHAT}`);
+    renderCall({ chatId: CHAT });
+    const ws = await goLive(h);
+    act(() => ws.server({ type: "user_turn", turn_id: 2, text: "Keep this", eager: false }));
+    act(() => ws.serverClose(1012));
+    expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Reconnecting…");
+    expect(screen.getByTestId("voice-hang-up")).toBeInTheDocument();
+    await waitFor(() => expect(h.sockets).toHaveLength(2));
+    await act(flush);
+    act(() => {
+      h.sockets[1].server({ ...SESSION_EVENT, session_id: "s2", resumed: true });
+    });
+    await act(flush);
+    act(() => h.sockets[1].server({ type: "ready" }));
+    expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
+    expect(rows()).toEqual(["Keep this"]);
+    expect(h.chat.startChat).toHaveBeenCalledTimes(1);
+  });
+
+  describe("away from the call's chat", () => {
+    it.each(["desktop", "mobile"] as const)("one slim bar (%s) has the state, the controls and the way back; it goes when the chat is on screen", async (surface) => {
+      const h = harness();
+      chatCache[CHAT] = { title: "Voice call" };
+      const view = renderCall({ chatId: CHAT, surface });
+      await goLive(h);
+      expect(screen.queryByTestId("voice-away-bar")).toBeNull();
+      view.show({ page: "other" });
+      const bar = screen.getByTestId("voice-away-bar");
+      expect(bar).toHaveTextContent("Listening");
+      // In the page's flow, so it covers nothing (on a phone, the chat header).
+      if (surface === "mobile") expect(bar.className).not.toMatch(/fixed|absolute/);
+      fireEvent.click(screen.getByTestId("voice-return"));
+      await act(flush);
+      if (surface === "mobile") expect(navigate).toHaveBeenCalledWith({ to: `/m/chats/${CHAT}` });
+      else expect(openChat).toHaveBeenCalled();
+      view.show({ page: "chat" });
+      expect(screen.queryByTestId("voice-away-bar")).toBeNull();
+      view.show({ page: "other" });
+      fireEvent.click(screen.getByTestId("voice-hang-up"));
+      await act(flush);
+      expect(screen.queryByTestId("voice-away-bar")).toBeNull();
+    });
+
+    it("says when a sub-agent waits for approval", async () => {
+      const h = harness();
+      const view = renderCall({ chatId: CHAT });
+      await goLive(h);
+      approvals.pending = [{}];
+      view.show({ page: "other" });
+      expect(screen.getByTestId("voice-away-bar")).toHaveTextContent("Needs your approval");
+    });
+
+    /** A call whose chat is created only when `made` is called. */
+    function slowChat(h: ReturnType<typeof harness>) {
+      chatCache[CHAT] = { title: "Voice call" };
+      let made!: () => void;
+      h.chat.startChat.mockImplementation(async () => {
+        await new Promise<void>((resolve) => { made = resolve; });
+        return create(StartChatResponseSchema, { chat: create(ChatSchema, { id: CHAT }) });
+      });
+      return () => made();
+    }
+
+    it("a phone still loading: the app's own move to the Chats list, after the tap, does not lose the call's chat", async () => {
+      const made = slowChat(harness());
+      // The tap lands on the desktop page a phone loads first, before the hand-off.
+      const view = renderCall({ surface: "desktop" });
+      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      await act(flush);
+      appMovesTo("/m/chats?general=1");
+      page.pathname = "/m/chats";
+      view.show({ surface: "mobile", page: "other" });
+      made();
+      await act(flush);
+      expect(navigate).toHaveBeenCalledWith({ to: `/m/chats/${CHAT}` });
+    });
+
+    it("the app's own move that lands after the call's chat was opened does not keep it", async () => {
+      const h = harness();
+      chatCache[CHAT] = { title: "Voice call" };
+      const view = renderCall({ surface: "mobile", page: "chat" });
+      await goLive(h);
+      expect(navigate).toHaveBeenCalledTimes(1);
+      appMovesTo("/m/chats");
+      page.pathname = "/m/chats";
+      view.show({ page: "other" });
+      await act(flush);
+      expect(navigate).toHaveBeenCalledTimes(2);
+      expect(navigate).toHaveBeenLastCalledWith({ to: `/m/chats/${CHAT}` });
+    });
+
+    it.each(["desktop", "mobile"] as const)("a person who goes elsewhere before the call's chat exists stays there (%s), with the bar", async (surface) => {
+      const made = slowChat(harness());
+      const view = renderCall({ surface });
+      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      await act(flush);
+      page.pathname = surface === "mobile" ? "/m/chats" : "/inbox";
+      view.show({ page: "other" });
+      made();
+      await act(flush);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(openChat).not.toHaveBeenCalled();
+      expect(screen.getByTestId("voice-away-bar")).toBeInTheDocument();
+      // Back where they tapped: still theirs to open.
+      page.pathname = "/";
+      view.show({ page: "chat" });
+      await act(flush);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(openChat).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("voice-return"));
+      await act(flush);
+      if (surface === "mobile") expect(navigate).toHaveBeenCalledWith({ to: `/m/chats/${CHAT}` });
+      else expect(openChat).toHaveBeenCalled();
+    });
+
+    it("a person who presses Back while the call's chat is opening is not brought back to it", async () => {
+      const h = harness();
+      chatCache[CHAT] = { title: "Voice call" };
+      const view = renderCall({ surface: "mobile", page: "chat" });
+      await goLive(h);
+      expect(navigate).toHaveBeenCalledTimes(1);
+      page.pathname = `/m/chats/${CHAT}`;
+      view.show({ page: "other" }); // its screen is still loading
+      page.pathname = "/";
+      view.show({ page: "other" });
+      await act(flush);
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("voice-away-bar")).toBeInTheDocument();
+    });
+
+    it("once the call's chat has been on screen, even the app's own move does not reopen it", async () => {
+      const h = harness();
+      chatCache[CHAT] = { title: "Voice call" };
+      page.pathname = `/m/chats/${CHAT}`;
+      const view = renderCall({ surface: "mobile", page: "chat", chatId: CHAT });
+      await goLive(h);
+      navigate.mockClear();
+      appMovesTo("/m/chats");
+      page.pathname = "/m/chats";
+      view.show({ page: "other" });
+      await act(flush);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  it("needs no machine: the call talks, and shows what is said, while the chat is still waiting for one", async () => {
+    const h = harness();
+    h.chat.startChat.mockImplementation(() => new Promise(() => undefined));
+    renderCall({ chatId: "other-chat" });
+    const ws = await goLive(h);
+    expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
+    act(() => ws.server({ type: "user_turn", turn_id: 2, text: "Are you there?", eager: false }));
+    expect(screen.getByTestId("voice-call-bar")).toHaveTextContent("Are you there?");
   });
 
   it("saves the transcript with AppendVoiceTranscript on hang-up, never with SendMessage", async () => {
@@ -218,7 +485,12 @@ describe("the call UI", () => {
     act(() => {
       ws.server({ type: "user_turn", turn_id: 2, text: "What's the capital of France?", eager: false });
       ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "Paris, and" });
+      ws.server({ type: "audio_start", turn_id: 2, kind: "reply" });
+      ws.audio(48 * 200);
+      ws.server({ type: "agent_done", turn_id: 2 });
     });
+    h.clock.now = 5_000; // all there is of it has sounded
+    await act(async () => new Promise((r) => setTimeout(r, 150)));
     await act(async () => {
       await useVoiceCallStore.getState().hangUp();
     });
@@ -253,6 +525,7 @@ describe("the call UI", () => {
     expect(h.sockets).toHaveLength(1);
     failing = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry saving" }));
+    await act(flush);
     await act(flush);
     expect(attempts).toHaveLength(2);
     expect(attempts[1]).toEqual(attempts[0]);
@@ -322,13 +595,14 @@ describe("the call UI", () => {
     expect(h.appended.flatMap((a) => a.turns.map((t) => t.text))).toEqual(["Keep going", "Your credit ran out, so I have to stop."]);
   });
 
-  it("shows the time left only in the call's last two minutes", async () => {
+  it("shows the time left only in the call's last two minutes, the time elapsed before that", async () => {
     const h = harness();
-    renderCall();
+    renderCall({ chatId: CHAT });
     await goLive(h);
     expect(screen.queryByTestId("voice-remaining")).toBeNull();
-    const liveAt = useVoiceCallStore.getState().voice.liveAt!;
-    act(() => useVoiceCallStore.setState((s) => ({ voice: { ...s.voice, liveAt: liveAt - (1800 - 90) * 1000 } })));
+    expect(screen.getByTestId("voice-elapsed")).toBeInTheDocument();
+    const at = useVoiceCallStore.getState().voice.connectedAt!;
+    act(() => useVoiceCallStore.setState((s) => ({ voice: { ...s.voice, connectedAt: at - (1800 - 90) * 1000 } })));
     expect(screen.getByTestId("voice-remaining")).toHaveTextContent(/^1:(2\d|3[01]) left$/);
   });
 });
@@ -349,6 +623,7 @@ describe("callProblem", () => {
     expect(ended("max_duration")?.detail).toContain("new call");
     expect(ended("metering_lost")?.action).toMatchObject({ kind: "retry" });
     expect(callProblem({ ...initialVoiceState(), status: "ended" }, ctx)).toBeNull();
+    expect(callProblem({ ...initialVoiceState(), status: "ended", lost: true }, ctx)).toMatchObject({ title: "The call dropped.", action: { kind: "retry" } });
   });
 
   it("tells the desktop app on a Mac where the microphone permission lives", () => {
@@ -357,8 +632,8 @@ describe("callProblem", () => {
 
   it("formats the time left near the limit", () => {
     expect(formatClock(65)).toBe("1:05");
-    expect(remainingNearLimit({ liveAt: 0, maxSessionSeconds: 1800 }, 1000 * 1000)).toBeNull();
-    expect(remainingNearLimit({ liveAt: 0, maxSessionSeconds: 1800 }, 1700 * 1000)).toBe(100);
+    expect(remainingNearLimit({ connectedAt: 0, maxSessionSeconds: 1800 }, 1000 * 1000)).toBeNull();
+    expect(remainingNearLimit({ connectedAt: 0, maxSessionSeconds: 1800 }, 1700 * 1000)).toBe(100);
   });
 });
 

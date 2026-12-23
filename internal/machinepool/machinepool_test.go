@@ -189,6 +189,54 @@ func TestDecide_QueuesWhenEveryMemberIsFullOrDown(t *testing.T) {
 	}
 }
 
+// A member draining for a restart refuses a run's first command, so the run
+// goes to another member however idle the draining one is; with none, it
+// waits, and says why. When the daemon gives the update up and serves again,
+// the same member takes the run.
+func TestDecide_PassesOverARestartingMember(t *testing.T) {
+	draining := member("a", PhaseConnected, 0)
+	draining.Restarting = true
+	busy := member("b", PhaseConnected, 5)
+	if d := Decide(pool(8), []Member{draining, busy}); d.Kind != Run || d.Member.Name != "b" {
+		t.Fatalf("got %v on %q, want run on b: a is restarting", d.Kind, d.Member.Name)
+	}
+
+	other := member("c", PhaseConnected, 0)
+	other.Restarting = true
+	d := Decide(pool(8), []Member{draining, other})
+	if d.Kind != Queue {
+		t.Fatalf("got %v on %q, want queue: every member is restarting", d.Kind, d.Member.Name)
+	}
+	if reason := d.Reason("cicd"); !strings.Contains(reason, "a: "+ReasonRestarting) {
+		t.Errorf("reason %q does not say a is restarting", reason)
+	}
+	if Admits(pool(8), []Member{draining, other}, Turn{}) {
+		t.Error("the queue counts a restarting member's slots as free")
+	}
+
+	if d := Decide(pool(8), []Member{draining, member("s", PhaseSuspended, 0)}); d.Kind != Wake || d.Member.Name != "s" {
+		t.Fatalf("got %v on %q, want wake s rather than wait out a's restart", d.Kind, d.Member.Name)
+	}
+
+	draining.Restarting = false // the drain was declined: it serves again
+	if d := Decide(pool(8), []Member{draining, other}); d.Kind != Run || d.Member.Name != "a" {
+		t.Fatalf("got %v on %q, want run on a, serving again", d.Kind, d.Member.Name)
+	}
+}
+
+// A chat's own machine is no exception while it restarts.
+func TestPreferHeld_NotARestartingMember(t *testing.T) {
+	m := member("a", PhaseConnected, 0)
+	held := map[string]bool{m.DaemonID: true}
+	if _, ok := preferHeld(pool(8), []Member{m}, held, ""); !ok {
+		t.Fatal("a held member that can take the run was not preferred")
+	}
+	m.Restarting = true
+	if got, ok := preferHeld(pool(8), []Member{m}, held, ""); ok {
+		t.Fatalf("preferred %q, which is restarting", got.Name)
+	}
+}
+
 func TestDecide_EmptyPoolQueuesAndSaysSo(t *testing.T) {
 	d := Decide(pool(0), nil)
 	if d.Kind != Queue || !strings.Contains(d.Reason("cicd"), "no members") {

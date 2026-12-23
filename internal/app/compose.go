@@ -96,6 +96,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
+	"github.com/reliant-labs/reliant/internal/handlers/light_tool"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
 	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
@@ -1334,6 +1335,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineUsage:           g.EngineUsage(),
 		Wait:                  g.Wait(),
 		Memories:              g.Memories(),
+		LightTool:             g.LightTool(),
 	})
 }
 
@@ -3050,5 +3052,36 @@ func (g *Graph) newLinearAccess() (*linearaccess.Refresher, error) {
 func (g *Graph) newLinearAccessLoop() (*LinearAccessLoop, error) {
 	return NewLinearAccessLoop(LinearAccessLoopDeps{
 		Access: g.LinearAccess(),
+	})
+}
+
+// newLightTool constructs the light-tool handler (internal/handlers/light_tool).
+func (g *Graph) newLightTool() (*light_tool.Service, error) {
+	lt := g.LightTools()
+	deps := light_tool.Deps{
+		Logger:       g.Log,
+		Config:       g.Cfg,
+		Chats:        store.NewChatExtStore(g.ORM()),
+		Rows:         rowreads.Of(g.ORM()),
+		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
+		Executor:     lt.Executor,
+		Connections:  lt.Factory,
+		Forge:        nil, // optional — no provider
+	}
+	if lt.Forge != nil {
+		// Assigned only when there is one: a nil pointer in the interface
+		// would read as a control plane.
+		deps.Forge = lt.Forge
+	}
+	return light_tool.New(deps)
+}
+
+func (g *Graph) newLightTools() (*LightTools, error) {
+	return NewLightTools(LightToolsDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		Connections:     g.APIConnections(),
+		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Network:         g.ServerProcessConfig.GetNetwork(),
+		DB:              g.ORM(),
 	})
 }

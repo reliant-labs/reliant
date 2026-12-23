@@ -77,6 +77,9 @@ import { useChatActivity } from "../../store/activityStore";
 import { TakeOverRunBar, useAdoptOnSend } from "./TakeOverRunBar";
 import { FLOATING_BAR_SURFACE, FLOATING_BOTTOM_EDGE, useFloatingChrome } from "./floatingChrome";
 import { cn } from "../../lib/utils";
+import { useLiveTurns, useToolUses, withLiveTurns, withToolUses } from "../Voice/liveTranscript";
+import { withoutCallPlumbing } from "../Voice/callTimeline";
+import { useComposerOnCall } from "../Voice/ComposerCallBar";
 
 interface ChatPresenterProps {
   // Message data
@@ -655,10 +658,16 @@ export const ChatPresenter = memo(function ChatPresenter({
     handleShowRunStatus,
     handleStopRun,
   ]);
+  // A voice call in this chat: its turns, as they are said, until their saved
+  // rows arrive (Voice/liveTranscript.ts).
+  const liveTurns = useLiveTurns(chatId);
+  const toolUses = useToolUses(chatId);
+  const onCall = useComposerOnCall(chatId);
   // The transcript, and with it that footer, is only drawn once there is
   // something in it.
   const showsTimeline =
-    messages.length > 0 || runOutputs.length > 0 || errorEvents.length > 0 || infoEvents.length > 0;
+    // A call nobody has spoken on yet holds only its own bootstrap: an empty page, not "No messages yet".
+    (messages.length > 0 && !(onCall && withoutCallPlumbing(messages).length === 0)) || liveTurns.length > 0 || runOutputs.length > 0 || errorEvents.length > 0 || infoEvents.length > 0;
 
   // With a thread selected, render THAT THREAD's own messages rather than the
   // chat-wide list narrowed down to it. Filtering only showed whatever part of
@@ -673,11 +682,11 @@ export const ChatPresenter = memo(function ChatPresenter({
   // memo()'d — filtering on every render would hand it a fresh array each
   // pass and defeat that memo entirely.
   const timelineMessages = useMemo(() => {
-    if (!selectedThreadMessages) return messages;
+    if (!selectedThreadMessages) return withToolUses(withoutCallPlumbing(withLiveTurns(messages, liveTurns)), toolUses);
     return selectedThreadMessages.filter(
       (message: Message) => message.role !== MessageRole.TOOL
     );
-  }, [selectedThreadMessages, messages]);
+  }, [selectedThreadMessages, messages, liveTurns, toolUses]);
 
   // Catch-up overlay, for the timeline in view: the chat's (main thread) or
   // the selected side thread's (lib/timelineCatchUp). Delayed so a quick
@@ -730,6 +739,7 @@ export const ChatPresenter = memo(function ChatPresenter({
       // Parked on the person (a blocking question or an approval), nothing is
       // being written: the latest answer is finished and keeps its actions.
       isStreaming={isChatBusy && chatActivity !== ChatActivity.AWAITING_INPUT}
+      onCall={onCall}
       onAtBottomStateChange={setTimelineAtBottom}
       onResumeFollow={handleResumeFollow}
       footer={thinkingFooter}

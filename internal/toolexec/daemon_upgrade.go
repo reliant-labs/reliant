@@ -51,6 +51,63 @@ func IsDaemonUpdating(err error) bool {
 	return errors.Is(err, ErrDaemonUpdating)
 }
 
+// restartRefusal is a draining daemon's refusal of a command, before it ran.
+type restartRefusal struct{ commandType string }
+
+func (e restartRefusal) Error() string {
+	return "this machine is restarting and does not start " + e.commandType + " until it is back; retry after the restart"
+}
+
+// RestartRefusal is the daemon's refusal of a command that starts work while it
+// drains for a restart (daemonruntime/drain_commands.go). It crosses the wire
+// as DaemonCommandResponse.error_code (CommandRefusalCode).
+func RestartRefusal(commandType string) error { return restartRefusal{commandType: commandType} }
+
+// CommandRefusalCode is the DaemonCommandResponse.error_code err is answered
+// with: "" for anything but a RestartRefusal.
+func CommandRefusalCode(err error) string {
+	var refusal restartRefusal
+	if errors.As(err, &refusal) {
+		return ErrorCodeDaemonUpdating
+	}
+	return ""
+}
+
+// restartRefusalBefore4501 is the same refusal from a daemon older than #4501.
+const restartRefusalBefore4501 = "this machine is restarting for an update; retry after the restart"
+
+// isRestartRefusal reports whether a failed command's answer is a draining
+// daemon refusing it. The code decides when there is one. A daemon or gateway
+// that predates error_code sends only the sentence, which is matched whole:
+// the two sentences daemons have ever sent, and nothing that merely quotes
+// them. The fallback can go once the minimum daemon version sends the code.
+func isRestartRefusal(commandType, code, message string) bool {
+	if code != "" {
+		return code == ErrorCodeDaemonUpdating
+	}
+	return message == RestartRefusal(commandType).Error() || message == restartRefusalBefore4501
+}
+
+// daemonUpdatingError is ErrDaemonUpdating for a command, with when the
+// machine's drain ends; until is zero when its gateway did not say.
+type daemonUpdatingError struct{ until time.Time }
+
+func (e *daemonUpdatingError) Error() string { return ErrDaemonUpdating.Error() }
+func (e *daemonUpdatingError) Unwrap() error { return ErrDaemonUpdating }
+
+// DaemonRestarting lets workspacecreate, which toolexec imports, recognise it.
+func (e *daemonUpdatingError) DaemonRestarting() bool { return true }
+
+// DaemonUpdatingUntil is when the drain of the machine that refused a command
+// with err ends, as its gateway reported it; zero when that is not known.
+func DaemonUpdatingUntil(err error) time.Time {
+	var updating *daemonUpdatingError
+	if errors.As(err, &updating) {
+		return updating.until
+	}
+	return time.Time{}
+}
+
 // DaemonRestartBudget is how long past its drain deadline a restarting daemon
 // is still waited for: a drained managed daemon waits up to 5 minutes for its
 // pod to be rolled before it restarts in place, and then has to come back up

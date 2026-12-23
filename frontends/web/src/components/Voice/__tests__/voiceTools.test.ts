@@ -9,6 +9,7 @@
  */
 
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it, vi } from "vitest";
 import {
   AgentMessageKind,
@@ -26,6 +27,7 @@ import {
   SendMessageResponseSchema,
   StartChatResponseSchema,
   StreamingState,
+  WorkflowState,
   type Message,
   type MessageSender,
 } from "../../../gen/reliant/v1/chat_pb";
@@ -34,7 +36,8 @@ import { ListPendingQuestionsResponseSchema, QuestionInfoSchema, type QuestionIn
 import { protoValueToJs } from "../../../api/proto-utils";
 import { frontAgentPrompt } from "../frontAgentPrompt";
 import {
-  DELEGATE_TOOLS,
+  CHAT_AGENT_PROMPT,
+  CHAT_AGENT_TOOLS,
   RELAY_PREFIX,
   VOICE_CHAT_BOOTSTRAP,
   createVoiceChat,
@@ -98,7 +101,7 @@ function fakeReliant() {
   const callsMade: Array<{ tool: string; input: string }> = [];
   const runRequests = (result: (tool: string) => { content: string; isError?: boolean; elided?: boolean }) => {
     agent = (text) => {
-      const m = /call `(\w+)` with (.*)$/.exec(text);
+      const m = /call `(\w+)` with (.*) \[ref [\w-]+\]$/.exec(text);
       if (!m) return;
       const [, tool, input] = m;
       callsMade.push({ tool, input });
@@ -116,10 +119,11 @@ function fakeReliant() {
 
 function voiceChatFor(f: ReturnType<typeof fakeReliant>, onNews?: (t: string) => void) {
   let clock = 0;
+  let ids = 0;
   return createVoiceChat(f.clients, {
     thinkTag: "fast",
     onNews,
-    newId: () => "id-1",
+    newId: () => `id-${++ids}`,
     pollMs: 10,
     resultTimeoutMs: 100,
     debounceMs: 5,
@@ -136,6 +140,18 @@ async function started(f: ReturnType<typeof fakeReliant>, onNews?: (t: string) =
   return vc;
 }
 
+/** The call's tools as an older server leaves them (no list), by their content. */
+async function toolsOf(vc: ReturnType<typeof createVoiceChat>) {
+  const tools = createVoiceTools(vc, { projectId: "p1", shared: async () => false });
+  await tools.prepare();
+  return {
+    run: async (name: string, args: string) => {
+      tools.personSpoke();
+      return (await tools.run(name, args)).content;
+    },
+  };
+}
+
 describe("voice tools", () => {
   it("are the spawn family plus one quick read, and nothing removed comes back", () => {
     expect([...VOICE_TOOL_NAMES]).toEqual(["spawn", "spawn_send", "spawn_status", "spawn_stop", "call_status"]);
@@ -144,6 +160,13 @@ describe("voice tools", () => {
     for (const name of VOICE_TOOL_NAMES) expect(prompt).toContain(name);
     expect(prompt).not.toMatch(/start_work_chat|list_recent_chats|list_pending_questions/);
     expect(prompt).toContain('"landing"');
+  });
+
+  it("the server's words about the tools replace the app's own, as they are", () => {
+    const prompt = frontAgentPrompt({ project: "landing", instructions: "Using your tools:\n- <server words>" });
+    expect(prompt).toContain("Using your tools:\n- <server words>");
+    expect(prompt).not.toContain("spawn_stop: stop one");
+    expect(prompt).toContain("How you speak:");
   });
 
   it("the prompt of a continued call carries its earlier turns", () => {
@@ -169,21 +192,26 @@ describe("voice chat", () => {
     expect(req.title.startsWith("Voice call · ")).toBe(true);
     expect(req.workflow).toBe("builtin://agent");
     const params = Object.fromEntries(Object.entries(req.workflowParams).map(([k, v]) => [k, protoValueToJs(v)]));
-    expect(params).toMatchObject({ model: { tags: ["fast"] }, tools: DELEGATE_TOOLS, mode: "auto" });
+    expect(params).toMatchObject({ model: { tags: ["fast"] }, tools: CHAT_AGENT_TOOLS, mode: "auto", system_prompt: CHAT_AGENT_PROMPT });
     expect(req.messages[0].content).toBe(VOICE_CHAT_BOOTSTRAP);
+  });
+
+  it("the chat's agent has the tool its instructions tell it to write a small file with", () => {
+    expect(CHAT_AGENT_PROMPT).toContain("with the write tool");
+    expect(CHAT_AGENT_TOOLS).toContain("write");
   });
 
   it("a spawn goes into the chat with SendMessage, and returns what Reliant's spawn returned", async () => {
     const f = fakeReliant();
     f.runRequests(() => ({ content: 'Spawned "Add a README" as agent_id: agent-7 (status: running)\n\n<system>\nbackground\n</system>' }));
-    const tools = createVoiceTools(await started(f));
+    const tools = await toolsOf(await started(f));
 
     const out = JSON.parse(await tools.run("spawn", JSON.stringify({ preset: "general", prompt: "Add a README", title: "Add a README" })));
 
     expect(f.chat.sendMessage).toHaveBeenCalledTimes(1);
     const sent = f.chat.sendMessage.mock.calls[0][0] as unknown as { chatId: string; messages: Array<{ content: string }> };
     expect(sent.chatId).toBe(CHAT);
-    expect(sent.messages[0].content).toBe(relayMessage("spawn", { preset: "general", prompt: "Add a README", title: "Add a README" }));
+    expect(sent.messages[0].content).toBe(relayMessage("spawn", { preset: "general", prompt: "Add a README", title: "Add a README" }, "id-2"));
     // The chat's agent made the call; this side never ran a tool.
     expect(f.callsMade).toEqual([{ tool: "spawn", input: '{"preset":"general","prompt":"Add a README","title":"Add a README"}' }]);
     expect(out).toMatchObject({ ok: true });
@@ -191,10 +219,33 @@ describe("voice chat", () => {
     expect(out.result).not.toContain("<system>");
   });
 
+  it("asked before the chat's agent listens, a spawn waits for it: one request in the chat, one spawn", async () => {
+    const f = fakeReliant();
+    let clock = 0;
+    let ids = 0;
+    const vc = createVoiceChat(f.clients, { thinkTag: "fast", newId: () => `id-${++ids}`, now: () => clock, sleep: async (ms) => void (clock += ms) });
+    await vc.start("p1");
+    const tools = await toolsOf(vc);
+    f.runRequests(() => ({ content: 'Spawned "README" as agent_id: agent-7 (status: running)' }));
+    f.chat.getChat.mockImplementation(async () => create(GetChatResponseSchema, { chat: create(ChatSchema, { id: CHAT, workflowState: WorkflowState.ACTIVE }) }));
+    const refused = new ConnectError("not delivered", Code.FailedPrecondition, { "x-forge-error-reason": "run_no_listening_agent" });
+    f.chat.sendMessage.mockRejectedValueOnce(refused);
+    expect(await tools.run("spawn", '{"preset":"general","prompt":"Add a README"}')).toContain("agent-7");
+    const sent = (f.chat.sendMessage.mock.calls as unknown as Array<[{ clientMessageId: string }]>).map(([req]) => req.clientMessageId);
+    expect(sent).toHaveLength(2);
+    expect(new Set(sent).size).toBe(1);
+    expect(f.callsMade).toHaveLength(1);
+
+    f.chat.getChat.mockImplementation(async () => create(GetChatResponseSchema, { chat: create(ChatSchema, { id: CHAT, workflowState: WorkflowState.STOPPED }) }));
+    f.chat.sendMessage.mockRejectedValueOnce(refused);
+    expect(await tools.run("spawn", '{"preset":"general","prompt":"Add a README"}')).toContain("not delivered");
+    expect(f.callsMade).toHaveLength(1);
+  });
+
   it("every call maps to the same backing chat, and reads only results after it", async () => {
     const f = fakeReliant();
     f.runRequests((tool) => (tool === "spawn" ? { content: 'Spawned "x" as agent_id: agent-7 (status: running)' } : { content: `${tool} done` }));
-    const tools = createVoiceTools(await started(f));
+    const tools = await toolsOf(await started(f));
     await tools.run("spawn", '{"preset":"general","prompt":"x"}');
     const sent = JSON.parse(await tools.run("spawn_send", '{"agent_id":"agent-7","message":"use British spelling"}'));
     const stopped = JSON.parse(await tools.run("spawn_stop", '{"agent_id":"agent-7"}'));
@@ -210,21 +261,21 @@ describe("voice chat", () => {
     f.runRequests(() => ({ content: "spawn_status done" }));
     const vc = voiceChatFor(f);
     await vc.resume(CHAT);
-    expect(JSON.parse(await createVoiceTools(vc).run("spawn_status", "{}")).result).toBe("spawn_status done");
+    expect(JSON.parse(await (await toolsOf(vc)).run("spawn_status", "{}")).result).toBe(untrustedQuote("Status", "spawn_status done"));
     expect(f.chat.startChat).not.toHaveBeenCalled();
   });
 
   it("reads an elided result through GetToolResult, and passes a tool error on", async () => {
     const f = fakeReliant();
     f.runRequests((tool) => (tool === "spawn_status" ? { content: "", elided: true } : { content: "agent not found", isError: true }));
-    const tools = createVoiceTools(await started(f));
-    expect(JSON.parse(await tools.run("spawn_status", "{}")).result).toBe("the full result");
+    const tools = await toolsOf(await started(f));
+    expect(JSON.parse(await tools.run("spawn_status", "{}")).result).toBe(untrustedQuote("Status", "the full result"));
     expect(JSON.parse(await tools.run("spawn_stop", '{"agent_id":"nope"}'))).toEqual({ error: "agent not found" });
   });
 
   it("says so when the chat's agent answered without making the call, and when Reliant has not confirmed in time", async () => {
     const f = fakeReliant();
-    const tools = createVoiceTools(await started(f));
+    const tools = await toolsOf(await started(f));
     f.setAgent(() => {
       f.add({ role: MessageRole.ASSISTANT, blocks: [{ type: ContentBlockType.TEXT, content: "I can't do that." }] });
     });
@@ -249,14 +300,14 @@ describe("voice chat", () => {
       }
       return list(req);
     });
-    expect(JSON.parse(await createVoiceTools(vc).run("spawn", '{"preset":"general","prompt":"Review"}'))).toMatchObject({ ok: true, result: "Spawned the reviewer" });
+    expect(JSON.parse(await (await toolsOf(vc)).run("spawn", '{"preset":"general","prompt":"Review"}'))).toMatchObject({ ok: true, result: "Spawned the reviewer" });
     expect(reads).toBe(2);
     expect(await vc.earlierInCall(CHAT)).toEqual(["Reliant: I'll get started."]);
   });
 
   it("call_status digests this call's work from existing RPCs, with no model turn", async () => {
     const f = fakeReliant();
-    const tools = createVoiceTools(await started(f));
+    const tools = await toolsOf(await started(f));
     f.runRequests(() => ({ content: 'Spawned "README" as agent_id: agent-7 (status: running)' }));
     await tools.run("spawn", '{"preset":"general","prompt":"Add a README","title":"README"}');
     f.questions.push(create(QuestionInfoSchema, { questionId: "q1", chatId: CHAT, metadata: JSON.stringify({ type: "ask_user", questions: [{ question: "Which license?" }] }) }));
