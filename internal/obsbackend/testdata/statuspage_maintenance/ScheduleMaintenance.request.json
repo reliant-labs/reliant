@@ -1,0 +1,12 @@
+{
+  "body": "The API is read-only during the upgrade.",
+  "componentIds": [
+    "api",
+    "web"
+  ],
+  "endsAt": "2026-12-20T04:00:00Z",
+  "environmentId": "env-prod",
+  "silenceAlerts": true,
+  "startsAt": "2026-12-20T02:00:00Z",
+  "title": "Database upgrade"
+}
