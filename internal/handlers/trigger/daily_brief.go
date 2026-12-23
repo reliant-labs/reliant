@@ -274,7 +274,8 @@ func (o DefaultBriefOutcome) Final() bool {
 // The brief runs weekdays at 08:00 in timezone (the browser's, when the
 // caller knows it), else in the zone of the person's newest schedule trigger,
 // else UTC, in their most recently active project. The person is told once,
-// with an inbox notice.
+// with an inbox notice. A brief it turned on in UTC, untouched since, moves
+// to timezone when a later caller knows it (repairBriefTimezone).
 func (s *Service) EnsureDefaultBrief(ctx context.Context, timezone string) (DefaultBriefOutcome, error) {
 	userID, ok := auth.GetUserIDFromContext(ctx)
 	if !ok || userID == "" {
@@ -300,6 +301,9 @@ func (s *Service) EnsureDefaultBrief(ctx context.Context, timezone string) (Defa
 			return "", fmt.Errorf("read the daily brief: %w", err)
 		}
 		if existing != nil {
+			if err := s.repairBriefTimezone(ctx, existing, timezone); err != nil {
+				return "", fmt.Errorf("move the daily brief to %s: %w", timezone, err)
+			}
 			return DefaultBriefDecided, nil
 		}
 	} else if !svcerr.IsNotFound(err) {
@@ -357,6 +361,57 @@ func storedTimezone(all []*core.Trigger) string {
 		}
 	}
 	return BriefTimezone(tz)
+}
+
+// repairBriefTimezone moves a brief the server turned on (BriefChoiceAuto) in
+// UTC, because it did not know the person's zone then, to timezone, the
+// caller's: older servers fell back to UTC when the first request they saw
+// carried no zone, and the choice they recorded is final. It moves only a
+// trigger that is still exactly what the server created (the built-in's own
+// schedule at briefCron in UTC), so a time or zone the person set is never
+// changed, and only to a zone this server knows that is not UTC. The caller
+// holds the person's brief decision lock; the move goes through the update
+// path, so the schedule itself is rescheduled, not only the row.
+func (s *Service) repairBriefTimezone(ctx context.Context, brief *core.Trigger, timezone string) error {
+	tz := BriefTimezone(timezone)
+	if tz == "UTC" || !isServerCreatedBrief(brief) {
+		return nil
+	}
+	existing, err := s.ownedTrigger(ctx, brief.ID)
+	if err != nil {
+		return err
+	}
+	if !isServerCreatedBrief(existing) {
+		return nil
+	}
+	current, err := triggers.ToProto(existing, nil, nil, nil)
+	if err != nil {
+		return err
+	}
+	def := triggers.StoredDefinition(current)
+	// Unspecified: unchanged, whatever the trigger acts as.
+	def.ActingIdentity = reliantv1.ActingIdentity_ACTING_IDENTITY_UNSPECIFIED
+	sched := proto.Clone(current.GetSchedule()).(*reliantv1.ScheduleSource)
+	sched.Timezone = tz
+	def.Source = &reliantv1.TriggerDefinition_Schedule{Schedule: sched}
+	if _, err := s.updateTrigger(ctx, existing, def); err != nil {
+		return err
+	}
+	logging.InfoContext(ctx, "moved the daily brief the server turned on in UTC to the person's time zone", "trigger_id", existing.ID, "timezone", tz)
+	return nil
+}
+
+// isServerCreatedBrief reports whether t is the built-in brief with the
+// schedule briefDefinition gives it when it knows no zone: briefCron in UTC.
+func isServerCreatedBrief(t *core.Trigger) bool {
+	if t == nil || t.Kind != core.TriggerKindSchedule || t.Workflow != BriefWorkflow || t.WorkflowTrigger != nil {
+		return false
+	}
+	var cfg core.ScheduleConfig
+	if err := json.Unmarshal(t.Config, &cfg); err != nil {
+		return false
+	}
+	return len(cfg.Cron) == 1 && cfg.Cron[0] == briefCron && cfg.Interval == "" && cfg.Timezone == "UTC"
 }
 
 // noticeBriefOn tells userID, once, that their brief was turned on. A notice

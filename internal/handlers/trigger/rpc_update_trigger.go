@@ -27,7 +27,17 @@ func (s *Service) UpdateTrigger(
 	if def == nil {
 		return nil, svcerr.InvalidArgument("trigger is required")
 	}
+	return s.updateTrigger(ctx, existing, def)
+}
 
+// updateTrigger replaces existing's definition with def and reconverges its
+// schedule. The caller holds existing's owner's brief decision lock
+// (ownedTriggerForBriefDecision) and read existing under it.
+func (s *Service) updateTrigger(
+	ctx context.Context,
+	existing *core.Trigger,
+	def *reliantv1.TriggerDefinition,
+) (*connect.Response[reliantv1.UpdateTriggerResponse], error) {
 	updated, err := s.triggerFromDefinition(ctx, existing.UserID, def, existing)
 	if err != nil {
 		return nil, err

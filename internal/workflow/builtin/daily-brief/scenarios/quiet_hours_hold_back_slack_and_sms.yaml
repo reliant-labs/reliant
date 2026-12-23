@@ -4,6 +4,7 @@ description: >-
   there. The brief and its Inbox notice are written as on any day; no Slack member is looked up and nothing is
   sent, and since the person chose this, no warning is written either.
 inputs:
+  investigate: false
   sections: [work]
   deliver_slack: true
   slack_email: ann@acme.test
@@ -17,6 +18,8 @@ trigger:
 events:
   - node: runs_failed
     output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
   - node: runs_live
     output:
       tool: list_runs
