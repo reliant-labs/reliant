@@ -2,6 +2,7 @@ package streaming
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -435,6 +436,59 @@ func TestStreamUserUpdates_LiveSequenceGapSendsEachDroppedRefetchOnce(t *testing
 	require.Equal(t,
 		[]int64{seeded[0].SequenceNumber, seeded[2].SequenceNumber, seeded[3].SequenceNumber, last.SequenceNumber},
 		delivered)
+}
+
+// A dropped worktree_changes that may have changed the workspace's row is never
+// folded into a files_only one about the same workspace, whichever came first:
+// the client skips its lists for files_only, and would miss the real change.
+func TestStreamUserUpdates_LiveSequenceGapKeepsARowChangeBesideFilesOnly(t *testing.T) {
+	const filesOnly, row = `{"type":"worktree_changes","files_only":true}`, `{"type":"worktree_changes","files_only":false}`
+	for name, order := range map[string][]string{
+		"the row change first": {row, filesOnly, filesOnly},
+		"the row change last":  {filesOnly, filesOnly, row},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := setupCatchupDB(t)
+			hub := newChanUserHub()
+			project := catchupProject
+			events := userStreamEvents(t, NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: fixtureTriggerReads(rowreads.WithRepo(repo)), Repo: rowreads.WithRepo(repo), Deltas: noopHub{}, UserUpdates: hub}))),
+				&reliantv1.StreamUserUpdatesRequest{SinceSeq: 0, ProjectId: &project})
+			nextEvent(t, events, "sync", func(ev *reliantv1.UserStreamEvent) bool { return ev.GetSync() != nil })
+			<-hub.subscribed
+
+			specs := make([]userUpdateSpec, 0, len(order)+1)
+			for _, data := range order {
+				specs = append(specs, userUpdateSpec{project: catchupProject, updateType: db.UserUpdateRefetch, entity: "wt-1", data: data})
+			}
+			seeded := seedUserUpdates(t, repo, append(specs, inProject(catchupProject))...)
+			last := seeded[len(seeded)-1]
+			hub.events <- streaming.UpdateEvent[db.UserUpdate]{Key: raceTestUserID, SequenceNumber: last.SequenceNumber, Payload: last}
+
+			var rows, files int
+			for done := false; !done; {
+				batch := nextEvent(t, events, "the live event", func(ev *reliantv1.UserStreamEvent) bool {
+					return ev.GetUpdates() != nil
+				}).GetUpdates()
+				for _, u := range batch.GetUpdates() {
+					done = done || u.GetSequenceNumber() == last.SequenceNumber
+					if u.GetUpdateType() != db.UserUpdateRefetch {
+						continue
+					}
+					var data struct {
+						FilesOnly bool `json:"files_only"`
+					}
+					require.NoError(t, json.Unmarshal([]byte(u.GetDataJson()), &data))
+					if data.FilesOnly {
+						files++
+					} else {
+						rows++
+					}
+				}
+			}
+			require.Equal(t, 1, rows, "the row change is delivered as one")
+			require.Equal(t, 1, files)
+		})
+	}
 }
 
 // A (re)connect's catch-up still sends no REFETCH: the client re-reads what the
