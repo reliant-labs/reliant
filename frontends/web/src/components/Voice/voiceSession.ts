@@ -405,7 +405,7 @@ export class VoiceSession {
   private turnsBase = 0;
   /** What is being heard now, for level(): the mic's last level, and the agent audio still to play. */
   private micLevel = { rms: 0, at: 0 };
-  /** When the mic was last unmuted: a frame from before may still arrive. */
+  /** When the mic was last unmuted: what was said before may still arrive. */
   private unmutedAt = -Infinity;
   private outLevels: Array<{ from: number; to: number; rms: number }> = [];
   /** The mic until the server is ready for it (onMicFrame). In memory only. */
@@ -684,7 +684,8 @@ export class VoiceSession {
 
   /** Exposed for tests; the AudioIO calls it for each captured frame. */
   onMicFrame(frame: MicFrame): void {
-    const muted = this.state.muted || frame.at < this.unmutedAt;
+    // Any of it said while muted, and all of it is silence.
+    const muted = this.state.muted || frame.at - frame.pcm.byteLength / PCM_BYTES_PER_MS < this.unmutedAt;
     this.micLevel = { rms: muted ? 0 : frame.rms, at: this.d.now() };
     if (this.state.status === "live") {
       if (this.ws?.readyState === OPEN) this.ws.send(muted ? new ArrayBuffer(frame.pcm.byteLength) : frame.pcm);

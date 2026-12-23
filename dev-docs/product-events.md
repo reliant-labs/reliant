@@ -340,10 +340,17 @@ and `OTEL_ENDPOINT`, so a rating from a user who opted out is not recorded.
 ## Voice call microphone (`voice_call_mic`)
 
 Sent once per voice call, when its microphone closes
-(`frontends/web/src/components/Voice/voiceCallRuntime.ts`): `ms` (how long it was read),
-`lost_ms` (what the browser dropped of that, by the audio clock) and `worklet` (read on
-the audio thread; `false` is the fallback, which loses audio while the page is busy).
-Never any audio, text or chat id.
+(`frontends/web/src/components/Voice/voiceCallRuntime.ts`). Never any audio, text or chat id.
+All times are in milliseconds.
+
+| prop | value |
+| --- | --- |
+| `ms` | how long the microphone was open |
+| `lost_ms` | what of that never reached the app |
+| `start_lost_ms` | the part of it before the first sample |
+| `worklet` | the microphone was read on the audio thread at the end. `false` is the old way, which loses audio while the page is busy |
+| `fallback_ms` | how long after it opened the audio thread took over from the old way; `0` when the old way was never used, `ms` when it was used to the end |
+| `fallback_lost_ms` | what was lost while the old way was used |
 
 ## Claim funnel (the `/claim` page)
 
