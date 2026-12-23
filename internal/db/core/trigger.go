@@ -535,8 +535,11 @@ type IntegrationTriggerRoute struct {
 // TriggerRegistration is a trigger's state at its provider: the poll cursor,
 // or the id of a per-trigger webhook registration.
 type TriggerRegistration struct {
-	TriggerID      string
-	Provider       string
+	TriggerID string
+	Provider  string
+	// RegistrationID is, for a polled trigger, the connection Cursor was
+	// taken through (triggers.PerConnectionCursor). Empty on a registration
+	// written before it was recorded.
 	RegistrationID string
 	Cursor         string
 	LastPolledAt   *time.Time

@@ -126,3 +126,17 @@ func TestThePollerIsARecentEventsReader(t *testing.T) {
 	_, ok := poller.(triggers.RecentEventsReader)
 	assert.True(t, ok)
 }
+
+// The poller's cursor is a position in each followed project's feed, which
+// any of the owner's tokens reads the same: a trigger moved to another
+// connection, or paused and resumed, keeps it, so no alert is dropped.
+func TestThePollersCursorSurvivesAConnectionChangeAndAPause(t *testing.T) {
+	t.Parallel()
+	p, err := reliantcloud.NewInstrumented(reliantcloud.Deps{BaseURL: "https://admin.reliantapi.com", Runner: clientRunner{client: http.DefaultClient}})
+	require.NoError(t, err)
+	var poller triggers.Poller = p
+	_, perConnection := poller.(triggers.PerConnectionCursor)
+	assert.False(t, perConnection)
+	_, resumesFromPresent := poller.(triggers.ResumesFromPresent)
+	assert.False(t, resumesFromPresent)
+}

@@ -30,6 +30,15 @@ type Service interface {
 	// and the cursor to poll from next. An empty cursor is a baseline: the
 	// mailbox's current position and no items.
 	Poll(ctx context.Context, req triggers.PollRequest) (*triggers.PollResult, error)
+	// CursorPerConnection is true: a cursor is a history id, a position in
+	// one mailbox. It satisfies triggers.PerConnectionCursor, so a trigger
+	// moved to another connection starts from a fresh baseline there.
+	CursorPerConnection() bool
+	// ResumesFromPresent is true: a paused trigger forgets its cursor, so
+	// when it is resumed it starts from the mailbox's present and mail that
+	// arrived while it was paused never fires. It satisfies
+	// triggers.ResumesFromPresent.
+	ResumesFromPresent() bool
 }
 
 // HTTPRunner supplies the guarded HTTP client every Gmail call goes through.
