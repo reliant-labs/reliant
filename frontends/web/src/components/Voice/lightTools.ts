@@ -15,10 +15,18 @@
  * a tool marked `withheld_after_untrusted` is refused until the person speaks
  * or types again. The voice server enforces the same; this side does not rely
  * on it (an older server does not).
+ *
+ * A CHAT OTHERS READ. What is said on a call is saved in its chat. While
+ * anyone else can read that chat, the person's mail, calendar, Slack, Inbox
+ * and other chats are not looked at, whatever the server lists: their tools
+ * are not offered, and read_chat reads the call's own chat only. Each such
+ * call asks who can read the chat, for it may have been shared since; an
+ * answer that does not come is a refusal. Once it is found shared the tools
+ * are listed again, and one no longer listed is refused.
  */
 
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
-import { LightToolClass, LightToolRunner, type LightTool, type LightToolService } from "../../gen/reliant/v1/light_tool_pb";
+import { LightToolClass, LightToolRunner, type LightTool, type LightToolService, type ListLightToolsResponse } from "../../gen/reliant/v1/light_tool_pb";
 import type { AgentFunction, ToolClass } from "./voiceProtocol";
 import type { ToolResult, ToolRunner } from "./voiceSession";
 
@@ -54,6 +62,9 @@ const isPersonal = (t: Pick<LightTool, "name" | "app">) => PERSONAL_APPS.has(t.a
 /** Offered in a chat others read all the same: on the call's own chat it tells them nothing new. */
 const OWN_CHAT_TOOL = "read_chat";
 
+const IN_SHARED_CHAT =
+  "Not looked up: other people can read this chat, and what you say is saved in it. Tell the user you cannot look at that in a shared chat, and that a private call can: they can start one from a new chat.";
+
 const CLASSES: Partial<Record<LightToolClass, ToolClass>> = {
   [LightToolClass.READ]: "read",
   [LightToolClass.UNTRUSTED_READ]: "untrusted_read",
@@ -80,6 +91,10 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
   let tools = new Map<string, AgentFunction>();
   let onServer = new Set<string>();
   let personal = new Set<string>();
+  /** Offered earlier on this call, and not since the chat was shared. */
+  const dropped = new Set<string>();
+  /** The tools now offered were listed with the chat known to be shared. */
+  let listedShared = false;
   let notice = "";
   /** Untrusted text was read since the person last spoke or typed. */
   let tainted = false;
@@ -148,34 +163,44 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
   /** Why the person's own data is not looked up now, or null when it may be. */
   async function notPrivate(): Promise<ToolResult | null> {
     try {
-      return (await opts.shared())
-        ? failed("Not looked up: other people can read this chat, and what you say is saved in it. Tell the user you cannot look at that in a shared chat, and that a private call can: they can start one from a new chat.")
-        : null;
+      if (!(await opts.shared())) return null;
     } catch {
       return failed("Not looked up: Reliant could not check who else can read this chat. The user can try again.");
     }
+    if (!listedShared) {
+      listedShared = true;
+      void list().then((res) => res && adopt(res, true));
+    }
+    return failed(IN_SHARED_CHAT);
+  }
+
+  /** Takes a list as the tools offered from now on. */
+  function adopt(res: ListLightToolsResponse | null, shared: boolean): { definitions: AgentFunction[]; instructions: string } {
+    const usable = (res?.tools ?? []).flatMap((t) => {
+      const runs = t.runner === LightToolRunner.SERVER || (t.runner === LightToolRunner.CLIENT && Object.hasOwn(opts.client, t.name));
+      const tool = runs && !(shared && isPersonal(t) && t.name !== OWN_CHAT_TOOL) ? offered(t) : null;
+      return tool ? [{ tool, server: t.runner === LightToolRunner.SERVER, personal: isPersonal(t) }] : [];
+    });
+    const definitions = usable.length > 0 ? usable.map((u) => u.tool) : opts.fallback;
+    const before = [...tools.keys()];
+    tools = new Map(definitions.map((d) => [d.name, d]));
+    onServer = new Set(usable.filter((u) => u.server).map((u) => u.tool.name));
+    personal = new Set(usable.filter((u) => u.personal).map((u) => u.tool.name));
+    notice = usable.length > 0 ? res!.untrustedNotice : "";
+    for (const name of before) if (shared && !tools.has(name)) dropped.add(name);
+    return { definitions, instructions: usable.length > 0 ? res!.instructions : "" };
   }
 
   return {
     async prepare() {
       if (opts.readsChat) tainted = true;
       const [res, others] = await Promise.all([list(), inTime(opts.shared())]);
-      const shared = others !== false; // not known counts as shared
-      const usable = (res?.tools ?? []).flatMap((t) => {
-        const runs = t.runner === LightToolRunner.SERVER || (t.runner === LightToolRunner.CLIENT && Object.hasOwn(opts.client, t.name));
-        const tool = runs && !(shared && isPersonal(t) && t.name !== OWN_CHAT_TOOL) ? offered(t) : null;
-        return tool ? [{ tool, server: t.runner === LightToolRunner.SERVER, personal: isPersonal(t) }] : [];
-      });
-      const definitions = usable.length > 0 ? usable.map((u) => u.tool) : opts.fallback;
-      tools = new Map(definitions.map((d) => [d.name, d]));
-      onServer = new Set(usable.filter((u) => u.server).map((u) => u.tool.name));
-      personal = new Set(usable.filter((u) => u.personal).map((u) => u.tool.name));
-      notice = usable.length > 0 ? res!.untrustedNotice : "";
-      return { definitions, instructions: usable.length > 0 ? res!.instructions : "" };
+      listedShared = others === true;
+      return adopt(res, others !== false); // not known counts as shared
     },
     async run(name, argsJson) {
       const tool = tools.get(name);
-      if (!tool) return failed(`Unknown tool ${name}.`);
+      if (!tool) return failed(dropped.has(name) ? IN_SHARED_CHAT : `Unknown tool ${name}.`);
       if (tainted && tool.withheldAfterUntrusted) {
         return failed(`Not done: the user has not spoken since you read something other people wrote. Ask them one short question naming what you would do. ${notice}`.trim());
       }

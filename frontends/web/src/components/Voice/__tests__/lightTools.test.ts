@@ -118,6 +118,34 @@ describe("light tools", () => {
       expect((await t.tools.run("web_search", "{}")).isError).toBeFalsy();
     });
 
+    it("found shared during the call, the tools are listed again, and one no longer listed is refused, server's or app's", async () => {
+      let shared = false;
+      const kept = EVERYTHING.filter((t) => ["read_chat", "web_search"].includes(t.name));
+      const list = vi.fn(async () => create(ListLightToolsResponseSchema, { tools: shared ? kept : EVERYTHING }));
+      const t = setup({ list: list as unknown as LightToolClient["listLightTools"], client, shared: async () => shared });
+      await t.tools.prepare();
+      expect((await t.tools.run("recall", "{}")).content).toContain("ran recall");
+      shared = true;
+      expect((await t.tools.run("whats_waiting", "{}")).content).toContain("Not looked up");
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+      await vi.waitFor(async () => expect((await t.tools.run("recall", "{}")).content).toContain("Not looked up"));
+      t.runLightTool.mockClear();
+      expect((await t.tools.run("github_search", "{}")).content).toContain("Not looked up");
+      expect(t.runLightTool).not.toHaveBeenCalled();
+      expect((await t.tools.run("web_search", "{}")).isError).toBeFalsy();
+      expect(list).toHaveBeenCalledTimes(2);
+    });
+
+    it("a second list that fails leaves the rest of the tools in place", async () => {
+      let shared = false;
+      const list = async () => (shared ? Promise.reject(new Error("down")) : create(ListLightToolsResponseSchema, { tools: EVERYTHING }));
+      const t = setup({ list: list as unknown as LightToolClient["listLightTools"], client, shared: async () => shared });
+      await t.tools.prepare();
+      shared = true;
+      for (let i = 0; i < 2; i++) expect((await t.tools.run("gmail_search", "{}")).content).toContain("Not looked up");
+      expect((await t.tools.run("web_search", "{}")).isError).toBeFalsy();
+    });
+
     it("an answer about who reads the chat that never comes does not keep the call from starting", async () => {
       expect(await names(setup({ tools: EVERYTHING, client, shared: () => new Promise(() => undefined), listTimeoutMs: 5 }))).toEqual(["read_chat", "recall", "pr_status", "web_search", "github_search"]);
     });
