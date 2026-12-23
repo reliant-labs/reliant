@@ -53,6 +53,7 @@ import { orgSharingOverlay } from "./overlays/orgSharing";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { overviewPortfolioOverlay } from "./overlays/portfolio";
+import { appsCleanupMemberOverlay, appsCleanupOverlay } from "./overlays/appsCleanup";
 import { testsCostOverlays } from "./overlays/testsCost";
 import { chatScopeHandlers } from "./overlays/chatScope";
 import { mcpAttentionOverlay } from "./overlays/mcpAttention";
@@ -359,6 +360,10 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
     }),
   /** Settings › Members › Permissions in an org of 19 environments across 16 apps, four called `dev` (overlays/orgPermissions.ts). */
   "org-permissions": orgPermissionsOverlay,
+  /** The Projects page of an org that cleaned up little: 16 live apps, 45 not deployed, 2 scheduled for deletion, as an admin (overlays/appsCleanup.ts). */
+  "projects-apps-cleanup": appsCleanupOverlay,
+  /** The same org as an invited member: no Recently deleted, no Select all to delete. */
+  "projects-apps-cleanup-member": appsCleanupMemberOverlay,
   /** Project groups and tags (scope switcher, breadcrumb, group editor): ten projects in three groups, tagged (overlays/projectGroups.ts). */
   "project-groups": projectGroupsOverlay,
   /** The same, with "Always open in" set to forge (Settings → Navigation & scope). */

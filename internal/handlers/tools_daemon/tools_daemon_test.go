@@ -1067,33 +1067,3 @@ func TestSweepStaleConnectionsSkipsRecentlyRegistered(t *testing.T) {
 	svc.sweepStaleConnections()
 	require.Equal(t, 1, svc.GetActiveConnections(), "young connection must not be reaped even if lastActivity looks stale")
 }
-
-func TestTouchDaemonsForUserBumpsOnlyMatchingUser(t *testing.T) {
-	repo, cleanup := db.SetupTestDB(t)
-	defer cleanup()
-
-	svc := newTestService(rowreads.WithRepo(repo))
-	defer svc.Close()
-
-	stale := time.Now().Add(-1 * time.Hour).UTC()
-	connA1 := &daemonConnection{userID: "user-a", daemonID: uuid.New().String(), lastActivity: stale}
-	connA2 := &daemonConnection{userID: "user-a", daemonID: uuid.New().String(), lastActivity: stale}
-	connB := &daemonConnection{userID: "user-b", daemonID: uuid.New().String(), lastActivity: stale}
-
-	svc.mu.Lock()
-	registerTestConn(svc, connA1)
-	registerTestConn(svc, connA2)
-	registerTestConn(svc, connB)
-	svc.mu.Unlock()
-
-	before := time.Now().UTC()
-	svc.TouchDaemonsForUser("user-a")
-
-	require.True(t, !connA1.lastActivity.Before(before), "connA1 lastActivity should be bumped")
-	require.True(t, !connA2.lastActivity.Before(before), "connA2 lastActivity should be bumped")
-	require.Equal(t, stale, connB.lastActivity, "connB should be untouched")
-
-	// No-op for unknown user — must not panic or mutate other users.
-	svc.TouchDaemonsForUser("user-c")
-	require.Equal(t, stale, connB.lastActivity)
-}

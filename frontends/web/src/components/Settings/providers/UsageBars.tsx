@@ -7,7 +7,6 @@ import {
   formatResetsIn,
   isUsageStale,
   usageTone,
-  windowShortLabel,
   type UsageTone,
 } from "./accountFormat";
 
@@ -24,39 +23,40 @@ const TEXT: Record<UsageTone, string> = {
 };
 
 /**
- * The one-line form of the bars, for an account's collapsed row: a
- * short window name, a small meter and the percentage, per window. Renders
- * nothing for an account with no windows (an API key, Reliant credits) — the
- * row says "Per-minute limits only" only when someone opens it.
+ * Compact summary of reported windows. Each label, value and meter wraps as a
+ * unit rather than competing with the account identity or controls for space.
+ * Renders nothing for an account with no windows (an API key, Reliant credits).
  */
 export function UsageMeters({ account, now }: { account: ProviderAccount; now: Date }) {
   if (account.windows.length === 0) return null;
   return (
-    <div className="hidden shrink-0 items-center gap-3 sm:flex" data-testid="usage-meters">
+    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-3" data-testid="usage-meters">
       {account.windows.map((w) => {
         const eff = effectiveWindow(w, account.usageObservedAt, now);
         const tone = usageTone(eff.used, w, account);
         const pct = eff.used === null ? null : Math.round(eff.used * 100);
         const name = w.label || w.name;
         return (
-          <span
+          <div
             key={w.name}
             role="img"
             aria-label={pct === null ? `${name} usage unknown` : `${name} ${pct}% used`}
             data-tone={tone}
-            className="flex items-center gap-1.5 text-2xs"
+            className="min-w-0 flex-[1_1_8rem] max-w-52 space-y-1 text-meta"
           >
-            <span className="text-muted-foreground">{windowShortLabel(w)}</span>
-            <span className="h-1 w-10 overflow-hidden rounded-full bg-foreground/10">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{name}</span>
+              <span className={cn("shrink-0 tabular-nums", TEXT[tone])}>{pct === null ? "–" : `${pct}%`}</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
               {pct !== null && (
-                <span
-                  className={cn("block h-full rounded-full", FILL[tone])}
+                <div
+                  className={cn("h-full rounded-full", FILL[tone])}
                   style={{ width: `${Math.max(pct, pct > 0 ? 4 : 0)}%` }}
                 />
               )}
-            </span>
-            <span className={cn("w-7 tabular-nums", TEXT[tone])}>{pct === null ? "–" : `${pct}%`}</span>
-          </span>
+            </div>
+          </div>
         );
       })}
     </div>
@@ -100,9 +100,9 @@ export function UsageBars({ account, now, onRefresh, refreshing, refreshNote, co
           const resets = formatResetsIn(eff.resetsAt, now);
           return (
             <div key={w.name}>
-              <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
-                <span className="font-medium text-foreground">{w.label || w.name}</span>
-                <span className={cn("tabular-nums", TEXT[tone])}>
+              <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-ui">
+                <span className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">{w.label || w.name}</span>
+                <span className={cn("min-w-0 tabular-nums [overflow-wrap:anywhere]", TEXT[tone])}>
                   {pct === null ? "Usage unknown" : `${pct}% used`}
                   {resets && ` · ${resets}`}
                 </span>
@@ -136,7 +136,7 @@ export function UsageBars({ account, now, onRefresh, refreshing, refreshNote, co
       )}
 
       {(stale || showRefresh || refreshNote) && (
-        <div className="flex items-center gap-2 text-2xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-meta text-muted-foreground">
           {stale && <span>as of {formatAgo(account.usageObservedAt, now)}</span>}
           {refreshNote && <span role="status">{refreshNote}</span>}
           {showRefresh && (

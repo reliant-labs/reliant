@@ -197,7 +197,7 @@ describe("the Projects page", () => {
     expect(sectionKeys("apps")).toEqual(["app:ledger"]);
     expect(screen.getByRole("link", { name: "Open shop" })).toHaveAttribute("href", "/projects/shop");
     expect(screen.getByRole("link", { name: "Open the ledger app" })).toHaveAttribute("href", "/forge/p/ledger");
-    expect(screen.getByTestId("projects-counts")).toHaveTextContent("3 projects · 2 apps");
+    expect(screen.getByTestId("projects-counts")).toHaveTextContent("3 projects · 2 deployed apps");
     // The app-only row says where it runs and where its code is.
     const ledger = screen.getByRole("link", { name: "Open the ledger app" });
     expect(ledger).toHaveTextContent("github.com/acme/ledger");
