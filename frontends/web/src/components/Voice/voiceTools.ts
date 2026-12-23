@@ -91,6 +91,8 @@ export interface VoiceToolsOptions {
   clients?: ClientToolClients;
   projectId: string;
   beforeSend?: () => Promise<void>;
+  /** Whether anyone else can read the call's chat, asked now. */
+  shared: () => Promise<boolean>;
   listTimeoutMs?: number;
 }
 
@@ -114,6 +116,7 @@ export function createVoiceTools(voiceChat: VoiceChat, opts: VoiceToolsOptions):
     chatId,
     client: { ...(opts.clients ? createClientTools(opts.clients, { chatId, projectId: opts.projectId, beforeSend: opts.beforeSend }) : {}), ...voiceChatTools(voiceChat) },
     fallback: VOICE_TOOL_DEFINITIONS,
+    shared: opts.shared,
     listTimeoutMs: opts.listTimeoutMs,
   });
 }

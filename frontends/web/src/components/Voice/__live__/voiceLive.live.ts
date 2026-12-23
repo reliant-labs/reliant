@@ -35,6 +35,7 @@ import type { AudioIO, MicFrame } from "../audio";
 import { DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { createVoiceChat } from "../voiceChat";
 import { TranscriptWriter, chatTranscriptSink } from "../transcriptWriter";
+import { readChatAudience } from "../chatAudience";
 import { liveClients } from "./liveClients";
 import { frontAgentPrompt } from "../frontAgentPrompt";
 import { INPUT_SAMPLE_RATE, OUTPUT_SAMPLE_RATE, bearerProtocols, type ServerEvent } from "../voiceProtocol";
@@ -258,7 +259,7 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       protocols: async () => bearerProtocols(env.VOICE_E2E_TOKEN ?? null),
       createSocket,
       audio,
-      tools: createVoiceTools(voiceChat, { projectId: project.id, light: clients.light, clients: clients.tools, beforeSend: () => writer.flush() }),
+      tools: createVoiceTools(voiceChat, { projectId: project.id, light: clients.light, clients: clients.tools, shared: async () => (await readChatAudience(clients, await voiceChat.ready())) !== null, beforeSend: () => writer.flush() }),
       prompt: async (_said, instructions) => frontAgentPrompt({ project: project.name, now: new Date().toString(), instructions }),
       onMicReady: () => {
         void voiceChat.start(project.id).then((id) => writer.setChat(id));

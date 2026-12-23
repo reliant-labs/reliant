@@ -139,7 +139,7 @@ async function started(f: ReturnType<typeof fakeReliant>, onNews?: (t: string) =
 
 /** The call's tools as an older server leaves them (no list), by their content. */
 async function toolsOf(vc: ReturnType<typeof createVoiceChat>) {
-  const tools = createVoiceTools(vc, { projectId: "p1" });
+  const tools = createVoiceTools(vc, { projectId: "p1", shared: async () => false });
   await tools.prepare();
   return {
     run: async (name: string, args: string) => {

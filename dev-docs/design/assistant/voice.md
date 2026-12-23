@@ -261,6 +261,18 @@ days or 200 messages a page. Workspace search is not possible with the
 connection Reliant makes: Slack's `search.messages` takes a user token with
 `search:read`, and Reliant stores the bot token only.
 
+**In a chat other people can read.** What is said on a call is saved in its
+chat, and sharing shows the conversation though not tool results. So while
+anyone else can read the chat (shared with the organization, or a person
+granted on it: `readChatAudience`), Gmail, Calendar, Slack, the Inbox and other
+chats are not looked at. The server does not list their tools; the app offers
+none of them whatever the server lists, and `read_chat` reads the call's own
+chat only. A chat may be shared during a call, so each such lookup first asks
+who can read it, and no answer is a refusal. Once it is found shared, the tools
+are listed again, one no longer listed is refused, and the call counts as
+shared to its end. Personal memory follows the same rule on the server
+(`internal/memory/scope.go`).
+
 **Choosing well.** `scripts/voice-tool-eval.sh` plays
 `internal/handlers/light_tool/testdata/tool_choice_cases.yaml` (realistic spoken
 requests, with multi-turn confirmations and hostile mail) against the live

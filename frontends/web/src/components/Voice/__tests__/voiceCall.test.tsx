@@ -87,6 +87,7 @@ function harness(opts: { url?: string | null } = {}) {
     createSocket,
     createAudio: () => audio,
     clients,
+    audience: async () => null,
     transcriptSink: {
       append: vi.fn(async (chatId: string, turns: TranscriptTurnInput[]) => {
         appended.push({ chatId, turns });

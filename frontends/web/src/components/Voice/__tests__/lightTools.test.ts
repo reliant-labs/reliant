@@ -18,10 +18,10 @@ const LIST = [
   tool("find_chats", UNTRUSTED_READ, CLIENT),
   tool("send_to_chat", ACTION, CLIENT),
   tool("web_search", UNTRUSTED_READ, SERVER, { withheldAfterUntrusted: true }),
-  tool("gmail_search", UNTRUSTED_READ, SERVER),
+  tool("gmail_search", UNTRUSTED_READ, SERVER, { app: "gmail" }),
 ];
 
-function setup(opts: { tools?: typeof LIST; list?: LightToolClient["listLightTools"]; chatId?: () => Promise<string>; client?: Record<string, ClientTool>; listTimeoutMs?: number } = {}) {
+function setup(opts: { tools?: typeof LIST; list?: LightToolClient["listLightTools"]; chatId?: () => Promise<string>; client?: Record<string, ClientTool>; listTimeoutMs?: number; shared?: () => Promise<boolean> } = {}) {
   const runLightTool = vi.fn(async (_req: { chatId?: string; name?: string; argumentsJson?: string }) => create(RunLightToolResponseSchema, { content: "server says", class: UNTRUSTED_READ }));
   const send = vi.fn(async () => ({ content: "sent" }));
   const tools = createLightTools({
@@ -33,6 +33,7 @@ function setup(opts: { tools?: typeof LIST; list?: LightToolClient["listLightToo
     client: opts.client ?? { find_chats: async () => ({ content: "found" }), send_to_chat: send },
     fallback: [{ name: "spawn", description: "the app's own", parameters: {} }],
     listTimeoutMs: opts.listTimeoutMs,
+    shared: opts.shared ?? (async () => false),
   });
   return { tools, runLightTool, send };
 }
@@ -75,6 +76,92 @@ describe("light tools", () => {
     expect(await t.tools.run("find_chats", "")).toEqual({ content: "found\n\n<notice>", isError: undefined, class: "untrusted_read" });
   });
 
+  describe("in a chat other people can read", () => {
+    const EVERYTHING = [
+      ...["whats_waiting", "find_chats", "read_chat", "send_to_chat", "recall", "pr_status"].map((n) => tool(n, UNTRUSTED_READ, CLIENT)),
+      tool("web_search", UNTRUSTED_READ, SERVER),
+      tool("github_search", UNTRUSTED_READ, SERVER, { app: "github" }),
+      tool("gmail_search", UNTRUSTED_READ, SERVER, { app: "gmail" }),
+      tool("calendar_events", UNTRUSTED_READ, SERVER, { app: "google_calendar" }),
+      tool("slack_read", UNTRUSTED_READ, SERVER, { app: "slack" }),
+    ];
+    const client = Object.fromEntries(EVERYTHING.filter((t) => t.runner === CLIENT).map((t) => [t.name, vi.fn(async () => ({ content: `ran ${t.name}` }))]));
+
+    it("the person's mail, calendar, Slack, Inbox and other chats are not offered; the rest is", async () => {
+      expect(await names(setup({ tools: EVERYTHING, client, shared: async () => true }))).toEqual(["read_chat", "recall", "pr_status", "web_search", "github_search"]);
+      expect(await names(setup({ tools: EVERYTHING, client }))).toHaveLength(EVERYTHING.length);
+    });
+
+    it("read_chat reads the call's own chat and no other", async () => {
+      const t = setup({ tools: EVERYTHING, client, shared: async () => true });
+      await t.tools.prepare();
+      expect((await t.tools.run("read_chat", '{"chat_id":"chat-1"}')).content).toContain("ran read_chat");
+      client.read_chat.mockClear();
+      const other = await t.tools.run("read_chat", '{"chat_id":"chat-2"}');
+      expect(other).toMatchObject({ isError: true, class: "read" });
+      expect(other.content).toContain("private call");
+      expect(client.read_chat).not.toHaveBeenCalled();
+    });
+
+    it("shared during the call: what was offered before is refused, and nothing is looked up", async () => {
+      let shared = false;
+      const t = setup({ tools: EVERYTHING, client, shared: async () => shared });
+      await t.tools.prepare();
+      expect((await t.tools.run("gmail_search", "{}")).isError).toBeFalsy();
+      shared = true;
+      t.runLightTool.mockClear();
+      client.whats_waiting.mockClear();
+      for (const name of ["gmail_search", "calendar_events", "slack_read", "whats_waiting", "find_chats"]) expect((await t.tools.run(name, "{}")).content).toContain("Not looked up");
+      expect(t.runLightTool).not.toHaveBeenCalled();
+      expect(client.whats_waiting).not.toHaveBeenCalled();
+      expect((await t.tools.run("web_search", "{}")).isError).toBeFalsy();
+    });
+
+    it("found shared during the call, the tools are listed again, and one no longer listed is refused, server's or app's", async () => {
+      let shared = false;
+      const kept = EVERYTHING.filter((t) => ["read_chat", "web_search"].includes(t.name));
+      const list = vi.fn(async () => create(ListLightToolsResponseSchema, { tools: shared ? kept : EVERYTHING }));
+      const t = setup({ list: list as unknown as LightToolClient["listLightTools"], client, shared: async () => shared });
+      await t.tools.prepare();
+      expect((await t.tools.run("recall", "{}")).content).toContain("ran recall");
+      shared = true;
+      expect((await t.tools.run("whats_waiting", "{}")).content).toContain("Not looked up");
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+      await vi.waitFor(async () => expect((await t.tools.run("recall", "{}")).content).toContain("Not looked up"));
+      t.runLightTool.mockClear();
+      expect((await t.tools.run("github_search", "{}")).content).toContain("Not looked up");
+      expect(t.runLightTool).not.toHaveBeenCalled();
+      expect((await t.tools.run("web_search", "{}")).isError).toBeFalsy();
+      expect(list).toHaveBeenCalledTimes(2);
+    });
+
+    it("a second list that fails leaves the rest of the tools in place", async () => {
+      let shared = false;
+      const list = async () => (shared ? Promise.reject(new Error("down")) : create(ListLightToolsResponseSchema, { tools: EVERYTHING }));
+      const t = setup({ list: list as unknown as LightToolClient["listLightTools"], client, shared: async () => shared });
+      await t.tools.prepare();
+      shared = true;
+      for (let i = 0; i < 2; i++) expect((await t.tools.run("gmail_search", "{}")).content).toContain("Not looked up");
+      expect((await t.tools.run("web_search", "{}")).isError).toBeFalsy();
+    });
+
+    it("an answer about who reads the chat that never comes does not keep the call from starting", async () => {
+      expect(await names(setup({ tools: EVERYTHING, client, shared: () => new Promise(() => undefined), listTimeoutMs: 5 }))).toEqual(["read_chat", "recall", "pr_status", "web_search", "github_search"]);
+    });
+
+    it("when it cannot be told who reads the chat, nothing personal is offered or looked up", async () => {
+      let ok = false;
+      const shared = async () => (ok ? false : Promise.reject(new Error("down")));
+      const t = setup({ tools: EVERYTHING, client, shared });
+      expect(await names(t)).not.toContain("gmail_search");
+      ok = true;
+      await t.tools.prepare();
+      ok = false;
+      expect((await t.tools.run("gmail_search", "{}")).content).toContain("could not check who else");
+      expect(t.runLightTool).not.toHaveBeenCalled();
+    });
+  });
+
   describe("after untrusted text", () => {
     it.each(["find_chats", "gmail_search"])("read with %s, everything withheld is refused until the person speaks", async (reader) => {
       const t = setup();
@@ -109,6 +196,7 @@ describe("light tools", () => {
       await t.tools.prepare();
       const late = t.tools.run("find_chats", "{}");
       t.tools.personSpoke();
+      await vi.waitFor(() => expect(answer).toBeDefined());
       answer();
       await late;
       expect((await t.tools.run("send_to_chat", "{}")).content).toBe("sent");

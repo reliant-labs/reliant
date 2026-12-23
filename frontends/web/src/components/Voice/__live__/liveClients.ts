@@ -10,6 +10,7 @@ import { LightToolService } from "../../../gen/reliant/v1/light_tool_pb";
 import { MemoryService } from "../../../gen/reliant/v1/memory_pb";
 import { PullRequestRecordService } from "../../../gen/reliant/v1/pull_request_record_pb";
 import { ProjectService } from "../../../gen/reliant/v1/project_pb";
+import { SharingService } from "../../../gen/reliant/v1/sharing_pb";
 import { QuestionService } from "../../../gen/reliant/v1/question_pb";
 
 /** The app's Connect clients, as the signed-in test user (a dev bearer token). */
@@ -24,6 +25,7 @@ export function liveClients() {
   return {
     chat,
     projects,
+    sharing: createClient(SharingService, transport),
     light: createClient(LightToolService, transport),
     tools: {
       chat,

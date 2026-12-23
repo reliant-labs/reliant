@@ -25,6 +25,7 @@
 
 import { create } from "zustand";
 import type { AudioIO } from "./audio";
+import type { ChatAudience } from "./chatAudience";
 import { frontAgentPrompt } from "./frontAgentPrompt";
 import { publishLiveTranscript } from "./liveTranscript";
 import { TranscriptWriter, type TranscriptSink } from "./transcriptWriter";
@@ -46,6 +47,8 @@ export interface VoiceCallDeps {
   light?: LightToolClient;
   toolClients?: ClientToolClients;
   transcriptSink: TranscriptSink;
+  /** Who else can read a chat, asked of the server now. */
+  audience(chatId: string): Promise<ChatAudience>;
   /** Watches a chat's update stream: onActivity on every event. Returns the stop. */
   watchChat(chatId: string, onActivity: () => void): () => void;
   /** The model tag the voice chat's delegate runs on. */
@@ -254,6 +257,9 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         beforeSend: () => writer.flush(),
       });
       const audio = d.createAudio();
+      let sharedOnce = false;
+      /** Whether others read the call's chat. Shared once is shared for the call: what was looked up before may still be said. */
+      const shared = async (): Promise<boolean> => (sharedOnce ||= (await d.audience(await voiceChat.ready())) !== null);
       /** The spoken turns of the chat before this call, read once. */
       let before: Promise<string[]> | null = null;
       const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, unwatch: null, release: [], finishing: null, opts };
@@ -262,7 +268,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         protocols: () => d.protocols(),
         createSocket: d.createSocket,
         audio,
-        tools: createVoiceTools(voiceChat, { light: d.light, clients: d.toolClients, projectId: opts.projectId, beforeSend: () => writer.flush() }),
+        tools: createVoiceTools(voiceChat, { light: d.light, clients: d.toolClients, projectId: opts.projectId, beforeSend: () => writer.flush(), shared }),
         prompt: async (said, instructions) => {
           before ??= opts.continueChatId ? voiceChat.earlierInCall(opts.continueChatId).catch(() => []) : Promise.resolve([]);
           const earlier = [...(await before), ...said.map((l) => `${l.role === "user" ? "You" : "Reliant"}: ${l.content}`)];
