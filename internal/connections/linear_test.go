@@ -355,3 +355,39 @@ func TestLinearOAuth_DeleteRevokesTheToken(t *testing.T) {
 	require.Len(t, f.revoked, 1)
 	require.Equal(t, url.Values{"token": {"lin_oauth_1"}}, f.revoked[0], "the token alone, in the field Linear documents")
 }
+
+// The rollback is to unset the client in the deployment's config. Existing
+// connections are then left as they are: a step keeps working while the
+// stored access token is unexpired (at most 24 hours), and after that every
+// step fails as "not configured on this deployment" without marking the
+// connection for reconnect, so restoring the client resumes it with no
+// action from its owner. Deleting one still succeeds, but cannot revoke at
+// Linear, which needs the client.
+func TestLinearOAuth_UnsettingTheClientLeavesExistingConnections(t *testing.T) {
+	e, f := linearEnv(t, linearCreds)
+	ctx := context.Background()
+	conn := e.connectLinear("alice").Connection
+
+	off, err := connections.ProvidersFromCatalog(append(testManifests(t), shippedManifest(t, "linear")), connections.OAuthClientsFromEnv(oauthEnv(nil)))
+	require.NoError(t, err)
+	doer := hostRouter{"linear.app": f.srv, "": e.gh.srv}
+	tokens := connections.NewTokenSource(e.store, e.vault, off, doer)
+	svc := connections.NewService(e.store, e.vault, off, tokens, connections.NewBroker(e.store, e.vault, off, doer, "https://reliant.example"), doer)
+
+	tok, err := tokens.Token(ctx, "alice", conn.ID)
+	require.NoError(t, err, "an unexpired token still works")
+	require.Equal(t, "lin_oauth_1", reveal(t, tok))
+
+	e.expireAccessToken(conn.ID)
+	tokens.Forget(conn.ID)
+	_, err = tokens.Token(ctx, "alice", conn.ID)
+	require.ErrorIs(t, err, connections.ErrFailedPrecondition)
+	require.Contains(t, err.Error(), "not configured on this deployment")
+	require.Zero(t, f.refreshCalls.Load(), "no refresh is attempted without the client")
+	require.Equal(t, "active", mustStatus(t, e, conn.ID), "not marked for reconnect: restoring the client resumes it")
+
+	require.NoError(t, svc.Delete(ctx, "alice", conn.ID))
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	require.Empty(t, f.revoked, "no revoke without the client")
+}
