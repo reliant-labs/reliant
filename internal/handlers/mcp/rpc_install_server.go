@@ -70,9 +70,9 @@ func (s *Service) InstallServer(
 	internalConfig := protoConfigToInternal(restoredConfig)
 
 	// The catalog entry this install runs, if any: the same command and args,
-	// or URL, under the entry's name. A server that only shares the name is
-	// the user's own and gets nothing from the entry, neither its bundled
-	// skills nor its dirScoped.
+	// or URL and headers, under the entry's name. A server that only shares the
+	// name is the user's own and gets nothing from the entry, neither its
+	// bundled skills nor its dirScoped.
 	recommendedEntry := recommendedEntryFor(name, internalConfig)
 
 	// The proto config has no dirScoped, so a server the catalog marks

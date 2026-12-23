@@ -5,7 +5,7 @@ import { isMaskedSecret } from "./MCPSecretInput";
  * The recommended entry an installed server runs, or undefined.
  *
  * The server decides it (MCPServer.recommendedName: the same command and
- * args, or URL, as the entry), never the name alone. A custom server that
+ * args, or URL and headers, as the entry), never the name alone. A custom server that
  * shares an entry's name, or one installed from an older version of an entry,
  * reads different settings than the entry's config fields name, so the
  * entry's fields, setup state and display name do not describe it.

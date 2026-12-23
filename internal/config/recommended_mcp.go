@@ -4,6 +4,7 @@ import (
 	"embed"
 	"fmt"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -97,9 +98,14 @@ func (c MCPServerConfig) ToMCPServer() MCPServer {
 }
 
 // Matches reports whether server runs what this entry recommends: the same
-// transport and command and args for stdio, the same URL for http and sse,
-// each as written in the catalog with its ${VAR} references unexpanded. Env
-// values and headers are not compared: they hold what the user entered.
+// transport and command and args for stdio, the same URL and the entry's
+// headers for http and sse, each as written in the catalog with its ${VAR}
+// references unexpanded. Env values are not compared: they hold what the user
+// entered.
+//
+// The entry's headers count because they name the env keys a hosted server's
+// credential is read from: one that sends another key, or a literal token,
+// ignores the entry's settings. Headers the entry does not send are allowed.
 //
 // A server that shares an entry's name but runs something else is the
 // user's own, as is one installed from an older version of the entry, so
@@ -118,7 +124,28 @@ func (r RecommendedMCP) Matches(server MCPServer) bool {
 	if want.Type == MCPStdio {
 		return server.Command == want.Command && slices.Equal(server.Args, want.Args)
 	}
-	return server.URL == want.URL
+	return server.URL == want.URL && sendsHeaders(server.Headers, want.Headers)
+}
+
+// sendsHeaders reports whether got sends every header in want with the same
+// value. Header names are case-insensitive, so every spelling of one must agree.
+func sendsHeaders(got, want map[string]string) bool {
+	for name, value := range want {
+		found := false
+		for k, v := range got {
+			if !strings.EqualFold(k, name) {
+				continue
+			}
+			if v != value {
+				return false
+			}
+			found = true
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 // LoadRecommendedMCPs loads the recommended MCPs from the embedded YAML file

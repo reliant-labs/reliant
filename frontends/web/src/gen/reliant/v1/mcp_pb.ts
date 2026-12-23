@@ -189,8 +189,9 @@ export type MCPServer = Message<"reliant.v1.MCPServer"> & {
 
   /**
    * The recommended server (ListRecommended) this server's configuration
-   * runs, by name: set only when its command and args, or its URL, are that
-   * entry's own, so the entry's config_fields are the settings it reads.
+   * runs, by name: set only when its command and args, or its URL and the
+   * entry's headers, are that entry's own, so the entry's config_fields are the
+   * settings it reads.
    * Unset for a custom server, including one that only shares an entry's
    * name, and for one installed from an older version of an entry, whose
    * settings are its own env keys.

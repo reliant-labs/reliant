@@ -303,6 +303,11 @@ func TestRecommendedMCP_Matches(t *testing.T) {
 	t.Parallel()
 	stdio := RecommendedMCP{Config: MCPServerConfig{Command: "npx", Args: []string{"-y", "pkg@1.0.0"}, Type: "stdio"}}
 	http := RecommendedMCP{Config: MCPServerConfig{Type: "http", URL: "https://mcp.example.com/mcp?ref=${REF}", Args: []string{}}}
+	const hostedURL = "https://mcp.example.com/mcp"
+	hosted := RecommendedMCP{Config: MCPServerConfig{Type: "http", URL: hostedURL, Headers: map[string]string{"Authorization": "Bearer ${KEY}"}}}
+	sending := func(headers map[string]string) MCPServer {
+		return MCPServer{Type: MCPHTTP, URL: hostedURL, Headers: headers}
+	}
 	for _, tt := range []struct {
 		name   string
 		rec    RecommendedMCP
@@ -313,8 +318,16 @@ func TestRecommendedMCP_Matches(t *testing.T) {
 		{"older version of the package", stdio, MCPServer{Command: "npx", Args: []string{"-y", "pkg"}}, false},
 		{"another command", stdio, MCPServer{Command: "node", Args: []string{"-y", "pkg@1.0.0"}}, false},
 		{"stdio config for an http entry", http, MCPServer{Command: "npx"}, false},
-		{"same URL as written, other headers", http, MCPServer{Type: MCPHTTP, URL: "https://mcp.example.com/mcp?ref=${REF}", Headers: map[string]string{"X": "y"}}, true},
+		{"same URL as written, a header the entry does not send", http, MCPServer{Type: MCPHTTP, URL: "https://mcp.example.com/mcp?ref=${REF}", Headers: map[string]string{"X": "y"}}, true},
 		{"URL edited by the user", http, MCPServer{Type: MCPHTTP, URL: "https://mcp.example.com/mcp"}, false},
+		{"the entry's header", hosted, sending(map[string]string{"Authorization": "Bearer ${KEY}"}), true},
+		{"the entry's header in another case", hosted, sending(map[string]string{"authorization": "Bearer ${KEY}"}), true},
+		{"the entry's header and one more", hosted, sending(map[string]string{"Authorization": "Bearer ${KEY}", "X-Team": "a"}), true},
+		{"a credential from another variable", hosted, sending(map[string]string{"Authorization": "Bearer ${OTHER}"}), false},
+		{"a literal credential", hosted, sending(map[string]string{"Authorization": "Bearer token"}), false},
+		{"the credential in another header", hosted, sending(map[string]string{"X-Api-Key": "${KEY}"}), false},
+		{"two spellings of the header that disagree", hosted, sending(map[string]string{"Authorization": "Bearer ${KEY}", "authorization": "Bearer ${OTHER}"}), false},
+		{"no header", hosted, sending(nil), false},
 	} {
 		if got := tt.rec.Matches(tt.server); got != tt.want {
 			t.Errorf("%s: Matches = %v, want %v", tt.name, got, tt.want)

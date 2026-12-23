@@ -373,6 +373,34 @@ func TestListServers_NamesTheRecommendedEntryOnlyForAConfigThatRunsIt(t *testing
 	}, got)
 }
 
+// A hosted server at an entry's own URL that takes its credential from another
+// variable is not named as that entry: guided Configure would save a key its
+// Authorization header never reads, and report success.
+func TestListServers_HostedServerReadingAnotherVariableIsNotTheEntry(t *testing.T) {
+	t.Parallel()
+	const entryURL = "https://api.githubcopilot.com/mcp/"
+	for header, want := range map[string]string{
+		"Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}": "github",
+		"Bearer ${GH_TOKEN}":                     "",
+	} {
+		file, err := json.Marshal(mcp.MCPConfigFile{MCPServers: map[string]mcp.MCPServerConfig{
+			"github": {Type: "http", URL: entryURL, Headers: map[string]string{"Authorization": header},
+				Env: map[string]string{"GH_TOKEN": "ghp_old"}, Enabled: new(bool)},
+		}})
+		require.NoError(t, err)
+		stored, err := json.Marshal(map[string]string{"project": string(file)})
+		require.NoError(t, err)
+		svc := newService(t, ownedProjectRepo(t, string(stored)), daemonFunc(func(command string, _ []byte) ([]byte, error) {
+			return nil, errors.New("unexpected command: " + command)
+		}))
+		ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
+		resp, err := svc.ListServers(ctx, connect.NewRequest(&reliantv1.ListServersRequest{ProjectId: "p-1"}))
+		require.NoError(t, err)
+		require.Len(t, resp.Msg.GetServers(), 1)
+		assert.Equal(t, want, resp.Msg.GetServers()[0].GetRecommendedName(), header)
+	}
+}
+
 // A server named like an entry with a bundled skill, but running something
 // else, is the user's own: installing it writes no skill into the project.
 func TestInstallServer_CustomServerNamedLikeAnEntryGetsNoBundledSkill(t *testing.T) {
