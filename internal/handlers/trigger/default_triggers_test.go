@@ -139,7 +139,7 @@ func TestEnsureDefaultTriggers_CreatesOneOrdinaryActivation(t *testing.T) {
 	assert.Empty(t, row.Message, "the declaration's prompt runs")
 	assert.Empty(t, row.Params)
 	assert.Equal(t, core.ActingIdentityOwner, row.ActingIdentity)
-	assert.JSONEq(t, `{"cron":["0 8 * * 1-5"],"timezone":"owner","overlap":"skip"}`, string(row.Config))
+	assert.JSONEq(t, `{"cron":["0 8 * * 1-5"],"timezone":"UTC","owner_timezone":true,"overlap":"skip"}`, string(row.Config))
 
 	notices := env.notices(t)
 	require.Len(t, notices, 1)

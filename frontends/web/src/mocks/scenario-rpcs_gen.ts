@@ -833,13 +833,14 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.TriggerService
-  // forge:hash=de7cf2b16502d55cb8fa5c0ad883f671ee3a083bca4b617d7669efee1dab0f3c
+  // forge:hash=e21d960b593fcb0aee88249b0e9bf3fcdcb83d5b1509b4d7cd9d3a847f6cc9b5
   & {
     "reliant.v1.TriggerService/CreateTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").CreateTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").CreateTriggerResponseSchema>>;
     "reliant.v1.TriggerService/GetTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").GetTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").GetTriggerResponseSchema>>;
     "reliant.v1.TriggerService/ListTriggers"?: (req: import("@/gen/reliant/v1/trigger_pb").ListTriggersRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ListTriggersResponseSchema>>;
     "reliant.v1.TriggerService/UpdateTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").UpdateTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").UpdateTriggerResponseSchema>>;
     "reliant.v1.TriggerService/DeleteTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").DeleteTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").DeleteTriggerResponseSchema>>;
+    "reliant.v1.TriggerService/ChooseDailyBrief"?: (req: import("@/gen/reliant/v1/trigger_pb").ChooseDailyBriefRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ChooseDailyBriefResponseSchema>>;
     "reliant.v1.TriggerService/SetTriggerEnabled"?: (req: import("@/gen/reliant/v1/trigger_pb").SetTriggerEnabledRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").SetTriggerEnabledResponseSchema>>;
     "reliant.v1.TriggerService/FireTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").FireTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").FireTriggerResponseSchema>>;
     "reliant.v1.TriggerService/ListTriggerEvents"?: (req: import("@/gen/reliant/v1/trigger_pb").ListTriggerEventsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ListTriggerEventsResponseSchema>>;

@@ -35,12 +35,11 @@ ON CONFLICT (user_id, key) WHERE project_id IS NULL DO NOTHING;
 -- 2. The server-created rows (their own schedule, at exactly the declared
 -- cron) become activations. A row with another time is the person's own
 -- schedule and stays one. The message is cleared only when it is still the
--- declaration's prompt, so the declaration's is what runs; `sections` goes
--- back to the workflow's default. updated_at is left alone: nobody edited them.
+-- declaration's prompt, so the declaration's is what runs. All saved source
+-- choices remain activation parameters. updated_at is left alone: nobody edited them.
 UPDATE triggers
 SET workflow_trigger = 'daily',
-    message = CASE WHEN message = 'Write my daily brief.' THEN '' ELSE message END,
-    params = params - 'sections'
+    message = CASE WHEN message = 'Write my daily brief.' THEN '' ELSE message END
 WHERE workflow = 'builtin://daily-brief'
   AND kind = 'schedule'
   AND workflow_trigger IS NULL

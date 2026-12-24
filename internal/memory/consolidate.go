@@ -202,6 +202,17 @@ type CandidateFact struct {
 	UserQuote string `json:"user_quote,omitempty"`
 }
 
+// DailyNote is the deprecated @1 dated-note input. New workflows use RoutineFacts.
+type DailyNote struct {
+	LocalDate Date     `json:"local_date"`
+	Subject   string   `json:"subject"`
+	Body      string   `json:"body"`
+	Tags      []string `json:"tags,omitempty"`
+}
+
+// DailyNoteTTL is the lifetime of a legacy dated note.
+const DailyNoteTTL = 14 * 24 * time.Hour
+
 // RoutineFact is a piece of a workflow's own state written deterministically by
 // one of its nodes (what it showed, what the person snoozed): a personal fact
 // in the routine namespace. Its tags are the workflow's own.
@@ -237,6 +248,8 @@ type ApplyConsolidationRequest struct {
 	ModelCostUSD *float64 `json:"model_cost_usd,omitempty"`
 	// ReviewShownOn marks the weekly review shown (MarkReviewShown).
 	ReviewShownOn *Date `json:"review_shown_on,omitempty"`
+	// DailyNote retains the version-one action's dated-note input.
+	DailyNote *DailyNote `json:"daily_note,omitempty"`
 	// RoutineFacts writes the workflow's routine state.
 	RoutineFacts []RoutineFact `json:"routine_facts,omitempty"`
 }
@@ -265,6 +278,7 @@ type ConsolidationReport struct {
 	// Watermark is where the next batch starts, when it moved.
 	Watermark      *time.Time `json:"watermark,omitempty"`
 	ReviewShown    bool       `json:"review_shown"`
+	DailyNoteID    string     `json:"daily_note_id,omitempty"`
 	RoutineWritten int        `json:"routine_written"`
 }
 
@@ -608,6 +622,9 @@ func validateApply(req ApplyConsolidationRequest) error {
 		return svcerr.InvalidArgument("results need the batch_id they were prepared under")
 	case req.ReviewShownOn != nil && req.ReviewShownOn.IsZero():
 		return svcerr.InvalidArgument("review_shown_on is a date")
+	}
+	if n := req.DailyNote; n != nil && n.LocalDate.IsZero() {
+		return svcerr.InvalidArgument("daily_note.local_date is required")
 	}
 	for _, f := range req.RoutineFacts {
 		if f.Kind != KindNote && f.Kind != KindPreference {
@@ -1073,6 +1090,22 @@ func (s *service) applyRunWrites(ctx context.Context, actor string, req ApplyCon
 			return true
 		}
 		return false
+	}
+	if n := req.DailyNote; n != nil {
+		exp := s.now().Add(DailyNoteTTL)
+		key := "brief:" + actor + ":" + n.LocalDate.String()
+		m, err := s.Remember(ctx, RememberRequest{
+			ActorUserID: actor, RunID: req.RunID, Source: SourceWorkflow, Scope: ScopeUser, Namespace: NamespaceRoutine,
+			Kind: KindNote, Subject: n.Subject, Body: n.Body, Tags: append([]string{"brief:daily"}, n.Tags...),
+			ExpiresAt: &exp, IdempotencyKey: key,
+		})
+		switch {
+		case notLearning(err):
+			return nil
+		case err != nil:
+			return err
+		}
+		rep.DailyNoteID = m.ID
 	}
 	for _, f := range req.RoutineFacts {
 		key := ""

@@ -189,7 +189,13 @@ func modelInputValues(inputs map[string]*reliantv1.Input, spec launch.Spec) (val
 func modelSelector(value any) (models.ModelSelector, bool) {
 	var selector models.ModelSelector
 	data, err := json.Marshal(value)
-	return selector, err == nil && json.Unmarshal(data, &selector) == nil
+	if err != nil {
+		return selector, false
+	}
+	if err := json.Unmarshal(data, &selector); err != nil {
+		return selector, false
+	}
+	return selector, true
 }
 
 // policyRefuses reports whether the org's policy is why nothing serves value:

@@ -68,6 +68,13 @@ service TriggerService {
   // forge:custom — also removes the schedule and releases the trigger's automation credential
   rpc DeleteTrigger(DeleteTriggerRequest) returns (DeleteTriggerResponse) {}
 
+  // ChooseDailyBrief is the compatibility entry point for released clients.
+  // Deprecated: use workflow activations and their enabled state instead.
+  // forge:custom — translates a legacy brief choice to an activation/default decision
+  rpc ChooseDailyBrief(ChooseDailyBriefRequest) returns (ChooseDailyBriefResponse) {
+    option deprecated = true;
+  }
+
   // SetTriggerEnabled pauses or resumes a trigger. Disabling pauses the
   // schedule rather than deleting it, so re-enabling needs no re-derivation.
   rpc SetTriggerEnabled(SetTriggerEnabledRequest) returns (SetTriggerEnabledResponse) {
@@ -1466,6 +1473,21 @@ message DeleteTriggerRequest {
 
 // DeleteTriggerResponse is the response for DeleteTrigger.
 message DeleteTriggerResponse {}
+
+// ChooseDailyBriefRequest is retained for released clients.
+message ChooseDailyBriefRequest {
+  option deprecated = true;
+  bool on = 1;
+  string project_id = 2;
+  string timezone = 3;
+}
+
+// ChooseDailyBriefResponse is retained for released clients.
+message ChooseDailyBriefResponse {
+  option deprecated = true;
+  Trigger trigger = 1;
+  bool created = 2;
+}
 
 // SetTriggerEnabledRequest is the request for SetTriggerEnabled.
 message SetTriggerEnabledRequest {

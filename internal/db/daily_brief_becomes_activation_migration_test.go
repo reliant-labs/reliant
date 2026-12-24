@@ -72,8 +72,8 @@ func TestMigrate_DailyBriefBecomesActivation(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, map[string]row{
-		"t-utc":    {"daily", "", `{}`, "UTC", true},
-		"t-ny":     {"daily", "", `{"cloud_projects": ["a"]}`, "America/New_York", true},
+		"t-utc":    {"daily", "", `{"sections": ["work"]}`, "UTC", true},
+		"t-ny":     {"daily", "", `{"sections": ["work"], "cloud_projects": ["a"]}`, "America/New_York", true},
 		"t-paused": {"daily", "", `{}`, "UTC", false},
 		"t-own":    {"", "Write my daily brief.", `{"sections": ["work"]}`, "Europe/Paris", true},
 		"t-edited": {"daily", "Brief me on reliant.", `{}`, "UTC", true},

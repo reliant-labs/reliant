@@ -60,10 +60,10 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
 3. **Read along in the chat.** The call opens its chat. What you say appears
    as you say it, and a reply fills in as it is spoken. The part of a reply
    you cut off is struck through (until the page is reloaded: only what you
-   heard is saved). The composer becomes the call bar: the call's state
-   (Listening, Thinking, Speaking, Muted, Reconnecting), the time so far (in
-   the last two minutes before the server's limit, the time left), **Mute**
-   and **Hang up**. "Go ahead, connecting…" means it hears you
+   heard is saved). The chat becomes [the call screen](#the-call-screen), with
+   the call's state (Listening, Thinking, Speaking, Muted, Reconnecting), the
+   time so far (in the last two minutes before the server's limit, the time
+   left), **Mute** and **Hang up**. "Go ahead, connecting…" means it hears you
    already; "Listening", with a short sound, that it can answer too. Talk from
    the first of them on; the answer may take a moment more
    ([below](#the-first-words)).
@@ -106,7 +106,8 @@ The composer's mic on mobile reverses the mobile redesign's "no microphone
 button" rule, with the owner's approval
 ([mobile-chat-redesign.md](../mobile-chat-redesign.md)).
 
-When the call cannot start, the composer says why and offers one action:
+When the call cannot start, the call screen (or, with no chat yet, the page the
+call was made from) says why and offers one action:
 
 | Cause | What it says | Action |
 |---|---|---|
@@ -124,11 +125,44 @@ start and nothing said was heard.
 The server may also end a live call (`ended`): out of credit, spend cap
 reached, the time limit (`max_session_seconds`, 30 minutes by default), or
 metering lost. It speaks a short notice first; the notice is saved in the
-transcript and the composer shows the message with the same hints. A call
+transcript and the call screen shows the message with the same hints. A call
 whose connection could not be brought back says so and offers to call again.
 
 With no control plane (a self-hosted app without Reliant's cloud), the Phone
 row and the mic are not shown: there is no voice service to call.
+
+## The call screen
+
+The call's own page is its chat, laid out around the call
+(`components/Voice/CallScreen.tsx`). The timeline, approvals and composer are
+the chat's own, so nothing that needs the person has a second home.
+
+- **Layout.** From 840 px of chat width the rings, the state, the clock, Mute
+  and Hang up take the left half and the words the right. Below that, and on a
+  phone, the rings go on top and the buttons at the bottom. The rings shrink as
+  the words need room. When a card needs the person, or a phone's keyboard is
+  up, they become one slim row.
+- **The rings** follow the sound being heard: the person's while they talk, the
+  agent's while it does. Under reduced motion they stand still. The state is
+  always in words too.
+- **The words.** The newest line is large and the ones before it quieter. The
+  page follows the newest line until the person scrolls up; a button goes back.
+  A screen reader gets each line once, when it is finished.
+- **Sub-agents** show as one row each. The voice's own messages to them
+  (`spawn_send`, `spawn_status`, `spawn_stop`) are left out during the call.
+- **Approvals and questions** use the chat's own cards, and a sub-agent's
+  question is answered here. While a phone's keyboard is up, one row says what
+  waits, with **Show**.
+- **The text box** is always there on desktop. On a phone it is behind
+  **Keyboard**, and stays open while it holds text or an attachment.
+- **Escape** hangs up here as everywhere else a composer shows the call: not
+  while something is typed, and an open menu or dialog closes first
+  (`lib/keyboard/contexts.ts`, `voice-call`). On desktop Hang up shows the key.
+- **After the call** it says "Call ended" with **Call again** for six seconds,
+  then the page is an ordinary chat. A problem stays until it is dismissed.
+- **Elsewhere:** in a sub-agent's thread the composer shows the call bar, and on
+  any other page the away bar shows. It also shows while a loading screen lies
+  over the call's page, so the call can always be hung up.
 
 ## Dictation
 
@@ -200,6 +234,10 @@ shown during a call or when the server has no dictation.
   spoken into.
 - **English only.** Another language gives no words; after five seconds of sound
   without one the composer says so.
+- **Lost sound is told.** When more than half a second went missing while it
+  recorded (`behindMs` without the microphone's start), the composer says "Some
+  words may be missing" once the last words are in. A Send that was waiting is
+  held back, so the person can check the text and send it again.
 
 | File | What it does |
 |---|---|
@@ -325,7 +363,10 @@ first, in order, on `ready`.
   answer a second later. What could be speech goes whole, with a third of a
   second around it; longer silences are cut, and audio with no speech is not
   sent. Silence is judged against the room. Noise that comes and goes is kept,
-  because it might be speech. Someone who talks at once still waits for their
+  because it might be speech. Under two seconds it may be all speech, and only
+  what follows tells: a steady start of 0.64 s or more is left out once something
+  three times as loud comes. Until then the call holds it, for two seconds of sound in all, and
+  then sends it whole. Someone who talks at once still waits for their
   own words to be worked through.
 - **At most 30 seconds.** Then the call says "Connecting…" again and keeps no
   more, so it never says it listens to what it will not send. The server gives
@@ -873,7 +914,7 @@ still open (#5436).
   (`dev-docs/product-events.md`).
 - **A computer that has no time left for the browser's audio thread loses words**
   in any browser. The page cannot prevent it; `behind_ms` in the same events
-  shows it.
+  shows it, and a dictation tells the person. A call does not.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.

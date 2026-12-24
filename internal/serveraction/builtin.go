@@ -168,6 +168,15 @@ func memorySpecs() []Spec {
 					"results":         map[string]any{"type": "array", "maxItems": 100, "items": result},
 					"model_cost_usd":  map[string]any{"type": "number", "minimum": 0},
 					"review_shown_on": date("Mark the weekly review shown on this date."),
+					"daily_note": map[string]any{
+						"type": "object", "additionalProperties": false, "required": []any{"local_date", "subject", "body"},
+						"properties": map[string]any{
+							"local_date": date("The brief's date: one note per date."),
+							"subject":    str(1, 200, "The note's subject."),
+							"body":       str(1, 2000, "The note."),
+							"tags":       tags,
+						},
+					},
 					"routine_facts": map[string]any{"type": "array", "maxItems": 20, "items": map[string]any{
 						"type": "object", "additionalProperties": false, "required": []any{"kind", "subject", "body"},
 						"properties": map[string]any{

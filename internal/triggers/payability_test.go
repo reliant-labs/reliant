@@ -21,6 +21,15 @@ import (
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
 
+func TestModelSelectorDecodesValue(t *testing.T) {
+	selector, ok := modelSelector(map[string]any{"id": "claude-4.6-opus", "tags": []any{"fast"}})
+	require.True(t, ok)
+	assert.Equal(t, "claude-4.6-opus", string(selector.ID))
+	assert.Equal(t, []string{"fast"}, selector.Tags)
+	_, ok = modelSelector(map[string]any{"id": 123})
+	assert.False(t, ok)
+}
+
 type recordingNotices struct {
 	mu   sync.Mutex
 	keys map[string]*core.InboxNotice

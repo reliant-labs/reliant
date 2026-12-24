@@ -61,7 +61,10 @@ type RunListFilters struct {
 	UserID string
 	// Org narrows the list to one organization's runs (a run's is its
 	// chat's); nil lists every run UserID owns (every client before orgs).
-	Org       *OrgScope
+	Org *OrgScope
+	// Orgs narrows the list, within Org, to these orgs; nil does not. ListRuns
+	// and ListUnlaunchedTriggerEvents only.
+	Orgs      *ChatOrgs
 	ProjectID *string
 	// ProjectIDs lists several projects' runs: the union with ProjectID.
 	// Both empty lists every project.

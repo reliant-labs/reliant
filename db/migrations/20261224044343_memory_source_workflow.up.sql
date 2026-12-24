@@ -8,5 +8,6 @@
 -- wrote, and writes until it is gone, keep reading: nothing branches on it.
 ALTER TABLE memory_sources DROP CONSTRAINT memory_sources_source_kind_check;
 ALTER TABLE memory_sources ADD CONSTRAINT memory_sources_source_kind_check CHECK (source_kind IN
-    ('chat', 'tool', 'brief', 'workflow', 'voice', 'consolidation', 'import_file', 'user_ui', 'api', 'review'));
-UPDATE memory_sources SET source_kind = 'workflow' WHERE source_kind = 'brief';
+    ('chat', 'tool', 'brief', 'workflow', 'voice', 'consolidation', 'import_file', 'user_ui', 'api', 'review')) NOT VALID;
+-- Historical 'brief' rows remain valid. Validation runs in a separate
+-- transaction, without holding this transaction's ACCESS EXCLUSIVE lock.

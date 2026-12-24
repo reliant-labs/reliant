@@ -223,8 +223,9 @@ export class Dictation {
       this.set = [];
       this.value = value;
       if (value === "") this.placed = false;
-      const { dictated } = this.store.getState();
-      this.store.setState({ dictated: this.on && dictated ? replaceSettled(dictated, value) : dictated, selection: null });
+      const { dictated, problem } = this.store.getState();
+      // Sent or cleared, the text that a problem was about is gone.
+      this.store.setState({ dictated: this.on && dictated ? replaceSettled(dictated, value) : dictated, selection: null, problem: value === "" ? null : problem });
     }
     this.letGo();
   }

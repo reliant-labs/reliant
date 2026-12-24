@@ -53,6 +53,10 @@ var defaultRebuildable = []string{
 	// live worktrees on one machine).
 	".forge/generate-hooks", ".forge/fixtures", ".forge/generate-memo.json",
 	".forge/failed-generate", "/gen/forge_descriptor",
+	// Which absent scaffolds forge told this checkout about; a lost copy is
+	// seeded again from git. Written by most forge commands, it held 7
+	// archived workspaces (4 GiB) on one machine on 2026-12-24.
+	".forge/scaffolded-absent.json",
 	// A frontend's dev runtime document, which `forge env up` writes per
 	// machine (forge's commitpolicy: never committed).
 	"/frontends/*/public/config.js",
