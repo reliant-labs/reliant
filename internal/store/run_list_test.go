@@ -121,6 +121,9 @@ func wantRun(idx int, differs func(*core.RunListItem)) *core.RunListItem {
 		RunID: id, ChatID: id, Title: "Run " + id, ProjectID: storetest.SeedProjectID,
 		WorkflowName: "builtin://agent", CreatedAt: at, LastActive: at.Add(time.Duration(len(seededRuns)-idx) * time.Hour),
 	}
+	// No seed has a message, and each ends a minute after it starts, hours
+	// before its last_active: its last activity is its last_active.
+	item.LastActivityAt = item.LastActive
 	differs(item)
 	return item
 }

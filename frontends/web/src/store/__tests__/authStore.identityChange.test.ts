@@ -141,7 +141,7 @@ describe('identity changes observed by the auth listener', () => {
     registry.__RELIANT_ROUTER = { invalidate }
     try {
       const adopting = auth.listener!('SIGNED_IN', sessionFor('user-b'))
-      expect(getRouteOrgScope()).toEqual({ kind: 'pending' })
+      expect(getRouteOrgScope()).toEqual({ kind: 'pending', segment: 'acme', accountChange: true })
       expect(getOrgScope()).toMatchObject({ ready: false, orgId: null })
       expect(requestOrgId()).toBeNull()
       expect(await currentOrgId()).toBeNull()

@@ -42,3 +42,39 @@ type InboxPending struct {
 	Text2        string
 	Int1         int32
 }
+
+// The Inbox item id prefix of each pending kind: an item id is its kind's
+// prefix and its ItemKey, and is what a dismissal records
+// (inbox_dismissals.item_id). The Inbox (internal/handlers/inbox) and the
+// list_inbox tool both name items by them, so a dismissal in one holds in
+// the other.
+const (
+	InboxApprovalItemPrefix          = "approval:"
+	InboxQuestionItemPrefix          = "question:"
+	InboxWaitingForMachineItemPrefix = "waiting_for_machine:"
+	InboxLaunchFailedItemPrefix      = "automation_launch_failed:"
+	InboxRunPausedItemPrefix         = "automation_run_paused:"
+	InboxPersonalFundingItemPrefix   = "personal_funding:"
+)
+
+// ItemID is the pending row's Inbox item id; "" for a kind with no prefix.
+func (p *InboxPending) ItemID() string {
+	var prefix string
+	switch p.Kind {
+	case InboxPendingApproval:
+		prefix = InboxApprovalItemPrefix
+	case InboxPendingQuestion:
+		prefix = InboxQuestionItemPrefix
+	case InboxPendingWaitingForMachine:
+		prefix = InboxWaitingForMachineItemPrefix
+	case InboxPendingLaunchFailed:
+		prefix = InboxLaunchFailedItemPrefix
+	case InboxPendingRunPaused:
+		prefix = InboxRunPausedItemPrefix
+	case InboxPendingPersonalFunding:
+		prefix = InboxPersonalFundingItemPrefix
+	default:
+		return ""
+	}
+	return prefix + p.ItemKey
+}

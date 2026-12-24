@@ -124,6 +124,7 @@ func (s *Service) restoreRecovery(ctx context.Context, req *pb.RestoreWorktreeRe
 		if err := s.deps.Repo.UpdateWorktree(ctx, wt); err != nil {
 			return nil, svcerr.Wrap(err)
 		}
+		s.emitWorktreeChanged(ctx, userID, project.ID, wt.ID)
 		for _, c := range captures {
 			if err := s.deps.Recoveries.CompleteWorktreeRecoveryCheckout(ctx, userID, row.ID, c.RepoID, "held", detail); err != nil {
 				return nil, svcerr.Wrap(err)
@@ -156,6 +157,7 @@ func (s *Service) restoreRecovery(ctx context.Context, req *pb.RestoreWorktreeRe
 	if err := s.deps.Repo.UpdateWorktree(ctx, wt); err != nil {
 		return nil, svcerr.Wrap(err)
 	}
+	s.emitWorktreeChanged(ctx, userID, project.ID, wt.ID)
 	for _, c := range captures {
 		if err := s.deps.Recoveries.CompleteWorktreeRecoveryCheckout(ctx, userID, row.ID, c.RepoID, "restored", ""); err != nil {
 			return nil, svcerr.Wrap(err)

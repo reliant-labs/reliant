@@ -39,6 +39,13 @@ func (p *MCPToolProvider) GetToolSet(runtime MCPRuntime) MCPToolSet {
 	return NewMCPToolRegistry(runtime, p.projectPath).WithCache(p.cache).GetToolSet()
 }
 
+// turnRegistry is a registry for one turn's listing, made under key.
+func (p *MCPToolProvider) turnRegistry(runtime MCPRuntime, key MCPReuseKey) *MCPToolRegistry {
+	r := NewMCPToolRegistry(runtime, p.projectPath).WithCache(p.cache)
+	r.turn = &key
+	return r
+}
+
 // RefreshTools exists for API compatibility; registries are built per call.
 func (p *MCPToolProvider) RefreshTools(_ MCPRuntime) error {
 	return nil

@@ -80,7 +80,9 @@ var storeCallAllowlist = map[string][]string{
 	"internal/handlers/secret_exec": {"RetryTxAborted"},
 	"internal/handlers/trigger":     {"RetryTxAborted"},
 	"internal/handlers/workflow":    {"RetryTxAborted"},
-	"internal/llm/tools":            {"RetryTxAborted"},
+	// ListInboxPending and ListDismissedInboxItemIDs (list_inbox) take the
+	// run owner's id, scope every row by it and refuse an empty one.
+	"internal/llm/tools": {"RetryTxAborted", "ListInboxPending", "ListDismissedInboxItemIDs"},
 }
 
 // storeIdents classifies the exported identifiers of internal/store.
