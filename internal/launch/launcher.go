@@ -383,6 +383,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	// Create chat object (not yet persisted) - model/temperature/max_tokens are workflow input params, not stored on chat
 	chat := &db.Chat{
 		GeneralChat: spec.GeneralChat,
+		PhoneChat:   spec.PhoneChat,
 		ID:          chatID,
 		UserID:      userID,
 		Title:       title,

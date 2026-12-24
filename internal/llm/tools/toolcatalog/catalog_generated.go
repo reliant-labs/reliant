@@ -4973,6 +4973,12 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"list_inbox": {
+		Bindable: map[string]struct{}{
+			"limit": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_machines": {
 		Bindable:   map[string]struct{}{},
 		Unbindable: map[string]string{},
@@ -4994,6 +5000,8 @@ var generatedToolParams = map[string]ToolParams{
 			"limit":      {},
 			"project_id": {},
 			"state":      {},
+			"trigger_id": {},
+			"workflow":   {},
 		},
 		Unbindable: map[string]string{},
 	},

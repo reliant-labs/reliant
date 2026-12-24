@@ -18,6 +18,7 @@ import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { Chat } from "../types/chat";
 import type { SearchChatsResponse } from "../gen/reliant/v1/chat_pb";
 import { protoValueToJs } from "../api/proto-utils";
+import { chatListFailed } from "../lib/chatListRecovery";
 import { keepPreviousInOrg, orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
 import { queryClient as appQueryClient } from "../lib/query-client";
 import { chatServiceQueries } from "./chat-service-hooks_gen";
@@ -144,6 +145,10 @@ export interface ChatSearch {
    * off as the full search.
    */
   titleOnly: boolean;
+  /** Empty results say nothing: the chat list they come from could not be read. */
+  listFailed: boolean;
+  retry: () => void;
+  retrying: boolean;
 }
 
 /**
@@ -157,8 +162,10 @@ export interface ChatSearch {
  */
 export function useChatSearch(scope: string | null, query: string, enabled = true, within: ChatSearchWithin = {}): ChatSearch {
   const { groupId = null, listed } = within;
-  const { data: list } = useChatListWithWorkspaces(scope, { enabled });
-  const { data: groupList } = useGroupChatList(groupId, { enabled });
+  const listRead = useChatListWithWorkspaces(scope, { enabled });
+  const groupListRead = useGroupChatList(groupId, { enabled });
+  const { data: list } = listRead;
+  const { data: groupList } = groupListRead;
   const chats = useMemo(() => {
     const all = unionById(list?.chats ?? NO_CHATS, groupList?.chats ?? NO_CHATS);
     return listed ? all.filter(listed) : all;
@@ -224,5 +231,11 @@ export function useChatSearch(scope: string | null, query: string, enabled = tru
     return titleMatches(chats, term);
   }, [term, chats, searchesServer, failed, projectHits, groupHits, groupId, listed]);
   const isLoading = searchesServer && (projectSearches.some((search) => search.isFetching) || (!!groupId && groupSearch.isFetching));
-  return { results, isLoading, titleOnly: searchesServer && failed };
+  const titleOnly = searchesServer && failed;
+  const listFailed = (!term || titleOnly) && (chatListFailed(listRead) || chatListFailed(groupListRead));
+  const retry = () => {
+    void listRead.refetch();
+    if (groupId) void groupListRead.refetch();
+  };
+  return { results, isLoading, titleOnly, listFailed, retry, retrying: listRead.isFetching || groupListRead.isFetching };
 }

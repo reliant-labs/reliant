@@ -121,7 +121,7 @@ export type SessionErrorCode = "credit_exhausted" | "spend_cap_reached" | "no_bi
  * Why the SERVER ended a live call (`ended`; it speaks a short notice first,
  * then closes 1000). A hang-up by the person sends nothing.
  */
-export type SessionEndReason = "credit_exhausted" | "spend_cap_reached" | "max_duration" | "metering_lost";
+export type SessionEndReason = "credit_exhausted" | "spend_cap_reached" | "max_duration" | "metering_lost" | "recognition_lost";
 
 /** The longest line `user_text` takes, in characters (code points). */
 export const MAX_USER_TEXT_CHARS = 4000;

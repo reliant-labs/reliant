@@ -4,7 +4,7 @@
 
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LightToolClass, LightToolRunner, LightToolSchema, ListLightToolsResponseSchema, RunLightToolResponseSchema } from "../../../gen/reliant/v1/light_tool_pb";
 import { createLightTools, type ClientTool, type LightToolClient } from "../lightTools";
 
@@ -199,6 +199,150 @@ describe("light tools", () => {
       expect((await t.tools.run("gmail_search", "{}")).content).toContain("could not check who else");
       expect(t.runLightTool).not.toHaveBeenCalled();
     });
+  });
+
+  describe("on a call that is creating its chat", () => {
+    /** The chat is created when the test says so. */
+    function starting(list: LightToolClient["listLightTools"], over: { orgId?: string | null; client?: Record<string, ClientTool>; withoutChat?: Set<string>; shared?: () => Promise<boolean> } = {}) {
+      let made!: (id: string) => void;
+      let lost!: (err: Error) => void;
+      let exists = false;
+      const chat = new Promise<string>((resolve, reject) => {
+        made = (id) => ((exists = true), resolve(id));
+        lost = reject;
+      });
+      chat.catch(() => undefined);
+      const runLightTool = vi.fn(async (_req: unknown) => create(RunLightToolResponseSchema, { content: "server says", class: UNTRUSTED_READ }));
+      const send = vi.fn(async () => ({ content: "sent" }));
+      const shared = vi.fn(over.shared ?? (async () => (await chat) !== "chat-1"));
+      const tools = createLightTools({
+        light: { listLightTools: list, runLightTool } as unknown as LightToolClient,
+        chatId: () => chat,
+        client: over.client ?? { find_chats: async () => ({ content: "found" }), send_to_chat: send },
+        fallback: [],
+        shared,
+        newChat: { projectId: "p1", orgId: over.orgId === undefined ? "o1" : over.orgId, exists: () => exists },
+        withoutChat: over.withoutChat,
+      });
+      return { tools, made, lost, runLightTool, send, shared };
+    }
+    const listed = () => create(ListLightToolsResponseSchema, { tools: LIST, instructions: "<how>", untrustedNotice: "<notice>" });
+
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("lists by project and organization at once, asking nothing of the chat; a later connection lists by the chat", async () => {
+      const list = vi.fn(async (_req: unknown) => listed());
+      const t = starting(list as never);
+      expect((await t.tools.prepare()).definitions.map((d) => d.name)).toEqual(LIST.map((x) => x.name));
+      expect(list.mock.calls.map(([req]) => req)).toEqual([{ projectId: "p1", orgId: "o1" }]);
+      expect(t.shared).not.toHaveBeenCalled();
+      t.made("chat-1");
+      await t.tools.prepare();
+      expect(list.mock.calls.at(-1)![0]).toEqual({ chatId: "chat-1" });
+      expect(t.shared).toHaveBeenCalledTimes(1);
+    });
+
+    it("a new chat's list comes with the server's words alone; listed by the chat, not being able to tell who reads it is said", async () => {
+      const t = starting((async () => listed()) as never, { shared: async () => Promise.reject(new Error("down")) });
+      expect((await t.tools.prepare()).instructions).toBe("<how>");
+      t.made("chat-1");
+      expect((await t.tools.prepare()).instructions).toContain("could not check who else can read this chat");
+    });
+
+    it.each([Code.InvalidArgument, Code.Unimplemented, Code.NotFound, Code.Internal])("on error %s it lists by the chat once that exists, as before", async (code) => {
+      const list = vi.fn(async (req: { chatId?: string }) => {
+        if (!req.chatId) throw new ConnectError("no", code);
+        return listed();
+      });
+      const t = starting(list as never);
+      const prepared = t.tools.prepare();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(list).toHaveBeenCalledTimes(1);
+      t.made("chat-1");
+      expect((await prepared).definitions).toHaveLength(LIST.length);
+      expect(list.mock.calls.map(([r]) => r)).toEqual([{ projectId: "p1", orgId: "o1" }, { chatId: "chat-1" }]);
+    });
+
+    it("a project list that never answers is given up after 4 s; an organization not known is not guessed", async () => {
+      const list = vi.fn((req: { chatId?: string }) => (req.chatId ? Promise.resolve(listed()) : new Promise(() => undefined)));
+      const t = starting(list as never);
+      const prepared = t.tools.prepare();
+      t.made("chat-1");
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect((await prepared).definitions).toHaveLength(LIST.length);
+
+      const unknown = vi.fn(async (_req: unknown) => listed());
+      const u = starting(unknown as never, { orgId: null });
+      u.made("chat-1");
+      await u.tools.prepare();
+      expect(unknown.mock.calls.map(([r]) => r)).toEqual([{ chatId: "chat-1" }]);
+    });
+
+    it("a tool called first runs once the chat exists, and still asks who can read it", async () => {
+      const t = starting((async () => listed()) as never);
+      await t.tools.prepare();
+      t.tools.personSpoke();
+      const found = t.tools.run("gmail_search", "{}");
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(t.runLightTool).not.toHaveBeenCalled();
+      t.made("chat-1");
+      expect((await found).content).toBe("server says");
+      expect(t.runLightTool).toHaveBeenCalledTimes(1);
+      expect(t.shared).toHaveBeenCalledTimes(1);
+
+      const s = starting((async () => listed()) as never, { shared: async () => true });
+      await s.tools.prepare();
+      s.made("chat-1");
+      expect((await s.tools.run("gmail_search", "{}")).content).toContain("other people can read this chat");
+      expect(s.runLightTool).not.toHaveBeenCalled();
+    });
+
+    it("says plainly that nothing was done when the chat is late or could not be made, and never does it later", async () => {
+      const t = starting((async () => listed()) as never);
+      await t.tools.prepare();
+      t.tools.personSpoke();
+      const late = t.tools.run("send_to_chat", "{}");
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await late).toMatchObject({ isError: true, content: expect.stringContaining("still being created") });
+      t.made("chat-1");
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(t.send).not.toHaveBeenCalled();
+      expect((await t.tools.run("send_to_chat", "{}")).content).toBe("sent");
+
+      const f = starting((async () => listed()) as never);
+      await f.tools.prepare();
+      f.tools.personSpoke();
+      f.lost(new Error("no"));
+      expect(await f.tools.run("send_to_chat", "{}")).toMatchObject({ isError: true, content: expect.stringContaining("could not be created") });
+      expect(f.send).not.toHaveBeenCalled();
+    });
+
+    it("a tool that needs no chat does not wait for it", async () => {
+      const t = starting((async () => create(ListLightToolsResponseSchema, { tools: [tool("pr_status", UNTRUSTED_READ, CLIENT)] })) as never, { client: { pr_status: async () => ({ content: "open" }) }, withoutChat: new Set(["pr_status"]) });
+      await t.tools.prepare();
+      expect((await t.tools.run("pr_status", "{}")).content).toContain("open");
+    });
+  });
+
+  it("answers inside the voice server's 20 s: a lookup as failed, an action as not confirmed; a lookup that never arrived withholds nothing", async () => {
+    vi.useFakeTimers();
+    try {
+      let answer!: (r: { content: string }) => void;
+      const t = setup({ client: { find_chats: () => new Promise((r) => (answer = r)), send_to_chat: () => new Promise(() => undefined) } });
+      await t.tools.prepare();
+      const read = t.tools.run("find_chats", "{}");
+      await vi.advanceTimersByTimeAsync(18_000);
+      expect(await read).toMatchObject({ isError: true, content: expect.stringContaining("too long") });
+      answer({ content: "found" });
+      const act = t.tools.run("send_to_chat", "{}");
+      await vi.advanceTimersByTimeAsync(18_000);
+      const said = await act;
+      expect(said.isError).toBeFalsy();
+      expect(said.content).toContain("Not confirmed");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe("after untrusted text", () => {

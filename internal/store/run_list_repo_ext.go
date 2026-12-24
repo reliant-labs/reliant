@@ -40,6 +40,17 @@ import (
 // payload, looked up for agent.start_run chats alone, by chat id
 // (idx_trigger_events_chat), so every other row pays nothing. The parent's
 // title is owner-scoped: a parent that is not the caller's contributes none.
+//
+// activity_at is the last activity the run's own row and its root workflow's
+// row record, so ordering by it costs no read past them. chats.last_active
+// alone is not activity: only a rename or a state change (archive, restore)
+// writes it, so a chat in use for weeks keeps the last_active it was created
+// with. The root workflow's row moves with every turn: a turn starts its
+// worker and, ending, stamps completed_at (a later turn revives it). What
+// neither row records is a message in a run still going; ListRuns adds the
+// newest message for the rows of the page alone (runPageSQL).
+// chats.updated_at is left out on purpose: marking a chat read and pinning
+// its machine move it, and neither is activity in the run.
 const runRowsSQL = `
     SELECT
         c.id AS chat_id,
@@ -48,7 +59,9 @@ const runRowsSQL = `
         c.project_id,
         c.created_at,
         c.last_active,
+        GREATEST(c.last_active, rw.completed_at, rw.worker_started_at, rw.worker_stopped_at) AS activity_at,
         rw.completed_at AS completed_at,
+        rw.failure_detail AS failure_detail,
         COALESCE(rw.workflow_name, c.workflow_name, '')::text AS workflow_name,
         rw.outcome AS outcome,
         rw.run_outcome AS run_outcome,
@@ -154,6 +167,9 @@ func runStateChatsSQL(userID string, states []core.RunDisplayState) (string, []a
 
 var runRowColumns = columnsOf[runRow]("r")
 
+// runPageColumns are runRow's columns of a cut page (listRunsQuery).
+var runPageColumns = columnsOf[runRow]("p")
+
 // selectRuns selects runRow's columns over the runs of userID, narrowed to
 // the children of parentChatID when it is set.
 func selectRuns(db orm.Context, userID string, parentChatID *string, distinctOn string) *bun.SelectQuery {
@@ -228,7 +244,7 @@ func ListRuns(ctx context.Context, db orm.Context, filters core.RunListFilters) 
 		return nil, false, fmt.Errorf("a page cursor cannot be combined with last-active ordering")
 	}
 
-	var rows []runRow
+	var rows []runPageRow
 	if err := listRunsQuery(db, filters).Scan(ctx, &rows); err != nil {
 		return nil, false, fmt.Errorf("failed to list runs: %w", err)
 	}
@@ -236,11 +252,50 @@ func ListRuns(ctx context.Context, db orm.Context, filters core.RunListFilters) 
 	if hasMore {
 		rows = rows[:limit]
 	}
-	return runItems(rows), hasMore, nil
+	base := make([]runRow, len(rows))
+	for i, row := range rows {
+		base[i] = row.runRow
+	}
+	items := runItems(base)
+	for i, row := range rows {
+		items[i].LastActivityAt = row.LastActivityAt
+	}
+	return items, hasMore, nil
 }
 
-// listRunsQuery selects ListRuns' page of filters, and one row more.
+// runPageRow is a row of ListRuns' page: the run, and its last activity
+// with its newest message counted (runPageSQL).
+type runPageRow struct {
+	runRow
+	LastActivityAt time.Time `bun:"last_activity_at"`
+}
+
+// runPageSQL is a page row's last activity: its activity_at, or its newest
+// message when that is later. It is read for the rows of the page alone,
+// after the page is cut, one probe of idx_messages_chat_created_at each (max
+// is planned as that index's first entry), so it costs at most Limit+1
+// probes whatever the account holds. Ordered by it instead, the list would
+// probe every chat the account owns: 185k on the heaviest one.
+const runPageSQL = `GREATEST(p.activity_at, (SELECT max(m.created_at) FROM messages m WHERE m.chat_id = p.chat_id)) AS last_activity_at`
+
+// runListOrder is the run list's order over the rows aliased alias.
+func runListOrder(q *bun.SelectQuery, alias string, byLastActive bool) *bun.SelectQuery {
+	if byLastActive {
+		q = q.OrderExpr(alias + ".activity_at DESC NULLS LAST")
+	}
+	return q.OrderExpr(alias + ".created_at DESC, " + alias + ".chat_id DESC")
+}
+
+// listRunsQuery selects ListRuns' page of filters, and one row more, each
+// with its last activity (runPageSQL).
 func listRunsQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQuery {
+	page := listRunsPageQuery(db, filters)
+	q := db.Bun().NewSelect().TableExpr("(?) AS p", page).ColumnExpr(runPageColumns).ColumnExpr(runPageSQL)
+	return runListOrder(q, "p", filters.ByLastActive)
+}
+
+// listRunsPageQuery selects the rows of ListRuns' page, and one row more.
+func listRunsPageQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQuery {
 	q := selectRuns(db, filters.UserID, filters.ParentChatID, "")
 	if !filters.IncludeArchived {
 		q = q.Where("r.chat_state IS DISTINCT FROM ?", core.ChatStateArchived)
@@ -281,11 +336,8 @@ func listRunsQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQuery
 	if filters.After != nil {
 		q = q.Where("(r.created_at, r.chat_id) < (?, ?)", filters.After.CreatedAt, filters.After.ChatID)
 	}
-	if filters.ByLastActive {
-		q = q.OrderExpr("r.last_active DESC NULLS LAST")
-	}
 	// One extra row tells us whether another page exists without a count.
-	return q.OrderExpr("r.created_at DESC, r.chat_id DESC").Limit(int64(filters.Limit + 1))
+	return runListOrder(q, "r", filters.ByLastActive).Limit(int64(filters.Limit + 1))
 }
 
 // LastRunPerWorkflow returns each workflow name's newest run, ordered by
@@ -438,7 +490,9 @@ type runRow struct {
 	ProjectID       string                   `bun:"project_id"`
 	CreatedAt       time.Time                `bun:"created_at"`
 	LastActive      time.Time                `bun:"last_active"`
+	ActivityAt      time.Time                `bun:"activity_at"`
 	CompletedAt     *time.Time               `bun:"completed_at"`
+	FailureDetail   *string                  `bun:"failure_detail"`
 	WorkflowName    string                   `bun:"workflow_name"`
 	Outcome         *string                  `bun:"outcome"`
 	RunOutcome      *string                  `bun:"run_outcome"`
@@ -469,6 +523,7 @@ func runItems(rows []runRow) []*core.RunListItem {
 			CreatedAt:       row.CreatedAt,
 			LastActive:      row.LastActive,
 			CompletedAt:     row.CompletedAt,
+			FailureDetail:   deref(row.FailureDetail),
 			Outcome:         deref(row.Outcome),
 			RunOutcome:      deref(row.RunOutcome),
 			Activity:        int(row.Activity),

@@ -502,6 +502,10 @@ func TestLightTools_ListedForAChatNotStartedYet(t *testing.T) {
 	conn := e.connectGitHub()
 	e.gh.set(func(g *fakeGitHub) { g.seen = nil })
 	same(e.f.Owner, true, "GitHub connected")
+	e.sql(`UPDATE connections SET status = 'needs_reauth' WHERE id = ?`, conn.ID)
+	same(e.f.Owner, false, "GitHub needs reconnecting")
+	assert.Contains(t, list(e.f.Owner, &pb.ListLightToolsRequest{ProjectId: e.f.ProjectID}).GetInstructions(), "GitHub issues: connected, but its access expired")
+	e.sql(`UPDATE connections SET status = 'active' WHERE id = ?`, conn.ID)
 
 	prev := orgpolicy.EnforcementOf(orgpolicy.PointIntegrations)
 	orgpolicy.SetProcessEnforcement(orgpolicy.PointIntegrations, orgpolicy.EnforcementEnforce)

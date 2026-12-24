@@ -112,6 +112,7 @@ func (s *Service) startChat(
 
 	spec := launch.Spec{
 		GeneralChat: msg.GetGeneralChat(),
+		PhoneChat:   msg.GetPhoneChat(),
 		OwnerUserID: userID,
 		ProjectID:   msg.ProjectId,
 		WorktreeID:  msg.WorktreeId,

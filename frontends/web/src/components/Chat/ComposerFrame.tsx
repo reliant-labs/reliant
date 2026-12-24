@@ -31,6 +31,7 @@ export function ComposerFrame({ children, containerRef, streaming, pendingQuesti
                 dragging && "bg-[var(--chat-drag-bg,var(--transparent-button-hover))]",
               )}
               data-onboarding="chat-input"
+              data-composer
               onClick={onClick}
               {...dragHandlers}
             >

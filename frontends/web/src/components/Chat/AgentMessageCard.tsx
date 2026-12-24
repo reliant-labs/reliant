@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from "react";
-import { ChevronRight, Bot, Workflow } from "lucide-react";
+import { ChevronRight, Bot } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { AgentMessageKind, ContentBlockType } from "../../gen/reliant/v1/chat_pb";
 import type { Message } from "../../api/client";
 import { agentMessageSubject } from "../../lib/agentMessageSubject";
@@ -80,7 +81,7 @@ function AgentMailCard({ message, onSelectThread }: Omit<AgentMessageCardProps, 
   const fromRun = isRunMessage(message);
   const title = sender?.title || (fromRun ? "another run" : "another agent");
   const openRun = useOpenRun();
-  const Icon = fromRun ? Workflow : Bot;
+  const Icon = fromRun ? WorkflowsIcon : Bot;
   const openSender =
     sender?.threadId && fromRun
       ? () => void openRun(sender.threadId)
