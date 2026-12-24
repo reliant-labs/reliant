@@ -433,7 +433,7 @@ type ChatCursor struct {
 	ChatID     string
 }
 
-// ChatOrgs is a set of orgs, and whether the chats with no org are in it.
+// ChatOrgs is a set of orgs, and whether the chats (or runs) with no org are in it.
 type ChatOrgs struct {
 	IDs        []string
 	Unassigned bool
