@@ -92,6 +92,7 @@ func TestRebuildablePath_Entries(t *testing.T) {
 		".forge/generate-hooks/integrations.log":                        true,
 		".forge/fixtures/frontends/web/generated-from.json":             true,
 		".forge/generate-memo.json":                                     true,
+		".forge/scaffolded-absent.json":                                 true,
 		".forge/failed-generate/error.txt":                              true,
 		".forge/failed-generate/secrets/dev.yaml":                       false, // the never-list still wins
 		"gen/forge_descriptor/.generated-from":                          true,
