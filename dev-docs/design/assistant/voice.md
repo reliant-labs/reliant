@@ -318,7 +318,9 @@ text chats.
 - **`ListChats` pages** with `page_token`: from the most recently active chat to
   the least, then the chats active since the first page was read, oldest activity
   first. A chat that moves while the list is read is therefore never missed, and
-  can come twice: keep the later copy. There is no total count.
+  can come twice: keep the later copy. There is no total count. A token names
+  only chats the caller may read. When the membership of an organization cannot be
+  checked, the page fails as unavailable: ask for the same page again.
 
 #### Marking rollout check and recovery
 

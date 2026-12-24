@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // liveChatsPlanSeed is prod's chat shape on 2026-11-18, scaled down: one user
@@ -147,4 +149,46 @@ func TestPhoneChatListReadsItsIndex(t *testing.T) {
 	var listed int
 	require.NoError(t, raw.QueryRowContext(ctx, `SELECT count(*) FROM (`+phoneChatsStatement+`) l`, "lc-u").Scan(&listed))
 	require.Equal(t, 20, listed)
+}
+
+// chatOrgsStatement is store.ListChatOrgs for lc-u.
+const chatOrgsStatement = `WITH RECURSIVE found AS (
+    (SELECT org_id FROM chats WHERE user_id = 'lc-u' AND org_id IS NOT NULL ORDER BY org_id LIMIT 1)
+    UNION ALL
+    SELECT (SELECT c.org_id FROM chats c WHERE c.user_id = 'lc-u' AND c.org_id > found.org_id ORDER BY c.org_id LIMIT 1)
+    FROM found WHERE found.org_id IS NOT NULL
+)
+SELECT org_id FROM found WHERE org_id IS NOT NULL LIMIT 10`
+
+// The orgs of a person's chats are found by one index lookup each, not by
+// reading their chats.
+func TestListChatOrgs(t *testing.T) {
+	t.Parallel()
+
+	repo, raw, cleanup := SetupTestDBWithRawDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	_, err := raw.ExecContext(ctx, liveChatsPlanSeed)
+	require.NoError(t, err)
+	orgs, err := store.ListChatOrgs(ctx, repo.ORM(), "lc-u", 10)
+	require.NoError(t, err)
+	require.Empty(t, orgs, "chats with no org name none")
+
+	_, err = raw.ExecContext(ctx, `UPDATE chats SET org_id = CASE WHEN user_id = 'lc-u2' THEN 'other' WHEN state = 3 THEN 'b' ELSE 'a' END WHERE id <> 'lc-c1'`)
+	require.NoError(t, err)
+	_, err = raw.ExecContext(ctx, `ANALYZE chats`)
+	require.NoError(t, err)
+	orgs, err = store.ListChatOrgs(ctx, repo.ORM(), "lc-u", 10)
+	require.NoError(t, err)
+	require.Equal(t, []string{"a", "b"}, orgs)
+	orgs, err = store.ListChatOrgs(ctx, repo.ORM(), "lc-u", 1)
+	require.NoError(t, err)
+	require.Equal(t, []string{"a"}, orgs)
+
+	conn, err := raw.Conn(ctx)
+	require.NoError(t, err)
+	defer conn.Close()
+	plan := explainLines(t, ctx, conn, `EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) `+chatOrgsStatement)
+	require.Contains(t, plan, "idx_chats_user_org", "Plan:\n%s", plan)
+	require.NotContains(t, plan, "Seq Scan on chats", "Plan:\n%s", plan)
 }
