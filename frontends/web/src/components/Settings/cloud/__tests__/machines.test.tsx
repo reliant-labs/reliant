@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -99,6 +99,7 @@ vi.mock('@/services/controlPlane/environments', () => ({
 import { MachinesSection, daemonDisplayName } from '@/components/Settings/cloud/machines'
 import { DaemonLifecyclePhase, DaemonStatus } from '@/gen/reliant/v1/daemon_registry_pb'
 import { DaemonUpgradeState, MachineHealthState } from '@/gen/reliant/v1/tools_daemon_pb'
+import { useWelcomeOnScreen } from '@/components/Onboarding/welcomeOnScreen'
 import { setTransport } from '@/lib/connect'
 import { cpDaemonHandlers } from '@/test/cpDaemonTransport'
 import { daemonRegistryTransport } from '@/test/daemonRegistry'
@@ -156,6 +157,8 @@ describe('MachinesSection', () => {
     // It waits for the computer being set up, and there is nothing to filter.
     expect(screen.getByTestId('pair-machine-panel')).toHaveAttribute('data-mode', 'add')
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    // The Setup Guide keeps to its pill, off the steps.
+    expect(useWelcomeOnScreen.getState().onScreen).toBe(true)
   })
 
   // Without a control plane the section is NOT a dead end: registered
@@ -184,6 +187,7 @@ describe('MachinesSection', () => {
       daemons: [{ daemonId: 'd1', hostname: 'laptop', daemonType: 'external', status: DaemonStatus.ACTIVE }],
     })
     renderSection()
+    await waitFor(() => expect(useWelcomeOnScreen.getState().onScreen).toBe(false))
 
     expect(
       await screen.findByRole('heading', {

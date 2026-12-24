@@ -53,6 +53,7 @@ import Button from "@/components/forge-ui/button";
 import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
 import { SettingsPageHeader } from "../SettingsPageHeader";
 import { SectionIntro } from "@/components/Onboarding/SectionIntro";
+import { useAnnounceWelcome } from "@/components/Onboarding/welcomeOnScreen";
 import {
   Badge,
   Card,
@@ -474,6 +475,8 @@ export function MachinesSection() {
   const machinesQ = useQuery(daemonListQuery({ staleTime: 10_000 }));
   const machineOrgs = useMachineOrgs();
   const noMachines = !!machinesQ.data && machineOrgs.inActiveOrg(machinesQ.data).length === 0;
+  // The welcome's Build an app leads here: an open Setup Guide would cover the steps.
+  useAnnounceWelcome(!selectedId && (noMachines || machinesQ.isLoading));
 
   return (
     <div>

@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * Whether the first-run welcome (WelcomePanel.tsx) has the page, or is about to.
+ * Whether the first-run welcome (WelcomePanel.tsx), or the first computer's
+ * setup it leads to (Settings/cloud/machines.tsx), has the page or is about to.
  *
  * A new account's Setup Guide starts open, and a press outside it folds it for
  * good: beside the welcome it would cover the page, then be spent by the first
  * click on it. So the guide waits as its pill while this is true
- * (OnboardingChecklist.tsx) and opens once the welcome is gone.
+ * (OnboardingChecklist.tsx) and opens once they are gone.
  */
 
 import { useLayoutEffect } from "react";

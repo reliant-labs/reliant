@@ -103,6 +103,12 @@ async function mockGrpcRoutes(page: Page) {
     }),
   );
 
+  // The machine's home folder: the server always answers a listing with the
+  // absolute path it resolved, and the default project is made under it.
+  await page.route('**/reliant.v1.FileSystemService/ListDirectory', (route: Route) =>
+    route.fulfill({ json: { path: '/Users/alice', entries: [] } }),
+  );
+
   // CreateProject → success stub.
   await page.route('**/reliant.v1.ProjectService/CreateProject', (route: Route) => {
     const project = { id: 'proj_test_1', name: 'test-project', path: '/tmp/test' };
@@ -923,7 +929,7 @@ test.describe('Onboarding – Project-choice branch selection', () => {
       await expect(dialog.getByText('Setting up your project')).toBeVisible({ timeout: 10_000 });
       await expect
         .poll(() => createProject.requests)
-        .toEqual([expect.objectContaining({ name: 'my-project' })]);
+        .toEqual([expect.objectContaining({ name: 'my-project', path: '/Users/alice/Projects/my-project' })]);
 
       createProject.release();
 
