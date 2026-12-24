@@ -94,6 +94,20 @@ type terminalSubscribeAck struct {
 	Error string `json:"error,omitempty"`
 }
 
+// terminalSubscribeRefusal reads an answer to a terminal.subscribe: why the
+// session is not being forwarded, "" when it is. NATS itself answers a request
+// nobody received, with an empty message and status 503.
+func terminalSubscribeRefusal(reply *nats.Msg) string {
+	if len(reply.Data) == 0 && reply.Header.Get("Status") == "503" {
+		return nats.ErrNoResponders.Error()
+	}
+	var ack terminalSubscribeAck
+	if err := json.Unmarshal(reply.Data, &ack); err != nil {
+		return ""
+	}
+	return ack.Error
+}
+
 // SubscribeResumableTerminalOutput implements ResumableTerminalRouter.
 func (r *NATSDaemonRouter) SubscribeResumableTerminalOutput(ctx context.Context, userID, sessionID string) (<-chan *TerminalOutputEvent, func(), bool, error) {
 	daemonID, err := r.resolveTerminalDaemonID(ctx, userID)
@@ -101,14 +115,14 @@ func (r *NATSDaemonRouter) SubscribeResumableTerminalOutput(ctx context.Context,
 		return nil, nil, false, err
 	}
 	t := &terminalResubscriber{
-		r: r, userID: userID, daemonID: daemonID, sessionID: sessionID, opening: true,
-		connected: make(chan time.Time, 1), dropped: make(chan struct{}, 1),
+		r: r, userID: userID, daemonID: daemonID, sessionID: sessionID, openedAt: time.Now(),
+		connected: make(chan time.Time, 1), dropped: make(chan struct{}, 1), opened: make(chan string, 1),
 	}
 	// Listening first, then the stream identified, then the subscribe: a
 	// stream that changes at any point from here on is noticed.
-	stopListening := t.listen(ctx)
+	stopListening, reply := t.listen(ctx)
 	t.stream = t.currentStream(ctx)
-	queue, stop, err := r.openTerminalOutput(ctx, userID, daemonID, sessionID)
+	queue, stop, err := r.openTerminalOutput(ctx, userID, daemonID, sessionID, reply)
 	if err != nil {
 		stopListening()
 		return nil, nil, false, err
@@ -149,13 +163,20 @@ type terminalResubscriber struct {
 	// says one ended.
 	connected chan time.Time
 	dropped   chan struct{}
+	// opened gets the answer to the subscribe the terminal opened with: why no
+	// gateway took it, or "" from one that did. One that predates the
+	// acknowledgement took it and never says so. Nil once the terminal has
+	// subscribed again, when a late answer means nothing.
+	opened chan string
 
 	// stream identifies the stream the terminal is subscribed on: its
-	// lease's attached_at.
+	// lease's attached_at. Zero while it is on none.
 	stream time.Time
-	// opening is set until the first resubscribe: stream was read as the
-	// terminal opened, and its subjects may not have been live yet.
-	opening bool
+	// openAcked is set from a gateway acknowledging the opening subscribe
+	// until the terminal has subscribed again. It may have been the stream
+	// before this one that took it.
+	openAcked bool
+	openedAt  time.Time
 	// unannounced is a newer stream a check found by itself, and since when;
 	// see terminalStreamSettle.
 	unannounced      time.Time
@@ -168,8 +189,9 @@ type terminalResubscriber struct {
 }
 
 // listen subscribes to the gateway's connected and disconnected events for the
-// daemon. One that cannot be heard costs promptness only (run's timer).
-func (t *terminalResubscriber) listen(ctx context.Context) (stop func()) {
+// daemon, and to the answer to the opening subscribe on reply. An event that
+// cannot be heard costs promptness only (run's timer).
+func (t *terminalResubscriber) listen(ctx context.Context) (stop func(), reply string) {
 	var subs []*nats.Subscription
 	hear := func(event daemonwire.EventType, handle nats.MsgHandler) {
 		sub, err := t.r.nc.Subscribe(daemonwire.Subject(t.daemonID, event), handle)
@@ -199,11 +221,24 @@ func (t *terminalResubscriber) listen(ctx context.Context) (stop func()) {
 		default:
 		}
 	})
+	inbox, opened := t.r.nc.NewInbox(), t.opened
+	sub, err := t.r.nc.Subscribe(inbox, func(msg *nats.Msg) {
+		select {
+		case opened <- terminalSubscribeRefusal(msg):
+		default: // the first answer is the one
+		}
+	})
+	if err != nil {
+		logging.WarnContext(ctx, "[NATSDaemonRouter] cannot hear whether a terminal's subscribe was taken",
+			"daemon_id", t.daemonID, "session_id", t.sessionID, "error", err)
+	} else {
+		subs, reply = append(subs, sub), inbox
+	}
 	return func() {
 		for _, sub := range subs {
 			_ = sub.Unsubscribe()
 		}
-	}
+	}, reply
 }
 
 func (t *terminalResubscriber) run(ctx context.Context) {
@@ -213,7 +248,16 @@ func (t *terminalResubscriber) run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case refusal := <-t.opened:
+			t.openAnswered(ctx, refusal)
 		case registered := <-t.connected:
+			// NATS sends the answer first; the two reach here on goroutines
+			// of their own.
+			select {
+			case refusal := <-t.opened:
+				t.openAnswered(ctx, refusal)
+			default:
+			}
 			t.checkSoon = false
 			t.announced(ctx, registered)
 		case <-t.dropped:
@@ -255,6 +299,21 @@ func (t *terminalResubscriber) check(ctx context.Context) {
 	}
 }
 
+// openAnswered handles the answer to the subscribe the terminal opened with.
+// One nobody took leaves the terminal on no stream: it opened between a
+// stream's lease and its subjects, or as a stream ended. The next stream
+// announced, or found by a check, is then a new one like any other.
+func (t *terminalResubscriber) openAnswered(ctx context.Context, refusal string) {
+	if refusal == "" {
+		t.openAcked = true
+		return
+	}
+	logging.InfoContext(ctx, "[NATSDaemonRouter] No gateway took a terminal's subscribe; subscribing again once its daemon's stream is live",
+		"daemon_id", t.daemonID, "session_id", t.sessionID, "reason", refusal)
+	t.stream = time.Time{}
+	t.checkSoon = true
+}
+
 // announced handles a gateway saying it registered a stream of the daemon's,
 // which it does once the stream's subjects are live.
 func (t *terminalResubscriber) announced(ctx context.Context, registered time.Time) {
@@ -264,9 +323,11 @@ func (t *terminalResubscriber) announced(ctx context.Context, registered time.Ti
 	// reach the announced one and take the newer for done; its own
 	// announcement is coming.
 	superseded := !registered.IsZero() && stream.After(registered)
-	// Announced only now, the stream the terminal opened on may have been too
-	// new to take its subscribe.
-	subscribed := stream.Equal(t.stream) && !t.opening
+	// Announced only now, the stream read as the terminal opened may not have
+	// been live yet, and the one before it took the subscribe. Asking again is
+	// harmless to a gateway that acknowledges; one that does not would send
+	// everything twice if it was this stream after all.
+	subscribed := stream.Equal(t.stream) && !t.openAcked
 	if stream.IsZero() || superseded || subscribed {
 		t.checkSoon = true
 		return
@@ -285,6 +346,10 @@ func (t *terminalResubscriber) answered(ctx context.Context) {
 		t.checkSoon = t.away()
 	case stream.Equal(t.stream):
 		t.unannounced = time.Time{}
+		// Once, in case its announcement was lost: see announced.
+		if t.openAcked && time.Since(t.openedAt) >= terminalStreamSettle && t.resubscribe(ctx) {
+			t.opened, t.openAcked = nil, false
+		}
 		if t.away() {
 			t.resumed(ctx) // the gateway was unreachable, its stream intact
 		}
@@ -307,7 +372,8 @@ func (t *terminalResubscriber) follow(ctx context.Context, stream time.Time) {
 		t.pause(ctx)
 		return
 	}
-	t.stream, t.opening, t.unannounced = stream, false, time.Time{}
+	t.stream, t.unannounced = stream, time.Time{}
+	t.opened, t.openAcked = nil, false
 	logging.InfoContext(ctx, "[NATSDaemonRouter] Terminal subscribed again on its daemon's new stream",
 		"user_id", t.userID, "daemon_id", t.daemonID, "session_id", t.sessionID, "stream", stream)
 	t.resumed(ctx)
@@ -333,10 +399,9 @@ func (t *terminalResubscriber) resubscribe(ctx context.Context) bool {
 		observability.NATSErrorsTotal.WithLabelValues("daemon.terminal.subscribe", "publish").Inc()
 		return false
 	default:
-		var ack terminalSubscribeAck
-		if json.Unmarshal(reply.Data, &ack) == nil && ack.Error != "" {
+		if refusal := terminalSubscribeRefusal(reply); refusal != "" {
 			logging.InfoContext(ctx, "[NATSDaemonRouter] Gateway could not take a terminal's resubscribe",
-				"daemon_id", t.daemonID, "session_id", t.sessionID, "error", ack.Error)
+				"daemon_id", t.daemonID, "session_id", t.sessionID, "error", refusal)
 			return false
 		}
 	}

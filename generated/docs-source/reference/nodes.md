@@ -274,6 +274,7 @@ Send a prompt to a language model and get a response
 | `trace_parent` | string | - |
 | `thinking_level` | string | - |
 | `continuation` | string | - |
+| `group_folder` | object | - |
 
 ---
 

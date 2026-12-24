@@ -21,7 +21,6 @@ import {
   GitBranch,
   Cpu,
   Brain,
-  Workflow,
   TerminalSquare,
   Settings,
   Repeat,
@@ -31,6 +30,7 @@ import {
   Copy,
   Share2,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { slashCommands as registryCommands } from "../lib/commands";
 import { useShortcutHost } from "./useShortcutHost";
 import { effectiveBinding, useShortcutsStore } from "../store/shortcutsStore";
@@ -45,7 +45,7 @@ const ICONS: Record<string, React.ReactNode> = {
   "search-chats": <Search className="h-4 w-4" />,
   "change-model": <Cpu className="h-4 w-4" />,
   "change-thinking": <Brain className="h-4 w-4" />,
-  "change-workflow": <Workflow className="h-4 w-4" />,
+  "change-workflow": <WorkflowsIcon className="h-4 w-4" />,
   "toggle-terminal": <TerminalSquare className="h-4 w-4" />,
   "show-changes": <GitBranch className="h-4 w-4" />,
   settings: <Settings className="h-4 w-4" />,

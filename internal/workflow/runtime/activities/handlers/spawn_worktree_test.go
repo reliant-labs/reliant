@@ -283,7 +283,7 @@ func TestEnsureBatchWorkspace_ResumedSubAgentGetsItsHandArchivedWorktreeBack(t *
 	calls := []message.ToolCall{bashCall("git status")}
 	runsAll := func(message.ToolCall) bool { return false }
 
-	got := a.ensureBatchWorkspace(ctx, rtx, calls, runsAll)
+	got := a.ensureBatchWorkspace(ctx, rtx, calls, runsAll, "")
 	require.Empty(t, got.blocked)
 	require.Equal(t, 1, executor.ensureCount())
 	req := executor.ensures[0]
@@ -304,7 +304,7 @@ func TestEnsureBatchWorkspace_ResumedSubAgentGetsItsHandArchivedWorktreeBack(t *
 		m.SnapshotRefs = []string{"refs/reliant/wip/" + wtID + "/root/1"}
 		return true
 	}))
-	got = a.ensureBatchWorkspace(ctx, rtx, calls, runsAll)
+	got = a.ensureBatchWorkspace(ctx, rtx, calls, runsAll, "")
 	assert.Contains(t, got.blocked, "preserved work")
 	assert.Contains(t, got.blocked, `spawn_send to "parent"`)
 	assert.Contains(t, got.blocked, "branch `feature-x`")
@@ -475,7 +475,7 @@ func TestEnsureBatchWorkspace_ThreadBoundWorktree(t *testing.T) {
 	calls := []message.ToolCall{bashCall("git status")}
 	runsAll := func(message.ToolCall) bool { return false }
 
-	got := a.ensureBatchWorkspace(ctx, rtx, calls, runsAll)
+	got := a.ensureBatchWorkspace(ctx, rtx, calls, runsAll, "")
 	require.Equal(t, 1, executor.ensureCount())
 	req := executor.ensures[0]
 	assert.Equal(t, wt.Path, req.Path, "the thread's worktree, not the inherited project path")
@@ -492,7 +492,7 @@ func TestEnsureBatchWorkspace_ThreadBoundWorktree(t *testing.T) {
 	executor.ensure = func(req toolexec.WorkspaceEnsureRequest) (*toolexec.WorkspaceEnsureResponse, error) {
 		return &toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspaceFallback, Path: "/home/u", Detail: "branch 'feature-x' no longer exists"}, nil
 	}
-	got = a.ensureBatchWorkspace(ctx, rtx, calls, runsAll)
+	got = a.ensureBatchWorkspace(ctx, rtx, calls, runsAll, "")
 	assert.Empty(t, got.path, "the batch is not moved off the thread's workspace")
 	assert.Contains(t, got.note, `"feature-x"`)
 	assert.Contains(t, got.note, "no longer exists")
