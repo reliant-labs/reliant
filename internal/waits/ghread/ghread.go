@@ -362,8 +362,6 @@ type request struct {
 	what string
 }
 
-<<<<<<< HEAD
-=======
 // kind names the read for the polls metric: a fixed vocabulary, never an
 // id or a name from the path.
 func (req request) kind() string {
@@ -397,7 +395,6 @@ func statusClass(status int, err error) string {
 	}
 }
 
->>>>>>> refs/remotes/origin/main
 // answer is a read's outcome: the body of every page, or a 304.
 type answer struct {
 	pages       [][]byte
@@ -466,16 +463,6 @@ func (r *Reader) fetch(ctx context.Context, token string, req request) (answer, 
 		}
 		resp, body, err := r.do(ctx, token, next, etag)
 		if err != nil {
-<<<<<<< HEAD
-			return answer{}, err
-		}
-		if page == 1 && resp.StatusCode == http.StatusNotModified && etag != "" {
-			return answer{etag: etag, notModified: true, path: out.path}, nil
-		}
-		if resp.StatusCode < 200 || resp.StatusCode > 299 {
-			return answer{}, r.mapStatus(resp, body, req.what)
-		}
-=======
 			observability.WaitPolls.WithLabelValues(req.kind(), "error").Inc()
 			return answer{}, err
 		}
@@ -489,7 +476,6 @@ func (r *Reader) fetch(ctx context.Context, token string, req request) (answer, 
 			return answer{}, err
 		}
 		observability.WaitPolls.WithLabelValues(req.kind(), "200").Inc()
->>>>>>> refs/remotes/origin/main
 		if page == 1 {
 			out.etag = resp.Header.Get("ETag")
 		}
@@ -501,26 +487,17 @@ func (r *Reader) fetch(ctx context.Context, token string, req request) (answer, 
 			}
 		}
 	}
-<<<<<<< HEAD
-	if len(out.pages) > 1 {
-		// Page 1's ETag does not change when a later page does (a new
-		// review lands on the last), so a listing of several pages is never
-		// revalidated: it is read whole every time.
-=======
 	if req.paged && (len(out.pages) > 1 || fullPage(out.pages[0], req.listField)) {
 		// Page 1's ETag does not change when a later page does (a new
 		// review lands on the last), so a listing of several pages is never
 		// revalidated: it is read whole every time. Nor is a listing that
 		// fills page 1 exactly: its next item lands on a page 2 that does
 		// not exist yet, and page 1 would answer 304 without it.
->>>>>>> refs/remotes/origin/main
 		out.etag = ""
 	}
 	return out, nil
 }
 
-<<<<<<< HEAD
-=======
 // fullPage reports whether a listing's page holds perPage items or more. A
 // page it cannot count is treated as full: never revalidated, always read.
 func fullPage(raw []byte, field string) bool {
@@ -538,7 +515,6 @@ func fullPage(raw []byte, field string) bool {
 	return len(items) >= perPage
 }
 
->>>>>>> refs/remotes/origin/main
 // do sends one GET. Errors never carry the token.
 func (r *Reader) do(ctx context.Context, token string, target *url.URL, etag string) (*http.Response, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)

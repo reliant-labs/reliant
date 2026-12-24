@@ -86,27 +86,6 @@ export function useFloatingChromeInsets(): FloatingChromeInsets {
 }
 
 /**
- * For a page that puts something of its own between the top bar and the
- * transcript (the call screen): the transcript then starts at that, not under
- * the bar. `under` keeps more room below its last row. Always mounted, so that
- * turning it on does not start the transcript over.
- */
-export function TranscriptInsets({ active, under = 0, children }: { active: boolean; under?: number; children: ReactNode }) {
-  const insets = useContext(InsetsContext);
-  const control = useContext(ControlContext);
-  const ownInsets = useMemo(() => (active ? { top: 0, bottom: insets.bottom + under } : insets), [active, under, insets]);
-  const ownControl = useMemo(
-    () => (active && control ? { ...control, reportScrollEdges: (e: ScrollEdges) => control.reportScrollEdges({ top: false, bottom: e.bottom }) } : control),
-    [active, control],
-  );
-  return (
-    <ControlContext.Provider value={ownControl}>
-      <InsetsContext.Provider value={ownInsets}>{children}</InsetsContext.Provider>
-    </ControlContext.Provider>
-  );
-}
-
-/**
  * The glass both bars (and the pinned prompt strip) are made of. Opaque under
  * reduced transparency: a blur is exactly what that preference asks to drop.
  */
