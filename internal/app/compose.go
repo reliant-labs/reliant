@@ -1570,7 +1570,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		Chats:          store.NewChatExtStore(g.ORM()),
 		Owners:         g.Triggerowner(),
 		Firings:        store.NewTriggerEventExtStore(g.ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(g.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(g.ORM()), Carries: store.NewWorkflowCarryExtStore(g.ORM()), Triggers: store.NewTriggerExtStore(g.ORM()), FiringReads: store.NewTriggerEventExtStore(g.ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
+		WebhookSecrets: store.NewTriggerExtStore(g.ORM()), TriggerWrites: triggers.NewOwnerWrites(g.ORM(), g.UpdatePublisher()), Carries: store.NewWorkflowCarryExtStore(g.ORM()), Triggers: triggers.NewOwnerTriggers(g.ORM(), g.UpdatePublisher()), FiringReads: store.NewTriggerEventExtStore(g.ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(g.ORM()),
 		Pools:          store.NewMachinePoolExtStore(g.ORM()),
 		Syncer:         syncer,

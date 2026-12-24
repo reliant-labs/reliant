@@ -29,11 +29,11 @@ var howKindsAreAnnounced = map[reliantv1.InboxItemKind]string{
 	// expires silently.
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING: partly,
 	// Recorded failed (triggers.Stores), launched again (triggers.LaunchLedger),
-	// paused by the system (triggers.NewPauser). A person's own pause, resume
-	// or delete is not announced.
-	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED: partly,
-	// Paused (triggers.NewPauser), to the automation's owner. The org's
-	// admins, who are shown it too, and its resume are not announced.
+	// paused by the system (triggers.NewPauser), or edited, paused, resumed or
+	// deleted by its owner (triggers.OwnerWrites, OwnerTriggers).
+	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED: announced,
+	// Paused and resumed, to the automation's owner (as above). The org's
+	// admins, who are shown it too, are not told.
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT: partly,
 	// Marked, kept, approved, cancelled or reclaimed (worktreesweep.InboxMarks).
 	// Archiving or deleting a marked worktree by hand is not announced.

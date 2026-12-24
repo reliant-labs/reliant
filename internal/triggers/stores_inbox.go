@@ -24,6 +24,7 @@ const (
 	inboxLaunchFailed = "automation launch failed"
 	inboxSourceSignIn = "automation source sign-in"
 	inboxPaused       = "automation paused"
+	inboxEdited       = "automation edited"
 )
 
 // AnnounceLaunchFailed tells ev's owner's clients to read their Inbox when ev
@@ -171,4 +172,64 @@ func (p announcingPauser) SystemPauseTrigger(ctx context.Context, id, reason str
 		chatupdates.AnnounceInboxOf(ctx, p.inbox, inboxPaused, id, triggerOwner(p.db, id))
 	}
 	return paused, err
+}
+
+// OwnerWrites is a person's writes of their triggers, announced: only a
+// trigger that is on lists its failures, and an edit can turn one on or off,
+// rename it or move it to another project. A new trigger has no item yet.
+type OwnerWrites struct {
+	store.TriggerWritesExtStore
+	db    orm.Context
+	inbox chatupdates.UserRefetcher
+}
+
+// NewOwnerWrites is the writes over db, publishing through pub.
+func NewOwnerWrites(db orm.Context, pub core.UpdatePublisher) OwnerWrites {
+	return OwnerWrites{TriggerWritesExtStore: store.NewTriggerWritesExtStore(db), db: db, inbox: chatupdates.NewFromORM(db, db, pub)}
+}
+
+func (w OwnerWrites) EnableTrigger(ctx context.Context, id string, enabled bool) error {
+	if err := w.TriggerWritesExtStore.EnableTrigger(ctx, id, enabled); err != nil {
+		return err
+	}
+	chatupdates.AnnounceInboxOf(ctx, w.inbox, inboxEdited, id, triggerOwner(w.db, id))
+	return nil
+}
+
+func (w OwnerWrites) UpdateTriggerInOrg(ctx context.Context, t *core.Trigger, reads ...store.OrgRead) error {
+	if err := w.TriggerWritesExtStore.UpdateTriggerInOrg(ctx, t, reads...); err != nil {
+		return err
+	}
+	chatupdates.AnnounceInbox(ctx, w.inbox, t.UserID, inboxEdited, t.ID)
+	return nil
+}
+
+// OwnerTriggers is the trigger rows, a removal announced: it takes the
+// trigger's items with it.
+type OwnerTriggers struct {
+	store.TriggerExtStore
+	inbox chatupdates.UserRefetcher
+}
+
+// NewOwnerTriggers is the rows over db, publishing through pub.
+func NewOwnerTriggers(db orm.Context, pub core.UpdatePublisher) OwnerTriggers {
+	return OwnerTriggers{TriggerExtStore: store.NewTriggerExtStore(db), inbox: chatupdates.NewFromORM(db, db, pub)}
+}
+
+func (r OwnerTriggers) RemoveTrigger(ctx context.Context, id string) error {
+	// Read first: the row names its owner only while it exists.
+	trigger, readErr := r.TriggerExtStore.GetTrigger(ctx, id)
+	if err := r.TriggerExtStore.RemoveTrigger(ctx, id); err != nil {
+		return err
+	}
+	if errors.Is(readErr, core.ErrTriggerNotFound) {
+		return nil
+	}
+	chatupdates.AnnounceInboxOf(ctx, r.inbox, inboxEdited, id, func(context.Context) (string, error) {
+		if readErr != nil {
+			return "", readErr
+		}
+		return trigger.UserID, nil
+	})
+	return nil
 }

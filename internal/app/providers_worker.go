@@ -640,7 +640,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Repo:             catalogpin.Publishing(repo, d.CatalogPins, d.Publisher),
 		Chats:            store.NewChatExtStore(repo),
 		Firings:          store.NewTriggerEventExtStore(repo),
-		WebhookSecrets:   store.NewTriggerExtStore(repo), TriggerWrites: store.NewTriggerWritesExtStore(repo), Carries: store.NewWorkflowCarryExtStore(repo), Triggers: store.NewTriggerExtStore(repo), FiringReads: store.NewTriggerEventExtStore(repo), Registrations: store.NewTriggerRegistrationExtStore(repo),
+		WebhookSecrets:   store.NewTriggerExtStore(repo), TriggerWrites: triggers.NewOwnerWrites(repo, d.Publisher), Carries: store.NewWorkflowCarryExtStore(repo), Triggers: triggers.NewOwnerTriggers(repo, d.Publisher), FiringReads: store.NewTriggerEventExtStore(repo), Registrations: store.NewTriggerRegistrationExtStore(repo),
 		Owners:         d.Owners,
 		Projects:       projectaccess.NewFromORM(repo),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(repo),

@@ -103,4 +103,11 @@ func TestStoresAnnounceTheInbox(t *testing.T) {
 	}
 	step("paused", 1, pause)
 	step("paused already", 0, pause)
+
+	writes, rows := NewOwnerWrites(repo, repo.UpdatePublisher()), NewOwnerTriggers(repo, repo.UpdatePublisher())
+	step("resumed by its owner", 1, func() { require.NoError(t, writes.EnableTrigger(ctx, trigger.ID, true)) })
+	step("an edit that is refused", 0, func() { require.Error(t, writes.EnableTrigger(ctx, "no-such-trigger", true)) })
+	remove := func() { require.NoError(t, rows.RemoveTrigger(ctx, trigger.ID)) }
+	step("deleted", 1, remove)
+	step("deleted already", 0, remove)
 }
