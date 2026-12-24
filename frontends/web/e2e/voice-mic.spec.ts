@@ -34,16 +34,16 @@ test.use({
 });
 
 /** `late`: the microphone module is held back in the page until __letModuleIn(); Playwright does not route a worklet's request. */
-async function dictate(page: Page, { late }: { late: boolean }): Promise<void> {
+async function dictate(page: Page, { late, at = '/new', overlays = [] }: { late: boolean; at?: string; overlays?: string[] }): Promise<void> {
   await page.route('**/config.js', (route) =>
     route.fulfill({ status: 200, contentType: 'text/javascript', body: `window.__FORGE_CONFIG__ = ${JSON.stringify(CONFIG)};` }),
   );
   await page.route('**/v1/voice/session/dictation', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"type":"dictation_capabilities","protocol":1}' }),
   );
-  await page.addInitScript(({ numbers, late }) => {
+  await page.addInitScript(({ numbers, late, overlays }) => {
     const w = window as unknown as VoiceWindow & { __forgeFixtures: object };
-    w.__forgeFixtures = { now: Date.now(), overlays: ['chat-voice', 'empty-reads'] };
+    w.__forgeFixtures = { now: Date.now(), overlays: ['chat-voice', 'empty-reads', ...overlays] };
     w.__voice = null;
     const addModule = AudioWorklet.prototype.addModule;
     AudioWorklet.prototype.addModule = async function (...args) {
@@ -77,8 +77,8 @@ async function dictate(page: Page, { late }: { late: boolean }): Promise<void> {
         return socket;
       },
     });
-  }, { numbers: NUMBERS, late });
-  await page.goto('/new');
+  }, { numbers: NUMBERS, late, overlays });
+  await page.goto(at);
   const mic = page.getByTestId('dictate-button').first();
   await mic.hover({ timeout: 30_000 });
   if (!late) await page.waitForFunction(() => '__moduleIn' in window);
@@ -190,4 +190,12 @@ test('Send while recording waits for the last words, then sends them', async ({ 
   await server(page, { type: 'done', reason: 'stopped' });
   await expect(page.getByText('Say hello to Priya.').first()).toBeVisible();
   await expect(page.getByTestId('dictation-bar')).toHaveCount(0);
+});
+
+test('in a chat whose machine is offline: dictation needs none', async ({ page }) => {
+  test.setTimeout(60_000);
+  await dictate(page, { late: false, at: '/c/shop-chat-tax-rates', overlays: ['daemons-offline'] });
+  const box = page.getByTestId('chat-input').first();
+  await server(page, { type: 'final', text: 'Try the tests again.' });
+  await expect(box).toHaveValue('Try the tests again.');
 });
