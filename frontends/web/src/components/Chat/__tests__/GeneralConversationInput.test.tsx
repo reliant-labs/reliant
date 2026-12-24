@@ -69,13 +69,18 @@ describe("general conversation composer", () => {
     expect(state.deleteAttachment).not.toHaveBeenCalled();
   });
 
-  it("offers dictation and routes plain typing to the active call", async () => {
+  it("offers no call: a conversation begun by typing never becomes a call", () => {
+    render(<GeneralConversationInput draft="" onDraftChange={vi.fn()} onSend={vi.fn()} sessionId="session" orgId="org" chatId="chat-1" />);
+    expect(screen.getByTestId("dictate")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /voice call/i })).toBeNull();
+  });
+
+  it("routes plain typing to a call already in the conversation", async () => {
     state.typing = true;
     state.typeOnCall.mockReturnValue(true);
     const onDraftChange = vi.fn();
     const onSend = vi.fn();
     render(<GeneralConversationInput draft="Hello" onDraftChange={onDraftChange} onSend={onSend} sessionId="session" orgId="org" chatId="chat-1" busy />);
-    expect(screen.getByTestId("dictate")).toBeInTheDocument();
     expect(screen.getByTestId("call-bar")).toHaveAttribute("data-chat", "chat-1");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(state.typeOnCall).toHaveBeenCalledWith("chat-1", "Hello");

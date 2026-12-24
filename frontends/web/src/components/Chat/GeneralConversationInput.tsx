@@ -34,7 +34,10 @@ export interface GeneralConversationInputProps {
   textareaRef?: React.Ref<HTMLTextAreaElement>;
 }
 
-/** General scope uses the shared composer without project workflow state. */
+/**
+ * General scope uses the shared composer without project workflow state. Its
+ * mic only dictates: a conversation begun by typing never becomes a call.
+ */
 export function GeneralConversationInput({ draft, onDraftChange, onSend, onStop, busy = false, sending = false, sessionId, orgId, chatId, textareaRef }: GeneralConversationInputProps) {
   const [model, setModel] = useState<Record<string, unknown> | null>(null);
   const [optionsPage, setOptionsPage] = useState<ComposerOptionsPage | null>(null);

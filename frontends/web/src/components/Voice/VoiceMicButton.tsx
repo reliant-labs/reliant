@@ -1,14 +1,20 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The composer's mic: starts a voice call in the composer's chat, or, from a
- * new chat and from one whose agent has not run yet, in a new voice chat of
- * its project. A chat other people can read, or may be able to, asks first
- * (SharedCallNotice).
- * Hidden in the call's own composer
- * (its call bar has the controls), and when this app has no control plane:
- * there is no voice service to call. A machine that is asleep or offline does
- * not disable it: the call talks while the chat waits for its machine.
+ * The composer's mic. In a voice chat it calls in that chat (its transcript
+ * and its sub-agents); in any other chat of a project, and in a new chat, it
+ * starts a new voice chat in that project: a chat begun by typing never
+ * becomes a call. A voice chat other people can read, or may be able to, asks
+ * first (SharedCallNotice). General conversations show no mic.
+ *
+ * The store can still hold a call in an ordinary chat or a general one
+ * (`ordinary`, handOff.ts); nothing here starts one until calls get their own
+ * place (dev-docs/design/assistant/voice.md).
+ *
+ * Hidden in the call's own composer (its call bar has the controls), and when
+ * this app has no control plane: there is no voice service to call. A machine
+ * that is asleep or offline does not disable it: the call talks while the chat
+ * waits for its machine.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -33,14 +39,12 @@ export interface VoiceMicButtonProps {
   chatId?: string | null;
   projectId?: string | null;
   projectName?: string | null;
-  /** General conversations have no ambient project. */
-  general?: boolean;
 }
 
 /** How long the tap waits to learn who reads the chat. Past it the person is told it is not known, and decides. */
 const AUDIENCE_WAIT_MS = 3_000;
 
-export function VoiceMicButton({ chatId, projectId, projectName, general = false }: VoiceMicButtonProps) {
+export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButtonProps) {
   const onCall = useVoiceCallStore((s) => callActive(s.phase));
   const here = useComposerOnCall(chatId);
   const start = useVoiceCallStore((s) => s.start);
@@ -59,30 +63,28 @@ export function VoiceMicButton({ chatId, projectId, projectName, general = false
   }, [chatId]);
   const canCall = voiceAvailable();
   useEffect(() => {
-    if (!canCall || onCall) return;
-    fetchMicrophone();
-    // A finger gives no sign before it taps, and one that taps anything here may tap the mic next.
-    if (!projectId || !window.matchMedia?.("(hover: none)").matches) return;
-    window.addEventListener("pointerdown", prepareMicrophone, { capture: true, once: true });
-    return () => window.removeEventListener("pointerdown", prepareMicrophone, { capture: true });
-  }, [canCall, onCall, projectId]);
+    if (canCall && !onCall) fetchMicrophone();
+  }, [canCall, onCall]);
   if (here || !canCall) return null;
 
-  const canStart = general || !!projectId;
-  const label = onCall ? "Return to the call" : canStart ? "Start a voice call" : "Open a project to start a voice call";
-
   const chat = chatId ? getChatFromCache(chatId) : undefined;
-  /** A chat whose agent has not run yet has nowhere to save what is said. */
-  const inThisChat = !!chatId && chat?.workflowState !== WorkflowState.PENDING;
+  /** The call continues this chat: a voice chat whose agent has run (one that has not has nowhere to save what is said). */
+  const inThisChat = !!chatId && chat?.workflowState !== WorkflowState.PENDING && isVoiceChat({ title: chat?.title, messages: getMessagesFromCache(chatId) });
+  const label = onCall
+    ? "Return to the call"
+    : !projectId
+      ? "Open a project to start a voice call"
+      : inThisChat
+        ? "Call in this voice chat"
+        : "Start a voice call in a new chat";
 
   const startCall = (at: { inChat: boolean }) => {
-    if (!general && !projectId) return;
+    if (!projectId) return;
     setNotice(null);
     void start({
-      projectId: general ? null : projectId ?? null,
-      projectName: general ? null : projectName || "this project",
+      projectId,
+      projectName: projectName || "this project",
       continueChatId: at.inChat ? chatId : null,
-      ordinary: general || (at.inChat && !!chatId && !isVoiceChat({ title: chat?.title, messages: getMessagesFromCache(chatId) })),
       originChatId: chatId ?? null,
     });
   };
@@ -92,7 +94,7 @@ export function VoiceMicButton({ chatId, projectId, projectName, general = false
       openCallChat();
       return;
     }
-    if (!canStart || asking) return;
+    if (!projectId || asking) return;
     if (!inThisChat || !chatId) return startCall({ inChat: false });
     if (chat?.visibility === ResourceVisibility.ORG) return setNotice("org");
     setAsking(true);
@@ -118,7 +120,7 @@ export function VoiceMicButton({ chatId, projectId, projectName, general = false
           onPointerDown={aboutToCall}
           onFocus={aboutToCall}
           aria-busy={asking}
-          disabled={!onCall && !canStart}
+          disabled={!onCall && !projectId}
           aria-label={label}
           data-testid="voice-mic-button"
           className={cn(
