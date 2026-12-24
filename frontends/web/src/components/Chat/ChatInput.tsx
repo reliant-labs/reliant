@@ -51,6 +51,9 @@ import { formatTranscript } from "../../lib/transcript";
 import { toast } from "../../lib/toast-manager";
 import { ComposerActionSlot } from "./ChatActionButtons";
 import { VoiceMicButton } from "../Voice/VoiceMicButton";
+import { DictateButton } from "../Voice/DictateButton";
+import { DictationBar } from "../Voice/DictationBar";
+import { useDictation } from "../Voice/useDictation";
 import { ComposerCallBar, useComposerOnCall } from "../Voice/ComposerCallBar";
 import { takesTyping, typeOnCall, useVoiceCallStore } from "../Voice/voiceCallStore";
 import { useChatInputState } from "./useChatInputState";
@@ -329,6 +332,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       input,
       setInput,
       replaceInput,
+      keepDraft,
       selectedWorkflow,
       setSelectedWorkflow,
       isPendingChat,
@@ -340,6 +344,19 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     });
     const latestInputRef = useRef(input);
     latestInputRef.current = input;
+
+    const submitRef = useRef(() => {});
+    const { dictation, hasWords: hasDictatedWords, submitAfter: submitAfterDictation, waiting: sendWaits } = useDictation({
+      textarea: textareaRef,
+      value: input,
+      setValue: setInput,
+      keepDraft,
+      submit: useCallback(() => submitRef.current(), []),
+    });
+    /** Replaces what the box shows, words that are still being recognised included. */
+    const writeBox = (text: string) => {
+      if (!dictation.edit(text)) replaceInput(text);
+    };
 
     // Declared after useChatInputState, so on mount this runs after the
     // draft is read and the prefill wins. The focus waits a frame for the new
@@ -410,6 +427,10 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     const composingDespiteQuestion =
       !!pendingQuestion && composeDuringQuestionId === pendingQuestion.questionId;
     const showAskOnly = hasPendingQuestion && !!askUserQuestion && !composingDespiteQuestion;
+    const noTextBox = disabled || showAskOnly;
+    useEffect(() => {
+      if (noTextBox) dictation.stopNow();
+    }, [noTextBox, dictation]);
 
     // The composer's params. For an existing chat they are the chat's
     // server-side selection, adopted by an effect below (chatParamsStore holds
@@ -1165,7 +1186,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
 
     const chatForStatusQuery = useChat(chatId || undefined);
     const chatForStatus = chatForStatusQuery.data;
-    // A voice call started here works in the chat's project.
+    // Calling again in a phone chat works in its project.
     const voiceProjectId = chatForStatus?.projectId ?? currentProjectFromStore?.id;
     const onCall = useComposerOnCall(chatId);
     // On a call that takes typing, a line goes to the voice agent, whatever the chat's own agent is doing.
@@ -1257,8 +1278,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     // A long paste is an ordinary upload, named after the draft's other files.
     useLongPaste({
       textarea: textareaRef,
-      input,
-      setInput: replaceInput,
+      setInput: writeBox,
       attach: (text) => {
         const name = pastedTextFilename([
           ...attachments.map((attachment) => attachment.filename),
@@ -1355,6 +1375,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     const handleSend = async () => {
       if (sendToCall()) return;
       if (disabled || sendingRef.current || queueingRef.current || uploading || uploadQueue.hasPending() || machineUploading) return;
+      if (submitAfterDictation()) return;
       if (canConfigure && hasUnsetParams) {
         // The server refuses a run missing a required input; take the user
         // straight to where they can fill it in.
@@ -1567,6 +1588,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     );
 
     const handleQueue = useCallback(async () => {
+      if (submitAfterDictation()) return;
       // The mailbox requires a body; attachment-only submissions get an
       // explicit description rather than a fabricated blank message.
       const typed = input.trim() || (attachments.length ? `Attached: ${attachments.map((a) => a.filename).join(", ")}` : "");
@@ -1637,6 +1659,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       }
       await refreshQueuedMessages();
     }, [
+      submitAfterDictation,
       input,
       chatId,
       targetThreadId,
@@ -1652,6 +1675,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       machineUploads,
       machineUploading,
     ]);
+
+    submitRef.current = () => void (effectiveStreaming ? handleQueue() : handleSend());
 
     const handleAttachClick = () => {
       fileInputRef.current?.click();
@@ -1855,10 +1880,10 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     const handleInsertTextAttachment = (attachmentId: string, text: string) => {
       if (sendingRef.current || queueingRef.current) return;
       const el = textareaRef.current;
-      const current = latestInputRef.current;
+      const current = el?.value ?? latestInputRef.current;
       const start = el?.selectionStart ?? current.length;
       const end = el?.selectionEnd ?? start;
-      replaceInput(current.slice(0, start) + text + current.slice(end));
+      writeBox(current.slice(0, start) + text + current.slice(end));
       removeAttachment(attachmentSessionId, attachmentId);
     };
 
@@ -2010,7 +2035,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
         })
       : [];
 
-    const hasText = input.trim().length > 0;
+    const hasText = input.trim().length > 0 || hasDictatedWords;
     const hasContent = hasText || attachments.length > 0 || contexts.length > 0 || machineUploadsDone;
     // Send waits for every file still on its way to the chat's machine.
     const sendDisabled = disabled || sending || queueing || uploading || uploadQueue.uploads.length > 0 || machineUploading || !isMessagingAllowed;
@@ -2050,6 +2075,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
         >
                   {/* A voice call in this chat: its state, Mute and Hang up. */}
                   <ComposerCallBar chatId={chatId} />
+                  <DictationBar dictation={dictation} />
                   {/* What the chat works in (Chat/ChatScopeStrip), read-only. */}
                   {!showAskOnly && !onCall && scopeLine}
                   {/* Question prompt - replaces normal input when ask_user question is pending */}
@@ -2174,6 +2200,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                         chatId={chatId}
                         placeholder={onCall ? "Or type a message" : placeholder}
                         slashCommands={slashCommandList}
+                        dictation={dictation}
                       />
                     }
                     toolsRef={toolsRef}
@@ -2237,11 +2264,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                     </>}
                     action={
                       <div className="flex items-center gap-1">
-                        <VoiceMicButton
-                          chatId={chatId}
-                          projectId={voiceProjectId}
-                          projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined}
-                        />
+                        <VoiceMicButton chatId={chatId} projectId={voiceProjectId} projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined} />
+                        <DictateButton dictation={dictation} disabled={disabled || (mobile && sending)} />
                         <ComposerActionSlot
                           onSend={handleSend}
                           onStop={handleStop}
@@ -2250,6 +2274,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                           hasContent={hasContent}
                           hasText={hasText || attachments.length > 0 || machineUploadsDone}
                           disabled={sendDisabled}
+                          waiting={sendWaits}
                           sendKeyHint={sendKeyHint}
                         />
                       </div>
@@ -2298,7 +2323,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                     projectId={currentProjectFromStore?.id}
                     onClose={() => setShowPromptPicker(false)}
                     onSelect={(content) => {
-                      setInput(input ? `${input}\n\n${content}` : content);
+                      const current = textareaRef.current?.value ?? input;
+                      writeBox(current ? `${current}\n\n${content}` : content);
                       window.dispatchEvent(new CustomEvent("focus-chat-input"));
                     }}
                   />

@@ -75,6 +75,8 @@ export const OFF_WORKSPACE: Readonly<Record<string, OffWorkspace>> = {
   onEditWorkflowParams: "composer",
   onSlashCommands: "composer",
   onDismissSlashMenu: "composer",
+  onHangUp: "composer",
+  onCancelDictation: "composer",
   onComposerNewline: "composer",
   // In the workspace it also brings the chat back over an open file — which
   // is the workspace's own handler, run there when no composer is on screen.

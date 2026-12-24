@@ -24,6 +24,7 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | Overlay | What changes |
 |---|---|
 | `no-daemons` | Alex has no machine (the daemonless home, Agents with no sandbox) |
+| `daemons-offline` | Alex's machines are there, but none has a working connection |
 | `tests-unimplemented` | the control plane does not serve TestsService |
 | `tests-cost` | the control plane ranks CI cost (GetTestCost answered, `test-cost` advertised) for Tests › Cost |
 | `chat-no-failed-send` | the chat stream without the client-only failed send (the phone's chat screen) |
@@ -32,6 +33,7 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `project-groups-new-chat` | the same, as a new chat sees it: every project checked out on the cloud machine, each project's main workspace in the chat list, and a group the editor creates answered and listed |
 | `project-groups-default-scope` | the same, with "Always open in" set to a project (Settings → Navigation & scope) |
 | `projects-page` | the pins, plus a second app with no code here (`ledger-worker`) |
+| `projects-apps-cleanup`, `projects-apps-cleanup-member` | the Projects page with 16 live apps, 45 with no live environment and 2 scheduled for deletion, as an admin and as an invited member. No surface captures it yet |
 | `app-code-card` | shop deployed from two repositories, also held by a fork and a teammate's project |
 | `setup-guide-expanded`, `setup-guide-collapsed` | the Setup Guide shown, six of eight done (saved settings) |
 | `project-pickers` | both projects on the cloud machine, and the ListChats/StartChat requests noted for `mobile-project-pickers.visual.ts` (StartChat still refused) |

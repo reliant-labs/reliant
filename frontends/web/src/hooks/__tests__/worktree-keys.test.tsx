@@ -24,6 +24,8 @@ import { createWorktree } from "../worktree-actions";
 import { useWorkspaceGitStatus } from "../worktree-git-queries";
 import {
   invalidateWorktreeQueries,
+  resetWorktreeStreamInvalidation,
+  useArchivedWorktreeList,
   useCurrentWorktree,
   useMainWorktree,
   useWorktreeById,
@@ -57,6 +59,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetWorktreeStreamInvalidation();
+  vi.restoreAllMocks();
   queryClient.clear();
   setTransport(null);
   useWorktreeStore.getState().reset();
@@ -79,7 +83,10 @@ describe("WorktreeService keys", () => {
     expect(current.result.current?.status).toBe(WorktreeStatus.CREATING);
   });
 
-  it("a worktree_changes event for a known workspace refetches its reads, marks the lists stale, and leaves other workspaces alone", async () => {
+  it.each([
+    ["files only", true],
+    ["from a server that does not say", undefined],
+  ])("a worktree_changes event (%s) for a known workspace refetches its reads, marks the lists stale, and leaves other workspaces alone", async (_, filesOnly) => {
     const server = worktreeServer([
       { id: "wt-main", project_id: projectId, is_main: true },
       { id: "wt-a", project_id: projectId },
@@ -100,9 +107,7 @@ describe("WorktreeService keys", () => {
     const listCalls = server.calls("ListWorktrees");
     const rowCalls = server.calls("GetWorktree");
 
-    // The event fires on every file-mutating tool call: churn, for a
-    // workspace the lists already hold.
-    act(() => triggerRefetch("worktree_changes", "wt-a"));
+    act(() => triggerRefetch("worktree_changes", "wt-a", { projectId, filesOnly }));
 
     await waitFor(() => {
       expect(gitStatusCalls["wt-a"]).toBe(2);
@@ -129,6 +134,85 @@ describe("WorktreeService keys", () => {
     act(() => triggerRefetch("worktree_changes", "wt-agent"));
 
     await waitFor(() => expect(list.result.current.worktrees.map((w) => w.id)).toEqual(["wt-main", "wt-agent"]));
+  });
+
+  describe("a row change on another device", () => {
+    const rowChange = (id: string, project = projectId) =>
+      act(() => triggerRefetch("worktree_changes", id, { projectId: project, filesOnly: false }));
+
+    async function mounted() {
+      const server = worktreeServer([
+        { id: "wt-main", project_id: projectId, is_main: true, name: "main" },
+        { id: "wt-a", project_id: projectId, name: "a" },
+      ]);
+      setTransport(mockTransport(server.handlers));
+      const list = renderHook(() => useWorktreeList(projectId), { wrapper });
+      const main = renderHook(() => useMainWorktree(projectId), { wrapper });
+      await waitFor(() => {
+        expect(list.result.current.worktrees).toHaveLength(2);
+        expect(main.result.current?.id).toBe("wt-main");
+      });
+      const names = () => list.result.current.worktrees.map((w) => w.name);
+      const mainReads = () => server.requests("ListWorktrees").filter((r) => r.mainOnly).length;
+      const listReads = () => server.requests("ListWorktrees").filter((r) => !r.mainOnly).length;
+      return { server, names, mainReads, listReads };
+    }
+
+    it("shows a renamed workspace, without asking for the main one again", async () => {
+      const { server, names, mainReads } = await mounted();
+      server.update("wt-a", { name: "renamed" });
+      rowChange("wt-a");
+      await waitFor(() => expect(names()).toEqual(["main", "renamed"]));
+      expect(mainReads()).toBe(1);
+    });
+
+    it("moves an archived workspace from the live list to the archived one", async () => {
+      const { server, names } = await mounted();
+      const archived = renderHook(() => useArchivedWorktreeList(projectId), { wrapper });
+      await waitFor(() => expect(server.calls("ListArchivedWorktrees")).toBe(1));
+      server.update("wt-a", { deleted_at: "2026-01-02T00:00:00.000Z" });
+      rowChange("wt-a");
+      await waitFor(() => {
+        expect(names()).toEqual(["main"]);
+        expect(archived.result.current.worktrees.map((w) => w.id)).toEqual(["wt-a"]);
+      });
+    });
+
+    it("drops a removed workspace, whose event names only the project", async () => {
+      const { server, names } = await mounted();
+      server.rows.splice(server.rows.findIndex((w) => w.id === "wt-a"), 1);
+      rowChange(projectId);
+      await waitFor(() => expect(names()).toEqual(["main"]));
+    });
+
+    it("re-reads the main workspace when it is the one that changed", async () => {
+      const { mainReads } = await mounted();
+      rowChange("wt-main");
+      await waitFor(() => expect(mainReads()).toBe(2));
+    });
+
+    it("re-reads nothing for a workspace of another project", async () => {
+      const { server, listReads } = await mounted();
+      const reads = server.calls("ListWorktrees");
+      rowChange("wt-elsewhere", "project-2");
+      rowChange("wt-a");
+      await waitFor(() => expect(listReads()).toBe(2));
+      expect(server.calls("ListWorktrees")).toBe(reads + 1);
+    });
+
+    it("waits while the tab is hidden, and shows the change once it is shown", async () => {
+      const { server, names, listReads } = await mounted();
+      const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      server.update("wt-a", { name: "renamed" });
+      rowChange("wt-a");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(listReads()).toBe(1);
+
+      visibility.mockReturnValue("visible");
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      await waitFor(() => expect(names()).toEqual(["main", "renamed"]));
+      expect(listReads()).toBe(2);
+    });
   });
 
   it("service-wide invalidation reaches every read under worktreeServiceKeys.all", async () => {

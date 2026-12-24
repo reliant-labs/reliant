@@ -362,6 +362,9 @@ type ExecuteToolsActivity struct {
 	// preemptionPoll is how often a preemptable call checks for mail; zero
 	// means preemptionPollInterval. Only tests set it.
 	preemptionPoll time.Duration
+	// folderClock times the waits for a group chat's folder
+	// (awaitAdvertisedFolder); zero is the real clock. Only tests set it.
+	folderClock folderClock
 	// chatProjects reads the projects attached to a chat, which a call's
 	// `project` can route it to (routeCallProject). Set by WithChatProjects;
 	// nil makes every chat its primary project alone.
@@ -583,11 +586,15 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	if !isActivityRetry(attemptNumber) && !rtx.InterruptedTurn {
 		workspace = a.ensureBatchWorkspace(ctx, &rtx, resolvedToolCalls, func(call message.ToolCall) bool {
 			return responseToolSet[call.Name] || refusedByWorkflow[call.ID] != ""
-		})
+		}, advertisedFolder(protoArgs.GetResolvedToolCalls()))
 	}
 	// Never reinterpret calls generated for a group folder as primary-checkout
-	// calls, including when a pre-flight returned early or routing changed.
+	// calls, including when a pre-flight returned early or routing changed. A
+	// batch already blocked keeps its reason.
 	for _, call := range protoArgs.GetResolvedToolCalls() {
+		if workspace.blocked != "" {
+			break
+		}
 		if advertised := call.GetAdvertisedGroupFolder(); advertised != "" && !samePath(advertised, workspace.groupFolder) {
 			workspace.blocked = "The group folder advertised for this turn is unavailable. No machine tools ran. Obtain a fresh turn with the current working directory before trying again; do not replay these relative-path calls against the primary checkout."
 			break
@@ -2270,6 +2277,7 @@ func goMapToProtoStruct(data map[string]interface{}) *structpb.Struct {
 }
 
 // emitWorktreeRefetch emits a refetch signal for worktree changes after a file-mutating tool completes.
+// It says so (FilesOnly): no workspace was made, renamed or archived.
 func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *toolExecutionContext) {
 	if tec.chat == nil {
 		return
@@ -2296,6 +2304,7 @@ func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *too
 	err := a.updates.EmitUserRefetch(ctx, tec.chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{
 		ProjectID:  projectPtr,
 		WorktreeID: worktreePtr,
+		FilesOnly:  true,
 	})
 	if err != nil {
 		logging.WarnContext(ctx, "[ExecuteTools] Failed to emit worktree refetch", "error", err)

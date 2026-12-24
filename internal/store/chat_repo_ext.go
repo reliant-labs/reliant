@@ -164,7 +164,7 @@ func InsertChat(ctx context.Context, db orm.Context, chat *core.Chat) error {
 		if err := CreateChat(ctx, db, chatToRow(chat)); err != nil {
 			return fmt.Errorf("failed to create chat: %w", recoveryAdmissionError(err))
 		}
-		return nil
+		return StartChatInboxNote(ctx, db, chat.ID)
 	})
 }
 
@@ -195,6 +195,56 @@ func withChatWorktreeAdmission(ctx context.Context, db orm.Context, chatID strin
 		}
 		return fn(ctx)
 	})
+}
+
+// markPhoneChatsSQL marks, among the ?1 chats after id ?0, those a voice call
+// started: the chat's root thread opens with exactly core.PhoneChatOpening (?2)
+// from the person, and so did the start that created it. The second leaves out a
+// copy of such a chat (ContinueChatInProject), which holds its messages.
+//
+// block_type 1 is CONTENT_BLOCK_TYPE_TEXT, role 1 MESSAGE_ROLE_USER and origin 1
+// CHAT_ORIGIN_USER.
+const markPhoneChatsSQL = `
+WITH batch AS MATERIALIZED (
+    SELECT id, workflow_id, origin, phone_chat FROM chats WHERE id > ?0 ORDER BY id LIMIT ?1
+), marked AS (
+    UPDATE chats c SET phone_chat = true
+    FROM batch b
+    WHERE c.id = b.id AND b.origin = 1 AND NOT b.phone_chat
+      AND EXISTS (
+          SELECT 1 FROM trigger_events te
+          WHERE te.chat_id = b.id AND te.kind = 'chat.start' AND te.payload->'start'->>'prompt' = ?2
+            AND te.payload->>'message_count' = '1'
+            AND te.payload->>'attachment_count' = '0'
+      )
+      AND EXISTS (
+          SELECT 1
+          FROM (SELECT m.id, m.role FROM messages m WHERE m.thread_id = b.workflow_id ORDER BY m.seq LIMIT 1) first
+          JOIN message_content_blocks mb ON mb.message_id = first.id
+          WHERE first.role = 1 AND mb.block_type = 1 AND mb.content = ?2
+            AND NOT EXISTS (
+                SELECT 1 FROM message_content_blocks extra
+                WHERE extra.message_id = first.id AND extra.id <> mb.id
+            )
+      )
+    RETURNING c.id
+)
+SELECT COALESCE((SELECT max(id) FROM batch), '') AS last, (SELECT count(*) FROM marked) AS marked`
+
+// MarkPhoneChats sets phone_chat on the chats a voice call started that lack it:
+// those from before the column, and any the previous release creates while both
+// run. It looks at the batch chats after id after, and returns the last id it
+// saw ("" when there are none left) and how many it marked. Marking twice, or
+// from two servers at once, changes nothing more.
+func MarkPhoneChats(ctx context.Context, db orm.Context, after string, batch int) (string, int, error) {
+	var row struct {
+		Last   string `bun:"last"`
+		Marked int    `bun:"marked"`
+	}
+	if err := db.Bun().NewRaw(markPhoneChatsSQL, after, batch, core.PhoneChatOpening).Scan(ctx, &row); err != nil {
+		return "", 0, fmt.Errorf("failed to mark phone chats: %w", err)
+	}
+	return row.Last, row.Marked, nil
 }
 
 // chatUpdateColumns are the columns SaveChat writes; updated_at is stamped
@@ -868,6 +918,8 @@ func chatToRow(chat *core.Chat) *Chat {
 		// Insert only, like app_name: the group a chat was started on.
 		ProjectGroupID: chat.ProjectGroupID,
 		GeneralChat:    chat.GeneralChat,
+		// Insert only, like app_name: whether a call started the chat.
+		PhoneChat: chat.PhoneChat,
 		// Insert only, like app_name: the Engine end user the chat was
 		// started for (internal/endusers). An end-user session reaches only
 		// its own end user's chats (internal/authz).

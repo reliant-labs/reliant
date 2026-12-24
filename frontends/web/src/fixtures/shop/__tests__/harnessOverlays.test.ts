@@ -10,7 +10,7 @@ import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { TestsService } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { BackgroundService } from "@/gen/reliant/v1/background_pb";
 import { AgentMessageKind, ChatService } from "@/gen/reliant/v1/chat_pb";
-import { DaemonRegistryService } from "@/gen/reliant/v1/daemon_registry_pb";
+import { DaemonRegistryService, DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { ProjectService } from "@/gen/reliant/v1/project_pb";
 import { SettingsService } from "@/gen/reliant/v1/settings_pb";
 import { StreamingService } from "@/gen/reliant/v1/streaming_pb";
@@ -51,6 +51,11 @@ describe("the shop app pack's overlays", () => {
     const { messages } = await createClient(ChatService, served("chat-waits")).listMessages({ chatId });
     const results = messages.filter((m) => m.sender?.kind === AgentMessageKind.WAIT_RESULT).map((m) => m.id);
     expect(results).toEqual(waits.filter((w) => w.deliveredMessageId).map((w) => w.deliveredMessageId).reverse());
+  });
+
+  it("daemons-offline: Alex's machines are there, none is connected", async () => {
+    const { daemons } = await createClient(DaemonRegistryService, served("daemons-offline")).listDaemons({});
+    expect(daemons.map((d) => d.status)).toEqual([DaemonStatus.DISCONNECTED, DaemonStatus.DISCONNECTED]);
   });
 
   it("no-daemons: Alex has no machine", async () => {

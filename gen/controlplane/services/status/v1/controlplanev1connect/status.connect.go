@@ -84,6 +84,26 @@
 // silence, recreated when a published window's times or components change,
 // expired when it is cancelled); a silence that cannot be made never fails
 // the call: silence_error says why.
+//
+// PUBLISHING. Every environment that declares a page has a PRIVATE one: the
+// console's view (GetStatusPage) and PreviewStatusPage, the exact files the
+// publisher would write. Making it public is live state a person changes,
+// never declared, so a rollback never flips it: PublishStatusPage and
+// UnpublishStatusPage, status:publish AND a person's browser session (as
+// publishing words), each naming expected_revision (0 for a page never
+// published). Publishing needs the environment to declare a page now, the
+// org's billing past its one free public page (FailedPrecondition, reason
+// "status_page_limit", the billing link in x-forge-error-action-url and the
+// message), a claimed org (an unclaimed deploy's org: reason
+// "claimable_ineligible"), and publishing switched on on this control plane
+// (FailedPrecondition, reason "status_publishing_unavailable";
+// GetStatusPage's publication.publishing_available says which). A page taken
+// down for abuse ("status_page_taken_down") or whose app moved to another org
+// ("status_page_app_moved") is never published again. Unpublishing always
+// works. A public page whose environment's release later declares no
+// page stays public, built from the last declaration seen while it was
+// public (publication.declaration_missing). ListStatusRevisions is the
+// ledger: every publish, unpublish and written document.
 package controlplanev1connect
 
 import (
@@ -151,6 +171,18 @@ const (
 	// StatusServiceCancelMaintenanceProcedure is the fully-qualified name of the StatusService's
 	// CancelMaintenance RPC.
 	StatusServiceCancelMaintenanceProcedure = "/controlplane.v1.StatusService/CancelMaintenance"
+	// StatusServicePreviewStatusPageProcedure is the fully-qualified name of the StatusService's
+	// PreviewStatusPage RPC.
+	StatusServicePreviewStatusPageProcedure = "/controlplane.v1.StatusService/PreviewStatusPage"
+	// StatusServicePublishStatusPageProcedure is the fully-qualified name of the StatusService's
+	// PublishStatusPage RPC.
+	StatusServicePublishStatusPageProcedure = "/controlplane.v1.StatusService/PublishStatusPage"
+	// StatusServiceUnpublishStatusPageProcedure is the fully-qualified name of the StatusService's
+	// UnpublishStatusPage RPC.
+	StatusServiceUnpublishStatusPageProcedure = "/controlplane.v1.StatusService/UnpublishStatusPage"
+	// StatusServiceListStatusRevisionsProcedure is the fully-qualified name of the StatusService's
+	// ListStatusRevisions RPC.
+	StatusServiceListStatusRevisionsProcedure = "/controlplane.v1.StatusService/ListStatusRevisions"
 )
 
 // StatusServiceClient is a client for the controlplane.v1.StatusService service.
@@ -217,6 +249,24 @@ type StatusServiceClient interface {
 	// instead (UpdateMaintenance). A published window needs what publishing
 	// does.
 	CancelMaintenance(context.Context, *connect.Request[v1.CancelMaintenanceRequest]) (*connect.Response[v1.CancelMaintenanceResponse], error)
+	// PreviewStatusPage returns exactly the files the publisher writes for the
+	// environment's page now, from the same code: whether or not the page is
+	// public, nothing is written. obs:read.
+	//
+	// forge:custom — builds the page from the release's declaration and live state.
+	PreviewStatusPage(context.Context, *connect.Request[v1.PreviewStatusPageRequest]) (*connect.Response[v1.PreviewStatusPageResponse], error)
+	// PublishStatusPage makes the environment's page public. A person in a
+	// browser session with status:publish only.
+	PublishStatusPage(context.Context, *connect.Request[v1.PublishStatusPageRequest]) (*connect.Response[v1.PublishStatusPageResponse], error)
+	// UnpublishStatusPage makes the environment's page private again; its
+	// hostname and ledger stay. It works whatever the environment's release
+	// declares. A person in a browser session with status:publish only.
+	UnpublishStatusPage(context.Context, *connect.Request[v1.UnpublishStatusPageRequest]) (*connect.Response[v1.UnpublishStatusPageResponse], error)
+	// ListStatusRevisions lists the page's ledger, newest first: every
+	// publish, unpublish and written document. obs:read.
+	//
+	// forge:custom — membership- and scope-checked read.
+	ListStatusRevisions(context.Context, *connect.Request[v1.ListStatusRevisionsRequest]) (*connect.Response[v1.ListStatusRevisionsResponse], error)
 }
 
 // NewStatusServiceClient constructs a client for the controlplane.v1.StatusService service. By
@@ -305,6 +355,32 @@ func NewStatusServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(statusServiceMethods.ByName("CancelMaintenance")),
 			connect.WithClientOptions(opts...),
 		),
+		previewStatusPage: connect.NewClient[v1.PreviewStatusPageRequest, v1.PreviewStatusPageResponse](
+			httpClient,
+			baseURL+StatusServicePreviewStatusPageProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("PreviewStatusPage")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		publishStatusPage: connect.NewClient[v1.PublishStatusPageRequest, v1.PublishStatusPageResponse](
+			httpClient,
+			baseURL+StatusServicePublishStatusPageProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("PublishStatusPage")),
+			connect.WithClientOptions(opts...),
+		),
+		unpublishStatusPage: connect.NewClient[v1.UnpublishStatusPageRequest, v1.UnpublishStatusPageResponse](
+			httpClient,
+			baseURL+StatusServiceUnpublishStatusPageProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("UnpublishStatusPage")),
+			connect.WithClientOptions(opts...),
+		),
+		listStatusRevisions: connect.NewClient[v1.ListStatusRevisionsRequest, v1.ListStatusRevisionsResponse](
+			httpClient,
+			baseURL+StatusServiceListStatusRevisionsProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("ListStatusRevisions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -322,6 +398,10 @@ type statusServiceClient struct {
 	scheduleMaintenance   *connect.Client[v1.ScheduleMaintenanceRequest, v1.ScheduleMaintenanceResponse]
 	updateMaintenance     *connect.Client[v1.UpdateMaintenanceRequest, v1.UpdateMaintenanceResponse]
 	cancelMaintenance     *connect.Client[v1.CancelMaintenanceRequest, v1.CancelMaintenanceResponse]
+	previewStatusPage     *connect.Client[v1.PreviewStatusPageRequest, v1.PreviewStatusPageResponse]
+	publishStatusPage     *connect.Client[v1.PublishStatusPageRequest, v1.PublishStatusPageResponse]
+	unpublishStatusPage   *connect.Client[v1.UnpublishStatusPageRequest, v1.UnpublishStatusPageResponse]
+	listStatusRevisions   *connect.Client[v1.ListStatusRevisionsRequest, v1.ListStatusRevisionsResponse]
 }
 
 // GetStatusPage calls controlplane.v1.StatusService.GetStatusPage.
@@ -382,6 +462,26 @@ func (c *statusServiceClient) UpdateMaintenance(ctx context.Context, req *connec
 // CancelMaintenance calls controlplane.v1.StatusService.CancelMaintenance.
 func (c *statusServiceClient) CancelMaintenance(ctx context.Context, req *connect.Request[v1.CancelMaintenanceRequest]) (*connect.Response[v1.CancelMaintenanceResponse], error) {
 	return c.cancelMaintenance.CallUnary(ctx, req)
+}
+
+// PreviewStatusPage calls controlplane.v1.StatusService.PreviewStatusPage.
+func (c *statusServiceClient) PreviewStatusPage(ctx context.Context, req *connect.Request[v1.PreviewStatusPageRequest]) (*connect.Response[v1.PreviewStatusPageResponse], error) {
+	return c.previewStatusPage.CallUnary(ctx, req)
+}
+
+// PublishStatusPage calls controlplane.v1.StatusService.PublishStatusPage.
+func (c *statusServiceClient) PublishStatusPage(ctx context.Context, req *connect.Request[v1.PublishStatusPageRequest]) (*connect.Response[v1.PublishStatusPageResponse], error) {
+	return c.publishStatusPage.CallUnary(ctx, req)
+}
+
+// UnpublishStatusPage calls controlplane.v1.StatusService.UnpublishStatusPage.
+func (c *statusServiceClient) UnpublishStatusPage(ctx context.Context, req *connect.Request[v1.UnpublishStatusPageRequest]) (*connect.Response[v1.UnpublishStatusPageResponse], error) {
+	return c.unpublishStatusPage.CallUnary(ctx, req)
+}
+
+// ListStatusRevisions calls controlplane.v1.StatusService.ListStatusRevisions.
+func (c *statusServiceClient) ListStatusRevisions(ctx context.Context, req *connect.Request[v1.ListStatusRevisionsRequest]) (*connect.Response[v1.ListStatusRevisionsResponse], error) {
+	return c.listStatusRevisions.CallUnary(ctx, req)
 }
 
 // StatusServiceHandler is an implementation of the controlplane.v1.StatusService service.
@@ -448,6 +548,24 @@ type StatusServiceHandler interface {
 	// instead (UpdateMaintenance). A published window needs what publishing
 	// does.
 	CancelMaintenance(context.Context, *connect.Request[v1.CancelMaintenanceRequest]) (*connect.Response[v1.CancelMaintenanceResponse], error)
+	// PreviewStatusPage returns exactly the files the publisher writes for the
+	// environment's page now, from the same code: whether or not the page is
+	// public, nothing is written. obs:read.
+	//
+	// forge:custom — builds the page from the release's declaration and live state.
+	PreviewStatusPage(context.Context, *connect.Request[v1.PreviewStatusPageRequest]) (*connect.Response[v1.PreviewStatusPageResponse], error)
+	// PublishStatusPage makes the environment's page public. A person in a
+	// browser session with status:publish only.
+	PublishStatusPage(context.Context, *connect.Request[v1.PublishStatusPageRequest]) (*connect.Response[v1.PublishStatusPageResponse], error)
+	// UnpublishStatusPage makes the environment's page private again; its
+	// hostname and ledger stay. It works whatever the environment's release
+	// declares. A person in a browser session with status:publish only.
+	UnpublishStatusPage(context.Context, *connect.Request[v1.UnpublishStatusPageRequest]) (*connect.Response[v1.UnpublishStatusPageResponse], error)
+	// ListStatusRevisions lists the page's ledger, newest first: every
+	// publish, unpublish and written document. obs:read.
+	//
+	// forge:custom — membership- and scope-checked read.
+	ListStatusRevisions(context.Context, *connect.Request[v1.ListStatusRevisionsRequest]) (*connect.Response[v1.ListStatusRevisionsResponse], error)
 }
 
 // NewStatusServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -532,6 +650,32 @@ func NewStatusServiceHandler(svc StatusServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(statusServiceMethods.ByName("CancelMaintenance")),
 		connect.WithHandlerOptions(opts...),
 	)
+	statusServicePreviewStatusPageHandler := connect.NewUnaryHandler(
+		StatusServicePreviewStatusPageProcedure,
+		svc.PreviewStatusPage,
+		connect.WithSchema(statusServiceMethods.ByName("PreviewStatusPage")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	statusServicePublishStatusPageHandler := connect.NewUnaryHandler(
+		StatusServicePublishStatusPageProcedure,
+		svc.PublishStatusPage,
+		connect.WithSchema(statusServiceMethods.ByName("PublishStatusPage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	statusServiceUnpublishStatusPageHandler := connect.NewUnaryHandler(
+		StatusServiceUnpublishStatusPageProcedure,
+		svc.UnpublishStatusPage,
+		connect.WithSchema(statusServiceMethods.ByName("UnpublishStatusPage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	statusServiceListStatusRevisionsHandler := connect.NewUnaryHandler(
+		StatusServiceListStatusRevisionsProcedure,
+		svc.ListStatusRevisions,
+		connect.WithSchema(statusServiceMethods.ByName("ListStatusRevisions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.StatusService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case StatusServiceGetStatusPageProcedure:
@@ -558,6 +702,14 @@ func NewStatusServiceHandler(svc StatusServiceHandler, opts ...connect.HandlerOp
 			statusServiceUpdateMaintenanceHandler.ServeHTTP(w, r)
 		case StatusServiceCancelMaintenanceProcedure:
 			statusServiceCancelMaintenanceHandler.ServeHTTP(w, r)
+		case StatusServicePreviewStatusPageProcedure:
+			statusServicePreviewStatusPageHandler.ServeHTTP(w, r)
+		case StatusServicePublishStatusPageProcedure:
+			statusServicePublishStatusPageHandler.ServeHTTP(w, r)
+		case StatusServiceUnpublishStatusPageProcedure:
+			statusServiceUnpublishStatusPageHandler.ServeHTTP(w, r)
+		case StatusServiceListStatusRevisionsProcedure:
+			statusServiceListStatusRevisionsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -613,4 +765,20 @@ func (UnimplementedStatusServiceHandler) UpdateMaintenance(context.Context, *con
 
 func (UnimplementedStatusServiceHandler) CancelMaintenance(context.Context, *connect.Request[v1.CancelMaintenanceRequest]) (*connect.Response[v1.CancelMaintenanceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.CancelMaintenance is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) PreviewStatusPage(context.Context, *connect.Request[v1.PreviewStatusPageRequest]) (*connect.Response[v1.PreviewStatusPageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.PreviewStatusPage is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) PublishStatusPage(context.Context, *connect.Request[v1.PublishStatusPageRequest]) (*connect.Response[v1.PublishStatusPageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.PublishStatusPage is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) UnpublishStatusPage(context.Context, *connect.Request[v1.UnpublishStatusPageRequest]) (*connect.Response[v1.UnpublishStatusPageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.UnpublishStatusPage is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) ListStatusRevisions(context.Context, *connect.Request[v1.ListStatusRevisionsRequest]) (*connect.Response[v1.ListStatusRevisionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.ListStatusRevisions is not implemented"))
 }

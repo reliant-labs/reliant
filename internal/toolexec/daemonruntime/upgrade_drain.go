@@ -145,7 +145,7 @@ type upgradeDrain struct {
 	self         *selfRequest
 	selfWake     chan struct{}
 	lastActivity atomic.Int64
-	// terminalActivity is the last terminal use alone: an overdue install
+	// terminalActivity is the last typing in a terminal: an overdue install
 	// still waits for the terminals to be idle, because an open terminal
 	// session does not survive the restart.
 	terminalActivity atomic.Int64

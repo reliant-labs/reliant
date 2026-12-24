@@ -84,7 +84,8 @@ export function ConsolePageHeader({ attention, below, testId, ...props }: Consol
         {status}
       </div>
       {(controls || actions.length > 0) && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        // min-w-0, not shrink-0: wraps on a phone rather than running off the edge (forge-ui page_header's compact row).
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {controls}
           {actions.map((action, index) => (
             <SectionAction key={index} action={action} />

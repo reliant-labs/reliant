@@ -40,6 +40,10 @@ type scope struct {
 	// shared is true while anyone but the owner can see the chat. A call's
 	// transcript is saved in its chat, so the personal tools are off there.
 	shared bool
+	// general is a general conversation: its project only backs it, so it has
+	// no files, no repository and no machine, and its own agent does the work
+	// (generalChatTools in the workflow runtime says with what).
+	general bool
 	// repository is the project's GitHub repository, owner/name, or "".
 	repository string
 	// forgeApp is the chat's project's forge app; forgeApps every one the
@@ -108,6 +112,7 @@ func (s *Service) openProjectScope(ctx context.Context, userID, projectID, reque
 // fitToProject fills in what the tools' words say of the chat's project.
 func (s *Service) fitToProject(ctx context.Context, sc *scope, project *core.Project) {
 	sc.project = project.Name
+	sc.general = project.SystemGeneralChat
 	sc.repository = githubRepository(project)
 	if s.deps.Forge != nil {
 		s.readForgeApps(ctx, sc, project)

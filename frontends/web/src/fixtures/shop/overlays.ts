@@ -20,7 +20,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import type { AnyServiceDefaults } from "@reliantlabs/forge-web-runtime/mock-transport";
 
 import { ChatService, ListChatsRequestSchema, StartChatRequestSchema, type ListChatsRequest, type StartChatRequest } from "@/gen/reliant/v1/chat_pb";
-import { DaemonRegistryService } from "@/gen/reliant/v1/daemon_registry_pb";
+import { DaemonLifecyclePhase, DaemonRegistryService, DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { GtmService } from "@/gen/reliant/v1/gtm_pb";
 import { ListProjectsWithAppsResponseSchema, ProjectInstallState, ProjectService } from "@/gen/reliant/v1/project_pb";
 import { SettingsService, type ListSettingsResponse } from "@/gen/reliant/v1/settings_pb";
@@ -48,16 +48,19 @@ import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
 import { voiceChatPack } from "./overlays/voice";
 import { waitsChatHandlers, waitsChatStream } from "./overlays/waits";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
+import { orgPermissionsOverlay } from "./overlays/orgPermissions";
 import { orgSharingOverlay } from "./overlays/orgSharing";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { overviewPortfolioOverlay } from "./overlays/portfolio";
+import { appsCleanupMemberOverlay, appsCleanupOverlay } from "./overlays/appsCleanup";
 import { testsCostOverlays } from "./overlays/testsCost";
 import { chatScopeHandlers } from "./overlays/chatScope";
+import { statusPageOverlays } from "./overlays/statusPage";
 import { mcpAttentionOverlay } from "./overlays/mcpAttention";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
-import { APP_USER, CHAT_IDS, chats, DAEMON_IDS, DAEMON_NAMES, docsProject, isoAgo, PROJECT_IDS, shopProject } from "./workspace";
+import { APP_USER, CHAT_IDS, chats, DAEMON_IDS, DAEMON_NAMES, daemons, docsProject, isoAgo, PROJECT_IDS, shopProject } from "./workspace";
 
 /** An overlay, built when it is selected (after the pack clock is pinned). */
 export type ShopOverlay = () => FixturePack;
@@ -319,10 +322,20 @@ export const PENDING_LIST_CHATS = "pending:reliant.v1.ChatService/ListChats";
 export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   /** Alex has no machine: the daemonless home and the no-sandbox agents page. */
   "no-daemons": () => defineFixturePack({ name: "no-daemons", scenario: serve(DaemonRegistryService, { listDaemons: () => ({ daemons: [] }) }) }),
+  /** Alex's machines are there, but none has a working connection. */
+  "daemons-offline": () =>
+    defineFixturePack({
+      name: "daemons-offline",
+      scenario: serve(DaemonRegistryService, {
+        listDaemons: () => ({ daemons: daemons().map((d) => ({ ...d, status: DaemonStatus.DISCONNECTED, lifecyclePhase: DaemonLifecyclePhase.UNSPECIFIED })) }),
+      }),
+    }),
   /** shop's org without ML: every ML route shows the access page (nothing public links it). */
   "ml-not-entitled": () => mlNotEntitled("ml-not-entitled", null),
   /** The same, with access requested 3 days ago: the access page says so. */
   "ml-requested": () => mlNotEntitled("ml-requested", 3 * DAY),
+  /** Observability › Uptime & Status page: prod's page private, its last update failed, or a publish refused by the free page limit (overlays/statusPage.ts). */
+  ...statusPageOverlays,
   /** A control plane that does not serve TestsService: every read answers Unimplemented. */
   "tests-unimplemented": () =>
     defineFixturePack({
@@ -356,6 +369,12 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       extends: [pinsOverlay("project-selector")],
       scenario: serve(ProjectService, { listProjectsWithApps: projectsPageCatalog }),
     }),
+  /** Settings › Members › Permissions in an org of 19 environments across 16 apps, four called `dev` (overlays/orgPermissions.ts). */
+  "org-permissions": orgPermissionsOverlay,
+  /** The Projects page of an org that cleaned up little: 16 live apps, 45 not deployed, 2 scheduled for deletion, as an admin (overlays/appsCleanup.ts). */
+  "projects-apps-cleanup": appsCleanupOverlay,
+  /** The same org as an invited member: no Recently deleted, no Select all to delete. */
+  "projects-apps-cleanup-member": appsCleanupMemberOverlay,
   /** Project groups and tags (scope switcher, breadcrumb, group editor): ten projects in three groups, tagged (overlays/projectGroups.ts). */
   "project-groups": projectGroupsOverlay,
   /** The same, with "Always open in" set to forge (Settings → Navigation & scope). */
@@ -394,11 +413,11 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
     }),
   /** A voice call to place with writes on: its chat, made by StartChat and streamed as it grows (overlays/voice.ts). */
   "chat-voice": () => {
-    const { scenario, stream } = voiceChatPack();
+    const { scenario, stream, userStream } = voiceChatPack();
     return defineFixturePack({
       name: "chat-voice",
       scenario,
-      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(req, ctx) }),
+      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(req, ctx), streamUserUpdates: (_req, ctx) => userStream(ctx) }),
     });
   },
   /** The same chat, its open wait degraded: GitHub needs reconnecting to keep checking. */

@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	deployv1 "github.com/reliant-labs/reliant/gen/controlplane/services/deploy/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // ErrHostedAppsDenied is ListHostedApps refused: the caller may not read the
@@ -32,6 +33,10 @@ type HostedApp struct {
 	Sources []HostedAppSource
 	// Warning is the two-repositories warning; "" otherwise.
 	Warning string
+	// PurgeAfter is set only on an app scheduled for deletion: when it may
+	// be purged. nil on a live app, and on every app from a control plane
+	// that predates DeployApp.purge_after (which lists them unmarked).
+	PurgeAfter *time.Time
 }
 
 // HostedAppSource is one checkout an app was cut or deployed from. It never
@@ -47,9 +52,12 @@ type HostedAppSource struct {
 	LastSeenAt time.Time
 }
 
-// ListHostedApps implements Service; see its contract.
+// ListHostedApps implements Service; see its contract. Apps scheduled for
+// deletion are listed, marked with PurgeAfter: asked for by name, so a
+// control plane that one day changes its unset default still lists them,
+// and one that predates the field lists them as it always has, unmarked.
 func (c *client) ListHostedApps(ctx context.Context, jwt, orgID string) ([]HostedApp, error) {
-	msg := &deployv1.ListDeployAppsRequest{}
+	msg := &deployv1.ListDeployAppsRequest{IncludeScheduledForDeletion: proto.Bool(true)}
 	if orgID = strings.TrimSpace(orgID); orgID != "" {
 		msg.OrgId = &orgID
 	}
@@ -77,6 +85,10 @@ func (c *client) ListHostedApps(ctx context.Context, jwt, orgID string) ([]Hoste
 		if a.GetLastDeployedAt() != nil {
 			at := a.GetLastDeployedAt().AsTime()
 			app.LastDeployedAt = &at
+		}
+		if a.GetPurgeAfter() != nil {
+			at := a.GetPurgeAfter().AsTime()
+			app.PurgeAfter = &at
 		}
 		for _, s := range a.GetCodeSources().GetSources() {
 			src := HostedAppSource{

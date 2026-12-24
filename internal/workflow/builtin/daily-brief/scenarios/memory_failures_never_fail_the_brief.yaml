@@ -6,11 +6,15 @@ description: >-
 trigger:
   name: daily
   payload: {scheduled_for: "2026-12-14T08:00:00Z", fired_at: "2026-12-14T08:00:01Z", trigger_name: daily, manual: false}
+inputs:
+  investigate: false
 events:
   - node: cloud_envs
     output: {uses: reliant_cloud/environment.list@1, is_error: false, data: {environments: []}}
   - node: runs_failed
     output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
   - node: runs_live
     output: {tool: list_runs, is_error: false, data: {runs: []}}
   - node: prs_mine

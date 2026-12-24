@@ -42,6 +42,7 @@ export function StatusPagePage() {
       maintenance: (id: string) => href({ kind: "status-page" }, { maintenance: id }),
       list: href({ kind: "status-page" }),
       dashboards: href({ kind: "obs-view", view: "dashboards" }),
+      domains: href({ kind: "domains" }),
     }),
     [href]
   );

@@ -100,6 +100,7 @@
         "PauseService",
         "PayloadGC",
         "PayloadStore",
+        "PhoneChatMarking",
         "Pipeline",
         "Plan",
         "Preset",
@@ -593,7 +594,6 @@
         "gateway"
       ],
       "components": [
-        "ActivitySubscriber",
         "ChatUpdateHub",
         "ConnectionListeners",
         "DBPools",
@@ -11907,6 +11907,11 @@
               "Name": "page_token",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
             }
           ],
           "ListArchivedChatsResponse": [
@@ -12012,6 +12017,16 @@
               "Name": "project_group_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ListChatsResponse": [
@@ -12036,6 +12051,11 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.WorktreeSummary"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "ListMessagesRequest": [
@@ -12371,6 +12391,11 @@
               "Name": "project_group_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
             }
           ],
           "SearchChatsResponse": [
@@ -12639,6 +12664,11 @@
             },
             {
               "Name": "general_chat",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "phone_chat",
               "ProtoType": "bool",
               "IsOptional": false
             }
@@ -13202,6 +13232,10 @@
               "name": "source_general_chat_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "phone_chat",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatErrorUpdate": [
@@ -13805,6 +13839,11 @@
               "name": "page_token",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatKindFilter"
             }
           ],
           "reliant.v1.ListArchivedChatsResponse": [
@@ -13908,6 +13947,16 @@
               "name": "project_group_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatKindFilter"
+            },
+            {
+              "name": "page_token",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ListChatsResponse": [
@@ -13930,6 +13979,10 @@
               "kind": "message",
               "type_name": "reliant.v1.WorktreeSummary",
               "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
             }
           ],
           "reliant.v1.ListMessagesRequest": [
@@ -14427,6 +14480,11 @@
               "name": "project_group_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatKindFilter"
             }
           ],
           "reliant.v1.SearchChatsResponse": [
@@ -14683,6 +14741,10 @@
             },
             {
               "name": "general_chat",
+              "kind": "bool"
+            },
+            {
+              "name": "phone_chat",
               "kind": "bool"
             }
           ],
@@ -15217,6 +15279,11 @@
             "CHAT_ACTIVITY_QUEUED_FOR_MACHINE",
             "CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT"
           ],
+          "reliant.v1.ChatKindFilter": [
+            "CHAT_KIND_FILTER_UNSPECIFIED",
+            "CHAT_KIND_FILTER_TEXT",
+            "CHAT_KIND_FILTER_PHONE"
+          ],
           "reliant.v1.ChatOrigin": [
             "CHAT_ORIGIN_UNSPECIFIED",
             "CHAT_ORIGIN_USER",
@@ -15358,6 +15425,11 @@
             6,
             7
           ],
+          "reliant.v1.ChatKindFilter": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.ChatOrigin": [
             0,
             1,
@@ -15486,6 +15558,10 @@
           "reliant.v1.ChatActivity": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ChatActivity"
+          },
+          "reliant.v1.ChatKindFilter": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ChatKindFilter"
           },
           "reliant.v1.ChatOrigin": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -63697,6 +63773,11 @@
             {
               "name": "warning",
               "kind": "string"
+            },
+            {
+              "name": "purge_after",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.HostedAppSource": [
@@ -75020,6 +75101,10 @@
               "name": "source_general_chat_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "phone_chat",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatMember": [
@@ -94515,18 +94600,6 @@
       "implementation_candidates": []
     },
     {
-      "id": "ActivitySubscriber",
-      "name": "ActivitySubscriber",
-      "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/app.ActivitySubscriber",
-      "source": {
-        "path": "internal/app/nodes_gateway.go",
-        "symbol": "NewActivitySubscriber"
-      },
-      "methods": [],
-      "implementation_candidates": []
-    },
-    {
       "id": "AgentRuns",
       "name": "AgentRuns",
       "kind": "provider",
@@ -96118,6 +96191,18 @@
       "source": {
         "path": "internal/app/providers.go",
         "symbol": "NewPayloadStore"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "PhoneChatMarking",
+      "name": "PhoneChatMarking",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.PhoneChatMarking",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewPhoneChatMarking"
       },
       "methods": [],
       "implementation_candidates": []
@@ -101357,6 +101442,32 @@
       ],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "PhoneChatMarking",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "PhoneChatMarking",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
       ],
       "resolution": "composition_expression"
     },

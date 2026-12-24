@@ -16,6 +16,7 @@ trigger:
     trigger_name: daily
     manual: false
 inputs:
+  investigate: false
   synthesis: false
 events:
   - node: cloud_envs
@@ -27,6 +28,8 @@ events:
       data:
         runs:
           - {run_id: r-fail, title: "Nightly import", workflow: "builtin://agent", project_id: p1, state: failed, last_active_at: "2026-12-15T22:10:00Z"}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
   - node: runs_live
     output:
       tool: list_runs
@@ -136,7 +139,7 @@ expect:
       count: 1
       role: assistant
       content_contains:
-        - "1. ⏳ Migrate billing to v2 · waiting on you · a chat was started for it"
+        - "1. ⏳ Migrate billing to v2 · waiting on you · [open](https://app.reliantlabs.io/workflows/runs/r-wait) · a chat was started for it"
         - "reply `fix 2` · changed since the last brief"
         - "3. ❌ Nightly import"
         - "**🧠 Memory review** (3): 3 unused"

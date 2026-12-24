@@ -6,6 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 )
 
@@ -104,6 +105,77 @@ func TestAgentOnlyToolByName(t *testing.T) {
 		if _, ok := c.AgentOnlyTool(name); ok {
 			t.Errorf("%s reported agent-only", name)
 		}
+	}
+}
+
+// scanAgentOnlyTool is AgentOnlyTool's rule, read off the manifests: the first
+// agent-only action, in catalog order, whose agent tool has the name.
+func scanAgentOnlyTool(c *Catalog, tool string) (*reliantv1.IntegrationManifest, *reliantv1.ActionSpec) {
+	for _, m := range c.Manifests() {
+		for _, a := range m.GetActions() {
+			if manifest.AgentOnly(m, a) && manifest.ToolName(m, a) == tool {
+				return m, a
+			}
+		}
+	}
+	return nil, nil
+}
+
+// The index answers as a scan of the manifests does, for every action's tool
+// name in the builtin catalog and for names no action has.
+func TestAgentOnlyToolMatchesManifestScan(t *testing.T) {
+	c := MustBuiltin()
+	names := map[string]bool{"": true, "shell": true, "google_drive__no_such_tool": true}
+	for _, m := range c.Manifests() {
+		for _, a := range m.GetActions() {
+			names[manifest.ToolName(m, a)] = true
+		}
+	}
+	refused := 0
+	for name := range names {
+		m, a := scanAgentOnlyTool(c, name)
+		refusal, ok := c.AgentOnlyTool(name)
+		if ok != (a != nil) {
+			t.Errorf("AgentOnlyTool(%q) = %v, the scan says %v", name, ok, a != nil)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		refused++
+		if refusal.Ref != name || refusal.Action.Manifest != m || refusal.Action.Spec != a {
+			t.Errorf("AgentOnlyTool(%q) = %s/%s for ref %q, the scan found %s/%s", name,
+				refusal.Action.Manifest.GetId(), refusal.Action.Spec.GetId(), refusal.Ref, m.GetId(), a.GetId())
+		}
+	}
+	if refused == 0 || refused == len(names) {
+		t.Errorf("%d of %d names refused; the comparison needs both kinds", refused, len(names))
+	}
+}
+
+// Two integrations whose agent tools share a name: the first one keeps it.
+func TestAgentOnlyToolFirstActionKeepsName(t *testing.T) {
+	first := agentOnlyCatalog(t).Manifests()
+	second := agentOnlyCatalog(t).Manifests()
+	second[0].DisplayName = "Second Fixture"
+	c := New(append(append([]*reliantv1.IntegrationManifest{}, first...), second...))
+
+	refusal, ok := c.AgentOnlyTool("drive_fixture__search_files")
+	if !ok {
+		t.Fatal("drive_fixture__search_files not reported agent-only")
+	}
+	if refusal.Action.Manifest != first[0] {
+		t.Errorf("refusal is from %q, want the first manifest", refusal.Action.Manifest.GetDisplayName())
+	}
+}
+
+// One lookup of a name that is not agent-only, as validation makes for most
+// tool nodes.
+func BenchmarkAgentOnlyTool(b *testing.B) {
+	c := MustBuiltin()
+	b.ReportAllocs()
+	for b.Loop() {
+		c.AgentOnlyTool("generate_image")
 	}
 }
 

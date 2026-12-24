@@ -93,8 +93,9 @@ export function syncProjectFilterUrl(projectId: string | null) {
         // RunRouteLoader — a run's page selects the run's project so its
         // transcript can read it); the user stays where they are.
         isWorkflowSurfacePath(currentPath) ||
-        // The Inbox spans projects the same way.
+        // The Inbox and Phone span projects the same way.
         currentPath === "/inbox" ||
+        currentPath === "/phone" ||
         // Forge owns its own project scope: the `project` search param, kept
         // in sync by ForgeLayout. Its header switcher selects a project to
         // CHANGE that scope, and navigating to /project/$id here threw the

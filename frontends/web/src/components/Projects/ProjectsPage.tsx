@@ -22,6 +22,13 @@
  * `ListProjectsWithApps`, through useProjectCatalog; the link between a
  * project's code and an org app is the server's, never re-derived here.
  *
+ * App-only rows with no live environment fold under "Not deployed (N)",
+ * closed until opened (a search opens it); an org owner or admin can select
+ * every row in it at once and delete them through BulkDeleteDialog. Apps
+ * scheduled for deletion are not listed at all, except to an owner or admin,
+ * under a folded "Recently deleted" with each one's purge date and a link to
+ * its Cancel deletion (ProjectsFolds.tsx).
+ *
  * A row opens the project's page (projectPath), or for an app-only row the
  * app's console (appPath). One responsive page: no `/m` twin (§10.5). A
  * repository that became two of the person's own projects (one remote_key)
@@ -64,6 +71,7 @@ import { isCloudDaemon } from "@/components/Projects/picker/format";
 import { useProjectCatalog } from "@/hooks/project-catalog-queries";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
+import { useDaemonList } from "@/hooks/useOnboardingQueries";
 import { appPath, projectChatsPath, projectPath, projectsPath } from "@/lib/paths";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import { cn } from "@/lib/utils";
@@ -71,6 +79,7 @@ import {
   CATALOG_FILTERS,
   filterCounts,
   listCatalog,
+  listScheduled,
   rowApps,
   type AppChipModel,
   type AppOnlyCatalogRow,
@@ -81,7 +90,7 @@ import {
 } from "@/services/projects/catalog";
 import { bulkSelectionOf, deleteBlockOf, type BulkTarget } from "@/services/projects/bulkDelete";
 import { mergeTargetLabel, mergeTargets } from "@/services/projects/projectMerge";
-import { appCount, appSourceRemote, cloneUrlOf, projectsPageSections, type ProjectsSection } from "@/services/projects/projectsPage";
+import { appSourceRemote, appTally, appTallyLabel, cloneUrlOf, projectsPageSections, visibleRows, type ProjectsSection } from "@/services/projects/projectsPage";
 import { openAddProject } from "@/store/addProjectDialogStore";
 
 import { ClaimedBanner, useClaimedApp } from "../Apps/ClaimedBanner";
@@ -101,8 +110,9 @@ import { canShareProject } from "../Sharing/shareTargets";
 import { AppChip } from "./AppChip";
 import { BulkDeleteDialog } from "./BulkDeleteDialog";
 import { MergeProjectsDialog } from "./MergeProjectsDialog";
+import { RecentlyDeletedSection, SectionFoldHeading } from "./ProjectsFolds";
 import { ProjectRowSummary } from "./ProjectRowSummary";
-import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, NO_CHECKOUT_PROJECT_COPY, NO_CHECKOUT_PROJECT_LABEL, OPEN_FOLDER_LABEL, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
+import { ADD_PROJECT_LABEL, CHECK_MACHINE_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, NO_CHECKOUT_PROJECT_COPY, NO_CHECKOUT_PROJECT_LABEL, OPEN_FOLDER_LABEL, PROJECT_MACHINE_NOT_READY_COPY, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
 
 export function ProjectsPage() {
   // The Home is a dashboard, as wide as the console's Overview; the list keeps the reading width.
@@ -178,6 +188,9 @@ export function ProjectsBody() {
   const claimed = useClaimedApp(appNames, isLoading || !catalog);
   // A person who cannot run a chat yet lands here (the daemonless home, U6).
   const setup = useChatSetup();
+  // Chats cannot run, but there is a machine (it failed, or never connected): say check it, not connect one.
+  const machineCount = useDaemonList().data?.length ?? 0;
+  const hasMachine = setup === "connect-machine" && machineCount > 0;
   const startBuilding = useStartBuildingApp();
 
   const listed = useMemo(
@@ -191,21 +204,37 @@ export function ProjectsBody() {
   const everything = useMemo(() => (catalog ? listCatalog(catalog, prefs, { showHidden: true }) : []), [catalog, prefs]);
   const hiddenCount = everything.filter((l) => l.hidden).length;
   const sections = useMemo(() => projectsPageSections(listed), [listed]);
+  // Folded sections: closed until opened; a search opens them as it starts.
+  const searching = query.trim() !== "";
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (searching) setFolds({});
+  }, [searching]);
+  const foldOpen = (id: string) => folds[id] ?? searching;
+  const toggleFold = (id: string) => setFolds((prev) => ({ ...prev, [id]: !(prev[id] ?? searching) }));
+  const visible = useMemo(() => visibleRows(sections, (id) => folds[id] ?? searching), [sections, folds, searching]);
+  // Only an org owner or admin may cancel a deletion (control-plane roleDeleteApp).
+  const scheduled = useMemo(() => (catalog && authority === "admin" ? listScheduled(catalog, { filter, query }) : []), [catalog, authority, filter, query]);
   // One repository as two of the person's projects: each row offers "Merge into" the other.
   const merges = useMemo(() => mergeTargets(catalog), [catalog]);
   const [merging, setMerging] = useState<{ source: ProjectCatalogRow; target: ProjectCatalogRow } | null>(null);
   const onMerge = (source: ProjectCatalogRow, target: ProjectCatalogRow) => setMerging({ source, target });
 
-  // Bulk selection: always a subset of the rows listed now, so Hide and
-  // Delete never act on a row the filter or search has put out of sight.
+  // Bulk selection: always a subset of the rows in sight now, so Hide and
+  // Delete never act on a row the filter, search or a closed fold hides.
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
-    const listedKeys = new Set(listed.map((l) => l.row.key));
+    const visibleKeys = new Set(visible.map((l) => l.row.key));
     setSelected((prev) => {
-      const next = new Set([...prev].filter((key) => listedKeys.has(key)));
+      const next = new Set([...prev].filter((key) => visibleKeys.has(key)));
       return next.size === prev.size ? prev : next;
     });
-  }, [listed]);
+  }, [visible]);
+  // Everything under a fold, for an owner or admin to delete (BulkDeleteDialog confirms).
+  const selectFold = (section: ProjectsSection) => {
+    setFolds((prev) => ({ ...prev, [section.id]: true }));
+    setSelected(new Set(section.rows.map((l) => l.row.key)));
+  };
   const toggleSelected = useCallback((key: string, on: boolean) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -222,8 +251,11 @@ export function ProjectsBody() {
     setSelected((prev) => new Set([...prev].filter((key) => !keys.includes(key))));
   }, []);
 
-  const projectTotal = everything.filter((l) => l.row.kind === "project").length;
-  const apps = appCount(everything);
+  // The header counts the rows the list holds (hidden ones only with Show
+  // hidden), by the fold's rule, so its "not deployed" and the fold's N agree.
+  const inList = useMemo(() => (catalog ? listCatalog(catalog, prefs, { showHidden }) : []), [catalog, prefs, showHidden]);
+  const projectTotal = inList.filter((l) => l.row.kind === "project").length;
+  const appsLabel = catalog ? appTallyLabel(appTally(inList, catalog.hostedAppsState)) : "";
   const empty = !!catalog && catalog.rows.length === 0;
   const filtered = filter !== "all" || query.trim() !== "";
 
@@ -237,7 +269,7 @@ export function ProjectsBody() {
   const needsMachine = chatSetupNeeded(setup);
   const addProjectIcon = <Plus className="h-4 w-4" aria-hidden="true" />;
   const actions: PageHeaderAction[] = needsMachine
-    ? [{ label: CONNECT_MACHINE_LABEL, href: chatSetupPath(setup), variant: "primary", icon: <Laptop className="h-4 w-4" aria-hidden="true" /> }]
+    ? [{ label: hasMachine ? CHECK_MACHINE_LABEL : CONNECT_MACHINE_LABEL, href: chatSetupPath(setup), variant: "primary", icon: <Laptop className="h-4 w-4" aria-hidden="true" /> }]
     : setup === "checking"
       ? []
       : [{ label: ADD_PROJECT_LABEL, onClick: () => openAddProject(), variant: "primary", icon: addProjectIcon }];
@@ -314,7 +346,7 @@ export function ProjectsBody() {
             {catalog && !empty ? (
               <span data-testid="projects-counts">
                 {projectTotal} {projectTotal === 1 ? "project" : "projects"}
-                {apps > 0 && ` · ${apps} ${apps === 1 ? "app" : "apps"}`}
+                {appsLabel && ` · ${appsLabel}`}
               </span>
             ) : (
               <span>Your code, the apps it deploys, and what your org shares with you.</span>
@@ -328,7 +360,7 @@ export function ProjectsBody() {
         className="mb-0"
       />
 
-      {chatSetupNeeded(setup) && <SetUpChatsCard setup={setup} variant="page" onNavigate={(href) => void navigate({ href })} />}
+      {chatSetupNeeded(setup) && <SetUpChatsCard setup={setup} hasMachine={hasMachine} variant="page" onNavigate={(href) => void navigate({ href })} />}
 
       <TourOfferCard />
 
@@ -348,7 +380,7 @@ export function ProjectsBody() {
         />
       ) : empty ? (
         needsMachine ? (
-          <NoProjectsNoMachine setup={setup} />
+          <NoProjectsNoMachine setup={setup} hasMachine={hasMachine} />
         ) : (
           <NoProjects />
         )
@@ -375,13 +407,13 @@ export function ProjectsBody() {
             </div>
           </FilterBar>
 
-          {listed.length > 0 && (
+          {visible.length > 0 && (
             <BulkBar
-              listed={listed}
+              listed={visible}
               selected={selected}
               authority={authority}
               writable={writable}
-              onSelectAll={(on) => setSelected(on ? new Set(listed.map((l) => l.row.key)) : new Set())}
+              onSelectAll={(on) => setSelected(on ? new Set(visible.map((l) => l.row.key)) : new Set())}
               onHide={(keys, on) => setHiddenMany(keys, on)}
               onDelete={(targets) => {
                 setDeleteTargets(targets);
@@ -426,11 +458,17 @@ export function ProjectsBody() {
                 authority={authority}
                 onShare={share.openShare}
                 orgNameOf={share.orgName}
+                fold={
+                  section.folded
+                    ? { open: foldOpen(section.id), onToggle: () => toggleFold(section.id), onSelectAll: authority === "admin" ? () => selectFold(section) : undefined }
+                    : undefined
+                }
               />
             ))
           )}
         </>
       ) : null}
+      {catalog && <RecentlyDeletedSection rows={scheduled} open={foldOpen("recently_deleted")} onToggle={() => toggleFold("recently_deleted")} />}
       {share.dialog}
       {merging && <MergeProjectsDialog source={merging.source} target={merging.target} onClose={() => setMerging(null)} />}
       {deleteTargets && (
@@ -508,7 +546,7 @@ function NoProjects() {
  * connecting a machine; Clone and Open stay, saying they need one (their
  * dialog offers the same step). Start without a repo needs no machine.
  */
-function NoProjectsNoMachine({ setup }: { setup: "onboard" | "connect-machine" }) {
+function NoProjectsNoMachine({ setup, hasMachine }: { setup: "onboard" | "connect-machine"; hasMachine: boolean }) {
   return (
     <div className="flex flex-col gap-4" data-testid="projects-empty" data-machine="none">
       <ForgeFirstRun testId="projects-deploy-first-app" />
@@ -523,11 +561,11 @@ function NoProjectsNoMachine({ setup }: { setup: "onboard" | "connect-machine" }
           <h2 id="projects-empty-title" className="text-section text-foreground">
             No projects yet
           </h2>
-          <p className="text-ui text-muted-foreground">{PROJECT_NEEDS_MACHINE_COPY}</p>
+          <p className="text-ui text-muted-foreground">{hasMachine ? PROJECT_MACHINE_NOT_READY_COPY : PROJECT_NEEDS_MACHINE_COPY}</p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="secondary" size="sm" href={chatSetupPath(setup)} leftIcon={<Laptop className="h-4 w-4" />} data-testid="projects-empty-connect-machine">
-            {CONNECT_MACHINE_LABEL}
+            {hasMachine ? CHECK_MACHINE_LABEL : CONNECT_MACHINE_LABEL}
           </Button>
           <Button variant="ghost" size="sm" leftIcon={<Download className="h-4 w-4" />} onClick={() => openAddProject("clone")} aria-describedby="projects-empty-needs-machine">
             {CLONE_REPOSITORY_LABEL}
@@ -564,34 +602,43 @@ interface SectionListProps {
   authority: OrgAuthority;
   onShare: (project: ProjectCatalogRow["project"]) => void;
   orgNameOf: (project: ProjectCatalogRow["project"]) => string;
+  /** A folded section's disclosure (ProjectsFolds.tsx); absent, the section is always open. */
+  fold?: { open: boolean; onToggle: () => void; onSelectAll?: () => void };
 }
 
-function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, onGetTheCode, merges, onMerge, selected, onSelect, authority, onShare, orgNameOf }: SectionListProps) {
+function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, onGetTheCode, merges, onMerge, selected, onSelect, authority, onShare, orgNameOf, fold }: SectionListProps) {
   const headingId = `projects-section-${section.id}`;
+  const listId = `${headingId}-list`;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid={headingId}>
-      <h2 id={headingId} className="flex items-baseline gap-2 px-1 text-ui font-medium text-muted-foreground">
-        {section.label}
-        <span className="text-meta tabular-nums">{section.rows.length}</span>
-      </h2>
-      <ul className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border bg-card">
-        {section.rows.map((entry) => (
-          <CatalogRowItem
-            key={entry.row.key}
-            entry={entry}
-            highlighted={!!highlighted && rowApps(entry.row).some((app) => app.name === highlighted)}
-            writable={writable}
-            onPin={onPin}
-            onHide={onHide}
-            onGetTheCode={onGetTheCode}
-            mergeInto={merges.get(entry.row.key)}
-            onMerge={onMerge}
-            selection={{ selected: selected.has(entry.row.key), onSelect, deleteBlock: deleteBlockOf(entry.row, authority) }}
-            onShare={onShare}
-            orgNameOf={orgNameOf}
-          />
-        ))}
-      </ul>
+    <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid={headingId} data-open={fold ? String(fold.open) : undefined}>
+      {fold ? (
+        <SectionFoldHeading id={headingId} label={section.label} count={section.rows.length} open={fold.open} onToggle={fold.onToggle} controls={listId} onSelectAll={fold.onSelectAll} />
+      ) : (
+        <h2 id={headingId} className="flex items-baseline gap-2 px-1 text-ui font-medium text-muted-foreground">
+          {section.label}
+          <span className="text-meta tabular-nums">{section.rows.length}</span>
+        </h2>
+      )}
+      {(!fold || fold.open) && (
+        <ul id={listId} className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border bg-card">
+          {section.rows.map((entry) => (
+            <CatalogRowItem
+              key={entry.row.key}
+              entry={entry}
+              highlighted={!!highlighted && rowApps(entry.row).some((app) => app.name === highlighted)}
+              writable={writable}
+              onPin={onPin}
+              onHide={onHide}
+              onGetTheCode={onGetTheCode}
+              mergeInto={merges.get(entry.row.key)}
+              onMerge={onMerge}
+              selection={{ selected: selected.has(entry.row.key), onSelect, deleteBlock: deleteBlockOf(entry.row, authority) }}
+              onShare={onShare}
+              orgNameOf={orgNameOf}
+            />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

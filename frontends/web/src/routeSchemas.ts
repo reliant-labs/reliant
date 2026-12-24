@@ -537,8 +537,21 @@ export function resolveAISettingsTab(tab?: SettingsTab): AISettingsTab {
   return (AI_SETTINGS_TAB_IDS as readonly string[]).includes(tab ?? "") ? (tab as AISettingsTab) : "providers";
 }
 
+/**
+ * Settings → Members' tabs (members/MembersPage.tsx), addressable so a link
+ * can open one person's permissions (`?tab=permissions&member=<user id>`).
+ * The tabs an admin alone sees are accepted from anyone and resolve to
+ * Members for someone else.
+ */
+export const MEMBERS_TAB_IDS = ["members", "permissions", "activity", "automations", "shared"] as const;
+export type MembersTab = (typeof MEMBERS_TAB_IDS)[number];
+
+export function resolveMembersTab(tab?: SettingsTab): MembersTab {
+  return (MEMBERS_TAB_IDS as readonly string[]).includes(tab ?? "") ? (tab as MembersTab) : "members";
+}
+
 /** Every `?tab=` a settings section accepts; each section resolves its own. */
-export const SETTINGS_TAB_IDS = [...BILLING_TAB_IDS, ...AI_SETTINGS_TAB_IDS] as const;
+export const SETTINGS_TAB_IDS = [...BILLING_TAB_IDS, ...AI_SETTINGS_TAB_IDS, ...MEMBERS_TAB_IDS] as const;
 export type SettingsTab = (typeof SETTINGS_TAB_IDS)[number];
 
 /**
@@ -569,7 +582,7 @@ export const settingsSearchSchema = z.object({
   // Every other value is a surface that sent the user to billing
   // (hooks/useGoToBilling's BillingOrigin); billing offers the way back.
   from: z
-    .enum(["onboarding", "forge", "connectors", "machines", "chat", "runs", "inbox", "reliant-ai", "credit", "upgrade", "claim"])
+    .enum(["onboarding", "forge", "connectors", "machines", "chat", "runs", "inbox", "reliant-ai", "credit", "upgrade", "claim", "status-page"])
     .optional(),
   // The exact URL to return to, captured at the moment the user left. Carries
   // onboarding's `plan` search param — the wizard's ENTIRE state — so the trip
@@ -589,6 +602,10 @@ export const settingsSearchSchema = z.object({
   // them (LinkGitHubAppInstallation, which trusts neither) and drops both.
   installation_id: z.coerce.string().optional().catch(undefined),
   link_state: z.string().optional().catch(undefined),
+  // The person Settings → Members → Permissions shows (a control-plane user
+  // id), so a link opens them and a reload keeps them. Unknown: the page
+  // falls back to its default.
+  member: z.string().optional().catch(undefined),
   // The slug of a /settings/<slug> URL that matched no section. Set only by
   // that redirect; the page explains it and offers to dismiss.
   notFound: z.string().optional(),

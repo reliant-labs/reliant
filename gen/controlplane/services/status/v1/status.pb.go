@@ -86,6 +86,26 @@
 // silence, recreated when a published window's times or components change,
 // expired when it is cancelled); a silence that cannot be made never fails
 // the call: silence_error says why.
+//
+// PUBLISHING. Every environment that declares a page has a PRIVATE one: the
+// console's view (GetStatusPage) and PreviewStatusPage, the exact files the
+// publisher would write. Making it public is live state a person changes,
+// never declared, so a rollback never flips it: PublishStatusPage and
+// UnpublishStatusPage, status:publish AND a person's browser session (as
+// publishing words), each naming expected_revision (0 for a page never
+// published). Publishing needs the environment to declare a page now, the
+// org's billing past its one free public page (FailedPrecondition, reason
+// "status_page_limit", the billing link in x-forge-error-action-url and the
+// message), a claimed org (an unclaimed deploy's org: reason
+// "claimable_ineligible"), and publishing switched on on this control plane
+// (FailedPrecondition, reason "status_publishing_unavailable";
+// GetStatusPage's publication.publishing_available says which). A page taken
+// down for abuse ("status_page_taken_down") or whose app moved to another org
+// ("status_page_app_moved") is never published again. Unpublishing always
+// works. A public page whose environment's release later declares no
+// page stays public, built from the last declaration seen while it was
+// public (publication.declaration_missing). ListStatusRevisions is the
+// ledger: every publish, unpublish and written document.
 
 package controlplanev1
 
@@ -391,6 +411,113 @@ func (x StatusMaintenanceStatus) Number() protoreflect.EnumNumber {
 // Deprecated: Use StatusMaintenanceStatus.Descriptor instead.
 func (StatusMaintenanceStatus) EnumDescriptor() ([]byte, []int) {
 	return file_services_status_v1_status_proto_rawDescGZIP(), []int{4}
+}
+
+// StatusPageVisibility is whether an environment's page is public.
+type StatusPageVisibility int32
+
+const (
+	StatusPageVisibility_STATUS_PAGE_VISIBILITY_UNSPECIFIED StatusPageVisibility = 0
+	// Only members see it (GetStatusPage, PreviewStatusPage); nothing is
+	// written anywhere.
+	StatusPageVisibility_STATUS_PAGE_VISIBILITY_PRIVATE StatusPageVisibility = 1
+	// A person published it.
+	StatusPageVisibility_STATUS_PAGE_VISIBILITY_PUBLIC StatusPageVisibility = 2
+)
+
+// Enum value maps for StatusPageVisibility.
+var (
+	StatusPageVisibility_name = map[int32]string{
+		0: "STATUS_PAGE_VISIBILITY_UNSPECIFIED",
+		1: "STATUS_PAGE_VISIBILITY_PRIVATE",
+		2: "STATUS_PAGE_VISIBILITY_PUBLIC",
+	}
+	StatusPageVisibility_value = map[string]int32{
+		"STATUS_PAGE_VISIBILITY_UNSPECIFIED": 0,
+		"STATUS_PAGE_VISIBILITY_PRIVATE":     1,
+		"STATUS_PAGE_VISIBILITY_PUBLIC":      2,
+	}
+)
+
+func (x StatusPageVisibility) Enum() *StatusPageVisibility {
+	p := new(StatusPageVisibility)
+	*p = x
+	return p
+}
+
+func (x StatusPageVisibility) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (StatusPageVisibility) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_status_v1_status_proto_enumTypes[5].Descriptor()
+}
+
+func (StatusPageVisibility) Type() protoreflect.EnumType {
+	return &file_services_status_v1_status_proto_enumTypes[5]
+}
+
+func (x StatusPageVisibility) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use StatusPageVisibility.Descriptor instead.
+func (StatusPageVisibility) EnumDescriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{5}
+}
+
+// StatusPageRevisionAction is what one ledger entry records.
+type StatusPageRevisionAction int32
+
+const (
+	StatusPageRevisionAction_STATUS_PAGE_REVISION_ACTION_UNSPECIFIED StatusPageRevisionAction = 0
+	StatusPageRevisionAction_STATUS_PAGE_REVISION_ACTION_PUBLISH     StatusPageRevisionAction = 1
+	StatusPageRevisionAction_STATUS_PAGE_REVISION_ACTION_UNPUBLISH   StatusPageRevisionAction = 2
+	// The publisher wrote a new document.
+	StatusPageRevisionAction_STATUS_PAGE_REVISION_ACTION_WRITE StatusPageRevisionAction = 3
+)
+
+// Enum value maps for StatusPageRevisionAction.
+var (
+	StatusPageRevisionAction_name = map[int32]string{
+		0: "STATUS_PAGE_REVISION_ACTION_UNSPECIFIED",
+		1: "STATUS_PAGE_REVISION_ACTION_PUBLISH",
+		2: "STATUS_PAGE_REVISION_ACTION_UNPUBLISH",
+		3: "STATUS_PAGE_REVISION_ACTION_WRITE",
+	}
+	StatusPageRevisionAction_value = map[string]int32{
+		"STATUS_PAGE_REVISION_ACTION_UNSPECIFIED": 0,
+		"STATUS_PAGE_REVISION_ACTION_PUBLISH":     1,
+		"STATUS_PAGE_REVISION_ACTION_UNPUBLISH":   2,
+		"STATUS_PAGE_REVISION_ACTION_WRITE":       3,
+	}
+)
+
+func (x StatusPageRevisionAction) Enum() *StatusPageRevisionAction {
+	p := new(StatusPageRevisionAction)
+	*p = x
+	return p
+}
+
+func (x StatusPageRevisionAction) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (StatusPageRevisionAction) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_status_v1_status_proto_enumTypes[6].Descriptor()
+}
+
+func (StatusPageRevisionAction) Type() protoreflect.EnumType {
+	return &file_services_status_v1_status_proto_enumTypes[6]
+}
+
+func (x StatusPageRevisionAction) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use StatusPageRevisionAction.Descriptor instead.
+func (StatusPageRevisionAction) EnumDescriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{6}
 }
 
 // StatusPageComponent is one declared component of the page.
@@ -1236,7 +1363,9 @@ type GetStatusPageResponse struct {
 	// The maintenance windows not cancelled and not completed more than 7
 	// days ago, drafts included: in progress first, then scheduled (soonest
 	// first), then completed (newest end first).
-	Maintenance   []*StatusMaintenance `protobuf:"bytes,7,rep,name=maintenance,proto3" json:"maintenance,omitempty"`
+	Maintenance []*StatusMaintenance `protobuf:"bytes,7,rep,name=maintenance,proto3" json:"maintenance,omitempty"`
+	// Whether the page is public, where, and whether it can be published here.
+	Publication   *StatusPagePublication `protobuf:"bytes,8,opt,name=publication,proto3" json:"publication,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1320,6 +1449,688 @@ func (x *GetStatusPageResponse) GetMaintenance() []*StatusMaintenance {
 	return nil
 }
 
+func (x *GetStatusPageResponse) GetPublication() *StatusPagePublication {
+	if x != nil {
+		return x.Publication
+	}
+	return nil
+}
+
+// StatusPagePublication is an environment's page's publication.
+type StatusPagePublication struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Visibility StatusPageVisibility   `protobuf:"varint,1,opt,name=visibility,proto3,enum=controlplane.v1.StatusPageVisibility" json:"visibility,omitempty"`
+	// The page's public address; "" until it has a hostname. The hostname is
+	// reserved just BEFORE the page's first write, so the address may still
+	// answer 404 for a few seconds after url is first set: a public page is
+	// live once last_written_at is set.
+	Url string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	// The platform hostname, allocated by the publisher when it first writes
+	// the page (seconds after the first publish) and kept across unpublish;
+	// "" before.
+	Hostname string `protobuf:"bytes,3,opt,name=hostname,proto3" json:"hostname,omitempty"`
+	// The custom domains serving the page: bound to the environment's
+	// "@status" target, of the environment's own org, live, and live on that
+	// binding. A domain still being set up, or a live one rebound to the page
+	// while it was not public (it keeps serving its previous target), is not
+	// listed until it serves the page.
+	CustomHostnames []string `protobuf:"bytes,4,rep,name=custom_hostnames,json=customHostnames,proto3" json:"custom_hostnames,omitempty"`
+	// When it was made public, and by whom (a user id); unset while private.
+	PublishedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=published_at,json=publishedAt,proto3" json:"published_at,omitempty"`
+	PublishedBy string                 `protobuf:"bytes,6,opt,name=published_by,json=publishedBy,proto3" json:"published_by,omitempty"`
+	// The revision PublishStatusPage and UnpublishStatusPage name as
+	// expected_revision; 0 for a page never published.
+	Revision int64 `protobuf:"varint,7,opt,name=revision,proto3" json:"revision,omitempty"`
+	// When the publisher last wrote the page, and why its last pass failed
+	// ("" when it did not). last_written_at is unset from a publish until the
+	// first write, and cleared again when the page's files are removed (an
+	// unpublish, a takedown): a public page with last_written_at set is live
+	// at url, and was written within the last few minutes unless the
+	// publisher is stopped (it then answers "Status unavailable" 12 minutes
+	// after this time).
+	LastWrittenAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_written_at,json=lastWrittenAt,proto3" json:"last_written_at,omitempty"`
+	LastError     string                 `protobuf:"bytes,9,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	// The page is public but the environment's current release declares no
+	// page: it stays public, built from the last declaration seen while it was.
+	DeclarationMissing bool `protobuf:"varint,10,opt,name=declaration_missing,json=declarationMissing,proto3" json:"declaration_missing,omitempty"`
+	// Whether this control plane publishes pages. False: PublishStatusPage is
+	// refused (status_publishing_unavailable) and nothing is written. A page
+	// made public while publishing was on stays public but is no longer
+	// refreshed: 12 minutes after its last write it answers "Status
+	// unavailable" instead of its last words, until publishing is on again.
+	// Unpublishing still takes it down.
+	PublishingAvailable bool `protobuf:"varint,11,opt,name=publishing_available,json=publishingAvailable,proto3" json:"publishing_available,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *StatusPagePublication) Reset() {
+	*x = StatusPagePublication{}
+	mi := &file_services_status_v1_status_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StatusPagePublication) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StatusPagePublication) ProtoMessage() {}
+
+func (x *StatusPagePublication) ProtoReflect() protoreflect.Message {
+	mi := &file_services_status_v1_status_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StatusPagePublication.ProtoReflect.Descriptor instead.
+func (*StatusPagePublication) Descriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *StatusPagePublication) GetVisibility() StatusPageVisibility {
+	if x != nil {
+		return x.Visibility
+	}
+	return StatusPageVisibility_STATUS_PAGE_VISIBILITY_UNSPECIFIED
+}
+
+func (x *StatusPagePublication) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *StatusPagePublication) GetHostname() string {
+	if x != nil {
+		return x.Hostname
+	}
+	return ""
+}
+
+func (x *StatusPagePublication) GetCustomHostnames() []string {
+	if x != nil {
+		return x.CustomHostnames
+	}
+	return nil
+}
+
+func (x *StatusPagePublication) GetPublishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PublishedAt
+	}
+	return nil
+}
+
+func (x *StatusPagePublication) GetPublishedBy() string {
+	if x != nil {
+		return x.PublishedBy
+	}
+	return ""
+}
+
+func (x *StatusPagePublication) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *StatusPagePublication) GetLastWrittenAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastWrittenAt
+	}
+	return nil
+}
+
+func (x *StatusPagePublication) GetLastError() string {
+	if x != nil {
+		return x.LastError
+	}
+	return ""
+}
+
+func (x *StatusPagePublication) GetDeclarationMissing() bool {
+	if x != nil {
+		return x.DeclarationMissing
+	}
+	return false
+}
+
+func (x *StatusPagePublication) GetPublishingAvailable() bool {
+	if x != nil {
+		return x.PublishingAvailable
+	}
+	return false
+}
+
+// StatusPageRevision is one entry of a page's ledger.
+type StatusPageRevision struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The page's revision it produced (publish, unpublish) or was written at.
+	Revision int64                    `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	Action   StatusPageRevisionAction `protobuf:"varint,3,opt,name=action,proto3,enum=controlplane.v1.StatusPageRevisionAction" json:"action,omitempty"`
+	// The written document's digest ("sha256:<hex>"); "" for a visibility
+	// change.
+	Digest string `protobuf:"bytes,4,opt,name=digest,proto3" json:"digest,omitempty"`
+	// What caused it.
+	Cause string `protobuf:"bytes,5,opt,name=cause,proto3" json:"cause,omitempty"`
+	// "person" (a browser session) or "system" (the publisher), and who.
+	ActorKind     string                 `protobuf:"bytes,6,opt,name=actor_kind,json=actorKind,proto3" json:"actor_kind,omitempty"`
+	ActorId       string                 `protobuf:"bytes,7,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StatusPageRevision) Reset() {
+	*x = StatusPageRevision{}
+	mi := &file_services_status_v1_status_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StatusPageRevision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StatusPageRevision) ProtoMessage() {}
+
+func (x *StatusPageRevision) ProtoReflect() protoreflect.Message {
+	mi := &file_services_status_v1_status_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StatusPageRevision.ProtoReflect.Descriptor instead.
+func (*StatusPageRevision) Descriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *StatusPageRevision) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *StatusPageRevision) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *StatusPageRevision) GetAction() StatusPageRevisionAction {
+	if x != nil {
+		return x.Action
+	}
+	return StatusPageRevisionAction_STATUS_PAGE_REVISION_ACTION_UNSPECIFIED
+}
+
+func (x *StatusPageRevision) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+func (x *StatusPageRevision) GetCause() string {
+	if x != nil {
+		return x.Cause
+	}
+	return ""
+}
+
+func (x *StatusPageRevision) GetActorKind() string {
+	if x != nil {
+		return x.ActorKind
+	}
+	return ""
+}
+
+func (x *StatusPageRevision) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *StatusPageRevision) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+type PreviewStatusPageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewStatusPageRequest) Reset() {
+	*x = PreviewStatusPageRequest{}
+	mi := &file_services_status_v1_status_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewStatusPageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewStatusPageRequest) ProtoMessage() {}
+
+func (x *PreviewStatusPageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_status_v1_status_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewStatusPageRequest.ProtoReflect.Descriptor instead.
+func (*PreviewStatusPageRequest) Descriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PreviewStatusPageRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+type PreviewStatusPageResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// index.html and status.json exactly as the publisher writes them.
+	IndexHtml  string `protobuf:"bytes,1,opt,name=index_html,json=indexHtml,proto3" json:"index_html,omitempty"`
+	StatusJson string `protobuf:"bytes,2,opt,name=status_json,json=statusJson,proto3" json:"status_json,omitempty"`
+	// The document's content digest ("sha256:<hex>"), generated_at left out.
+	Digest        string `protobuf:"bytes,3,opt,name=digest,proto3" json:"digest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewStatusPageResponse) Reset() {
+	*x = PreviewStatusPageResponse{}
+	mi := &file_services_status_v1_status_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewStatusPageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewStatusPageResponse) ProtoMessage() {}
+
+func (x *PreviewStatusPageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_status_v1_status_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewStatusPageResponse.ProtoReflect.Descriptor instead.
+func (*PreviewStatusPageResponse) Descriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *PreviewStatusPageResponse) GetIndexHtml() string {
+	if x != nil {
+		return x.IndexHtml
+	}
+	return ""
+}
+
+func (x *PreviewStatusPageResponse) GetStatusJson() string {
+	if x != nil {
+		return x.StatusJson
+	}
+	return ""
+}
+
+func (x *PreviewStatusPageResponse) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+type PublishStatusPageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// The publication's revision the caller read; 0 for a page never
+	// published.
+	ExpectedRevision int64 `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PublishStatusPageRequest) Reset() {
+	*x = PublishStatusPageRequest{}
+	mi := &file_services_status_v1_status_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishStatusPageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishStatusPageRequest) ProtoMessage() {}
+
+func (x *PublishStatusPageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_status_v1_status_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishStatusPageRequest.ProtoReflect.Descriptor instead.
+func (*PublishStatusPageRequest) Descriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *PublishStatusPageRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *PublishStatusPageRequest) GetExpectedRevision() int64 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+type PublishStatusPageResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Publication   *StatusPagePublication `protobuf:"bytes,1,opt,name=publication,proto3" json:"publication,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublishStatusPageResponse) Reset() {
+	*x = PublishStatusPageResponse{}
+	mi := &file_services_status_v1_status_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishStatusPageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishStatusPageResponse) ProtoMessage() {}
+
+func (x *PublishStatusPageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_status_v1_status_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishStatusPageResponse.ProtoReflect.Descriptor instead.
+func (*PublishStatusPageResponse) Descriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *PublishStatusPageResponse) GetPublication() *StatusPagePublication {
+	if x != nil {
+		return x.Publication
+	}
+	return nil
+}
+
+type UnpublishStatusPageRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	EnvironmentId    string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	ExpectedRevision int64                  `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *UnpublishStatusPageRequest) Reset() {
+	*x = UnpublishStatusPageRequest{}
+	mi := &file_services_status_v1_status_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnpublishStatusPageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnpublishStatusPageRequest) ProtoMessage() {}
+
+func (x *UnpublishStatusPageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_status_v1_status_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnpublishStatusPageRequest.ProtoReflect.Descriptor instead.
+func (*UnpublishStatusPageRequest) Descriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *UnpublishStatusPageRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *UnpublishStatusPageRequest) GetExpectedRevision() int64 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+type UnpublishStatusPageResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Publication   *StatusPagePublication `protobuf:"bytes,1,opt,name=publication,proto3" json:"publication,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnpublishStatusPageResponse) Reset() {
+	*x = UnpublishStatusPageResponse{}
+	mi := &file_services_status_v1_status_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnpublishStatusPageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnpublishStatusPageResponse) ProtoMessage() {}
+
+func (x *UnpublishStatusPageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_status_v1_status_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnpublishStatusPageResponse.ProtoReflect.Descriptor instead.
+func (*UnpublishStatusPageResponse) Descriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *UnpublishStatusPageResponse) GetPublication() *StatusPagePublication {
+	if x != nil {
+		return x.Publication
+	}
+	return nil
+}
+
+type ListStatusRevisionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// At most this many (default 50, at most 200).
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// next_page_token of the previous page; "" for the first.
+	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListStatusRevisionsRequest) Reset() {
+	*x = ListStatusRevisionsRequest{}
+	mi := &file_services_status_v1_status_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListStatusRevisionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListStatusRevisionsRequest) ProtoMessage() {}
+
+func (x *ListStatusRevisionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_status_v1_status_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListStatusRevisionsRequest.ProtoReflect.Descriptor instead.
+func (*ListStatusRevisionsRequest) Descriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ListStatusRevisionsRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *ListStatusRevisionsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListStatusRevisionsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListStatusRevisionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Revisions     []*StatusPageRevision  `protobuf:"bytes,1,rep,name=revisions,proto3" json:"revisions,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListStatusRevisionsResponse) Reset() {
+	*x = ListStatusRevisionsResponse{}
+	mi := &file_services_status_v1_status_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListStatusRevisionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListStatusRevisionsResponse) ProtoMessage() {}
+
+func (x *ListStatusRevisionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_status_v1_status_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListStatusRevisionsResponse.ProtoReflect.Descriptor instead.
+func (*ListStatusRevisionsResponse) Descriptor() ([]byte, []int) {
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ListStatusRevisionsResponse) GetRevisions() []*StatusPageRevision {
+	if x != nil {
+		return x.Revisions
+	}
+	return nil
+}
+
+func (x *ListStatusRevisionsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
 type ListStatusIncidentsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
@@ -1335,7 +2146,7 @@ type ListStatusIncidentsRequest struct {
 
 func (x *ListStatusIncidentsRequest) Reset() {
 	*x = ListStatusIncidentsRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[7]
+	mi := &file_services_status_v1_status_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1347,7 +2158,7 @@ func (x *ListStatusIncidentsRequest) String() string {
 func (*ListStatusIncidentsRequest) ProtoMessage() {}
 
 func (x *ListStatusIncidentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[7]
+	mi := &file_services_status_v1_status_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1360,7 +2171,7 @@ func (x *ListStatusIncidentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStatusIncidentsRequest.ProtoReflect.Descriptor instead.
 func (*ListStatusIncidentsRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{7}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListStatusIncidentsRequest) GetEnvironmentId() string {
@@ -1401,7 +2212,7 @@ type ListStatusIncidentsResponse struct {
 
 func (x *ListStatusIncidentsResponse) Reset() {
 	*x = ListStatusIncidentsResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[8]
+	mi := &file_services_status_v1_status_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1413,7 +2224,7 @@ func (x *ListStatusIncidentsResponse) String() string {
 func (*ListStatusIncidentsResponse) ProtoMessage() {}
 
 func (x *ListStatusIncidentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[8]
+	mi := &file_services_status_v1_status_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1426,7 +2237,7 @@ func (x *ListStatusIncidentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStatusIncidentsResponse.ProtoReflect.Descriptor instead.
 func (*ListStatusIncidentsResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{8}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListStatusIncidentsResponse) GetIncidents() []*StatusIncident {
@@ -1464,7 +2275,7 @@ type CreateStatusIncidentRequest struct {
 
 func (x *CreateStatusIncidentRequest) Reset() {
 	*x = CreateStatusIncidentRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[9]
+	mi := &file_services_status_v1_status_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +2287,7 @@ func (x *CreateStatusIncidentRequest) String() string {
 func (*CreateStatusIncidentRequest) ProtoMessage() {}
 
 func (x *CreateStatusIncidentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[9]
+	mi := &file_services_status_v1_status_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +2300,7 @@ func (x *CreateStatusIncidentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateStatusIncidentRequest.ProtoReflect.Descriptor instead.
 func (*CreateStatusIncidentRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{9}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CreateStatusIncidentRequest) GetEnvironmentId() string {
@@ -1559,7 +2370,7 @@ type CreateStatusIncidentResponse struct {
 
 func (x *CreateStatusIncidentResponse) Reset() {
 	*x = CreateStatusIncidentResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[10]
+	mi := &file_services_status_v1_status_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1571,7 +2382,7 @@ func (x *CreateStatusIncidentResponse) String() string {
 func (*CreateStatusIncidentResponse) ProtoMessage() {}
 
 func (x *CreateStatusIncidentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[10]
+	mi := &file_services_status_v1_status_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1584,7 +2395,7 @@ func (x *CreateStatusIncidentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateStatusIncidentResponse.ProtoReflect.Descriptor instead.
 func (*CreateStatusIncidentResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{10}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CreateStatusIncidentResponse) GetIncident() *StatusIncident {
@@ -1621,7 +2432,7 @@ type DraftStatusUpdateRequest struct {
 
 func (x *DraftStatusUpdateRequest) Reset() {
 	*x = DraftStatusUpdateRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[11]
+	mi := &file_services_status_v1_status_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1633,7 +2444,7 @@ func (x *DraftStatusUpdateRequest) String() string {
 func (*DraftStatusUpdateRequest) ProtoMessage() {}
 
 func (x *DraftStatusUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[11]
+	mi := &file_services_status_v1_status_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1646,7 +2457,7 @@ func (x *DraftStatusUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DraftStatusUpdateRequest.ProtoReflect.Descriptor instead.
 func (*DraftStatusUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{11}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DraftStatusUpdateRequest) GetIncidentId() string {
@@ -1711,7 +2522,7 @@ type DraftStatusUpdateResponse struct {
 
 func (x *DraftStatusUpdateResponse) Reset() {
 	*x = DraftStatusUpdateResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[12]
+	mi := &file_services_status_v1_status_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1723,7 +2534,7 @@ func (x *DraftStatusUpdateResponse) String() string {
 func (*DraftStatusUpdateResponse) ProtoMessage() {}
 
 func (x *DraftStatusUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[12]
+	mi := &file_services_status_v1_status_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1736,7 +2547,7 @@ func (x *DraftStatusUpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DraftStatusUpdateResponse.ProtoReflect.Descriptor instead.
 func (*DraftStatusUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{12}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DraftStatusUpdateResponse) GetIncident() *StatusIncident {
@@ -1774,7 +2585,7 @@ type DiscardStatusDraftRequest struct {
 
 func (x *DiscardStatusDraftRequest) Reset() {
 	*x = DiscardStatusDraftRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[13]
+	mi := &file_services_status_v1_status_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1786,7 +2597,7 @@ func (x *DiscardStatusDraftRequest) String() string {
 func (*DiscardStatusDraftRequest) ProtoMessage() {}
 
 func (x *DiscardStatusDraftRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[13]
+	mi := &file_services_status_v1_status_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1799,7 +2610,7 @@ func (x *DiscardStatusDraftRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscardStatusDraftRequest.ProtoReflect.Descriptor instead.
 func (*DiscardStatusDraftRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{13}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *DiscardStatusDraftRequest) GetIncidentId() string {
@@ -1842,7 +2653,7 @@ type DiscardStatusDraftResponse struct {
 
 func (x *DiscardStatusDraftResponse) Reset() {
 	*x = DiscardStatusDraftResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[14]
+	mi := &file_services_status_v1_status_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1854,7 +2665,7 @@ func (x *DiscardStatusDraftResponse) String() string {
 func (*DiscardStatusDraftResponse) ProtoMessage() {}
 
 func (x *DiscardStatusDraftResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[14]
+	mi := &file_services_status_v1_status_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1867,7 +2678,7 @@ func (x *DiscardStatusDraftResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscardStatusDraftResponse.ProtoReflect.Descriptor instead.
 func (*DiscardStatusDraftResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{14}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *DiscardStatusDraftResponse) GetIncident() *StatusIncident {
@@ -1901,7 +2712,7 @@ type PublishStatusUpdateRequest struct {
 
 func (x *PublishStatusUpdateRequest) Reset() {
 	*x = PublishStatusUpdateRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[15]
+	mi := &file_services_status_v1_status_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1913,7 +2724,7 @@ func (x *PublishStatusUpdateRequest) String() string {
 func (*PublishStatusUpdateRequest) ProtoMessage() {}
 
 func (x *PublishStatusUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[15]
+	mi := &file_services_status_v1_status_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1926,7 +2737,7 @@ func (x *PublishStatusUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishStatusUpdateRequest.ProtoReflect.Descriptor instead.
 func (*PublishStatusUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{15}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *PublishStatusUpdateRequest) GetIncidentId() string {
@@ -1976,7 +2787,7 @@ type PublishStatusUpdateResponse struct {
 
 func (x *PublishStatusUpdateResponse) Reset() {
 	*x = PublishStatusUpdateResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[16]
+	mi := &file_services_status_v1_status_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1988,7 +2799,7 @@ func (x *PublishStatusUpdateResponse) String() string {
 func (*PublishStatusUpdateResponse) ProtoMessage() {}
 
 func (x *PublishStatusUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[16]
+	mi := &file_services_status_v1_status_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2001,7 +2812,7 @@ func (x *PublishStatusUpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishStatusUpdateResponse.ProtoReflect.Descriptor instead.
 func (*PublishStatusUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{16}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *PublishStatusUpdateResponse) GetIncident() *StatusIncident {
@@ -2031,7 +2842,7 @@ type SetComponentOverrideRequest struct {
 
 func (x *SetComponentOverrideRequest) Reset() {
 	*x = SetComponentOverrideRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[17]
+	mi := &file_services_status_v1_status_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2043,7 +2854,7 @@ func (x *SetComponentOverrideRequest) String() string {
 func (*SetComponentOverrideRequest) ProtoMessage() {}
 
 func (x *SetComponentOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[17]
+	mi := &file_services_status_v1_status_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2056,7 +2867,7 @@ func (x *SetComponentOverrideRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetComponentOverrideRequest.ProtoReflect.Descriptor instead.
 func (*SetComponentOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{17}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SetComponentOverrideRequest) GetIncidentId() string {
@@ -2096,7 +2907,7 @@ type SetComponentOverrideResponse struct {
 
 func (x *SetComponentOverrideResponse) Reset() {
 	*x = SetComponentOverrideResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[18]
+	mi := &file_services_status_v1_status_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2108,7 +2919,7 @@ func (x *SetComponentOverrideResponse) String() string {
 func (*SetComponentOverrideResponse) ProtoMessage() {}
 
 func (x *SetComponentOverrideResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[18]
+	mi := &file_services_status_v1_status_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2121,7 +2932,7 @@ func (x *SetComponentOverrideResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetComponentOverrideResponse.ProtoReflect.Descriptor instead.
 func (*SetComponentOverrideResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{18}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SetComponentOverrideResponse) GetIncident() *StatusIncident {
@@ -2146,7 +2957,7 @@ type HideStatusUpdateRequest struct {
 
 func (x *HideStatusUpdateRequest) Reset() {
 	*x = HideStatusUpdateRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[19]
+	mi := &file_services_status_v1_status_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2158,7 +2969,7 @@ func (x *HideStatusUpdateRequest) String() string {
 func (*HideStatusUpdateRequest) ProtoMessage() {}
 
 func (x *HideStatusUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[19]
+	mi := &file_services_status_v1_status_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2171,7 +2982,7 @@ func (x *HideStatusUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HideStatusUpdateRequest.ProtoReflect.Descriptor instead.
 func (*HideStatusUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{19}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *HideStatusUpdateRequest) GetIncidentId() string {
@@ -2221,7 +3032,7 @@ type HideStatusUpdateResponse struct {
 
 func (x *HideStatusUpdateResponse) Reset() {
 	*x = HideStatusUpdateResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[20]
+	mi := &file_services_status_v1_status_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2233,7 +3044,7 @@ func (x *HideStatusUpdateResponse) String() string {
 func (*HideStatusUpdateResponse) ProtoMessage() {}
 
 func (x *HideStatusUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[20]
+	mi := &file_services_status_v1_status_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2246,7 +3057,7 @@ func (x *HideStatusUpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HideStatusUpdateResponse.ProtoReflect.Descriptor instead.
 func (*HideStatusUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{20}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *HideStatusUpdateResponse) GetIncident() *StatusIncident {
@@ -2278,7 +3089,7 @@ type ListStatusMaintenanceRequest struct {
 
 func (x *ListStatusMaintenanceRequest) Reset() {
 	*x = ListStatusMaintenanceRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[21]
+	mi := &file_services_status_v1_status_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2290,7 +3101,7 @@ func (x *ListStatusMaintenanceRequest) String() string {
 func (*ListStatusMaintenanceRequest) ProtoMessage() {}
 
 func (x *ListStatusMaintenanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[21]
+	mi := &file_services_status_v1_status_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2303,7 +3114,7 @@ func (x *ListStatusMaintenanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStatusMaintenanceRequest.ProtoReflect.Descriptor instead.
 func (*ListStatusMaintenanceRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{21}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListStatusMaintenanceRequest) GetEnvironmentId() string {
@@ -2344,7 +3155,7 @@ type ListStatusMaintenanceResponse struct {
 
 func (x *ListStatusMaintenanceResponse) Reset() {
 	*x = ListStatusMaintenanceResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[22]
+	mi := &file_services_status_v1_status_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2356,7 +3167,7 @@ func (x *ListStatusMaintenanceResponse) String() string {
 func (*ListStatusMaintenanceResponse) ProtoMessage() {}
 
 func (x *ListStatusMaintenanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[22]
+	mi := &file_services_status_v1_status_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2369,7 +3180,7 @@ func (x *ListStatusMaintenanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStatusMaintenanceResponse.ProtoReflect.Descriptor instead.
 func (*ListStatusMaintenanceResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{22}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListStatusMaintenanceResponse) GetMaintenance() []*StatusMaintenance {
@@ -2408,7 +3219,7 @@ type ScheduleMaintenanceRequest struct {
 
 func (x *ScheduleMaintenanceRequest) Reset() {
 	*x = ScheduleMaintenanceRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[23]
+	mi := &file_services_status_v1_status_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2420,7 +3231,7 @@ func (x *ScheduleMaintenanceRequest) String() string {
 func (*ScheduleMaintenanceRequest) ProtoMessage() {}
 
 func (x *ScheduleMaintenanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[23]
+	mi := &file_services_status_v1_status_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2433,7 +3244,7 @@ func (x *ScheduleMaintenanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleMaintenanceRequest.ProtoReflect.Descriptor instead.
 func (*ScheduleMaintenanceRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{23}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ScheduleMaintenanceRequest) GetEnvironmentId() string {
@@ -2496,7 +3307,7 @@ type ScheduleMaintenanceResponse struct {
 
 func (x *ScheduleMaintenanceResponse) Reset() {
 	*x = ScheduleMaintenanceResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[24]
+	mi := &file_services_status_v1_status_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2508,7 +3319,7 @@ func (x *ScheduleMaintenanceResponse) String() string {
 func (*ScheduleMaintenanceResponse) ProtoMessage() {}
 
 func (x *ScheduleMaintenanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[24]
+	mi := &file_services_status_v1_status_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2521,7 +3332,7 @@ func (x *ScheduleMaintenanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleMaintenanceResponse.ProtoReflect.Descriptor instead.
 func (*ScheduleMaintenanceResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{24}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ScheduleMaintenanceResponse) GetMaintenance() *StatusMaintenance {
@@ -2557,7 +3368,7 @@ type UpdateMaintenanceRequest struct {
 
 func (x *UpdateMaintenanceRequest) Reset() {
 	*x = UpdateMaintenanceRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[25]
+	mi := &file_services_status_v1_status_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2569,7 +3380,7 @@ func (x *UpdateMaintenanceRequest) String() string {
 func (*UpdateMaintenanceRequest) ProtoMessage() {}
 
 func (x *UpdateMaintenanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[25]
+	mi := &file_services_status_v1_status_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2582,7 +3393,7 @@ func (x *UpdateMaintenanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMaintenanceRequest.ProtoReflect.Descriptor instead.
 func (*UpdateMaintenanceRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{25}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *UpdateMaintenanceRequest) GetMaintenanceId() string {
@@ -2643,7 +3454,7 @@ type UpdateMaintenanceResponse struct {
 
 func (x *UpdateMaintenanceResponse) Reset() {
 	*x = UpdateMaintenanceResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[26]
+	mi := &file_services_status_v1_status_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2655,7 +3466,7 @@ func (x *UpdateMaintenanceResponse) String() string {
 func (*UpdateMaintenanceResponse) ProtoMessage() {}
 
 func (x *UpdateMaintenanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[26]
+	mi := &file_services_status_v1_status_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2668,7 +3479,7 @@ func (x *UpdateMaintenanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMaintenanceResponse.ProtoReflect.Descriptor instead.
 func (*UpdateMaintenanceResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{26}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *UpdateMaintenanceResponse) GetMaintenance() *StatusMaintenance {
@@ -2688,7 +3499,7 @@ type CancelMaintenanceRequest struct {
 
 func (x *CancelMaintenanceRequest) Reset() {
 	*x = CancelMaintenanceRequest{}
-	mi := &file_services_status_v1_status_proto_msgTypes[27]
+	mi := &file_services_status_v1_status_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2700,7 +3511,7 @@ func (x *CancelMaintenanceRequest) String() string {
 func (*CancelMaintenanceRequest) ProtoMessage() {}
 
 func (x *CancelMaintenanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[27]
+	mi := &file_services_status_v1_status_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2713,7 +3524,7 @@ func (x *CancelMaintenanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelMaintenanceRequest.ProtoReflect.Descriptor instead.
 func (*CancelMaintenanceRequest) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{27}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CancelMaintenanceRequest) GetMaintenanceId() string {
@@ -2739,7 +3550,7 @@ type CancelMaintenanceResponse struct {
 
 func (x *CancelMaintenanceResponse) Reset() {
 	*x = CancelMaintenanceResponse{}
-	mi := &file_services_status_v1_status_proto_msgTypes[28]
+	mi := &file_services_status_v1_status_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2751,7 +3562,7 @@ func (x *CancelMaintenanceResponse) String() string {
 func (*CancelMaintenanceResponse) ProtoMessage() {}
 
 func (x *CancelMaintenanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_status_v1_status_proto_msgTypes[28]
+	mi := &file_services_status_v1_status_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2764,7 +3575,7 @@ func (x *CancelMaintenanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelMaintenanceResponse.ProtoReflect.Descriptor instead.
 func (*CancelMaintenanceResponse) Descriptor() ([]byte, []int) {
-	return file_services_status_v1_status_proto_rawDescGZIP(), []int{28}
+	return file_services_status_v1_status_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *CancelMaintenanceResponse) GetMaintenance() *StatusMaintenance {
@@ -2872,7 +3683,7 @@ const file_services_status_v1_status_proto_rawDesc = "" +
 	"silence_id\x18\x13 \x01(\tR\tsilenceId\x12#\n" +
 	"\rsilence_error\x18\x14 \x01(\tR\fsilenceError\"=\n" +
 	"\x14GetStatusPageRequest\x12%\n" +
-	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\"\xe6\x02\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\"\xb0\x03\n" +
 	"\x15GetStatusPageResponse\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12D\n" +
@@ -2883,7 +3694,61 @@ const file_services_status_v1_status_proto_rawDesc = "" +
 	"\tcan_draft\x18\x05 \x01(\bR\bcanDraft\x12\x1f\n" +
 	"\vcan_publish\x18\x06 \x01(\bR\n" +
 	"canPublish\x12D\n" +
-	"\vmaintenance\x18\a \x03(\v2\".controlplane.v1.StatusMaintenanceR\vmaintenance\"\xaa\x01\n" +
+	"\vmaintenance\x18\a \x03(\v2\".controlplane.v1.StatusMaintenanceR\vmaintenance\x12H\n" +
+	"\vpublication\x18\b \x01(\v2&.controlplane.v1.StatusPagePublicationR\vpublication\"\xfc\x03\n" +
+	"\x15StatusPagePublication\x12E\n" +
+	"\n" +
+	"visibility\x18\x01 \x01(\x0e2%.controlplane.v1.StatusPageVisibilityR\n" +
+	"visibility\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1a\n" +
+	"\bhostname\x18\x03 \x01(\tR\bhostname\x12)\n" +
+	"\x10custom_hostnames\x18\x04 \x03(\tR\x0fcustomHostnames\x12=\n" +
+	"\fpublished_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\vpublishedAt\x12!\n" +
+	"\fpublished_by\x18\x06 \x01(\tR\vpublishedBy\x12\x1a\n" +
+	"\brevision\x18\a \x01(\x03R\brevision\x12B\n" +
+	"\x0flast_written_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\rlastWrittenAt\x12\x1d\n" +
+	"\n" +
+	"last_error\x18\t \x01(\tR\tlastError\x12/\n" +
+	"\x13declaration_missing\x18\n" +
+	" \x01(\bR\x12declarationMissing\x121\n" +
+	"\x14publishing_available\x18\v \x01(\bR\x13publishingAvailable\"\xa6\x02\n" +
+	"\x12StatusPageRevision\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x03R\brevision\x12A\n" +
+	"\x06action\x18\x03 \x01(\x0e2).controlplane.v1.StatusPageRevisionActionR\x06action\x12\x16\n" +
+	"\x06digest\x18\x04 \x01(\tR\x06digest\x12\x14\n" +
+	"\x05cause\x18\x05 \x01(\tR\x05cause\x12\x1d\n" +
+	"\n" +
+	"actor_kind\x18\x06 \x01(\tR\tactorKind\x12\x19\n" +
+	"\bactor_id\x18\a \x01(\tR\aactorId\x129\n" +
+	"\n" +
+	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"A\n" +
+	"\x18PreviewStatusPageRequest\x12%\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\"s\n" +
+	"\x19PreviewStatusPageResponse\x12\x1d\n" +
+	"\n" +
+	"index_html\x18\x01 \x01(\tR\tindexHtml\x12\x1f\n" +
+	"\vstatus_json\x18\x02 \x01(\tR\n" +
+	"statusJson\x12\x16\n" +
+	"\x06digest\x18\x03 \x01(\tR\x06digest\"n\n" +
+	"\x18PublishStatusPageRequest\x12%\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12+\n" +
+	"\x11expected_revision\x18\x02 \x01(\x03R\x10expectedRevision\"e\n" +
+	"\x19PublishStatusPageResponse\x12H\n" +
+	"\vpublication\x18\x01 \x01(\v2&.controlplane.v1.StatusPagePublicationR\vpublication\"p\n" +
+	"\x1aUnpublishStatusPageRequest\x12%\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12+\n" +
+	"\x11expected_revision\x18\x02 \x01(\x03R\x10expectedRevision\"g\n" +
+	"\x1bUnpublishStatusPageResponse\x12H\n" +
+	"\vpublication\x18\x01 \x01(\v2&.controlplane.v1.StatusPagePublicationR\vpublication\"\x7f\n" +
+	"\x1aListStatusRevisionsRequest\x12%\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"\x88\x01\n" +
+	"\x1bListStatusRevisionsResponse\x12A\n" +
+	"\trevisions\x18\x01 \x03(\v2#.controlplane.v1.StatusPageRevisionR\trevisions\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xaa\x01\n" +
 	"\x1aListStatusIncidentsRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12)\n" +
 	"\x10include_resolved\x18\x02 \x01(\bR\x0fincludeResolved\x12\x1b\n" +
@@ -3022,8 +3887,16 @@ const file_services_status_v1_status_proto_rawDesc = "" +
 	"#STATUS_MAINTENANCE_STATUS_SCHEDULED\x10\x01\x12)\n" +
 	"%STATUS_MAINTENANCE_STATUS_IN_PROGRESS\x10\x02\x12'\n" +
 	"#STATUS_MAINTENANCE_STATUS_COMPLETED\x10\x03\x12'\n" +
-	"#STATUS_MAINTENANCE_STATUS_CANCELLED\x10\x042\xd2\n" +
-	"\n" +
+	"#STATUS_MAINTENANCE_STATUS_CANCELLED\x10\x04*\x85\x01\n" +
+	"\x14StatusPageVisibility\x12&\n" +
+	"\"STATUS_PAGE_VISIBILITY_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eSTATUS_PAGE_VISIBILITY_PRIVATE\x10\x01\x12!\n" +
+	"\x1dSTATUS_PAGE_VISIBILITY_PUBLIC\x10\x02*\xc2\x01\n" +
+	"\x18StatusPageRevisionAction\x12+\n" +
+	"'STATUS_PAGE_REVISION_ACTION_UNSPECIFIED\x10\x00\x12'\n" +
+	"#STATUS_PAGE_REVISION_ACTION_PUBLISH\x10\x01\x12)\n" +
+	"%STATUS_PAGE_REVISION_ACTION_UNPUBLISH\x10\x02\x12%\n" +
+	"!STATUS_PAGE_REVISION_ACTION_WRITE\x10\x032\x98\x0e\n" +
 	"\rStatusService\x12c\n" +
 	"\rGetStatusPage\x12%.controlplane.v1.GetStatusPageRequest\x1a&.controlplane.v1.GetStatusPageResponse\"\x03\x90\x02\x01\x12u\n" +
 	"\x13ListStatusIncidents\x12+.controlplane.v1.ListStatusIncidentsRequest\x1a,.controlplane.v1.ListStatusIncidentsResponse\"\x03\x90\x02\x01\x12s\n" +
@@ -3036,7 +3909,11 @@ const file_services_status_v1_status_proto_rawDesc = "" +
 	"\x15ListStatusMaintenance\x12-.controlplane.v1.ListStatusMaintenanceRequest\x1a..controlplane.v1.ListStatusMaintenanceResponse\"\x03\x90\x02\x01\x12p\n" +
 	"\x13ScheduleMaintenance\x12+.controlplane.v1.ScheduleMaintenanceRequest\x1a,.controlplane.v1.ScheduleMaintenanceResponse\x12j\n" +
 	"\x11UpdateMaintenance\x12).controlplane.v1.UpdateMaintenanceRequest\x1a*.controlplane.v1.UpdateMaintenanceResponse\x12j\n" +
-	"\x11CancelMaintenance\x12).controlplane.v1.CancelMaintenanceRequest\x1a*.controlplane.v1.CancelMaintenanceResponseB\xd3\x01\n" +
+	"\x11CancelMaintenance\x12).controlplane.v1.CancelMaintenanceRequest\x1a*.controlplane.v1.CancelMaintenanceResponse\x12o\n" +
+	"\x11PreviewStatusPage\x12).controlplane.v1.PreviewStatusPageRequest\x1a*.controlplane.v1.PreviewStatusPageResponse\"\x03\x90\x02\x01\x12j\n" +
+	"\x11PublishStatusPage\x12).controlplane.v1.PublishStatusPageRequest\x1a*.controlplane.v1.PublishStatusPageResponse\x12p\n" +
+	"\x13UnpublishStatusPage\x12+.controlplane.v1.UnpublishStatusPageRequest\x1a,.controlplane.v1.UnpublishStatusPageResponse\x12u\n" +
+	"\x13ListStatusRevisions\x12+.controlplane.v1.ListStatusRevisionsRequest\x1a,.controlplane.v1.ListStatusRevisionsResponse\"\x03\x90\x02\x01B\xd3\x01\n" +
 	"\x13com.controlplane.v1B\vStatusProtoP\x01ZRgithub.com/reliant-labs/reliant/gen/controlplane/services/status/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -3051,44 +3928,56 @@ func file_services_status_v1_status_proto_rawDescGZIP() []byte {
 	return file_services_status_v1_status_proto_rawDescData
 }
 
-var file_services_status_v1_status_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_services_status_v1_status_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_services_status_v1_status_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_services_status_v1_status_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_services_status_v1_status_proto_goTypes = []any{
 	(StatusIncidentImpact)(0),             // 0: controlplane.v1.StatusIncidentImpact
 	(StatusIncidentStatus)(0),             // 1: controlplane.v1.StatusIncidentStatus
 	(StatusUpdateState)(0),                // 2: controlplane.v1.StatusUpdateState
 	(StatusComponentState)(0),             // 3: controlplane.v1.StatusComponentState
 	(StatusMaintenanceStatus)(0),          // 4: controlplane.v1.StatusMaintenanceStatus
-	(*StatusPageComponent)(nil),           // 5: controlplane.v1.StatusPageComponent
-	(*StatusIncident)(nil),                // 6: controlplane.v1.StatusIncident
-	(*StatusIncidentComponent)(nil),       // 7: controlplane.v1.StatusIncidentComponent
-	(*StatusUpdate)(nil),                  // 8: controlplane.v1.StatusUpdate
-	(*StatusMaintenance)(nil),             // 9: controlplane.v1.StatusMaintenance
-	(*GetStatusPageRequest)(nil),          // 10: controlplane.v1.GetStatusPageRequest
-	(*GetStatusPageResponse)(nil),         // 11: controlplane.v1.GetStatusPageResponse
-	(*ListStatusIncidentsRequest)(nil),    // 12: controlplane.v1.ListStatusIncidentsRequest
-	(*ListStatusIncidentsResponse)(nil),   // 13: controlplane.v1.ListStatusIncidentsResponse
-	(*CreateStatusIncidentRequest)(nil),   // 14: controlplane.v1.CreateStatusIncidentRequest
-	(*CreateStatusIncidentResponse)(nil),  // 15: controlplane.v1.CreateStatusIncidentResponse
-	(*DraftStatusUpdateRequest)(nil),      // 16: controlplane.v1.DraftStatusUpdateRequest
-	(*DraftStatusUpdateResponse)(nil),     // 17: controlplane.v1.DraftStatusUpdateResponse
-	(*DiscardStatusDraftRequest)(nil),     // 18: controlplane.v1.DiscardStatusDraftRequest
-	(*DiscardStatusDraftResponse)(nil),    // 19: controlplane.v1.DiscardStatusDraftResponse
-	(*PublishStatusUpdateRequest)(nil),    // 20: controlplane.v1.PublishStatusUpdateRequest
-	(*PublishStatusUpdateResponse)(nil),   // 21: controlplane.v1.PublishStatusUpdateResponse
-	(*SetComponentOverrideRequest)(nil),   // 22: controlplane.v1.SetComponentOverrideRequest
-	(*SetComponentOverrideResponse)(nil),  // 23: controlplane.v1.SetComponentOverrideResponse
-	(*HideStatusUpdateRequest)(nil),       // 24: controlplane.v1.HideStatusUpdateRequest
-	(*HideStatusUpdateResponse)(nil),      // 25: controlplane.v1.HideStatusUpdateResponse
-	(*ListStatusMaintenanceRequest)(nil),  // 26: controlplane.v1.ListStatusMaintenanceRequest
-	(*ListStatusMaintenanceResponse)(nil), // 27: controlplane.v1.ListStatusMaintenanceResponse
-	(*ScheduleMaintenanceRequest)(nil),    // 28: controlplane.v1.ScheduleMaintenanceRequest
-	(*ScheduleMaintenanceResponse)(nil),   // 29: controlplane.v1.ScheduleMaintenanceResponse
-	(*UpdateMaintenanceRequest)(nil),      // 30: controlplane.v1.UpdateMaintenanceRequest
-	(*UpdateMaintenanceResponse)(nil),     // 31: controlplane.v1.UpdateMaintenanceResponse
-	(*CancelMaintenanceRequest)(nil),      // 32: controlplane.v1.CancelMaintenanceRequest
-	(*CancelMaintenanceResponse)(nil),     // 33: controlplane.v1.CancelMaintenanceResponse
-	(*timestamppb.Timestamp)(nil),         // 34: google.protobuf.Timestamp
+	(StatusPageVisibility)(0),             // 5: controlplane.v1.StatusPageVisibility
+	(StatusPageRevisionAction)(0),         // 6: controlplane.v1.StatusPageRevisionAction
+	(*StatusPageComponent)(nil),           // 7: controlplane.v1.StatusPageComponent
+	(*StatusIncident)(nil),                // 8: controlplane.v1.StatusIncident
+	(*StatusIncidentComponent)(nil),       // 9: controlplane.v1.StatusIncidentComponent
+	(*StatusUpdate)(nil),                  // 10: controlplane.v1.StatusUpdate
+	(*StatusMaintenance)(nil),             // 11: controlplane.v1.StatusMaintenance
+	(*GetStatusPageRequest)(nil),          // 12: controlplane.v1.GetStatusPageRequest
+	(*GetStatusPageResponse)(nil),         // 13: controlplane.v1.GetStatusPageResponse
+	(*StatusPagePublication)(nil),         // 14: controlplane.v1.StatusPagePublication
+	(*StatusPageRevision)(nil),            // 15: controlplane.v1.StatusPageRevision
+	(*PreviewStatusPageRequest)(nil),      // 16: controlplane.v1.PreviewStatusPageRequest
+	(*PreviewStatusPageResponse)(nil),     // 17: controlplane.v1.PreviewStatusPageResponse
+	(*PublishStatusPageRequest)(nil),      // 18: controlplane.v1.PublishStatusPageRequest
+	(*PublishStatusPageResponse)(nil),     // 19: controlplane.v1.PublishStatusPageResponse
+	(*UnpublishStatusPageRequest)(nil),    // 20: controlplane.v1.UnpublishStatusPageRequest
+	(*UnpublishStatusPageResponse)(nil),   // 21: controlplane.v1.UnpublishStatusPageResponse
+	(*ListStatusRevisionsRequest)(nil),    // 22: controlplane.v1.ListStatusRevisionsRequest
+	(*ListStatusRevisionsResponse)(nil),   // 23: controlplane.v1.ListStatusRevisionsResponse
+	(*ListStatusIncidentsRequest)(nil),    // 24: controlplane.v1.ListStatusIncidentsRequest
+	(*ListStatusIncidentsResponse)(nil),   // 25: controlplane.v1.ListStatusIncidentsResponse
+	(*CreateStatusIncidentRequest)(nil),   // 26: controlplane.v1.CreateStatusIncidentRequest
+	(*CreateStatusIncidentResponse)(nil),  // 27: controlplane.v1.CreateStatusIncidentResponse
+	(*DraftStatusUpdateRequest)(nil),      // 28: controlplane.v1.DraftStatusUpdateRequest
+	(*DraftStatusUpdateResponse)(nil),     // 29: controlplane.v1.DraftStatusUpdateResponse
+	(*DiscardStatusDraftRequest)(nil),     // 30: controlplane.v1.DiscardStatusDraftRequest
+	(*DiscardStatusDraftResponse)(nil),    // 31: controlplane.v1.DiscardStatusDraftResponse
+	(*PublishStatusUpdateRequest)(nil),    // 32: controlplane.v1.PublishStatusUpdateRequest
+	(*PublishStatusUpdateResponse)(nil),   // 33: controlplane.v1.PublishStatusUpdateResponse
+	(*SetComponentOverrideRequest)(nil),   // 34: controlplane.v1.SetComponentOverrideRequest
+	(*SetComponentOverrideResponse)(nil),  // 35: controlplane.v1.SetComponentOverrideResponse
+	(*HideStatusUpdateRequest)(nil),       // 36: controlplane.v1.HideStatusUpdateRequest
+	(*HideStatusUpdateResponse)(nil),      // 37: controlplane.v1.HideStatusUpdateResponse
+	(*ListStatusMaintenanceRequest)(nil),  // 38: controlplane.v1.ListStatusMaintenanceRequest
+	(*ListStatusMaintenanceResponse)(nil), // 39: controlplane.v1.ListStatusMaintenanceResponse
+	(*ScheduleMaintenanceRequest)(nil),    // 40: controlplane.v1.ScheduleMaintenanceRequest
+	(*ScheduleMaintenanceResponse)(nil),   // 41: controlplane.v1.ScheduleMaintenanceResponse
+	(*UpdateMaintenanceRequest)(nil),      // 42: controlplane.v1.UpdateMaintenanceRequest
+	(*UpdateMaintenanceResponse)(nil),     // 43: controlplane.v1.UpdateMaintenanceResponse
+	(*CancelMaintenanceRequest)(nil),      // 44: controlplane.v1.CancelMaintenanceRequest
+	(*CancelMaintenanceResponse)(nil),     // 45: controlplane.v1.CancelMaintenanceResponse
+	(*timestamppb.Timestamp)(nil),         // 46: google.protobuf.Timestamp
 }
 var file_services_status_v1_status_proto_depIdxs = []int32{
 	3,  // 0: controlplane.v1.StatusPageComponent.measured_state:type_name -> controlplane.v1.StatusComponentState
@@ -3096,88 +3985,105 @@ var file_services_status_v1_status_proto_depIdxs = []int32{
 	3,  // 2: controlplane.v1.StatusPageComponent.state:type_name -> controlplane.v1.StatusComponentState
 	0,  // 3: controlplane.v1.StatusIncident.impact:type_name -> controlplane.v1.StatusIncidentImpact
 	1,  // 4: controlplane.v1.StatusIncident.status:type_name -> controlplane.v1.StatusIncidentStatus
-	7,  // 5: controlplane.v1.StatusIncident.components:type_name -> controlplane.v1.StatusIncidentComponent
-	34, // 6: controlplane.v1.StatusIncident.started_at:type_name -> google.protobuf.Timestamp
-	34, // 7: controlplane.v1.StatusIncident.resolved_at:type_name -> google.protobuf.Timestamp
-	34, // 8: controlplane.v1.StatusIncident.published_at:type_name -> google.protobuf.Timestamp
-	8,  // 9: controlplane.v1.StatusIncident.updates:type_name -> controlplane.v1.StatusUpdate
-	34, // 10: controlplane.v1.StatusIncident.created_at:type_name -> google.protobuf.Timestamp
-	34, // 11: controlplane.v1.StatusIncident.updated_at:type_name -> google.protobuf.Timestamp
+	9,  // 5: controlplane.v1.StatusIncident.components:type_name -> controlplane.v1.StatusIncidentComponent
+	46, // 6: controlplane.v1.StatusIncident.started_at:type_name -> google.protobuf.Timestamp
+	46, // 7: controlplane.v1.StatusIncident.resolved_at:type_name -> google.protobuf.Timestamp
+	46, // 8: controlplane.v1.StatusIncident.published_at:type_name -> google.protobuf.Timestamp
+	10, // 9: controlplane.v1.StatusIncident.updates:type_name -> controlplane.v1.StatusUpdate
+	46, // 10: controlplane.v1.StatusIncident.created_at:type_name -> google.protobuf.Timestamp
+	46, // 11: controlplane.v1.StatusIncident.updated_at:type_name -> google.protobuf.Timestamp
 	3,  // 12: controlplane.v1.StatusIncidentComponent.override_state:type_name -> controlplane.v1.StatusComponentState
-	34, // 13: controlplane.v1.StatusIncidentComponent.override_set_at:type_name -> google.protobuf.Timestamp
+	46, // 13: controlplane.v1.StatusIncidentComponent.override_set_at:type_name -> google.protobuf.Timestamp
 	1,  // 14: controlplane.v1.StatusUpdate.status:type_name -> controlplane.v1.StatusIncidentStatus
 	2,  // 15: controlplane.v1.StatusUpdate.state:type_name -> controlplane.v1.StatusUpdateState
-	34, // 16: controlplane.v1.StatusUpdate.created_at:type_name -> google.protobuf.Timestamp
-	34, // 17: controlplane.v1.StatusUpdate.updated_at:type_name -> google.protobuf.Timestamp
-	34, // 18: controlplane.v1.StatusUpdate.published_at:type_name -> google.protobuf.Timestamp
-	34, // 19: controlplane.v1.StatusUpdate.discarded_at:type_name -> google.protobuf.Timestamp
-	34, // 20: controlplane.v1.StatusUpdate.hidden_at:type_name -> google.protobuf.Timestamp
+	46, // 16: controlplane.v1.StatusUpdate.created_at:type_name -> google.protobuf.Timestamp
+	46, // 17: controlplane.v1.StatusUpdate.updated_at:type_name -> google.protobuf.Timestamp
+	46, // 18: controlplane.v1.StatusUpdate.published_at:type_name -> google.protobuf.Timestamp
+	46, // 19: controlplane.v1.StatusUpdate.discarded_at:type_name -> google.protobuf.Timestamp
+	46, // 20: controlplane.v1.StatusUpdate.hidden_at:type_name -> google.protobuf.Timestamp
 	4,  // 21: controlplane.v1.StatusUpdate.maintenance_status:type_name -> controlplane.v1.StatusMaintenanceStatus
-	34, // 22: controlplane.v1.StatusMaintenance.starts_at:type_name -> google.protobuf.Timestamp
-	34, // 23: controlplane.v1.StatusMaintenance.ends_at:type_name -> google.protobuf.Timestamp
+	46, // 22: controlplane.v1.StatusMaintenance.starts_at:type_name -> google.protobuf.Timestamp
+	46, // 23: controlplane.v1.StatusMaintenance.ends_at:type_name -> google.protobuf.Timestamp
 	4,  // 24: controlplane.v1.StatusMaintenance.status:type_name -> controlplane.v1.StatusMaintenanceStatus
-	34, // 25: controlplane.v1.StatusMaintenance.cancelled_at:type_name -> google.protobuf.Timestamp
-	34, // 26: controlplane.v1.StatusMaintenance.published_at:type_name -> google.protobuf.Timestamp
-	8,  // 27: controlplane.v1.StatusMaintenance.updates:type_name -> controlplane.v1.StatusUpdate
-	34, // 28: controlplane.v1.StatusMaintenance.created_at:type_name -> google.protobuf.Timestamp
-	34, // 29: controlplane.v1.StatusMaintenance.updated_at:type_name -> google.protobuf.Timestamp
-	5,  // 30: controlplane.v1.GetStatusPageResponse.components:type_name -> controlplane.v1.StatusPageComponent
-	6,  // 31: controlplane.v1.GetStatusPageResponse.open_incidents:type_name -> controlplane.v1.StatusIncident
-	9,  // 32: controlplane.v1.GetStatusPageResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
-	6,  // 33: controlplane.v1.ListStatusIncidentsResponse.incidents:type_name -> controlplane.v1.StatusIncident
-	0,  // 34: controlplane.v1.CreateStatusIncidentRequest.impact:type_name -> controlplane.v1.StatusIncidentImpact
-	34, // 35: controlplane.v1.CreateStatusIncidentRequest.started_at:type_name -> google.protobuf.Timestamp
-	1,  // 36: controlplane.v1.CreateStatusIncidentRequest.status:type_name -> controlplane.v1.StatusIncidentStatus
-	6,  // 37: controlplane.v1.CreateStatusIncidentResponse.incident:type_name -> controlplane.v1.StatusIncident
-	1,  // 38: controlplane.v1.DraftStatusUpdateRequest.status:type_name -> controlplane.v1.StatusIncidentStatus
-	4,  // 39: controlplane.v1.DraftStatusUpdateRequest.maintenance_status:type_name -> controlplane.v1.StatusMaintenanceStatus
-	6,  // 40: controlplane.v1.DraftStatusUpdateResponse.incident:type_name -> controlplane.v1.StatusIncident
-	9,  // 41: controlplane.v1.DraftStatusUpdateResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
-	6,  // 42: controlplane.v1.DiscardStatusDraftResponse.incident:type_name -> controlplane.v1.StatusIncident
-	9,  // 43: controlplane.v1.DiscardStatusDraftResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
-	6,  // 44: controlplane.v1.PublishStatusUpdateResponse.incident:type_name -> controlplane.v1.StatusIncident
-	9,  // 45: controlplane.v1.PublishStatusUpdateResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
-	3,  // 46: controlplane.v1.SetComponentOverrideRequest.state:type_name -> controlplane.v1.StatusComponentState
-	6,  // 47: controlplane.v1.SetComponentOverrideResponse.incident:type_name -> controlplane.v1.StatusIncident
-	6,  // 48: controlplane.v1.HideStatusUpdateResponse.incident:type_name -> controlplane.v1.StatusIncident
-	9,  // 49: controlplane.v1.HideStatusUpdateResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
-	9,  // 50: controlplane.v1.ListStatusMaintenanceResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
-	34, // 51: controlplane.v1.ScheduleMaintenanceRequest.starts_at:type_name -> google.protobuf.Timestamp
-	34, // 52: controlplane.v1.ScheduleMaintenanceRequest.ends_at:type_name -> google.protobuf.Timestamp
-	9,  // 53: controlplane.v1.ScheduleMaintenanceResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
-	34, // 54: controlplane.v1.UpdateMaintenanceRequest.starts_at:type_name -> google.protobuf.Timestamp
-	34, // 55: controlplane.v1.UpdateMaintenanceRequest.ends_at:type_name -> google.protobuf.Timestamp
-	9,  // 56: controlplane.v1.UpdateMaintenanceResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
-	9,  // 57: controlplane.v1.CancelMaintenanceResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
-	10, // 58: controlplane.v1.StatusService.GetStatusPage:input_type -> controlplane.v1.GetStatusPageRequest
-	12, // 59: controlplane.v1.StatusService.ListStatusIncidents:input_type -> controlplane.v1.ListStatusIncidentsRequest
-	14, // 60: controlplane.v1.StatusService.CreateStatusIncident:input_type -> controlplane.v1.CreateStatusIncidentRequest
-	16, // 61: controlplane.v1.StatusService.DraftStatusUpdate:input_type -> controlplane.v1.DraftStatusUpdateRequest
-	18, // 62: controlplane.v1.StatusService.DiscardStatusDraft:input_type -> controlplane.v1.DiscardStatusDraftRequest
-	20, // 63: controlplane.v1.StatusService.PublishStatusUpdate:input_type -> controlplane.v1.PublishStatusUpdateRequest
-	22, // 64: controlplane.v1.StatusService.SetComponentOverride:input_type -> controlplane.v1.SetComponentOverrideRequest
-	24, // 65: controlplane.v1.StatusService.HideStatusUpdate:input_type -> controlplane.v1.HideStatusUpdateRequest
-	26, // 66: controlplane.v1.StatusService.ListStatusMaintenance:input_type -> controlplane.v1.ListStatusMaintenanceRequest
-	28, // 67: controlplane.v1.StatusService.ScheduleMaintenance:input_type -> controlplane.v1.ScheduleMaintenanceRequest
-	30, // 68: controlplane.v1.StatusService.UpdateMaintenance:input_type -> controlplane.v1.UpdateMaintenanceRequest
-	32, // 69: controlplane.v1.StatusService.CancelMaintenance:input_type -> controlplane.v1.CancelMaintenanceRequest
-	11, // 70: controlplane.v1.StatusService.GetStatusPage:output_type -> controlplane.v1.GetStatusPageResponse
-	13, // 71: controlplane.v1.StatusService.ListStatusIncidents:output_type -> controlplane.v1.ListStatusIncidentsResponse
-	15, // 72: controlplane.v1.StatusService.CreateStatusIncident:output_type -> controlplane.v1.CreateStatusIncidentResponse
-	17, // 73: controlplane.v1.StatusService.DraftStatusUpdate:output_type -> controlplane.v1.DraftStatusUpdateResponse
-	19, // 74: controlplane.v1.StatusService.DiscardStatusDraft:output_type -> controlplane.v1.DiscardStatusDraftResponse
-	21, // 75: controlplane.v1.StatusService.PublishStatusUpdate:output_type -> controlplane.v1.PublishStatusUpdateResponse
-	23, // 76: controlplane.v1.StatusService.SetComponentOverride:output_type -> controlplane.v1.SetComponentOverrideResponse
-	25, // 77: controlplane.v1.StatusService.HideStatusUpdate:output_type -> controlplane.v1.HideStatusUpdateResponse
-	27, // 78: controlplane.v1.StatusService.ListStatusMaintenance:output_type -> controlplane.v1.ListStatusMaintenanceResponse
-	29, // 79: controlplane.v1.StatusService.ScheduleMaintenance:output_type -> controlplane.v1.ScheduleMaintenanceResponse
-	31, // 80: controlplane.v1.StatusService.UpdateMaintenance:output_type -> controlplane.v1.UpdateMaintenanceResponse
-	33, // 81: controlplane.v1.StatusService.CancelMaintenance:output_type -> controlplane.v1.CancelMaintenanceResponse
-	70, // [70:82] is the sub-list for method output_type
-	58, // [58:70] is the sub-list for method input_type
-	58, // [58:58] is the sub-list for extension type_name
-	58, // [58:58] is the sub-list for extension extendee
-	0,  // [0:58] is the sub-list for field type_name
+	46, // 25: controlplane.v1.StatusMaintenance.cancelled_at:type_name -> google.protobuf.Timestamp
+	46, // 26: controlplane.v1.StatusMaintenance.published_at:type_name -> google.protobuf.Timestamp
+	10, // 27: controlplane.v1.StatusMaintenance.updates:type_name -> controlplane.v1.StatusUpdate
+	46, // 28: controlplane.v1.StatusMaintenance.created_at:type_name -> google.protobuf.Timestamp
+	46, // 29: controlplane.v1.StatusMaintenance.updated_at:type_name -> google.protobuf.Timestamp
+	7,  // 30: controlplane.v1.GetStatusPageResponse.components:type_name -> controlplane.v1.StatusPageComponent
+	8,  // 31: controlplane.v1.GetStatusPageResponse.open_incidents:type_name -> controlplane.v1.StatusIncident
+	11, // 32: controlplane.v1.GetStatusPageResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
+	14, // 33: controlplane.v1.GetStatusPageResponse.publication:type_name -> controlplane.v1.StatusPagePublication
+	5,  // 34: controlplane.v1.StatusPagePublication.visibility:type_name -> controlplane.v1.StatusPageVisibility
+	46, // 35: controlplane.v1.StatusPagePublication.published_at:type_name -> google.protobuf.Timestamp
+	46, // 36: controlplane.v1.StatusPagePublication.last_written_at:type_name -> google.protobuf.Timestamp
+	6,  // 37: controlplane.v1.StatusPageRevision.action:type_name -> controlplane.v1.StatusPageRevisionAction
+	46, // 38: controlplane.v1.StatusPageRevision.created_at:type_name -> google.protobuf.Timestamp
+	14, // 39: controlplane.v1.PublishStatusPageResponse.publication:type_name -> controlplane.v1.StatusPagePublication
+	14, // 40: controlplane.v1.UnpublishStatusPageResponse.publication:type_name -> controlplane.v1.StatusPagePublication
+	15, // 41: controlplane.v1.ListStatusRevisionsResponse.revisions:type_name -> controlplane.v1.StatusPageRevision
+	8,  // 42: controlplane.v1.ListStatusIncidentsResponse.incidents:type_name -> controlplane.v1.StatusIncident
+	0,  // 43: controlplane.v1.CreateStatusIncidentRequest.impact:type_name -> controlplane.v1.StatusIncidentImpact
+	46, // 44: controlplane.v1.CreateStatusIncidentRequest.started_at:type_name -> google.protobuf.Timestamp
+	1,  // 45: controlplane.v1.CreateStatusIncidentRequest.status:type_name -> controlplane.v1.StatusIncidentStatus
+	8,  // 46: controlplane.v1.CreateStatusIncidentResponse.incident:type_name -> controlplane.v1.StatusIncident
+	1,  // 47: controlplane.v1.DraftStatusUpdateRequest.status:type_name -> controlplane.v1.StatusIncidentStatus
+	4,  // 48: controlplane.v1.DraftStatusUpdateRequest.maintenance_status:type_name -> controlplane.v1.StatusMaintenanceStatus
+	8,  // 49: controlplane.v1.DraftStatusUpdateResponse.incident:type_name -> controlplane.v1.StatusIncident
+	11, // 50: controlplane.v1.DraftStatusUpdateResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
+	8,  // 51: controlplane.v1.DiscardStatusDraftResponse.incident:type_name -> controlplane.v1.StatusIncident
+	11, // 52: controlplane.v1.DiscardStatusDraftResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
+	8,  // 53: controlplane.v1.PublishStatusUpdateResponse.incident:type_name -> controlplane.v1.StatusIncident
+	11, // 54: controlplane.v1.PublishStatusUpdateResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
+	3,  // 55: controlplane.v1.SetComponentOverrideRequest.state:type_name -> controlplane.v1.StatusComponentState
+	8,  // 56: controlplane.v1.SetComponentOverrideResponse.incident:type_name -> controlplane.v1.StatusIncident
+	8,  // 57: controlplane.v1.HideStatusUpdateResponse.incident:type_name -> controlplane.v1.StatusIncident
+	11, // 58: controlplane.v1.HideStatusUpdateResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
+	11, // 59: controlplane.v1.ListStatusMaintenanceResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
+	46, // 60: controlplane.v1.ScheduleMaintenanceRequest.starts_at:type_name -> google.protobuf.Timestamp
+	46, // 61: controlplane.v1.ScheduleMaintenanceRequest.ends_at:type_name -> google.protobuf.Timestamp
+	11, // 62: controlplane.v1.ScheduleMaintenanceResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
+	46, // 63: controlplane.v1.UpdateMaintenanceRequest.starts_at:type_name -> google.protobuf.Timestamp
+	46, // 64: controlplane.v1.UpdateMaintenanceRequest.ends_at:type_name -> google.protobuf.Timestamp
+	11, // 65: controlplane.v1.UpdateMaintenanceResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
+	11, // 66: controlplane.v1.CancelMaintenanceResponse.maintenance:type_name -> controlplane.v1.StatusMaintenance
+	12, // 67: controlplane.v1.StatusService.GetStatusPage:input_type -> controlplane.v1.GetStatusPageRequest
+	24, // 68: controlplane.v1.StatusService.ListStatusIncidents:input_type -> controlplane.v1.ListStatusIncidentsRequest
+	26, // 69: controlplane.v1.StatusService.CreateStatusIncident:input_type -> controlplane.v1.CreateStatusIncidentRequest
+	28, // 70: controlplane.v1.StatusService.DraftStatusUpdate:input_type -> controlplane.v1.DraftStatusUpdateRequest
+	30, // 71: controlplane.v1.StatusService.DiscardStatusDraft:input_type -> controlplane.v1.DiscardStatusDraftRequest
+	32, // 72: controlplane.v1.StatusService.PublishStatusUpdate:input_type -> controlplane.v1.PublishStatusUpdateRequest
+	34, // 73: controlplane.v1.StatusService.SetComponentOverride:input_type -> controlplane.v1.SetComponentOverrideRequest
+	36, // 74: controlplane.v1.StatusService.HideStatusUpdate:input_type -> controlplane.v1.HideStatusUpdateRequest
+	38, // 75: controlplane.v1.StatusService.ListStatusMaintenance:input_type -> controlplane.v1.ListStatusMaintenanceRequest
+	40, // 76: controlplane.v1.StatusService.ScheduleMaintenance:input_type -> controlplane.v1.ScheduleMaintenanceRequest
+	42, // 77: controlplane.v1.StatusService.UpdateMaintenance:input_type -> controlplane.v1.UpdateMaintenanceRequest
+	44, // 78: controlplane.v1.StatusService.CancelMaintenance:input_type -> controlplane.v1.CancelMaintenanceRequest
+	16, // 79: controlplane.v1.StatusService.PreviewStatusPage:input_type -> controlplane.v1.PreviewStatusPageRequest
+	18, // 80: controlplane.v1.StatusService.PublishStatusPage:input_type -> controlplane.v1.PublishStatusPageRequest
+	20, // 81: controlplane.v1.StatusService.UnpublishStatusPage:input_type -> controlplane.v1.UnpublishStatusPageRequest
+	22, // 82: controlplane.v1.StatusService.ListStatusRevisions:input_type -> controlplane.v1.ListStatusRevisionsRequest
+	13, // 83: controlplane.v1.StatusService.GetStatusPage:output_type -> controlplane.v1.GetStatusPageResponse
+	25, // 84: controlplane.v1.StatusService.ListStatusIncidents:output_type -> controlplane.v1.ListStatusIncidentsResponse
+	27, // 85: controlplane.v1.StatusService.CreateStatusIncident:output_type -> controlplane.v1.CreateStatusIncidentResponse
+	29, // 86: controlplane.v1.StatusService.DraftStatusUpdate:output_type -> controlplane.v1.DraftStatusUpdateResponse
+	31, // 87: controlplane.v1.StatusService.DiscardStatusDraft:output_type -> controlplane.v1.DiscardStatusDraftResponse
+	33, // 88: controlplane.v1.StatusService.PublishStatusUpdate:output_type -> controlplane.v1.PublishStatusUpdateResponse
+	35, // 89: controlplane.v1.StatusService.SetComponentOverride:output_type -> controlplane.v1.SetComponentOverrideResponse
+	37, // 90: controlplane.v1.StatusService.HideStatusUpdate:output_type -> controlplane.v1.HideStatusUpdateResponse
+	39, // 91: controlplane.v1.StatusService.ListStatusMaintenance:output_type -> controlplane.v1.ListStatusMaintenanceResponse
+	41, // 92: controlplane.v1.StatusService.ScheduleMaintenance:output_type -> controlplane.v1.ScheduleMaintenanceResponse
+	43, // 93: controlplane.v1.StatusService.UpdateMaintenance:output_type -> controlplane.v1.UpdateMaintenanceResponse
+	45, // 94: controlplane.v1.StatusService.CancelMaintenance:output_type -> controlplane.v1.CancelMaintenanceResponse
+	17, // 95: controlplane.v1.StatusService.PreviewStatusPage:output_type -> controlplane.v1.PreviewStatusPageResponse
+	19, // 96: controlplane.v1.StatusService.PublishStatusPage:output_type -> controlplane.v1.PublishStatusPageResponse
+	21, // 97: controlplane.v1.StatusService.UnpublishStatusPage:output_type -> controlplane.v1.UnpublishStatusPageResponse
+	23, // 98: controlplane.v1.StatusService.ListStatusRevisions:output_type -> controlplane.v1.ListStatusRevisionsResponse
+	83, // [83:99] is the sub-list for method output_type
+	67, // [67:83] is the sub-list for method input_type
+	67, // [67:67] is the sub-list for extension type_name
+	67, // [67:67] is the sub-list for extension extendee
+	0,  // [0:67] is the sub-list for field type_name
 }
 
 func init() { file_services_status_v1_status_proto_init() }
@@ -3185,15 +4091,15 @@ func file_services_status_v1_status_proto_init() {
 	if File_services_status_v1_status_proto != nil {
 		return
 	}
-	file_services_status_v1_status_proto_msgTypes[15].OneofWrappers = []any{}
 	file_services_status_v1_status_proto_msgTypes[25].OneofWrappers = []any{}
+	file_services_status_v1_status_proto_msgTypes[35].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_status_v1_status_proto_rawDesc), len(file_services_status_v1_status_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   29,
+			NumEnums:      7,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

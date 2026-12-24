@@ -25,13 +25,16 @@ import { PullRequestRecordService } from "../../gen/reliant/v1/pull_request_reco
 import { SharingService } from "../../gen/reliant/v1/sharing_pb";
 import { StreamingService } from "../../gen/reliant/v1/streaming_pb";
 import { getAuthTokenProvider } from "../../api/authProvider";
+import { trackEvent } from "../../lib/analytics";
 import { applyApprovalUpdate } from "../../hooks/approval-queries";
 import { connectClient, controlPlaneBaseUrl } from "../../lib/connect";
 import { logger } from "../../lib/logger";
+import { getOrgScope } from "../../lib/orgScope";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { pageActivity, streamPageEnvironment } from "../../lib/pageActivity";
 import { TRANSCRIPT_TOOL_BODIES } from "../../lib/toolBodies";
 import type { ChatUpdate, ToolApprovalUpdate } from "../../types/streaming";
+import { requestOrgId } from "../../api/orgInterceptor";
 import { createBrowserAudio } from "./audio";
 import { readChatAudience } from "./chatAudience";
 import { chatTranscriptSink } from "./transcriptWriter";
@@ -101,7 +104,7 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     protocols: async () => bearerProtocols(await getAuthTokenProvider().getToken()),
     // A real WebSocket is a SocketLike; its handlers are just typed narrower.
     createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as SocketLike,
-    createAudio: createBrowserAudio,
+    createAudio: () => createBrowserAudio((report) => trackEvent("voice_call_mic", report)),
     clients: {
       chat: {
         // An asleep machine never holds the call up: the call talks while its chat waits for the machine.
@@ -127,7 +130,13 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     watchChat,
     onConnectionDoubt,
     keepAwake,
+    orgId: requestOrgId,
     thinkTag: "fast",
+    generalOrg: () => {
+      const scope = getOrgScope();
+      if (!scope.ready || !scope.orgId) throw scope.error ?? new Error("Your organization is not available yet. Try again.");
+      return scope.orgId;
+    },
   };
 }
 

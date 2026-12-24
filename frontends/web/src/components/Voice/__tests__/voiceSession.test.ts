@@ -11,7 +11,8 @@ import { micProblemOf } from "../audio";
 import { createLightTools } from "../lightTools";
 import { bearerProtocols, boundedHistory, buildSettings, DEFAULT_TUNING, resumeSessionUrl, voiceSessionUrl, type HistoryLine } from "../voiceProtocol";
 import { VoiceSession, summarizeLatency, type SpokenTurn, type ToolRunner, type TranscriptEntry } from "../voiceSession";
-import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory } from "./fakes";
+import { callProblem } from "../callProblem";
+import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory, type FakeSocket } from "./fakes";
 
 const URL_ = "wss://api.example.com/v1/voice/session";
 
@@ -126,12 +127,250 @@ describe("VoiceSession", () => {
     expect(t.session.getState()).toMatchObject({ model: expect.stringContaining("claude-haiku-4-5"), maxSessionSeconds: 1800 });
 
     t.audio.mic(10);
-    expect(ws.pcmFrames()).toBe(0); // the mic is open, but nothing goes up before ready
+    expect(ws.pcmFrames()).toBe(0); // the server drops what comes before ready, so it is kept here
     ws.server({ type: "ready" });
     await flush();
     expect(t.session.getState()).toMatchObject({ status: "live", liveAt: 1_000_000 });
     t.audio.mic(20);
-    expect(ws.pcmFrames()).toBe(1);
+    expect(ws.pcmFrames()).toBe(2);
+  });
+
+  describe("what is said before the server is ready", () => {
+    /** One 20 ms frame holding `n`. */
+    const say = (t: ReturnType<typeof setup>, n: number) => t.audio.onFrame?.({ pcm: new Int16Array(320).fill(n).buffer, rms: 0.3, at: t.clock.now + 20 });
+    const heard = (ws: { sent: Array<string | ArrayBuffer> }) => ws.sent.flatMap((d) => (d instanceof ArrayBuffer ? [new Int16Array(d)[0]] : []));
+    /** The server took the call; its tools are still being listed. */
+    async function taken(t: ReturnType<typeof setup>) {
+      await t.session.start();
+      expect(t.session.getState().hearing).toBe(false); // the server may still refuse the call
+      t.sockets[0].server(SESSION_EVENT);
+      await flush();
+      return t.sockets[0];
+    }
+
+    it("is sent once, in the order it was said, before what is said next", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      expect(t.session.getState()).toMatchObject({ status: "connecting", hearing: true });
+      for (const n of [1, 2, 3]) say(t, n);
+      expect(heard(ws)).toEqual([]);
+      ws.server({ type: "ready" });
+      say(t, 4);
+      expect(heard(ws)).toEqual([1, 2, 3, 4]);
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual([1, 2, 3, 4]);
+    });
+
+    it.each([1, 8])("delivers %s quiet speech frames without room samples across ready, once and in order", async (count) => {
+      const t = setup();
+      const ws = await taken(t);
+      const quietWord = (n: number) => t.audio.onFrame?.({ pcm: new Int16Array(1024).fill(n).buffer, rms: 0.01 + 0.0005 * Math.sin(n), at: n * 64 });
+      for (let n = 1; n <= count; n++) quietWord(n);
+      expect(heard(ws)).toEqual([]);
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual([]); // it could be the room: a little more sound will tell
+      for (let n = count + 1; n <= 40; n++) quietWord(n);
+      expect(heard(ws)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+    });
+
+    describe("a second of steady noise when the server is ready", () => {
+      const mic = (t: ReturnType<typeof setup>, n: number, rms: number, at = t.clock.now + 64) => t.audio.onFrame?.({ pcm: new Int16Array(1024).fill(n).buffer, rms, at });
+      const NOISE = 0.007;
+      async function waiting() {
+        const t = setup();
+        const ws = await taken(t);
+        for (let n = 1; n <= 16; n++) mic(t, n, NOISE);
+        ws.server({ type: "ready" });
+        expect(t.session.getState()).toMatchObject({ status: "live", hearing: true });
+        expect(heard(ws)).toEqual([]);
+        return { t, ws };
+      }
+
+      it("waits for what follows: speech goes at once with a third of a second before it, in order and once", async () => {
+        const { t, ws } = await waiting();
+        mic(t, 17, NOISE);
+        expect(heard(ws)).toEqual([]);
+        mic(t, 18, 0.09);
+        expect(heard(ws)).toEqual([13, 14, 15, 16, 17, 18]);
+        for (const n of [19, 20]) mic(t, n, NOISE);
+        expect(heard(ws)).toEqual([13, 14, 15, 16, 17, 18, 19, 20]);
+      });
+
+      it("muting sends what a listening call has heard, then silence", async () => {
+        const { t, ws } = await waiting();
+        mic(t, 17, NOISE);
+        t.session.setMuted(true);
+        const all = Array.from({ length: 17 }, (_, i) => i + 1);
+        expect(heard(ws)).toEqual(all);
+        mic(t, 18, 0.09);
+        expect(heard(ws)).toEqual([...all, 0]);
+      });
+
+      it("a frame from before unmuting is silence, in its place", async () => {
+        const t = setup();
+        const ws = await taken(t);
+        t.session.setMuted(true);
+        t.session.setMuted(false);
+        mic(t, 1, NOISE);
+        ws.server({ type: "ready" });
+        mic(t, 2, 0.09, t.clock.now);
+        mic(t, 3, 0.09);
+        expect(heard(ws)).toEqual([1, 0, 3]);
+      });
+
+      it("hanging up sends nothing more", async () => {
+        const { t, ws } = await waiting();
+        t.session.stop();
+        expect(heard(ws)).toEqual([]);
+        expect(t.session.getState()).toMatchObject({ status: "ended", unheard: false });
+      });
+
+      it("a connection that drops meanwhile: the next one gets it, once", async () => {
+        const { t, ws } = await waiting();
+        ws.serverClose(1006);
+        await t.pass(250);
+        t.sockets[1].server({ ...SESSION_EVENT, resumed: true });
+        t.sockets[1].server({ type: "ready" });
+        mic(t, 17, 0.09);
+        expect(heard(ws)).toEqual([]);
+        expect(heard(t.sockets[1])).toEqual([12, 13, 14, 15, 16, 17]);
+      });
+
+      it.each([2, 3])("keeps resolved speech when the socket is at state %s before its close event", async (state) => {
+        const { t, ws } = await waiting();
+        ws.readyState = state;
+        mic(t, 17, 0.09); // resolves the held audio before the close event arrives
+        mic(t, 18, 0.09);
+        expect(heard(ws)).toEqual([]);
+        ws.serverClose(1006);
+        await t.pass(250);
+        const next = t.sockets[1];
+        next.server({ ...SESSION_EVENT, resumed: true });
+        next.server({ type: "ready" });
+        mic(t, 19, 0.09);
+        expect(heard(ws)).toEqual([]);
+        expect(heard(next)).toEqual([12, 13, 14, 15, 16, 17, 18, 19]);
+      });
+
+      it.each(["held", "sent", "muted"] as const)("reports unheard only for audio still held when reconnects run out (%s)", async (outcome) => {
+        const { t, ws } = await waiting();
+        if (outcome === "sent") mic(t, 17, 0.09);
+        if (outcome === "muted") t.session.setMuted(true);
+        ws.serverClose(1006);
+        await t.pass(250);
+        expect(t.sockets).toHaveLength(2);
+        await t.pass(60_000); // no further session event; retries never become ready
+        expect(t.session.getState()).toMatchObject({ status: "ended", lost: true, unheard: outcome === "held" });
+        if (outcome === "held") {
+          expect(heard(ws)).toEqual([]);
+          expect(callProblem(t.session.getState(), { electron: false, mac: false })?.detail).toContain("Nothing you said after the connection dropped was heard.");
+        }
+      });
+    });
+
+    it("the first words, said while it still says Connecting, are kept too", async () => {
+      const t = setup();
+      await t.session.start();
+      say(t, 1);
+      t.sockets[0].server(SESSION_EVENT);
+      say(t, 2);
+      t.sockets[0].server({ type: "ready" });
+      expect(heard(t.sockets[0])).toEqual([1, 2]);
+    });
+
+    it("a call refused before it said it listens only says why", async () => {
+      const t = setup();
+      await t.session.start();
+      say(t, 1);
+      t.sockets[0].server({ type: "error", code: "credit_exhausted", message: "Out of credit." });
+      expect(t.session.getState()).toMatchObject({ status: "error", unheard: false });
+    });
+
+    it("30 seconds are kept; from then on the call no longer says it listens, until it is ready", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      for (let n = 0; n < 1499; n++) say(t, n);
+      expect(t.session.getState().hearing).toBe(true);
+      say(t, 1499);
+      expect(t.session.getState().hearing).toBe(false);
+      say(t, 5000);
+      ws.server({ type: "ready" });
+      expect(t.session.getState().hearing).toBe(true);
+      expect(heard(ws)).toEqual(Array.from({ length: 1500 }, (_, n) => n));
+    });
+
+    it("silence is not sent, and what the mic hears once it is ready always is", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      const quiet = (n: number) => t.audio.onFrame?.({ pcm: new Int16Array(320).fill(n).buffer, rms: 0.0005, at: 0 });
+      for (let n = 0; n < 200; n++) quiet(1);
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual([]);
+      quiet(2);
+      expect(heard(ws)).toEqual([2]);
+    });
+
+    it("muting throws it away at once, and keeps nothing until unmuted", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      say(t, 1);
+      t.session.setMuted(true);
+      say(t, 2);
+      t.session.setMuted(false);
+      say(t, 3);
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual([3]);
+    });
+
+    it("hanging up throws it away: nothing goes up, even if the server says ready after", async () => {
+      const t = setup();
+      const ws = await taken(t);
+      say(t, 1);
+      t.session.stop();
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual([]);
+      expect(t.session.getState()).toMatchObject({ status: "ended", hearing: false, unheard: false });
+      expect(t.turns).toEqual([]);
+    });
+
+    it.each([
+      ["refused", (ws: FakeSocket) => ws.server({ type: "error", code: "credit_exhausted", message: "Out of credit." })],
+      ["closed", (ws: FakeSocket) => ws.serverClose(1006)],
+    ])("a call %s before it is ready says it was not heard, and keeps nothing for the next", async (_how, breaks) => {
+      const t = setup();
+      const ws = await taken(t);
+      say(t, 1);
+      breaks(ws);
+      expect(t.session.getState()).toMatchObject({ status: "error", hearing: false, unheard: true });
+      expect(callProblem(t.session.getState(), { electron: false, mac: false })?.detail).toContain("nothing you said was heard");
+      await t.session.start();
+      expect(t.session.getState().unheard).toBe(false);
+      t.sockets[1].server(SESSION_EVENT);
+      t.sockets[1].server({ type: "ready" });
+      expect(heard(t.sockets[1])).toEqual([]);
+    });
+
+    it("a reconnect that drops again before it is ready: the next one gets it, once", async () => {
+      const t = setup();
+      const ws = await connect(t);
+      ws.serverClose(1006);
+      say(t, 1); // the call says Reconnecting
+      expect(t.session.getState().hearing).toBe(false);
+      await t.pass(250);
+      t.sockets[1].server({ ...SESSION_EVENT, resumed: true });
+      say(t, 2);
+      expect(t.session.getState()).toMatchObject({ status: "reconnecting", hearing: true });
+      t.sockets[1].serverClose(1006);
+      expect(t.session.getState().hearing).toBe(false);
+      await t.pass(1000);
+      t.sockets[2].server({ ...SESSION_EVENT, resumed: true });
+      say(t, 3);
+      t.sockets[2].server({ type: "ready" });
+      expect(heard(t.sockets[1])).toEqual([]);
+      expect(heard(t.sockets[2])).toEqual([2, 3]);
+    });
   });
 
   it("a refused microphone ends the attempt before any socket opens", async () => {
@@ -625,9 +864,22 @@ describe("VoiceSession", () => {
     expect(last().every((b) => b === 0)).toBe(true);
     expect(t.session.level()).toBe(0);
     expect(t.session.getState().muted).toBe(true);
+    t.clock.now += 100;
     t.session.setMuted(false);
-    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: 2 });
+    // 20 ms of sound each. Said while muted, and only arriving now: the page was busy.
+    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now - 20 });
+    expect(last().every((b) => b === 0)).toBe(true);
+    for (const saidMuted of [20, 19, 1]) {
+      t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now + 20 - saidMuted });
+      expect(last(), `${saidMuted} ms of it said while muted`).toEqual(new Uint8Array(640));
+      expect(t.session.level()).toBe(0);
+    }
+    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now + 20 });
     expect(last()[0]).toBe(9);
+    // Begun before muting, and ended after it.
+    t.session.setMuted(true);
+    t.session.onMicFrame({ pcm: loud, rms: 0.5, at: t.clock.now + 10 });
+    expect(last()).toEqual(new Uint8Array(640));
   });
 
   describe("a dropped connection", () => {
