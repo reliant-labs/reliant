@@ -200,6 +200,51 @@ ORDER BY se.created_at DESC, se.id DESC`, workflowID, limit).Scan(ctx, &rows)
 	return stepExecutionsToCore(rows), nil
 }
 
+// GroupFolderStatementsSQL reads the group_folder of the newest CallLLM outputs
+// recorded under one workflow id (?0). It is read by a turn whose machine gave
+// no answer, so it must be quick on the largest chat with nothing cached: one
+// backward range of idx_step_executions_chat_read, cut at 400 entries whatever
+// they are, then at most 60 outputs by primary key (a subquery per output, not
+// a join, which the planner may turn into a scan; OFFSET 0 keeps the filter on
+// the statement from reading each output a second time).
+//
+// It never looks at the chat's other workflows: a spawned sub-agent runs in
+// its chat's Temporal execution, so its steps are recorded under that
+// execution's id, and none under its own workflow. Probing each of them read
+// every one to its end for a CallLLM row that is never there (prod,
+// 2026-12-24: 2 to 29 s cold).
+//
+// 60 outputs reach past the turns that stated nothing (sub-agents in
+// worktrees of their own): in 12 hours of prod's group chats, 3 of 3,307 turns
+// had their chat's last statement further back.
+const GroupFolderStatementsSQL = `SELECT s.statement FROM (
+ SELECT calls.created_at, (
+   SELECT CASE WHEN se.output_json IS JSON OBJECT THEN (se.output_json::jsonb->'group_folder')::text END
+   FROM step_executions se WHERE se.id = calls.id
+ ) AS statement
+ FROM (
+   SELECT newest.id, newest.created_at FROM (
+     SELECT id, created_at, activity_name, success FROM step_executions
+     WHERE workflow_id = ?0 ORDER BY created_at DESC LIMIT 400
+   ) newest
+   WHERE newest.activity_name = 'CallLLM' AND newest.success = 1
+   ORDER BY newest.created_at DESC LIMIT 60
+ ) calls OFFSET 0
+) s WHERE s.statement IS NOT NULL
+ORDER BY s.created_at DESC`
+
+// RecentGroupFolderStatements returns what the recent turns recorded under
+// workflowID (their Temporal execution's workflow id, sub-agents' turns
+// included) stated about their chat's group folder, newest first
+// (CallLLMOutput.group_folder, as JSON).
+func RecentGroupFolderStatements(ctx context.Context, db orm.Context, workflowID string) ([]string, error) {
+	var out []string
+	if err := db.Bun().NewRaw(GroupFolderStatementsSQL, workflowID).Scan(ctx, &out); err != nil {
+		return nil, fmt.Errorf("read the recorded group folder statements: %w", err)
+	}
+	return out, nil
+}
+
 // HandledNodeFailure is a node of a completed run whose last attempt failed:
 // the run went on past it, so its failure was handled (core.RunOutcomeFailureHandled).
 // A node failed when its activity did (an error recorded on the attempt), or

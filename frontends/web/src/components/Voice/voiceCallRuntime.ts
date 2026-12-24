@@ -34,6 +34,7 @@ import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { pageActivity, streamPageEnvironment } from "../../lib/pageActivity";
 import { TRANSCRIPT_TOOL_BODIES } from "../../lib/toolBodies";
 import type { ChatUpdate, ToolApprovalUpdate } from "../../types/streaming";
+import { requestOrgId } from "../../api/orgInterceptor";
 import { createBrowserAudio } from "./audio";
 import { readChatAudience } from "./chatAudience";
 import { chatTranscriptSink } from "./transcriptWriter";
@@ -129,6 +130,7 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     watchChat,
     onConnectionDoubt,
     keepAwake,
+    orgId: requestOrgId,
     thinkTag: "fast",
     generalOrg: () => {
       const scope = getOrgScope();

@@ -31,7 +31,8 @@
 import Tooltip from "../../forge-ui/tooltip";
 import { memo, type MouseEvent, type ReactNode } from "react";
 import { Handle, Position, useNodeConnections } from "@xyflow/react";
-import { AlertOctagon, AlertTriangle, CalendarClock, Clock, MessageCircle, Plug, Plus, Webhook, Workflow, Zap } from "lucide-react";
+import { AlertOctagon, AlertTriangle, CalendarClock, Clock, MessageCircle, Plug, Plus, Webhook, Zap } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import type { NodeExecutionStatus } from "../../../lib/workflow-flow";
 import { declaredRailLines, triggerRailLines, type DeclaredRailLine, type TriggerRailLine } from "../../../lib/triggerRail";
 import { describeDeclaredSource, findingFieldLabel, integrationOf, sourceCase, type TriggerFinding } from "../../../lib/declaredTriggers";
@@ -84,7 +85,7 @@ const BUS = "w-4";
 function DeclaredIcon({ line }: { line: DeclaredRailLine }) {
   const kind = sourceCase(line.declared);
   if (kind === "integration") return <IntegrationLogo icon={integrationOf(line.declared)?.integration} size="sm" />;
-  const Icon = kind === "schedule" ? CalendarClock : kind === "webhook" ? Webhook : kind === "workflowEvent" ? Workflow : Zap;
+  const Icon = kind === "schedule" ? CalendarClock : kind === "webhook" ? Webhook : kind === "workflowEvent" ? WorkflowsIcon : Zap;
   return <Icon className="h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden />;
 }
 
