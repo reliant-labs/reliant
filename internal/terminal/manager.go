@@ -14,6 +14,7 @@ import (
 	"os"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aymanbagabas/go-pty"
@@ -47,6 +48,8 @@ type Manager struct {
 	// handingOff: the sessions are going to the next daemon image, and no
 	// new one starts (HandOff). Guarded by createMu.
 	handingOff bool
+	// inputStopped refuses input (StopInput).
+	inputStopped atomic.Bool
 }
 
 // NewManager creates a new terminal manager
@@ -400,6 +403,23 @@ func (m *Manager) Resize(sessionID string, cols, rows uint16) error {
 	return nil
 }
 
+var errInputStopped = errors.New("the daemon is stopping")
+
+// StopInput ends every Write that waits for a program to read its terminal,
+// and refuses further ones until Resume. The daemon's runtime could not stop
+// otherwise: it writes on the goroutine that reads its gateway stream.
+func (m *Manager) StopInput() {
+	m.inputStopped.Store(true)
+	for _, session := range m.ListSessions() {
+		if session.dev != nil {
+			_ = session.dev.SetWriteDeadline(time.Now())
+		}
+	}
+}
+
+// Resume takes input again.
+func (m *Manager) Resume() { m.inputStopped.Store(false) }
+
 // Write writes data to the PTY
 func (m *Manager) Write(sessionID string, data []byte) error {
 	session, ok := m.GetSession(sessionID)
@@ -408,6 +428,10 @@ func (m *Manager) Write(sessionID string, data []byte) error {
 	}
 	session.writeMu.Lock()
 	defer session.writeMu.Unlock()
+	_ = session.dev.SetWriteDeadline(time.Time{})
+	if m.inputStopped.Load() { // after the line above, whose deadline StopInput's replaces
+		return errInputStopped
+	}
 	if _, err := session.dev.Write(data); err != nil {
 		return fmt.Errorf("failed to write to PTY: %w", err)
 	}

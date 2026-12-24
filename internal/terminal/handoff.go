@@ -121,6 +121,8 @@ func (s *Session) thaw() {
 // Adopt takes over the sessions the previous image handed over. One that
 // cannot be taken over is ended, and a subscribe finds no such session.
 func (m *Manager) Adopt(procs []hotswap.Process) {
+	m.createMu.Lock()
+	defer m.createMu.Unlock()
 	for _, p := range procs {
 		s, err := adopt(p)
 		if err != nil {
@@ -165,6 +167,20 @@ func adopt(p hotswap.Process) (*Session, error) {
 		adopted: shell, dev: dev, unsent: meta.Unsent, unclaimed: true,
 		done: make(chan struct{}), exited: make(chan struct{}), over: make(chan struct{}),
 	}, nil
+}
+
+// Suspend stops every reader and waits for each session's next subscriber:
+// the daemon's runtime stopped, and its sessions outlive it.
+func (m *Manager) Suspend() {
+	for _, s := range m.ListSessions() {
+		s.mu.Lock()
+		r := s.reader
+		s.unclaimed = true
+		s.mu.Unlock()
+		if r != nil {
+			s.stopReader(r)
+		}
+	}
 }
 
 // HasUnclaimed reports whether a session that crossed a swap still waits for

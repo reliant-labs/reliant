@@ -55,7 +55,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/shellaudit"
 	"github.com/reliant-labs/reliant/internal/skills/catalog"
 	"github.com/reliant-labs/reliant/internal/stallwatch"
-	"github.com/reliant-labs/reliant/internal/terminal"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/bootstrap"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
@@ -154,6 +153,7 @@ type daemonClient struct {
 	localModels     *localModelManager
 
 	terminalPumps     *terminalPumpTracker
+	terminalClaimWait time.Duration // tests; zero is the constant of that name
 	processOutputSubs *processOutputSubTracker
 
 	// memWatcher samples the workspace cgroup's memory usage (cloud daemons)
@@ -893,8 +893,9 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	localExec.SetDaemonClient(daemon.NewLocalClient().WithHeavyGate(heavyGate))
 
 	// Initialize the terminal manager so terminal.* daemon commands can
-	// create and manage PTY sessions on the user's machine.
-	SetTerminalManager(terminal.NewManager())
+	// create and manage PTY sessions on the user's machine, with the sessions
+	// a self-update left running (terminal_survive.go).
+	installTerminals(bootCfg.ServerMode)
 	SetMCPManager(mcpManager)
 
 	// daemonID is seeded from this instance's own data directory so a returning
@@ -1318,7 +1319,7 @@ func (d *daemonClient) run(ctx context.Context) error {
 	delay := minDelay
 	for {
 		if ctx.Err() != nil {
-			d.stopAllStreams()
+			d.stopAllStreams(true)
 			return ctx.Err()
 		}
 
@@ -1346,7 +1347,7 @@ func (d *daemonClient) run(ctx context.Context) error {
 					"code", connect.CodeOf(err).String(),
 					"grpc_url", d.bootCfg.GRPCURL,
 				)
-				d.stopAllStreams()
+				d.stopAllStreams(false)
 				if bootstrap.IsForeignDaemonIDError(err) {
 					return d.foreignDaemonIDFailure(err)
 				}
@@ -1456,7 +1457,7 @@ func (d *daemonClient) run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			d.stopAllStreams()
+			d.stopAllStreams(true)
 			return ctx.Err()
 		case <-timer.C:
 		}
@@ -1500,6 +1501,11 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	go func() {
 		select {
 		case <-ctx.Done():
+			// The loop below may be typing into a program that does not
+			// read its terminal.
+			if tm := terminalManager(); tm != nil {
+				tm.StopInput()
+			}
 			// Non-blocking, and safe against the send half: CloseResponse
 			// touches only the response body, never the marshaler or request
 			// pipe that runSender is writing into.
@@ -1728,6 +1734,7 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 			if s != nil {
 				s.acceptsTraceSpans.Store(m.RegistrationAck.GetAcceptsTraceSpans())
 				d.activateSession(s)
+				d.closeUnclaimedTerminals(ctx, s)
 			}
 			// The account first: the connected notice names it, so a daemon
 			// running on another person's saved credential says so.
@@ -2919,15 +2926,15 @@ func (d *daemonClient) stopAllWatchers() {
 }
 
 // stopAllStreams stops all watchers, terminal output pumps, and process
-// output subscriptions. Called on disconnect / context cancellation.
-func (d *daemonClient) stopAllStreams() {
+// output subscriptions, and ends the terminal sessions unless they outlive this
+// runtime (endTerminals). stopped: the runtime was told to stop, as opposed to
+// giving up on the gateway.
+func (d *daemonClient) stopAllStreams(stopped bool) {
 	d.stopAllWatchers()
 	d.stopAllFileTreeWatchers()
 	d.terminalPumps.stopAll()
 	d.processOutputSubs.stopAll()
-	if tm := terminalManager(); tm != nil {
-		tm.Cleanup()
-	}
+	d.endTerminals(stopped)
 }
 
 func (d *daemonClient) startFileTreeWatcher(ctx context.Context, projectPath string) {
