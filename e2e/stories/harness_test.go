@@ -513,14 +513,15 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	})
 	require.NoError(t, err, "approval service")
 	triggerSyncer, triggerFires := trigger.TemporalBackend(s.Temporal, triggers.NewStores(s.Repo), taskQueue, nil, nil)
-	triggerSvc, err := trigger.New(trigger.Deps{DefaultDecisions: &StubDefaultDecisions{}, 
-		Logger:         slog.Default(),
-		Config:         &typedconfig.Config{},
-		Repo:           catalogpin.WithRepo(s.Repo, pins),
-		Chats:          store.NewChatExtStore(s.Repo.ORM()),
-		Owners:         triggerOwners(t, s.Repo),
-		Firings:        store.NewTriggerEventExtStore(s.Repo.ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(s.Repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(s.Repo.ORM()), Triggers: store.NewTriggerExtStore(s.Repo.ORM()), FiringReads: store.NewTriggerEventExtStore(s.Repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(s.Repo.ORM()),
+	triggerSvc, err := trigger.New(trigger.Deps{
+		Logger:           slog.Default(),
+		Config:           &typedconfig.Config{},
+		Repo:             catalogpin.WithRepo(s.Repo, pins),
+		Chats:            store.NewChatExtStore(s.Repo.ORM()),
+		Owners:           triggerOwners(t, s.Repo),
+		Firings:          store.NewTriggerEventExtStore(s.Repo.ORM()),
+		DefaultDecisions: store.NewSettingExtStore(s.Repo.ORM()),
+		WebhookSecrets:   store.NewTriggerExtStore(s.Repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(s.Repo.ORM()), Triggers: store.NewTriggerExtStore(s.Repo.ORM()), FiringReads: store.NewTriggerEventExtStore(s.Repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(s.Repo.ORM()),
 		Projects: projectaccess.NewFromORM(s.Repo.ORM()),
 		OrgMoves: store.NewProjectOrgMoveExtStore(s.Repo.ORM()),
 		Pools:    store.NewMachinePoolExtStore(s.Repo.ORM()),
