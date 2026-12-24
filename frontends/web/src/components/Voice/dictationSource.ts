@@ -56,6 +56,9 @@ const LAST_SOUND_WITHIN_MS = 500;
 const UNHEARD_MS = 5_000;
 /** Speech is louder than this. */
 const SOUND_RMS = 0.02;
+/** So much sound lost while recording is worth telling: a word is about as long. Below it the clocks' own differences show. */
+const MISSING_MS = 500;
+const MISSING: CallProblem = { title: "Some words may be missing.", detail: "The microphone's sound had gaps. Check your text before you send it." };
 const ENGLISH_ONLY = "Dictation understands English only for now.";
 
 const again = { kind: "retry", label: "Try again" } as const;
@@ -82,6 +85,8 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
     let timer: ReturnType<typeof setTimeout> | undefined;
     /** How long there has been sound since the last word; null until the server hears it. */
     let unheardMs: number | null = null;
+    /** Sound was lost while it recorded. What passed before the first sample is not: the person was not told to speak yet. */
+    let missing = false;
 
     function after(ms: number, then: () => void): void {
       clearTimeout(timer);
@@ -91,7 +96,10 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
     function closeMic(): void {
       const report = mic?.stop();
       mic = null;
-      if (report) deps.onMicDone?.(report);
+      if (report) {
+        missing = report.behindMs - report.startLostMs > MISSING_MS;
+        deps.onMicDone?.(report);
+      }
       level = 0;
       stream?.getTracks().forEach((t) => t.stop());
       stream = null;
@@ -113,8 +121,11 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
     function fail(problem: CallProblem): void {
       if (closed) return;
       close();
-      events.onProblem(problem);
+      events.onProblem(missing && !problem.detail ? { ...problem, detail: MISSING.title } : problem);
     }
+
+    /** The last words are in. Where some may be missing, the person looks at them before they are sent. */
+    const end = () => (missing ? fail(MISSING) : close());
 
     const dropped = () => fail({ title: "Connection lost. Your text is kept.", detail: "The last words may be missing.", action: again });
 
@@ -126,7 +137,7 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
       }
       else if (event.type === "error") fail(refusal(event.code, event.message));
       else if (event.type === "done") {
-        if (event.reason === "stopped" || (finished && event.reason !== "error")) return close();
+        if (event.reason === "stopped" || (finished && event.reason !== "error")) return end();
         const billing = event.reason === "credit_exhausted" || event.reason === "spend_cap_reached" ? event.reason : undefined;
         fail({ ...stopNotice(event.message || "Dictation stopped.", billing), ...(unheardMs !== null && unheardMs >= UNHEARD_MS ? { detail: ENGLISH_ONLY } : {}) });
       }
@@ -192,7 +203,7 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
 
     function stopAndWait(socket: SocketLike): void {
       socket.send(JSON.stringify({ type: "stop" }));
-      after(LAST_WORDS_WITHIN_MS, close);
+      after(LAST_WORDS_WITHIN_MS, end);
     }
 
     async function start(): Promise<void> {

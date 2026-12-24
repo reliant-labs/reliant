@@ -132,6 +132,10 @@ shown during a call or when the server has no dictation.
   spoken into.
 - **English only.** Another language gives no words; after five seconds of sound
   without one the composer says so.
+- **Lost sound is told.** When more than half a second went missing while it
+  recorded (`behindMs` without the microphone's start), the composer says "Some
+  words may be missing" once the last words are in. A Send that was waiting is
+  held back, so the person can check the text and send it again.
 
 | File | What it does |
 |---|---|
@@ -677,7 +681,7 @@ still open (#5436).
   (`dev-docs/product-events.md`).
 - **A computer that has no time left for the browser's audio thread loses words**
   in any browser. The page cannot prevent it; `behind_ms` in the same events
-  shows it.
+  shows it, and a dictation tells the person. A call does not.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.
