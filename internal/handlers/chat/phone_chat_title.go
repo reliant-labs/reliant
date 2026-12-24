@@ -14,11 +14,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow"
 )
 
-// payloadPhoneTitle is the chat.start payload key of the title an app gave a
-// phone chat until it can be named. Only a chat still titled exactly that is
-// given a generated title; one without the key keeps the title it has.
-const payloadPhoneTitle = "phone_title"
-
 const (
 	// phoneTitleStartBudget bounds starting the job, which runs on past the
 	// request that caused it.
@@ -36,7 +31,8 @@ func phoneTitlePlaceholder(title string) bool {
 // titlePhoneChat starts the job that names a phone chat by what the person said
 // in it (workersetup.TitlePhoneChatWorkflow), after a line of theirs. It does
 // nothing for a chat that has a title of its own. The job is one per chat: while
-// it runs, a further line joins it, and once the chat is named none starts.
+// it runs, a further line joins it, and once the chat is named, or the model has
+// been asked core.MaxPhoneChatTitleAsks times, none starts.
 //
 // Best-effort and detached from the request, as the launcher's title start is:
 // a job that does not start leaves the chat its placeholder until the next line.
@@ -58,8 +54,11 @@ func (s *Service) startPhoneChatTitle(ctx context.Context, chatID, title string)
 		logging.WarnContext(ctx, "Phone chat title: reading the chat's start failed", "error", err, "chatID", chatID)
 		return
 	}
-	if placeholder, ok := start.Payload[payloadPhoneTitle].(string); !ok || placeholder != title {
+	if placeholder, ok := start.Payload[core.PayloadPhoneTitle].(string); !ok || placeholder != title {
 		return
+	}
+	if asks, _ := start.Payload[core.PayloadPhoneTitleAsks].(float64); asks >= core.MaxPhoneChatTitleAsks {
+		return // no topic came: it keeps the app's title
 	}
 	options := client.StartWorkflowOptions{
 		ID:                       "title-phone-chat-" + chatID,

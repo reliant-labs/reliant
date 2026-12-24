@@ -276,6 +276,50 @@ func ListPhoneChatLines(ctx context.Context, db orm.Context, threadID string, li
 	return lines, nil
 }
 
+// phoneTitleStartSQL is the start event of phone chat ?0, while the chat's naming
+// is about the title ?1 the app gave it.
+const phoneTitleStartSQL = `(SELECT id FROM trigger_events WHERE chat_id = ?0 AND payload->>'` + core.PayloadPhoneTitle + `' = ?1 ORDER BY created_at, id LIMIT 1)`
+
+const phoneTitleAsksSQL = `COALESCE((payload->>'` + core.PayloadPhoneTitleAsks + `')::int, 0)`
+
+// GetPhoneChatTitleTries returns how a phone chat's naming stands. A chat that
+// was not started with the title placeholder has no asks left.
+func GetPhoneChatTitleTries(ctx context.Context, db orm.Context, chatID, placeholder string) (core.PhoneChatTitleTries, error) {
+	tries := []core.PhoneChatTitleTries{}
+	if err := db.Bun().NewRaw(`SELECT `+phoneTitleAsksSQL+` AS asks, COALESCE((payload->>'`+core.PayloadPhoneTitleRead+`')::int, 0) AS read
+		FROM trigger_events WHERE id = `+phoneTitleStartSQL, chatID, placeholder).Scan(ctx, &tries); err != nil {
+		return core.PhoneChatTitleTries{}, fmt.Errorf("failed to read a phone chat's title tries: %w", err)
+	}
+	if len(tries) == 0 {
+		return core.PhoneChatTitleTries{Asks: core.MaxPhoneChatTitleAsks}, nil
+	}
+	return tries[0], nil
+}
+
+// ClaimPhoneChatTitleAsk counts one more request to name a phone chat, before it
+// is made, and reports whether it may be: false once there were
+// core.MaxPhoneChatTitleAsks. A request that then fails stays counted, so the
+// limit holds whatever happens to it.
+func ClaimPhoneChatTitleAsk(ctx context.Context, db orm.Context, chatID, placeholder string) (bool, error) {
+	res, err := db.Bun().NewRaw(`UPDATE trigger_events SET payload = jsonb_set(payload, '{`+core.PayloadPhoneTitleAsks+`}', to_jsonb(`+phoneTitleAsksSQL+` + 1))
+		WHERE id = `+phoneTitleStartSQL+` AND `+phoneTitleAsksSQL+` < ?2`, chatID, placeholder, core.MaxPhoneChatTitleAsks).Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to claim a phone chat title request: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// SetPhoneChatTitleRead records that what was said in a phone chat so far, read
+// characters of it, has no topic.
+func SetPhoneChatTitleRead(ctx context.Context, db orm.Context, chatID, placeholder string, read int) error {
+	if _, err := db.Bun().NewRaw(`UPDATE trigger_events SET payload = jsonb_set(payload, '{`+core.PayloadPhoneTitleRead+`}', to_jsonb(?2::int))
+		WHERE id = `+phoneTitleStartSQL, chatID, placeholder, read).Exec(ctx); err != nil {
+		return fmt.Errorf("failed to record a phone chat without a topic: %w", err)
+	}
+	return nil
+}
+
 // ReplaceChatTitle gives a chat the title to if its title is still from, and
 // reports whether it was. The one statement compares and writes, so a title
 // somebody set in the meantime stays. last_active is left alone: a chat does

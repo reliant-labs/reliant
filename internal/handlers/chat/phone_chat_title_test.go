@@ -109,7 +109,9 @@ func TestPhoneChatTitle_NotStartedForAChatWithATitle(t *testing.T) {
 	exec(`UPDATE chats SET title = 'Voice call with Tom' WHERE id = ?`, renamedAlike)
 	before := begin(call) // as one started before the title was recorded
 	exec(`UPDATE trigger_events SET payload = payload - 'phone_title' WHERE chat_id = ?`, before)
-	for _, id := range []string{named, renamed, renamedAlike, before} {
+	askedOut := begin(call) // the model never found a topic in it
+	exec(`UPDATE trigger_events SET payload = payload || '{"phone_title_asks": 6}' WHERE chat_id = ?`, askedOut)
+	for _, id := range []string{named, renamed, renamedAlike, before, askedOut} {
 		// The job is started in the background: run what decides it here.
 		chat, err := e.svc.chatViews().GetChat(e.ctx, id)
 		require.NoError(t, err)

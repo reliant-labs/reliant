@@ -56,8 +56,9 @@ func TestTitlePhoneChatWorkflow_LastLookTakesWhatThereIs(t *testing.T) {
 	assert.InDelta(t, 3*time.Minute, took, float64(5*time.Second))
 }
 
-// A model that cannot name the chat is asked again, and then given up on.
-func TestTitlePhoneChatWorkflow_RetriesThenLeavesTheChatAlone(t *testing.T) {
+// A look that fails is followed by the next one, never by itself again, so a run
+// asks the model once a look at most.
+func TestTitlePhoneChatWorkflow_AFailedLookIsNotRepeated(t *testing.T) {
 	inputs, _ := runPhoneTitle(t, func(n int) (handlers.TitlePhoneChatOutput, error) {
 		if n == 1 {
 			return handlers.TitlePhoneChatOutput{}, errors.New("provider blip")
@@ -68,5 +69,5 @@ func TestTitlePhoneChatWorkflow_RetriesThenLeavesTheChatAlone(t *testing.T) {
 	inputs, _ = runPhoneTitle(t, func(int) (handlers.TitlePhoneChatOutput, error) {
 		return handlers.TitlePhoneChatOutput{}, errors.New("provider down")
 	})
-	assert.Len(t, inputs, 5)
+	assert.Len(t, inputs, len(phoneTitleWaits))
 }

@@ -101,7 +101,7 @@ func (s *Service) startChat(
 		"attachment_count": len(msg.Attachments),
 	}
 	if msg.GetPhoneChat() && phoneTitlePlaceholder(msg.GetTitle()) {
-		payload[payloadPhoneTitle] = msg.GetTitle()
+		payload[core.PayloadPhoneTitle] = msg.GetTitle()
 	}
 	for key, value := range extraPayload {
 		payload[key] = value
