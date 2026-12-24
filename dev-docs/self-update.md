@@ -198,7 +198,8 @@ that their output went through pipes whose read ends are close-on-exec.
   `handed_off` with the byte offsets to read on from. Everything else is
   stopped as at any restart: piped processes, credentials-none commands (they
   die with the daemon by owner decision, 2026-11-10), foreground commands
-  moved to the background. PTY terminals die at the exec as before.
+  moved to the background. PTY terminals die at the exec as before (see
+  "Terminals across the exec").
 - **Exit without reaping, and one owner**: a file-backed process's exit is
   watched with `waitid(WNOWAIT)` (Linux; macOS polls `kinfo_proc` for its own
   zombie child). Whether this image may then reap it is decided under the
@@ -228,6 +229,29 @@ that their output went through pipes whose read ends are close-on-exec.
   `.out` holds its output). While it runs, what was read is released with a
   punched hole every MiB on Linux; on macOS a file keeps its whole output until
   the process ends.
+
+### Terminals across the exec
+
+**A terminal does not survive a self-update yet.** The daemon still closes
+every PTY at the exec, so typing in a terminal still holds an install back as
+described above.
+
+**2026-12-24**: the server and web half is in place. An open terminal is no
+longer tied to one gateway stream of its daemon: when the stream drops and the
+daemon comes back with the session, the terminal goes on in the same shell.
+Today that covers a gateway rollout or a dropped connection, where the daemon
+process kept running. After a self-update the daemon answers that the session
+is gone, and the browser opens a new shell.
+
+| Piece | Where |
+| --- | --- |
+| The api-server subscribes the terminal again, once per new stream, with the same session id | `internal/toolexec/terminal_resubscribe.go` |
+| The gateway forwards a session once per stream, however often it is asked | `internal/toolexec/nats_bridge.go` (`terminalForwarders`) |
+| `resumable`, `paused`, `resumed` and `session_gone` on the websocket, and the window size sent again | `internal/handlers/terminal/terminal_ws.go`, `terminal_ws_resume.go` |
+| The paused card; no input is sent while paused; a new shell after 90s | `frontends/web/src/components/Terminal/Terminal.tsx` |
+
+Still to come is the daemon half: keeping the PTYs and their session ids across
+the exec.
 
 Every self-update wait reads `upgradeDrain.now`, so the tests
 (`upgrade_self_test.go`) drive the idle time and deadlines on a fake clock.
