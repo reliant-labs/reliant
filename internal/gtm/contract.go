@@ -55,6 +55,9 @@ type Service interface {
 	// GetAccess reports whether the actor may use GTM at all. A refusal, and a
 	// gate outage, are Enabled false with a nil error.
 	GetAccess(ctx context.Context, actor Actor) (Access, error)
+	// GetAttention counts the org's GTM work that waits on a person: the
+	// nav's badges. Counts only, in one read.
+	GetAttention(ctx context.Context, actor Actor) (Attention, error)
 
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(ctx context.Context, actor Actor, in ListCampaignsInput) (ListCampaignsResult, error)
@@ -932,6 +935,9 @@ type Store interface {
 	// ListItems returns the items f matches: scheduled ones soonest first,
 	// then the rest newest first.
 	ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem, error)
+	// CountAttention counts orgID's work that waits on a person; a send is
+	// in doubt when its hold was taken by heldBefore.
+	CountAttention(ctx context.Context, orgID string, heldBefore time.Time) (Attention, error)
 	// GetItem returns orgID's item id.
 	GetItem(ctx context.Context, orgID, id string) (*store.GtmItem, error)
 	// HoldItemSend puts a send hold on an APPROVED, unheld item at revision:

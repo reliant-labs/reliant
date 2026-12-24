@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=eb2f6f92ada7ec5526c3eed269bd1c74b46d7e9581fc8d68e24a9b94de4d5447
+// forge:hash=aa9b2eb3b8645bc298fd6ff2bbad6ef03a9c6cdad4a32773c97e434e1e6b96fb
 
 // MockService is a test mock for the Service interface.
 //
@@ -32,6 +32,7 @@ import (
 type MockService struct {
 	contractkit.Recorder
 	GetAccessFunc                  func(context.Context, Actor) (Access, error)
+	GetAttentionFunc               func(context.Context, Actor) (Attention, error)
 	ListCampaignsFunc              func(context.Context, Actor, ListCampaignsInput) (ListCampaignsResult, error)
 	GetCampaignFunc                func(context.Context, Actor, GetCampaignInput) (CampaignDetail, error)
 	CreateCampaignFunc             func(context.Context, Actor, CreateCampaignInput) (Campaign, error)
@@ -195,6 +196,15 @@ func (m *MockService) GetAccess(ctx context.Context, actor Actor) (Access, error
 		return m.GetAccessFunc(ctx, actor)
 	}
 	return Access{}, contractkit.MockNotSet("MockService", "GetAccess")
+}
+
+// GetAttention records the call and delegates to GetAttentionFunc when set.
+func (m *MockService) GetAttention(ctx context.Context, actor Actor) (Attention, error) {
+	m.Recorder.Record("GetAttention", ctx, actor)
+	if m.GetAttentionFunc != nil {
+		return m.GetAttentionFunc(ctx, actor)
+	}
+	return Attention{}, contractkit.MockNotSet("MockService", "GetAttention")
 }
 
 // ListCampaigns records the call and delegates to ListCampaignsFunc when set.
@@ -1596,6 +1606,26 @@ func (m *MockService) GetAccessCalls() []MockServiceGetAccessCall {
 	var out []MockServiceGetAccessCall
 	for _, c := range m.Recorder.Calls("GetAccess") {
 		var r MockServiceGetAccessCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetAttentionCall is one recorded call of MockService.GetAttention, one
+// field per parameter.
+type MockServiceGetAttentionCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// GetAttentionCalls returns every recorded GetAttention call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttention").
+func (m *MockService) GetAttentionCalls() []MockServiceGetAttentionCall {
+	var out []MockServiceGetAttentionCall
+	for _, c := range m.Recorder.Calls("GetAttention") {
+		var r MockServiceGetAttentionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		out = append(out, r)
@@ -5823,7 +5853,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=966087b410ee49db729173ce0a3523a4df632f31ae24b1cea42573654840f6d8
+// forge:hash=712009b23f6bf002dc1bc6da7c410dfc21e23c4042c5e791813823202339e4d6
 
 // MockStore is a test mock for the Store interface.
 //
@@ -5846,6 +5876,7 @@ type MockStore struct {
 	RecordCampaignUTMKeyFunc          func(context.Context, *store.GtmCampaignUtmKey) error
 	ListCampaignUTMKeysFunc           func(context.Context, string, string) ([]string, error)
 	ListItemsFunc                     func(context.Context, ItemFilter) ([]*store.GtmItem, error)
+	CountAttentionFunc                func(context.Context, string, time.Time) (Attention, error)
 	GetItemFunc                       func(context.Context, string, string) (*store.GtmItem, error)
 	HoldItemSendFunc                  func(context.Context, string, string, int32, string, time.Time) error
 	ReleaseItemSendFunc               func(context.Context, string, string, int32, string, time.Time, bool, ItemStatus) error
@@ -6191,6 +6222,15 @@ func (m *MockStore) ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmIt
 		return m.ListItemsFunc(ctx, f)
 	}
 	return nil, contractkit.MockNotSet("MockStore", "ListItems")
+}
+
+// CountAttention records the call and delegates to CountAttentionFunc when set.
+func (m *MockStore) CountAttention(ctx context.Context, orgID string, heldBefore time.Time) (Attention, error) {
+	m.Recorder.Record("CountAttention", ctx, orgID, heldBefore)
+	if m.CountAttentionFunc != nil {
+		return m.CountAttentionFunc(ctx, orgID, heldBefore)
+	}
+	return Attention{}, contractkit.MockNotSet("MockStore", "CountAttention")
 }
 
 // GetItem records the call and delegates to GetItemFunc when set.
@@ -8581,6 +8621,28 @@ func (m *MockStore) ListItemsCalls() []MockStoreListItemsCall {
 		var r MockStoreListItemsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.F, _ = c.Args[1].(ItemFilter)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCountAttentionCall is one recorded call of MockStore.CountAttention, one
+// field per parameter.
+type MockStoreCountAttentionCall struct {
+	Ctx        context.Context
+	OrgID      string
+	HeldBefore time.Time
+}
+
+// CountAttentionCalls returns every recorded CountAttention call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountAttention").
+func (m *MockStore) CountAttentionCalls() []MockStoreCountAttentionCall {
+	var out []MockStoreCountAttentionCall
+	for _, c := range m.Recorder.Calls("CountAttention") {
+		var r MockStoreCountAttentionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.HeldBefore, _ = c.Args[2].(time.Time)
 		out = append(out, r)
 	}
 	return out
