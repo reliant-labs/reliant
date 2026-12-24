@@ -262,7 +262,10 @@ first, in order, on `ready`.
   answer a second later. What could be speech goes whole, with a third of a
   second around it; longer silences are cut, and audio with no speech is not
   sent. Silence is judged against the room. Noise that comes and goes is kept,
-  because it might be speech. Someone who talks at once still waits for their
+  because it might be speech. Under two seconds it may be all speech, and only
+  what follows tells: a steady start of 0.64 s or more is left out once something
+  three times as loud comes. Until then the call holds it, for two seconds of sound in all, and
+  then sends it whole. Someone who talks at once still waits for their
   own words to be worked through.
 - **At most 30 seconds.** Then the call says "Connecting…" again and keeps no
   more, so it never says it listens to what it will not send. The server gives

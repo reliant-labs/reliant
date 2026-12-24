@@ -168,10 +168,75 @@ describe("VoiceSession", () => {
       for (let n = 1; n <= count; n++) quietWord(n);
       expect(heard(ws)).toEqual([]);
       ws.server({ type: "ready" });
-      quietWord(count + 1);
-      expect(heard(ws)).toEqual(Array.from({ length: count + 1 }, (_, i) => i + 1));
+      expect(heard(ws)).toEqual([]); // it could be the room: a little more sound will tell
+      for (let n = count + 1; n <= 40; n++) quietWord(n);
+      expect(heard(ws)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
       ws.server({ type: "ready" });
-      expect(heard(ws)).toEqual(Array.from({ length: count + 1 }, (_, i) => i + 1));
+      expect(heard(ws)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+    });
+
+    describe("a second of steady noise when the server is ready", () => {
+      const mic = (t: ReturnType<typeof setup>, n: number, rms: number, at = t.clock.now + 64) => t.audio.onFrame?.({ pcm: new Int16Array(1024).fill(n).buffer, rms, at });
+      const NOISE = 0.007;
+      async function waiting() {
+        const t = setup();
+        const ws = await taken(t);
+        for (let n = 1; n <= 16; n++) mic(t, n, NOISE);
+        ws.server({ type: "ready" });
+        expect(t.session.getState()).toMatchObject({ status: "live", hearing: true });
+        expect(heard(ws)).toEqual([]);
+        return { t, ws };
+      }
+
+      it("waits for what follows: speech goes at once with a third of a second before it, in order and once", async () => {
+        const { t, ws } = await waiting();
+        mic(t, 17, NOISE);
+        expect(heard(ws)).toEqual([]);
+        mic(t, 18, 0.09);
+        expect(heard(ws)).toEqual([13, 14, 15, 16, 17, 18]);
+        for (const n of [19, 20]) mic(t, n, NOISE);
+        expect(heard(ws)).toEqual([13, 14, 15, 16, 17, 18, 19, 20]);
+      });
+
+      it("muting sends what a listening call has heard, then silence", async () => {
+        const { t, ws } = await waiting();
+        mic(t, 17, NOISE);
+        t.session.setMuted(true);
+        const all = Array.from({ length: 17 }, (_, i) => i + 1);
+        expect(heard(ws)).toEqual(all);
+        mic(t, 18, 0.09);
+        expect(heard(ws)).toEqual([...all, 0]);
+      });
+
+      it("a frame from before unmuting is silence, in its place", async () => {
+        const t = setup();
+        const ws = await taken(t);
+        t.session.setMuted(true);
+        t.session.setMuted(false);
+        mic(t, 1, NOISE);
+        ws.server({ type: "ready" });
+        mic(t, 2, 0.09, t.clock.now);
+        mic(t, 3, 0.09);
+        expect(heard(ws)).toEqual([1, 0, 3]);
+      });
+
+      it("hanging up sends nothing more", async () => {
+        const { t, ws } = await waiting();
+        t.session.stop();
+        expect(heard(ws)).toEqual([]);
+        expect(t.session.getState()).toMatchObject({ status: "ended", unheard: false });
+      });
+
+      it("a connection that drops meanwhile: the next one gets it, once", async () => {
+        const { t, ws } = await waiting();
+        ws.serverClose(1006);
+        await t.pass(250);
+        t.sockets[1].server({ ...SESSION_EVENT, resumed: true });
+        t.sockets[1].server({ type: "ready" });
+        mic(t, 17, 0.09);
+        expect(heard(ws)).toEqual([]);
+        expect(heard(t.sockets[1])).toEqual([12, 13, 14, 15, 16, 17]);
+      });
     });
 
     it("the first words, said while it still says Connecting, are kept too", async () => {

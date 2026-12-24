@@ -44,7 +44,7 @@
  */
 
 import { micProblemOf, type AudioIO, type MicFrame, type MicProblem } from "./audio";
-import { withoutLongSilence, type HeldFrame } from "./heldAudio";
+import { heldToSend, type HeldFrame } from "./heldAudio";
 import {
   DEFAULT_TUNING,
   INPUT_SAMPLE_RATE,
@@ -411,6 +411,8 @@ export class VoiceSession {
   /** The mic until the server is ready for it (onMicFrame). In memory only. */
   private held: HeldFrame[] = [];
   private heldBytes = 0;
+  /** The server is ready, and more sound is needed to tell what of `held` is only the room (heldToSend). */
+  private settling = false;
   /** The call said to go ahead, and has not been ready since. */
   private promised = false;
 
@@ -549,6 +551,7 @@ export class VoiceSession {
     const ws = this.ws;
     this.ws = null;
     this.state.hearing = false; // what is held already goes to the next connection
+    this.settling = false;
     this.clearConnectTimer();
     try {
       ws?.close(1000, "reconnecting");
@@ -613,6 +616,7 @@ export class VoiceSession {
     this.state.muted = muted;
     if (!muted) this.unmutedAt = this.d.now();
     this.micLevel.rms = 0;
+    if (this.settling) this.sendAll(this.held); // said to a call that was listening
     if (muted) this.dropHeld();
     this.emit();
   }
@@ -693,32 +697,48 @@ export class VoiceSession {
     // Any of it said while muted, and all of it is silence.
     const muted = this.state.muted || frame.at - frame.pcm.byteLength / PCM_BYTES_PER_MS < this.unmutedAt;
     this.micLevel = { rms: muted ? 0 : frame.rms, at: this.d.now() };
+    if (this.settling) {
+      this.hold(muted ? { pcm: new ArrayBuffer(frame.pcm.byteLength), rms: 0 } : frame);
+      this.sendHeld();
+      return;
+    }
     if (this.state.status === "live") {
       if (this.ws?.readyState === OPEN) this.ws.send(muted ? new ArrayBuffer(frame.pcm.byteLength) : frame.pcm);
       return;
     }
     // A call that starts keeps everything; one that dropped says so, and keeps what is said once it is taken again.
     if (muted || this.heldFull() || (this.state.status !== "connecting" && !this.state.hearing)) return;
-    this.held.push({ pcm: frame.pcm, rms: frame.rms });
-    this.heldBytes += frame.pcm.byteLength;
+    this.hold(frame);
     if (this.heldFull() && this.state.hearing) {
       this.state.hearing = false;
       this.emit();
     }
   }
 
+  private hold({ pcm, rms }: HeldFrame): void {
+    this.held.push({ pcm, rms });
+    this.heldBytes += pcm.byteLength;
+  }
+
   private heldFull(): boolean {
     return this.heldBytes >= MAX_HELD_MS * PCM_BYTES_PER_MS;
   }
 
-  /** Sends what was said before the server was ready, in order, ahead of what is said now; its long silences are left out. */
+  /** Sends what was said before the server was ready, in order, ahead of what is said now; its long silences are left out. What is said now joins it while it waits. */
   private sendHeld(): void {
     this.promised = false;
-    for (const { pcm } of withoutLongSilence(this.held)) this.ws?.send(pcm);
+    const send = heldToSend(this.held, this.settling);
+    this.settling = send === null;
+    if (send) this.sendAll(send);
+  }
+
+  private sendAll(frames: readonly HeldFrame[]): void {
+    if (this.ws?.readyState === OPEN) for (const { pcm } of frames) this.ws.send(pcm);
     this.dropHeld();
   }
 
   private dropHeld(): void {
+    this.settling = false;
     this.held = [];
     this.heldBytes = 0;
   }
