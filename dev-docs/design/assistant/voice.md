@@ -63,7 +63,8 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    the call's state, says when something needs your approval, has Mute and
    Hang up, and goes back to the chat. It has a row of its own in the page
    (the bottom edge on desktop, the top edge on a phone), so it covers no
-   header.
+   header. It stays in sight on a page that shows only an error or a loading
+   screen (`CallRow.tsx`); an open dialog lies over it.
    A person who leaves before a new call's chat exists stays where they went,
    with this row. Only the app's own move while a phone's page loads (to the
    Chats list) is overridden, and the call's chat opens (`callPage.ts`).
