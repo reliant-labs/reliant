@@ -93,6 +93,20 @@
   }
 }
 
+/* Dictated text is long, and compact leaves it a narrow column: it gets a row of its own. */
+@container composer (max-width: 559.98px) {
+  .composer-grid:has([data-roomy]) {
+    grid-template-areas:
+      "chips chips chips"
+      "text text text"
+      "plus . action";
+  }
+
+  .composer-grid:has([data-roomy]) .composer-text {
+    padding-inline: 8px;
+  }
+}
+
 /* A control that did not fit: still mounted (its state and any open popover
    survive, and it can be measured when the row widens), but out of the row's
    flow and invisible. Its ⊕ sheet row is how it is reached meanwhile. */

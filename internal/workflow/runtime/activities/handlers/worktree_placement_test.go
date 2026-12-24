@@ -305,9 +305,16 @@ func TestDeleteWorktreeActivity_RoutesToOwningDaemon(t *testing.T) {
 	f.worktree(t, "doomed", "daemon-b")
 	chatID := f.chat(t, "")
 
-	activity := NewDeleteWorktreeActivity(rowreads.WithRepo(f.repo), workspaceRowsOf(f.repo), f.router)
+	updates := &MockUserRefetcher{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}
+	activity := NewDeleteWorktreeActivity(rowreads.WithRepo(f.repo), workspaceRowsOf(f.repo), f.router).WithUpdates(updates)
 	_, err := activity.Execute(context.Background(), DeleteWorktreeInput{ChatID: chatID, Name: "doomed"})
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"daemon-b"}, f.router.daemonsFor("worktree.delete_directory"))
+
+	calls := updates.Calls("EmitUserRefetch")
+	require.Len(t, calls, 1, "the owner's clients are told the workspace is gone")
+	assert.Equal(t, f.userID, calls[0].Args[1])
+	assert.Equal(t, core.RefetchWorktreeChanges, calls[0].Args[2])
+	assert.Equal(t, f.projectID, *calls[0].Args[3].(core.RefetchOpts).ProjectID)
 }
