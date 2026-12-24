@@ -106,9 +106,14 @@ Windows), the runtime:
    the daemon tries again in 30 minutes.
 2. **Waits for a quiet moment**: no tool call running, no background process
    running that the exec would stop, and no tool or terminal activity
-   (`isActivity`: tool requests, terminal input, resize and attach, `exec.*`,
-   `terminal.*` and `mcp.call_tool` commands, and each tool call's end) for 10
-   minutes. A start counts as activity. Background processes survive the exec
+   (`isActivity`: tool requests, typing in a terminal, `exec.*` and
+   `mcp.call_tool` commands, and the end of each of those calls) for 10
+   minutes. A start counts as activity. Opening, attaching to and resizing a
+   terminal do not (2026-12-24): an open browser tab sends all three by itself
+   on every page load, wake and reconnect, and so do xterm's answers to the
+   shell's queries, which arrive as input (`daemonactivity.IsTerminalReport`).
+   On a shared build box 25 of 26 installs declined for "a terminal was used"
+   were such a connect. Background processes survive the exec
    (R5, below), so they do not hold an install back; the ones that cannot
    (`SurvivesSelfUpdate` false: credentials-none commands, foreground commands
    moved to the background) do, and the wait never kills one.
@@ -131,10 +136,10 @@ Windows), the runtime:
    drain is not refusing new work most of the time. The backoff does not get
    such a machine updated: while a longer command is running at every
    attempt, every attempt is declined, and fewer attempts find a gap later. 0 turns the bound off: the daemon
-   waits for a quiet moment however long that takes. A terminal used while it
-   drains declines the install at once (the terminal is still served, and the
-   exec would end its session), just as running work left at the drain's end
-   does. This departs from the design's D6 ("user-owned machines are never
+   waits for a quiet moment however long that takes. Typing in a terminal while
+   it drains declines the install at once (the terminal is still served, and
+   the exec would end its session), just as running work left at the drain's
+   end does. This departs from the design's D6 ("user-owned machines are never
    blocked", forge `docs/proposals/self-upgrade.md`) for daemons whose owner
    opted into auto-update (D7): **owner decision, 2026-12-09** (re-confirmed
    2026-12-15), the 30-minute

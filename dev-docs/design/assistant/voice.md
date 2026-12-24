@@ -63,7 +63,8 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    the call's state, says when something needs your approval, has Mute and
    Hang up, and goes back to the chat. It has a row of its own in the page
    (the bottom edge on desktop, the top edge on a phone), so it covers no
-   header.
+   header. It stays in sight on a page that shows only an error or a loading
+   screen (`CallRow.tsx`); an open dialog lies over it.
    A person who leaves before a new call's chat exists stays where they went,
    with this row. Only the app's own move while a phone's page loads (to the
    Chats list) is overridden, and the call's chat opens (`callPage.ts`).
@@ -666,13 +667,17 @@ still open (#5436).
   delegate per project.)
 - **One call per user** (`concurrent_limit`), and one per app: the mic in
   another chat during a call returns to the call instead of starting one.
-- **In Safari and Firefox a busy page loses words**, and so does a call in Chrome
-  or the desktop app whose microphone module was not loaded a tenth of a second
-  after the mic opened.
+- **In Safari and Firefox a busy page loses words**, in calls and in dictation, and
+  so it does in Chrome or the desktop app when the microphone module was not
+  loaded a second after the mic opened.
   The mic is then read with a `ScriptProcessorNode`, on the page's own thread
-  (`microphone.ts`), for the whole call: loading the module into a running call
-  can stop its sound. Loading starts when the pointer or the focus comes to the
-  mic button, and on a touch screen when a finger presses it.
+  (`microphone.ts`), for the whole recording: loading the module into a running
+  one can stop its sound. The module is loaded ahead, once a page that offers
+  the mic is idle. `voice_call_mic` and `dictation_mic` record which way was used
+  (`dev-docs/product-events.md`).
+- **A computer that has no time left for the browser's audio thread loses words**
+  in any browser. The page cannot prevent it; `behind_ms` in the same events
+  shows it.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.
