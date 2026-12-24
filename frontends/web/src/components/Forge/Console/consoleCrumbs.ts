@@ -44,7 +44,8 @@ export const PAGE_SUBTITLES: Readonly<Record<string, string>> = {
   storage: "Your app's object storage buckets: files, uploads and assets",
   experiments: "Turn things on for some people, and compare versions",
   runbooks: "What your team knows about each alert, service and dependency",
-  "status-page": "What your users see when something breaks: each component's state, and the incidents you post",
+  // Never "what your users see": the page may be private (StatusPage/publication.ts).
+  "status-page": "Each component’s state, and the incidents you post about them",
   "admin-actions": "Run your app's own admin operations on an environment, with a reason and an audit record",
 };
 

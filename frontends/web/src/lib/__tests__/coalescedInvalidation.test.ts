@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryObserver, focusManager } from "@tanstack/react-query";
 
-import { createCoalescedInvalidator, type CoalescedInvalidatorOptions, type PageVisibility } from "../coalescedInvalidation";
+import { MAX_PENDING_PREDICATES, createCoalescedInvalidator, type CoalescedInvalidatorOptions, type PageVisibility } from "../coalescedInvalidation";
 
 const INTERVAL = 2_000;
 const KEY = ["inbox"] as const;
@@ -181,6 +181,26 @@ describe("createCoalescedInvalidator", () => {
     invalidator.invalidate(KEY);
     await vi.advanceTimersByTimeAsync(0);
     expect(fns.map((fn) => fn.mock.calls.length)).toEqual([3, 3, 2]);
+  });
+
+  it("a hidden page's narrowed signals become one unnarrowed refetch past the cap, so they do not pile up", async () => {
+    const page = fakeVisibility();
+    const { queryFn, invalidator, settle } = setup({ visibility: page.visibility });
+    await settle();
+    page.set("hidden");
+    const matchesNothing = vi.fn(() => false);
+    for (let i = 0; i < MAX_PENDING_PREDICATES; i++) invalidator.invalidate(KEY, matchesNothing);
+    matchesNothing.mockClear();
+    page.set("visible");
+    await settle();
+    expect(queryFn).toHaveBeenCalledTimes(1); // at the cap: still only what the signals named
+
+    page.set("hidden");
+    await vi.advanceTimersByTimeAsync(INTERVAL);
+    for (let i = 0; i <= MAX_PENDING_PREDICATES; i++) invalidator.invalidate(KEY, matchesNothing);
+    page.set("visible");
+    await settle();
+    expect(queryFn).toHaveBeenCalledTimes(2);
   });
 
   it("reset drops a pending trailing refetch", async () => {

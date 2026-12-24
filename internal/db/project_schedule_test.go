@@ -342,7 +342,7 @@ func TestAnInterruptedImmediatePurgeResumesAfterItsLease(t *testing.T) {
 	require.NoError(t, err)
 
 	// The owner's PurgeProjectNow claims it, then stops before any batch.
-	claimed, err := store.ClaimProjectPurgeNow(f.ctx, f.repo.ORM(), f.project, f.decided(), deleteClock)
+	_, claimed, err := store.ClaimProjectPurgeNow(f.ctx, f.repo.ORM(), f.project, f.decided(), deleteClock)
 	require.NoError(t, err)
 	require.True(t, claimed)
 	p, err := store.GetProject(f.ctx, f.repo.ORM(), f.project)
@@ -364,10 +364,11 @@ func TestAnInterruptedImmediatePurgeResumesAfterItsLease(t *testing.T) {
 // purgeNow is PurgeProjectNow's two halves run back to back: the claim the
 // request makes, then the batches it leaves running.
 func (f *deleteFixture) purgeNow(decided core.ProjectDecision) ([]string, error) {
-	if err := f.purges.ClaimProjectPurgeNow(f.ctx, f.project, decided); err != nil {
+	claim, err := f.purges.ClaimProjectPurgeNow(f.ctx, f.project, decided)
+	if err != nil {
 		return nil, err
 	}
-	return f.purges.PurgeClaimedProject(f.ctx, f.project, decided.OwnerUserID)
+	return f.purges.PurgeClaimedProject(f.ctx, claim)
 }
 
 func TestPurgeProjectNowDeletesAtOnce(t *testing.T) {
@@ -384,15 +385,16 @@ func TestPurgeProjectNowDeletesAtOnce(t *testing.T) {
 }
 
 // The claim alone hides the project and refuses its restore, before any batch
-// runs; a purge whose batches then fail part way is resumed by the worker
-// once the claim's lease has passed.
+// runs; a purge whose batches then fail part way gives up its claim, so the
+// worker resumes it at its next pass. It stays unrestorable in between.
 func TestAClaimedPurgeThatFailsIsResumedByTheWorker(t *testing.T) {
 	f := newDeleteFixture(t)
-	require.NoError(t, f.purges.ClaimProjectPurgeNow(f.ctx, f.project, f.decided()))
+	claim, err := f.purges.ClaimProjectPurgeNow(f.ctx, f.project, f.decided())
+	require.NoError(t, err)
 	projects, chats := f.listed(t)
 	assert.False(t, projects, "a claimed project leaves the project list")
 	assert.False(t, chats, "its chats leave the chat list")
-	_, err := f.purges.RestoreProject(f.ctx, f.project, f.decided())
+	_, err = f.purges.RestoreProject(f.ctx, f.project, f.decided())
 	assert.ErrorIs(t, err, core.ErrProjectPurgeStarted, "nothing can restore it once claimed")
 
 	// The chat holds a message, which the thinning takes before the chat's
@@ -410,7 +412,7 @@ func TestAClaimedPurgeThatFailsIsResumedByTheWorker(t *testing.T) {
 	exec(`CREATE FUNCTION test_refuse_chat_delete() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN RAISE EXCEPTION 'test: the chat batch fails'; END $$`)
 	exec(`CREATE TRIGGER test_refuse_chat_delete BEFORE DELETE ON chats FOR EACH ROW EXECUTE FUNCTION test_refuse_chat_delete()`)
-	_, err = f.purges.PurgeClaimedProject(f.ctx, f.project, f.owner)
+	_, err = f.purges.PurgeClaimedProject(f.ctx, claim)
 	require.ErrorContains(t, err, "the chat batch fails", "the batches stop part way")
 	_, err = store.GetProject(f.ctx, f.repo.ORM(), f.project)
 	require.NoError(t, err, "what is left stays, hidden and claimed")
@@ -421,13 +423,11 @@ func TestAClaimedPurgeThatFailsIsResumedByTheWorker(t *testing.T) {
 	assert.Zero(t, messages, "the thinning before it committed")
 	exec(`DROP TRIGGER test_refuse_chat_delete ON chats`)
 
-	now := time.Now()
-	res, err := f.purges.PurgeDueProjects(f.ctx, now, projectpurge.Lease, 50)
+	_, err = f.purges.RestoreProject(f.ctx, f.project, f.decided())
+	assert.ErrorIs(t, err, core.ErrProjectPurgeStarted, "giving up the claim does not make it restorable")
+	res, err := f.purges.PurgeDueProjects(f.ctx, time.Now().Add(time.Minute), projectpurge.Lease, 50)
 	require.NoError(t, err)
-	assert.Zero(t, res.Purged, "the failed purge's claim holds until its lease passes")
-	res, err = f.purges.PurgeDueProjects(f.ctx, now.Add(projectpurge.Lease+time.Minute), projectpurge.Lease, 50)
-	require.NoError(t, err)
-	assert.Equal(t, 1, res.Purged, "the worker resumes it after the lease")
+	assert.Equal(t, 1, res.Purged, "the worker's next pass resumes it, without waiting for the lease")
 	_, err = store.GetProject(f.ctx, f.repo.ORM(), f.project)
 	require.Error(t, err, "the project is gone")
 	_, err = store.GetChat(f.ctx, f.repo.ORM(), f.chat)
@@ -477,10 +477,10 @@ func TestProjectPurgeCleansRowsWithNoForeignKey(t *testing.T) {
 	assert.Zero(t, count("worktree_recovery_checkouts", orphan))
 }
 
-func claimPurge(f *deleteFixture, now time.Time) (string, bool, error) {
+func claimPurge(f *deleteFixture, now time.Time) (core.ProjectPurgeClaim, bool, error) {
 	ids, err := store.ListDueProjectPurges(f.ctx, f.repo.ORM(), now, time.Hour, 10)
 	if err != nil || len(ids) == 0 {
-		return "", false, err
+		return core.ProjectPurgeClaim{}, false, err
 	}
 	return store.ClaimProjectPurge(f.ctx, f.repo.ORM(), ids[0], now, time.Hour)
 }
@@ -793,7 +793,8 @@ func TestDeleteRestoreAndPurgeRefuseAProjectThatMovedOrg(t *testing.T) {
 	t.Run("an immediate purge decided in the source org is refused", func(t *testing.T) {
 		f, decided := newMovable(t)
 		err := race(t, f, func() error {
-			return f.purges.ClaimProjectPurgeNow(f.ctx, f.project, decided)
+			_, err := f.purges.ClaimProjectPurgeNow(f.ctx, f.project, decided)
+			return err
 		})
 		assert.ErrorIs(t, err, store.ErrOrgChanged)
 		p, err := store.GetProject(f.ctx, f.repo.ORM(), f.project)

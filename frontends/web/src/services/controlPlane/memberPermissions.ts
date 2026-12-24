@@ -199,6 +199,51 @@ export function memberPermissionErrorMessage(err: unknown, email: string): strin
     case Code.NotFound:
       return ce.rawMessage ? `${prefix}: ${ce.rawMessage}` : `${prefix}.`;
     default:
-      return `${prefix}. Nothing was changed; try again.`;
+      // Not "nothing was changed": only a refusal says that (editOutcome).
+      return editOutcome(err) === "refused"
+        ? `${prefix}.`
+        : `${prefix}: the answer was lost, so it is not known whether the change was saved.`;
+  }
+}
+
+/**
+ * Whether a failed UpdateOrgMemberGrants is a REFUSAL (the server decided no,
+ * so nothing was written) or an UNKNOWN outcome (the server may have committed
+ * the edit and lost only the answer).
+ *
+ * Refusals are the codes a server returns about the request itself, before it
+ * writes: the caller's authority (PermissionDenied, Unauthenticated), the
+ * request (InvalidArgument, OutOfRange, AlreadyExists, FailedPrecondition,
+ * NotFound), or a method it does not serve (Unimplemented). Everything else
+ * is unknown: a dropped connection (a fetch TypeError, normalized to
+ * Unavailable), a timeout (DeadlineExceeded) or a cancelled fetch (Canceled)
+ * may have reached a server that went on to commit; Internal, Unknown and
+ * DataLoss can be raised after the commit, reading the answer back; and
+ * Aborted or ResourceExhausted, though usually a rollback or a refusal at the
+ * door, also come from proxies and the database. An unknown outcome costs only
+ * a re-read, so a code in doubt is unknown.
+ *
+ * Nothing retries this call behind the caller's back, so one failure is one
+ * attempt: it is a mutation with no declared idempotency, which the deadline
+ * interceptor never replaces (api/rpcDeadline.ts isReplaceableRead) and forge's
+ * retryInterceptor, not in the chain anyway, never retries. The one replay is
+ * the 401 recovery (api/transport.ts unauthInterceptor), and a 401 is refused
+ * at authentication, before any handler runs; the replay's own failure is read
+ * by its own code here.
+ */
+export function editOutcome(err: unknown): "refused" | "unknown" {
+  if (!(err instanceof ConnectError)) return "unknown";
+  switch (err.code) {
+    case Code.PermissionDenied:
+    case Code.Unauthenticated:
+    case Code.InvalidArgument:
+    case Code.OutOfRange:
+    case Code.AlreadyExists:
+    case Code.FailedPrecondition:
+    case Code.NotFound:
+    case Code.Unimplemented:
+      return "refused";
+    default:
+      return "unknown";
   }
 }

@@ -43,7 +43,7 @@ func TestMarkPhoneChats(t *testing.T) {
 		exec(`UPDATE chats SET workflow_id = $1 WHERE id = $1`, id)
 		if kind != "" {
 			exec(`INSERT INTO trigger_events (id, user_id, kind, dedupe_key, occurred_at, payload, outcome, chat_id, created_at)
-			      VALUES ('e-' || $1::text, 'test-user', $2, $1::text, $4, jsonb_build_object('start', jsonb_build_object('prompt', $3::text)), 'launched', $1::text, $4)`, id, kind, prompt, now)
+			      VALUES ('e-' || $1::text, 'test-user', $2, $1::text, $4, jsonb_build_object('start', jsonb_build_object('prompt', $3::text), 'message_count', 1, 'attachment_count', 0), 'launched', $1::text, $4)`, id, kind, prompt, now)
 		}
 		exec(`INSERT INTO context_windows (id, thread_id, sequence, created_at) VALUES ($1 || '-cw', $1, 1, $2)`, id, now)
 		for i, m := range messages {
@@ -64,6 +64,15 @@ func TestMarkPhoneChats(t *testing.T) {
 	chat("f-agent-said-it", "hello", core.ChatOriginUser, "chat.start", said{agent, call.text})
 	chat("g-copy", "", core.ChatOriginUser, "", call, said{agent, "ok"})
 	chat("h-automation", call.text, core.ChatOriginAutomation, "schedule", call)
+	chat("i-extra-block", call.text, core.ChatOriginUser, "chat.start", call)
+	exec(`INSERT INTO message_content_blocks (id, message_id, "position", block_type, content, created_at, updated_at)
+	      VALUES ('extra', 'i-extra-block-m0', 1, 1, 'beside the bootstrap', $1, $1)`, now)
+	chat("j-multiple-inputs", call.text, core.ChatOriginUser, "chat.start", call)
+	exec(`UPDATE trigger_events SET payload = jsonb_set(payload, '{message_count}', '2') WHERE chat_id = 'j-multiple-inputs'`)
+	chat("k-attachment", call.text, core.ChatOriginUser, "chat.start", call)
+	exec(`UPDATE trigger_events SET payload = jsonb_set(payload, '{attachment_count}', '1') WHERE chat_id = 'k-attachment'`)
+	chat("l-missing-counts", call.text, core.ChatOriginUser, "chat.start", call)
+	exec(`UPDATE trigger_events SET payload = payload #- '{message_count}' #- '{attachment_count}' WHERE chat_id = 'l-missing-counts'`)
 	chat("z-call", call.text, core.ChatOriginUser, "chat.start", call)
 
 	pass := func() (marked int) {

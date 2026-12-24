@@ -40,6 +40,7 @@ const HREFS: StatusPageHrefs = {
   maintenance: (id) => `/forge/p/shop/observability/status-page?env=prod&maintenance=${id}`,
   list: "/forge/p/shop/observability/status-page?env=prod",
   dashboards: "/forge/p/shop/observability/dashboards?env=prod",
+  domains: "/forge/p/shop/domains?env=prod",
 };
 
 /** The page as the console mounts it, with a control that switches the environment and keeps the URL's window. */
@@ -106,9 +107,16 @@ describe("the maintenance card", () => {
     expect(within(scheduled).getByTestId("status-maintenance-sm-1")).toHaveTextContent("Upgrading the checkout database");
     expect(within(scheduled).getByTestId("status-maintenance-sm-1")).toHaveTextContent("Draft");
     expect(within(scheduled).getByTestId("status-maintenance-sm-1")).toHaveTextContent("1 draft to publish");
+    // Below sm the When column is hidden and the window's times stack under its name.
+    const stacked = within(scheduled).getByTestId("status-maintenance-when-stacked");
+    expect(stacked).toHaveClass("sm:hidden");
+    const when = within(within(scheduled).getByTestId("status-maintenance-sm-1")).getAllByRole("cell")[2];
+    expect(when).toHaveClass("hidden", "sm:table-cell");
+    expect(stacked.textContent).toBe(when.textContent);
+    expect(screen.getByRole("columnheader", { name: "When" })).toHaveClass("hidden", "sm:table-cell");
 
     const storefront = screen.getByTestId("status-component-storefront");
-    expect(within(storefront).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Storefront", "Operational", "MaintenanceUnder maintenance"]);
+    expect(within(storefront).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["StorefrontMeasured: Operational", "Operational", "MaintenanceUnder maintenance"]);
     expect(screen.getByTestId("status-under-maintenance-storefront")).toHaveAttribute("href", HREFS.maintenance("sm-run"));
     // A draft window covers nothing on the page.
     expect(screen.queryByTestId("status-under-maintenance-checkout")).toBeNull();
@@ -124,7 +132,7 @@ describe("the maintenance card", () => {
     });
     mount(statusFake({ incidents: [overriding], maintenance: [running] }));
     const checkout = await screen.findByTestId("status-component-checkout");
-    expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Checkout", "Degraded", "OutageOverridden"]);
+    expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["CheckoutMeasured: Degraded", "Degraded", "OutageOverridden"]);
     expect(screen.queryByTestId("status-under-maintenance-checkout")).toBeNull();
   });
 

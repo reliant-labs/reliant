@@ -98,8 +98,10 @@
 // message), a claimed org (an unclaimed deploy's org: reason
 // "claimable_ineligible"), and publishing switched on on this control plane
 // (FailedPrecondition, reason "status_publishing_unavailable";
-// GetStatusPage's publication.publishing_available says which). Unpublishing
-// always works. A public page whose environment's release later declares no
+// GetStatusPage's publication.publishing_available says which). A page taken
+// down for abuse ("status_page_taken_down") or whose app moved to another org
+// ("status_page_app_moved") is never published again. Unpublishing always
+// works. A public page whose environment's release later declares no
 // page stays public, built from the last declaration seen while it was
 // public (publication.declaration_missing). ListStatusRevisions is the
 // ledger: every publish, unpublish and written document.
@@ -708,22 +710,30 @@ export type StatusPagePublication = Message<"controlplane.v1.StatusPagePublicati
   visibility: StatusPageVisibility;
 
   /**
-   * The page's public address; "" until it has a hostname.
+   * The page's public address; "" until it has a hostname. The hostname is
+   * reserved just BEFORE the page's first write, so the address may still
+   * answer 404 for a few seconds after url is first set: a public page is
+   * live once last_written_at is set.
    *
    * @generated from field: string url = 2;
    */
   url: string;
 
   /**
-   * The platform hostname, allocated at the first publish and kept across
-   * unpublish; "" before.
+   * The platform hostname, allocated by the publisher when it first writes
+   * the page (seconds after the first publish) and kept across unpublish;
+   * "" before.
    *
    * @generated from field: string hostname = 3;
    */
   hostname: string;
 
   /**
-   * The custom domains bound to the page.
+   * The custom domains serving the page: bound to the environment's
+   * "@status" target, of the environment's own org, live, and live on that
+   * binding. A domain still being set up, or a live one rebound to the page
+   * while it was not public (it keeps serving its previous target), is not
+   * listed until it serves the page.
    *
    * @generated from field: repeated string custom_hostnames = 4;
    */
@@ -751,7 +761,12 @@ export type StatusPagePublication = Message<"controlplane.v1.StatusPagePublicati
 
   /**
    * When the publisher last wrote the page, and why its last pass failed
-   * ("" when it did not).
+   * ("" when it did not). last_written_at is unset from a publish until the
+   * first write, and cleared again when the page's files are removed (an
+   * unpublish, a takedown): a public page with last_written_at set is live
+   * at url, and was written within the last few minutes unless the
+   * publisher is stopped (it then answers "Status unavailable" 12 minutes
+   * after this time).
    *
    * @generated from field: google.protobuf.Timestamp last_written_at = 8;
    */
@@ -772,7 +787,11 @@ export type StatusPagePublication = Message<"controlplane.v1.StatusPagePublicati
 
   /**
    * Whether this control plane publishes pages. False: PublishStatusPage is
-   * refused (status_publishing_unavailable) and nothing is public.
+   * refused (status_publishing_unavailable) and nothing is written. A page
+   * made public while publishing was on stays public but is no longer
+   * refreshed: 12 minutes after its last write it answers "Status
+   * unavailable" instead of its last words, until publishing is on again.
+   * Unpublishing still takes it down.
    *
    * @generated from field: bool publishing_available = 11;
    */
