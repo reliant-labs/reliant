@@ -13,6 +13,49 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.89.0" description="December 24, 2026">
+### 9 new features, 14 fixes and 4 other changes
+
+Every pull request merged since v1.88.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **voice: a call hears you from the first tap, and Escape hangs up** [#5089](https://github.com/reliant-labs/reliant/pull/5089)
+- **voice: Phone in the sidebar: start a call, and find every call's chat** [#5093](https://github.com/reliant-labs/reliant/pull/5093)
+- **terminal: an open terminal keeps its shell when its machine reconnects** [#5111](https://github.com/reliant-labs/reliant/pull/5111)
+- **voice: dictation says when some words may be missing** [#5110](https://github.com/reliant-labs/reliant/pull/5110)
+- **inbox: the server says when a chat's Inbox items or an automation's health change** [#5100](https://github.com/reliant-labs/reliant/pull/5100)
+- **voice: a call has its own screen, with the words beside it** [#5105](https://github.com/reliant-labs/reliant/pull/5105)
+- **web: the app-deletion dialogs say what happens to a status page** [#5117](https://github.com/reliant-labs/reliant/pull/5117)
+- **web: Connectors is one list of accounts and tools** [#5113](https://github.com/reliant-labs/reliant/pull/5113)
+- **chat: name a phone chat by what was said in it** [#5090](https://github.com/reliant-labs/reliant/pull/5090)
+
+#### Changed
+
+- **workflow: delete three flaky fixed-timer runtime tests** [#5128](https://github.com/reliant-labs/reliant/pull/5128)
+- **forge: deploy into another org for one command with RELIANT_FORGE_ORG** [#4607](https://github.com/reliant-labs/reliant/pull/4607)
+- **deploy: rolling back is a deploy of an earlier release, guarded by rollback floors** [#4661](https://github.com/reliant-labs/reliant/pull/4661)
+- **Revert "feat(voice): a call has its own screen, with the words beside it (#5105)"** [#5134](https://github.com/reliant-labs/reliant/pull/5134)
+
+#### Fixed
+
+- **workflow: a briefly busy machine no longer rewrites a group chat's prompt** [#5094](https://github.com/reliant-labs/reliant/pull/5094)
+- **chat: the archived list's page token names only chats the caller may read** [#5099](https://github.com/reliant-labs/reliant/pull/5099)
+- **web: a chat list that failed to load recovers by itself, and says it failed** [#5104](https://github.com/reliant-labs/reliant/pull/5104)
+- **voice: steady room noise before the first words delays the first answer less** [#5114](https://github.com/reliant-labs/reliant/pull/5114)
+- **worktreereclaim: the daemon sheds node_modules and retires archived workspaces again** [#5115](https://github.com/reliant-labs/reliant/pull/5115)
+- **web: a task card with several to-dos lets you reach and mark each one** [#5051](https://github.com/reliant-labs/reliant/pull/5051)
+- **gate: check-compat judges a migration renamed within db/migrations** [#5122](https://github.com/reliant-labs/reliant/pull/5122)
+- **run: the run log's page token names only rows the caller may see** [#5108](https://github.com/reliant-labs/reliant/pull/5108)
+- **voice: while dictating, the composer has Done and Send, and no Stop** [#5129](https://github.com/reliant-labs/reliant/pull/5129)
+- **web: a dropped connection at startup recovers instead of showing an error page** [#5125](https://github.com/reliant-labs/reliant/pull/5125)
+- **web: Get started no longer covers the call bar's buttons** [#5120](https://github.com/reliant-labs/reliant/pull/5120)
+- **web: the phone's chat list puts a group's chats under the group** [#5130](https://github.com/reliant-labs/reliant/pull/5130)
+- **voice: the voice says why it cannot see an app, instead of making up a reason** [#5088](https://github.com/reliant-labs/reliant/pull/5088)
+- **gtm: refuse to let out a draft with a note to the reviewer in any wording** [#5146](https://github.com/reliant-labs/reliant/pull/5146)
+
+</Update>
+
 <Update label="v1.87.0" description="December 24, 2026">
 ### 3 new features, 1 fix and 5 other changes
 
