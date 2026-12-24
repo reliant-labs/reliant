@@ -492,6 +492,9 @@ func Start(ctx context.Context, opts StartOptions) error {
 	client.armUpgrade(stopRuntime, opts.BootstrapConfig.DataDir, os.Exit)
 	defer client.upgrade.teardownDone.Store(true)
 	client.selfUpdate = opts.SelfUpdate
+	if selfUpdateTestWaits != nil {
+		selfUpdateTestWaits(&client.upgrade)
+	}
 	initializeWorktreeActivity(ctx, opts.BootstrapConfig.DataDir)
 
 	// Publish the runtime record before the first dial. Until the gateway acks
@@ -867,6 +870,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// filling the shared cache; the disk watcher removes each overlay with
 	// its tree (diskwatch, gotreecache.go; registered in registerOwnCaches).
 	limiter := proctree.New(proctree.Config{
+		CgroupRoot:     testCgroupRoot,
 		CommandThreads: guards.CommandThreads,
 		GoTreeCache:    guards.GoTreeCache,
 		Memory:         guards.Memory,

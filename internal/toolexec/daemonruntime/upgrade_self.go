@@ -125,6 +125,15 @@ const (
 	selfRetryWait = 30 * time.Minute
 )
 
+// What the selfupdate_e2e build changes in the runtime (selfupdate_e2e.go, the
+// build e2e/selfupdate runs): shorter self-update waits, and no per-command
+// cgroups. Unset in every other build
+// (TestNormalBuildHasNoSelfUpdateTestHook).
+var (
+	selfUpdateTestWaits func(*upgradeDrain)
+	testCgroupRoot      string
+)
+
 // errSelfDrainDeclined is the drain's refusal to cut work off.
 var errSelfDrainDeclined = errors.New("the drain declined the install")
 
