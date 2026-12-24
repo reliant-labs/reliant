@@ -53,6 +53,21 @@ export interface ToolApprovalUpdate {
     project?: string;
     environment?: string;
   };
+  /**
+   * An agent's request to connect an integration (Approval.connectionProposal):
+   * approved only with the connection the person made (ApprovalCreate only).
+   * Absent from a server that predates it.
+   */
+  connection_proposal?: {
+    integration_id: string;
+    integration_name?: string;
+    /** "personal" or "org"; absent when the approver chooses. */
+    scope?: string;
+    org_id?: string;
+    reason?: string;
+  };
+  /** A workflow's request to use a secret (Approval.secretRequest), as the message's proto JSON. */
+  secret_request?: Record<string, unknown>;
   content_block_id?: string;
   /** Anything but "pending" is resolved; see approvalStatusFromFeed. */
   status: "pending" | "approved" | "denied" | "expired" | "cancelled" | (string & {});
