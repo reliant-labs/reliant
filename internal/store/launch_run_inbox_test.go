@@ -51,6 +51,7 @@ func TestLaunchRunMovesInbox(t *testing.T) {
 		if err := store.InsertTrigger(ctx, env.ORM, newStoreTrigger(trigger, name, base)); err != nil {
 			t.Fatalf("InsertTrigger(%s): %v", name, err)
 		}
+		seedChat(t, env, chat)
 		// One more firing after the run's own: a later failure is not its past.
 		all := append(append([]firing{}, tc.before...), tc.run, failed)
 		for i, f := range all {
