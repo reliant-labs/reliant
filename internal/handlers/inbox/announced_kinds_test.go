@@ -35,9 +35,9 @@ var howKindsAreAnnounced = map[reliantv1.InboxItemKind]string{
 	// Paused and resumed, to the automation's owner (as above). The org's
 	// admins, who are shown it too, are not told.
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT: partly,
-	// Marked, kept, approved, cancelled or reclaimed (worktreesweep.InboxMarks).
-	// Archiving or deleting a marked worktree by hand is not announced.
-	reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_MARKED: partly,
+	// Marked, kept, approved, cancelled or reclaimed (worktreesweep.InboxMarks);
+	// archived or restored by hand, or with its chat (rowreads inboxWorktrees).
+	reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_MARKED: announced,
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_RECOVERY:        announced, // worktreesweep.InboxRecoveries
 
 	// Nothing sends core.RefetchInbox for these.
