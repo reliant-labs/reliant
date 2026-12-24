@@ -1,0 +1,6 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/1e5a57569ac7.20261224T034444Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-1e5a57569ac7.20261224T034445Z.go.cLRv8g/test-go.log
+=== FAIL go TestLowerBounds_OnARealCommandCgroup (test-go.log)
+--- FAIL: TestLowerBounds_OnARealCommandCgroup (0.07s)
+    cgroup_bounds_linux_test.go:382: memory.high "max" after release, want "202522976256\n" back
+=== FAIL go package github.com/reliant-labs/reliant/internal/heavyjob (test-go.log)
+FAIL	github.com/reliant-labs/reliant/internal/heavyjob	14.989s
