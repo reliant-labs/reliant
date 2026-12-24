@@ -3,7 +3,7 @@ title: "Preview a running app"
 description: "Get the browser URL for a dev server running on a machine with reliant preview-url, and decide who can open it"
 ---
 
-When an agent starts a dev server on a cloud machine (`npm run dev`, a Go API, a docs site), the server listens on a port inside that machine, and you need a URL to open it in your browser. `reliant preview-url <port>` prints that URL. It is meant to be run on the machine where the server is, usually by an agent finishing a task ("it's running, open it here") or by you in a terminal on that machine.
+When an agent starts a dev server on a cloud machine (`npm run dev`, a Go API, a docs site), the server listens on a port inside that machine, and you need a URL to open it in your browser. `reliant preview-url <port>` prints that URL. On a computer you connected yourself it prints a `localhost` address, which opens only there: [there is no preview link for those yet](#on-your-own-computer). It is meant to be run on the machine where the server is, usually by an agent finishing a task ("it's running, open it here") or by you in a terminal on that machine.
 
 ## On a cloud machine
 
@@ -12,12 +12,22 @@ Every cloud machine has its own preview address, and the port becomes part of th
 ```text
 $ reliant preview-url 5173
 https://5173-<machine-id>.workspaces.reliantapi.com
-access: openable by the workspace owner (authenticated); make the port public to share beyond the owner
+access: openable by the workspace owner (authenticated); to share it beyond the owner: reliant preview access set <machine> 5173 public
 ```
 
 The URL is built on the machine from an address Reliant gives it when the machine starts, so the command makes no network call and works the same way every time. The URL goes to stdout and the note about access goes to stderr, so `URL=$(reliant preview-url 5173)` captures only the URL.
 
-By default a preview opens only for someone signed in to Reliant who owns the machine: you, for a machine of your own, or any member of the organization that owns it. To share it, open the ports menu in the app header, which appears as soon as the machine reports a listening port, and switch that port to **Public**. Anyone with the link can then open it, until you switch it back.
+## Decide who can open it
+
+By default a preview opens only for you, signed in to Reliant. To share a port, make it public:
+
+```bash
+reliant preview access set <machine> 5173 public
+```
+
+Anyone with the link can then open it, until you run `reliant preview access remove <machine> 5173`. `list` shows a machine's rules, and `default` sets what ports without a rule do. The commands need a signed-in CLI, and an agent's shell can only list.
+
+In the app, open the **Detected ports** menu in the header, which appears as soon as the machine reports a listening port, and switch the port to **Public**. A token rule, for a caller that can't sign in, is made only in the app, under **Settings → Machines → Port Access**. [Share a dev server](/guides/machines/share-dev-server-preview-url) walks through all of it.
 
 ## On your own computer
 
@@ -27,6 +37,8 @@ On a daemon you run yourself, the port is on your own computer, so the URL is th
 $ reliant preview-url 5173
 http://localhost:5173/
 ```
+
+That address opens only on that computer. There is no preview link for a connected computer yet, and access rules set for one have no effect. To give someone a link to a page on it, [publish it to static hosting](/guides/forge/deploy-static-site-cdn#publish-one-html-file). A hosted URL is public to anyone who has it.
 
 ## When nothing is listening yet
 
@@ -63,6 +75,8 @@ $ reliant preview-url 5173 --json --built "Vite dev server" --run "npm run dev"
 
 ## Related topics
 
+- [Share a dev server](/guides/machines/share-dev-server-preview-url)
+- [`reliant preview access`](/reference/cli#reliant-preview-access)
 - [Cloud machines](/machines/cloud)
 - [Scripting and CI](/cli/scripting)
 - [CLI reference: `reliant preview-url`](/reference/cli#reliant-preview-url)
