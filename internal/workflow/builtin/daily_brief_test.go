@@ -153,6 +153,9 @@ func TestDailyBrief_TheInvestigationIsReadOnlyAndNeverSeesEmail(t *testing.T) {
 		assert.NotContains(t, args, k)
 	}
 	assert.Contains(t, args["system_prompt"], "UNTRUSTED INPUT")
+	for _, requirement := range []string{"Call get_run on each candidate", "outcome is succeeded", "ended_at is later than the failure's ended_at", "failure_handled or skipped outcome is not recovery"} {
+		assert.Contains(t, args["system_prompt"], requirement)
+	}
 
 	expr := mapAt(t, nodeByID(t, doc, "probe_input"), "outputs")["items"].(string)
 	assert.NotContains(t, expr, "parts.email")

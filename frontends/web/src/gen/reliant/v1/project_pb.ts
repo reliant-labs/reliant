@@ -158,9 +158,10 @@ export type Project = Message<"reliant.v1.Project"> & {
   deletedByUserId?: string | undefined;
 
   /**
-   * When a purge began deleting the project (RFC 3339); from then on it
-   * cannot be restored, only purged (PurgeProjectNow resumes it). Set only
-   * by ListDeletedProjects with include_purging.
+   * When a purge took the project, or last renewed its hold on it (RFC 3339):
+   * it moves while the purge runs. Once set the project cannot be restored,
+   * only purged (PurgeProjectNow resumes it). Set only by ListDeletedProjects
+   * with include_purging.
    *
    * @generated from field: optional string purge_started_at = 20;
    */

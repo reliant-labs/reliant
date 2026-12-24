@@ -3,6 +3,7 @@ package trigger
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -325,6 +326,36 @@ func TestEnsureDefaultBrief_MovesItsOwnUTCBriefToTheCallersZone(t *testing.T) {
 	_, err = env.svc.EnsureDefaultBrief(env.ctx, "Europe/Berlin")
 	require.NoError(t, err)
 	assert.Equal(t, "America/New_York", env.briefZone(t))
+}
+
+func TestEnsureDefaultBrief_PreservesExplicitlySavedUTCSchedule(t *testing.T) {
+	t.Parallel()
+	for _, restore := range []bool{false, true} {
+		t.Run(fmt.Sprintf("restore=%t", restore), func(t *testing.T) {
+			t.Parallel()
+			env := briefEnv(t).hosted(t)
+			_, err := env.svc.EnsureDefaultBrief(env.ctx, "")
+			require.NoError(t, err)
+			brief := env.briefs(t)[0]
+			read, err := env.svc.GetTrigger(env.ctx, connect.NewRequest(&reliantv1.GetTriggerRequest{Id: brief.ID}))
+			require.NoError(t, err)
+			def := triggers.StoredDefinition(read.Msg.GetTrigger())
+			if restore {
+				def.GetSchedule().Timezone = "Asia/Tokyo"
+				_, err = env.svc.UpdateTrigger(env.ctx, connect.NewRequest(&reliantv1.UpdateTriggerRequest{Id: brief.ID, Trigger: def}))
+				require.NoError(t, err)
+			}
+			def.GetSchedule().Timezone = "UTC"
+			_, err = env.svc.UpdateTrigger(env.ctx, connect.NewRequest(&reliantv1.UpdateTriggerRequest{Id: brief.ID, Trigger: def}))
+			require.NoError(t, err)
+			assert.Equal(t, BriefChoiceOn, env.briefChoice(t))
+			syncs := env.backend.syncCount()
+			_, err = env.svc.EnsureDefaultBrief(env.ctx, "America/New_York")
+			require.NoError(t, err)
+			assert.Equal(t, "UTC", env.briefZone(t))
+			assert.Equal(t, syncs, env.backend.syncCount())
+		})
+	}
 }
 
 // Never a brief whose time, zone or choice the person set, and never to a

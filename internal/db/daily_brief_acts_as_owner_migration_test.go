@@ -2,9 +2,14 @@
 package db
 
 import (
+	"io/fs"
+	"path"
 	"testing"
+	"time"
 
+	"github.com/reliant-labs/forge/pkg/migratekit/compat"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	forgedb "github.com/reliant-labs/reliant/db"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -13,6 +18,16 @@ import (
 // the app to its owner, so its memory step runs owner-private. Other
 // workflows' triggers, and briefs already acting as the owner, are left alone.
 const beforeDailyBriefActsAsOwner = 20261223183024 // chats_no_root_workflow_index, the newest before it
+
+func TestDailyBriefActsAsOwnerMigrationHasShortExecutionBound(t *testing.T) {
+	t.Parallel()
+	body, err := fs.ReadFile(forgedb.Source(), path.Join(forgedb.SourceDir, "20261223222444_daily_brief_acts_as_owner.up.sql"))
+	require.NoError(t, err)
+	limits, err := compat.ParseTimeouts(string(body))
+	require.NoError(t, err)
+	require.NotNil(t, limits.Statement)
+	assert.Equal(t, 5*time.Second, *limits.Statement)
+}
 
 func TestMigrate_DailyBriefActsAsOwner(t *testing.T) {
 	testkit.Slow(t, "builds a database through every migration, then migrates it")

@@ -27,7 +27,7 @@ func (s *Service) UpdateTrigger(
 	if def == nil {
 		return nil, svcerr.InvalidArgument("trigger is required")
 	}
-	return s.updateTrigger(ctx, existing, def)
+	return s.updateTrigger(ctx, existing, def, true)
 }
 
 // updateTrigger replaces existing's definition with def and reconverges its
@@ -37,6 +37,7 @@ func (s *Service) updateTrigger(
 	ctx context.Context,
 	existing *core.Trigger,
 	def *reliantv1.TriggerDefinition,
+	explicitEdit bool,
 ) (*connect.Response[reliantv1.UpdateTriggerResponse], error) {
 	updated, err := s.triggerFromDefinition(ctx, existing.UserID, def, existing)
 	if err != nil {
@@ -88,6 +89,14 @@ func (s *Service) updateTrigger(
 		return nil, err
 	}
 
+	// Saving even the same schedule is an explicit choice, unlike an
+	// automatic timezone repair. Record it before persisting the edit so a
+	// failed choice write cannot leave an edited brief eligible for repair.
+	if explicitEdit && IsBriefTrigger(updated) && updated.Enabled && def.GetSchedule() != nil {
+		if err := s.recordBriefChoice(ctx, updated.UserID, BriefChoiceOn); err != nil {
+			return nil, svcerr.Wrap(err)
+		}
+	}
 	if err := s.writeTrigger(ctx, func(ctx context.Context) error {
 		return s.deps.TriggerWrites.UpdateTriggerInOrg(ctx, updated, reads...)
 	}); err != nil {

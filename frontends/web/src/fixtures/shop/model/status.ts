@@ -18,6 +18,13 @@
  * so Order tracking shows as under maintenance; and the on-call agent has
  * scheduled tomorrow night's storefront search rebuild, a draft waiting for
  * a person to publish it.
+ *
+ * The page is PUBLIC (the publication, publicationOf): maya published it
+ * three weeks ago, Reliant last wrote it two minutes ago, and it answers at
+ * status.shop.example.com (bound to prod's @status) and at its platform
+ * address. The overlays (overlays/statusPage.ts) show it private, with its
+ * last update failed, and a publish refused by the free page limit.
+ * PreviewStatusPage answers the page in forge's markup (statusPageHtml.ts).
  */
 
 import { create } from "@bufbuild/protobuf";
@@ -31,14 +38,64 @@ import {
   StatusIncidentStatus,
   StatusMaintenanceSchema,
   StatusMaintenanceStatus,
+  StatusPagePublicationSchema,
+  StatusPageVisibility,
   StatusUpdateState,
   type GetStatusPageResponse,
   type StatusIncident,
   type StatusMaintenance,
+  type StatusPagePublication,
   type StatusUpdate,
 } from "@/gen/controlplane/services/status/v1/status_pb";
 
 import { DAY, DEMO_INCIDENT, DEMO_ORG, demoPerson, HOUR, incidentStartMs, MINUTE } from "../shopStory";
+import { renderPreviewPage, type PreviewComponent, type PreviewDay, type PreviewIncident, type PreviewMaintenance, type PreviewState } from "./statusPageHtml";
+
+/** The page's custom domain (prod's @status binding, handlers/console.ts DEMO_DOMAINS) and its platform address. */
+export const STATUS_PAGE_DOMAIN = "status.shop.example.com";
+export const STATUS_PAGE_HOST = "shop-prod-status-4q7k2m.sites.reliantlabs.dev";
+
+/** How the page's publication reads: as the story has it, or as an overlay puts it. */
+/**
+ * prod's publication: public (the story), never published, its last pass
+ * failed, unpublished a moment ago with its files still served
+ * (going-offline), or not answered at all, as an older control plane
+ * (older-control-plane).
+ */
+export type ShopPublication = "public" | "private" | "failed-update" | "going-offline" | "older-control-plane";
+
+/** prod's publication at `now`, as `kind` puts it; undefined for an older control plane. */
+export function publicationOf(now: number, kind: ShopPublication = "public"): StatusPagePublication | undefined {
+  if (kind === "older-control-plane") return undefined;
+  if (kind === "private") {
+    return create(StatusPagePublicationSchema, { visibility: StatusPageVisibility.PRIVATE, revision: 0n, publishingAvailable: true });
+  }
+  if (kind === "going-offline") {
+    // Unpublished 40 seconds ago: the page is private, and its files (last written 3 minutes ago) are still served until the publisher's next pass.
+    return create(StatusPagePublicationSchema, {
+      visibility: StatusPageVisibility.PRIVATE,
+      hostname: STATUS_PAGE_HOST,
+      customHostnames: [STATUS_PAGE_DOMAIN],
+      revision: 5n,
+      lastWrittenAt: ts(now - 3 * MINUTE),
+      publishingAvailable: true,
+    });
+  }
+  const failed = kind === "failed-update";
+  return create(StatusPagePublicationSchema, {
+    visibility: StatusPageVisibility.PUBLIC,
+    url: `https://${STATUS_PAGE_HOST}/`,
+    hostname: STATUS_PAGE_HOST,
+    customHostnames: [STATUS_PAGE_DOMAIN],
+    publishedAt: ts(now - 21 * DAY),
+    publishedBy: maya.id,
+    revision: 4n,
+    // A failed pass keeps the last good page: it was written 8 minutes ago, and ages into "Status unavailable" in 4.
+    lastWrittenAt: ts(now - (failed ? 8 : 2) * MINUTE),
+    lastError: failed ? "writing the page to static hosting failed; it is retried automatically" : "",
+    publishingAvailable: true,
+  });
+}
 
 /** The environment whose release declares a status page. */
 export const STATUS_PAGE_ENV = DEMO_INCIDENT.envId;
@@ -288,14 +345,22 @@ export interface ShopStatusAnswers {
   incidents(envId: string, includeResolved: boolean): StatusIncident[];
   /** The env's maintenance windows, newest start first (none is past yet). */
   maintenance(envId: string): StatusMaintenance[];
+  /** The page the publisher would write now (PreviewStatusPage's index_html), or null when the env declares none. */
+  previewHtml(envId: string): string | null;
 }
 
-export function shopStatusAnswers(now: number): ShopStatusAnswers {
-  const open = openIncident(now, STATUS_PAGE_ENV);
+/**
+ * prod's status page at `now`. `incidentOpen` false is the same story before
+ * the checkout incident (the overlays' "-no-incident" states): nothing open,
+ * Checkout operational, last week's incident and the maintenance as they are.
+ */
+export function shopStatusAnswers(now: number, publication: ShopPublication = "public", incidentOpen = true): ShopStatusAnswers {
+  const open = incidentOpen ? openIncident(now, STATUS_PAGE_ENV) : null;
   const resolved = resolvedIncident(now, STATUS_PAGE_ENV);
   const running = runningMaintenance(now, STATUS_PAGE_ENV);
   const scheduled = scheduledMaintenance(now, STATUS_PAGE_ENV);
-  return {
+  const incidents = (includeResolved: boolean) => [...(open ? [open] : []), ...(includeResolved ? [resolved] : [])];
+  const answers: ShopStatusAnswers = {
     page(envId) {
       if (envId !== STATUS_PAGE_ENV) return null;
       return create(GetStatusPageResponseSchema, {
@@ -303,16 +368,18 @@ export function shopStatusAnswers(now: number): ShopStatusAnswers {
         title: "Shop status",
         components: [
           { id: "storefront", name: "Storefront", description: "Browsing and search", measuredState: StatusComponentState.OPERATIONAL, state: StatusComponentState.OPERATIONAL },
-          {
-            id: "checkout",
-            name: "Checkout",
-            description: "Placing orders and paying",
-            // The health check answers: the probes cannot see failed charges, so maya's override is what the page shows.
-            measuredState: StatusComponentState.OPERATIONAL,
-            overrideState: StatusComponentState.DEGRADED,
-            overrideIncidentId: open.id,
-            state: StatusComponentState.DEGRADED,
-          },
+          open
+            ? {
+                id: "checkout",
+                name: "Checkout",
+                description: "Placing orders and paying",
+                // The health check answers: the probes cannot see failed charges, so maya's override is what the page shows.
+                measuredState: StatusComponentState.OPERATIONAL,
+                overrideState: StatusComponentState.DEGRADED,
+                overrideIncidentId: open.id,
+                state: StatusComponentState.DEGRADED,
+              }
+            : { id: "checkout", name: "Checkout", description: "Placing orders and paying", measuredState: StatusComponentState.OPERATIONAL, state: StatusComponentState.OPERATIONAL },
           {
             id: "order-tracking",
             name: "Order tracking",
@@ -322,19 +389,121 @@ export function shopStatusAnswers(now: number): ShopStatusAnswers {
             maintenanceId: running.id,
           },
         ],
-        openIncidents: [open],
+        openIncidents: incidents(false),
         canDraft: true,
         canPublish: true,
         maintenance: [running, scheduled],
+        publication: publicationOf(now, publication),
       });
+    },
+    previewHtml(envId) {
+      const page = answers.page(envId);
+      if (!page) return null;
+      return previewPage(now, page, incidents(true), [running, scheduled]);
     },
     incidents(envId, includeResolved) {
       if (envId !== STATUS_PAGE_ENV) return [];
-      return includeResolved ? [open, resolved] : [open];
+      return incidents(includeResolved);
     },
     maintenance(envId) {
       if (envId !== STATUS_PAGE_ENV) return [];
       return [scheduled, running];
     },
   };
+  return answers;
+}
+
+/** forge's state for a component state (statuspage.State). */
+const FORGE_STATE: Record<StatusComponentState, PreviewState> = {
+  [StatusComponentState.UNSPECIFIED]: "no_data",
+  [StatusComponentState.OPERATIONAL]: "operational",
+  [StatusComponentState.DEGRADED]: "degraded",
+  [StatusComponentState.OUTAGE]: "outage",
+  [StatusComponentState.MAINTENANCE]: "maintenance",
+  [StatusComponentState.NO_DATA]: "no_data",
+};
+
+const INCIDENT_WORD: Record<StatusIncidentStatus, string> = {
+  [StatusIncidentStatus.UNSPECIFIED]: "investigating",
+  [StatusIncidentStatus.INVESTIGATING]: "investigating",
+  [StatusIncidentStatus.IDENTIFIED]: "identified",
+  [StatusIncidentStatus.MONITORING]: "monitoring",
+  [StatusIncidentStatus.RESOLVED]: "resolved",
+};
+
+const MAINTENANCE_WORD: Record<StatusMaintenanceStatus, PreviewMaintenance["status"] | "cancelled"> = {
+  [StatusMaintenanceStatus.UNSPECIFIED]: "scheduled",
+  [StatusMaintenanceStatus.SCHEDULED]: "scheduled",
+  [StatusMaintenanceStatus.IN_PROGRESS]: "in_progress",
+  [StatusMaintenanceStatus.COMPLETED]: "completed",
+  [StatusMaintenanceStatus.CANCELLED]: "cancelled",
+};
+
+const IMPACT_WORD: Record<StatusIncidentImpact, PreviewIncident["impact"]> = {
+  [StatusIncidentImpact.UNSPECIFIED]: "minor",
+  [StatusIncidentImpact.MINOR]: "minor",
+  [StatusIncidentImpact.MAJOR]: "major",
+  [StatusIncidentImpact.CRITICAL]: "critical",
+};
+
+/** A day's availability over prod's 90 days, oldest first: full, with a dip on the days named (index from the oldest). */
+function history(now: number, dips: Readonly<Record<number, number>>, maintenanceToday = false): PreviewDay[] {
+  const today = Math.floor(now / DAY) * DAY;
+  return Array.from({ length: 90 }, (_, i) => ({
+    date: new Date(today - (89 - i) * DAY).toISOString().slice(0, 10),
+    availability: dips[i] ?? 1,
+    ...(maintenanceToday && i === 89 ? { maintenance: true } : {}),
+  }));
+}
+
+const ms = (t: { seconds: bigint; nanos: number } | undefined) => new Date(t ? Number(t.seconds) * 1000 + Math.round(t.nanos / 1e6) : 0);
+
+/**
+ * What the publisher would write for prod now: the page's document built
+ * from the same answers the console reads (its components' shown states, the
+ * public incidents and windows with their published, unhidden updates) and
+ * rendered in forge's words (statusPageHtml.ts). Nothing on it is a literal
+ * the renderer could not have written for this data.
+ */
+function previewPage(now: number, page: GetStatusPageResponse, incidents: readonly StatusIncident[], windows: readonly StatusMaintenance[]): string {
+  const names = new Map(page.components.map((c) => [c.id, c.name]));
+  const shown = (updates: readonly StatusUpdate[]) => updates.filter((u) => u.state === StatusUpdateState.PUBLISHED && !u.hiddenAt);
+  const dips: Record<string, Record<number, number>> = { storefront: { 61: 0.9952 }, checkout: { 89: 0.9921 }, "order-tracking": { 80: 0.9975 } };
+  const components: PreviewComponent[] = page.components.map((c) => ({
+    name: c.name,
+    ...(c.description ? { description: c.description } : {}),
+    state: FORGE_STATE[c.state],
+    overridden: c.overrideState !== StatusComponentState.UNSPECIFIED,
+    days: history(now, dips[c.id] ?? {}, c.state === StatusComponentState.MAINTENANCE),
+  }));
+  const previewIncidents: PreviewIncident[] = incidents
+    .filter((i) => i.public && i.publishedAt)
+    .map((i) => ({
+      id: i.id,
+      title: i.title,
+      impact: IMPACT_WORD[i.impact],
+      resolved: i.status === StatusIncidentStatus.RESOLVED,
+      components: i.components.map((c) => names.get(c.componentId) ?? c.componentId),
+      startedAt: ms(i.startedAt),
+      ...(i.resolvedAt ? { resolvedAt: ms(i.resolvedAt) } : {}),
+      updates: shown(i.updates).map((u) => ({ status: INCIDENT_WORD[u.status], at: ms(u.publishedAt), body: u.body })),
+    }));
+  const previewWindows: PreviewMaintenance[] = windows.flatMap((m) => {
+    const status = MAINTENANCE_WORD[m.status];
+    if (!m.public || !m.publishedAt || status === "cancelled") return [];
+    return [
+      {
+        id: m.id,
+        title: m.title,
+        status,
+        components: m.componentIds.map((id) => names.get(id) ?? id),
+        startsAt: ms(m.startsAt),
+        endsAt: ms(m.endsAt),
+        updates: m.updates
+          .filter((u) => u.state === StatusUpdateState.PUBLISHED && !u.hiddenAt)
+          .map((u) => ({ status: MAINTENANCE_WORD[u.maintenanceStatus], at: ms(u.publishedAt), body: u.body })),
+      },
+    ];
+  });
+  return renderPreviewPage({ title: page.title, generatedAt: new Date(now), components, incidents: previewIncidents, maintenance: previewWindows });
 }

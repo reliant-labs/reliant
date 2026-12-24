@@ -15,7 +15,6 @@ import { toast } from "../../lib/toast-manager";
 import { useDragAndDrop } from "../../hooks/useDragAndDrop";
 import { DragDropOverlay } from "./DragDropOverlay";
 import { CHAT_ATTACHMENT_MAX_BYTES } from "../../store/machineUploadStore";
-import { VoiceMicButton } from "../Voice/VoiceMicButton";
 import { ComposerCallBar, useComposerOnCall } from "../Voice/ComposerCallBar";
 import { takesTyping, typeOnCall, useVoiceCallStore } from "../Voice/voiceCallStore";
 
@@ -32,7 +31,11 @@ export interface GeneralConversationInputProps {
   textareaRef?: React.Ref<HTMLTextAreaElement>;
 }
 
-/** General scope uses the shared composer without project workflow state. */
+/**
+ * General scope uses the shared composer without project workflow state. It
+ * has no mic: a conversation begun by typing never becomes a call
+ * (Voice/VoiceMicButton.tsx).
+ */
 export function GeneralConversationInput({ draft, onDraftChange, onSend, onStop, busy = false, sending = false, sessionId, orgId, chatId, textareaRef }: GeneralConversationInputProps) {
   const [model, setModel] = useState<Record<string, unknown> | null>(null);
   const [optionsPage, setOptionsPage] = useState<ComposerOptionsPage | null>(null);
@@ -146,10 +149,7 @@ export function GeneralConversationInput({ draft, onDraftChange, onSend, onStop,
         chips={(rows.length > 0 || uploads.uploads.length > 0) && <><AttachmentPreview attachments={rows} onRemove={(attachmentId) => { if (!submitting.current && !sending) remove(sessionId, attachmentId); }} />{uploads.uploads.map((upload) => <UploadChip key={upload.id} name={upload.file.name} failed={upload.status === "failed"} onRetry={() => void uploads.retry(upload.id)} onCancel={() => uploads.cancel(upload.id)} />)}</>}
         editor={<ChatTextArea ref={textareaRef} isolated value={draft} onChange={onDraftChange} onSend={() => void send()} onStop={onStop} isStreaming={busy && !typingToCall} placeholder={onCall ? "Or type a message" : "Message Reliant"} />}
         tools={!onCall && modelButton}
-        action={<div className="flex items-center gap-1">
-          <VoiceMicButton chatId={chatId} general />
-          <ComposerActionSlot onSend={() => void send()} onStop={onStop} isStreaming={busy && !!onStop && !(typingToCall && hasText)} hasContent={hasContent} hasText={hasText} disabled={sending || (busy && !typingToCall) || uploads.uploads.length > 0} sendKeyHint="Enter" />
-        </div>}
+        action={<ComposerActionSlot onSend={() => void send()} onStop={onStop} isStreaming={busy && !!onStop && !(typingToCall && hasText)} hasContent={hasContent} hasText={hasText} disabled={sending || (busy && !typingToCall) || uploads.uploads.length > 0} sendKeyHint="Enter" />}
       />
     </ComposerFrame>
   );

@@ -36,6 +36,7 @@ import { useStatusWrite } from "@/hooks/status-queries";
 import { FIELD } from "../../controlStyles";
 import { useObsReadOnly } from "../obsReadOnly";
 import { ComponentStateLabel, FormError, IncidentStep, UpdateRow, When } from "./StatusBits";
+import { audienceWords, usePageSeenOutside } from "./pageAudience";
 import { HideDialog, PublishDialog, UpdateDialog, type UpdateDialogMode } from "./StatusDialogs";
 import { COMPONENT_STATES, componentNames, draftsOf, IMPACT_LABELS, isResolved, newerIncident, OVERRIDE_STATES, tsMs } from "./statusModel";
 
@@ -61,6 +62,7 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
   const [discarding, setDiscarding] = useState<StatusUpdate | null>(null);
   const write = useStatusWrite();
   const [notice, setNotice] = useState<string | null>(null);
+  const words = audienceWords(usePageSeenOutside());
 
   const done = (next: StatusIncident, message?: string) => {
     setWritten(next);
@@ -104,7 +106,7 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
             <div className="flex flex-wrap items-center gap-2 text-meta text-ink-muted">
               <IncidentStep incident={incident} />
               <Tag>{IMPACT_LABELS[incident.impact]} impact</Tag>
-              <Tag>{incident.public ? "On the public page" : "Not public"}</Tag>
+              <Tag>{words.onPage(incident.public)}</Tag>
               <When ms={tsMs(incident.startedAt)} label="Started" />
               {resolved && <When ms={tsMs(incident.resolvedAt)} label="· Resolved" />}
             </div>
@@ -146,7 +148,7 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
       <Card padding="none">
         <div className="border-b border-border-subtle px-4 py-3">
           <h3 className="text-ui font-medium text-ink">Components</h3>
-          <p className="text-meta text-ink-muted">An override replaces what the probes measure on the public page, labelled, while this incident is published and not resolved.</p>
+          <p className="text-meta text-ink-muted">{words.overrideNote}</p>
         </div>
         <table className="w-full text-ui" aria-label="Affected components">
           <thead>
@@ -231,15 +233,15 @@ export function IncidentDetail({ incident: read, components, canDraft, canPublis
         </ol>
       </section>
 
-      <UpdateDialog mode={editing} onClose={() => setEditing(null)} subject={incident} onSaved={(next) => done(next, "Draft saved. Nothing is public until it is published.")} />
+      <UpdateDialog mode={editing} onClose={() => setEditing(null)} subject={incident} onSaved={(next) => done(next, words.draftSaved)} />
       <PublishDialog
         update={publishing}
         onClose={() => setPublishing(null)}
         subject={incident}
         components={components}
-        onPublished={(next) => done(next, "Published. The status page shows it within about a minute.")}
+        onPublished={(next) => done(next, words.published)}
       />
-      <HideDialog update={hiding} onClose={() => setHiding(null)} subject={incident} onHidden={(next) => done(next, "Hidden. It leaves the status page within about a minute.")} />
+      <HideDialog update={hiding} onClose={() => setHiding(null)} subject={incident} onHidden={(next) => done(next, words.hidden)} />
       <ConfirmationDialog
         open={!!discarding}
         title="Discard this draft?"

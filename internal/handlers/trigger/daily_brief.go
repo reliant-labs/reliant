@@ -394,7 +394,7 @@ func (s *Service) repairBriefTimezone(ctx context.Context, brief *core.Trigger, 
 	sched := proto.Clone(current.GetSchedule()).(*reliantv1.ScheduleSource)
 	sched.Timezone = tz
 	def.Source = &reliantv1.TriggerDefinition_Schedule{Schedule: sched}
-	if _, err := s.updateTrigger(ctx, existing, def); err != nil {
+	if _, err := s.updateTrigger(ctx, existing, def, false); err != nil {
 		return err
 	}
 	logging.InfoContext(ctx, "moved the daily brief the server turned on in UTC to the person's time zone", "trigger_id", existing.ID, "timezone", tz)

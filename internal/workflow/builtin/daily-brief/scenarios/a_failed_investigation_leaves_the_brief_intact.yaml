@@ -30,5 +30,5 @@ expect:
     order: {keys: ["run:imp"]}
   messages:
     save_brief:
-      content_contains: ["1. ❌ Nightly import"]
+      content_contains: ["1. ❌ Nightly import — disk full on host-1"]
       content_not_contains: ["Already resolved"]

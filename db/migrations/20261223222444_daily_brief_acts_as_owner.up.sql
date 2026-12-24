@@ -1,5 +1,6 @@
 -- forge:backward-compatible — data only: moves daily-brief triggers from acting_identity 'app' to 'owner', a value every release reads and writes; no schema changes.
 
+-- forge:statement-timeout 5s — bound the single UPDATE's execution and trigger-row lock holding; cancellation rolls back the whole file and the migrator retries on the next run.
 -- Migration: daily_brief_acts_as_owner
 -- Created: 2026-12-23T22:24:44Z
 --

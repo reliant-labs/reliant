@@ -7,7 +7,6 @@ const state = vi.hoisted(() => ({ coarse: false, uploadAttachment: vi.fn(), dele
 vi.mock("../useCoarsePointer", () => ({ useCoarsePointer: () => state.coarse }));
 vi.mock("../../../store/globalDataStore", () => ({ useModels: () => ({ models: [], tiers: {}, loading: false, error: null }) }));
 vi.mock("../../../hooks/attachment-queries", () => ({ uploadAttachment: state.uploadAttachment, deleteAttachment: state.deleteAttachment }));
-vi.mock("../../Voice/VoiceMicButton", () => ({ VoiceMicButton: ({ chatId, general }: { chatId?: string; general?: boolean }) => <button data-testid="voice-mic" data-general={general} data-chat={chatId}>Mic</button> }));
 vi.mock("../../Voice/ComposerCallBar", () => ({ ComposerCallBar: ({ chatId }: { chatId?: string }) => <div data-testid="call-bar" data-chat={chatId} />, useComposerOnCall: () => state.typing }));
 vi.mock("../../Voice/voiceCallStore", () => ({ useVoiceCallStore: (select: (s: unknown) => unknown) => select({}), takesTyping: () => state.typing, typeOnCall: state.typeOnCall }));
 vi.mock("../ChatTextArea", () => ({ ChatTextArea: () => <textarea aria-label="Message" /> }));
@@ -69,14 +68,18 @@ describe("general conversation composer", () => {
     expect(state.deleteAttachment).not.toHaveBeenCalled();
   });
 
-  it("uses the general voice controls and routes plain typing to the active call", async () => {
+  it("offers no mic: a conversation begun by typing never becomes a call", () => {
+    render(<GeneralConversationInput draft="" onDraftChange={vi.fn()} onSend={vi.fn()} sessionId="session" orgId="org" chatId="chat-1" />);
+    expect(screen.queryByTestId("voice-mic-button")).toBeNull();
+    expect(screen.queryByRole("button", { name: /voice call/i })).toBeNull();
+  });
+
+  it("routes plain typing to a call already in the conversation", async () => {
     state.typing = true;
     state.typeOnCall.mockReturnValue(true);
     const onDraftChange = vi.fn();
     const onSend = vi.fn();
     render(<GeneralConversationInput draft="Hello" onDraftChange={onDraftChange} onSend={onSend} sessionId="session" orgId="org" chatId="chat-1" busy />);
-    expect(screen.getByTestId("voice-mic")).toHaveAttribute("data-general", "true");
-    expect(screen.getByTestId("voice-mic")).toHaveAttribute("data-chat", "chat-1");
     expect(screen.getByTestId("call-bar")).toHaveAttribute("data-chat", "chat-1");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(state.typeOnCall).toHaveBeenCalledWith("chat-1", "Hello");

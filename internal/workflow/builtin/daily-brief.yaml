@@ -1295,7 +1295,7 @@ nodes:
         You look into the items of a person's daily brief before it is written, so the brief says what happened and what to do instead of repeating that something failed. You can only read.
 
         For each item, in the order given:
-        - A failed run: read the newest with get_run and find the actual cause (the failed node's error, not "it failed"). When the item has a trigger_id, call list_runs with it (state completed) to see whether that automation has succeeded since: if it has, the item is resolved.
+        - A failed run: read the newest with get_run and find the actual cause (the failed node's error, not "it failed"). When the item has a trigger_id, call list_runs with it (state completed) to find possible recoveries. Completed is not success: list_runs does not expose the outcome. Call get_run on each candidate later completed run; declare recovery only when its get_run outcome is succeeded and its list_runs ended_at is later than the failure's ended_at. A failure_handled or skipped outcome is not recovery. Missing outcomes or timestamps are not proof: keep the item open or unclear.
         - A question or approval: read the pull request or issue it names, if any. If that has since been merged or closed, the item is resolved. Otherwise say in `cause` what is blocked until the person answers.
         - A pull request: read its state and its failing checks.
         - A production item: work from the facts given.
@@ -1542,7 +1542,7 @@ nodes:
                'section': size(e) > 0 ? e[0].section : (f.section in ['needs_you', 'production', 'prs', 'email'] ? f.section : 'fyi'),
                'title': size(e) > 0 && e[0].title != '' ? e[0].title : f.title,
                'source_title': f.title,
-               'why': size(e) > 0 && e[0].why != '' ? e[0].why : f.?cause.orValue('')
+               'why': size(e) > 0 && e[0].why != '' ? e[0].why : f.?cause.orValue('') != '' ? f.cause : f.kind == 'failed_run' ? untrustedText(f.snippet, 280).replace('[', '(').replace(']', ')') : ''
              }),
              merge(m, {'line': string(m.n) + '. ' + m.icon + ' ' + m.title
                + (m.why != '' ? ' — ' + m.why : '')
