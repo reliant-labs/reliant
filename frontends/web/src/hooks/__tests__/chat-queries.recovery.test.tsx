@@ -5,11 +5,13 @@
  * not while the page is hidden or after a refusal.
  */
 import { Code, ConnectError } from "@connectrpc/connect";
+import { createConnectTransport } from "@connectrpc/connect-web";
 import { focusManager, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { buildInterceptors } from "@/api/transport";
 import { chatListFailed, isUnavailable } from "@/lib/chatListRecovery";
 import { setTransport } from "@/lib/connect";
 import { queryClient } from "@/lib/query-client";
@@ -169,6 +171,23 @@ describe("a chat list the server could not answer", () => {
     expect(result.current).toMatchObject({ isFetching: true, isError: false, failed: true });
   });
 
+  // Through the app's own interceptors, which make their own error of it.
+  it("comes back when the network does", async () => {
+    let online = false;
+    const fetch = vi.fn(async () => {
+      if (!online) throw new TypeError("Failed to fetch");
+      return Response.json({ chats: [{ id: "c1", title: "One", projectId: "p1" }] });
+    });
+    setTransport(createConnectTransport({ baseUrl: "https://api.test", fetch, interceptors: buildInterceptors({ withAuth: false }) }));
+    const { result } = renderHook(() => useChatListWithWorkspaces("p1"), { wrapper });
+    await pass(ATTEMPT_MS);
+    expect(fetch).toHaveBeenCalledTimes(ATTEMPT);
+    expect(chatListFailed(result.current)).toBe(true);
+    online = true;
+    await pass(15_000);
+    expect(result.current.data?.chats.map((c) => c.id)).toEqual(["c1"]);
+  });
+
   it("is not asked for again when the server refused it", async () => {
     failure = new ConnectError("you are not a member", Code.PermissionDenied);
     renderHook(() => useChatListWithWorkspaces("p1"), { wrapper });
@@ -200,6 +219,9 @@ describe("isUnavailable", () => {
   it.each([
     ["the server says so", new ConnectError("down", Code.Unavailable), true],
     ["the request never arrived", ConnectError.from(new TypeError("Failed to fetch")), true],
+    ["the same, wrapped once more", new ConnectError("x", Code.Unknown, undefined, undefined, ConnectError.from(new TypeError("Failed to fetch"))), true],
+    ["the server failed without saying how", new ConnectError("x", Code.Unknown, undefined, undefined, new ConnectError("x", Code.Unknown)), false],
+    ["a refusal, wrapped", new ConnectError("x", Code.Unknown, undefined, undefined, new ConnectError("no", Code.PermissionDenied)), false],
     ["the server was too slow", new ConnectError("late", Code.DeadlineExceeded), false],
     ["the server broke", new ConnectError("bug", Code.Internal), false],
     ["a bug in the page", new TypeError("x is undefined"), false],

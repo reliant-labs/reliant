@@ -27,13 +27,18 @@ const OVERDUE_MS = 1_000;
 
 /**
  * Whether the server could not answer now, as opposed to refusing: it said it
- * is unavailable, or the request never reached it (fetch rejects with a
- * TypeError, which Connect wraps as `unknown`). A timeout is not one: a read
- * the server is too slow for is not to be sent again on a timer.
+ * is unavailable, or the request never reached it. fetch then rejects with a
+ * TypeError, which the app's transport reports as `unavailable` (api/transport.ts,
+ * normalizeInterceptor) and Connect alone as `unknown`. Either may be wrapped once
+ * more on its way here, so an `unknown` is judged by its cause; one without such a
+ * cause is the server's own. A timeout is not one: a read the server is too slow
+ * for is not to be sent again on a timer.
  */
 export function isUnavailable(error: unknown): boolean {
   if (!(error instanceof ConnectError)) return false;
-  return error.code === Code.Unavailable || (error.code === Code.Unknown && error.cause instanceof TypeError);
+  let cause: unknown = error;
+  while (cause instanceof ConnectError && cause.code === Code.Unknown) cause = cause.cause;
+  return cause instanceof TypeError || (cause instanceof ConnectError && cause.code === Code.Unavailable);
 }
 
 interface ListQuery {
