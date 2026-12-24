@@ -26,8 +26,12 @@ import { SharingService } from "../../gen/reliant/v1/sharing_pb";
 import { StreamingService } from "../../gen/reliant/v1/streaming_pb";
 import { getAuthTokenProvider } from "../../api/authProvider";
 import { trackEvent } from "../../lib/analytics";
+import { convertProtoChat } from "../../hooks/chat-model";
 import { applyApprovalUpdate } from "../../hooks/approval-queries";
+import { seedChatDetail } from "../../hooks/chat-queries";
+import { currentSessionOwner, isCurrentSessionOwner } from "../../lib/auth/sessionOwner";
 import { connectClient, controlPlaneBaseUrl } from "../../lib/connect";
+import { isElectron } from "../../lib/constants";
 import { logger } from "../../lib/logger";
 import { getOrgScope } from "../../lib/orgScope";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
@@ -93,6 +97,44 @@ function keepAwake(): () => void {
   };
 }
 
+/** What is used of the Navigation API, which TypeScript's DOM types do not have yet. */
+interface NavigateEventLike extends Event {
+  navigationType: string;
+  downloadRequest: string | null;
+  destination: { sameDocument: boolean };
+}
+
+/**
+ * The browser's own "Leave this page?", for a reload or a closed tab. Not when
+ * the app itself loads a page (a new build, signing in): `navigate` comes
+ * before `beforeunload` then, and only then. A browser without that event is
+ * not asked to tell them apart. Nor in the desktop app, where a window that is
+ * asked may stay open without a word, or hold up an update.
+ */
+function askBeforeLeaving(): () => void {
+  const { navigation } = window as { navigation?: EventTarget };
+  if (!navigation || isElectron()) return () => undefined;
+  let ours = false;
+  const onNavigate = (e: Event) => {
+    const { destination, downloadRequest, navigationType } = e as NavigateEventLike;
+    // Going back is the person's, also when it leaves the app.
+    ours = !destination.sameDocument && downloadRequest === null && navigationType !== "traverse";
+  };
+  const onLeave = (e: BeforeUnloadEvent) => {
+    if (!ours) {
+      e.preventDefault();
+      e.returnValue = true; // Chrome before 119
+    }
+    ours = false;
+  };
+  navigation.addEventListener("navigate", onNavigate);
+  window.addEventListener("beforeunload", onLeave);
+  return () => {
+    navigation.removeEventListener("navigate", onNavigate);
+    window.removeEventListener("beforeunload", onLeave);
+  };
+}
+
 export function browserVoiceCallDeps(): VoiceCallDeps {
   const chat = connectClient(ChatService);
   const sharing = connectClient(SharingService);
@@ -108,7 +150,13 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     clients: {
       chat: {
         // An asleep machine never holds the call up: the call talks while its chat waits for the machine.
-        startChat: (req, options) => sendWithDaemonWait({ action: () => chat.startChat(req, options) }),
+        startChat: async (req, options) => {
+          const owner = currentSessionOwner();
+          const res = await sendWithDaemonWait({ action: () => chat.startChat(req, options) });
+          // The chat's page opens next, and shows the call at once if it need not ask for the chat first.
+          if (res.chat && isCurrentSessionOwner(owner)) seedChatDetail(convertProtoChat(res.chat));
+          return res;
+        },
         sendMessage: chat.sendMessage,
         listMessages: chat.listMessages,
         getToolResult: chat.getToolResult,
@@ -130,6 +178,7 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     watchChat,
     onConnectionDoubt,
     keepAwake,
+    askBeforeLeaving,
     orgId: requestOrgId,
     thinkTag: "fast",
     generalOrg: () => {

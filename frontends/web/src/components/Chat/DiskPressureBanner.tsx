@@ -21,6 +21,9 @@
  * machine, the volume, how full it is (each halving of free space), whether
  * commands are failing and whether builds are paused (the daemon's disk guard
  * refusing heavy commands), in sessionStorage, so a worse state comes back.
+ *
+ * On the call screen (`onlyIfStopped`) only the error shows; the warning waits
+ * until the call is over.
  */
 import { useCallback, useMemo, useState } from "react";
 import { HardDrive, X } from "lucide-react";
@@ -62,7 +65,7 @@ function freeBand(free: bigint, total: bigint): number {
   return band;
 }
 
-export function DiskPressureBanner({ daemonId }: { daemonId?: string | null }) {
+export function DiskPressureBanner({ daemonId, onlyIfStopped = false }: { daemonId?: string | null; onlyIfStopped?: boolean }) {
   const { data: daemons = [] } = useDaemonList();
   const { activeDaemon } = useDaemonStatus();
   const [dismissedSig, setDismissedSig] = useState<string>(() => readDismissed());
@@ -83,7 +86,8 @@ export function DiskPressureBanner({ daemonId }: { daemonId?: string | null }) {
   }, [sig]);
 
   const visible = !!daemon && !!volume && !(dismissedSig && dismissedSig === sig && !dialogOpen);
-  const notice = visible && volume ? diskNotice(volume, now) : null;
+  const found = visible && volume ? diskNotice(volume, now) : null;
+  const notice = onlyIfStopped && found?.tone !== "error" && !dialogOpen ? null : found;
   useStatusSlotSummary(notice ? { label: notice.title, tone: notice.tone === "error" ? "danger" : "warning" } : null);
   const inSheet = useStatusSlotCollapsed();
 
