@@ -427,6 +427,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	w.RegisterWorkflowWithOptions(GenerateTitleWorkflow, workflow.RegisterOptions{
 		Name: "GenerateTitleWorkflow",
 	})
+	w.RegisterWorkflowWithOptions(TitlePhoneChatWorkflow, workflow.RegisterOptions{
+		Name: core.TitlePhoneChatWorkflowName,
+	})
 	w.RegisterWorkflowWithOptions(DraftAutomationWorkflow, workflow.RegisterOptions{
 		Name: DraftAutomationWorkflowName,
 	})

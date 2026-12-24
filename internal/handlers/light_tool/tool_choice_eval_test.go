@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/pkg/llmcatalog"
 )
@@ -60,6 +61,9 @@ type evalCase struct {
 	ID           string `yaml:"id"`
 	Tier         string `yaml:"tier"`
 	Disconnected bool   `yaml:"disconnected"`
+	// Access is why the apps named in it cannot be used, every other one being
+	// connected; the case then runs in the row appUnusable alone.
+	Access map[string]httpaction.Access `yaml:"access"`
 	// Ordinary also runs the case on a call in an ordinary chat.
 	Ordinary bool `yaml:"ordinary"`
 	// Heldout cases are never looked at while the words are tuned, so their
@@ -89,6 +93,9 @@ var evalTiers = []struct {
 // sharedChat is a case's tier, and its row, for a chat other people can see:
 // every app is connected and the personal tools are off (tool.personal).
 const sharedChat = "shared chat"
+
+// appUnusable is the row of the cases that say why an app cannot be used.
+const appUnusable = "app unusable"
 
 // ordinaryChat is the row of the calls in a chat the person already has with
 // another agent: its own prompt, no tools for sub-agents, no app connected.
@@ -169,6 +176,12 @@ func TestToolChoice(t *testing.T) {
 	for run := range runs {
 		for i, tier := range evalTiers {
 			for _, c := range cases {
+				if c.Access != nil {
+					if tier.name == "all" {
+						start(appUnusable, tier.apps, c, run)
+					}
+					continue
+				}
 				if c.Tier == sharedChat {
 					if tier.name == "all" {
 						start(sharedChat, tier.apps, c, run)
@@ -272,7 +285,7 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 	for _, c := range cols {
 		fmt.Fprintf(&b, " | %-15s", c)
 	}
-	for _, row := range []string{"core", "forge", "all", "not connected", ordinaryChat, sharedChat, newGeneralChat, generalChat, every} {
+	for _, row := range []string{"core", "forge", "all", "not connected", appUnusable, ordinaryChat, sharedChat, newGeneralChat, generalChat, every} {
 		n := 0
 		if row == ordinaryChat {
 			n = len(ordinaryTools(toolsFor(nil, false)))
@@ -319,19 +332,11 @@ var evalScope = scope{
 // repository and no app.
 var generalScope = scope{chatID: "c-1", project: "General chats", general: true}
 
-func offeredFor(apps []string) map[string]bool {
-	offered := map[string]bool{"": true}
-	for _, a := range apps {
-		offered[a] = true
-	}
-	return offered
-}
-
 func toolsFor(apps []string, shared bool) []*tool {
 	offered := offeredFor(apps)
 	var out []*tool
 	for _, t := range catalog {
-		if offered[t.app] && (!shared || !t.personal()) {
+		if offered[t.app] == httpaction.AccessUsable && (!shared || !t.personal()) {
 			out = append(out, t)
 		}
 	}
@@ -465,14 +470,17 @@ func (e *evaluator) converse(apps []string, c evalCase, at promptCall) (failure,
 			failure = fmt.Sprintf("step %d: ", n+1) + fmt.Sprintf(format, a...)
 		}
 	}
-	list := toolsFor(apps, at.shared)
+	access := offeredFor(apps)
+	maps.Copy(access, c.Access)
+	usable := slices.DeleteFunc(slices.Clone(apps), func(app string) bool { return access[app] != httpaction.AccessUsable })
+	list := toolsFor(usable, at.shared)
 	if at.ordinary || at.general {
 		list = ordinaryTools(list)
 	}
 	if at.general {
 		list = generalTools(list)
 	}
-	at.instructions = instructionsFor(offeredFor(apps), sc)
+	at.instructions = instructionsFor(access, sc)
 	messages := []chatMessage{{Role: "system", Content: e.prompt(at)}}
 	for n, step := range c.steps() {
 		messages = append(messages, chatMessage{Role: "user", Content: step.Say})

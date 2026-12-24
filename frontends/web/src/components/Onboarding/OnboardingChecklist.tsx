@@ -7,10 +7,11 @@
  *
  * WHERE IT SITS. The bottom-right corner, 16px in, lifted above whatever must
  * stay clickable under it: the composer (`[data-onboarding='chat-input']`)
- * and any bar marked `data-guide-clear` (a page's sticky action bar). It
- * measures them (useGuideClearance), so a composer that grows as you type
- * pushes the guide up instead of being covered. Toasts are top-centre, page
- * actions are in the page header: the corner holds neither.
+ * and any bar marked `data-guide-clear` (a page's sticky action bar, the
+ * shell's footer with the call's rows). It measures them (useGuideClearance),
+ * so a composer that grows as you type pushes the guide up instead of being
+ * covered. Toasts are top-centre, page actions are in the page header: the
+ * corner holds neither.
  *
  * OPEN AND CLOSED. Collapsed it is the pill; expanded, a panel above the
  * same corner, as tall as the room above the composer allows. The panel is a

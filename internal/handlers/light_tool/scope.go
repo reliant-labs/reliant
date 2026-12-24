@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/gitremote"
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 )
 
@@ -40,6 +41,9 @@ type scope struct {
 	// shared is true while anyone but the owner can see the chat. A call's
 	// transcript is saved in its chat, so the personal tools are off there.
 	shared bool
+	// audienceUnknown is set with shared when who sees the chat could not be
+	// read: it is then treated as shared, but not said to be.
+	audienceUnknown bool
 	// general is a general conversation: its project only backs it, so it has
 	// no files, no repository and no machine, and its own agent does the work
 	// (generalChatTools in the workflow runtime says with what).
@@ -68,7 +72,7 @@ func (s *Service) openScope(ctx context.Context, userID, chatID string) (scope, 
 	if sc.thread == "" {
 		return scope{}, svcerr.FailedPrecondition("the chat has not started: start it before using its tools")
 	}
-	sc.shared = s.seenByOthers(ctx, sc.chatID)
+	sc.shared, sc.audienceUnknown = s.seenByOthers(ctx, sc.chatID)
 	project, err := s.deps.Rows.GetProject(ctx, chat.ProjectID)
 	if err != nil {
 		return scope{}, svcerr.WrapOr(err, svcerr.Internal("failed to get the chat's project"))
@@ -120,15 +124,15 @@ func (s *Service) fitToProject(ctx context.Context, sc *scope, project *core.Pro
 }
 
 // seenByOthers reports whether anyone but its owner can see the chat now. It
-// fails closed.
-func (s *Service) seenByOthers(ctx context.Context, chatID string) bool {
+// fails closed: when that cannot be read it is true, and so is unknown.
+func (s *Service) seenByOthers(ctx context.Context, chatID string) (seenByOthers, unknown bool) {
 	seen, err := s.deps.ChatAudience.GetMemoryChatContext(ctx, chatID)
 	if err != nil || seen == nil {
 		s.deps.Logger.WarnContext(ctx, "light tools: could not read who sees the chat; its personal tools are off",
 			"chat_id", chatID, "error", err)
-		return true
+		return true, true
 	}
-	return !seen.SeenOnlyByOwner
+	return !seen.SeenOnlyByOwner, false
 }
 
 // readForgeApps fills the forge apps the chat's tools name. A failed read
@@ -211,31 +215,33 @@ func (s *Service) excludesMemory(ctx context.Context, sc scope) bool {
 	return thread.ExcludeAmbientMemory
 }
 
-// offers reports whether each app's tools are offered in sc now: connected
-// (or, for Reliant Cloud, readable) and allowed by the organization's policy.
-// It fails closed.
-func (s *Service) offers(ctx context.Context, sc scope) map[string]bool {
-	out := map[string]bool{"": true}
+// access says whether each app's tools are offered in sc now
+// (httpaction.AccessUsable: connected, or for Reliant Cloud readable, and
+// allowed by the organization's policy), and if not, why. "" is Reliant's own.
+// It fails closed: an app that could not be judged is AccessUnknown.
+func (s *Service) access(ctx context.Context, sc scope) map[string]httpaction.Access {
+	out := map[string]httpaction.Access{"": httpaction.AccessUsable}
 	askCtx, cancel := context.WithTimeout(ctx, connectionsTimeout)
 	defer cancel()
 	asked := slices.DeleteFunc(slices.Clone(connectedApps), func(app string) bool { return sc.shared && personalApps[app] })
-	var usable map[string]bool
+	var access map[string]httpaction.Access
 	var err error
 	if sc.chatID == "" {
-		usable, err = s.deps.Connections.UsableIntegrationsBy(askCtx, sc.userID, sc.orgID, asked)
+		access, err = s.deps.Connections.IntegrationAccessBy(askCtx, sc.userID, sc.orgID, asked)
 	} else {
-		usable, err = s.deps.Connections.UsableIntegrations(askCtx, sc.chatID, sc.thread, asked)
-	}
-	if err != nil {
-		s.deps.Logger.WarnContext(ctx, "light tools: could not tell which apps are connected; the rest are not offered",
-			"chat_id", sc.chatID, "usable", usable, "error", err)
+		access, err = s.deps.Connections.IntegrationAccess(askCtx, sc.chatID, sc.thread, asked)
 	}
 	for _, app := range asked {
-		out[app] = usable[app]
+		out[app] = access[app]
+		if out[app] == httpaction.AccessUnknown {
+			s.deps.Logger.WarnContext(ctx, "light tools: could not tell whether an app is connected; its tools are not offered",
+				"chat_id", sc.chatID, "app", app, "error", err)
+		}
 	}
 	if s.deps.Forge != nil && len(sc.forgeApps) > 0 {
-		d, err := orgpolicy.JudgeIntegration(ctx, sc.orgID, integrationReliantCloud, true)
-		out[appForge] = err == nil && !d.Refused
+		if d, err := orgpolicy.JudgeIntegration(ctx, sc.orgID, integrationReliantCloud, true); err == nil && !d.Refused {
+			out[appForge] = httpaction.AccessUsable
+		}
 	}
 	return out
 }
