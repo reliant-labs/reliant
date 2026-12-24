@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { ChatTextArea } from "../ChatTextArea";
@@ -114,5 +114,18 @@ describe("Enter while streaming never inserts a newline", () => {
 
     expect(editor().value).toBe("hello\n");
     expect(onQueue).not.toHaveBeenCalled();
+  });
+});
+
+describe("Escape while streaming", () => {
+  it("stops once per press: the repeats of a held key do nothing", () => {
+    const onStop = vi.fn();
+    render(<Harness onStop={onStop} />);
+
+    fireEvent.keyDown(editor(), { key: "Escape", repeat: true });
+    expect(onStop).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(editor(), { key: "Escape" });
+    expect(onStop).toHaveBeenCalledTimes(1);
   });
 });

@@ -21,6 +21,7 @@ import { beforeChatSend } from "../lib/beforeChatSend";
 import { create } from "@bufbuild/protobuf";
 
 import {
+  ChatKindFilter,
   ChatService,
   ChatState,
   MessageRole,
@@ -80,6 +81,8 @@ export async function listChats(
 }> {
   const response = await client.listChats({
     projectId: projectId ?? "",
+    // Phone chats are listed under Phone (listPhoneChats).
+    kind: ChatKindFilter.TEXT,
     // The org the caller's cache key names (lib/orgScope); unset, the
     // transport fills the tab's org.
     ...(options.orgId ? { orgId: options.orgId } : {}),
@@ -120,6 +123,7 @@ export async function listChatsOfProjects(
   const response = await client.listChats(
     {
       projectIds: [...projectIds],
+      kind: ChatKindFilter.TEXT,
       ...(options.orgId ? { orgId: options.orgId } : {}),
       limit: ALL_PROJECTS_CHAT_LIMIT,
     },
@@ -149,6 +153,7 @@ export async function listChatsOfGroup(
   const response = await client.listChats(
     {
       projectGroupId: groupId,
+      kind: ChatKindFilter.TEXT,
       ...(options.orgId ? { orgId: options.orgId } : {}),
       limit: ALL_PROJECTS_CHAT_LIMIT,
     },
@@ -161,6 +166,47 @@ export async function listChatsOfGroup(
     lastUserUpdateSequence: Number(response.lastUserUpdateSequence),
     mainWorktrees: response.mainWorktrees.filter((w) => projects.has(w.projectId)),
   };
+}
+
+const PHONE_CHATS_PAGE = 100;
+/** Pages read at most: a server that kept handing out tokens would otherwise be asked forever. */
+const PHONE_CHATS_MAX_PAGES = 50;
+
+/**
+ * Every phone chat of the org, most recently active first. A chat that becomes
+ * active meanwhile comes again on a later page, and that copy counts; a page
+ * may be short or empty while more follow.
+ *
+ * `known` is false for a server from before phone chats, which ignores the
+ * filter and answers with chats of any kind: it cannot say which are calls.
+ * `complete` is false when there were more pages than are read.
+ */
+export async function listPhoneChats(options: { signal?: AbortSignal; orgId?: string | null } = {}): Promise<{ chats: Chat[]; known: boolean; complete: boolean; lastUserUpdateSequence: number }> {
+  const byId = new Map<string, Chat>();
+  let known = true;
+  let sequence = 0;
+  let pageToken = "";
+  for (let page = 0; page < PHONE_CHATS_MAX_PAGES && known; page++) {
+    const response = await client.listChats(
+      {
+        projectId: "",
+        kind: ChatKindFilter.PHONE,
+        limit: PHONE_CHATS_PAGE,
+        ...(pageToken ? { pageToken } : {}),
+        ...(options.orgId ? { orgId: options.orgId } : {}),
+      },
+      { signal: options.signal },
+    );
+    if (page === 0) sequence = Number(response.lastUserUpdateSequence);
+    for (const chat of response.chats) {
+      if (!chat.phoneChat) known = false;
+      byId.set(chat.id, convertProtoChat(chat));
+    }
+    pageToken = response.nextPageToken;
+    if (!pageToken) break;
+  }
+  const chats = known ? [...byId.values()].sort((a, b) => Date.parse(b.lastActive) - Date.parse(a.lastActive)) : [];
+  return { chats, known, complete: !pageToken, lastUserUpdateSequence: sequence };
 }
 
 /** How many chats the all-projects list asks for: the most recently active. */

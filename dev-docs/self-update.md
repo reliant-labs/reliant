@@ -212,8 +212,9 @@ daemon hands those pipes to the next image inside the exec itself.
   variable `main` removes.
 - **Take over** (`BackgroundJournal.Install`): the pid must be alive (a zombie
   counts), this process's child, and have the start time handed over. It keeps
-  its id, whole output and sequence numbers. One that cannot be taken over is
-  stopped, and its record says so.
+  its id, whole output and sequence numbers. It comes from the handoff alone: a
+  journal that lost its record, or cannot be used at all, loses no command. One
+  that cannot be taken over is stopped, and its record says so.
 - **Failed exec**: the owners take everything back (`Child.Thaw`).
 - **Still stopped by the swap**: foreground commands moved to the background.
   PTY terminals die too.

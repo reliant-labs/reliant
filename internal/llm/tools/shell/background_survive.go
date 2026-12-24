@@ -307,12 +307,13 @@ func (m *BackgroundManager) describe(process *BackgroundProcess, p *hotswap.Proc
 // takeOver registers a process the previous image handed over, under its own
 // id with its output so far, and reads on; resumeAdopted waits for it once the
 // journal is the manager's persistence. journaled is its output as the journal
-// has it. An error leaves it to the caller to report lost.
-func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWithSeq) error {
+// has it. On an error the process is stopped, and its record, still "running",
+// says it was lost.
+func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWithSeq) (*BackgroundProcess, error) {
 	var meta handoffMeta
 	if err := json.Unmarshal(p.Meta, &meta); err != nil {
 		hotswap.Abandon(p)
-		return err
+		return nil, err
 	}
 	lines := journaled
 	if f := p.Files[fileLines]; f != nil {
@@ -333,7 +334,7 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 	}
 	child, err := hotswap.AdoptChild(p, process.outputs[0], process.outputs[1], BackgroundWaitDelay)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	process.child, process.crosses = child, hotswap.CanHandOver(p.PID)
 	process.cmd = &exec.Cmd{Process: child.Process()}
@@ -343,7 +344,7 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 	defer m.mu.Unlock()
 	m.processes[process.ID] = process
 	m.adopted = append(m.adopted, process)
-	return nil
+	return process, nil
 }
 
 // resumeAdopted starts waiting for and journaling the processes taken over
