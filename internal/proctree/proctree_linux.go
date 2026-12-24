@@ -416,22 +416,29 @@ func (t *Tree) prepareCgroup(cmd *exec.Cmd, seq uint64) {
 // the sweep's to remove). The sequence moves past n, so this image never
 // names a new command's cgroup after one still in use.
 func (t *Tree) reattachCgroup(dir string) {
+	if ReserveCgroup(dir) && populated(dir) {
+		t.dir = dir
+	}
+}
+
+// ReserveCgroup keeps this image from giving the name of dir, a command cgroup
+// the previous image of this process made (Tree.Cgroup), to another command.
+// Reattach does it too; call this where a command may be prepared before then.
+// It reports whether dir is such a cgroup.
+func ReserveCgroup(dir string) bool {
 	rest, ok := strings.CutPrefix(filepath.Base(dir), fmt.Sprintf("%s%d-", cmdPrefix, os.Getpid()))
 	if !ok || !filepath.IsAbs(dir) || !strings.HasPrefix(dir, "/sys/fs/cgroup/") {
-		return
+		return false
 	}
 	seq, err := strconv.ParseUint(rest, 10, 64)
 	if err != nil {
-		return
+		return false
 	}
 	for {
 		cur := cgroupSeq.Load()
 		if cur >= seq || cgroupSeq.CompareAndSwap(cur, seq) {
-			break
+			return true
 		}
-	}
-	if populated(dir) {
-		t.dir = dir
 	}
 }
 

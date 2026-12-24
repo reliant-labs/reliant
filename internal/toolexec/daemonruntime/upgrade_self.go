@@ -699,8 +699,8 @@ func (d *daemonClient) waitForQuiet(ctx context.Context, idle time.Duration, ref
 	}
 }
 
-// selfDrain is the Drainer of an update: it lets running work finish until
-// deadline, then reports DRAINED, or declines when work is left and the
+// selfDrain is the Drainer of an update: it lets the running work that cannot
+// cross the exec (blockingWork) finish until deadline, then reports DRAINED, or declines when work is left and the
 // update may not cut it off. A forced update does not wait for background
 // processes. Terminals are still served while it drains, so it declines an
 // update that is not forced as soon as somebody has typed in one within the
@@ -714,7 +714,7 @@ func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced
 		if d.upgrade.onPoll != nil {
 			d.upgrade.onPoll()
 		}
-		running, bg := d.runningWork(), d.backgroundRunning()
+		running, bg := d.blockingWork(), d.backgroundRunning()
 		if !forced && d.upgrade.terminalIdleFor() < idle {
 			return running, fmt.Errorf("%w: a terminal was used while it drained", errSelfDrainDeclined)
 		}
