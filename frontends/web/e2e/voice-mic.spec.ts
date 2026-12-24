@@ -265,8 +265,8 @@ test.describe('on a phone', () => {
 });
 
 /** A call from the Phone page, on its own chat's page. */
-async function onCall(page: Page): Promise<void> {
-  await open(page, { at: '/phone' });
+async function onCall(page: Page, overlays: string[] = []): Promise<void> {
+  await open(page, { at: '/phone', overlays });
   await page.getByTestId('phone-call').click({ timeout: 30_000 });
   await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
   await expect(page.getByTestId('voice-hang-up')).toBeVisible();
@@ -325,6 +325,48 @@ for (const [where, size] of [['desktop', { width: 1280, height: 800 }], ['phone'
     });
   });
 }
+
+test.describe('Get started, on another page than the call', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('stays above everything the call shows there, as a pill and open', async ({ page }) => {
+    test.setTimeout(120_000);
+    const guide = page.getByTestId('setup-guide');
+    const over = async (testId: string) => {
+      const [above, row] = [await guide.boundingBox(), await page.getByTestId(testId).boundingBox()];
+      return !!above && !!row && above.y + above.height <= row.y;
+    };
+    const bothWays = async (testId: string) => {
+      await expect(guide).toHaveAttribute('data-state', 'collapsed');
+      await expect.poll(() => over(testId)).toBe(true);
+      await page.getByTestId('setup-guide-toggle').click();
+      await expect(guide).toHaveAttribute('data-state', 'expanded');
+      await expect.poll(() => over(testId)).toBe(true);
+    };
+    await onCall(page, ['setup-guide-collapsed']);
+    await server(page, { type: 'session', session_id: 's1', input_sample_rate: 16_000, output_sample_rate: 24_000, max_session_seconds: 1_800, resumed: false });
+    await server(page, { type: 'ready' });
+    await page.evaluate(() => Object.assign(window, { __saveDown: true }));
+    await server(page, { type: 'user_turn', turn_id: 1, text: 'Remember this.', eager: false });
+    await goTo(page, '/phone');
+    await bothWays('voice-away-bar');
+    await page.getByTestId('voice-hang-up').click({ timeout: 5_000 }); // refused if anything lies over it
+
+    // The next call, with a second row above its own: the first one's words are not saved.
+    await page.getByTestId('phone-call').click();
+    await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
+    await goTo(page, '/phone');
+    await expect(page.getByTestId('voice-away-bar')).toBeVisible({ timeout: 30_000 });
+    const unsaved = page.getByTestId('voice-earlier-unsaved');
+    await expect(unsaved.getByRole('button', { name: 'Retry' })).toBeVisible({ timeout: 30_000 });
+    await bothWays('voice-earlier-unsaved');
+    await page.evaluate(() => Object.assign(window, { __saveDown: false }));
+    await unsaved.getByRole('button', { name: 'Retry' }).click({ timeout: 5_000 });
+    await expect(unsaved).toHaveCount(0);
+    await page.getByTestId('voice-return').click({ timeout: 5_000 });
+    await expect(page).toHaveURL(/shop-chat-voice/);
+  });
+});
 
 test.describe('Escape during a call', () => {
   /** A call that is listening. */
