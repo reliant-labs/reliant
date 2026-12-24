@@ -151,7 +151,7 @@ func TestTerminalKeepsItsShellAcrossDaemonStreams(t *testing.T) {
 
 	authority := tokenauthority.NewMemory()
 	gateway, err := tools_daemon.New(tools_daemon.Deps{Refetch: chatupdates.NewFromORM(repo.ORM(), repo, nil), Logger: slog.Default(), Config: &config.Config{}, Projects: store.NewProjectExtStore(repo.ORM()), Access: projectaccess.NewFromORM(repo.ORM()), Installs: store.NewProjectDaemonExtStore(repo.ORM()), Catalogs: machinecatalog.NewFromORM(repo.ORM(), repo), Attachments: store.NewDaemonAttachmentExtStore(repo.ORM()), LocalModels: store.NewDaemonExtStore(repo.ORM()), Repo: rowreads.WithRepo(repo), Checkouts: store.NewProjectDaemonDetachmentExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM()),
-		StatePublisher: daemonstate.NewPublisher(nc)})
+		MachineStats: tools_daemon.MachineStatsSelection{}, StatePublisher: daemonstate.NewPublisher(nc)})
 	require.NoError(t, err)
 	bridge := toolexec.NewNATSToolBridge(nc, nil, gateway)
 	gateway.AddConnectionListener(bridge)
