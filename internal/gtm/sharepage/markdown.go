@@ -43,8 +43,8 @@ var (
 	plainParser    = goldmark.DefaultParser()
 )
 
-// linkRel is every link's rel: the page's reader learns nothing of us, and
-// the page vouches for nothing it links to.
+// linkRel is every link's rel: the site a link opens learns nothing of the
+// page, and the page vouches for nothing it links to.
 const linkRel = "noopener noreferrer nofollow"
 
 // renderMarkdown is an item's body as its page serves it: CommonMark and
