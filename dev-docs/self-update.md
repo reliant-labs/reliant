@@ -198,7 +198,9 @@ daemon hands those pipes to the next image inside the exec itself.
   other daemon is unchanged.
 - **Start gate**: the handoff first closes the manager's start gate. A start is
   then refused with `ErrRestartingForUpdate`, and closing waits for every start
-  already admitted, so the handoff misses none. A failed exec reopens it.
+  already admitted, so the handoff misses none. It waits 30 seconds at most:
+  a start stuck in the kernel must not hold an update for good. A failed exec
+  reopens it.
 - **Freeze** (`Child.Freeze`, inside the exec): this image stops reading and
   waiting. What it read is in the handoff, with unterminated lines; the rest
   stays in the pipe. A command that fills its pipe meanwhile blocks until the
