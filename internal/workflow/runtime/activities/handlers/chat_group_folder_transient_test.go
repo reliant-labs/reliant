@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/daemonoffline"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -91,8 +92,9 @@ func (g *groupTurns) turn(t *testing.T) (*requestShapeDriver, *reliantv1.GroupFo
 	repo := g.h.Repo()
 	driver := &requestShapeDriver{}
 	act := NewCallLLMActivity(CallLLMDeps{Mailbox: store.NewAgentMessageExtStore(repo.ORM()), ToolResults: toolCallsOf(repo), Store: catalogpintest.Repo(t, repo),
-		Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}),
-		Spawns:  store.NewToolCallExtStore(repo.ORM()), ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()}),
+		Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
+			Chats: &chataccess.MockService{}, Signaler: &threads.MockTemporalSignaler{}, ToolCanceler: &threads.MockToolCanceler{}}),
+		Spawns: store.NewToolCallExtStore(repo.ORM()), ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()}),
 		ConfigProvider: &staticConfigProvider{}, GroupFolders: store.NewStepExecutionExtStore(repo.ORM()),
 		DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 			return driver, nil
