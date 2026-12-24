@@ -1343,7 +1343,7 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 		// A trigger whose org's policy does not allow its integration is
 		// paused (org-policies §4.3). The API holds no schedule client, and an
 		// integration trigger's events have no schedule to pause.
-		WithAutoPause(triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo), nil))
+		WithAutoPause(triggers.NewAutoPause(triggers.NewPauser(repo, d.Publisher), nil))
 	in.Access = integrationAccess(d.GitHubAccess, d.LinearAccess)
 	return in, nil
 }
@@ -1535,7 +1535,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 	return worktreesweep.New(worktreesweep.NewStores(rowreads.Publishing(database, d.Publisher), worktrees), d.Router.NATSDaemonRouter).
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
-		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
+		WithGitRecovery(worktreesweep.NewInboxRecoveries(o, d.Publisher), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
 		WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.Publishing(database, d.Publisher)}).
 		WithUseStore(worktrees).
 		WithMachineSessions(rowreads.Publishing(database, d.Publisher)).
@@ -1547,7 +1547,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 				}
 			}).
 		WithLandedIdle(d.Settings.WorktreeLandedIdle).
-		WithReclaimMarks(worktrees, d.Settings.WorktreeReclaimQuiet, d.Settings.WorktreeReclaimGrace).
+		WithReclaimMarks(worktreesweep.NewInboxMarks(o, d.Publisher), d.Settings.WorktreeReclaimQuiet, d.Settings.WorktreeReclaimGrace).
 		WithLeaderLock(d.Locks), nil
 }
 

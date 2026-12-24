@@ -23,16 +23,24 @@ var howKindsAreAnnounced = map[reliantv1.InboxItemKind]string{
 	// Sent when created (the notify tool). Its expiry is silent.
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_NOTICE: announced,
 
-	// A run that fails, or works again, is announced
-	// (WorkflowStatusActivity.announceAutomationHealth). A source that needs a
-	// new sign-in and an attention incident are not.
+	// A run that fails or works again (announceAutomationHealth), a source
+	// that needs a new sign-in or got one (triggers.Stores), and an attention
+	// incident (recordAttention). An incident whose recovery lease runs out
+	// expires silently.
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING: partly,
+	// Recorded failed (triggers.Stores), launched again (triggers.LaunchLedger),
+	// paused by the system (triggers.NewPauser). A person's own pause, resume
+	// or delete is not announced.
+	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED: partly,
+	// Paused (triggers.NewPauser), to the automation's owner. The org's
+	// admins, who are shown it too, and its resume are not announced.
+	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT: partly,
+	// Marked, kept, approved, cancelled or reclaimed (worktreesweep.InboxMarks).
+	// Archiving or deleting a marked worktree by hand is not announced.
+	reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_MARKED: partly,
+	reliantv1.InboxItemKind_INBOX_ITEM_KIND_RECOVERY:        announced, // worktreesweep.InboxRecoveries
 
 	// Nothing sends core.RefetchInbox for these.
-	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED:         safetyNet,
-	reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_MARKED:                  safetyNet,
-	reliantv1.InboxItemKind_INBOX_ITEM_KIND_RECOVERY:                         safetyNet,
-	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT:        safetyNet,
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE:                          safetyNet,
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM:                 safetyNet,
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NEEDS_SETUP:           safetyNet,
