@@ -16,7 +16,7 @@ import (
 )
 
 // CheckProcessUse inspects same-owner Linux processes' cwd, executable, open
-// files and mapped files. Unreadable state is a hold, never absence, except for
+// files and mapped files, and every process's mounts (checkMountUse). Unreadable state is a hold, never absence, except for
 // an undumpable process the daemon accounts for or a known agent that never
 // holds a worktree (judgeUninspectable). This is a fresh observation, NOT an
 // OS write freeze; callers still re-inventory under daemon admission
@@ -194,7 +194,7 @@ procs:
 			return closeErr
 		}
 	}
-	return ctx.Err()
+	return checkMountUse(ctx, proc, roots)
 }
 func processZombie(base string) (bool, error) {
 	data, err := os.ReadFile(filepath.Join(base, "stat"))
