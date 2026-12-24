@@ -40,8 +40,11 @@ export function AttentionPanel({
     <section aria-labelledby="connectors-attention-heading" className="overflow-hidden rounded-xl border border-warning-border bg-card">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning-border bg-warning-surface px-4 py-3">
         <AlertTriangle className="size-4 shrink-0 text-warning-ink" aria-hidden="true" />
-        <h2 id="connectors-attention-heading" className="text-ui font-semibold text-foreground">
-          {heading}
+        <h2 id="connectors-attention-heading" aria-label={heading} className="text-ui font-semibold text-foreground">
+          <span className="max-sm:hidden">{heading}</span>
+          <span className="sm:hidden" aria-hidden="true">
+            {connectors === 1 ? "1 needs attention" : `${connectors} need attention`}
+          </span>
         </h2>
         <span className="ml-auto text-meta text-muted-foreground max-sm:hidden">Nothing changes until you click a button.</span>
       </div>

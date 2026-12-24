@@ -32,6 +32,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => hoisted.navigate,
   useSearch: () => hoisted.search,
+  useRouter: () => ({ history: { back: vi.fn() } }),
 }));
 vi.mock("@/hooks/trigger-queries", () => ({ useTriggers: () => ({ data: hoisted.triggers }) }));
 vi.mock("@/hooks/useOrgs", async (importOriginal) => ({

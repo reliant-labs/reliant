@@ -18,6 +18,7 @@ import { Highlight, MachineNeed, ReachLabel, StatusBadge } from "./connectorBits
 export function ConnectorRow({
   connector,
   open,
+  opensScreen = false,
   onToggle,
   projectName,
   projectId,
@@ -26,6 +27,8 @@ export function ConnectorRow({
 }: {
   connector: Connector;
   open: boolean;
+  /** The button leads to the connector's own screen (a phone), not a panel below. */
+  opensScreen?: boolean;
   onToggle: () => void;
   projectName: string;
   projectId?: string;
@@ -42,7 +45,7 @@ export function ConnectorRow({
         <button
           type="button"
           id={`${id}-button`}
-          aria-expanded={open}
+          aria-expanded={opensScreen ? undefined : open}
           aria-controls={open ? id : undefined}
           onClick={onToggle}
           className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-foreground/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:items-center md:gap-4"

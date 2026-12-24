@@ -18,11 +18,12 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Plus, Search, X } from "lucide-react";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { ChevronLeft, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { connectionErrorMessage } from "@/hooks/connection-queries";
+import { useNarrowViewport } from "@/hooks/useNarrowViewport";
 import { productsSentence, searchConnectors, type AddEntry, type Connector } from "@/lib/connectors";
 import { productGroups } from "@/lib/integrationProducts";
 import { connectorsPath } from "@/lib/paths";
@@ -34,7 +35,7 @@ import { useRestoreProject, SettingsProjectScope } from "../Settings/SettingsPro
 import { AccountsPanel } from "./AccountsPanel";
 import { AddConnectors, EntryButton, FirstVisit, type AddHandlers } from "./AddConnectors";
 import { AttentionPanel } from "./AttentionPanel";
-import { Highlight, MachineNeed } from "./connectorBits";
+import { Highlight, MachineNeed, StatusBadge } from "./connectorBits";
 import { ConnectorMark } from "./ConnectorMark";
 import { ConnectorRow, OtherWays } from "./ConnectorRow";
 import { IntegrationProducts } from "./IntegrationProducts";
@@ -47,8 +48,11 @@ import { useMcpActions } from "./useMcpActions";
 /** The route's page (routes.tsx): the view in the app's area chrome. */
 export function ConnectorsPage() {
   return (
-    <AreaShell areaPath={connectorsPath()} areaLabel="Connectors" areaNoun="connectors" learn="connectors">
-      <ConnectorsView />
+    // `wide` for a phone's narrower gutter; the page holds its own width.
+    <AreaShell areaPath={connectorsPath()} areaLabel="Connectors" areaNoun="connectors" learn="connectors" wide>
+      <div className="mx-auto w-full max-w-[60rem]">
+        <ConnectorsView />
+      </div>
     </AreaShell>
   );
 }
@@ -77,14 +81,36 @@ export function ConnectorsView() {
   // "Nothing connected" is only said once both halves have answered.
   const firstVisit = accounts.loaded && (tools.loaded || !project) && model.connectors.length === 0;
 
-  const toggle = (key: string) =>
+  // A phone opens a connector as its own screen, kept in the URL so Back
+  // returns to the list; a wider page opens rows in place.
+  const phone = useNarrowViewport();
+  const screen = useConnectorScreen();
+  const detail = phone ? model.connectors.find((connector) => connector.key === screen.key) : undefined;
+
+  const toggle = (key: string) => {
+    if (phone) {
+      screen.open(key);
+      return;
+    }
     setOpenKeys((current) => {
       const next = new Set(current);
       if (!next.delete(key)) next.add(key);
       return next;
     });
+  };
 
-  useOAuthReturn(model.connectors, (key) => setOpenKeys((current) => new Set(current).add(key)));
+  // Closing the phone's screen puts focus back on the row it came from.
+  const wasOpen = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const closed = !detail && wasOpen.current;
+    wasOpen.current = detail?.key;
+    if (closed) document.querySelector<HTMLElement>(`[data-testid="connector-${closed}"] button`)?.focus();
+  }, [detail]);
+
+  useOAuthReturn(model.connectors, (key) => {
+    if (phone) screen.open(key);
+    else setOpenKeys((current) => new Set(current).add(key));
+  });
 
   const handlers: AddHandlers = {
     onConnect: (entry) => entry.integration && account.connect(entry.integration),
@@ -148,7 +174,8 @@ export function ConnectorsView() {
         <ConnectorRow
           key={connector.key}
           connector={connector}
-          open={openKeys.has(connector.key)}
+          open={!phone && openKeys.has(connector.key)}
+          opensScreen={phone}
           onToggle={() => toggle(connector.key)}
           projectName={projectName}
           projectId={project?.id}
@@ -186,6 +213,33 @@ export function ConnectorsView() {
     ? model.add.accounts.filter((entry) => !model.featured.some((featured) => featured.key === entry.key))
     : model.add.accounts;
   const http = data.integrations.find((integration) => integration.id === "http" && integration.methods.some((method) => method.available));
+
+  if (detail) {
+    return (
+      <div className="space-y-5" data-testid="connectors-page" data-connector={detail.key}>
+        <header className="flex items-center gap-2 border-b border-border-subtle pb-3">
+          <button
+            type="button"
+            autoFocus
+            onClick={screen.close}
+            aria-label="Back to connectors"
+            className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronLeft className="size-5" aria-hidden="true" />
+          </button>
+          <ConnectorMark icon={detail.icon} name={detail.name} custom={detail.custom} className="h-9 w-9" />
+          <h1 className="min-w-0 break-words text-section text-foreground">{detail.name}</h1>
+          <span className="ml-auto shrink-0">
+            <StatusBadge status={detail.status} />
+          </span>
+        </header>
+        {loadFailures}
+        {panel(detail)}
+        {actions.dialogs}
+        {account.dialogs}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6" data-testid="connectors-page" data-onboarding="mcp-server">
@@ -379,6 +433,33 @@ export function ConnectorsView() {
       {account.dialogs}
     </div>
   );
+}
+
+/** The connector a phone shows as its own screen: `?connector=<key>`. */
+function useConnectorScreen() {
+  const navigate = useNavigate();
+  const router = useRouter();
+  const search = useSearch({ strict: false }) as Record<string, unknown>;
+  const key = typeof search.connector === "string" ? search.connector : undefined;
+  // Whether this page pushed the screen, so closing it can go back.
+  const pushed = useRef(false);
+  const to = (connector: string | undefined, replace: boolean) =>
+    void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, connector }), replace } as never);
+  return {
+    key,
+    open: (next: string) => {
+      pushed.current = true;
+      to(next, false);
+    },
+    close: () => {
+      if (pushed.current) {
+        pushed.current = false;
+        router.history.back();
+        return;
+      }
+      to(undefined, true);
+    },
+  };
 }
 
 /**
