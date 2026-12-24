@@ -4,7 +4,7 @@ import { Code, ConnectError, createContextKey, createContextValues, type Context
 import { currentSessionOwner, isCurrentSessionOwner } from "@/lib/auth/sessionOwner";
 import { getRouteOrgScope, whenRouteOrgSettled, type RouteOrgScope } from "@/lib/routeOrg";
 import { hasControlPlane } from "@/services/controlPlane/config";
-import { getActiveOrgId, isMachineCredentialUser, orgSegmentOf, useActiveOrgStore } from "@/store/activeOrgStore";
+import { getActiveOrgId, isMachineCredentialUser, useActiveOrgStore } from "@/store/activeOrgStore";
 
 /**
  * Set on a call that deliberately spans every org the caller is in, so the
@@ -50,19 +50,23 @@ function refused(message = NOT_YOURS): ConnectError {
   return new ConnectError(message, Code.FailedPrecondition);
 }
 
-/** Whether `scope`, where a page settled, is the org `segment` that the page was resolving. */
-function settledOn(scope: RouteOrgScope, segment: string): boolean {
-  const names = (org: string | null) => org?.toLowerCase() === segment.toLowerCase();
+/**
+ * Whether `scope`, where the page settled, confirms the org `segment` that was
+ * being resolved. A page outside the org tree confirms none, even when the
+ * tab's org has that name: the check the request waited for was abandoned.
+ */
+function confirms(scope: RouteOrgScope, segment: string): boolean {
+  const names = (org: string) => org.toLowerCase() === segment.toLowerCase();
   if (scope.kind === "member") return names(scope.org.id) || names(scope.org.slug);
   // Where there are no orgs, an org URL opens the org-less page (lib/orgRouting.ts).
-  if (!hasControlPlane || isMachineCredentialUser(useActiveOrgStore.getState().userId)) return true;
-  return names(getActiveOrgId()) || names(orgSegmentOf(getActiveOrgId()));
+  return !hasControlPlane || isMachineCredentialUser(useActiveOrgStore.getState().userId);
 }
 
 /**
  * The org for an implicit request: waits out a pending org page, refuses a
- * denied one. A request that waited is sent only for the page and the account
- * it was made on: a second navigation, or another account, does not take it over.
+ * denied one. A request that waited is sent only in the org and for the account
+ * it was made in: another org's page, a page outside the org tree or another
+ * account does not take it over. Another page of the same org does not lose it.
  */
 async function implicitOrg(): Promise<string | null> {
   let scope = getRouteOrgScope();
@@ -82,7 +86,7 @@ async function implicitOrg(): Promise<string | null> {
     // The page may have moved on since it settled: judge where it is now.
     scope = getRouteOrgScope();
     if (scope.kind === "pending") throw refused(MOVED_ON);
-    if (scope.kind !== "denied" && segment && !settledOn(scope, segment)) throw refused(MOVED_ON);
+    if (scope.kind !== "denied" && segment && !confirms(scope, segment)) throw refused(MOVED_ON);
   }
   if (scope.kind === "denied") throw refused();
   return requestOrgId();
