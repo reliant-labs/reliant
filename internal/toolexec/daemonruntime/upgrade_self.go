@@ -50,22 +50,23 @@ import (
 //     the daemon was going to install anyway.
 //  3. Or install while busy, as soon as everything running crosses the swap
 //     (ready): every tool call and background process goes on in the new
-//     image, and the terminals have been idle for quietIdle. Not before the
-//     gateway accepted this daemon.
+//     image, and no open terminal the swap would end was typed in for
+//     quietIdle. A terminal survives the swap (terminal_survive.go), except a
+//     credentials-none one, and any on macOS. Not before the gateway accepted
+//     this daemon.
 //  4. Or, when neither moment came within Host.AutoUpdateWithin (30 minutes
 //     by default) of the release becoming installable (staged, and past its
 //     soak), drain with work running that does not cross: an overdue install.
 //     It needs only that no background process the swap would stop is running
-//     and that the terminals have been idle for quietIdle. It drains for up to
-//     selfOverdueDrain instead. 0 turns this and step 3 off.
+//     and the same of terminals. It drains for up to selfOverdueDrain instead. 0 turns this and step 3 off.
 //  5. Drain (UPDATING): new tool calls and daemon commands are refused with
 //     the code their senders re-send on after the restart, and running ones
 //     that cannot cross the swap (blockingWork) may finish: until
 //     selfQuietDrain (only a request that arrived as the moment was seen can
 //     be running), selfOverdueDrain for an overdue install. If work is still
 //     running then, the update is declined, nothing is swapped, and the daemon
-//     goes back to STAGED and serves. Typing in a terminal declines it at
-//     once, since the swap would end that session. After a declined drain on a
+//     goes back to STAGED and serves. Typing declines it at once
+//     while a terminal is open that the swap would end. After a declined drain on a
 //     busy machine the next comes no sooner than selfOverdueRetry later, twice
 //     that after the next decline, and so on up to selfOverdueRetryMax. Only a
 //     forced one interrupts work. Just before the drain the daemon stages
@@ -204,6 +205,15 @@ func (u *upgradeDrain) markTerminalActivity() {
 func (u *upgradeDrain) idleFor() time.Duration {
 	return u.since(u.lastActivity.Load())
 }
+
+// selfUpdateExit is upgradeExit for the swap of a self-update.
+func (u *upgradeDrain) selfUpdateExit() {
+	u.selfExit.Store(true)
+	u.upgradeExit()
+}
+
+// selfExiting reports whether the runtime stops for a self-update's swap.
+func (u *upgradeDrain) selfExiting() bool { return u.selfExit.Load() }
 
 // terminalIdleFor is how long it has been since the last terminal use.
 func (u *upgradeDrain) terminalIdleFor() time.Duration {
@@ -472,10 +482,10 @@ func (d *daemonClient) installDue() (due time.Time, ok bool) {
 
 // ready reports whether the staged release installs now although the machine
 // is busy, because nothing running would notice: every tool call and
-// background process crosses the swap, and the terminals are idle. Not while
-// this daemon has yet to reach the gateway: a binary that was just swapped in
-// is unproven until then, and a quiet moment is soon enough for one that never
-// does. AutoUpdateWithin 0 asks for a quiet moment only.
+// background process crosses the swap, and no terminal it would end is in use.
+// Not while this daemon has yet to reach the gateway: a binary that was just
+// swapped in is unproven until then, and a quiet moment is soon enough for one
+// that never does. AutoUpdateWithin 0 asks for a quiet moment only.
 func (d *daemonClient) ready(idle time.Duration) bool {
 	select {
 	case <-d.registered.wait():
@@ -483,7 +493,7 @@ func (d *daemonClient) ready(idle time.Duration) bool {
 		return false
 	}
 	return d.host.AutoUpdateWithin > 0 && d.upgrade.mayDrainBusy() && !d.upgrade.soaking() &&
-		d.blockingWork() == 0 && d.backgroundRunning() == 0 && d.upgrade.terminalIdleFor() >= idle
+		d.blockingWork() == 0 && d.backgroundRunning() == 0 && !d.terminalsHoldInstall(idle)
 }
 
 // mayDrainBusy reports whether the wait after a declined busy drain is over.
@@ -497,7 +507,7 @@ func (u *upgradeDrain) mayDrainBusy() bool {
 // overdue reports whether the staged release installs now although the
 // machine is busy: past its bound and its soak, past the wait after a
 // declined overdue drain, with no background process the swap would stop
-// and the terminals idle. Running tool calls do not count: the drain lets
+// and no terminal it would end in use. Running tool calls do not count: the drain lets
 // them finish.
 func (d *daemonClient) overdue(idle time.Duration) bool {
 	due, ok := d.installDue()
@@ -506,7 +516,7 @@ func (d *daemonClient) overdue(idle time.Duration) bool {
 	}
 	u := &d.upgrade
 	return !u.clock().Before(due) && u.mayDrainBusy() && !u.soaking() &&
-		d.backgroundRunning() == 0 && u.terminalIdleFor() >= idle
+		d.backgroundRunning() == 0 && !d.terminalsHoldInstall(idle)
 }
 
 // runSelfUpdate stages, waits for a quiet moment (or its bound) and installs,
@@ -733,10 +743,11 @@ func (d *daemonClient) waitForQuiet(ctx context.Context, idle time.Duration, ref
 
 // selfDrain is the Drainer of an update: it lets the running work that cannot
 // cross the exec (blockingWork) finish until deadline, then reports DRAINED,
-// or declines when work is left and the update may not cut it off. A forced update does not wait for background
-// processes. Terminals are still served while it drains, so it declines an
+// or declines when work is left and the update may not cut it off. A forced
+// update does not wait for background processes. Terminals are still served while it drains, so it declines an
 // update that is not forced as soon as somebody has typed in one within the
-// quiet idle time (isTerminalActivity): the swap would end that session.
+// quiet idle time and one is open that the swap would end
+// (terminalsHoldInstall).
 func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced bool, version string) (int, error) {
 	_, _, poll, _ := d.upgrade.durations()
 	_, _, idle, _ := d.upgrade.selfDurations()
@@ -747,7 +758,7 @@ func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced
 			d.upgrade.onPoll()
 		}
 		running, bg := d.blockingWork(), d.backgroundRunning()
-		if !forced && d.upgrade.terminalIdleFor() < idle {
+		if !forced && d.terminalsHoldInstall(idle) {
 			return running, fmt.Errorf("%w: a terminal was used while it drained", errSelfDrainDeclined)
 		}
 		done := running == 0 && (bg == 0 || forced)
@@ -799,7 +810,7 @@ func (d *daemonClient) exitForSwap(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	u.upgradeExit()
+	u.selfUpdateExit()
 }
 
 // selfUpdateConfirm is called whenever the gateway accepts this daemon: a

@@ -110,6 +110,7 @@ func TestAutoUpdateOverdueDrainNeverCutsWorkOff(t *testing.T) {
 // process that cannot survive it, and a terminal in use.
 func TestAutoUpdateOverdueWaitsForWhatTheSwapWouldStop(t *testing.T) {
 	s := boundedDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"})
+	s.d.upgrade.terminalsEnd = func() bool { return true }
 	s.bg.Store(1)
 	s.start(t)
 	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
@@ -187,6 +188,7 @@ func TestAutoUpdateDoesNotInstallAWithdrawnRelease(t *testing.T) {
 // running call finished. The daemon serves again and installs later.
 func TestAutoUpdateOverdueDrainYieldsToTerminalUse(t *testing.T) {
 	s := boundedDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"})
+	s.d.upgrade.terminalsEnd = func() bool { return true }
 	s.d.results.start("build-1")
 	s.start(t)
 	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
@@ -216,6 +218,7 @@ func TestAutoUpdateOverdueDrainYieldsToTerminalUse(t *testing.T) {
 // 25 of 26 "a terminal was used" declines were such a connect, 2026-12-24.)
 func TestAutoUpdateOverdueDrainIgnoresATabReconnecting(t *testing.T) {
 	s := boundedDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"})
+	s.d.upgrade.terminalsEnd = func() bool { return true }
 	s.d.results.start("build-1")
 	s.start(t)
 	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
@@ -236,6 +239,7 @@ func TestAutoUpdateOverdueDrainIgnoresATabReconnecting(t *testing.T) {
 // Typing does decline the drain, through the same dispatch.
 func TestAutoUpdateOverdueDrainDeclinedByTyping(t *testing.T) {
 	s := boundedDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"})
+	s.d.upgrade.terminalsEnd = func() bool { return true }
 	s.d.results.start("build-1")
 	s.start(t)
 	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
@@ -259,6 +263,26 @@ func TestAutoUpdateQuietMomentIgnoresATabReconnecting(t *testing.T) {
 	assert.Zero(t, s.su.applies.Load())
 	s.clock.advance(time.Second)
 	s.waitInstalled(t)
+}
+
+// A terminal that crosses the swap holds nothing back, however busy: typing in
+// it neither keeps an overdue install waiting nor declines its drain.
+func TestAutoUpdateOverdueIgnoresTerminalsThatSurvive(t *testing.T) {
+	s := boundedDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"})
+	s.d.upgrade.terminalsEnd = func() bool { return false }
+	s.d.results.start("build-1")
+	s.start(t)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	s.clock.advance(testWithin)
+	s.receive(t, terminalInputMessage("ls\r"))
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_UPDATING)
+	s.receive(t, terminalInputMessage("ls\r"))
+	s.probe.waitForPolls(t, 5)
+	assert.True(t, s.d.upgrade.refusing(), "typing in a terminal that survives declined the drain")
+
+	s.d.results.hold("build-1", s.d.toolResponse("build-1", finished("done")), nil)
+	s.waitInstalled(t)
+	assert.EqualValues(t, 1, s.su.applies.Load())
 }
 
 // receive hands msg to the daemon as its stream does.
@@ -340,10 +364,17 @@ func TestAutoUpdateReady(t *testing.T) {
 		"a call that must end":   {func(s *selfUpdatingDaemon) { s.d.results.start("view-1") }, false},
 		"a daemon command":       {func(s *selfUpdatingDaemon) { s.d.upgrade.beginCommand("exec.run") }, false},
 		"a process it would end": {func(s *selfUpdatingDaemon) { s.bg.Store(1) }, false},
-		"a terminal in use":      {func(s *selfUpdatingDaemon) { s.d.upgrade.markTerminalActivity() }, false},
-		"the soak":               {func(s *selfUpdatingDaemon) { s.d.upgrade.soakEnd = selfEpoch.Add(time.Hour) }, false},
-		"quiet moments only":     {func(s *selfUpdatingDaemon) { s.d.host.AutoUpdateWithin = 0 }, false},
-		"a drain just declined":  {func(s *selfUpdatingDaemon) { s.d.upgrade.overdueRetryAt = selfEpoch.Add(time.Minute) }, false},
+		"a terminal in use it would end": {func(s *selfUpdatingDaemon) {
+			s.d.upgrade.terminalsEnd = func() bool { return true }
+			s.d.upgrade.markTerminalActivity()
+		}, false},
+		"a terminal in use that crosses": {func(s *selfUpdatingDaemon) {
+			s.d.upgrade.terminalsEnd = func() bool { return false }
+			s.d.upgrade.markTerminalActivity()
+		}, true},
+		"the soak":              {func(s *selfUpdatingDaemon) { s.d.upgrade.soakEnd = selfEpoch.Add(time.Hour) }, false},
+		"quiet moments only":    {func(s *selfUpdatingDaemon) { s.d.host.AutoUpdateWithin = 0 }, false},
+		"a drain just declined": {func(s *selfUpdatingDaemon) { s.d.upgrade.overdueRetryAt = selfEpoch.Add(time.Minute) }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := boundedDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true})

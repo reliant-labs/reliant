@@ -50,3 +50,23 @@ func TestSwapOffersOnlyWhatTheNextImageTakes(t *testing.T) {
 		})
 	}
 }
+
+// A revert can come while an owner is taking the previous image's processes.
+// One it took is handed over once, by the owner, and one it ended not at all:
+// a closed descriptor would fail the exec, and with it the revert.
+func TestSwapPassesOnOnlyWhatNobodyTook(t *testing.T) {
+	file := func() map[string]*os.File {
+		r, w, err := os.Pipe()
+		require.NoError(t, err)
+		t.Cleanup(func() { _, _ = r.Close(), w.Close() })
+		return map[string]*os.File{"f": r}
+	}
+	untouched := Process{Kind: KindTerminal, ID: "untouched", Files: file()}
+	taken := Process{Kind: KindTerminal, ID: "taken", Files: file()}
+	ended := Process{Kind: KindTerminal, ID: "ended", Files: file()}
+	closeAll(ended.Files)
+	sameID := Process{Kind: KindBackground, ID: "taken", Files: file()}
+
+	left := untaken([]Process{untouched, taken, ended, sameID}, []Process{taken})
+	require.Equal(t, []Process{untouched, sameID}, left)
+}

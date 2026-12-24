@@ -15,6 +15,7 @@ import { cn } from "../../lib/utils";
 import { useWorktreeStore } from "../../store/worktreeStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useChatList } from "../../hooks/chat-queries";
+import { chatListFailed } from "../../lib/chatListRecovery";
 import { CreateWorktreeModal } from "./CreateWorktreeModal";
 import { DiscoverWorktreesModal } from "./DiscoverWorktreesModal";
 import { WorktreesDiscoverHint } from "./WorktreesDiscoverHint";
@@ -84,7 +85,9 @@ export function WorktreesPanel({
 
   const currentProject = useProjectStore((state) => state.currentProject);
   const refreshCurrentProject = useProjectStore((state) => state.refreshCurrentProject);
-  const { data: chats = [] } = useChatList(currentProject?.id);
+  const chatsRead = useChatList(currentProject?.id);
+  const { data: chats = [] } = chatsRead;
+  const chatsFailed = chatListFailed(chatsRead);
   // First page on open; further pages on request. The panel is the one place
   // that lists workspaces for their own sake, so it is where paging lives.
   const {
@@ -185,6 +188,7 @@ export function WorktreesPanel({
       render: (_, { worktree }) => (
         <LinkedChatCell
           chats={chatsForWorkspace(chats, worktree.id)}
+          failed={chatsFailed}
           onOpen={(chat) => void openChat(chat)}
         />
       ),
@@ -382,10 +386,10 @@ export function WorktreesPanel({
 }
 
 /** The workspace's most recent chat, as a link that opens it. */
-function LinkedChatCell({ chats, onOpen }: { chats: Chat[]; onOpen: (chat: Chat) => void }) {
+function LinkedChatCell({ chats, failed, onOpen }: { chats: Chat[]; failed: boolean; onOpen: (chat: Chat) => void }) {
   const latest = chats[0];
   if (!latest) {
-    return <span className="text-xs text-muted-foreground">No chats</span>;
+    return <span className="text-xs text-muted-foreground">{failed ? "Couldn't load" : "No chats"}</span>;
   }
   const title = latest.title || "Untitled chat";
   return (

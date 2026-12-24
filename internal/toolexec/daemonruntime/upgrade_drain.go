@@ -146,9 +146,13 @@ type upgradeDrain struct {
 	selfWake     chan struct{}
 	lastActivity atomic.Int64
 	// terminalActivity is the last typing in a terminal: an overdue install
-	// still waits for the terminals to be idle, because an open terminal
-	// session does not survive the restart.
+	// still waits for the terminals to be idle while one is open that does
+	// not survive the restart (terminalsHoldInstall; terminalsEnd replaces
+	// its look at the sessions in tests).
 	terminalActivity atomic.Int64
+	terminalsEnd     func() bool
+	// selfExit is set when the runtime stops for a self-update.
+	selfExit atomic.Bool
 	// pendingSince is when this run first staged a release it has not
 	// installed; the install's bound (Host.AutoUpdateWithin) counts from
 	// it, or from the soak's end when that is later. overdueRetryAt is

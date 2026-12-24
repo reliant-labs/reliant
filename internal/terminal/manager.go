@@ -9,14 +9,17 @@
 package terminal
 
 import (
+	"errors"
 	"fmt"
-	"io"
+	"os"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aymanbagabas/go-pty"
 	"github.com/google/uuid"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/osutil"
 )
@@ -42,6 +45,15 @@ type Manager struct {
 	// and adding it are one step, and maxSessions is a hard bound.
 	createMu    sync.Mutex
 	maxSessions int
+	// handingOff: the sessions are going to the next daemon image, and no
+	// new one starts (HandOff). Guarded by createMu.
+	handingOff bool
+	// adoptMu is held from HandOff to its takeBack, and by AdoptInherited:
+	// a session of the previous image is either still to be taken, and
+	// passed on as it is, or one of sessions, never in between.
+	adoptMu sync.Mutex
+	// inputStopped refuses input (StopInput).
+	inputStopped atomic.Bool
 }
 
 // NewManager creates a new terminal manager
@@ -89,6 +101,9 @@ func (m *Manager) CreateSessionWith(workingDir string, userID string, opts Sessi
 
 	m.createMu.Lock()
 	defer m.createMu.Unlock()
+	if m.handingOff {
+		return nil, ErrRestartingForUpdate
+	}
 
 	// Free PTYs before opening one: at the cap, the pool may be what is
 	// exhausted.
@@ -122,15 +137,22 @@ func (m *Manager) CreateSessionWith(workingDir string, userID string, opts Sessi
 	session := &Session{
 		ID:         sessionID,
 		UserID:     userID,
-		PTY:        ptty,
 		WorkingDir: workingDir,
 		CreatedAt:  time.Now(),
 		LastActive: time.Now(),
 		done:       make(chan struct{}),
+		exited:     make(chan struct{}),
+		over:       make(chan struct{}),
 	}
-	if err := startShell(session, shell, args, workingDir, env, opts); err != nil {
+	if err := startShell(session, ptty, shell, args, workingDir, env, opts); err != nil {
 		ptty.Close()
 		return nil, err
+	}
+	if session.dev, err = newDevice(ptty); err != nil {
+		ptty.Close()
+		_ = session.Process().Kill()
+		go session.reap()
+		return nil, fmt.Errorf("failed to take over the PTY: %w", err)
 	}
 
 	// Steer the kernel OOM killer toward the terminal's shell (and, via
@@ -220,13 +242,24 @@ func (m *Manager) GetSession(sessionID string) (*Session, bool) {
 	return session, ok
 }
 
+// notFound is the answer for a session this daemon does not have. The
+// api-server recognizes the text and has the browser open a new shell.
+func notFound(sessionID string) error { return fmt.Errorf("session not found: %s", sessionID) }
+
 // CloseSession closes and cleans up a terminal session
 func (m *Manager) CloseSession(sessionID string) error {
 	m.mu.Lock()
 	session, ok := m.sessions[sessionID]
 	if !ok {
 		m.mu.Unlock()
-		return fmt.Errorf("session not found: %s", sessionID)
+		return notFound(sessionID)
+	}
+	session.mu.Lock()
+	frozen := session.frozen
+	session.mu.Unlock()
+	if frozen {
+		m.mu.Unlock()
+		return ErrRestartingForUpdate
 	}
 	delete(m.sessions, sessionID)
 	m.mu.Unlock()
@@ -238,28 +271,38 @@ func (m *Manager) CloseSession(sessionID string) error {
 func (m *Manager) cleanupSession(session *Session) error {
 	session.mu.Lock()
 	defer session.mu.Unlock()
+	return session.cleanup()
+}
 
-	// Signal done
+// closed reports whether the session was cleaned up. s.mu is held.
+func (s *Session) closed() bool {
 	select {
-	case <-session.done:
-		// Already closed
-		return nil
+	case <-s.done:
+		return true
 	default:
-		close(session.done)
+		return false
 	}
+}
+
+// cleanup is cleanupSession with session.mu held.
+func (s *Session) cleanup() error {
+	if s.closed() {
+		return nil
+	}
+	close(s.done)
 
 	var errs []error
 
 	// Close PTY
-	if session.PTY != nil {
-		if err := session.PTY.Close(); err != nil {
+	if s.dev != nil {
+		if err := s.dev.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
 			errs = append(errs, fmt.Errorf("close PTY: %w", err))
 		}
 	}
 
 	// Kill process if still running
-	if p := session.Process(); p != nil {
-		if err := p.Kill(); err != nil && err.Error() != "os: process already finished" {
+	if p := s.Process(); p != nil {
+		if err := p.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 			errs = append(errs, fmt.Errorf("kill process: %w", err))
 		}
 	}
@@ -270,96 +313,134 @@ func (m *Manager) cleanupSession(session *Session) error {
 	return nil
 }
 
-// monitorProcess monitors the shell process and cleans up on exit
+// exitLinger is how long a session whose shell has exited is kept for a
+// subscriber to read the end of its output.
+const exitLinger = 3 * time.Minute
+
+// monitorProcess sees the shell exit and lets its reader finish the output,
+// which ends the session (finish). With no reader, it ends after exitLinger.
+//
+// The shell is not reaped before that: until then its exit code stays in the
+// kernel, for the next daemon image if this one is replaced.
 func (m *Manager) monitorProcess(session *Session) {
-	if session.Process() == nil {
+	p := session.Process()
+	if p == nil {
 		return
 	}
-
-	_ = session.wait() // Wait for process to exit
-
-	// Clean up session
-	m.mu.Lock()
-	delete(m.sessions, session.ID)
-	m.mu.Unlock()
-
-	if err := m.cleanupSession(session); err != nil {
-		logging.Warn("[Terminal] Cleanup errors", "sessionID", session.ID[:8], "error", err)
+	if hotswap.WaitExited(p.Pid) != nil {
+		// Its exit cannot be seen without collecting it (Windows).
+		session.exitCode, session.collected = session.reap(), true
 	}
+	session.mu.Lock()
+	close(session.exited)
+	if session.subscribed() {
+		_ = session.dev.SetReadDeadline(time.Now()) // it goes on until the end (read)
+	}
+	session.mu.Unlock()
+	session.dev.shellExited()
+
+	linger := exitLinger
+	if !stoppableReads {
+		linger = exitDrain // its reader may wait for ever on a process left behind
+	}
+	for {
+		select {
+		case <-session.over:
+			return
+		case <-session.done: // closed: nobody reads the rest
+		case <-time.After(linger):
+			session.mu.Lock()
+			reading := stoppableReads && session.subscribed()
+			session.mu.Unlock()
+			if reading {
+				continue
+			}
+		}
+		if m.finish(session) {
+			return
+		}
+	}
+}
+
+// finish collects the shell's status and ends its session, and returns once
+// that is done. It reports false when the next daemon image is to do it.
+func (m *Manager) finish(session *Session) bool {
+	if !session.hasExited() {
+		// Closed, or its output cannot be read: the shell goes too.
+		_ = session.Process().Kill()
+		<-session.exited
+	}
+	session.mu.Lock()
+	if session.frozen {
+		session.mu.Unlock()
+		return false
+	}
+	session.reaping = true
+	session.mu.Unlock()
+	session.finishOnce.Do(func() {
+		if !session.collected {
+			session.exitCode = session.reap()
+		}
+		m.mu.Lock()
+		if m.sessions[session.ID] == session {
+			delete(m.sessions, session.ID)
+		}
+		m.mu.Unlock()
+		if err := m.cleanupSession(session); err != nil {
+			logging.Warn("[Terminal] Cleanup errors", "sessionID", session.ID, "error", err)
+		}
+		close(session.over)
+	})
+	return true
 }
 
 // Resize resizes the terminal
 func (m *Manager) Resize(sessionID string, cols, rows uint16) error {
 	session, ok := m.GetSession(sessionID)
 	if !ok {
-		return fmt.Errorf("session not found: %s", sessionID)
+		return notFound(sessionID)
 	}
 
-	session.mu.Lock()
-	defer session.mu.Unlock()
-
-	if session.PTY == nil {
-		return fmt.Errorf("PTY not available")
-	}
-
-	err := session.PTY.Resize(int(cols), int(rows))
-	if err != nil {
+	if err := session.dev.Resize(int(cols), int(rows)); err != nil {
 		return fmt.Errorf("failed to resize: %w", err)
 	}
 	return nil
 }
 
+var errInputStopped = errors.New("the daemon is stopping")
+
+// StopInput ends every Write that waits for a program to read its terminal,
+// and refuses further ones until Resume. The daemon's runtime could not stop
+// otherwise: it writes on the goroutine that reads its gateway stream.
+func (m *Manager) StopInput() {
+	m.inputStopped.Store(true)
+	for _, session := range m.ListSessions() {
+		if session.dev != nil {
+			_ = session.dev.SetWriteDeadline(time.Now())
+		}
+	}
+}
+
+// Resume takes input again.
+func (m *Manager) Resume() { m.inputStopped.Store(false) }
+
 // Write writes data to the PTY
 func (m *Manager) Write(sessionID string, data []byte) error {
 	session, ok := m.GetSession(sessionID)
 	if !ok {
-		return fmt.Errorf("session not found: %s", sessionID)
+		return notFound(sessionID)
 	}
-
-	session.mu.Lock()
-	defer session.mu.Unlock()
-
-	if session.PTY == nil {
-		return fmt.Errorf("PTY not available")
+	session.writeMu.Lock()
+	defer session.writeMu.Unlock()
+	_ = session.dev.SetWriteDeadline(time.Time{})
+	if m.inputStopped.Load() { // after the line above, whose deadline StopInput's replaces
+		return errInputStopped
 	}
-
-	_, err := session.PTY.Write(data)
-	if err != nil {
+	if _, err := session.dev.Write(data); err != nil {
 		return fmt.Errorf("failed to write to PTY: %w", err)
 	}
-
-	session.LastActive = time.Now()
+	session.touch()
 	return nil
-}
-
-// Read reads data from the PTY
-func (m *Manager) Read(sessionID string, buf []byte) (int, error) {
-	session, ok := m.GetSession(sessionID)
-	if !ok {
-		return 0, fmt.Errorf("session not found: %s", sessionID)
-	}
-
-	session.mu.Lock()
-	pty := session.PTY
-	session.mu.Unlock()
-
-	if pty == nil {
-		return 0, fmt.Errorf("PTY not available")
-	}
-
-	n, err := pty.Read(buf)
-
-	if err != nil && err != io.EOF {
-		return n, err
-	}
-
-	if n > 0 {
-		session.mu.Lock()
-		session.LastActive = time.Now()
-		session.mu.Unlock()
-	}
-
-	return n, err
 }
 
 // ListSessions returns all active sessions.

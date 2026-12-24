@@ -57,15 +57,16 @@ const (
 	outcomeSubscribeFailed       = "subscribe_failed"
 
 	// An open session ended.
-	outcomeClientClosed   = "client_closed"   // the browser sent a normal or going-away close
-	outcomeClientGone     = "client_gone"     // the connection dropped without a close frame
-	outcomePingTimeout    = "ping_timeout"    // no pong (or anything else) within the pong timeout
-	outcomeShellExited    = "shell_exited"    // the shell exited; terminal.exit_code says how
-	outcomeDaemonError    = "daemon_error"    // the daemon reported an error on the output stream
-	outcomeOutputEnded    = "output_ended"    // the daemon's output stream ended without an exit
-	outcomeOutputOverflow = "output_overflow" // an output hop fell behind; the session ended rather than lose bytes
-	outcomeInputFailed    = "input_failed"    // forwarding input or a resize to the daemon failed
-	outcomeServerDraining = "server_draining" // this server is shutting down (close 1012)
+	outcomeClientClosed   = "client_closed"    // the browser sent a normal or going-away close
+	outcomeClientGone     = "client_gone"      // the connection dropped without a close frame
+	outcomePingTimeout    = "ping_timeout"     // no pong (or anything else) within the pong timeout
+	outcomeShellExited    = "shell_exited"     // the shell exited; terminal.exit_code says how
+	outcomeDaemonError    = "daemon_error"     // the daemon reported an error on the output stream
+	outcomeSessionGone    = wsErrorSessionGone // the daemon no longer has the session
+	outcomeOutputEnded    = "output_ended"     // the daemon's output stream ended without an exit
+	outcomeOutputOverflow = "output_overflow"  // an output hop fell behind; the session ended rather than lose bytes
+	outcomeInputFailed    = "input_failed"     // forwarding input or a resize to the daemon failed
+	outcomeServerDraining = "server_draining"  // this server is shutting down (close 1012)
 )
 
 // errorOutcomes are the outcomes that are a fault of ours or the daemon's,
