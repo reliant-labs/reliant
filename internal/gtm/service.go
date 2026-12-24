@@ -49,6 +49,9 @@ type service struct {
 	// creator it was first opened (nil: recorded only).
 	shareOrigin  string
 	shareNotices ShareNotices
+	// deploymentOrgs are the orgs Deps.Cfg allowed_org_ids names
+	// (SharedContent.DeploymentOrg).
+	deploymentOrgs []string
 	// blogHost publishes the hosted blog (nil: unavailable).
 	blogHost BlogHost
 	// evidence checks an agent's evidence for a fact (nil: an agent cannot
@@ -79,6 +82,8 @@ func New(deps Deps) Service {
 		shareOrigin = ""
 	}
 	return &service{
+		deploymentOrgs: featuregate.ParseOrgIDs(deps.Cfg.GetAllowedOrgIds()),
+
 		shareOrigin:  shareOrigin,
 		shareNotices: deps.ShareNotices,
 		store:        deps.Store,

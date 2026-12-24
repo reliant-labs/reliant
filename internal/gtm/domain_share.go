@@ -203,7 +203,11 @@ type SharedContent struct {
 	BodyMD string
 	// PerRecipient is whether the link was made for one person.
 	PerRecipient bool
-	ExpiresAt    *time.Time
+	// DeploymentOrg is whether the link's org is one the deployment itself
+	// names (GtmConfig.allowed_org_ids), not one granted GTM or that turned
+	// it on: only such an org's page may carry the Reliant letterhead.
+	DeploymentOrg bool
+	ExpiresAt     *time.Time
 	// An asset link's file: its name, type and size, whether it is shown
 	// inline (images and video), and whether it may be downloaded.
 	Filename      string
