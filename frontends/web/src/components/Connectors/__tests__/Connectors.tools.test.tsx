@@ -206,6 +206,17 @@ describe("Connectors: an opened tool", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Remove server" }));
     await waitFor(() => expect(rpc.uninstall).toHaveBeenCalledWith(expect.objectContaining({ name: "playwright" })));
   });
+
+  // UninstallServer deletes the name from every scope, and the list shows only the winning one.
+  it("says a project's server is also removed from the whole machine if it is saved there", async () => {
+    rpc.list.mockResolvedValue({ servers: [{ ...playwright, scope: ConfigScope.PROJECT }] });
+    renderPage();
+    const tool = await openPlaywright();
+    await userEvent.click(within(tool).getByRole("button", { name: "Remove playwright" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("removed from shop, with the settings saved for it.");
+    expect(dialog).toHaveTextContent("also saved for all projects on alex-laptop, it is removed there too");
+  });
 });
 
 describe("Connectors: settings edit what the installed server really reads", () => {

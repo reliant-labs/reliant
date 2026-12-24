@@ -172,10 +172,13 @@ export function ToolPanel({
       <ConfirmationDialog
         open={removing}
         title={`Remove ${server.name}?`}
+        // UninstallServer deletes the name from all three config files, not
+        // only the one it is listed from, and the list does not say when a
+        // project's server hides one saved for the whole machine.
         description={
           scope === ConfigScope.GLOBAL
             ? `It is removed from every project on ${onMachine}, with the settings saved for it.`
-            : `It is removed from ${projectName}, with the settings saved for it.`
+            : `It is removed from ${projectName}, with the settings saved for it. If ${server.name} is also saved for all projects on ${onMachine}, it is removed there too.`
         }
         confirmLabel="Remove server"
         onCancel={() => {
