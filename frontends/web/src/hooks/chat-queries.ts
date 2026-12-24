@@ -5,6 +5,7 @@ import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { currentSessionOwner, isCurrentSessionOwner, type SessionOwner } from "../lib/auth/sessionOwner";
 import { getOrgScope, orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
 import { chatListScope, EMPTY_CHAT_SCOPE, groupChatListScope, projectIdsOfScope, scopeListsProject } from "../lib/chatProjectFilter";
+import { CHAT_LISTS_KEY, unavailableListInterval } from "../lib/chatListRecovery";
 import { queryClient } from "../lib/query-client";
 import { chatServiceKeys, chatServiceQueries } from "./chat-service-hooks_gen";
 import type { StartChatRequest, UpdateChatRequest } from "../types/api";
@@ -24,7 +25,7 @@ export const NO_ORG_SCOPE = "*no-org*";
 
 export const chatKeys = {
   all: ["chats"] as const,
-  lists: () => [...chatKeys.all, "list"] as const,
+  lists: () => CHAT_LISTS_KEY,
   /**
    * One project's list, or every project's when `projectId` is null/undefined,
    * in `orgId` (by default the tab's org, lib/orgScope). The org is part of
@@ -187,6 +188,7 @@ export function upsertChatInListCache(
   const resolvedProjectId = projectId ?? chat.projectId;
   if (!resolvedProjectId) return;
   if (!chatInOrg(chat, orgId)) return;
+  if (chat.phoneChat) return; // no project's list has it: hooks/phone-queries
 
   queryClient.setQueryData(
     chatKeys.list(null, orgId),
@@ -580,6 +582,8 @@ export function useArchivedChats({ enabled = true }: { enabled?: boolean } = {})
       chatServiceQueries.listArchivedChatsInfinite(orgRequest({ pageSize: ARCHIVED_CHATS_PAGE_SIZE }, org.orgId), {
         enabled: enabled && orgQueryEnabled(org),
         select: toArchivedChats,
+        // Its key is a generated one, which the chat lists' defaults do not cover.
+        refetchInterval: unavailableListInterval,
       }),
       org,
     ),

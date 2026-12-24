@@ -64,6 +64,7 @@ const ROWS: Record<string, Row> = {
   },
   newChatPath: { build: () => paths.newChatPath(), url: "/new", template: "/new" },
   inboxPath: { build: () => paths.inboxPath(), url: "/inbox", template: "/inbox" },
+  phonePath: { build: () => paths.phonePath(), url: "/phone", template: "/phone" },
   gtmPath: { build: () => paths.gtmPath("campaigns"), url: "/gtm/campaigns", template: "/gtm/campaigns" },
   gtmLibraryPath: { build: () => paths.gtmLibraryPath("e-1"), url: "/gtm/strategy?view=library&entry=e-1" },
   gtmCampaignPath: {
@@ -172,6 +173,7 @@ const ROWS: Record<string, Row> = {
     params: { workflowName: "fix-my-pr" },
   },
   mobileInboxPath: { build: () => paths.mobileInboxPath(), url: "/m/inbox", template: "/m/inbox" },
+  mobilePhonePath: { build: () => paths.mobilePhonePath(), url: "/m/phone", template: "/m/phone" },
   mobileRunsPath: { build: () => paths.mobileRunsPath(), url: "/m/runs", template: "/m/runs" },
   mobileAutomationPath: {
     build: () => paths.mobileAutomationPath("t-1"),
@@ -224,6 +226,7 @@ const ORG_URLS: Record<string, string> = {
   threadPath: "/o/acme/c/c-1/t/t-1",
   newChatPath: "/o/acme/new",
   inboxPath: "/o/acme/inbox",
+  phonePath: "/o/acme/phone",
   gtmPath: "/o/acme/gtm/campaigns",
   gtmLibraryPath: "/o/acme/gtm/strategy?view=library&entry=e-1",
   gtmCampaignPath: "/o/acme/gtm/campaigns/cmp-1",

@@ -4,6 +4,7 @@ package toolexec
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/reliant-labs/reliant/internal/groupworkspace"
@@ -33,9 +34,24 @@ func EnsureGroupWorkspace(ctx context.Context, router DaemonRouter, userID strin
 	}
 	var resp groupworkspace.EnsureResponse
 	if err := json.Unmarshal(raw, &resp); err != nil {
-		return nil, fmt.Errorf("unmarshal %s response: %w", groupworkspace.EnsureCommand, err)
+		return nil, fmt.Errorf("%w: unreadable %s answer: %v", errDaemonReportedFailure, groupworkspace.EnsureCommand, err)
 	}
 	return &resp, nil
+}
+
+// GroupWorkspaceUnanswered reports whether a failed EnsureGroupWorkspace says
+// nothing about the folder: the daemon refused it for a moment
+// (ErrRecoveryFinalizing), or gave no answer at all (a timeout, a dropped
+// connection, a machine that is away, a cancelled caller). Asking again may
+// work, and the folder is still what the last answer said. False for the
+// daemon's own failure (one too old for the command included), an answer that
+// cannot be read, and when the user has no such machine: waiting on those
+// would hold the chat up for good.
+func GroupWorkspaceUnanswered(err error) bool {
+	if err == nil || IsNoDaemon(err) {
+		return false
+	}
+	return !errors.Is(err, errDaemonReportedFailure) || IsRecoveryFinalizing(err)
 }
 
 // RemoveGroupWorkspace asks the daemon selector reaches to remove a group

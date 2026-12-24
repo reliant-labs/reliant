@@ -106,6 +106,8 @@ const chat = (id: string, over: Record<string, unknown> = {}) => ({
 const CHATS = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 const MAIN_WORKTREES = [{ id: "w-main", name: "main", branch: "main", path: "/p/api", isMain: true, projectId: "p-api" }];
 
+vi.mock("../../Phone/PhoneNavItem", () => ({ PhoneNavItem: () => null }));
+vi.mock("../../../hooks/phone-queries", () => ({ usePhoneNeedsYou: () => 0 }));
 vi.mock("../../../hooks/chat-queries", () => ({
   useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({

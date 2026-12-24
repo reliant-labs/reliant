@@ -36,12 +36,14 @@ import {
   mobileInboxPath,
   mobileMachinesPath,
   mobileNewChatPath,
+  mobilePhonePath,
   mobileRunsPath,
   mobileSearchPath,
   mobileSettingsPath,
   mobileWorkflowPath,
   mobileWorkflowsPath,
   newChatPath,
+  phonePath,
   runPath,
   runsPath,
   sandboxesPath,
@@ -52,6 +54,7 @@ import {
 import { orgFreePath } from "@/lib/paths/org";
 
 import { InboxNavItem, SandboxesHousekeepingDot } from "../../inbox/InboxNavItem";
+import { PhoneNavItem } from "../../Phone/PhoneNavItem";
 import { MobileInstallMenuItem } from "../../Mobile/MobileInstallMenuItem";
 import { MobileNavChatList } from "../../Mobile/MobileNavChatList";
 import { hybridNav } from "./navConfig";
@@ -86,6 +89,7 @@ export function desktopPathOfMobile(pathname: string): string {
   if (path === mobileHomePath() || path === mobileChatsPath()) return homePath();
   if (path === mobileNewChatPath()) return newChatPath();
   if (atOrBelow(path, mobileInboxPath())) return inboxPath();
+  if (atOrBelow(path, mobilePhonePath())) return phonePath();
   if (atOrBelow(path, mobileRunsPath())) return runsPath();
   // One workflow's screen is that workflow's page in the Library; the catalog is the Library.
   const workflowPrefix = mobileWorkflowPath("");
@@ -153,10 +157,11 @@ export function MobileHybridNav({
       // The chats inline, as the shell's drawer lists them under Agents (the phone's own list: Mobile/MobileNavChatList).
       "chat-list": (layout) => <MobileNavChatList {...layout} onOpen={(href) => navigate(href)} />,
       inbox: () => <InboxNavItem href={inboxPath()} onOpen={() => navigate(inboxPath())} current={isAtOrBelow(pathname, inboxPath())} />,
+      phone: () => <PhoneNavItem pathname={pathname} onOpen={(href) => navigate(href)} onCall={closeAfterPick} />,
       "sandboxes-housekeeping": () => <SandboxesHousekeepingDot />,
       "host-actions": () => <MobileInstallMenuItem />,
     }),
-    [navigate, pathname],
+    [navigate, pathname, closeAfterPick],
   );
   return (
     <ShellNavColumn

@@ -19,8 +19,8 @@
  * The chat is created when the call starts, not on the first spawn: the
  * transcript (transcriptWriter.ts) needs a home from the first second, and
  * starting it wakes the project's machine, so the first spawn does not wait
- * for it. Starting a call from a voice chat continues that chat instead
- * (isVoiceChat).
+ * for it. The server marks it as a phone chat (Chat.phone_chat), and calling
+ * again in it continues it instead.
  *
  * AN ORDINARY CHAT. A call started from any other of the person's chats is in
  * that chat (join): its own agent, on its own model, is not the delegate and
@@ -60,7 +60,7 @@ import type { QuestionService, QuestionInfo } from "../../gen/reliant/v1/questio
 import { buildWorkflowParamsPayload } from "../../hooks/chat-model";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { askUserQuestionItems, parseAskUserMetadata } from "../Chat/askUserUtils";
-import { activityOf, bySeq, chatView, textOf, type WithText } from "./chatView";
+import { activityOf, bySeq, chatView, textOf } from "./chatView";
 import { createHandOff } from "./handOff";
 import { RELAY_PREFIX, relayAnswer, relayMessage, type RelayedRequest } from "./relayAnswer";
 import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
@@ -85,10 +85,13 @@ export type RelayedTool = (typeof RELAYED_TOOLS)[number];
  */
 export const CHAT_AGENT_TOOLS = ["spawn_send", "spawn_status", "spawn_stop", "websearch", "view", "write", "recall", "remember"];
 
-/** A voice chat's title starts with this (isVoiceChat). */
+/** A phone chat's title starts with this until it has one of its own. */
 export const VOICE_CHAT_TITLE_PREFIX = "Voice call";
 
-/** The first message of a new voice chat. */
+/**
+ * The first message of a new voice chat. Fixed: a server also knows a call by
+ * exactly this text (core.PhoneChatOpening).
+ */
 export const VOICE_CHAT_BOOTSTRAP = "A voice call started in this chat. Wait for voice call requests.";
 
 /**
@@ -137,21 +140,6 @@ export interface VoiceChatOptions {
 export function voiceChatTitle(at: Date = new Date()): string {
   const when = at.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return `${VOICE_CHAT_TITLE_PREFIX} · ${when}`;
-}
-
-/**
- * Whether a chat was made by a call, so its agent is the call's delegate: by
- * its title, or, once renamed, by what only a call writes into it (its first
- * message, a relayed request). Spoken turns say nothing: a call in an
- * ordinary chat leaves those too. The one test the app uses.
- */
-export function isVoiceChat(chat: { title?: string | null; messages?: ReadonlyArray<WithText & Pick<Message, "role">> }): boolean {
-  if ((chat.title ?? "").startsWith(VOICE_CHAT_TITLE_PREFIX)) return true;
-  return (chat.messages ?? []).some((m) => {
-    if (m.role !== MessageRole.USER) return false;
-    const text = textOf(m);
-    return text === VOICE_CHAT_BOOTSTRAP || text.startsWith(RELAY_PREFIX);
-  });
 }
 
 function errorAnswer(message: string): string {
@@ -309,6 +297,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
           }),
         } : { generalChat: true }),
         ...(opts.orgId ? { orgId: opts.orgId } : {}),
+        phoneChat: true,
         title,
         messages: [{ role: MessageRole.USER, content: VOICE_CHAT_BOOTSTRAP }],
         clientMessageId: newId(),
