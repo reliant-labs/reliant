@@ -19,7 +19,7 @@
  * memberOnly (lib/routeOrg.ts), so nothing below can redirect the URL away.
  */
 
-import { type ComponentType, type ReactNode } from 'react'
+import { useLayoutEffect, type ComponentType, type ReactNode } from 'react'
 import { createRoute, Navigate, useRouterState, type AnyRoute } from '@tanstack/react-router'
 
 import { LoadingSpinner } from './components/Layout/LoadingSpinner'
@@ -27,13 +27,27 @@ import { OrgLayout } from './components/Orgs/OrgLayout'
 import { defaultOrgRoutingDeps, resolveOrgRoute, type OrgRoutingDeps } from './lib/orgRouting'
 import { homePath } from './lib/paths'
 import { inOrgOfPath } from './lib/paths/org'
-import { currentRouteOrgEpoch, ORG_ROUTE_ID, useRouteOrgScope, type OrgRouteContext } from './lib/routeOrg'
+import { currentRouteOrgEpoch, ORG_ROUTE_ID, settleRouteOrgScope, useRouteOrgScope, type OrgRouteContext, type OrgRouteState } from './lib/routeOrg'
 
 export interface OrgLayoutRouteOptions {
   /** The shell's sign-in guard, around the pages the layout renders itself. */
   Guard: ComponentType<{ children: ReactNode }>
   /** What the resolution reads; tests swap it. */
   deps?: OrgRoutingDeps
+}
+
+/**
+ * The layout's answer once the page's org scope agrees with it, else null: a
+ * page must not render, and send its first requests, while the scope still
+ * says pending or refused. A slow answer arrives after the router's commit
+ * hooks ran, so it is settled here (lib/routeOrg.ts).
+ */
+function useSettledOrgRoute({ orgRoute, orgRouteEpoch }: OrgRouteContext): OrgRouteState | null {
+  const scope = useRouteOrgScope((s) => s.scope.kind)
+  useLayoutEffect(settleRouteOrgScope, [orgRoute, orgRouteEpoch, scope])
+  if (scope === 'pending' || orgRouteEpoch !== currentRouteOrgEpoch()) return null
+  if (orgRoute.kind === 'member' && scope === 'denied') return null
+  return orgRoute
 }
 
 export function createOrgLayoutRoute<TParent extends AnyRoute>(getParentRoute: () => TParent, { Guard, deps = defaultOrgRoutingDeps }: OrgLayoutRouteOptions) {
@@ -43,19 +57,17 @@ export function createOrgLayoutRoute<TParent extends AnyRoute>(getParentRoute: (
     beforeLoad: ({ params, location, preload }) => resolveOrgRoute(params.org, location, { preload, deps }),
     pendingComponent: LoadingSpinner,
     component: function OrgLayoutRoute() {
-      const { orgRoute, orgRouteEpoch } = route.useRouteContext() as OrgRouteContext
-      const pending = useRouteOrgScope((s) => s.scope.kind === 'pending')
-      if (pending || orgRouteEpoch !== currentRouteOrgEpoch()) return <LoadingSpinner />
+      const orgRoute = useSettledOrgRoute(route.useRouteContext() as OrgRouteContext)
+      if (!orgRoute) return <LoadingSpinner />
       return <OrgLayout state={orgRoute} Guard={Guard} />
     },
     // A path under the org that this host does not mount: the org's home in a
     // member org; the layout's own page (no access, sign in) otherwise, never
     // a redirect out of it.
     notFoundComponent: function OrgNotFound() {
-      const { orgRoute, orgRouteEpoch } = route.useRouteContext() as OrgRouteContext
+      const orgRoute = useSettledOrgRoute(route.useRouteContext() as OrgRouteContext)
       const pathname = useRouterState({ select: (s) => s.location.pathname })
-      const pending = useRouteOrgScope((s) => s.scope.kind === 'pending')
-      if (pending || orgRouteEpoch !== currentRouteOrgEpoch()) return <LoadingSpinner />
+      if (!orgRoute) return <LoadingSpinner />
       if (orgRoute.kind === 'member') return <Navigate to={inOrgOfPath(pathname, homePath())} replace />
       return <OrgLayout state={orgRoute} Guard={Guard} />
     },

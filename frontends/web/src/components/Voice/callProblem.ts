@@ -5,6 +5,7 @@
  * the one action it offers. Pure, so every code is tested without the UI.
  */
 
+import { isElectron } from "../../lib/constants";
 import { settingsPath } from "../../lib/paths";
 import type { MicProblem } from "./audio";
 import type { SessionEndReason, SessionErrorCode } from "./voiceProtocol";
@@ -52,6 +53,14 @@ function micHelp(problem: MicProblem, ctx: ProblemContext): CallProblem {
   }
   return { title: "The microphone could not be opened.", detail: "Close other apps using it, then try again.", action: { kind: "retry", label: "Try again" } };
 }
+
+const here = (): ProblemContext => ({ electron: isElectron(), mac: /mac/i.test(navigator.platform || navigator.userAgent) });
+
+/** Why the microphone could not be opened, and what to do about it. */
+export const micProblemNotice = (problem: MicProblem): CallProblem => micHelp(problem, here());
+
+/** `title`, with what to do about it when it is a matter of billing. */
+export const stopNotice = (title: string, code?: SessionErrorCode | SessionEndReason): CallProblem => ({ title, ...(code ? billingHint(code) : {}) });
 
 /** The hint for a billing stop, shared by a refused start and a call the server ended. */
 function billingHint(code: SessionErrorCode | SessionEndReason): Pick<CallProblem, "detail" | "action"> {

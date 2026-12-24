@@ -3,6 +3,7 @@ package trigger
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"gopkg.in/yaml.v3"
 )
@@ -236,4 +238,209 @@ func scheduleOf(t *core.Trigger) (core.ScheduleConfig, error) {
 	var cfg core.ScheduleConfig
 	err := json.Unmarshal(t.Config, &cfg)
 	return cfg, err
+}
+
+// briefZone is the time zone of the person's one brief.
+func (e *triggerTestEnv) briefZone(t *testing.T) string {
+	t.Helper()
+	briefs := e.briefs(t)
+	require.Len(t, briefs, 1)
+	sched, err := scheduleOf(briefs[0])
+	require.NoError(t, err)
+	return sched.Timezone
+}
+
+// The brief makes no GitHub writes and its memory step consolidates only in
+// an owner-private run, so a new one acts as its owner on a deployment with
+// the GitHub App, however it is created, unless app is chosen explicitly.
+func TestBriefActsAsTheOwnerByDefault(t *testing.T) {
+	t.Parallel()
+
+	t.Run("EnsureDefaultBrief", func(t *testing.T) {
+		t.Parallel()
+		env := briefEnv(t).hosted(t)
+		_, err := env.svc.EnsureDefaultBrief(env.ctx, "Europe/Berlin")
+		require.NoError(t, err)
+		assert.Equal(t, core.ActingIdentityOwner, env.briefs(t)[0].ActingIdentity)
+	})
+
+	t.Run("ChooseDailyBrief", func(t *testing.T) {
+		t.Parallel()
+		env := briefEnv(t).hosted(t)
+		resp, err := env.svc.ChooseDailyBrief(env.ctx, connect.NewRequest(&reliantv1.ChooseDailyBriefRequest{On: true, ProjectId: env.projectID}))
+		require.NoError(t, err)
+		assert.Equal(t, reliantv1.ActingIdentity_ACTING_IDENTITY_OWNER, resp.Msg.GetTrigger().GetActingIdentity())
+		assert.Equal(t, core.ActingIdentityOwner, env.storedIdentity(t, resp.Msg.GetTrigger().GetId()))
+	})
+
+	t.Run("a plain create, as Settings sends it", func(t *testing.T) {
+		t.Parallel()
+		env := briefEnv(t).hosted(t)
+		def, err := briefDefinition(env.projectID, "UTC", []string{"work"})
+		require.NoError(t, err)
+		got := env.create(t, def)
+		assert.Equal(t, core.ActingIdentityOwner, env.storedIdentity(t, got.GetId()))
+	})
+
+	t.Run("app chosen explicitly is honoured", func(t *testing.T) {
+		t.Parallel()
+		env := briefEnv(t).hosted(t)
+		def, err := briefDefinition(env.projectID, "UTC", []string{"work"})
+		require.NoError(t, err)
+		asApp(def)
+		got := env.create(t, def)
+		assert.Equal(t, core.ActingIdentityApp, env.storedIdentity(t, got.GetId()))
+	})
+}
+
+// A brief the server turned on in UTC, because the first request it saw
+// carried no zone, moves once to the zone of a later caller, through the
+// update path so the schedule itself is rescheduled. Everything else about it
+// stays as it was.
+func TestEnsureDefaultBrief_MovesItsOwnUTCBriefToTheCallersZone(t *testing.T) {
+	t.Parallel()
+	env := briefEnv(t).hosted(t)
+	got, err := env.svc.EnsureDefaultBrief(env.ctx, "")
+	require.NoError(t, err)
+	require.Equal(t, DefaultBriefCreated, got)
+	require.Equal(t, "UTC", env.briefZone(t))
+	before := env.briefs(t)[0]
+	syncs := env.backend.syncCount()
+
+	got, err = env.svc.EnsureDefaultBrief(env.ctx, "America/New_York")
+	require.NoError(t, err)
+	assert.Equal(t, DefaultBriefDecided, got)
+	assert.Equal(t, "America/New_York", env.briefZone(t))
+	assert.Equal(t, syncs+1, env.backend.syncCount(), "the schedule is rescheduled, not only the row")
+	after := env.briefs(t)[0]
+	assert.Equal(t, before.ID, after.ID)
+	assert.True(t, after.Enabled)
+	assert.Equal(t, before.Params, after.Params)
+	assert.Equal(t, before.ActingIdentity, after.ActingIdentity)
+	sched, err := scheduleOf(after)
+	require.NoError(t, err)
+	assert.Equal(t, []string{briefCron}, sched.Cron)
+	assert.Equal(t, BriefChoiceAuto, env.briefChoice(t))
+
+	// Once: it is no longer the server's UTC brief.
+	_, err = env.svc.EnsureDefaultBrief(env.ctx, "Europe/Berlin")
+	require.NoError(t, err)
+	assert.Equal(t, "America/New_York", env.briefZone(t))
+}
+
+func TestEnsureDefaultBrief_PreservesExplicitlySavedUTCSchedule(t *testing.T) {
+	t.Parallel()
+	for _, restore := range []bool{false, true} {
+		t.Run(fmt.Sprintf("restore=%t", restore), func(t *testing.T) {
+			t.Parallel()
+			env := briefEnv(t).hosted(t)
+			_, err := env.svc.EnsureDefaultBrief(env.ctx, "")
+			require.NoError(t, err)
+			brief := env.briefs(t)[0]
+			read, err := env.svc.GetTrigger(env.ctx, connect.NewRequest(&reliantv1.GetTriggerRequest{Id: brief.ID}))
+			require.NoError(t, err)
+			def := triggers.StoredDefinition(read.Msg.GetTrigger())
+			if restore {
+				def.GetSchedule().Timezone = "Asia/Tokyo"
+				_, err = env.svc.UpdateTrigger(env.ctx, connect.NewRequest(&reliantv1.UpdateTriggerRequest{Id: brief.ID, Trigger: def}))
+				require.NoError(t, err)
+			}
+			def.GetSchedule().Timezone = "UTC"
+			_, err = env.svc.UpdateTrigger(env.ctx, connect.NewRequest(&reliantv1.UpdateTriggerRequest{Id: brief.ID, Trigger: def}))
+			require.NoError(t, err)
+			assert.Equal(t, BriefChoiceOn, env.briefChoice(t))
+			syncs := env.backend.syncCount()
+			_, err = env.svc.EnsureDefaultBrief(env.ctx, "America/New_York")
+			require.NoError(t, err)
+			assert.Equal(t, "UTC", env.briefZone(t))
+			assert.Equal(t, syncs, env.backend.syncCount())
+		})
+	}
+}
+
+// Never a brief whose time, zone or choice the person set, and never to a
+// zone that is UTC or unknown.
+func TestEnsureDefaultBrief_LeavesTheZoneOfAnyOtherBriefAlone(t *testing.T) {
+	t.Parallel()
+	const caller = "America/New_York"
+	cases := map[string]struct {
+		setup func(t *testing.T, env *triggerTestEnv)
+		zone  string // the caller's
+		want  string
+	}{
+		"chosen on": {
+			setup: func(t *testing.T, env *triggerTestEnv) {
+				_, err := env.svc.ChooseDailyBrief(env.ctx, connect.NewRequest(&reliantv1.ChooseDailyBriefRequest{On: true, ProjectId: env.projectID, Timezone: "UTC"}))
+				require.NoError(t, err)
+			},
+			zone: caller, want: "UTC",
+		},
+		"chosen off": {
+			setup: func(t *testing.T, env *triggerTestEnv) {
+				_, err := env.svc.EnsureDefaultBrief(env.ctx, "")
+				require.NoError(t, err)
+				_, err = env.svc.ChooseDailyBrief(env.ctx, connect.NewRequest(&reliantv1.ChooseDailyBriefRequest{On: false}))
+				require.NoError(t, err)
+			},
+			zone: caller, want: "UTC",
+		},
+		"kept": {
+			setup: func(t *testing.T, env *triggerTestEnv) {
+				def, err := briefDefinition(env.projectID, "UTC", []string{"work"})
+				require.NoError(t, err)
+				env.create(t, def)
+				got, err := env.svc.EnsureDefaultBrief(env.ctx, "")
+				require.NoError(t, err)
+				require.Equal(t, DefaultBriefKept, got)
+			},
+			zone: caller, want: "UTC",
+		},
+		"time changed by the person": {
+			setup: func(t *testing.T, env *triggerTestEnv) {
+				_, err := env.svc.EnsureDefaultBrief(env.ctx, "")
+				require.NoError(t, err)
+				brief := env.briefs(t)[0]
+				read, err := env.svc.GetTrigger(env.ctx, connect.NewRequest(&reliantv1.GetTriggerRequest{Id: brief.ID}))
+				require.NoError(t, err)
+				def := triggers.StoredDefinition(read.Msg.GetTrigger())
+				def.Source = &reliantv1.TriggerDefinition_Schedule{Schedule: &reliantv1.ScheduleSource{Cron: []string{"30 7 * * 1-5"}, Timezone: "UTC"}}
+				_, err = env.svc.UpdateTrigger(env.ctx, connect.NewRequest(&reliantv1.UpdateTriggerRequest{Id: brief.ID, Trigger: def}))
+				require.NoError(t, err)
+			},
+			zone: caller, want: "UTC",
+		},
+		"already in a zone": {
+			setup: func(t *testing.T, env *triggerTestEnv) {
+				_, err := env.svc.EnsureDefaultBrief(env.ctx, "Asia/Tokyo")
+				require.NoError(t, err)
+			},
+			zone: caller, want: "Asia/Tokyo",
+		},
+		"caller in UTC": {
+			setup: func(t *testing.T, env *triggerTestEnv) {
+				_, err := env.svc.EnsureDefaultBrief(env.ctx, "")
+				require.NoError(t, err)
+			},
+			zone: "UTC", want: "UTC",
+		},
+		"caller's zone unknown": {
+			setup: func(t *testing.T, env *triggerTestEnv) {
+				_, err := env.svc.EnsureDefaultBrief(env.ctx, "")
+				require.NoError(t, err)
+			},
+			zone: "Not/AZone", want: "UTC",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := briefEnv(t).hosted(t)
+			tc.setup(t, env)
+			syncs := env.backend.syncCount()
+			_, err := env.svc.EnsureDefaultBrief(env.ctx, tc.zone)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, env.briefZone(t))
+			assert.Equal(t, syncs, env.backend.syncCount(), "nothing rescheduled")
+		})
+	}
 }

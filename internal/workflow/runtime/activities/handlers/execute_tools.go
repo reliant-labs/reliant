@@ -2274,6 +2274,7 @@ func goMapToProtoStruct(data map[string]interface{}) *structpb.Struct {
 }
 
 // emitWorktreeRefetch emits a refetch signal for worktree changes after a file-mutating tool completes.
+// It says so (FilesOnly): no workspace was made, renamed or archived.
 func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *toolExecutionContext) {
 	if tec.chat == nil {
 		return
@@ -2300,6 +2301,7 @@ func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *too
 	err := a.updates.EmitUserRefetch(ctx, tec.chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{
 		ProjectID:  projectPtr,
 		WorktreeID: worktreePtr,
+		FilesOnly:  true,
 	})
 	if err != nil {
 		logging.WarnContext(ctx, "[ExecuteTools] Failed to emit worktree refetch", "error", err)

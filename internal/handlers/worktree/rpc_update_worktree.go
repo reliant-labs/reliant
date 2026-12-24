@@ -47,6 +47,7 @@ func (s *Service) UpdateWorktree(
 	if err := s.deps.Repo.UpdateWorktree(ctx, worktree); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to update worktree"))
 	}
+	s.emitWorktreeChanged(ctx, userID, worktree.ProjectID, worktree.ID)
 
 	return connect.NewResponse(&reliantv1.UpdateWorktreeResponse{
 		Worktree: worktreeToProto(worktree),

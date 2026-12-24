@@ -128,9 +128,8 @@ export async function migrateLegacyPasteDrafts(
  * accelerator there, delivers the clipboard as a `reliant:paste-plain-text`
  * event instead of a paste, and is inserted inline the same way.
  */
-export function useLongPaste({ textarea, input, setInput, attach, disabled }: {
+export function useLongPaste({ textarea, setInput, attach, disabled }: {
   textarea: RefObject<HTMLTextAreaElement | null>;
-  input: string;
   setInput: (text: string) => void;
   /** Upload `text` as an attachment. */
   attach: (text: string) => void;
@@ -153,7 +152,7 @@ export function useLongPaste({ textarea, input, setInput, attach, disabled }: {
       if (!isLongPaste(text)) return;
       e.preventDefault();
       // A paste replaces the selection, whichever form the text arrives in.
-      if (el.selectionStart !== el.selectionEnd) setInput(input.slice(0, el.selectionStart) + input.slice(el.selectionEnd));
+      if (el.selectionStart !== el.selectionEnd) setInput(el.value.slice(0, el.selectionStart) + el.value.slice(el.selectionEnd));
       attach(text);
     };
     const plain = (event: Event) => {
@@ -161,7 +160,7 @@ export function useLongPaste({ textarea, input, setInput, attach, disabled }: {
       const text = (event as CustomEvent<{ text: string }>).detail?.text;
       if (typeof text !== "string") return;
       event.preventDefault();
-      setInput(input.slice(0, el.selectionStart) + text + input.slice(el.selectionEnd));
+      setInput(el.value.slice(0, el.selectionStart) + text + el.value.slice(el.selectionEnd));
       bypass.current = false;
     };
     el.addEventListener("reliant:paste-plain-text", plain);

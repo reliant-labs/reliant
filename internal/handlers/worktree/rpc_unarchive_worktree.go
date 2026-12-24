@@ -76,6 +76,7 @@ func (s *Service) UnarchiveWorktree(
 
 	// Unarchive associated chats
 	s.unarchiveWorktreeChats(ctx, userID, worktree)
+	s.emitWorktreeChanged(ctx, userID, worktree.ProjectID, worktree.ID)
 
 	msg := "Worktree and associated chats unarchived successfully"
 	if m := worktree.CleanupMetadata; m != nil && m.StrippedBytes > 0 {

@@ -60,6 +60,7 @@ func (s *Service) ArchiveWorktree(
 
 	// Archive associated chats
 	s.archiveWorktreeChats(ctx, userID, worktree)
+	s.emitWorktreeChanged(ctx, userID, worktree.ProjectID, worktree.ID)
 	s.settleArchived(ctx, userID, worktree, s.ownerCheckout(ctx, userID, project, worktree))
 
 	return connect.NewResponse(&reliantv1.ArchiveWorktreeResponse{

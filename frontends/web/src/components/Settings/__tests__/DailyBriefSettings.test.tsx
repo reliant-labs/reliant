@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   triggers: [] as Trigger[],
   triggersLoading: false,
   connections: [] as Connection[],
+  integrations: [] as Integration[],
   workflowInputs: {} as Record<string, unknown>,
   create: vi.fn(),
   update: vi.fn(),
@@ -50,14 +51,7 @@ vi.mock("@/store/globalDataStore", () => ({
 
 vi.mock("@/hooks/connection-queries", () => ({
   useAllConnections: () => ({ data: state.connections, isLoading: false }),
-  useIntegrations: () => ({
-    data: [
-      { id: "gmail", displayName: "Gmail", methods: [{ kind: "oauth2", available: true }], params: [] },
-      { id: "google_calendar", displayName: "Google Calendar", methods: [{ kind: "oauth2", available: true }], params: [] },
-      { id: "github", displayName: "GitHub", methods: [{ kind: "oauth2", available: true }], params: [] },
-      { id: "slack", displayName: "Slack", methods: [{ kind: "oauth2", available: true }], params: [] },
-    ] as unknown as Integration[],
-  }),
+  useIntegrations: () => ({ data: state.integrations, isLoading: false }),
 }));
 
 vi.mock("../../workflow/useWorkflowDefinition", () => ({
@@ -99,10 +93,22 @@ function connection(integrationId: string, status: Connection["status"] = "activ
   return { id: `conn_${integrationId}`, integrationId, status, ownerKind: "user" } as Connection;
 }
 
+const integration = (id: string, displayName: string, kind = "oauth2") =>
+  ({ id, displayName, methods: [{ kind, available: true }], params: [] }) as unknown as Integration;
+
+const INTEGRATIONS = [
+  integration("gmail", "Gmail"),
+  integration("google_calendar", "Google Calendar"),
+  integration("github", "GitHub"),
+  integration("reliant_cloud", "Reliant Cloud", "api_key"),
+  integration("slack", "Slack"),
+];
+
 beforeEach(() => {
   state.triggers = [];
   state.triggersLoading = false;
   state.connections = [];
+  state.integrations = INTEGRATIONS;
   state.workflowInputs = {};
   state.create.mockReset().mockResolvedValue({});
   state.update.mockReset().mockResolvedValue({});
@@ -235,7 +241,35 @@ describe("DailyBriefSettings", () => {
 
     await waitFor(() => expect(state.update).toHaveBeenCalledTimes(1));
     const { input } = state.update.mock.calls[0][0] as { input: TriggerDefinitionInput };
-    expect(input.params.sections).toEqual(["work", "prs", "calendar"]);
+    expect(input.params.sections).toEqual(["work", "cloud", "prs", "calendar"]);
+  });
+
+  it("keeps Reliant Cloud, and a section it does not know, when a source is saved", async () => {
+    state.triggers = [briefTrigger({ params: { sections: ["cloud", "email", "later"] } })];
+    render(<DailyBriefSettings />);
+
+    expect(within(screen.getByTestId("brief-source-cloud")).getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(screen.getByTestId("brief-source-work")).getByRole("switch"));
+
+    await waitFor(() => expect(state.update).toHaveBeenCalledTimes(1));
+    const { input } = state.update.mock.calls[0][0] as { input: TriggerDefinitionInput };
+    expect(input.params.sections).toEqual(["work", "cloud", "email", "later"]);
+  });
+
+  it("does not offer Connect for a source this deployment provides", () => {
+    // Hosted GitHub (the Reliant GitHub App) and Reliant Cloud need no saved connection.
+    state.integrations = INTEGRATIONS.map((i) =>
+      i.id === "github" || i.id === "reliant_cloud" ? integration(i.id, i.displayName, "delegated") : i,
+    );
+    state.triggers = [briefTrigger()];
+    render(<DailyBriefSettings />);
+
+    for (const id of ["prs", "cloud"]) {
+      const row = screen.getByTestId(`brief-source-${id}`);
+      expect(within(row).getByText("Provided by Reliant")).toBeInTheDocument();
+      expect(within(row).queryByRole("button")).toBeNull();
+    }
+    expect(within(screen.getByTestId("brief-source-email")).getByRole("button", { name: "Connect Gmail" })).toBeInTheDocument();
   });
 
   it("links to the workflow editor to edit or fork the brief", () => {

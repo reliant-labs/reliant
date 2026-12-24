@@ -83,7 +83,7 @@ The app used here has two RPCs that are slow on purpose: `GetCatalogReport` list
     ```
 
     ```text Output (trimmed)
-    -- trace spans (compiled locally; the control plane runs it against the org's own database)
+    -- trace spans (compiled locally; the control plane runs it)
     SELECT Timestamp, SpanId, ParentSpanId, SpanName, SpanKind, ServiceName, Duration, StatusCode, …
     FROM default.otel_traces
     WHERE Timestamp >= fromUnixTimestamp64Nano({p1:Int64}) AND Timestamp < fromUnixTimestamp64Nano({p2:Int64})

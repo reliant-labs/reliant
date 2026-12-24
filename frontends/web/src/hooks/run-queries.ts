@@ -32,7 +32,7 @@ import { useMemo, useState } from "react";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ConnectError } from "@connectrpc/connect";
-import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type Query } from "@tanstack/react-query";
 
 import {
   ListRunsRequestSchema,
@@ -45,6 +45,7 @@ import {
   type UnlaunchedTriggerEvent as ProtoUnlaunchedTriggerEvent,
 } from "../gen/reliant/v1/run_pb";
 import {
+  ChatState,
   ContentBlockType,
   MessageRole,
   type AdoptChatResponse,
@@ -73,6 +74,7 @@ import {
 import { useGetLaunchEvent } from "./trigger-service-hooks_gen";
 import { orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
 import { TRANSCRIPT_TOOL_BODY_MODE } from "../lib/toolBodies";
+import type { UserUpdate } from "../types/streaming";
 
 // ============================================
 // Frontend types
@@ -471,6 +473,55 @@ export function runsInvalidatingUpdate(type: UserUpdateType): boolean {
   );
 }
 
+/**
+ * Which run reads such an update can have changed; undefined for all of them.
+ *
+ * Only the open chat's child runs (useChildRuns) are ever left out: that page
+ * holds the runs of one chat, so it moves when a chat is created (it may be a
+ * child), when one comes back from the archive, or when a run it lists
+ * changes. Every other chat's activity used to re-read it. It is asked when
+ * the refetch starts, not when the update arrives, so a child whose first
+ * read is still in flight counts as listed.
+ */
+export function runsMovedBy(
+  update: Pick<UserUpdate, "update_type" | "chat_id" | "data">,
+): ((query: Query) => boolean) | undefined {
+  const chatId = update.chat_id;
+  if (!chatId || update.update_type === UserUpdateType.CHAT_CREATED) return undefined;
+  if (update.update_type === UserUpdateType.CHAT_STATE_CHANGE) {
+    const previous = update.data?.previous_state;
+    if (previous !== ChatState.IDLE && previous !== "idle") return undefined;
+  }
+  return (query) => {
+    if (!childRunsRequest(query)) return true;
+    // The paged list of a chat's children (Runs, ?parent=) has pages, not runs: always read.
+    const runs = (query.state.data as Partial<ListRunsResponse> | undefined)?.runs;
+    return !runs || listsRun(runs, chatId);
+  };
+}
+
+/**
+ * The child runs that show chatId's title, for a title change. The other run
+ * reads take a new title with their next refetch, as they always have; the
+ * child runs used to get theirs from any other chat's activity.
+ */
+export function childRunsListing(chatId: string): (query: Query) => boolean {
+  return (query) => {
+    const runs = (query.state.data as Partial<ListRunsResponse> | undefined)?.runs;
+    return childRunsRequest(query) && !!runs && listsRun(runs, chatId);
+  };
+}
+
+/** Whether a run read asks for the runs started from one chat. */
+function childRunsRequest(query: Query): boolean {
+  const request = query.queryKey.find((part) => typeof part === "object" && part !== null);
+  return !!(request as Partial<ListRunsRequest> | undefined)?.parentChatId;
+}
+
+function listsRun(runs: readonly ProtoRun[], chatId: string): boolean {
+  return runs.some((run) => (run.sessionId || run.id) === chatId);
+}
+
 // ============================================
 // Reads
 // ============================================
@@ -614,7 +665,8 @@ function childRunsOf(response: ListRunsResponse) {
  *
  * One small page, for ONE chat: the open chat's header, never a sidebar row.
  * Under `runServiceKeys.all`, so the update stream's invalidation on
- * chat_created and chat_activity_changed refreshes it; it does not poll.
+ * chat_created and on a change to a run it lists refreshes it (runsMovedBy);
+ * it does not poll.
  * Every project and every time: a child is a child wherever it runs.
  */
 export function useChildRuns(parentChatId: string | undefined, enabled = true) {
