@@ -78,10 +78,10 @@ func newChatListCmd() *cobra.Command {
 				return err
 			}
 			// ListChats is the sidebar's list: archived chats are never in
-			// it, it has no cursor, and it returns the most recent chats up to
-			// the limit (the server's default is chatListDefaultLimit). A full
-			// page may not be every chat, so the command says so rather than
-			// presenting it as complete.
+			// it, and it returns the most recent chats up to the limit (the
+			// server's default is chatListDefaultLimit). This reads its first
+			// page only. A full page may not be every chat, so the command
+			// says so rather than presenting it as complete.
 			want := limit
 			if want <= 0 {
 				want = chatListDefaultLimit
