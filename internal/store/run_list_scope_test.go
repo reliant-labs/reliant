@@ -3,7 +3,9 @@ package store_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -131,4 +133,50 @@ func TestRunListsScopeByOrgAndProjectSet(t *testing.T) {
 
 	same("runs of two projects in acme", runs(core.RunListFilters{Org: &core.OrgScope{OrgID: "acme"}, ProjectIDs: []string{"p-acme", "p-home"}}),
 		[]string{"c-acme"})
+}
+
+// The orgs of a run log are found by an index lookup for each org, not by
+// reading the chats and triggers: one account has 184k chats in prod
+// (2026-12-23). So the rows read must not grow with them.
+func TestListRunLogOrgsReadsNoMoreForMoreRows(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	user := storetest.SeedUserID
+	// Seven in ten chats are in one org, a tenth in another and a fifth in none;
+	// triggers are in a third org, and somebody else's in a fourth.
+	seed := func(from, to int) {
+		mustExec(t, env, `INSERT INTO chats (id, title, project_id, user_id, workflow_id, state, org_id, created_at, updated_at, last_active)
+			SELECT 'c-' || n, 'run', $1, $2, 'c-' || n, 3, CASE WHEN n % 10 < 7 THEN 'acme' WHEN n % 10 = 7 THEN 'home' END, now(), now(), now()
+			FROM generate_series($3::int, $4::int) n`, storetest.SeedProjectID, user, from, to)
+		mustExec(t, env, `INSERT INTO triggers (id, user_id, project_id, name, kind, workflow, org_id)
+			SELECT 't-' || n, CASE WHEN n % 5 = 0 THEN 'someone-else' ELSE $2 END, $1, 't-' || n, 'schedule', 'wf', CASE WHEN n % 5 = 0 THEN 'theirs' ELSE 'globex' END
+			FROM generate_series($3::int, $4::int) n`, storetest.SeedProjectID, user, from/20+1, to/20)
+		mustExec(t, env, `ANALYZE chats, triggers`)
+	}
+	measure := func(rows int) {
+		t.Helper()
+		orgs, err := store.ListRunLogOrgs(ctx, env.ORM, user, 101)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprint(orgs); got != "[acme globex home]" {
+			t.Fatalf("orgs = %s", got)
+		}
+		var lines []string
+		if err := env.ORM.Bun().NewRaw(`EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) `+store.ListRunLogOrgsSQL, user, 101).Scan(ctx, &lines); err != nil {
+			t.Fatal(err)
+		}
+		var plan []struct{ Plan planNode }
+		if err := json.Unmarshal([]byte(strings.Join(lines, "\n")), &plan); err != nil {
+			t.Fatal(err)
+		}
+		if read := plan[0].Plan.read(); read == 0 || read > 20 {
+			t.Errorf("with %d chats: %.0f rows read, want a few for each org. Plan:\n%s", rows, read, strings.Join(lines, "\n"))
+		}
+	}
+	seed(1, 2000)
+	measure(2000)
+	seed(2001, 10000)
+	measure(10000)
 }
