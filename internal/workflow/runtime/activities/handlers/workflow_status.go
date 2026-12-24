@@ -137,6 +137,8 @@ type WorkflowStatusActivity struct {
 	runEvents runevents.Store
 	// updates announces the run's change to the chat's clients (deps.Updates).
 	updates ChatRefetcher
+	// inbox announces an automation's failure or recovery (deps.Inbox).
+	inbox UserRefetcher
 	// pauser pauses a trigger whose run an org policy refused; nil pauses
 	// nothing (deps.TriggerPauser).
 	pauser TriggerPauser
@@ -164,6 +166,7 @@ func NewWorkflowStatusActivity(deps WorkflowStatusDeps) *WorkflowStatusActivity 
 		attention:       deps.Attention,
 		runEvents:       deps.RunEvents,
 		updates:         deps.Updates,
+		inbox:           deps.Inbox,
 		pauser:          deps.Pauser,
 		sources:         deps.Sources,
 		trackerFor:      analytics.ForUser,
@@ -506,6 +509,8 @@ func (a *WorkflowStatusActivity) recordLaunchRunStatus(ctx context.Context, inpu
 	if err := a.runs.SetLaunchEventRunStatus(ctx, input.ChatID, status); err != nil {
 		logging.WarnContext(ctx, "[WorkflowStatus] Failed to record the launch run's status", "chat_id", input.ChatID, "status", status, "error", err)
 	}
+	// After every write below: the Inbox reads them all.
+	defer a.announceAutomationHealth(ctx, input)
 	// Beside the status, how the run ended for the trigger's health: a run
 	// that completed only because its failure path ran is not a success
 	// (reliant#2753), and the node it went on past is the failure's detail.
@@ -519,6 +524,24 @@ func (a *WorkflowStatusActivity) recordLaunchRunStatus(ctx context.Context, inpu
 		if err := a.runs.SetLaunchEventRunFailureDetail(ctx, input.ChatID, detail); err != nil {
 			logging.WarnContext(ctx, "[WorkflowStatus] Failed to record the launch run's handled failure", "chat_id", input.ChatID, "error", err)
 		}
+	}
+}
+
+// announceAutomationHealth tells the owner's clients to read their Inbox again
+// when the launch run's recorded end can move its automation there: a failure,
+// or the success after one. The run's activity event does not: it is written
+// with the status, before the launch event has the result the Inbox reads.
+// Best-effort, like the record it follows.
+func (a *WorkflowStatusActivity) announceAutomationHealth(ctx context.Context, input WorkflowStatusInput) {
+	if a.inbox == nil {
+		return
+	}
+	userID, moves, err := a.runs.LaunchRunMovesInbox(ctx, input.ChatID)
+	if err == nil && moves {
+		err = a.inbox.EmitUserRefetch(ctx, userID, core.RefetchInbox, core.RefetchOpts{ChatID: &input.ChatID})
+	}
+	if err != nil {
+		logging.WarnContext(ctx, "[WorkflowStatus] Failed to tell the inbox how the automation's run ended", "chat_id", input.ChatID, "error", err)
 	}
 }
 

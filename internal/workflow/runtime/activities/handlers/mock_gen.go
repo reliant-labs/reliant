@@ -3055,6 +3055,53 @@ func (m *MockThreadMemoryRepos) RecordThreadMemoryReposCalls() []MockThreadMemor
 // Compile-time check.
 var _ ThreadMemoryRepos = (*MockThreadMemoryRepos)(nil)
 
+// forge:section MockGroupFolderStatements
+// forge:hash=27ce900328c0c351db78bdeb3e540d571aaf96053efae3226d27e4ceaa79d12f
+
+// MockGroupFolderStatements is a test mock for the GroupFolderStatements interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockGroupFolderStatements.<Method>Func not set" error.
+type MockGroupFolderStatements struct {
+	contractkit.Recorder
+	RecentGroupFolderStatementsFunc func(context.Context, string) ([]string, error)
+}
+
+// RecentGroupFolderStatements records the call and delegates to RecentGroupFolderStatementsFunc when set.
+func (m *MockGroupFolderStatements) RecentGroupFolderStatements(ctx context.Context, workflowID string) ([]string, error) {
+	m.Recorder.Record("RecentGroupFolderStatements", ctx, workflowID)
+	if m.RecentGroupFolderStatementsFunc != nil {
+		return m.RecentGroupFolderStatementsFunc(ctx, workflowID)
+	}
+	return nil, contractkit.MockNotSet("MockGroupFolderStatements", "RecentGroupFolderStatements")
+}
+
+// MockGroupFolderStatementsRecentGroupFolderStatementsCall is one recorded call of MockGroupFolderStatements.RecentGroupFolderStatements, one
+// field per parameter.
+type MockGroupFolderStatementsRecentGroupFolderStatementsCall struct {
+	Ctx        context.Context
+	WorkflowID string
+}
+
+// RecentGroupFolderStatementsCalls returns every recorded RecentGroupFolderStatements call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecentGroupFolderStatements").
+func (m *MockGroupFolderStatements) RecentGroupFolderStatementsCalls() []MockGroupFolderStatementsRecentGroupFolderStatementsCall {
+	var out []MockGroupFolderStatementsRecentGroupFolderStatementsCall
+	for _, c := range m.Recorder.Calls("RecentGroupFolderStatements") {
+		var r MockGroupFolderStatementsRecentGroupFolderStatementsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.WorkflowID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ GroupFolderStatements = (*MockGroupFolderStatements)(nil)
+
 // forge:section MockCallLLMStore
 // forge:hash=c2b912220a375e520b24719b3fe0eabfc2f8c8ef43c2b344f18af04cbd017f94
 
@@ -11534,7 +11581,7 @@ func (m *MockWorkflowCheckpointStore) SaveWorkflowCheckpointCalls() []MockWorkfl
 var _ WorkflowCheckpointStore = (*MockWorkflowCheckpointStore)(nil)
 
 // forge:section MockRunRecords
-// forge:hash=cdeadbc53e817e2aa9eccd99d2e0f6241d4d9897c282a46d10de5bee8bdcf309
+// forge:hash=4cd1ee8ec5b33334b58018488da69dca82323188490aeea0f9538f935f3935c8
 
 // MockRunRecords is a test mock for the RunRecords interface.
 //
@@ -11553,6 +11600,7 @@ type MockRunRecords struct {
 	SetLaunchEventRunStatusFunc        func(context.Context, string, string) error
 	SetLaunchEventRunOutcomeFunc       func(context.Context, string, string) error
 	SetLaunchEventRunFailureDetailFunc func(context.Context, string, string) error
+	LaunchRunMovesInboxFunc            func(context.Context, string) (string, bool, error)
 	SetChatRunIDFunc                   func(context.Context, string, string, string) (bool, error)
 }
 
@@ -11626,6 +11674,15 @@ func (m *MockRunRecords) SetLaunchEventRunFailureDetail(ctx context.Context, cha
 		return m.SetLaunchEventRunFailureDetailFunc(ctx, chatID, detail)
 	}
 	return contractkit.MockNotSet("MockRunRecords", "SetLaunchEventRunFailureDetail")
+}
+
+// LaunchRunMovesInbox records the call and delegates to LaunchRunMovesInboxFunc when set.
+func (m *MockRunRecords) LaunchRunMovesInbox(ctx context.Context, chatID string) (string, bool, error) {
+	m.Recorder.Record("LaunchRunMovesInbox", ctx, chatID)
+	if m.LaunchRunMovesInboxFunc != nil {
+		return m.LaunchRunMovesInboxFunc(ctx, chatID)
+	}
+	return "", false, contractkit.MockNotSet("MockRunRecords", "LaunchRunMovesInbox")
 }
 
 // SetChatRunID records the call and delegates to SetChatRunIDFunc when set.
@@ -11810,6 +11867,26 @@ func (m *MockRunRecords) SetLaunchEventRunFailureDetailCalls() []MockRunRecordsS
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Detail, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRunRecordsLaunchRunMovesInboxCall is one recorded call of MockRunRecords.LaunchRunMovesInbox, one
+// field per parameter.
+type MockRunRecordsLaunchRunMovesInboxCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LaunchRunMovesInboxCalls returns every recorded LaunchRunMovesInbox call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LaunchRunMovesInbox").
+func (m *MockRunRecords) LaunchRunMovesInboxCalls() []MockRunRecordsLaunchRunMovesInboxCall {
+	var out []MockRunRecordsLaunchRunMovesInboxCall
+	for _, c := range m.Recorder.Calls("LaunchRunMovesInbox") {
+		var r MockRunRecordsLaunchRunMovesInboxCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

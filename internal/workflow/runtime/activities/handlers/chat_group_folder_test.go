@@ -64,6 +64,8 @@ func (r *groupFolderRouter) SendDaemonCommandToDaemon(_ context.Context, _, daem
 	return json.Marshal(allReady(r.folder, req))
 }
 
+var errOlderDaemon = toolexec.DaemonReportedFailure(groupworkspace.EnsureCommand, `this machine is running an older version of Reliant that doesn't support "group_workspace.ensure"`)
+
 func allReady(folder string, req groupworkspace.EnsureRequest) *groupworkspace.EnsureResponse {
 	resp := &groupworkspace.EnsureResponse{Path: folder}
 	for _, l := range req.Links {
@@ -137,14 +139,15 @@ func TestGroupFolder_AdvertisedFolderCannotSilentlyFallBack(t *testing.T) {
 	checkouts := []callCheckout{{main: projectcheckout.Target{Path: f.primaryDir}}, {main: projectcheckout.Target{Path: f.apiDir}}}
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chat)
 	require.NoError(t, err)
-	folder := ensureGroupFolder(ctx, router, chat, "u", &toolexec.DaemonSelector{ID: "cloud-box"}, projects, checkouts)
+	folder, err := ensureGroupFolder(ctx, folderClock{}, router, chat, "u", &toolexec.DaemonSelector{ID: "cloud-box"}, projects, checkouts)
+	require.NoError(t, err)
 	require.NotNil(t, folder, "turn ensure succeeded")
 	for _, dir := range []string{f.primaryDir, folder.path} {
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "api"), 0o755))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "api", "file"), []byte("original"), 0o644))
 	}
 	router.respond = func(groupworkspace.EnsureRequest) (*groupworkspace.EnsureResponse, error) {
-		return nil, errors.New("batch ensure failed")
+		return nil, toolexec.DaemonReportedFailure(groupworkspace.EnsureCommand, "batch ensure failed")
 	}
 	executor := &daemonLikeExecutor{}
 	act := NewExecuteToolsActivity(catalogpintest.Repo(t, f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
@@ -187,7 +190,7 @@ func TestGroupFolder_FallsBackToThePrimarysCheckout(t *testing.T) {
 	t.Parallel()
 	for name, respond := range map[string]func(groupworkspace.EnsureRequest) (*groupworkspace.EnsureResponse, error){
 		"older daemon": func(groupworkspace.EnsureRequest) (*groupworkspace.EnsureResponse, error) {
-			return nil, errors.New(`this machine is running an older version of Reliant that doesn't support "group_workspace.ensure"`)
+			return nil, errOlderDaemon
 		},
 		"primary not linked": func(req groupworkspace.EnsureRequest) (*groupworkspace.EnsureResponse, error) {
 			resp := allReady("/home/u/.reliant/group-workspaces/x", req)
@@ -293,11 +296,14 @@ func TestEnsureGroupFolder_NilWithoutAGroupChat(t *testing.T) {
 	checkouts := []callCheckout{{main: projectcheckout.Target{Path: "/a"}}, {main: projectcheckout.Target{Path: "/b"}}}
 	sel := &toolexec.DaemonSelector{ID: "m"}
 
-	assert.Nil(t, ensureGroupFolder(context.Background(), router, &db.Chat{ID: "c"}, "u", sel, projects, checkouts))
+	none, err := ensureGroupFolder(context.Background(), folderClock{}, router, &db.Chat{ID: "c"}, "u", sel, projects, checkouts)
+	require.NoError(t, err)
+	assert.Nil(t, none)
 	assert.Empty(t, router.sent())
 
 	group := "g"
-	folder := ensureGroupFolder(context.Background(), router, &db.Chat{ID: "c", ProjectGroupID: &group}, "u", sel, projects, checkouts)
+	folder, err := ensureGroupFolder(context.Background(), folderClock{}, router, &db.Chat{ID: "c", ProjectGroupID: &group}, "u", sel, projects, checkouts)
+	require.NoError(t, err)
 	require.NotNil(t, folder)
 	assert.Equal(t, "/f", folder.path)
 	assert.Equal(t, []string{"a", "b"}, folder.names)
@@ -366,7 +372,7 @@ func TestCallLLM_AGroupChatsPromptWorksFromItsFolder(t *testing.T) {
 	assert.Equal(t, []groupworkspace.Link{{Name: "Test-Project", Target: primaryDir}, {Name: "api", Target: apiDir}}, sent[0].Links)
 
 	router.respond = func(groupworkspace.EnsureRequest) (*groupworkspace.EnsureResponse, error) {
-		return nil, errors.New("machine asleep")
+		return nil, errOlderDaemon
 	}
 	fallback := runChatProjectsTurn(t, h, chat.ID, true, router)
 	assert.Contains(t, fallback.prompts[0], "Your working directory is: "+primaryDir)

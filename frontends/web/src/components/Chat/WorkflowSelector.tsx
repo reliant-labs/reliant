@@ -2,7 +2,8 @@
 
 import { COMPOSER_CONTROL } from "./composerControl";
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
-import { Workflow, ChevronDown, Check, Star } from "lucide-react";
+import { ChevronDown, Check, Star } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { cn } from "../../lib/utils";
 import Tooltip from "../forge-ui/tooltip";
 import { useWorkflows } from "../../hooks/workflow-queries";
@@ -198,7 +199,7 @@ export function WorkflowSelector({
             <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-current" />
           ) : (
             <>
-              <Workflow className="w-3 h-3 flex-shrink-0" />
+              <WorkflowsIcon className="w-3 h-3 flex-shrink-0" />
               {!compact && <span className="truncate max-w-24">{displayText}</span>}
               {!compact && <ChevronDown className="w-2.5 h-2.5 ml-0.5 opacity-50" />}
             </>
@@ -252,7 +253,7 @@ export function WorkflowSelector({
                             {isSelected ? (
                               <Check className="w-3.5 h-3.5 text-primary-ink" />
                             ) : (
-                              <Workflow className="w-3.5 h-3.5 text-muted-foreground" />
+                              <WorkflowsIcon className="w-3.5 h-3.5 text-muted-foreground" />
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
@@ -304,7 +305,7 @@ export function WorkflowSelector({
                             {isSelected ? (
                               <Check className="w-3.5 h-3.5 text-primary-ink" />
                             ) : (
-                              <Workflow className="w-3.5 h-3.5 text-muted-foreground" />
+                              <WorkflowsIcon className="w-3.5 h-3.5 text-muted-foreground" />
                             )}
                           </div>
                           <div className="flex-1 min-w-0">

@@ -218,7 +218,7 @@ func TestTerminalOutputForwarderTracesTheFirstMessageOnly(t *testing.T) {
 
 	traceCtx, span := otel.Tracer("test").Start(context.Background(), "nats.handle.daemon.terminal.subscribe")
 	span.End()
-	bridge.startTerminalOutputForwarder(context.Background(), traceCtx, userID, daemonID, sessionID)
+	require.NoError(t, bridge.startTerminalOutputForwarder(context.Background(), traceCtx, newTerminalForwarders(), userID, daemonID, sessionID))
 	assert.Equal(t, span.SpanContext().SpanID(), trace.SpanContextFromContext(mgr.subCtx).SpanID(),
 		"the daemon's subscribe carries the subscribe request's context")
 

@@ -5,12 +5,12 @@ import type { DictationEvents } from "../dictation";
 import { dictationSource } from "../dictationSource";
 import { FakeSocket } from "./fakes";
 
-const mic = vi.hoisted(() => ({ speak: (_: Float32Array, _at: number) => {}, stopped: 0 }));
+const mic = vi.hoisted(() => ({ speak: (_: Float32Array, _at: number) => {}, stopped: 0, report: { behindMs: 0, startLostMs: 0 } }));
 vi.mock("../microphone", () => ({
   prepareMicrophone: () => undefined,
   openMicrophone: (_: MediaStream, onSamples: (s: Float32Array, at: number) => void) => {
     mic.speak = onSamples;
-    return { started: Promise.resolve(), stop: () => mic.stopped++ };
+    return { started: Promise.resolve(), stop: () => (mic.stopped++, mic.report) };
   },
 }));
 
@@ -38,6 +38,7 @@ const stops = (s: FakeSocket) => s.sent.filter((x) => x === '{"type":"stop"}').l
 beforeEach(() => {
   vi.useFakeTimers();
   mic.stopped = 0;
+  mic.report = { behindMs: 0, startLostMs: 0 };
 });
 afterEach(() => vi.useRealTimers());
 
@@ -203,6 +204,48 @@ describe("what went wrong", () => {
     await vi.advanceTimersByTimeAsync(100);
     sockets[0].onclose?.({ code: 1006 });
     expect(title(events)).toBe("Connection lost. Your text is kept.");
+  });
+
+  it.each([
+    ["sound lost while recording", { behindMs: 700, startLostMs: 40 }, "Some words may be missing."],
+    ["a microphone that was slow to start", { behindMs: 1_400, startLostMs: 1_380 }, undefined],
+    ["clocks a little apart", { behindMs: 480, startLostMs: 0 }, undefined],
+  ])("%s: told once the last words are in", async (_, report, told) => {
+    const { source, events, sockets } = setUp();
+    await settle();
+    sockets[0].onopen?.({});
+    mic.report = report;
+    void source.finish();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(events.onProblem).not.toHaveBeenCalled();
+    event(sockets[0], { type: "final", text: "Last." });
+    event(sockets[0], { type: "done", reason: "stopped" });
+    expect(events.onWords).toHaveBeenCalledWith("Last.", true);
+    expect(events.onProblem.mock.calls.map(([p]) => p.title)).toEqual(told ? [told] : []);
+  });
+
+  it.each(["idle", "max_duration", "stopped"])("sound was lost and the server is done (%s) before the last sound is read: told before the stop is over", async (reason) => {
+    const { source, events, sockets } = setUp();
+    await settle();
+    sockets[0].onopen?.({});
+    mic.report = { behindMs: 700, startLostMs: 0 };
+    const order: string[] = [];
+    events.onProblem.mockImplementation((p: { title: string }) => void order.push(p.title));
+    void source.finish().then(() => order.push("over"));
+    event(sockets[0], { type: "done", reason });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(order).toEqual(["Some words may be missing.", "over"]);
+    expect(mic.stopped).toBe(1);
+    expect(stops(sockets[0])).toBe(0);
+  });
+
+  it("sound was lost and the server ends it by itself: both are told", async () => {
+    const { events, sockets } = setUp();
+    await settle();
+    sockets[0].onopen?.({});
+    mic.report = { behindMs: 700, startLostMs: 0 };
+    event(sockets[0], { type: "done", reason: "idle", message: "Dictation stopped." });
+    expect(events.onProblem).toHaveBeenCalledWith(expect.objectContaining({ title: "Dictation stopped.", detail: "Some words may be missing." }));
   });
 
   it("no sign-in within 15 s is given up", async () => {

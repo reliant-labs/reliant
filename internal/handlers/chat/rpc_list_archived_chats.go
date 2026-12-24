@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // Archived list page sizes: the size a page_token with no page_size gets, and
@@ -57,20 +58,17 @@ func (s *Service) ListArchivedChats(
 	if err != nil {
 		return nil, err
 	}
-	archivedChats, more, err := s.chatLists().ListArchivedChats(ctx, userID, scope, page)
+	archivedChats, more, err := s.readableArchivedChats(authz.WithMembershipOnce(ctx), userID, scope, page)
 	if err != nil {
-		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list archived chats"))
+		return nil, err
 	}
-	// The cursor is cut from the rows as read, before the visibility filter,
-	// so a page whose rows are all denied is short, never the end of the list.
+	// The page and its token are cut from chats the caller may read: neither
+	// may tell of another, such as one of an org they have left.
 	nextPageToken := ""
 	if more && len(archivedChats) > 0 {
 		last := archivedChats[len(archivedChats)-1]
 		nextPageToken = encodeArchivedChatCursor(db.ArchivedChatCursor{UpdatedAt: last.UpdatedAt, ChatID: last.ID})
 	}
-	archivedChats = authz.Visible(ctx, userID, archivedChats, func(ctx context.Context, userID string, ac *db.ArchivedChatInfo) bool {
-		return authz.CanReadChat(ctx, userID, &ac.Chat)
-	})
 
 	protoChats := make([]*reliantv1.ArchivedChat, len(archivedChats))
 	for i, ac := range archivedChats {
@@ -92,6 +90,26 @@ func (s *Service) ListArchivedChats(
 		Total:         int32(len(protoChats)),
 		NextPageToken: nextPageToken,
 	}), nil
+}
+
+// readableArchivedChats is readableChats for the archived list: the chats of page
+// that their owner may read, in two reads at most, and whether more follow.
+func (s *Service) readableArchivedChats(ctx context.Context, userID string, scope *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error) {
+	for {
+		rows, more, err := s.chatLists().ListArchivedChats(ctx, userID, scope, page)
+		if err != nil {
+			return nil, false, svcerr.WrapOr(err, svcerr.Internal("failed to list archived chats"))
+		}
+		chats := authz.Visible(ctx, userID, rows, func(ctx context.Context, userID string, ac *db.ArchivedChatInfo) bool {
+			return authz.CanReadChat(ctx, userID, &ac.Chat)
+		})
+		if len(chats) == len(rows) || page.Orgs != nil {
+			return chats, more, nil
+		}
+		if page.Orgs, err = s.readableOrgs(ctx, userID, scope); err != nil {
+			return nil, false, err
+		}
+	}
 }
 
 // The archived list's page token is the last row's (updated_at, chat id),

@@ -22,10 +22,10 @@ import {
   Bot,
   Hammer,
   MessageSquare,
-  Workflow,
   GitBranch,
   Circle,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -44,7 +44,7 @@ import {
 import { ScoreChips, ScoresSection, type LensScores } from "./ScoresList";
 
 const KIND_ICON: Record<StepKind, typeof Bot> = {
-  workflow: Workflow,
+  workflow: WorkflowsIcon,
   node: GitBranch,
   agent: Bot,
   model: MessageSquare,
