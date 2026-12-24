@@ -14,20 +14,21 @@
  * `spawn_send` makes that sub-agent ask for approval of a push.
  */
 import { create, toJson, type MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
 import { ApprovalService, ApprovalStatus, ApprovalType } from "@/gen/reliant/v1/approval_pb";
 import {
-  ChatActivity, ChatService, ContentBlockType, DisplayStyle, MessageRole, MessageSchema, StreamingState, VoiceSpeaker, WorkflowState, WorkflowStopReason,
-  type ContentBlockSchema, type GetChatResponse, type Message,
+  ChatActivity, ChatKindFilter, ChatService, ContentBlockType, DisplayStyle, MessageRole, MessageSchema, StreamingState, VoiceSpeaker, WorkflowState, WorkflowStopReason,
+  type ContentBlockSchema, type GetChatResponse, type ListChatsRequest, type Message,
 } from "@/gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import { LightToolClass, LightToolRunner, LightToolService } from "@/gen/reliant/v1/light_tool_pb";
 import { SharingService } from "@/gen/reliant/v1/sharing_pb";
-import { ChatStreamEventSchema, ChatUpdateType, type ChatStreamEvent, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
+import { ChatStreamEventSchema, ChatUpdateType, UserStreamEventSchema, UserUpdateType, type ChatStreamEvent, type StreamChatUpdatesRequest, type UserStreamEvent } from "@/gen/reliant/v1/streaming_pb";
 
 import { chatHandlers } from "../handlers/reliant/chats";
-import { chatStreamEvents } from "../handlers/reliant/streaming";
+import { chatStreamEvents, untilAborted, userStreamEvents } from "../handlers/reliant/streaming";
 import { serve } from "../handlers/serve";
 import { MINUTE, demoNow } from "../shopStory";
 import { CHAT_IDS, chat, workflowIdOf } from "../workspace";
@@ -43,6 +44,8 @@ export function voiceChatPack() {
   const messages: Message[] = [];
   const open = new Map<(e: ChatStreamEvent) => void, string>();
   let spawned = false;
+  let startedWork = () => {};
+  const working = new Promise<void>((resolve) => (startedWork = resolve));
   let approving = false;
   let sequence = 0;
 
@@ -85,7 +88,14 @@ export function voiceChatPack() {
   const text = (content: string): Block => ({ type: ContentBlockType.TEXT, content });
 
   const voiceChat = () =>
-    chat({ id: VOICE_CHAT_ID, title: "Voice call · Nov 18, 3:30 PM", activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: MINUTE });
+    chat({ id: VOICE_CHAT_ID, title: "Voice call · Nov 18, 3:30 PM", phoneChat: true, activity: spawned ? ChatActivity.RUNNING : ChatActivity.IDLE, workflowState: spawned ? WorkflowState.ACTIVE : WorkflowState.STOPPED, ago: MINUTE });
+  /** The calls before this one: ListChats' kind PHONE, and no other list. */
+  const earlierCalls = () => [
+    chat({ id: "shop-call-rate-limits", title: "Rate limits on checkout", phoneChat: true, activity: ChatActivity.RUNNING, workflowState: WorkflowState.ACTIVE, workingThreads: 1, ago: 4 * 60 * MINUTE }),
+    chat({ id: "shop-call-expired-codes", title: "Test for expired discount codes", phoneChat: true, activity: ChatActivity.AWAITING_INPUT, workflowState: WorkflowState.ACTIVE, ago: 26 * 60 * MINUTE }),
+    chat({ id: "shop-call-stripe-fees", title: "Questions about Stripe fees", phoneChat: true, generalChat: true, projectId: "", activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: 3 * 24 * 60 * MINUTE }),
+    chat({ id: "shop-call-old", title: "Voice call · Nov 2, 9:14 AM", phoneChat: true, activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: 16 * 24 * 60 * MINUTE }),
+  ];
   const approval = () => ({
     // As the builtin agent's manual mode raises it: the command is in the sub-agent's thread, not here.
     id: "appr-voice", chatId: VOICE_CHAT_ID, approvalType: ApprovalType.WORKFLOW_STEP, entityId: "evt-voice", status: ApprovalStatus.PENDING, title: "Approve tool execution?",
@@ -113,6 +123,11 @@ export function voiceChatPack() {
 
   const scenario: MockHandlers = {
     ...serve(ChatService, {
+      listChats: (req: ListChatsRequest) => {
+        if (req.kind !== ChatKindFilter.PHONE) return other(chatRpc("ListChats"), req);
+        const calls = [...(messages.length > 0 ? [voiceChat()] : []), ...earlierCalls()];
+        return { chats: calls, total: calls.length, lastUserUpdateSequence: 10n, mainWorktrees: [] };
+      },
       startChat: (req) => {
         if (messages.length === 0) {
           add(MessageRole.USER, [text(req.messages[0]?.content ?? "")]);
@@ -131,6 +146,7 @@ export function voiceChatPack() {
         add(MessageRole.USER, [text(content)]);
         if (content.includes("`spawn`")) {
           spawned = true;
+          startedWork();
           add(MessageRole.ASSISTANT, [
             { type: ContentBlockType.TOOL_CALL, toolCallId: "vo1", toolName: "spawn", input: JSON.stringify({ title: AGENT_TITLE, preset: "general", prompt: "Write a test for expired discount codes." }), childWorkflowId: AGENT },
             { type: ContentBlockType.TOOL_RESULT, toolCallId: "vo1", toolName: "spawn", content: `Spawned "${AGENT_TITLE}" as agent_id: ${AGENT} (status: running)`, isError: false },
@@ -147,7 +163,14 @@ export function voiceChatPack() {
         }
         return { chatId: VOICE_CHAT_ID };
       },
+      pauseChat: (req) => {
+        const page = window as { __paused?: string[] };
+        page.__paused = [...(page.__paused ?? []), req.chatId];
+        return {};
+      },
       appendVoiceTranscript: (req) => {
+        // A page that sets this plays a server that cannot save.
+        if ((window as { __saveDown?: boolean }).__saveDown) throw new ConnectError("the server is unreachable", Code.Unavailable);
         for (const t of req.turns) {
           const person = t.speaker === VoiceSpeaker.PERSON;
           if (!mine(req)) {
@@ -160,6 +183,8 @@ export function voiceChatPack() {
       },
       getChat: async (req) => {
         if (mine(req)) return { chat: voiceChat() };
+        const earlier = earlierCalls().find((c) => c.id === req.chatId);
+        if (earlier) return { chat: earlier };
         const res = (await other(chatRpc("GetChat"), req)) as GetChatResponse;
         return req.chatId === CHAT_IDS.taxRates && res.chat ? { chat: { ...res.chat, visibility: ResourceVisibility.ORG } } : res;
       },
@@ -217,5 +242,14 @@ export function voiceChatPack() {
       open.delete(push);
     }
   }
-  return { scenario, stream };
+
+  /** The user's own stream: once the call starts a sub-agent, that its chat is at work. */
+  async function* userStream(ctx: { signal?: AbortSignal } | undefined): AsyncGenerator<UserStreamEvent> {
+    yield* userStreamEvents();
+    await Promise.race([working, untilAborted(ctx?.signal)]);
+    const update = { id: "sc-vo-u1", sequenceNumber: 11n, chatId: VOICE_CHAT_ID, updateType: UserUpdateType.CHAT_ACTIVITY_CHANGED, entityId: VOICE_CHAT_ID, dataJson: JSON.stringify({ chat_id: VOICE_CHAT_ID, activity: ChatActivity.RUNNING, working_threads: 1 }), createdAt: new Date(demoNow()).toISOString() };
+    yield create(UserStreamEventSchema, { event: { case: "updates", value: { updates: [update], latestSequence: 11n } } });
+    await untilAborted(ctx?.signal);
+  }
+  return { scenario, stream, userStream };
 }

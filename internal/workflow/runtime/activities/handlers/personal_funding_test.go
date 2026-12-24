@@ -469,6 +469,33 @@ func TestPersonalFunding_LeaseReturnsAtReset(t *testing.T) {
 	assert.Nil(t, env.store.row("chat-1"))
 }
 
+// An open question the org's accounts answer by serving again is gone from the
+// person's Inbox, and their clients are told. An answered one was not there.
+func TestPersonalFunding_AQuestionGoneUnansweredTellsTheInbox(t *testing.T) {
+	for state, want := range map[string]int{core.PersonalFundingAsked: 1, core.PersonalFundingKeepWaiting: 0} {
+		t.Run(state, func(t *testing.T) {
+			withAvailableDrivers(t, tiered(acmeKey("acme-key"), personal(claudeAccount("my-claude", "me@me.com", 0))))
+			env := newFundingEnv(t, "", "")
+			inbox := &MockUserRefetcher{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}
+			env.routing.Inbox = inbox
+			env.store.rows["chat-1"] = &core.PersonalFunding{ChatID: "chat-1", UserID: "u1", OrgID: fundOrg,
+				State: state, Reason: core.PersonalFundingLimited, Model: routeModel}
+
+			res, err := env.resolve(t, "root", routeModel)
+			require.NoError(t, err)
+			require.Equal(t, "acme-key", res.Account.Config.AccountID)
+			require.Nil(t, env.store.row("chat-1"))
+
+			calls := inbox.Calls("EmitUserRefetch")
+			require.Len(t, calls, want)
+			if want == 1 {
+				assert.Equal(t, "u1", calls[0].Args[1])
+				assert.Equal(t, core.RefetchInbox, calls[0].Args[2])
+			}
+		})
+	}
+}
+
 // An automation stamped "any" has nobody to ask: its owner's stamp is the
 // consent, so it goes on without a question.
 func TestPersonalFunding_UnattendedAnyGoesOn(t *testing.T) {

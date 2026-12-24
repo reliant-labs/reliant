@@ -246,6 +246,9 @@ describe("sending", () => {
     expect(sent).not.toHaveBeenCalled();
     expect(box().value).toBe("send thi");
     expect(screen.getByRole("alert")).toHaveTextContent("The connection dropped.");
+    await key("Enter"); // looked at, and sent
+    expect(sent.mock.calls).toEqual([["send thi"]]);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

@@ -261,6 +261,13 @@ type ThreadMemoryRepos interface {
 	RecordThreadMemoryRepos(ctx context.Context, chatID, threadID string, repos []string) ([]string, error)
 }
 
+// GroupFolderStatements reads what the recent turns recorded under workflowID
+// stated about their chat's group folder (CallLLMOutput.group_folder, as
+// JSON), newest first. store.StepExecutionExtStore satisfies it.
+type GroupFolderStatements interface {
+	RecentGroupFolderStatements(ctx context.Context, workflowID string) ([]string, error)
+}
+
 // CallLLMStore is what CallLLMActivity reads and writes. It forwards the store
 // to the local-model directory, threads.Service, the tool bindings, the mailbox
 // drain, history loading and the tool-call status writer.
@@ -629,6 +636,7 @@ type RunRecords interface {
 	SetLaunchEventRunStatus(ctx context.Context, chatID string, status string) error
 	SetLaunchEventRunOutcome(ctx context.Context, chatID string, outcome string) error
 	SetLaunchEventRunFailureDetail(ctx context.Context, chatID string, detail string) error
+	LaunchRunMovesInbox(ctx context.Context, chatID string) (userID string, moves bool, err error)
 	SetChatRunID(ctx context.Context, chatID string, workflowID string, runID string) (bool, error)
 }
 
@@ -671,7 +679,12 @@ type WorkflowStatusDeps struct {
 	Triggers StatusTriggers
 	// Updates tells the chat's clients to re-read its workflow executions
 	// (chatupdates.Service). Nil announces nothing.
-	Updates   ChatRefetcher
+	Updates ChatRefetcher
+	// Inbox tells the owner's clients their Inbox changed when an automation
+	// starts failing or works again (chatupdates.Service). Nil tells nobody.
+	//
+	// forge:optional-dep
+	Inbox     UserRefetcher
 	Runs      RunRecords
 	Workflows WorkflowRuns
 	Attention AttentionRecorder

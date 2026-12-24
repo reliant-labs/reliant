@@ -38,6 +38,10 @@ export const OPEN_FOLDER_LABEL = "Open a folder";
 export const CONNECT_MACHINE_LABEL = "Connect a machine";
 export const PROJECT_NEEDS_MACHINE_COPY =
   "A project's code lives on a machine: a cloud machine Reliant runs for you, or your own computer. Connect one to clone a repository or open a folder.";
+/** The same step for a person who has a machine that cannot run chats (failed, or never connected): never "Connect a machine". */
+export const CHECK_MACHINE_LABEL = "Check your machine";
+export const PROJECT_MACHINE_NOT_READY_COPY =
+  "A project's code lives on a machine, and yours can't take one right now. Check it in Machines to clone a repository or open a folder.";
 
 /**
  * The third method: a project with no checkout (Project.no_checkout). It

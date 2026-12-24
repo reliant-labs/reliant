@@ -12,12 +12,13 @@
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { getAuthTokenProvider } from "../../api/authProvider";
+import { trackEvent } from "../../lib/analytics";
 import { controlPlaneBaseUrl } from "../../lib/connect";
 import { queryClient } from "../../lib/query-client";
 import { floatToLinear16, micProblemOf } from "./audio";
 import { micProblemNotice, stopNotice, type CallProblem } from "./callProblem";
 import type { DictationEvents, DictationSource, OpenDictation } from "./dictation";
-import { openMicrophone, prepareMicrophone } from "./microphone";
+import { openMicrophone, prepareMicrophone, type MicReport } from "./microphone";
 import { bearerProtocols, INPUT_SAMPLE_RATE, voiceSessionUrl, type SessionErrorCode } from "./voiceProtocol";
 import type { SocketFactory, SocketLike } from "./voiceSession";
 
@@ -37,6 +38,8 @@ export interface DictationSourceDeps {
   askForMicrophone: () => Promise<MediaStream>;
   /** Asks the server whether it knows dictation at all: an older one does not. */
   supported: () => Promise<boolean>;
+  /** Told how the microphone went, once per recording. */
+  onMicDone?: (report: MicReport) => void;
 }
 
 const OPEN = 1;
@@ -44,13 +47,18 @@ const OPEN = 1;
 const CONNECT_WITHIN_MS = 15_000;
 /** How long a stop waits for the last words. The server takes no longer either. */
 const LAST_WORDS_WITHIN_MS = 3_000;
-/** The microphone stays open this long after a stop: the end of the last word is still on its way. */
+/** The microphone is read to this long after a stop: the end of the last word is still on its way. */
 const LAST_SOUND_MS = 100;
+/** How long a microphone that gives nothing more is waited for after that. */
+const LAST_SOUND_WITHIN_MS = 500;
 
 /** So much sound without a word: the person is told, since another language than English gives none. */
 const UNHEARD_MS = 5_000;
 /** Speech is louder than this. */
 const SOUND_RMS = 0.02;
+/** So much sound lost while recording is worth telling: a word is about as long. Below it the clocks' own differences show. */
+const MISSING_MS = 500;
+const MISSING: CallProblem = { title: "Some words may be missing.", detail: "The microphone's sound had gaps. Check your text before you send it." };
 const ENGLISH_ONLY = "Dictation understands English only for now.";
 
 const again = { kind: "retry", label: "Try again" } as const;
@@ -71,9 +79,14 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
     let kept: ArrayBuffer[] | null = [];
     let finished: Promise<void> | null = null;
     let lastWordsIn = () => {};
+    /** performance.now() of the last sample read. */
+    let heardUntil = 0;
+    let onHeard = () => {};
     let timer: ReturnType<typeof setTimeout> | undefined;
     /** How long there has been sound since the last word; null until the server hears it. */
     let unheardMs: number | null = null;
+    /** Sound was lost while it recorded. What passed before the first sample is not: the person was not told to speak yet. */
+    let missing = false;
 
     function after(ms: number, then: () => void): void {
       clearTimeout(timer);
@@ -81,8 +94,12 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
     }
 
     function closeMic(): void {
-      mic?.stop();
+      const report = mic?.stop();
       mic = null;
+      if (report) {
+        missing = report.behindMs - report.startLostMs > MISSING_MS;
+        deps.onMicDone?.(report);
+      }
       level = 0;
       stream?.getTracks().forEach((t) => t.stop());
       stream = null;
@@ -104,7 +121,14 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
     function fail(problem: CallProblem): void {
       if (closed) return;
       close();
-      events.onProblem(problem);
+      events.onProblem(missing && !problem.detail ? { ...problem, detail: MISSING.title } : problem);
+    }
+
+    /** The last words are in. Where some may be missing, the person looks at them before they are sent. */
+    function end(): void {
+      closeMic(); // it may still be open, and only then says what was lost
+      if (missing) fail(MISSING);
+      else close();
     }
 
     const dropped = () => fail({ title: "Connection lost. Your text is kept.", detail: "The last words may be missing.", action: again });
@@ -117,17 +141,29 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
       }
       else if (event.type === "error") fail(refusal(event.code, event.message));
       else if (event.type === "done") {
-        if (event.reason === "stopped" || (finished && event.reason !== "error")) return close();
+        if (event.reason === "stopped" || (finished && event.reason !== "error")) return end();
         const billing = event.reason === "credit_exhausted" || event.reason === "spend_cap_reached" ? event.reason : undefined;
         fail({ ...stopNotice(event.message || "Dictation stopped.", billing), ...(unheardMs !== null && unheardMs >= UNHEARD_MS ? { detail: ENGLISH_ONLY } : {}) });
       }
     }
 
-    function listen(samples: Float32Array): void {
+    /** A timer alone would not do: after a moment the page was busy it runs out before the sound that waited is read. */
+    async function hearUntil(at: number): Promise<void> {
+      await new Promise((resolve) => setTimeout(resolve, LAST_SOUND_MS));
+      if (closed || heardUntil >= at) return;
+      await new Promise<void>((resolve) => {
+        onHeard = () => heardUntil >= at && resolve();
+        setTimeout(resolve, LAST_SOUND_WITHIN_MS);
+      });
+    }
+
+    function listen(samples: Float32Array, at: number): void {
       const { pcm, rms } = floatToLinear16(samples);
       level = rms;
       if (kept) kept.push(pcm);
       else if (ws?.readyState === OPEN) ws.send(pcm);
+      heardUntil = at;
+      onHeard();
       if (unheardMs === null || rms < SOUND_RMS) return;
       const before = unheardMs;
       unheardMs += (samples.length / INPUT_SAMPLE_RATE) * 1000;
@@ -171,7 +207,7 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
 
     function stopAndWait(socket: SocketLike): void {
       socket.send(JSON.stringify({ type: "stop" }));
-      after(LAST_WORDS_WITHIN_MS, close);
+      after(LAST_WORDS_WITHIN_MS, end);
     }
 
     async function start(): Promise<void> {
@@ -200,12 +236,12 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
             return resolve(); // nothing was said yet
           }
           lastWordsIn = resolve;
-          setTimeout(() => {
+          void hearUntil(performance.now() + LAST_SOUND_MS).then(() => {
             if (closed) return;
             closeMic();
             if (ws?.readyState === OPEN && !kept) stopAndWait(ws);
             else after(LAST_WORDS_WITHIN_MS, dropped); // the server has heard nothing yet
-          }, LAST_SOUND_MS);
+          });
         });
         return finished;
       },
@@ -246,4 +282,5 @@ export const openDictation: OpenDictation = dictationSource({
     return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   },
   supported: () => queryClient.fetchQuery({ ...support, staleTime: 0 }),
+  onMicDone: (report) => trackEvent("dictation_mic", report),
 });

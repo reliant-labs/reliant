@@ -116,6 +116,8 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
   const handleKeyDown = (event: KeyboardEvent) => {
     // Ignore synthetic repeats from a held key: a shortcut should fire once.
     if (event.repeat) return;
+    // An input method composing a character owns every key, Escape included.
+    if (event.isComposing) return;
 
     const chord = eventToChordString(event);
     // Modifier-only press — keep any armed sequence alive.

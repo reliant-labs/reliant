@@ -230,6 +230,46 @@ func whereRunOrg(q *bun.SelectQuery, column string, org *core.OrgScope) *bun.Sel
 	return q
 }
 
+// whereRunOrgs narrows column to a set of orgs; nil is every org, and an empty
+// set none.
+func whereRunOrgs(q *bun.SelectQuery, column string, orgs *core.ChatOrgs) *bun.SelectQuery {
+	if orgs == nil {
+		return q
+	}
+	return q.Where("(? = ANY(?::text[]) OR (? AND ? IS NULL))",
+		bun.Ident(column), pgdialect.Array(append([]string{}, orgs.IDs...)), orgs.Unassigned, bun.Ident(column))
+}
+
+// listRunLogOrgsSQL steps through idx_chats_user_org and idx_triggers_user_org
+// from one org to the next, so it costs a lookup per org and not per row.
+const listRunLogOrgsSQL = `
+WITH RECURSIVE of_chats AS (
+    (SELECT org_id FROM chats WHERE user_id = ?0 AND org_id IS NOT NULL ORDER BY org_id LIMIT 1)
+    UNION ALL
+    SELECT (SELECT c.org_id FROM chats c WHERE c.user_id = ?0 AND c.org_id > of_chats.org_id ORDER BY c.org_id LIMIT 1)
+    FROM of_chats WHERE of_chats.org_id IS NOT NULL
+), of_triggers AS (
+    (SELECT org_id FROM triggers WHERE user_id = ?0 AND org_id IS NOT NULL ORDER BY org_id LIMIT 1)
+    UNION ALL
+    SELECT (SELECT t.org_id FROM triggers t WHERE t.user_id = ?0 AND t.org_id > of_triggers.org_id ORDER BY t.org_id LIMIT 1)
+    FROM of_triggers WHERE of_triggers.org_id IS NOT NULL
+)
+SELECT org_id FROM of_chats WHERE org_id IS NOT NULL
+UNION
+SELECT org_id FROM of_triggers WHERE org_id IS NOT NULL
+ORDER BY org_id LIMIT ?1`
+
+// ListRunLogOrgs returns up to limit orgs the rows of a user's run log can be
+// of, each once: the orgs of their chats (a run's) and of their triggers (an
+// unlaunched event's).
+func ListRunLogOrgs(ctx context.Context, db orm.Context, userID string, limit int) ([]string, error) {
+	var orgs []string
+	if err := db.Bun().NewRaw(listRunLogOrgsSQL, userID, limit).Scan(ctx, &orgs); err != nil {
+		return nil, fmt.Errorf("failed to list the orgs of a user's run log: %w", err)
+	}
+	return orgs, nil
+}
+
 // ListRuns returns up to filters.Limit runs, newest first (or most recently
 // active first, with ByLastActive), and whether more follow.
 func ListRuns(ctx context.Context, db orm.Context, filters core.RunListFilters) ([]*core.RunListItem, bool, error) {
@@ -301,6 +341,7 @@ func listRunsPageQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQ
 		q = q.Where("r.chat_state IS DISTINCT FROM ?", core.ChatStateArchived)
 	}
 	q = whereProjectAndWorkflows(q, filters)
+	q = whereRunOrgs(q, "r.org_id", filters.Orgs)
 	if filters.TriggerID != nil {
 		q = q.Where("r.trigger_id = ?", *filters.TriggerID)
 	}
@@ -418,6 +459,7 @@ func ListUnlaunchedTriggerEvents(ctx context.Context, db orm.Context, filters co
 	// An event's org is its trigger's: the org-scoped run log lists only
 	// that org's events (with the caller's unassigned ones in their default).
 	q = whereRunOrg(q, "t.org_id", filters.Org)
+	q = whereRunOrgs(q, "t.org_id", filters.Orgs)
 	if filters.TriggerID != nil {
 		q = q.Where("te.trigger_id = ?", *filters.TriggerID)
 	}

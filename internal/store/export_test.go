@@ -13,6 +13,7 @@ import (
 const (
 	CascadeTerminalStatusToThreadSubtreeSQL = cascadeTerminalStatusToThreadSubtreeSQL
 	ReapOrphanedThreadsSQL                  = reapOrphanedThreadsSQL
+	ListRunLogOrgsSQL                       = listRunLogOrgsSQL
 )
 
 func MemberLiveRunsSQL(daemonExpr, poolExpr string) string {

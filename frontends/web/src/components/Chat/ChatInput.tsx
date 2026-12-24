@@ -346,7 +346,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     latestInputRef.current = input;
 
     const submitRef = useRef(() => {});
-    const { dictation, hasWords: hasDictatedWords, submitAfter: submitAfterDictation, waiting: sendWaits } = useDictation({
+    const { dictation, dictating, hasWords: hasDictatedWords, submitAfter: submitAfterDictation, waiting: sendWaits } = useDictation({
       textarea: textareaRef,
       value: input,
       setValue: setInput,
@@ -1186,7 +1186,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
 
     const chatForStatusQuery = useChat(chatId || undefined);
     const chatForStatus = chatForStatusQuery.data;
-    // A voice call started here works in the chat's project.
+    // Calling again in a phone chat works in its project.
     const voiceProjectId = chatForStatus?.projectId ?? currentProjectFromStore?.id;
     const onCall = useComposerOnCall(chatId);
     // On a call that takes typing, a line goes to the voice agent, whatever the chat's own agent is doing.
@@ -2264,7 +2264,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                     </>}
                     action={
                       <div className="flex items-center gap-1">
-                        <VoiceMicButton chatId={chatId} projectId={voiceProjectId} projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined} />
+                        {!dictating && <VoiceMicButton chatId={chatId} projectId={voiceProjectId} projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined} />}
                         <DictateButton dictation={dictation} disabled={disabled || (mobile && sending)} />
                         <ComposerActionSlot
                           onSend={handleSend}
@@ -2275,6 +2275,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                           hasText={hasText || attachments.length > 0 || machineUploadsDone}
                           disabled={sendDisabled}
                           waiting={sendWaits}
+                          dictating={dictating}
                           sendKeyHint={sendKeyHint}
                         />
                       </div>
