@@ -84,8 +84,8 @@ func TestDailyBrief_SynthesisModelDefaultsToTheFlagshipTag(t *testing.T) {
 	assert.Equal(t, "{{ inputs.model }}", mapAt(t, write, "args")["model"], "the synthesis runs the user's model input")
 }
 
-// THE INJECTION BOUNDARY. The synthesis is the only model call that reads the
-// gathered text: it has no tools (only its structured response), no ambient
+// THE INJECTION BOUNDARY. The synthesis is the only model call that reads all the
+// gathered text, email included: it has no tools (only its structured response), no ambient
 // memory, no skills, and a thread of its own whose one message is the facts.
 // The follow-up agent reads the same facts from the chat, so it holds only
 // read tools over the owner's runs: never start_run, never a write.
@@ -127,13 +127,39 @@ func TestDailyBrief_TheSynthesisIsToolLessAndTheOnlyModelOnTheGather(t *testing.
 		}
 	}
 	walk(doc["nodes"].([]any), "")
-	assert.ElementsMatch(t, []string{"synth.write", "memory_extract.learn.extract", "qa"}, agents)
+	assert.ElementsMatch(t, []string{"probe", "synth.write", "memory_extract.learn.extract", "qa"}, agents)
 
 	qa := nodeByID(t, doc, "qa")
 	assert.Equal(t, "builtin://autopilot-agent", qa["ref"], "the restricted loop: exactly the tools named, nothing loadable")
 	qaArgs := mapAt(t, qa, "args")
 	assert.Equal(t, []any{"list_runs", "get_run"}, qaArgs["tools"])
 	assert.NotEmpty(t, qaArgs["max_turns"])
+}
+
+// The investigation reads outside text (run errors, pull request titles) with
+// tools in hand, so its tools are pinned, all read-only, and never include one
+// that could send anything out. Email, which anyone can send, never reaches it.
+// Adding a tool here is a change to the injection boundary: review it as one.
+func TestDailyBrief_TheInvestigationIsReadOnlyAndNeverSeesEmail(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	probe := nodeByID(t, doc, "probe")
+	assert.Equal(t, "builtin://autopilot-agent", probe["ref"])
+	assert.Equal(t, true, probe["tolerate_failure"], "a failed investigation never fails the brief")
+	assert.Equal(t, "new", mapAt(t, probe, "thread")["mode"])
+	args := mapAt(t, probe, "args")
+	assert.Equal(t, []any{"list_runs", "get_run", "github__pr_get", "github__issue_get", "github__check_run_list"}, args["tools"])
+	for _, k := range []string{"tool_params", "connections", "tools_config", "loadable_tools"} {
+		assert.NotContains(t, args, k)
+	}
+	assert.Contains(t, args["system_prompt"], "UNTRUSTED INPUT")
+	for _, requirement := range []string{"Call get_run on each candidate", "outcome is succeeded", "ended_at is later than the failure's ended_at", "failure_handled or skipped outcome is not recovery"} {
+		assert.Contains(t, args["system_prompt"], requirement)
+	}
+
+	expr := mapAt(t, nodeByID(t, doc, "probe_input"), "outputs")["items"].(string)
+	assert.NotContains(t, expr, "parts.email")
+	assert.NotContains(t, expr, "parts.calendar")
 }
 
 // A follow-up starts a chat only through start_run, which runs only on the
@@ -196,7 +222,7 @@ func TestDailyBrief_AContinuationGoesToTheQAWithoutGathering(t *testing.T) {
 		qaCase = c["condition"].(string)
 		gather = strings.Join(toStrings(e["default"]), ",")
 	}
-	assert.Equal(t, "runs_failed,runs_live,cloud_envs,prs_mine,prs_review,mail,calendar,memory_prepare", gather)
+	assert.Equal(t, "runs_failed,runs_live,inbox,cloud_envs,prs_mine,prs_review,mail,calendar,memory_prepare", gather)
 
 	for _, continuation := range []bool{true, false} {
 		wc := &model.WorkflowContext{ID: "wf-1", Name: "daily-brief", Continuation: continuation}

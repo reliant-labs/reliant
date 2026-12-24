@@ -4,6 +4,7 @@ description: >-
   text each fail as not connected and are tolerated, no message is posted, and the brief and its notice stand.
   One warning in the chat names each channel and how to fix it, with no outside text in it.
 inputs:
+  investigate: false
   sections: [work]
   deliver_slack: true
   slack_email: ann@acme.test
@@ -16,6 +17,8 @@ trigger:
 events:
   - node: runs_failed
     output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
   - node: runs_live
     output:
       tool: list_runs
