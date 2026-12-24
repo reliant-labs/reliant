@@ -17,9 +17,9 @@ import (
 
 func rendered(t *testing.T, md string) string {
 	t.Helper()
-	out, err := renderMarkdown(md, "Title", false)
+	out, err := renderMarkdown(md, "Title")
 	require.NoError(t, err)
-	return out.HTML
+	return out
 }
 
 func TestRenderMarkdown_PlainItemsReadAsBefore(t *testing.T) {
@@ -38,12 +38,16 @@ func TestRenderMarkdown_PlainItemsReadAsBefore(t *testing.T) {
 
 func TestRenderMarkdown_Table(t *testing.T) {
 	out := rendered(t, "| Area | State | Count |\n|---|:-:|--:|\n| Testing | **Good** | 4 |\n| `a\\|b` | | <i>5</i> |")
-	assert.Contains(t, out, `<div class="table" role="group" tabindex="0" aria-label="Table: Area, State, Count"><table>`)
-	assert.Contains(t, out, `<thead><tr><th scope="col">Area</th><th scope="col" class="center">State</th><th scope="col" class="right">Count</th></tr></thead>`)
-	assert.Contains(t, out, `<tr><td>Testing</td><td class="center"><strong>Good</strong></td><td class="right">4</td></tr>`)
-	assert.Contains(t, out, `<td><code>a|b</code></td>`)
-	assert.Contains(t, out, `<td class="right">&lt;i&gt;5&lt;/i&gt;</td>`)
+	assert.Contains(t, out, `<div class="table" role="group" tabindex="0" aria-label="Table: Area, State, Count"><table role="table">`)
+	assert.Contains(t, out, `<th role="columnheader" scope="col">Area</th><th role="columnheader" scope="col" class="center">State</th><th role="columnheader" scope="col" class="right">Count</th>`)
+	assert.Contains(t, out, `<td role="cell" data-label="Area">Testing</td><td role="cell" class="center" data-label="State"><strong>Good</strong></td><td role="cell" class="right" data-label="Count">4</td>`)
+	assert.Contains(t, out, `<td role="cell" data-label="Area"><code>a|b</code></td>`)
+	assert.Contains(t, out, `<td role="cell" class="right" data-label="Count">&lt;i&gt;5&lt;/i&gt;</td>`)
 	assert.NotContains(t, out, "style=", "the page's policy admits no style attribute")
+
+	long := strings.Repeat("x", 5000)
+	out = rendered(t, "| | "+long+" |\n|---|---|\n| a | b |")
+	assert.Contains(t, out, `<td role="cell">a</td><td role="cell" data-label="`+strings.Repeat("x", maxLabel-1)+`…">b</td>`)
 }
 
 func TestRenderMarkdown_HeadingsNestWithNoLevelSkipped(t *testing.T) {
@@ -76,8 +80,8 @@ var hostile = []string{
 	"## \"><script>alert(1)</script>",
 	"| \"><script>alert(1)</script> | b |\n|---|---|\n| <img src=x onerror=alert(1)> | [x](javascript:alert(1)) |",
 	"| `\" onfocus=alert(1) x=\"` | b |\n|---|---|\n| 1 | 2 |",
-	"| x | Result | \"><script>alert(1)</script> |\n|---|---|---|\n| <b>x</b> | <script>Gap</script> | <img src=x onerror=alert(1)> |",
-	"| x | Score | a\" onclick=\"alert(1) |\n|---|---|--:|\n| [x](javascript:alert(1)) | **Gap** | y |",
+	"| x | y | \"><script>alert(1)</script> |\n|---|---|---|\n| <b>x</b> | <script>Gap</script> | <img src=x onerror=alert(1)> |",
+	"| x | y | a\" onclick=\"alert(1) |\n|---|---|--:|\n| [x](javascript:alert(1)) | **Gap** | y |",
 	"```\"><script>\n</code></pre><script>alert(1)</script>\n```",
 	"`</code><script>alert(1)</script>`",
 	"&lt;script&gt;alert(1)&lt;/script&gt; &#60;script&#62;",
@@ -92,10 +96,9 @@ var hostile = []string{
 }
 
 // safeTag is every tag renderMarkdown may write, attributes included.
-var safeTag = regexp.MustCompile(`^</?(p|h[2-6]|strong|em|code|pre|ul|ol|li|blockquote|table|thead|tbody|tr|td|div)>$|^<(br|hr)>$|^</(a|th)>$` +
-	`|^<ol start="\d+">$|^<(th scope="col"|td)( class="(right|center)")?>$|^<div class="table" role="group" tabindex="0" aria-label="[^"<>]*">$` +
-	`|^</?section>$|^<section class="fix">$|^</span>$|^<span class="result (ok|warn|bad|none)">$|^<table class="graded" role="table">$` +
-	`|^<(thead|tbody) role="rowgroup">$|^<tr role="row">$|^<th role="(columnheader|rowheader)" scope="(col|row)"( class="(right|center)")?>$` +
+var safeTag = regexp.MustCompile(`^</?(p|h[2-6]|strong|em|code|pre|ul|ol|li|blockquote)>$|^<(br|hr)>$|^</(a|div|table|thead|tbody|tr|th|td)>$` +
+	`|^<ol start="\d+">$|^<div class="table" role="group" tabindex="0" aria-label="[^"<>]*">$|^<table role="table">$` +
+	`|^<(thead|tbody) role="rowgroup">$|^<tr role="row">$|^<th role="columnheader" scope="col"( class="(right|center)")?>$` +
 	`|^<td role="cell"( class="(right|center)")?( data-label="[^"<>]*")?>$` +
 	`|^<a href="(https?://|mailto:)[^"<>\s]+" rel="noopener noreferrer nofollow">$`)
 
@@ -117,13 +120,13 @@ func TestRenderMarkdown_Bounds(t *testing.T) {
 		"not UTF-8":         "a\xffb",
 		"no text":           " \n\n",
 	} {
-		_, err := renderMarkdown(md, "", false)
+		_, err := renderMarkdown(md, "")
 		require.ErrorIs(t, err, errNotRenderable, name)
 	}
 
 	// The parser pads every row to the header's width.
 	wide := strings.Repeat("|a", 5000) + "|\n" + strings.Repeat("|-", 5000) + "|\n" + strings.Repeat("|b|\n", 5000)
-	assert.NotContains(t, rendered(t, wide), "<table>")
+	assert.NotContains(t, rendered(t, wide), "<table")
 }
 
 func TestLinkPreviewsRevealNothing(t *testing.T) {

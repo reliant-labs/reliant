@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -32,6 +33,8 @@ const (
 	// short rows would otherwise make far more cells than the body has
 	// bytes. A body past it is read without tables.
 	maxTableCells = 50_000
+	// maxLabel bounds a column's name where every row repeats it.
+	maxLabel = 60
 )
 
 // markdownParser reads CommonMark and tables, plainParser CommonMark alone.
@@ -51,9 +54,9 @@ const linkRel = "noopener noreferrer nofollow"
 //   - every character of text is escaped, and raw HTML (inline or block) is
 //     shown as the literal text it is;
 //   - the elements are p, br, h2 to h6, strong, em, code, pre, ul, ol, li,
-//     blockquote, hr, a, a table's, and the div, section and span the
-//     report parts use (report.go). Every attribute is written here; the
-//     only ones holding the item's text are a's href and a table's labels;
+//     blockquote, hr, a, and a table's inside a div. Every attribute is
+//     written here; the only ones holding the item's text are a's href and
+//     a table's labels;
 //   - headings nest under the page's h1 with no level skipped, whatever
 //     levels the body uses, and a first heading that repeats title is left
 //     out, since the page's h1 already says it;
@@ -61,33 +64,21 @@ const linkRel = "noopener noreferrer nofollow"
 //     any other goes out as its text. An image goes out as its alt text.
 //
 // A body with no heading, table or link renders as email.RenderBody does.
-//
-// letterhead asks for the Reliant letterhead, which a body gets only when it
-// says Reliant Labs prepared it; its "For" line then moves up there.
-func renderMarkdown(md, title string, letterhead bool) (rendering, error) {
+func renderMarkdown(md, title string) (string, error) {
 	r, doc, err := parseMarkdown(md)
 	if err != nil {
-		return rendering{}, err
+		return "", err
 	}
 	if h, ok := doc.FirstChild().(*ast.Heading); ok && h.Level == 1 && h.NextSibling() != nil && sameText(r.plain(h), title) {
 		doc.RemoveChild(doc, h)
 	}
-	var out rendering
-	if by, _ := r.field(doc, "Prepared by"); letterhead && strings.HasPrefix(by, "Reliant Labs") {
-		out.Letterhead = true
-		var line []ast.Node
-		out.For, line = r.field(doc, "For")
-		for _, n := range line {
-			n.Parent().RemoveChild(n.Parent(), n)
-		}
+	out, err := r.children(doc, 0)
+	if err != nil {
+		return "", err
 	}
-	if out.HTML, err = r.document(doc); err != nil {
-		return rendering{}, err
+	if strings.TrimSpace(out) == "" {
+		return "", fmt.Errorf("%w: it has no text", errNotRenderable)
 	}
-	if strings.TrimSpace(out.HTML) == "" {
-		return rendering{}, fmt.Errorf("%w: it has no text", errNotRenderable)
-	}
-	out.Wide = r.graded
 	return out, nil
 }
 
@@ -124,8 +115,6 @@ type renderer struct {
 	// levels are the body's own levels of the headings the current one
 	// nests under, itself included.
 	levels []int
-	// graded is whether a table of results was written (gradedTable).
-	graded bool
 }
 
 func esc(s string) string { return html.EscapeString(s) }
@@ -253,16 +242,16 @@ func (r *renderer) list(l *ast.List, depth int) (string, error) {
 
 // table is t in a box that scrolls sideways when t is wider than the page.
 // The box takes focus, so a keyboard can scroll it, and is named by its
-// column headings.
+// column headings. On a narrow screen the page's style stacks each row
+// instead: data-label is the column's name, shown before the cell, and the
+// roles keep it a table to a screen reader, which a stacked one is not.
 func (r *renderer) table(t *extast.Table, depth int) (string, error) {
-	if r.isGraded(t) {
-		return r.gradedTable(t, depth)
-	}
 	var head string
 	var rows, names []string
 	for row := t.FirstChild(); row != nil; row = row.NextSibling() {
 		_, header := row.(*extast.TableHeader)
 		var cells strings.Builder
+		column := 0
 		for c := row.FirstChild(); c != nil; c = c.NextSibling() {
 			cell, ok := c.(*extast.TableCell)
 			if !ok {
@@ -272,29 +261,40 @@ func (r *renderer) table(t *extast.Table, depth int) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			name := strings.TrimSpace(r.plain(cell))
-			if header && name != "" {
-				names = append(names, name)
-				cells.WriteString(`<th scope="col"` + alignClass(cell.Alignment) + ">" + h + "</th>")
+			if header {
+				names = append(names, strings.TrimSpace(r.plain(cell)))
+				cells.WriteString(`<th role="columnheader" scope="col"` + alignClass(cell.Alignment) + ">" + h + "</th>")
 				continue
 			}
-			cells.WriteString("<td" + alignClass(cell.Alignment) + ">" + h + "</td>")
+			label := ""
+			if column < len(names) && names[column] != "" {
+				label = ` data-label="` + esc(clip(names[column], maxLabel)) + `"`
+			}
+			cells.WriteString(`<td role="cell"` + alignClass(cell.Alignment) + label + ">" + h + "</td>")
+			column++
 		}
 		if header {
-			head = "<thead><tr>" + cells.String() + "</tr></thead>"
+			head = `<thead role="rowgroup"><tr role="row">` + cells.String() + "</tr></thead>"
 			continue
 		}
-		rows = append(rows, "<tr>"+cells.String()+"</tr>")
+		rows = append(rows, `<tr role="row">`+cells.String()+"</tr>")
 	}
 	label := "Table"
-	if len(names) > 0 {
-		label += ": " + strings.Join(names, ", ")
+	if named := strings.Join(slices.DeleteFunc(names, func(n string) bool { return n == "" }), ", "); named != "" {
+		label += ": " + named
 	}
-	out := `<div class="table" role="group" tabindex="0" aria-label="` + esc(label) + `"><table>` + "\n" + head
+	out := `<div class="table" role="group" tabindex="0" aria-label="` + esc(label) + `"><table role="table">` + "\n" + head
 	if len(rows) > 0 {
-		out += "\n<tbody>\n" + strings.Join(rows, "\n") + "\n</tbody>"
+		out += "\n" + `<tbody role="rowgroup">` + "\n" + strings.Join(rows, "\n") + "\n</tbody>"
 	}
 	return out + "\n</table></div>", nil
+}
+
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
 }
 
 // alignClass is a column's alignment as a class: the page's policy admits
@@ -409,31 +409,28 @@ func (r *renderer) writePlain(b *strings.Builder, parent ast.Node, depth int) {
 	if depth > maxDepth {
 		return
 	}
+	_, code := parent.(*ast.CodeSpan)
 	for c := parent.FirstChild(); c != nil; c = c.NextSibling() {
-		r.writePlainNode(b, c, depth)
-	}
-}
-
-func (r *renderer) writePlainNode(b *strings.Builder, n ast.Node, depth int) {
-	switch n := n.(type) {
-	case *ast.Text:
-		s := r.textOf(n)
-		if _, code := n.Parent().(*ast.CodeSpan); code {
-			// A code span's text is literal: no escape or character
-			// reference in it is resolved.
-			s = string(n.Segment.Value(r.src))
+		switch c := c.(type) {
+		case *ast.Text:
+			s := r.textOf(c)
+			if code {
+				// A code span's text is literal: no escape or character
+				// reference in it is resolved.
+				s = string(c.Segment.Value(r.src))
+			}
+			b.WriteString(strings.ReplaceAll(s, "\n", " "))
+			if c.HardLineBreak() || c.SoftLineBreak() {
+				b.WriteString(" ")
+			}
+		case *ast.String:
+			b.WriteString(r.textOf(c))
+		case *ast.AutoLink:
+			b.Write(c.Label(r.src))
+		case *ast.RawHTML:
+			b.WriteString(r.lines(c.Segments))
+		default:
+			r.writePlain(b, c, depth+1)
 		}
-		b.WriteString(strings.ReplaceAll(s, "\n", " "))
-		if n.HardLineBreak() || n.SoftLineBreak() {
-			b.WriteString(" ")
-		}
-	case *ast.String:
-		b.WriteString(r.textOf(n))
-	case *ast.AutoLink:
-		b.Write(n.Label(r.src))
-	case *ast.RawHTML:
-		b.WriteString(r.lines(n.Segments))
-	default:
-		r.writePlain(b, n, depth+1)
 	}
 }

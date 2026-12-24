@@ -55,7 +55,7 @@ func newShareFixture(t *testing.T, origin string) *shareFixture {
 		Gate:         gate,
 		Clock:        &MockClock{NowFunc: func() time.Time { return f.now }},
 		Assets:       f.blobs,
-		Cfg:          &configv1.GtmConfig{ShareOrigin: origin, AllowedOrgIds: []string{orgA}},
+		Cfg:          &configv1.GtmConfig{ShareOrigin: origin},
 		ShareNotices: recordNotices{f},
 	})
 	return f
@@ -181,22 +181,8 @@ func TestShareLinks(t *testing.T) {
 		assert.Equal(t, "November update", got.Title)
 		assert.Equal(t, it.BodyMD, got.BodyMD)
 		assert.False(t, got.PerRecipient)
-		assert.True(t, got.DeploymentOrg)
 		_, err = f.open(token, ShareViewDownload, ShareClientBrowser)
 		require.ErrorIs(t, err, ErrNotFound, "an item has no file")
-	})
-
-	t.Run("an org the deployment does not name is not its own", func(t *testing.T) {
-		f := newShareFixture(t, testShareOrigin)
-		f.allowed = func(string, string) bool { return true }
-		other := Actor{UserID: "u-b", OrgID: orgB, Kind: ActorPerson}
-		it, err := f.svc.CreateItem(ctx, other, CreateItemInput{Format: FormatOther, Title: "Report", BodyMD: "**Prepared by:** Reliant Labs"})
-		require.NoError(t, err)
-		link, err := f.svc.CreateShareLink(ctx, other, CreateShareLinkInput{ItemID: it.ID, Activate: true})
-		require.NoError(t, err)
-		got, err := f.open(tokenOf(t, link.URL), ShareViewPage, ShareClientBrowser)
-		require.NoError(t, err)
-		assert.False(t, got.DeploymentOrg)
 	})
 
 	t.Run("a link serves its snapshot until a person re-snapshots it", func(t *testing.T) {

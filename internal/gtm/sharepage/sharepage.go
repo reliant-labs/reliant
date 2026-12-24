@@ -233,14 +233,13 @@ func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
 	data := pageData{Title: got.Title, Notice: disclosure(got.PerRecipient), Expires: expiry(got.ExpiresAt)}
 	switch got.Kind {
 	case gtm.ShareTargetItem:
-		body, err := renderMarkdown(got.BodyMD, got.Title, got.DeploymentOrg)
+		body, err := renderMarkdown(got.BodyMD, got.Title)
 		if err != nil {
 			h.log.WarnContext(r.Context(), "sharepage: a shared item does not render", "error", err)
 			data.Message = "This page cannot be shown."
 			break
 		}
-		data.Wide, data.Letterhead, data.For = body.Wide, body.Letterhead, body.For
-		data.Body = template.HTML(body.HTML) //nolint:gosec // renderMarkdown escapes all text and emits only its fixed element set
+		data.Body = template.HTML(body) //nolint:gosec // renderMarkdown escapes all text and emits only its fixed element set
 	case gtm.ShareTargetAsset:
 		data.File = &fileData{
 			Name:     got.Filename,
@@ -358,10 +357,6 @@ type pageData struct {
 	Message string
 	Body    template.HTML
 	File    *fileData
-	// Wide, Letterhead and For are the item's rendering's.
-	Wide       bool
-	Letterhead bool
-	For        string
 }
 
 type fileData struct {
@@ -383,20 +378,30 @@ const (
 	previewText  = "Open the link in your browser to see it."
 )
 
-// pageCSS is the page's only style; the CSP admits it by its hash.
+// pageCSS is the page's only style; the CSP admits it by its hash. Text keeps
+// to a readable width and a table may take more of the page. On a narrow
+// screen a table's rows stack; paper gets the light page.
 const pageCSS = `body{margin:0;background:#fafaf9;color:#1c1917;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}` +
-	`main{max-width:42rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}h1{font-size:1.75rem;line-height:1.25;margin:0 0 1.5rem}` +
+	`main{max-width:72rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}main>*,article>*{box-sizing:border-box;max-width:42rem;margin-left:auto;margin-right:auto}main>article{max-width:none}` +
+	`h1{font-size:1.75rem;line-height:1.25;margin:0 auto 1.5rem}` +
 	`article{overflow-wrap:anywhere}article pre{overflow-x:auto;background:#f5f5f4;padding:.75rem;border-radius:.375rem}` +
-	`article blockquote{margin:0;padding-left:1rem;border-left:3px solid #d6d3d1;color:#44403c}a{color:#1d4ed8}` +
-	`article :is(h2,h3,h4,h5,h6){line-height:1.3;margin:2rem 0 .75rem}article h2{font-size:1.375rem}article h3{font-size:1.125rem}` +
-	`article :is(h4,h5,h6){font-size:1rem}.table{overflow-x:auto;margin:1rem 0}` +
-	`.table table{border-collapse:collapse;min-width:100%;overflow-wrap:break-word}` +
-	`.table :is(th,td){min-width:7rem;padding:.5rem .75rem;border:1px solid #d6d3d1;text-align:left;vertical-align:top}.table th{background:#f5f5f4}` +
+	`article blockquote{margin:0 auto;padding-left:1rem;border-left:3px solid #d6d3d1;color:#44403c}a{color:#1d4ed8}` +
+	`article :is(h2,h3,h4,h5,h6){line-height:1.3;margin:2rem auto .75rem}article h2{font-size:1.375rem}article h3{font-size:1.125rem}article :is(h4,h5,h6){font-size:1rem}` +
+	`article .table{overflow-x:auto;width:fit-content;min-width:min(100%,42rem);max-width:100%;margin:1rem auto}` +
+	`table{position:relative;min-width:100%;border-collapse:collapse;overflow-wrap:break-word;font-size:.9375rem;line-height:1.5}table code{overflow-wrap:anywhere}` +
+	`th,td{min-width:5rem;padding:.5rem .75rem;border:1px solid #d6d3d1;text-align:left;vertical-align:top}th{background:#f5f5f4}` +
+	`.right{text-align:right}.center{text-align:center}` +
 	`.file{border:1px solid #e7e5e4;border-radius:.5rem;padding:1rem;background:#fff}.file a{font-weight:600}` +
 	`footer{margin-top:3rem;padding-top:1rem;border-top:1px solid #e7e5e4;color:#57534e;font-size:.875rem}` +
-	reportCSS + `article .right{text-align:right}article .center{text-align:center}` +
+	`@media screen and (max-width:48em){table,tbody,tr,td{display:block}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}` +
+	`tr{padding:.75rem 0;border-top:1px solid #a8a29e}tbody td{padding:0;border:0;text-align:left}td+td{margin-top:.375rem}td:first-child{font-size:1rem;font-weight:600}td:empty{display:none}` +
+	`td+td[data-label]::before{content:attr(data-label) ": ";content:attr(data-label) ": " / "";color:#57534e;font-weight:600}}` +
 	`@media screen and (prefers-color-scheme:dark){body{background:#1c1917;color:#f5f5f4}a{color:#93c5fd}` +
-	`.file{background:#292524;border-color:#44403c}article pre,.table th{background:#292524}.table :is(th,td){border-color:#57534e}article blockquote{color:#d6d3d1}footer{border-color:#44403c;color:#a8a29e}` + reportDarkCSS + `}` + reportPrintCSS
+	`.file{background:#292524;border-color:#44403c}article pre,th{background:#292524}th,td{border-color:#57534e}article blockquote{color:#d6d3d1}` +
+	`td+td[data-label]::before{color:#a8a29e}footer{border-color:#44403c;color:#a8a29e}}` +
+	`@page{margin:16mm 14mm}@media print{main{max-width:none;padding:0}article .table{overflow:visible}article pre{white-space:pre-wrap}table{font-size:8.5pt}` +
+	`h1,h2,h3,h4{break-after:avoid}thead{display:table-header-group}tr{break-inside:avoid}` +
+	`article a[href^="http"]::after{content:" (" attr(href) ")";overflow-wrap:anywhere}}`
 
 // csp is every response's Content-Security-Policy: nothing but the page's
 // one style, admitted by its hash.
@@ -411,14 +416,9 @@ var pageTemplate = template.Must(template.New("share").Parse(`<!doctype html>
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
 <meta name="description" content="` + previewText + `"><meta name="twitter:card" content="summary">
 <meta property="og:type" content="website"><meta property="og:title" content="` + previewTitle + `"><meta property="og:description" content="` + previewText + `">
-<title>{{if .Letterhead}}` + reportTitle + `{{else}}{{.Title}}{{end}}</title><style>{{.CSS}}</style></head>
-<body{{if .Letterhead}} class="report wide"{{else if .Wide}} class="wide"{{end}}>
-{{- if .Letterhead}}<header class="letterhead"><div>
-` + reliantLogo + `
-<h1>{{.Title}}</h1>{{if .For}}<p>Prepared for {{.For}}</p>{{end}}
-</div></header>{{end}}<main>
-{{- if not .Letterhead}}
-<h1>{{.Title}}</h1>{{end}}
+<title>{{.Title}}</title><style>{{.CSS}}</style></head>
+<body><main>
+<h1>{{.Title}}</h1>
 {{- if .Message}}<p>{{.Message}}</p>{{end}}
 {{- if .Body}}<article>{{.Body}}</article>{{end}}
 {{- with .File}}<div class="file"><p>{{.Name}}{{if .Size}} · {{.Size}}{{end}}</p>{{if .Viewable}}<p><a href="{{.Href}}" rel="noopener noreferrer">{{.Action}}</a></p>{{end}}</div>{{end}}

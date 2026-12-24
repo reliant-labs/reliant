@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -502,7 +501,6 @@ func (s *service) OpenShare(ctx context.Context, in OpenShareInput) (SharedConte
 	out := SharedContent{
 		Kind:          ShareTargetKind(row.TargetKind),
 		PerRecipient:  row.RecipientContactID != nil || row.RecipientLabel != "",
-		DeploymentOrg: slices.Contains(s.deploymentOrgs, row.OrgID),
 		ExpiresAt:     utcPtr(row.ExpiresAt),
 		AllowDownload: row.AllowDownload == nil || *row.AllowDownload,
 	}
