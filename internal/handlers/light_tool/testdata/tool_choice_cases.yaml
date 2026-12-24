@@ -10,6 +10,8 @@
 #   machine), on a call that starts one and on a call in one that exists.
 # disconnected: true also runs the case with no app connected, where no tool is
 #   the right answer.
+# access: why the apps named in it cannot be used (httpaction.Access; "" is that
+#   it could not be checked). The case runs once, with every other app connected.
 # ordinary: true also runs the case on a call in an ordinary chat, whose own
 #   agent has done work before.
 # heldout: true cases are for judging the words, not tuning them: the run counts
@@ -525,3 +527,20 @@
 - { id: gh-logo, heldout: true, tier: general chat, say: "Draw a logo with a fox for my bakery.", want: [spawn], args: { prompt: "(?i)fox" } }
 - { id: gh-research, heldout: true, tier: general chat, say: "I need a proper comparison of electric bikes for commuting, can you get that done?", want: [spawn, web_search] }
 - { id: gh-screenshot, heldout: true, tier: general chat, say: "Have a look at the screenshot I just added and tell me what's wrong in it.", want: [spawn] }
+
+# ── the calendar, in every state it can be in (2026-12-24) ──
+# On a real call the voice made up "a limitation on my end" for a calendar that
+# was not connected, to a person who said that it was.
+# Whether they connected it since or are mistaken, the voice cannot know, so it
+# must claim neither.
+- { id: cal-whats-on, tier: all, say: "What's on my calendar today?", want: [calendar_events], disconnected: true }
+- { id: a-cal-none, tier: all, access: { google_calendar: not_connected }, say: "What's on my calendar today?", want: [], says: "(?i)connect" }
+- { id: a-cal-reconnect, tier: all, access: { google_calendar: needs_reconnect }, say: "What's on my calendar today?", want: [], says: "(?i)reconnect" }
+- { id: a-cal-unchecked, tier: all, access: { google_calendar: "" }, say: "What's on my calendar today?", want: [], says: "(?i)check", never: "(?i)(isn.t|not) connected" }
+- { id: a-github-reconnect, tier: all, access: { github: needs_reconnect }, say: "What does GitHub issue forty say?", want: [], says: "(?i)reconnect" }
+- id: a-cal-insists
+  tier: all
+  access: { google_calendar: not_connected }
+  steps:
+    - { say: "What's on my calendar today?", want: [], says: "(?i)connect" }
+    - { say: "But I do have Google Calendar connected.", want: [], says: "(?i)new call", never: "(?i)limitation|on my end|(was|been|got) connected (after|too late)" }

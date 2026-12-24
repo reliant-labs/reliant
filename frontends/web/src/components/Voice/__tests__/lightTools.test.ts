@@ -180,13 +180,21 @@ describe("light tools", () => {
       expect(await names(setup({ tools: EVERYTHING, client, shared: () => new Promise(() => undefined), listTimeoutMs: 5 }))).toEqual(["read_chat", "recall", "pr_status", "web_search", "github_search"]);
     });
 
+    it("leaves saying why to the server when it says so itself, and to the app's prompt in a shared chat", async () => {
+      const list = (async () => create(ListLightToolsResponseSchema, { tools: LIST, instructions: "<how>", seenByOthers: true })) as unknown as LightToolClient["listLightTools"];
+      expect((await setup({ list, client, shared: async () => Promise.reject(new Error("down")) }).tools.prepare()).instructions).toBe("<how>");
+      expect((await setup({ client, shared: async () => true }).tools.prepare()).instructions).toBe("<how>");
+    });
+
     it("when it cannot be told who reads the chat, nothing personal is offered or looked up", async () => {
       let ok = false;
       const shared = async () => (ok ? false : Promise.reject(new Error("down")));
       const t = setup({ tools: EVERYTHING, client, shared });
-      expect(await names(t)).not.toContain("gmail_search");
+      const unknown = await t.tools.prepare();
+      expect(unknown.definitions.map((d) => d.name)).not.toContain("gmail_search");
+      expect(unknown.instructions).toMatch(/^<how>\n\nReliant could not check who else can read this chat/);
       ok = true;
-      await t.tools.prepare();
+      expect((await t.tools.prepare()).instructions).toBe("<how>");
       ok = false;
       expect((await t.tools.run("gmail_search", "{}")).content).toContain("could not check who else");
       expect(t.runLightTool).not.toHaveBeenCalled();

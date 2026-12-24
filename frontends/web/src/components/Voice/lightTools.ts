@@ -65,6 +65,10 @@ const OWN_CHAT_TOOL = "read_chat";
 const IN_SHARED_CHAT =
   "Not looked up: other people can read this chat, and what you say is saved in it. Tell the user you cannot look at that in a shared chat, and that a private call can: they can start one from a new chat.";
 
+/** Added to the server's words when only this app could not tell who reads the chat: the server's know nothing of tools it dropped. */
+const AUDIENCE_UNKNOWN =
+  "Reliant could not check who else can read this chat, so on this call you cannot look at the user's email, calendar, Slack, Inbox or other chats. Asked for one, say that, and that a new call checks again.";
+
 const CLASSES: Partial<Record<LightToolClass, ToolClass>> = {
   [LightToolClass.READ]: "read",
   [LightToolClass.UNTRUSTED_READ]: "untrusted_read",
@@ -194,7 +198,9 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
       if (opts.readsChat) tainted = true;
       const [res, others] = await Promise.all([list(), inTime(opts.shared())]);
       listedShared = others === true;
-      return adopt(res, others !== false); // not known counts as shared
+      const offer = adopt(res, others !== false); // not known counts as shared
+      const unsaid = others === null && offer.instructions && !res!.seenByOthers;
+      return unsaid ? { ...offer, instructions: `${offer.instructions}\n\n${AUDIENCE_UNKNOWN}` } : offer;
     },
     async run(name, argsJson) {
       const tool = tools.get(name);

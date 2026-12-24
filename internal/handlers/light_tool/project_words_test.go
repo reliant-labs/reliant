@@ -14,7 +14,7 @@ import (
 
 // projectWords is the SHA-256 of all a model is told of the tools on calls in a
 // project (TestProjectCallsKeepTheirWords).
-const projectWords = "5f5412a160dbb5f6ffbce81d4f445e533f270bcdbd5c086a9bd4195346a78e7f"
+const projectWords = "c70c242e9cd59c6ad752deb5a1fe0e198e2984d69bbb6536efb47756b397f0d5"
 
 // A model's choice of tool can turn on words that have nothing to do with the
 // request, so what calls in a project are told changes only on purpose: fitting
@@ -32,11 +32,7 @@ func TestProjectCallsKeepTheirWords(t *testing.T) {
 		{chatID: "c-1", repository: "acme/web", forgeApp: "shop", forgeApps: []string{"shop", "blog"}, shared: true},
 	} {
 		for _, apps := range [][]string{nil, {appForge}, {appGitHub}, slices.Sorted(maps.Keys(appNames))} {
-			offered := map[string]bool{"": true}
-			for _, a := range apps {
-				offered[a] = true
-			}
-			require.NoError(t, write.Encode(instructionsFor(offered, sc)))
+			require.NoError(t, write.Encode(instructionsFor(offeredFor(apps), sc)))
 		}
 		for _, tl := range catalog {
 			p := tl.proto(sc)
