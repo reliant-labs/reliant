@@ -2087,7 +2087,7 @@ func (g *Graph) newWorkflow() (*workflowhandler.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Repo:        rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
-		Triggers:    store.NewTriggerExtStore(g.ORM()),
+		Triggers:    triggers.NewOwnerTriggers(g.ORM(), g.UpdatePublisher()),
 		ProjectRows: store.NewProjectExtStore(g.ORM()),
 		Pools:       store.NewMachinePoolExtStore(g.ORM()),
 		Drafts:      g.Workflowdrafts(),

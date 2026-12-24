@@ -67,7 +67,7 @@ func (s Stores) ExpirePendingTriggerCapacityEvents(ctx context.Context, recorded
 	}
 	told := map[string]bool{}
 	for _, ev := range expired {
-		if !told[ev.UserID] {
+		if ev.TriggerID != nil && !told[ev.UserID] {
 			told[ev.UserID] = true
 			AnnounceLaunchFailed(ctx, s.inbox, ev)
 		}
