@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -360,6 +361,35 @@ func TestForegroundCommandCrossesASwap(t *testing.T) {
 	slow(t)
 	d := startDaemon(t, daemonOpts{})
 	d.counter("foreground").requireForeground(nil, d.swap)
+}
+
+// A machine that is never quiet updates at once when all it runs can cross:
+// it waits neither for a quiet moment nor for the bound (an hour here). And
+// the calls that arrive all through the swap each run once.
+func TestABusyDaemonUpdatesWithoutWaiting(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{installWithin: time.Hour})
+	ran := filepath.Join(d.work, "ran")
+	d.counter("busy").requireForeground(nil, func() {
+		d.publish(good)
+		var want []string
+		for after := 0; after < 5; {
+			name := fmt.Sprintf("call-%d", len(want)+1)
+			want = append(want, name)
+			if d.askUntilAnswered(tools.ShellToolName, map[string]any{"command": "echo " + name + " >> '" + ran + "'"}) >= 2 {
+				after++
+			}
+		}
+		d.requireImage(2, newVersion)
+		d.t.Log("gap:", d.gapBefore(2), "calls:", len(want))
+		got, err := os.ReadFile(ran)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if lines := strings.Fields(string(got)); !slices.Equal(lines, want) {
+			t.Fatalf("the calls ran %v, want each of %d once, in order", lines, len(want))
+		}
+	})
 }
 
 // And back in the previous image, when the new one is reverted.

@@ -347,9 +347,16 @@ type toolOpts struct {
 	timeout time.Duration // the request's; zero is 5 minutes
 }
 
-// tool sends a tool call from an agent's chat in the work directory and
-// returns its request id.
+// tool sends a tool call and returns its request id.
 func (d *daemon) tool(name string, input map[string]any, opts toolOpts) string {
+	d.t.Helper()
+	msg := d.toolRequest(name, input, opts)
+	d.gateway.send(d.t, msg)
+	return msg.GetToolRequest().GetRequestId()
+}
+
+// toolRequest is a tool call from an agent's chat in the work directory.
+func (d *daemon) toolRequest(name string, input map[string]any, opts toolOpts) *reliantv1.ServerMessage {
 	d.t.Helper()
 	if opts.timeout == 0 {
 		opts.timeout = 5 * time.Minute
@@ -366,11 +373,34 @@ func (d *daemon) tool(name string, input map[string]any, opts toolOpts) string {
 		d.t.Fatal(err)
 	}
 	id := d.gateway.requestID("tool")
-	d.gateway.send(d.t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_ToolRequest{ToolRequest: &reliantv1.ToolRequest{
+	return &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_ToolRequest{ToolRequest: &reliantv1.ToolRequest{
 		RequestId: id, ToolName: name, ToolInput: string(in), ToolCallId: "call-" + id,
 		ContextJson: string(callContext), TimeoutMs: int32(opts.timeout.Milliseconds()),
-	}}})
-	return id
+	}}}
+}
+
+// askUntilAnswered makes one tool call as a worker does across a restart: it
+// sends the same request again when the daemon refused it as updating, or when
+// the stream it went out on ended. It returns the stream the answer came on.
+func (d *daemon) askUntilAnswered(name string, input map[string]any) int {
+	d.t.Helper()
+	msg := d.toolRequest(name, input, toolOpts{})
+	id := msg.GetToolRequest().GetRequestId()
+	seen, sentOn := 0, 0
+	for deadline := time.Now().Add(swapWait); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		results := d.gateway.all(isResultOf(id))
+		if n := len(results); n > seen {
+			if last := results[n-1]; last.msg.GetToolResponse().GetErrorCode() != toolexec.ErrorCodeDaemonUpdating {
+				return last.stream
+			}
+			seen, sentOn = n, 0
+		}
+		if n := d.gateway.openStream(); n != 0 && n != sentOn {
+			sentOn = d.gateway.trySend(msg)
+		}
+	}
+	d.t.Fatalf("%s was not answered within %s", id, swapWait)
+	return 0
 }
 
 // cancel sends a ToolCancel for a request.

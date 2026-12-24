@@ -49,7 +49,7 @@ func (s *swappedDaemon) revertOn(startErr error) {
 
 // daemonSelfUpdater is a person's daemon's updater (internal/cliupdate): it
 // confirms or reverts a swap that `reliant update` or an auto-update made,
-// and, with autoUpdate, installs new releases at quiet moments
+// and, with autoUpdate, installs new releases by itself
 // (daemonruntime/upgrade_self.go). Nil on a managed machine. Nothing here
 // stops the daemon from starting: an updater that cannot be built is logged
 // and the daemon runs without one. pending is what bootSwappedDaemon found, nil
@@ -80,7 +80,7 @@ func daemonSelfUpdater(ctx context.Context, managed, autoUpdate bool, pending *s
 	}
 	switch {
 	case su.AutoUpdate():
-		logging.InfoContext(ctx, "Auto-update is on: this daemon installs new releases itself, at quiet moments", "path", su.Install().Path)
+		logging.InfoContext(ctx, "Auto-update is on: this daemon installs new releases itself", "path", su.Install().Path)
 	case autoUpdate:
 		logging.WarnContext(ctx, "Auto-update was asked for but is off", "reason", su.WhyNotAuto(), "update", su.Advice())
 	}
@@ -91,23 +91,28 @@ func daemonSelfUpdater(ctx context.Context, managed, autoUpdate bool, pending *s
 type selfUpdateExec interface {
 	Armed() bool
 	ExecPending() error
+	Settle()
 	Disable(error)
 }
 
 // runSelfUpdating runs start until it returns for good. When the runtime
-// stopped for a self-update (ErrUpgradeExit with a swap armed), the swap is
-// performed here, after the runtime's teardown: ExecPending replaces this
-// process with the new binary and does not return. If it fails, the old
-// binary is still in place, so the runtime is started again on it, with
-// auto-update off for the rest of this process, rather than leaving a
-// person's machine with no daemon (D6).
+// stopped for a self-update (ErrUpgradeExit with a swap armed), the new binary
+// is in place already and only waits for the runtime's teardown: ExecPending
+// replaces this process with it and does not return. If that fails, the old
+// binary is put back, so the runtime is started again on it, with auto-update
+// off for the rest of this process, rather than leaving a person's machine
+// with no daemon (D6).
 //
 // The running commands are handed over inside that exec, and taken back when
 // it fails (hotswap.SwapExec).
 func runSelfUpdating(start func() error, su selfUpdateExec) error {
 	for {
 		err := start()
-		if su == nil || !errors.Is(err, daemonruntime.ErrUpgradeExit) || !su.Armed() {
+		if su == nil {
+			return err
+		}
+		if !errors.Is(err, daemonruntime.ErrUpgradeExit) || !su.Armed() {
+			su.Settle()
 			return err
 		}
 		execErr := su.ExecPending()

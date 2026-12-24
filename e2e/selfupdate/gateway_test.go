@@ -215,6 +215,29 @@ func (g *gateway) send(t *testing.T, msg *reliantv1.ServerMessage) {
 	s.enqueue(msg)
 }
 
+// openStream is the number of the stream that is open, 0 for none.
+func (g *gateway) openStream() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.current == nil {
+		return 0
+	}
+	return g.streams
+}
+
+// trySend puts msg on the open stream and returns its number, 0 when there is
+// none.
+func (g *gateway) trySend(msg *reliantv1.ServerMessage) int {
+	g.mu.Lock()
+	s, n := g.current, g.streams
+	g.mu.Unlock()
+	if s == nil {
+		return 0
+	}
+	s.enqueue(msg)
+	return n
+}
+
 func (g *gateway) requestID(kind string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()

@@ -16,6 +16,7 @@ type fakeSwap struct {
 	execErr  error
 	execs    int
 	disabled error
+	settled  int
 }
 
 func (f *fakeSwap) Armed() bool { return f.armed }
@@ -25,6 +26,7 @@ func (f *fakeSwap) ExecPending() error {
 	return f.execErr
 }
 func (f *fakeSwap) Disable(err error) { f.disabled = err }
+func (f *fakeSwap) Settle()           { f.settled++ }
 
 // A runtime that stopped for a self-update hands the swap to `daemon start`,
 // after its teardown. A swap that fails leaves the
@@ -51,6 +53,7 @@ func TestRunSelfUpdatingSwapsAndRecoversFromAFailedSwap(t *testing.T) {
 	swap = &fakeSwap{}
 	require.ErrorIs(t, runSelfUpdating(func() error { return upgradeExit }, swap), daemonruntime.ErrUpgradeExit)
 	require.Zero(t, swap.execs)
+	require.Equal(t, 1, swap.settled, "it exits only once no binary is half installed")
 
 	// No updater at all: the runtime's error is the answer.
 	require.ErrorIs(t, runSelfUpdating(func() error { return upgradeExit }, nil), daemonruntime.ErrUpgradeExit)
