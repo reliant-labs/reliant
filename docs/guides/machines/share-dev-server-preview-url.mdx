@@ -23,7 +23,7 @@ For the link to work:
 ### Get the link
 
 - **Ask the agent.** When it starts a server on the computer, its output carries the link, and `reliant preview-url <port>` in the agent's shell prints it.
-- **In the app**, open the machine under **Settings → Machines**. Under **Port Access**, enter the port, choose **Authenticated** and click **Add**. The link appears beside the rule.
+- **In the app**, open the machine under **Settings → Machines**. Under **Port Access**, enter the port, choose **Authenticated** and click **Add**. The form starts on **Public**, so change it first. The link appears beside the rule.
 
 In a terminal of your own, `reliant preview-url` still prints `http://localhost:<port>/`. There is no **Detected ports** menu for a computer you connected.
 
@@ -36,7 +36,7 @@ mkdir ~/share && cp report.html ~/share/index.html
 python3 -m http.server 8000 --bind 127.0.0.1 --directory ~/share
 ```
 
-Add port `8000` under **Port Access**. **Authenticated** opens it for you alone. To send it to someone else, choose **Public**, and anyone with the link can open it. **Token** also works for a page that loads nothing else from your computer: send the link with `?rlnt_access_token=<token>` on the end. When you are done, remove the rule and stop the server.
+Add port `8000` under **Port Access**, choosing the mode before you click **Add**: the form starts on **Public**. **Authenticated** opens it for you alone. To send it to someone else, choose **Public**, and anyone with the link can open it. **Token** also works for a page that loads nothing else from your computer: send the link with `?rlnt_access_token=<token>` on the end. When you are done, remove the rule and stop the server.
 
 The link works only while your computer is on. For one that stays up, [publish the file to static hosting](/guides/forge/deploy-static-site-cdn#publish-one-html-file) instead. A hosted URL is always public.
 
