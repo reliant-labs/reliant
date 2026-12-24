@@ -122,8 +122,9 @@ When the call had already said it was listening, the notice adds that it did not
 start and nothing said was heard.
 
 The server may also end a live call (`ended`): out of credit, spend cap
-reached, the time limit (`max_session_seconds`, 30 minutes by default), or
-metering lost. It speaks a short notice first; the notice is saved in the
+reached, the time limit (`max_session_seconds`, 30 minutes by default),
+metering lost, or the caller's own AI provider unable to go on (the notice then
+opens Settings › Personal accounts). It speaks a short notice first; the notice is saved in the
 transcript and the composer shows the message with the same hints. A call
 whose connection could not be brought back says so and offers to call again.
 
@@ -251,7 +252,8 @@ the page.
 ```
 app ⇄ /v1/voice/session  (control-plane platform-api)
         ├─ STT    Deepgram Flux   LiteLLM /deepgram/v2/listen
-        ├─ think  streaming       the LLM gateway's /v1/chat/completions (tag `fast`)
+        ├─ think  streaming       the caller's own provider, through reliant (tag `moderate`);
+        │                         or the LLM gateway's /v1/chat/completions, on credits
         └─ TTS    Deepgram Aura   LiteLLM /deepgram/v1/speak
 ```
 
@@ -272,6 +274,35 @@ server records the turn as cut with only the text the person heard
 (`turn_cut`), so the model does not believe it said what nobody heard. Replies
 are cut at clause boundaries and streamed into TTS, so speech starts before the
 model finishes.
+
+### Whose model answers
+
+A signed-in caller's replies run on their own connected provider. The accounts
+are here and the reply loop is in control-plane, so control-plane asks this
+repo's api server for each reply (`POST /internal/voice/reply`, internal
+service only: `internal/grpc/voice_reply.go`) and it streams back. No provider
+credential leaves reliant.
+
+- **Choosing** is `resolveLLMCall`, what a chat turn uses: the person's default
+  provider and tier settings, their org's accounts and funding rules, and the
+  org's policy, for the org the call bills. The tier is `moderate` at `low`
+  effort, since thinking before the first word is silence.
+- **Credits** serve where that picks the person's Reliant key, as in a chat.
+  Reliant then answers with the model it picked, and the gateway streams it,
+  gated and billed as every gateway call. An error from reliant is never a
+  reason to charge. Only a server without the route is: it runs the call on
+  Haiku, as before the route.
+- **Who paid** is in `llm_call_usage`, purpose `voice`. Speech is always on
+  credits.
+- **When a provider fails** mid-call the person's own policy decides: another
+  of their accounts, then their fallback model. If the policy is to wait, or
+  the sign-in is gone, the voice says so and the call ends
+  (`provider_limited`, `provider_signed_out`, `provider_refused`). A failure
+  that may pass is asked for once more if nothing was said yet; three failed
+  replies in a row end the call (`provider_unavailable`).
+
+An `rlat_` token's calls use credits only: it grants the org's gateway, not a
+person's subscriptions.
 
 ### The app side (`frontends/web/src/components/Voice/`)
 
@@ -939,7 +970,7 @@ still open (#5436).
   but nothing is learned from a call by itself: memory's `voice` source kind is
   still unwritten ([memory](memory.md)), and the brief's
   `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
-- **Not in scope, by ruling:** no subscription voice, no phone calls or
+- **Not in scope, by ruling:** no phone calls or
   Twilio, in-app only, no fallback vendors.
 
 ## Owner decisions
@@ -948,6 +979,7 @@ still open (#5436).
 |---|---|---|
 | Voice approved; every stage through LiteLLM, billing on the gateway, vendors swappable | Owner-approved | 2026-12-16 |
 | One pipeline: Flux STT with eager start, think on tag `fast`, Aura TTS, all streaming; no fallbacks | Owner-approved | 2026-12-16 |
+| Replies run on the caller's own providers by default, on tag `moderate`; replaces "think on tag `fast`" above and the earlier "no subscription voice" | Owner's instruction | 2026-12-24 |
 | Billing: speech at Deepgram cost plus 5%, think like any model call; Reliant pays for nothing | Superseded (2026-12-22) | 2026-12-16 / 2026-12-18 |
 | Billing: speech at Deepgram cost with no markup (the 5% card fee is already taken at wallet top-up), think like any model call; Reliant pays for nothing | Owner-approved | 2026-12-22 |
 | The chat's timeline is the call screen, on web and mobile; the floating call box is removed | Owner-approved | 2026-12-22 |

@@ -26,6 +26,8 @@ func TestAPIStopsTakingCallsFirst(t *testing.T) {
 	plan := PlanAPI()
 	require.Equal(t, []string{
 		"api_listener",
+		// Voice replies, which the listener serves, record account limits.
+		"account_recorder",
 		"trigger_redriver",
 		"trigger_reconciler",
 		"trigger_schedule_sync",

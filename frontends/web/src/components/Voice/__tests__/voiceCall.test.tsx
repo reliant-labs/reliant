@@ -1320,6 +1320,10 @@ describe("callProblem", () => {
     expect(ended("max_duration")?.detail).toContain("new call");
     expect(ended("metering_lost")?.action).toMatchObject({ kind: "retry" });
     expect(ended("recognition_lost")?.action).toMatchObject({ kind: "retry" });
+    expect(ended("provider_unavailable")?.action).toMatchObject({ kind: "retry" });
+    for (const reason of ["provider_limited", "provider_signed_out", "provider_refused"]) {
+      expect(ended(reason)).toMatchObject({ title: "Stopped.", action: { kind: "link", href: "/settings/ai" } });
+    }
     expect(callProblem({ ...initialVoiceState(), status: "ended" }, ctx)).toBeNull();
     expect(callProblem({ ...initialVoiceState(), status: "ended", lost: true }, ctx)).toMatchObject({ title: "The call dropped.", action: { kind: "retry" } });
   });
