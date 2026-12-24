@@ -4,6 +4,7 @@ package controlplane.v1;
 
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/reliant-labs/control-plane/gen/services/tests/v1;testsv1";
@@ -222,6 +223,29 @@ service TestsService {
   // never NotFound, so a project of another org reads the same as an empty
   // one.
   rpc GetTestPortfolio(GetTestPortfolioRequest) returns (GetTestPortfolioResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // GetTestCost answers "where does CI time go" over a window (default 30
+  // days, at most 90): each lane's cost (CPU time when its runs recorded it,
+  // else wall time, labelled per row), the most expensive tests (wall time:
+  // a runner reports no per-test CPU), each row's share of the window's
+  // cost, and the rows that are expensive and never caught anything
+  // (candidate).
+  //
+  // Read from a per-run cost ledger and a daily per-test rollup that ingest
+  // writes, kept for the longest window whatever retention does to the runs
+  // themselves; the response states its bounds (min_test_ms, notes).
+  //
+  // Authorized like GetTestPortfolio (tests:read for a machine credential,
+  // deploy:read for a person), across the whole org: a caller bound to some
+  // environments is refused. A named project the org does not have reads as
+  // one with no runs.
+  rpc GetTestCost(GetTestCostRequest) returns (GetTestCostResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
@@ -567,6 +591,30 @@ message TestRunSummary {
   string ci_sha = 26;
   // forge:read-only
   string ci_event = 27;
+  // RecordTestRunRequest.event as uploaded: "main", "release", "pr" or
+  // "local". Empty for a run recorded without one (an older forge, or a
+  // server before this field). Asserted, never ci_event.
+  string event = 28;
+  // The lane command's resource use as uploaded. Unset when the run carried
+  // none (an older forge, or a platform without rusage).
+  TestRunResources resources = 29;
+  // The host the lane ran on, as uploaded: a hostname, or forge's host hash.
+  // Empty when the run named none.
+  string host = 30;
+  // The lane records no test results (a lint, vet, build or generate lane):
+  // with no case recorded, its outcome is its exit code (0 PASSED, else
+  // FAILED), never UNDETERMINED for want of evidence.
+  bool no_tests = 31;
+}
+
+// TestRunResources is a lane command's resource use, from the waited
+// process's rusage: the command and every descendant it waited for. Not
+// counted: processes it orphaned, and docker containers.
+message TestRunResources {
+  int64 cpu_user_ms = 1 [(buf.validate.field).int64.gte = 0];
+  int64 cpu_system_ms = 2 [(buf.validate.field).int64.gte = 0];
+  // The largest resident set of the command or one descendant, in KiB.
+  int64 max_rss_kb = 3 [(buf.validate.field).int64.gte = 0];
 }
 
 // TestReleaseMarker places a release on a coverage trend.
@@ -737,6 +785,31 @@ message RecordTestRunRequest {
   // relative to it (forge internal/testflakes IssueTitle and EntryPath), so
   // without it the sweep files nothing for the project's Go tests.
   string go_module = 20 [(buf.validate.field).string.max_len = 512];
+  // What kind of run the uploader says this is: "main", "release", "pr" or
+  // "local" (forge's --event / --tests-event mark); empty for none. ASSERTED:
+  // nothing checks it, whatever credential uploads the run. It never fills
+  // TestRunSummary.ci_event, which stays the verified GitHub OIDC claim. A
+  // server before this field ignores it.
+  string event = 21 [(buf.validate.field).string = {
+    in: [
+      "",
+      "main",
+      "release",
+      "pr",
+      "local"
+    ]
+  }];
+  // The lane command's resource use (forge capture.json `resources`). Unset
+  // when it recorded none. A server before this field ignores it.
+  TestRunResources resources = 22;
+  // The host the lane ran on: $FORGE_TEST_HOST when the uploader set it,
+  // else forge's host hash. A server before this field ignores it.
+  string host = 23 [(buf.validate.field).string.max_len = 128];
+  // The lane records no test results (`forge test capture --format none`):
+  // results is then an empty document, and a run with no case is judged by
+  // exit_code. A server before this field ignores it, and calls such a run
+  // UNDETERMINED.
+  bool no_tests = 24;
 }
 
 message RecordTestRunResponse {
@@ -881,6 +954,10 @@ message ListTestRunsRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 11;
+  // The runs whose uploader marked them with this event (TestRunSummary.event:
+  // "main", "release", "pr" or "local"). Empty: the runs recorded without
+  // one. A server before this field ignores it and lists every run.
+  optional string event = 13 [(buf.validate.field).string.max_len = 16];
 }
 
 message ListTestRunsResponse {
@@ -1351,4 +1428,188 @@ message TestPortfolioTotals {
   // The rows' coverage summed per (lang, granularity), by lang then
   // granularity.
   repeated TestPortfolioCoverage coverage = 10;
+}
+
+message GetTestCostRequest {
+  option (buf.validate.message).cel = {
+    id: "get_test_cost.project_exclusive"
+    message: "set project or projects, not both"
+    expression: "this.project == '' || size(this.projects) == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "get_test_cost.project_required"
+    message: "set project or projects"
+    expression: "this.project != '' || size(this.projects) > 0"
+  };
+  // The forge project. Exactly one of project and projects is set.
+  string project = 1 [(buf.validate.field).string.max_len = 256];
+  // Several forge projects, each at most once, costed together: each row
+  // names its project, and cost_share is over all of them. A project the
+  // org does not have contributes no row.
+  repeated string projects = 2 [(buf.validate.field).repeated = {
+    max_items: 50
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_len: 256
+      }
+    }
+  }];
+  // How far back from now. Unset or zero: 30 days. At most 90 days.
+  google.protobuf.Duration window = 3 [(buf.validate.field).duration = {
+    gte: {}
+    lte: {seconds: 7776000}
+  }];
+  // Only this lane's runs and tests.
+  optional string lane = 4 [(buf.validate.field).string.max_len = 64];
+  // Only the runs whose uploader marked them with this event ("main",
+  // "release", "pr", "local"); empty: the runs recorded without one.
+  optional string event = 5 [(buf.validate.field).string = {
+    in: [
+      "",
+      "main",
+      "release",
+      "pr",
+      "local"
+    ]
+  }];
+  // Rows of lanes and of tests returned, each. Default 20, max 200.
+  int32 top = 6 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 200
+  ];
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 7;
+}
+
+// TestCostStat is a cost over the window's runs, in milliseconds: the sum,
+// and the median and 90th percentile of one run's.
+message TestCostStat {
+  int64 total_ms = 1;
+  int64 median_ms = 2;
+  int64 p90_ms = 3;
+}
+
+// TestLaneCost is one lane of one project under one event mark.
+message TestLaneCost {
+  string project = 1;
+  string lane = 2;
+  // The runs' event mark: "main", "release", "pr", "local", or "" for runs
+  // recorded without one.
+  string event = 3;
+  int64 runs = 4;
+  // runs over the window's days.
+  double runs_per_day = 5;
+  // finished_at minus started_at, over the runs that recorded both.
+  TestCostStat wall = 6;
+  // cpu_user_ms + cpu_system_ms, over the cpu_runs that recorded resources.
+  // Unset when none did.
+  TestCostStat cpu = 7;
+  int64 cpu_runs = 8;
+  // Runs whose outcome is FAILED.
+  int64 failed_runs = 9;
+  // Runs that failed outside a PR check (event not "pr"), and not as a
+  // flake: a no_tests lane's red run, or a run with a failure whose verdict
+  // is REAL or unclassified (RACED and INCONCLUSIVE count too), not
+  // CONFIRMED, HOST or CORRELATED.
+  int64 real_failed_runs = 10;
+  // Runs with failures, every one CONFIRMED, HOST or CORRELATED (a retry
+  // pass included): flaked, caught nothing.
+  int64 flaky_runs = 11;
+  // The newest run counted in real_failed_runs. Unset when none.
+  google.protobuf.Timestamp last_real_failure_at = 12;
+  // The hosts the runs named, sorted, at most 20.
+  repeated string hosts = 13;
+  // This row's cost over the window's total cost of the same basis: the
+  // sum of every "cpu" row's cpu.total_ms, or of every "wall" row's
+  // wall.total_ms. Rows of different bases are never summed together.
+  double cost_share = 14;
+  // "cpu" when every run of the row recorded resources (cost is
+  // cpu.total_ms), else "wall" (cost is wall.total_ms).
+  string cost_basis = 15;
+  // Expensive and never caught anything: the row is among the highest-cost
+  // rows of its basis that together make 80% of that basis's cost, AND
+  // real_failed_runs and pr_failed_runs are both 0.
+  bool candidate = 16;
+  // Every run of the row was a no_tests lane (lint, vet, build, ...).
+  bool no_tests = 17;
+  // Red runs under event "pr" (a PR check): for a no_tests lane any red
+  // run; for a test lane a run with a failure whose verdict is not
+  // CONFIRMED, HOST or CORRELATED. A PR check catching a regression is
+  // value. PR runs name no branch or pull request yet
+  // (control-plane#5219), so a failure a later commit fixed and one the
+  // pull request resolved by changing the test both count.
+  int64 pr_failed_runs = 18;
+}
+
+// TestCaseCost is one test of one project: its root test case (a Go
+// top-level test, whose duration includes its subtests'), over the lanes it
+// ran in.
+message TestCaseCost {
+  TestKey test = 1;
+  string project = 2;
+  // The lanes it ran in during the window, sorted.
+  repeated string lanes = 3;
+  // Runs it ran in for at least min_test_ms, or failed in.
+  int64 runs = 4;
+  double runs_per_day = 5;
+  // Its duration per run, wall time (TestCaseCost carries no CPU: a runner
+  // reports none per test). median_ms and p90_ms are estimated from
+  // power-of-two duration buckets (GetTestCostResponse.notes).
+  TestCostStat duration = 6;
+  // Runs it failed in.
+  int64 failures = 7;
+  // Runs it failed in outside a PR check (event not "pr"), and not as a
+  // flake: a failure whose verdict is REAL or unclassified (RACED and
+  // INCONCLUSIVE count too), not CONFIRMED, HOST or CORRELATED.
+  int64 real_failures = 8;
+  // Its flake state now (HEALTHY when it never flaked).
+  TestFlakeState flake_state = 9;
+  // The newest run counted in real_failures. Unset when none.
+  google.protobuf.Timestamp last_real_failure_at = 10;
+  // duration.total_ms over the window's test total (TestCostTotals.test_ms).
+  double cost_share = 11;
+  // Among the highest-cost tests that together make 80% of test_ms, AND
+  // real_failures and pr_failures are both 0.
+  bool candidate = 12;
+  // Runs under event "pr" (a PR check) it failed in, with a verdict that is
+  // not CONFIRMED, HOST or CORRELATED (a same-tree retry pass is CONFIRMED,
+  // so a retry does not count), while it was not quarantined. PR runs name
+  // no branch or pull request yet (control-plane#5219), so a failure a
+  // later commit fixed and one the pull request resolved by changing the
+  // test both count.
+  int64 pr_failures = 13;
+}
+
+// TestCostTotals sums the window's lanes and tests.
+message TestCostTotals {
+  // Every lane row's runs.
+  int64 runs = 1;
+  // Every lane row's wall.total_ms, and cpu.total_ms over cpu_runs.
+  int64 wall_ms = 2;
+  int64 cpu_ms = 3;
+  int64 cpu_runs = 4;
+  // Every test's duration.total_ms, every test counted (not only the
+  // returned top).
+  int64 test_ms = 5;
+}
+
+message GetTestCostResponse {
+  // The window's start.
+  google.protobuf.Timestamp since = 1;
+  // Highest cost_share first, at most the request's top.
+  repeated TestLaneCost lanes = 2;
+  // Highest duration.total_ms first, at most the request's top.
+  repeated TestCaseCost tests = 3;
+  TestCostTotals totals = 4;
+  // A test case run is counted only when it took at least this long, or
+  // failed: the per-test rollup's bound.
+  int64 min_test_ms = 5;
+  // The answer's bounds and caveats, one sentence each: the cost bases,
+  // the per-test rollup's granularity and estimates, truncation, and known
+  // gaps (control-plane#5219 when PR runs are counted).
+  repeated string notes = 6;
 }

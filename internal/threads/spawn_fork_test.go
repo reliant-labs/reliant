@@ -7,6 +7,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // ============================================================================
@@ -70,7 +71,7 @@ func TestSpawnFork_E2E_ChildInheritsParentMessages(t *testing.T) {
 	if childThread.ForkAtMessageID == nil {
 		t.Fatal("FAIL: child thread has nil ForkAtMessageID - fork metadata not set")
 	}
-	if forkMsg, err := h.repo.GetMessage(ctx, *childThread.ForkAtMessageID); err != nil || forkMsg.ContextWindowID != parentCW.ID {
+	if forkMsg, err := rowreads.Of(h.repo).GetMessage(ctx, *childThread.ForkAtMessageID); err != nil || forkMsg.ContextWindowID != parentCW.ID {
 		t.Errorf("expected fork message in CW %s, got message in %s (err=%v)", parentCW.ID, forkMsg.ContextWindowID, err)
 	}
 
@@ -177,7 +178,7 @@ func TestCreateWorkflowWithThread_ForkFromThread_SetsForkMetadata(t *testing.T) 
 	if thread.ForkAtMessageID == nil {
 		t.Fatal("FAIL: ForkAtMessageID is nil")
 	}
-	forkMsg, err := h.repo.GetMessage(ctx, *thread.ForkAtMessageID)
+	forkMsg, err := rowreads.Of(h.repo).GetMessage(ctx, *thread.ForkAtMessageID)
 	if err != nil || forkMsg.ContextWindowID != parentCW.ID {
 		t.Errorf("expected fork message in CW %s, got message in %s (err=%v)", parentCW.ID, forkMsg.ContextWindowID, err)
 	}
@@ -578,7 +579,7 @@ func TestSpawnFork_TokenCount_InheritedWithOrdinalZero(t *testing.T) {
 	parentMsg := h.addMessageWithTokens(h.chatID, parentThread.ID, parentCW.ID, 1, int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), 100, 50)
 
 	// ACT: Get parent's token count
-	parentTokens, err := h.repo.GetThreadTokenCount(ctx, parentThread.ID, nil)
+	parentTokens, err := rowreads.Of(h.repo).GetThreadTokenCount(ctx, parentThread.ID, nil)
 	if err != nil {
 		t.Fatalf("GetThreadTokenCount(parent) failed: %v", err)
 	}
@@ -600,7 +601,7 @@ func TestSpawnFork_TokenCount_InheritedWithOrdinalZero(t *testing.T) {
 	}
 
 	// ACT: Get child's token count (should inherit from parent)
-	childTokens, err := h.repo.GetThreadTokenCount(ctx, childThread.ID, nil)
+	childTokens, err := rowreads.Of(h.repo).GetThreadTokenCount(ctx, childThread.ID, nil)
 	if err != nil {
 		t.Fatalf("GetThreadTokenCount(child) failed: %v", err)
 	}

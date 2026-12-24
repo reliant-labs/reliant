@@ -5,7 +5,8 @@
 //
 // Resolution for one call, first hit wins (INTEGRATIONS.md §4.3):
 //
-//  1. the connection the call names explicitly;
+//  1. the connection the call names explicitly (an org's App installation,
+//     or the App's bot itself, when a delegated broker owns the id);
 //  2. the run owner's default saved connection for the integration;
 //  3. the integration's `delegated` broker, when its manifest declares one and
 //     this process registered it (GitHub through the control plane).
@@ -58,14 +59,22 @@ type Service interface {
 	// and is returned as the error for the caller to log.
 	UsableIntegrations(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
 
+	// UsableIntegrationsBy is UsableIntegrations before any run exists: what a
+	// run userID owned in orgID ("" for none) could find a credential for now.
+	// The caller has verified that userID may start one there.
+	UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
+
 	// UsableConnections reports, for each integration an agent node names a
 	// connection for (its `connections` argument: integration id to connection
 	// id), whether a call from this run could authenticate with THAT
 	// connection now. It walks Credential's order for a call that names a
 	// connection, and nothing else: the org's own identity a delegated broker
-	// owns (the run must be in an org its owner is a live member of), else
-	// the owner's own saved connection or one of the run's org's
-	// (connections.Resolver.Usable). It never asks after the owner's default
+	// owns (the run must be in an org its owner is a live member of), the
+	// App's bot a delegated broker can name (BotConnectionBroker: usable
+	// whenever this process registered that broker; whether the run acts as
+	// the bot, and the mint, are judged per call, as asking here would mint a
+	// token every turn), else the owner's own saved connection or one of the
+	// run's org's (connections.Resolver.Usable). It never asks after the owner's default
 	// connection or the integration's delegated authority: a named
 	// connection that is missing, of another org, or needs re-auth leaves the
 	// integration unusable, exactly as the call would fail.
@@ -136,6 +145,7 @@ type Resolver interface {
 	ForUser(ctx context.Context, userID string, ref connections.Ref) (*connections.Resolved, error)
 	OwnerOf(ctx context.Context, runID string) (string, error)
 	Usable(ctx context.Context, call connections.CallSite, refs []connections.Ref) (map[connections.Ref]error, error)
+	UsableBy(ctx context.Context, userID, orgID string, ref connections.Ref) error
 }
 
 // ActingBroker is a DelegatedBroker that can also speak as an identity other
@@ -153,6 +163,21 @@ type ActingBroker interface {
 	// one is final: a caller never answers a failure, including a deployment
 	// that cannot provide the identity at all, with the owner's credential.
 	ActingCredential(ctx context.Context, ownerUserID string, req httpaction.CredentialRequest) (httpaction.Credential, error)
+}
+
+// BotConnectionBroker is an ActingBroker whose bot a call can also NAME as its
+// connection ("controlplane:github-app" for GitHub): an agent node's
+// `connections: {github: controlplane:github-app}`. Optional. A named bot
+// speaks for reads as well as writes, so a reviewer agent reads the
+// repositories its automation is bound to as the bot rather than with its
+// owner's own access, and only in a run whose activation acts as the bot
+// (req.ActingIdentity is httpaction.IdentityApp): naming it is never how a
+// run comes to act as the bot. Every failure is final, as ActingCredential's:
+// a call that named the bot is never made as the owner.
+type BotConnectionBroker interface {
+	ActingBroker
+	// OwnsBotConnectionID reports whether id names this broker's bot.
+	OwnsBotConnectionID(id string) bool
 }
 
 // OrgActingBroker is an ActingBroker that can also speak as an ORG's own
@@ -180,6 +205,37 @@ type OrgActingBroker interface {
 // the host a call started at, and the broker decides where it may start.
 type DelegatedBroker interface {
 	Credential(ctx context.Context, ownerUserID string) (httpaction.Credential, error)
+}
+
+// OrgScopedBroker is a DelegatedBroker whose authority is per organization:
+// a control-plane access token is minted in one org, so the run owner's
+// credential depends on which org the run belongs to. A run's delegated call
+// asks OrgCredential with the run's org (RunOrgOf; "" for a run of no org,
+// which the broker reads as the owner's default org); Credential, asked where
+// there is no run (a picker), is the owner's default org. Optional.
+type OrgScopedBroker interface {
+	DelegatedBroker
+	// OrgCredential returns ownerUserID's credential in orgID ("" is their
+	// default org). The authority checks the membership: an owner who is not
+	// a live member of orgID, or holds nothing the broker asks for there, is
+	// refused. Errors are *httpaction.CredentialError.
+	OrgCredential(ctx context.Context, ownerUserID, orgID string) (httpaction.Credential, error)
+}
+
+// PreferredBroker is a DelegatedBroker asked BEFORE the owner's saved
+// connections when a call names none and the broker serves it
+// (manifest.DelegatedServes: a scoped delegated method serves only the
+// actions whose required scopes it grants). For those calls the authority's
+// credential is the right one, while a saved connection may be narrower
+// (Reliant Cloud's, saved for the vulnerability trigger with vuln:read
+// alone). A call that names a connection still gets exactly that connection,
+// a trigger still polls through its own, and a call the broker does not serve
+// resolves as though there were no broker. Optional: a plain DelegatedBroker
+// stands in only when the owner has no saved connection.
+type PreferredBroker interface {
+	DelegatedBroker
+	// PreferredOverSavedConnections reports whether the broker is asked first.
+	PreferredOverSavedConnections() bool
 }
 
 // Deps are the credential source's collaborators.

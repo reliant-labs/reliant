@@ -1,15 +1,17 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are what this package's helpers read from the
-// database; mock_gen.go mocks them. *db.Repo satisfies every one. Config
-// itself takes the concrete *db.Repo: Setup is composition, wiring every
-// activity and trigger firer over one repo.
+// database; mock_gen.go mocks them. rowreads.Repo satisfies the row roles,
+// and credentials/provideraccounts and credentials/orgaccounts the account
+// ones. Config
+// itself takes forge's concrete *orm.Client: Setup is composition, wiring
+// every activity and trigger firer over one handle, and the catalog reads
+// it builds cache by that handle's pool (catalogreads.DB).
 package workersetup
 
 import (
 	"context"
 	"time"
 
-	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -41,7 +43,7 @@ type AccountCredentialStore interface {
 }
 
 // OrgKeyNoticeStore is what the sweep of unstarted rejected-key notices
-// reads and confirms. *db.Repo satisfies it.
+// reads and confirms. credentials/orgaccounts.Service satisfies it.
 type OrgKeyNoticeStore interface {
 	ClaimDueOrgKeyNotices(ctx context.Context, limit int, lease time.Duration) ([]core.ProviderAccount, error)
 	ConfirmOrgKeyNotice(ctx context.Context, orgID, accountID string, markedAt time.Time) error
@@ -61,7 +63,4 @@ type AccountStore interface {
 // credential marker, and the per-user routing mode setting.
 type AccountRoutingStore interface {
 	GetSettingValue(ctx context.Context, userID, key string) (string, bool)
-	// ORM is the handle the funding stores (the chat's question before it moves
-	// from its org's accounts to the person's own, org-provider-accounts §10) bind.
-	ORM() *orm.Client
 }

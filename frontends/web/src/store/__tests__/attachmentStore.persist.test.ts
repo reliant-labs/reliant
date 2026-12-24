@@ -72,6 +72,14 @@ describe("draft attachments across a reload", () => {
     expect(useAttachmentStore.getState().localFiles.has("a")).toBe(false);
   });
 
+  it("clears only submitted attachments without deleting them from the server", () => {
+    useAttachmentStore.setState({ attachments: new Map([["chat-1", [att("sent"), att("next")]], ["chat-2", [att("other")]]]) });
+    useAttachmentStore.getState().clearAttachments("chat-1", ["sent"]);
+    expect(useAttachmentStore.getState().getAttachments("chat-1")).toEqual([att("next")]);
+    expect(useAttachmentStore.getState().getAttachments("chat-2")).toEqual([att("other")]);
+    expect(api.deleteAttachment).not.toHaveBeenCalled();
+  });
+
   it("forgets every draft on reset (sign-out)", () => {
     useAttachmentStore.setState({ attachments: new Map([["chat-1", [att("a")]]]) });
     useAttachmentStore.getState().reset();

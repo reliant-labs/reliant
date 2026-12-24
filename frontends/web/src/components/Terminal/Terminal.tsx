@@ -12,6 +12,7 @@ import { MONACO_FONT_FAMILY } from "../../lib/monacoTheme";
 import { useDaemonStatus } from "../../hooks/useDaemonStatus";
 import { useDaemonWait } from "../../hooks/useDaemonWait";
 import { DaemonWaitState } from "../DaemonWaitState";
+import { MoveChatToMachineButton } from "../Chat/MoveChatToMachineButton";
 import { NoMachineState } from "../NoMachineState";
 import { useTerminalStore } from "../../store/terminalStore";
 import { useSidebarStore } from "../../store/sidebarStore";
@@ -19,6 +20,7 @@ import { reliantApiBaseUrl } from "../../lib/connect";
 import { isForgeAuth } from "../../lib/auth/forge-api";
 import { daemonLabel } from "../Automations/daemonChoices";
 import { isAwakeMachine } from "../../lib/chatMachine";
+import { DaemonStatus } from "../../gen/reliant/v1/daemon_registry_pb";
 import { pageActivity } from "../../lib/pageActivity";
 import {
   redactedTerminalWSURL,
@@ -84,6 +86,10 @@ const WAKE_CONNECT_GRACE = 5000;
 // longer than one poll interval means two consecutive observations have to
 // agree before we act.
 const DAEMON_OFFLINE_GRACE_DELAY = 6000;
+// How long a paused terminal waits for its machine before it gives up on the
+// shell and goes the way of a terminal that cannot resume. The server waits as
+// long for a machine to reconnect (DaemonReconnectGrace in internal/toolexec).
+export const TERMINAL_RESUME_TIMEOUT_MS = 90_000;
 // The server's `code` on an "error" when the daemon refused the requested
 // working directory because it is not on the machine — most often a project
 // whose clone is still running. See wsErrorWorkingDirUnavailable in
@@ -108,6 +114,9 @@ const MACHINE_NOT_ANSWERING_CODE = "machine_not_answering";
 // The terminal's machine has no checkout of the project (wsErrorCheckoutMissing).
 // The server's message names the machine and the way out.
 const CHECKOUT_MISSING_CODE = "checkout_missing";
+// The machine came back without this terminal's shell (wsErrorSessionGone). The
+// server closes the socket and the reconnect opens a new shell.
+const SESSION_GONE_CODE = "session_gone";
 // How long one connection attempt may take, from asking for the auth token to
 // the server's "init" or "error". The server bounds the session create at 30s;
 // past this nothing is coming (the API server is unreachable, or a proxy holds
@@ -125,6 +134,7 @@ const WORKING_DIR_RETRY_MAX_DELAY = 10000;
  * Terminal connection lifecycle:
  * - connecting:            initial session attempt (or a retry after the daemon came back)
  * - connected:             session established (server sent "init")
+ * - paused:                the machine's connection dropped and the server keeps the shell's session; no input is sent until it resumes
  * - reconnecting:          session dropped while a daemon is online; auto-retrying with backoff
  * - waiting_for_daemon:    no daemon connected; retries are gated on daemon status
  * - waiting_for_directory: the working directory is not on the machine (yet); retrying until it is
@@ -138,6 +148,7 @@ const WORKING_DIR_RETRY_MAX_DELAY = 10000;
 type TerminalConnectionState =
   | "connecting"
   | "connected"
+  | "paused"
   | "reconnecting"
   | "waiting_for_daemon"
   | "waiting_for_directory"
@@ -147,6 +158,11 @@ type TerminalConnectionState =
   | "machine_not_answering"
   | "timed_out"
   | "disconnected";
+
+/** The server holds a session for this terminal: its socket carries a shell. */
+function hasSession(state: TerminalConnectionState): boolean {
+  return state === "connected" || state === "paused";
+}
 
 export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId, active = false, className }: TerminalProps) {
   const terminalRef = useRef<HTMLDivElement>(null);
@@ -180,6 +196,13 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
   // Armed while the daemon looks offline but has not yet been offline long
   // enough to act on. See DAEMON_OFFLINE_GRACE_DELAY.
   const daemonOfflineGraceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The server said on "init" that it resumes this terminal after its machine
+  // reconnects. Never set by a server that predates it.
+  const resumableRef = useRef(false);
+  // The server itself said "paused", so only its "resumed" ends the pause.
+  const pausedByServerRef = useRef(false);
+  // Armed while paused. See TERMINAL_RESUME_TIMEOUT_MS.
+  const resumeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Set when we close a healthy socket ourselves because the daemon went
   // away, so ws.onclose can tell that close apart from a shell exiting.
   const closedForDaemonOfflineRef = useRef(false);
@@ -229,6 +252,66 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
   const daemonOnline =
     daemonStatusLoading || (reachedMachineId ? !!reachedDaemon && isAwakeMachine(reachedDaemon) : !!activeDaemon);
   const daemonOnlineRef = useRef(daemonOnline);
+  // Offline in the one way a machine comes back from with its shells: its
+  // connection dropped. Suspended, starting, failed or removed, it will not.
+  const machineMayResume = reachedDaemon?.status === DaemonStatus.DISCONNECTED;
+  const machineMayResumeRef = useRef(machineMayResume);
+  machineMayResumeRef.current = machineMayResume;
+
+  const clearPause = useCallback(() => {
+    pausedByServerRef.current = false;
+    if (resumeTimeoutRef.current) {
+      clearTimeout(resumeTimeoutRef.current);
+      resumeTimeoutRef.current = null;
+    }
+  }, []);
+
+  // Give up on the session because its machine is offline.
+  const closeForDaemonOffline = useCallback(() => {
+    clearPause();
+    // Close the now-useless socket. It is open to the api-server but
+    // the PTY behind it is gone, so anything typed into it is
+    // silently dropped. Closing routes us through the existing
+    // ws.onclose "daemon offline" branch, which owns the fallback
+    // retry timer — so the recovery path here is the same one a real
+    // socket drop takes, rather than a second one to keep in sync.
+    //
+    // The flag tells that branch this close was ours: without it a
+    // clean 1000 close would be read as "shell exited" and print
+    // "Session ended" into the scrollback.
+    closedForDaemonOfflineRef.current = true;
+    const ws = wsRef.current;
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+      ws.close();
+    } else {
+      // No socket to close (already gone, or we never got one).
+      // Show the overlay directly; nothing else will.
+      closedForDaemonOfflineRef.current = false;
+      updateConnectionState("waiting_for_daemon");
+    }
+  }, [clearPause, updateConnectionState]);
+
+  const pause = useCallback(() => {
+    updateConnectionState("paused");
+    if (resumeTimeoutRef.current) return;
+    resumeTimeoutRef.current = setTimeout(() => {
+      resumeTimeoutRef.current = null;
+      if (connectionStateRef.current !== "paused") return;
+      logger.info("[Terminal] Paused terminal did not resume in time, giving up on its shell", { sessionId });
+      if (!daemonOnlineRef.current) {
+        closeForDaemonOffline();
+        return;
+      }
+      // The machine is back and the session is not: open a new shell now.
+      updateConnectionState("reconnecting");
+      void connectWebSocketRef.current?.();
+    }, TERMINAL_RESUME_TIMEOUT_MS);
+  }, [closeForDaemonOffline, sessionId, updateConnectionState]);
+
+  const resume = useCallback(() => {
+    clearPause();
+    if (connectionStateRef.current === "paused") updateConnectionState("connected");
+  }, [clearPause, updateConnectionState]);
 
   useEffect(() => {
     const wasOnline = daemonOnlineRef.current;
@@ -267,7 +350,7 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
     // lands.
     if (wasOnline && !daemonOnline) {
       const state = connectionStateRef.current;
-      if (state === "connected" || state === "connecting") {
+      if (hasSession(state) || state === "connecting") {
         if (!daemonOfflineGraceTimerRef.current) {
           daemonOfflineGraceTimerRef.current = setTimeout(() => {
             daemonOfflineGraceTimerRef.current = null;
@@ -276,30 +359,14 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
             // own — in either case there is nothing to tear down.
             if (daemonOnlineRef.current) return;
             const current = connectionStateRef.current;
-            if (current !== "connected" && current !== "connecting") return;
+            if (!hasSession(current) && current !== "connecting") return;
 
-            logger.info("[Terminal] Daemon went offline, session is dead", { sessionId });
-
-            // Close the now-useless socket. It is open to the api-server but
-            // the PTY behind it is gone, so anything typed into it is
-            // silently dropped. Closing routes us through the existing
-            // ws.onclose "daemon offline" branch, which owns the fallback
-            // retry timer — so the recovery path here is the same one a real
-            // socket drop takes, rather than a second one to keep in sync.
-            //
-            // The flag tells that branch this close was ours: without it a
-            // clean 1000 close would be read as "shell exited" and print
-            // "Session ended" into the scrollback.
-            closedForDaemonOfflineRef.current = true;
-            const ws = wsRef.current;
-            if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-              ws.close();
-            } else {
-              // No socket to close (already gone, or we never got one).
-              // Show the overlay directly; nothing else will.
-              closedForDaemonOfflineRef.current = false;
-              updateConnectionState("waiting_for_daemon");
+            if (resumableRef.current && machineMayResumeRef.current) {
+              pause();
+              return;
             }
+            logger.info("[Terminal] Daemon went offline, session is dead", { sessionId });
+            closeForDaemonOffline();
           }, DAEMON_OFFLINE_GRACE_DELAY);
         }
       }
@@ -309,7 +376,17 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
       clearTimeout(daemonOfflineGraceTimerRef.current);
       daemonOfflineGraceTimerRef.current = null;
     }
-  }, [daemonOnline, sessionId, updateConnectionState]);
+
+    if (connectionStateRef.current === "paused") {
+      if (daemonOnline) {
+        // The server never noticed the machine leave: only our list did.
+        if (!pausedByServerRef.current) resume();
+      } else if (!machineMayResume && !daemonOfflineGraceTimerRef.current) {
+        // Suspended or removed while we waited for it.
+        closeForDaemonOffline();
+      }
+    }
+  }, [daemonOnline, machineMayResume, sessionId, updateConnectionState, pause, resume, closeForDaemonOffline]);
 
   // Clear the grace timer on unmount. The main effect's cleanup handles the
   // reconnect timer; this one is owned here.
@@ -319,8 +396,9 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
         clearTimeout(daemonOfflineGraceTimerRef.current);
         daemonOfflineGraceTimerRef.current = null;
       }
+      clearPause();
     };
-  }, []);
+  }, [clearPause]);
 
   // Main terminal initialization effect - only runs once per sessionId
   useEffect(() => {
@@ -558,6 +636,8 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
       checkoutMissingRef.current = false;
       closedForDaemonOfflineRef.current = false;
       shellExitedRef.current = false;
+      resumableRef.current = false;
+      clearPause();
 
       // Bound the whole attempt: the token, the upgrade, and the server's
       // session create. With no answer by then, retire the socket and say so
@@ -694,6 +774,7 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
               reconnectAttemptsRef.current = 0;
               daemonUnavailableRef.current = false;
               workingDirAttemptsRef.current = 0;
+              resumableRef.current = data.resumable === true;
               span.established();
               updateConnectionState("connected");
               if (data.pid) {
@@ -707,6 +788,13 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
               }
             } else if (data.type === "pong") {
               // Answer to a wake-time liveness ping; handled above.
+            } else if (data.type === "paused") {
+              logger.info("[Terminal] Paused: the machine's connection dropped", { sessionId });
+              pausedByServerRef.current = true;
+              pause();
+            } else if (data.type === "resumed") {
+              logger.info("[Terminal] Resumed in the same shell", { sessionId });
+              resume();
             } else if (data.type === "output") {
               term.write(data.data);
             } else if (data.type === "error") {
@@ -753,6 +841,8 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
                   sessionId,
                   machine: reportedMachine,
                 });
+              } else if (data.code === SESSION_GONE_CODE) {
+                logger.info("[Terminal] The machine no longer has this shell; opening a new one", { sessionId });
               } else if (data.code === DAEMON_UNAVAILABLE_CODE) {
                 // "no daemon connected" — expected while the daemon is
                 // offline. The waiting overlay owns the messaging; writing a
@@ -789,6 +879,7 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
         // terminal instance is disposed, do nothing.
         if (disposed) return;
         clearConnectTimeout();
+        clearPause();
 
         // The close answers any pending liveness ping, and its handling below
         // owns the retry.
@@ -922,6 +1013,8 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
 
     // Handle terminal input — use wsRef so reconnects work.
     term.onData((data) => {
+      // Nothing is there to receive it, and the server cannot tell.
+      if (connectionStateRef.current === "paused") return;
       const currentWs = wsRef.current;
       if (currentWs?.readyState === WebSocket.OPEN) {
         currentWs.send(data);
@@ -988,7 +1081,7 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
       if (xtermRef.current === term) xtermRef.current = null;
       if (fitAddonRef.current === fitAddon) fitAddonRef.current = null;
     };
-  }, [sessionId, workingDir, worktreeId, projectId, chatId, updateSessionPID, setDaemonSessionId, setSessionMachine, updateConnectionState]); // updateConnectionState is a stable setter
+  }, [sessionId, workingDir, worktreeId, projectId, chatId, updateSessionPID, setDaemonSessionId, setSessionMachine, updateConnectionState, clearPause, pause, resume]); // updateConnectionState and the pause callbacks are stable
 
   // The page came back from sleep, a background stretch, or an offline spell.
   //
@@ -1018,7 +1111,7 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
       // online reconnects too, and a second connect only supersedes this one.
       refreshDaemonStatusRef.current?.();
       resetBudget();
-      updateConnectionState(connectionStateRef.current === "connected" ? "reconnecting" : "connecting");
+      updateConnectionState(hasSession(connectionStateRef.current) ? "reconnecting" : "connecting");
       void connectWebSocketRef.current?.();
     };
 
@@ -1028,14 +1121,14 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
       if (probeTimerRef.current) return; // already checking
 
       const ws = wsRef.current;
-      if (state === "connected" && ws?.readyState === WebSocket.OPEN) {
+      if (hasSession(state) && ws?.readyState === WebSocket.OPEN) {
         // Anything the server sends clears probeTimerRef (ws.onmessage), so
         // a timer that fires saw nothing at all for WAKE_PROBE_TIMEOUT.
         const probe = (attempt: number) => {
           ws.send(JSON.stringify({ type: "ping" }));
           probeTimerRef.current = setTimeout(() => {
             probeTimerRef.current = null;
-            if (connectionStateRef.current !== "connected" || wsRef.current !== ws) return;
+            if (!hasSession(connectionStateRef.current) || wsRef.current !== ws) return;
             if (attempt < WAKE_PROBE_ATTEMPTS && ws.readyState === WebSocket.OPEN) {
               logger.warn("[Terminal] Liveness ping unanswered after wake, asking again", {
                 sessionId,
@@ -1258,9 +1351,11 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
   // so a booting machine reads the same here as in the file tree and chat.
   // Retry is left to the existing DAEMON_OFFLINE_RETRY_DELAY timer and the
   // daemon-status subscription; passing no onRetry avoids a second reconnect
-  // loop racing the first.
+  // loop racing the first. The words are about the machine the server sent
+  // this terminal to, once it has said which.
   const daemonWait = useDaemonWait({
     waiting: connectionState === "waiting_for_daemon",
+    daemonId: reachedMachineId,
   });
 
   return (
@@ -1282,7 +1377,13 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
           block selecting or scrolling the rest of the scrollback; each card
           opts back in. */}
       {connectionState !== "connected" && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-0 flex items-center justify-center p-4",
+            // The paused card fits itself to the terminal's height.
+            connectionState === "paused" && "[container-type:size]",
+          )}
+        >
           {connectionState === "connecting" && (
             <div
               className="pointer-events-auto flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 font-mono text-xs text-foreground shadow-lg"
@@ -1291,6 +1392,24 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
             >
               <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden="true" />
               {reachedMachine ? `Connecting to terminal on ${reachedMachine}...` : "Connecting to terminal..."}
+            </div>
+          )}
+          {connectionState === "paused" && (
+            <div
+              className="pointer-events-auto flex min-w-0 max-w-md flex-col items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-center text-foreground shadow-lg"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="flex items-center gap-2 text-ui font-medium">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden="true" />
+                Terminal paused
+              </span>
+              {/* A short panel keeps its output in view and shows the title alone.
+                  Tailwind's container variants are width only. */}
+              <span className="break-words text-ui text-muted-foreground [@container(max-height:180px)]:sr-only">
+                {reachedMachine ?? "Your machine"} is reconnecting. Typing is off until it&rsquo;s back, and your shell
+                picks up where it left off.
+              </span>
             </div>
           )}
           {connectionState === "machine_not_answering" && (
@@ -1371,6 +1490,21 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
               variant="overlay"
               secondary
               onRetry={handleReconnectClick}
+              extraAction={
+                // The machine the server sent this terminal to will not come
+                // back while the user's other machine with the project is up
+                // (a laptop that registered again as a new machine): offer
+                // moving the chat there, then reconnect.
+                chatId && projectId && reachedMachineId ? (
+                  <MoveChatToMachineButton
+                    chatId={chatId}
+                    projectId={projectId}
+                    worktreeId={worktreeId}
+                    fromDaemonId={reachedMachineId}
+                    onMoved={handleReconnectClick}
+                  />
+                ) : undefined
+              }
               className="pointer-events-auto"
             />
           )}

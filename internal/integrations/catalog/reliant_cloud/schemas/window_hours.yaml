@@ -1,0 +1,7 @@
+type: integer
+minimum: 1
+maximum: 720
+default: 24
+title: Window (hours)
+description: How far back to read, in hours, ending now. 24 is the last day; 168 the last week.
+examples: [24]

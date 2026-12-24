@@ -14,7 +14,7 @@ import (
 // quietly did not implement admission.
 func TestNarrowStoresDoNotSatisfyTheCapacityRoles(t *testing.T) {
 	for name, narrow := range map[string]any{
-		"the repository facade":   (*db.Repo)(nil),
+		"the bare test database":  (*db.TestDB)(nil),
 		"the trigger Repo":        (Repo)(nil),
 		"the inbound EventRepo":   (EventRepo)(nil),
 		"an event repo, no slots": struct{ EventRepo }{},
@@ -39,30 +39,30 @@ func TestConstructionFailsWithoutACapacityStore(t *testing.T) {
 
 // The owner, receipt and root-status reads are required roles too: a store
 // that lacks them is rejected by the compiler, not skipped at run time. The
-// bare facade cannot be an Intake or Poll store any more, because the
-// generated reads moved off it.
-func TestRequiredRolesRejectTheBareFacade(t *testing.T) {
-	var facade any = (*db.Repo)(nil)
+// bare database handle cannot be an Intake or Poll store, because the
+// generated reads are not its.
+func TestRequiredRolesRejectTheBareHandle(t *testing.T) {
+	var bare any = (*db.TestDB)(nil)
 	for name, role := range map[string]func(any) bool{
 		"IntakeRepo":    func(v any) bool { _, ok := v.(IntakeRepo); return ok },
 		"PollRepo":      func(v any) bool { _, ok := v.(PollRepo); return ok },
 		"FireRepo":      func(v any) bool { _, ok := v.(FireRepo); return ok },
 		"EventFireRepo": func(v any) bool { _, ok := v.(EventFireRepo); return ok },
 	} {
-		require.False(t, role(facade), "*db.Repo must not satisfy %s on its own", name)
+		require.False(t, role(bare), "*db.TestDB must not satisfy %s on its own", name)
 	}
-	var _ OwnerSource = (*db.Repo)(nil)
+	var _ OwnerSource = Stores{}
 	var _ IntakeRepo = Stores{}
 	var _ PollRepo = Stores{}
 }
 
 // The projection, alerting and syncer stores are typed roles, and the
-// production Stores satisfies each; the facade alone no longer can.
+// production Stores satisfies each; the bare database handle cannot.
 func TestProjectionAndAlertingRolesNeedTheGeneratedStore(t *testing.T) {
-	var facade any = (*db.Repo)(nil)
-	_, projection := facade.(ProjectionStore)
-	_, alerting := facade.(AlertingStore)
-	require.False(t, projection || alerting, "*db.Repo must not satisfy ProjectionStore or AlertingStore on its own")
+	var bare any = (*db.TestDB)(nil)
+	_, projection := bare.(ProjectionStore)
+	_, alerting := bare.(AlertingStore)
+	require.False(t, projection || alerting, "*db.TestDB must not satisfy ProjectionStore or AlertingStore on its own")
 	var _ ProjectionStore = Stores{}
 	var _ AlertingStore = Stores{}
 	var _ Repo = Stores{}

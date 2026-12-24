@@ -8,8 +8,8 @@
 # THE LANES, each what main's CI runs on a push:
 #
 #   static   release gate part static: npm, generate, docs, build, webbuild
-#            (the web bundle: lint, production build, verify-bundle),
-#            typecheck, vet  (ci.yml's generate, webbuild and compile parts)
+#            (the web bundle: lint, tsc -b, production build,
+#            verify-bundle), vet  (ci.yml's generate, webbuild and compile parts)
 #   lint     release gate part lint: unscoped forge lint (golangci-lint over the
 #            whole module, buf lint, every whole-project lane, the frontends)
 #   go       release gate part go: task test over every package, -race

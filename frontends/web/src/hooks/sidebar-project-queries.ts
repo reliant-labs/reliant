@@ -117,6 +117,14 @@ export function useSidebarProjectPrefs(): SidebarProjectPrefsView {
   const q = useQuery({
     queryKey: sidebarProjectPrefsKey,
     queryFn: () => readStoredSettings(currentSessionOwner()),
+    // The app read every setting as it started, moments before the sidebar
+    // mounts. Past staleTime that answer only shows until this read lands, and
+    // a change re-reads the document whatever is shown.
+    initialData: () => {
+      const read = settingsSync.userSettingAtStartup(SIDEBAR_PROJECTS_KEY);
+      return read ? parseSidebarProjectSettings(read.value) : undefined;
+    },
+    initialDataUpdatedAt: () => settingsSync.userSettingAtStartup(SIDEBAR_PROJECTS_KEY)?.at,
     staleTime: 30_000,
     retry: false,
   });

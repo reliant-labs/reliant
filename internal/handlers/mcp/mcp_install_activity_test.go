@@ -159,10 +159,21 @@ func TestInstallServer_ActivityMatchesPersistedOutcome(t *testing.T) {
 			if tt.preflight {
 				command = ""
 			}
+			cfg := &reliantv1.MCPServerConfig{Command: command,
+				Env: []string{"GITHUB_PERSONAL_ACCESS_TOKEN=" + secret}}
+			if !tt.noBundle {
+				// The bundle installs only with a config that runs the github
+				// entry: its hosted URL and header. An empty URL fails preflight.
+				url := "https://api.githubcopilot.com/mcp/"
+				if tt.preflight {
+					url = ""
+				}
+				cfg.Type, cfg.Url = "http", &url
+				cfg.Headers = map[string]string{"Authorization": "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}"}
+			}
 			resp, err := client.InstallServer(context.Background(), connect.NewRequest(&reliantv1.InstallServerRequest{
 				ProjectId: "p-1", Name: name, Scope: reliantv1.ConfigScope_CONFIG_SCOPE_PROJECT,
-				Config: &reliantv1.MCPServerConfig{Command: command,
-					Env: []string{"GITHUB_PERSONAL_ACCESS_TOKEN=" + secret}},
+				Config: cfg,
 			}))
 			require.NoError(t, err, "partial failures remain recoverable responses, not RPC errors that suppress activity")
 			assert.Equal(t, tt.noBundle && !tt.startupFails, resp.Msg.Success)

@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -31,7 +32,7 @@ type fakeRunStarter struct {
 	err      error
 	// repo, when set, records the launch the way the real launcher does, so a
 	// test can drive lineage and the concurrency count through the real DB.
-	repo *db.Repo
+	repo *db.TestDB
 }
 
 func (f *fakeRunStarter) StartRun(ctx context.Context, req StartRunRequest) (StartedRun, error) {
@@ -44,7 +45,7 @@ func (f *fakeRunStarter) StartRun(ctx context.Context, req StartRunRequest) (Sta
 	chatID := uuid.NewString()
 	if f.repo != nil {
 		seedRun(nil, f.repo, runSeed{id: chatID, user: "test-user", status: db.Active()})
-		_, err := f.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		_, err := rowreads.Of(f.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID: uuid.NewString(), UserID: req.OwnerUserID, Kind: core.TriggerEventKindAgentStartRun,
 			DedupeKey: req.DedupeKey, OccurredAt: time.Now().UTC(),
 			Payload: map[string]any{"parent_chat_id": req.ParentChatID},
@@ -111,7 +112,7 @@ type runSeed struct {
 
 // seedRun creates a chat whose root workflow (id == chat id) is in the given
 // state, which is what chats read back as RootStatus.
-func seedRun(t *testing.T, repo *db.Repo, seed runSeed) {
+func seedRun(t *testing.T, repo *db.TestDB, seed runSeed) {
 	if t != nil {
 		t.Helper()
 	}
@@ -122,7 +123,7 @@ func seedRun(t *testing.T, repo *db.Repo, seed runSeed) {
 	}
 	workflowName := "builtin://agent"
 	workflowID := seed.id
-	err := repo.CreateChat(ctx, &db.Chat{
+	err := rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: seed.id, Title: seed.title, ProjectID: seed.project, UserID: seed.user,
 		WorkflowName: &workflowName, WorkflowID: &workflowID,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -130,11 +131,11 @@ func seedRun(t *testing.T, repo *db.Repo, seed runSeed) {
 	if t != nil {
 		require.NoError(t, err)
 	}
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: seed.id, ChatID: seed.id, CreatedAt: now})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: seed.id, ChatID: seed.id, CreatedAt: now})
 	if t != nil {
 		require.NoError(t, err)
 	}
-	err = repo.CreateWorkflow(ctx, &db.Workflow{
+	err = rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: seed.id, ChatID: seed.id, WorkflowName: workflowName, Thread: seed.id,
 		Status: seed.status, CreatedAt: now,
 	})
@@ -169,7 +170,7 @@ func callRunTool(t *testing.T, tool Tool, rc *rctx.ToolContext, name string, par
 const runTestUser = "test-user"
 
 // A caller chat owned by runTestUser, ready for tools to act as.
-func newCaller(t *testing.T, repo *db.Repo) string {
+func newCaller(t *testing.T, repo *db.TestDB) string {
 	t.Helper()
 	id := uuid.NewString()
 	seedRun(t, repo, runSeed{id: id, user: runTestUser, title: "caller", status: db.Active()})
@@ -554,6 +555,16 @@ func TestListRuns_FiltersByStateAndReportsEachRunsRootState(t *testing.T) {
 	assert.Contains(t, all.Content, "[failed]")
 	assert.Contains(t, all.Content, "[completed]")
 
+	// The structured half is what an invoke_tool node's data holds.
+	var meta ListRunsResponseMetadata
+	require.NoError(t, json.Unmarshal([]byte(all.Metadata), &meta))
+	states := map[string]string{}
+	for _, run := range meta.Runs {
+		states[run.RunID] = run.State
+	}
+	assert.Equal(t, "failed", states[ids["failed"]])
+	assert.Equal(t, "paused", states[ids["paused"]])
+
 	bad := callRunTool(t, NewListRunsTool(WithChats(repo)), callerRC(callerID, "tc3"), ListRunsToolName, ListRunsParams{State: "bogus"})
 	assert.True(t, bad.IsError)
 }
@@ -569,7 +580,7 @@ func TestListRuns_OmitsBuilderTestRuns(t *testing.T) {
 	realID, testID := uuid.NewString(), uuid.NewString()
 	seedRun(t, repo, runSeed{id: realID, user: runTestUser, status: db.Completed()})
 	seedRun(t, repo, runSeed{id: testID, user: runTestUser, status: db.Completed()})
-	created, err := repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	created, err := rowreads.Of(repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: runTestUser, Kind: core.TriggerEventKindBuilderTest, DedupeKey: testID,
 		OccurredAt: time.Now().UTC(), Outcome: core.TriggerEventLaunched, ChatID: &testID,
 	})

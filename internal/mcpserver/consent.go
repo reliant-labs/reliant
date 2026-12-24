@@ -125,7 +125,7 @@ func resolveForUser(
 
 	var live []*connectorgrant.Grant
 	for _, g := range grants {
-		// Only workspace grants: a forge grant (the Reliant Forge
+		// Only workspace grants: a forge grant (the Reliant Cloud
 		// connector's) reaches no daemon.
 		if g.KindOrDefault() == connectorgrant.KindWorkspace && g.IsLive(time.Now()) == nil {
 			live = append(live, g)

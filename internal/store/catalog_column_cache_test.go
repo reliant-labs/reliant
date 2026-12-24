@@ -12,11 +12,12 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
-// These hold db.Repo's catalog column cache (internal/db/catalog_column_cache.go)
+// These hold the catalog column cache (internal/catalogreads/cache.go)
 // to what the database stores: a read is served from the cache only while
 // the row is the version it was read at, which they see as the same string
 // handed out again.
@@ -42,7 +43,7 @@ func pushMachineCatalog(t *testing.T, ctx context.Context, env *storetest.Env, w
 
 func machineWorkflows(t *testing.T, ctx context.Context, env *storetest.Env) (*string, bool) {
 	t.Helper()
-	v, synced, err := env.Repo.GetProjectMachineWorkflowsJSON(ctx, storetest.SeedProjectID, catalogDaemon)
+	v, synced, err := catalogreads.Over(env.Repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, storetest.SeedProjectID, catalogDaemon)
 	require.NoError(t, err)
 	return v, synced
 }
@@ -71,7 +72,7 @@ func TestMachineCatalogColumnsServeUnchangedRowsAndRereadChangedOnes(t *testing.
 	third, _ := machineWorkflows(t, ctx, env)
 	require.Equal(t, `[{"name":"one"}]`, *third, "a caller writing through its pointer changes nobody else's")
 
-	presets, synced, err := env.Repo.GetProjectMachinePresetsJSON(ctx, storetest.SeedProjectID, catalogDaemon)
+	presets, synced, err := catalogreads.Over(env.Repo.ORM()).GetProjectMachinePresetsJSON(ctx, storetest.SeedProjectID, catalogDaemon)
 	require.NoError(t, err)
 	require.True(t, synced)
 	require.Equal(t, `[{"name":"fast"}]`, *presets)
@@ -80,7 +81,7 @@ func TestMachineCatalogColumnsServeUnchangedRowsAndRereadChangedOnes(t *testing.
 	pushMachineCatalog(t, ctx, env, strPtr(`[{"name":"two"}]`), nil)
 	v, _ = machineWorkflows(t, ctx, env)
 	require.Equal(t, `[{"name":"two"}]`, *v)
-	presets, synced, err = env.Repo.GetProjectMachinePresetsJSON(ctx, storetest.SeedProjectID, catalogDaemon)
+	presets, synced, err = catalogreads.Over(env.Repo.ORM()).GetProjectMachinePresetsJSON(ctx, storetest.SeedProjectID, catalogDaemon)
 	require.NoError(t, err)
 	require.True(t, synced)
 	require.Nil(t, presets, "a machine that now syncs no presets")
@@ -138,32 +139,32 @@ func TestProjectConfigColumnsServeUnchangedRowsAndRereadChangedOnes(t *testing.T
 	project := storetest.SeedProjectID
 	mustExec(t, env, `DELETE FROM project_configs WHERE project_id = $1`, project)
 
-	_, err := env.Repo.GetProjectWorkflowsJSON(ctx, project)
+	_, err := catalogreads.Over(env.Repo.ORM()).GetProjectWorkflowsJSON(ctx, project)
 	require.True(t, svcerr.IsNotFound(err), "no record: %v", err)
-	_, err = env.Repo.GetProjectPresetsJSON(ctx, project)
+	_, err = catalogreads.Over(env.Repo.ORM()).GetProjectPresetsJSON(ctx, project)
 	require.True(t, svcerr.IsNotFound(err), "no record: %v", err)
 
 	mustExec(t, env, `INSERT INTO project_configs (id, project_id, daemon_id, pushed_at, project_workflows_json, project_presets_json)
 VALUES ('pc-catalog-cache', $1, $2, NOW(), '[{"name":"union"}]', NULL)`, project, catalogDaemon)
-	first, err := env.Repo.GetProjectWorkflowsJSON(ctx, project)
+	first, err := catalogreads.Over(env.Repo.ORM()).GetProjectWorkflowsJSON(ctx, project)
 	require.NoError(t, err)
 	require.Equal(t, `[{"name":"union"}]`, *first)
-	again, err := env.Repo.GetProjectWorkflowsJSON(ctx, project)
+	again, err := catalogreads.Over(env.Repo.ORM()).GetProjectWorkflowsJSON(ctx, project)
 	require.NoError(t, err)
 	require.Same(t, unsafe.StringData(*first), unsafe.StringData(*again), "an unchanged record is served from the cache")
-	presets, err := env.Repo.GetProjectPresetsJSON(ctx, project)
+	presets, err := catalogreads.Over(env.Repo.ORM()).GetProjectPresetsJSON(ctx, project)
 	require.NoError(t, err)
 	require.Nil(t, presets)
 
 	mustExec(t, env, `UPDATE project_configs SET project_workflows_json = '[{"name":"next"}]', project_presets_json = '[]' WHERE project_id = $1`, project)
-	v, err := env.Repo.GetProjectWorkflowsJSON(ctx, project)
+	v, err := catalogreads.Over(env.Repo.ORM()).GetProjectWorkflowsJSON(ctx, project)
 	require.NoError(t, err)
 	require.Equal(t, `[{"name":"next"}]`, *v)
-	presets, err = env.Repo.GetProjectPresetsJSON(ctx, project)
+	presets, err = catalogreads.Over(env.Repo.ORM()).GetProjectPresetsJSON(ctx, project)
 	require.NoError(t, err)
 	require.Equal(t, `[]`, *presets)
 
 	mustExec(t, env, `DELETE FROM project_configs WHERE project_id = $1`, project)
-	_, err = env.Repo.GetProjectWorkflowsJSON(ctx, project)
+	_, err = catalogreads.Over(env.Repo.ORM()).GetProjectWorkflowsJSON(ctx, project)
 	require.True(t, svcerr.IsNotFound(err), "a deleted record: %v", err)
 }

@@ -46,7 +46,7 @@ type Accounts interface {
 
 // ConnectionStore reads saved connections' metadata, never their secrets:
 // the reads connections.Resolver resolves a call's connection with.
-// connectionvault's Service (and *db.Repo) satisfy it.
+// connectionvault's Service satisfies it.
 type ConnectionStore interface {
 	// GetConnection is userID's own live connection id.
 	GetConnection(ctx context.Context, userID, id string) (*core.Connection, error)

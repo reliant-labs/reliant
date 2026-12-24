@@ -10,7 +10,7 @@ import (
 	daemon_registry "github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 )
 
-// knownDaemonsRepo answers a daemon lookup the way db.Repo does: the row when
+// knownDaemonsRepo answers a daemon lookup the way rowreads.Repo does: the row when
 // it exists, the store's classified NotFound when it does not. The generated harness's stub answers
 // (nil, nil) instead, which GetDaemon and ResumeDaemon read as found. No
 // daemon has a fresh attachment, so every known daemon is offline. Every

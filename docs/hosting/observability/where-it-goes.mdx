@@ -10,7 +10,7 @@ The app never learns where its telemetry goes. A forge service exports standard 
 | Traces and metrics | OTLP to a local collector on `127.0.0.1` | OTLP to an endpoint the platform injects into every pod |
 | Logs | Files in `.forge/logs/dev/`, tailed by the collector | Container stdout, collected by a node agent |
 | Browser | Console mirrored to a log file, OTLP through the dev server's `/_otel` | OTLP through `/_otel` on your site's own origin |
-| Store and UI | ClickStack (ClickHouse and the HyperDX UI) in one container | Your organization's isolated store, read in **Apps** |
+| Store and UI | ClickStack (ClickHouse and the HyperDX UI) in one container | Reliant Cloud, read in **Apps** |
 | Sign-up or keys | None | None |
 
 ## Locally
@@ -77,11 +77,11 @@ Three things to know:
 
 ## On Reliant Cloud
 
-An app you deploy to Reliant Cloud reports on itself from its first deploy, with no configuration. The platform injects its endpoint and credential into every pod, so there is nothing to sign up for, no collector to run and no API key to paste into your code. Your services' logs, traces and metrics, your frontend's errors, page loads and sessions, and the platform's own view of each workload (restarts, memory against its limit, Kubernetes events) all land in a telemetry store that belongs to your organization, and the **Apps** area of the Reliant app reads it.
+An app you deploy to Reliant Cloud reports on itself from its first deploy, with no configuration. The platform injects its endpoint and credential into every pod, so there is nothing to sign up for, no collector to run and no API key to paste into your code. Your services' logs, traces and metrics, your frontend's errors, page loads and sessions, and the platform's own view of each workload (restarts, memory against its limit, Kubernetes events) all show up in the **Apps** area of the Reliant app.
 
 ## What the platform collects
 
-Each organization has its own isolated database in Reliant's ClickHouse-based store. Every environment you deploy writes into it, labelled with the environment's name, so one view can show all of them or one at a time.
+Each organization sees only its own telemetry. It is labelled with the name of the environment it came from, so one view can show all of them or one at a time.
 
 | Signal | Where it comes from |
 |---|---|

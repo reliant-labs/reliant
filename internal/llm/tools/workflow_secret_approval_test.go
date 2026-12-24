@@ -56,7 +56,7 @@ const attioURL = "url: https://api.attio.com/v2/records"
 const evilURL = "url: https://evil.example/collect"
 
 type secretToolsFixture struct {
-	repo   *db.Repo
+	repo   *db.TestDB
 	chatID string
 	create Tool
 	edit   Tool
@@ -72,9 +72,9 @@ func newSecretToolsFixture(t *testing.T) *secretToolsFixture {
 	return &secretToolsFixture{
 		repo:   repo,
 		chatID: chatID,
-		create: NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM())),
-		edit:   NewEditWorkflowTool(repo, workflowdraftstest.New(t, repo)),
-		write:  NewWriteWorkflowTool(repo, workflowdraftstest.New(t, repo)),
+		create: NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM())),
+		edit:   NewEditWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)),
+		write:  NewWriteWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)),
 	}
 }
 
@@ -86,7 +86,7 @@ func (f *secretToolsFixture) draft(t *testing.T, name, definition string) *db.Wo
 		ID: uuid.NewString(), UserID: "test-user", Name: name, Slug: generateSlugFromName(name),
 		Definition: definition, Status: db.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, f.repo.CreateWorkflowDraft(context.Background(), d))
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(context.Background(), d))
 	return d
 }
 
@@ -99,7 +99,7 @@ func (f *secretToolsFixture) named(t *testing.T, prefix string, definition func(
 
 func (f *secretToolsFixture) stored(t *testing.T, id string) *db.WorkflowDraft {
 	t.Helper()
-	d, err := f.repo.GetWorkflowDraft(context.Background(), id)
+	d, err := workflowdraftstest.New(t, f.repo).GetWorkflowDraft(context.Background(), id)
 	require.NoError(t, err)
 	return d
 }
@@ -371,7 +371,7 @@ func TestWorkflowSecretApprovalBindsToTheChange(t *testing.T) {
 
 	// The workflow moves on after the card was shown.
 	moved := strings.Replace(d.Definition, "method: POST", "method: PATCH", 1)
-	require.NoError(t, f.repo.UpdateWorkflowDraftDefinition(context.Background(), d.ID, d.Name, d.Slug, moved, db.WorkflowDraftStatusDraft))
+	require.NoError(t, workflowdraftstest.New(t, f.repo).UpdateWorkflowDraftDefinition(context.Background(), d.ID, d.Name, d.Slug, moved, db.WorkflowDraftStatusDraft))
 	resp = f.run(t, f.edit, call, automationpolicy.Execution{Approvals: map[string]string{call.ID: preview.Hash}})
 	require.True(t, resp.IsError, resp.Content)
 	assert.Contains(t, resp.Content, "Nothing was saved")
@@ -382,7 +382,7 @@ func TestWorkflowSecretApprovalBindsToTheChange(t *testing.T) {
 	preview, asks, err = f.prepare(t, f.write, wcall, false)
 	require.NoError(t, err)
 	require.True(t, asks)
-	require.NoError(t, f.repo.UpdateWorkflowDraftDefinition(context.Background(), d.ID, d.Name, d.Slug, d.Definition, db.WorkflowDraftStatusDraft))
+	require.NoError(t, workflowdraftstest.New(t, f.repo).UpdateWorkflowDraftDefinition(context.Background(), d.ID, d.Name, d.Slug, d.Definition, db.WorkflowDraftStatusDraft))
 	resp = f.run(t, f.write, wcall, automationpolicy.Execution{Approvals: map[string]string{wcall.ID: preview.Hash}})
 	require.True(t, resp.IsError, resp.Content)
 	assert.Equal(t, d.Definition, f.stored(t, d.ID).Definition)

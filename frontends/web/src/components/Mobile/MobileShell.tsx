@@ -69,6 +69,7 @@ import { MobileNavDrawer } from "./MobileNavDrawer";
 import { MobileNavigationFeedback } from "./MobileNavigationFeedback";
 import { MobileInboxBadgeSync } from "./MobileInboxBadgeSync";
 import { MobileScopeSync } from "./MobileScopeSync";
+import { PhoneCallRow } from "../Voice/CallRow";
 import { useCurrentUser } from "@/hooks/useOnboardingQueries";
 import { useUpdateStreamConnection } from "@/hooks/useUpdateStreamConnection";
 import { useProjectStore } from "../../store/projectStore";
@@ -172,6 +173,7 @@ export function MobileShell() {
   if (isUserLoading || needsOnboarding || checkingChat) {
     return (
       <MobileLayout>
+        <PhoneCallRow />
         <div className="flex flex-1 items-center justify-center">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
@@ -181,6 +183,8 @@ export function MobileShell() {
 
   return (
     <MobileLayout>
+      {/* A voice call whose chat is not on screen: a row above the screen's own header. */}
+      <PhoneCallRow />
       {/* The routed screens size themselves with `h-full`, so they need a
           parent whose height flex has already resolved — without this wrapper
           they'd claim the full viewport past the shell's `overflow-hidden`

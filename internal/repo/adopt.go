@@ -100,26 +100,10 @@ func (e *SearchCutShortError) Error() string {
 // project has no repos. A nil error with no repos means the machine looked and
 // found none (NoReposMessage).
 func AdoptFromDaemon(ctx context.Context, database AdoptStore, machine DaemonCommander, project *db.Project, checkout string) ([]*core.Repo, error) {
-	payload, err := json.Marshal(map[string]string{"path": checkout})
-	if err != nil {
-		return nil, fmt.Errorf("marshal repo.discover payload: %w", err)
-	}
-	respBytes, err := machine.SendDaemonCommand(ctx, project.UserID, "repo.discover", payload, adoptDiscoverTimeoutMs)
+	resp, err := discoverOn(ctx, machine, project.UserID, checkout, adoptDiscoverTimeoutMs)
 	if err != nil {
 		logging.WarnContext(ctx, "repo adoption: discover failed", "error", err, "project_id", project.ID, "path", checkout)
-		return nil, fmt.Errorf("look for git repositories in %s: %w", checkout, err)
-	}
-	var resp struct {
-		Discovered []struct {
-			RelativePath string `json:"relative_path"`
-			Name         string `json:"name"`
-			RemoteURL    string `json:"remote_url,omitempty"`
-		} `json:"discovered"`
-		Truncated       bool   `json:"truncated"`
-		TruncatedReason string `json:"truncated_reason"`
-	}
-	if err := json.Unmarshal(respBytes, &resp); err != nil {
-		return nil, fmt.Errorf("read repo.discover answer for %s: %w", checkout, err)
+		return nil, err
 	}
 	if resp.Truncated {
 		logging.WarnContext(ctx, "repo adoption: the machine scanned part of the project", "project_id", project.ID, "path", checkout,
@@ -139,27 +123,7 @@ func AdoptFromDaemon(ctx context.Context, database AdoptStore, machine DaemonCom
 		if existing, err := database.GetRepoByProjectAndPath(ctx, project.ID, found.RelativePath); err == nil && existing != nil {
 			continue
 		}
-		name := found.Name
-		if name == "" {
-			name = filepath.Base(found.RelativePath)
-			if name == "" || name == "." {
-				name = project.Name
-			}
-		}
-		var remoteURL *string
-		if found.RemoteURL != "" {
-			r := found.RemoteURL
-			remoteURL = &r
-		}
-		if err := database.CreateRepo(ctx, &core.Repo{
-			ID:           uuid.New().String(),
-			ProjectID:    project.ID,
-			Name:         name,
-			RelativePath: found.RelativePath,
-			RemoteURL:    remoteURL,
-			CreatedAt:    now,
-			UpdatedAt:    now,
-		}); err != nil {
+		if err := database.CreateRepo(ctx, found.row(project, now)); err != nil {
 			// A concurrent adoption may have registered the same path first
 			// (UNIQUE (project_id, relative_path)); the re-read below sees it.
 			logging.WarnContext(ctx, "repo adoption: failed to register repo", "error", err, "project_id", project.ID, "relative_path", found.RelativePath)
@@ -182,4 +146,134 @@ func AdoptFromDaemon(ctx context.Context, database AdoptStore, machine DaemonCom
 		return nil, fmt.Errorf("list repos for project %s: %w", project.ID, err)
 	}
 	return repos, nil
+}
+
+// refreshDiscoverTimeoutMs bounds the repo.discover RefreshFromDaemon sends.
+// The workspace does not depend on the refresh, so a machine slow to answer
+// costs at most this before the workspace is made from the registry as it is.
+const refreshDiscoverTimeoutMs = 10_000
+
+// RefreshFromDaemon registers the nested repositories cloned into a
+// multi-repo project after it was created, and returns registered with them
+// appended. The registry is filled when the project is created, and by
+// AdoptFromDaemon only while it is empty, so a repository cloned beside the
+// others later (landing-page beside reliant and forge) was in no workspace,
+// and every tool's `repo` parameter refused it. Workspace creation calls this
+// with the repos it is about to check out: machine is the machine the
+// workspace goes on, and checkout the project's checkout there, so every
+// repository added is one that machine can check out.
+//
+// It only adds, and only beside nested repositories. A project whose root is
+// a registered repository is a single-repository project: a checkout nested
+// in it (a submodule, a clone it gitignores) is its content, not another
+// repository of the project, and the machine is not asked. A root the machine
+// reports is never added beside nested repositories.
+//
+// It never fails the workspace: a machine that cannot answer, or a row that
+// cannot be written, is logged, and the workspace gets the repos registered.
+func RefreshFromDaemon(ctx context.Context, database AdoptStore, machine DaemonCommander, project *db.Project, checkout string, registered []*core.Repo) []*core.Repo {
+	if len(registered) == 0 || checkout == "" {
+		return registered
+	}
+	have := make(map[string]bool, len(registered))
+	for _, r := range registered {
+		if r.RelativePath == "" {
+			return registered
+		}
+		have[filepath.Clean(r.RelativePath)] = true
+	}
+	resp, err := discoverOn(ctx, machine, project.UserID, checkout, refreshDiscoverTimeoutMs)
+	if err != nil {
+		logging.InfoContext(ctx, "repo refresh: could not look for repositories added to the project; the workspace gets the registered ones",
+			"error", err, "project_id", project.ID, "path", checkout)
+		return registered
+	}
+	if resp.Truncated {
+		logging.InfoContext(ctx, "repo refresh: the machine scanned part of the project", "project_id", project.ID, "path", checkout,
+			"reason", resp.TruncatedReason, "found", len(resp.Discovered))
+	}
+
+	out := registered
+	now := time.Now().UTC()
+	for _, found := range resp.Discovered {
+		rel := filepath.Clean(found.RelativePath)
+		if found.RelativePath == "" || rel == "." || have[rel] {
+			continue
+		}
+		have[rel] = true
+		// Registered since the caller read its list (a concurrent
+		// workspace's refresh, an AddRepo): the workspace checks it out too.
+		if existing, err := database.GetRepoByProjectAndPath(ctx, project.ID, found.RelativePath); err == nil && existing != nil {
+			out = append(out[:len(out):len(out)], existing)
+			continue
+		}
+		row := found.row(project, now)
+		if err := database.CreateRepo(ctx, row); err != nil {
+			logging.WarnContext(ctx, "repo refresh: failed to register a repository found in the project", "error", err,
+				"project_id", project.ID, "relative_path", found.RelativePath)
+			continue
+		}
+		logging.InfoContext(ctx, "repo refresh: registered a repository added to the project", "project_id", project.ID,
+			"relative_path", found.RelativePath)
+		// Never written into the caller's backing array.
+		out = append(out[:len(out):len(out)], row)
+	}
+	return out
+}
+
+// discoveredRepo is one repository a machine's repo.discover reported.
+type discoveredRepo struct {
+	RelativePath string `json:"relative_path"`
+	Name         string `json:"name"`
+	RemoteURL    string `json:"remote_url,omitempty"`
+}
+
+// row is the registry row for d in project.
+func (d discoveredRepo) row(project *db.Project, now time.Time) *core.Repo {
+	name := d.Name
+	if name == "" {
+		name = filepath.Base(d.RelativePath)
+		if name == "" || name == "." {
+			name = project.Name
+		}
+	}
+	var remoteURL *string
+	if d.RemoteURL != "" {
+		r := d.RemoteURL
+		remoteURL = &r
+	}
+	return &core.Repo{
+		ID:           uuid.New().String(),
+		ProjectID:    project.ID,
+		Name:         name,
+		RelativePath: d.RelativePath,
+		RemoteURL:    remoteURL,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+}
+
+// discoverAnswer is a machine's repo.discover answer.
+type discoverAnswer struct {
+	Discovered      []discoveredRepo `json:"discovered"`
+	Truncated       bool             `json:"truncated"`
+	TruncatedReason string           `json:"truncated_reason"`
+}
+
+// discoverOn asks machine which repositories are in checkout, its checkout of
+// the project.
+func discoverOn(ctx context.Context, machine DaemonCommander, userID, checkout string, timeoutMs int32) (discoverAnswer, error) {
+	payload, err := json.Marshal(map[string]string{"path": checkout})
+	if err != nil {
+		return discoverAnswer{}, fmt.Errorf("marshal repo.discover payload: %w", err)
+	}
+	respBytes, err := machine.SendDaemonCommand(ctx, userID, "repo.discover", payload, timeoutMs)
+	if err != nil {
+		return discoverAnswer{}, fmt.Errorf("look for git repositories in %s: %w", checkout, err)
+	}
+	var resp discoverAnswer
+	if err := json.Unmarshal(respBytes, &resp); err != nil {
+		return discoverAnswer{}, fmt.Errorf("read repo.discover answer for %s: %w", checkout, err)
+	}
+	return resp, nil
 }

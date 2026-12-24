@@ -1,0 +1,128 @@
+// Copyright (c) 2026 Reliant Labs
+
+// Package cogny_test pins the embedded `cogny` manifest: GTM-gated, every
+// write confirmed on a card, the reviewed reads not, no Cogny admin tool
+// exposed, the actions GTM's ads code resolves present, and no workspace id
+// checked in.
+package cogny_test
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/integrations/catalog"
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
+)
+
+func shipped(t *testing.T) *reliantv1.IntegrationManifest {
+	t.Helper()
+	m, err := catalog.MustBuiltin().Manifest("cogny", 1)
+	require.NoError(t, err)
+	return m
+}
+
+var platforms = []string{"google_ads", "meta_ads", "openai_ads", "x_ads", "linkedin_ads", "reddit_ads"}
+
+// The refs internal/gtm resolves.
+func gtmWrites() []string {
+	out := []string{"reddit_ads_update_campaign_budget"}
+	for _, p := range platforms {
+		out = append(out, p+"_create_campaign", p+"_update_campaign_status")
+	}
+	return out
+}
+
+var gtmReads = []string{
+	"google_ads_get_performance_report", "google_ads_execute_gaql", "meta_ads_get_campaigns",
+	"meta_ads_get_insights", "openai_ads_get_campaign", "openai_ads_get_insights", "x_ads_get_campaigns",
+	"x_ads_get_analytics", "linkedin_ads_get_campaign", "linkedin_ads_get_analytics",
+	"reddit_ads_get_campaigns", "reddit_ads_get_reporting",
+}
+
+// Cogny's own tools that change the workspace, its automations or its
+// connections: never exposed.
+var never = strings.Fields(`create_automation update_automation run_automation schedule_ticket
+	cancel_scheduled_ticket publish_ticket review_ticket_for_yolo update_yolo_settings
+	update_auto_merge_settings update_review_before_publish add_custom_mcp_server
+	set_integration_token start_integration_oauth disconnect_integration transfer_workspace
+	cancel_workspace_transfer set_site_env set_site_resources set_site_deploy_check
+	set_workspace_sign_in_rules update_llm_provider update_security_watch
+	update_ticket_generation_settings update_ai_marking`)
+
+func TestCognyIsGTMGatedAndEveryWriteIsConfirmed(t *testing.T) {
+	m := shipped(t)
+	assert.Equal(t, "gtm", m.GetFeature())
+	b := m.GetMcp()
+	require.NotContains(t, b.GetInclude(), manifest.McpIncludeAll)
+	assert.False(t, manifest.McpTrustsAnnotations(b))
+	reads := 0
+	for _, a := range m.GetActions() {
+		require.True(t, manifest.AgentOnly(m, a), a.GetId())
+		if a.GetMutates() {
+			assert.Equal(t, manifest.ConfirmAlways, a.GetConfirm(), "%s writes, so it is confirmed", a.GetId())
+		} else {
+			reads++
+			assert.Equal(t, manifest.ConfirmNever, a.GetConfirm(), a.GetId())
+			assert.Contains(t, b.GetReadTools(), a.GetMcpTool(), "%s is a read only by read_tools", a.GetId())
+		}
+		verb := a.GetMcpTool()[strings.LastIndex(a.GetMcpTool(), "__")+1:]
+		for _, bad := range []string{"tool_delete_", "tool_remove_", "tool_archive_"} {
+			assert.NotContains(t, verb, bad, "%s: no delete, remove or archive tool", a.GetMcpTool())
+		}
+		assert.NotContains(t, a.GetMcpTool(), "Google_Tag_Manager")
+		assert.NotContains(t, a.GetMcpTool(), "__Attio__")
+	}
+	assert.Positive(t, reads)
+	for _, n := range never {
+		_, inSnapshot := manifest.McpSnapshotTool(m, n)
+		assert.False(t, inSnapshot, "%s is neither exposed nor snapshotted", n)
+		assert.NotContains(t, b.GetInclude(), n)
+	}
+
+	call, ok := manifest.Action(m, "call_integration_tool")
+	require.True(t, ok)
+	assert.True(t, call.GetMutates(), "the generic call-tool is a write at load")
+	assert.True(t, manifest.McpCallReads(m, call, map[string]any{"tool": "mcp__Meta_Ads__tool_get_insights"}))
+	assert.False(t, manifest.McpCallReads(m, call, map[string]any{"tool": "mcp__Meta_Ads__tool_update_campaign_status"}))
+	write, ok := manifest.Action(m, "call_integration_write_tool")
+	require.True(t, ok)
+	assert.False(t, manifest.McpCallReads(m, write, map[string]any{"tool": "mcp__Meta_Ads__tool_get_insights"}))
+}
+
+func TestCognyActionsGTMResolves(t *testing.T) {
+	for _, id := range gtmWrites() {
+		a, err := catalog.MustBuiltin().Resolve("cogny/" + id + "@1")
+		require.NoError(t, err, id)
+		assert.True(t, a.Spec.GetMutates(), id)
+		assert.Equal(t, manifest.ConfirmAlways, a.Spec.GetConfirm(), id)
+	}
+	for _, id := range gtmReads {
+		a, err := catalog.MustBuiltin().Resolve("cogny/" + id + "@1")
+		require.NoError(t, err, id)
+		assert.False(t, a.Spec.GetMutates(), id)
+	}
+}
+
+// The workspace id is the user's, given per connection: the manifest's url
+// is templated and the snapshot names Cogny's generic endpoint.
+func TestCognyChecksInNoWorkspaceID(t *testing.T) {
+	m := shipped(t)
+	assert.Equal(t, "https://app.cogny.com/mcp/w/{{ connection.params.workspace }}", m.GetMcp().GetUrl())
+	snap, err := os.ReadFile("mcp_tools.yaml")
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(string(snap), "# Code generated by tools/mcpsnapshot from tools/list at https://app.cogny.com/mcp. "))
+	uuidLike := regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	workspaceURL := regexp.MustCompile(`/mcp/w/[A-Za-z0-9_-]`)
+	for _, f := range []string{"manifest.yaml", "mcp_tools.yaml"} {
+		b, err := os.ReadFile(f)
+		require.NoError(t, err)
+		assert.Empty(t, uuidLike.FindAllString(string(b), 3), f)
+		assert.Empty(t, workspaceURL.FindAllString(string(b), 3), f)
+	}
+}

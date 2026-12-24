@@ -50,6 +50,9 @@ import { useVirtualizer, type ReactVirtualizer, type VirtualItem } from "@tansta
 /** Within this many px of the end counts as "at the bottom" (following). */
 export const END_THRESHOLD_PX = 4;
 
+/** How long the scroll that opens a transcript at its end may take to land. */
+const OPENING_MS = 1000;
+
 /**
  * While a press is held, no position counts as "at the end": the
  * virtualizer's at-end checks compare a non-negative distance against this.
@@ -148,18 +151,30 @@ export function useTimelineVirtualizer(params: {
    * is what counts as following.
    */
   endInset?: number;
+  /**
+   * The viewport itself changes height as rows arrive (the call screen's rings
+   * make room for the words). Position alone then says "not at the end" for a
+   * reader who never scrolled, so following goes by what they did: it lasts
+   * until they scroll away, and starts again at the end.
+   */
+  holdEnd?: boolean;
 }): TimelineVirtualizer {
-  const { count, getItemKey, paddingStart, scrollPaddingStart, endInset = 0 } = params;
+  const { count, getItemKey, paddingStart, scrollPaddingStart, endInset = 0, holdEnd = false } = params;
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const [footerHeight, setFooterHeight] = useState(0);
   const [atBottom, setAtBottom] = useState(true);
   const atBottomRef = useRef(true);
+  // When the opening scroll to the end began; null once it has landed. Until
+  // then the reader is on the way to the end, wherever scrollTop is.
+  const openingSinceRef = useRef<number | null>(null);
   // State, not a ref: the threshold is an option the adapter re-applies on
   // every render, so the suspension has to be part of what we render with.
   const [pressHeld, setPressHeld] = useState(false);
   const pressHeldRef = useRef(false);
   pressHeldRef.current = pressHeld;
+  // holdEnd: the reader is at the end, or would be were it not for a change of size.
+  const holdingRef = useRef(false);
 
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count,
@@ -208,7 +223,8 @@ export function useTimelineVirtualizer(params: {
       // setState only on a CHANGE: onChange fires on every scroll event, and
       // an unconditional setState would re-render the transcript on each one,
       // undoing directDomUpdates.
-      const next = distanceFromEnd(element) <= END_THRESHOLD_PX;
+      const next = holdingRef.current || distanceFromEnd(element) <= END_THRESHOLD_PX;
+      if (next) openingSinceRef.current = null;
       if (next !== atBottomRef.current) {
         atBottomRef.current = next;
         setAtBottom(next);
@@ -232,8 +248,22 @@ export function useTimelineVirtualizer(params: {
   useLayoutEffect(() => {
     if (!scroller || openedRef.current || count === 0) return;
     openedRef.current = true;
+    openingSinceRef.current = performance.now();
     virtualizer.scrollToEnd({ behavior: "auto" });
   }, [scroller, count, virtualizer]);
+
+  // A reader who scrolls while the transcript opens has chosen where to be.
+  useEffect(() => {
+    if (!scroller) return;
+    const chose = () => {
+      openingSinceRef.current = null;
+    };
+    const events = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    for (const event of events) scroller.addEventListener(event, chose, { passive: true });
+    return () => {
+      for (const event of events) scroller.removeEventListener(event, chose);
+    };
+  }, [scroller]);
 
   // A held press suspends following; release restores it.
   useEffect(() => {
@@ -298,12 +328,47 @@ export function useTimelineVirtualizer(params: {
     const delta = paddingStart - previousPaddingStartRef.current;
     previousPaddingStartRef.current = paddingStart;
     if (!scroller || delta === 0 || count === 0) return;
-    if (atBottomRef.current && !pressHeldRef.current) {
+    // A chat whose messages are already loaded mounts before the floating bar
+    // is measured: that first measurement must not end the opening scroll at
+    // the top of the chat.
+    const opening = openingSinceRef.current !== null && performance.now() - openingSinceRef.current < OPENING_MS;
+    if ((atBottomRef.current || opening) && !pressHeldRef.current) {
       virtualizer.scrollToEnd({ behavior: "auto" });
     } else {
       virtualizer.scrollBy(delta, { behavior: "auto" });
     }
   }, [paddingStart, scroller, count, virtualizer]);
+
+  // Layout is read in the ResizeObserver callback, before paint, so a change of
+  // size never shows. A scroll event with the size as last read is the reader's
+  // own (or a jump to a message): that is what ends the holding.
+  useLayoutEffect(() => {
+    if (!holdEnd || !scroller || count === 0 || typeof ResizeObserver === "undefined") return;
+    const space = scroller.firstElementChild;
+    let size = "";
+    const sizeNow = () => `${scroller.scrollHeight}/${scroller.clientHeight}`;
+    holdingRef.current = atBottomRef.current;
+    const hold = () => {
+      size = sizeNow();
+      if (holdingRef.current && !pressHeldRef.current && distanceFromEnd(scroller) > END_THRESHOLD_PX) virtualizer.scrollToEnd({ behavior: "auto" });
+    };
+    const onScroll = () => {
+      if (distanceFromEnd(scroller) <= END_THRESHOLD_PX) holdingRef.current = true;
+      else if (sizeNow() === size) holdingRef.current = false;
+    };
+    const observer = new ResizeObserver(hold);
+    observer.observe(scroller);
+    if (space) observer.observe(space);
+    // Capture: before the virtualizer's own listener, whose onChange reads the answer.
+    scroller.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      holdingRef.current = false;
+      observer.disconnect();
+      scroller.removeEventListener("scroll", onScroll, { capture: true });
+    };
+    // The number of rows does not matter, only whether there are any.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdEnd, scroller, count === 0, virtualizer]);
 
   const scrollToBottom = useCallback(() => {
     if (count > 0) virtualizer.scrollToEnd({ behavior: "auto" });

@@ -74,7 +74,7 @@ jobs:
       - name: Already checked?
         id: seen
         if: steps.pair.outputs.pinned != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .forge-pin-check
           key: forge-pin-check-${{ steps.pair.outputs.reliant }}-${{ steps.pair.outputs.forge }}
@@ -97,7 +97,7 @@ jobs:
 
       - name: Record the pass
         if: steps.pin.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .forge-pin-check
           key: forge-pin-check-${{ steps.pair.outputs.reliant }}-${{ steps.pair.outputs.forge }}

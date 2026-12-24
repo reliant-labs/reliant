@@ -12,16 +12,13 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 
-	"github.com/reliant-labs/forge/pkg/orm"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/preset"
-	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
@@ -88,6 +85,12 @@ type LoadWorkflowActivity struct {
 	rows ProjectWorktreeReader
 	// engine decides EngineMetered on a root load; nil is Engine off.
 	engine EngineSwitch
+	// sources marks a run whose later load shadowed a same-named definition
+	// (WithSources); nil marks nothing.
+	sources RunSourceStore
+	// chatRows reads the chat's own row for its Engine app (WithChatRows);
+	// nil leaves every run unattributed to an app.
+	chatRows ChatRowReader
 }
 
 // WithEngineSwitch sets the switch a root load asks whether the run's org
@@ -100,6 +103,22 @@ func (a *LoadWorkflowActivity) WithEngineSwitch(s EngineSwitch) *LoadWorkflowAct
 // NewLoadWorkflowActivity creates a new LoadWorkflow activity
 func NewLoadWorkflowActivity(repo LoadWorkflowStore, rows ProjectWorktreeReader) *LoadWorkflowActivity {
 	return &LoadWorkflowActivity{repo: repo, rows: rows}
+}
+
+// WithSources records on the run when a definition it loads after its root
+// shadows a same-named one. Without it (a scenario's, a test's) nothing is
+// recorded.
+func (a *LoadWorkflowActivity) WithSources(sources RunSourceStore) *LoadWorkflowActivity {
+	a.sources = sources
+	return a
+}
+
+// WithChatRows sets where a load reads the chat's own row, for the Engine app
+// that started it (chats.engine_app_id). Without it (a scenario's, a test's)
+// no run is attributed to an app.
+func (a *LoadWorkflowActivity) WithChatRows(rows ChatRowReader) *LoadWorkflowActivity {
+	a.chatRows = rows
+	return a
 }
 
 // Name returns the activity name
@@ -225,7 +244,10 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 			src.Root.ClosureDigest = ""
 		}
 		out.WorkflowSource = &src
-		out.EngineMetered = a.engineMetered(ctx, out.OrgID)
+		out.EngineMetered, err = a.engineMetered(ctx, out.OrgID)
+		if err != nil {
+			return nil, err
+		}
 		out.EndUserID, out.EngineAppID = wfCtx.endUserID, wfCtx.engineAppID
 	}
 	return out, nil
@@ -240,30 +262,26 @@ func (a *LoadWorkflowActivity) markShadowedLoad(ctx context.Context, input LoadW
 	if loaded.Source != workflowref.SourceProject || loaded.Shadowed == "" {
 		return nil
 	}
-	recorder, ok := a.repo.(RunSourceRecorder)
-	if !ok {
+	if a.sources == nil {
 		return nil
 	}
-	if err := recorder.MarkRunShadowedChildren(ctx, input.WorkflowID); err != nil {
+	if err := a.sources.MarkWorkflowShadowedChildren(ctx, input.WorkflowID); err != nil {
 		return fmt.Errorf("record that workflow %q shadows %s for run %s: %w", input.WorkflowName, loaded.Shadowed, input.WorkflowID, err)
 	}
 	return nil
 }
 
-// engineMetered is whether a run in orgID is metered as an Engine run:
-// failing closed, so a switch that cannot answer leaves the run unmetered
-// (logged), and a run with no org is never metered.
-func (a *LoadWorkflowActivity) engineMetered(ctx context.Context, orgID string) bool {
+// engineMetered distinguishes a disabled entitlement from an unavailable
+// answer: an outage must retry the root load, never pin an unmetered run.
+func (a *LoadWorkflowActivity) engineMetered(ctx context.Context, orgID string) (bool, error) {
 	if a.engine == nil || orgID == "" {
-		return false
+		return false, nil
 	}
 	on, err := a.engine.EngineEnabled(ctx, orgID)
 	if err != nil {
-		logging.WarnContext(ctx, "could not read the Engine switch; the run is not metered as an Engine run",
-			"org_id", orgID, "error", err)
-		return false
+		return false, fmt.Errorf("read Engine entitlement: %w", err)
 	}
-	return on
+	return on, nil
 }
 
 // pinCatalog sets the project catalog this load resolves against: pin, the
@@ -306,11 +324,7 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 		return src, nil
 	}
 	src.CatalogPin = wfCtx.catalogPin
-	pinned, ok := a.repo.(workflowsource.PinnedStore)
-	if !ok {
-		return src, fmt.Errorf("this store cannot read catalog %s", wfCtx.catalogPin)
-	}
-	catalog, found, err := pinned.GetPinnedProjectCatalog(ctx, wfCtx.catalogPin)
+	catalog, found, err := a.repo.GetPinnedProjectCatalog(ctx, wfCtx.catalogPin)
 	if err != nil {
 		return src, err
 	}
@@ -471,21 +485,14 @@ func (a *LoadWorkflowActivity) resolveWorkflowContext(ctx context.Context, chatI
 
 // chatEngineApp is the Engine app that started the chat (chats.engine_app_id),
 // read from the chat's own row: the chats_with_activity view does not carry
-// it. "" when the store cannot read rows (a test double) or the chat has
-// none. A read failure is logged and leaves the run unattributed to an app:
+// it. "" without a chat-row reader (WithChatRows) or when the chat has none.
+// A read failure is logged and leaves the run unattributed to an app:
 // attribution never fails a run.
 func (a *LoadWorkflowActivity) chatEngineApp(ctx context.Context, chatID string) string {
-	rows, ok := a.repo.(interface {
-		GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
-	})
-	if !ok {
-		o, isORM := a.repo.(interface{ ORM() *orm.Client })
-		if !isORM || o.ORM() == nil {
-			return ""
-		}
-		rows = store.NewChatExtStore(o.ORM())
+	if a.chatRows == nil {
+		return ""
 	}
-	row, err := rows.GetChatRow(ctx, chatID)
+	row, err := a.chatRows.GetChatRow(ctx, chatID)
 	if err != nil {
 		logging.WarnContext(ctx, "could not read the chat's Engine app; the run's calls are not attributed to one",
 			"chat_id", chatID, "error", err)
@@ -617,6 +624,7 @@ func loadBuiltinWorkflow(name string) (*reliantv1.Workflow, error) {
 // it has one, else its machine's (workflowsource.ProjectPresets).
 func projectPresets(ctx context.Context, repo interface {
 	GetProjectPresetsJSON(ctx context.Context, projectID string) (*string, error)
+	workflowsource.PinnedStore
 }, projectID, daemonID, pin string) ([]cfg.StoredPreset, error) {
 	if pin != "" {
 		return workflowsource.PinnedPresets(ctx, repo, pin)

@@ -7,14 +7,15 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
-// The trigger-event ledger is its own role: the repository facade no longer
-// carries the writes a launch makes on it, so it cannot stand in, and a
+// The trigger-event ledger is its own role: the bare database handle
+// (*db.TestDB) carries none of the writes a launch makes on it, so it cannot
+// stand in, and a
 // launcher given a store without one is refused at construction rather than
 // failing its first launch.
-func TestFacadeIsNotTheTriggerEventLedger(t *testing.T) {
-	var facade any = (*db.Repo)(nil)
-	if _, ok := facade.(TriggerEventStore); ok {
-		t.Error("*db.Repo satisfies launch.TriggerEventStore")
+func TestBareHandleIsNotTheTriggerEventLedger(t *testing.T) {
+	var bare any = (*db.TestDB)(nil)
+	if _, ok := bare.(TriggerEventStore); ok {
+		t.Error("*db.TestDB satisfies launch.TriggerEventStore")
 	}
 }
 
@@ -24,5 +25,5 @@ func TestNewRefusesAStoreWithoutTheLedger(t *testing.T) {
 			t.Error("New(Deps{Store: s}) without TriggerEvents did not panic")
 		}
 	}()
-	New(Deps{Store: &MockStore{}, Installs: nil})
+	New(Deps{Locks: &MockOrgLocks{}, Store: &MockStore{}, Messages: nil, Installs: nil})
 }

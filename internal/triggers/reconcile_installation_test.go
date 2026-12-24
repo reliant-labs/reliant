@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -74,7 +75,7 @@ func TestReconcileKeepsInstallationOnlyRouting(t *testing.T) {
 	now := time.Now().UTC()
 	user := "u-" + uuid.NewString()[:8]
 	project := "p-" + user
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: project, UserID: user, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: project, UserID: user, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	issue := "new-issue"
 	mk := func(installation string) *core.Trigger {
 		cfg := `{"integration":"github","events":["issues.closed"]` // stale: the reconcile rewrites it
@@ -149,7 +150,7 @@ func TestReconcileNeverOverwritesABindingCommittedAfterItsRead(t *testing.T) {
 			now := time.Now().UTC()
 			user := "u-" + uuid.NewString()[:8]
 			project := "p-" + user
-			require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: project, UserID: user, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+			require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: project, UserID: user, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 			issue := "new-issue"
 			config := func(installation string) json.RawMessage {
 				cfg := core.IntegrationConfig{Integration: "github", Events: []string{"issues.closed"}, Installation: installation}
@@ -166,7 +167,7 @@ func TestReconcileNeverOverwritesABindingCommittedAfterItsRead(t *testing.T) {
 
 			stores := &afterRead{Stores: NewStores(repo), step: func() {
 				// What UpdateTrigger commits: the row's whole config, rebound.
-				_, err := repo.DB.DB(ctx).ExecContext(ctx, `UPDATE triggers SET config = $1 WHERE id = $2`, string(config(tc.after)), tr.ID)
+				_, err := repo.SQLConn(ctx).ExecContext(ctx, `UPDATE triggers SET config = $1 WHERE id = $2`, string(config(tc.after)), tr.ID)
 				require.NoError(t, err)
 			}}
 			report, err := NewReconciler(stores, fakeWorkflows{yaml: map[string]string{"triage": declaringWorkflow}}, nil).ReconcileAll(ctx)
@@ -192,7 +193,7 @@ func TestProjectionWriteNeverIntroducesABinding(t *testing.T) {
 	now := time.Now().UTC()
 	user := "u-" + uuid.NewString()[:8]
 	project := "p-" + user
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: project, UserID: user, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: project, UserID: user, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	issue := "new-issue"
 	tr := &core.Trigger{
 		ID: uuid.NewString(), UserID: user, ProjectID: project, Name: "t", Kind: core.TriggerKindIntegration,

@@ -53,7 +53,7 @@ const runKeys = [listKey, childrenKey, lastRunKey];
 beforeEach(() => {
   queryClient.clear();
   queryClient.setQueryData(listKey, { pages: [], pageParams: [] });
-  queryClient.setQueryData(childrenKey, { runs: [] });
+  queryClient.setQueryData(childrenKey, { runs: [{ id: "wf-automation", sessionId: "c-automation" }] });
   queryClient.setQueryData(lastRunKey, { runs: [] });
 });
 
@@ -71,6 +71,58 @@ describe("globalUpdatesStore → Runs list", () => {
     for (const key of runKeys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
     useGlobalUpdatesStore.getState().handleUpdate([buildUpdate(type, data)]);
     for (const key of runKeys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  describe("another chat's child runs", () => {
+    const childrenStale = () => queryClient.getQueryState(childrenKey)?.isInvalidated;
+    const send = (type: UserUpdateType, data: Record<string, unknown>) =>
+      useGlobalUpdatesStore.getState().handleUpdate([buildUpdate(type, data)]);
+
+    beforeEach(() => {
+      queryClient.setQueryData(childrenKey, { runs: [{ id: "wf-other", sessionId: "c-other" }] });
+    });
+
+    it("are left alone by the activity of a chat they do not list, unlike the other run reads", () => {
+      send(UserUpdateType.CHAT_ACTIVITY_CHANGED, { activity: 1 });
+      expect(childrenStale()).toBe(false);
+      expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(lastRunKey)?.isInvalidated).toBe(true);
+    });
+
+    it("are left alone when a chat they do not list is archived, and read when one comes back", () => {
+      send(UserUpdateType.CHAT_STATE_CHANGE, { state: 3, previous_state: 2, reason: "x" });
+      expect(childrenStale()).toBe(false);
+      send(UserUpdateType.CHAT_STATE_CHANGE, { state: 2, previous_state: 3, reason: "x" });
+      expect(childrenStale()).toBe(true);
+    });
+
+    it("are read when any chat is created: it may be a child", () => {
+      send(UserUpdateType.CHAT_CREATED, { title: "Nightly" });
+      expect(childrenStale()).toBe(true);
+    });
+
+    it("are read for a new title of a run they list, and of no other", () => {
+      send(UserUpdateType.CHAT_TITLE_CHANGED, { title: "Named" });
+      expect(childrenStale()).toBe(false);
+      queryClient.setQueryData(childrenKey, { runs: [{ id: "wf-automation", sessionId: "c-automation" }] });
+      send(UserUpdateType.CHAT_TITLE_CHANGED, { title: "Named" });
+      expect(childrenStale()).toBe(true);
+      expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(false);
+    });
+
+    it("are read while nothing is loaded yet", () => {
+      const loading = runServiceKeys.listRuns({ parentChatId: "c-new", limit: 6 });
+      queryClient.getQueryCache().build(queryClient, { queryKey: loading });
+      send(UserUpdateType.CHAT_ACTIVITY_CHANGED, { activity: 1 });
+      expect(queryClient.getQueryState(loading)?.isInvalidated).toBe(true);
+    });
+
+    it("in the paged Runs list are read as before", () => {
+      const paged = runServiceKeys.listRunsInfinite({ parentChatId: "c-parent" });
+      queryClient.setQueryData(paged, { pages: [{ runs: [] }], pageParams: [""] });
+      send(UserUpdateType.CHAT_ACTIVITY_CHANGED, { activity: 1 });
+      expect(queryClient.getQueryState(paged)?.isInvalidated).toBe(true);
+    });
   });
 
   it("a title change does not refetch the runs list", () => {

@@ -21,7 +21,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/featuregate"
@@ -133,7 +132,7 @@ type GtmDomain struct{ gtmsvc.Service }
 // channel's connection_state is read from, and the connection tokens and
 // control plane a person's Gmail send-as list is read with.
 type GtmDomainDeps struct {
-	DB              *db.Repo
+	DB              orm.Context
 	Gate            featuregate.Gate
 	ConnectionVault connectionvault.Service
 	Assets          *GtmAssets
@@ -150,6 +149,9 @@ type GtmDomainDeps struct {
 	// Network is ServerProcessConfig.network: the egress policy an agent's
 	// evidence for a fact is read under (an access token verifying one).
 	Network *configv1.NetworkConfig
+	// WriteLedger records a person's ad presses' calls before they are
+	// made; without it the presses are unavailable.
+	WriteLedger writeledger.Service
 }
 
 // NewGtmDomain builds the api-server's domain: no email sender and no
@@ -161,8 +163,12 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 	if err != nil {
 		return nil, err
 	}
+	var adResolver *connections.Resolver
+	if d.Connections != nil && d.Connections.Tokens != nil && d.DB != nil {
+		adResolver = connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(d.DB), Runs: store.NewWorkflowExtStore(d.DB), Store: d.ConnectionVault, Tokens: d.Connections.Tokens})
+	}
 	return &GtmDomain{gtmsvc.NewInstrumented(gtmsvc.Deps{
-		Store:       gtmsvc.NewStore(d.DB.ORM()),
+		Store:       gtmsvc.NewStore(d.DB),
 		Gate:        d.Gate,
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
@@ -171,12 +177,15 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		// Send-as aliases are on by default; an operator can turn them off
 		// (GTM_SEND_AS_ALIAS_ENABLED).
 		Cfg:       d.Gtm,
-		Workflows: gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
-		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
-		Pools:     gtmMachinePools{db: d.DB.ORM()},
+		Workflows: gtmWorkflowCatalog{db: d.DB, drafts: d.WorkflowDrafts},
+		Triggers:  gtmTriggerStatus{db: d.DB},
+		Pools:     gtmMachinePools{db: d.DB},
 		Tools:     gtmToolCatalog{},
 		BlogHost:  gtmBlogHost(d.ControlPlane),
 		Evidence:  gtmEvidence(d.Network),
+		// A person's ad presses (CreateAdPaused, ActivateAd, PauseAd).
+		Ads:    gtmAdCalls(adResolver, d.WriteLedger, orDefaultLogger(nil)),
+		Admins: gtmOrgAdmins{},
 	})}, nil
 }
 
@@ -199,7 +208,7 @@ func gtmGmailReaders(d GtmDomainDeps) (gtmsvc.SendAs, gtmsvc.Threads, error) {
 		return nil, nil, nil
 	}
 	repo := d.DB
-	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
+	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo), Runs: store.NewWorkflowExtStore(repo), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -228,7 +237,7 @@ type WorkerGtmDomain struct {
 // gate, the saved connections, the credential source and write ledger a
 // Gmail send goes through, and the control plane analytics is read from.
 type WorkerGtmDomainDeps struct {
-	DB              *db.Repo
+	DB              orm.Context
 	Gate            featuregate.Gate
 	ConnectionVault connectionvault.Service
 	Credentials     *WorkerIntegrationCredentials
@@ -259,7 +268,7 @@ type WorkerGtmDomainDeps struct {
 func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 	log := orDefaultLogger(d.Logger)
 	svc := gtmsvc.NewInstrumented(gtmsvc.Deps{
-		Store:       gtmsvc.NewStore(d.DB.ORM()),
+		Store:       gtmsvc.NewStore(d.DB),
 		Gate:        d.Gate,
 		Analytics:   gtmAnalytics(d.ControlPlane, d.Gtm, d.Tokens, log),
 		Email:       gtmEmail(d.Credentials, d.WriteLedger, log),
@@ -272,18 +281,30 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		// No agent tool sets an alias; set as the api's, so the two
 		// processes never disagree about it.
 		Cfg:       d.Gtm,
-		Workflows: gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
-		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
-		Pools:     gtmMachinePools{db: d.DB.ORM()},
+		Workflows: gtmWorkflowCatalog{db: d.DB, drafts: d.WorkflowDrafts},
+		Triggers:  gtmTriggerStatus{db: d.DB},
+		Pools:     gtmMachinePools{db: d.DB},
 		Tools:     gtmToolCatalog{},
 		// The blog publisher's run publishes held posts as the worker.
 		BlogHost: gtmBlogHost(d.ControlPlane),
 		Evidence: gtmEvidence(d.Network),
+		// The ads-results sync's reads and its armed pause.
+		Ads:    gtmWorkerAdCalls(d.Credentials, d.WriteLedger, log),
+		Admins: gtmOrgAdmins{},
 	})
 	return &WorkerGtmDomain{
 		Service: svc,
 		Email:   email.NewApprover(svc, email.NewConnectionAccounts(d.ConnectionVault)),
 	}, nil
+}
+
+// gtmWorkerAdCalls is the worker's ad calls, over the resolver under its
+// credential source, or nil.
+func gtmWorkerAdCalls(creds *WorkerIntegrationCredentials, ledger writeledger.Service, log *slog.Logger) gtmsvc.AdCalls {
+	if creds == nil {
+		return gtmAdCalls(nil, ledger, log)
+	}
+	return gtmAdCalls(creds.Runs, ledger, log)
 }
 
 // gtmWorkerThreads is the reader of a sent email's Gmail thread on the
@@ -475,8 +496,10 @@ type GtmAssetSweep struct {
 // GtmAssetSweepDeps is the database the asset rows live in and the bucket
 // their objects are in.
 type GtmAssetSweepDeps struct {
-	DB     *db.Repo
+	DB     orm.Context
 	Assets *GtmAssets
+	// Locks takes the lock a pass runs under.
+	Locks dblock.Service
 }
 
 // NewGtmAssetSweep is the sweep, or nothing (nil) with assets off.
@@ -486,13 +509,9 @@ func NewGtmAssetSweep(d GtmAssetSweepDeps) (*GtmAssetSweep, error) {
 	if d.Assets.store() == nil {
 		return nil, nil
 	}
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: d.DB.SessionPool()})
-	if err != nil {
-		return nil, err
-	}
 	return &GtmAssetSweep{
-		sweeper: assetstore.NewSweeper(assetstore.SweeperDeps{DB: d.DB.ORM(), Assets: d.Assets.Store}),
-		locker:  locker,
+		sweeper: assetstore.NewSweeper(assetstore.SweeperDeps{DB: d.DB, Assets: d.Assets.Store}),
+		locker:  d.Locks,
 	}, nil
 }
 
@@ -629,12 +648,12 @@ func gtmEmail(creds *WorkerIntegrationCredentials, ledger writeledger.Service, l
 
 // gtmChatAttachments is gtm.Attachments over the attachments table, or nil
 // (attach_gtm_asset unavailable) unless GTM_ATTACH_FROM_CHAT_ENABLED is on.
-func gtmChatAttachments(cfg *configv1.GtmConfig, repo *db.Repo, log *slog.Logger) gtmsvc.Attachments {
+func gtmChatAttachments(cfg *configv1.GtmConfig, repo orm.Context, log *slog.Logger) gtmsvc.Attachments {
 	if !cfg.GetAttachFromChatEnabled() || repo == nil {
 		log.Info("gtm: copying chat attachments into assets is off (GTM_ATTACH_FROM_CHAT_ENABLED)")
 		return nil
 	}
-	return gtmAttachments{db: repo.ORM()}
+	return gtmAttachments{db: repo}
 }
 
 // gtmAttachments is gtm.Attachments over the attachments table: an

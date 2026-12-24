@@ -4,6 +4,7 @@ package chatactivity
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -73,15 +74,6 @@ func chatDeletedUnder(err error) bool {
 	return err != nil && orm.ConstraintName(err) == store.UserUpdateConstraintChatIDFkey
 }
 
-// chatGoneError carries a chatDeletedUnder failure out of a transaction as a
-// db.TxOutcome, so RunTx does not log it as "Transaction failed"; errors.As
-// and orm.ConstraintName still see the driver error.
-type chatGoneError struct{ err error }
-
-func (e chatGoneError) Error() string { return e.err.Error() }
-func (e chatGoneError) Unwrap() error { return e.err }
-func (chatGoneError) TxOutcome()      {}
-
 // announce writes one chat_activity_changed event for chatID in a
 // transaction of its own, reporting fixed when set and otherwise the state the
 // chats_with_activity view reports.
@@ -102,10 +94,40 @@ func (chatGoneError) TxOutcome()      {}
 // cannot raise 40001 (TestConcurrentUserUpdatesDoNotSerializationConflict).
 // A chat deleted before its announcement is not an error: there is nothing
 // left to announce.
+//
+// An Inbox note that cannot be read or written never costs the announcement:
+// it is made again without the note, telling the clients to read their Inbox
+// whether or not it changed. The note is then dropped, for it no longer says
+// what they were last told.
 func (s *service) announce(ctx context.Context, chatID string, fixed *core.ChatActivityState) error {
+	err := s.write(ctx, chatID, fixed, s.deps.Notes.RefreshChatInboxNote)
+	var unusable *inboxNoteError
+	if !errors.As(err, &unusable) {
+		return err
+	}
+	logging.WarnContext(ctx, "[ActivityEvent] The chat's inbox note is unusable; announcing the inbox as changed", "chatID", chatID, "error", err)
+	if err := s.write(ctx, chatID, fixed, func(context.Context, string) (bool, error) { return true, nil }); err != nil {
+		return err
+	}
+	if err := s.deps.Notes.ForgetChatInboxNote(ctx, chatID); err != nil {
+		logging.WarnContext(ctx, "[ActivityEvent] Could not drop the chat's inbox note", "chatID", chatID, "error", err)
+	}
+	return nil
+}
+
+// inboxNoteError is a failure of the chat's Inbox note, not of the announcement.
+type inboxNoteError struct{ err error }
+
+func (e *inboxNoteError) Error() string { return e.err.Error() }
+func (e *inboxNoteError) Unwrap() error { return e.err }
+
+// write is one attempt at announce; moved reports whether the chat's items in
+// its owner's Inbox changed.
+func (s *service) write(ctx context.Context, chatID string, fixed *core.ChatActivityState, moved func(ctx context.Context, chatID string) (bool, error)) error {
 	var written *core.UserUpdate
-	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
-		written = nil
+	var inboxMoved bool
+	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+		written, inboxMoved = nil, false
 		chat, err := s.deps.Chats.GetChat(txCtx, chatID)
 		if svcerr.IsNotFound(err) {
 			logging.DebugContext(txCtx, "[ActivityEvent] chat is gone; no activity to announce", "chatID", chatID)
@@ -115,7 +137,7 @@ func (s *service) announce(ctx context.Context, chatID string, fixed *core.ChatA
 			return fmt.Errorf("failed to get chat for activity event: %w", err)
 		}
 		update, err := s.deps.Updates.AppendUserUpdateBuiltUnderLock(txCtx, chat.UserID, func(lockedCtx context.Context) (*core.UserUpdate, error) {
-			state := core.ChatActivityState{}
+			var state core.ChatActivityState
 			if fixed != nil {
 				state = *fixed
 			} else {
@@ -145,21 +167,33 @@ func (s *service) announce(ctx context.Context, chatID string, fixed *core.ChatA
 			}, nil
 		})
 		if chatDeletedUnder(err) {
-			// The insert aborted the transaction: roll it back as an
-			// outcome, below, rather than commit it.
-			return chatGoneError{err}
+			// The insert aborted the transaction: roll it back, and say
+			// so below at DEBUG rather than as a failure.
+			return err
 		}
 		if err != nil {
 			return fmt.Errorf("failed to create activity event: %w", err)
 		}
 		written = update
-		if s.deps.Publisher != nil {
-			committed := *update
-			if err := orm.AfterCommit(txCtx, func(context.Context) { s.deps.Publisher.PublishUser(&committed) }); err != nil {
-				return fmt.Errorf("after-commit callback requires repository transaction")
-			}
+		if err := s.publishAfterCommit(txCtx, update); err != nil {
+			return err
 		}
-		return nil
+		// The append above took the user's sequence lock, so the note is read
+		// after every earlier announcement committed, as the state is.
+		if inboxMoved, err = moved(txCtx, chatID); err != nil {
+			return &inboxNoteError{err}
+		}
+		if !inboxMoved {
+			return nil
+		}
+		refetch, err := inboxRefetch(chat)
+		if err != nil {
+			return err
+		}
+		if err := s.deps.Updates.AppendUserUpdate(txCtx, refetch, false); err != nil {
+			return fmt.Errorf("failed to announce the inbox change: %w", err)
+		}
+		return s.publishAfterCommit(txCtx, refetch)
 	})
 	if chatDeletedUnder(err) {
 		logging.DebugContext(ctx, "[ActivityEvent] chat was deleted before its announcement; no activity to announce", "chatID", chatID)
@@ -170,7 +204,37 @@ func (s *service) announce(ctx context.Context, chatID string, fixed *core.ChatA
 	}
 	if written != nil {
 		logging.DebugContext(ctx, "[ActivityEvent] Emitted chat_activity_changed",
-			"chatID", chatID, "seq", written.SequenceNumber)
+			"chatID", chatID, "seq", written.SequenceNumber, "inboxMoved", inboxMoved)
 	}
 	return nil
+}
+
+// publishAfterCommit pushes update to its user's hub once ctx's transaction commits.
+func (s *service) publishAfterCommit(ctx context.Context, update *core.UserUpdate) error {
+	if s.deps.Publisher == nil {
+		return nil
+	}
+	committed := *update
+	if err := orm.AfterCommit(ctx, func(context.Context) { s.deps.Publisher.PublishUser(&committed) }); err != nil {
+		return fmt.Errorf("after-commit callback requires repository transaction")
+	}
+	return nil
+}
+
+// inboxRefetch tells the clients of chat's owner to read their Inbox again. It
+// is chatupdates.EmitUserRefetch's update, written here to share the activity
+// event's transaction.
+func inboxRefetch(chat *core.Chat) (*core.UserUpdate, error) {
+	data, err := json.Marshal(core.RefetchData{Type: core.RefetchInbox})
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal the inbox refetch: %w", err)
+	}
+	return &core.UserUpdate{
+		UserID:     chat.UserID,
+		ChatID:     &chat.ID,
+		UpdateType: reliantv1.UserUpdateType_USER_UPDATE_TYPE_REFETCH,
+		EntityType: reliantv1.EntityType_ENTITY_TYPE_SYSTEM,
+		EntityID:   string(core.RefetchInbox),
+		Data:       data,
+	}, nil
 }

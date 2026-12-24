@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file forge/v1/forge.proto.
  */
 export const file_forge_v1_forge: GenFile = /*@__PURE__*/
-  fileDesc("ChRmb3JnZS92MS9mb3JnZS5wcm90bxIIZm9yZ2UudjEiRwoRTGlzdEZpbHRlck9wdGlvbnMSDgoGY29sdW1uGAEgASgJEiIKAm9wGAIgASgOMhYuZm9yZ2UudjEuTGlzdEZpbHRlck9wIoABCg1FbnRpdHlPcHRpb25zEg0KBXRhYmxlGAEgASgJEhMKC3NvZnRfZGVsZXRlGAIgASgIEhIKCnRpbWVzdGFtcHMYAyABKAgSIwoHaW5kZXhlcxgEIAMoCzISLmZvcmdlLnYxLkluZGV4RGVmEhIKCm1pZGRsZXdhcmUYBSADKAkiOAoISW5kZXhEZWYSDAoEbmFtZRgBIAEoCRIOCgZmaWVsZHMYAiADKAkSDgoGdW5pcXVlGAMgASgIIs0BCgxGaWVsZE9wdGlvbnMSCgoCcGsYASABKAgSIAoFc3RvcmUYAyABKA4yES5mb3JnZS52MS5TdG9yZUFzEgsKA3JlZhgEIAEoCRIOCgZ1bmlxdWUYBSABKAgSDQoFaW5kZXgYBiABKAgSFQoNZGVmYXVsdF92YWx1ZRgHIAEoCRIMCgRza2lwGAggASgIEisKCHZhbGlkYXRlGAkgASgLMhkuZm9yZ2UudjEuVmFsaWRhdGlvblJ1bGVzEhEKCWltbXV0YWJsZRgKIAEoCCKuAQoPVmFsaWRhdGlvblJ1bGVzEhAKCHJlcXVpcmVkGAEgASgIEhIKCm1pbl9sZW5ndGgYAiABKAUSEgoKbWF4X2xlbmd0aBgDIAEoBRIPCgdwYXR0ZXJuGAQgASgJEg4KBmZvcm1hdBgFIAEoCRILCgNtaW4YBiABKAESCwoDbWF4GAcgASgBEhYKDmFsbG93ZWRfdmFsdWVzGAggAygJEg4KBmN1c3RvbRgJIAEoCSLxAQoOU2VydmljZU9wdGlvbnMSDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEi8KCnZpc2liaWxpdHkYBCABKA4yGy5mb3JnZS52MS5TZXJ2aWNlVmlzaWJpbGl0eRIUCgxkZXBlbmRlbmNpZXMYBSADKAkSIgoEYXV0aBgGIAEoCzIULmZvcmdlLnYxLkF1dGhDb25maWcSEAoIYXVkaWVuY2UYByABKAkSEAoDbWNwGAggASgISACIAQESFAoMY29kZWdlbl9uYW1lGAkgASgJQgYKBF9tY3AiOgoKQXV0aENvbmZpZxIVCg1hdXRoX3JlcXVpcmVkGAEgASgIEhUKDWF1dGhfcHJvdmlkZXIYAiABKAkigwIKDU1ldGhvZE9wdGlvbnMSGgoNYXV0aF9yZXF1aXJlZBgBIAEoCEgAiAEBEhIKCmlkZW1wb3RlbnQYAyABKAgSKgoHdGltZW91dBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAgSDgoGZXJyb3JzGAYgAygJEisKCGFjdGl2aXR5GAcgASgLMhkuZm9yZ2UudjEuQWN0aXZpdHlPcHRpb25zEhAKA21jcBgIIAEoCEgBiAEBEhQKDG1jcF9tdXRhdGluZxgJIAEoCEIQCg5fYXV0aF9yZXF1aXJlZEIGCgRfbWNwIq0BCg9BY3Rpdml0eU9wdGlvbnMSDAoEdmVyYhgBIAEoCRIoCgZ0YXJnZXQYAiABKAsyGC5mb3JnZS52MS5BY3Rpdml0eVRhcmdldBILCgNlbnYYAyABKAkSDQoFc2NvcGUYBCABKAkSDgoGZGV0YWlsGAUgAygJEigKBndyaXRlchgGIAEoDjIYLmZvcmdlLnYxLkFjdGl2aXR5V3JpdGVyEgwKBG5vbmUYByABKAkiOQoOQWN0aXZpdHlUYXJnZXQSDAoEa2luZBgBIAEoCRIKCgJpZBgCIAEoCRINCgVsYWJlbBgDIAEoCSLzAgoSQ29uZmlnRmllbGRPcHRpb25zEg8KB2Vudl92YXIYASABKAkSDAoEZmxhZxgCIAEoCRIVCg1kZWZhdWx0X3ZhbHVlGAMgASgJEhAKCHJlcXVpcmVkGAQgASgIEhMKC2Rlc2NyaXB0aW9uGAUgASgJEhEKCXNlbnNpdGl2ZRgGIAEoCBIQCghjYXRlZ29yeRgHIAEoCRInCgRyb2xlGAggASgOMhkuZm9yZ2UudjEuQ29uZmlnRmllbGRSb2xlEhYKDmFsbG93ZWRfdmFsdWVzGAkgAygJEhAKCG9wdGlvbmFsGAogASgIEi4KD2Vudl92YXJfYWxpYXNlcxgLIAMoCzIVLmZvcmdlLnYxLkVudlZhckFsaWFzEhIKCmVudl9wcmVmaXgYDCABKAkSEgoKZW52X3N1ZmZpeBgNIAEoCRIwCg1yZXF1aXJlZF93aGVuGA4gAygLMhkuZm9yZ2UudjEuQ29uZmlnQ29uZGl0aW9uIjAKD0NvbmZpZ0NvbmRpdGlvbhINCgVmaWVsZBgBIAEoCRIOCgZlcXVhbHMYAiABKAkikQEKC0VudlZhckFsaWFzEgwKBG5hbWUYASABKAkSEgoKZGVwcmVjYXRlZBgCIAEoCBIxCgZ2YWx1ZXMYAyADKAsyIS5mb3JnZS52MS5FbnZWYXJBbGlhcy5WYWx1ZXNFbnRyeRotCgtWYWx1ZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIl8KE0JpbmFyeUNvbmZpZ09wdGlvbnMSDgoGYmluYXJ5GAEgASgJEg8KB2NvbW1hbmQYAiADKAkSJwoIc3VidHJlZXMYAyADKAsyFS5mb3JnZS52MS5Db21tYW5kUGF0aCIbCgtDb21tYW5kUGF0aBIMCgRwYXRoGAEgAygJIikKFUZyb250ZW5kQ29uZmlnT3B0aW9ucxIQCghmcm9udGVuZBgBIAEoCSqnAQoMTGlzdEZpbHRlck9wEh4KGkxJU1RfRklMVEVSX09QX1VOU1BFQ0lGSUVEEAASFQoRTElTVF9GSUxURVJfT1BfR1QQARIWChJMSVNUX0ZJTFRFUl9PUF9HVEUQAhIVChFMSVNUX0ZJTFRFUl9PUF9MVBADEhYKEkxJU1RfRklMVEVSX09QX0xURRAEEhkKFUxJU1RfRklMVEVSX09QX1BSRUZJWBAFKnEKB1N0b3JlQXMSGAoUU1RPUkVfQVNfVU5TUEVDSUZJRUQQABISCg5TVE9SRV9BU19KU09OQhABEhEKDVNUT1JFX0FTX1RFWFQQAhIRCg1TVE9SRV9BU19CTE9CEAMSEgoOU1RPUkVfQVNfVEFCTEUQBCp0ChFTZXJ2aWNlVmlzaWJpbGl0eRIiCh5TRVJWSUNFX1ZJU0lCSUxJVFlfVU5TUEVDSUZJRUQQABIaChZTRVJWSUNFX1ZJU0lCSUxJVFlfQVBJEAESHwobU0VSVklDRV9WSVNJQklMSVRZX0lOVEVSTkFMEAIqbwoOQWN0aXZpdHlXcml0ZXISHwobQUNUSVZJVFlfV1JJVEVSX1VOU1BFQ0lGSUVEEAASHwobQUNUSVZJVFlfV1JJVEVSX0lOVEVSQ0VQVE9SEAESGwoXQUNUSVZJVFlfV1JJVEVSX0hBTkRMRVIQAirhAQoPQ29uZmlnRmllbGRSb2xlEiEKHUNPTkZJR19GSUVMRF9ST0xFX1VOU1BFQ0lGSUVEEAASGgoWQ09ORklHX0ZJRUxEX1JPTEVfTU9ERRABEh4KGkNPTkZJR19GSUVMRF9ST0xFX1RMU19DRVJUEAISHQoZQ09ORklHX0ZJRUxEX1JPTEVfVExTX0tFWRADEiIKHkNPTkZJR19GSUVMRF9ST0xFX0NPUlNfT1JJR0lOUxAEEiwKKENPTkZJR19GSUVMRF9ST0xFX0NPUlNfQUxMT1dfQ1JFREVOVElBTFMQBTpSCgZlbnRpdHkSHy5nb29nbGUucHJvdG9idWYuTWVzc2FnZU9wdGlvbnMYmIgDIAEoCzIXLmZvcmdlLnYxLkVudGl0eU9wdGlvbnNSBmVudGl0eTplCg1iaW5hcnlfY29uZmlnEh8uZ29vZ2xlLnByb3RvYnVmLk1lc3NhZ2VPcHRpb25zGJmIAyABKAsyHS5mb3JnZS52MS5CaW5hcnlDb25maWdPcHRpb25zUgxiaW5hcnlDb25maWc6awoPZnJvbnRlbmRfY29uZmlnEh8uZ29vZ2xlLnByb3RvYnVmLk1lc3NhZ2VPcHRpb25zGJqIAyABKAsyHy5mb3JnZS52MS5Gcm9udGVuZENvbmZpZ09wdGlvbnNSDmZyb250ZW5kQ29uZmlnOk0KBWZpZWxkEh0uZ29vZ2xlLnByb3RvYnVmLkZpZWxkT3B0aW9ucxj8iAMgASgLMhYuZm9yZ2UudjEuRmllbGRPcHRpb25zUgVmaWVsZDpVCgZjb25maWcSHS5nb29nbGUucHJvdG9idWYuRmllbGRPcHRpb25zGOCJAyABKAsyHC5mb3JnZS52MS5Db25maWdGaWVsZE9wdGlvbnNSBmNvbmZpZzpUCgZmaWx0ZXISHS5nb29nbGUucHJvdG9idWYuRmllbGRPcHRpb25zGMSKAyABKAsyGy5mb3JnZS52MS5MaXN0RmlsdGVyT3B0aW9uc1IGZmlsdGVyOlUKB3NlcnZpY2USHy5nb29nbGUucHJvdG9idWYuU2VydmljZU9wdGlvbnMY0IYDIAEoCzIYLmZvcmdlLnYxLlNlcnZpY2VPcHRpb25zUgdzZXJ2aWNlOlEKBm1ldGhvZBIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGLSHAyABKAsyFy5mb3JnZS52MS5NZXRob2RPcHRpb25zUgZtZXRob2RCjgEKDGNvbS5mb3JnZS52MUIKRm9yZ2VQcm90b1ABWjFnaXRodWIuY29tL3JlbGlhbnQtbGFicy9mb3JnZS9wa2cvZm9yZ2VwYjtmb3JnZXBiogIDRlhYqgIIRm9yZ2UuVjHKAghGb3JnZVxWMeICFEZvcmdlXFYxXEdQQk1ldGFkYXRh6gIJRm9yZ2U6OlYxYgZwcm90bzM", [file_google_protobuf_descriptor, file_google_protobuf_duration]);
+  fileDesc("ChRmb3JnZS92MS9mb3JnZS5wcm90bxIIZm9yZ2UudjEiRwoRTGlzdEZpbHRlck9wdGlvbnMSDgoGY29sdW1uGAEgASgJEiIKAm9wGAIgASgOMhYuZm9yZ2UudjEuTGlzdEZpbHRlck9wIoABCg1FbnRpdHlPcHRpb25zEg0KBXRhYmxlGAEgASgJEhMKC3NvZnRfZGVsZXRlGAIgASgIEhIKCnRpbWVzdGFtcHMYAyABKAgSIwoHaW5kZXhlcxgEIAMoCzISLmZvcmdlLnYxLkluZGV4RGVmEhIKCm1pZGRsZXdhcmUYBSADKAkiOAoISW5kZXhEZWYSDAoEbmFtZRgBIAEoCRIOCgZmaWVsZHMYAiADKAkSDgoGdW5pcXVlGAMgASgIIs0BCgxGaWVsZE9wdGlvbnMSCgoCcGsYASABKAgSIAoFc3RvcmUYAyABKA4yES5mb3JnZS52MS5TdG9yZUFzEgsKA3JlZhgEIAEoCRIOCgZ1bmlxdWUYBSABKAgSDQoFaW5kZXgYBiABKAgSFQoNZGVmYXVsdF92YWx1ZRgHIAEoCRIMCgRza2lwGAggASgIEisKCHZhbGlkYXRlGAkgASgLMhkuZm9yZ2UudjEuVmFsaWRhdGlvblJ1bGVzEhEKCWltbXV0YWJsZRgKIAEoCCKuAQoPVmFsaWRhdGlvblJ1bGVzEhAKCHJlcXVpcmVkGAEgASgIEhIKCm1pbl9sZW5ndGgYAiABKAUSEgoKbWF4X2xlbmd0aBgDIAEoBRIPCgdwYXR0ZXJuGAQgASgJEg4KBmZvcm1hdBgFIAEoCRILCgNtaW4YBiABKAESCwoDbWF4GAcgASgBEhYKDmFsbG93ZWRfdmFsdWVzGAggAygJEg4KBmN1c3RvbRgJIAEoCSLxAQoOU2VydmljZU9wdGlvbnMSDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEi8KCnZpc2liaWxpdHkYBCABKA4yGy5mb3JnZS52MS5TZXJ2aWNlVmlzaWJpbGl0eRIUCgxkZXBlbmRlbmNpZXMYBSADKAkSIgoEYXV0aBgGIAEoCzIULmZvcmdlLnYxLkF1dGhDb25maWcSEAoIYXVkaWVuY2UYByABKAkSEAoDbWNwGAggASgISACIAQESFAoMY29kZWdlbl9uYW1lGAkgASgJQgYKBF9tY3AiOgoKQXV0aENvbmZpZxIVCg1hdXRoX3JlcXVpcmVkGAEgASgIEhUKDWF1dGhfcHJvdmlkZXIYAiABKAkiqQIKDU1ldGhvZE9wdGlvbnMSGgoNYXV0aF9yZXF1aXJlZBgBIAEoCEgAiAEBEhIKCmlkZW1wb3RlbnQYAyABKAgSKgoHdGltZW91dBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAgSDgoGZXJyb3JzGAYgAygJEisKCGFjdGl2aXR5GAcgASgLMhkuZm9yZ2UudjEuQWN0aXZpdHlPcHRpb25zEhAKA21jcBgIIAEoCEgBiAEBEhQKDG1jcF9tdXRhdGluZxgJIAEoCBIkCgVhZG1pbhgKIAEoCzIVLmZvcmdlLnYxLkFkbWluQWN0aW9uQhAKDl9hdXRoX3JlcXVpcmVkQgYKBF9tY3AihwIKC0FkbWluQWN0aW9uEg0KBWxhYmVsGAEgASgJEg0KBXJvbGVzGAIgAygJEg8KB3N1YmplY3QYAyABKAkSJwoHY29uZmlybRgEIAEoDjIWLmZvcmdlLnYxLkFkbWluQ29uZmlybRIlCgZyZWFzb24YBSABKA4yFS5mb3JnZS52MS5BZG1pblJlYXNvbhISCgppZGVtcG90ZW50GAYgASgIEhMKC2ltcGVyc29uYXRlGAcgASgIEhEKCWRhbmdlcm91cxgIIAEoCBIVCg11c2VyX2NhbGxhYmxlGAkgASgIEg8KB2RyeV9ydW4YCiABKAgSFQoNYnVsa19tYXhfcm93cxgLIAEoBSJpChFBZG1pbkZpZWxkT3B0aW9ucxIQCghmcm9tX3JvdxgBIAEoCRIOCgZoaWRkZW4YAiABKAgSDQoFbGFiZWwYAyABKAkSDgoGcmVkYWN0GAQgASgIEhMKC3Jvd19zdWJqZWN0GAUgASgJIq0BCg9BY3Rpdml0eU9wdGlvbnMSDAoEdmVyYhgBIAEoCRIoCgZ0YXJnZXQYAiABKAsyGC5mb3JnZS52MS5BY3Rpdml0eVRhcmdldBILCgNlbnYYAyABKAkSDQoFc2NvcGUYBCABKAkSDgoGZGV0YWlsGAUgAygJEigKBndyaXRlchgGIAEoDjIYLmZvcmdlLnYxLkFjdGl2aXR5V3JpdGVyEgwKBG5vbmUYByABKAkiOQoOQWN0aXZpdHlUYXJnZXQSDAoEa2luZBgBIAEoCRIKCgJpZBgCIAEoCRINCgVsYWJlbBgDIAEoCSLzAgoSQ29uZmlnRmllbGRPcHRpb25zEg8KB2Vudl92YXIYASABKAkSDAoEZmxhZxgCIAEoCRIVCg1kZWZhdWx0X3ZhbHVlGAMgASgJEhAKCHJlcXVpcmVkGAQgASgIEhMKC2Rlc2NyaXB0aW9uGAUgASgJEhEKCXNlbnNpdGl2ZRgGIAEoCBIQCghjYXRlZ29yeRgHIAEoCRInCgRyb2xlGAggASgOMhkuZm9yZ2UudjEuQ29uZmlnRmllbGRSb2xlEhYKDmFsbG93ZWRfdmFsdWVzGAkgAygJEhAKCG9wdGlvbmFsGAogASgIEi4KD2Vudl92YXJfYWxpYXNlcxgLIAMoCzIVLmZvcmdlLnYxLkVudlZhckFsaWFzEhIKCmVudl9wcmVmaXgYDCABKAkSEgoKZW52X3N1ZmZpeBgNIAEoCRIwCg1yZXF1aXJlZF93aGVuGA4gAygLMhkuZm9yZ2UudjEuQ29uZmlnQ29uZGl0aW9uIjAKD0NvbmZpZ0NvbmRpdGlvbhINCgVmaWVsZBgBIAEoCRIOCgZlcXVhbHMYAiABKAkikQEKC0VudlZhckFsaWFzEgwKBG5hbWUYASABKAkSEgoKZGVwcmVjYXRlZBgCIAEoCBIxCgZ2YWx1ZXMYAyADKAsyIS5mb3JnZS52MS5FbnZWYXJBbGlhcy5WYWx1ZXNFbnRyeRotCgtWYWx1ZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIl8KE0JpbmFyeUNvbmZpZ09wdGlvbnMSDgoGYmluYXJ5GAEgASgJEg8KB2NvbW1hbmQYAiADKAkSJwoIc3VidHJlZXMYAyADKAsyFS5mb3JnZS52MS5Db21tYW5kUGF0aCIbCgtDb21tYW5kUGF0aBIMCgRwYXRoGAEgAygJIikKFUZyb250ZW5kQ29uZmlnT3B0aW9ucxIQCghmcm9udGVuZBgBIAEoCSqnAQoMTGlzdEZpbHRlck9wEh4KGkxJU1RfRklMVEVSX09QX1VOU1BFQ0lGSUVEEAASFQoRTElTVF9GSUxURVJfT1BfR1QQARIWChJMSVNUX0ZJTFRFUl9PUF9HVEUQAhIVChFMSVNUX0ZJTFRFUl9PUF9MVBADEhYKEkxJU1RfRklMVEVSX09QX0xURRAEEhkKFUxJU1RfRklMVEVSX09QX1BSRUZJWBAFKnEKB1N0b3JlQXMSGAoUU1RPUkVfQVNfVU5TUEVDSUZJRUQQABISCg5TVE9SRV9BU19KU09OQhABEhEKDVNUT1JFX0FTX1RFWFQQAhIRCg1TVE9SRV9BU19CTE9CEAMSEgoOU1RPUkVfQVNfVEFCTEUQBCp0ChFTZXJ2aWNlVmlzaWJpbGl0eRIiCh5TRVJWSUNFX1ZJU0lCSUxJVFlfVU5TUEVDSUZJRUQQABIaChZTRVJWSUNFX1ZJU0lCSUxJVFlfQVBJEAESHwobU0VSVklDRV9WSVNJQklMSVRZX0lOVEVSTkFMEAIqXwoMQWRtaW5Db25maXJtEh0KGUFETUlOX0NPTkZJUk1fVU5TUEVDSUZJRUQQABIXChNBRE1JTl9DT05GSVJNX0NMSUNLEAESFwoTQURNSU5fQ09ORklSTV9UWVBFRBACKmEKC0FkbWluUmVhc29uEhwKGEFETUlOX1JFQVNPTl9VTlNQRUNJRklFRBAAEhkKFUFETUlOX1JFQVNPTl9SRVFVSVJFRBABEhkKFUFETUlOX1JFQVNPTl9PUFRJT05BTBACKm8KDkFjdGl2aXR5V3JpdGVyEh8KG0FDVElWSVRZX1dSSVRFUl9VTlNQRUNJRklFRBAAEh8KG0FDVElWSVRZX1dSSVRFUl9JTlRFUkNFUFRPUhABEhsKF0FDVElWSVRZX1dSSVRFUl9IQU5ETEVSEAIq4QEKD0NvbmZpZ0ZpZWxkUm9sZRIhCh1DT05GSUdfRklFTERfUk9MRV9VTlNQRUNJRklFRBAAEhoKFkNPTkZJR19GSUVMRF9ST0xFX01PREUQARIeChpDT05GSUdfRklFTERfUk9MRV9UTFNfQ0VSVBACEh0KGUNPTkZJR19GSUVMRF9ST0xFX1RMU19LRVkQAxIiCh5DT05GSUdfRklFTERfUk9MRV9DT1JTX09SSUdJTlMQBBIsCihDT05GSUdfRklFTERfUk9MRV9DT1JTX0FMTE9XX0NSRURFTlRJQUxTEAU6UgoGZW50aXR5Eh8uZ29vZ2xlLnByb3RvYnVmLk1lc3NhZ2VPcHRpb25zGJiIAyABKAsyFy5mb3JnZS52MS5FbnRpdHlPcHRpb25zUgZlbnRpdHk6ZQoNYmluYXJ5X2NvbmZpZxIfLmdvb2dsZS5wcm90b2J1Zi5NZXNzYWdlT3B0aW9ucxiZiAMgASgLMh0uZm9yZ2UudjEuQmluYXJ5Q29uZmlnT3B0aW9uc1IMYmluYXJ5Q29uZmlnOmsKD2Zyb250ZW5kX2NvbmZpZxIfLmdvb2dsZS5wcm90b2J1Zi5NZXNzYWdlT3B0aW9ucxiaiAMgASgLMh8uZm9yZ2UudjEuRnJvbnRlbmRDb25maWdPcHRpb25zUg5mcm9udGVuZENvbmZpZzpNCgVmaWVsZBIdLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMY/IgDIAEoCzIWLmZvcmdlLnYxLkZpZWxkT3B0aW9uc1IFZmllbGQ6VQoGY29uZmlnEh0uZ29vZ2xlLnByb3RvYnVmLkZpZWxkT3B0aW9ucxjgiQMgASgLMhwuZm9yZ2UudjEuQ29uZmlnRmllbGRPcHRpb25zUgZjb25maWc6VAoGZmlsdGVyEh0uZ29vZ2xlLnByb3RvYnVmLkZpZWxkT3B0aW9ucxjEigMgASgLMhsuZm9yZ2UudjEuTGlzdEZpbHRlck9wdGlvbnNSBmZpbHRlcjpdCgthZG1pbl9maWVsZBIdLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMYqIsDIAEoCzIbLmZvcmdlLnYxLkFkbWluRmllbGRPcHRpb25zUgphZG1pbkZpZWxkOlUKB3NlcnZpY2USHy5nb29nbGUucHJvdG9idWYuU2VydmljZU9wdGlvbnMY0IYDIAEoCzIYLmZvcmdlLnYxLlNlcnZpY2VPcHRpb25zUgdzZXJ2aWNlOlEKBm1ldGhvZBIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGLSHAyABKAsyFy5mb3JnZS52MS5NZXRob2RPcHRpb25zUgZtZXRob2RCjgEKDGNvbS5mb3JnZS52MUIKRm9yZ2VQcm90b1ABWjFnaXRodWIuY29tL3JlbGlhbnQtbGFicy9mb3JnZS9wa2cvZm9yZ2VwYjtmb3JnZXBiogIDRlhYqgIIRm9yZ2UuVjHKAghGb3JnZVxWMeICFEZvcmdlXFYxXEdQQk1ldGFkYXRh6gIJRm9yZ2U6OlYxYgZwcm90bzM", [file_google_protobuf_descriptor, file_google_protobuf_duration]);
 
 /**
  * ListFilterOptions declares how a generated List op applies one request
@@ -534,6 +534,18 @@ export type MethodOptions = Message<"forge.v1.MethodOptions"> & {
    * @generated from field: bool mcp_mutating = 9;
    */
   mcpMutating: boolean;
+
+  /**
+   * Offer this rpc as an admin action: an operation an operator runs
+   * against a deployed env from the Forge console, the CLI or a workflow.
+   * Unset: not an action (the default). There is no service-wide default:
+   * each action is its own decision. `forge generate` records every action
+   * under gen/forge_admin_actions/ and refuses one on a streaming rpc. See
+   * AdminAction.
+   *
+   * @generated from field: forge.v1.AdminAction admin = 10;
+   */
+  admin?: AdminAction | undefined;
 };
 
 /**
@@ -542,6 +554,191 @@ export type MethodOptions = Message<"forge.v1.MethodOptions"> & {
  */
 export const MethodOptionsSchema: GenMessage<MethodOptions> = /*@__PURE__*/
   messageDesc(file_forge_v1_forge, 7);
+
+/**
+ * AdminAction declares an rpc an operator may run against a deployed env.
+ * The control plane calls it with a short-lived operator token on the app's
+ * internal admin listener. The rpc's leading comment is the action's help
+ * text, each request field's leading comment its form help, and its
+ * buf.validate rules become form validation (the app re-checks them).
+ *
+ *   // Refunds an order in full and emails the customer a receipt.
+ *   rpc RefundOrder(RefundOrderRequest) returns (RefundOrderResponse) {
+ *     option (forge.v1.method) = {
+ *       admin: { roles: ["billing"], subject: "orders", confirm: ADMIN_CONFIRM_TYPED }
+ *     };
+ *   }
+ *
+ * @generated from message forge.v1.AdminAction
+ */
+export type AdminAction = Message<"forge.v1.AdminAction"> & {
+  /**
+   * The action's name in the console ("Refund order"). Empty: the rpc's
+   * name, spaced ("Refund order" for RefundOrder).
+   *
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * The operator roles that may run it, lower_snake ("support",
+   * "billing"). At least one. Who holds a role is declared per env.
+   *
+   * @generated from field: repeated string roles = 2;
+   */
+  roles: string[];
+
+  /**
+   * A table name, as db/migrations creates it, whose rows offer this
+   * action in the console's data browser. Request fields name the row's
+   * columns they take with (forge.v1.admin_field).from_row.
+   *
+   * @generated from field: string subject = 3;
+   */
+  subject: string;
+
+  /**
+   * How the operator confirms a run. Unspecified is CLICK.
+   *
+   * @generated from field: forge.v1.AdminConfirm confirm = 4;
+   */
+  confirm: AdminConfirm;
+
+  /**
+   * Whether the operator must give a reason. Unspecified is REQUIRED;
+   * OPTIONAL is for an rpc that does not mutate (named with a read verb, or
+   * declaring idempotency_level = NO_SIDE_EFFECTS).
+   *
+   * @generated from field: forge.v1.AdminReason reason = 5;
+   */
+  reason: AdminReason;
+
+  /**
+   * The console sends an Idempotency-Key header with each run, so the
+   * handler may deduplicate a retried run.
+   *
+   * @generated from field: bool idempotent = 6;
+   */
+  idempotent: boolean;
+
+  /**
+   * The action may run "as user X": the handler sees that user as the
+   * caller and the operator as the actor. The env must allow
+   * impersonation too.
+   *
+   * @generated from field: bool impersonate = 7;
+   */
+  impersonate: boolean;
+
+  /**
+   * A destructive action: the console shows it in red, forces the typed
+   * confirmation, never runs it in bulk and never offers it to an agent.
+   *
+   * @generated from field: bool dangerous = 8;
+   */
+  dangerous: boolean;
+
+  /**
+   * Also serve the rpc to the app's own users on its public listener.
+   * Unset (the default): the rpc is admin-only, and the public listener
+   * answers 404 for it. Until forge ships the admin listener, every rpc is
+   * still served on the public listener, behind its usual authentication.
+   *
+   * @generated from field: bool user_callable = 9;
+   */
+  userCallable: boolean;
+
+  /**
+   * The handler honours a dry run (it computes and reports without
+   * changing anything), which enables dry-running a bulk run first.
+   *
+   * @generated from field: bool dry_run = 10;
+   */
+  dryRun: boolean;
+
+  /**
+   * The most rows one bulk run may cover; 0 (the default) is not
+   * bulk-runnable. Capped by the env and by a hard ceiling of 1000.
+   *
+   * @generated from field: int32 bulk_max_rows = 11;
+   */
+  bulkMaxRows: number;
+};
+
+/**
+ * Describes the message forge.v1.AdminAction.
+ * Use `create(AdminActionSchema)` to create a new message.
+ */
+export const AdminActionSchema: GenMessage<AdminAction> = /*@__PURE__*/
+  messageDesc(file_forge_v1_forge, 8);
+
+/**
+ * AdminFieldOptions is how an admin action's form treats one field,
+ * `[(forge.v1.admin_field) = { ... }]`:
+ *
+ *   message RefundOrderRequest {
+ *     // The order to refund.
+ *     string order_id = 1 [(forge.v1.admin_field) = { from_row: "id", hidden: true }];
+ *   }
+ *
+ * @generated from message forge.v1.AdminFieldOptions
+ */
+export type AdminFieldOptions = Message<"forge.v1.AdminFieldOptions"> & {
+  /**
+   * The column of the action's subject row that prefills this request
+   * field ("id"). Needs (forge.v1.method).admin.subject.
+   *
+   * @generated from field: string from_row = 1;
+   */
+  fromRow: string;
+
+  /**
+   * Not shown in the form: the value comes from the row (from_row) or the
+   * field is optional and left unset.
+   *
+   * @generated from field: bool hidden = 2;
+   */
+  hidden: boolean;
+
+  /**
+   * The field's label in the form. Empty: the field name, spaced.
+   *
+   * @generated from field: string label = 3;
+   */
+  label: string;
+
+  /**
+   * On a response field: cleared before an operator sees the response,
+   * as debug_redact fields are.
+   *
+   * @generated from field: bool redact = 4;
+   */
+  redact: boolean;
+
+  /**
+   * On a repeated message field of an admin action's response: each item
+   * is a row of this subject (a table, as db/migrations creates it, and
+   * as an action's (forge.v1.method).admin.subject names it), so a result
+   * table offers that subject's actions on every row, prefilled by their
+   * from_row columns from the item's fields. Recorded in the manifest as
+   * x-forge-row-subject on the field's schema.
+   *
+   *   message GetCustomerResponse {
+   *     // The customer's machines.
+   *     repeated Daemon daemons = 3 [(forge.v1.admin_field) = { row_subject: "daemons" }];
+   *   }
+   *
+   * @generated from field: string row_subject = 5;
+   */
+  rowSubject: string;
+};
+
+/**
+ * Describes the message forge.v1.AdminFieldOptions.
+ * Use `create(AdminFieldOptionsSchema)` to create a new message.
+ */
+export const AdminFieldOptionsSchema: GenMessage<AdminFieldOptions> = /*@__PURE__*/
+  messageDesc(file_forge_v1_forge, 9);
 
 /**
  * ActivityOptions declares the activity event an rpc records, or that it
@@ -635,7 +832,7 @@ export type ActivityOptions = Message<"forge.v1.ActivityOptions"> & {
  * Use `create(ActivityOptionsSchema)` to create a new message.
  */
 export const ActivityOptionsSchema: GenMessage<ActivityOptions> = /*@__PURE__*/
-  messageDesc(file_forge_v1_forge, 8);
+  messageDesc(file_forge_v1_forge, 10);
 
 /**
  * ActivityTarget names the object an activity event is about.
@@ -671,7 +868,7 @@ export type ActivityTarget = Message<"forge.v1.ActivityTarget"> & {
  * Use `create(ActivityTargetSchema)` to create a new message.
  */
 export const ActivityTargetSchema: GenMessage<ActivityTarget> = /*@__PURE__*/
-  messageDesc(file_forge_v1_forge, 9);
+  messageDesc(file_forge_v1_forge, 11);
 
 /**
  * ConfigFieldOptions defines how a config protobuf field maps to runtime
@@ -964,7 +1161,7 @@ export type ConfigFieldOptions = Message<"forge.v1.ConfigFieldOptions"> & {
  * Use `create(ConfigFieldOptionsSchema)` to create a new message.
  */
 export const ConfigFieldOptionsSchema: GenMessage<ConfigFieldOptions> = /*@__PURE__*/
-  messageDesc(file_forge_v1_forge, 10);
+  messageDesc(file_forge_v1_forge, 12);
 
 /**
  * ConfigCondition is a predicate over another field of the same config
@@ -996,7 +1193,7 @@ export type ConfigCondition = Message<"forge.v1.ConfigCondition"> & {
  * Use `create(ConfigConditionSchema)` to create a new message.
  */
 export const ConfigConditionSchema: GenMessage<ConfigCondition> = /*@__PURE__*/
-  messageDesc(file_forge_v1_forge, 11);
+  messageDesc(file_forge_v1_forge, 13);
 
 /**
  * EnvVarAlias is one fallback environment variable of a config field. See
@@ -1056,7 +1253,7 @@ export type EnvVarAlias = Message<"forge.v1.EnvVarAlias"> & {
  * Use `create(EnvVarAliasSchema)` to create a new message.
  */
 export const EnvVarAliasSchema: GenMessage<EnvVarAlias> = /*@__PURE__*/
-  messageDesc(file_forge_v1_forge, 12);
+  messageDesc(file_forge_v1_forge, 14);
 
 /**
  * BinaryConfigOptions binds a config message to the BINARY that loads it,
@@ -1177,7 +1374,7 @@ export type BinaryConfigOptions = Message<"forge.v1.BinaryConfigOptions"> & {
  * Use `create(BinaryConfigOptionsSchema)` to create a new message.
  */
 export const BinaryConfigOptionsSchema: GenMessage<BinaryConfigOptions> = /*@__PURE__*/
-  messageDesc(file_forge_v1_forge, 13);
+  messageDesc(file_forge_v1_forge, 15);
 
 /**
  * CommandPath is one cobra command path below a binary's root, one command
@@ -1197,7 +1394,7 @@ export type CommandPath = Message<"forge.v1.CommandPath"> & {
  * Use `create(CommandPathSchema)` to create a new message.
  */
 export const CommandPathSchema: GenMessage<CommandPath> = /*@__PURE__*/
-  messageDesc(file_forge_v1_forge, 14);
+  messageDesc(file_forge_v1_forge, 16);
 
 /**
  * FrontendConfigOptions binds a config message to the FRONTEND that loads
@@ -1254,7 +1451,7 @@ export type FrontendConfigOptions = Message<"forge.v1.FrontendConfigOptions"> & 
  * Use `create(FrontendConfigOptionsSchema)` to create a new message.
  */
 export const FrontendConfigOptionsSchema: GenMessage<FrontendConfigOptions> = /*@__PURE__*/
-  messageDesc(file_forge_v1_forge, 15);
+  messageDesc(file_forge_v1_forge, 17);
 
 /**
  * ListFilterOp is a ListFilterOptions comparison: `<column> <op> <value>`.
@@ -1399,6 +1596,75 @@ export const ServiceVisibilitySchema: GenEnum<ServiceVisibility> = /*@__PURE__*/
   enumDesc(file_forge_v1_forge, 2);
 
 /**
+ * AdminConfirm selects how an operator confirms an admin action.
+ *
+ * @generated from enum forge.v1.AdminConfirm
+ */
+export enum AdminConfirm {
+  /**
+   * ADMIN_CONFIRM_UNSPECIFIED is CLICK.
+   *
+   * @generated from enum value: ADMIN_CONFIRM_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * ADMIN_CONFIRM_CLICK: one confirming click.
+   *
+   * @generated from enum value: ADMIN_CONFIRM_CLICK = 1;
+   */
+  CLICK = 1,
+
+  /**
+   * ADMIN_CONFIRM_TYPED: the operator types the env's name.
+   *
+   * @generated from enum value: ADMIN_CONFIRM_TYPED = 2;
+   */
+  TYPED = 2,
+}
+
+/**
+ * Describes the enum forge.v1.AdminConfirm.
+ */
+export const AdminConfirmSchema: GenEnum<AdminConfirm> = /*@__PURE__*/
+  enumDesc(file_forge_v1_forge, 3);
+
+/**
+ * AdminReason selects whether an operator gives a reason for a run.
+ *
+ * @generated from enum forge.v1.AdminReason
+ */
+export enum AdminReason {
+  /**
+   * ADMIN_REASON_UNSPECIFIED is REQUIRED.
+   *
+   * @generated from enum value: ADMIN_REASON_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * ADMIN_REASON_REQUIRED: every run records the operator's reason.
+   *
+   * @generated from enum value: ADMIN_REASON_REQUIRED = 1;
+   */
+  REQUIRED = 1,
+
+  /**
+   * ADMIN_REASON_OPTIONAL: a reason may be given. Only for an rpc that
+   * does not mutate.
+   *
+   * @generated from enum value: ADMIN_REASON_OPTIONAL = 2;
+   */
+  OPTIONAL = 2,
+}
+
+/**
+ * Describes the enum forge.v1.AdminReason.
+ */
+export const AdminReasonSchema: GenEnum<AdminReason> = /*@__PURE__*/
+  enumDesc(file_forge_v1_forge, 4);
+
+/**
  * ActivityWriter selects who writes a declared activity event.
  *
  * @generated from enum forge.v1.ActivityWriter
@@ -1434,7 +1700,7 @@ export enum ActivityWriter {
  * Describes the enum forge.v1.ActivityWriter.
  */
 export const ActivityWriterSchema: GenEnum<ActivityWriter> = /*@__PURE__*/
-  enumDesc(file_forge_v1_forge, 3);
+  enumDesc(file_forge_v1_forge, 5);
 
 /**
  * ConfigFieldRole enumerates the semantic roles a config field can carry.
@@ -1500,7 +1766,7 @@ export enum ConfigFieldRole {
  * Describes the enum forge.v1.ConfigFieldRole.
  */
 export const ConfigFieldRoleSchema: GenEnum<ConfigFieldRole> = /*@__PURE__*/
-  enumDesc(file_forge_v1_forge, 4);
+  enumDesc(file_forge_v1_forge, 6);
 
 /**
  * @generated from extension: forge.v1.EntityOptions entity = 50200;
@@ -1554,14 +1820,24 @@ export const filter: GenExtension<FieldOptions$1, ListFilterOptions> = /*@__PURE
   extDesc(file_forge_v1_forge, 5);
 
 /**
+ * How an admin action's form treats this field of the request of an rpc
+ * declaring (forge.v1.method).admin, or that a response field is cleared
+ * for operators. See AdminFieldOptions.
+ *
+ * @generated from extension: forge.v1.AdminFieldOptions admin_field = 50600;
+ */
+export const admin_field: GenExtension<FieldOptions$1, AdminFieldOptions> = /*@__PURE__*/
+  extDesc(file_forge_v1_forge, 6);
+
+/**
  * @generated from extension: forge.v1.ServiceOptions service = 50000;
  */
 export const service: GenExtension<ServiceOptions$1, ServiceOptions> = /*@__PURE__*/
-  extDesc(file_forge_v1_forge, 6);
+  extDesc(file_forge_v1_forge, 7);
 
 /**
  * @generated from extension: forge.v1.MethodOptions method = 50100;
  */
 export const method: GenExtension<MethodOptions$1, MethodOptions> = /*@__PURE__*/
-  extDesc(file_forge_v1_forge, 7);
+  extDesc(file_forge_v1_forge, 8);
 

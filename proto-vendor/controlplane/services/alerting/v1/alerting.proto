@@ -132,7 +132,8 @@ service AlertingService {
     };
   }
 
-  // ListNotifications returns in-app notifications, newest first.
+  // ListNotifications returns the in-app inbox's entries, the most recently
+  // delivered first, and the count of unread entries.
   rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
@@ -387,18 +388,57 @@ message ListAlertHistoryResponse {
 
 // === In-app notifications ===
 
+// One inbox entry: the deliveries of one Alertmanager notification group
+// (its groupKey) from the first that fires to the one that resolves it. A
+// repeat delivery updates the entry instead of adding one; it is unread again
+// only when it brings an alert that was not firing in it. An entry stored
+// before entries were grouped is a single alert, listed as such in alerts.
 message Notification {
   string id = 1;
   string env_id = 2;
-  // firing | resolved
+  // firing | resolved: firing while any of the entry's alerts fires.
   string status = 3;
+  // The alertname the entry's alerts share, else the first alert's.
   string alertname = 4;
+  // The highest severity among the entry's alerts.
   string severity = 5;
+  // The labels every alert of the entry shares.
   map<string, string> labels = 6;
+  // The annotations every alert of the entry shares.
   map<string, string> annotations = 7;
+  // The earliest start among the entry's alerts.
   google.protobuf.Timestamp starts_at = 8;
+  // When the entry's latest delivery arrived (its last seen).
   google.protobuf.Timestamp received_at = 9;
   bool read = 10;
+  // The entry's alerts: firing first, then resolved, the latest ended first.
+  // Never empty; at most 500.
+  repeated NotificationAlert alerts = 11;
+  // Alerts the latest delivery left out (Alertmanager's max_alerts): the
+  // group held alerts + truncated_alerts.
+  int32 truncated_alerts = 12;
+  // When the entry's first delivery arrived (its first seen).
+  google.protobuf.Timestamp first_received_at = 13;
+  // How many deliveries the entry collects, its repeats included.
+  int32 delivery_count = 14;
+  // When the entry resolved; unset while it fires.
+  google.protobuf.Timestamp ends_at = 15;
+}
+
+// One alert of an inbox entry, as its latest delivery reported it.
+message NotificationAlert {
+  // Alertmanager's fingerprint of the alert's labels; empty on an entry
+  // stored before entries were grouped.
+  string fingerprint = 1;
+  // firing | resolved
+  string status = 2;
+  string alertname = 3;
+  string severity = 4;
+  map<string, string> labels = 5;
+  map<string, string> annotations = 6;
+  google.protobuf.Timestamp starts_at = 7;
+  // When the alert resolved; unset while it fires.
+  google.protobuf.Timestamp ends_at = 8;
 }
 
 message ListNotificationsRequest {

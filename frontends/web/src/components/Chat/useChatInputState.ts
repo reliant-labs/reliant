@@ -146,6 +146,19 @@ export function useChatInputState({
     });
   }, [saveDraft]);
 
+  // Save `value` as the draft this composer shows as of this render, even when
+  // it is called once the composer has moved on (what was being dictated).
+  const keepDraft = useCallback((value: string) => {
+    if (draftSaveTimeoutRef.current) {
+      clearTimeout(draftSaveTimeoutRef.current);
+      draftSaveTimeoutRef.current = null;
+    }
+    if (!currentProjectId) return;
+    const store = useWorkspaceStateStore.getState();
+    if (isNewChat) store.setNewChatDraft(currentProjectId, value);
+    else store.setChatDraft(currentProjectId, currentWorktreeId ?? null, draftKey, value);
+  }, [currentProjectId, currentWorktreeId, draftKey, isNewChat]);
+
   // Replace the input with text the host supplied, saved as the draft at once
   // rather than after the debounce: the draft effect below re-reads the draft
   // whenever the worktree changes, and must not read the one this replaced.
@@ -329,6 +342,7 @@ export function useChatInputState({
     input,
     setInput,
     replaceInput,
+    keepDraft,
 
     // Workflow selection
     selectedWorkflow,

@@ -9,6 +9,7 @@
 import type { Issue, IssueDetail, IssuePlatform, IssueSort, IssueStatus, IssueStatusChange } from "@/services/controlPlane/observability/issuesTypes";
 
 import type { AskSubject } from "../AskReliant/askReliantPrompt";
+import type { InvestigationTarget } from "../AskReliant/RunInvestigation";
 
 /**
  * What a chat about an issue is handed: references only (askReliantPrompt.ts).
@@ -23,6 +24,24 @@ export function issueAskSubject(issue: Issue, detail?: Pick<IssueDetail, "latest
     latestTraceId: detail?.latestEvent?.traceId || undefined,
     firstVersion: detail?.firstRelease?.version || issue.firstRelease || issue.firstVersion || undefined,
     lastVersion: issue.lastVersion || undefined,
+  };
+}
+
+/**
+ * What Run investigation on an issue is about: the issue, as the transition
+ * its status says it went through (a regressed issue is investigated as
+ * issue.regressed, from the release it came back in), else as a new one from
+ * its first release.
+ */
+export function issueInvestigation(issue: Issue, detail?: Pick<IssueDetail, "firstRelease">): Extract<InvestigationTarget, { kind: "issue" }> {
+  const regressed = issue.status === "regressed";
+  const release = regressed ? issue.lastVersion : detail?.firstRelease?.version || issue.firstRelease || issue.firstVersion;
+  return {
+    kind: "issue",
+    issueId: issue.id,
+    env: issue.envName || null,
+    event: regressed ? "issue.regressed" : "issue.new",
+    release: release || undefined,
   };
 }
 

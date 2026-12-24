@@ -118,7 +118,7 @@ func TestWorktreeTool_RunsGitOnTheRunsMachine(t *testing.T) {
 	router := &machineRouter{home: "/home/machine-b"}
 	executor := NewRemoteExecutor(router)
 	executor.SetServerExecutor(NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{
-		Repo:       database,
+		Repo:       database.ORM(),
 		Placement:  rowreads.WithRepo(database),
 		RunMachine: NewRunMachine(router),
 	})))

@@ -162,6 +162,9 @@ func (a *CleanupActivity) cancelOrphanedToolCalls(ctx context.Context, chatID, t
 		logging.ErrorContext(ctx, "[Cleanup] Failed to list messages for tool call cleanup", "chatID", chatID, "thread", thread, "error", err)
 		return 0
 	}
+	// A voice call's spoken turns carry no tool calls; left in, they would
+	// push the agent's recent messages out of the window checked below.
+	msgs = dropTranscriptOnly(msgs)
 
 	// Group orphaned tool calls by their parent assistant message
 	// Map: assistant message ID -> list of orphaned tool calls

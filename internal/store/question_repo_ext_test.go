@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -99,7 +100,7 @@ func TestQuestionQueries(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetQuestion(%s): %v", want.ID, err)
 		}
-		twin, err := env.Repo.GetQuestionByID(ctx, want.ID)
+		twin, err := rowreads.Of(env.Repo).GetQuestionByID(ctx, want.ID)
 		if err != nil {
 			t.Fatalf("Repo.GetQuestionByID(%s): %v", want.ID, err)
 		}
@@ -127,7 +128,7 @@ func TestQuestionQueries(t *testing.T) {
 	if err := store.ResolveQuestion(ctx, env.ORM, "q-none", nil, resolvedAt); err != nil {
 		t.Fatalf("ResolveQuestion(missing) = %v, want a no-op", err)
 	}
-	twin, err := env.Repo.GetQuestionByID(ctx, "q-3")
+	twin, err := rowreads.Of(env.Repo).GetQuestionByID(ctx, "q-3")
 	if err != nil || twin.Status != core.QuestionStatusResolved || *twin.ResponseData != `{"answer":"yes"}` || !twin.ResolvedAt.Equal(resolvedAt) {
 		t.Fatalf("Repo.GetQuestionByID after resolve = %+v, %v", twin, err)
 	}

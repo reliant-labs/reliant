@@ -17,9 +17,10 @@ import Input from "../forge-ui/input";
 import Button from "@/components/forge-ui/button";
 import Badge from "../forge-ui/badge";
 import { cn } from "../../lib/utils";
+import { RELIANT_CLOUD } from "../ForgeShell/ReliantCloudBrand";
 
 /**
- * Consent for the Reliant Forge connector (/forge/mcp): which organization,
+ * Consent for the Reliant Cloud connector (/forge/mcp): which organization,
  * which projects and which forge tools an application may use as you.
  *
  * Unlike a workspace connector this reaches no machine. The application acts
@@ -57,7 +58,7 @@ export function ForgeConnectorConsent({
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [selectedConnector, setSelectedConnector] = useState("");
 
-  const [name, setName] = useState(clientName ? `${clientName} (Forge)` : "Reliant Forge");
+  const [name, setName] = useState(clientName ? `${clientName} (Reliant Cloud)` : RELIANT_CLOUD);
   const [orgId, setOrgId] = useState("");
   const [allProjects, setAllProjects] = useState(true);
   const [projects, setProjects] = useState("");
@@ -180,10 +181,10 @@ export function ForgeConnectorConsent({
         <div className="mx-auto w-12 h-12 rounded-full bg-success/10 flex items-center justify-center">
           <Check className="w-6 h-6 text-success-ink" />
         </div>
-        <h2 className="text-lg font-semibold">{displayName} is connected to Reliant Forge</h2>
+        <h2 className="text-lg font-semibold">{displayName} is connected to {RELIANT_CLOUD}</h2>
         <p className="text-sm text-muted-foreground">
           You can return to {displayName} and try again. Narrow or revoke this access any time
-          from Settings → Access tokens (Reliant Forge connectors).
+          from Settings → Access tokens ({RELIANT_CLOUD} connectors).
         </p>
       </div>
     );
@@ -193,7 +194,7 @@ export function ForgeConnectorConsent({
     <div className="max-w-2xl mx-auto py-8 space-y-6">
       <div>
         <h1 className="text-xl font-semibold mb-2">
-          Allow {displayName} to use Reliant Forge?
+          Allow {displayName} to use {RELIANT_CLOUD}?
         </h1>
         <p className="text-sm text-muted-foreground">
           {displayName} will read your apps&apos; monitoring, releases and environments as you
@@ -215,7 +216,7 @@ export function ForgeConnectorConsent({
             size="sm"
             onClick={() => setMode("existing")}
           >
-            Use an existing Forge connector
+            Use an existing {RELIANT_CLOUD} connector
           </Button>
           <Button
             variant={mode === "new" ? "primary" : "outline"}
@@ -261,7 +262,7 @@ export function ForgeConnectorConsent({
 
       {mode === "new" && (
         <div className="border border-border/40 rounded-lg p-6 space-y-5">
-          <h2 className="font-medium">New Forge connector</h2>
+          <h2 className="font-medium">New {RELIANT_CLOUD} connector</h2>
 
           <div className="space-y-2">
             <label className="text-sm font-medium" htmlFor="forge-connector-name">

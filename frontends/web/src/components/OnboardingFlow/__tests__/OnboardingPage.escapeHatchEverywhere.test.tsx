@@ -121,18 +121,23 @@ const PLAN_FOR_STEP: Record<
     plan: { compute: "cloud_paid", modelProvider: "anthropic" },
     facts: OWES_MONEY,
   },
-  "finish": {
+  "brief": {
     plan: { compute: "local_daemon", modelProvider: "anthropic" },
     facts: ENTITLED,
   },
+  "finish": {
+    plan: { compute: "local_daemon", modelProvider: "anthropic", brief: "on" },
+    facts: ENTITLED,
+  },
   "project-choice": {
-    plan: { compute: "cloud_free_trial", modelProvider: "anthropic" },
+    plan: { compute: "cloud_free_trial", modelProvider: "anthropic", brief: "on" },
     facts: ENTITLED,
   },
   "github-connect": {
     plan: {
       compute: "cloud_free_trial",
       modelProvider: "anthropic",
+      brief: "on",
       intent: "existing_codebase",
     },
     facts: ENTITLED,

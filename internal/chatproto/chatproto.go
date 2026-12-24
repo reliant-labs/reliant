@@ -95,6 +95,7 @@ func Chat(c *core.Chat) *reliantv1.Chat {
 	proto.ProjectGroupId = c.ProjectGroupID
 	proto.SourceGeneralChatId = c.SourceGeneralChatID
 	proto.GeneralChat = c.GeneralChat
+	proto.PhoneChat = c.PhoneChat
 	return proto
 }
 

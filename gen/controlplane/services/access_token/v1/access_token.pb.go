@@ -23,6 +23,7 @@
 package controlplanev1
 
 import (
+	v1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -250,7 +251,15 @@ type GrantEnvironment struct {
 	Protected bool `protobuf:"varint,3,opt,name=protected,proto3" json:"protected,omitempty"`
 	// grantable is what the CALLER may grant on this environment: what they
 	// hold org-wide or bound to it, limited to environment_scopes.
-	Grantable     []string `protobuf:"bytes,4,rep,name=grantable,proto3" json:"grantable,omitempty"`
+	Grantable []string `protobuf:"bytes,4,rep,name=grantable,proto3" json:"grantable,omitempty"`
+	// project is the app the environment belongs to: its forge.yaml `name`
+	// (deploy_environments.project, DeployApp.name). Several apps each have a
+	// `dev`, so name alone does not tell environments apart. Empty for an
+	// environment recorded before environments carried their app.
+	Project string `protobuf:"bytes,5,opt,name=project,proto3" json:"project,omitempty"`
+	// kind is the environment's kind (persistent, preview, local,
+	// self_managed). UNSPECIFIED only for a kind this server does not know.
+	Kind          v1.DeployEnvironmentKind `protobuf:"varint,6,opt,name=kind,proto3,enum=controlplane.v1.DeployEnvironmentKind" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -311,6 +320,20 @@ func (x *GrantEnvironment) GetGrantable() []string {
 		return x.Grantable
 	}
 	return nil
+}
+
+func (x *GrantEnvironment) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *GrantEnvironment) GetKind() v1.DeployEnvironmentKind {
+	if x != nil {
+		return x.Kind
+	}
+	return v1.DeployEnvironmentKind(0)
 }
 
 // EnvironmentGrantSet is the COMPLETE set of a member's environment-bound
@@ -416,8 +439,9 @@ type ListOrgMemberGrantsResponse struct {
 	// UI renders anything outside it as disabled rather than letting a member
 	// attempt an edit the server will refuse. These are ORG-WIDE grants.
 	Grantable []string `protobuf:"bytes,2,rep,name=grantable,proto3" json:"grantable,omitempty"`
-	// environments are the org's live environments, by name, each with what
-	// the caller may grant on it.
+	// environments are the org's live environments, by app (project) and then
+	// by name, those with no app last, each with what the caller may grant on
+	// it.
 	Environments []*GrantEnvironment `protobuf:"bytes,3,rep,name=environments,proto3" json:"environments,omitempty"`
 	// environment_scopes are the permissions that may be bound to one
 	// environment (orggrants.EnvScopes); any other permission is org-wide only.
@@ -2315,7 +2339,7 @@ var File_services_access_token_v1_access_token_proto protoreflect.FileDescriptor
 
 const file_services_access_token_v1_access_token_proto_rawDesc = "" +
 	"\n" +
-	"+services/access_token/v1/access_token.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbf\x01\n" +
+	"+services/access_token/v1/access_token.proto\x12\x0fcontrolplane.v1\x1a\x1ccontrolplane/v1/deploy.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbf\x01\n" +
 	"\x0fOrgMemberGrants\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x12\n" +
@@ -2324,12 +2348,14 @@ const file_services_access_token_v1_access_token_proto_rawDesc = "" +
 	"\x12environment_grants\x18\x05 \x03(\v2\".controlplane.v1.EnvironmentGrantsR\x11environmentGrants\"R\n" +
 	"\x11EnvironmentGrants\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x16\n" +
-	"\x06scopes\x18\x02 \x03(\tR\x06scopes\"r\n" +
+	"\x06scopes\x18\x02 \x03(\tR\x06scopes\"\xc8\x01\n" +
 	"\x10GrantEnvironment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
 	"\tprotected\x18\x03 \x01(\bR\tprotected\x12\x1c\n" +
-	"\tgrantable\x18\x04 \x03(\tR\tgrantable\"]\n" +
+	"\tgrantable\x18\x04 \x03(\tR\tgrantable\x12\x18\n" +
+	"\aproject\x18\x05 \x01(\tR\aproject\x12:\n" +
+	"\x04kind\x18\x06 \x01(\x0e2&.controlplane.v1.DeployEnvironmentKindR\x04kind\"]\n" +
 	"\x13EnvironmentGrantSet\x12F\n" +
 	"\fenvironments\x18\x01 \x03(\v2\".controlplane.v1.EnvironmentGrantsR\fenvironments\"C\n" +
 	"\x1aListOrgMemberGrantsRequest\x12\x1a\n" +
@@ -2555,71 +2581,73 @@ var file_services_access_token_v1_access_token_proto_goTypes = []any{
 	(*ExchangeTokenResponse)(nil),          // 33: controlplane.v1.ExchangeTokenResponse
 	(*ExchangeFederatedTokenRequest)(nil),  // 34: controlplane.v1.ExchangeFederatedTokenRequest
 	(*ExchangeFederatedTokenResponse)(nil), // 35: controlplane.v1.ExchangeFederatedTokenResponse
-	(*timestamppb.Timestamp)(nil),          // 36: google.protobuf.Timestamp
+	(v1.DeployEnvironmentKind)(0),          // 36: controlplane.v1.DeployEnvironmentKind
+	(*timestamppb.Timestamp)(nil),          // 37: google.protobuf.Timestamp
 }
 var file_services_access_token_v1_access_token_proto_depIdxs = []int32{
 	2,  // 0: controlplane.v1.OrgMemberGrants.environment_grants:type_name -> controlplane.v1.EnvironmentGrants
-	2,  // 1: controlplane.v1.EnvironmentGrantSet.environments:type_name -> controlplane.v1.EnvironmentGrants
-	1,  // 2: controlplane.v1.ListOrgMemberGrantsResponse.members:type_name -> controlplane.v1.OrgMemberGrants
-	3,  // 3: controlplane.v1.ListOrgMemberGrantsResponse.environments:type_name -> controlplane.v1.GrantEnvironment
-	4,  // 4: controlplane.v1.UpdateOrgMemberGrantsRequest.environment_grants:type_name -> controlplane.v1.EnvironmentGrantSet
-	1,  // 5: controlplane.v1.UpdateOrgMemberGrantsResponse.member:type_name -> controlplane.v1.OrgMemberGrants
-	36, // 6: controlplane.v1.AccessToken.created_at:type_name -> google.protobuf.Timestamp
-	36, // 7: controlplane.v1.AccessToken.expires_at:type_name -> google.protobuf.Timestamp
-	36, // 8: controlplane.v1.AccessToken.last_used_at:type_name -> google.protobuf.Timestamp
-	36, // 9: controlplane.v1.AccessToken.revoked_at:type_name -> google.protobuf.Timestamp
-	9,  // 10: controlplane.v1.AccessToken.resource:type_name -> controlplane.v1.ResourceBinding
-	36, // 11: controlplane.v1.CreateTokenRequest.expires_at:type_name -> google.protobuf.Timestamp
-	9,  // 12: controlplane.v1.CreateTokenRequest.resource:type_name -> controlplane.v1.ResourceBinding
-	10, // 13: controlplane.v1.CreateTokenResponse.token:type_name -> controlplane.v1.AccessToken
-	10, // 14: controlplane.v1.ListTokensResponse.tokens:type_name -> controlplane.v1.AccessToken
-	10, // 15: controlplane.v1.RevokeTokenResponse.token:type_name -> controlplane.v1.AccessToken
-	36, // 16: controlplane.v1.CreateMyTokenRequest.expires_at:type_name -> google.protobuf.Timestamp
-	9,  // 17: controlplane.v1.CreateMyTokenRequest.resource:type_name -> controlplane.v1.ResourceBinding
-	10, // 18: controlplane.v1.CreateMyTokenResponse.token:type_name -> controlplane.v1.AccessToken
-	10, // 19: controlplane.v1.ListMyTokensResponse.tokens:type_name -> controlplane.v1.AccessToken
-	36, // 20: controlplane.v1.CLILogin.created_at:type_name -> google.protobuf.Timestamp
-	36, // 21: controlplane.v1.CLILogin.expires_at:type_name -> google.protobuf.Timestamp
-	36, // 22: controlplane.v1.CLILogin.last_used_at:type_name -> google.protobuf.Timestamp
-	36, // 23: controlplane.v1.CLILogin.revoked_at:type_name -> google.protobuf.Timestamp
-	25, // 24: controlplane.v1.ListMyCLILoginsResponse.logins:type_name -> controlplane.v1.CLILogin
-	10, // 25: controlplane.v1.UpdateMyTokenResponse.token:type_name -> controlplane.v1.AccessToken
-	10, // 26: controlplane.v1.ExchangeTokenResponse.token:type_name -> controlplane.v1.AccessToken
-	0,  // 27: controlplane.v1.ExchangeFederatedTokenRequest.provider:type_name -> controlplane.v1.FederationProvider
-	36, // 28: controlplane.v1.ExchangeFederatedTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	11, // 29: controlplane.v1.AccessTokenService.CreateToken:input_type -> controlplane.v1.CreateTokenRequest
-	13, // 30: controlplane.v1.AccessTokenService.ListTokens:input_type -> controlplane.v1.ListTokensRequest
-	15, // 31: controlplane.v1.AccessTokenService.RevokeToken:input_type -> controlplane.v1.RevokeTokenRequest
-	17, // 32: controlplane.v1.AccessTokenService.CreateMyToken:input_type -> controlplane.v1.CreateMyTokenRequest
-	19, // 33: controlplane.v1.AccessTokenService.ListMyTokens:input_type -> controlplane.v1.ListMyTokensRequest
-	21, // 34: controlplane.v1.AccessTokenService.RevokeMyToken:input_type -> controlplane.v1.RevokeMyTokenRequest
-	30, // 35: controlplane.v1.AccessTokenService.UpdateMyToken:input_type -> controlplane.v1.UpdateMyTokenRequest
-	23, // 36: controlplane.v1.AccessTokenService.ResetDaemonScopePolicy:input_type -> controlplane.v1.ResetDaemonScopePolicyRequest
-	26, // 37: controlplane.v1.AccessTokenService.ListMyCLILogins:input_type -> controlplane.v1.ListMyCLILoginsRequest
-	28, // 38: controlplane.v1.AccessTokenService.RevokeMyCLILogin:input_type -> controlplane.v1.RevokeMyCLILoginRequest
-	32, // 39: controlplane.v1.AccessTokenService.ExchangeToken:input_type -> controlplane.v1.ExchangeTokenRequest
-	34, // 40: controlplane.v1.AccessTokenService.ExchangeFederatedToken:input_type -> controlplane.v1.ExchangeFederatedTokenRequest
-	5,  // 41: controlplane.v1.AccessTokenService.ListOrgMemberGrants:input_type -> controlplane.v1.ListOrgMemberGrantsRequest
-	7,  // 42: controlplane.v1.AccessTokenService.UpdateOrgMemberGrants:input_type -> controlplane.v1.UpdateOrgMemberGrantsRequest
-	12, // 43: controlplane.v1.AccessTokenService.CreateToken:output_type -> controlplane.v1.CreateTokenResponse
-	14, // 44: controlplane.v1.AccessTokenService.ListTokens:output_type -> controlplane.v1.ListTokensResponse
-	16, // 45: controlplane.v1.AccessTokenService.RevokeToken:output_type -> controlplane.v1.RevokeTokenResponse
-	18, // 46: controlplane.v1.AccessTokenService.CreateMyToken:output_type -> controlplane.v1.CreateMyTokenResponse
-	20, // 47: controlplane.v1.AccessTokenService.ListMyTokens:output_type -> controlplane.v1.ListMyTokensResponse
-	22, // 48: controlplane.v1.AccessTokenService.RevokeMyToken:output_type -> controlplane.v1.RevokeMyTokenResponse
-	31, // 49: controlplane.v1.AccessTokenService.UpdateMyToken:output_type -> controlplane.v1.UpdateMyTokenResponse
-	24, // 50: controlplane.v1.AccessTokenService.ResetDaemonScopePolicy:output_type -> controlplane.v1.ResetDaemonScopePolicyResponse
-	27, // 51: controlplane.v1.AccessTokenService.ListMyCLILogins:output_type -> controlplane.v1.ListMyCLILoginsResponse
-	29, // 52: controlplane.v1.AccessTokenService.RevokeMyCLILogin:output_type -> controlplane.v1.RevokeMyCLILoginResponse
-	33, // 53: controlplane.v1.AccessTokenService.ExchangeToken:output_type -> controlplane.v1.ExchangeTokenResponse
-	35, // 54: controlplane.v1.AccessTokenService.ExchangeFederatedToken:output_type -> controlplane.v1.ExchangeFederatedTokenResponse
-	6,  // 55: controlplane.v1.AccessTokenService.ListOrgMemberGrants:output_type -> controlplane.v1.ListOrgMemberGrantsResponse
-	8,  // 56: controlplane.v1.AccessTokenService.UpdateOrgMemberGrants:output_type -> controlplane.v1.UpdateOrgMemberGrantsResponse
-	43, // [43:57] is the sub-list for method output_type
-	29, // [29:43] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	36, // 1: controlplane.v1.GrantEnvironment.kind:type_name -> controlplane.v1.DeployEnvironmentKind
+	2,  // 2: controlplane.v1.EnvironmentGrantSet.environments:type_name -> controlplane.v1.EnvironmentGrants
+	1,  // 3: controlplane.v1.ListOrgMemberGrantsResponse.members:type_name -> controlplane.v1.OrgMemberGrants
+	3,  // 4: controlplane.v1.ListOrgMemberGrantsResponse.environments:type_name -> controlplane.v1.GrantEnvironment
+	4,  // 5: controlplane.v1.UpdateOrgMemberGrantsRequest.environment_grants:type_name -> controlplane.v1.EnvironmentGrantSet
+	1,  // 6: controlplane.v1.UpdateOrgMemberGrantsResponse.member:type_name -> controlplane.v1.OrgMemberGrants
+	37, // 7: controlplane.v1.AccessToken.created_at:type_name -> google.protobuf.Timestamp
+	37, // 8: controlplane.v1.AccessToken.expires_at:type_name -> google.protobuf.Timestamp
+	37, // 9: controlplane.v1.AccessToken.last_used_at:type_name -> google.protobuf.Timestamp
+	37, // 10: controlplane.v1.AccessToken.revoked_at:type_name -> google.protobuf.Timestamp
+	9,  // 11: controlplane.v1.AccessToken.resource:type_name -> controlplane.v1.ResourceBinding
+	37, // 12: controlplane.v1.CreateTokenRequest.expires_at:type_name -> google.protobuf.Timestamp
+	9,  // 13: controlplane.v1.CreateTokenRequest.resource:type_name -> controlplane.v1.ResourceBinding
+	10, // 14: controlplane.v1.CreateTokenResponse.token:type_name -> controlplane.v1.AccessToken
+	10, // 15: controlplane.v1.ListTokensResponse.tokens:type_name -> controlplane.v1.AccessToken
+	10, // 16: controlplane.v1.RevokeTokenResponse.token:type_name -> controlplane.v1.AccessToken
+	37, // 17: controlplane.v1.CreateMyTokenRequest.expires_at:type_name -> google.protobuf.Timestamp
+	9,  // 18: controlplane.v1.CreateMyTokenRequest.resource:type_name -> controlplane.v1.ResourceBinding
+	10, // 19: controlplane.v1.CreateMyTokenResponse.token:type_name -> controlplane.v1.AccessToken
+	10, // 20: controlplane.v1.ListMyTokensResponse.tokens:type_name -> controlplane.v1.AccessToken
+	37, // 21: controlplane.v1.CLILogin.created_at:type_name -> google.protobuf.Timestamp
+	37, // 22: controlplane.v1.CLILogin.expires_at:type_name -> google.protobuf.Timestamp
+	37, // 23: controlplane.v1.CLILogin.last_used_at:type_name -> google.protobuf.Timestamp
+	37, // 24: controlplane.v1.CLILogin.revoked_at:type_name -> google.protobuf.Timestamp
+	25, // 25: controlplane.v1.ListMyCLILoginsResponse.logins:type_name -> controlplane.v1.CLILogin
+	10, // 26: controlplane.v1.UpdateMyTokenResponse.token:type_name -> controlplane.v1.AccessToken
+	10, // 27: controlplane.v1.ExchangeTokenResponse.token:type_name -> controlplane.v1.AccessToken
+	0,  // 28: controlplane.v1.ExchangeFederatedTokenRequest.provider:type_name -> controlplane.v1.FederationProvider
+	37, // 29: controlplane.v1.ExchangeFederatedTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	11, // 30: controlplane.v1.AccessTokenService.CreateToken:input_type -> controlplane.v1.CreateTokenRequest
+	13, // 31: controlplane.v1.AccessTokenService.ListTokens:input_type -> controlplane.v1.ListTokensRequest
+	15, // 32: controlplane.v1.AccessTokenService.RevokeToken:input_type -> controlplane.v1.RevokeTokenRequest
+	17, // 33: controlplane.v1.AccessTokenService.CreateMyToken:input_type -> controlplane.v1.CreateMyTokenRequest
+	19, // 34: controlplane.v1.AccessTokenService.ListMyTokens:input_type -> controlplane.v1.ListMyTokensRequest
+	21, // 35: controlplane.v1.AccessTokenService.RevokeMyToken:input_type -> controlplane.v1.RevokeMyTokenRequest
+	30, // 36: controlplane.v1.AccessTokenService.UpdateMyToken:input_type -> controlplane.v1.UpdateMyTokenRequest
+	23, // 37: controlplane.v1.AccessTokenService.ResetDaemonScopePolicy:input_type -> controlplane.v1.ResetDaemonScopePolicyRequest
+	26, // 38: controlplane.v1.AccessTokenService.ListMyCLILogins:input_type -> controlplane.v1.ListMyCLILoginsRequest
+	28, // 39: controlplane.v1.AccessTokenService.RevokeMyCLILogin:input_type -> controlplane.v1.RevokeMyCLILoginRequest
+	32, // 40: controlplane.v1.AccessTokenService.ExchangeToken:input_type -> controlplane.v1.ExchangeTokenRequest
+	34, // 41: controlplane.v1.AccessTokenService.ExchangeFederatedToken:input_type -> controlplane.v1.ExchangeFederatedTokenRequest
+	5,  // 42: controlplane.v1.AccessTokenService.ListOrgMemberGrants:input_type -> controlplane.v1.ListOrgMemberGrantsRequest
+	7,  // 43: controlplane.v1.AccessTokenService.UpdateOrgMemberGrants:input_type -> controlplane.v1.UpdateOrgMemberGrantsRequest
+	12, // 44: controlplane.v1.AccessTokenService.CreateToken:output_type -> controlplane.v1.CreateTokenResponse
+	14, // 45: controlplane.v1.AccessTokenService.ListTokens:output_type -> controlplane.v1.ListTokensResponse
+	16, // 46: controlplane.v1.AccessTokenService.RevokeToken:output_type -> controlplane.v1.RevokeTokenResponse
+	18, // 47: controlplane.v1.AccessTokenService.CreateMyToken:output_type -> controlplane.v1.CreateMyTokenResponse
+	20, // 48: controlplane.v1.AccessTokenService.ListMyTokens:output_type -> controlplane.v1.ListMyTokensResponse
+	22, // 49: controlplane.v1.AccessTokenService.RevokeMyToken:output_type -> controlplane.v1.RevokeMyTokenResponse
+	31, // 50: controlplane.v1.AccessTokenService.UpdateMyToken:output_type -> controlplane.v1.UpdateMyTokenResponse
+	24, // 51: controlplane.v1.AccessTokenService.ResetDaemonScopePolicy:output_type -> controlplane.v1.ResetDaemonScopePolicyResponse
+	27, // 52: controlplane.v1.AccessTokenService.ListMyCLILogins:output_type -> controlplane.v1.ListMyCLILoginsResponse
+	29, // 53: controlplane.v1.AccessTokenService.RevokeMyCLILogin:output_type -> controlplane.v1.RevokeMyCLILoginResponse
+	33, // 54: controlplane.v1.AccessTokenService.ExchangeToken:output_type -> controlplane.v1.ExchangeTokenResponse
+	35, // 55: controlplane.v1.AccessTokenService.ExchangeFederatedToken:output_type -> controlplane.v1.ExchangeFederatedTokenResponse
+	6,  // 56: controlplane.v1.AccessTokenService.ListOrgMemberGrants:output_type -> controlplane.v1.ListOrgMemberGrantsResponse
+	8,  // 57: controlplane.v1.AccessTokenService.UpdateOrgMemberGrants:output_type -> controlplane.v1.UpdateOrgMemberGrantsResponse
+	44, // [44:58] is the sub-list for method output_type
+	30, // [30:44] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_services_access_token_v1_access_token_proto_init() }

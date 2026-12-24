@@ -7,7 +7,9 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 	"github.com/reliant-labs/reliant/internal/workflow/requirements"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -26,6 +28,17 @@ const preflightRequirementsUnmetErrType = requirements.UnmetErrType
 // preflightRequirementsTimeout bounds one attempt: the machine probe
 // (ls-remote of each repo) plus each connection lookup.
 const preflightRequirementsTimeout = 5 * time.Minute
+
+// requirementsMachineWaitBudget is how long a run waits, over all its checks,
+// for a machine that is not taking new work: as long as a run step does, and
+// past the longest a restarting machine asks for (a ten-minute drain plus
+// toolexec.DaemonRestartBudget).
+const requirementsMachineWaitBudget = types.RunStepMachineWaitBudget
+
+// requirementsRecheckMax bounds the timer between those checks. A machine
+// that gives up on a drain takes work again without reconnecting, so no
+// signal wakes the run, and it may drain again five minutes later.
+const requirementsRecheckMax = time.Minute
 
 // checkRequirements runs the requirements preflight for a root run whose
 // workflow declares `requires:`, after the machine preflight and before graph
@@ -64,7 +77,7 @@ func checkRequirements(ctx workflow.Context, input WorkflowInput, execCtx *Execu
 			in["daemon_selector"] = target["daemon_selector"]
 		}
 	}
-	err := workflow.ExecuteActivity(requirementsActivityCtx(ctx), PreflightRequirementsActivityName, in).Get(ctx, nil)
+	err := runRequirementsCheck(ctx, in)
 	if err == nil {
 		return nil
 	}
@@ -74,6 +87,55 @@ func checkRequirements(ctx workflow.Context, input WorkflowInput, execCtx *Execu
 	msg := requirementsFailureMessage(err)
 	notifyWorkflowError(ctx, input.ChatID, workflowID, input.WorkflowName, thread, "requirements_unmet", msg)
 	return fmt.Errorf("preflight requirements: %s", msg)
+}
+
+// requirementsCheckResult is what the workflow reads of the activity's output
+// (handlers.PreflightRequirementsOutput).
+type requirementsCheckResult struct {
+	Waiting     bool        `json:"waiting"`
+	FailedSince interface{} `json:"failed_since"`
+}
+
+// runRequirementsCheck runs the check, and while it reports the machine is
+// not taking new work, sleeps on a durable timer and checks again, for up to
+// requirementsMachineWaitBudget. The machine's connect signal cuts a sleep
+// short, and a user who continues without the machine ends the wait
+// (awaitMachineChange).
+//
+// No version gate: only a check asked with machine_wait reports waiting, so
+// no history recorded before it holds a result that leads to the timer.
+func runRequirementsCheck(ctx workflow.Context, base map[string]interface{}) error {
+	in := make(map[string]interface{}, len(base)+5)
+	for k, v := range base {
+		in[k] = v
+	}
+	in["machine_wait"] = true
+	in["wait_budget_seconds"] = int(requirementsMachineWaitBudget / time.Second)
+	actCtx := requirementsActivityCtx(ctx)
+	waitStart := workflow.Now(ctx)
+	recheck := machineRecheckFirst
+	for {
+		var out requirementsCheckResult
+		if err := workflow.ExecuteActivity(actCtx, PreflightRequirementsActivityName, in).Get(ctx, &out); err != nil {
+			return err
+		}
+		if !out.Waiting {
+			return nil
+		}
+		signaled, abandon, err := awaitMachineChange(ctx, workflow.GetSignalChannel(ctx, machinewait.SignalName), recheck)
+		if err != nil {
+			return err
+		}
+		if abandon {
+			return errMachineWaitAbandoned()
+		}
+		if !signaled {
+			recheck = min(recheck*2, requirementsRecheckMax)
+		}
+		in["rechecking"] = true
+		in["failed_since"] = out.FailedSince
+		in["final"] = workflow.Now(ctx).Sub(waitStart) >= requirementsMachineWaitBudget
+	}
 }
 
 // requirementsActivityCtx is the activity options of a requirements check: a
@@ -198,7 +260,7 @@ func (p *placedRequirements) check(callerCtx workflow.Context, sel *DaemonSelect
 		in[k] = v
 	}
 	in["daemon_selector"] = map[string]interface{}{"id": sel.ID}
-	err := workflow.ExecuteActivity(requirementsActivityCtx(callerCtx), PreflightRequirementsActivityName, in).Get(callerCtx, nil)
+	err := runRequirementsCheck(callerCtx, in)
 	if err == nil {
 		return nil
 	}

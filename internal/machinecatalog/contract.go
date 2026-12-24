@@ -55,8 +55,8 @@ type Store interface {
 	UpsertProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) error
 }
 
-// Tx opens the transaction a sync runs in. *db.Repo satisfies it, and is what
-// production hands over: its RunTx is the retry ladder.
+// Tx opens the transaction a sync runs in. *orm.Client satisfies it, and is
+// what production hands over.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }

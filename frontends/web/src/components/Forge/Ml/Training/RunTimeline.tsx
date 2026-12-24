@@ -15,7 +15,7 @@ import { MlCheckpointStatus, MlPhaseKind, MlPhaseState, MlSubjectKind, type MlCh
 import { cn } from "@/lib/utils";
 
 import { endReasonOf, fmtDuration, fmtStep, fmtTime, Gantt, GANTT_STATES, mlHref, num, phaseStateOf, subjectHref, tsMs, type GanttMark, type GanttRow, type GanttSpan, type GanttStateStyle } from "../kit";
-import { attemptEndMs, isFailure } from "./trainingModel";
+import { attemptEndMs, attemptGpus, attemptNoun, isFailure, isRayRun, rayPods, rayTracked } from "./trainingModel";
 
 export type TimelineAxis = "time" | "step";
 
@@ -55,6 +55,8 @@ export function timelineRows(run: MlRun, checkpoints: readonly MlCheckpoint[], a
   const timeTo = tsMs(run.endedAt) ?? runEnd;
   const sftLike = run.phases.find((p) => p.kind === MlPhaseKind.SFT) ?? run.phases[0];
   const stepTo = Math.max(1, ...run.phases.map((p) => num(p.totalSteps)));
+  const ray = isRayRun(run);
+  const noun = attemptNoun(run);
 
   for (const p of run.phases) {
     const isEval = p.kind === MlPhaseKind.EVAL;
@@ -62,17 +64,18 @@ export function timelineRows(run: MlRun, checkpoints: readonly MlCheckpoint[], a
     const marks: GanttMark[] = [];
     for (const a of p.attempts) {
       const end = endReasonOf(a.endReason);
-      const title = attemptTitle(p, a.n, now);
+      const title = attemptTitle(run, p, a.n, now);
+      const short = ray ? `cluster ${a.n}` : `a${a.n}`;
       const href = attemptHref(p.key, a.n);
       if (axis === "time") {
         let labelled = false;
         for (const s of mergeSpans(a.spans)) {
-          const label = !labelled && (s.state === "running" || s.state === "stalled") && !isEval ? `a${a.n}` : undefined;
+          const label = !labelled && (s.state === "running" || s.state === "stalled") && !isEval ? short : undefined;
           if (label) labelled = true;
           spans.push({ ...s, label, title: `${title}\n${s.state}${s.label ? `: ${s.label}` : ""}`, href });
         }
         const ended = tsMs(a.endedAt);
-        if (ended !== null) marks.push({ at: ended, label: end.label, tone: end.tone, shape: isFailure(a) ? "cross" : "dot", title: `a${a.n}: ${end.label}${a.endDetail ? ` — ${a.endDetail}` : ""}`, href });
+        if (ended !== null) marks.push({ at: ended, label: end.label, tone: end.tone, shape: isFailure(a) ? "cross" : "dot", title: `${short}: ${end.label}${a.endDetail ? ` — ${a.endDetail}` : ""}`, href });
       } else if (!isEval) {
         const lost = num(a.stepsLost);
         const startStep = num(a.startStep);
@@ -114,7 +117,7 @@ export function timelineRows(run: MlRun, checkpoints: readonly MlCheckpoint[], a
       id: p.key,
       label: (
         <span title={`${p.label || p.key}: ${st.label}`}>
-          {p.key} <span className="text-meta text-ink-muted">{p.state === MlPhaseState.PENDING ? `pending${p.dependsOn.length ? ` on ${p.dependsOn.join(", ")}` : ""}` : p.attempts.length > 1 ? `${p.attempts.length} attempts` : st.label.toLowerCase()}</span>
+          {p.key} <span className="text-meta text-ink-muted">{p.state === MlPhaseState.PENDING ? `pending${p.dependsOn.length ? ` on ${p.dependsOn.join(", ")}` : ""}` : p.attempts.length > 1 ? `${p.attempts.length} ${noun}s` : st.label.toLowerCase()}</span>
         </span>
       ),
       spans,
@@ -154,11 +157,21 @@ export function mergeSpans(spans: readonly MlTimeSpan[]): { start: number; end: 
   return out;
 }
 
-function attemptTitle(p: MlPhase, n: number, now: number): string {
+function attemptTitle(run: MlRun, p: MlPhase, n: number, now: number): string {
   const a = p.attempts.find((x) => x.n === n)!;
   const start = tsMs(a.runningAt) ?? tsMs(a.queuedAt);
   const dur = start !== null ? (attemptEndMs(a, now) - start) / 1000 : Number.NaN;
   const end = endReasonOf(a.endReason);
+  if (isRayRun(run)) {
+    // A Ray cluster: no nodes or ranks are collected, steps only through forge's SDK; its world size is its pods.
+    const gpus = attemptGpus(run, p, a);
+    return [
+      `${p.key} Ray cluster ${n} · ${fmtDuration(dur)}`,
+      ...(rayTracked(run) ? [`steps ${fmtStep(a.startStep)} → ${fmtStep(a.endStep)}${num(a.stepsLost) ? ` · ${fmtStep(a.stepsLost)} lost` : ""}`] : []),
+      `${end.label}${a.endDetail ? `: ${a.endDetail}` : ""}`,
+      `${rayPods(a.worldSize)} · ${gpus ? `${gpus} GPUs` : "no GPUs"}`,
+    ].join("\n");
+  }
   return [
     `${p.key} attempt ${n} · ${fmtDuration(dur)}`,
     `steps ${fmtStep(a.startStep)} → ${fmtStep(a.endStep)}${num(a.stepsLost) ? ` · ${fmtStep(a.stepsLost)} lost` : ""}`,

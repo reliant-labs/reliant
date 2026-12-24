@@ -18,11 +18,11 @@ func newMCPService(t *testing.T, repo Repository, router Router) *Service {
 	t.Helper()
 	configs, ok := repo.(ProjectConfigs)
 	if !ok {
-		configs = store.NewProjectConfigExtStore(repo.(interface{ ORM() *orm.Client }).ORM())
+		configs = store.NewProjectConfigExtStore(repo.(orm.Context))
 	}
 	var rows ProjectReader
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
-		rows = store.NewProjectExtStore(r.ORM())
+	if o, ok := repo.(orm.Context); ok {
+		rows = store.NewProjectExtStore(o)
 	} else if r, ok := repo.(ProjectReader); ok {
 		rows = r
 	}

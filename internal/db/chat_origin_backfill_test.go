@@ -67,7 +67,7 @@ func TestChatOriginMigrationBackfillsFromLaunchEvent(t *testing.T) {
 	// An adopted automation run stays listed after the backfill.
 	createActivityTestChat(t, repo, "bf-adopted")
 	recordLaunchEvent(t, repo, "bf-adopted", core.TriggerEventKindIntegration, &triggerID, now)
-	_, err := repo.SetChatAdopted(ctx, "bf-adopted", "test-user", true)
+	_, err := chatWrites(repo).SetChatAdopted(ctx, "bf-adopted", "test-user", true)
 	require.NoError(t, err)
 
 	// Put the database back where it was before the migration: no origin

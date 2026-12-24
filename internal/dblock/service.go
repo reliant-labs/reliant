@@ -9,12 +9,11 @@
 // it protects (store.LockProjectCatalog, store.LockMachineCheckouts, ...), and
 // must run inside the caller's transaction.
 //
-// forge:provided because Deps.Sessions is the repo's session pool, which no
-// graph node produces. forge's orm.Context resolution does not apply: the
-// pool is a *sql.DB of dedicated sessions, not the ORM, and *db.Repo cannot
-// be the node that satisfies Sessions because it builds its own locker from
-// that pool (a cycle). The providers that lock (providers_api.go) and db.Repo
-// build it with dblock.New(Deps).
+// forge:provided: the app's NewDBLocks provider builds the one Service a
+// process uses over its Sessions node (the database's session pool), and the
+// jobs that elect a leader take that Service as a dependency. Deps.Sessions is
+// a pool of dedicated sessions, not the ORM, so forge's generated test harness
+// has nothing to fill it with; a test builds New(Deps) over the pool it means.
 //
 //forge:provided
 package dblock
@@ -49,6 +48,9 @@ const (
 	// ConnectionEventRetention elects the replica that prunes connection audit
 	// rows past their retention.
 	ConnectionEventRetention Key = 0x7265_6c69_616e_7405 // "reliant\x05"
+	// PhoneChatMarking elects the replica that marks the phone chats that
+	// lack chats.phone_chat.
+	PhoneChatMarking Key = 0x7265_6c69_616e_7406 // "reliant\x06"
 )
 
 // Deps is what the lock service is built from.

@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // legacyEpisodes is the Inbox's firings as it read them before InboxEpisodes:
@@ -67,7 +68,7 @@ func (f *inboxFixture) inboxWithFirings(t *testing.T, firings Firings) *Service 
 	t.Helper()
 	d := realDeps(f.repo)
 	d.Firings = firings
-	d.Storage = realStorage(f.repo)
+	d.Storage = realStorage(catalogpintest.Repo(t, f.repo))
 	return NewTestInbox(t, withDeps(d))
 }
 
@@ -263,4 +264,29 @@ func TestListInbox_EpisodeReadsDoNotReturnEverySkippedFiring(t *testing.T) {
 	// firings for the attention-filtered episode.
 	assert.LessOrEqual(t, counting.rows["noisy"], 2*2+triggers.HealthWindow,
 		"the Inbox's episode reads must not return the episode's %d skipped firings", skipped)
+}
+
+// A run that completed into a declared outcome: skipped did not do its work,
+// so it does not end a failure streak: the automation is still listed as
+// failing, from its first failure. Only a run that succeeded takes it off.
+func TestListInbox_ASkippedRunDoesNotEndAFailureStreak(t *testing.T) {
+	f := newInboxFixture(t)
+	f.trigger(t, "skips")
+	base := time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC)
+	f.runFiring(t, "skips-fail-1", "skips", base, true)
+	f.runFiring(t, "skips-fail-2", "skips", base.Add(time.Minute), true)
+	f.runFiring(t, "skips-skip", "skips", base.Add(2*time.Minute), false)
+	require.NoError(t, store.SetLaunchEventRunOutcome(f.ctx, f.repo.ORM(), "chat-skips-skip", core.RunOutcomeSkipped))
+
+	failing := func() []*reliantv1.InboxItem {
+		t.Helper()
+		return inboxByKind(f.list(t, nil).Items, reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING)
+	}
+	items := failing()
+	require.Len(t, items, 1)
+	assert.Equal(t, "automation_failing:skips-fail-1", items[0].ItemId)
+	assert.EqualValues(t, 2, items[0].GetAutomationFailing().GetHealth().GetConsecutiveFailures())
+
+	f.runFiring(t, "skips-ok", "skips", base.Add(3*time.Minute), false)
+	assert.Empty(t, failing(), "a success ends the streak")
 }

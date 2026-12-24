@@ -44,6 +44,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/uptrace/bun"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -501,4 +502,22 @@ func WithdrawAsyncQuestion(ctx context.Context, db orm.Context, chatID, threadID
 		return WithdrawNotFound, nil, nil
 	}
 	return Withdrawn, &closed[0], nil
+}
+
+// The bulk closes of the questions a finished thread leaves pending; their
+// statements are in question_close_ext.go.
+
+// ClosePendingQuestionsForThreads resolves, with responseData, every pending
+// question asked on one of threadIDs.
+func ClosePendingQuestionsForThreads(ctx context.Context, db orm.Context, threadIDs []string, responseData *string) ([]ClosedQuestion, error) {
+	if len(threadIDs) == 0 {
+		return nil, nil
+	}
+	return closeQuestions(ctx, db, closePendingQuestionsForThreadsSQL, responseData, bun.List(threadIDs))
+}
+
+// ClosePendingQuestionsInWorkflowSubtree resolves, with responseData, every
+// pending question of workflowID's subtree.
+func ClosePendingQuestionsInWorkflowSubtree(ctx context.Context, db orm.Context, workflowID string, responseData *string) ([]ClosedQuestion, error) {
+	return closeQuestions(ctx, db, closePendingQuestionsInWorkflowSubtreeSQL, responseData, workflowID)
 }

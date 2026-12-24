@@ -510,13 +510,13 @@ func (s *Service) removeCheckout(ctx context.Context, userID string, project *db
 		return nil
 	}
 	// The row goes only once the machine has removed the checkout, in the
-	// same step that records the op done (db.Repo.SettleCheckoutTeardown). It
+	// same step that records the op done (rowreads SettleCheckoutTeardown). It
 	// is the only record of a checkout on that machine: dropped while the
 	// clone is still on disk (the machine was offline, the remove failed),
 	// the machine is refused the project while its files sit there
 	// unrecorded, and the user is told to clone what they already have. The
 	// remove is retried from here; a machine that is gone for good releases
-	// its rows when it is removed (db.Repo.RemoveDaemon).
+	// its rows when it is removed (daemonmirror.Service.RemoveDaemon).
 	var reply teardownReply
 	payload := map[string]string{"path": pd.Path, "op_id": op.ID}
 	sendErr := teardownMachine{s: s, userID: userID, daemonID: pd.DaemonID}.Send(ctx, "git.remove", payload, &reply, teardownTimeoutMs)

@@ -13,21 +13,22 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // machineCatalogCountingRepo is the real store, counting reads of a
 // machine's synced workflow catalog.
 type machineCatalogCountingRepo struct {
-	*db.Repo
+	catalogpin.Repo
 	machineReads atomic.Int64
 }
 
 func (r *machineCatalogCountingRepo) GetProjectMachineWorkflowsJSON(ctx context.Context, projectID, daemonID string) (*string, bool, error) {
 	r.machineReads.Add(1)
-	return r.Repo.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
+	return r.Catalog.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
 }
 
 // The reconciler checks every activation's projection every minute. Its
@@ -57,8 +58,8 @@ func TestReconcilePassReadsEachMachineCatalogOnce(t *testing.T) {
 		}))
 	}
 
-	repo := &machineCatalogCountingRepo{Repo: p.repo}
-	report, err := NewReconciler(NewStores(p.repo), LaunchWorkflows{Repo: repo}, nil).ReconcileAll(p.ctx)
+	repo := &machineCatalogCountingRepo{Repo: catalogpintest.Repo(t, p.repo)}
+	report, err := NewReconciler(NewStores(p.repo), LaunchWorkflows{Repo: repo, Pinner: repo}, nil).ReconcileAll(p.ctx)
 	require.NoError(t, err)
 	// The fixture's own "release" activation, which this catalog no longer
 	// carries, is checked too (and found broken).

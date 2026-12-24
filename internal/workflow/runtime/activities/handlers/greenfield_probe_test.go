@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -78,7 +79,7 @@ func (d *codePresenceDaemon) probeCount() int {
 // greenfieldRun is a chat on its first turn: the root thread holds the user's
 // first message and nothing else, exactly what the probe runs against.
 type greenfieldRun struct {
-	repo   *db.Repo
+	repo   *db.TestDB
 	writer messagewrite.Service
 	ctx    context.Context
 	input  GreenfieldProbeInput
@@ -93,13 +94,13 @@ func newGreenfieldRun(t *testing.T, noMachine bool) *greenfieldRun {
 
 	userID := "greenfield-user"
 	projectID := "greenfield-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Greenfield", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := uuid.NewString()
 	workflowName := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, WorkflowName: &workflowName,
 		State: db.ChatStateIdle, NoMachine: noMachine, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -112,12 +113,12 @@ func newGreenfieldRun(t *testing.T, noMachine bool) *greenfieldRun {
 		ChatID:   chatID,
 	})
 	require.NoError(t, err)
-	_, err = repo.SaveMessageToThread(ctx, chatID, chatID,
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "build me a landing page", &chatID, nil, nil)
 	require.NoError(t, err)
 
 	o := repo.ORM()
-	writer, err := messagewrite.New(messagewrite.Deps{Tx: repo, Order: store.NewMessageOrderCounterExtStore(o), Messages: store.NewMessageExtStore(o), Windows: store.NewContextWindowExtStore(o), Threads: store.NewThreadExtStore(o), Workflows: store.NewWorkflowExtStore(o), Blocks: store.NewMessageContentBlockExtStore(o), Attachments: store.NewAttachmentExtStore(o), Updates: repo})
+	writer, err := messagewrite.New(messagewrite.Deps{Tx: repo, Order: store.NewMessageOrderCounterExtStore(o), Messages: store.NewMessageExtStore(o), Windows: store.NewContextWindowExtStore(o), Threads: store.NewThreadExtStore(o), Workflows: store.NewWorkflowExtStore(o), Blocks: store.NewMessageContentBlockExtStore(o), Attachments: store.NewAttachmentExtStore(o), Updates: chatupdates.Over(repo)})
 	require.NoError(t, err)
 	return &greenfieldRun{repo: repo, writer: writer, ctx: ctx, input: GreenfieldProbeInput{
 		ChatID: chatID, WorkflowID: chatID, Thread: chatID, ProjectPath: "/home/workspace/projects/my-project",
@@ -127,14 +128,14 @@ func newGreenfieldRun(t *testing.T, noMachine bool) *greenfieldRun {
 func (r *greenfieldRun) messages(t *testing.T) []*db.Message {
 	t.Helper()
 	thread := r.input.Thread
-	messages, err := r.repo.ListMessages(r.ctx, r.input.ChatID, db.MessageListOptions{Thread: &thread, Limit: 10})
+	messages, err := rowreads.Of(r.repo).ListMessages(r.ctx, r.input.ChatID, db.MessageListOptions{Thread: &thread, Limit: 10})
 	require.NoError(t, err)
 	return messages
 }
 
 func (r *greenfieldRun) text(t *testing.T, messageID string) string {
 	t.Helper()
-	blocks, err := r.repo.ListContentBlocks(r.ctx, messageID)
+	blocks, err := rowreads.Of(r.repo).ListContentBlocks(r.ctx, messageID)
 	require.NoError(t, err)
 	var text string
 	for _, block := range blocks {
@@ -154,7 +155,7 @@ func TestGreenfieldProbeSeedsGuidanceWhenTheDirectoryHasNoCode(t *testing.T) {
 	run := newGreenfieldRun(t, false)
 	daemon := &codePresenceDaemon{configFiles: []string{".gitignore"}}
 
-	out, err := NewGreenfieldProbeActivity(run.repo, daemon, run.writer).Execute(run.ctx, run.input)
+	out, err := NewGreenfieldProbeActivity(rowreads.WithRepo(run.repo), daemon, run.writer).Execute(run.ctx, run.input)
 	require.NoError(t, err)
 	assert.Equal(t, GreenfieldOutcomeGuidanceSeeded, out.Outcome)
 	assert.Equal(t, []string{"/home/workspace/projects/my-project"}, daemon.paths,
@@ -189,7 +190,7 @@ func TestGreenfieldProbeWriterFailureIsBestEffort(t *testing.T) {
 		assert.Equal(t, greenfieldGuidanceMessageID(thread), id)
 		return nil, errors.New("write failed")
 	}}
-	out, err := NewGreenfieldProbeActivity(run.repo, &codePresenceDaemon{}, writer).Execute(run.ctx, run.input)
+	out, err := NewGreenfieldProbeActivity(rowreads.WithRepo(run.repo), &codePresenceDaemon{}, writer).Execute(run.ctx, run.input)
 	require.NoError(t, err)
 	assert.Equal(t, GreenfieldOutcomeSaveFailed, out.Outcome)
 	assert.Len(t, run.messages(t), 1)
@@ -202,7 +203,7 @@ func TestGreenfieldProbeSeedsAThreadOnlyOnce(t *testing.T) {
 
 	run := newGreenfieldRun(t, false)
 	daemon := &codePresenceDaemon{}
-	probe := NewGreenfieldProbeActivity(run.repo, daemon, run.writer)
+	probe := NewGreenfieldProbeActivity(rowreads.WithRepo(run.repo), daemon, run.writer)
 
 	first, err := probe.Execute(run.ctx, run.input)
 	require.NoError(t, err)
@@ -222,7 +223,7 @@ func TestGreenfieldProbeSeedsNothingWhenTheDirectoryHasCode(t *testing.T) {
 
 	run := newGreenfieldRun(t, false)
 
-	out, err := NewGreenfieldProbeActivity(run.repo, &codePresenceDaemon{hasCode: true}, run.writer).Execute(run.ctx, run.input)
+	out, err := NewGreenfieldProbeActivity(rowreads.WithRepo(run.repo), &codePresenceDaemon{hasCode: true}, run.writer).Execute(run.ctx, run.input)
 	require.NoError(t, err)
 	assert.Equal(t, GreenfieldOutcomeHasCode, out.Outcome)
 	assert.Len(t, run.messages(t), 1, "a project with existing code must never get stack guidance")
@@ -240,7 +241,7 @@ func TestGreenfieldProbeSeedsNothingWhenTheDaemonFails(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			run := newGreenfieldRun(t, false)
 
-			out, err := NewGreenfieldProbeActivity(run.repo, daemon, run.writer).Execute(run.ctx, run.input)
+			out, err := NewGreenfieldProbeActivity(rowreads.WithRepo(run.repo), daemon, run.writer).Execute(run.ctx, run.input)
 			require.NoError(t, err, "a failed probe is an outcome, never an activity failure")
 			assert.Equal(t, GreenfieldOutcomeProbeFailed, out.Outcome)
 			assert.Len(t, run.messages(t), 1)
@@ -257,7 +258,7 @@ func TestGreenfieldProbeGivesUpOnASilentDaemon(t *testing.T) {
 	silent := &silentDaemon{}
 
 	// The bound is what is under test, not its 2s production value.
-	activity := NewGreenfieldProbeActivity(run.repo, silent, run.writer)
+	activity := NewGreenfieldProbeActivity(rowreads.WithRepo(run.repo), silent, run.writer)
 	activity.probeTimeout = 200 * time.Millisecond
 
 	started := time.Now()
@@ -287,7 +288,7 @@ func TestGreenfieldProbeNeverAsksForANoMachineChat(t *testing.T) {
 	run := newGreenfieldRun(t, true)
 	daemon := &codePresenceDaemon{}
 
-	out, err := NewGreenfieldProbeActivity(run.repo, daemon, run.writer).Execute(run.ctx, run.input)
+	out, err := NewGreenfieldProbeActivity(rowreads.WithRepo(run.repo), daemon, run.writer).Execute(run.ctx, run.input)
 	require.NoError(t, err)
 	assert.Equal(t, GreenfieldOutcomeNoMachine, out.Outcome)
 	assert.Zero(t, daemon.probeCount())
@@ -304,7 +305,7 @@ func TestGreenfieldProbeAsksTheRunsDaemon(t *testing.T) {
 	input := run.input
 	input.DaemonID = "daemon-session"
 
-	_, err := NewGreenfieldProbeActivity(run.repo, daemon, run.writer).Execute(run.ctx, input)
+	_, err := NewGreenfieldProbeActivity(rowreads.WithRepo(run.repo), daemon, run.writer).Execute(run.ctx, input)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"daemon-session"}, daemon.daemonIDs)
 }
@@ -315,7 +316,7 @@ func TestGreenfieldProbeSkipsWithoutADaemonRouter(t *testing.T) {
 
 	run := newGreenfieldRun(t, false)
 
-	out, err := NewGreenfieldProbeActivity(run.repo, nil, run.writer).Execute(run.ctx, run.input)
+	out, err := NewGreenfieldProbeActivity(rowreads.WithRepo(run.repo), nil, run.writer).Execute(run.ctx, run.input)
 	require.NoError(t, err)
 	assert.Equal(t, GreenfieldOutcomeNoDaemonRouter, out.Outcome)
 	assert.Len(t, run.messages(t), 1)

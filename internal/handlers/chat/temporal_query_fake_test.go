@@ -37,7 +37,7 @@ func fakeQueryResponse(req *client.QueryWorkflowWithOptionsRequest, closed bool,
 
 // seedSelection stores params as the chat's selection, the record every send
 // and param edit leaves of what the chat's run was given.
-func seedSelection(t *testing.T, ctx context.Context, repo *db.Repo, chatID, userID, workflowName string, params map[string]any) {
+func seedSelection(t *testing.T, ctx context.Context, repo *db.TestDB, chatID, userID, workflowName string, params map[string]any) {
 	t.Helper()
 	_, err := chatselection.NewInstrumented(chatselection.Deps{Store: store.NewChatSelectionExtStore(repo.ORM())}).Merge(ctx, chatID, userID, workflowName, params, 0)
 	require.NoError(t, err)

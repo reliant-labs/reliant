@@ -4,8 +4,8 @@ import "time"
 
 // Attachment represents a file attachment.
 //
-// This lives in core so internal/store can return it without importing the
-// db facade package.
+// This lives in core so internal/store can return it without importing
+// internal/db.
 type Attachment struct {
 	ID             string
 	UserID         string

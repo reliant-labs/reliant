@@ -33,7 +33,7 @@ import { useVulnerabilities, useVulnerabilityPortfolio, useVulnerabilitySummary 
 import { vulnErrorKind } from "@/services/controlPlane/vulnerabilities/errors";
 import type { EnvVulnSummary, Finding, VulnPortfolio, VulnSummary } from "@/services/controlPlane/vulnerabilities/types";
 
-import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps, type BlendScope } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps, type BlendScope } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath } from "../Console/paths";
 import type { SeveralApp } from "../Console/severalProjects";
@@ -165,6 +165,7 @@ interface PortfolioRead {
  */
 function GroupSummary({ scope, portfolio, results, page }: { scope: BlendScope; portfolio: PortfolioRead; results: ReadonlyMap<string, AppFindings>; page: BlendedPageProps["page"] }) {
   const now = Date.now();
+  const tagged = blendTagged(scope);
   const data = portfolio.data;
   const rows = useMemo(() => new Map((data?.projects ?? []).map((row) => [row.project, row])), [data]);
   const kind = portfolio.error && !data ? vulnErrorKind(portfolio.error) : null;
@@ -212,7 +213,7 @@ function GroupSummary({ scope, portfolio, results, page }: { scope: BlendScope; 
           return (
             <li key={app.key} className="space-y-1 px-4 py-2.5" data-testid={`vuln-group-app-${app.app}`}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ui">
-                <AppTag app={app} href={consolePath(app.app, page)} />
+                {tagged && <AppTag app={app} href={consolePath(app.app, page)} />}
                 {row && row.hasData && <span className="text-ink">{countsWords(row.counts) || (countsTotal(row.counts) > 0 ? `${countsTotal(row.counts)} findings` : "no findings")}</span>}
                 {row && row.kev > 0 && <Tag tone="danger">{row.kev} known exploited</Tag>}
                 <span className="text-meta text-ink-muted" data-testid={`vuln-group-scan-${app.app}`}>
@@ -255,6 +256,7 @@ function Body({
   onSearch: (next: VulnSearch) => void;
 }) {
   const filtered = activeFilterCount(search) > 0;
+  const tagged = blendTagged(scope);
   const merged = useMemo(() => mergeTagged(scope.shown, results, (result) => result.rows, byServerOrder), [scope.shown, results]);
   const rows = useMemo<FindingRow[]>(() => merged.map(({ app, item }) => ({ finding: item, app })), [merged]);
   const envName = useMemo(() => {
@@ -279,7 +281,7 @@ function Body({
   const notes = entries.flatMap(({ app, result }) =>
     untrustedEnvs(result.summary?.environments ?? []).map((env) => (
       <div key={`${app.app}|${env.environmentId}`} className="space-y-1.5" data-testid={`vuln-note-${app.app}`}>
-        <AppTag app={app} />
+        {tagged && <AppTag app={app} />}
         <ScanStateNote env={env} database={result.summary?.database ?? null} sbomsHref={sbomsHref(app, env.releaseVersion)} />
       </div>
     ))
@@ -292,7 +294,7 @@ function Body({
     <div className="space-y-3">
       {failed.map(({ app, result }) => (
         <div key={app.app} className="space-y-1.5">
-          <AppTag app={app} />
+          {tagged && <AppTag app={app} />}
           <VulnError error={result.summaryError ?? result.listError} subject={`${app.name}'s vulnerabilities`} onRetry={() => void result.retry()} testId={`vuln-error-${app.app}`} />
         </div>
       ))}
@@ -333,7 +335,7 @@ function Body({
           rows={rows}
           envName={envName}
           sourceOf={NO_SOURCES}
-          appTag={({ app }) => (app ? <AppTag app={app} /> : null)}
+          appTag={tagged ? ({ app }) => (app ? <AppTag app={app} /> : null) : undefined}
           advisoryHref={({ finding, app }) => consolePath(app?.app ?? "", { kind: "vulnerability", advisory: finding.advisory.id })}
           hasMore={hasMore}
           loadingMore={entries.some(({ result }) => result.fetchingMore)}

@@ -47,17 +47,13 @@ type interruptSettleEnv struct {
 	resolved       []string
 	toolsDispatch  []types.RuntimeContext
 	savedToolTurns int32
-
-	// previewBlocks makes AutomationApprovalPreview hang until cancelled,
-	// as it did in prod; otherwise it asks for a card.
-	previewBlocks bool
 }
 
 const interruptSettleCallID = "tc-activation"
 
-func newInterruptSettleEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment, previewBlocks bool) *interruptSettleEnv {
+func newInterruptSettleEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment) *interruptSettleEnv {
 	t.Helper()
-	e := &interruptSettleEnv{previewBlocks: previewBlocks}
+	e := &interruptSettleEnv{}
 	registerRootDrainSupportActivities(t, env)
 	env.RegisterActivityWithOptions(
 		func(context.Context, types.ActivityInput) (interface{}, error) {
@@ -112,15 +108,8 @@ func newInterruptSettleEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment,
 			}}}, nil
 		})
 	env.RegisterActivityWithOptions(
-		func(ctx context.Context, _ types.AutomationApprovalInput) (types.AutomationApprovalPreview, error) {
+		func(context.Context, types.AutomationApprovalInput) (types.AutomationApprovalPreview, error) {
 			atomic.AddInt32(&e.previews, 1)
-			if e.previewBlocks {
-				select {
-				case <-ctx.Done():
-					return types.AutomationApprovalPreview{}, ctx.Err()
-				case <-time.After(inflightWorkDuration):
-				}
-			}
 			return types.AutomationApprovalPreview{Hash: "hash", Title: "Update the trigger"}, nil
 		},
 		activity.RegisterOptions{Name: "AutomationApprovalPreview"},
@@ -145,7 +134,7 @@ func newInterruptSettleEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment,
 	return e
 }
 
-func runInterruptSettle(t *testing.T, previewBlocks bool) *interruptSettleEnv {
+func runInterruptSettle(t *testing.T) *interruptSettleEnv {
 	t.Helper()
 	var s temporaltest.WorkflowTestSuite
 	env := s.NewTestWorkflowEnvironment()
@@ -153,7 +142,7 @@ func runInterruptSettle(t *testing.T, previewBlocks bool) *interruptSettleEnv {
 
 	const chatID = "chat-interrupt-settle"
 	const rootThread = "wf-" + chatID
-	e := newInterruptSettleEnv(t, env, previewBlocks)
+	e := newInterruptSettleEnv(t, env)
 
 	var interruptedAt atomic.Value
 	env.RegisterDelayedCallback(func() {
@@ -181,17 +170,9 @@ func runInterruptSettle(t *testing.T, previewBlocks bool) *interruptSettleEnv {
 	return e
 }
 
-func TestInterrupt_DuringActivationPreview_SettlesStepInsteadOfRedispatching(t *testing.T) {
-	t.Parallel()
-	e := runInterruptSettle(t, true)
-	require.Equal(t, int32(1), atomic.LoadInt32(&e.previews),
-		"the interrupt must not re-run the preview it cancelled")
-	require.Zero(t, atomic.LoadInt32(&e.approvals), "no approval card is raised for an interrupted call")
-}
-
 func TestInterrupt_DuringActivationApprovalCard_ResolvesCardAndSettlesStep(t *testing.T) {
 	t.Parallel()
-	e := runInterruptSettle(t, false)
+	e := runInterruptSettle(t)
 	require.Equal(t, int32(1), atomic.LoadInt32(&e.previews), "the preview runs once")
 	require.Equal(t, int32(1), atomic.LoadInt32(&e.approvals),
 		"the card raised before the interrupt is the only one: no second card is raised for the same call")

@@ -27,7 +27,7 @@ import (
 // unreadableMachines is a repository whose machine reads fail (not "no
 // such machine": an outage).
 type unreadableMachines struct {
-	*db.Repo
+	*db.TestDB
 	rowreads.Reads
 }
 
@@ -50,9 +50,9 @@ func TestCreateProjectFromRepo_AuthorizesTheMachineBeforeTheClone(t *testing.T) 
 	ctx := authz.WithMembership(context.WithValue(context.Background(), auth.UserIDContextKey, userID), resolver)
 	globex := "globex"
 	globexMachine := "globex-machine-" + uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: globexMachine, UserID: userID, OrgID: &globex}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: globexMachine, UserID: userID, OrgID: &globex}))
 	theirs := "their-machine-" + uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: theirs, UserID: "someone-else"}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: theirs, UserID: "someone-else"}))
 
 	clone := func(t *testing.T, r Repository, daemonID, org string) (*cloneStubControlPlane, error) {
 		t.Helper()
@@ -73,7 +73,7 @@ func TestCreateProjectFromRepo_AuthorizesTheMachineBeforeTheClone(t *testing.T) 
 		return cp, err
 	}
 
-	cp, err := clone(t, unreadableMachines{Repo: repo, Reads: rowreads.Of(repo)}, globexMachine, "globex")
+	cp, err := clone(t, unreadableMachines{TestDB: repo, Reads: rowreads.Of(repo)}, globexMachine, "globex")
 	assert.Equal(t, connect.CodeInternal, codeOf(err), "%v", err)
 	assert.Zero(t, cp.calls, "cloned with the machine's org unchecked")
 

@@ -139,7 +139,7 @@ func TestAsyncQuestion_StaysInTheInboxAfterItsRunsEnd(t *testing.T) {
 	assert.Empty(t, c.inboxQuestionKeys(), "answered, it leaves the inbox")
 }
 
-// A thread that finishes closes its blocking questions (question_close.go)
+// A thread that finishes closes its blocking questions (internal/statuswrite)
 // and leaves its async ones pending: no wait is behind them to end.
 func TestAsyncQuestion_ThreadEndDoesNotCloseIt(t *testing.T) {
 	t.Parallel()
@@ -159,13 +159,13 @@ func TestAsyncQuestion_ThreadEndDoesNotCloseIt(t *testing.T) {
 	}))
 
 	now := time.Now().UTC()
-	_, err := repo.UpdateThreadStatus(ctx, "th-ac-spawn", ThreadStatusCompleted, &now)
+	_, err := statusWrites(repo).UpdateThreadStatus(ctx, "th-ac-spawn", ThreadStatusCompleted, &now)
 	require.NoError(t, err)
 	requireQuestionStatus(t, repo, "q-blocking", QuestionStatusResolved)
 	requireQuestionStatus(t, repo, "q-async", QuestionStatusPending)
 
 	// The terminal cascade over the whole subtree leaves it too.
-	require.NoError(t, repo.CascadeTerminalStatusToThreadSubtree(ctx, "wf-ac-root", StopReasonCancelled))
+	require.NoError(t, statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, "wf-ac-root", StopReasonCancelled))
 	requireQuestionStatus(t, repo, "q-async", QuestionStatusPending)
 	assert.Equal(t, []string{"q-blocking"}, resolvedQuestionUpdates(t, repo, chatID))
 }

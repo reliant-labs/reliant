@@ -109,9 +109,31 @@ type Integration struct {
 	ConnectsThrough string
 	// RequiredScopes are the scopes it needs on ConnectsThrough's grant.
 	RequiredScopes []string
+	// Feature is the gated feature the integration exists for
+	// (IntegrationManifest.feature); "" for every org. The caller hides an
+	// integration whose feature the viewer is not entitled to.
+	Feature string
 	// RequiresAllowedHosts is true when a pasted-credential connection must
 	// name the hosts its credential may be sent to (CreateAPIKeyParams.AllowedHosts).
 	RequiresAllowedHosts bool
+	// ActionAuthorities are the delegated methods that declare the scopes
+	// they grant (manifest.ScopedDelegated): not ways to connect, so not in
+	// Methods, but what authenticates each action whose required scopes they
+	// cover (manifest.DelegatedServes), with whether this deployment serves
+	// them.
+	ActionAuthorities []ActionAuthority
+}
+
+// ActionAuthority is a scoped delegated method: its status, and the method,
+// for manifest.DelegatedServes.
+type ActionAuthority struct {
+	Status MethodStatus
+	Method *reliantv1.AuthMethod
+}
+
+// Serves reports whether the authority serves an action needing required.
+func (a ActionAuthority) Serves(required []string) bool {
+	return manifest.DelegatedServes(a.Method, required)
 }
 
 // ListIntegrations returns every integration that declares auth, with each
@@ -122,8 +144,12 @@ type Integration struct {
 func (s *Service) ListIntegrations() []Integration {
 	var out []Integration
 	for _, p := range s.providers.List() {
-		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams(), RequiresAllowedHosts: p.RequiresAllowedHosts()}
+		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams(), Feature: p.Feature, RequiresAllowedHosts: p.RequiresAllowedHosts()}
 		for _, a := range p.spec.GetAuth() {
+			if manifest.ScopedDelegated(a) {
+				in.ActionAuthorities = append(in.ActionAuthorities, ActionAuthority{Status: p.methodStatus(manifest.AuthKind(a), s.delegated), Method: a})
+				continue
+			}
 			st := p.methodStatus(manifest.AuthKind(a), s.delegated)
 			if st.Kind == MethodAPIKey && s.mintsFor(p) {
 				st.ReliantMints = true
@@ -140,7 +166,7 @@ func (s *Service) ListIntegrations() []Integration {
 		}
 		out = append(out, Integration{
 			ID: c.ID, DisplayName: c.DisplayName, ConnectsThrough: c.Owner,
-			RequiredScopes: append([]string(nil), c.Scopes...),
+			RequiredScopes: append([]string(nil), c.Scopes...), Feature: c.Feature,
 		})
 	}
 	return out

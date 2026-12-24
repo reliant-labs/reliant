@@ -44,7 +44,7 @@ import (
 //     says it is running or holds the answer (awaitRedelivery).
 //
 // The call fails only when its own timeout passes, when the daemon does not
-// come back within DaemonReconnectGrace, or when the daemon that comes back no
+// come back within InFlightReconnectGrace, or when the daemon that comes back no
 // longer knows the request — it restarted, and everything it was running died
 // with it. Duplicates are harmless by construction: a result is the same bytes
 // however many times it is sent, the worker takes the first one and
@@ -201,7 +201,7 @@ var (
 //
 //   - the result, whenever it arrives, from whichever gateway delivers it;
 //   - interrupted (outcome unknown, dispatchFinal) when the daemon does not
-//     come back within DaemonReconnectGrace of each drop;
+//     come back within InFlightReconnectGrace of each drop;
 //   - a lost-request report (dispatchInterrupted, so a request that only
 //     observes state may be re-sent) when the daemon that came back no longer
 //     knows the request — it restarted, and the request died with it. That
@@ -238,7 +238,7 @@ func (r *NATSDaemonRouter) followToolResult(
 		// Nothing can be asked of the daemon, and nothing delivered by it,
 		// until a gateway holds its stream again. A result that lands first
 		// is taken: the daemon sends held results as soon as it registers.
-		msg, reachable, err := r.awaitDaemonOrReply(ctx, inbox, userID, daemonID, earliest(deadline, time.Now().Add(DaemonReconnectGrace)))
+		msg, reachable, err := r.awaitDaemonOrReply(ctx, inbox, userID, daemonID, earliest(deadline, time.Now().Add(inFlightReconnectGrace)))
 		switch {
 		case err != nil:
 			return nil, dispatchFinal, redeliveryWaitError(ctx, err)
@@ -259,7 +259,7 @@ func (r *NATSDaemonRouter) followToolResult(
 				"user_id", userID, "daemon_id", daemonID, "request_id", request.RequestID,
 				"waited", time.Since(start).Round(time.Millisecond))
 			return withMessage(interrupted, fmt.Sprintf("%s (the machine did not reconnect within %s)",
-				interrupted.ErrorMessage, DaemonReconnectGrace)), dispatchFinal, nil
+				interrupted.ErrorMessage, inFlightReconnectGrace)), dispatchFinal, nil
 		}
 
 		state, err := r.toolRequestState(ctx, userID, daemonID, request.RequestID)
@@ -451,7 +451,7 @@ func (r *NATSDaemonRouter) ReattachToolRequest(ctx context.Context, userID, requ
 	}
 	defer inbox.close()
 
-	status, early, err := r.reattachStatus(ctx, inbox, userID, daemonID, requestID, earliest(deadline, time.Now().Add(DaemonReconnectGrace)), deadline)
+	status, early, err := r.reattachStatus(ctx, inbox, userID, daemonID, requestID, earliest(deadline, time.Now().Add(inFlightReconnectGrace)), deadline)
 	if early != nil {
 		return early, true, nil
 	}
@@ -513,7 +513,7 @@ func (r *NATSDaemonRouter) reattachStatus(ctx context.Context, inbox *replyInbox
 				return status, nil, err
 			}
 			// A daemon that answers again starts a fresh reconnect window.
-			by = earliest(deadline, time.Now().Add(DaemonReconnectGrace))
+			by = earliest(deadline, time.Now().Add(inFlightReconnectGrace))
 			continue
 		}
 		if err == nil || errors.Is(err, errDaemonReportedFailure) || ctx.Err() != nil {

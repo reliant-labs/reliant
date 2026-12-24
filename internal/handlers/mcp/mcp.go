@@ -10,6 +10,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
+	"github.com/reliant-labs/reliant/internal/logging"
+	mcpclient "github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
 )
 
@@ -37,8 +39,28 @@ type mcpManagerRuntime interface {
 // checkout.
 func (s *Service) mcpManagerFor(userID string, checkout projectcheckout.Target) mcpManagerRuntime {
 	proxy := s.mcpProxy(userID, checkout)
-	proxy.onChange = func() { s.statuses.invalidateUser(userID) }
+	proxy.onChange = func() {
+		s.statuses.invalidateUser(userID)
+		s.stampToolsChanged(userID)
+	}
 	return proxy
+}
+
+// stampToolsChanged tells the user's agents to list their MCP tools again. It
+// runs after the machine answered, so a list made while the server was still
+// changing is older than the stamp. Best effort, and off the request's
+// context: the server has changed whether or not the caller still waits.
+func (s *Service) stampToolsChanged(userID string) {
+	if s.deps.SetUserSetting == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	stamp := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := s.deps.SetUserSetting(ctx, userID, mcpclient.ToolsChangedSettingKey, stamp); err != nil {
+		logging.WarnContext(ctx, "Could not record that an MCP server changed; agents may list its earlier tools for some minutes",
+			"userID", userID, "error", err)
+	}
 }
 
 // mcpProxy is the daemon proxy pinned to the checkout's machine.
@@ -59,7 +81,7 @@ func (s *Service) serverStatus(ctx context.Context, userID string, checkout proj
 // applyServerStatus fills in a server's runtime state from the daemon's
 // report. An enabled server the daemon has never heard of is configured but
 // not running; with no report at all its status is unknown (UNSPECIFIED),
-// which the UI shows as not connected.
+// which the UI shows as "Status unknown", never as disconnected.
 func applyServerStatus(server *reliantv1.MCPServer, status *daemonMCPServerStatus) {
 	server.Connected = false
 	server.Healthy = false

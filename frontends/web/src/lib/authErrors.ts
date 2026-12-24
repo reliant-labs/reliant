@@ -75,6 +75,21 @@ export const isPkceVerifierMissing = (error: unknown): boolean => {
   )
 }
 
+/**
+ * The address already belongs to another account (GoTrue `email_exists`, or
+ * the older wordings without a code). Linking it here can never succeed; the
+ * way forward is signing in to that account.
+ */
+export const isEmailTakenError = (error: unknown): boolean => {
+  const message = messageOf(error)
+  return (
+    codeOf(error) === 'email_exists' ||
+    message.includes('already been registered') ||
+    message.includes('already registered') ||
+    message.includes('already in use')
+  )
+}
+
 const RATE_LIMITED_GENERIC =
   'We’ve sent too many emails to this address for the moment. Please wait a minute and try again — you don’t need to start over.'
 
@@ -104,12 +119,7 @@ export const describeAuthError = (error: unknown, fallback: string): string => {
     return PKCE_DEAD_END
   }
 
-  if (
-    code === 'email_exists' ||
-    message.includes('already been registered') ||
-    message.includes('already registered') ||
-    message.includes('already in use')
-  ) {
+  if (isEmailTakenError(error)) {
     return 'That email is already attached to another account. Sign in with it instead, or use a different email.'
   }
 

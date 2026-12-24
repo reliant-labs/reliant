@@ -13,12 +13,13 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/config"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/instanceid"
@@ -44,9 +45,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/version"
 	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	v2activities "github.com/reliant-labs/reliant/internal/workflow/runtime/activities"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
+	"github.com/reliant-labs/reliant/internal/workflowcarry"
+	"github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 
 	"go.temporal.io/sdk/activity"
@@ -56,6 +60,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 )
 
@@ -77,7 +82,16 @@ type StopNudgeSource interface {
 type Config struct {
 	// Required dependencies
 	TemporalClient client.Client
-	Database       *db.Repo
+	// Database is forge's client rather than an orm.Context: the catalog
+	// reads the worker builds over it cache by its pool (catalogreads.DB).
+	Database *orm.Client
+	// Publisher is where the updates the worker's writes over Database commit
+	// go out: the app's update hubs. Nil publishes nothing (tests).
+	Publisher core.UpdatePublisher
+	// CatalogPins pins and reads the workflow catalogs runs start with
+	// (catalogpin.Service), and holds the process's cache of them: pass the
+	// process's one. Nil builds one over Database for this worker.
+	CatalogPins catalogpin.Service
 	// TransitionMessages writes workflow transition notes; nil skips the note.
 	TransitionMessages handlers.TransitionMessageWriter
 	// GreenfieldMessages writes hidden greenfield guidance.
@@ -88,6 +102,9 @@ type Config struct {
 	// report (workflowcheck), never writing GitHub; nil builds the
 	// record-only one over Database.
 	Checks workflowcheck.Service
+	// Carries reads and saves workflows' activation carry (workflowcarry);
+	// nil builds it over Database.
+	Carries workflowcarry.Service
 	// ProviderAccounts holds the accounts, limit state and thread assignments the call_llm
 	// routing reads and writes (credentials/provideraccounts).
 	ProviderAccounts AccountStore
@@ -189,6 +206,8 @@ type Config struct {
 	// owner is offered in the run's org. nil entitles nothing: every gated
 	// tool is absent.
 	FeatureGate featuregate.Gate
+	// CoreMemory builds call_llm's core memory block; nil injects none.
+	CoreMemory handlers.CoreMemory
 	// EngineSwitch decides, when a run's root loads, whether its org has
 	// Reliant Engine on, so its node executions are metered. nil is Engine
 	// off for every org.
@@ -310,16 +329,23 @@ func sdkClient(c client.Client) client.Client {
 func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	// Create activity registry
 	var workflows v2.WorkflowRows
+	pins := cfg.CatalogPins
 	if cfg.Database != nil {
-		workflows = store.NewWorkflowExtStore(cfg.Database.ORM())
+		workflows = store.NewWorkflowExtStore(cfg.Database)
+		if pins == nil {
+			var err error
+			if pins, err = catalogpin.NewInstrumented(catalogpin.Deps{DB: cfg.Database}); err != nil {
+				return nil, nil, fmt.Errorf("catalog pins: %w", err)
+			}
+		}
 	}
-	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: cfg.Database, Workflows: workflows})
+	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: rowreads.Publishing(cfg.Database, cfg.Publisher), Workflows: workflows})
 	if cfg.StopNudges != nil {
 		registry.SetStopNudges(cfg.StopNudges)
 	}
 
 	// Create threads service
-	threadsService := threads.New(threads.Deps{Repo: rowreads.WithRepo(cfg.Database), Chats: chataccess.NewFromORM(cfg.Database.ORM()), Messages: store.NewMessageExtStore(cfg.Database.ORM()), Senders: store.NewThreadExtStore(cfg.Database.ORM())})
+	threadsService := threads.New(threads.Deps{Repo: rowreads.Publishing(cfg.Database, cfg.Publisher), Chats: chataccess.NewFromORM(cfg.Database), Messages: store.NewMessageExtStore(cfg.Database), Senders: store.NewThreadExtStore(cfg.Database)})
 
 	// Create activity dependencies
 	activityDeps := v2activities.NewActivities(
@@ -333,6 +359,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		cfg.TemporalClient,
 		cfg.ConfigProvider,
 	)
+	activityDeps.CatalogPins = pins
+	activityDeps.Publisher = cfg.Publisher
 
 	activityDeps.TransitionMessages = cfg.TransitionMessages
 	activityDeps.GreenfieldMessages = cfg.GreenfieldMessages
@@ -352,7 +380,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.SecretRequests = cfg.SecretRequests
 	serverActions := cfg.ServerActions
 	if serverActions.Resolver == nil && cfg.Database != nil {
-		serverActions.Resolver = handlers.NewServerActionResolver(cfg.Database, store.NewWorkflowExtStore(cfg.Database.ORM()))
+		serverActions.Resolver = handlers.NewServerActionResolver(catalogpin.Publishing(cfg.Database, pins, cfg.Publisher), store.NewWorkflowExtStore(cfg.Database))
 	}
 	dispatcher, err := serveraction.NewDispatcher(serverActions)
 	if err != nil {
@@ -362,23 +390,25 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.AllowPrivateEgress = cfg.AllowPrivateEgress
 	activityDeps.WriteLedger = cfg.WriteLedger
 	activityDeps.FeatureGate = cfg.FeatureGate
+	activityDeps.CoreMemory = cfg.CoreMemory
 	activityDeps.EngineSwitch = cfg.EngineSwitch
 	activityDeps.NodeExecutions = cfg.NodeExecutions
 	if cfg.Database != nil {
-		usage, err := llmusage.NewInstrumented(llmusage.Deps{Ledger: store.NewLlmCallUsageExtStore(cfg.Database.ORM()), Tools: store.NewToolCallUsageExtStore(cfg.Database.ORM()), Tx: cfg.Database})
+		usage, err := llmusage.NewInstrumented(llmusage.Deps{Ledger: store.NewLlmCallUsageExtStore(cfg.Database), Tools: store.NewToolCallUsageExtStore(cfg.Database), Tx: cfg.Database})
 		if err != nil {
 			return nil, nil, fmt.Errorf("llm usage ledger: %w", err)
 		}
 		activityDeps.LLMUsage = usage
 		activityDeps.ToolUsage = usage
-		backoff, err := providerbackoff.NewInstrumented(providerbackoff.Deps{Markers: store.NewProviderBackoffExtStore(cfg.Database.ORM()), Tx: cfg.Database, Activity: db.ChatActivity(cfg.Database)})
+		backoff, err := providerbackoff.NewInstrumented(providerbackoff.Deps{Markers: store.NewProviderBackoffExtStore(cfg.Database), Tx: cfg.Database, Activity: chatactivity.NewFromORM(cfg.Database, cfg.Database, cfg.Publisher)})
 		if err != nil {
 			return nil, nil, fmt.Errorf("provider backoff markers: %w", err)
 		}
 		activityDeps.ProviderBackoff = backoff
 	}
 	if cfg.ProviderAccounts != nil && cfg.Database != nil {
-		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, cfg.Database, cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
+		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, rowreads.Publishing(cfg.Database, cfg.Publisher), cfg.Database, cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
+		activityDeps.AccountRouting.Inbox = chatupdates.NewFromORM(cfg.Database, cfg.Database, cfg.Publisher)
 	}
 
 	// Register all activities
@@ -424,26 +454,37 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	// An activation of a workflow-declared trigger fires from the
 	// declaration as it is now; every fire path reads it through the same
 	// resolution run start uses.
-	declarations := triggers.LaunchWorkflows{Repo: cfg.Database}
+	var declarations triggers.LaunchWorkflows
+	if cfg.Database != nil {
+		declarations = triggers.LaunchWorkflows{Repo: catalogpin.Publishing(cfg.Database, pins, cfg.Publisher), Pinner: pins}
+	}
 	// A workflow's `check:` (workflowcheck): an event fire opens the check
 	// and the run reports its start and end through these activities. They
 	// only record; the worker's check syncer writes GitHub.
 	checks := cfg.Checks
 	if cfg.Database != nil {
 		if checks == nil {
-			checks = workflowcheck.NewInstrumented(workflowcheck.Deps{Store: store.NewWorkflowCheckRunExtStore(cfg.Database.ORM())})
+			checks = workflowcheck.NewInstrumented(workflowcheck.Deps{Store: store.NewWorkflowCheckRunExtStore(cfg.Database)})
 		}
 		reports := workflowcheck.Activities{Service: checks}
 		w.RegisterActivityWithOptions(reports.Started, activity.RegisterOptions{Name: workflowcheck.StartedActivityName})
 		w.RegisterActivityWithOptions(reports.Ended, activity.RegisterOptions{Name: workflowcheck.EndedActivityName})
+		// A workflow's `carry:` (workflowcarry): an activation's run reads
+		// its carry before its first node and saves it when it ends.
+		carries := cfg.Carries
+		if carries == nil {
+			carries = workflowcarry.NewInstrumented(workflowcarry.Deps{Store: pgcarry.NewInstrumented(pgcarry.Deps{DB: cfg.Database})})
+		}
+		w.RegisterActivityWithOptions(carries.Snapshot, activity.RegisterOptions{Name: workflowcarry.SnapshotActivityName})
+		w.RegisterActivityWithOptions(carries.Save, activity.RegisterOptions{Name: workflowcarry.SaveActivityName})
 
 		// A workflow's `daemon: {pool: …}` or labels-only `daemon:
 		// {labels: …}` places its run (or a node) through this, on every
 		// worker with a database: a run is not a trigger fire, so it needs
 		// no launcher.
-		poolStore := store.NewMachinePoolExtStore(cfg.Database.ORM())
-		placements := store.NewRunMachinePlacementExtStore(cfg.Database.ORM())
-		runs := machinepool.NewRunPlacer(poolStore, placements, cfg.Database).WithQueue(store.NewMachinePoolWaiterExtStore(cfg.Database.ORM()))
+		poolStore := store.NewMachinePoolExtStore(cfg.Database)
+		placements := store.NewRunMachinePlacementExtStore(cfg.Database)
+		runs := machinepool.NewRunPlacer(poolStore, placements, cfg.Database).WithQueue(store.NewMachinePoolWaiterExtStore(cfg.Database))
 		if w, ok := cfg.DaemonRouter.(toolexec.RunWaker); ok {
 			runs = runs.WithWaker(poolMemberWaker{w: w})
 		}
@@ -453,9 +494,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	if cfg.TriggerPollers != nil {
 		if repo := cfg.Database; repo != nil {
 			poller := triggers.NewTriggerPoller(
-				triggerPollRepo{Stores: triggers.NewStores(repo), connections: cfg.Connections},
+				triggerPollRepo{Stores: triggers.NewStoresPublishing(repo, cfg.Publisher), connections: cfg.Connections},
 				cfg.TriggerPollers,
-				triggers.NewIntake(triggers.NewStores(repo), cfg.TemporalClient, cfg.taskQueueName()).WithWorkflows(declarations).WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}),
+				triggers.NewIntake(triggers.NewStoresPublishing(repo, cfg.Publisher), cfg.TemporalClient, cfg.taskQueueName()).WithWorkflows(declarations).WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo)}),
 				cfg.TriggerCredentials,
 			).WithAutoPause(triggerAutoPause(cfg)).WithDeliveryInbox(cfg.TriggerPollInbox)
 			w.RegisterActivityWithOptions(poller.Poll, activity.RegisterOptions{Name: triggers.PollActivityName})
@@ -463,8 +504,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	}
 	if cfg.TriggerLauncher != nil && cfg.Database != nil {
 		// Places pool-bound triggers' runs on a member (internal/machinepool).
-		poolStore := store.NewMachinePoolExtStore(cfg.Database.ORM())
-		pools := machinepool.NewPlacer(poolStore).WithQueue(store.NewMachinePoolWaiterExtStore(cfg.Database.ORM()))
+		poolStore := store.NewMachinePoolExtStore(cfg.Database)
+		pools := machinepool.NewPlacer(poolStore).WithQueue(store.NewMachinePoolWaiterExtStore(cfg.Database))
 		if w, ok := cfg.DaemonRouter.(toolexec.RunWaker); ok {
 			pools = pools.WithWaker(poolMemberWaker{w: w})
 		}
@@ -474,11 +515,13 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		// in their run log: the SDK's line about it must not page.
 		rtemporal.DeclareRecordedFailureType(triggers.FireRefusedErrorType)
 		w.RegisterActivityWithOptions(
-			triggers.NewFirer(triggers.NewStores(cfg.Database), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
+			triggers.NewFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).
+				// A daily brief its owner cannot pay for is skipped with a notice.
+				WithBriefPreflight(drivers.LookupAvailableDrivers, store.NewInboxNoticeExtStore(cfg.Database)).Fire,
 			activity.RegisterOptions{Name: triggers.FireActivityName},
 		)
 		w.RegisterActivityWithOptions(
-			triggers.NewEventFirer(triggers.NewStores(cfg.Database), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithChecks(checks).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
+			triggers.NewEventFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithChecks(checks).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
 			activity.RegisterOptions{Name: triggers.EventFireActivityName},
 		)
 	} else {
@@ -504,7 +547,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	}
 	pauses := pauseNotices{admins: pauseAdmins}
 	if cfg.Database != nil {
-		pauses.store = newPauseStores(store.NewTriggerExtStore(cfg.Database.ORM()), cfg.Database.ORM())
+		pauses.store = newPauseStores(store.NewTriggerExtStore(cfg.Database), cfg.Database)
 	}
 	w.RegisterActivityWithOptions(pauses.Notify, activity.RegisterOptions{
 		Name: NotifyOrgAutomationNoOrgAccountActivityName,
@@ -535,9 +578,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		Name: workflowevent.DispatchWorkflowName,
 	})
 	if cfg.TriggerLauncher != nil {
-		dispatcher := workflowevent.NewDispatcher(cfg.Database, dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database.ORM()), store.NewTriggerEventExtStore(cfg.Database.ORM())}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
+		dispatcher := workflowevent.NewDispatcher(rowreads.Publishing(cfg.Database, cfg.Publisher), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database), store.NewTriggerEventExtStore(cfg.Database)}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
 		w.RegisterActivityWithOptions(
-			workflowevent.NewActivity(store.NewRunEventExtStore(cfg.Database.ORM()), dispatcher).Dispatch,
+			workflowevent.NewActivity(store.NewRunEventExtStore(cfg.Database), dispatcher).Dispatch,
 			activity.RegisterOptions{Name: workflowevent.DispatchActivityName},
 		)
 	}
@@ -566,7 +609,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	// Members with notices that arrived unread are nudged by email, at most
 	// daily (decision D8): needs the database and a control plane.
 	if cfg.Database != nil && cfg.MemberNudges != nil {
-		ledger, nudger := store.NewInboxNoticeNudgeExtStore(cfg.Database.ORM()), cfg.MemberNudges
+		ledger, nudger := store.NewInboxNoticeNudgeExtStore(cfg.Database), cfg.MemberNudges
 		out.background = append(out.background, func(ctx context.Context) {
 			runMemberNudges(ctx, MemberNudgeSweepInterval, ledger, nudger)
 		})
@@ -669,7 +712,7 @@ func chatOwners(cfg *Config) *telemetry.ChatOwnerCache {
 	}
 	repo := cfg.Database
 	return telemetry.NewChatOwnerOrgCache(func(ctx context.Context, chatID string) (telemetry.ChatOwner, error) {
-		chat, err := store.GetChat(ctx, repo.ORM(), chatID)
+		chat, err := store.GetChat(ctx, repo, chatID)
 		if err != nil || chat == nil {
 			return telemetry.ChatOwner{}, err
 		}
@@ -691,10 +734,10 @@ func triggerAutoPause(cfg *Config) *triggers.AutoPause {
 	if cfg.TemporalClient != nil {
 		schedules = cfg.TemporalClient.ScheduleClient()
 	}
-	pause := triggers.NewAutoPause(store.NewTriggerWritesExtStore(cfg.Database.ORM()), schedules)
+	pause := triggers.NewAutoPause(store.NewTriggerWritesExtStore(cfg.Database), schedules)
 	if q := orgKeyNoticeQueueFor(cfg); q.starter != nil {
 		// A pause for want of an org account emails the org's admins.
-		pause = pause.WithNoOrgAccountPause(noOrgAccountPauseNotifier(newPauseStores(store.NewTriggerExtStore(cfg.Database.ORM()), cfg.Database.ORM()), q))
+		pause = pause.WithNoOrgAccountPause(noOrgAccountPauseNotifier(newPauseStores(store.NewTriggerExtStore(cfg.Database), cfg.Database), q))
 	}
 	return pause
 }

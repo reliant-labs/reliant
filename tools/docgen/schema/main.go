@@ -96,8 +96,8 @@ var toolHints = map[string]string{
 		"firing's, so a comment, or a firing on the same head, never cancels. The cancel is a user stop's: the run's " +
 		"`finally:` runs, its firing records run status cancelled and \"superseded by event <id>\", and the new firing " +
 		"takes the slot under `waiting`.",
-	"placement": "How the workflow's runs queue for a slot on a machine pool, and how they share its CPU once placed: " +
-		"{priority: <int | CEL>, cpu_weight: <int>}, at least one. priority orders runs of EVERY workflow sharing the " +
+	"placement": "How the workflow's runs queue for a slot on a machine pool, the disk a member needs to take one, and how they share its CPU once placed: " +
+		"{priority: <int | CEL>, cpu_weight: <int>, tier: <name>, min_free_disk: <size | CEL>, disk_per_run: <size>}, at least one. priority orders runs of EVERY workflow sharing the " +
 		"pool (concurrency.priority orders only this workflow's own waiting firings). See WorkflowPlacement below.",
 	"WorkflowPlacement.priority": "An integer (`priority: 10`) or a CEL expression over `trigger` (no `{{ }}`) " +
 		"yielding one, e.g. `\"'main-red:fix' in trigger.payload.labels ? 10 : 0\"`, evaluated once per firing when it " +
@@ -113,6 +113,25 @@ var toolHints = map[string]string{
 		"gives each command a cgroup with the cpu controller (Linux, a delegated cgroup), ignored elsewhere; a daemon " +
 		"older than the field ignores it. E.g. `placement: {cpu_weight: 600}` on a review pipeline sharing a machine " +
 		"with agents' chats.",
+	"WorkflowPlacement.tier": "The CPU tier every command the run starts on a machine runs in: release, gate, pr, " +
+		"automation, chat, or another name of lowercase letters, digits, '-' and '_'. A machine that configures CPU tiers " +
+		"(daemon setting cpu_tiers, env RELIANT_CPU_TIERS) runs each tier's commands under one cgroup with the machine's " +
+		"weight for the tier, so a tier's share of a busy machine does not grow with how many commands it runs; cpu_weight " +
+		"then divides the tier's share. It is the root workflow's, like cpu_weight. Unset: chat for an interactive agent " +
+		"chat, automation for any other run. A tier the machine does not configure runs in its default tier; a machine " +
+		"without tiers, or a daemon older than the field, ignores it. E.g. `placement: {tier: gate}` on a main-branch " +
+		"merge gate.",
+	"WorkflowPlacement.min_free_disk": "The free disk a pool member must have to be given a run: a size with a unit " +
+		"(`100GiB`, `500MB`) or a CEL expression over `trigger` (no `{{ }}`) yielding one, e.g. `\"'urgent' in " +
+		"trigger.payload.labels ? '30GiB' : '100GiB'\"`; an expression yielding `'0'` asks for none. It is judged on the " +
+		"disk that holds the machine's home and worktrees, as the machine last reported it, less the disk_per_run of the " +
+		"runs a pool already placed there. A member without the room is passed over; when none has it the run waits, " +
+		"saying so, until one does. When every member's whole disk is smaller than this, the run fails and says so. A " +
+		"machine that has not reported its disk in the last 15 minutes is taken as having room. Checked once, when the " +
+		"run is placed. Unset, or an expression that fails: no requirement.",
+	"WorkflowPlacement.disk_per_run": "The disk each placed run of this workflow may still write, a size with a unit " +
+		"(`10GiB`): it counts against other runs' min_free_disk on the run's machine from the moment a pool places the " +
+		"run until the run ends, however much it has written by then. It limits nothing itself. Unset: nothing is kept.",
 	"check": "A GitHub check run the engine owns, one per run an event trigger fires, written as the Reliant App: " +
 		"queued when the firing is recorded, in_progress when the first node starts, and concluded on every ending " +
 		"(success, failure, cancelled, timed_out; never neutral or skipped). `check: <name>` or {name, repository, " +

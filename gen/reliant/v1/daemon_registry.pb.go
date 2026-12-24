@@ -632,9 +632,10 @@ type MachinePoolSpec struct {
 	MaxMembers uint32 `protobuf:"varint,4,opt,name=max_members,json=maxMembers,proto3" json:"max_members,omitempty"`
 	// The machine size a scale-up creates ("2xl"); empty when it never grows.
 	MemberSize string `protobuf:"bytes,5,opt,name=member_size,json=memberSize,proto3" json:"member_size,omitempty"`
-	// At most this many live runs placed by the pool on one member; 0 is no
-	// limit. A full member is passed over; a pool with every member full
-	// queues the run.
+	// At most this many live runs this pool places on each member, uniformly
+	// regardless of CPU size; unrelated runs do not consume this limit.
+	// 0 is no limit. A full member is passed over; a pool with every member
+	// full queues the run.
 	MaxRunsPerMember uint32 `protobuf:"varint,6,opt,name=max_runs_per_member,json=maxRunsPerMember,proto3" json:"max_runs_per_member,omitempty"`
 	// How long a member may sit idle before it sleeps, as a duration ("10m").
 	// Empty means 10m: a CI pool's members wake per burst of work, and the

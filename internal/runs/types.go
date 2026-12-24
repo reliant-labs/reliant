@@ -27,7 +27,7 @@ import (
 // NotFound (core.ErrChatNotFound), returned wrapped.
 var ErrNoWorkflow = svcerr.FailedPrecondition("chat has no workflow")
 
-// Repository is the subset of *db.Repo this service needs.
+// Repository is the subset of rowreads.Repo this service needs.
 type Repository interface {
 	UpdateChat(ctx context.Context, chat *db.Chat) error
 	UpdateWorkflowStatus(ctx context.Context, id string, status db.WorkflowStatus) error
@@ -35,7 +35,6 @@ type Repository interface {
 	DeleteWorkflowCheckpoint(ctx context.Context, workflowID string) error
 	CascadeTerminalStatusToDescendants(ctx context.Context, workflowID string, reason db.WorkflowStopReason) error
 	CascadeTerminalStatusToThreadSubtree(ctx context.Context, workflowID string, reason db.WorkflowStopReason) error
-	LockChatRunControl(ctx context.Context, chatID string) (release func(), err error)
 	// RunTx runs f in one transaction; a terminal status and its cascade
 	// commit together.
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error

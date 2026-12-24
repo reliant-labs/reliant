@@ -33,7 +33,7 @@ type listRunSeed struct {
 }
 
 // seedListRun creates a chat whose root workflow shares its id, as every run is.
-func seedListRun(t *testing.T, repo *Repo, s listRunSeed) {
+func seedListRun(t *testing.T, repo *TestDB, s listRunSeed) {
 	t.Helper()
 	ctx := context.Background()
 	if s.user == "" {
@@ -64,7 +64,7 @@ func seedListRun(t *testing.T, repo *Repo, s listRunSeed) {
 	if s.daemon != "" {
 		chat.ActiveDaemonID = &s.daemon
 	}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), chat))
 	createTestRootThread(t, repo, s.id)
 	if !s.noRoot {
 		wf := &Workflow{
@@ -75,7 +75,7 @@ func seedListRun(t *testing.T, repo *Repo, s listRunSeed) {
 			completed := s.at.Add(time.Minute)
 			wf.CompletedAt = &completed
 		}
-		require.NoError(t, repo.CreateWorkflow(ctx, wf))
+		require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, wf))
 	}
 	if s.launch != "" {
 		var triggerRef *string
@@ -86,7 +86,7 @@ func seedListRun(t *testing.T, repo *Repo, s listRunSeed) {
 		if payload == nil {
 			payload = map[string]any{}
 		}
-		created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		created, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), &core.TriggerEvent{
 			ID: "evt-" + s.id, TriggerID: triggerRef, UserID: s.user, Kind: s.launch,
 			DedupeKey: "dedupe-" + s.id, OccurredAt: s.at, Payload: payload,
 			Outcome: core.TriggerEventLaunched, ChatID: &s.id, CreatedAt: s.at,
@@ -112,11 +112,11 @@ func TestListRuns_ScopedToUser(t *testing.T) {
 	seedListRun(t, repo, listRunSeed{id: "mine", status: Active()})
 	seedListRun(t, repo, listRunSeed{id: "theirs", user: "someone-else", status: Active()})
 
-	items, _, err := repo.ListRuns(context.Background(), RunListFilters{UserID: "test-user", Limit: 50})
+	items, _, err := store.ListRuns(context.Background(), repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"mine"}, listRunIDs(items))
 
-	_, _, err = repo.ListRuns(context.Background(), RunListFilters{Limit: 50})
+	_, _, err = store.ListRuns(context.Background(), repo.ORM(), RunListFilters{Limit: 50})
 	assert.Error(t, err, "an empty user must be refused, not read as 'all users'")
 }
 
@@ -131,16 +131,16 @@ func TestListRuns_RootRunsOnlyAndArchivedHidden(t *testing.T) {
 	seedListRun(t, repo, listRunSeed{id: "arch", status: Completed(), archived: true})
 	// A child workflow in the root's chat must not surface as its own run.
 	parent := "root"
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID: "child", ParentID: &parent, ChatID: "root", WorkflowName: "builtin://agent",
 		Thread: "child", Status: Active(), CreatedAt: time.Now(),
 	}))
 
-	items, _, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50})
+	items, _, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"root"}, listRunIDs(items))
 
-	items, _, err = repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50, IncludeArchived: true})
+	items, _, err = store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50, IncludeArchived: true})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"root", "arch"}, listRunIDs(items))
 }
@@ -192,7 +192,7 @@ func TestListRuns_Filters(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.filters.UserID = "test-user"
 			tc.filters.Limit = 50
-			items, hasMore, err := repo.ListRuns(ctx, tc.filters)
+			items, hasMore, err := store.ListRuns(ctx, repo.ORM(), tc.filters)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, listRunIDs(items))
 			assert.False(t, hasMore)
@@ -220,7 +220,7 @@ func TestListRuns_KeysetPaginationWithTiedCreatedAt(t *testing.T) {
 	var got []string
 	var cursor *RunCursor
 	for page := 0; page < 10; page++ {
-		items, hasMore, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 2, After: cursor})
+		items, hasMore, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 2, After: cursor})
 		require.NoError(t, err)
 		got = append(got, listRunIDs(items)...)
 		if !hasMore {
@@ -250,11 +250,11 @@ func TestListRuns_HasMoreOnlyWhenMoreRowsFollow(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		seedListRun(t, repo, listRunSeed{id: fmt.Sprintf("r%d", i), status: Completed(), at: time.Now().UTC().Add(time.Duration(i) * time.Second)})
 	}
-	items, hasMore, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 3})
+	items, hasMore, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 3})
 	require.NoError(t, err)
 	assert.Len(t, items, 3)
 	assert.False(t, hasMore, "a full final page is not 'more'")
-	items, hasMore, err = repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 2})
+	items, hasMore, err = store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 2})
 	require.NoError(t, err)
 	assert.Len(t, items, 2)
 	assert.True(t, hasMore)
@@ -277,7 +277,7 @@ func TestListRuns_DisplayStates(t *testing.T) {
 	seedListRun(t, repo, listRunSeed{id: "cancelled", status: Cancelled()})
 	insertTestApproval(t, repo, "appr-needs", "needs", 1) // pending approval => activity AWAITING_INPUT
 
-	items, _, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50})
+	items, _, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	got := map[string]RunDisplayState{}
 	for _, item := range items {
@@ -290,11 +290,11 @@ func TestListRuns_DisplayStates(t *testing.T) {
 		"failed": RunDisplayFailed, "cancelled": RunDisplayCancelled,
 	}, got)
 
-	items, _, err = repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50, DisplayStates: []RunDisplayState{RunDisplayNeedsInput}})
+	items, _, err = store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50, DisplayStates: []RunDisplayState{RunDisplayNeedsInput}})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"needs"}, listRunIDs(items), "needs-input is ACTIVE + AWAITING_INPUT only")
 
-	items, _, err = repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50, DisplayStates: []RunDisplayState{RunDisplayRunning}})
+	items, _, err = store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50, DisplayStates: []RunDisplayState{RunDisplayRunning}})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"running"}, listRunIDs(items), "a run awaiting input is not 'running'")
 }
@@ -312,7 +312,7 @@ func TestListRuns_CarriesChatAndTriggerColumns(t *testing.T) {
 	seedListRun(t, repo, listRunSeed{id: "sched", project: "p1", title: "Nightly sweep", status: Completed(), daemon: "daemon-9", launch: core.TriggerEventKindSchedule, trigger: trig})
 	seedListRun(t, repo, listRunSeed{id: "adhoc", status: Active()})
 
-	items, _, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50})
+	items, _, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	byID := map[string]*RunListItem{}
 	for _, item := range items {
@@ -335,7 +335,7 @@ func TestListRuns_CarriesChatAndTriggerColumns(t *testing.T) {
 
 	// Deleting the trigger leaves the run listed, with a blank name.
 	require.NoError(t, store.RemoveTrigger(ctx, repo.ORM(), trig))
-	items, _, err = repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50, Workflows: []string{"builtin://agent"}})
+	items, _, err = store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50, Workflows: []string{"builtin://agent"}})
 	require.NoError(t, err)
 	assert.Len(t, items, 2)
 }

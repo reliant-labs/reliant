@@ -1,0 +1,28 @@
+name: rollback_health_inconclusive
+description: An approved rollback deploys, but quiet traffic cannot prove it good.
+inputs: {unattended: true, event_project: shop, env: prod, release: v1.4.0}
+events:
+  - node: gather
+    black_box: true
+    output: {status: read, dir: /w/ws/shop, brief: '', previous_release: v1.3.9}
+  - node: agent
+    black_box: true
+    output:
+      completed: true
+      response: {summary: Latency regression, regression: N+1 query, evidence: Cart handler, recommendation: rollback, reason: No migration, confidence: high}
+  - node: plan
+    output:
+      exit_code: 0
+      stdout: '{"changed":true,"current":{"bound":true,"release":"v1.4.0"},"target":{"release":"v1.3.9"},"deploy_plan":{"digest":"sha256:9f86d081884c7d65"}}'
+  - node: approve
+    output: {status: approved}
+  - node: rollback
+    output: {exit_code: 0, stdout: '{"applied":true}'}
+  - node: health
+    output: {exit_code: 2, stdout: '{"exit_code":2,"reason_code":"low_traffic","serving":{"state":"serving"}}'}
+expect:
+  outcome: completed
+  completed: [rollback, health, health_inconclusive]
+  not_reached: [rolled_back, health_failed]
+  outputs:
+    result: inconclusive

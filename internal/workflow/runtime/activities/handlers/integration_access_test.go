@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -115,10 +116,10 @@ func setupIntegrationFixtureWith(t *testing.T, noMachine bool, source httpaction
 	resolver := func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 		return driver, nil
 	}
-	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo(), IntegrationCredentials: source})
+	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM(), IntegrationCredentials: source})
 	return &integrationFixture{
 		h: h, project: project, chat: chat, driver: driver,
-		callLLM: NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: factory, ConfigProvider: &staticConfigProvider{}, DriverResolver: resolver, MCPBinder: nil}),
+		callLLM: NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: factory, ConfigProvider: &staticConfigProvider{}, DriverResolver: resolver, MCPBinder: nil}),
 	}
 }
 
@@ -159,8 +160,9 @@ func TestUnusableIntegrationsAreWithheldByTheResolver(t *testing.T) {
 	}
 
 	everything := map[string]bool{
-		"github": true, "slack": true, "gmail": true, "twilio": true, "sentry": true, "growth": true, "attio": true, "apollo": true,
+		"github": true, "slack": true, "gmail": true, "twilio": true, "sentry": true, "growth": true, "attio": true, "apollo": true, "cogny": true,
 		"google_calendar": true, "google_sheets": true, "google_drive": true, "google_docs": true,
+		"google_slides": true, "google_tasks": true, "google_chat": true,
 	}
 	caps := resolve(tools.ToolAccess{LoadableAll: true, Preloaded: []string{"github__issue_get", tools.ToolFetch}}, everything)
 	assert.True(t, caps.LoadableAll, "nothing withheld: still unrestricted")
@@ -193,7 +195,7 @@ func TestUnusableIntegrationsAreWithheldByTheResolver(t *testing.T) {
 	assert.True(t, caps.CanLoad("github__issue_get"))
 	assert.True(t, caps.CanLoad(tools.ToolFetch))
 	assert.True(t, caps.CanLoad("mcp__srv__probe"), "the connected MCP tools stay loadable")
-	for _, id := range []string{"google_drive", "google_docs"} {
+	for _, id := range []string{"google_drive", "google_docs", "google_slides", "google_tasks", "google_chat"} {
 		assert.Contains(t, caps.WithheldIntegrations, id, "without a Google connection %s is withheld", id)
 	}
 	assert.False(t, caps.CanLoad("google_drive__search_files"))

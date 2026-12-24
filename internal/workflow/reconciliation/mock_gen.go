@@ -386,7 +386,7 @@ func (m *MockRunTerminator) TerminateExecutionCalls() []MockRunTerminatorTermina
 var _ RunTerminator = (*MockRunTerminator)(nil)
 
 // forge:section MockStallRecorder
-// forge:hash=d11afd59d0d467663ff65633f456eb98be41a0b98075a8f7900666933f1598d3
+// forge:hash=3953f3c8d0f69c54edf10c62c1028efcffedafd19b4f6dd48966ed2408e8e712
 
 // MockStallRecorder is a test mock for the StallRecorder interface.
 //
@@ -397,32 +397,32 @@ var _ RunTerminator = (*MockRunTerminator)(nil)
 // canonical "MockStallRecorder.<Method>Func not set" error.
 type MockStallRecorder struct {
 	contractkit.Recorder
-	RecordNodeObservationFunc func(context.Context, *db.NodeObservation, int) (db.NodeObservationWrite, error)
+	InsertNodeObservationFunc func(context.Context, *db.NodeObservation, int) (db.NodeObservationWrite, error)
 }
 
-// RecordNodeObservation records the call and delegates to RecordNodeObservationFunc when set.
-func (m *MockStallRecorder) RecordNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error) {
-	m.Recorder.Record("RecordNodeObservation", ctx, obs, maxPerRun)
-	if m.RecordNodeObservationFunc != nil {
-		return m.RecordNodeObservationFunc(ctx, obs, maxPerRun)
+// InsertNodeObservation records the call and delegates to InsertNodeObservationFunc when set.
+func (m *MockStallRecorder) InsertNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error) {
+	m.Recorder.Record("InsertNodeObservation", ctx, obs, maxPerRun)
+	if m.InsertNodeObservationFunc != nil {
+		return m.InsertNodeObservationFunc(ctx, obs, maxPerRun)
 	}
-	return *new(db.NodeObservationWrite), contractkit.MockNotSet("MockStallRecorder", "RecordNodeObservation")
+	return *new(db.NodeObservationWrite), contractkit.MockNotSet("MockStallRecorder", "InsertNodeObservation")
 }
 
-// MockStallRecorderRecordNodeObservationCall is one recorded call of MockStallRecorder.RecordNodeObservation, one
+// MockStallRecorderInsertNodeObservationCall is one recorded call of MockStallRecorder.InsertNodeObservation, one
 // field per parameter.
-type MockStallRecorderRecordNodeObservationCall struct {
+type MockStallRecorderInsertNodeObservationCall struct {
 	Ctx       context.Context
 	Obs       *db.NodeObservation
 	MaxPerRun int
 }
 
-// RecordNodeObservationCalls returns every recorded RecordNodeObservation call, oldest first, with
-// its arguments typed. It reads the same log as Calls("RecordNodeObservation").
-func (m *MockStallRecorder) RecordNodeObservationCalls() []MockStallRecorderRecordNodeObservationCall {
-	var out []MockStallRecorderRecordNodeObservationCall
-	for _, c := range m.Recorder.Calls("RecordNodeObservation") {
-		var r MockStallRecorderRecordNodeObservationCall
+// InsertNodeObservationCalls returns every recorded InsertNodeObservation call, oldest first, with
+// its arguments typed. It reads the same log as Calls("InsertNodeObservation").
+func (m *MockStallRecorder) InsertNodeObservationCalls() []MockStallRecorderInsertNodeObservationCall {
+	var out []MockStallRecorderInsertNodeObservationCall
+	for _, c := range m.Recorder.Calls("InsertNodeObservation") {
+		var r MockStallRecorderInsertNodeObservationCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Obs, _ = c.Args[1].(*db.NodeObservation)
 		r.MaxPerRun, _ = c.Args[2].(int)
@@ -433,6 +433,53 @@ func (m *MockStallRecorder) RecordNodeObservationCalls() []MockStallRecorderReco
 
 // Compile-time check.
 var _ StallRecorder = (*MockStallRecorder)(nil)
+
+// forge:section MockUsageLimitWaits
+// forge:hash=61bbf5bb4feb893c2e00665d8e26348a8d79449b8f4719ca49538c7215e7988b
+
+// MockUsageLimitWaits is a test mock for the UsageLimitWaits interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockUsageLimitWaits.<Method>Func not set" error.
+type MockUsageLimitWaits struct {
+	contractkit.Recorder
+	ListChatProviderBackoffFunc func(context.Context, string) (map[string]core.ProviderBackoff, error)
+}
+
+// ListChatProviderBackoff records the call and delegates to ListChatProviderBackoffFunc when set.
+func (m *MockUsageLimitWaits) ListChatProviderBackoff(ctx context.Context, chatID string) (map[string]core.ProviderBackoff, error) {
+	m.Recorder.Record("ListChatProviderBackoff", ctx, chatID)
+	if m.ListChatProviderBackoffFunc != nil {
+		return m.ListChatProviderBackoffFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockUsageLimitWaits", "ListChatProviderBackoff")
+}
+
+// MockUsageLimitWaitsListChatProviderBackoffCall is one recorded call of MockUsageLimitWaits.ListChatProviderBackoff, one
+// field per parameter.
+type MockUsageLimitWaitsListChatProviderBackoffCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListChatProviderBackoffCalls returns every recorded ListChatProviderBackoff call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListChatProviderBackoff").
+func (m *MockUsageLimitWaits) ListChatProviderBackoffCalls() []MockUsageLimitWaitsListChatProviderBackoffCall {
+	var out []MockUsageLimitWaitsListChatProviderBackoffCall
+	for _, c := range m.Recorder.Calls("ListChatProviderBackoff") {
+		var r MockUsageLimitWaitsListChatProviderBackoffCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ UsageLimitWaits = (*MockUsageLimitWaits)(nil)
 
 // forge:section MockToolCallLists
 // forge:hash=80ea3b9c83c3cde23e5beb9efc15626da61c5139f6c2568851f547468cd15830

@@ -263,4 +263,40 @@ message WorkerConfig {
     optional: true
     description: "API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)"
   }];
+
+  // Waits (wait_for, internal/waits): the caps a new wait is admitted under.
+  // The worker reads them because both the wait_for tool, which registers
+  // waits, and the scanner, which checks them, run here. Counted in Postgres
+  // under the org's advisory lock, so they hold across replicas. 0 is the
+  // built-in default (waits.DefaultLimits). A lowered cap refuses new waits
+  // only: the open ones keep waiting.
+  int32 wait_max_open_per_chat = 38 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_WORKER_WAIT_MAX_OPEN_PER_CHAT"
+      default_value: "5"
+      description: "Open waits (wait_for) one chat may have (0: the default, 5)"
+    },
+    (buf.validate.field).int32 = {gte: 0}
+  ];
+  int32 wait_max_open_per_org = 39 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_WORKER_WAIT_MAX_OPEN_PER_ORG"
+      default_value: "200"
+      description: "Open waits (wait_for) one org's chats may have together (0: the default, 200)"
+    },
+    (buf.validate.field).int32 = {gte: 0}
+  ];
+  int32 wait_max_conditions = 42 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_WORKER_WAIT_MAX_CONDITIONS"
+      default_value: "10"
+      description: "Conditions one wait (wait_for) may combine (0: the default, 10)"
+    },
+    (buf.validate.field).int32 = {gte: 0}
+  ];
+  google.protobuf.Duration wait_max_timeout = 43 [(forge.v1.config) = {
+    env_var: "RELIANT_WORKER_WAIT_MAX_TIMEOUT"
+    default_value: "336h"
+    description: "Longest timeout a wait (wait_for) may ask for (0: the default, 14 days)"
+  }];
 }

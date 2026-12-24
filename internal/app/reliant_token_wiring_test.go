@@ -32,7 +32,7 @@ func reliantCloudMints(t *testing.T, cp *configv1.ControlPlaneConfig, authorizat
 	t.Helper()
 	authority := tokenauthority.NewMemory()
 	conns, err := buildAPIConnections(APIConnectionsDeps{
-		DB:                  &db.Repo{},
+		DB:                  &db.TestDB{},
 		Integrations:        &IntegrationSettings{PublicURL: "https://reliant.example"},
 		ControlPlane:        cp,
 		Tokens:              authority,

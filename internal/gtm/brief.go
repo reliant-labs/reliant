@@ -27,6 +27,10 @@ import (
 //  4. The channel (and a MANUAL one's posting instructions).
 //  5. The sending limits, when BriefLimits is wired: the suppression count
 //     and the caps.
+//  6. What has worked (outcomes.go): sends, replies, meetings and not a
+//     fit per angle, variant and kind, the reasons people recorded, and
+//     (in the campaign brief) visitors and sign-ups per channel. Computed
+//     from records, never remembered.
 //
 // Extension points, for the PRs that add them:
 //   - Learning capture (N9): DraftingBrief.StyleVersion, the org's style
@@ -154,6 +158,9 @@ type DraftingBrief struct {
 	Truncated bool
 	// Event is the event the draft is for; nil for none.
 	Event *BriefEvent
+	// Outcomes is what has worked (outcomes.go), for the draft's campaign
+	// or else the org; nil when it could not be read.
+	Outcomes *BriefOutcomes
 }
 
 // GetCampaignBriefInput is the input to Service.GetCampaignBrief.
@@ -235,6 +242,9 @@ func (s *service) GetCampaignBrief(ctx context.Context, actor Actor, in GetCampa
 		CampaignID: c.ID, ChannelID: out.ChannelID, Format: out.Format,
 	}); err != nil {
 		return CampaignBrief{}, err
+	}
+	if out.Brief.Outcomes != nil {
+		s.outcomeChannels(ctx, actor, c.ID, out.Brief.Outcomes)
 	}
 	if out.Brief.AngleFrom == AngleFromCampaign {
 		out.DefaultAngle = out.Brief.Angle
@@ -404,6 +414,13 @@ func (s *service) draftingBrief(ctx context.Context, orgID string, in GetDraftin
 		}
 	}
 
+	// Display only, like the limits: a failed read leaves it out.
+	if o, err := s.briefOutcomes(ctx, orgID, in.CampaignID); err != nil {
+		s.log.WarnContext(ctx, "gtm: brief: outcomes failed", "org_id", orgID, "error", err)
+	} else {
+		b.Outcomes = o
+	}
+
 	fitBrief(&b, MaxBriefChars)
 	return b, nil
 }
@@ -473,6 +490,11 @@ func fitBrief(b *DraftingBrief, budget int) {
 		e.ContactNoteMD = briefText(e.ContactNoteMD)
 		cut = append(cut, &e.NotesMD, &e.ContactNoteMD)
 	}
+	if o := b.Outcomes; o != nil {
+		for i := range o.Reasons {
+			cut = append(cut, &o.Reasons[i].Text)
+		}
+	}
 	if a := b.Angle; a != nil {
 		keep(&a.Name)
 		a.AudienceMD = briefText(a.AudienceMD)
@@ -507,6 +529,9 @@ func fitBrief(b *DraftingBrief, budget int) {
 	// A line left empty (cleaned to nothing, or cut to nothing) says
 	// nothing: drop it rather than show a blank bullet.
 	b.Audiences = nonEmptyLines(b.Audiences)
+	if o := b.Outcomes; o != nil {
+		o.Reasons = slices.DeleteFunc(o.Reasons, func(r OutcomeReason) bool { return strings.TrimSpace(strings.TrimSuffix(r.Text, briefCut)) == "" })
+	}
 	if a := b.Angle; a != nil {
 		a.KeyPoints, a.Dos, a.Donts = nonEmptyLines(a.KeyPoints), nonEmptyLines(a.Dos), nonEmptyLines(a.Donts)
 	}

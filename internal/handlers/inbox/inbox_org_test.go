@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
@@ -303,7 +304,7 @@ func TestListInbox_BrokenDefinitionListsUnderItsProjectsOrg(t *testing.T) {
 
 	cicdID := uuid.NewString()
 	host := "cicd"
-	require.NoError(t, f.repo.UpsertDaemon(ctx, &db.Daemon{ID: cicdID, UserID: f.userID, Hostname: &host}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(ctx, &db.Daemon{ID: cicdID, UserID: f.userID, Hostname: &host}))
 	push := func(at int64, content string) {
 		t.Helper()
 		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: content}})

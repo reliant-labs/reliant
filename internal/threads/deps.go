@@ -32,14 +32,19 @@ type Deps struct {
 	// nil). store.ThreadExtStore satisfies it.
 	Senders Senders
 	// AmbientMemory commits a new thread's ambient-memory policy inside the
-	// creating transaction. When nil, New derives it only when Repo supplies
-	// the role or a non-nil ORM handle; otherwise it remains nil and workflow
+	// creating transaction. When nil, New derives it from Repo when Repo
+	// supplies the role, else from DB; otherwise it remains nil and workflow
 	// creation fails closed. An explicit implementation is always retained,
 	// even with a nil Repo (workflow creation still requires Repo).
 	// store.ThreadExtStore satisfies it.
 	//
 	// forge:optional-dep
 	AmbientMemory AmbientMemory
+	// DB is the database the ambient-memory latch defaults to (the generated
+	// thread store over it) when neither AmbientMemory nor Repo supplies one.
+	//
+	// forge:optional-dep
+	DB orm.Context
 	// Signaler wakes a thread's workflow when it is interrupted. Nil sends
 	// no signal: the interrupt still cancels the thread's running tools.
 	Signaler TemporalSignaler
@@ -68,7 +73,7 @@ type AmbientMemory interface {
 	ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error)
 }
 
-// Repository defines the subset of *db.Repo needed by the threads service.
+// Repository defines the subset of rowreads.Repo needed by the threads service.
 // This allows for easier testing and decouples threads from the full repository.
 type Repository interface {
 	// Thread operations
@@ -111,7 +116,7 @@ type Repository interface {
 	DeleteMessage(ctx context.Context, messageID string) error
 	GetEffectiveMessageCount(ctx context.Context, chatID, threadID string) (int, error)
 	// AllocateMessageOrder takes a message's ordinal and seq from their
-	// counters (db.Repo.AllocateMessageOrder).
+	// counters (rowreads.Repo.AllocateMessageOrder).
 	AllocateMessageOrder(ctx context.Context, threadID, chatID string) (ordinal, seq int64, err error)
 	// AllocateContextWindowSequence takes the sequence of a thread's next
 	// context window from its counter.
@@ -124,7 +129,7 @@ type Repository interface {
 
 	// Tool call operations. A live message update carries each tool-call
 	// block's durable status and, for a spawn, the thread it started — see
-	// db.ContentBlockPayloadsWithToolCalls.
+	// core.ContentBlockPayloadsWithToolCalls.
 	// ListLiveToolCallsByChat is what interrupt and pause cancel: a chat's
 	// non-terminal calls only, read through the partial live-calls index
 	// rather than the chat's whole tool-call history.
@@ -135,7 +140,9 @@ type Repository interface {
 	UpsertToolCall(ctx context.Context, call *db.ToolCall) error
 	UpsertToolCallResult(ctx context.Context, chatID string, result *db.ToolCallResult) error
 
-	// Attachment operations
+	// Attachment operations. GetChat reads the chat a user message's
+	// attachments are authorized against (chatattach.UsableInChat).
+	GetChat(ctx context.Context, id string) (*db.Chat, error)
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
 	GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*db.Attachment, error)
 

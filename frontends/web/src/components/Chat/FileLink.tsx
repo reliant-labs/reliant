@@ -6,7 +6,9 @@
  * - current: Normal clickable link
  * - other-worktree: Clickable with badge showing target workspace
  * - project-only: Clickable, slightly muted
- * - external: Non-clickable, muted styling
+ * - external: Outside every workspace; opens read-only on the chat's machine,
+ *   so it is drawn as a normal link. Only a path that cannot be opened at all
+ *   (unparseable, or relative with no workspace) is muted and not clickable.
  */
 
 import Tooltip from "../forge-ui/tooltip";
@@ -76,6 +78,19 @@ function getClassificationStyles(classification: PathClassification, inline: boo
         "cursor-not-allowed"
       );
   }
+}
+
+/**
+ * The styles for a path the viewer can open.
+ *
+ * A path outside every workspace (the chat's scratch directory, the home
+ * directory, /tmp) is classified 'external' but still opens, read-only, on the
+ * chat's machine (usePathClassification). It is a link like any other: drawn
+ * with 'external's muted, not-allowed look it read as dead, and nobody clicked
+ * it.
+ */
+function getLinkStyles(classification: PathClassification, inline: boolean): string {
+  return getClassificationStyles(classification === 'external' ? 'current' : classification, inline);
 }
 
 function FileLinkComponent({
@@ -161,10 +176,11 @@ function FileLinkComponent({
       onClick={handleClick}
       className={cn(
         "file-link",
-        getClassificationStyles(classification, inline),
+        getLinkStyles(classification, inline),
         className
       )}
       type="button"
+      data-classification={classification}
     >
       {showIcon && <FileText className="w-3 h-3 flex-shrink-0" />}
       <span className={cn(inline && !prose && "text-xs font-mono")}>{displayText}</span>

@@ -278,22 +278,27 @@ func ListProjectTriggerIDs(ctx context.Context, db orm.Context, projectID string
 
 // ClaimProjectPurge claims a scheduled project whose delete_after has passed
 // for purging, as of now: purge_started_at is stamped, which from then on
-// refuses a restore. A claim older than lease is taken again (its purge died
-// part way). It reports the owner the purge deletes as, and false when the
-// project is not due, already claimed within lease, restored or gone.
-func ClaimProjectPurge(ctx context.Context, db orm.Context, id string, now time.Time, lease time.Duration) (string, bool, error) {
+// refuses a restore. A claim not renewed for lease is taken again (its purge
+// died part way). It reports false when the project is not due, already
+// claimed within lease, restored or gone.
+func ClaimProjectPurge(ctx context.Context, db orm.Context, id string, now time.Time, lease time.Duration) (core.ProjectPurgeClaim, bool, error) {
+	at := purgeClaimTime(now)
 	var owners []string
 	if err := db.Bun().NewRaw(`UPDATE projects SET purge_started_at = ?1
 WHERE id = ?0 AND delete_after IS NOT NULL AND delete_after <= ?1
   AND (purge_started_at IS NULL OR purge_started_at < ?2)
-RETURNING user_id`, id, now.UTC(), now.Add(-lease).UTC()).Scan(ctx, &owners); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", false, fmt.Errorf("claim the project's purge: %w", err)
+RETURNING user_id`, id, at, now.Add(-lease).UTC()).Scan(ctx, &owners); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return core.ProjectPurgeClaim{}, false, fmt.Errorf("claim the project's purge: %w", err)
 	}
 	if len(owners) == 0 {
-		return "", false, nil
+		return core.ProjectPurgeClaim{}, false, nil
 	}
-	return owners[0], true, nil
+	return core.ProjectPurgeClaim{ProjectID: id, OwnerUserID: owners[0], At: at}, true, nil
 }
+
+// purgeClaimTime is now as purge_started_at stores it (microseconds), so a
+// claim compares equal to the row it stamped.
+func purgeClaimTime(now time.Time) time.Time { return now.UTC().Truncate(time.Microsecond) }
 
 // ClaimProjectPurgeNow claims userID's project for an immediate purge,
 // scheduled or not: it is hidden and can no longer be restored, and its
@@ -302,22 +307,25 @@ RETURNING user_id`, id, now.UTC(), now.Add(-lease).UTC()).Scan(ctx, &owners); er
 // out, not at the end of a restore window nobody can use any more. The
 // owner purges: decided.OwnerUserID. A project that is missing is
 // core.ErrProjectNotFound, one whose owner or org is no longer decided's
-// ErrOrgChanged (lockProjectDecision). Run it in a transaction, first.
-func ClaimProjectPurgeNow(ctx context.Context, db orm.Context, id string, decided core.ProjectDecision, now time.Time) (bool, error) {
+// ErrOrgChanged (lockProjectDecision). It takes the project from a purge
+// already running, which stops when it next renews its claim. Run it in a
+// transaction, first.
+func ClaimProjectPurgeNow(ctx context.Context, db orm.Context, id string, decided core.ProjectDecision, now time.Time) (core.ProjectPurgeClaim, bool, error) {
+	claim := core.ProjectPurgeClaim{ProjectID: id, OwnerUserID: decided.OwnerUserID, At: purgeClaimTime(now)}
 	if err := lockProjectDecision(ctx, db, id, decided); err != nil {
-		return false, err
+		return claim, false, err
 	}
 	res, err := db.Bun().NewRaw(`UPDATE projects
 SET delete_after = LEAST(delete_after, ?2), deleted_by = COALESCE(deleted_by, ?1), purge_started_at = ?2
-WHERE id = ?0 AND user_id = ?1`, id, decided.OwnerUserID, now.UTC()).Exec(ctx)
+WHERE id = ?0 AND user_id = ?1`, id, decided.OwnerUserID, claim.At).Exec(ctx)
 	if err != nil {
-		return false, fmt.Errorf("claim the project's purge: %w", err)
+		return claim, false, fmt.Errorf("claim the project's purge: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err == nil && n == 1 {
 		err = recordProjectAppIntent(ctx, db, id, decided.OwnerUserID, now, true)
 	}
-	return n == 1, err
+	return claim, n == 1, err
 }
 
 // ListDueProjectPurges lists up to limit projects whose scheduled deletion

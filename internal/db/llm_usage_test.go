@@ -207,10 +207,11 @@ func TestLLMUsageTablesHoldNoContent(t *testing.T) {
 		"insights_tool_calls_daily":         insightsToolColumns(false),
 		"insights_tool_calls_member_daily":  insightsToolColumns(true),
 	}
-	for table, cols := range want {
+	columns := func(table string) map[string]string {
 		rows, err := raw.Query(`SELECT column_name, data_type FROM information_schema.columns
 			WHERE table_schema = 'public' AND table_name = $1`, table)
 		require.NoError(t, err)
+		defer rows.Close()
 		got := map[string]string{}
 		for rows.Next() {
 			var name, typ string
@@ -218,7 +219,10 @@ func TestLLMUsageTablesHoldNoContent(t *testing.T) {
 			got[name] = typ
 		}
 		require.NoError(t, rows.Err())
-		rows.Close()
+		return got
+	}
+	for table, cols := range want {
+		got := columns(table)
 		assert.Equal(t, cols, got, "%s: the column set is the privacy page's list of what is recorded", table)
 	}
 

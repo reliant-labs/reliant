@@ -150,7 +150,7 @@ run RELIANT_TOOLS_CACHE_PRIVATE="$c/private" >"$c/out" 2>&1 || { cat "$c/out"; f
 caller_scripts=$(dirname "$script")
 fresh caller
 mkdir -p "$c/co/scripts" "$c/co/internal/example" "$c/bin" "$c/logs"
-cp "$script" "$caller_scripts/golangci-changed.sh" "$caller_scripts/lint-scope.sh" "$c/co/scripts/"
+cp "$script" "$caller_scripts/golangci-changed.sh" "$caller_scripts/lint-scope.sh" "$caller_scripts/golangci-tag-passes.sh" "$c/co/scripts/"
 # Run the exact bootstrap block from merge-gate.sh, not a duplicate of it.
 sed -n '/^rows=() notes=() fail=0$/,/^# The pinned forge of the checkout it runs in:/p' \
   "$caller_scripts/merge-gate.sh" >"$c/bootstrap"

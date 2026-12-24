@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: user_activity.get
+display_name: User activity
+summary: Active, new and returning users per environment, against the window before.
+description: >-
+  Count each environment's users from its product events
+  (ObservabilityService.GetUserActivity, `reliant forge obs users`):
+  distinct active users, new users and returning users over the window and
+  the window of the same length before it, plus an optional daily series.
+  Aggregates only: no user is identified. Read only.
+keywords: [users, active users, new users, signups, retention, analytics, product]
+placement: server
+mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
+tool:
+  expose: false
+params:
+  type: object
+  additionalProperties: false
+  properties:
+    project: { $ref: ../schemas/project.yaml }
+    env_ids: { $ref: ../schemas/env_ids.yaml }
+    window_days:
+      type: integer
+      minimum: 1
+      maximum: 90
+      default: 1
+      title: Window (days)
+      description: The window to count over, in days ending now; compared with the same length before it.
+      examples: [1]
+    series_days:
+      type: integer
+      minimum: 0
+      maximum: 90
+      default: 0
+      title: Daily series (days)
+      description: Also return a daily series this many UTC days long; 0 for none.
+      examples: [7]
+    connection: { $ref: ../schemas/connection.yaml }
+output:
+  schema:
+    type: object
+    properties:
+      envs:
+        type: array
+        description: One row per environment, with the counts for both windows and the series.
+        items: { type: object }

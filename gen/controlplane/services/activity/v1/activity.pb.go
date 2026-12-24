@@ -92,7 +92,11 @@ type ListMembershipActivityRequest struct {
 	// Unset or 0 = 50; max 500.
 	PageSize int32 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// next_page_token from the previous page.
-	PageToken     string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Free text, as ListActivityRequest.query.
+	Query *string `protobuf:"bytes,7,opt,name=query,proto3,oneof" json:"query,omitempty"`
+	// The window. Unset = all time.
+	TimeRange     *ActivityTimeRange `protobuf:"bytes,8,opt,name=time_range,json=timeRange,proto3" json:"time_range,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -167,6 +171,20 @@ func (x *ListMembershipActivityRequest) GetPageToken() string {
 		return x.PageToken
 	}
 	return ""
+}
+
+func (x *ListMembershipActivityRequest) GetQuery() string {
+	if x != nil && x.Query != nil {
+		return *x.Query
+	}
+	return ""
+}
+
+func (x *ListMembershipActivityRequest) GetTimeRange() *ActivityTimeRange {
+	if x != nil {
+		return x.TimeRange
+	}
+	return nil
 }
 
 // ActivityTimeRange is a half-open range [start, end). Either end may be unset
@@ -329,7 +347,19 @@ type ListActivityRequest struct {
 	// Unset or 0 = 50; max 500.
 	PageSize int32 `protobuf:"varint,8,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// next_page_token from the previous page.
-	PageToken     string `protobuf:"bytes,9,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,9,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Free text, matched case-insensitively as a literal substring (% and _
+	// match themselves) of the actor's id and name, the verb, the target's
+	// kind, id and label, the via, the procedure and the values in detail.
+	// Surrounding space is ignored; unset or blank does not filter. At most 200
+	// characters. The match runs in the database over the scope and its time
+	// range; set a time range to keep a search over a large org fast.
+	Query *string `protobuf:"bytes,10,opt,name=query,proto3,oneof" json:"query,omitempty"`
+	// Any of these verbs (AND-combined with verb). Empty does not filter.
+	Verbs []string `protobuf:"bytes,11,rep,name=verbs,proto3" json:"verbs,omitempty"`
+	// Any of these target kinds (AND-combined with target_kind). Empty does
+	// not filter. A kind the caller may not read matches nothing.
+	TargetKinds   []string `protobuf:"bytes,12,rep,name=target_kinds,json=targetKinds,proto3" json:"target_kinds,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -427,6 +457,332 @@ func (x *ListActivityRequest) GetPageToken() string {
 	return ""
 }
 
+func (x *ListActivityRequest) GetQuery() string {
+	if x != nil && x.Query != nil {
+		return *x.Query
+	}
+	return ""
+}
+
+func (x *ListActivityRequest) GetVerbs() []string {
+	if x != nil {
+		return x.Verbs
+	}
+	return nil
+}
+
+func (x *ListActivityRequest) GetTargetKinds() []string {
+	if x != nil {
+		return x.TargetKinds
+	}
+	return nil
+}
+
+// ListActivityFacetsRequest takes ListActivityRequest's scope and filters,
+// under the same field numbers; it has no paging.
+type ListActivityFacetsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *ActivityScope         `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	ActorId       *string                `protobuf:"bytes,2,opt,name=actor_id,json=actorId,proto3,oneof" json:"actor_id,omitempty"`
+	ActorKind     *ActivityActorKind     `protobuf:"varint,3,opt,name=actor_kind,json=actorKind,proto3,enum=controlplane.v1.ActivityActorKind,oneof" json:"actor_kind,omitempty"`
+	Verb          *string                `protobuf:"bytes,4,opt,name=verb,proto3,oneof" json:"verb,omitempty"`
+	TargetKind    *string                `protobuf:"bytes,5,opt,name=target_kind,json=targetKind,proto3,oneof" json:"target_kind,omitempty"`
+	TargetId      *string                `protobuf:"bytes,6,opt,name=target_id,json=targetId,proto3,oneof" json:"target_id,omitempty"`
+	Via           *string                `protobuf:"bytes,7,opt,name=via,proto3,oneof" json:"via,omitempty"`
+	Query         *string                `protobuf:"bytes,10,opt,name=query,proto3,oneof" json:"query,omitempty"`
+	Verbs         []string               `protobuf:"bytes,11,rep,name=verbs,proto3" json:"verbs,omitempty"`
+	TargetKinds   []string               `protobuf:"bytes,12,rep,name=target_kinds,json=targetKinds,proto3" json:"target_kinds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListActivityFacetsRequest) Reset() {
+	*x = ListActivityFacetsRequest{}
+	mi := &file_services_activity_v1_activity_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListActivityFacetsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListActivityFacetsRequest) ProtoMessage() {}
+
+func (x *ListActivityFacetsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_activity_v1_activity_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListActivityFacetsRequest.ProtoReflect.Descriptor instead.
+func (*ListActivityFacetsRequest) Descriptor() ([]byte, []int) {
+	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListActivityFacetsRequest) GetScope() *ActivityScope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *ListActivityFacetsRequest) GetActorId() string {
+	if x != nil && x.ActorId != nil {
+		return *x.ActorId
+	}
+	return ""
+}
+
+func (x *ListActivityFacetsRequest) GetActorKind() ActivityActorKind {
+	if x != nil && x.ActorKind != nil {
+		return *x.ActorKind
+	}
+	return ActivityActorKind_ACTIVITY_ACTOR_KIND_UNSPECIFIED
+}
+
+func (x *ListActivityFacetsRequest) GetVerb() string {
+	if x != nil && x.Verb != nil {
+		return *x.Verb
+	}
+	return ""
+}
+
+func (x *ListActivityFacetsRequest) GetTargetKind() string {
+	if x != nil && x.TargetKind != nil {
+		return *x.TargetKind
+	}
+	return ""
+}
+
+func (x *ListActivityFacetsRequest) GetTargetId() string {
+	if x != nil && x.TargetId != nil {
+		return *x.TargetId
+	}
+	return ""
+}
+
+func (x *ListActivityFacetsRequest) GetVia() string {
+	if x != nil && x.Via != nil {
+		return *x.Via
+	}
+	return ""
+}
+
+func (x *ListActivityFacetsRequest) GetQuery() string {
+	if x != nil && x.Query != nil {
+		return *x.Query
+	}
+	return ""
+}
+
+func (x *ListActivityFacetsRequest) GetVerbs() []string {
+	if x != nil {
+		return x.Verbs
+	}
+	return nil
+}
+
+func (x *ListActivityFacetsRequest) GetTargetKinds() []string {
+	if x != nil {
+		return x.TargetKinds
+	}
+	return nil
+}
+
+// ListActivityFacetsResponse lists, most frequent first (ties by value), what
+// the selected events hold. Each list holds at most 100 entries.
+type ListActivityFacetsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Each actor with its current name (as ListActivity names it).
+	Actors      []*ActivityActorFacet `protobuf:"bytes,1,rep,name=actors,proto3" json:"actors,omitempty"`
+	Verbs       []*ActivityValueFacet `protobuf:"bytes,2,rep,name=verbs,proto3" json:"verbs,omitempty"`
+	TargetKinds []*ActivityValueFacet `protobuf:"bytes,3,rep,name=target_kinds,json=targetKinds,proto3" json:"target_kinds,omitempty"`
+	// Events with no via are not counted here.
+	Vias []*ActivityValueFacet `protobuf:"bytes,4,rep,name=vias,proto3" json:"vias,omitempty"`
+	// At least one list was cut at 100 entries.
+	Truncated     bool `protobuf:"varint,5,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListActivityFacetsResponse) Reset() {
+	*x = ListActivityFacetsResponse{}
+	mi := &file_services_activity_v1_activity_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListActivityFacetsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListActivityFacetsResponse) ProtoMessage() {}
+
+func (x *ListActivityFacetsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_activity_v1_activity_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListActivityFacetsResponse.ProtoReflect.Descriptor instead.
+func (*ListActivityFacetsResponse) Descriptor() ([]byte, []int) {
+	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListActivityFacetsResponse) GetActors() []*ActivityActorFacet {
+	if x != nil {
+		return x.Actors
+	}
+	return nil
+}
+
+func (x *ListActivityFacetsResponse) GetVerbs() []*ActivityValueFacet {
+	if x != nil {
+		return x.Verbs
+	}
+	return nil
+}
+
+func (x *ListActivityFacetsResponse) GetTargetKinds() []*ActivityValueFacet {
+	if x != nil {
+		return x.TargetKinds
+	}
+	return nil
+}
+
+func (x *ListActivityFacetsResponse) GetVias() []*ActivityValueFacet {
+	if x != nil {
+		return x.Vias
+	}
+	return nil
+}
+
+func (x *ListActivityFacetsResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+type ActivityActorFacet struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Actor *ActivityActor         `protobuf:"bytes,1,opt,name=actor,proto3" json:"actor,omitempty"`
+	// The number of selected events by this actor.
+	Count         int64 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ActivityActorFacet) Reset() {
+	*x = ActivityActorFacet{}
+	mi := &file_services_activity_v1_activity_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ActivityActorFacet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ActivityActorFacet) ProtoMessage() {}
+
+func (x *ActivityActorFacet) ProtoReflect() protoreflect.Message {
+	mi := &file_services_activity_v1_activity_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ActivityActorFacet.ProtoReflect.Descriptor instead.
+func (*ActivityActorFacet) Descriptor() ([]byte, []int) {
+	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ActivityActorFacet) GetActor() *ActivityActor {
+	if x != nil {
+		return x.Actor
+	}
+	return nil
+}
+
+func (x *ActivityActorFacet) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type ActivityValueFacet struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Value string                 `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	// The number of selected events carrying value.
+	Count         int64 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ActivityValueFacet) Reset() {
+	*x = ActivityValueFacet{}
+	mi := &file_services_activity_v1_activity_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ActivityValueFacet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ActivityValueFacet) ProtoMessage() {}
+
+func (x *ActivityValueFacet) ProtoReflect() protoreflect.Message {
+	mi := &file_services_activity_v1_activity_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ActivityValueFacet.ProtoReflect.Descriptor instead.
+func (*ActivityValueFacet) Descriptor() ([]byte, []int) {
+	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ActivityValueFacet) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *ActivityValueFacet) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
 type ListActivityResponse struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Events []*ActivityEvent       `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
@@ -438,7 +794,7 @@ type ListActivityResponse struct {
 
 func (x *ListActivityResponse) Reset() {
 	*x = ListActivityResponse{}
-	mi := &file_services_activity_v1_activity_proto_msgTypes[4]
+	mi := &file_services_activity_v1_activity_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -450,7 +806,7 @@ func (x *ListActivityResponse) String() string {
 func (*ListActivityResponse) ProtoMessage() {}
 
 func (x *ListActivityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_activity_v1_activity_proto_msgTypes[4]
+	mi := &file_services_activity_v1_activity_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -463,7 +819,7 @@ func (x *ListActivityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListActivityResponse.ProtoReflect.Descriptor instead.
 func (*ListActivityResponse) Descriptor() ([]byte, []int) {
-	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{4}
+	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListActivityResponse) GetEvents() []*ActivityEvent {
@@ -509,7 +865,7 @@ type ActivityEvent struct {
 
 func (x *ActivityEvent) Reset() {
 	*x = ActivityEvent{}
-	mi := &file_services_activity_v1_activity_proto_msgTypes[5]
+	mi := &file_services_activity_v1_activity_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -521,7 +877,7 @@ func (x *ActivityEvent) String() string {
 func (*ActivityEvent) ProtoMessage() {}
 
 func (x *ActivityEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_services_activity_v1_activity_proto_msgTypes[5]
+	mi := &file_services_activity_v1_activity_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -534,7 +890,7 @@ func (x *ActivityEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityEvent.ProtoReflect.Descriptor instead.
 func (*ActivityEvent) Descriptor() ([]byte, []int) {
-	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{5}
+	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ActivityEvent) GetId() string {
@@ -620,7 +976,7 @@ type ActivityActor struct {
 
 func (x *ActivityActor) Reset() {
 	*x = ActivityActor{}
-	mi := &file_services_activity_v1_activity_proto_msgTypes[6]
+	mi := &file_services_activity_v1_activity_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -632,7 +988,7 @@ func (x *ActivityActor) String() string {
 func (*ActivityActor) ProtoMessage() {}
 
 func (x *ActivityActor) ProtoReflect() protoreflect.Message {
-	mi := &file_services_activity_v1_activity_proto_msgTypes[6]
+	mi := &file_services_activity_v1_activity_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -645,7 +1001,7 @@ func (x *ActivityActor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityActor.ProtoReflect.Descriptor instead.
 func (*ActivityActor) Descriptor() ([]byte, []int) {
-	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{6}
+	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ActivityActor) GetId() string {
@@ -685,7 +1041,7 @@ type ActivityEventTarget struct {
 
 func (x *ActivityEventTarget) Reset() {
 	*x = ActivityEventTarget{}
-	mi := &file_services_activity_v1_activity_proto_msgTypes[7]
+	mi := &file_services_activity_v1_activity_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -697,7 +1053,7 @@ func (x *ActivityEventTarget) String() string {
 func (*ActivityEventTarget) ProtoMessage() {}
 
 func (x *ActivityEventTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_services_activity_v1_activity_proto_msgTypes[7]
+	mi := &file_services_activity_v1_activity_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -710,7 +1066,7 @@ func (x *ActivityEventTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityEventTarget.ProtoReflect.Descriptor instead.
 func (*ActivityEventTarget) Descriptor() ([]byte, []int) {
-	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{7}
+	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ActivityEventTarget) GetKind() string {
@@ -745,7 +1101,7 @@ type ActivityEnvironment struct {
 
 func (x *ActivityEnvironment) Reset() {
 	*x = ActivityEnvironment{}
-	mi := &file_services_activity_v1_activity_proto_msgTypes[8]
+	mi := &file_services_activity_v1_activity_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -757,7 +1113,7 @@ func (x *ActivityEnvironment) String() string {
 func (*ActivityEnvironment) ProtoMessage() {}
 
 func (x *ActivityEnvironment) ProtoReflect() protoreflect.Message {
-	mi := &file_services_activity_v1_activity_proto_msgTypes[8]
+	mi := &file_services_activity_v1_activity_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -770,7 +1126,7 @@ func (x *ActivityEnvironment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityEnvironment.ProtoReflect.Descriptor instead.
 func (*ActivityEnvironment) Descriptor() ([]byte, []int) {
-	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{8}
+	return file_services_activity_v1_activity_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ActivityEnvironment) GetId() string {
@@ -791,7 +1147,7 @@ var File_services_activity_v1_activity_proto protoreflect.FileDescriptor
 
 const file_services_activity_v1_activity_proto_rawDesc = "" +
 	"\n" +
-	"#services/activity/v1/activity.proto\x12\x0fcontrolplane.v1\x1a!controlplane/v1/time_window.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe0\x01\n" +
+	"#services/activity/v1/activity.proto\x12\x0fcontrolplane.v1\x1a!controlplane/v1/time_window.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc8\x02\n" +
 	"\x1dListMembershipActivityRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1e\n" +
 	"\bactor_id\x18\x02 \x01(\tH\x00R\aactorId\x88\x01\x01\x12\x17\n" +
@@ -799,10 +1155,14 @@ const file_services_activity_v1_activity_proto_rawDesc = "" +
 	"\x03via\x18\x04 \x01(\tH\x02R\x03via\x88\x01\x01\x12\x1b\n" +
 	"\tpage_size\x18\x05 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x06 \x01(\tR\tpageTokenB\v\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken\x12\x19\n" +
+	"\x05query\x18\a \x01(\tH\x03R\x05query\x88\x01\x01\x12A\n" +
+	"\n" +
+	"time_range\x18\b \x01(\v2\".controlplane.v1.ActivityTimeRangeR\ttimeRangeB\v\n" +
 	"\t_actor_idB\a\n" +
 	"\x05_verbB\x06\n" +
-	"\x04_via\"\xb0\x01\n" +
+	"\x04_viaB\b\n" +
+	"\x06_query\"\xb0\x01\n" +
 	"\x11ActivityTimeRange\x120\n" +
 	"\x05start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05start\x12,\n" +
 	"\x03end\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x03end\x12;\n" +
@@ -814,7 +1174,7 @@ const file_services_activity_v1_activity_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x05 \x01(\tH\x00R\tprojectId\x88\x01\x01\x12\x17\n" +
 	"\aenv_ids\x18\x06 \x03(\tR\x06envIdsB\r\n" +
-	"\v_project_idJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\a\x10\bR\x06env_idR\bservicesR\afilters\"\xb2\x03\n" +
+	"\v_project_idJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\a\x10\bR\x06env_idR\bservicesR\afilters\"\x90\x04\n" +
 	"\x13ListActivityRequest\x124\n" +
 	"\x05scope\x18\x01 \x01(\v2\x1e.controlplane.v1.ActivityScopeR\x05scope\x12\x1e\n" +
 	"\bactor_id\x18\x02 \x01(\tH\x00R\aactorId\x88\x01\x01\x12F\n" +
@@ -827,14 +1187,55 @@ const file_services_activity_v1_activity_proto_rawDesc = "" +
 	"\x03via\x18\a \x01(\tH\x05R\x03via\x88\x01\x01\x12\x1b\n" +
 	"\tpage_size\x18\b \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\t \x01(\tR\tpageTokenB\v\n" +
+	"page_token\x18\t \x01(\tR\tpageToken\x12\x19\n" +
+	"\x05query\x18\n" +
+	" \x01(\tH\x06R\x05query\x88\x01\x01\x12\x14\n" +
+	"\x05verbs\x18\v \x03(\tR\x05verbs\x12!\n" +
+	"\ftarget_kinds\x18\f \x03(\tR\vtargetKindsB\v\n" +
 	"\t_actor_idB\r\n" +
 	"\v_actor_kindB\a\n" +
 	"\x05_verbB\x0e\n" +
 	"\f_target_kindB\f\n" +
 	"\n" +
 	"_target_idB\x06\n" +
-	"\x04_via\"v\n" +
+	"\x04_viaB\b\n" +
+	"\x06_query\"\xfd\x03\n" +
+	"\x19ListActivityFacetsRequest\x124\n" +
+	"\x05scope\x18\x01 \x01(\v2\x1e.controlplane.v1.ActivityScopeR\x05scope\x12\x1e\n" +
+	"\bactor_id\x18\x02 \x01(\tH\x00R\aactorId\x88\x01\x01\x12F\n" +
+	"\n" +
+	"actor_kind\x18\x03 \x01(\x0e2\".controlplane.v1.ActivityActorKindH\x01R\tactorKind\x88\x01\x01\x12\x17\n" +
+	"\x04verb\x18\x04 \x01(\tH\x02R\x04verb\x88\x01\x01\x12$\n" +
+	"\vtarget_kind\x18\x05 \x01(\tH\x03R\n" +
+	"targetKind\x88\x01\x01\x12 \n" +
+	"\ttarget_id\x18\x06 \x01(\tH\x04R\btargetId\x88\x01\x01\x12\x15\n" +
+	"\x03via\x18\a \x01(\tH\x05R\x03via\x88\x01\x01\x12\x19\n" +
+	"\x05query\x18\n" +
+	" \x01(\tH\x06R\x05query\x88\x01\x01\x12\x14\n" +
+	"\x05verbs\x18\v \x03(\tR\x05verbs\x12!\n" +
+	"\ftarget_kinds\x18\f \x03(\tR\vtargetKindsB\v\n" +
+	"\t_actor_idB\r\n" +
+	"\v_actor_kindB\a\n" +
+	"\x05_verbB\x0e\n" +
+	"\f_target_kindB\f\n" +
+	"\n" +
+	"_target_idB\x06\n" +
+	"\x04_viaB\b\n" +
+	"\x06_queryJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
+	"R\tpage_sizeR\n" +
+	"page_token\"\xb3\x02\n" +
+	"\x1aListActivityFacetsResponse\x12;\n" +
+	"\x06actors\x18\x01 \x03(\v2#.controlplane.v1.ActivityActorFacetR\x06actors\x129\n" +
+	"\x05verbs\x18\x02 \x03(\v2#.controlplane.v1.ActivityValueFacetR\x05verbs\x12F\n" +
+	"\ftarget_kinds\x18\x03 \x03(\v2#.controlplane.v1.ActivityValueFacetR\vtargetKinds\x127\n" +
+	"\x04vias\x18\x04 \x03(\v2#.controlplane.v1.ActivityValueFacetR\x04vias\x12\x1c\n" +
+	"\ttruncated\x18\x05 \x01(\bR\ttruncated\"`\n" +
+	"\x12ActivityActorFacet\x124\n" +
+	"\x05actor\x18\x01 \x01(\v2\x1e.controlplane.v1.ActivityActorR\x05actor\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\"@\n" +
+	"\x12ActivityValueFacet\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\"v\n" +
 	"\x14ListActivityResponse\x126\n" +
 	"\x06events\x18\x01 \x03(\v2\x1e.controlplane.v1.ActivityEventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd4\x03\n" +
@@ -868,9 +1269,10 @@ const file_services_activity_v1_activity_proto_rawDesc = "" +
 	"\x1fACTIVITY_ACTOR_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18ACTIVITY_ACTOR_KIND_USER\x10\x01\x12\x1f\n" +
 	"\x1bACTIVITY_ACTOR_KIND_MACHINE\x10\x02\x12\x1e\n" +
-	"\x1aACTIVITY_ACTOR_KIND_SYSTEM\x10\x032\xe9\x01\n" +
+	"\x1aACTIVITY_ACTOR_KIND_SYSTEM\x10\x032\xdd\x02\n" +
 	"\x0fActivityService\x12`\n" +
-	"\fListActivity\x12$.controlplane.v1.ListActivityRequest\x1a%.controlplane.v1.ListActivityResponse\"\x03\x90\x02\x01\x12t\n" +
+	"\fListActivity\x12$.controlplane.v1.ListActivityRequest\x1a%.controlplane.v1.ListActivityResponse\"\x03\x90\x02\x01\x12r\n" +
+	"\x12ListActivityFacets\x12*.controlplane.v1.ListActivityFacetsRequest\x1a+.controlplane.v1.ListActivityFacetsResponse\"\x03\x90\x02\x01\x12t\n" +
 	"\x16ListMembershipActivity\x12..controlplane.v1.ListMembershipActivityRequest\x1a%.controlplane.v1.ListActivityResponse\"\x03\x90\x02\x01B\xd7\x01\n" +
 	"\x13com.controlplane.v1B\rActivityProtoP\x01ZTgithub.com/reliant-labs/reliant/gen/controlplane/services/activity/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
@@ -887,45 +1289,59 @@ func file_services_activity_v1_activity_proto_rawDescGZIP() []byte {
 }
 
 var file_services_activity_v1_activity_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_services_activity_v1_activity_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_services_activity_v1_activity_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_services_activity_v1_activity_proto_goTypes = []any{
 	(ActivityActorKind)(0),                // 0: controlplane.v1.ActivityActorKind
 	(*ListMembershipActivityRequest)(nil), // 1: controlplane.v1.ListMembershipActivityRequest
 	(*ActivityTimeRange)(nil),             // 2: controlplane.v1.ActivityTimeRange
 	(*ActivityScope)(nil),                 // 3: controlplane.v1.ActivityScope
 	(*ListActivityRequest)(nil),           // 4: controlplane.v1.ListActivityRequest
-	(*ListActivityResponse)(nil),          // 5: controlplane.v1.ListActivityResponse
-	(*ActivityEvent)(nil),                 // 6: controlplane.v1.ActivityEvent
-	(*ActivityActor)(nil),                 // 7: controlplane.v1.ActivityActor
-	(*ActivityEventTarget)(nil),           // 8: controlplane.v1.ActivityEventTarget
-	(*ActivityEnvironment)(nil),           // 9: controlplane.v1.ActivityEnvironment
-	nil,                                   // 10: controlplane.v1.ActivityEvent.DetailEntry
-	(*timestamppb.Timestamp)(nil),         // 11: google.protobuf.Timestamp
-	(*v1.RelativeWindow)(nil),             // 12: controlplane.v1.RelativeWindow
+	(*ListActivityFacetsRequest)(nil),     // 5: controlplane.v1.ListActivityFacetsRequest
+	(*ListActivityFacetsResponse)(nil),    // 6: controlplane.v1.ListActivityFacetsResponse
+	(*ActivityActorFacet)(nil),            // 7: controlplane.v1.ActivityActorFacet
+	(*ActivityValueFacet)(nil),            // 8: controlplane.v1.ActivityValueFacet
+	(*ListActivityResponse)(nil),          // 9: controlplane.v1.ListActivityResponse
+	(*ActivityEvent)(nil),                 // 10: controlplane.v1.ActivityEvent
+	(*ActivityActor)(nil),                 // 11: controlplane.v1.ActivityActor
+	(*ActivityEventTarget)(nil),           // 12: controlplane.v1.ActivityEventTarget
+	(*ActivityEnvironment)(nil),           // 13: controlplane.v1.ActivityEnvironment
+	nil,                                   // 14: controlplane.v1.ActivityEvent.DetailEntry
+	(*timestamppb.Timestamp)(nil),         // 15: google.protobuf.Timestamp
+	(*v1.RelativeWindow)(nil),             // 16: controlplane.v1.RelativeWindow
 }
 var file_services_activity_v1_activity_proto_depIdxs = []int32{
-	11, // 0: controlplane.v1.ActivityTimeRange.start:type_name -> google.protobuf.Timestamp
-	11, // 1: controlplane.v1.ActivityTimeRange.end:type_name -> google.protobuf.Timestamp
-	12, // 2: controlplane.v1.ActivityTimeRange.relative:type_name -> controlplane.v1.RelativeWindow
-	2,  // 3: controlplane.v1.ActivityScope.time_range:type_name -> controlplane.v1.ActivityTimeRange
-	3,  // 4: controlplane.v1.ListActivityRequest.scope:type_name -> controlplane.v1.ActivityScope
-	0,  // 5: controlplane.v1.ListActivityRequest.actor_kind:type_name -> controlplane.v1.ActivityActorKind
-	6,  // 6: controlplane.v1.ListActivityResponse.events:type_name -> controlplane.v1.ActivityEvent
-	11, // 7: controlplane.v1.ActivityEvent.at:type_name -> google.protobuf.Timestamp
-	7,  // 8: controlplane.v1.ActivityEvent.actor:type_name -> controlplane.v1.ActivityActor
-	8,  // 9: controlplane.v1.ActivityEvent.target:type_name -> controlplane.v1.ActivityEventTarget
-	9,  // 10: controlplane.v1.ActivityEvent.env:type_name -> controlplane.v1.ActivityEnvironment
-	10, // 11: controlplane.v1.ActivityEvent.detail:type_name -> controlplane.v1.ActivityEvent.DetailEntry
-	0,  // 12: controlplane.v1.ActivityActor.kind:type_name -> controlplane.v1.ActivityActorKind
-	4,  // 13: controlplane.v1.ActivityService.ListActivity:input_type -> controlplane.v1.ListActivityRequest
-	1,  // 14: controlplane.v1.ActivityService.ListMembershipActivity:input_type -> controlplane.v1.ListMembershipActivityRequest
-	5,  // 15: controlplane.v1.ActivityService.ListActivity:output_type -> controlplane.v1.ListActivityResponse
-	5,  // 16: controlplane.v1.ActivityService.ListMembershipActivity:output_type -> controlplane.v1.ListActivityResponse
-	15, // [15:17] is the sub-list for method output_type
-	13, // [13:15] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	2,  // 0: controlplane.v1.ListMembershipActivityRequest.time_range:type_name -> controlplane.v1.ActivityTimeRange
+	15, // 1: controlplane.v1.ActivityTimeRange.start:type_name -> google.protobuf.Timestamp
+	15, // 2: controlplane.v1.ActivityTimeRange.end:type_name -> google.protobuf.Timestamp
+	16, // 3: controlplane.v1.ActivityTimeRange.relative:type_name -> controlplane.v1.RelativeWindow
+	2,  // 4: controlplane.v1.ActivityScope.time_range:type_name -> controlplane.v1.ActivityTimeRange
+	3,  // 5: controlplane.v1.ListActivityRequest.scope:type_name -> controlplane.v1.ActivityScope
+	0,  // 6: controlplane.v1.ListActivityRequest.actor_kind:type_name -> controlplane.v1.ActivityActorKind
+	3,  // 7: controlplane.v1.ListActivityFacetsRequest.scope:type_name -> controlplane.v1.ActivityScope
+	0,  // 8: controlplane.v1.ListActivityFacetsRequest.actor_kind:type_name -> controlplane.v1.ActivityActorKind
+	7,  // 9: controlplane.v1.ListActivityFacetsResponse.actors:type_name -> controlplane.v1.ActivityActorFacet
+	8,  // 10: controlplane.v1.ListActivityFacetsResponse.verbs:type_name -> controlplane.v1.ActivityValueFacet
+	8,  // 11: controlplane.v1.ListActivityFacetsResponse.target_kinds:type_name -> controlplane.v1.ActivityValueFacet
+	8,  // 12: controlplane.v1.ListActivityFacetsResponse.vias:type_name -> controlplane.v1.ActivityValueFacet
+	11, // 13: controlplane.v1.ActivityActorFacet.actor:type_name -> controlplane.v1.ActivityActor
+	10, // 14: controlplane.v1.ListActivityResponse.events:type_name -> controlplane.v1.ActivityEvent
+	15, // 15: controlplane.v1.ActivityEvent.at:type_name -> google.protobuf.Timestamp
+	11, // 16: controlplane.v1.ActivityEvent.actor:type_name -> controlplane.v1.ActivityActor
+	12, // 17: controlplane.v1.ActivityEvent.target:type_name -> controlplane.v1.ActivityEventTarget
+	13, // 18: controlplane.v1.ActivityEvent.env:type_name -> controlplane.v1.ActivityEnvironment
+	14, // 19: controlplane.v1.ActivityEvent.detail:type_name -> controlplane.v1.ActivityEvent.DetailEntry
+	0,  // 20: controlplane.v1.ActivityActor.kind:type_name -> controlplane.v1.ActivityActorKind
+	4,  // 21: controlplane.v1.ActivityService.ListActivity:input_type -> controlplane.v1.ListActivityRequest
+	5,  // 22: controlplane.v1.ActivityService.ListActivityFacets:input_type -> controlplane.v1.ListActivityFacetsRequest
+	1,  // 23: controlplane.v1.ActivityService.ListMembershipActivity:input_type -> controlplane.v1.ListMembershipActivityRequest
+	9,  // 24: controlplane.v1.ActivityService.ListActivity:output_type -> controlplane.v1.ListActivityResponse
+	6,  // 25: controlplane.v1.ActivityService.ListActivityFacets:output_type -> controlplane.v1.ListActivityFacetsResponse
+	9,  // 26: controlplane.v1.ActivityService.ListMembershipActivity:output_type -> controlplane.v1.ListActivityResponse
+	24, // [24:27] is the sub-list for method output_type
+	21, // [21:24] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_services_activity_v1_activity_proto_init() }
@@ -936,13 +1352,14 @@ func file_services_activity_v1_activity_proto_init() {
 	file_services_activity_v1_activity_proto_msgTypes[0].OneofWrappers = []any{}
 	file_services_activity_v1_activity_proto_msgTypes[2].OneofWrappers = []any{}
 	file_services_activity_v1_activity_proto_msgTypes[3].OneofWrappers = []any{}
+	file_services_activity_v1_activity_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_activity_v1_activity_proto_rawDesc), len(file_services_activity_v1_activity_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

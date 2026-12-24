@@ -229,7 +229,7 @@ Tier 1 is copy-paste templates for `forge.yaml` and `deploy/kcl/`:
 
 The skill ends Tier 1 with the commands that prove it works: `forge lint`, `forge env up dev`, `forge env deploy staging --plan-only`, the deploy, and `forge obs check`. It also lists the gotchas that came up when it was tested on a real Express and Prisma app. For example, the Dockerfile must build on its own, and `obs check` stays INCONCLUSIVE with `reason_code: no_request_telemetry` until Tier 2.
 
-A Go server that already has its own protos and handlers adopts in place with `forge project new --in-place --kind service`, one service per pull request, using `// forge:unmanaged`. That path is Tier 4, and `forge agent skill load migration` covers it.
+A Go server that already has its own protos and handlers adopts in place with `forge project new --in-place --kind service`, one service per pull request, using `// forge:unmanaged`. That path is Tier 4, and `forge agent skill load migration/port-go` covers it.
 
 ## Bring your own database, identity provider or telemetry backend
 

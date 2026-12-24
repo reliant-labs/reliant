@@ -14,6 +14,9 @@
  * A key subscribed with `quota: false` (a read that never touches ClickHouse,
  * such as a postgres panel's) keeps one timer and the hidden-tab rule but
  * ignores the quota: its interval is never slowed or stopped by it.
+ *
+ * A key subscribed with `hold` skips each tick its cached answer is held by:
+ * a panel whose last read was slow or heavy is not re-read on a timer.
  */
 
 import { focusManager, hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
@@ -28,11 +31,15 @@ interface Entry {
   armedMs: number | false;
   /** Whether the org's ClickHouse quota governs this key's polls. */
   quota: boolean;
+  /** A tick does nothing while this holds for the key's cached answer. */
+  hold?: (data: unknown) => boolean;
 }
 
 export interface PollOptions {
   /** false: the read does not spend the ClickHouse quota, so its state never slows or stops the poll. */
   quota?: boolean;
+  /** Skip a tick while this holds for the key's cached answer (the read is refreshed on demand instead). */
+  hold?: (data: unknown) => boolean;
 }
 
 export class ObsPollRegistry {
@@ -46,11 +53,11 @@ export class ObsPollRegistry {
   }
 
   /** Poll `key` every `ms` for as long as the returned function is not called. */
-  subscribe(client: QueryClient, key: QueryKey, ms: number, { quota = true }: PollOptions = {}): () => void {
+  subscribe(client: QueryClient, key: QueryKey, ms: number, { quota = true, hold }: PollOptions = {}): () => void {
     const id = hashKey(key);
     let entry = this.entries.get(id);
     if (!entry) {
-      entry = { client, key, subs: new Set(), timer: null, armedMs: false, quota };
+      entry = { client, key, subs: new Set(), timer: null, armedMs: false, quota, hold };
       this.entries.set(id, entry);
     }
     const sub = { ms };
@@ -88,6 +95,7 @@ export class ObsPollRegistry {
 
   private tick(entry: Entry): void {
     if (!focusManager.isFocused() || (entry.quota && this.store.getState().kind === "exhausted")) return;
+    if (entry.hold?.(entry.client.getQueryData(entry.key))) return;
     // exact + active: the query the components watch, and only while one is mounted.
     // cancelRefetch false: a read still in flight is the answer; never restart it.
     runAsPoll(() => {

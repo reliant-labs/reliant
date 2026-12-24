@@ -352,6 +352,12 @@ func checkDefinition(problems *Problems, where string, wf *reliantv1.Workflow, m
 				walk(inline, nodeAt+".inline.")
 			}
 		}
+		if wf.GetOnFailure() != nil {
+			walk(wf.GetOnFailure(), at+"on_failure.")
+		}
+		if wf.GetFinally() != nil {
+			walk(wf.GetFinally(), at+"finally.")
+		}
 	}
 	walk(wf, "")
 	if nodes > maxNodes {
@@ -396,6 +402,11 @@ func checkDepth(problems *Problems, rootName string, root *reliantv1.Workflow, l
 				continue // the static gate reports it
 			}
 			if !visit(child, depth+1, append(chain, key)) {
+				return false
+			}
+		}
+		for _, lifecycle := range []*reliantv1.Workflow{wf.GetOnFailure(), wf.GetFinally()} {
+			if lifecycle != nil && !visit(lifecycle, depth, chain) {
 				return false
 			}
 		}
@@ -507,6 +518,10 @@ func (r *candidateResolver) GetProjectMachineWorkflowsJSON(context.Context, stri
 }
 
 func (r *candidateResolver) GetProjectMachinePresetsJSON(context.Context, string, string) (*string, bool, error) {
+	return nil, false, nil
+}
+
+func (r *candidateResolver) GetPinnedProjectCatalog(context.Context, string) (*db.PinnedCatalog, bool, error) {
 	return nil, false, nil
 }
 

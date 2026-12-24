@@ -19,6 +19,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // resumeTwoPhaseYAML is a two-phase workflow modeled on the pitch-deck
@@ -137,7 +139,7 @@ func TestStory08_TerminateMidLoopResumesAtPosition(t *testing.T) {
 	// Seed the custom workflow as a user draft; StartChat and the engine's
 	// ActivityLoadWorkflow both resolve non-builtin refs by (userID, slug).
 	now := time.Now().UTC()
-	require.NoError(t, h.Stack.Repo.CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, h.Stack.Repo).CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
 		ID:         uuid.New().String(),
 		UserID:     h.UserID,
 		Name:       "resume-two-phase",
@@ -159,7 +161,7 @@ func TestStory08_TerminateMidLoopResumesAtPosition(t *testing.T) {
 	//    why "the tool_use is persisted" is not a sufficient condition.
 	h.WaitToolExecuting("call-sleep")
 
-	cp, err := h.Stack.Repo.GetWorkflowCheckpoint(h.Ctx, workflowID)
+	cp, err := rowreads.WorkflowsOf(h.Stack.Repo).GetWorkflowCheckpoint(h.Ctx, workflowID)
 	require.NoError(t, err)
 	require.NotNil(t, cp, "position checkpoint must exist mid-run")
 	require.Equal(t, "work_loop", cp.NodeID)
@@ -239,7 +241,7 @@ func TestStory08_TerminateMidLoopResumesAtPosition(t *testing.T) {
 
 	// 7. Completion clears the position checkpoint — the NEXT message starts
 	//    a fresh run at graph entry.
-	cp, err = h.Stack.Repo.GetWorkflowCheckpoint(h.Ctx, workflowID)
+	cp, err = rowreads.WorkflowsOf(h.Stack.Repo).GetWorkflowCheckpoint(h.Ctx, workflowID)
 	require.NoError(t, err)
 	assert.Nil(t, cp, "completed runs must clear their checkpoint")
 

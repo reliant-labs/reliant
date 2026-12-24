@@ -23,21 +23,21 @@ func TestDeleteProjectLeavesNoOrphanedChatsOrWorktrees(t *testing.T) {
 	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC) // fixture data, not a clock
 
 	for _, id := range []string{"doomed", "survivor"} {
-		require.NoError(t, repo.CreateProject(ctx, &Project{
+		require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 			ID: id, Name: id, Path: "/tmp/" + id, UserID: "owner",
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		require.NoError(t, repo.CreateChat(ctx, &Chat{
+		require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 			ID: "chat-" + id, Title: id, ProjectID: id, UserID: "owner",
 			State: 2, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		require.NoError(t, repo.CreateWorktree(ctx, &Worktree{
+		require.NoError(t, store.InsertWorktree(ctx, repo.ORM(), &Worktree{
 			ID: "wt-" + id, Name: id, Path: "/tmp/wt-" + id, Branch: "b", BaseBranch: "main",
 			ProjectID: id, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
 	}
 
-	require.NoError(t, repo.DeleteProject(ctx, "doomed", "owner"))
+	require.NoError(t, store.DeleteUserProject(ctx, repo.ORM(), "doomed", "owner"))
 
 	chats, err := store.ListChats(ctx, repo.ORM(), ChatFilters{UserID: "owner", Limit: 50})
 	require.NoError(t, err)
@@ -48,7 +48,7 @@ func TestDeleteProjectLeavesNoOrphanedChatsOrWorktrees(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, archived)
 
-	wts, err := repo.ListWorktrees(ctx, WorktreeFilters{IncludeArchived: true, Limit: 50})
+	wts, err := store.ListWorktrees(ctx, repo.ORM(), WorktreeFilters{IncludeArchived: true, Limit: 50})
 	require.NoError(t, err)
 	for _, w := range wts {
 		assert.NotEqual(t, "doomed", w.ProjectID)
@@ -63,7 +63,7 @@ func TestCreateChatRejectsMissingProject(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC) // fixture data, not a clock
-	err := repo.CreateChat(context.Background(), &Chat{
+	err := store.InsertChat(context.Background(), repo.ORM(), &Chat{
 		ID: "ghost", Title: "ghost", ProjectID: "no-such-project", UserID: "owner",
 		State: 2, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	})
@@ -125,7 +125,7 @@ func TestDeleteProjectRemovesChatContentInBatches(t *testing.T) {
 	}
 
 	for _, id := range []string{"doomed", "survivor"} {
-		require.NoError(t, repo.CreateProject(ctx, &Project{
+		require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 			ID: id, Name: id, Path: "/tmp/" + id, UserID: "owner",
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -148,10 +148,10 @@ func TestDeleteProjectRemovesChatContentInBatches(t *testing.T) {
 	exec(`UPDATE context_windows SET fork_at_message_id = 'doomed-chat-00-msg' WHERE id = 'kept-chat-cw'`)
 
 	// Another user's delete of it is a no-op, not an error.
-	require.NoError(t, repo.DeleteProject(ctx, "doomed", "someone-else"))
+	require.NoError(t, store.DeleteUserProject(ctx, repo.ORM(), "doomed", "someone-else"))
 	require.Equal(t, doomedChats, count(`SELECT COUNT(*) FROM chats WHERE project_id = 'doomed'`))
 
-	require.NoError(t, repo.DeleteProject(ctx, "doomed", "owner"))
+	require.NoError(t, store.DeleteUserProject(ctx, repo.ORM(), "doomed", "owner"))
 
 	for table, query := range map[string]string{
 		"projects":               `SELECT COUNT(*) FROM projects WHERE id = 'doomed'`,

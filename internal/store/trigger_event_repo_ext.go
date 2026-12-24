@@ -92,6 +92,128 @@ func InsertTriggerEventIfAbsent(ctx context.Context, db orm.Context, ev *core.Tr
 	return n > 0, nil
 }
 
+// AdmitTriggerEvent records an inbound event under its declaration's
+// admission rules (core.TriggerEventAdmission) and returns the row now
+// standing for it: ev as admitted when created, else the row already recorded
+// under its key (a redelivery). With no rules it is InsertTriggerEventIfAbsent.
+//
+// The rules read what other firings of the trigger recorded, so the read and
+// the insert are one transaction under the trigger's advisory lock
+// (admitTriggerEventLockKey): two replicas admitting the trigger's events at
+// once take turns, and each reads the rows the one before it committed, so
+// they cannot both see room under its rate limit or both miss the other's
+// dedupe key. A lock rather than SERIALIZABLE because the contended case is a
+// storm, many events for one trigger at once, where SERIALIZABLE would abort
+// all but one per round and run out of retries.
+func AdmitTriggerEvent(ctx context.Context, db orm.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (stored *core.TriggerEvent, created bool, err error) {
+	if ev == nil {
+		return nil, false, fmt.Errorf("trigger event cannot be nil")
+	}
+	if !adm.Active() {
+		if created, err = InsertTriggerEventIfAbsent(ctx, db, ev); err != nil || created {
+			return ev, created, err
+		}
+		stored, err = GetTriggerEventByDedupe(ctx, db, ev.Kind, ev.DedupeKey)
+		return stored, false, err
+	}
+	err = db.RunTx(ctx, orm.ReadCommitted, func(tx context.Context) error {
+		stored, created, err = admitTriggerEvent(tx, db, ev, adm)
+		return err
+	})
+	return stored, created, err
+}
+
+// admitTriggerEventLockKey is the advisory lock admissions of one trigger's
+// events take turns under.
+func admitTriggerEventLockKey(triggerID string) string { return "trigger-admission:" + triggerID }
+
+// admitTriggerEvent is AdmitTriggerEvent's body, run inside the caller's READ
+// COMMITTED transaction (RecordDeliveryTriggerEvent's too): after the lock,
+// every statement reads what the admissions before it committed. It works on
+// a copy of ev, so a caller's retry starts from the event as it arrived.
+func admitTriggerEvent(tx context.Context, db orm.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	row := *ev
+	if row.CreatedAt.IsZero() {
+		row.CreatedAt = time.Now().UTC()
+	}
+	if adm.Active() && row.TriggerID != nil {
+		if _, err := db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
+			admitTriggerEventLockKey(*row.TriggerID)).Exec(tx); err != nil {
+			return nil, false, fmt.Errorf("lock trigger admission: %w", err)
+		}
+	}
+	// Resolve delivery identity before any declaration or capacity decision.
+	// The fallback also covers receipts written before delivery_key existed.
+	if adm.DeliveryKey != "" {
+		var first TriggerEvent
+		err := db.Bun().NewSelect().Model(&first).
+			Where("kind = ?", row.Kind).
+			Where("(delivery_key = ? OR dedupe_key = ?)", adm.DeliveryKey, adm.DeliveryKey).Limit(1).Scan(tx)
+		switch {
+		case err == nil:
+			stored, err := triggerEventToCore(&first)
+			return stored, false, err
+		case !errors.Is(err, sql.ErrNoRows):
+			return nil, false, err
+		}
+	}
+	// rekey moves the row off the declared dedupe key, which only the event
+	// that runs may hold.
+	rekey := func() {
+		if adm.DeliveryKey != "" {
+			row.DedupeKey = adm.DeliveryKey
+		}
+	}
+	switch {
+	case row.Outcome != core.TriggerEventPending:
+		// Its filters already settled it: recorded with their verdict,
+		// never as the declared event.
+		rekey()
+	case adm.DeliveryKey != "" && adm.DeliveryKey != row.DedupeKey:
+		first, err := GetTriggerEventByDedupe(tx, db, row.Kind, row.DedupeKey)
+		switch {
+		case err == nil:
+			rekey()
+			row.Outcome, row.OutcomeDetail = core.TriggerEventSkipped, core.DeduplicatedDetail(first.ID)
+		case !errors.Is(err, core.ErrTriggerEventNotFound):
+			return nil, false, err
+		}
+	}
+	if row.Outcome == core.TriggerEventPending && adm.MaxRuns > 0 && row.TriggerID != nil {
+		n, err := countAdmittedTriggerEvents(tx, db, *row.TriggerID, row.CreatedAt.Add(-adm.Window))
+		if err != nil {
+			return nil, false, err
+		}
+		if n >= adm.MaxRuns {
+			rekey()
+			row.Outcome, row.OutcomeDetail = core.TriggerEventSkipped, core.RateLimitedDetail(adm.MaxRuns, adm.Window)
+		}
+	}
+	created, err := InsertTriggerEventIfAbsent(tx, db, &row)
+	if err == nil && created && adm.DeliveryKey != "" {
+		_, err = db.Bun().NewRaw(`UPDATE trigger_events SET delivery_key = ? WHERE id = ?`, adm.DeliveryKey, row.ID).Exec(tx)
+	}
+	if err != nil || created {
+		return &row, created, err
+	}
+	stored, err := GetTriggerEventByDedupe(tx, db, row.Kind, row.DedupeKey)
+	return stored, false, err
+}
+
+// countAdmittedTriggerEvents counts the trigger's firings that launched or are
+// about to (pending) created after since. Served by
+// idx_trigger_events_trigger_admitted.
+func countAdmittedTriggerEvents(ctx context.Context, db orm.Context, triggerID string, since time.Time) (int, error) {
+	var n int
+	err := db.Bun().NewRaw(`SELECT count(*) FROM trigger_events
+		WHERE trigger_id = ? AND outcome IN ('pending', 'launched') AND created_at > ?`,
+		triggerID, since).Scan(ctx, &n)
+	if err != nil {
+		return 0, fmt.Errorf("count admitted trigger events: %w", err)
+	}
+	return n, nil
+}
+
 // GetTriggerEventByDedupe returns the firing recorded for (kind, dedupeKey),
 // or core.ErrTriggerEventNotFound.
 func GetTriggerEventByDedupe(ctx context.Context, db orm.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error) {
@@ -265,6 +387,46 @@ WHERE id = (SELECT id FROM trigger_events WHERE chat_id = ?1::text ORDER BY crea
 		return fmt.Errorf("failed to record launch event run outcome: %w", err)
 	}
 	return nil
+}
+
+// launchRunMovesInboxSQL reads chatID's launch event (the same earliest-event
+// rule) and the newest firing of its trigger before it that ended in a success
+// or a failure, by triggers.resolveFiring's rules: a skip is neither.
+const launchRunMovesInboxSQL = `
+WITH me AS (
+	SELECT l.id, l.user_id, l.trigger_id, l.occurred_at, l.run_status,
+		(l.run_status = 'failed' OR COALESCE(l.run_outcome = 'failure_handled', false)) AS failed,
+		COALESCE(l.run_outcome = 'skipped', false) AS skipped
+	FROM trigger_events l
+	WHERE l.chat_id = $1
+	ORDER BY l.created_at ASC, l.id ASC
+	LIMIT 1
+)
+SELECT me.user_id, COALESCE(me.failed OR (me.run_status = 'completed' AND NOT me.skipped AND (
+	SELECT x.outcome = 'failed' OR x.run_status = 'failed' OR COALESCE(x.run_outcome = 'failure_handled', false)
+	FROM trigger_events x
+	WHERE x.trigger_id = me.trigger_id
+	  AND (x.occurred_at, x.id) < (me.occurred_at, me.id)
+	  AND x.outcome <> 'skipped'
+	  AND (x.outcome = 'failed' OR (x.outcome = 'launched' AND x.run_status IN ('completed', 'failed')
+	       AND x.run_outcome IS DISTINCT FROM 'skipped'))
+	ORDER BY x.occurred_at DESC, x.id DESC
+	LIMIT 1)), false)
+FROM me WHERE me.trigger_id IS NOT NULL`
+
+// LaunchRunMovesInbox reports whether the recorded end of the run that launched
+// chatID can move its automation in its owner's Inbox, and who that owner is: a
+// failure adds or extends the "failing" item, and a success removes it when the
+// firing before it had failed. "" for a chat no trigger launched.
+func LaunchRunMovesInbox(ctx context.Context, db orm.Context, chatID string) (userID string, moves bool, err error) {
+	err = db.QueryRow(ctx, launchRunMovesInboxSQL, chatID).Scan(&userID, &moves)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("failed to read whether the launch run moves the inbox: %w", err)
+	}
+	return userID, moves, nil
 }
 
 // The pending-event statements below spell `outcome = 'pending'` into the SQL
@@ -549,6 +711,57 @@ func ListTriggerEventsPage(ctx context.Context, db orm.Context, f core.TriggerEv
 	return events, hasMore, nil
 }
 
+// listTriggerEventsByDeliverySQL is the integration firings of one trigger
+// that recorded any of a set of source events: by the dedupe key a poll
+// records them under (trigger_events_kind_dedupe_key_key), or by the
+// delivery id in their payload for one whose declaration names its own key,
+// within the window those events happened in
+// (idx_trigger_events_trigger_occurred_id). user_id scopes the rows even
+// though the handler already checked ownership.
+var listTriggerEventsByDeliverySQL = `SELECT ` + columnsOf[TriggerEvent]("e") + `,
+	` + triggerFiringRunColumns + `
+FROM trigger_events e
+` + triggerFiringRunJoin + `
+WHERE e.trigger_id = ?0::text
+	AND e.user_id = ?1::text
+	AND e.kind = 'integration'
+	AND (e.dedupe_key = ANY(?2::text[])
+	     OR (e.occurred_at >= ?3::timestamptz AND e.payload->>'delivery_id' = ANY(?4::text[])))
+ORDER BY e.occurred_at DESC, e.id DESC
+LIMIT ?5`
+
+// ListTriggerEventsByDelivery returns the integration firings a trigger
+// recorded for any of a set of source events, each with the run it launched:
+// those whose dedupe key is one of dedupeKeys, and those since since whose
+// payload's delivery_id is one of deliveryIDs. A match preview joins them to
+// the events it judged, to show what the trigger actually did with each.
+func ListTriggerEventsByDelivery(ctx context.Context, db orm.Context, userID, triggerID string, dedupeKeys, deliveryIDs []string, since time.Time) ([]*core.TriggerEventWithRun, error) {
+	if triggerID == "" {
+		return nil, fmt.Errorf("trigger ID cannot be empty")
+	}
+	if userID == "" {
+		return nil, fmt.Errorf("user ID cannot be empty")
+	}
+	if len(dedupeKeys) == 0 && len(deliveryIDs) == 0 {
+		return nil, nil
+	}
+	// Never nil: = ANY(NULL) matches no row, which is right, but say so.
+	if dedupeKeys == nil {
+		dedupeKeys = []string{}
+	}
+	if deliveryIDs == nil {
+		deliveryIDs = []string{}
+	}
+	var rows []triggerFiringRow
+	err := db.Bun().NewRaw(listTriggerEventsByDeliverySQL,
+		triggerID, userID, pgdialect.Array(dedupeKeys), since, pgdialect.Array(deliveryIDs),
+		orm.Arg(len(dedupeKeys)+len(deliveryIDs))).Scan(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list trigger events by delivery: %w", err)
+	}
+	return triggerFiringsToCore(rows)
+}
+
 // triggerEventBodyColumns are the trigger_events columns that hold what a
 // firing DELIVERED — the event body, who sent it, where it came from — rather
 // than what became of it. A webhook or provider-event body runs to tens of KB.
@@ -740,6 +953,10 @@ var firingsSinceLastSuccessSQL = triggerEpisodeSQL("", "")
 // ?2 unmanaged firings the episode itself can reach.
 var firingsSinceLastUnmanagedSuccessSQL = triggerEpisodeSQL(unmanagedAttentionFiringSQL("s"), unmanagedAttentionFiringSQL("x"))
 
+// everyFiringSQL is unmanagedAttentionFiringSQL's counterpart for a read that
+// excludes nothing.
+func everyFiringSQL(string) string { return "" }
+
 func unmanagedAttentionFiringSQL(alias string) string {
 	return ` AND NOT (` + alias + `.outcome = 'launched' AND EXISTS (
 		SELECT 1 FROM attention_actors a
@@ -787,8 +1004,8 @@ ORDER BY e.trigger_id, e.occurred_at DESC, e.id DESC`
 }
 
 // inboxEpisodeSQL is triggerEpisodeSQL for the Inbox, returning only the
-// firings the Inbox's derivation can read. The same ?2-capped walk, the same
-// success boundary and the same order: only the rows returned shrink.
+// firings the Inbox's derivation can read. The same ?2-capped episode, the
+// same success boundary and the same order: only the rows returned shrink.
 //
 // The Inbox reads an episode in three ways (handlers/inbox failingAutomations),
 // and a skipped firing past the first ?3 (triggers.HealthWindow) skipped ones
@@ -809,15 +1026,27 @@ ORDER BY e.trigger_id, e.occurred_at DESC, e.id DESC`
 // window plus its failures and launches. Neither read shows a firing's
 // definition, so that is not read either.
 //
-// The success search (ls) and the episode walk (x) are triggerEpisodeSQL's,
-// with the same filters: the boundary, which managed successes the filter
-// passes over, and the ?2 cap are unchanged, so every firing kept is one
-// FiringsSinceLastUnmanagedSuccess (or FiringsSinceLastSuccess) returns.
+// What it returns is triggerEpisodeSQL's episode, trimmed; how it finds it is
+// not. A trigger's walk used to visit every skipped firing of the episode,
+// twice: in prod (2026-12-22) 3,221 firings for one user's 56 triggers, to use
+// the 311 that were not skipped. So the parts that cannot need a skipped
+// firing read idx_trigger_events_unskipped, which holds none (episodeFiringSQL
+// is its predicate, word for word, or the planner may not use it):
 //
-// The rank is computed over the capped walk (p), never beside it: a window
-// function at the walk's own level would rank the whole history after the
-// boundary before LIMIT applied.
-func inboxEpisodeSQL(successFilter, firingFilter string) string {
+//   - ls, the newest success. Its ?2 cap now counts only those firings. A
+//     success deeper than ?2 firings of every kind leaves the newest ?2 after
+//     it exactly the newest ?2, which is what finding none gives.
+//   - kept, the firings after it that are returned whatever their number.
+//
+// The ?2 cap on the episode still counts every firing, skipped ones too:
+// which failures it holds names the Inbox item (FailureStreak's First), so
+// counting differently would bring back items that had aged out. capped is the
+// ?2-th newest firing, searched for no further back than the oldest kept one,
+// and not at all for a trigger with none.
+//
+// The last arm is the newest ?3 skipped firings, read only until it has them.
+func inboxEpisodeSQL(successFilter, firingFilter func(alias string) string) string {
+	const after = `(COALESCE(ls.occurred_at, '-infinity'::timestamptz), COALESCE(ls.id, ''))`
 	return `SELECT ` + triggerEventColumnRefs("e") + `,
 	` + triggerFiringRunColumns + `
 FROM (SELECT DISTINCT unnest(?1::text[]) AS id) t
@@ -826,12 +1055,13 @@ LEFT JOIN LATERAL (
 	FROM (
 		SELECT s.occurred_at, s.id, s.outcome, s.run_status, s.run_outcome, s.chat_id, s.user_id
 		FROM trigger_events s
-		WHERE s.trigger_id = t.id AND s.user_id = ?0::text` + successFilter + `
+		WHERE s.trigger_id = t.id AND s.user_id = ?0::text
+			AND ` + episodeFiringSQL("s") + successFilter("s") + `
 		ORDER BY s.occurred_at DESC, s.id DESC
 		LIMIT ?2::integer
 	) w
 	WHERE w.outcome = 'launched'
-		AND ((w.run_status = 'completed' AND (w.run_outcome IS NULL OR w.run_outcome <> 'failure_handled'))
+		AND ((w.run_status = 'completed' AND (w.run_outcome IS NULL OR w.run_outcome NOT IN ('failure_handled', 'skipped')))
 			OR (w.run_status IS NULL AND (
 				SELECT sc.display_state FROM chats_with_activity sc
 				WHERE sc.id = w.chat_id AND sc.user_id = w.user_id) = 5))
@@ -839,28 +1069,54 @@ LEFT JOIN LATERAL (
 	LIMIT 1
 ) ls ON true
 CROSS JOIN LATERAL (
-	SELECT ` + triggerEventColumnRefs("k") + ` FROM (
-		SELECT ` + triggerEventColumnRefs("p") + `,
-			count(*) FILTER (WHERE p.outcome = 'skipped')
-				OVER (ORDER BY p.occurred_at DESC, p.id DESC) AS skipped_rank
-		FROM (
+	WITH kept AS MATERIALIZED (
+		SELECT ` + inboxEpisodeColumns("x") + ` FROM trigger_events x
+		WHERE x.trigger_id = t.id AND x.user_id = ?0::text
+			AND ` + episodeFiringSQL("x") + `
+			AND (x.occurred_at, x.id) > ` + after + firingFilter("x") + `
+		ORDER BY x.occurred_at DESC, x.id DESC
+		LIMIT ?2::integer
+	), capped AS (
+		SELECT c.occurred_at, c.id
+		FROM (SELECT k.occurred_at, k.id FROM kept k ORDER BY k.occurred_at, k.id LIMIT 1) oldest
+		CROSS JOIN LATERAL (
+			SELECT x.occurred_at, x.id FROM trigger_events x
+			WHERE x.trigger_id = t.id AND x.user_id = ?0::text
+				AND (x.occurred_at, x.id) >= (oldest.occurred_at, oldest.id)` + firingFilter("x") + `
+			ORDER BY x.occurred_at DESC, x.id DESC
+			OFFSET ?2::integer - 1 LIMIT 1
+		) c
+	)
+	SELECT ` + triggerEventColumnRefs("k") + ` FROM kept k
+	WHERE NOT EXISTS (SELECT 1 FROM capped c WHERE (k.occurred_at, k.id) < (c.occurred_at, c.id))
+	UNION ALL
+	SELECT ` + triggerEventColumnRefs("q") + ` FROM (
+		SELECT ` + triggerEventColumnRefs("p") + ` FROM (
 			SELECT ` + inboxEpisodeColumns("x") + ` FROM trigger_events x
-			WHERE x.trigger_id = t.id
-				AND x.user_id = ?0::text
-				AND (x.occurred_at, x.id) > (COALESCE(ls.occurred_at, '-infinity'::timestamptz), COALESCE(ls.id, ''))` + firingFilter + `
+			WHERE x.trigger_id = t.id AND x.user_id = ?0::text
+				AND (x.occurred_at, x.id) > ` + after + firingFilter("x") + `
 			ORDER BY x.occurred_at DESC, x.id DESC
 			LIMIT ?2::integer
 		) p
-	) k
-	WHERE k.outcome IS DISTINCT FROM 'skipped' OR k.chat_id IS NOT NULL OR k.skipped_rank <= ?3::integer
+		WHERE p.outcome = 'skipped'
+		ORDER BY p.occurred_at DESC, p.id DESC
+		LIMIT ?3::integer
+	) q
+	WHERE q.chat_id IS NULL
 ) e
 ` + triggerFiringRunJoin + `
 ORDER BY e.trigger_id, e.occurred_at DESC, e.id DESC`
 }
 
+// episodeFiringSQL is the predicate of idx_trigger_events_unskipped: the
+// firings an episode is made of, all but the skipped ones that carry no chat.
+func episodeFiringSQL(alias string) string {
+	return `(` + alias + `.outcome <> 'skipped' OR ` + alias + `.chat_id IS NOT NULL)`
+}
+
 var (
-	inboxEpisodesSQL         = inboxEpisodeSQL(unmanagedAttentionFiringSQL("s"), unmanagedAttentionFiringSQL("x"))
-	inboxEpisodeFailuresSQL  = inboxEpisodeSQL("", "")
+	inboxEpisodesSQL         = inboxEpisodeSQL(unmanagedAttentionFiringSQL, unmanagedAttentionFiringSQL)
+	inboxEpisodeFailuresSQL  = inboxEpisodeSQL(everyFiringSQL, everyFiringSQL)
 	inboxEpisodeOmittedNames = map[string]bool{"definition": true}
 )
 
@@ -893,6 +1149,13 @@ func inboxEpisodeColumns(alias string) string {
 		b.WriteString(alias + "." + string(f.SQLName))
 	}
 	return b.String()
+}
+
+// InboxEpisodeSQL returns the statements of InboxEpisodes and
+// InboxEpisodeFailures, with bun's ?0 (user), ?1 (trigger ids), ?2 (per
+// trigger) and ?3 (window) placeholders, so a plan test runs what the Inbox does.
+func InboxEpisodeSQL() (episodes, failures string) {
+	return inboxEpisodesSQL, inboxEpisodeFailuresSQL
 }
 
 // InboxEpisodes is FiringsSinceLastUnmanagedSuccess as the Inbox reads it
@@ -1033,6 +1296,9 @@ func triggerEventFromCore(ev *core.TriggerEvent) (*TriggerEvent, error) {
 		Origin:            origin,
 		Definition:        definition,
 		PlacementPriority: ev.PlacementPriority,
+
+		PlacementMinFreeDisk: placementBytes(ev.PlacementDisk, func(d core.PlacementDisk) uint64 { return d.MinFreeBytes }),
+		PlacementDiskPerRun:  placementBytes(ev.PlacementDisk, func(d core.PlacementDisk) uint64 { return d.PerRunBytes }),
 	}, nil
 }
 
@@ -1096,6 +1362,7 @@ func triggerEventToCore(row *TriggerEvent) (*core.TriggerEvent, error) {
 		CapacityRunningKey:  row.CapacityRunningKey,
 		CapacityPriority:    row.CapacityPriority,
 		PlacementPriority:   row.PlacementPriority,
+		PlacementDisk:       placementDiskOf(row.PlacementMinFreeDisk, row.PlacementDiskPerRun),
 	}
 	if row.RunStatus != nil {
 		ev.RunStatus = *row.RunStatus

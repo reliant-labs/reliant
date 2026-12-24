@@ -42,7 +42,7 @@ func TestProjectPathDismissalsAreScopedToUserOrgAndPath(t *testing.T) {
 		for j, p := range []string{path, path + "-other"} {
 			id := fmt.Sprintf("deleted-%d-%d", i, j)
 			row := project(id, s, p)
-			require.NoError(t, env.Repo.CreateProject(ctx, row))
+			require.NoError(t, store.InsertProject(ctx, env.Repo.ORM(), row))
 			_, err := store.ScheduleProjectDeletion(ctx, env.ORM, id, s.user, now, row.Decision())
 			require.NoError(t, err)
 			require.NoError(t, store.DeleteUserProject(ctx, env.ORM, id, s.user))
@@ -67,7 +67,7 @@ func TestProjectPathDismissalsAreScopedToUserOrgAndPath(t *testing.T) {
 	// Explicit creation clears exactly its own (user, org, path) tuple.
 	// Check every remaining tenant after each clear, including the no-org case.
 	for i, s := range scopes {
-		require.NoError(t, env.Repo.CreateProject(ctx, project(fmt.Sprintf("recreated-%d", i), s, path)))
+		require.NoError(t, store.InsertProject(ctx, env.Repo.ORM(), project(fmt.Sprintf("recreated-%d", i), s, path)))
 		for j, other := range scopes {
 			check(other, path, j > i)
 			check(other, path+"-other", true)

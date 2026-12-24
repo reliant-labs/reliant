@@ -128,14 +128,41 @@ describe("notifications", () => {
   it("maps the list with its unread count, and marks every unread one when given no ids", async () => {
     client.listNotifications.mockResolvedValue({
       unread: 1,
-      notifications: [{ id: "n1", envId: "e", status: "firing", alertname: "R", severity: "critical", labels: {}, annotations: { summary: "s" }, startsAt: ts(T), receivedAt: ts(T + 5000), read: false }],
+      notifications: [{ id: "n1", envId: "e", status: "firing", alertname: "R", severity: "critical", labels: {}, annotations: { summary: "s" }, startsAt: ts(T), receivedAt: ts(T + 5000), read: false, alerts: [], truncatedAlerts: 0, deliveryCount: 0 }],
     });
     const list = await listNotifications("org-1");
     expect(list.unread).toBe(1);
     expect(list.notifications[0]).toMatchObject({ id: "n1", status: "firing", severity: "critical", startsAtMs: T, receivedAtMs: T + 5000, read: false });
+    // A control plane from before entries were grouped: the notification is an entry of its one alert, delivered once.
+    expect(list.notifications[0]).toMatchObject({ deliveryCount: 1, firstReceivedAtMs: T + 5000, truncatedAlerts: 0, endsAtMs: null });
+    expect(list.notifications[0].alerts).toEqual([{ fingerprint: "", status: "firing", alertname: "R", severity: "critical", labels: {}, annotations: { summary: "s" }, startsAtMs: T, endsAtMs: null }]);
     client.markNotificationsRead.mockResolvedValue({ marked: 1 });
     expect(await markNotificationsRead("org-1")).toBe(1);
     expect(client.markNotificationsRead).toHaveBeenCalledWith({ orgId: "org-1", ids: [] });
+  });
+});
+
+describe("notification entries", () => {
+  it("maps an entry's alerts, its first and last delivery and what the delivery left out", async () => {
+    client.listNotifications.mockResolvedValue({
+      unread: 0,
+      notifications: [
+        {
+          id: "e1", envId: "prod", status: "resolved", alertname: "UptimeCheckFailing", severity: "warning", labels: { alertname: "UptimeCheckFailing" }, annotations: {},
+          startsAt: ts(T), receivedAt: ts(T + 4 * 3600_000), read: true, truncatedAlerts: 3, deliveryCount: 2, firstReceivedAt: ts(T + 30_000), endsAt: ts(T + 4 * 3600_000),
+          alerts: [
+            { fingerprint: "a", status: "resolved", alertname: "UptimeCheckFailing", severity: "warning", labels: { check: "route-a" }, annotations: { summary: "route-a failing" }, startsAt: ts(T), endsAt: ts(T + 3600_000) },
+            { fingerprint: "b", status: "weird", alertname: "UptimeCheckFailing", severity: "warning", labels: { check: "route-b" }, annotations: {}, startsAt: ts(T) },
+          ],
+        },
+      ],
+    });
+    const [entry] = (await listNotifications("org-1")).notifications;
+    expect(entry).toMatchObject({ status: "resolved", deliveryCount: 2, firstReceivedAtMs: T + 30_000, receivedAtMs: T + 4 * 3600_000, truncatedAlerts: 3, endsAtMs: T + 4 * 3600_000 });
+    expect(entry.alerts).toEqual([
+      { fingerprint: "a", status: "resolved", alertname: "UptimeCheckFailing", severity: "warning", labels: { check: "route-a" }, annotations: { summary: "route-a failing" }, startsAtMs: T, endsAtMs: T + 3600_000 },
+      { fingerprint: "b", status: "firing", alertname: "UptimeCheckFailing", severity: "warning", labels: { check: "route-b" }, annotations: {}, startsAtMs: T, endsAtMs: null },
+    ]);
   });
 });
 

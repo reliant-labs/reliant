@@ -31,8 +31,9 @@
  * user whose record failed to load to `/onboarding`, which asks again.)
  *
  * The homes are the exception (homeTarget, below): a person who cannot run a
- * chat yet — not onboarded, or onboarded with no usable machine — lands on
- * their projects instead, with a "Set up chats" card (SetUpChatsCard), and is
+ * chat yet — not onboarded, or onboarded with no machine chats can use
+ * (hasMachineForChats; one that is only offline counts) — lands on their
+ * projects instead, with a "Set up chats" card (SetUpChatsCard), and is
  * walked through a machine only when they go for a chat.
  */
 
@@ -42,7 +43,7 @@ import { isSafeReturnTo } from "@/lib/returnTo";
 import { onboardingPath, projectsPath, settingsPath, withSearch } from "@/lib/paths";
 import { orgFreePath } from "@/lib/paths/org";
 
-import { hasUsableDaemonForOnboarding } from "./usableDaemon";
+import { hasMachineForChats } from "./usableDaemon";
 
 /** The org-less path prefixes of the chat routes, besides the home `/`: the only routes onboarding guards. */
 export const ONBOARDING_GATED_PREFIXES = ["/project", "/c", "/new", "/m/chats", "/m/new"] as const;
@@ -118,11 +119,13 @@ export function onboardingGateTarget(href: string, forgeBrand = false) {
  *                    has not answered yet
  *   unknown          one of them failed to load: act as if nothing is
  *                    missing, so a hiccup never moves anyone
- *   ready            onboarded, with a usable machine
- *                    (hasUsableDaemonForOnboarding)
+ *   ready            onboarded, with a machine chats can use
+ *                    (hasMachineForChats), which may be offline: the chat
+ *                    says so, and the person keeps their chats
  *   onboard          onboarding not finished: the wizard sets up a machine
- *   connect-machine  onboarded, and the daemon list settled with no usable
- *                    machine in it (they skipped it, or removed it)
+ *   connect-machine  onboarded, and the daemon list settled with no machine
+ *                    chats can use (they skipped it, removed it, or have only
+ *                    one that failed or never connected)
  */
 export type ChatSetup = "checking" | "unknown" | "ready" | "onboard" | "connect-machine";
 
@@ -138,14 +141,16 @@ export function chatSetup(facts: {
   /** True while the daemon list has no answer yet (useDaemonList's first load). */
   daemonsLoading: boolean;
   /** The daemon list's last answer; undefined when it has none (loading, or the first read failed). */
-  daemons: ReadonlyArray<Pick<DaemonInfo, "status">> | undefined;
+  daemons: ReadonlyArray<Pick<DaemonInfo, "status"> & Partial<Pick<DaemonInfo, "hostname" | "platform">>> | undefined;
 }): ChatSetup {
   if (facts.userLoading) return "checking";
   if (!facts.user) return "unknown";
   if (!facts.user.onboardingCompleted) return "onboard";
   // A refetch that fails keeps the last answer, so a settled list does not
   // flap on a transient error; only a list that never answered is unknown.
-  if (facts.daemons) return hasUsableDaemonForOnboarding(facts.daemons) ? "ready" : "connect-machine";
+  // Not the wizard's question (hasUsableDaemonForOnboarding): a machine that
+  // is only offline still runs this person's chats once it is back.
+  if (facts.daemons) return hasMachineForChats(facts.daemons) ? "ready" : "connect-machine";
   return facts.daemonsLoading ? "checking" : "unknown";
 }
 

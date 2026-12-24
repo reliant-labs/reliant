@@ -22,7 +22,7 @@ import { UserUpdateType } from "../gen/reliant/v1/streaming_pb";
 
 import { useProjectStore } from "./projectStore";
 import { leaveSharedChat, openChat } from "./openChat";
-import { beginWorkspaceOpen } from "../lib/openChatInWorkspace";
+import { beginWorkspaceOpen, followOpenChatWorkspace } from "../lib/openChatInWorkspace";
 import { useChatNavigationStore } from "./chatNavigationStore";
 import { patchBackgroundProcessPorts, upsertBackgroundProcess, type BackgroundProcess } from "../hooks/background-queries";
 import { upsertPackageProcess } from "../hooks/package-queries";
@@ -39,7 +39,7 @@ import { chatServiceKeys } from "../hooks/chat-service-hooks_gen";
 import { isNewerSelection, selectionFromPayload, type SelectionPayload } from "../lib/chatSelection";
 import { setMessagesMetaInCache } from "../hooks/message-queries";
 import { triggersInvalidatingUpdate } from "../hooks/trigger-queries";
-import { runsInvalidatingUpdate } from "../hooks/run-queries";
+import { childRunsListing, runsInvalidatingUpdate, runsMovedBy } from "../hooks/run-queries";
 import { inboxInvalidatingUpdate } from "../hooks/inbox-queries";
 import { STREAM_INVALIDATED_SCOPES } from "./streamInvalidatedScopes";
 import { showWorkflowCompletionNotification, showWorkflowFailedNotification, showApprovalRequiredNotification, getNotificationPermission } from "../lib/notifications";
@@ -669,7 +669,7 @@ function routeUserUpdates(
     // Coalesced: a busy run or a reconnect replay is one refetch, not one per
     // update (streamInvalidation).
     if (runsInvalidatingUpdate(update.update_type)) {
-      streamInvalidation.invalidate(STREAM_INVALIDATED_SCOPES.runs);
+      streamInvalidation.invalidate(STREAM_INVALIDATED_SCOPES.runs, runsMovedBy(update));
     }
     // A fire that launched a run moves its automation's last event, health
     // and next fire; the update names no trigger, so every mounted trigger
@@ -1108,9 +1108,18 @@ function handleChatConfigChanged(update: UserUpdate) {
   // applyChatPatch also updates the Zustand map — ChatInput preset restore
   // reads workflowName/selectedPresets from the Zustand map, not React Query.
   applyChatPatch(projectId, chat_id, patch);
-  // A moved chat leaves one project's list and joins another's.
-  if (moved) {
+  // A moved chat leaves one project's list and joins another's; a chat bound
+  // to a new workspace in place (a group chat's primary got its branch
+  // mid-run) is listed under it, with the summary the patch cleared.
+  const reboundTo = moved ? undefined : data.worktree_id;
+  if (moved || reboundTo) {
     streamInvalidation.invalidate(chatKeys.lists());
+  }
+  // The open chat's workspace views (the file tree among them) follow it.
+  if (reboundTo && useChatStore.getState().activeChatId === chat_id) {
+    void followOpenChatWorkspace(chat_id, reboundTo).catch((error: unknown) =>
+      logger.warn(`${LOG_PREFIX} Could not follow the open chat into its new workspace`, { chatId: chat_id.slice(0, 8), error }),
+    );
   }
   // Its projects changed (attached, detached, or a new primary): the
   // composer's chips re-read them (hooks/useChatProjects).
@@ -1160,6 +1169,7 @@ function handleChatTitleChanged(update: UserUpdate) {
   const projectId =
     update.project_id || useProjectStore.getState().currentProject?.id;
   applyChatPatch(projectId, chat_id, { title: data.title });
+  streamInvalidation.invalidate(STREAM_INVALIDATED_SCOPES.runs, childRunsListing(chat_id));
 }
 
 function handleChatDeleted(update: UserUpdate) {
@@ -1493,7 +1503,11 @@ function handleRefetch(update: UserUpdate) {
     streamInvalidation.invalidate(STREAM_INVALIDATED_SCOPES.mcp);
   }
   // refetchStore subscribers (useRepoChanges, useFileTreePushRefresh).
-  triggerRefetch(refetchType, update.entity_id);
+  const filesOnly = update.data?.files_only;
+  triggerRefetch(refetchType, update.entity_id, {
+    projectId: update.project_id || undefined,
+    filesOnly: typeof filesOnly === "boolean" ? filesOnly : undefined,
+  });
 
   // Also emit via event bus
   try {

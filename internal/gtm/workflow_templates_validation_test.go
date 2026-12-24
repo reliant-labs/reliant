@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -198,7 +199,7 @@ func TestDefaultWorkflowTemplatesSendOnlyInFollowUpSender(t *testing.T) {
 func TestFounderRemindersTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "founder-reminders")
 	assert.False(t, seed.NeedsMachine)
-	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 (Slack only) is refreshed")
+	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 (Slack only) or v2 is refreshed")
 	assert.Contains(t, seed.Definition, "default: inbox")
 	notify := nodes["notify"]
 	assert.Equal(t, "invoke_tool", notify["type"])
@@ -228,7 +229,7 @@ func TestFounderRemindersTemplate(t *testing.T) {
 // redrafts once; the saving agent can only create items, in REVIEW.
 func TestDrafterTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "drafter")
-	assert.Equal(t, int32(4), seed.Version, "a SEED row of v1, v2 or v3 is refreshed")
+	assert.Equal(t, int32(6), seed.Version, "a SEED row of v1 to v5 is refreshed")
 	for _, id := range []string{"draft", "redraft", "critique", "edit"} {
 		for _, tool := range agentTools(t, nodes[id]) {
 			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "update_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
@@ -391,19 +392,22 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	assert.Equal(t, map[string]any{"id": "", "status": "REVIEW", "format": "OTHER"}, boundParams(nodes["review"], "save_gtm_item"))
 	assert.Contains(t, seed.Definition, "list_gtm_metrics (from and to", "falls back to the metrics recorded by hand")
 	assert.Contains(t, seed.Definition, `"(recorded by a person|an agent, <source>)"`, "and labels where each number came from")
-	for _, id := range []string{"last_week", "ask"} {
+	for id, key := range map[string]string{"last_week": "{{ nodes.memory.last_key }}", "ask": "{{ nodes.week.this_key }}"} {
 		assert.Equal(t, "ask_question", nodes[id]["type"])
 		args := nodes[id]["args"].(map[string]any)
 		assert.Equal(t, true, args["async"], id)
-		assert.True(t, strings.HasPrefix(args["key"].(string), "gtm-growth-review:{{ inputs.campaign_id }}:"), id)
+		assert.Equal(t, key, args["key"], id)
 	}
 	assert.Equal(t, "get", nodes["last_week"]["args"].(map[string]any)["mode"])
 	for _, s := range []string{"Fix:", "Activation:", "Retention:", "Market:", "Sell:", "Build:", "Small numbers", "Hysteresis"} {
 		assert.Contains(t, seed.Definition, s)
 	}
 	// v2: the review itself reaches the founder's Inbox by default, or a
-	// summary reaches Slack when asked.
-	assert.Equal(t, int32(2), seed.Version)
+	// summary reaches Slack when asked. v3: a week is keyed by its Monday.
+	// v4: the last decision and the hysteresis count are carried. v5: the
+	// review's save is keyed by the run.
+	assert.Equal(t, int32(6), seed.Version)
+	assert.Contains(t, seed.Definition, `idempotency_key "growth-review:{{ workflow.id }}"`)
 	notify := nodes["notify"]
 	assert.Equal(t, "invoke_tool", notify["type"])
 	assert.Equal(t, "notify", notify["tool"])
@@ -411,6 +415,146 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	assert.Contains(t, notify["params"].(map[string]any)["body"], "nodes.review.response.review_md")
 	assert.Equal(t, "slack/message.post@1", nodes["post"]["uses"])
 	assert.Contains(t, nodes["post"]["condition"], "inputs.deliver != 'inbox' && inputs.slack_channel != ''")
+}
+
+// Growth review's week keys are the week's Monday (UTC), not the exact
+// date a week ago: a manual run, a retry after midnight or a moved cron
+// still finds them. A Monday's key is that Monday's date, as the exact-date
+// key of a scheduled run always was.
+func TestGrowthReviewWeekKey(t *testing.T) {
+	_, nodes := seedNodes(t, "growth-review")
+	week := func(out, now string) any {
+		expr := strings.ReplaceAll(nodes["week"]["outputs"].(map[string]any)[out].(string), "now()", "'"+now+"'")
+		v, err := wfcel.EvaluateTemplate(expr, &wfcel.NodeResolutionContext{Inputs: map[string]any{"campaign_id": "c1"}, Nodes: map[string]any{}})
+		require.NoError(t, err, out)
+		return v
+	}
+	for _, tc := range []struct{ now, this, last string }{
+		{"2026-12-14T13:00:00Z", "2026-12-14", "2026-12-07"}, // the scheduled Monday run
+		{"2026-12-15T00:30:00Z", "2026-12-14", "2026-12-07"}, // a retry after midnight
+		{"2026-12-18T09:00:00Z", "2026-12-14", "2026-12-07"}, // a manual run on Friday
+		{"2026-12-20T23:59:59Z", "2026-12-14", "2026-12-07"}, // Sunday is the week's last day
+		{"2027-01-04T13:00:00Z", "2027-01-04", "2026-12-28"}, // across a year
+	} {
+		assert.Equal(t, tc.this, week("monday", tc.now), tc.now)
+		assert.Equal(t, "gtm-growth-review:c1:"+tc.this, week("this_key", tc.now), tc.now)
+		assert.Equal(t, "gtm-growth-review:c1:"+tc.last, week("last_key", tc.now), tc.now)
+		assert.Equal(t, tc.last, week("last_monday", tc.now), tc.now)
+	}
+}
+
+// Growth review's carry, run by run: a run saves only once it has asked
+// the founder; the two-week rule's streak goes on only for the mode in
+// force (the founder's last decision), from the week right before; a
+// skipped week, a change of mode or an override starts it at 0; and a
+// first run that failed leaves nothing that stops the next.
+func TestGrowthReviewCarry(t *testing.T) {
+	seed, nodes := seedNodes(t, "growth-review")
+	var doc struct {
+		Carry        map[string]string `yaml:"carry"`
+		CarryVersion string            `yaml:"carry_version"`
+		Concurrency  map[string]any    `yaml:"concurrency"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))
+	assert.Equal(t, 1, doc.Concurrency["max_running"])
+	assert.Equal(t, "2", doc.CarryVersion, "v1 carries held a streak of any mode: none is read")
+
+	weekOf := func(monday, last string) map[string]any {
+		return map[string]any{"monday": monday, "last_monday": last, "this_key": "gtm-growth-review:c1:" + monday, "last_key": "gtm-growth-review:c1:" + last}
+	}
+	eval := func(node, out string, ns map[string]any, previous map[string]any) any {
+		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"campaign_id": "c1", wfcel.PreviousInputKey: previous}, Nodes: ns}
+		return investorEval(t, nodes, node, out, ctx)
+	}
+	// run is one review: week, the founder's answer to the last question
+	// ("" for none), whether this week's exit condition held, and whether
+	// the run got as far as asking. It returns what it carries.
+	run := func(previous map[string]any, week map[string]any, answer string, held bool, asked bool) (map[string]any, map[string]any) {
+		ns := map[string]any{"week": week}
+		ns["memory"] = map[string]any{"same_week": eval("memory", "same_week", ns, previous), "last_key": eval("memory", "last_key", ns, previous)}
+		lw := map[string]any{"status": "not_found"}
+		if answer != "" {
+			lw = map[string]any{"status": "answered", "response": answer}
+		}
+		ns["last_week"] = lw
+		ns["streak"] = map[string]any{"in_force": eval("streak", "in_force", ns, previous), "held_before": eval("streak", "held_before", ns, previous)}
+		if asked {
+			ns["review"] = map[string]any{"completed": true, "response": map[string]any{"mode": "retention", "exit_condition_held": held}}
+			ns["ask"] = map[string]any{"status": "pending"}
+		}
+		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"campaign_id": "c1", wfcel.PreviousInputKey: previous,
+			wfcel.RunInputKey: map[string]any{"status": "completed"}}, Nodes: ns}
+		out := map[string]any{}
+		for k, expr := range doc.Carry {
+			v, err := wfcel.EvaluateTemplate(expr, ctx)
+			require.NoError(t, err, k)
+			out[k] = v
+		}
+		return map[string]any{"carry": out, "week": week["monday"]}, ns
+	}
+	none := map[string]any{}
+	w1, w2, w3, w4 := weekOf("2026-12-07", "2026-11-30"), weekOf("2026-12-14", "2026-12-07"), weekOf("2026-12-21", "2026-12-14"), weekOf("2026-12-28", "2026-12-21")
+
+	// B1: the first run fails before asking: it carries nothing, and the
+	// next week starts from last week's Monday, not an empty key.
+	failed, _ := run(none, w1, "", false, false)
+	assert.Equal(t, "", failed["carry"].(map[string]any)["decision_key"])
+	assert.Equal(t, "", failed["carry"].(map[string]any)["week"])
+	_, ns := run(failed, w2, "", false, true)
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-07", ns["memory"].(map[string]any)["last_key"])
+
+	// The streak: activation in force, held in w2 and w3: 2 by w3.
+	r2, ns := run(none, w2, "Improve activation (Recommended)", true, true)
+	assert.Equal(t, "activation", ns["streak"].(map[string]any)["in_force"])
+	assert.EqualValues(t, 1, r2["carry"].(map[string]any)["held"])
+	r3, ns := run(r2, w3, "Improve activation", true, true)
+	assert.EqualValues(t, 1, ns["streak"].(map[string]any)["held_before"])
+	assert.EqualValues(t, 2, r3["carry"].(map[string]any)["held"])
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", ns["memory"].(map[string]any)["last_key"], "w2's question")
+
+	// B2: the founder moves to retention: its streak starts from 0, not
+	// activation's 2; an override the same.
+	_, ns = run(r3, w4, "Improve retention", true, true)
+	assert.Equal(t, "retention", ns["streak"].(map[string]any)["in_force"])
+	assert.EqualValues(t, 0, ns["streak"].(map[string]any)["held_before"])
+
+	// B3: a skipped week (w2, then w4): the streak starts from 0, though the
+	// last decision is still found.
+	_, ns = run(r2, w4, "Improve activation", true, true)
+	assert.EqualValues(t, 0, ns["streak"].(map[string]any)["held_before"])
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", ns["memory"].(map[string]any)["last_key"])
+
+	// A failed run keeps the whole tuple; a retry the same week starts from
+	// where the first run of the week started.
+	kept, _ := run(r3, w4, "Improve activation", true, false)
+	assert.Equal(t, r3["carry"], kept["carry"])
+	_, ns = run(r3, w3, "Improve activation", false, true)
+	assert.Equal(t, true, ns["memory"].(map[string]any)["same_week"])
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", ns["memory"].(map[string]any)["last_key"], "the key w3's first run started from")
+	assert.EqualValues(t, 1, ns["streak"].(map[string]any)["held_before"])
+
+	// No decision recorded: nothing in force, no streak.
+	_, ns = run(r3, w4, "", true, true)
+	assert.Equal(t, "", ns["streak"].(map[string]any)["in_force"])
+	assert.EqualValues(t, 0, ns["streak"].(map[string]any)["held_before"])
+
+	review := nodes["review"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	assert.Contains(t, review, "{{ nodes.streak.held_before }}")
+	assert.Contains(t, review, "exit_condition_held")
+}
+
+// Signal watch's seen set is the BELOW_THRESHOLD rows, kept for
+// SignalBelowThresholdTTL: no look-back the template allows may outlive it,
+// or a forgotten item would come back as new.
+func TestSignalWatchLookBackWithinSeenTTL(t *testing.T) {
+	seed, _ := seedNodes(t, "signal-watch")
+	var doc struct {
+		Inputs map[string]map[string]any `yaml:"inputs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))
+	maxHours, ok := doc.Inputs["max_age_hours"]["max"].(int)
+	require.True(t, ok, "max_age_hours has a max")
+	assert.Less(t, time.Duration(maxHours)*time.Hour, gtm.SignalBelowThresholdTTL)
 }
 
 // The investor update: monthly on the 1st, in the org's timezone; GitHub
@@ -741,7 +885,8 @@ func inlineNode(t *testing.T, node map[string]any, id string) map[string]any {
 }
 
 // The workflow, not the model, keeps a sound domain, https origins on it,
-// an owner/name repository, one contact per company, at most max_prospects.
+// an owner/name repository, one contact per company, and at most three
+// candidates per prospect the run may work on (the ledger claims the rest).
 func TestTeardownTargets(t *testing.T) {
 	_, nodes := seedNodes(t, "teardown-outreach")
 	pick := []any{
@@ -750,13 +895,15 @@ func TestTeardownTargets(t *testing.T) {
 		map[string]any{"contact_id": "C2", "account": "Repo only", "domain": "not a domain", "origins": []any{"https://x.test"}, "repo": "acme/../etc"},
 		map[string]any{"contact_id": "C3", "account": "", "domain": "", "origins": []any{}, "repo": "acme/widget"},
 		map[string]any{"contact_id": "C4", "account": "Over the cap", "domain": "other.io", "origins": []any{}, "repo": ""},
+		map[string]any{"contact_id": "C5", "account": "Under the cap", "domain": "fifth.io", "origins": []any{}, "repo": ""},
 	}
 	ctx := &wfcel.NodeResolutionContext{
-		Inputs: map[string]any{"max_prospects": 2, "variant": "alternate"},
+		Inputs: map[string]any{"max_prospects": 1, "variant": "alternate"},
 		Nodes:  map[string]any{"pick": map[string]any{"completed": true, "response": map[string]any{"targets": pick}}},
 	}
-	got := teardownEval(t, output(nodes["targets"], "targets"), ctx).([]any)
-	require.Len(t, got, 2)
+	got := teardownEval(t, output(nodes["picked"], "targets"), ctx).([]any)
+	require.Len(t, got, 3, "three candidates for one prospect")
+	assert.Equal(t, "C4", got[2].(map[string]any)["contact_id"])
 	first := got[0].(map[string]any)
 	assert.Equal(t, "C0", first["contact_id"])
 	assert.Equal(t, "example.com", first["domain"])
@@ -770,7 +917,7 @@ func TestTeardownTargets(t *testing.T) {
 	assert.Equal(t, "question-first", second["variant"])
 
 	ctx.Inputs["variant"] = "question-first"
-	got = teardownEval(t, output(nodes["targets"], "targets"), ctx).([]any)
+	got = teardownEval(t, output(nodes["picked"], "targets"), ctx).([]any)
 	assert.Equal(t, "question-first", got[0].(map[string]any)["variant"])
 }
 
@@ -1220,7 +1367,7 @@ func TestEventFinderTemplate(t *testing.T) {
 			t.Errorf("unexpected action %v", a["uses"])
 		}
 	}
-	assert.ElementsMatch(t, []string{"get_gtm_event_finder_config", "parse_gtm_event_feed", "save_gtm_events"}, tools)
+	assert.ElementsMatch(t, []string{"get_gtm_event_finder_config", "parse_gtm_event_feed", "save_gtm_events", "list_gtm_events", "notify"}, tools)
 	// The cron the design names: weekly, Monday 13:00 UTC.
 	assert.Contains(t, seed.Definition, `cron: ["0 13 * * 1"]`)
 	assert.Contains(t, seed.Definition, "never invent attendance")
@@ -1235,7 +1382,7 @@ func TestEventFollowUpTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "event-follow-up")
 	assert.False(t, seed.NeedsMachine)
 	assert.Equal(t, gtm.WorkflowEventFollowUp, seed.Purpose)
-	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 (the drafter saved) is refreshed")
+	assert.Equal(t, int32(5), seed.Version, "a SEED row of v1 (the drafter saved) to v4 is refreshed")
 	assert.NotContains(t, seed.Definition, "campaign_id")
 	for _, id := range []string{"draft", "redraft", "critique", "edit"} {
 		for _, tool := range agentTools(t, nodes[id]) {

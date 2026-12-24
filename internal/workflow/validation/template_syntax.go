@@ -90,6 +90,19 @@ func validateTemplateSyntax(wf *reliantv1.Workflow, result *Result) {
 	w.workflow(wf.ProtoReflect(), []string{wf.GetName()})
 }
 
+// TemplateSyntaxErrors is every {{ }} template and CEL expression in wf that
+// does not parse, exactly as validation reports them. Syntax is a property of
+// the text alone, so it needs no loader and no type context; `reliant workflow
+// lint` reports these so a definition that does not compile never lints clean.
+func TemplateSyntaxErrors(wf *reliantv1.Workflow) []*Error {
+	if wf == nil {
+		return nil
+	}
+	result := NewResult()
+	validateTemplateSyntax(wf, result)
+	return result.Errors()
+}
+
 func (w *templateSyntaxWalker) workflow(m protoreflect.Message, path []string) {
 	fields := m.Descriptor().Fields()
 

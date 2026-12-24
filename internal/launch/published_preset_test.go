@@ -18,7 +18,7 @@ func TestPublishedRunPresetsComeFromItsBundle(t *testing.T) {
 	desc := "the owner's own"
 	presets := `[{"name":"triager","relative_path":".reliant/presets/triager.yaml","yaml_content":"name: triager\ndescription: published\n","content_hash":"h"}]`
 	pin := db.PublishedCatalogPin("v1")
-	repo := &MockPinnedWorkflowResolver{
+	repo := &MockWorkflowResolver{
 		GetPinnedProjectCatalogFunc: func(_ context.Context, p string) (*db.PinnedCatalog, bool, error) {
 			if p != pin {
 				return nil, false, nil

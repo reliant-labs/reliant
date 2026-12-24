@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from "react";
  *     <FilterSearch value={q} onChange={setQ} placeholder="Filter services" />
  *     <FilterChip on={attention} count={2} onClick={toggle}>Needs attention</FilterChip>
  *     <FilterMenu label="Kind" value={kind} options={[{ value, label, count }]} onChange={setKind} />
+ *     <FilterMultiMenu label="Action" values={verbs} options={...} onChange={setVerbs} />
  *   </FilterBar>
  *
  * WHY ITS OWN COMPONENT. Each list drew its own chips, copy-pasted, with
@@ -58,6 +59,12 @@ const Chevron = () => (
 const Cross = () => (
   <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true">
     <path d="M3.5 3.5 8.5 8.5M8.5 3.5 3.5 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+const Check = () => (
+  <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" aria-hidden="true">
+    <path d="M2.5 6.5 5 9l4.5-6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
@@ -159,15 +166,15 @@ export interface FilterMenuProps {
   value?: string;
   options: FilterMenuOption[];
   onChange: (value: string | undefined) => void;
+  /** A line under the options: what the list leaves out ("Showing the top 100"). */
+  note?: React.ReactNode;
   testId?: string;
 }
 
-/** A pick-one filter: a chip that opens its options. A set menu clears with its ×. */
-export function FilterMenu({ label, value, options, onChange, testId }: FilterMenuProps) {
+/** The menu's open state: closed by Escape, a press outside it, or focus leaving it. */
+function useMenuOpen() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const current = options.find((option) => option.value === value);
-
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -186,14 +193,38 @@ export function FilterMenu({ label, value, options, onChange, testId }: FilterMe
       document.removeEventListener("pointerdown", onPointer);
     };
   }, [open]);
+  const onBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+  };
+  return { open, setOpen, root, onBlur };
+}
+
+/** The options' panel: scrolls past 20rem, so a long list stays on screen. */
+const MENU_PANEL = "absolute left-0 top-9 z-50 max-h-80 min-w-48 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-md";
+
+function MenuNote({ children }: { children: React.ReactNode }) {
+  return <div className="mt-1 border-t border-border px-2 pb-1 pt-1.5 text-xs text-ink-muted">{children}</div>;
+}
+
+function OptionCount({ count }: { count?: number }) {
+  if (count === undefined) return null;
+  return (
+    <span aria-hidden="true" className="text-xs tabular-nums text-ink-muted">
+      {count.toLocaleString()}
+    </span>
+  );
+}
+
+/** A pick-one filter: a chip that opens its options. A set menu clears with its ×. */
+export function FilterMenu({ label, value, options, onChange, note, testId }: FilterMenuProps) {
+  const { open, setOpen, root, onBlur } = useMenuOpen();
+  const current = options.find((option) => option.value === value);
 
   return (
     <div
       ref={root}
       className="relative inline-flex"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
-      }}
+      onBlur={onBlur}
     >
       <button
         type="button"
@@ -224,7 +255,7 @@ export function FilterMenu({ label, value, options, onChange, testId }: FilterMe
         </button>
       )}
       {open && (
-        <div role="menu" aria-label={label} className="absolute left-0 top-9 z-50 min-w-48 rounded-lg border border-border bg-surface p-1 shadow-md">
+        <div role="menu" aria-label={label} className={MENU_PANEL}>
           {options.length === 0 && <div className="px-2 py-1.5 text-xs text-ink-muted">Nothing to filter by</div>}
           {[{ value: "", label: `Any ${label.toLowerCase()}` } as FilterMenuOption, ...options].map((option) => {
             const checked = (option.value || undefined) === value;
@@ -241,14 +272,96 @@ export function FilterMenu({ label, value, options, onChange, testId }: FilterMe
                 className={`flex h-8 w-full items-center justify-between gap-3 rounded-md px-2 text-left text-sm hover:bg-ink/5 ${checked ? "font-medium text-accent-ink" : option.value ? "text-ink" : "text-ink-muted"}`}
               >
                 {option.label}
-                {option.count !== undefined && (
-                  <span aria-hidden="true" className="text-xs tabular-nums text-ink-muted">
-                    {option.count.toLocaleString()}
-                  </span>
-                )}
+                <OptionCount count={option.count} />
               </button>
             );
           })}
+          {note && <MenuNote>{note}</MenuNote>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface FilterMultiMenuProps {
+  /** The dimension: "Action". Unset, the chip reads it alone; set, "Action: Promoted" or "Action: Promoted +2". */
+  label: string;
+  values: readonly string[];
+  options: FilterMenuOption[];
+  onChange: (values: string[]) => void;
+  /** A line under the options: what the list leaves out ("Showing the top 100"). */
+  note?: React.ReactNode;
+  testId?: string;
+}
+
+/**
+ * A pick-any filter: a chip that opens checkable options, staying open while
+ * they are toggled. It keeps any of the checked values; a set menu clears
+ * with its ×.
+ */
+export function FilterMultiMenu({ label, values, options, onChange, note, testId }: FilterMultiMenuProps) {
+  const { open, setOpen, root, onBlur } = useMenuOpen();
+  const set = values.length > 0;
+  const first = set ? (options.find((option) => option.value === values[0])?.label ?? values[0]) : "";
+  const toggle = (value: string) => onChange(values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
+
+  return (
+    <div ref={root} className="relative inline-flex" onBlur={onBlur}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        data-testid={testId}
+        className={`${filterChipClass(set)} ${set ? "rounded-r-none border-r-0 pr-2" : ""}`}
+      >
+        {set ? (
+          <>
+            <span className="font-normal opacity-80">{label}:</span> {first}
+            {values.length > 1 && <span className="tabular-nums">+{values.length - 1}</span>}
+          </>
+        ) : (
+          label
+        )}
+        <Chevron />
+      </button>
+      {set && (
+        <button
+          type="button"
+          onClick={() => onChange([])}
+          aria-label={`Clear ${label.toLowerCase()} filter`}
+          className="inline-flex h-8 w-7 items-center justify-center rounded-r-md border border-l-0 border-accent/50 bg-accent/10 text-accent-ink hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          data-testid={testId ? `${testId}-clear` : undefined}
+        >
+          <Cross />
+        </button>
+      )}
+      {open && (
+        <div role="menu" aria-label={label} className={MENU_PANEL}>
+          {options.length === 0 && <div className="px-2 py-1.5 text-xs text-ink-muted">Nothing to filter by</div>}
+          {options.map((option) => {
+            const checked = values.includes(option.value);
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={checked}
+                onClick={() => toggle(option.value)}
+                className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-ink/5 ${checked ? "font-medium text-accent-ink" : "text-ink"}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${checked ? "border-accent bg-accent text-on-accent" : "border-border-strong bg-surface"}`}
+                >
+                  {checked && <Check />}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                <OptionCount count={option.count} />
+              </button>
+            );
+          })}
+          {note && <MenuNote>{note}</MenuNote>}
         </div>
       )}
     </div>

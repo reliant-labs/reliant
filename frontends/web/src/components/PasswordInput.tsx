@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { Eye, EyeOff, Check, X } from 'lucide-react'
+import { Eye, EyeOff, Check, Circle, X } from 'lucide-react'
 import {
   passwordRequirements,
   calculatePasswordStrength,
@@ -29,7 +29,7 @@ export function PasswordInput({
   label = 'Password',
   value,
   onChange,
-  placeholder = '••••••••',
+  placeholder,
   autoComplete = 'new-password',
   required = false,
   disabled = false,
@@ -108,10 +108,16 @@ export function PasswordInput({
       {showRequirements && (
         <div className="space-y-1 mt-2">
           {passwordRequirements.map((requirement, index) => {
-            const met = requirement.test(value)
+            // Before anything is typed the list is a guide, not a verdict: an
+            // empty field failing every rule in red reads as an error the
+            // person has not made yet.
+            const state = !value ? 'pending' : requirement.test(value) ? 'met' : 'unmet'
+            const met = state === 'met'
             return (
-              <div key={index} className="flex items-center gap-2 text-xs">
-                {met ? (
+              <div key={index} data-requirement-state={state} className="flex items-center gap-2 text-xs">
+                {state === 'pending' ? (
+                  <Circle className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+                ) : met ? (
                   <Check className="h-3 w-3 text-green-500 flex-shrink-0" />
                 ) : (
                   <X className="h-3 w-3 text-red-500 flex-shrink-0" />
@@ -149,7 +155,7 @@ export function ConfirmPasswordInput({
   value,
   password,
   onChange,
-  placeholder = '••••••••',
+  placeholder,
   autoComplete = 'new-password',
   required = false,
   disabled = false,

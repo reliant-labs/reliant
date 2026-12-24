@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -192,7 +193,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 
 	// Create test project
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "test-project",
 		Path:      "/tmp/test",
@@ -204,7 +205,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 	// Create test chat
 	chatID := uuid.New().String()
 	workflowIDStr := chatID
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     "test-user",
 		Title:      "Test Chat",
@@ -219,7 +220,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 
 	// Create workflow
 	workflowID := chatID
-	err = repo.CreateWorkflow(ctx, &db.Workflow{
+	err = rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID:           workflowID,
 		ChatID:       chatID,
 		WorkflowName: "test-workflow",
@@ -242,7 +243,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 			CreatedAt:     time.Now(),
 		}
 
-		err = repo.CreateStepExecution(ctx, stepExec)
+		err = store.InsertStepExecution(ctx, repo.ORM(), stepExec)
 		require.NoError(t, err)
 
 		// Retrieve and verify
@@ -270,7 +271,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 			CreatedAt:    time.Now(),
 		}
 
-		err = repo.CreateStepExecution(ctx, stepExec)
+		err = store.InsertStepExecution(ctx, repo.ORM(), stepExec)
 		require.NoError(t, err)
 
 		// Retrieve and verify
@@ -297,7 +298,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 				LoopIteration: ptr.Of(int64(i)),
 				CreatedAt:     time.Now().Add(time.Duration(i) * time.Second),
 			}
-			err = repo.CreateStepExecution(ctx, stepExec)
+			err = store.InsertStepExecution(ctx, repo.ORM(), stepExec)
 			require.NoError(t, err)
 		}
 
@@ -341,7 +342,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 			CreatedAt:     time.Now(),
 		}
 
-		err = repo.CreateStepExecution(ctx, stepExec)
+		err = store.InsertStepExecution(ctx, repo.ORM(), stepExec)
 		require.NoError(t, err)
 
 		retrieved, err := store.LoadStepExecution(ctx, repo.ORM(), stepExec.ID)

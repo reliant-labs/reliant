@@ -2,6 +2,8 @@
 package triggerspec
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -199,5 +201,42 @@ func TestWebhookSource(t *testing.T) {
 	}
 	if _, err := FromDefinition(&reliantv1.TriggerDefinition{Source: &reliantv1.TriggerDefinition_Webhook{Webhook: &reliantv1.WebhookSource{Source: "alerting"}}}); err == nil {
 		t.Fatal("an ad hoc webhook named a source")
+	}
+}
+
+// An alerting webhook chooses its severities: stored lowercase, sorted and
+// unique; "*" alone is every severity; anything else is refused, as are
+// severities on a webhook the control plane does not deliver to.
+func TestWebhookSourceSeverities(t *testing.T) {
+	declared := func(src *reliantv1.WebhookSource) (*Source, error) {
+		return FromWorkflowTrigger(&reliantv1.WorkflowTrigger{Source: &reliantv1.WorkflowTrigger_Webhook{Webhook: src}})
+	}
+	for name, tc := range map[string]struct {
+		in   []string
+		want string
+	}{
+		"normalized": {in: []string{" Warning", "critical", "", "warning", "error"}, want: `{"source":"alerting","severities":["critical","error","warning"]}`},
+		"every":      {in: []string{"*"}, want: `{"source":"alerting","severities":["*"]}`},
+		"default":    {in: nil, want: `{"source":"alerting"}`},
+	} {
+		src, err := declared(&reliantv1.WebhookSource{Source: "alerting", Severities: tc.in})
+		require.NoError(t, err, name)
+		assert.JSONEq(t, tc.want, string(src.Config), name)
+	}
+	tooMany := make([]string, maxAlertSeverities+1)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf("s%d", i)
+	}
+	for name, src := range map[string]*reliantv1.WebhookSource{
+		"no source":         {Severities: []string{"warning"}},
+		"star with others":  {Source: "alerting", Severities: []string{"*", "warning"}},
+		"not a label value": {Source: "alerting", Severities: []string{"warn ing"}},
+		"too long":          {Source: "alerting", Severities: []string{strings.Repeat("w", 33)}},
+		"too many":          {Source: "alerting", Severities: tooMany},
+	} {
+		_, err := declared(src)
+		var cfgErr *ConfigError
+		require.ErrorAs(t, err, &cfgErr, name)
+		assert.Equal(t, "webhook.severities", cfgErr.Field, name)
 	}
 }

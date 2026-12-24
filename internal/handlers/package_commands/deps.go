@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository;
+// needs from its Deps; mock_gen.go mocks them. rowreads.Reads satisfies Repository;
 // daemonplacement.Records satisfies Placement.
 package package_commands
 
@@ -22,7 +22,8 @@ type Router interface {
 	SendDaemonCommandToDaemon(ctx context.Context, userID, daemonID, commandType string, payload []byte, timeoutMs int32) ([]byte, error)
 }
 
-// Repository is the slice of *db.Repo the package-commands handlers use.
+// Repository is the slice of the row reads (rowreads.Reads) the
+// package-commands handlers use.
 type Repository interface {
 	// ListDaemonsByUserID lists the user's machines for ListProcesses.
 	ListDaemonsByUserID(ctx context.Context, userID string) ([]*db.Daemon, error)

@@ -4,10 +4,14 @@ package tools
 import (
 	"slices"
 	"sort"
+	"sync"
 	"sync/atomic"
 	"testing"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/featuregate"
+	"github.com/reliant-labs/reliant/internal/integrations/catalog"
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/llm/tools/toolcatalog"
 )
 
@@ -22,6 +26,9 @@ import (
 // registry, which is built caller-blind.
 //
 // The registry row of a gated tool is an ordinary one; only this map gates it.
+// An integration whose manifest names a feature (IntegrationManifest.feature)
+// gates all its tools the same way, without being listed here
+// (builtinFeatureGated).
 // toolcatalog carries a generated copy of its keys for the workflow layer,
 // which cannot import this package.
 var featureGatedTools = map[string]featuregate.Feature{
@@ -85,6 +92,13 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolParseGtmEventFeed:       featuregate.GTM,
 	// The hosted blog publisher's step (gtm_blog_tools.go).
 	ToolRunGtmBlogPublisher: featuregate.GTM,
+	// GTM ads (gtm_ads_tools.go).
+	ToolSaveGtmAdDraft:        featuregate.GTM,
+	ToolListGtmAds:            featuregate.GTM,
+	ToolSyncGtmAdResults:      featuregate.GTM,
+	ToolClaimGtmWork:          featuregate.GTM,
+	ToolFinishGtmWork:         featuregate.GTM,
+	ToolFilterNewGtmProspects: featuregate.GTM,
 	// The blog publisher's step (gtm_publish_pr_tools.go).
 	ToolRecordGtmPublishPR: featuregate.GTM,
 	// Waits (wait_tools.go), dark until featuregate.Wait is granted.
@@ -101,7 +115,48 @@ func featureGated() map[string]featuregate.Feature {
 	if m := featureGatedOverride.Load(); m != nil {
 		return *m
 	}
-	return featureGatedTools
+	return builtinFeatureGated()
+}
+
+var (
+	builtinFeatureGatedOnce sync.Once
+	builtinFeatureGatedMap  map[string]featuregate.Feature
+)
+
+// builtinFeatureGated is featureGatedTools plus every exposed tool of an
+// integration whose manifest names a feature (IntegrationManifest.feature):
+// such an integration exists only for callers entitled to it, so its tools
+// are gated exactly as a GTM tool is.
+func builtinFeatureGated() map[string]featuregate.Feature {
+	builtinFeatureGatedOnce.Do(func() {
+		var manifests []*reliantv1.IntegrationManifest
+		// No catalog means no integration tools in the registry either.
+		if cat, err := catalog.Builtin(); err == nil {
+			manifests = cat.Manifests()
+		}
+		builtinFeatureGatedMap = withManifestFeatures(featureGatedTools, manifests)
+	})
+	return builtinFeatureGatedMap
+}
+
+// withManifestFeatures is a copy of gated plus every exposed tool of each
+// manifest that names a feature, gated behind it.
+func withManifestFeatures(gated map[string]featuregate.Feature, manifests []*reliantv1.IntegrationManifest) map[string]featuregate.Feature {
+	out := make(map[string]featuregate.Feature, len(gated))
+	for name, f := range gated {
+		out[name] = f
+	}
+	for _, m := range manifests {
+		if m.GetFeature() == "" {
+			continue
+		}
+		for _, a := range m.GetActions() {
+			if a.GetTool().GetExpose() {
+				out[manifest.ToolName(m, a)] = featuregate.Feature(m.GetFeature())
+			}
+		}
+	}
+	return out
 }
 
 // FeatureGate reports the feature a tool is gated behind, if it is gated.

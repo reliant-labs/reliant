@@ -154,7 +154,7 @@ func listGtmEvents(ctx context.Context, svc GTMService, actor gtm.Actor, p ListG
 		for _, c := range d.Contacts {
 			out.Contacts = append(out.Contacts, gtmEventContact(c))
 		}
-		return gtmJSON(out)
+		return gtmJSONWith(out, ListGtmEventsOutput{Event: &out.Event, Contacts: out.Contacts, ItemIDs: out.ItemIDs})
 	}
 	in := gtm.ListEventsInput{PageSize: gtmPage(p.PageSize), PageToken: p.PageToken}
 	for _, s := range p.Statuses {
@@ -184,7 +184,27 @@ func listGtmEvents(ctx context.Context, svc GTMService, actor gtm.Actor, p ListG
 	for _, e := range res.Events {
 		out.Events = append(out.Events, gtmEvent(e, false))
 	}
-	return gtmJSON(out)
+	return gtmJSONWith(out, ListGtmEventsOutput{Events: out.Events, NextPageToken: out.NextPageToken})
+}
+
+// ListGtmEventsOutput is list_gtm_events' structured result, for a workflow
+// node (nodes.<id>.data): with id, event, contacts and item_ids; without,
+// events and next_page_token. The text result is unchanged.
+type ListGtmEventsOutput struct {
+	Event         *gtmEventView         `json:"event,omitempty"`
+	Contacts      []gtmEventContactView `json:"contacts,omitempty"`
+	ItemIDs       []string              `json:"item_ids,omitempty"`
+	Events        []gtmEventView        `json:"events,omitempty"`
+	NextPageToken string                `json:"next_page_token,omitempty"`
+}
+
+// gtmJSONWith is v's JSON text, with data as its structured result.
+func gtmJSONWith(v, data any) ToolResponse {
+	resp := gtmJSON(v)
+	if resp.IsError {
+		return resp
+	}
+	return WithResponseMetadata(resp, data)
 }
 
 // --- save_gtm_event ---
@@ -227,7 +247,7 @@ func saveGtmEvent(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGt
 		if err != nil {
 			return gtmFailure(err, gtmNotFound("event", id, ToolListGtmEvents), true)
 		}
-		return gtmJSON(gtmEvent(ev, true))
+		return gtmStructured(gtmEvent(ev, true))
 	}
 	var f gtm.EventFields
 	if id != "" {
@@ -301,7 +321,7 @@ func saveGtmEvent(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGt
 	if err != nil {
 		return gtmFailure(err, gtmNotFound("event", id, ToolListGtmEvents), true)
 	}
-	return gtmJSON(gtmEvent(res.Event, true))
+	return gtmStructured(gtmEvent(res.Event, true))
 }
 
 // --- link_gtm_event_contact ---
@@ -469,6 +489,9 @@ type gtmSaveEventResultView struct {
 	Placement string `json:"placement"`
 	Outcome   string `json:"outcome"`
 	Note      string `json:"note,omitempty"`
+	// CalendarURL is a Google Calendar "add event" link for it, for a
+	// digest (gtm.GoogleCalendarURL).
+	CalendarURL string `json:"calendar_url,omitempty"`
 }
 
 // SaveGtmEventsOutput is save_gtm_events' result (nodes.<id>.data).
@@ -593,6 +616,7 @@ func saveGtmEvents(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveG
 				out.Results = append(out.Results, gtmSaveEventResultView{
 					Index: chunk[r.Index].index, EventID: r.EventID, Outcome: string(r.Outcome), Note: r.Note,
 					Name: ev.Name, StartsOn: gtmDate(ev.StartsOn), City: ev.City, Placement: gtmShort(gtmEventPlacement, string(placement)),
+					CalendarURL: gtm.GoogleCalendarURL(ev.EventFields),
 				})
 			}
 		}

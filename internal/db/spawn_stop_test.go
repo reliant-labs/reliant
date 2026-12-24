@@ -49,7 +49,7 @@ func TestCancelStoppedSpawn(t *testing.T) {
 		workflowID string
 		wantSwap   bool
 	}{{spawn, true}, {paused, true}, {done, false}} {
-		swapped, err := repo.CancelStoppedSpawn(ctx, tc.workflowID)
+		swapped, err := workflowWrites(repo).CancelStoppedSpawn(ctx, tc.workflowID)
 		if err != nil {
 			t.Fatalf("CancelStoppedSpawn(%s): %v", tc.workflowID, err)
 		}
@@ -84,7 +84,7 @@ func TestCancelStoppedSpawn(t *testing.T) {
 
 	// The invariant the reconciler checks holds the moment the stop commits:
 	// nothing is left for it to reap.
-	reaped, err := repo.ReapOrphanedThreads(ctx)
+	reaped, err := statusWrites(repo).ReapOrphanedThreads(ctx)
 	if err != nil {
 		t.Fatalf("ReapOrphanedThreads: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestCancelStoppedSpawnResolvesTheSubtreesQueuedMail(t *testing.T) {
 	queue("am-ssm-grandchild", "th-ssm-grandchild")
 	queue("am-ssm-root", "th-ssm-root")
 
-	if _, err := repo.CancelStoppedSpawn(ctx, spawn); err != nil {
+	if _, err := workflowWrites(repo).CancelStoppedSpawn(ctx, spawn); err != nil {
 		t.Fatalf("CancelStoppedSpawn: %v", err)
 	}
 

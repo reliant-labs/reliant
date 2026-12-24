@@ -2875,7 +2875,7 @@ func (m *MockscenarioRunDrafts) GetWorkflowDraftByNameCalls() []MockscenarioRunD
 var _ scenarioRunDrafts = (*MockscenarioRunDrafts)(nil)
 
 // forge:section MockScenarioStore
-// forge:hash=9bb68e2f853833bbfd991b51c4c51a037e3c4572de8ae8255de9df6b98cbec76
+// forge:hash=b2827bb883a35eae66e9812dc06fc1a140149d4cc7dd37e22064ec962acbebb6
 
 // MockScenarioStore is a test mock for the ScenarioStore interface.
 //
@@ -2886,8 +2886,12 @@ var _ scenarioRunDrafts = (*MockscenarioRunDrafts)(nil)
 // canonical "MockScenarioStore.<Method>Func not set" error.
 type MockScenarioStore struct {
 	contractkit.Recorder
-	FindWorkflowScenarioByNameFunc func(context.Context, string, string) (*db.WorkflowScenario, error)
-	ReplaceWorkflowScenarioFunc    func(context.Context, *db.WorkflowScenario) error
+	FindWorkflowScenarioByNameFunc   func(context.Context, string, string) (*db.WorkflowScenario, error)
+	ReplaceWorkflowScenarioFunc      func(context.Context, *db.WorkflowScenario) error
+	InsertWorkflowScenarioFunc       func(context.Context, *db.WorkflowScenario) error
+	ListDraftWorkflowScenariosFunc   func(context.Context, string) ([]*db.WorkflowScenario, error)
+	RecordWorkflowScenarioResultFunc func(context.Context, string, string, string) error
+	RemoveWorkflowScenarioFunc       func(context.Context, string) error
 }
 
 // FindWorkflowScenarioByName records the call and delegates to FindWorkflowScenarioByNameFunc when set.
@@ -2906,6 +2910,42 @@ func (m *MockScenarioStore) ReplaceWorkflowScenario(ctx context.Context, s *db.W
 		return m.ReplaceWorkflowScenarioFunc(ctx, s)
 	}
 	return contractkit.MockNotSet("MockScenarioStore", "ReplaceWorkflowScenario")
+}
+
+// InsertWorkflowScenario records the call and delegates to InsertWorkflowScenarioFunc when set.
+func (m *MockScenarioStore) InsertWorkflowScenario(ctx context.Context, s *db.WorkflowScenario) error {
+	m.Recorder.Record("InsertWorkflowScenario", ctx, s)
+	if m.InsertWorkflowScenarioFunc != nil {
+		return m.InsertWorkflowScenarioFunc(ctx, s)
+	}
+	return contractkit.MockNotSet("MockScenarioStore", "InsertWorkflowScenario")
+}
+
+// ListDraftWorkflowScenarios records the call and delegates to ListDraftWorkflowScenariosFunc when set.
+func (m *MockScenarioStore) ListDraftWorkflowScenarios(ctx context.Context, draftID string) ([]*db.WorkflowScenario, error) {
+	m.Recorder.Record("ListDraftWorkflowScenarios", ctx, draftID)
+	if m.ListDraftWorkflowScenariosFunc != nil {
+		return m.ListDraftWorkflowScenariosFunc(ctx, draftID)
+	}
+	return nil, contractkit.MockNotSet("MockScenarioStore", "ListDraftWorkflowScenarios")
+}
+
+// RecordWorkflowScenarioResult records the call and delegates to RecordWorkflowScenarioResultFunc when set.
+func (m *MockScenarioStore) RecordWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error {
+	m.Recorder.Record("RecordWorkflowScenarioResult", ctx, id, status, result)
+	if m.RecordWorkflowScenarioResultFunc != nil {
+		return m.RecordWorkflowScenarioResultFunc(ctx, id, status, result)
+	}
+	return contractkit.MockNotSet("MockScenarioStore", "RecordWorkflowScenarioResult")
+}
+
+// RemoveWorkflowScenario records the call and delegates to RemoveWorkflowScenarioFunc when set.
+func (m *MockScenarioStore) RemoveWorkflowScenario(ctx context.Context, id string) error {
+	m.Recorder.Record("RemoveWorkflowScenario", ctx, id)
+	if m.RemoveWorkflowScenarioFunc != nil {
+		return m.RemoveWorkflowScenarioFunc(ctx, id)
+	}
+	return contractkit.MockNotSet("MockScenarioStore", "RemoveWorkflowScenario")
 }
 
 // MockScenarioStoreFindWorkflowScenarioByNameCall is one recorded call of MockScenarioStore.FindWorkflowScenarioByName, one
@@ -2945,6 +2985,90 @@ func (m *MockScenarioStore) ReplaceWorkflowScenarioCalls() []MockScenarioStoreRe
 		var r MockScenarioStoreReplaceWorkflowScenarioCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.S, _ = c.Args[1].(*db.WorkflowScenario)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockScenarioStoreInsertWorkflowScenarioCall is one recorded call of MockScenarioStore.InsertWorkflowScenario, one
+// field per parameter.
+type MockScenarioStoreInsertWorkflowScenarioCall struct {
+	Ctx context.Context
+	S   *db.WorkflowScenario
+}
+
+// InsertWorkflowScenarioCalls returns every recorded InsertWorkflowScenario call, oldest first, with
+// its arguments typed. It reads the same log as Calls("InsertWorkflowScenario").
+func (m *MockScenarioStore) InsertWorkflowScenarioCalls() []MockScenarioStoreInsertWorkflowScenarioCall {
+	var out []MockScenarioStoreInsertWorkflowScenarioCall
+	for _, c := range m.Recorder.Calls("InsertWorkflowScenario") {
+		var r MockScenarioStoreInsertWorkflowScenarioCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.S, _ = c.Args[1].(*db.WorkflowScenario)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockScenarioStoreListDraftWorkflowScenariosCall is one recorded call of MockScenarioStore.ListDraftWorkflowScenarios, one
+// field per parameter.
+type MockScenarioStoreListDraftWorkflowScenariosCall struct {
+	Ctx     context.Context
+	DraftID string
+}
+
+// ListDraftWorkflowScenariosCalls returns every recorded ListDraftWorkflowScenarios call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListDraftWorkflowScenarios").
+func (m *MockScenarioStore) ListDraftWorkflowScenariosCalls() []MockScenarioStoreListDraftWorkflowScenariosCall {
+	var out []MockScenarioStoreListDraftWorkflowScenariosCall
+	for _, c := range m.Recorder.Calls("ListDraftWorkflowScenarios") {
+		var r MockScenarioStoreListDraftWorkflowScenariosCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DraftID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockScenarioStoreRecordWorkflowScenarioResultCall is one recorded call of MockScenarioStore.RecordWorkflowScenarioResult, one
+// field per parameter.
+type MockScenarioStoreRecordWorkflowScenarioResultCall struct {
+	Ctx    context.Context
+	ID     string
+	Status string
+	Result string
+}
+
+// RecordWorkflowScenarioResultCalls returns every recorded RecordWorkflowScenarioResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordWorkflowScenarioResult").
+func (m *MockScenarioStore) RecordWorkflowScenarioResultCalls() []MockScenarioStoreRecordWorkflowScenarioResultCall {
+	var out []MockScenarioStoreRecordWorkflowScenarioResultCall
+	for _, c := range m.Recorder.Calls("RecordWorkflowScenarioResult") {
+		var r MockScenarioStoreRecordWorkflowScenarioResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(string)
+		r.Result, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockScenarioStoreRemoveWorkflowScenarioCall is one recorded call of MockScenarioStore.RemoveWorkflowScenario, one
+// field per parameter.
+type MockScenarioStoreRemoveWorkflowScenarioCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// RemoveWorkflowScenarioCalls returns every recorded RemoveWorkflowScenario call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RemoveWorkflowScenario").
+func (m *MockScenarioStore) RemoveWorkflowScenarioCalls() []MockScenarioStoreRemoveWorkflowScenarioCall {
+	var out []MockScenarioStoreRemoveWorkflowScenarioCall
+	for _, c := range m.Recorder.Calls("RemoveWorkflowScenario") {
+		var r MockScenarioStoreRemoveWorkflowScenarioCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -3001,6 +3125,215 @@ func (m *MockscenarioFinder) FindWorkflowScenarioByNameCalls() []MockscenarioFin
 
 // Compile-time check.
 var _ scenarioFinder = (*MockscenarioFinder)(nil)
+
+// forge:section MockscenarioLister
+// forge:hash=e10205b1c1ba393152016b384e2efd581880cb46ecd58ff486f8702b2f004bc7
+
+// MockscenarioLister is a test mock for the scenarioLister interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockscenarioLister.<Method>Func not set" error.
+type MockscenarioLister struct {
+	contractkit.Recorder
+	ListDraftWorkflowScenariosFunc func(context.Context, string) ([]*db.WorkflowScenario, error)
+}
+
+// ListDraftWorkflowScenarios records the call and delegates to ListDraftWorkflowScenariosFunc when set.
+func (m *MockscenarioLister) ListDraftWorkflowScenarios(ctx context.Context, draftID string) ([]*db.WorkflowScenario, error) {
+	m.Recorder.Record("ListDraftWorkflowScenarios", ctx, draftID)
+	if m.ListDraftWorkflowScenariosFunc != nil {
+		return m.ListDraftWorkflowScenariosFunc(ctx, draftID)
+	}
+	return nil, contractkit.MockNotSet("MockscenarioLister", "ListDraftWorkflowScenarios")
+}
+
+// MockscenarioListerListDraftWorkflowScenariosCall is one recorded call of MockscenarioLister.ListDraftWorkflowScenarios, one
+// field per parameter.
+type MockscenarioListerListDraftWorkflowScenariosCall struct {
+	Ctx     context.Context
+	DraftID string
+}
+
+// ListDraftWorkflowScenariosCalls returns every recorded ListDraftWorkflowScenarios call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListDraftWorkflowScenarios").
+func (m *MockscenarioLister) ListDraftWorkflowScenariosCalls() []MockscenarioListerListDraftWorkflowScenariosCall {
+	var out []MockscenarioListerListDraftWorkflowScenariosCall
+	for _, c := range m.Recorder.Calls("ListDraftWorkflowScenarios") {
+		var r MockscenarioListerListDraftWorkflowScenariosCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DraftID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ scenarioLister = (*MockscenarioLister)(nil)
+
+// forge:section MockscenarioRunRows
+// forge:hash=a5c56c9cdb90d160bcdf0bee99412dbcdfbffc3d71accf92ddcd576c8e5a2f38
+
+// MockscenarioRunRows is a test mock for the scenarioRunRows interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockscenarioRunRows.<Method>Func not set" error.
+type MockscenarioRunRows struct {
+	contractkit.Recorder
+	RecordWorkflowScenarioResultFunc func(context.Context, string, string, string) error
+	FindWorkflowScenarioByNameFunc   func(context.Context, string, string) (*db.WorkflowScenario, error)
+}
+
+// RecordWorkflowScenarioResult records the call and delegates to RecordWorkflowScenarioResultFunc when set.
+func (m *MockscenarioRunRows) RecordWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error {
+	m.Recorder.Record("RecordWorkflowScenarioResult", ctx, id, status, result)
+	if m.RecordWorkflowScenarioResultFunc != nil {
+		return m.RecordWorkflowScenarioResultFunc(ctx, id, status, result)
+	}
+	return contractkit.MockNotSet("MockscenarioRunRows", "RecordWorkflowScenarioResult")
+}
+
+// FindWorkflowScenarioByName records the call and delegates to FindWorkflowScenarioByNameFunc when set.
+func (m *MockscenarioRunRows) FindWorkflowScenarioByName(ctx context.Context, draftID string, name string) (*db.WorkflowScenario, error) {
+	m.Recorder.Record("FindWorkflowScenarioByName", ctx, draftID, name)
+	if m.FindWorkflowScenarioByNameFunc != nil {
+		return m.FindWorkflowScenarioByNameFunc(ctx, draftID, name)
+	}
+	return nil, contractkit.MockNotSet("MockscenarioRunRows", "FindWorkflowScenarioByName")
+}
+
+// MockscenarioRunRowsRecordWorkflowScenarioResultCall is one recorded call of MockscenarioRunRows.RecordWorkflowScenarioResult, one
+// field per parameter.
+type MockscenarioRunRowsRecordWorkflowScenarioResultCall struct {
+	Ctx    context.Context
+	ID     string
+	Status string
+	Result string
+}
+
+// RecordWorkflowScenarioResultCalls returns every recorded RecordWorkflowScenarioResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordWorkflowScenarioResult").
+func (m *MockscenarioRunRows) RecordWorkflowScenarioResultCalls() []MockscenarioRunRowsRecordWorkflowScenarioResultCall {
+	var out []MockscenarioRunRowsRecordWorkflowScenarioResultCall
+	for _, c := range m.Recorder.Calls("RecordWorkflowScenarioResult") {
+		var r MockscenarioRunRowsRecordWorkflowScenarioResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(string)
+		r.Result, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockscenarioRunRowsFindWorkflowScenarioByNameCall is one recorded call of MockscenarioRunRows.FindWorkflowScenarioByName, one
+// field per parameter.
+type MockscenarioRunRowsFindWorkflowScenarioByNameCall struct {
+	Ctx     context.Context
+	DraftID string
+	Name    string
+}
+
+// FindWorkflowScenarioByNameCalls returns every recorded FindWorkflowScenarioByName call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindWorkflowScenarioByName").
+func (m *MockscenarioRunRows) FindWorkflowScenarioByNameCalls() []MockscenarioRunRowsFindWorkflowScenarioByNameCall {
+	var out []MockscenarioRunRowsFindWorkflowScenarioByNameCall
+	for _, c := range m.Recorder.Calls("FindWorkflowScenarioByName") {
+		var r MockscenarioRunRowsFindWorkflowScenarioByNameCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DraftID, _ = c.Args[1].(string)
+		r.Name, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ scenarioRunRows = (*MockscenarioRunRows)(nil)
+
+// forge:section MockscenarioDeleteRows
+// forge:hash=6377bb108913760babe651ab74f22632456a18bde3e51461ff3c76897b53ebab
+
+// MockscenarioDeleteRows is a test mock for the scenarioDeleteRows interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockscenarioDeleteRows.<Method>Func not set" error.
+type MockscenarioDeleteRows struct {
+	contractkit.Recorder
+	RemoveWorkflowScenarioFunc     func(context.Context, string) error
+	FindWorkflowScenarioByNameFunc func(context.Context, string, string) (*db.WorkflowScenario, error)
+}
+
+// RemoveWorkflowScenario records the call and delegates to RemoveWorkflowScenarioFunc when set.
+func (m *MockscenarioDeleteRows) RemoveWorkflowScenario(ctx context.Context, id string) error {
+	m.Recorder.Record("RemoveWorkflowScenario", ctx, id)
+	if m.RemoveWorkflowScenarioFunc != nil {
+		return m.RemoveWorkflowScenarioFunc(ctx, id)
+	}
+	return contractkit.MockNotSet("MockscenarioDeleteRows", "RemoveWorkflowScenario")
+}
+
+// FindWorkflowScenarioByName records the call and delegates to FindWorkflowScenarioByNameFunc when set.
+func (m *MockscenarioDeleteRows) FindWorkflowScenarioByName(ctx context.Context, draftID string, name string) (*db.WorkflowScenario, error) {
+	m.Recorder.Record("FindWorkflowScenarioByName", ctx, draftID, name)
+	if m.FindWorkflowScenarioByNameFunc != nil {
+		return m.FindWorkflowScenarioByNameFunc(ctx, draftID, name)
+	}
+	return nil, contractkit.MockNotSet("MockscenarioDeleteRows", "FindWorkflowScenarioByName")
+}
+
+// MockscenarioDeleteRowsRemoveWorkflowScenarioCall is one recorded call of MockscenarioDeleteRows.RemoveWorkflowScenario, one
+// field per parameter.
+type MockscenarioDeleteRowsRemoveWorkflowScenarioCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// RemoveWorkflowScenarioCalls returns every recorded RemoveWorkflowScenario call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RemoveWorkflowScenario").
+func (m *MockscenarioDeleteRows) RemoveWorkflowScenarioCalls() []MockscenarioDeleteRowsRemoveWorkflowScenarioCall {
+	var out []MockscenarioDeleteRowsRemoveWorkflowScenarioCall
+	for _, c := range m.Recorder.Calls("RemoveWorkflowScenario") {
+		var r MockscenarioDeleteRowsRemoveWorkflowScenarioCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockscenarioDeleteRowsFindWorkflowScenarioByNameCall is one recorded call of MockscenarioDeleteRows.FindWorkflowScenarioByName, one
+// field per parameter.
+type MockscenarioDeleteRowsFindWorkflowScenarioByNameCall struct {
+	Ctx     context.Context
+	DraftID string
+	Name    string
+}
+
+// FindWorkflowScenarioByNameCalls returns every recorded FindWorkflowScenarioByName call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindWorkflowScenarioByName").
+func (m *MockscenarioDeleteRows) FindWorkflowScenarioByNameCalls() []MockscenarioDeleteRowsFindWorkflowScenarioByNameCall {
+	var out []MockscenarioDeleteRowsFindWorkflowScenarioByNameCall
+	for _, c := range m.Recorder.Calls("FindWorkflowScenarioByName") {
+		var r MockscenarioDeleteRowsFindWorkflowScenarioByNameCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DraftID, _ = c.Args[1].(string)
+		r.Name, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ scenarioDeleteRows = (*MockscenarioDeleteRows)(nil)
 
 // forge:section MockLaunchedRunCounter
 // forge:hash=bc42096f1424d50f7719344c6df45fed8c590564cdf02ae163b8f77dd6034baf
@@ -3214,7 +3547,7 @@ func (m *MockWorkflowSlugChecker) WorkflowSlugExistsCalls() []MockWorkflowSlugCh
 var _ WorkflowSlugChecker = (*MockWorkflowSlugChecker)(nil)
 
 // forge:section MockscenarioExecStore
-// forge:hash=3bb284188c06db3ca39423f5326852c5cfe1f3edcef24691f6cc36e84f550d00
+// forge:hash=b3def6b47ed26475fec44af3540087fefd9d9bd34527f505c33a306d429b7271
 
 // MockscenarioExecStore is a test mock for the scenarioExecStore interface.
 //
@@ -3225,18 +3558,8 @@ var _ WorkflowSlugChecker = (*MockWorkflowSlugChecker)(nil)
 // canonical "MockscenarioExecStore.<Method>Func not set" error.
 type MockscenarioExecStore struct {
 	contractkit.Recorder
-	UpdateWorkflowScenarioResultFunc func(context.Context, string, string, string) error
-	GetProjectWorkflowsJSONFunc      func(context.Context, string) (*string, error)
-	GetChatFunc                      func(context.Context, string) (*db.Chat, error)
-}
-
-// UpdateWorkflowScenarioResult records the call and delegates to UpdateWorkflowScenarioResultFunc when set.
-func (m *MockscenarioExecStore) UpdateWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error {
-	m.Recorder.Record("UpdateWorkflowScenarioResult", ctx, id, status, result)
-	if m.UpdateWorkflowScenarioResultFunc != nil {
-		return m.UpdateWorkflowScenarioResultFunc(ctx, id, status, result)
-	}
-	return contractkit.MockNotSet("MockscenarioExecStore", "UpdateWorkflowScenarioResult")
+	GetProjectWorkflowsJSONFunc func(context.Context, string) (*string, error)
+	GetChatFunc                 func(context.Context, string) (*db.Chat, error)
 }
 
 // GetProjectWorkflowsJSON records the call and delegates to GetProjectWorkflowsJSONFunc when set.
@@ -3255,30 +3578,6 @@ func (m *MockscenarioExecStore) GetChat(ctx context.Context, id string) (*db.Cha
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockscenarioExecStore", "GetChat")
-}
-
-// MockscenarioExecStoreUpdateWorkflowScenarioResultCall is one recorded call of MockscenarioExecStore.UpdateWorkflowScenarioResult, one
-// field per parameter.
-type MockscenarioExecStoreUpdateWorkflowScenarioResultCall struct {
-	Ctx    context.Context
-	ID     string
-	Status string
-	Result string
-}
-
-// UpdateWorkflowScenarioResultCalls returns every recorded UpdateWorkflowScenarioResult call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpdateWorkflowScenarioResult").
-func (m *MockscenarioExecStore) UpdateWorkflowScenarioResultCalls() []MockscenarioExecStoreUpdateWorkflowScenarioResultCall {
-	var out []MockscenarioExecStoreUpdateWorkflowScenarioResultCall
-	for _, c := range m.Recorder.Calls("UpdateWorkflowScenarioResult") {
-		var r MockscenarioExecStoreUpdateWorkflowScenarioResultCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.Status, _ = c.Args[2].(string)
-		r.Result, _ = c.Args[3].(string)
-		out = append(out, r)
-	}
-	return out
 }
 
 // MockscenarioExecStoreGetProjectWorkflowsJSONCall is one recorded call of MockscenarioExecStore.GetProjectWorkflowsJSON, one
@@ -3737,7 +4036,7 @@ func (m *MocklistReadyTasksStore) GetThreadCalls() []MocklistReadyTasksStoreGetT
 var _ listReadyTasksStore = (*MocklistReadyTasksStore)(nil)
 
 // forge:section MockreadAttachmentStore
-// forge:hash=dd8633281a2593afa66e8f81c21dce39f10e869c0d5443e626306a95ca43ca71
+// forge:hash=12afd63104cf7bf2dcfc4762937624b00d199ed108381c25ae01144bf53cb11d
 
 // MockreadAttachmentStore is a test mock for the readAttachmentStore interface.
 //
@@ -3749,6 +4048,7 @@ var _ listReadyTasksStore = (*MocklistReadyTasksStore)(nil)
 type MockreadAttachmentStore struct {
 	contractkit.Recorder
 	GetAttachmentFunc func(context.Context, string) (*db.Attachment, error)
+	GetChatFunc       func(context.Context, string) (*db.Chat, error)
 }
 
 // GetAttachment records the call and delegates to GetAttachmentFunc when set.
@@ -3758,6 +4058,15 @@ func (m *MockreadAttachmentStore) GetAttachment(ctx context.Context, id string) 
 		return m.GetAttachmentFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockreadAttachmentStore", "GetAttachment")
+}
+
+// GetChat records the call and delegates to GetChatFunc when set.
+func (m *MockreadAttachmentStore) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	m.Recorder.Record("GetChat", ctx, id)
+	if m.GetChatFunc != nil {
+		return m.GetChatFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockreadAttachmentStore", "GetChat")
 }
 
 // MockreadAttachmentStoreGetAttachmentCall is one recorded call of MockreadAttachmentStore.GetAttachment, one
@@ -3773,6 +4082,26 @@ func (m *MockreadAttachmentStore) GetAttachmentCalls() []MockreadAttachmentStore
 	var out []MockreadAttachmentStoreGetAttachmentCall
 	for _, c := range m.Recorder.Calls("GetAttachment") {
 		var r MockreadAttachmentStoreGetAttachmentCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockreadAttachmentStoreGetChatCall is one recorded call of MockreadAttachmentStore.GetChat, one
+// field per parameter.
+type MockreadAttachmentStoreGetChatCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatCalls returns every recorded GetChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChat").
+func (m *MockreadAttachmentStore) GetChatCalls() []MockreadAttachmentStoreGetChatCall {
+	var out []MockreadAttachmentStoreGetChatCall
+	for _, c := range m.Recorder.Calls("GetChat") {
+		var r MockreadAttachmentStoreGetChatCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
@@ -4122,7 +4451,7 @@ func (m *MockgenerateVideoStore) GetChatCalls() []MockgenerateVideoStoreGetChatC
 var _ generateVideoStore = (*MockgenerateVideoStore)(nil)
 
 // forge:section MockspawnStatusStore
-// forge:hash=7dd21cafb3be4f2d33cc831065a83266096520bff9f5536103c86bbc5eafd26d
+// forge:hash=16c0fb40997257078700f39281d3d24fc6f61759660ee5e1b68023344583cff9
 
 // MockspawnStatusStore is a test mock for the spawnStatusStore interface.
 //
@@ -4164,6 +4493,7 @@ type MockspawnStatusStore struct {
 	ListToolCallsByMessageIDsFunc                            func(context.Context, []string) ([]*db.ToolCall, error)
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
+	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
@@ -4452,6 +4782,15 @@ func (m *MockspawnStatusStore) UpsertToolCallResult(ctx context.Context, chatID 
 		return m.UpsertToolCallResultFunc(ctx, chatID, result)
 	}
 	return contractkit.MockNotSet("MockspawnStatusStore", "UpsertToolCallResult")
+}
+
+// GetChat records the call and delegates to GetChatFunc when set.
+func (m *MockspawnStatusStore) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	m.Recorder.Record("GetChat", ctx, id)
+	if m.GetChatFunc != nil {
+		return m.GetChatFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockspawnStatusStore", "GetChat")
 }
 
 // GetAttachment records the call and delegates to GetAttachmentFunc when set.
@@ -5179,6 +5518,26 @@ func (m *MockspawnStatusStore) UpsertToolCallResultCalls() []MockspawnStatusStor
 	return out
 }
 
+// MockspawnStatusStoreGetChatCall is one recorded call of MockspawnStatusStore.GetChat, one
+// field per parameter.
+type MockspawnStatusStoreGetChatCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatCalls returns every recorded GetChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChat").
+func (m *MockspawnStatusStore) GetChatCalls() []MockspawnStatusStoreGetChatCall {
+	var out []MockspawnStatusStoreGetChatCall
+	for _, c := range m.Recorder.Calls("GetChat") {
+		var r MockspawnStatusStoreGetChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockspawnStatusStoreGetAttachmentCall is one recorded call of MockspawnStatusStore.GetAttachment, one
 // field per parameter.
 type MockspawnStatusStoreGetAttachmentCall struct {
@@ -5764,7 +6123,7 @@ func (m *MocklistRunsStore) GetChatCalls() []MocklistRunsStoreGetChatCall {
 var _ listRunsStore = (*MocklistRunsStore)(nil)
 
 // forge:section MockgetRunStore
-// forge:hash=d6bf5b7fa169ec57d30e17c541324786a393efb58029898b1875799f2fdd68f4
+// forge:hash=6e4e1fefb18ca0d4715be1c3ff25fda85c9563e90e68f546270529101c487f5e
 
 // MockgetRunStore is a test mock for the getRunStore interface.
 //
@@ -5806,6 +6165,7 @@ type MockgetRunStore struct {
 	ListToolCallsByMessageIDsFunc                            func(context.Context, []string) ([]*db.ToolCall, error)
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
+	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
@@ -5813,7 +6173,6 @@ type MockgetRunStore struct {
 	SeedSeqCounterForForkFunc                                func(context.Context, string, string) error
 	RunTxFunc                                                func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
 	ListRunNodeExecutionsFunc                                func(context.Context, string, int) ([]*db.StepExecution, error)
-	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 }
 
 // CreateThread records the call and delegates to CreateThreadFunc when set.
@@ -6095,6 +6454,15 @@ func (m *MockgetRunStore) UpsertToolCallResult(ctx context.Context, chatID strin
 	return contractkit.MockNotSet("MockgetRunStore", "UpsertToolCallResult")
 }
 
+// GetChat records the call and delegates to GetChatFunc when set.
+func (m *MockgetRunStore) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	m.Recorder.Record("GetChat", ctx, id)
+	if m.GetChatFunc != nil {
+		return m.GetChatFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockgetRunStore", "GetChat")
+}
+
 // GetAttachment records the call and delegates to GetAttachmentFunc when set.
 func (m *MockgetRunStore) GetAttachment(ctx context.Context, id string) (*db.Attachment, error) {
 	m.Recorder.Record("GetAttachment", ctx, id)
@@ -6156,15 +6524,6 @@ func (m *MockgetRunStore) ListRunNodeExecutions(ctx context.Context, workflowID 
 		return m.ListRunNodeExecutionsFunc(ctx, workflowID, limit)
 	}
 	return nil, contractkit.MockNotSet("MockgetRunStore", "ListRunNodeExecutions")
-}
-
-// GetChat records the call and delegates to GetChatFunc when set.
-func (m *MockgetRunStore) GetChat(ctx context.Context, id string) (*db.Chat, error) {
-	m.Recorder.Record("GetChat", ctx, id)
-	if m.GetChatFunc != nil {
-		return m.GetChatFunc(ctx, id)
-	}
-	return nil, contractkit.MockNotSet("MockgetRunStore", "GetChat")
 }
 
 // MockgetRunStoreCreateThreadCall is one recorded call of MockgetRunStore.CreateThread, one
@@ -6811,6 +7170,26 @@ func (m *MockgetRunStore) UpsertToolCallResultCalls() []MockgetRunStoreUpsertToo
 	return out
 }
 
+// MockgetRunStoreGetChatCall is one recorded call of MockgetRunStore.GetChat, one
+// field per parameter.
+type MockgetRunStoreGetChatCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatCalls returns every recorded GetChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChat").
+func (m *MockgetRunStore) GetChatCalls() []MockgetRunStoreGetChatCall {
+	var out []MockgetRunStoreGetChatCall
+	for _, c := range m.Recorder.Calls("GetChat") {
+		var r MockgetRunStoreGetChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockgetRunStoreGetAttachmentCall is one recorded call of MockgetRunStore.GetAttachment, one
 // field per parameter.
 type MockgetRunStoreGetAttachmentCall struct {
@@ -6958,26 +7337,6 @@ func (m *MockgetRunStore) ListRunNodeExecutionsCalls() []MockgetRunStoreListRunN
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.WorkflowID, _ = c.Args[1].(string)
 		r.Limit, _ = c.Args[2].(int)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockgetRunStoreGetChatCall is one recorded call of MockgetRunStore.GetChat, one
-// field per parameter.
-type MockgetRunStoreGetChatCall struct {
-	Ctx context.Context
-	ID  string
-}
-
-// GetChatCalls returns every recorded GetChat call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetChat").
-func (m *MockgetRunStore) GetChatCalls() []MockgetRunStoreGetChatCall {
-	var out []MockgetRunStoreGetChatCall
-	for _, c := range m.Recorder.Calls("GetChat") {
-		var r MockgetRunStoreGetChatCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -7622,7 +7981,7 @@ func (m *MockworkflowWriteStore) GetProjectWorkflowsJSONCalls() []MockworkflowWr
 var _ workflowWriteStore = (*MockworkflowWriteStore)(nil)
 
 // forge:section MocklistScenariosStore
-// forge:hash=030ed507c0b8cc22f8b786256ab286f370b2d3d3d95310bbf134de8bf430d658
+// forge:hash=ef7d636d5c7dcc468467f89e5056855d3ada56bde3a61a3b58b944ef9c1ca374
 
 // MocklistScenariosStore is a test mock for the listScenariosStore interface.
 //
@@ -7633,36 +7992,6 @@ var _ workflowWriteStore = (*MockworkflowWriteStore)(nil)
 // canonical "MocklistScenariosStore.<Method>Func not set" error.
 type MocklistScenariosStore struct {
 	contractkit.Recorder
-	ListWorkflowScenariosByDraftFunc func(context.Context, string) ([]*db.WorkflowScenario, error)
-}
-
-// ListWorkflowScenariosByDraft records the call and delegates to ListWorkflowScenariosByDraftFunc when set.
-func (m *MocklistScenariosStore) ListWorkflowScenariosByDraft(ctx context.Context, workflowDraftID string) ([]*db.WorkflowScenario, error) {
-	m.Recorder.Record("ListWorkflowScenariosByDraft", ctx, workflowDraftID)
-	if m.ListWorkflowScenariosByDraftFunc != nil {
-		return m.ListWorkflowScenariosByDraftFunc(ctx, workflowDraftID)
-	}
-	return nil, contractkit.MockNotSet("MocklistScenariosStore", "ListWorkflowScenariosByDraft")
-}
-
-// MocklistScenariosStoreListWorkflowScenariosByDraftCall is one recorded call of MocklistScenariosStore.ListWorkflowScenariosByDraft, one
-// field per parameter.
-type MocklistScenariosStoreListWorkflowScenariosByDraftCall struct {
-	Ctx             context.Context
-	WorkflowDraftID string
-}
-
-// ListWorkflowScenariosByDraftCalls returns every recorded ListWorkflowScenariosByDraft call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListWorkflowScenariosByDraft").
-func (m *MocklistScenariosStore) ListWorkflowScenariosByDraftCalls() []MocklistScenariosStoreListWorkflowScenariosByDraftCall {
-	var out []MocklistScenariosStoreListWorkflowScenariosByDraftCall
-	for _, c := range m.Recorder.Calls("ListWorkflowScenariosByDraft") {
-		var r MocklistScenariosStoreListWorkflowScenariosByDraftCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.WorkflowDraftID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
 }
 
 // Compile-time check.
@@ -7703,7 +8032,7 @@ type MockeditScenarioStore struct {
 var _ editScenarioStore = (*MockeditScenarioStore)(nil)
 
 // forge:section MockwriteScenarioStore
-// forge:hash=a1b1c185132b4ffe47ab029e0016517cf8ab85cefde9f5e7fad66ec65f931898
+// forge:hash=a81e37e9b03a4efd54d4256631064ff6b919ffb08aa33be23801feed814ab4a5
 
 // MockwriteScenarioStore is a test mock for the writeScenarioStore interface.
 //
@@ -7714,28 +8043,8 @@ var _ editScenarioStore = (*MockeditScenarioStore)(nil)
 // canonical "MockwriteScenarioStore.<Method>Func not set" error.
 type MockwriteScenarioStore struct {
 	contractkit.Recorder
-	CreateWorkflowScenarioFunc       func(context.Context, *db.WorkflowScenario) error
-	UpdateWorkflowScenarioResultFunc func(context.Context, string, string, string) error
-	GetProjectWorkflowsJSONFunc      func(context.Context, string) (*string, error)
-	GetChatFunc                      func(context.Context, string) (*db.Chat, error)
-}
-
-// CreateWorkflowScenario records the call and delegates to CreateWorkflowScenarioFunc when set.
-func (m *MockwriteScenarioStore) CreateWorkflowScenario(ctx context.Context, scenario *db.WorkflowScenario) error {
-	m.Recorder.Record("CreateWorkflowScenario", ctx, scenario)
-	if m.CreateWorkflowScenarioFunc != nil {
-		return m.CreateWorkflowScenarioFunc(ctx, scenario)
-	}
-	return contractkit.MockNotSet("MockwriteScenarioStore", "CreateWorkflowScenario")
-}
-
-// UpdateWorkflowScenarioResult records the call and delegates to UpdateWorkflowScenarioResultFunc when set.
-func (m *MockwriteScenarioStore) UpdateWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error {
-	m.Recorder.Record("UpdateWorkflowScenarioResult", ctx, id, status, result)
-	if m.UpdateWorkflowScenarioResultFunc != nil {
-		return m.UpdateWorkflowScenarioResultFunc(ctx, id, status, result)
-	}
-	return contractkit.MockNotSet("MockwriteScenarioStore", "UpdateWorkflowScenarioResult")
+	GetProjectWorkflowsJSONFunc func(context.Context, string) (*string, error)
+	GetChatFunc                 func(context.Context, string) (*db.Chat, error)
 }
 
 // GetProjectWorkflowsJSON records the call and delegates to GetProjectWorkflowsJSONFunc when set.
@@ -7754,50 +8063,6 @@ func (m *MockwriteScenarioStore) GetChat(ctx context.Context, id string) (*db.Ch
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockwriteScenarioStore", "GetChat")
-}
-
-// MockwriteScenarioStoreCreateWorkflowScenarioCall is one recorded call of MockwriteScenarioStore.CreateWorkflowScenario, one
-// field per parameter.
-type MockwriteScenarioStoreCreateWorkflowScenarioCall struct {
-	Ctx      context.Context
-	Scenario *db.WorkflowScenario
-}
-
-// CreateWorkflowScenarioCalls returns every recorded CreateWorkflowScenario call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CreateWorkflowScenario").
-func (m *MockwriteScenarioStore) CreateWorkflowScenarioCalls() []MockwriteScenarioStoreCreateWorkflowScenarioCall {
-	var out []MockwriteScenarioStoreCreateWorkflowScenarioCall
-	for _, c := range m.Recorder.Calls("CreateWorkflowScenario") {
-		var r MockwriteScenarioStoreCreateWorkflowScenarioCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Scenario, _ = c.Args[1].(*db.WorkflowScenario)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockwriteScenarioStoreUpdateWorkflowScenarioResultCall is one recorded call of MockwriteScenarioStore.UpdateWorkflowScenarioResult, one
-// field per parameter.
-type MockwriteScenarioStoreUpdateWorkflowScenarioResultCall struct {
-	Ctx    context.Context
-	ID     string
-	Status string
-	Result string
-}
-
-// UpdateWorkflowScenarioResultCalls returns every recorded UpdateWorkflowScenarioResult call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpdateWorkflowScenarioResult").
-func (m *MockwriteScenarioStore) UpdateWorkflowScenarioResultCalls() []MockwriteScenarioStoreUpdateWorkflowScenarioResultCall {
-	var out []MockwriteScenarioStoreUpdateWorkflowScenarioResultCall
-	for _, c := range m.Recorder.Calls("UpdateWorkflowScenarioResult") {
-		var r MockwriteScenarioStoreUpdateWorkflowScenarioResultCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.Status, _ = c.Args[2].(string)
-		r.Result, _ = c.Args[3].(string)
-		out = append(out, r)
-	}
-	return out
 }
 
 // MockwriteScenarioStoreGetProjectWorkflowsJSONCall is one recorded call of MockwriteScenarioStore.GetProjectWorkflowsJSON, one
@@ -7844,7 +8109,7 @@ func (m *MockwriteScenarioStore) GetChatCalls() []MockwriteScenarioStoreGetChatC
 var _ writeScenarioStore = (*MockwriteScenarioStore)(nil)
 
 // forge:section MockdeleteScenarioStore
-// forge:hash=f8c8b1c7717d4c48496dc94df779b71e85e54d1514592ba11d35ad3e37334dcc
+// forge:hash=9658690b2f8f40a38ae3cc0a5715687c7850b199bda0b28bf6ae92dd691e9a6e
 
 // MockdeleteScenarioStore is a test mock for the deleteScenarioStore interface.
 //
@@ -7855,43 +8120,13 @@ var _ writeScenarioStore = (*MockwriteScenarioStore)(nil)
 // canonical "MockdeleteScenarioStore.<Method>Func not set" error.
 type MockdeleteScenarioStore struct {
 	contractkit.Recorder
-	DeleteWorkflowScenarioFunc func(context.Context, string) error
-}
-
-// DeleteWorkflowScenario records the call and delegates to DeleteWorkflowScenarioFunc when set.
-func (m *MockdeleteScenarioStore) DeleteWorkflowScenario(ctx context.Context, id string) error {
-	m.Recorder.Record("DeleteWorkflowScenario", ctx, id)
-	if m.DeleteWorkflowScenarioFunc != nil {
-		return m.DeleteWorkflowScenarioFunc(ctx, id)
-	}
-	return contractkit.MockNotSet("MockdeleteScenarioStore", "DeleteWorkflowScenario")
-}
-
-// MockdeleteScenarioStoreDeleteWorkflowScenarioCall is one recorded call of MockdeleteScenarioStore.DeleteWorkflowScenario, one
-// field per parameter.
-type MockdeleteScenarioStoreDeleteWorkflowScenarioCall struct {
-	Ctx context.Context
-	ID  string
-}
-
-// DeleteWorkflowScenarioCalls returns every recorded DeleteWorkflowScenario call, oldest first, with
-// its arguments typed. It reads the same log as Calls("DeleteWorkflowScenario").
-func (m *MockdeleteScenarioStore) DeleteWorkflowScenarioCalls() []MockdeleteScenarioStoreDeleteWorkflowScenarioCall {
-	var out []MockdeleteScenarioStoreDeleteWorkflowScenarioCall
-	for _, c := range m.Recorder.Calls("DeleteWorkflowScenario") {
-		var r MockdeleteScenarioStoreDeleteWorkflowScenarioCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
 }
 
 // Compile-time check.
 var _ deleteScenarioStore = (*MockdeleteScenarioStore)(nil)
 
 // forge:section MockrunScenarioStore
-// forge:hash=1124b66e00aaf5ba0f2685b6aee3abf252b9a8bbcfd91f24987ca929c1377a15
+// forge:hash=53b2e07a3b0ab455fe9da134903449b841bfbc97c5cfbbf0d29803d277fedf45
 
 // MockrunScenarioStore is a test mock for the runScenarioStore interface.
 //
@@ -7902,18 +8137,8 @@ var _ deleteScenarioStore = (*MockdeleteScenarioStore)(nil)
 // canonical "MockrunScenarioStore.<Method>Func not set" error.
 type MockrunScenarioStore struct {
 	contractkit.Recorder
-	UpdateWorkflowScenarioResultFunc func(context.Context, string, string, string) error
-	GetProjectWorkflowsJSONFunc      func(context.Context, string) (*string, error)
-	GetChatFunc                      func(context.Context, string) (*db.Chat, error)
-}
-
-// UpdateWorkflowScenarioResult records the call and delegates to UpdateWorkflowScenarioResultFunc when set.
-func (m *MockrunScenarioStore) UpdateWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error {
-	m.Recorder.Record("UpdateWorkflowScenarioResult", ctx, id, status, result)
-	if m.UpdateWorkflowScenarioResultFunc != nil {
-		return m.UpdateWorkflowScenarioResultFunc(ctx, id, status, result)
-	}
-	return contractkit.MockNotSet("MockrunScenarioStore", "UpdateWorkflowScenarioResult")
+	GetProjectWorkflowsJSONFunc func(context.Context, string) (*string, error)
+	GetChatFunc                 func(context.Context, string) (*db.Chat, error)
 }
 
 // GetProjectWorkflowsJSON records the call and delegates to GetProjectWorkflowsJSONFunc when set.
@@ -7932,30 +8157,6 @@ func (m *MockrunScenarioStore) GetChat(ctx context.Context, id string) (*db.Chat
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockrunScenarioStore", "GetChat")
-}
-
-// MockrunScenarioStoreUpdateWorkflowScenarioResultCall is one recorded call of MockrunScenarioStore.UpdateWorkflowScenarioResult, one
-// field per parameter.
-type MockrunScenarioStoreUpdateWorkflowScenarioResultCall struct {
-	Ctx    context.Context
-	ID     string
-	Status string
-	Result string
-}
-
-// UpdateWorkflowScenarioResultCalls returns every recorded UpdateWorkflowScenarioResult call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpdateWorkflowScenarioResult").
-func (m *MockrunScenarioStore) UpdateWorkflowScenarioResultCalls() []MockrunScenarioStoreUpdateWorkflowScenarioResultCall {
-	var out []MockrunScenarioStoreUpdateWorkflowScenarioResultCall
-	for _, c := range m.Recorder.Calls("UpdateWorkflowScenarioResult") {
-		var r MockrunScenarioStoreUpdateWorkflowScenarioResultCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.Status, _ = c.Args[2].(string)
-		r.Result, _ = c.Args[3].(string)
-		out = append(out, r)
-	}
-	return out
 }
 
 // MockrunScenarioStoreGetProjectWorkflowsJSONCall is one recorded call of MockrunScenarioStore.GetProjectWorkflowsJSON, one

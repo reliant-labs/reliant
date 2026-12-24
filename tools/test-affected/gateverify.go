@@ -77,8 +77,8 @@ func verifyGate(planPath, dir string) []string {
 		// package no affected rule selects (#3489), and the whole-project
 		// lanes judge files the diff did not touch (#3483's unreachable
 		// provider, #3397/#3480's buf format, #3382's closed set).
-		"testbuild":   "every gate compiles every test package",
-		"projectlint": "every gate runs forge lint's whole-project lanes (graph, closed-sets, proto-format)",
+		"testbuild":   "every gate compiles the test packages a change reaches",
+		"projectlint": "every gate runs forge lint's fast whole-project lanes (graph, closed-sets, proto-format, secrets, runbooks, test-waits, ...)",
 	}
 	if pl.ForgeGen.Full {
 		obliged["generate"] = "the plan selected the forge-generate lane"
@@ -111,29 +111,20 @@ func verifyGate(planPath, dir string) []string {
 	if pl.Web.Full || len(pl.Web.Tests) > 0 || web {
 		obliged["typecheck"] = "a web lane or frontends/web/ change needs the type-check"
 	}
-	// merge-gate.sh writes <dir>/tier. --skip-lint ("skip-lint") leaves vet
-	// and the scoped forge lint to the release gate, which runs both over the
-	// whole module. The merge queue's tier ("queue") leaves vet to it (the
-	// queue's golangci (changed) job runs beside the gate) but runs the
-	// scoped forge lint: with none, #2696 and #2662 reached main on findings
-	// forge lint names in about a minute (the 2026-11-13 backtest).
+	// merge-gate.sh writes <dir>/tier. --skip-lint ("skip-lint") leaves the
+	// scoped forge lint to the release gate, which runs it over the whole
+	// module. No tier runs go vet: golangci's govet covers the changed
+	// packages, the release gate the module.
 	//
 	// golangci (scripts/golangci-changed.sh) is obliged whenever a .go file
 	// was added or changed, unless the gate wrote <dir>/golangci-elsewhere
-	// (--queue, --skip-golangci): a golangci (changed) job beside the gate
-	// runs it. --skip-lint keeps it: the release gate ejects nothing, the
-	// queue's golangci job ejects the PR.
-	skipLint, skipVet := false, false
+	// (--skip-golangci): a golangci (changed) job beside the gate runs it.
+	skipLint := false
 	if tb, err := os.ReadFile(filepath.Join(dir, "tier")); err == nil {
-		tier := strings.TrimSpace(string(tb))
-		skipLint = tier == "skip-lint"
-		skipVet = tier == "queue" || tier == "skip-lint"
+		skipLint = strings.TrimSpace(string(tb)) == "skip-lint"
 	}
 	if _, err := os.Stat(filepath.Join(dir, "golangci-elsewhere")); goFile && err != nil {
 		obliged["golangci"] = "a .go file changed: the merge queue's golangci (changed) job lints it"
-	}
-	if !skipVet && (len(pl.Go.Build) > 0 || len(pl.Go.Packages) > 0 || pl.Go.Full) {
-		obliged["vet"] = "production build reach and affected test packages are vetted"
 	}
 	if migration {
 		obliged["migsafety"] = "a migration or forge.yaml changed"

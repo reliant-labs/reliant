@@ -22,7 +22,7 @@ import (
 //
 // kclSelect evaluates a fixture WHOLE once per test process and reads every
 // selector from that one document; TestMain prewarms every fixture this
-// package names, concurrently, while the first tests run. The assertions are
+// package names, concurrently, before the first test runs. The assertions are
 // unchanged: a selector the document lacks, or a fixture whose whole
 // evaluation fails (a render the test expects refused), reads through
 // kcleval.Select itself, so its error is forge's own, exactly as before.
@@ -103,9 +103,16 @@ func selectJSON(doc map[string]json.RawMessage, path string) (json.RawMessage, b
 var kclFixtureRef = regexp.MustCompile(`deploy/kcl/testdata/[A-Za-z0-9_]+\.k`)
 
 // prewarmKCLFixtures evaluates every fixture this package's tests name, a few
-// at a time, in the background; a test that reads one waits on its sync.Once.
-// Only for the forge the tests will use ($FORGE_BIN, which the release gate
-// and `task test` set) and only outside -short, where the KCL tests run.
+// at a time, and returns when all are done. Only for the forge the tests will
+// use ($FORGE_BIN, which the release gate and `task test` set) and only
+// outside -short, where the KCL tests run.
+//
+// It must finish before m.Run. Each evaluation is a forge child process,
+// which inherits the environment and working directory at the moment it
+// starts; one started while a test had t.Setenv("HOME", t.TempDir()) or had
+// chdir'd wrote forge's state into that test's temp dir and could still be
+// writing when the test's cleanup removed it ("TempDir RemoveAll cleanup:
+// unlinkat ...: directory not empty", TestPastedTokensFromTwoAccountsGetSeparateIdentities).
 func prewarmKCLFixtures() {
 	bin := os.Getenv("FORGE_BIN")
 	if bin == "" {
@@ -128,11 +135,15 @@ func prewarmKCLFixtures() {
 	}
 	opts := kcleval.Options{ProjectDir: "../../..", Binary: bin}
 	sem := make(chan struct{}, 6)
+	var wg sync.WaitGroup
 	for _, f := range fixtures {
+		wg.Add(1)
 		go func() {
+			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			_, _, _ = kclDocument(f, opts)
 		}()
 	}
+	wg.Wait()
 }

@@ -64,8 +64,13 @@ func NewClaudeCodeClient(opts llm.DriverOptions) *ClaudeCodeClient {
 	// combination is one no real client emits. Today that is 2.1.204 for most
 	// models, 2.1.261 for fable-5.1 and 2.1.280 for opus-5.5. fable-5.2 claims
 	// 2.1.321 over 2.1.280's prompt bodies: the API refuses it below 2.1.290
-	// (see profileFable52).
+	// (see profileFable52). Opus/Sonnet 5.6 use the captured 2.1.355
+	// metadata but keep older prompt bodies, absent in those follow-up captures.
 	profile := claudeCodeProfileFor(opts.Model.APIModel)
+	stainlessRuntime := profile.stainlessRuntime
+	if stainlessRuntime == "" {
+		stainlessRuntime = "v26.3.0"
+	}
 
 	// Headers that need exact lowercase casing (Go canonicalizes by default)
 	lowercaseHeaders := map[string]string{
@@ -142,7 +147,7 @@ func NewClaudeCodeClient(opts llm.DriverOptions) *ClaudeCodeClient {
 		option.WithHeader("X-Stainless-OS", "MacOS"),
 		option.WithHeader("X-Stainless-Arch", "arm64"),
 		option.WithHeader("X-Stainless-Runtime", "node"),
-		option.WithHeader("X-Stainless-Runtime-Version", "v26.3.0"),
+		option.WithHeader("X-Stainless-Runtime-Version", stainlessRuntime),
 		option.WithHeader("User-Agent", fmt.Sprintf("claude-cli/%s (external, cli)", profile.cliVersion)),
 	)
 
@@ -576,17 +581,20 @@ func (c *ClaudeCodeClient) applyClaudeCodeExtras(params *anthropic.MessageNewPar
 	params.SetExtraFields(extras)
 }
 
-// claudeCodeThinkingConfig returns the base thinking config, adding the
-// display field carried by the releases that send one (2.1.261 and 2.1.280).
-// The captures send "updates", which streams only empty thinking_delta events
-// with estimated_tokens; "summarized" (SDK-declared) streams readable text. Models on the 2.1.204 fingerprint keep emitting a bare
-// {"type":"adaptive"}, so the shared base.go builder stays untouched for the
-// plain Anthropic driver.
+// claudeCodeThinkingConfig applies the subscription profile's display mode
+// without changing the API-key driver or removing shared replay binding controls.
 func (c *ClaudeCodeClient) claudeCodeThinkingConfig() anthropic.ThinkingConfigParamUnion {
 	thinking := c.getThinkingConfig()
-	profile := claudeCodeProfileFor(c.options.Model.APIModel)
+	apiModel := c.options.Model.APIModel
+	profile := claudeCodeProfileFor(apiModel)
 	if profile.thinkingDisplay && thinking.OfAdaptive != nil {
-		thinking.OfAdaptive.Display = anthropic.ThinkingConfigAdaptiveDisplaySummarized
+		switch apiModel {
+		case apiModelOpus56, apiModelSonnet56:
+			// The 2.1.355 captures use the subscription beta's updates display.
+			thinking.OfAdaptive.Display = anthropic.ThinkingConfigAdaptiveDisplay("updates")
+		default:
+			thinking.OfAdaptive.Display = anthropic.ThinkingConfigAdaptiveDisplaySummarized
+		}
 	}
 	return thinking
 }

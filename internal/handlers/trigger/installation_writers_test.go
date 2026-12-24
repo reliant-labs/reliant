@@ -22,6 +22,7 @@ func TestOnlyTheGatedBindWritesAnInstallation(t *testing.T) {
 		"internal/db/core/trigger.go":                     "declares the key; CarryActivationConfig copies an existing binding",
 		"internal/store/trigger_repo_ext.go":              "routing reads it; the projection write keeps the row's own",
 		"internal/triggers/reconcile.go":                  "carries the snapshot's existing binding (the store decides)",
+		"internal/triggers/upgrade.go":                    "carries the row's existing binding onto its replacement's projection (the store decides, as for a projection)",
 		"internal/handlers/trigger/trigger_org_github.go": "bindOrgGitHubApp, behind the rollout gate; renderTrigger reads it",
 	}
 	uses := regexp.MustCompile(`ActivationInstallationKey|CarryActivationConfig|\bInstallation:\s|\.Installation\s*=[^=]|"installation"\s*\]\s*=`)

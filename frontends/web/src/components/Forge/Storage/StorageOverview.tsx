@@ -12,12 +12,17 @@ import { HardDrive } from "lucide-react";
 
 import Link from "@/components/forge-ui/link";
 import Tag from "@/components/forge-ui/tag";
+import { learnUrl } from "@/lib/learnLinks";
 import { withSearch } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
 import { consolePath } from "../Console/paths";
-import { AppTag, BlendHeader, useBlendScope, type BlendedApp } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, useBlendScope, type BlendedApp } from "../Console/blend";
+import { AddWithAgent } from "../Console/blend/AddWithAgent";
+import { BlendAppLines } from "../Console/blend/AppLines";
+import { ENV_ALL } from "../Console/envScope";
 import type { SeveralApp } from "../Console/severalProjects";
+import { GettingStarted } from "../GettingStarted";
 import type { StorageBucket } from "@/services/controlPlane/storageBrowser/storageBrowserApi";
 import { useBrowsableBucketLists, useBrowsableBuckets } from "./useStorageBrowser";
 
@@ -145,30 +150,66 @@ export function StorageAcrossProjects({ apps, mode }: { apps: readonly SeveralAp
     .flatMap(({ app, env }, i) => (lists[i]?.data?.buckets ?? []).map((bucket) => ({ app, envName: env.name, bucket })))
     // The unreachable first: the buckets that need someone; the rest in the apps' order.
     .sort((a, b) => Number(a.bucket.reachable) - Number(b.bucket.reachable));
+  const tagged = blendTagged(scope);
+  const empty = !loading && buckets.length === 0;
+  const failedApps = new Set(pairs.filter((_, i) => !!lists[i]?.error).map(({ app }) => app.app));
   return (
     <div className="min-w-0 space-y-6" data-testid="console-storage" data-mode="several">
       <BlendHeader title="Storage" scope={scope} meta={loading ? undefined : <span className="text-ui text-ink-muted">{`${buckets.length} ${buckets.length === 1 ? "bucket" : "buckets"} · databases are on Data`}</span>} />
-      <BucketsSection>
-        {loading && buckets.length === 0 ? (
-          <div className="h-16 animate-pulse rounded-xl border border-border bg-surface motion-reduce:animate-none" aria-label="Loading buckets" />
-        ) : buckets.length === 0 ? (
-          <EmptyRow>{scope.shown.length === 0 ? "None of these apps is deployed in this environment." : "None of these apps declares a bucket here."}</EmptyRow>
-        ) : (
-          <BucketTable showApp>
-            {buckets.map(({ app, envName, bucket }) => (
-              <BucketRow
-                key={`${app.key}/${envName}/${bucket.name}`}
-                bucket={bucket}
-                envName={envName}
-                lead={<AppTag app={app} href={consolePath(app.app, { kind: "storage" })} />}
-                testId={`storage-bucket-${app.app}-${envName}-${bucket.name}`}
-                href={withSearch(consolePath(app.app, { kind: "storage" }), { env: envName, bucket: bucket.name })}
-              />
-            ))}
-          </BucketTable>
-        )}
-        {failed.length > 0 && <p className="text-meta text-ink-muted">Couldn&apos;t read the buckets of {failed.join(", ")}.</p>}
-      </BucketsSection>
+      {empty ? (
+        // Nothing to list: what goes here and the agent that adds it, then where each app's storage is.
+        <div className="space-y-4" data-testid="storage-buckets">
+          <GettingStarted
+            icon={<HardDrive />}
+            title={scope.shown.length === 0 ? `None of these apps is deployed${scope.env === ENV_ALL ? "" : ` in ${scope.env}`}` : `No bucket${scope.env === ENV_ALL ? "" : ` in ${scope.env}`}`}
+            about={
+              <>
+                Each app&apos;s object storage buckets show here: where they live and who can read them. A <code className="font-mono text-ink">forge.Bucket</code> in an app&apos;s deploy
+                config adds one per environment.
+              </>
+            }
+            agent={scope.shown.length > 0 ? <AddWithAgent resource="bucket" env={scope.env === ENV_ALL ? null : scope.env} apps={scope.shown} /> : undefined}
+            projectCta={false}
+            docs={{ href: learnUrl("storage"), label: "How storage works" }}
+            testId="storage-blended-none"
+          />
+          <BlendAppLines
+            title="In each app"
+            lines={scope.shown.map((app) => ({ app, facts: storageFacts(app, failedApps.has(app.app)) }))}
+            href={(app) => consolePath(app.app, { kind: "storage" })}
+            linkLabel="Storage page"
+            testId="storage-blended-apps"
+          />
+          {failed.length > 0 && <p className="text-meta text-ink-muted">Couldn&apos;t read the buckets of {failed.join(", ")}.</p>}
+        </div>
+      ) : (
+        <BucketsSection>
+          {loading && buckets.length === 0 ? (
+            <div className="h-16 animate-pulse rounded-xl border border-border bg-surface motion-reduce:animate-none" aria-label="Loading buckets" />
+          ) : (
+            <BucketTable showApp={tagged}>
+              {buckets.map(({ app, envName, bucket }) => (
+                <BucketRow
+                  key={`${app.key}/${envName}/${bucket.name}`}
+                  bucket={bucket}
+                  envName={envName}
+                  lead={tagged ? <AppTag app={app} href={consolePath(app.app, { kind: "storage" })} /> : undefined}
+                  testId={`storage-bucket-${app.app}-${envName}-${bucket.name}`}
+                  href={withSearch(consolePath(app.app, { kind: "storage" }), { env: envName, bucket: bucket.name })}
+                />
+              ))}
+            </BucketTable>
+          )}
+          {failed.length > 0 && <p className="text-meta text-ink-muted">Couldn&apos;t read the buckets of {failed.join(", ")}.</p>}
+        </BucketsSection>
+      )}
     </div>
   );
+}
+
+/** What an app with no bucket in scope has, in a few words: the environments it was read in. */
+export function storageFacts(app: Pick<BlendedApp, "envs">, failed: boolean): string {
+  const names = app.envs.map((env) => env.name);
+  const where = names.length === 0 ? "" : names.length === 1 ? ` in ${names[0]}` : ` in ${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+  return failed ? `Couldn't read its buckets${where}` : `No bucket${where}`;
 }

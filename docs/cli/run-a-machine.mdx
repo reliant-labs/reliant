@@ -72,6 +72,20 @@ WantedBy=default.target
 
 Register once by hand (step 2) before enabling it with `systemctl --user enable --now reliant-daemon`. `--non-interactive` means a restart never waits on a browser login nobody will approve. If the credential is ever missing, the daemon stays up, reports that it is waiting for sign-in, and continues as soon as a credentials file appears. Use the path `command -v reliant` prints, and run `loginctl enable-linger` if the service should keep running after you log out.
 
+If you also use the desktop app on this computer, [update it to 1.79.0 or later](/machines/your-computer#pair-and-start): opening an older version can stop a daemon that runs as a system service or under `nohup`.
+
+On a machine many agents share, also add these lines to `[Service]`:
+
+```ini
+Delegate=yes
+DelegateSubgroup=self
+MemoryMin=2G
+```
+
+`Delegate` gives the daemon its unit's cgroup. It then runs each command in a cgroup of its own: it can kill a command's whole process tree, cap its threads, and keep all commands together below the machine's memory. Past that cap, commands slow down instead of the whole machine. `MemoryMin` lets the daemon keep 2 GiB out of reach of the kernel's reclaim. Without it, a machine whose agents run out of memory freezes the daemon along with everything else, and every chat on it reads the machine as gone until it recovers. The daemon's log says at startup which of these it could apply (`commands_memory_high` and `daemon_memory_min` in the daemon config change the sizes).
+
+To give some kinds of work the CPU first on such a machine (release work and merge gates over pull-request checks, those over agents' chats), group its commands into [CPU tiers](/guides/machines/share-cpu-with-tiers).
+
 A short network outage needs no restart. The daemon reconnects by itself.
 
 ## 4. Check that it is healthy

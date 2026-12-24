@@ -37,6 +37,8 @@ type Env struct {
 	Owner string
 	// Now is the evaluation's time.
 	Now time.Time
+	// LocalOnly preserves remote states without attempting GitHub reads.
+	LocalOnly bool
 }
 
 // LeafState is one condition's progress as last evaluated: one element of
@@ -76,11 +78,12 @@ type Result struct {
 	// order. A condition not evaluated (mode any stops at the first one
 	// met) keeps its last state.
 	States []LeafState
-	// Err is the first error a condition's evaluation returned. The wait
-	// can still be Met (mode any, by another condition).
+	// Err joins all evaluation errors. The wait can still be Met in mode any.
 	Err error
-	// ErrIndex is the index of the condition Err is from; -1 without Err.
+	// ErrIndex is the first failed condition's index; -1 without Err.
 	ErrIndex int
+	// Errors holds each condition's failure at its index (nil on success).
+	Errors []error
 }
 
 // Evaluate evaluates a wait's conditions. prior is their last states (nil,
@@ -107,12 +110,21 @@ func Evaluate(ctx context.Context, env Env, mode core.WaitMode, leaves []*relian
 			order = append(order, i)
 		}
 	}
-	res := Result{States: states, ErrIndex: -1}
+	res := Result{States: states, ErrIndex: -1, Errors: make([]error, len(leaves))}
+	remoteSkipped := false
 	for _, i := range order {
+		if env.LocalOnly && leaves[i].GetTimeAt() == nil {
+			remoteSkipped = true
+			continue
+		}
 		st, err := EvaluateLeaf(ctx, env, leaves[i], states[i])
 		states[i] = st
-		if err != nil && res.Err == nil {
-			res.Err, res.ErrIndex = err, i
+		if err != nil {
+			if res.Err == nil {
+				res.ErrIndex = i
+			}
+			res.Errors[i] = err
+			res.Err = errors.Join(res.Err, err)
 		}
 		if mode != core.WaitModeAll && st.Met && err == nil {
 			res.Met = true
@@ -120,7 +132,7 @@ func Evaluate(ctx context.Context, env Env, mode core.WaitMode, leaves []*relian
 		}
 	}
 	if mode == core.WaitModeAll && len(leaves) > 0 {
-		res.Met = res.Err == nil
+		res.Met = res.Err == nil && !remoteSkipped
 		for _, st := range states {
 			res.Met = res.Met && st.Met
 		}

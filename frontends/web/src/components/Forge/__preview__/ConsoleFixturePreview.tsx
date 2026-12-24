@@ -46,6 +46,7 @@ import { ObservabilityViewPage } from "../Console/ConsolePages";
 import { SecretsPage } from "../Console/SecretsPage";
 import { DataPage } from "../Data/DataPage";
 import { ObsOverviewPage } from "../Observability/ObsOverview/ObsOverviewPage";
+import { StatusPagePage } from "../Observability/StatusPage/StatusPagePage";
 import { AuthPage } from "../Users/AuthPage";
 import { ExperimentPage, ExperimentsPage } from "../Experiments/ExperimentsPage";
 import { ReleasePage, ReleasesPage } from "../Releases/ReleasesPages";
@@ -56,6 +57,7 @@ import { VulnerabilityPage } from "../Security/VulnerabilityPage";
 import { TestsOverviewPage } from "../Tests/TestsOverviewPage";
 import { TestsFlakyPage } from "../Tests/TestsFlakyPage";
 import { TestsFlakyTestPage } from "../Tests/TestsFlakyTestPage";
+import { TestsCostPage } from "../Tests/TestsCostPage";
 import { TestsCoveragePage } from "../Tests/TestsPlaceholderPages";
 import { TestsRunPage } from "../Tests/TestsRunPage";
 import { TestsRunsPage } from "../Tests/TestsRunsPage";
@@ -101,6 +103,7 @@ function buildRouter(path: string, Frame: ComponentType<{ children: ReactNode }>
     release: ReleasePage,
     observabilityView: ObservabilityViewPage,
     obsOverview: ObsOverviewPage,
+    statusPage: StatusPagePage,
     dashboards: DashboardsPage,
     dashboard: DashboardPage,
     storage: StoragePage,
@@ -115,6 +118,7 @@ function buildRouter(path: string, Frame: ComponentType<{ children: ReactNode }>
     testsRun: TestsRunPage,
     testsFlaky: TestsFlakyPage,
     testsFlakyTest: TestsFlakyTestPage,
+    testsCost: TestsCostPage,
     environments: EnvironmentsPage,
     environment: ForgeEnvPage,
     secrets: SecretsPage,

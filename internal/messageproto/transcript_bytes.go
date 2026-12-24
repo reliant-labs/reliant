@@ -159,7 +159,7 @@ func (t *TranscriptBytes) AddChatUpdate(updateType reliantv1.ChatUpdateType, dat
 }
 
 // updateBlockType reads a block type spelled as its number (how
-// db.ContentBlockPayloadsWithToolCalls marshals it) or its enum name.
+// core.ContentBlockPayloadsWithToolCalls marshals it) or its enum name.
 func updateBlockType(raw json.RawMessage) reliantv1.ContentBlockType {
 	if len(raw) > 0 && raw[0] == '"' {
 		var name string

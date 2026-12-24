@@ -286,7 +286,7 @@ func TestPurgeClaimRollsBackWhenAppIntentFails(t *testing.T) {
 	require.NoError(t, err)
 	p, err := store.GetProject(owner, f.repo.ORM(), f.project)
 	require.NoError(t, err)
-	err = f.purges.ClaimProjectPurgeNow(owner, f.project, core.ProjectDecision{OwnerUserID: p.UserID, OrgID: p.OrgID})
+	_, err = f.purges.ClaimProjectPurgeNow(owner, f.project, core.ProjectDecision{OwnerUserID: p.UserID, OrgID: p.OrgID})
 	require.ErrorContains(t, err, "app intent failed")
 	p, err = store.GetProject(owner, f.repo.ORM(), f.project)
 	require.NoError(t, err)
@@ -303,7 +303,8 @@ func TestPurgeClaimRetainsAppsAfterRequestCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(owner)
 	p, err := store.GetProject(owner, f.repo.ORM(), f.project)
 	require.NoError(t, err)
-	require.NoError(t, f.purges.ClaimProjectPurgeNow(ctx, f.project, core.ProjectDecision{OwnerUserID: p.UserID, OrgID: p.OrgID}))
+	claim, err := f.purges.ClaimProjectPurgeNow(ctx, f.project, core.ProjectDecision{OwnerUserID: p.UserID, OrgID: p.OrgID})
+	require.NoError(t, err)
 	cancel() // No inline attempt survives the request.
 	rows, err := store.ListAppDeletions(owner, f.repo.ORM(), f.project)
 	require.NoError(t, err)
@@ -312,7 +313,7 @@ func TestPurgeClaimRetainsAppsAfterRequestCancellation(t *testing.T) {
 		assert.Equal(t, store.AppDeletionWantPurgeNow, row.Want)
 		assert.Equal(t, store.AppDeletionStatePending, row.State)
 	}
-	_, err = f.purges.PurgeClaimedProject(owner, f.project, f.owner)
+	_, err = f.purges.PurgeClaimedProject(owner, claim)
 	require.NoError(t, err)
 	worker := projectappdelete.New(projectappdelete.Deps{DB: f.repo.ORM(), ControlPlane: cp, Now: func() time.Time { return deleteNow }})
 	_, err = worker.Converge(owner, time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC), 50)
@@ -371,7 +372,7 @@ func TestDeleteProject_DeletesTheAppsItOwns(t *testing.T) {
 			f.withApps()
 			ctx := context.Background()
 			org, other := deleteOrg, "other-"+f.project
-			require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
+			require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
 				Path: "/home/admin/" + other, CreatedAt: deleteNow, UpdatedAt: deleteNow, LastActive: deleteNow}))
 			_, err := f.repo.ORM().Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES
 				(?0, 'linked-app', ?1, 'created', true), (?0, 'doomed-tools', ?2, 'name', false)`, org, f.project, other).Exec(ctx)
@@ -410,7 +411,7 @@ func TestDeleteProject_KeepsAnOwnedAppAnotherProjectNames(t *testing.T) {
 			f.withApps()
 			ctx := context.Background()
 			org, other := deleteOrg, "other-"+f.project
-			require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
+			require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
 				Path: "/home/admin/" + other, CreatedAt: deleteNow, UpdatedAt: deleteNow, LastActive: deleteNow}))
 			require.NoError(t, rowreads.Of(f.repo).CreateRepo(ctx, &core.Repo{ID: "root-" + other, ProjectID: other, Name: other, CreatedAt: deleteNow, UpdatedAt: deleteNow}))
 			require.NoError(t, rowreads.Of(f.repo).SetRepoForgeApps(ctx, "root-"+other, []core.RepoForgeApp{{Subpath: "", Name: "doomed-app"}}, true))

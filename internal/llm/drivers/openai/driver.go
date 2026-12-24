@@ -517,7 +517,7 @@ func (o *OpenaiClient) StreamResponse(ctx context.Context, prompts []string, mes
 			}
 		}
 
-		err := openaiStream.Err()
+		err := WithAPIErrorDetail(openaiStream.Err())
 		if err == nil || errors.Is(err, io.EOF) {
 			// Stream completed successfully
 			var finishReason message.FinishReason
@@ -614,8 +614,10 @@ func (o *OpenaiClient) failure(err error) ratelimit.Failure {
 // server sent in-band on the stream ({"error":...} as an SSE event) has no
 // status to judge it by and is final here; CallLLM's own classification takes
 // it from there. Any other status-less error is a request that got no answer,
-// retried as one.
+// retried as one. The error keeps the provider's body in its text
+// (WithAPIErrorDetail).
 func Failure(err error) ratelimit.Failure {
+	err = WithAPIErrorDetail(err)
 	f := ratelimit.Failure{Err: err}
 	var streamErr *ssestream.StreamError
 	if errors.As(err, &streamErr) {
@@ -1093,6 +1095,9 @@ func (o *OpenaiClient) streamResponses(ctx context.Context, prompts []string, me
 
 		currentContent := ""
 		toolCallsByID := make(map[string]*message.ToolCall)
+		// Tool names by item id, from output_item.added: the arguments-done
+		// event carries no name (see responseswire.FunctionCallNames).
+		toolNames := make(responseswire.FunctionCallNames)
 		var finalResp *responses.Response
 		// Assistant messages as output_item.done delivered them, for
 		// responseswire.PrematureStop when the terminal output is empty.
@@ -1112,6 +1117,7 @@ func (o *OpenaiClient) streamResponses(ctx context.Context, prompts []string, me
 				if reasoning := v.Item.AsReasoning(); reasoning.Type == "reasoning" {
 					eventChan <- llm.DriverEvent{Type: llm.EventThinkingStart}
 				}
+				toolNames.Observe(v.Item)
 			case responses.ResponseOutputItemDoneEvent:
 				// Detect when reasoning item completes
 				if reasoning := v.Item.AsReasoning(); reasoning.Type == "reasoning" {
@@ -1165,8 +1171,10 @@ func (o *OpenaiClient) streamResponses(ctx context.Context, prompts []string, me
 					// keyed by the item id it opened under (see DroppedToolCalls).
 					eventChan <- llm.DriverEvent{Type: llm.EventToolUseStart, ToolCall: &message.ToolCall{ID: itemID, Type: "function"}}
 				}
-				// Done event contains full args + name; prefer it.
-				tc.Name = v.Name
+				// Done event contains the full args; prefer them.
+				if name := toolNames.ArgumentsDoneName(v); name != "" {
+					tc.Name = name
+				}
 				tc.Input = v.Arguments
 			case responses.ResponseCompletedEvent:
 				finalResp = &v.Response
@@ -1189,7 +1197,7 @@ func (o *OpenaiClient) streamResponses(ctx context.Context, prompts []string, me
 			}
 		}
 
-		if err := stream.Err(); err != nil {
+		if err := WithAPIErrorDetail(stream.Err()); err != nil {
 			// WARN, not ERROR: one attempt's failure is not the call's. call_llm
 			// retries and fails over, and a call that fails for good reaches the
 			// user as the run's error. Matches the Anthropic and Codex drivers.

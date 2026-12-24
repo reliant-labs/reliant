@@ -263,6 +263,7 @@ can know:
 | `app.viewport.width/height`, `app.screen.width/height` | every browser span | the page, CSS pixels, restamped when a resize settles |
 | `app.desktop.version`, `app.desktop.electron.version`, `app.desktop.chromium.version` | browser resource; the desktop main process's resource | the desktop app: the preload exposes `window.forgeDesktop` (the app version from main via `--reliant-app-version`, Electron and Chromium from `process.versions`); `./node` stamps the same on main-process telemetry |
 | `service.version` | every span | the build: the web bundle's forge build id (`VITE_APP_VERSION`, which source maps are keyed by) or, in the desktop window, `appBuild().version`; a server span's is the server binary's release. The console shows it per service: each trace lists every service with its own version, and the waterfall names a service's build where the trace enters it. A session shows the forge **release** its frontend build shipped in (control-plane's deploy ledger, `frontend_builds`) with the build id beneath, or the build id alone when no release carries it, as for the bucket-hosted web app and the desktop app. (`reliant.build`, a span attribute, carries the web bundle's semantic version, `1.8.17-dev+2cd547cc`; the console does not show it.) |
+| `reliant.release.version` | every server span; a daemon's relayed spans | the reliant release the server's (or daemon's) binary was built as, from its own link-time stamp; nothing in the environment overrides it. On Reliant Cloud `service.version` is the control-plane train that deployed the server, so this is the one that names the reliant code. A trace opened in the console names it beside the service's version (`api v1.60.0-rc.7 (release v1.42.3)`) when the two differ; the trace list's Versions column does not show it yet (its summary comes from control-plane's ListTraces). See `dev-docs/observability-attributes.md`, "The resource". |
 
 No device id, model, fonts, plugins or other fingerprinting signal is read.
 These are row attributes, never metric labels. Stored in tenant schema v21
@@ -335,6 +336,21 @@ joins it to the run by `conversation_id`. Choosing the thumb already chosen
 sends nothing; the choice is held for the page's lifetime only (no read of past
 ratings). Like every web event it is gated by the analytics toggle, dev mode
 and `OTEL_ENDPOINT`, so a rating from a user who opted out is not recorded.
+
+## Microphone of calls and dictation (`voice_call_mic`, `dictation_mic`)
+
+Sent once per voice call (`frontends/web/src/components/Voice/voiceCallRuntime.ts`) and once
+per dictation (`dictationSource.ts` beside it), when its microphone closes. Never any audio,
+text or chat id. For a recording with missing words, `read` and `behind_ms` say why.
+All times are in milliseconds.
+
+| prop | value |
+| --- | --- |
+| `ms` | how long the microphone was open |
+| `lost_ms` | what of that never reached the app, by the count of samples |
+| `start_lost_ms` | the part of it before the first sample |
+| `behind_ms` | how far the sound was behind the time of day at the end. It includes `lost_ms`, and also a pause in which the sample count stood still. Normally up to about 100; a sound card's clock can add some tens over a long call |
+| `read` | `worklet`: read on the audio thread. Otherwise the old way, which loses audio while the page is busy: `late` (the module was not there a second after the microphone opened) or `failed` (it could not be loaded), or `unsupported` (Safari, Firefox) |
 
 ## Claim funnel (the `/claim` page)
 

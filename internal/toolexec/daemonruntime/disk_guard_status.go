@@ -58,6 +58,9 @@ func sweepStatus(rep worktreereclaim.SweepReport, now time.Time) string {
 		if reasons := topReasons(t.HeldByReason, 3); reasons != "" {
 			fmt.Fprintf(&b, " (%s)", reasons)
 		}
+		if t.HeldBytes > 0 {
+			fmt.Fprintf(&b, " holding about %s", diskwatch.FormatBytes(uint64(t.HeldBytes)))
+		}
 	}
 	if t.NeedsApproval > 0 {
 		fmt.Fprintf(&b, ", %d wait for a person's approval", t.NeedsApproval)

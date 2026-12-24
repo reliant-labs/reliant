@@ -55,6 +55,10 @@ type geminiImageModels interface {
 // llm.NewGenAISDKClient, which is exactly the sanctioned one.
 type GenAIClientFactory func(ctx context.Context, config *genai.ClientConfig) (*genai.Client, error)
 
+// geminiAPIVersion is the AI Studio API version image requests are posted
+// under: POST {base}/v1beta/models/<model>:generateContent.
+const geminiAPIVersion = "v1beta"
+
 // GeminiConfig describes AI Studio's client-construction inputs, which the
 // genai SDK takes as a struct rather than as request options.
 //
@@ -63,7 +67,9 @@ type GenAIClientFactory func(ctx context.Context, config *genai.ClientConfig) (*
 // header, AI Studio accepts either, and the header is the form the chat
 // drivers in this repo already rely on.
 func geminiClientConfig(config Config) *genai.ClientConfig {
-	httpOptions := genai.HTTPOptions{}
+	// The version the native envelope was verified on, named here rather
+	// than left to genai, whose Gemini API default moved to v1 in v1.78.0.
+	httpOptions := genai.HTTPOptions{APIVersion: geminiAPIVersion}
 	if baseURL := strings.TrimSpace(config.BaseURL); baseURL != "" {
 		httpOptions.BaseURL = baseURL
 	}

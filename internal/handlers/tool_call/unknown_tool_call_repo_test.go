@@ -9,7 +9,7 @@ import (
 	tool_call "github.com/reliant-labs/reliant/internal/handlers/tool_call"
 )
 
-// unknownToolCallRepo answers a tool call lookup the way db.Repo does for an
+// unknownToolCallRepo answers a tool call lookup the way rowreads.Repo does for an
 // id it has no row for. The generated harness's stub answers (nil, nil)
 // instead, which the handlers read as found. Every other method is
 // unreachable from the rows that use it: the embedded nil Repository makes

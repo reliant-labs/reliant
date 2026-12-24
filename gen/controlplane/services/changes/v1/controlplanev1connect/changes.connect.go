@@ -34,6 +34,8 @@
 //     must carry it).
 //   - CreateChange, UpdateChangeDraft, SetChangePreview, StopChange,
 //     RequestChangeApproval: changes:write (org-wide or bound to the env).
+//     That includes setting autopilot_may_stop, which lets Reliant
+//     Autopilot call StopChange for the change on its own.
 //   - LaunchChange, RampChange, RollOutChange, EndChangeRun: changes:launch
 //     (which implies changes:write).
 //   - GrantChangeApproval: changes:launch, and only from a person's browser
@@ -171,6 +173,8 @@ type ChangesServiceClient interface {
 	// audience, split and success metric. A running experiment keeps the run's
 	// frozen copy; the edit takes effect at the next LaunchChange, which starts
 	// a new run.
+	// autopilot_may_stop is the exception: it is not draft state and applies
+	// at once, whatever the mode.
 	UpdateChangeDraft(context.Context, *connect.Request[v1.UpdateChangeDraftRequest]) (*connect.Response[v1.UpdateChangeDraftResponse], error)
 	// SetChangePreview replaces the preview list: the units (teammates) who get
 	// a named variant under every mode but off, and are never measured. Unit
@@ -216,7 +220,8 @@ type ChangesServiceClient interface {
 	RollOutChange(context.Context, *connect.Request[v1.RollOutChangeRequest]) (*connect.Response[v1.RollOutChangeResponse], error)
 	// StopChange is the kill switch: mode off for everyone, previews included,
 	// and the open run ends ("stopped"). changes:write, never an approval, and
-	// expected_revision may be omitted.
+	// expected_revision may be omitted. reason, when given, is recorded in the
+	// stop's audit event and its activity event.
 	StopChange(context.Context, *connect.Request[v1.StopChangeRequest]) (*connect.Response[v1.StopChangeResponse], error)
 	// EndChangeRun concludes an experiment or rollout without shipping a
 	// variant: the open run ends ("ended") and the change returns to preview
@@ -520,6 +525,8 @@ type ChangesServiceHandler interface {
 	// audience, split and success metric. A running experiment keeps the run's
 	// frozen copy; the edit takes effect at the next LaunchChange, which starts
 	// a new run.
+	// autopilot_may_stop is the exception: it is not draft state and applies
+	// at once, whatever the mode.
 	UpdateChangeDraft(context.Context, *connect.Request[v1.UpdateChangeDraftRequest]) (*connect.Response[v1.UpdateChangeDraftResponse], error)
 	// SetChangePreview replaces the preview list: the units (teammates) who get
 	// a named variant under every mode but off, and are never measured. Unit
@@ -565,7 +572,8 @@ type ChangesServiceHandler interface {
 	RollOutChange(context.Context, *connect.Request[v1.RollOutChangeRequest]) (*connect.Response[v1.RollOutChangeResponse], error)
 	// StopChange is the kill switch: mode off for everyone, previews included,
 	// and the open run ends ("stopped"). changes:write, never an approval, and
-	// expected_revision may be omitted.
+	// expected_revision may be omitted. reason, when given, is recorded in the
+	// stop's audit event and its activity event.
 	StopChange(context.Context, *connect.Request[v1.StopChangeRequest]) (*connect.Response[v1.StopChangeResponse], error)
 	// EndChangeRun concludes an experiment or rollout without shipping a
 	// variant: the open run ends ("ended") and the change returns to preview

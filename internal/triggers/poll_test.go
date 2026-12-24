@@ -391,7 +391,7 @@ func TestPollRefusesAnotherUsersConnection(t *testing.T) {
 func TestSyncConvergesAPollScheduleOnlyForPolledTriggers(t *testing.T) {
 	c := temporalForTest(t)
 	repo := newFakeRepo()
-	s := NewSyncer(c.ScheduleClient(), repo, "triggers-test-queue").WithPolledIntegrations(func(id string) bool { return id == "feed" })
+	s := NewSyncer(c.ScheduleClient(), repo, "triggers-test-queue").WithPollers(fakePollers{"feed": &scriptedPoller{}}, nil)
 	ctx := context.Background()
 
 	polled := pollTrigger(t)

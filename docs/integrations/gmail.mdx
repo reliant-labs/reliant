@@ -30,8 +30,8 @@ Every tool that changes the mailbox asks for your approval first, as any agent t
 
 Files move by reference, so their bytes never pass through the conversation:
 
-- **Sending.** `gmail__send_message`, `gmail__reply`, `gmail__forward`, `gmail__create_draft` and `gmail__update_draft` take `attachments`, each with the `attachment_id` of a chat attachment: a file you attached to the chat, an image `generate_image` made, or one `gmail__attachment_get` saved. Reliant reads the file and sends its bytes to Google. `filename` and `mimeType` default to the attachment's own. All the attachments of one email together may be at most 25 MB.
-- **Reading.** `gmail__get_message` lists a message's attachments with their `partId`. `gmail__attachment_get` (or `gmail/attachment.get@1` in a workflow) takes the message id and that `part_id`, downloads the file, and stores it as a chat attachment. Its `attachment_id` then works with `read_attachment` (to look at it), `save_attachment` (to write it into the project) and any of the sending tools above.
+- **Sending.** `gmail__send_message`, `gmail__reply`, `gmail__forward`, `gmail__create_draft` and `gmail__update_draft` take `attachments`, each with either the `attachment_id` of a chat attachment (a file you attached to the chat, an image `generate_image` made, or one `gmail__attachment_get` saved) or the `path` of a file on the chat's machine (absolute, or relative to the chat's workspace). Reliant reads the file, an attachment from storage and a path through the chat's machine, and sends its bytes to Google. `filename` and `mimeType` default to the attachment's or file's own. A path needs a chat with a machine; a workflow with no machine sends attachments by id. All the attachments of one email together may be at most 25 MB.
+- **Reading.** `gmail__get_message` lists a message's attachments with their `partId`. `gmail__attachment_get` (or `gmail/attachment.get@1` in a workflow) takes the message id and that `part_id`, downloads the file, and stores it as a chat attachment. Its `attachment_id` then works with `read_attachment` (to look at it), `save_attachment` (to write it into the project) and any of the sending tools above. Give `save_to` to also write the file to a path on the chat's machine in the same call; it must be a new file (an existing one is never replaced), and the call asks for your approval because it writes to your disk.
 
 ### The earlier Gmail tools
 
@@ -48,7 +48,7 @@ Before the move, agents' Gmail tools were `gmail__message_send`, `gmail__draft_c
 | `gmail/thread.get@1` | Read a whole conversation by thread `id`, oldest message first by when Gmail received it. Unsent drafts are left out and counted in `drafts_omitted`. Each message has the same headers as `message.get` plus `in_reply_to`, and `auto_submitted` and `precedence`, which mark an auto-reply or out-of-office answer. With the default `format: full` each message also has its decoded `text` (`html` when it has no plain-text part), cut to `max_body_chars` (default 20000) each and `max_total_chars` (default 100000) together, newest message first; `format: metadata` skips the bodies. A thread longer than 50 messages returns the newest 50 and reports the rest as `messages_omitted` |
 | `gmail/label.list@1` | The mailbox's labels and their ids |
 | `gmail/sendas.list@1` | The addresses the mailbox can send as: its primary address and its "Send mail as" aliases, each with `send_as_email`, `display_name`, `is_primary`, `is_default`, `verification_status` and `reply_to` |
-| `gmail/attachment.get@1` | Download one attachment of a message, by `message_id` and its `part_id` (or Gmail's `attachment_id`), and store it as a chat attachment. Returns its chat `attachment_id`, `filename`, `mime_type` and `size`. Runs only in a run that belongs to a chat |
+| `gmail/attachment.get@1` | Download one attachment of a message, by `message_id` and its `part_id` (or Gmail's `attachment_id`), and store it as a chat attachment. Returns its chat `attachment_id`, `filename`, `mime_type` and `size`. With `save_to`, also writes it to that new path on the chat's machine and returns `saved_to`. Runs only in a run that belongs to a chat; `save_to` also needs a machine |
 
 ## Sending from an alias
 
@@ -62,7 +62,38 @@ Google's Gmail MCP server always sends from the primary address. For an agent th
 
 The `message.received` event fires for each new message added to the **inbox**. Sent mail and drafts never fire. Gmail is checked by polling roughly every five minutes, so expect that delay. The payload carries headers and a snippet, not the body; read the whole message with `message.get` using `trigger.payload.data.message_id`.
 
-You can `match` on `from`, `to`, `subject`, `label_ids` (comma-separated, in Gmail's order) and `thread_id`, or filter in CEL on fields such as `trigger.payload.data.subject` and `.snippet`.
+### Where it starts
+
+The trigger's first check records where the mailbox is and fires nothing, so mail that was already there never starts a run. Reliant runs that check as soon as the trigger is turned on, whether it was just created or was paused, so mail that arrives a moment later is new mail and fires.
+
+- **Pausing.** Mail that arrives while the trigger is paused is never processed, and turning the trigger back on does not catch up on it. A resumed trigger starts from the mailbox's present, as a new one does: only mail that arrives after you turn it back on starts a run. This holds however the trigger was paused, by you or by Reliant. Mail from a pause shorter than one check (about five minutes) may still fire.
+- **Another mailbox.** If you point the trigger at a different Gmail connection, it starts over from that mailbox's present, at once: mail already in that mailbox never fires.
+- **Reconnecting.** Reconnecting the same mailbox keeps its connection, so the trigger carries on where it stopped. Mail that arrived while the connection needed reconnecting fires once it works again.
+- **Bursts.** One check delivers at most 100 messages. A bigger burst is delivered over the next checks, oldest first; none is dropped.
+
+### Choosing which mail starts a run
+
+`match` compares an attribute's **whole** value, exactly. `from` is the From header as it was sent, such as `Ann <ann@example.com>`, and `label_ids` is every label joined with commas in Gmail's order, such as `INBOX,UNREAD,CATEGORY_PERSONAL`. So `match: {from: ann@example.com}` misses mail whose From header carries a name, and `match: {label_ids: IMPORTANT}` never matches. `to`, `subject` and `thread_id` are compared whole too.
+
+To pick a sender or a label, use a CEL `filter` instead:
+
+```yaml
+triggers:
+  - name: mail-from-ann
+    integration:
+      integration: gmail
+      events: [message.received]
+    # trigger.sender.id is the From address, lowercased. It is verified only
+    # when Gmail saw DMARC or an aligned DKIM signature pass for its domain.
+    filter: "trigger.sender.verified && trigger.sender.id == 'ann@example.com'"
+  - name: important-mail
+    integration:
+      integration: gmail
+      events: [message.received]
+    filter: "'IMPORTANT' in trigger.payload.data.label_ids"
+```
+
+A filter can also read `trigger.payload.data.subject`, `.snippet`, `.from`, `.to` and `.cc`, for example `trigger.payload.data.from.endsWith('@acme.example>')`. The From header is written by the sender, so only `trigger.sender` with `verified` says who really sent a message.
 
 ## Example: read a new invoice email and tell Slack
 

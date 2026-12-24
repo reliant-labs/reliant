@@ -173,7 +173,7 @@ export function suggestsQuarantine(flake: Pick<TestFlake, "state" | "quarantine"
 }
 
 /** POSIX single-quoting, when the value needs it: a test id with a subtest's space stays one argument. */
-function shellArg(value: string): string {
+export function shellArg(value: string): string {
   return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 }
 

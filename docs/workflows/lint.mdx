@@ -31,6 +31,10 @@ A comment on (or inside) a node's mapping covers that node. A comment on a top-l
 
 ## Rules
 
+### template-syntax
+
+**Error.** A `{{ }}` template or a CEL expression (an edge `condition:`, a loop's `while:`) does not parse: an unbalanced parenthesis, a `{{` that never closes, an empty `{{ }}`. The workflow does not compile, and `reliant workflow validate` fails it with the same message and position; lint reports it too so a workflow that does not compile never lints clean. It cannot be allowed with `lint:allow`: fix the expression.
+
 ### timeout-ignored
 
 **Warning.** `timeout:` on a `workflow` or `loop` node bounds nothing. The runtime applies a node's timeout to the activity that node dispatches (a command, a model call, an action), and a `workflow` or `loop` node dispatches none: its child's nodes run on their own timeouts. A `timeout: 45m` on an agent node therefore reads as a bound and is not one. Bound the child's own steps instead: `timeout:` on its `run` nodes, `max_turns` on an agent, `iter.iteration` in a loop's `while`.
@@ -73,7 +77,7 @@ A comment on (or inside) a node's mapping covers that node. A comment on a top-l
 
 ### slot-unbounded-wait
 
-**Error.** A workflow with `concurrency.max_running` (or `max_running_per_key`) holds a slot for as long as each run is open, paused runs included. Any step that can wait without bound holds that slot: a `run` node with no `timeout:`, a loop with no bound. (An `approval` or `ask_question` is not one: `max_running` bounds only trigger-launched runs, which are unattended, and an unattended run's human gates resolve at once.) One stuck run then queues every later firing behind it. A `workflow` or `loop` node's child holds the slot too, so lint reads the child (and every ref it reaches) and applies the same check to its steps; a `timeout:` on the node itself does not help ([timeout-ignored](#timeout-ignored)). Give every such step a timeout (or a bound).
+**Error.** A workflow with `concurrency.max_running` (or `max_running_per_key`) holds a slot for as long as each run is open, paused runs included. Any step that can wait without bound holds that slot: a `run` node with no `timeout:`, a loop with no bound, an `approval` or `ask_question` that sets `when_unattended: wait` with no `timeout`. (`max_running` bounds only trigger-launched runs, which are unattended. There a human gate resolves at once unless it sets `when_unattended: wait`, and then it holds the slot until someone decides or its `timeout` runs out. Validation requires that `timeout` and caps it at 168h.) One stuck run then queues every later firing behind it. A `workflow` or `loop` node's child holds the slot too, so lint reads the child (and every ref it reaches) and applies the same check to its steps; a `timeout:` on the node itself does not help ([timeout-ignored](#timeout-ignored)). Give every such step a timeout (or a bound).
 
 An agent is bounded by its `max_turns`: `builtin://agent` and `builtin://structured-agent` have no limit unless the node that runs them sets `args.max_turns` (a template, or a `passthrough:` of `max_turns`, counts as set). Left unset or `0`, the finding names the arg to set and is a **warning**: lint did not read this input before, and a stricter verdict warns before it gates.
 
@@ -110,6 +114,10 @@ requires:
   integrations: [github]        # connections that must resolve for the run's owner
   repos: [control-plane]        # checkouts that must exist, reach origin, and have no local tag diverged from origin's
 ```
+
+### keep-alive-awaited
+
+**Warning.** A node marked [`stall_watchdog: ignore`](/workflows/patterns#a-keep-alive-beside-the-work-stall_watchdog-ignore) has an edge out of it, so the run waits on it. The setting says the opposite: that the node only runs beside the work, and that a run with nothing else in flight has stopped making progress. A run waiting on it is then taken for a stalled one. Remove `stall_watchdog`, or remove the edge and let the node run beside the work.
 
 ### daemon-machine-pin
 

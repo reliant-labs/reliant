@@ -114,9 +114,9 @@ for (const [name, block, build, verify, buildLine] of [
   [
     "Taskfile.yml's build:web:verify",
     TASK_WEB,
-    /- cd frontends\/web && NODE_ENV=production npm run build\n/,
-    "- node .github/scripts/verify-bundle.mjs --dist frontends/web/dist",
-    "- cd frontends/web && NODE_ENV=production npm run build",
+    /if \(cd frontends\/web && NODE_ENV=production npm run build\); then\n/,
+    "node .github/scripts/verify-bundle.mjs --dist frontends/web/dist || rc=1",
+    "if (cd frontends/web && NODE_ENV=production npm run build); then",
   ],
 ]) {
   test(`${name} builds with NODE_ENV=production in frontends/web/ from no release config, then verifies the bundle`, () => {
@@ -148,7 +148,8 @@ test("CI's web-bundle job runs the task, on every change that can alter the bund
   // Off a pull request the release gate's webbuild part runs the same build,
   // a release blocker in the record.
   const gate = read("scripts", "release-gate.sh");
-  assert.match(gate, /\n {4}webbuild\) task build:web:verify ;;\n/, "release-gate.sh's webbuild step no longer runs `task build:web:verify`");
+  // (After its guard: a failed npm install of frontends/web leaves it UNJUDGED.)
+  assert.match(gate, /\n {4}webbuild\) (?:[^\n;]+ && return 3; )?task build:web:verify ;;\n/, "release-gate.sh's webbuild step no longer runs `task build:web:verify`");
   assert.match(gate, /\n {2}\[webbuild\]="npm webbuild"\n/, "release-gate.sh's webbuild part must run the renderer build");
   const releaseGate = jobBlock(read(".github", "workflows", "ci.yml"), "release-gate");
   assert.match(releaseGate, /\{ label: "webbuild", part: webbuild, shard: "" \}/, "ci.yml's release gate no longer runs the webbuild part, which stands in for web-bundle off a pull request");

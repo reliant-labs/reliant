@@ -12,6 +12,9 @@ const chatSearch = vi.hoisted(() => ({
   results: [] as { chatId: string; title: string; updatedAt: string }[],
   isLoading: false,
   titleOnly: false,
+  listFailed: false,
+  retry: vi.fn(),
+  retrying: false,
 }));
 const listMessages = vi.hoisted(() => vi.fn());
 
@@ -22,7 +25,7 @@ vi.mock("../../../hooks/chat-queries", () => ({
   useChatListWithWorkspaces: () => ({ data: { chats: [] } }),
 }));
 vi.mock("../../../hooks/chat-actions", () => ({ listMessages }));
-vi.mock("../../../lib/urlState/shellScopeStore", () => ({ useShellOneProject: () => null }));
+vi.mock("../../../hooks/project-group-queries", () => ({ useProjectGroups: () => ({ groups: [], available: true }) }));
 vi.mock("../../../store/chatStore", () => ({
   useChatStore: (select: (s: { activeChatId: string }) => unknown) => select({ activeChatId: "chat-1" }),
 }));
@@ -56,6 +59,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   chatSearch.results = [{ chatId: "c1", title: "Deploy app", updatedAt: new Date().toISOString() }];
   chatSearch.titleOnly = false;
+  chatSearch.listFailed = false;
   listMessages.mockReset();
 });
 
@@ -70,6 +74,16 @@ describe("ChatSearch history", () => {
     expect(screen.getByText("Deploy app")).toBeInTheDocument();
     expect(screen.queryByText(/messages$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/title matches only/i)).not.toBeInTheDocument();
+  });
+
+  it("says the list could not be read, with a Retry, rather than that there are no chats", () => {
+    chatSearch.results = [];
+    chatSearch.listFailed = true;
+    render(<ChatSearch isOpen initialMode="history" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your chats");
+    expect(screen.queryByText("No recent chats")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(chatSearch.retry).toHaveBeenCalled();
   });
 
   it("says the hits are title matches only when the server search failed", () => {

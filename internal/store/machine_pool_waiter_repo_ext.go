@@ -50,7 +50,7 @@ func nullable(s string) any {
 }
 
 // EnrollMachinePoolWaiter puts w in its pool's queue, or, when it is already
-// there, refreshes its priority and last_seen_at (to now) and keeps its place
+// there, refreshes its priority, disk and last_seen_at (to now) and keeps its place
 // (seq and enqueued_at are fixed at first enrollment). An event waiter is
 // removed from every other pool's queue: its trigger now places on this one.
 func EnrollMachinePoolWaiter(ctx context.Context, db orm.Context, w *core.MachinePoolWaiter, now time.Time) error {
@@ -58,12 +58,13 @@ func EnrollMachinePoolWaiter(ctx context.Context, db orm.Context, w *core.Machin
 		return errors.New("invalid machine pool waiter")
 	}
 	_, err := db.Bun().NewRaw(`
-INSERT INTO machine_pool_waiters (machine_pool_id, waiter_key, user_id, project_id, trigger_event_id, workflow_id, scope, priority, enqueued_at, last_seen_at)
-VALUES (?0, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
+INSERT INTO machine_pool_waiters (machine_pool_id, waiter_key, user_id, project_id, trigger_event_id, workflow_id, scope, priority, enqueued_at, last_seen_at, min_free_disk, disk_per_run)
+VALUES (?0, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10)
 ON CONFLICT (machine_pool_id, waiter_key) DO UPDATE SET
     priority = EXCLUDED.priority,
+    min_free_disk = EXCLUDED.min_free_disk, disk_per_run = EXCLUDED.disk_per_run,
     last_seen_at = GREATEST(machine_pool_waiters.last_seen_at, EXCLUDED.last_seen_at)`,
-		w.MachinePoolID, w.Key, w.UserID, w.ProjectID, nullable(w.TriggerEventID), nullable(w.WorkflowID), w.Scope, w.Priority, now).Exec(ctx)
+		w.MachinePoolID, w.Key, w.UserID, w.ProjectID, nullable(w.TriggerEventID), nullable(w.WorkflowID), w.Scope, w.Priority, now, int64(w.Disk.MinFreeBytes), int64(w.Disk.PerRunBytes)).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("enroll %s in machine pool %s: %w", w.Key, w.MachinePoolID, err)
 	}
@@ -94,6 +95,8 @@ type machinePoolWaiterRow struct {
 	TriggerID      string    `bun:"trigger_id"`
 	Workflow       string    `bun:"workflow"`
 	ChatID         string    `bun:"chat_id"`
+	MinFreeDisk    int64     `bun:"min_free_disk"`
+	DiskPerRun     int64     `bun:"disk_per_run"`
 }
 
 // ListMachinePoolWaiters is poolID's waiters that still wait (liveWaiterSQL),
@@ -104,7 +107,7 @@ func ListMachinePoolWaiters(ctx context.Context, db orm.Context, poolID string) 
 	err := db.Bun().NewRaw(`
 SELECT w.machine_pool_id, w.waiter_key, w.user_id, w.project_id,
     COALESCE(w.trigger_event_id, '') AS trigger_event_id, COALESCE(w.workflow_id, '') AS workflow_id,
-    w.scope, w.priority, w.seq, w.enqueued_at, w.last_seen_at,
+    w.scope, w.priority, w.seq, w.enqueued_at, w.last_seen_at, w.min_free_disk, w.disk_per_run,
     COALESCE(e.kind, '') AS event_kind, COALESCE(e.dedupe_key, '') AS dedupe_key,
     COALESCE(e.trigger_id, '') AS trigger_id,
     COALESCE(t.workflow, rw.workflow_name, '') AS workflow,
@@ -126,6 +129,7 @@ ORDER BY w.priority DESC, w.seq`, poolID).Scan(ctx, &rows)
 			Priority: r.Priority, Seq: r.Seq, EnqueuedAt: r.EnqueuedAt, LastSeenAt: r.LastSeenAt,
 			EventKind: core.TriggerEventKind(r.EventKind), DedupeKey: r.DedupeKey, TriggerID: r.TriggerID,
 			Workflow: r.Workflow, ChatID: r.ChatID,
+			Disk: core.PlacementDisk{MinFreeBytes: uint64(r.MinFreeDisk), PerRunBytes: uint64(r.DiskPerRun)},
 		}
 	}
 	return out, nil
@@ -213,4 +217,55 @@ WHERE chat_id = ?0 AND placement_priority IS NOT NULL ORDER BY created_at, id LI
 		return nil, fmt.Errorf("read the placement priority of chat %s: %w", chatID, err)
 	}
 	return &priority, nil
+}
+
+// RecordTriggerEventPlacementDisk records the disk a firing's workflow asks of
+// a pool member, over what an earlier fire of it recorded: the latest fire's is
+// what the run it launches holds.
+func RecordTriggerEventPlacementDisk(ctx context.Context, db orm.Context, eventID string, disk core.PlacementDisk) error {
+	if _, err := db.Bun().NewRaw(`UPDATE trigger_events SET placement_min_free_disk = ?1, placement_disk_per_run = ?2 WHERE id = ?0`,
+		eventID, int64(disk.MinFreeBytes), int64(disk.PerRunBytes)).Exec(ctx); err != nil {
+		return fmt.Errorf("record the placement disk of event %s: %w", eventID, err)
+	}
+	return nil
+}
+
+// GetChatPlacementDisk is the placement disk recorded on the firing that
+// launched chatID, or nil when no firing launched it or none was recorded.
+func GetChatPlacementDisk(ctx context.Context, db orm.Context, chatID string) (*core.PlacementDisk, error) {
+	var minFree, perRun *int64
+	err := db.Bun().NewRaw(`SELECT placement_min_free_disk, placement_disk_per_run FROM trigger_events
+WHERE chat_id = ?0 AND (placement_min_free_disk IS NOT NULL OR placement_disk_per_run IS NOT NULL)
+ORDER BY created_at, id LIMIT 1`, chatID).Scan(ctx, &minFree, &perRun)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the placement disk of chat %s: %w", chatID, err)
+	}
+	return placementDiskOf(minFree, perRun), nil
+}
+
+// placementBytes is one size of disk as stored: NULL when none is asked for.
+func placementBytes(disk *core.PlacementDisk, size func(core.PlacementDisk) uint64) *int64 {
+	if disk == nil {
+		return nil
+	}
+	n := int64(size(*disk))
+	return &n
+}
+
+// placementDiskOf reads placementBytes back; nil when both are NULL.
+func placementDiskOf(minFree, perRun *int64) *core.PlacementDisk {
+	if minFree == nil && perRun == nil {
+		return nil
+	}
+	disk := &core.PlacementDisk{}
+	if minFree != nil {
+		disk.MinFreeBytes = uint64(*minFree)
+	}
+	if perRun != nil {
+		disk.PerRunBytes = uint64(*perRun)
+	}
+	return disk
 }

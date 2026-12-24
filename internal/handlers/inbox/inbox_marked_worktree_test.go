@@ -20,7 +20,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
 )
@@ -73,11 +75,11 @@ func markedFixtureSweeper(t *testing.T) (*inboxFixture, *unmarkSender, string, *
 	t.Helper()
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("MacBook")}))
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("MacBook")}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
 	now := time.Now().UTC()
 	id := "wt-" + uuid.NewString()
-	require.NoError(t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: id, Name: "fix-login", Path: "/home/u/.reliant/worktrees/proj/fix-login", Branch: "feat/x", BaseBranch: "main",
 		ProjectID: f.project(), DaemonID: &daemonID, Status: 1, CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now, LastActive: now.Add(-48 * time.Hour),
 	}))
@@ -85,7 +87,7 @@ func markedFixtureSweeper(t *testing.T) (*inboxFixture, *unmarkSender, string, *
 	require.NoError(t, err)
 	require.True(t, ok)
 	sender := &unmarkSender{mark: "m-1"}
-	sweeper := worktreesweep.New(realStorage(f.repo), sender).WithAutoArchive(worktreesweep.AutoArchiveOn, autoArchiveOf(f.repo), nil).WithReclaimMarks(store.NewWorktreeExtStore(f.repo.ORM()), 0, 0)
+	sweeper := worktreesweep.New(realStorage(catalogpintest.Repo(t, f.repo)), sender).WithAutoArchive(worktreesweep.AutoArchiveOn, autoArchiveOf(f.repo), nil).WithReclaimMarks(store.NewWorktreeExtStore(f.repo.ORM()), 0, 0)
 	f.withSweeper(t, sweeper)
 	return f, sender, id, sweeper
 }
@@ -183,7 +185,7 @@ func TestReclaimMarkedWorktreeNow_StillKeepsAWorktreeWhoseTombstoneIsGone(t *tes
 // org-scoped inbox only under that project's org.
 func TestListInbox_MarkedWorktreeFollowsItsProjectsScope(t *testing.T) {
 	f, _, _, sweeper := markedFixtureSweeper(t)
-	f.inbox = NewTestInbox(t, withDeps(Deps{Repo: f.repo, Registrations: store.NewTriggerRegistrationExtStore(f.repo.ORM()), Recoveries: store.NewWorktreeRecoveryExtStore(f.repo.ORM()), Marks: store.NewWorktreeExtStore(f.repo.ORM()), Sweeper: sweeper, Orgs: orgs.New(acmeAndHome{})}))
+	f.inbox = NewTestInbox(t, withDeps(Deps{Repo: catalogpintest.Repo(t, f.repo), Registrations: store.NewTriggerRegistrationExtStore(f.repo.ORM()), Recoveries: store.NewWorktreeRecoveryExtStore(f.repo.ORM()), Marks: store.NewWorktreeExtStore(f.repo.ORM()), Sweeper: sweeper, Orgs: orgs.New(acmeAndHome{})}))
 	ctx := authz.WithMembership(f.ctx, memberOf{"home": true, "acme": true})
 	_, err := f.repo.ORM().Bun().NewRaw(`UPDATE projects SET org_id = 'acme' WHERE id = ?`, f.project()).Exec(ctx)
 	require.NoError(t, err)
@@ -210,7 +212,7 @@ func TestListInbox_MarkedWorktreeFollowsItsProjectsScope(t *testing.T) {
 
 // autoArchiveOf is the sweep's auto-archive store over repo's database: the
 // worktree queries and the chat lookup, as the composition root wires them.
-func autoArchiveOf(repo *db.Repo) worktreesweep.AutoArchiveStore {
+func autoArchiveOf(repo *db.TestDB) worktreesweep.AutoArchiveStore {
 	return autoArchive{WorktreeExtStore: store.NewWorktreeExtStore(repo.ORM()), chats: store.NewChatExtStore(repo.ORM())}
 }
 

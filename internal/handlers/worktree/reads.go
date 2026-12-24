@@ -10,7 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// The reads below keep the empty-id refusal the *db.Repo facade made before
+// The reads below keep the empty-id refusal the repository facade made before
 // these handlers read through their own roles: an rpc handed an empty id
 // fails the same way it always has, without a query.
 

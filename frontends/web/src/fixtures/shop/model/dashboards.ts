@@ -6,7 +6,9 @@
  * Users, Product and Acquisition dashboards — forge-dashboards.json, as forge
  * #2075's pkg/obsbuiltin and #2111's Releases builder make them for shop;
  * regenerate it with scripts/demo/regen-forge-dashboards.sh, whose header
- * names the exact forge refs and command — and the two
+ * names the exact forge refs and command — forge's built-in Ray dashboard,
+ * which shop ships because it declares Ray's telemetry for its ML stack
+ * (ray-dashboard.json, copied from forge's golden), and the two
  * the repo declares: the checkout funnel and the storefront), plus two the
  * team built in the console. Every author is the cast or CI. The `shop`
  * database answers Postgres panels.
@@ -21,6 +23,7 @@ import type { Dashboard, Panel } from "@/services/controlPlane/observability/typ
 import { DEMO_PROJECT } from "../handlers/scope";
 import { DAY, DEMO_DB_TABLES, demoPerson, HOUR, MINUTE, RUNNING } from "../shopStory";
 import forgeDashboardsRaw from "./forge-dashboards.json?raw";
+import rayDashboardRaw from "./ray-dashboard.json?raw";
 import { shopDatabasePanel } from "./panels";
 import { demoWriteRefused, type DashboardKeys } from "./shopApi";
 
@@ -123,6 +126,10 @@ function rowsOf(now: number, app: string): Row[] {
     // A sql panel's spec omits the intent fields it does not use; the console's Panel always has them.
     panels: d.panels.map((p) => ({ ...p, signal: p.signal ?? "", series: p.series ?? [] })),
   }));
+  // forge's built-in Ray dashboard, as a release that declares Ray's telemetry carries it.
+  const ray = JSON.parse(rayDashboardRaw) as Dashboard & { $comment?: string };
+  delete ray.$comment;
+  generated.push({ ...ray, filters: ray.filters ?? [], annotations: ray.annotations ?? [], panels: ray.panels.map((p) => ({ ...p, signal: p.signal ?? "", series: p.series ?? [] })) });
   const shipped = (spec: Dashboard, source: "generated" | "repo", version: string, filePath: string): Row => {
     const promoted = now - RUNNING["env-staging"].age;
     return {

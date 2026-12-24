@@ -3,7 +3,7 @@
 //
 // forge:provided because its plan, task and dependency stores are not graph
 // nodes: internal/app's NewWorkerToolsFactory builds it through newToolPlanning
-// over the worker repo's stores, and db.Repo builds it for its facade.
+// over the worker repo's stores.
 //
 //forge:provided
 package planning

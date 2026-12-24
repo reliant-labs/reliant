@@ -3,6 +3,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/core"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // on_failure: a workflow's finally-style handler.
@@ -37,10 +39,34 @@ const onFailureChangeID = "workflow-on-failure"
 // read from. See wfcel.FailureInputKey.
 const FailureInputKey = wfcel.FailureInputKey
 
-// onFailureTimeout bounds the whole handler. A handler that cannot finish in
-// this long is cut off: the run is already failed, and a hung notification must
-// not keep it from ending.
+// onFailureTimeout bounds the work of a whole handler. A handler that cannot
+// finish in this long is cut off: the run is already failed, and a hung
+// notification must not keep it from ending. A handler that uses the machine
+// may also wait for it (handlerTimeout).
 const onFailureTimeout = 5 * time.Minute
+
+// handlerMachineWait is what a handler that uses the machine gets on top of
+// onFailureTimeout: the wait its run step makes for a machine that is away,
+// the same as any run step's. The step's own wait must end first, because it
+// ends in an answer: the command ran once the machine was back, or the step
+// failed naming the machine that never came. Under the bare five minutes the
+// handler was cut before either. A daemon draining for an update refuses new
+// commands for up to 16.5 minutes, so every handler that met a drain lost its
+// cleanup (prod 9db33da6: 51 finally handlers in a week).
+const handlerMachineWait = types.RunStepMachineWaitBudget + types.RunStepSendOverhead
+
+// handlerTimeout bounds one run of handler: onFailureTimeout, plus
+// handlerMachineWait when one of its nodes needs the machine. A sub-workflow
+// it names by `ref:` is not looked into, so its nodes add nothing.
+//
+// Only a timer's duration depends on the answer, and replay matches a timer by
+// its id, so a recorded history replays whatever this returns.
+func handlerTimeout(handler *reliantv1.Workflow) time.Duration {
+	if len(MachineRequirements(handler, nil, nil, nil).Hard) > 0 {
+		return onFailureTimeout + handlerMachineWait
+	}
+	return onFailureTimeout
+}
 
 // Failure is what an on_failure handler's nodes read as `failure`.
 type Failure struct {
@@ -278,7 +304,7 @@ func runOnFailureAt(
 // runInlineHandler runs a workflow's terminal handler — on_failure or
 // finally — once, at scopePath, as the inline graph handlerID, and swallows
 // everything that goes wrong in it. It reports whether the handler was cut
-// off by onFailureTimeout and, when it failed, its error as one line.
+// off by handlerTimeout and, when it failed or was cut off, why as one line.
 //
 // extraInputs are added to a COPY of the run's inputs, so the reserved keys
 // (FailureInputKey, RunInputKey) exist inside the handler and never leak into
@@ -360,13 +386,14 @@ func runInlineHandler(
 		c.Receive(hctx, nil)
 		finished = true
 	})
-	selector.AddFuture(workflow.NewTimer(timerCtx, onFailureTimeout), func(workflow.Future) {})
+	timeout := handlerTimeout(handler)
+	selector.AddFuture(workflow.NewTimer(timerCtx, timeout), func(workflow.Future) {})
 	selector.Select(hctx)
 
 	switch {
 	case !finished:
-		logger.Error("[Workflow Runtime] terminal handler timed out; the run's verdict stands", "workflowID", workflowID, "handler", handlerID, "timeout", onFailureTimeout)
-		return true, ""
+		logger.Error("[Workflow Runtime] terminal handler timed out; the run's verdict stands", "workflowID", workflowID, "handler", handlerID, "timeout", timeout)
+		return true, fmt.Sprintf("the %s handler was cut off after %s; its unfinished steps may not have run", handlerID, timeout)
 	case runErr != nil:
 		logger.Error("[Workflow Runtime] terminal handler failed; the run's verdict stands", "workflowID", workflowID, "handler", handlerID, "error", runErr)
 		return false, oneLineError(runErr)

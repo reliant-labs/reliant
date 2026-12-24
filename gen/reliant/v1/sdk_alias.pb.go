@@ -9,9 +9,12 @@ import sdk "github.com/reliant-labs/reliant/sdk/go/gen/reliant/v1"
 
 type (
 	ActingIdentity                           = sdk.ActingIdentity
+	ActivationCarry                          = sdk.ActivationCarry
 	AdoptChatRequest                         = sdk.AdoptChatRequest
 	AdoptChatResponse                        = sdk.AdoptChatResponse
 	AgentMessageKind                         = sdk.AgentMessageKind
+	AppendVoiceTranscriptRequest             = sdk.AppendVoiceTranscriptRequest
+	AppendVoiceTranscriptResponse            = sdk.AppendVoiceTranscriptResponse
 	Approval                                 = sdk.Approval
 	ApprovalOption                           = sdk.ApprovalOption
 	ApprovalStatus                           = sdk.ApprovalStatus
@@ -42,12 +45,15 @@ type (
 	Chat                                     = sdk.Chat
 	ChatActivity                             = sdk.ChatActivity
 	ChatErrorUpdate                          = sdk.ChatErrorUpdate
+	ChatKindFilter                           = sdk.ChatKindFilter
 	ChatOrigin                               = sdk.ChatOrigin
 	ChatPlan                                 = sdk.ChatPlan
 	ChatProject                              = sdk.ChatProject
 	ChatSelection                            = sdk.ChatSelection
 	ChatState                                = sdk.ChatState
 	ChatUpdate                               = sdk.ChatUpdate
+	ChooseDailyBriefRequest                  = sdk.ChooseDailyBriefRequest
+	ChooseDailyBriefResponse                 = sdk.ChooseDailyBriefResponse
 	CleanupMetadata                          = sdk.CleanupMetadata
 	CleanupStorageOutcome                    = sdk.CleanupStorageOutcome
 	CleanupStorageRequest                    = sdk.CleanupStorageRequest
@@ -98,9 +104,11 @@ type (
 	DaemonMessage_TerminalOutput             = sdk.DaemonMessage_TerminalOutput
 	DaemonMessage_TerminalSessionEvent       = sdk.DaemonMessage_TerminalSessionEvent
 	DaemonMessage_ToolResponse               = sdk.DaemonMessage_ToolResponse
+	DaemonMessage_TraceSpans                 = sdk.DaemonMessage_TraceSpans
 	DaemonProcessStats                       = sdk.DaemonProcessStats
 	DaemonRegister                           = sdk.DaemonRegister
 	DaemonResourceStats                      = sdk.DaemonResourceStats
+	DaemonTraceSpans                         = sdk.DaemonTraceSpans
 	DaemonUpgradeState                       = sdk.DaemonUpgradeState
 	DaemonUpgradeStatus                      = sdk.DaemonUpgradeStatus
 	DeleteChatRequest                        = sdk.DeleteChatRequest
@@ -138,6 +146,8 @@ type (
 	ErrorDetail                              = sdk.ErrorDetail
 	FileChangeStatus                         = sdk.FileChangeStatus
 	FileChangeType                           = sdk.FileChangeType
+	FileMemory                               = sdk.FileMemory
+	FileMemoryOrigin                         = sdk.FileMemoryOrigin
 	FileSystemChanged                        = sdk.FileSystemChanged
 	FireTriggerRequest                       = sdk.FireTriggerRequest
 	FireTriggerResponse                      = sdk.FireTriggerResponse
@@ -145,6 +155,8 @@ type (
 	ForgetStorageWorktreeResponse            = sdk.ForgetStorageWorktreeResponse
 	GatewayDrain                             = sdk.GatewayDrain
 	GatewayHello                             = sdk.GatewayHello
+	GetActivationCarryRequest                = sdk.GetActivationCarryRequest
+	GetActivationCarryResponse               = sdk.GetActivationCarryResponse
 	GetChatRequest                           = sdk.GetChatRequest
 	GetChatResponse                          = sdk.GetChatResponse
 	GetChatUpdatesRequest                    = sdk.GetChatUpdatesRequest
@@ -179,6 +191,7 @@ type (
 	HeldWorktree                             = sdk.HeldWorktree
 	ImportWorktreeRequest                    = sdk.ImportWorktreeRequest
 	ImportWorktreeResponse                   = sdk.ImportWorktreeResponse
+	InboxAdminActionApproval                 = sdk.InboxAdminActionApproval
 	InboxApproval                            = sdk.InboxApproval
 	InboxAutomationDefinitionBroken          = sdk.InboxAutomationDefinitionBroken
 	InboxAutomationFailing                   = sdk.InboxAutomationFailing
@@ -191,6 +204,7 @@ type (
 	InboxConnectionGrantRequest              = sdk.InboxConnectionGrantRequest
 	InboxItem                                = sdk.InboxItem
 	InboxItemKind                            = sdk.InboxItemKind
+	InboxItem_AdminActionApproval            = sdk.InboxItem_AdminActionApproval
 	InboxItem_Approval                       = sdk.InboxItem_Approval
 	InboxItem_AutomationDefinitionBroken     = sdk.InboxItem_AutomationDefinitionBroken
 	InboxItem_AutomationFailing              = sdk.InboxItem_AutomationFailing
@@ -301,6 +315,14 @@ type (
 	PlanStatus                               = sdk.PlanStatus
 	PreviewReplayRequest                     = sdk.PreviewReplayRequest
 	PreviewReplayResponse                    = sdk.PreviewReplayResponse
+	PreviewTriggerMatchesRequest             = sdk.PreviewTriggerMatchesRequest
+	PreviewTriggerMatchesResponse            = sdk.PreviewTriggerMatchesResponse
+	PreviewTunnelAck                         = sdk.PreviewTunnelAck
+	PreviewTunnelFrame                       = sdk.PreviewTunnelFrame
+	PreviewTunnelFrame_Ack                   = sdk.PreviewTunnelFrame_Ack
+	PreviewTunnelFrame_Data                  = sdk.PreviewTunnelFrame_Data
+	PreviewTunnelFrame_Open                  = sdk.PreviewTunnelFrame_Open
+	PreviewTunnelOpen                        = sdk.PreviewTunnelOpen
 	ProcessOutputChunkMessage                = sdk.ProcessOutputChunkMessage
 	ProcessOutputSubscribeMessage            = sdk.ProcessOutputSubscribeMessage
 	ProcessOutputUnsubscribeMessage          = sdk.ProcessOutputUnsubscribeMessage
@@ -333,6 +355,8 @@ type (
 	ReplayEvent                              = sdk.ReplayEvent
 	ReportToolResultRequest                  = sdk.ReportToolResultRequest
 	ReportToolResultResponse                 = sdk.ReportToolResultResponse
+	ResetActivationCarryRequest              = sdk.ResetActivationCarryRequest
+	ResetActivationCarryResponse             = sdk.ResetActivationCarryResponse
 	ResolveQuestionRequest                   = sdk.ResolveQuestionRequest
 	ResolveQuestionResponse                  = sdk.ResolveQuestionResponse
 	ResolveTriggerSendersRequest             = sdk.ResolveTriggerSendersRequest
@@ -356,6 +380,7 @@ type (
 	RotateWebhookTokenRequest                = sdk.RotateWebhookTokenRequest
 	RotateWebhookTokenResponse               = sdk.RotateWebhookTokenResponse
 	Run                                      = sdk.Run
+	RunCarry                                 = sdk.RunCarry
 	RunDisplayState                          = sdk.RunDisplayState
 	RunNodeExecution                         = sdk.RunNodeExecution
 	RunNowRequest                            = sdk.RunNowRequest
@@ -454,7 +479,10 @@ type (
 	TriggerHealth                            = sdk.TriggerHealth
 	TriggerHealthStatus                      = sdk.TriggerHealthStatus
 	TriggerKind                              = sdk.TriggerKind
+	TriggerMatch                             = sdk.TriggerMatch
+	TriggerMatchStage                        = sdk.TriggerMatchStage
 	TriggerOverlapPolicy                     = sdk.TriggerOverlapPolicy
+	TriggerRateLimit                         = sdk.TriggerRateLimit
 	TriggerSender                            = sdk.TriggerSender
 	TriggerSetupIssue                        = sdk.TriggerSetupIssue
 	Trigger_Integration                      = sdk.Trigger_Integration
@@ -484,6 +512,8 @@ type (
 	UpdateWorkflowParamsResponse             = sdk.UpdateWorkflowParamsResponse
 	UpdateWorktreeRequest                    = sdk.UpdateWorktreeRequest
 	UpdateWorktreeResponse                   = sdk.UpdateWorktreeResponse
+	VoiceSpeaker                             = sdk.VoiceSpeaker
+	VoiceTranscriptTurn                      = sdk.VoiceTranscriptTurn
 	WatchProjectConfigsRequest               = sdk.WatchProjectConfigsRequest
 	WebhookCredential                        = sdk.WebhookCredential
 	WebhookHmac                              = sdk.WebhookHmac
@@ -553,6 +583,9 @@ const (
 	ChatActivity_CHAT_ACTIVITY_RUNNING                                         = sdk.ChatActivity_CHAT_ACTIVITY_RUNNING
 	ChatActivity_CHAT_ACTIVITY_WAITING_FOR_DAEMON                              = sdk.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_DAEMON
 	ChatActivity_CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT                         = sdk.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT
+	ChatKindFilter_CHAT_KIND_FILTER_PHONE                                      = sdk.ChatKindFilter_CHAT_KIND_FILTER_PHONE
+	ChatKindFilter_CHAT_KIND_FILTER_TEXT                                       = sdk.ChatKindFilter_CHAT_KIND_FILTER_TEXT
+	ChatKindFilter_CHAT_KIND_FILTER_UNSPECIFIED                                = sdk.ChatKindFilter_CHAT_KIND_FILTER_UNSPECIFIED
 	ChatOrigin_CHAT_ORIGIN_AGENT                                               = sdk.ChatOrigin_CHAT_ORIGIN_AGENT
 	ChatOrigin_CHAT_ORIGIN_AUTOMATION                                          = sdk.ChatOrigin_CHAT_ORIGIN_AUTOMATION
 	ChatOrigin_CHAT_ORIGIN_BUILDER_TEST                                        = sdk.ChatOrigin_CHAT_ORIGIN_BUILDER_TEST
@@ -600,6 +633,7 @@ const (
 	DisplayStyle_DISPLAY_STYLE_HIDDEN                                          = sdk.DisplayStyle_DISPLAY_STYLE_HIDDEN
 	DisplayStyle_DISPLAY_STYLE_INFO                                            = sdk.DisplayStyle_DISPLAY_STYLE_INFO
 	DisplayStyle_DISPLAY_STYLE_SUCCESS                                         = sdk.DisplayStyle_DISPLAY_STYLE_SUCCESS
+	DisplayStyle_DISPLAY_STYLE_TRANSCRIPT                                      = sdk.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT
 	DisplayStyle_DISPLAY_STYLE_UNSPECIFIED                                     = sdk.DisplayStyle_DISPLAY_STYLE_UNSPECIFIED
 	DisplayStyle_DISPLAY_STYLE_WARNING                                         = sdk.DisplayStyle_DISPLAY_STYLE_WARNING
 	FileChangeStatus_FILE_CHANGE_STATUS_DELETED                                = sdk.FileChangeStatus_FILE_CHANGE_STATUS_DELETED
@@ -611,11 +645,15 @@ const (
 	FileChangeType_FILE_CHANGE_TYPE_DELETED                                    = sdk.FileChangeType_FILE_CHANGE_TYPE_DELETED
 	FileChangeType_FILE_CHANGE_TYPE_UNSPECIFIED                                = sdk.FileChangeType_FILE_CHANGE_TYPE_UNSPECIFIED
 	FileChangeType_FILE_CHANGE_TYPE_UPDATED                                    = sdk.FileChangeType_FILE_CHANGE_TYPE_UPDATED
+	FileMemoryOrigin_FILE_MEMORY_ORIGIN_HOME                                   = sdk.FileMemoryOrigin_FILE_MEMORY_ORIGIN_HOME
+	FileMemoryOrigin_FILE_MEMORY_ORIGIN_PROJECT                                = sdk.FileMemoryOrigin_FILE_MEMORY_ORIGIN_PROJECT
+	FileMemoryOrigin_FILE_MEMORY_ORIGIN_UNSPECIFIED                            = sdk.FileMemoryOrigin_FILE_MEMORY_ORIGIN_UNSPECIFIED
 	InboxCategory_INBOX_CATEGORY_ALERT                                         = sdk.InboxCategory_INBOX_CATEGORY_ALERT
 	InboxCategory_INBOX_CATEGORY_AUTOMATION                                    = sdk.InboxCategory_INBOX_CATEGORY_AUTOMATION
 	InboxCategory_INBOX_CATEGORY_HOUSEKEEPING                                  = sdk.InboxCategory_INBOX_CATEGORY_HOUSEKEEPING
 	InboxCategory_INBOX_CATEGORY_NEEDS_YOU                                     = sdk.InboxCategory_INBOX_CATEGORY_NEEDS_YOU
 	InboxCategory_INBOX_CATEGORY_UNSPECIFIED                                   = sdk.InboxCategory_INBOX_CATEGORY_UNSPECIFIED
+	InboxItemKind_INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL                        = sdk.InboxItemKind_INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL
 	InboxItemKind_INBOX_ITEM_KIND_APPROVAL                                     = sdk.InboxItemKind_INBOX_ITEM_KIND_APPROVAL
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS             = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_DEFINITION_BROKEN                 = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_DEFINITION_BROKEN
@@ -748,6 +786,15 @@ const (
 	TriggerKind_TRIGGER_KIND_UNSPECIFIED                                       = sdk.TriggerKind_TRIGGER_KIND_UNSPECIFIED
 	TriggerKind_TRIGGER_KIND_WEBHOOK                                           = sdk.TriggerKind_TRIGGER_KIND_WEBHOOK
 	TriggerKind_TRIGGER_KIND_WORKFLOW_EVENT                                    = sdk.TriggerKind_TRIGGER_KIND_WORKFLOW_EVENT
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_DEFINITION                           = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_DEFINITION
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_FILTER                               = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_FILTER
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_MATCH                                = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_MATCH
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_ORIGIN                               = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_ORIGIN
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_SCOPE                                = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_SCOPE
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_SENDER                               = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_SENDER
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_SETUP                                = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_SETUP
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_TYPE                                 = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_TYPE
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_UNSPECIFIED                          = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_UNSPECIFIED
 	TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_ALLOW                          = sdk.TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_ALLOW
 	TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_SKIP                           = sdk.TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_SKIP
 	TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_UNSPECIFIED                    = sdk.TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_UNSPECIFIED
@@ -757,6 +804,9 @@ const (
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_FAILED      = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_FAILED
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_SKIPPED     = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_SKIPPED
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_UNSPECIFIED = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_UNSPECIFIED
+	VoiceSpeaker_VOICE_SPEAKER_AGENT                                           = sdk.VoiceSpeaker_VOICE_SPEAKER_AGENT
+	VoiceSpeaker_VOICE_SPEAKER_PERSON                                          = sdk.VoiceSpeaker_VOICE_SPEAKER_PERSON
+	VoiceSpeaker_VOICE_SPEAKER_UNSPECIFIED                                     = sdk.VoiceSpeaker_VOICE_SPEAKER_UNSPECIFIED
 	WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_BASIC                        = sdk.WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_BASIC
 	WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_FULL                         = sdk.WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_FULL
 	WorkflowState_WORKFLOW_STATE_ACTIVE                                        = sdk.WorkflowState_WORKFLOW_STATE_ACTIVE
@@ -798,6 +848,8 @@ var (
 	BackgroundProcessStatus_value        = sdk.BackgroundProcessStatus_value
 	ChatActivity_name                    = sdk.ChatActivity_name
 	ChatActivity_value                   = sdk.ChatActivity_value
+	ChatKindFilter_name                  = sdk.ChatKindFilter_name
+	ChatKindFilter_value                 = sdk.ChatKindFilter_value
 	ChatOrigin_name                      = sdk.ChatOrigin_name
 	ChatOrigin_value                     = sdk.ChatOrigin_value
 	ChatState_name                       = sdk.ChatState_name
@@ -822,6 +874,8 @@ var (
 	FileChangeStatus_value               = sdk.FileChangeStatus_value
 	FileChangeType_name                  = sdk.FileChangeType_name
 	FileChangeType_value                 = sdk.FileChangeType_value
+	FileMemoryOrigin_name                = sdk.FileMemoryOrigin_name
+	FileMemoryOrigin_value               = sdk.FileMemoryOrigin_value
 	File_reliant_v1_approval_proto       = sdk.File_reliant_v1_approval_proto
 	File_reliant_v1_chat_proto           = sdk.File_reliant_v1_chat_proto
 	File_reliant_v1_common_proto         = sdk.File_reliant_v1_common_proto
@@ -879,12 +933,16 @@ var (
 	TriggerHealthStatus_value            = sdk.TriggerHealthStatus_value
 	TriggerKind_name                     = sdk.TriggerKind_name
 	TriggerKind_value                    = sdk.TriggerKind_value
+	TriggerMatchStage_name               = sdk.TriggerMatchStage_name
+	TriggerMatchStage_value              = sdk.TriggerMatchStage_value
 	TriggerOverlapPolicy_name            = sdk.TriggerOverlapPolicy_name
 	TriggerOverlapPolicy_value           = sdk.TriggerOverlapPolicy_value
 	UnattendedFunding_name               = sdk.UnattendedFunding_name
 	UnattendedFunding_value              = sdk.UnattendedFunding_value
 	UnlaunchedTriggerEventOutcome_name   = sdk.UnlaunchedTriggerEventOutcome_name
 	UnlaunchedTriggerEventOutcome_value  = sdk.UnlaunchedTriggerEventOutcome_value
+	VoiceSpeaker_name                    = sdk.VoiceSpeaker_name
+	VoiceSpeaker_value                   = sdk.VoiceSpeaker_value
 	WorkflowExecutionView_name           = sdk.WorkflowExecutionView_name
 	WorkflowExecutionView_value          = sdk.WorkflowExecutionView_value
 	WorkflowState_name                   = sdk.WorkflowState_name

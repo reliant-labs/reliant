@@ -1,7 +1,7 @@
 // yours: scaffolded once, never touched again — forge will not overwrite this file.
 //
-// This is the custom-query seam for Message: the message reads and writes of
-// internal/db's Repository (P5b lane L1a). Every function
+// This is the custom-query seam for Message: the message reads and writes
+// internal/db's deleted Repository used to run (P5b lane L1a). Every function
 // takes and returns internal/db/core types; the generated Message row stays
 // inside this package (internal/db/SCHEMA.md, "Porting onto the forge ORM").
 //
@@ -34,6 +34,22 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
+
+// SaveMessageAtomic performs the whole message write: the durable rows in one
+// round trip (saveMessageAtomicSQL), then the chat_update ledger row through
+// the generated CreateChatUpdate. The ledger insert is a second statement only
+// because its payload embeds the ordinal and seq the first one allocates; it
+// is a plain INSERT with no reads, so it takes no predicate locks and cannot
+// raise a serialization conflict.
+//
+// It runs in a READ COMMITTED transaction (see saveMessageAtomicSQL for why
+// that is safe), or joins the one ctx carries. The block contents of w are
+// made valid UTF-8 in place. Publishing the chat_update is the caller's, after
+// the commit: a notification from inside would announce a sequence number a
+// reader could not yet SELECT.
+func SaveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite) (*AtomicMessageResult, error) {
+	return saveMessageAtomic(ctx, db, w)
+}
 
 // InsertMessage writes msg as a new row. The caller allocates ordinal and
 // seq; a collision on either is a unique violation the caller's transaction
@@ -207,6 +223,14 @@ func notTranscriptHidden(q *bun.SelectQuery) {
 	q.Where("? IS DISTINCT FROM ?", bun.Ident(MessageFieldDisplayStyle), int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN))
 }
 
+// notTranscriptOnly leaves out the DISPLAY_STYLE_TRANSCRIPT rows: a voice
+// call's spoken turns, shown to people and never sent to a model
+// (core.Message.TranscriptOnly). A read about what a model saw or said must
+// not mistake one for a turn of its conversation.
+func notTranscriptOnly(q *bun.SelectQuery) {
+	q.Where("? IS DISTINCT FROM ?", bun.Ident(MessageFieldDisplayStyle), int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT))
+}
+
 // ListRecentTranscriptSiblingMessages is the chat snapshot's sibling-thread
 // rows, ascending: the newest limit messages at or above fromSeq that belong
 // to neither the main thread nor any spawn thread (see
@@ -274,6 +298,8 @@ func LatestMessageInThread(ctx context.Context, db orm.Context, threadID string)
 // is not a system note — or nil. Notes the server posts about a run, and the
 // hidden "params changed" note a send can write after the user's message,
 // are not turns, so they never make an unanswered message look answered.
+// Nor is a voice call's spoken turn (TRANSCRIPT): the thread's agent never
+// reads one, so one saved after a message does not answer it.
 func LatestTurnInThread(ctx context.Context, db orm.Context, threadID string) (*core.Message, error) {
 	if threadID == "" {
 		return nil, fmt.Errorf("thread ID cannot be empty")
@@ -281,8 +307,71 @@ func LatestTurnInThread(ctx context.Context, db orm.Context, threadID string) (*
 	return firstMessage(ListMessage(ctx, db,
 		orm.WhereEq(MessageFieldThreadID, threadID),
 		orm.WhereNotEq(MessageFieldRole, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
+		notTranscriptOnly,
 		orm.WithOrderBy(MessageFieldSeq, orm.Desc),
 		orm.WithLimit(1)))
+}
+
+// FirstAssistantMessageInWindow is the first assistant message (lowest seq)
+// of threadID in chatID created in [from, to], or nil: the reply one LLM
+// call produced, found from its span's time window. A non-empty runID or
+// nodeID also keeps out a message that names another run or node; a message
+// that names none still matches. Hidden rows are not left out: the caller
+// decides on the message the call produced, not on a later one. TRANSCRIPT
+// rows are: no LLM call produced one. Read against
+// idx_messages_chat_created_at: the window is bounded (an hour and a minute
+// at most), so it is a short range of the chat whatever its thread's length.
+func FirstAssistantMessageInWindow(ctx context.Context, db orm.Context, chatID, threadID, runID, nodeID string, from, to time.Time) (*core.Message, error) {
+	if chatID == "" || threadID == "" {
+		return nil, fmt.Errorf("chat ID and thread ID cannot be empty")
+	}
+	var rows []*Message
+	q := db.Bun().NewSelect().Model(&rows).
+		Where("chat_id = ?", chatID).
+		Where("thread_id = ?", threadID).
+		Where("role = ?", reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT).
+		Where("display_style IS DISTINCT FROM ?", int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT)).
+		Where("created_at >= ?", from).
+		Where("created_at <= ?", to)
+	if runID != "" {
+		q = q.Where("(run_id IS NULL OR run_id = '' OR run_id = ?)", runID)
+	}
+	if nodeID != "" {
+		q = q.Where("(node_id IS NULL OR node_id = '' OR node_id = ?)", nodeID)
+	}
+	if err := q.OrderExpr("seq ASC").Limit(1).Scan(ctx); err != nil {
+		return nil, fmt.Errorf("failed to find the assistant message in a window: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return messageFromRow(rows[0]), nil
+}
+
+// ListRecentTurnsBeforeSeq is the newest limit user and assistant messages
+// of threadID strictly before beforeSeq that the transcript renders (no
+// HIDDEN rows) and the model read (no TRANSCRIPT rows), newest first: the
+// conversation that led to one reply. Read
+// against idx_messages_thread_seq walked backward.
+func ListRecentTurnsBeforeSeq(ctx context.Context, db orm.Context, threadID string, beforeSeq int64, limit int) ([]*core.Message, error) {
+	if threadID == "" {
+		return nil, fmt.Errorf("thread ID cannot be empty")
+	}
+	if limit <= 0 {
+		return []*core.Message{}, nil
+	}
+	rows, err := ListMessage(ctx, db,
+		orm.WhereEq(MessageFieldThreadID, threadID),
+		orm.WhereLt(MessageFieldSeq, beforeSeq),
+		orm.WhereIn(MessageFieldRole, []reliantv1.MessageRole{reliantv1.MessageRole_MESSAGE_ROLE_USER, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT}),
+		notTranscriptHidden,
+		notTranscriptOnly,
+		orm.WithOrderBy(MessageFieldSeq, orm.Desc),
+		orm.WithLimit(limit))
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the turns before a message: %w", err)
+	}
+	return messagesFromRows(rows), nil
 }
 
 // LatestMessageWithTokens is the newest message carrying token data in the
@@ -457,6 +546,32 @@ func CountMessagesInChat(ctx context.Context, db orm.Context, chatID string) (in
 		return total, nil
 	}
 	n, err := CountMessage(ctx, db, orm.WhereEq(MessageFieldChatID, chatID))
+	if err != nil {
+		return 0, fmt.Errorf("failed to count messages: %w", err)
+	}
+	return int(n), nil
+}
+
+// CountMessagesInThread is how many messages threadID holds, counted.
+func CountMessagesInThread(ctx context.Context, db orm.Context, threadID string) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldThreadID, threadID))
+}
+
+// CountMessagesInContextWindow is how many messages one context window holds,
+// counted: the window-chain totals add these up without fetching rows.
+func CountMessagesInContextWindow(ctx context.Context, db orm.Context, contextWindowID string) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldContextWindowID, contextWindowID))
+}
+
+// CountMessagesInContextWindowUpToSeq is how many messages of one context
+// window have seq <= maxSeq: the count-only mirror of the fork filter that
+// resolves inherited messages.
+func CountMessagesInContextWindowUpToSeq(ctx context.Context, db orm.Context, contextWindowID string, maxSeq int64) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldContextWindowID, contextWindowID), orm.WhereLte(MessageFieldSeq, maxSeq))
+}
+
+func countMessages(ctx context.Context, db orm.Context, opts ...orm.QueryOption) (int, error) {
+	n, err := CountMessage(ctx, db, opts...)
 	if err != nil {
 		return 0, fmt.Errorf("failed to count messages: %w", err)
 	}

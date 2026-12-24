@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 )
 
 func TestCreateUserUpdate_AssignsSequenceAndID(t *testing.T) {
@@ -24,7 +26,7 @@ func TestCreateUserUpdate_AssignsSequenceAndID(t *testing.T) {
 		Data:       []byte(`{"k":"v"}`),
 	}
 
-	if err := repo.CreateUserUpdate(ctx, update); err != nil {
+	if err := chatupdates.Over(repo).CreateUserUpdate(ctx, update); err != nil {
 		t.Fatalf("CreateUserUpdate failed: %v", err)
 	}
 
@@ -37,7 +39,7 @@ func TestCreateUserUpdate_AssignsSequenceAndID(t *testing.T) {
 		t.Fatalf("unexpected generated ID: %s", update.ID)
 	}
 
-	updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 10)
+	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, userID, 0, 10)
 	if err != nil {
 		t.Fatalf("GetUserUpdatesSince failed: %v", err)
 	}
@@ -67,7 +69,7 @@ func TestCreateUserUpdate_ConcurrentWritesProduceUniqueSequences(t *testing.T) {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			err := repo.CreateUserUpdate(ctx, &UserUpdate{
+			err := chatupdates.Over(repo).CreateUserUpdate(ctx, &UserUpdate{
 				UserID:     userID,
 				UpdateType: UserUpdateChatActivityChanged,
 				EntityType: EntityTypeChat,
@@ -89,7 +91,7 @@ func TestCreateUserUpdate_ConcurrentWritesProduceUniqueSequences(t *testing.T) {
 		}
 	}
 
-	updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 100)
+	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, userID, 0, 100)
 	if err != nil {
 		t.Fatalf("GetUserUpdatesSince failed: %v", err)
 	}

@@ -1,0 +1,37 @@
+name: ai_alert_breakdown_cut_at_its_limit_blames_no_arm
+description: >-
+  The per-arm breakdown comes back with 51 rows, one past its 50-row limit: what was read shows v4 failing 34% of
+  calls against 0% for v3, but an arm or a second suspect may be missing from it. An incomplete breakdown blames
+  no arm, so nothing is stopped (the reviewer's B2 on reliant#4572).
+inputs: {"service_repos": {"support": "acme/helpdesk"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "3333333333333333", "labels": {"alertname": "AIErrorRateHigh", "service": "support", "severity": "warning", "reliant_org_id": "org-1", "reliant_env_id": "env-1"}, "annotations": {"summary": "support fails 0.34 of its model and tool calls", "reliant_env_name": "prod", "reliant_project": "helpdesk"}, "startsAt": "2026-12-12T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "acquired", "lease_id": 81, "started_at": "2026-12-12T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/helpdesk"}
+  - node: file.runbooks
+    output: {"exit_code": 1, "stdout": "", "stderr": "no runbooks"}
+  - node: file.ai_evidence
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"calls\", \"type\": \"String\"}, {\"name\": \"value\", \"type\": \"String\"}, {\"name\": \"run\", \"type\": \"String\"}], \"rows\": [[\"support-system-prompt\", \"v3\", \"240\", \"0\", \"r_7\"], [\"support-system-prompt\", \"v4\", \"160\", \"0.3375\", \"r_7\"], [\"other-00\", \"x\", \"50\", \"0\", \"\"], [\"other-01\", \"x\", \"50\", \"0\", \"\"], [\"other-02\", \"x\", \"50\", \"0\", \"\"], [\"other-03\", \"x\", \"50\", \"0\", \"\"], [\"other-04\", \"x\", \"50\", \"0\", \"\"], [\"other-05\", \"x\", \"50\", \"0\", \"\"], [\"other-06\", \"x\", \"50\", \"0\", \"\"], [\"other-07\", \"x\", \"50\", \"0\", \"\"], [\"other-08\", \"x\", \"50\", \"0\", \"\"], [\"other-09\", \"x\", \"50\", \"0\", \"\"], [\"other-10\", \"x\", \"50\", \"0\", \"\"], [\"other-11\", \"x\", \"50\", \"0\", \"\"], [\"other-12\", \"x\", \"50\", \"0\", \"\"], [\"other-13\", \"x\", \"50\", \"0\", \"\"], [\"other-14\", \"x\", \"50\", \"0\", \"\"], [\"other-15\", \"x\", \"50\", \"0\", \"\"], [\"other-16\", \"x\", \"50\", \"0\", \"\"], [\"other-17\", \"x\", \"50\", \"0\", \"\"], [\"other-18\", \"x\", \"50\", \"0\", \"\"], [\"other-19\", \"x\", \"50\", \"0\", \"\"], [\"other-20\", \"x\", \"50\", \"0\", \"\"], [\"other-21\", \"x\", \"50\", \"0\", \"\"], [\"other-22\", \"x\", \"50\", \"0\", \"\"], [\"other-23\", \"x\", \"50\", \"0\", \"\"], [\"other-24\", \"x\", \"50\", \"0\", \"\"], [\"other-25\", \"x\", \"50\", \"0\", \"\"], [\"other-26\", \"x\", \"50\", \"0\", \"\"], [\"other-27\", \"x\", \"50\", \"0\", \"\"], [\"other-28\", \"x\", \"50\", \"0\", \"\"], [\"other-29\", \"x\", \"50\", \"0\", \"\"], [\"other-30\", \"x\", \"50\", \"0\", \"\"], [\"other-31\", \"x\", \"50\", \"0\", \"\"], [\"other-32\", \"x\", \"50\", \"0\", \"\"], [\"other-33\", \"x\", \"50\", \"0\", \"\"], [\"other-34\", \"x\", \"50\", \"0\", \"\"], [\"other-35\", \"x\", \"50\", \"0\", \"\"], [\"other-36\", \"x\", \"50\", \"0\", \"\"], [\"other-37\", \"x\", \"50\", \"0\", \"\"], [\"other-38\", \"x\", \"50\", \"0\", \"\"], [\"other-39\", \"x\", \"50\", \"0\", \"\"], [\"other-40\", \"x\", \"50\", \"0\", \"\"], [\"other-41\", \"x\", \"50\", \"0\", \"\"], [\"other-42\", \"x\", \"50\", \"0\", \"\"], [\"other-43\", \"x\", \"50\", \"0\", \"\"], [\"other-44\", \"x\", \"50\", \"0\", \"\"], [\"other-45\", \"x\", \"50\", \"0\", \"\"], [\"other-46\", \"x\", \"50\", \"0\", \"\"], [\"other-47\", \"x\", \"50\", \"0\", \"\"], [\"other-48\", \"x\", \"50\", \"0\", \"\"]]}\n\n@@ai-section-end@@\n{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"trace_id\", \"type\": \"String\"}, {\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"score\", \"type\": \"String\"}], \"rows\": []}\n\n@@ai-section-end@@\n"}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "prompt v4 breaks tool calls", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium", "runbooks": []}, "model": "m"}
+  - node: file.publish
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.release
+    black_box: true
+    output: {"recheck_found": 0, "other_live_lease": false}
+expect:
+  outcome: "completed"
+  completed: ["file.ai_arm", "file.ai_pick", "file.agent", "file.publish"]
+  not_reached: ["file.arm_stop"]
+  node_outputs: {"file.ai_arm": {"blamed": [], "complete": false}, "file.ai_pick": {"attributed": false}}
+  messages: {"file.done": {"content_not_contains": ["stopped change"]}}

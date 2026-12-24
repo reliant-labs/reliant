@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -49,7 +50,7 @@ func (e *triggerTestEnv) orgProject(t *testing.T, orgID *string) string {
 	t.Helper()
 	id := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, e.repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(e.repo).CreateProject(context.Background(), &db.Project{
 		ID: id, UserID: e.userID, OrgID: orgID, Name: "p-" + id[:6], Path: t.TempDir(), IsGitRepo: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -259,7 +260,7 @@ func TestListTriggers_LeavesOutALeftOrgsTriggers(t *testing.T) {
 // its write: the interleaving the write's own re-check exists for.
 type backfillBeforeWrite struct {
 	TriggerWrites
-	repo   *db.Repo
+	repo   *db.TestDB
 	userID string
 	org    string
 	// creates backfills before a create too; otherwise only updates.
@@ -267,7 +268,7 @@ type backfillBeforeWrite struct {
 }
 
 func (r backfillBeforeWrite) UpdateTriggerInOrg(ctx context.Context, t *core.Trigger, reads ...db.OrgRead) error {
-	if err := r.repo.AssignUnassignedOrg(context.Background(), r.userID, r.org); err != nil {
+	if err := rowreads.Of(r.repo).AssignUnassignedOrg(context.Background(), r.userID, r.org); err != nil {
 		return err
 	}
 	return r.TriggerWrites.UpdateTriggerInOrg(ctx, t, reads...)
@@ -277,7 +278,7 @@ func (r backfillBeforeWrite) CreateTriggerInOrg(ctx context.Context, t *core.Tri
 	if !r.creates {
 		return r.TriggerWrites.CreateTriggerInOrg(ctx, t, reads...)
 	}
-	if err := r.repo.AssignUnassignedOrg(context.Background(), r.userID, r.org); err != nil {
+	if err := rowreads.Of(r.repo).AssignUnassignedOrg(context.Background(), r.userID, r.org); err != nil {
 		return err
 	}
 	return r.TriggerWrites.CreateTriggerInOrg(ctx, t, reads...)

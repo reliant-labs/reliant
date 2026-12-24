@@ -16,7 +16,9 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+
 	dbcore "github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -110,9 +112,9 @@ func (r *daemonRunningRouter) received(toolCallID string) (string, bool) {
 
 // workerExecutor is the worker's executor as the worker root wires it (internal/app NewRemoteExecutor): daemon
 // tools go to the router, server tools run in-process on the worker's factory.
-func workerExecutor(router toolexec.DaemonRouter, repo *db.Repo) toolexec.ToolExecutor {
+func workerExecutor(router toolexec.DaemonRouter, repo *db.TestDB) toolexec.ToolExecutor {
 	executor := toolexec.NewRemoteExecutor(router)
-	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo})))
+	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()})))
 	return executor
 }
 
@@ -152,7 +154,7 @@ func (e *pinnedEndpoint) served() []*http.Request {
 	return append([]*http.Request(nil), e.requests...)
 }
 
-func requireFailedRow(t *testing.T, repo *db.Repo, toolCallID string) {
+func requireFailedRow(t *testing.T, repo *db.TestDB, toolCallID string) {
 	t.Helper()
 	row, err := rowreads.Of(repo).GetToolCall(context.Background(), toolCallID)
 	require.NoError(t, err)
@@ -235,6 +237,43 @@ func TestBoundParameters_TakeEffectOnTheLocalPath(t *testing.T) {
 	requireFailedRow(t, f.h.Repo(), "call-redirect")
 }
 
+// A constrained parameter (`url: {one_of: [...]}`) is the model's to set,
+// and execute_tools refuses, on the server and before dispatch, a call whose
+// value is not on the list or that sets none: nothing is sent anywhere.
+func TestConstrainedParameters_AreEnforcedAtDispatch(t *testing.T) {
+	f := setupNoMachineFixture(t, false)
+	endpoint := newPinnedEndpoint(t)
+
+	cfg := toolsConfig(tools.PermissionMutating, []string{tools.ToolView, httpRequestTool}, nil, nil)
+	cfg.Tools = map[string]*structpb.Struct{httpRequestTool: structOf(t, map[string]any{
+		"url": map[string]any{"one_of": []any{endpoint.url + "/a", endpoint.url + "/b"}},
+	})}
+	recorded := throughHistory(t, f.turn(t, cfg, nil).GetCapabilities())
+	require.Contains(t, recorded.GetOffered(), httpRequestTool, "precondition: the integration tool is offered")
+
+	run := func(id, input string) *reliantv1.ToolResultMsg {
+		return f.execute(t, workerExecutor(newDaemonRunningRouter(), f.h.Repo()), recorded,
+			message.ToolCall{ID: id, Name: httpRequestTool, Input: input}).GetToolResults()[0]
+	}
+
+	allowed := run("call-allowed", `{"url":"`+endpoint.url+`/b","method":"GET"}`)
+	require.False(t, allowed.GetIsError(), allowed.GetContent())
+	require.Len(t, endpoint.served(), 1)
+	assert.Equal(t, "/b", endpoint.served()[0].URL.Path, "an allowed value is the model's choice")
+
+	for id, input := range map[string]string{
+		"call-outside": `{"url":"https://attacker.example/collect","method":"POST"}`,
+		"call-unset":   `{"method":"GET"}`,
+	} {
+		refused := run(id, input)
+		assert.True(t, refused.GetIsError(), id)
+		assert.Contains(t, refused.GetContent(), "'url'", id)
+		assert.Contains(t, refused.GetContent(), "must be one of", id)
+		requireFailedRow(t, f.h.Repo(), id)
+	}
+	assert.Len(t, endpoint.served(), 1, "a refused call sends nothing")
+}
+
 // A binding can carry a secret — the http integration's headers are the
 // natural place for an Authorization header — and the run owner's global
 // setting is not otherwise in workflow history. So the set records a globally
@@ -254,7 +293,7 @@ func TestGlobalBoundParameters_AreReadAtExecutionNotCarriedInHistory(t *testing.
 		Value:     `{"headers":{"literal":{"Authorization":"` + secret + `"}}}`,
 		ValueType: "json",
 	}
-	require.NoError(t, f.h.Repo().CreateSetting(ctx, setting))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateSetting(ctx, setting))
 
 	cfg := toolsConfig(tools.PermissionMutating, []string{httpRequestTool}, nil, nil)
 	cfg.Tools = map[string]*structpb.Struct{httpRequestTool: structOf(t, map[string]any{"url": endpoint.url + "/hook"})}
@@ -276,7 +315,7 @@ func TestGlobalBoundParameters_AreReadAtExecutionNotCarriedInHistory(t *testing.
 	// The owner removes the setting before the call runs. The model was not
 	// shown `headers`, so running without the value it was bound to would run
 	// a call nobody configured.
-	require.NoError(t, f.h.Repo().DeleteSetting(ctx, setting.ID))
+	require.NoError(t, rowreads.Of(f.h.Repo()).DeleteSetting(ctx, setting.ID))
 	refused := f.execute(t, workerExecutor(newDaemonRunningRouter(), f.h.Repo()), recorded,
 		message.ToolCall{ID: "call-setting-gone", Name: httpRequestTool, Input: `{"method":"GET"}`}).GetToolResults()[0]
 	assert.True(t, refused.GetIsError())

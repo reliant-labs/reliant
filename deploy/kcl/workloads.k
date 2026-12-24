@@ -195,7 +195,12 @@ temporal_worker = fw.Workload {
     config_secrets = ["RELIANT_VAULT_KEY"]
 } | _pod | config_gen.root_of("worker")
 
-# The daemon gateway: the bidi stream every daemon dials (TOOLS_DAEMON_PORT).
+# The daemon gateway: the bidi stream every daemon dials (TOOLS_DAEMON_PORT),
+# and the preview tunnel listener (PREVIEW_TUNNEL_PORT) workspace-proxy
+# forwards self-hosted machines' preview requests to. That one is never
+# exposed: only workspace-proxy may reach it (control-plane's NetworkPolicy),
+# and every request must carry a preview grant for its machine and port
+# (PREVIEW_GRANT_KEYS).
 daemon_gateway = fw.Workload {
     name = "daemon-gateway"
     kind = "service"
@@ -204,7 +209,10 @@ daemon_gateway = fw.Workload {
         "reliant-api-server" = "reliant/api-gateway-nats/v1"
         "reliant-temporal-worker" = "reliant/worker-gateway-nats/v1"
     }
-    ports = [fw.Port {name = "grpc", port = 9190, expose = True}]
+    ports = [
+        fw.Port {name = "grpc", port = 9190, expose = True}
+        fw.Port {name = "preview-tunnel", port = 9192}
+    ]
     serves = ["tools-daemon"]
 } | _pod | config_gen.root_of("gateway")
 

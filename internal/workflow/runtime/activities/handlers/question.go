@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
+	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -215,7 +216,7 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 	// advisory lock on the chat's run events). The idempotency read was
 	// already outside the transaction, so the level
 	// never protected it.
-	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
+	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := a.writer.CreateQuestion(txCtx, question); err != nil {
 			return fmt.Errorf("failed to create question: %w", err)
 		}

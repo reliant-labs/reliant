@@ -39,14 +39,14 @@ import {
 } from "@/gen/reliant/v1/gtm_pb";
 import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
-import { GtmProspectOutcome, GtmProspectStatus } from "@/gen/reliant/v1/gtm_prospects_pb";
+import { GtmProspectOutcome, GtmProspectStatus, GtmWorkSubjectKind } from "@/gen/reliant/v1/gtm_prospects_pb";
 
 import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
 import { SHOP_OVERLAYS } from "../overlays";
 import { GTM_CAMPAIGN_IDS, GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
 import { GTM_BANK_SOURCE, GTM_BANK_SUBSET } from "../data/gtmLibrary.gen";
-import { GTM_ANSWERS } from "../handlers/reliant/gtm";
+import { GTM_ANSWERS } from "../handlers/reliant/gtmAccess";
 import { SHOP_READ_ONLY_MESSAGE } from "../index";
 import { DEMO_ORG, demoNow, resetDemoNowForTests } from "../shopStory";
 
@@ -949,6 +949,7 @@ describe("the writes", () => {
       // Hosted blog.
       getGtmBlog: () => client.getGtmBlog(other), saveGtmBlog: () => client.saveGtmBlog({ ...other, title: "x", channelId: "x" }),
       publishItemToBlog: () => client.publishItemToBlog({ ...other, id: "x" }), unpublishItemFromBlog: () => client.unpublishItemFromBlog({ ...other, id: "x" }),
+      resetWorkAttempt: () => client.resetWorkAttempt({ ...other, workflowKey: "teardown-outreach", subjectKind: GtmWorkSubjectKind.CONTACT, subjectId: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; N5 added seven
@@ -963,8 +964,9 @@ describe("the writes", () => {
     // the hosted blog four (gtm_blog.proto), the mail app MarkItemEmailSent,
     // recorded metrics their list and upsert (gtm_metrics.proto),
     // RenderDeck renders a DECK item's preview (gtm_deck.proto),
-    // and link tagging GetCampaignAttribution.
-    expect(GtmService.methods.length).toBe(128);
+    // link tagging GetCampaignAttribution, and the work ledger ResetWorkAttempt;
+    // ads (gtm_ads.proto) add six.
+    expect(GtmService.methods.length).toBe(135);
   });
 
   it("serves a signal inbox: best score first, a paste stored once, and a person's decisions", async () => {

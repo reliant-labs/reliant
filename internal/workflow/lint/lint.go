@@ -100,6 +100,7 @@ const (
 	RuleAutomationUntriggered  = "automation-only-untriggered"
 	RuleRequiresUndeclaredTool = "requires-undeclared-tool"
 	RuleTimeoutIgnored         = "timeout-ignored"
+	RuleKeepAliveAwaited       = "keep-alive-awaited"
 	RuleDaemonMachinePin       = "daemon-machine-pin"
 	RuleScenarioNone           = "scenario-none"
 	RuleScenarioTrigger        = "scenario-trigger-uncovered"
@@ -108,6 +109,7 @@ const (
 	RuleAskQuestionType        = "ask-question-not-ask-user"
 	RuleCredentialsNoneSignIn  = "credentials-none-vendor-signin"
 	RuleObserveInvalid         = "observe-invalid"
+	RuleTemplateSyntax         = "template-syntax"
 )
 
 func rule(id string, sev Severity, summary string) Rule {
@@ -115,6 +117,7 @@ func rule(id string, sev Severity, summary string) Rule {
 }
 
 var rules = []Rule{
+	rule(RuleTemplateSyntax, SeverityError, "A {{ }} template or CEL expression does not parse, so the workflow does not compile (`reliant workflow validate` fails it too). It cannot be allowed."),
 	rule(RuleTimeoutIgnored, SeverityWarning, "A workflow or loop node declares timeout:, which bounds nothing: a node's timeout applies to the activity it dispatches, and these dispatch none."),
 	rule(RuleRunNoTimeout, SeverityWarning, "A run node has no timeout, so a hung command runs for the 30-day activity default."),
 	rule(RuleRunExitCodeUnread, SeverityWarning, "Nothing reads a run node's exit_code, so a failed command looks like a successful one."),
@@ -125,12 +128,13 @@ var rules = []Rule{
 	rule(RuleAgentTurnBudget, SeverityWarning, "An agent node leaves the child's max_turns at its default: the turn budget is a decision, not an accident."),
 	rule(RuleLoopUnbounded, SeverityWarning, "A loop's while never reads iter.iteration and the loop has no items, so nothing bounds it."),
 	rule(RuleAgentDecodeFreeText, SeverityError, "An expression json.decode()s an agent's free text; agents have a structured-output contract (response_schema) for that."),
-	rule(RuleSlotUnboundedWait, SeverityError, "A workflow with concurrency.max_running or max_running_per_key has a step (its own, or a child's) that can run without bound (a run node with no timeout, a loop with no bound), so one run can hold a slot forever."),
+	rule(RuleSlotUnboundedWait, SeverityError, "A workflow with concurrency.max_running or max_running_per_key has a step (its own, or a child's) that can run without bound (a run node with no timeout, a loop with no bound, an approval that waits for a person with no timeout), so one run can hold a slot forever."),
 	rule(RuleSharedCheckoutFetch, SeverityError, "A run step fetches into the shared project checkout's own refs or tags, racing every other step that does (a warning when the directory is not provably the checkout)."),
 	rule(RuleSecretLiteral, SeverityError, "A secret is written into the definition instead of being read through a credential."),
 	rule(RuleApprovalDecider, SeverityWarning, "A step calls Reliant's ApprovalService to approve or deny, so this workflow can decide approvals (including the ones that gate it) with whatever token it holds."),
 	rule(RuleAutomationUntriggered, SeverityWarning, "automation_only: true with no triggers: no chat can start it and nothing else will."),
 	rule(RuleRequiresUndeclaredTool, SeverityWarning, "A triggered workflow's command calls an external tool (gh, task, jq, …) its requires.tools does not list, so preflight cannot check it."),
+	rule(RuleKeepAliveAwaited, SeverityWarning, "A node marked stall_watchdog: ignore has an edge out of it, so the run waits on it: it is work, and the stall watchdog would find the run stalled while it runs."),
 	rule(RuleDaemonMachinePin, SeverityWarning, "A workflow or node daemon: pins one machine by name or id, so a replaced or busy machine stalls every run; pin a machine pool instead."),
 	rule(RuleScenarioNone, SeverityWarning, "The workflow has no scenarios."),
 	rule(RuleScenarioTrigger, SeverityWarning, "No scenario fires the workflow through this trigger (scenario `trigger:`)."),
@@ -187,6 +191,7 @@ func Check(in Input) []Finding {
 		out = append(out, f)
 	}
 	out = append(out, problems...)
+	out = append(out, templateSyntaxFindings(wf)...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Severity != out[j].Severity {
 			return out[i].Severity == SeverityError

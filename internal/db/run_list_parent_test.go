@@ -39,16 +39,16 @@ func TestListRuns_ParentChatFilterReturnsExactlyTheUsersChildren(t *testing.T) {
 	seedListRun(t, repo, agentRun("foreign-kid", "parent-a", "someone-else"))
 
 	parent := "parent-a"
-	items, _, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", ParentChatID: &parent, Limit: 50})
+	items, _, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", ParentChatID: &parent, Limit: 50})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"kid-1", "kid-2"}, listRunIDs(items))
 
 	none := "nobody"
-	items, _, err = repo.ListRuns(ctx, RunListFilters{UserID: "test-user", ParentChatID: &none, Limit: 50})
+	items, _, err = store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", ParentChatID: &none, Limit: 50})
 	require.NoError(t, err)
 	assert.Empty(t, items)
 
-	items, _, err = repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50})
+	items, _, err = store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	assert.Len(t, items, 6, "unfiltered list is unchanged: both parents, three own kids, the schedule run")
 }
@@ -66,7 +66,7 @@ func TestListRuns_ParentChatIDAndTitleArePopulated(t *testing.T) {
 	seedListRun(t, repo, listRunSeed{id: "foreign-parent", user: "someone-else", title: "Secret title", status: Active()})
 	seedListRun(t, repo, agentRun("snoop", "foreign-parent", ""))
 
-	items, _, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50})
+	items, _, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	byID := map[string]*RunListItem{}
 	for _, item := range items {

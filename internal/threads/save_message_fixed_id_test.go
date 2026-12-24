@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // Delta identity: the workflow pre-allocates the assistant message id and the
@@ -37,7 +38,7 @@ func TestSaveMessage_FixedMessageID(t *testing.T) {
 		if result.MessageID != fixedID {
 			t.Errorf("MessageID = %q, want %q", result.MessageID, fixedID)
 		}
-		msg, err := h.repo.GetMessage(ctx, fixedID)
+		msg, err := rowreads.Of(h.repo).GetMessage(ctx, fixedID)
 		if err != nil || msg == nil {
 			t.Fatalf("message not persisted under fixed id: %v", err)
 		}

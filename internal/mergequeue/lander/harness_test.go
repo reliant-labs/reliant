@@ -90,9 +90,9 @@ type testPR struct {
 func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	t.Helper()
 	ctx := t.Context()
-	facade, raw, cleanup := db.SetupTestDBWithRawDB(t)
+	tdb, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
-	repo := pipelinestore.WithRepo(facade)
+	repo := pipelinestore.WithRepo(tdb)
 	g := fakegithub.New(t)
 	r := g.NewRepo("acme/widgets")
 	base := r.Commit("main", "base", map[string]string{"README.md": "widgets\n"})
@@ -106,7 +106,7 @@ func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	if pr, err = repo.SetPipelineRepoMode(ctx, pr.ID, pr.Version, mode); err != nil {
 		t.Fatalf("mode: %v", err)
 	}
-	return &fixture{t: t, ctx: ctx, db: repo, raw: raw, qstore: store.NewPipelineQueueExtStore(repo.ORM()), pipelines: store.NewPipelinePrExtStore(repo.ORM()), g: g, r: r, repo: pr, base: base}
+	return &fixture{t: t, ctx: ctx, db: repo, raw: raw, qstore: store.NewPipelineQueueExtStore(repo), pipelines: store.NewPipelinePrExtStore(repo), g: g, r: r, repo: pr, base: base}
 }
 
 // queue opens a PR adding its own file, records it, and enqueues its head.
@@ -175,7 +175,7 @@ func (f *fixture) batch(isolation core.QueueIsolationBackend, prs ...*testPR) *c
 func (f *fixture) lander() *lander.Lander {
 	f.t.Helper()
 	l, err := lander.New(lander.Deps{
-		Store: f.db, PRs: f.pipelines, Queue: f.qstore, Records: store.NewPipelineSchedulerExtStore(f.db.ORM()), Credentials: creds{gh: f.g, id: f.id}, Verifier: f.ver,
+		Store: f.db, PRs: f.pipelines, Queue: f.qstore, Records: store.NewPipelineSchedulerExtStore(f.db), Credentials: creds{gh: f.g, id: f.id}, Verifier: f.ver,
 		Sleep: func(_ context.Context, d time.Duration) error { f.waits = append(f.waits, d); return nil },
 	})
 	if err != nil {

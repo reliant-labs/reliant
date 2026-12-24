@@ -277,14 +277,17 @@ func untrustedCell(s string) string {
 // prospectRow is a ProspectRow normalized and checked, or the error that
 // fails it.
 type prospectRow struct {
-	err        error
-	account    *ProspectAccountInput
-	contact    *ProspectContactInput
-	source     ProspectSource
-	sourceRef  string
-	sourceURL  string
-	accountRef string
-	status     ProspectStatus
+	err       error
+	account   *ProspectAccountInput
+	contact   *ProspectContactInput
+	source    ProspectSource
+	sourceRef string
+	// rawSourceRef is sourceRef as given, when normalizing changed it: a
+	// contact stored before keys were normalized holds it in that form.
+	rawSourceRef string
+	sourceURL    string
+	accountRef   string
+	status       ProspectStatus
 }
 
 // normalizeProspectRow checks and normalizes in: emails and domains
@@ -298,7 +301,10 @@ func normalizeProspectRow(actor Actor, in ProspectRow) prospectRow {
 	if err != nil {
 		return fail(err)
 	}
-	out := prospectRow{source: src, sourceRef: strings.TrimSpace(in.SourceRef), sourceURL: strings.TrimSpace(in.SourceURL)}
+	out := prospectRow{source: src, sourceRef: NormalizeSourceRef(in.SourceRef), sourceURL: strings.TrimSpace(in.SourceURL)}
+	if raw := strings.TrimSpace(in.SourceRef); raw != out.sourceRef {
+		out.rawSourceRef = raw
+	}
 	switch in.Status {
 	case "", ProspectNew, ProspectResearched:
 		out.status = in.Status
@@ -315,7 +321,7 @@ func normalizeProspectRow(actor Actor, in ProspectRow) prospectRow {
 		}
 		acct := ProspectAccountInput{
 			Name: strings.TrimSpace(a.Name), Domain: domain, Website: strings.TrimSpace(a.Website),
-			NotesMD: a.NotesMD, ResearchMD: a.ResearchMD, SourceRef: strings.TrimSpace(a.SourceRef),
+			NotesMD: a.NotesMD, ResearchMD: a.ResearchMD, SourceRef: NormalizeSourceRef(a.SourceRef),
 		}
 		if acct.Name == "" && domain == "" {
 			return fail(invalid("account.name", "an account needs a name or a domain"))
@@ -535,11 +541,17 @@ func (s *service) upsertProspectContact(ctx context.Context, actor Actor, acct *
 	if row, err = s.matchContact(ctx, actor.OrgID, accountID, c, r); err != nil {
 		return nil, false, false, err
 	}
+	// The source key is unique: a key another contact holds (one with
+	// another address, so not this row's person) is not written again.
+	ref, err := s.freeSourceRef(ctx, actor.OrgID, r, row)
+	if err != nil {
+		return nil, false, false, err
+	}
 	if row == nil {
 		row = &store.GtmContact{
 			ID: ulid.Make().String(), OrgID: actor.OrgID, AccountID: accountID, Name: c.Name, Title: c.Title, Email: c.Email,
 			LinkedinURL: c.LinkedInURL, Segment: c.Segment, NotesMd: c.NotesMD, ResearchMd: c.ResearchMD,
-			Source: string(r.source), SourceRef: r.sourceRef, SourceURL: r.sourceURL,
+			Source: string(r.source), SourceRef: ref, SourceURL: r.sourceURL,
 			Revision: 1, CreatedBy: actor.UserID, UpdatedBy: actor.UserID, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := s.store.CreateContact(ctx, row); err != nil {
@@ -565,8 +577,8 @@ func (s *service) upsertProspectContact(ctx context.Context, actor Actor, acct *
 	set(&row.Segment, c.Segment)
 	set(&row.NotesMd, c.NotesMD)
 	set(&row.ResearchMd, c.ResearchMD)
-	if row.SourceRef == "" && r.sourceRef != "" {
-		row.Source, row.SourceRef, changed = string(r.source), r.sourceRef, true
+	if row.SourceRef == "" && ref != "" {
+		row.Source, row.SourceRef, changed = string(r.source), ref, true
 	}
 	if row.SourceURL == "" {
 		set(&row.SourceURL, r.sourceURL)
@@ -601,8 +613,11 @@ func (s *service) matchContact(ctx context.Context, orgID string, accountID *str
 			return row, err
 		}
 	}
-	if r.sourceRef != "" {
-		row, err := s.store.FindContactBySourceRef(ctx, orgID, r.source, r.sourceRef)
+	for _, ref := range []string{r.sourceRef, r.rawSourceRef} {
+		if ref == "" {
+			continue
+		}
+		row, err := s.store.FindContactBySourceRef(ctx, orgID, r.source, ref)
 		if row, err = try(row, err, sameEmail); row != nil || err != nil {
 			return row, err
 		}
@@ -612,6 +627,24 @@ func (s *service) matchContact(ctx context.Context, orgID string, accountID *str
 		return try(row, err, sameEmail)
 	}
 	return nil, nil
+}
+
+// freeSourceRef is r's source key for row (nil for a new contact), or ""
+// when another contact of the org holds it.
+func (s *service) freeSourceRef(ctx context.Context, orgID string, r prospectRow, row *store.GtmContact) (string, error) {
+	if r.sourceRef == "" {
+		return "", nil
+	}
+	held, err := s.store.FindContactBySourceRef(ctx, orgID, r.source, r.sourceRef)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return r.sourceRef, nil
+	case err != nil:
+		return "", err
+	case row != nil && held.ID == row.ID:
+		return r.sourceRef, nil
+	}
+	return "", nil
 }
 
 // joinCampaign puts the contact in the campaign (NEW, or RESEARCHED when

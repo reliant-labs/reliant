@@ -176,7 +176,7 @@ export function ChangeTable({ changes, showEnv, envNameById, href, linksOf, app 
   return (
     <Card padding="none">
       <table className="w-full text-left text-ui" aria-label="Changes">
-        <thead className="text-ui text-ink-muted">
+        <thead className="whitespace-nowrap text-ui text-ink-muted">
           <tr className="border-b border-border">
             {app && <th scope="col" className="px-4 py-2.5 font-medium">App</th>}
             <th scope="col" className="px-4 py-2.5 font-medium">Change</th>

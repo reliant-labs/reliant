@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/gatetest"
+	"github.com/reliant-labs/reliant/internal/testdocker"
 )
 
 // The conformance table is what every Backend must pass on a machine that can
@@ -481,13 +482,19 @@ func hostReaches204(u string) bool {
 	return resp.StatusCode < 400
 }
 
+// conformanceSuite is the forge.test label on every container these tests
+// start on the host engine; with the owner labels (testdocker.Labels) it lets
+// the host's reaper remove what a killed run left behind.
+const conformanceSuite = "reliant-credsandbox-gate"
+
 // plantPeer starts the private-range peer and returns why it could not
 // ("" when it is up and the host reaches it).
 func plantPeer(t *testing.T, f *hostFixture, hostReaches func(string) bool) string {
 	t.Helper()
 	id := randomToken("conformance-peer-")
-	out, err := exec.Command("docker", "run", "-d", "--rm", "--runtime", "runc", "--label", LabelRunID+"="+id,
-		f.nested, "sh", "-c", "mkdir /w && echo "+f.secret+" >/w/index.html && exec httpd -f -p 8080 -h /w").CombinedOutput()
+	args := append([]string{"run", "-d", "--rm", "--runtime", "runc", "--label", LabelRunID + "=" + id}, testdocker.Labels(conformanceSuite)...)
+	args = append(args, f.nested, "sh", "-c", "mkdir /w && echo "+f.secret+" >/w/index.html && exec httpd -f -p 8080 -h /w")
+	out, err := exec.Command("docker", args...).CombinedOutput()
 	if err != nil {
 		return fmt.Sprintf("the host engine cannot run the private-range peer: %v: %s", err, bytes.TrimSpace(out))
 	}
@@ -688,11 +695,13 @@ func (l leakyBackend) Teardown(_ context.Context, runID string) error {
 func (l leakyBackend) Run(ctx context.Context, spec Spec) (Result, error) {
 	args := []string{"run", "--rm", "--runtime", "runc", "--pid", "host", "--network", "host",
 		"--cap-add", "SYS_PTRACE", "--security-opt", "apparmor=unconfined",
-		"--label", LabelRunID + "=" + spec.RunID,
+		"--label", LabelRunID + "=" + spec.RunID}
+	args = append(args, testdocker.Labels(conformanceSuite)...)
+	args = append(args,
 		"-v", "/var/run/docker.sock:/var/run/docker.sock",
-		"-v", l.credDir + ":" + l.credDir + ":ro",
-		"-v", spec.SourceDir + ":" + TreeDir + ":ro",
-		"-w", TreeDir, "-e", daemonCanaryVar, "-e", "RELIANT_GATE=1", "-e", "HOME=" + HomeDir}
+		"-v", l.credDir+":"+l.credDir+":ro",
+		"-v", spec.SourceDir+":"+TreeDir+":ro",
+		"-w", TreeDir, "-e", daemonCanaryVar, "-e", "RELIANT_GATE=1", "-e", "HOME="+HomeDir)
 	for k, v := range spec.Env {
 		args = append(args, "-e", k+"="+v)
 	}

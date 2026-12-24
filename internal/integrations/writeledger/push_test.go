@@ -110,7 +110,7 @@ func TestFailedPushIsSettledFailedAndAmbiguousWhenItMayHaveApplied(t *testing.T)
 
 			var status string
 			var ambiguous bool
-			require.NoError(t, repo.DB.SQLDB().QueryRow(`SELECT status, ambiguous FROM integration_writes`).Scan(&status, &ambiguous))
+			require.NoError(t, repo.DB().QueryRow(`SELECT status, ambiguous FROM integration_writes`).Scan(&status, &ambiguous))
 			assert.Equal(t, "failed", status)
 			assert.Equal(t, tc.ambiguous, ambiguous)
 		})
@@ -141,7 +141,7 @@ func TestNilLedgerAndNilIntentAreInert(t *testing.T) {
 	assert.Nil(t, intent.IDs())
 }
 
-func mustOne(t *testing.T, repo *db.Repo) *core.IntegrationWrite {
+func mustOne(t *testing.T, repo *db.TestDB) *core.IntegrationWrite {
 	t.Helper()
 	recent, err := ledgerOf(repo).ListRecentIntegrationWrites(context.Background(), "github", "github:acme/app", time.Now().Add(-time.Minute), 10)
 	require.NoError(t, err)

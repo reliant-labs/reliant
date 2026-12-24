@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -27,7 +28,7 @@ const activityPaused = int(reliantv1.ChatActivity_CHAT_ACTIVITY_PAUSED)
 // thread and workflows row (row id == thread id, as spawnRun names them).
 type liveGateChat struct {
 	t      *testing.T
-	repo   *Repo
+	repo   *TestDB
 	chatID string
 }
 
@@ -38,7 +39,7 @@ func newLiveGateChat(t *testing.T, chatID string) *liveGateChat {
 	// The root run's row id is the chat's workflow_id, as in production; the
 	// inbox reads the root run's state through it.
 	now := time.Now()
-	if err := repo.CreateChat(context.Background(), &Chat{
+	if err := store.InsertChat(context.Background(), repo.ORM(), &Chat{
 		ID: chatID, Title: "gate chat", ProjectID: "test-project", UserID: "test-user",
 		State: 2, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}); err != nil {
@@ -53,7 +54,7 @@ func newLiveGateChat(t *testing.T, chatID string) *liveGateChat {
 func (c *liveGateChat) spawn(id string, status WorkflowStatus) {
 	c.t.Helper()
 	parent := c.chatID
-	if _, err := c.repo.CreateThread(context.Background(), &Thread{
+	if _, err := store.InsertThread(context.Background(), c.repo.ORM(), &Thread{
 		ID: id, ChatID: c.chatID, ParentThreadID: &parent, Origin: ThreadOriginSpawn,
 		Status: ThreadStatusRunning, WorkflowID: &id, CreatedAt: time.Now(),
 	}); err != nil {
@@ -66,7 +67,7 @@ func (c *liveGateChat) spawn(id string, status WorkflowStatus) {
 func (c *liveGateChat) run(rowID, thread string, status WorkflowStatus, createdAt time.Time) {
 	c.t.Helper()
 	parent := c.chatID
-	if err := c.repo.CreateWorkflow(context.Background(), &Workflow{
+	if err := workflowWrites(c.repo).CreateWorkflow(context.Background(), &Workflow{
 		ID: rowID, ParentID: &parent, ChatID: c.chatID, WorkflowName: "builtin://agent",
 		Thread: thread, Status: status, CreatedAt: createdAt,
 	}); err != nil {
@@ -76,7 +77,7 @@ func (c *liveGateChat) run(rowID, thread string, status WorkflowStatus, createdA
 
 func (c *liveGateChat) setStatus(rowID string, status WorkflowStatus) {
 	c.t.Helper()
-	if err := c.repo.UpdateWorkflowStatus(context.Background(), rowID, status); err != nil {
+	if err := statusWrites(c.repo).UpdateWorkflowStatus(context.Background(), rowID, status); err != nil {
 		c.t.Fatalf("UpdateWorkflowStatus(%s): %v", rowID, err)
 	}
 }
@@ -101,7 +102,7 @@ func (c *liveGateChat) approve(id, thread string) {
 	if thread != "" {
 		threadID = &thread
 	}
-	if err := c.repo.CreateApproval(context.Background(), &Approval{
+	if err := approvalwrite.NewFromRepo(c.repo, ChatActivity(c.repo)).CreateApproval(context.Background(), &Approval{
 		ID: id, ChatID: c.chatID, ApprovalType: 1, EntityID: id,
 		Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Title: "approve " + id,
 		CreatedAt: time.Now(), ThreadID: threadID,
@@ -132,8 +133,8 @@ func (c *liveGateChat) expect(wantActivity, wantWorking int) {
 
 	// Every write above emitted an activity event; the newest must carry the
 	// same pair, or the sidebar would drift from a reload.
-	if err := c.repo.emitChatActivityIfChanged(ctx, c.chatID); err != nil {
-		c.t.Fatalf("emitChatActivityIfChanged: %v", err)
+	if err := ChatActivity(c.repo).EmitChatActivityIfChanged(ctx, c.chatID); err != nil {
+		c.t.Fatalf("EmitChatActivityIfChanged: %v", err)
 	}
 	updates := activityUpdatesForChat(c.t, c.repo, c.chatID)
 	if len(updates) == 0 {

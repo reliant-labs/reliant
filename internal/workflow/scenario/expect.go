@@ -282,6 +282,7 @@ func CheckExpectations(expect *Expectation, execution *ExecutionDetails) []strin
 	mismatches = append(mismatches, checkMessageExpectations(expect.Messages, execution.SavedMessages)...)
 	mismatches = append(mismatches, checkOnFailureExpectation(expect.OnFailure, execution.OnFailure)...)
 	mismatches = append(mismatches, checkFinallyExpectation(expect.Finally, execution.Finally)...)
+	mismatches = append(mismatches, checkCarryExpectation(expect.Carry, execution.Carry, execution.CarryError)...)
 
 	// Check workflow-level outputs (dotted paths into structured values)
 	for path, expectedValue := range expect.Outputs {
@@ -480,6 +481,42 @@ func asNumber(v interface{}) (number, bool) {
 
 func intNumber(i int64) number   { return number{isInt: true, i: big.NewInt(i)} }
 func uintNumber(u uint64) number { return number{isInt: true, i: new(big.Int).SetUint64(u)} }
+
+// checkCarryExpectation compares an `expect.carry` block with what the run
+// saved: each key named, as an output is compared.
+func checkCarryExpectation(want, got map[string]interface{}, evalErr string) []string {
+	if len(want) == 0 {
+		return nil
+	}
+	if got == nil {
+		why := "the run saved no carry"
+		if evalErr != "" {
+			why += " (" + evalErr + ")"
+		}
+		return []string{"expected carry " + fmt.Sprint(carryKeys(want)) + " but " + why}
+	}
+	var out []string
+	for _, k := range carryKeys(want) {
+		v, ok := got[k]
+		if !ok {
+			out = append(out, fmt.Sprintf("expected carry.%s but the run saved no such key", k))
+			continue
+		}
+		if !deepEqual(want[k], v) {
+			out = append(out, fmt.Sprintf("carry.%s: %s", k, valueMismatch(want[k], v)))
+		}
+	}
+	return out
+}
+
+func carryKeys(m map[string]interface{}) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
 
 // checkFinallyExpectation compares an `expect.finally` block with what the
 // run's handler did. A workflow with no handler has nothing observed, which is

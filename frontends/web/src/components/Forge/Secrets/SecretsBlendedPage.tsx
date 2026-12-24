@@ -27,7 +27,7 @@ import { managedSecretsOf, managedSecretsQueryOptions, useEnvironmentShapes } fr
 import { availabilityExplanation, type ManagedSecretSummary } from "@/services/forge/secretStore";
 import { cn } from "@/lib/utils";
 
-import { AppTag, BlendHeader, useBlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, useBlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath, withSearch } from "../Console/paths";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
@@ -52,6 +52,7 @@ const TD = "h-11 px-3 align-middle text-ui whitespace-nowrap";
 
 export function SecretsBlendedPage({ apps, mode }: BlendedPageProps) {
   const scope = useBlendScope({ apps, mode });
+  const tagged = blendTagged(scope);
   const lock = useObsReadOnly();
   const all = scope.env === ENV_ALL;
   const pairs = scope.shown.flatMap((app) => app.envs.map((env) => ({ app, env, target: managedStoreTargetOf(env.id) })));
@@ -113,7 +114,7 @@ export function SecretsBlendedPage({ apps, mode }: BlendedPageProps) {
           <table className="w-full min-w-[40rem] border-collapse" aria-label="Secrets across apps">
             <thead>
               <tr className="border-b border-border">
-                <th className={TH}>App</th>
+                {tagged && <th className={TH}>App</th>}
                 <th className={TH}>Secret</th>
                 {all && <th className={TH}>Environment</th>}
                 <th className={TH}>Status</th>
@@ -123,9 +124,11 @@ export function SecretsBlendedPage({ apps, mode }: BlendedPageProps) {
             <tbody>
               {rows.map((row) => (
                 <tr key={`${row.app.key}/${row.envName}/${row.name}`} className="border-b border-border-subtle last:border-b-0 hover:bg-ink/5" data-testid={`secrets-row-${row.app.app}-${row.envName}-${row.name}`}>
-                  <td className={TD}>
-                    <AppTag app={row.app} href={secretsHref(row.app.app)} />
-                  </td>
+                  {tagged && (
+                    <td className={TD}>
+                      <AppTag app={row.app} href={secretsHref(row.app.app)} />
+                    </td>
+                  )}
                   <td className={cn(TD, "font-mono")}>
                     <Link href={withSearch(consolePath(row.app.app, { kind: "secrets" }), { env: row.envName, secret: row.name })} className="no-color text-ink hover:underline">
                       {row.name}

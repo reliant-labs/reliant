@@ -58,6 +58,13 @@ type BrowserIngestServiceClient interface {
 	// <site>.web.app and <site>.firebaseapp.com). Anything but an origin (a path, a
 	// wildcard, "null") is InvalidArgument.
 	//
+	// With `app` set the key is an APP key (see APP KEYS above): `frontend` is the
+	// ClientApp's name, origins must be empty, and the same (environment, name,
+	// platform, app_id) returns the same key unchanged. A changed platform or
+	// app_id keeps the key and rebinds it. A name that already holds a live key of
+	// the other kind (a browser key for an app, an app key for a browser) is
+	// FailedPrecondition: the kind of a key is never flipped in place.
+	//
 	// Requires the admin role (deploy:write for a machine credential).
 	EnsureKey(context.Context, *connect.Request[v1.EnsureKeyRequest]) (*connect.Response[v1.EnsureKeyResponse], error)
 	// ListKeys returns the caller's org's keys, newest first, optionally for one
@@ -143,6 +150,13 @@ type BrowserIngestServiceHandler interface {
 	// frontend's declared domains plus the target's default domains (Firebase
 	// <site>.web.app and <site>.firebaseapp.com). Anything but an origin (a path, a
 	// wildcard, "null") is InvalidArgument.
+	//
+	// With `app` set the key is an APP key (see APP KEYS above): `frontend` is the
+	// ClientApp's name, origins must be empty, and the same (environment, name,
+	// platform, app_id) returns the same key unchanged. A changed platform or
+	// app_id keeps the key and rebinds it. A name that already holds a live key of
+	// the other kind (a browser key for an app, an app key for a browser) is
+	// FailedPrecondition: the kind of a key is never flipped in place.
 	//
 	// Requires the admin role (deploy:write for a machine credential).
 	EnsureKey(context.Context, *connect.Request[v1.EnsureKeyRequest]) (*connect.Response[v1.EnsureKeyResponse], error)

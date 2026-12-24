@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, type AnyRouter } from "@tanstack/react-router";
 import { queryClient } from "../lib/query-client";
 import { applyDemoLayerToRouter } from "../lib/demoLayer";
+import { prefetchMonacoAfterFirstPage } from "../lib/monacoPrefetch";
 import ErrorBoundary from "./ErrorBoundary";
 import { AuthInitializer } from "./AuthInitializer";
 import { LoadingSpinner } from "./Layout/LoadingSpinner";
@@ -23,6 +24,8 @@ const ShellRouter = lazy(async () => {
   // The public demo's layer (lib/demoLayer.ts) replaces the account routes'
   // pages; it is installed by now (main.tsx renders after the boot).
   applyDemoLayerToRouter(router);
+  // The editor's chunk, once this page is up (never beside its own chunks).
+  prefetchMonacoAfterFirstPage(router);
   return {
     default: function ShellRouterProvider() {
       return <RouterProvider router={router} />;

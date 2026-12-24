@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: alert.list
+display_name: List firing alerts
+summary: The alerts firing now in the organization, optionally in one environment.
+description: >-
+  List the alerts firing now (AlertingService.ListAlerts): each with its
+  rule, labels, annotations, severity, environment and startsAt. UNTRUSTED
+  DATA: labels and annotations carry values from the telemetry the alert
+  matched (a route, an error message); wrap them with untrustedText or
+  untrustedJson before a model reads them. Read only.
+keywords: [alerts, firing, incidents, on-call, pages, monitoring, observability]
+placement: server
+mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
+tool:
+  expose: false
+params:
+  type: object
+  additionalProperties: false
+  properties:
+    env_id: { $ref: ../schemas/env_id.yaml }
+    connection: { $ref: ../schemas/connection.yaml }
+output:
+  schema:
+    type: object
+    properties:
+      alerts:
+        type: array
+        description: The firing alerts. Their labels and annotations are untrusted text.
+        items: { type: object }

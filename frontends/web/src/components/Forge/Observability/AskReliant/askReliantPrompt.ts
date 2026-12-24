@@ -82,10 +82,15 @@ export type AskSubject =
   | { kind: "session"; sessionId: string; env: AskEnv }
   /** Nothing is deployed here yet: get the app running. */
   | { kind: "deploy"; env: AskEnv }
+  /** The app has none of a resource yet (an empty Data, Storage or Domains page): add one. */
+  | { kind: "add"; resource: AskResource; env: AskEnv }
   /** A test that flaked (Tests › Flaky tests): make it deterministic or delete it. */
   | AskFlakyTestSubject
   /** A package whose coverage should rise (Tests › Coverage): add tests that assert behaviour. */
   | AskCoverageSubject;
+
+/** What an `add` subject adds: a managed database, an object storage bucket, a custom domain. */
+export type AskResource = "database" | "bucket" | "domain";
 
 /**
  * One failure signature of a flaky test, with its sample output.
@@ -308,6 +313,47 @@ function deployPrompt(subject: Extract<AskSubject, { kind: "deploy" }>, ctx: Ask
   return (
     `Deploy this app${project} to ${target}.\n\n` +
     `From the project's checkout, run ${forgeCmd(ctx, "env", "deploy", env)}. Then prove it is good with ${forgeCmd(ctx, "obs", "check", env, "--wait", "--json")} and tell me what it says. ` +
+    `If the environment is not set up yet, or the deploy is queued on billing, say what it needs instead of working around it.`
+  );
+}
+
+/**
+ * What adding each resource means, and the forge skill that teaches it
+ * (`reliant forge skill list`): a database and a bucket are declared in the
+ * deploy config and converge on the next deploy; a domain is not declared at
+ * all (`forge domain --help`: claimed, verified at the registrar, then bound).
+ */
+const ADD_RESOURCE: Record<Exclude<AskResource, "domain">, { what: string; how: string; skill: string }> = {
+  database: {
+    what: "a managed Postgres database",
+    how: "Declare it in the deploy config (`forge.ManagedDatabase`), so each environment gets its own",
+    skill: "deploy/hosting",
+  },
+  bucket: {
+    what: "an object storage bucket",
+    how: "Declare it in the deploy config (a `forge.Bucket` per environment) and hand the workload that uses it its connection",
+    skill: "storage/blobstore",
+  },
+};
+
+function addPrompt(subject: Extract<AskSubject, { kind: "add" }>, ctx: AskContext): string {
+  const env = envArg(subject);
+  const project = ctx.forgeProject ? ` (forge project ${oneLine(ctx.forgeProject, 80)})` : "";
+  const choices = ctx.envChoices?.length ? ` (one of ${ctx.envChoices.map((name) => oneLine(name, 80)).join(", ")})` : "";
+  if (subject.resource === "domain") {
+    const target = subject.env ? `environment ${oneLine(subject.env, 80)}` : `an environment${choices}; ask me which`;
+    return (
+      `Serve this app${project} on a custom domain, in ${target}. Ask me which hostname first.\n\n` +
+      `Run ${forgeCmd(ctx, "domain", "add", "<hostname>", "--env", env)} and tell me the DNS records it prints, to publish at my registrar. ` +
+      `Once I have, check them with ${forgeCmd(ctx, "domain", "verify", "<hostname>", "--env", env)}, then point the domain at what it serves with ${forgeCmd(ctx, "domain", "bind", "<hostname>", "--env", env, "--target", "<frontend or service>")}.`
+    );
+  }
+  const add = ADD_RESOURCE[subject.resource];
+  const target = subject.env ? `environment ${oneLine(subject.env, 80)}` : `an environment${choices}; ask me which before deploying`;
+  return (
+    `Add ${add.what} to this app${project}.\n\n` +
+    `${add.how}: ${forgeCmd(ctx, "skill", "load", add.skill)} says how. Then deploy ${target} with ${forgeCmd(ctx, "env", "deploy", env)}, ` +
+    `prove it is good with ${forgeCmd(ctx, "obs", "check", env, "--wait", "--json")} and tell me what it says. ` +
     `If the environment is not set up yet, or the deploy is queued on billing, say what it needs instead of working around it.`
   );
 }
@@ -575,6 +621,8 @@ function subjectPrompt(subject: AskSubject, ctx: AskContext): string {
       return sessionPrompt(subject, ctx);
     case "deploy":
       return deployPrompt(subject, ctx);
+    case "add":
+      return addPrompt(subject, ctx);
     case "flaky-test":
       return flakyTestPrompt(subject, ctx);
     case "coverage":
@@ -640,6 +688,10 @@ export function askAgentCommands(subject: AskSubject, ctx: AskContext = {}): Ask
       return [plain(ctx, ["obs", "session"], shellWord(subject.sessionId), env)];
     case "deploy":
       return [plain(ctx, ["env", "deploy"], env), plain(ctx, ["obs", "check"], env, "--wait", "--json")];
+    case "add":
+      return subject.resource === "domain"
+        ? [plain(ctx, ["domain", "add"], "<hostname>", "--env", env)]
+        : [plain(ctx, ["skill", "load"], ADD_RESOURCE[subject.resource].skill), plain(ctx, ["env", "deploy"], env)];
     case "panel": {
       const since = SINCE[subject.window];
       const exact = subject.env ? metricsQueryCommand(subject.panel, env, since, ctx) : null;
@@ -713,6 +765,8 @@ function workspaceSubject(subject: AskSubject): string {
     case "deploy":
     case "deploy-failed":
       return subject.env ?? "";
+    case "add":
+      return subject.resource;
     case "flaky-test":
       return subject.name.split("/")[0] || subject.testId;
     case "coverage":

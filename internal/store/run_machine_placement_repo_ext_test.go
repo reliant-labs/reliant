@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -33,7 +34,7 @@ func TestRunMachinePlacements(t *testing.T) {
 	}
 	for _, id := range []string{"rp-a", "rp-b", "rp-c"} {
 		host := id
-		if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
+		if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
 			t.Fatalf("UpsertDaemon %s: %v", id, err)
 		}
 		if ok, err := store.SetDaemonLabels(ctx, env.ORM, storetest.SeedUserID, id, labels[id]); err != nil || !ok {
@@ -53,10 +54,10 @@ func TestRunMachinePlacements(t *testing.T) {
 		if triggerPlaced {
 			chat.MachinePoolID = &poolID
 		}
-		if err := env.Repo.CreateChat(ctx, chat); err != nil {
+		if err := rowreads.Of(env.Repo).CreateChat(ctx, chat); err != nil {
 			t.Fatalf("CreateChat %s: %v", id, err)
 		}
-		if err := env.Repo.CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: id, WorkflowName: "gate", Thread: id, Status: status, CreatedAt: now}); err != nil {
+		if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: id, WorkflowName: "gate", Thread: id, Status: status, CreatedAt: now}); err != nil {
 			t.Fatalf("CreateWorkflow %s: %v", id, err)
 		}
 	}
@@ -91,14 +92,23 @@ func TestRunMachinePlacements(t *testing.T) {
 		got  func() (int, error)
 		want int
 	}{
-		{"the pool's live runs on a: distinct live chats, the trigger's and the workflows'", func() (int, error) {
-			return store.CountMachinePoolMemberLiveRuns(ctx, env.ORM, pool.ID, "rp-a")
-		}, 3},
-		{"none on b", func() (int, error) { return store.CountMachinePoolMemberLiveRuns(ctx, env.ORM, pool.ID, "rp-b") }, 0},
-		{"pool members carry the same count", func() (int, error) {
+		{"every live run on a, however placed: distinct live chats, the pool's and the labels placement's", func() (int, error) {
+			return store.CountMachineLiveRuns(ctx, env.ORM, "rp-a")
+		}, 4},
+		{"none on b", func() (int, error) { return store.CountMachineLiveRuns(ctx, env.ORM, "rp-b") }, 0},
+		{"pool members carry the pool's own count: the trigger's and the workflows'", func() (int, error) {
 			ms, err := store.ListMachinePoolMembers(ctx, env.ORM, pool, storetest.SeedProjectID)
 			return liveRunsOf(ms, "rp-a"), err
 		}, 3},
+		{"and the machine's whole count", func() (int, error) {
+			ms, err := store.ListMachinePoolMembers(ctx, env.ORM, pool, storetest.SeedProjectID)
+			for _, m := range ms {
+				if m.DaemonID == "rp-a" {
+					return m.MachineLiveRuns, err
+				}
+			}
+			return -1, err
+		}, 4},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -126,6 +136,23 @@ func TestRunMachinePlacements(t *testing.T) {
 		got, err := store.ListChatHeldPoolMembers(ctx, env.ORM, pool.ID, tt.chat)
 		if err != nil || !slices.Equal(got, tt.want) {
 			t.Fatalf("ListChatHeldPoolMembers(%s) = %v, %v; want %v", tt.chat, got, err, tt.want)
+		}
+	}
+
+	// Machine holdings cross pool boundaries and include labels, but not
+	// finished placements. Pool holdings above remain independently scoped.
+	for _, chat := range []string{"rp-trigger", "rp-nodes", "rp-run", "rp-labels", "rp-done"} {
+		want := []string{"rp-a"}
+		if chat == "rp-done" {
+			want = nil
+		}
+		got, err := store.ListChatHeldMachines(ctx, env.ORM, chat)
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("ListChatHeldMachines(%s) = %v, %v; want %v", chat, got, err, want)
+		}
+		other, err := store.ListChatHeldPoolMembers(ctx, env.ORM, "another-pool", chat)
+		if err != nil || len(other) != 0 {
+			t.Fatalf("another pool counted %s: %v, %v", chat, other, err)
 		}
 	}
 
@@ -159,7 +186,7 @@ func TestRunMachinePlacements(t *testing.T) {
 	if got := move("rp-nodes", "test", "rp-a", "rp-c"); got.DaemonID != "rp-b" {
 		t.Fatalf("a stale move = %+v, want the placement left on b", got)
 	}
-	if n, err := store.CountMachinePoolMemberLiveRuns(ctx, env.ORM, pool.ID, "rp-b"); err != nil || n != 1 {
+	if n, err := store.CountMachineLiveRuns(ctx, env.ORM, "rp-b"); err != nil || n != 1 {
 		t.Fatalf("live runs on b after the move = %d, %v; want 1", n, err)
 	}
 	if got := move("rp-nodes", "lint", "rp-a", "rp-b"); got.DaemonID != "rp-b" || got.Scope != "lint" {
@@ -183,7 +210,7 @@ func TestRunMachinePlacements(t *testing.T) {
 	// and another user's machine carrying the pool's labels is never a
 	// member of it.
 	const otherUser, otherHost = "rp-other-user", "rp-x"
-	if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: otherHost, UserID: otherUser, Hostname: new(string)}); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: otherHost, UserID: otherUser, Hostname: new(string)}); err != nil {
 		t.Fatalf("UpsertDaemon %s: %v", otherHost, err)
 	}
 	if ok, err := store.SetDaemonLabels(ctx, env.ORM, otherUser, otherHost, map[string]string{"pool": "gate"}); err != nil || !ok {

@@ -11,6 +11,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -63,7 +64,7 @@ func TestSaveMessageActivity_Idempotency_UserMessage(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	input := SaveMessageInput{
 		ChatID:  chatID,
@@ -84,7 +85,7 @@ func TestSaveMessageActivity_Idempotency_UserMessage(t *testing.T) {
 		firstMessageID = output.MessageId
 
 		// Verify message was created
-		msg, err := h.Repo().GetMessage(ctx, firstMessageID)
+		msg, err := rowreads.Of(h.Repo()).GetMessage(ctx, firstMessageID)
 		require.NoError(t, err)
 		assert.Equal(t, chatID, msg.ChatID)
 		assert.Equal(t, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), msg.Role)
@@ -93,7 +94,7 @@ func TestSaveMessageActivity_Idempotency_UserMessage(t *testing.T) {
 		assert.NotNil(t, msg.ActivityID, "Should have activity_id set")
 
 		// Verify content block was created
-		blocks, err := h.Repo().ListContentBlocks(ctx, firstMessageID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, firstMessageID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1, "Should have exactly 1 content block")
 
@@ -125,7 +126,7 @@ func TestSaveMessageActivity_Idempotency_UserMessage(t *testing.T) {
 	})
 
 	t.Run("Content block is created correctly", func(t *testing.T) {
-		blocks, err := h.Repo().ListContentBlocks(ctx, firstMessageID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, firstMessageID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 
@@ -159,7 +160,7 @@ func TestSaveMessageActivity_Idempotency_ToolMessage(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	input := SaveMessageInput{
 		ChatID: chatID,
@@ -186,7 +187,7 @@ func TestSaveMessageActivity_Idempotency_ToolMessage(t *testing.T) {
 		firstMessageID = output.MessageId
 
 		// Verify message was created
-		msg, err := h.Repo().GetMessage(ctx, firstMessageID)
+		msg, err := rowreads.Of(h.Repo()).GetMessage(ctx, firstMessageID)
 		require.NoError(t, err)
 		assert.Equal(t, chatID, msg.ChatID)
 		assert.Equal(t, int32(reliantv1.MessageRole_MESSAGE_ROLE_TOOL), msg.Role)
@@ -194,7 +195,7 @@ func TestSaveMessageActivity_Idempotency_ToolMessage(t *testing.T) {
 		assert.NotNil(t, msg.ActivityID, "Should have activity_id set")
 
 		// Verify tool_result block was created
-		blocks, err := h.Repo().ListContentBlocks(ctx, firstMessageID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, firstMessageID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1, "Should have exactly 1 tool_result block")
 
@@ -230,7 +231,7 @@ func TestSaveMessageActivity_Idempotency_ToolMessage(t *testing.T) {
 	})
 
 	t.Run("Tool result block created correctly", func(t *testing.T) {
-		blocks, err := h.Repo().ListContentBlocks(ctx, firstMessageID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, firstMessageID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 
@@ -286,7 +287,7 @@ func TestSaveMessageActivity_CleansUpOnRetry(t *testing.T) {
 
 	// Create incomplete content block (no content - simulating crash)
 	blockID := uuid.New().String()
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        blockID,
 		MessageID: incompleteMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -297,12 +298,12 @@ func TestSaveMessageActivity_CleansUpOnRetry(t *testing.T) {
 
 	t.Run("Create incomplete message (attempt 1)", func(t *testing.T) {
 		// Verify incomplete message exists
-		msg, err := h.Repo().GetMessage(ctx, incompleteMsgID)
+		msg, err := rowreads.Of(h.Repo()).GetMessage(ctx, incompleteMsgID)
 		require.NoError(t, err)
 		assert.NotNil(t, msg, "Incomplete message should exist")
 
 		// Verify incomplete block exists
-		blocks, err := h.Repo().ListContentBlocks(ctx, incompleteMsgID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, incompleteMsgID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 		assert.Nil(t, blocks[0].Content, "Block should have nil content (incomplete)")
@@ -310,7 +311,7 @@ func TestSaveMessageActivity_CleansUpOnRetry(t *testing.T) {
 
 	t.Run("Retry (attempt 2) should delete and recreate", func(t *testing.T) {
 		// Create activity with same activity_id
-		activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+		activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 		input := SaveMessageInput{
 			ChatID:  chatID,
@@ -327,16 +328,16 @@ func TestSaveMessageActivity_CleansUpOnRetry(t *testing.T) {
 		newMessageID := output.MessageId
 
 		// The incomplete message should be deleted
-		oldMsg, err := h.Repo().GetMessage(ctx, incompleteMsgID)
+		oldMsg, err := rowreads.Of(h.Repo()).GetMessage(ctx, incompleteMsgID)
 		assert.True(t, err != nil || oldMsg == nil, "Incomplete message should be deleted")
 
 		// New message should be created
-		newMsg, err := h.Repo().GetMessage(ctx, newMessageID)
+		newMsg, err := rowreads.Of(h.Repo()).GetMessage(ctx, newMessageID)
 		require.NoError(t, err)
 		assert.NotNil(t, newMsg)
 
 		// New message should have complete content
-		blocks, err := h.Repo().ListContentBlocks(ctx, newMessageID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, newMessageID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 		require.NotNil(t, blocks[0].Content)
@@ -367,7 +368,7 @@ func TestSaveMessageActivity_MultipleToolResults(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	t.Run("Save tool message with 3 tool results", func(t *testing.T) {
 		input := SaveMessageInput{
@@ -401,13 +402,13 @@ func TestSaveMessageActivity_MultipleToolResults(t *testing.T) {
 		messageID := output.MessageId
 
 		t.Run("Verify 3 tool_result blocks created", func(t *testing.T) {
-			blocks, err := h.Repo().ListContentBlocks(ctx, messageID)
+			blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, messageID)
 			require.NoError(t, err)
 			require.Len(t, blocks, 3, "Should have exactly 3 tool_result blocks")
 		})
 
 		t.Run("Verify correct position ordering (0, 1, 2)", func(t *testing.T) {
-			blocks, err := h.Repo().ListContentBlocks(ctx, messageID)
+			blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, messageID)
 			require.NoError(t, err)
 
 			// Blocks should be ordered by position
@@ -417,7 +418,7 @@ func TestSaveMessageActivity_MultipleToolResults(t *testing.T) {
 		})
 
 		t.Run("Verify tool_call_id matches", func(t *testing.T) {
-			blocks, err := h.Repo().ListContentBlocks(ctx, messageID)
+			blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, messageID)
 			require.NoError(t, err)
 
 			// Verify first block
@@ -464,7 +465,7 @@ func TestSaveMessageActivity_ValidationErrors(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	t.Run("Empty chat_id returns error", func(t *testing.T) {
 		input := SaveMessageInput{
@@ -582,7 +583,7 @@ func TestSaveMessageActivity_OrdinalIncrement(t *testing.T) {
 
 	// Create thread "0.0" for the independent ordinals subtest
 	parentThread := "0"
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 		ID:             "0.0",
 		ChatID:         chatID,
 		ParentThreadID: &parentThread,
@@ -590,7 +591,7 @@ func TestSaveMessageActivity_OrdinalIncrement(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create context window for thread "0.0"
-	_, err = h.Repo().CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, h.Repo().ORM(), &db.ContextWindow{
 		ID:       chatID + ":0.0:0",
 		ThreadID: "0.0",
 		Sequence: 0,
@@ -598,7 +599,7 @@ func TestSaveMessageActivity_OrdinalIncrement(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create activity
-	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	t.Run("First message has ordinal 0", func(t *testing.T) {
 		input := SaveMessageInput{
@@ -612,7 +613,7 @@ func TestSaveMessageActivity_OrdinalIncrement(t *testing.T) {
 		err := h.ExecuteActivity(activityInstance.Execute, &input, &output)
 		require.NoError(t, err)
 
-		msg, err := h.Repo().GetMessage(ctx, output.MessageId)
+		msg, err := rowreads.Of(h.Repo()).GetMessage(ctx, output.MessageId)
 		require.NoError(t, err)
 		assert.Equal(t, int64(0), msg.Ordinal)
 	})
@@ -629,7 +630,7 @@ func TestSaveMessageActivity_OrdinalIncrement(t *testing.T) {
 		err := h.ExecuteActivity(activityInstance.Execute, &input, &output)
 		require.NoError(t, err)
 
-		msg, err := h.Repo().GetMessage(ctx, output.MessageId)
+		msg, err := rowreads.Of(h.Repo()).GetMessage(ctx, output.MessageId)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), msg.Ordinal)
 	})
@@ -652,7 +653,7 @@ func TestSaveMessageActivity_OrdinalIncrement(t *testing.T) {
 		err := h.ExecuteActivity(activityInstance.Execute, &input, &output)
 		require.NoError(t, err)
 
-		msg, err := h.Repo().GetMessage(ctx, output.MessageId)
+		msg, err := rowreads.Of(h.Repo()).GetMessage(ctx, output.MessageId)
 		require.NoError(t, err)
 		assert.Equal(t, int64(2), msg.Ordinal)
 	})
@@ -669,7 +670,7 @@ func TestSaveMessageActivity_OrdinalIncrement(t *testing.T) {
 		err := h.ExecuteActivity(activityInstance.Execute, &input, &output)
 		require.NoError(t, err)
 
-		msg, err := h.Repo().GetMessage(ctx, output.MessageId)
+		msg, err := rowreads.Of(h.Repo()).GetMessage(ctx, output.MessageId)
 		require.NoError(t, err)
 		// Should be ordinal 0 in the new thread
 		assert.Equal(t, int64(0), msg.Ordinal)
@@ -693,7 +694,7 @@ func TestSaveMessageActivity_TransactionRollback(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activityInstance := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	t.Run("Transaction atomicity - partial failure", func(t *testing.T) {
 		// This test verifies that if the transaction fails,
@@ -714,11 +715,11 @@ func TestSaveMessageActivity_TransactionRollback(t *testing.T) {
 		messageID := output.MessageId
 
 		// Verify message and block were created atomically
-		msg, err := h.Repo().GetMessage(ctx, messageID)
+		msg, err := rowreads.Of(h.Repo()).GetMessage(ctx, messageID)
 		require.NoError(t, err)
 		assert.NotNil(t, msg)
 
-		blocks, err := h.Repo().ListContentBlocks(ctx, messageID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, messageID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1, "Message should have exactly 1 block")
 

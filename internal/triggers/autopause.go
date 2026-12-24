@@ -83,7 +83,7 @@ func noOrgAccountDetail(model string) string {
 	return noOrgAccountPrefix + model + ". An admin can add an org API key or enable Reliant credits, or you can change the automation's model."
 }
 
-// FiringHistory reads a trigger's recorded firings. *db.Repo satisfies it.
+// FiringHistory reads a trigger's recorded firings. Stores satisfies it.
 type FiringHistory interface {
 	// GetLatestTriggerEvent is the trigger's newest event with outcome,
 	// nil (or core.ErrTriggerEventNotFound) when it has none.

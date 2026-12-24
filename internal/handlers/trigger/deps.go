@@ -1,13 +1,12 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // Repository is this package's own declaration of what the trigger handlers
-// read and write; mock_gen.go mocks it. *db.Repo satisfies it, and the
+// read and write; mock_gen.go mocks it. catalogpin.Repo satisfies it, and the
 // composition root hands it to New.
 //
 // It lists the methods the handlers call directly, then embeds the role of
 // every callee they hand the repository to (launch's workflow resolution,
 // daemonchoice, automationGrants), so a callee that needs more points the
-// compiler here. The connection store is still reached through
-// db.Repo.Connections by assertion (Service.connections) until P6 lane Y.
+// compiler here.
 package trigger
 
 import (
@@ -113,6 +112,9 @@ type Triggers interface {
 type FiringReads interface {
 	ListTriggerEventsPage(ctx context.Context, f core.TriggerEventFilters) ([]*core.TriggerEventWithRun, bool, error)
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
+	// ListTriggerEventsByDelivery reads the firings a trigger recorded for a
+	// set of source events (PreviewTriggerMatches' "what it did").
+	ListTriggerEventsByDelivery(ctx context.Context, userID, triggerID string, dedupeKeys, deliveryIDs []string, since time.Time) ([]*core.TriggerEventWithRun, error)
 }
 
 // RegistrationReads reads the integration registrations a trigger holds.

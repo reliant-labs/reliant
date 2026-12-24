@@ -27,7 +27,7 @@ func TestLatestOrgChatCalls(t *testing.T) {
 	acme, globex := "org-acme", "org-globex"
 
 	chat := func(id string, org *string, state ChatState) {
-		require.NoError(t, repo.CreateChat(ctx, &Chat{ID: id, Title: id, ProjectID: "test-project", UserID: "u1", OrgID: org,
+		require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{ID: id, Title: id, ProjectID: "test-project", UserID: "u1", OrgID: org,
 			State: state, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	}
 	call := func(id, chatID, org, provider, funding, purpose string, at time.Time) {

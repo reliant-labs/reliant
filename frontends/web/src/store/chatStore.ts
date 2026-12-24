@@ -124,8 +124,11 @@ import {
   seedChatDetail,
   upsertChatInListCache,
   patchChatCaches,
+  getCachedChatList,
   getChatFromCache,
+  takeListRead,
 } from "../hooks/chat-queries";
+import { PHONE_CHAT_SCOPE } from "../lib/chatProjectFilter";
 import {
   setMessagesInCache,
   setMessagesMetaInCache,
@@ -1291,7 +1294,10 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
         // In the tab's org, once it is known: with no org, every org's chats.
         const org = getOrgScope();
         const { orgId } = org.ready ? org : await whenOrgScopeReady();
-        const response = await chatActions.listChats(scope ?? undefined, { orgId });
+        const read = () => chatActions.listChats(scope ?? undefined, { orgId });
+        // The first load comes right behind the sidebar's own read of this list.
+        const sidebarRead = get().hasLoaded ? null : takeListRead(scope ?? undefined, orgId);
+        const response = await (sidebarRead?.catch(read) ?? read());
         const chatList = response.chats;
         const lastUserUpdateSequence = response.lastUserUpdateSequence;
 
@@ -1329,9 +1335,11 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
         // Remove entries for chats no longer returned by the server
         // (deleted or moved to another project). An optimistically-created
         // chat may not be in the server list yet but is already homed in the
-        // detail cache — keep its activity in that case.
+        // detail cache — keep its activity in that case. Phone chats are in
+        // a list of their own (hooks/phone-queries).
+        const phoneChats = new Set(getCachedChatList(PHONE_CHAT_SCOPE).map((chat) => chat.id));
         for (const chatId of [...useActivityStore.getState().activities.keys()]) {
-          if (!apiChatMap.has(chatId) && !getChatFromCache(chatId)) {
+          if (!apiChatMap.has(chatId) && !phoneChats.has(chatId) && !getChatFromCache(chatId)) {
             useActivityStore.getState().removeActivity(chatId);
           }
         }

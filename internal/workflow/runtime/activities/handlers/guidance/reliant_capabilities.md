@@ -44,12 +44,12 @@ Move to Forge workflow).
 (`exit_code` in the document):
 
 - **0:** done.
-- **1:** the release regressed. Run the document's `suggested[]` commands
-  (`reliant forge obs issue <id>`, …), fix, redeploy, check again.
-- **2:** the check could not prove the release good. Report "not proven good",
-  never "passed". `reason_code` `low_traffic` or `thin_baseline` means too few
-  requests in a window that has closed: final for this promotion, so do not
-  poll it (a quiet env lowers `release_health.min_requests`).
+- **1:** the release regressed, or `serving.state` is `not_serving`. Run the
+  document's `suggested[]` commands, fix, redeploy, check again.
+- **2:** Report "not proven good" by traffic, never "passed". `reason_code`
+  `low_traffic`, `thin_baseline` or `no_request_telemetry` is final for this
+  promotion (a quiet site is answered at once): do not poll it. If
+  `serving.state` is `serving`, report it live and verified, too quiet to judge.
 - **8:** `--wait` ran out before the after window closed. Check again later.
 
 `reliant forge obs status <env>` answers "what is wrong now"; rows:

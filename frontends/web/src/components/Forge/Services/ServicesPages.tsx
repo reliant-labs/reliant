@@ -46,7 +46,7 @@ import { runOfRow, type ServicesRow } from "./servicesModel";
 import { useServicesData, type ServicesSearch } from "./useServicesData";
 import { OneAppLinks } from "../Console/blend/oneApp";
 import { useSeveralApps, type SeveralApp } from "../Console/severalProjects";
-import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, mergeTagged, useBlendScope, useFanOut } from "../Console/blend";
 import { consolePath, withSearch } from "../Console/paths";
 import { useAppLiveState } from "../LiveState/useAppLiveState";
 
@@ -101,11 +101,11 @@ function ProjectServicesPage() {
               <span data-testid="services-counts">
                 {rows.length} running in {all ? "all environments" : env}
               </span>
-              {attention > 0 && <Status tone="warning" label={`${attention} need${attention === 1 ? "s" : ""} attention`} />}
               {listed.data && <ObsAsOf updatedAt={listed.dataUpdatedAt} />}
             </>
           )
         }
+        attention={loading ? undefined : attention}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs variant="pills" ariaLabel="Services view" tabs={SERVICES_VIEWS} activeTab={charts ? "charts" : "table"} onChange={(id) => setSearch({ view: id === "charts" ? "charts" : undefined })} />
@@ -345,6 +345,7 @@ export function ServicesAcrossProjects({ apps, mode }: { apps: readonly SeveralA
     return result !== undefined && !result.loading && result.rows.length === 0;
   });
   const redLoading = [...fan.results.values()].some((result) => result.redLoading);
+  const tagged = blendTagged(scope);
   return (
     <Page testId="console-services">
       {fan.probes}
@@ -354,13 +355,11 @@ export function ServicesAcrossProjects({ apps, mode }: { apps: readonly SeveralA
         meta={
           loading ? undefined : (
             <>
-              <span className="text-ui text-ink-muted" data-testid="services-counts">
-                {rows.length} running
-              </span>
-              {attention > 0 && <Status tone="warning" label={`${attention} need${attention === 1 ? "s" : ""} attention`} />}
+              <span data-testid="services-counts">{rows.length} running</span>
             </>
           )
         }
+        attention={loading ? undefined : attention}
         controls={
           <VariableSelect
             id="services-range"
@@ -381,8 +380,8 @@ export function ServicesAcrossProjects({ apps, mode }: { apps: readonly SeveralA
         <p className="rounded-xl border border-dashed border-border px-4 py-6 text-ui text-ink-muted">Nothing has reported in this scope yet. Workloads appear once Reliant sees their pods.</p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border bg-surface" data-testid="services-table" data-mode="several">
-          <table className="w-full min-w-[64rem] border-collapse">
-            <ServicesHead app />
+          <table className={cn("w-full border-collapse", tagged ? "min-w-[64rem]" : "min-w-[60rem]")}>
+            <ServicesHead app={tagged} />
             <tbody>
               {rows.map(({ app, item: row }) => (
                 <ServiceRow
@@ -390,7 +389,7 @@ export function ServicesAcrossProjects({ apps, mode }: { apps: readonly SeveralA
                   row={row}
                   redLoading={redLoading}
                   showEnv={all}
-                  lead={<AppTag app={app} href={consolePath(app.app, { kind: "services" })} />}
+                  lead={tagged ? <AppTag app={app} href={consolePath(app.app, { kind: "services" })} /> : undefined}
                   testId={`services-row-${app.app}-${row.name}`}
                   href={withSearch(consolePath(app.app, row.type === "database" ? { kind: "data" } : { kind: "service", name: row.name }), { env: row.envName })}
                   releaseHref={(version) => consolePath(app.app, { kind: "release", version })}
