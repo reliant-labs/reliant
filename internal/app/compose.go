@@ -1678,7 +1678,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		ProjectRows:   store.NewProjectExtStore(g.ORM()),
 		Machines:      store.NewDaemonExtStore(g.ORM()),
 		OrgKeys:       g.CredentialsOrgaccounts(),
-		Items:         inbox.NewItems(g.ORM(), g.UpdatePublisher()),
+		Items:         inbox.NewItems(store.NewInboxDismissalExtStore(g.ORM()), chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher())),
 		Firings:       store.NewTriggerEventExtStore(g.ORM()),
 		Notices:       store.NewTriggerExtStore(g.ORM()),
 		InboxNotices:  store.NewInboxNoticeExtStore(g.ORM()),

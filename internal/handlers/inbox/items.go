@@ -4,11 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/reliant-labs/forge/pkg/orm"
-
 	"github.com/reliant-labs/reliant/internal/chatupdates"
-	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // announcedItems is Items whose dismissals reach the person's other clients.
@@ -17,10 +13,10 @@ type announcedItems struct {
 	updates chatupdates.UserRefetcher
 }
 
-// NewItems is the Inbox's items over db, a dismissal and its undo announced
-// through pub once they have committed.
-func NewItems(db orm.Context, pub core.UpdatePublisher) Items {
-	return announcedItems{Items: store.NewInboxDismissalExtStore(db), updates: chatupdates.NewFromORM(db, db, pub)}
+// NewItems is items with a dismissal and its undo announced through updates
+// once they have committed.
+func NewItems(items Items, updates chatupdates.UserRefetcher) Items {
+	return announcedItems{Items: items, updates: updates}
 }
 
 func (i announcedItems) DismissInboxItems(ctx context.Context, userID string, itemIDs []string, at time.Time) error {
