@@ -1503,7 +1503,11 @@ function handleRefetch(update: UserUpdate) {
     streamInvalidation.invalidate(STREAM_INVALIDATED_SCOPES.mcp);
   }
   // refetchStore subscribers (useRepoChanges, useFileTreePushRefresh).
-  triggerRefetch(refetchType, update.entity_id);
+  const filesOnly = update.data?.files_only;
+  triggerRefetch(refetchType, update.entity_id, {
+    projectId: update.project_id || undefined,
+    filesOnly: typeof filesOnly === "boolean" ? filesOnly : undefined,
+  });
 
   // Also emit via event bus
   try {
