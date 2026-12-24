@@ -10,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -98,7 +99,7 @@ func (s Stores) UpsertTriggerRegistration(ctx context.Context, reg *core.Trigger
 	needed := false
 	unknown := false
 	if reg != nil {
-		before, err := s.EventStores.GetTriggerRegistration(ctx, reg.TriggerID)
+		before, err := s.GetTriggerRegistration(ctx, reg.TriggerID)
 		switch {
 		case err == nil:
 			needed = before.Status == core.TriggerRegistrationNeedsReauth
@@ -130,18 +131,18 @@ func triggerOwner(db orm.Context, id string) func(context.Context) (string, erro
 // LaunchLedger is the trigger_events ledger a launch writes, announcing the
 // launch that ends an automation's failed ones: its "launch failed" item goes.
 type LaunchLedger struct {
-	store.TriggerEventExtStore
+	launch.TriggerEventStore
 	db    orm.Context
 	inbox chatupdates.UserRefetcher
 }
 
 // NewLaunchLedger is the ledger over db, publishing through pub.
 func NewLaunchLedger(db orm.Context, pub core.UpdatePublisher) LaunchLedger {
-	return LaunchLedger{TriggerEventExtStore: store.NewTriggerEventExtStore(db), db: db, inbox: chatupdates.NewFromORM(db, db, pub)}
+	return LaunchLedger{TriggerEventStore: store.NewTriggerEventExtStore(db), db: db, inbox: chatupdates.NewFromORM(db, db, pub)}
 }
 
 func (l LaunchLedger) UpdateTriggerEventOutcome(ctx context.Context, id string, outcome core.TriggerEventOutcome, detail string, chatID *string) error {
-	if err := l.TriggerEventExtStore.UpdateTriggerEventOutcome(ctx, id, outcome, detail, chatID); err != nil {
+	if err := l.TriggerEventStore.UpdateTriggerEventOutcome(ctx, id, outcome, detail, chatID); err != nil {
 		return err
 	}
 	if outcome == core.TriggerEventLaunched {
@@ -174,22 +175,33 @@ func (p announcingPauser) SystemPauseTrigger(ctx context.Context, id, reason str
 	return paused, err
 }
 
+// TriggerEdits is what the trigger service writes of a person's triggers: its
+// TriggerWrites, which this package cannot import. A system pause is not one
+// of them (NewPauser). store.TriggerWritesExtStore satisfies it.
+type TriggerEdits interface {
+	CreateTriggerInOrg(ctx context.Context, t *core.Trigger, reads ...store.OrgRead) error
+	UpdateTriggerInOrg(ctx context.Context, t *core.Trigger, reads ...store.OrgRead) error
+	EnableTrigger(ctx context.Context, id string, enabled bool) error
+	TriggerChanges(ctx context.Context, userID, triggerID string) ([]core.TriggerChange, error)
+	LockActivationDependencies(ctx context.Context, user, project string) error
+}
+
 // OwnerWrites is a person's writes of their triggers, announced: only a
 // trigger that is on lists its failures, and an edit can turn one on or off,
 // rename it or move it to another project. A new trigger has no item yet.
 type OwnerWrites struct {
-	store.TriggerWritesExtStore
+	TriggerEdits
 	db    orm.Context
 	inbox chatupdates.UserRefetcher
 }
 
 // NewOwnerWrites is the writes over db, publishing through pub.
 func NewOwnerWrites(db orm.Context, pub core.UpdatePublisher) OwnerWrites {
-	return OwnerWrites{TriggerWritesExtStore: store.NewTriggerWritesExtStore(db), db: db, inbox: chatupdates.NewFromORM(db, db, pub)}
+	return OwnerWrites{TriggerEdits: store.NewTriggerWritesExtStore(db), db: db, inbox: chatupdates.NewFromORM(db, db, pub)}
 }
 
 func (w OwnerWrites) EnableTrigger(ctx context.Context, id string, enabled bool) error {
-	if err := w.TriggerWritesExtStore.EnableTrigger(ctx, id, enabled); err != nil {
+	if err := w.TriggerEdits.EnableTrigger(ctx, id, enabled); err != nil {
 		return err
 	}
 	chatupdates.AnnounceInboxOf(ctx, w.inbox, inboxEdited, id, triggerOwner(w.db, id))
@@ -197,7 +209,7 @@ func (w OwnerWrites) EnableTrigger(ctx context.Context, id string, enabled bool)
 }
 
 func (w OwnerWrites) UpdateTriggerInOrg(ctx context.Context, t *core.Trigger, reads ...store.OrgRead) error {
-	if err := w.TriggerWritesExtStore.UpdateTriggerInOrg(ctx, t, reads...); err != nil {
+	if err := w.TriggerEdits.UpdateTriggerInOrg(ctx, t, reads...); err != nil {
 		return err
 	}
 	chatupdates.AnnounceInbox(ctx, w.inbox, t.UserID, inboxEdited, t.ID)
@@ -218,7 +230,7 @@ func NewOwnerTriggers(db orm.Context, pub core.UpdatePublisher) OwnerTriggers {
 
 func (r OwnerTriggers) RemoveTrigger(ctx context.Context, id string) error {
 	// Read first: the row names its owner only while it exists.
-	trigger, readErr := r.TriggerExtStore.GetTrigger(ctx, id)
+	trigger, readErr := r.GetTrigger(ctx, id)
 	if err := r.TriggerExtStore.RemoveTrigger(ctx, id); err != nil {
 		return err
 	}
