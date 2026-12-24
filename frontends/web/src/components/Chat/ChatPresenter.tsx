@@ -705,6 +705,10 @@ export const ChatPresenter = memo(function ChatPresenter({
     composerAsks: hasPendingQuestion,
     questionOf: pendingQuestion?.questionId,
   });
+  // On a call "Thinking" is the call's own word, and a sub-agent's row says
+  // that it works. With no project there is no such row: the chat's agent does
+  // the work itself, and its line stays. So does what the run waits for.
+  const footerSaysTwice = call.on && !currentChat?.generalChat && hasThinkingFooter && !waitingOnMachine && !machineNotice && !usageLimitWait;
 
   // Catch-up overlay, for the timeline in view: the chat's (main thread) or
   // the selected side thread's (lib/timelineCatchUp). Delayed so a quick
@@ -761,7 +765,7 @@ export const ChatPresenter = memo(function ChatPresenter({
       callScreen={call.shown}
       onAtBottomStateChange={setTimelineAtBottom}
       onResumeFollow={handleResumeFollow}
-      footer={thinkingFooter}
+      footer={footerSaysTwice ? undefined : thinkingFooter}
       onSelectThread={setSelectedThreadId}
       onLoadOlderMessages={onLoadOlderMessages}
       isLoadingOlderMessages={isLoadingOlderMessages}

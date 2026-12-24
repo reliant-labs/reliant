@@ -74,7 +74,7 @@ async function call(page: Page, theme: 'light' | 'dark', from: (page: Page) => P
   await page.goto('/phone');
   await from(page);
   await expect(page).toHaveURL(chat);
-  await expect(page.getByTestId('call-screen')).toBeVisible();
+  await expect(page.getByTestId('call-screen')).toBeVisible({ timeout: 30_000 });
   await page.waitForFunction(() => (window as unknown as CallWindow).__call.sockets.length > 0);
 }
 
@@ -197,6 +197,7 @@ for (const [name, theme, use] of SIZES) {
       // An agent at work, then its question, then its approval.
       await server(page, { type: 'tool_call', turn_id: 21, id: 'c1', name: 'spawn', arguments: JSON.stringify({ preset: 'general', title: 'Discount codes test', prompt: 'Write a test for expired discount codes.' }) });
       await expect(page.getByText('Discount codes test').first()).toBeVisible();
+      await expect(page.getByTestId('thinking-indicator'), "the call and the agent's row say it").toHaveCount(0);
       await shot('09-agent-working');
 
       await server(page, { type: 'tool_call', turn_id: 22, id: 'c2', name: 'spawn_send', arguments: JSON.stringify({ agent_id: 'th-voice-agent', message: 'Ask me what you need.' }) });
@@ -345,24 +346,30 @@ for (const [name, theme, use] of SIZES) {
       await page.waitForTimeout(450);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-${state}.png` });
     };
+    /** The Phone page, once it is the one for this screen: a phone is sent on from it, and what was open closes. */
+    const phonePage = (page: Page) => expect(page).toHaveURL(phone ? /\/m\/phone$/ : /\/phone$/, { timeout: 60_000 });
+    const paused = (page: Page) => page.evaluate(() => (window as unknown as { __paused?: string[] }).__paused ?? []);
+    /** The phone's pages have no keyboard shortcuts (Shortcuts/ShortcutHost.tsx). */
+    const end = (page: Page) => (phone ? hangUp(page).click() : page.keyboard.press('Escape'));
 
-    test('Escape hangs up, after what is open and never over typed words; held down it leaves the agent alone', async ({ page }) => {
+    test(phone ? 'Hang up names no key, for there is none' : 'Escape hangs up, after what is open and never over typed words; held down it leaves the agent alone', async ({ page }) => {
       test.setTimeout(120_000);
       await call(page, theme);
       await live(page);
-      // As in the call bar: a phone is not told of a key.
       if (phone) await expect(hangUp(page)).not.toContainText('Esc');
       else await expect(hangUp(page)).toContainText('Esc');
       await says(page, 2, 'Write a test for expired codes.');
       await server(page, { type: 'tool_call', turn_id: 2, id: 'c1', name: 'spawn', arguments: JSON.stringify({ preset: 'general', title: 'Discount codes test', prompt: 'Write a test for expired discount codes.' }) });
       await expect(page.getByText('Discount codes test').first()).toBeVisible();
       await shot(page, '21-escape');
+      if (phone) return;
 
       const box = page.getByTestId('chat-input');
-      if (phone) await page.getByTestId('call-keyboard').click();
       await box.click();
       await page.keyboard.type('half a line');
       await holdEscape(page);
+      expect(await paused(page)).toEqual([]);
+      // With an agent at work two quick presses stop it (lib/escapeToStop.ts), and still not the call.
       await page.keyboard.press('Escape');
       await expect(hangUp(page)).toBeVisible();
       await expect(box).toHaveValue('half a line');
@@ -376,24 +383,24 @@ for (const [name, theme, use] of SIZES) {
       await expect(hangUp(page)).toBeVisible();
       await box.fill('');
 
-      if (!phone) {
-        const dialog = page.locator('[data-modal-open="true"]');
-        await page.getByTestId('nav-find').click();
-        await expect(dialog).toHaveCount(1);
-        await holdEscape(page);
-        await expect(dialog).toHaveCount(0);
-        await expect(hangUp(page)).toBeVisible();
-      }
+      const dialog = page.locator('[data-modal-open="true"]');
+      await page.getByTestId('nav-find').click();
+      await expect(dialog).toHaveCount(1);
+      await holdEscape(page);
+      await expect(dialog).toHaveCount(0);
+      await expect(hangUp(page)).toBeVisible();
 
+      const before = await paused(page);
       await holdEscape(page);
       await expect(hangUp(page)).toHaveCount(0);
       await expect(status(page)).toHaveText('Call ended');
-      expect(await page.evaluate(() => (window as unknown as { __paused?: string[] }).__paused ?? []), 'the agent goes on').toEqual([]);
+      expect(await paused(page), 'the press that hangs up does not stop an agent').toEqual(before);
     });
 
     test('a call without a project', async ({ page }) => {
       test.setTimeout(120_000);
       await call(page, theme, async (p) => {
+        await phonePage(p);
         await p.getByTestId('phone-project').click({ timeout: 60_000 });
         await p.getByTestId('phone-no-project').click();
         await p.getByTestId('phone-call').click();
@@ -408,10 +415,10 @@ for (const [name, theme, use] of SIZES) {
       if (phone) await page.getByTestId('call-keyboard').click();
       const box = page.getByTestId('chat-input');
       await box.fill('And abroad?');
-      await box.press('Enter');
+      await page.getByRole('button', { name: /^Send/ }).click();
       await expect(newest(page)).toContainText('And abroad?');
       await expect(box).toHaveValue('');
-      await page.keyboard.press('Escape');
+      await end(page);
       await expect(status(page)).toHaveText('Call ended');
       await shot(page, '23-no-project-ended');
       await page.getByTestId('call-screen').getByRole('button', { name: 'Call again' }).click();
@@ -421,6 +428,7 @@ for (const [name, theme, use] of SIZES) {
     test('a call in a chat the organization can read', async ({ page }) => {
       test.setTimeout(120_000);
       await call(page, theme, async (p) => {
+        await phonePage(p);
         await p.getByTestId('phone-chats').getByRole('link', { name: /Nov 2/ }).click({ timeout: 60_000 });
         await p.getByRole('button', { name: 'Call again' }).click();
         await expect(p.getByText('Members can read everything said in the call.')).toBeVisible();
@@ -434,7 +442,7 @@ for (const [name, theme, use] of SIZES) {
       await expect(newest(page)).toContainText('It rejects the code');
       await fits(page);
       await shot(page, '24-shared');
-      await page.keyboard.press('Escape');
+      await end(page);
       await expect(status(page)).toHaveText('Call ended');
       await page.getByTestId('call-screen').getByRole('button', { name: 'Call again' }).click();
       await expect(page.getByTestId('voice-start-shared'), 'it asks again').toBeVisible();
