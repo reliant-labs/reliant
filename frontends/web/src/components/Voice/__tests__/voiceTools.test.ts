@@ -173,6 +173,12 @@ describe("voice tools", () => {
     expect(prompt).toContain("If the user then asks for it themselves, it is their request: do it.");
   });
 
+  it("holds the person's rules before what the voice never does, and never speaks of adding to the work", () => {
+    const prompt = frontAgentPrompt({ project: "landing", instructions: "<how>", context: "<rules>" });
+    expect(prompt).toContain("<how>\n\n<rules>\n\nWhat you never do yourself:");
+    for (const p of [prompt, frontAgentPrompt({ project: null, ordinary: true })]) expect(p).not.toMatch(/to add to work/i);
+  });
+
   it("the prompt of a continued call carries its earlier turns", () => {
     const prompt = frontAgentPrompt({ project: "landing", earlier: ["You: start the deploy", "Reliant: On it."] });
     expect(prompt).toContain("Earlier in this call");

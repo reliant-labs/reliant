@@ -14,7 +14,9 @@
 # is counted too. VOICE_EVAL_OUT=<file> saves the conversations.
 # VOICE_EVAL_CASES=<regexp> picks cases by id, and VOICE_EVAL_LISTS=<regexp>
 # lists by name. VOICE_EVAL_TEMPERATURE=<n> sets the temperature; without it
-# none is sent. A DEV script: it calls live models, which costs money, and is
+# none is sent. VOICE_EVAL_TAG=moderate asks that tag's first gateway model
+# instead, and VOICE_EVAL_RULES=<file> gives the calls that file as the project's
+# reliant.md. A DEV script: it calls live models, which costs money, and is
 # part of no gate.
 #
 # With VOICE_EVAL_URL and VOICE_EVAL_KEY set it uses that OpenAI-compatible

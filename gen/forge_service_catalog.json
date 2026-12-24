@@ -50346,6 +50346,11 @@
               "Name": "seen_by_others",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "context",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "RunLightToolRequest": [
@@ -50459,6 +50464,10 @@
             {
               "name": "seen_by_others",
               "kind": "bool"
+            },
+            {
+              "name": "context",
+              "kind": "string"
             }
           ],
           "reliant.v1.RunLightToolRequest": [
@@ -100547,6 +100556,19 @@
     },
     {
       "consumer": "LightTool",
+      "field": "Memory",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Memory",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
       "field": "Orgs",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Orgs",
       "methods": [],
@@ -100575,6 +100597,17 @@
       "consumer": "LightTool",
       "field": "Rows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Rows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "RuleFiles",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.RuleFiles",
       "methods": [],
       "candidates": [],
       "providers": [

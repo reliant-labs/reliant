@@ -42,6 +42,12 @@ function setup(opts: { tools?: typeof LIST; list?: LightToolClient["listLightToo
 const names = async (t: ReturnType<typeof setup>) => (await t.tools.prepare()).definitions.map((d) => d.name);
 
 describe("light tools", () => {
+  it("passes on what the server says of the person, and nothing from a server that says nothing", async () => {
+    const told = setup({ list: async () => create(ListLightToolsResponseSchema, { tools: LIST, context: "<rules>" }) });
+    expect((await told.tools.prepare()).context).toBe("<rules>");
+    expect((await setup().tools.prepare()).context).toBe("");
+  });
+
   it("offers the server's list in its order, with its words, and its instructions", async () => {
     const { definitions, instructions } = await setup().tools.prepare();
     expect(definitions.map((d) => d.name)).toEqual(LIST.map((t) => t.name));

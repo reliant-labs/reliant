@@ -640,6 +640,20 @@ holds after a spoken update, which quotes sub-agents, questions and approvals,
 and from the start of a call until the person's first words, because the prompt
 may hold what was said or written before.
 
+**What the voice is told of the person** (`context`, `context.go`): their rule
+files and what Reliant remembers, so that a preference written or saved once
+holds on calls too. It is what their agents get, read the same way: the global
+`reliant.md` and the project's, then each repository's that fits whole (the
+others are named, for `read_file`), without forge's framework guide, then the
+core memory facts. The files are the ones their own machine synced, else the
+project's record without its global file, which may be another member's. The
+rule files are cut at `maxRuleChars`, since the model reads them again before
+each reply. In a chat others can see, the global file and personal facts are
+left out; a chat whose agent excludes ambient memory gets nothing. A general
+conversation gets the facts and no files. What cannot be read in 2 seconds is
+left out, and the call starts. The prompt puts it before what the voice never
+does itself, which no rule file lifts.
+
 The voice server refuses such a call too, when it knows the classes the app
 sends with the tools. The app does not rely on that (`lightTools.ts`).
 
@@ -931,10 +945,10 @@ still open (#5436).
   at call start so the wait usually overlaps the first exchange, and a spawn not
   confirmed within ~15 s returns `pending` (Reliant has it) rather than
   failing.
-- **Memory is only used on request.** The voice can `recall` and `remember`,
-  but nothing is learned from a call by itself: memory's `voice` source kind is
-  still unwritten ([memory](memory.md)), and the brief's
-  `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
+- **Nothing is learned from a call by itself.** The voice is told what Reliant
+  remembers and can `recall` and `remember`, but saves only what it is asked to:
+  memory's `voice` source kind is still unwritten ([memory](memory.md)), and the
+  brief's `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
 - **Not in scope, by ruling:** no subscription voice, no phone calls or
   Twilio, in-app only, no fallback vendors.
 
