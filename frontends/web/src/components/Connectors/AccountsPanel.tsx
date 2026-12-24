@@ -27,8 +27,9 @@ import {
 } from "@/hooks/connection-queries";
 import type { Trigger } from "@/hooks/trigger-model";
 import { UNPINNED_REFUSED_FROM, unpinnedNotice } from "@/lib/allowedHosts";
-import { automationsByConnection, isUnpinned, providerName, reauthSentence, testFailureSentence, usedBySentence } from "@/lib/connectors";
+import { automationsByConnection, isUnpinned, providerName, reauthSentence, testFailureSentence, usedBySentence, type LinkedAccount } from "@/lib/connectors";
 import { methodsUnavailableHere } from "@/lib/integrationAvailability";
+import { settingsPath } from "@/lib/paths";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 
 import Button from "../forge-ui/button";
@@ -47,6 +48,8 @@ export function AccountsPanel({
   name,
   integration,
   connections,
+  linked,
+  installUrl,
   triggers,
   org,
   account,
@@ -55,6 +58,9 @@ export function AccountsPanel({
   name: string;
   integration?: Integration;
   connections: readonly Connection[];
+  /** The account linked to the person's Reliant account, managed in Settings. */
+  linked?: LinkedAccount;
+  installUrl?: string;
   triggers: readonly Trigger[];
   org?: OwnerOrg;
   account: ConnectAccount;
@@ -70,6 +76,14 @@ export function AccountsPanel({
         {STARTS_WORKFLOWS.has(integrationId) ? " and can start workflows." : "."}
       </PanelHeading>
       <ul className="divide-y divide-border-subtle rounded-lg border border-border bg-background" aria-label={`${name} accounts`}>
+        {linked && (
+          <LinkedAccountRow
+            linked={linked}
+            name={name}
+            installUrl={installUrl}
+            savedDefault={connections.some((connection) => connection.ownerKind === "user" && connection.isDefault)}
+          />
+        )}
         {connections.map((connection) => (
           <AccountRow
             key={connection.id}
@@ -96,7 +110,7 @@ export function AccountsPanel({
           variant="outline"
           size="sm"
           leftIcon={<Plus />}
-          onClick={() => account.connect(integration)}
+          onClick={() => account.connect(integration, { another: !!linked })}
           aria-label={`Add another ${name} account`}
           className="max-sm:w-full touch:min-h-11"
         >
@@ -104,6 +118,49 @@ export function AccountsPanel({
         </Button>
       )}
     </section>
+  );
+}
+
+/** Nothing to test, rename or remove here: it belongs to the Reliant account. */
+function LinkedAccountRow({
+  linked,
+  name,
+  installUrl,
+  savedDefault,
+}: {
+  linked: LinkedAccount;
+  name: string;
+  installUrl?: string;
+  /** A saved default account is used ahead of this one. */
+  savedDefault: boolean;
+}) {
+  const status = linked.needsReconnect ? STATUS_BADGE.needs_reauth : linked.needsInstall ? STATUS_BADGE.needs_setup : null;
+  return (
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3" data-testid="linked-account">
+      <div className="min-w-0 flex-[1_1_16rem]">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="min-w-0 break-words text-ui font-medium text-foreground">{linked.login ?? `Your ${name} account`}</span>
+          {status && <WorkflowBadge label={status.label} variant={status.variant} />}
+        </div>
+        <p className="mt-0.5 text-meta text-muted-foreground">You, in all projects · Linked to your Reliant account</p>
+        <p className="mt-0.5 text-meta text-muted-foreground">
+          {savedDefault ? "Steps that name no account use your saved default ahead of this one." : `Steps that name only ${name} use it.`}
+        </p>
+        {linked.needsInstall && (
+          <p className="mt-0.5 text-meta text-warning-ink">
+            The Reliant GitHub App isn’t installed on any of your accounts, so it can’t reach your repositories.{" "}
+            {installUrl && (
+              <a href={installUrl} target="_blank" rel="noreferrer" className="font-medium text-primary-ink hover:underline">
+                Install it on GitHub
+              </a>
+            )}
+          </p>
+        )}
+      </div>
+      <a href={settingsPath("git-connections")} className="inline-flex shrink-0 items-center text-ui font-medium text-primary-ink hover:underline touch:min-h-11">
+        Manage in Settings → GitHub
+      </a>
+    </li>
   );
 }
 

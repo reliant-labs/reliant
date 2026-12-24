@@ -24,7 +24,7 @@ import { toast } from "sonner";
 
 import { connectionErrorMessage } from "@/hooks/connection-queries";
 import { useNarrowViewport } from "@/hooks/useNarrowViewport";
-import { productsSentence, searchConnectors, type AddEntry, type Connector } from "@/lib/connectors";
+import { hasAccount, productsSentence, searchConnectors, type AddEntry, type Connector } from "@/lib/connectors";
 import { productGroups } from "@/lib/integrationProducts";
 import { connectorsPath } from "@/lib/paths";
 
@@ -122,12 +122,13 @@ export function ConnectorsView() {
   };
 
   const panel = (connector: Connector) => {
+    const accountHalf = hasAccount(connector);
     const group = products.find((entry) => entry.owner.id === connector.key);
     const toolPanels = connector.servers.map((server) => (
       <ToolPanel
         key={server.name}
         server={server}
-        title={connector.connections.length > 0 || connector.servers.length > 1 ? server.name : connector.name}
+        title={accountHalf || connector.servers.length > 1 ? server.name : connector.name}
         projectName={projectName}
         machine={data.machineName(server.daemonId)}
         recommendedByName={recommendedByName}
@@ -137,12 +138,14 @@ export function ConnectorsView() {
     ));
     return (
       <>
-        {connector.connections.length > 0 && (
+        {accountHalf && (
           <AccountsPanel
             integrationId={connector.key}
             name={connector.name}
             integration={connector.integration}
             connections={connector.connections}
+            linked={connector.linked}
+            installUrl={data.githubInstallUrl}
             triggers={data.triggers}
             org={org}
             account={account}
@@ -150,7 +153,7 @@ export function ConnectorsView() {
         )}
         {connector.connections.length > 0 && group && <IntegrationProducts group={group} connections={mine} />}
         {toolPanels.length > 0 && (
-          <div className={connector.connections.length > 0 ? "space-y-5 border-t border-border-subtle pt-4" : "space-y-5"}>{toolPanels}</div>
+          <div className={accountHalf ? "space-y-5 border-t border-border-subtle pt-4" : "space-y-5"}>{toolPanels}</div>
         )}
         {connector.mcpEntry && (
           <OtherWays>
@@ -191,6 +194,9 @@ export function ConnectorsView() {
     <>
       {accounts.error && (
         <LoadError title="Couldn’t load your accounts." detail={connectionErrorMessage(accounts.error)} onRetry={accounts.retry} />
+      )}
+      {data.githubError && (
+        <LoadError title="Couldn’t check your GitHub account." detail="It may already be linked to your Reliant account." onRetry={data.githubError.retry} />
       )}
       {tools.error && (
         <LoadError

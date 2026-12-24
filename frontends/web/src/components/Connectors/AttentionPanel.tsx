@@ -10,6 +10,7 @@ import { AlertTriangle, Trash2 } from "lucide-react";
 
 import { MCPAttentionFix, MCPAttentionSeverity } from "@/hooks/mcp-queries";
 import { providerName, reauthSentence, type AttentionItem } from "@/lib/connectors";
+import { settingsPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
 import Button from "../forge-ui/button";
@@ -53,6 +54,8 @@ export function AttentionPanel({
           <li key={item.key} className="flex items-center gap-3 px-4 py-3" data-testid={`attention-${item.key}`}>
             {item.kind === "server" ? (
               <ServerItem item={item} actions={actions} onRemoved={onRemoved} />
+            ) : item.kind === "linked" ? (
+              <LinkedItem name={item.name} />
             ) : (
               <AccountItem item={item} orgName={orgName} account={account} />
             )}
@@ -127,6 +130,20 @@ function ServerItem({
           Remove
         </Button>
       )}
+    </>
+  );
+}
+
+function LinkedItem({ name }: { name: string }) {
+  return (
+    <>
+      <ConnectorMark icon={{ integrationId: "github" }} name={name} />
+      <Words name={name} reason="Needs sign-in again">
+        The account linked to your Reliant account stopped working.
+      </Words>
+      <a href={settingsPath("git-connections")} className="inline-flex shrink-0 items-center text-ui font-medium text-primary-ink hover:underline touch:min-h-11">
+        Reconnect in Settings
+      </a>
     </>
   );
 }

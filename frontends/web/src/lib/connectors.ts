@@ -98,6 +98,19 @@ export type ConnectorStatus =
   | "unknown"
   | "connected";
 
+/**
+ * An account that is no saved connection: on a hosted deployment, GitHub is
+ * the account linked to the person's Reliant account (the delegated method),
+ * and nothing about it is stored as a Connection.
+ */
+export interface LinkedAccount {
+  /** Unset when GitHub could not be asked. */
+  login?: string;
+  needsReconnect: boolean;
+  /** The GitHub App is installed nowhere, so no repository is in reach. */
+  needsInstall: boolean;
+}
+
 /** Where one half of a connector works, and whether it needs a machine. */
 export interface Reach {
   kind: "you" | "org" | "you-and-org" | "machine" | "project";
@@ -116,6 +129,8 @@ export interface Connector {
   icon: { integrationId?: string; serverName?: string };
   /** The accounts, the person's own first (default first, then by name), then the org's. */
   connections: Connection[];
+  /** The account linked to the person's Reliant account, if this service uses it. */
+  linked?: LinkedAccount;
   /** Products that use this service's connection (Google Docs through Google). */
   products: Integration[];
   /** The MCP servers that are this service. */
@@ -134,6 +149,7 @@ export interface Connector {
 
 export type AttentionItem =
   | { kind: "server"; key: string; connectorKey: string; name: string; server: MCPServer & { attention: NonNullable<MCPServer["attention"]> } }
+  | { kind: "linked"; key: string; connectorKey: string; name: string }
   | {
       kind: "account";
       key: string;
@@ -180,6 +196,8 @@ export interface ConnectorsInput {
   projectName?: string;
   /** A machine's name, or undefined when it isn't known. Never a guess. */
   machineName: (daemonId: string) => string | undefined;
+  /** Set only where GitHub is delegated and an account is linked. */
+  linkedGitHub?: LinkedAccount;
 }
 
 export interface ConnectorsModel {
@@ -315,8 +333,18 @@ const STATUS_ORDER: readonly ConnectorStatus[] = [
 const worstStatus = (statuses: readonly ConnectorStatus[]): ConnectorStatus =>
   [...statuses].sort((a, b) => STATUS_ORDER.indexOf(a) - STATUS_ORDER.indexOf(b))[0] ?? "connected";
 
-function accountReach(connections: readonly Connection[], orgName: string): Reach[] {
-  const mine = connections.some((c) => c.ownerKind === "user");
+function linkedStatus(linked: LinkedAccount): ConnectorStatus {
+  if (linked.needsReconnect) return "needs_reauth";
+  return linked.needsInstall ? "needs_setup" : "connected";
+}
+
+/** Whether a connector has an account half to show. */
+export function hasAccount(connector: Pick<Connector, "connections" | "linked">): boolean {
+  return connector.connections.length > 0 || !!connector.linked;
+}
+
+function accountReach(connections: readonly Connection[], orgName: string, linked: boolean): Reach[] {
+  const mine = linked || connections.some((c) => c.ownerKind === "user");
   const org = connections.some((c) => c.ownerKind === "org");
   if (mine && org) return [{ kind: "you-and-org", label: `You and everyone at ${orgName}`, needsMachine: false }];
   if (org) return [{ kind: "org", label: `Everyone at ${orgName}`, needsMachine: false }];
@@ -335,15 +363,16 @@ function toolCount(n: number): string {
 }
 
 function detailOf(connector: Omit<Connector, "detail" | "reach">, used: Map<string, Trigger[]>, machine: string | undefined): string {
-  const { connections, servers, custom, status } = connector;
-  if (connections.length > 0 && servers.length > 0) {
-    const accounts = connections.length === 1 ? "1 account" : `${connections.length} accounts`;
+  const { connections, linked, servers, custom, status } = connector;
+  const names = [...(linked ? [linked.login ?? "your linked account"] : []), ...connections.map(accountName)];
+  if (names.length > 0 && servers.length > 0) {
+    const accounts = names.length === 1 ? "1 account" : `${names.length} accounts`;
     return `${accounts} and ${servers.length === 1 ? "an MCP server" : `${servers.length} MCP servers`}`;
   }
-  if (connections.length > 1) {
-    const names = connections.map(accountName);
+  if (names.length > 1) {
     return names.length <= 3 ? `${names.length} accounts: ${names.join(", ")}` : `${names.length} accounts`;
   }
+  if (linked) return [linked.login, "Linked to your Reliant account"].filter(Boolean).join(" · ");
   if (connections.length === 1) {
     return [accountName(connections[0]!), usedBySentence(used.get(connections[0]!.id) ?? [])].filter(Boolean).join(" · ");
   }
@@ -356,7 +385,7 @@ function detailOf(connector: Omit<Connector, "detail" | "reach">, used: Map<stri
 // ── The model ───────────────────────────────────────────────────────────────
 
 export function buildConnectors(input: ConnectorsInput): ConnectorsModel {
-  const { connections, integrations, servers, recommended, automations, org, machineName } = input;
+  const { connections, integrations, servers, recommended, automations, org, machineName, linkedGitHub } = input;
   const projectName = input.projectName || "this project";
   const orgName = org?.name || "your organization";
   const used = automationsByConnection(automations);
@@ -381,8 +410,10 @@ export function buildConnectors(input: ConnectorsInput): ConnectorsModel {
 
   const connectable = connectableIntegrations(integrations);
   const offered = new Set(connectable.filter((i) => !methodsUnavailableHere(i.methods)).map((i) => i.id));
+  const linkedOf = (id: string) => (id === "github" ? linkedGitHub : undefined);
+  const isConnected = (id: string) => accountsOf.has(id) || !!linkedOf(id);
   /** Whether a service has an account half at all, here and now. */
-  const hasAccountHalf = (id: string) => offered.has(id) || accountsOf.has(id);
+  const hasAccountHalf = (id: string) => offered.has(id) || isConnected(id);
 
   const serversOfService = new Map<string, MCPServer[]>();
   const ownServers: MCPServer[] = [];
@@ -405,11 +436,12 @@ export function buildConnectors(input: ConnectorsInput): ConnectorsModel {
   const assemble = (base: Omit<Connector, "detail" | "reach" | "status">): Connector => {
     const status = worstStatus([
       ...base.connections.map(connectionStatus),
+      ...(base.linked ? [linkedStatus(base.linked)] : []),
       ...base.servers.map((server) => serverStatus(server, server.recommendedName ? entryByName.get(server.recommendedName) : undefined)),
     ]);
     const silent = base.servers.find((server) => isMcpServerStatusUnknown(server));
     const machine = silent?.daemonId ? machineName(silent.daemonId) : undefined;
-    const reach: Reach[] = accountReach(base.connections, orgName);
+    const reach: Reach[] = accountReach(base.connections, orgName, !!base.linked);
     for (const server of base.servers) {
       const label = serverReachLabel(server, projectName, server.daemonId ? machineName(server.daemonId) : undefined);
       if (reach.some((r) => r.needsMachine && r.label === label)) continue;
@@ -420,7 +452,7 @@ export function buildConnectors(input: ConnectorsInput): ConnectorsModel {
   };
 
   const connectors: Connector[] = [];
-  for (const id of new Set([...accountsOf.keys(), ...serversOfService.keys()])) {
+  for (const id of new Set([...accountsOf.keys(), ...(linkedGitHub ? ["github"] : []), ...serversOfService.keys()])) {
     const integration = integrationById.get(id);
     const mcpEntry = otherWayOf.get(id);
     const own = serversOfService.get(id) ?? [];
@@ -431,6 +463,7 @@ export function buildConnectors(input: ConnectorsInput): ConnectorsModel {
         integration,
         icon: { integrationId: id },
         connections: sortedConnections(accountsOf.get(id) ?? []),
+        linked: linkedOf(id),
         products: productsOf.get(id) ?? [],
         servers: own,
         mcpEntry,
@@ -462,7 +495,7 @@ export function buildConnectors(input: ConnectorsInput): ConnectorsModel {
   connectors.sort(
     (a, b) =>
       problem(a) - problem(b) ||
-      Number(a.connections.length === 0) - Number(b.connections.length === 0) ||
+      Number(!hasAccount(a)) - Number(!hasAccount(b)) ||
       a.name.localeCompare(b.name),
   );
 
@@ -477,6 +510,9 @@ export function buildConnectors(input: ConnectorsInput): ConnectorsModel {
     attention.push({ kind: "server", key: `server:${server.name}`, connectorKey: connector.key, name: connector.name, server });
   }
   for (const connector of connectors) {
+    if (connector.linked?.needsReconnect) {
+      attention.push({ kind: "linked", key: `linked:${connector.key}`, connectorKey: connector.key, name: connector.name });
+    }
     for (const connection of connector.connections) {
       if (connection.status !== "needs_reauth") continue;
       attention.push({
@@ -493,7 +529,7 @@ export function buildConnectors(input: ConnectorsInput): ConnectorsModel {
   }
 
   const accounts: AddEntry[] = connectable
-    .filter((i) => offered.has(i.id) && !accountsOf.has(i.id) && !serversOfService.has(i.id))
+    .filter((i) => offered.has(i.id) && !isConnected(i.id) && !serversOfService.has(i.id))
     .sort(byAccountOrder)
     .map((integration) => {
       const mcpEntry = otherWayOf.get(integration.id);
@@ -574,6 +610,7 @@ export function searchConnectors(model: ConnectorsModel, query: string): Connect
       c.integration ? BLURBS[c.integration.id] : undefined,
       ...c.products.map((p) => p.displayName),
       ...c.connections.flatMap((connection) => [connection.name, connection.accountLabel]),
+      c.linked?.login,
       ...c.servers.map((server) => server.name),
       c.custom ? "custom" : undefined,
     ]),

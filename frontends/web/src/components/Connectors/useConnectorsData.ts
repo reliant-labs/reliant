@@ -17,6 +17,7 @@ import {
 } from "@/hooks/connection-queries";
 import { useMcpRecommended, useMcpServers, type MCPServer, type RecommendedServer } from "@/hooks/mcp-queries";
 import { useTriggers } from "@/hooks/trigger-queries";
+import { useGitHubCredential } from "@/hooks/useGitHubCredential";
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
 import { useActiveOrg } from "@/hooks/useOrgs";
 import { buildConnectors } from "@/lib/connectors";
@@ -39,6 +40,18 @@ export function useConnectorsData() {
   const { active: activeOrg } = useActiveOrg();
   const servers = useMcpServers(projectId);
   const recommended = useMcpRecommended(projectId);
+
+  // Where GitHub is delegated, the account is the one linked to the person's
+  // Reliant account: no connection row says so.
+  const delegatedGitHub = !!integrations.data?.some(
+    (integration) => integration.id === "github" && integration.methods.some((method) => method.kind === "delegated" && method.available),
+  );
+  const github = useGitHubCredential({ enabled: delegatedGitHub });
+  const githubLinked = delegatedGitHub && github.hasToken;
+  const githubLogin = github.accountLogin;
+  const githubNeedsReconnect = github.health === "needsReconnect" || github.health === "expired";
+  const githubNeedsInstall = github.kind === "github_app" && github.installations.length === 0;
+  const githubChecking = delegatedGitHub && github.isLoading;
 
   const serverList = servers.data ?? NO_SERVERS;
   // Machines are read only to name the ones a server says it is on.
@@ -63,8 +76,9 @@ export function useConnectorsData() {
           const machine = daemons.data?.find((entry) => entry.daemonId === daemonId);
           return machine ? machineDisplayName(machine) : undefined;
         },
+        linkedGitHub: githubLinked ? { login: githubLogin, needsReconnect: githubNeedsReconnect, needsInstall: githubNeedsInstall } : undefined,
       }),
-    [connections.data, integrations.data, serverList, recommended.data, triggers.data, orgId, orgName, canAdminister, project?.name, daemons.data],
+    [connections.data, integrations.data, serverList, recommended.data, triggers.data, orgId, orgName, canAdminister, project?.name, daemons.data, githubLinked, githubLogin, githubNeedsReconnect, githubNeedsInstall],
   );
 
   const accountsError = connections.error ?? integrations.error;
@@ -85,8 +99,8 @@ export function useConnectorsData() {
     recommended: recommended.data ?? NO_RECOMMENDED,
     triggers: triggers.data ?? [],
     accounts: {
-      loading: connections.isLoading || integrations.isLoading,
-      loaded: connections.isSuccess && integrations.isSuccess,
+      loading: connections.isLoading || integrations.isLoading || githubChecking,
+      loaded: connections.isSuccess && integrations.isSuccess && !githubChecking,
       /** Set only while there is no retry in flight. */
       error: accountsError && !connections.isFetching && !integrations.isFetching ? accountsError : null,
       retry: () => {
@@ -94,6 +108,9 @@ export function useConnectorsData() {
         void integrations.refetch();
       },
     },
+    /** The linked account could not be read, so whether GitHub is connected is unknown. */
+    githubError: delegatedGitHub && github.isError ? { retry: () => void github.refresh() } : null,
+    githubInstallUrl: github.installUrl,
     tools: {
       loading: !!projectId && !toolsLoaded && (servers.isFetching || recommended.isFetching),
       loaded: toolsLoaded,

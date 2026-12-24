@@ -27,18 +27,33 @@ export interface OwnerOrg {
   canAdminister: boolean;
 }
 
-function connectTargetOf(integration: Integration): ConnectIntegrationTarget {
+/**
+ * `saved`: the account must be a connection of its own (an org's, or one more
+ * beside the linked account), which the delegated method never makes. It is
+ * left out where there is another way to connect.
+ */
+function connectTargetOf(integration: Integration, saved = false): ConnectIntegrationTarget {
+  const stored = integration.methods.filter((method) => method.kind !== "delegated");
+  const methods = saved && stored.some((method) => method.kind !== "none" && method.available) ? stored : integration.methods;
   return {
     integrationId: integration.id,
     displayName: integration.displayName,
     icon: integration.id,
-    connection: { methods: integration.methods, params: integration.params, requiresAllowedHosts: integration.requiresAllowedHosts ?? false },
+    connection: { methods, params: integration.params, requiresAllowedHosts: integration.requiresAllowedHosts ?? false },
   };
 }
 
+/** Whether there is anything an organization could save: a method that is not the person's own linked account. */
+function canBeShared(integration: Integration): boolean {
+  return integration.methods.some((method) => method.available && method.kind !== "delegated" && method.kind !== "none");
+}
+
 export interface ConnectAccount {
-  /** Add an account to `integration`, asking who it is for where that is a choice. */
-  connect: (integration: Integration) => void;
+  /**
+   * Add an account to `integration`, asking who it is for where that is a
+   * choice. `another` is one more beside the linked account.
+   */
+  connect: (integration: Integration, options?: { another?: boolean }) => void;
   /** "Duplicate with new hosts": a new account named like `connection`, for the same owner. */
   duplicate: (integration: Integration, connection: Connection) => void;
   /** The deployment refused an org connection: say so, and stop offering it. */
@@ -47,7 +62,7 @@ export interface ConnectAccount {
 }
 
 export function useConnectAccount(org: OwnerOrg | undefined): ConnectAccount {
-  const [asking, setAsking] = useState<Integration | null>(null);
+  const [asking, setAsking] = useState<{ integration: Integration; another: boolean } | null>(null);
   const [target, setTarget] = useState<{ target: ConnectIntegrationTarget; forOrg: boolean } | null>(null);
   const [orgDisabled, setOrgDisabled] = useState(false);
   const canShare = !!org?.canAdminister && !orgDisabled;
@@ -58,20 +73,26 @@ export function useConnectAccount(org: OwnerOrg | undefined): ConnectAccount {
   };
 
   return {
-    connect: (integration) => {
-      if (canShare) setAsking(integration);
-      else open(connectTargetOf(integration), false);
+    connect: (integration, options) => {
+      const another = !!options?.another;
+      if (canShare && canBeShared(integration)) setAsking({ integration, another });
+      else open(connectTargetOf(integration, another), false);
     },
     duplicate: (integration, connection) =>
       open(
-        { ...connectTargetOf(integration), duplicateOf: { name: connection.name || integration.displayName } },
+        { ...connectTargetOf(integration, true), duplicateOf: { name: connection.name || integration.displayName } },
         connection.ownerKind === "org",
       ),
     orgDisabled,
     dialogs: (
       <>
         {asking && org && (
-          <WhoCanUseIt integration={asking} orgName={org.name} onCancel={() => setAsking(null)} onContinue={(forOrg) => open(connectTargetOf(asking), forOrg)} />
+          <WhoCanUseIt
+            integration={asking.integration}
+            orgName={org.name}
+            onCancel={() => setAsking(null)}
+            onContinue={(forOrg) => open(connectTargetOf(asking.integration, forOrg || asking.another), forOrg)}
+          />
         )}
         <ConnectIntegrationDialog
           target={target?.target ?? null}
