@@ -6,6 +6,7 @@ package selfupdate
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -85,10 +86,19 @@ func requireCounterOutput(t *testing.T, out string) {
 // background starts c with run_in_background and returns its process id.
 func (c counter) background() string {
 	c.d.t.Helper()
-	r := c.d.result(c.d.tool(tools.ShellToolName, map[string]any{"command": c.command(), "run_in_background": true}, toolOpts{}), testkit.DefaultWaitTimeout)
+	return c.d.background(c.command(), nil)
+}
+
+// background starts command with run_in_background and input added to the
+// call, and returns its process id.
+func (d *daemon) background(command string, input map[string]any) string {
+	d.t.Helper()
+	call := map[string]any{"command": command, "run_in_background": true}
+	maps.Copy(call, input)
+	r := d.result(d.tool(tools.ShellToolName, call, toolOpts{}), testkit.DefaultWaitTimeout)
 	var out tools.BashBackgroundOutput
 	if err := json.Unmarshal([]byte(r.GetContent()), &out); err != nil || out.ProcessID == "" {
-		c.d.t.Fatalf("no background process: %v", r)
+		d.t.Fatalf("no background process: %v", r)
 	}
 	return out.ProcessID
 }
@@ -257,6 +267,96 @@ func TestAHungBuildIsReverted(t *testing.T) {
 	c.requireFinishes(process)
 }
 
+// credentialsNone is the input of a command that runs without the daemon's
+// credentials, in the credential sandbox.
+var credentialsNone = map[string]any{"credentials": "none"}
+
+// sandboxedCounter starts c as a credentials-none background process, which
+// checks that it cannot read the daemon's credential when it starts and again
+// when it ends, on stderr.
+func (c counter) sandboxedCounter() string {
+	c.d.t.Helper()
+	hidden := fmt.Sprintf(`if [ -e '%s' ]; then echo CREDENTIAL IN REACH >&2; exit 99; fi; `, filepath.Join(c.d.home, ".reliant", "daemon.json"))
+	return c.d.background(hidden+strings.Replace(c.command(), `echo "end`, hidden+`echo "end`, 1), credentialsNone)
+}
+
+// requireDiesWithTheDaemon SIGKILLs the daemon and checks its credentials-none
+// commands go with it. They ignore SIGTERM and write nothing, so only their
+// sandbox ends them. started are the ones started before the daemon's last
+// swap or revert; one more is started now.
+func (d *daemon) requireDiesWithTheDaemon(started ...string) {
+	d.t.Helper()
+	started = append(started, d.silent())
+	var procs []journaled
+	for _, id := range started {
+		j := d.journaled(id)
+		if !j.running() {
+			d.t.Fatalf("%s is not running: %+v", id, j)
+		}
+		procs = append(procs, j)
+	}
+	if err := d.run.process.Kill(); err != nil {
+		d.t.Fatal(err)
+	}
+	d.waitExit()
+	for i, j := range procs {
+		testkit.Eventually(d.t, started[i]+" ends with the daemon", func() bool { return !j.running() })
+	}
+}
+
+// silent is a credentials-none background process that never ends by itself.
+func (d *daemon) silent() string {
+	d.t.Helper()
+	id := d.background(`trap '' TERM; echo up; exec sleep 3600`, credentialsNone)
+	d.waitOutput(id, 1)
+	return id
+}
+
+// A credentials-none background process runs on across a good swap in the same
+// sandbox, and still dies with the daemon when the daemon is killed.
+func TestCredentialsNoneBackgroundProcessCrossesASwap(t *testing.T) {
+	slow(t)
+	requireSandbox(t)
+	d := startDaemon(t, daemonOpts{})
+	c, silent := d.counter("none"), d.silent()
+	process := c.sandboxedCounter()
+	d.waitOutput(process, 5)
+	child := d.journaled(process)
+	before, _ := d.output(process)
+
+	d.swap()
+	if after := d.journaled(process); after != child || !after.running() {
+		t.Fatalf("the process was %+v and is %+v", child, after)
+	}
+	d.waitOutput(process, lineCount(before)+20)
+	c.requireFinishes(process)
+	d.requireDiesWithTheDaemon(silent)
+}
+
+// So it does across a swap that is reverted.
+func TestCredentialsNoneBackgroundProcessCrossesARevert(t *testing.T) {
+	slow(t)
+	requireSandbox(t)
+	d := startDaemon(t, daemonOpts{confirmWithin: 3 * time.Second})
+	c, silent := d.counter("none"), d.silent()
+	process := c.sandboxedCounter()
+	d.waitOutput(process, 5)
+	child := d.journaled(process)
+	before, _ := d.output(process)
+
+	d.publish(hang)
+	d.requireImage(2, oldVersion)
+	if !strings.Contains(d.logs(), newVersion+" did not confirm within its deadline") {
+		t.Fatal("the watchdog did not revert the new build")
+	}
+	if after := d.journaled(process); after != child || !after.running() {
+		t.Fatalf("the process was %+v and is %+v", child, after)
+	}
+	d.waitOutput(process, lineCount(before)+20)
+	c.requireFinishes(process)
+	d.requireDiesWithTheDaemon(silent)
+}
+
 // What a build that crashes at its start does. Nothing restarts an
 // unsupervised daemon, so it stays down, and the process it was handed ends at
 // its next line of output: a crash closes the pipes it writes to. Two starts
@@ -371,7 +471,7 @@ func requireSandbox(t *testing.T) {
 
 func TestCredentialsNoneCommandCrossesASwap(t *testing.T) {
 	slow(t)
-	notYet(t, "a credentials-none command dies with the daemon image that started it")
+	notYet(t, "a swap does not interrupt or carry over a running tool call, so it is declined while one runs")
 	requireSandbox(t)
 	d := startDaemon(t, daemonOpts{})
 	d.counter("credentials-none").requireForeground(map[string]any{"credentials": "none"}, d.swap)
