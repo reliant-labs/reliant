@@ -36,16 +36,25 @@ vi.mock("@/hooks/project-queries", async (original) => ({
   ...(await original<typeof import("@/hooks/project-queries")>()),
   useProjects: () => ({ projects: PROJECTS, isLoading: false, error: null, refetch: () => {} }),
 }));
+const groupOf = (id: string, memberIds: string[]): ScopeGroup => ({
+  id, name: id, visibility: "org", membership: "explicit", tagRule: [], memberIds, canEdit: true,
+});
+const seen = vi.hoisted(() => ({ groups: undefined as ScopeGroup[] | undefined }));
+vi.mock("@/hooks/project-group-queries", async (original) => ({
+  ...(await original<typeof import("@/hooks/project-group-queries")>()),
+  useProjectGroups: () => ({ groups: seen.groups, available: true }),
+}));
 
+import type { ScopeGroup } from "@/lib/projectGroups";
 import { mobileNewChatSearchSchema, PROJECTS_CARRIED } from "@/routeSchemas";
-import { scopeDefault } from "@/lib/urlState/shellScope";
-import { publishShellScope, resetShellScopeForTests, shellScopeNow } from "@/lib/urlState/shellScopeStore";
+import { lensDefault, scopeDefault, type ShellScope } from "@/lib/urlState/shellScope";
+import { chatScopeOf, publishShellScope, resetShellScopeForTests, shellScopeNow, useShellScopeStore } from "@/lib/urlState/shellScopeStore";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
 import { useChatStore } from "@/store/chatStore";
 import { useProjectStore } from "@/store/projectStore";
 
 import { MobileScopeSync } from "../MobileScopeSync";
-import { chatScopeOfSearch } from "../mobileScope";
+import { mobileViewOf } from "../mobileScope";
 
 let router: AnyRouter;
 const selectProject = vi.fn();
@@ -83,6 +92,7 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   resetShellScopeForTests();
+  seen.groups = [groupOf("g1", ["p1", "p2"]), groupOf("g-one", ["p3"])];
   useActiveOrgStore.setState({ userId: "u1", effectiveId: "o1" } as never);
   useProjectStore.setState({ currentProject: PROJECTS[0] as never });
   selectProject.mockReset();
@@ -101,14 +111,59 @@ afterEach(() => {
 
 describe("MobileScopeSync", () => {
   it("keeps multi-project list/search cache scopes distinct from all projects", async () => {
-    expect(chatScopeOfSearch({ projects: "p2,p1" })).toBe("projects:p1,p2");
-    expect(chatScopeOfSearch({ projects: "p1" })).toBe("p1");
-    expect(chatScopeOfSearch({ projects: "all" })).toBeNull();
+    const cacheScope = (scope: ShellScope) => chatScopeOf(mobileViewOf(scope, undefined, [], PROJECTS).scope);
+    expect(cacheScope({ mode: "many", projectIds: ["p2", "p1"] })).toBe("projects:p1,p2");
+    expect(cacheScope({ mode: "one", projectId: "p1" })).toBe("p1");
+    expect(cacheScope({ mode: "all" })).toBeNull();
     await phoneAt("/m/chats?projects=p1,p2");
     await waitFor(() => expect(shellScopeNow()).toEqual({ mode: "many", projectIds: ["p1", "p2"] }));
     await router.navigate({ to: "/m/chats", search: { projects: "p2,p3" } as never });
     await waitFor(() => expect(loadChats).toHaveBeenCalledTimes(1));
     expect(selectProject).not.toHaveBeenCalled();
+  });
+
+  describe("a project group in the URL", () => {
+    const published = () => useShellScopeStore.getState().published;
+
+    it("is kept when picked from one project's list, and published with its projects", async () => {
+      await phoneAt("/m/chats?projects=p3");
+      await waitFor(() => expect(shellScopeNow()).toEqual({ mode: "one", projectId: "p3" }));
+      await router.navigate({ to: "/m/chats", search: { projects: undefined, focus: undefined, group: "g1" } as never });
+      await waitFor(() => expect(published()).toEqual({ scope: { mode: "many", projectIds: ["p1", "p2"] }, focus: null, lens: { kind: "group", groupId: "g1" } }));
+      expect(at()).toBe("/m/chats?group=g1");
+      expect(loadChats).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays a group when it has one project", async () => {
+      await phoneAt("/m/chats?group=g-one");
+      await waitFor(() => expect(published()).toMatchObject({ scope: { mode: "many", projectIds: ["p3"] }, lens: { kind: "group", groupId: "g-one" } }));
+      expect(at()).toBe("/m/chats?group=g-one");
+    });
+
+    it("waits for the groups to load before it publishes", async () => {
+      seen.groups = undefined;
+      await phoneAt("/m/chats?group=g1");
+      await new Promise((r) => setTimeout(r, 30));
+      expect(published()).toBeNull();
+      expect(at()).toBe("/m/chats?group=g1");
+    });
+
+    it("shows every project when the viewer does not see the group", async () => {
+      await phoneAt("/m/chats?group=g-gone");
+      await waitFor(() => expect(published()).toEqual({ scope: { mode: "all" }, focus: null, lens: null }));
+    });
+
+    it("fills a later bare chat list, and a reloaded tab's first", async () => {
+      await phoneAt("/m/chats?group=g1");
+      await waitFor(() => expect(published()?.lens).toEqual({ kind: "group", groupId: "g1" }));
+      await router.navigate({ to: "/m/chats", search: { group: undefined } as never });
+      await waitFor(() => expect(at()).toBe("/m/chats?group=g1"));
+      cleanup();
+      resetShellScopeForTests();
+      expect(lensDefault.get()).toEqual({ kind: "group", groupId: "g1" });
+      await phoneAt("/m/chats");
+      await waitFor(() => expect(at()).toBe("/m/chats?group=g1"));
+    });
   });
 
   it("fills a bare chat list from the tab's last scope, in place", async () => {
