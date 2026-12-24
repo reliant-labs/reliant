@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { ChatTextArea } from "./ChatTextArea";
 import { ComposerActionSlot } from "./ChatActionButtons";
 import { ComposerFrame, ComposerGrid } from "./ComposerFrame";
@@ -15,6 +15,9 @@ import { toast } from "../../lib/toast-manager";
 import { useDragAndDrop } from "../../hooks/useDragAndDrop";
 import { DragDropOverlay } from "./DragDropOverlay";
 import { CHAT_ATTACHMENT_MAX_BYTES } from "../../store/machineUploadStore";
+import { DictateButton } from "../Voice/DictateButton";
+import { DictationBar } from "../Voice/DictationBar";
+import { useDictation } from "../Voice/useDictation";
 import { ComposerCallBar, useComposerOnCall } from "../Voice/ComposerCallBar";
 import { takesTyping, typeOnCall, useVoiceCallStore } from "../Voice/voiceCallStore";
 
@@ -32,9 +35,8 @@ export interface GeneralConversationInputProps {
 }
 
 /**
- * General scope uses the shared composer without project workflow state. It
- * has no mic: a conversation begun by typing never becomes a call
- * (Voice/VoiceMicButton.tsx).
+ * General scope uses the shared composer without project workflow state. Its
+ * mic only dictates: a conversation begun by typing never becomes a call.
  */
 export function GeneralConversationInput({ draft, onDraftChange, onSend, onStop, busy = false, sending = false, sessionId, orgId, chatId, textareaRef }: GeneralConversationInputProps) {
   const [model, setModel] = useState<Record<string, unknown> | null>(null);
@@ -60,11 +62,23 @@ export function GeneralConversationInput({ draft, onDraftChange, onSend, onStop,
   const onCall = useComposerOnCall(chatId);
   const typesToCall = useVoiceCallStore((s) => takesTyping(s, chatId));
   const rows = attachments ?? [];
-  const hasText = Boolean(draft.trim());
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(textareaRef, () => editorRef.current!, []);
+  // Its host remounts this composer for another chat, so this one's draft is always the same.
+  const keep = useRef(onDraftChange);
+  keep.current = onDraftChange;
+  const { dictation, hasWords, submitAfter, waiting } = useDictation({
+    textarea: editorRef,
+    value: draft,
+    setValue: onDraftChange,
+    keepDraft: useCallback((text: string) => keep.current(text), []),
+    submit: () => void send(),
+  });
+  const hasText = Boolean(draft.trim()) || hasWords;
   const hasContent = hasText || rows.length > 0;
   const submitting = useRef(false);
   const send = async () => {
-    if (sending || submitting.current || uploads.hasPending() || !hasContent) return;
+    if (sending || submitting.current || uploads.hasPending() || submitAfter() || !hasContent) return;
     if (typesToCall && rows.length === 0 && typeOnCall(chatId, draft)) {
       onDraftChange("");
       return;
@@ -141,15 +155,19 @@ export function GeneralConversationInput({ draft, onDraftChange, onSend, onStop,
       options={optionsPage && <ComposerOptions page={optionsPage} onNavigate={setOptionsPage} onClose={() => setOptionsPage(null)} attach={{ camera: coarsePointer, disabled: sending, onPick: pick }} configure={null} modelOnly={{ value: label, render: (onBack) => modelPage(onBack, () => setOptionsPage(null), true) }} />}
     >
       <ComposerCallBar chatId={chatId} />
+      <DictationBar dictation={dictation} />
       <input ref={fileRef} type="file" multiple accept={getAcceptedMimeTypes()} className="hidden" onChange={onFiles} />
       <input ref={photoRef} type="file" multiple accept="image/*" className="hidden" onChange={onFiles} />
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFiles} />
       <ComposerGrid
         onOpenOptions={() => setOptionsPage({ id: "root" })}
         chips={(rows.length > 0 || uploads.uploads.length > 0) && <><AttachmentPreview attachments={rows} onRemove={(attachmentId) => { if (!submitting.current && !sending) remove(sessionId, attachmentId); }} />{uploads.uploads.map((upload) => <UploadChip key={upload.id} name={upload.file.name} failed={upload.status === "failed"} onRetry={() => void uploads.retry(upload.id)} onCancel={() => uploads.cancel(upload.id)} />)}</>}
-        editor={<ChatTextArea ref={textareaRef} isolated value={draft} onChange={onDraftChange} onSend={() => void send()} onStop={onStop} isStreaming={busy && !typingToCall} placeholder={onCall ? "Or type a message" : "Message Reliant"} />}
+        editor={<ChatTextArea ref={editorRef} dictation={dictation} isolated value={draft} onChange={onDraftChange} onSend={() => void send()} onStop={onStop} isStreaming={busy && !typingToCall} placeholder={onCall ? "Or type a message" : "Message Reliant"} />}
         tools={!onCall && modelButton}
-        action={<ComposerActionSlot onSend={() => void send()} onStop={onStop} isStreaming={busy && !!onStop && !(typingToCall && hasText)} hasContent={hasContent} hasText={hasText} disabled={sending || (busy && !typingToCall) || uploads.uploads.length > 0} sendKeyHint="Enter" />}
+        action={<div className="flex items-center gap-1">
+          <DictateButton dictation={dictation} disabled={sending} />
+          <ComposerActionSlot onSend={() => void send()} onStop={onStop} isStreaming={busy && !!onStop && !(typingToCall && hasText)} hasContent={hasContent} hasText={hasText} disabled={sending || (busy && !typingToCall) || uploads.uploads.length > 0} waiting={waiting} sendKeyHint="Enter" />
+        </div>}
       />
     </ComposerFrame>
   );
