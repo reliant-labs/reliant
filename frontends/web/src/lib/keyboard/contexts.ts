@@ -42,6 +42,8 @@ export const CONTEXTS = [
   "slash-menu",
   // A voice call in the composer on screen, which Escape may end.
   "voice-call",
+  // A composer is recording what someone says.
+  "dictation",
   // Editing surfaces.
   "monaco",
   "terminal",
@@ -116,6 +118,7 @@ export function detectActiveContexts(
       active.push("slash-menu");
     }
     if (escapeHangsUp(target)) active.push("voice-call");
+    if (document.querySelector('[data-dictating="true"]')) active.push("dictation");
     if (chatOnScreen()) active.push("chat-view");
   }
 

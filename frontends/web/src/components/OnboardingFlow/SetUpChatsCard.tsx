@@ -20,14 +20,20 @@ import { newChatPath, withSearch } from "@/lib/paths";
 import { chatSetupPath } from "./onboardingGatePolicy";
 
 export const SET_UP_CHATS_COPY = "Chats run your agents in an agent sandbox";
+/** The page card's second sentence: for a person with no machine, and for one whose machine cannot run chats. */
+const CONNECT_ONE_COPY = "Connect one to start chatting; your apps work without it.";
+const MACHINE_NOT_READY_COPY = "Yours can't run chats right now: Machines says why. Your apps work without it.";
 
 export function SetUpChatsCard({
   setup,
   variant,
   onNavigate,
+  hasMachine = false,
   className,
 }: {
   setup: "onboard" | "connect-machine";
+  /** The person has a machine that cannot run chats (it failed, or never connected): the card never asks them to connect one. */
+  hasMachine?: boolean;
   /** `nav`: compact, in the side nav's Chats section. `page`: a page's lead card. */
   variant: "nav" | "page";
   /** Opens a path in the app; a modified click (new tab) is left to the browser. */
@@ -35,6 +41,7 @@ export function SetUpChatsCard({
   className?: string;
 }) {
   const href = chatSetupPath(setup);
+  const machineNotReady = hasMachine && setup === "connect-machine";
   const onClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
@@ -47,7 +54,7 @@ export function SetUpChatsCard({
       data-testid="set-up-chats-link"
       className={cn("no-color shrink-0", buttonClasses({ variant: "outline", size: "sm" }))}
     >
-      Set up
+      {machineNotReady ? "Check machine" : "Set up"}
     </a>
   );
 
@@ -84,7 +91,7 @@ export function SetUpChatsCard({
       <div className="min-w-0 flex-1">
         <p className="text-ui font-medium text-foreground">Set up chats</p>
         <p className="text-ui text-muted-foreground">
-          {SET_UP_CHATS_COPY}. Connect one to start chatting; your apps work without it.
+          {SET_UP_CHATS_COPY}. {machineNotReady ? MACHINE_NOT_READY_COPY : CONNECT_ONE_COPY}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-1">{link}{regularLink}</div>

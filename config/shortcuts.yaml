@@ -73,7 +73,7 @@
 #   `context` names the focus surface where a shortcut applies. Resolution runs
 #   innermost-first, so an inner context shadows the same chord in an outer one
 #   and neither needs to know about the other. Valid values, innermost first:
-#     modal, slash-menu, voice-call, monaco, terminal, chat-input, file-tree,
+#     modal, slash-menu, voice-call, dictation, monaco, terminal, chat-input, file-tree,
 #     workflow-canvas, right-sidebar, chat-view, global
 #   Defaults to `global`. `chat-view` is active while a workspace conversation
 #   is on screen, wherever focus is.
@@ -768,6 +768,17 @@ shortcuts:
     context: voice-call
     allow_in_input: true
     handler: onHangUp
+
+  # Escape drops what is being dictated rather than stopping the AI response:
+  # the `dictation` context is there only while a composer records.
+  - id: cancelDictation
+    name: Cancel Dictation
+    description: Stop dictating and take the dictated words out again
+    category: Chat Control
+    binding: Escape
+    context: dictation
+    allow_in_input: true
+    handler: onCancelDictation
 
   # ==================================
   # Parameters

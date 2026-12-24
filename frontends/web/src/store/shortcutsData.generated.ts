@@ -675,6 +675,17 @@ export const defaultShortcuts: Record<string, Omit<ShortcutDefinition, 'currentB
     handler: 'onHangUp',
     allowInInput: true
   },
+  cancelDictation: {
+    id: 'cancelDictation',
+    name: 'Cancel Dictation',
+    description: 'Stop dictating and take the dictated words out again',
+    category: 'Chat Control',
+    defaultBinding: 'Escape',
+    defaultWebBinding: 'Escape',
+    context: 'dictation',
+    handler: 'onCancelDictation',
+    allowInInput: true
+  },
   changeModel: {
     id: 'changeModel',
     name: 'Change Model',

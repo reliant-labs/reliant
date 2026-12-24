@@ -330,6 +330,11 @@ describe("shortcut definitions", () => {
       const result = buildRegistry(MAC_DESKTOP).resolve("Escape", ["voice-call", "chat-input", "global"]);
       expect(result.shortcut?.id).toBe("hangUp");
     });
+
+    it("cancels a dictation instead of stopping the response", () => {
+      const result = buildRegistry(MAC_DESKTOP).resolve("Escape", ["dictation", "chat-input", "global"]);
+      expect(result.shortcut?.id).toBe("cancelDictation");
+    });
   });
 
   describe("Cmd+F", () => {

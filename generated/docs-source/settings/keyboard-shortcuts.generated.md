@@ -132,6 +132,7 @@ A `Cmd+K` sequence's second key can be typed with `Cmd` released or still held.
 |----------|-------------------------|--------|
 | `Cmd+L` |  | Add Selection to Chat |
 | `Cmd+Enter` |  | Approve Tool Requests |
+| `Escape` |  | Cancel Dictation |
 | `Escape` |  | Dismiss Slash Menu |
 | `Escape` |  | Hang Up |
 | `Cmd+Enter` |  | Insert Newline |

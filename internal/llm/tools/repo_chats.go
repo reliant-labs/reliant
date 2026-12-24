@@ -71,6 +71,18 @@ func (r RepoWithChats) ResolveThreadAmbientMemoryExclusion(ctx context.Context, 
 	return chatviews.AmbientMemory(r.Client)(ctx, chatID, threadID, requested)
 }
 
+// ListInboxPending lists everything pending on userID across their chats
+// (store.ListInboxPending), for list_inbox.
+func (r RepoWithChats) ListInboxPending(ctx context.Context, userID string) ([]*core.InboxPending, error) {
+	return store.ListInboxPending(ctx, r.Client, userID)
+}
+
+// ListDismissedInboxItemIDs returns which of itemIDs userID dismissed from
+// their Inbox (store.ListDismissedInboxItemIDs), for list_inbox.
+func (r RepoWithChats) ListDismissedInboxItemIDs(ctx context.Context, userID string, itemIDs []string) (map[string]bool, error) {
+	return store.ListDismissedInboxItemIDs(ctx, r.Client, userID, itemIDs)
+}
+
 // ListPendingQuestionsInThreadSubtree lists the pending questions asked on
 // threadID or below it (questions.Service).
 func (r RepoWithChats) ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]store.SubtreeQuestion, error) {

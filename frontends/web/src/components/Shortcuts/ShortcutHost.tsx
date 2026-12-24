@@ -371,6 +371,7 @@ function createHostCore(
     }),
     onDismissSlashMenu: onComposer(() => emit("dismiss-slash-menu")),
     onHangUp: onComposer(() => emit("hang-up")),
+    onCancelDictation: onComposer(() => emit("cancel-dictation")),
     onComposerNewline: onComposer(() => emit("composer-insert-newline")),
     onFocusChat: onComposer(
       () => emit("focus-chat-input"),

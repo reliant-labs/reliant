@@ -4,11 +4,14 @@ description: >-
   is refused as not connected. Nothing else is read from Reliant Cloud and no code fact is looked up; the
   section is one word on the Sources line and the runs still make a brief.
 inputs:
+  investigate: false
   sections: [work, cloud]
   synthesis: false
 events:
   - node: runs_failed
     output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
   - node: runs_live
     output:
       tool: list_runs
