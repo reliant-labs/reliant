@@ -113,7 +113,7 @@ func TestThreadCacheTTL_StaysOnceMoved(t *testing.T) {
 	c.requested(at, time.Second, "claude", "claude-5.5-opus")
 	require.Equal(t, cache.TTL1h, c.ttl("claude", at.Add(time.Minute)), "a short gap")
 	c.requested(at.Add(time.Minute), time.Second, "anthropic", "claude-5.6-sonnet")
-	require.Equal(t, cache.TTL1h, c.ttl("anthropic", at.Add(2*time.Minute)), "another model and driver")
+	require.Equal(t, cache.TTL5m, c.ttl("anthropic", at.Add(2*time.Minute)), "API-key calls stay priced at 5m even on an upgraded thread")
 	require.Equal(t, cache.TTL1h, c.ttl("claude", at.Add(5*time.Hour)), "a gap over an hour does not move it back")
 
 	ctx := context.Background()
@@ -122,6 +122,14 @@ func TestThreadCacheTTL_StaysOnceMoved(t *testing.T) {
 	_, err := c.threads().Compact(ctx, c.chat.ID, summary)
 	require.NoError(t, err)
 	require.Equal(t, cache.TTL1h, c.ttl("claude", at.Add(6*time.Hour)), "compaction")
+}
+
+func TestThreadCacheTTL_APIKeyWritesStayOn5m(t *testing.T) {
+	t.Parallel()
+	c := newCacheThread(t, "api-key")
+	c.requested(cacheTestNow.Add(-20*time.Minute), time.Second, "anthropic", "claude-5.6-sonnet")
+	require.Equal(t, cache.TTL5m, c.ttl("anthropic", cacheTestNow), "a resumed API-key workload must not incur extended-write pricing")
+	require.Equal(t, cache.TTL5m, c.ttl("claude", cacheTestNow), "an API-key request cannot establish subscription cache history")
 }
 
 func TestThreadCacheTTL_OtherProvidersAreNotDecided(t *testing.T) {

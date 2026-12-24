@@ -18,8 +18,9 @@ var threadCacheTimeout = time.Second
 
 // extendedCacheProviders are the drivers that can send the 1-hour TTL. Only
 // their requests count as a thread's previous one: another provider's neither
-// writes nor refreshes an Anthropic cache entry.
-var extendedCacheProviders = []string{string(anthropic.ClaudeFamily), string(anthropic.Family)}
+// writes nor refreshes an eligible cache entry. API-key Anthropic stays on 5m
+// until usage accounting distinguishes and prices extended cache writes.
+var extendedCacheProviders = []string{string(anthropic.ClaudeFamily)}
 
 // threadCacheTTL is the prompt-cache TTL the thread's request to provider at
 // now is sent with: cache.TTL1h from the first request that resumes the thread
@@ -30,6 +31,9 @@ var extendedCacheProviders = []string{string(anthropic.ClaudeFamily), string(ant
 // move that cannot be stored still applies to this request, whose prefix is
 // written in full either way.
 func (a *CallLLMActivity) threadCacheTTL(ctx context.Context, chatID, thread, provider string, now time.Time) string {
+	if provider == string(anthropic.Family) {
+		return cache.TTL5m
+	}
 	if !slices.Contains(extendedCacheProviders, provider) {
 		return ""
 	}

@@ -43,6 +43,9 @@ func (c *AnthropicClient) Name() string {
 
 // NewAnthropicClient creates a new Anthropic API client
 func NewAnthropicClient(opts llm.DriverOptions) *AnthropicClient {
+	// API-key usage records do not distinguish 5m and 1h cache writes yet.
+	// Keep every caller on the 5m rate represented by the usage estimator.
+	opts.ExtendedCache = false
 	clientOptions := []option.RequestOption{}
 	clientOptions = append(clientOptions, option.WithAPIKey(opts.ApiKey),
 		option.WithMiddleware(ratelimit.Middleware("anthropic", ratelimit.ParseAnthropic)))

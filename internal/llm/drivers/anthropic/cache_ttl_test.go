@@ -192,9 +192,9 @@ func wireBody(t *testing.T, params anthropic.MessageNewParams) string {
 	return perRequestHash.ReplaceAllString(string(raw), "cch=;")
 }
 
-// TestCacheControlTTL_ExtendedCache pins a request of a thread on the 1h cache:
-// every breakpoint carries ttl "1h", and nothing else about the request
-// differs from the 5m one.
+// TestCacheControlTTL_ExtendedCache pins the subscription upgrade and the
+// API-key accounting guard: requesting extended cache must not introduce
+// writes at an unrepresented rate on an API-key workload.
 func TestCacheControlTTL_ExtendedCache(t *testing.T) {
 	type preparer func(llm.DriverOptions) anthropic.MessageNewParams
 	prompts, msgs, tools := ttlTestConversation()
@@ -209,7 +209,7 @@ func TestCacheControlTTL_ExtendedCache(t *testing.T) {
 		{"anthropic", func(o llm.DriverOptions) anthropic.MessageNewParams {
 			c := NewAnthropicClient(o)
 			return c.preparedMessages(prompts, c.convertMessages(msgs), c.convertTools(tools))
-		}, models.Model{ID: models.Claude45Sonnet, APIModel: "claude-sonnet-4-5"}, 4},
+		}, models.Model{ID: models.Claude45Sonnet, APIModel: "claude-sonnet-4-5"}, 0},
 		{"claude", func(o llm.DriverOptions) anthropic.MessageNewParams {
 			c := NewClaudeCodeClient(o)
 			return c.preparedMessages(prompts, c.convertMessages(msgs), c.convertTools(tools))
@@ -224,6 +224,13 @@ func TestCacheControlTTL_ExtendedCache(t *testing.T) {
 
 			ccs := collectCacheControls(t, extended)
 			require.Len(t, ccs, 4, "breakpoints: %+v", ccs)
+			if tc.moved == 0 {
+				for i, cc := range ccs {
+					require.Equal(t, wireCacheControl{Type: "ephemeral"}, cc, "API-key breakpoint %d must stay on 5m", i)
+				}
+				require.Equal(t, wireBody(t, bare), wireBody(t, extended), "an extended-write workload must remain priced at the 5m rate")
+				return
+			}
 			for i, cc := range ccs {
 				require.Equal(t, wireCacheControl{Type: "ephemeral", TTL: "1h"}, cc, "breakpoint %d", i)
 			}

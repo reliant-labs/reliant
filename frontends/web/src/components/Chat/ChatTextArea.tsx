@@ -214,7 +214,8 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
         if (e.key === "Escape" && isStreaming && onStop) {
           e.preventDefault();
-          onStop();
+          // A held key is one press, and that one may have closed a menu or hung up a call.
+          if (!e.repeat) onStop();
           return;
         }
 
