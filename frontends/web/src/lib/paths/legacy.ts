@@ -58,6 +58,7 @@ import { homePath, projectsPath } from "./index";
 const FORWARDED = new Set([
   "/",
   "/inbox",
+  "/phone",
   "/apps",
   "/sites",
   "/usage",

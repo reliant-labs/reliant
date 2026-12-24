@@ -188,6 +188,7 @@ export function upsertChatInListCache(
   const resolvedProjectId = projectId ?? chat.projectId;
   if (!resolvedProjectId) return;
   if (!chatInOrg(chat, orgId)) return;
+  if (chat.phoneChat) return; // no project's list has it: hooks/phone-queries
 
   queryClient.setQueryData(
     chatKeys.list(null, orgId),
