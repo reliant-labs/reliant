@@ -678,6 +678,19 @@ describe("InterleavedTimeline: the last answer's actions", () => {
         );
         expect(within(screen.getByTestId("message-m4")).queryByRole("button", { name: "Copy message" })).toBeNull();
       });
+
+      it("floats them over the last message once it is written, while its run goes on", () => {
+        const written = [...finishedTurn().slice(0, 3), assistant(4, [text(0, "Fixed: the race is gone.")])];
+        const { rerenderWith } = renderTimeline(
+          [...written.slice(0, 3), assistant(4, [text(0, "Fixed: the race")], StreamingState.STREAMING)],
+          { surface: "desktop", isStreaming: true },
+        );
+        rerenderWith(written);
+        const floating = within(screen.getByTestId("message-m4")).getByTestId("message-actions-floating");
+        expect(within(floating).getByRole("button", { name: "Copy message" })).toBeInTheDocument();
+        // The run may still add to the turn: no row in the flow yet.
+        expect(inFlowActionRows()).toHaveLength(0);
+      });
     });
   }
 
