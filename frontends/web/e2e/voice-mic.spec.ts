@@ -214,3 +214,42 @@ test('a call can still be started beside it, and takes the microphone from a dic
   await page.getByRole('link', { name: /new chat/i }).or(page.getByRole('button', { name: /new chat/i })).first().click();
   await expect(page.getByTestId('chat-input').first()).toHaveValue('Half a thought.');
 });
+
+/** A call from a new chat's composer, on its own chat's page. */
+async function onCall(page: Page): Promise<void> {
+  await dictate(page, { late: false });
+  await page.getByRole('button', { name: /start a voice call/i }).first().click();
+  await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
+  await expect(page.getByTestId('voice-hang-up')).toBeVisible();
+}
+
+/** Whether the person sees it: nothing lies over its middle. */
+const onTop = (page: Page, testId: string) =>
+  page.getByTestId(testId).evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  });
+
+/** Goes to a page of the app without a load, which would end the call. */
+const goTo = (page: Page, path: string) =>
+  page.evaluate((to) => {
+    history.pushState({}, '', to);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+
+for (const [where, size] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test.describe(`a page that is one card in place of everything (${where})`, () => {
+    test.use({ viewport: size, ...(where === 'phone' ? { hasTouch: true, isMobile: true } : {}) });
+
+    test('leaves the call to be seen and hung up', async ({ page }) => {
+      test.setTimeout(90_000);
+      await onCall(page);
+      await goTo(page, '/o/not-theirs/inbox');
+      await expect(page.getByTestId('org-access-denied')).toBeVisible({ timeout: 30_000 });
+      await expect.poll(() => onTop(page, 'voice-call-status')).toBe(true);
+      await page.getByTestId('voice-hang-up').click({ timeout: 5_000 }); // refused if anything lies over it
+      await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+      await expect(page.getByTestId('org-access-denied')).toBeVisible();
+    });
+  });
+}
