@@ -18,7 +18,10 @@ import (
 // (checkoutDaemon): a command for any other is the bug.
 type daemonFunc func(commandType string, payload []byte) ([]byte, error)
 
-func (f daemonFunc) SendDaemonCommandToDaemon(_ context.Context, _, daemonID, commandType string, payload []byte, _ int32) ([]byte, error) {
+func (f daemonFunc) SendDaemonCommandToDaemon(ctx context.Context, _, daemonID, commandType string, payload []byte, _ int32) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if daemonID != checkoutDaemon {
 		return nil, fmt.Errorf("%s sent to %q, not to %q, the machine holding the checkout", commandType, daemonID, checkoutDaemon)
 	}

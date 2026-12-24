@@ -6516,6 +6516,10 @@ type ListProjectsWithAppsResponse struct {
 	// is capped at 500: past that, the most recently active of each.
 	Projects []*ProjectWithApps `protobuf:"bytes,2,rep,name=projects,proto3" json:"projects,omitempty"`
 	// The org's apps that no project in `projects` contains: app-only rows.
+	// An app scheduled for deletion is listed here (or under the project that
+	// contains it) like any other, with HostedApp.purge_after set: a client
+	// that predates the field reaches its page, and Cancel deletion, through
+	// this list. A client that knows the field lists it apart.
 	UnlinkedApps []*HostedApp `protobuf:"bytes,3,rep,name=unlinked_apps,json=unlinkedApps,proto3" json:"unlinked_apps,omitempty"`
 	// Whether the org's apps could be read. Not OK: `projects` still lists,
 	// their apps carry no `hosted`, and `unlinked_apps` is empty.
@@ -6888,7 +6892,12 @@ type HostedApp struct {
 	HasStaticSite  bool                   `protobuf:"varint,5,opt,name=has_static_site,json=hasStaticSite,proto3" json:"has_static_site,omitempty"`
 	Sources        []*HostedAppSource     `protobuf:"bytes,6,rep,name=sources,proto3" json:"sources,omitempty"` // newest first
 	// The two-repositories warning (D5); "" otherwise.
-	Warning       string `protobuf:"bytes,7,opt,name=warning,proto3" json:"warning,omitempty"`
+	Warning string `protobuf:"bytes,7,opt,name=warning,proto3" json:"warning,omitempty"`
+	// RFC 3339. Set only on an app scheduled for deletion (control-plane
+	// ScheduleAppDeletion): when it may be purged, the end of its grace
+	// window. Until then Cancel deletion on its page keeps it. Unset on a
+	// live app, and on every app from a control plane that predates the field.
+	PurgeAfter    *string `protobuf:"bytes,8,opt,name=purge_after,json=purgeAfter,proto3,oneof" json:"purge_after,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6968,6 +6977,13 @@ func (x *HostedApp) GetSources() []*HostedAppSource {
 func (x *HostedApp) GetWarning() string {
 	if x != nil {
 		return x.Warning
+	}
+	return ""
+}
+
+func (x *HostedApp) GetPurgeAfter() string {
+	if x != nil && x.PurgeAfter != nil {
+		return *x.PurgeAfter
 	}
 	return ""
 }
@@ -8203,7 +8219,7 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\asubpath\x18\x03 \x01(\tR\asubpath\x12.\n" +
 	"\x04link\x18\x04 \x01(\x0e2\x1a.reliant.v1.ProjectAppLinkR\x04link\x12-\n" +
 	"\x06hosted\x18\x05 \x01(\v2\x15.reliant.v1.HostedAppR\x06hosted\x12\x12\n" +
-	"\x04owns\x18\x06 \x01(\bR\x04owns\"\x9f\x02\n" +
+	"\x04owns\x18\x06 \x01(\bR\x04owns\"\xd5\x02\n" +
 	"\tHostedApp\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
@@ -8212,8 +8228,11 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\fenvironments\x18\x04 \x03(\tR\fenvironments\x12&\n" +
 	"\x0fhas_static_site\x18\x05 \x01(\bR\rhasStaticSite\x125\n" +
 	"\asources\x18\x06 \x03(\v2\x1b.reliant.v1.HostedAppSourceR\asources\x12\x18\n" +
-	"\awarning\x18\a \x01(\tR\awarningB\x13\n" +
-	"\x11_last_deployed_at\"}\n" +
+	"\awarning\x18\a \x01(\tR\awarning\x12$\n" +
+	"\vpurge_after\x18\b \x01(\tH\x01R\n" +
+	"purgeAfter\x88\x01\x01B\x13\n" +
+	"\x11_last_deployed_atB\x0e\n" +
+	"\f_purge_after\"}\n" +
 	"\x0fHostedAppSource\x12\x16\n" +
 	"\x06remote\x18\x01 \x01(\tR\x06remote\x12\x18\n" +
 	"\asubpath\x18\x02 \x01(\tR\asubpath\x12\x16\n" +

@@ -33,12 +33,14 @@ export interface VoiceMicButtonProps {
   chatId?: string | null;
   projectId?: string | null;
   projectName?: string | null;
+  /** General conversations have no ambient project. */
+  general?: boolean;
 }
 
 /** How long the tap waits to learn who reads the chat. Past it the person is told it is not known, and decides. */
 const AUDIENCE_WAIT_MS = 3_000;
 
-export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButtonProps) {
+export function VoiceMicButton({ chatId, projectId, projectName, general = false }: VoiceMicButtonProps) {
   const onCall = useVoiceCallStore((s) => callActive(s.phase));
   const here = useComposerOnCall(chatId);
   const start = useVoiceCallStore((s) => s.start);
@@ -66,20 +68,21 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
   }, [canCall, onCall, projectId]);
   if (here || !canCall) return null;
 
-  const label = onCall ? "Return to the call" : projectId ? "Start a voice call" : "Open a project to start a voice call";
+  const canStart = general || !!projectId;
+  const label = onCall ? "Return to the call" : canStart ? "Start a voice call" : "Open a project to start a voice call";
 
   const chat = chatId ? getChatFromCache(chatId) : undefined;
   /** A chat whose agent has not run yet has nowhere to save what is said. */
   const inThisChat = !!chatId && chat?.workflowState !== WorkflowState.PENDING;
 
   const startCall = (at: { inChat: boolean }) => {
-    if (!projectId) return;
+    if (!general && !projectId) return;
     setNotice(null);
     void start({
-      projectId,
-      projectName: projectName || "this project",
+      projectId: general ? null : projectId ?? null,
+      projectName: general ? null : projectName || "this project",
       continueChatId: at.inChat ? chatId : null,
-      ordinary: at.inChat && !!chatId && !isVoiceChat({ title: chat?.title, messages: getMessagesFromCache(chatId) }),
+      ordinary: general || (at.inChat && !!chatId && !isVoiceChat({ title: chat?.title, messages: getMessagesFromCache(chatId) })),
       originChatId: chatId ?? null,
     });
   };
@@ -89,7 +92,7 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
       openCallChat();
       return;
     }
-    if (!projectId || asking) return;
+    if (!canStart || asking) return;
     if (!inThisChat || !chatId) return startCall({ inChat: false });
     if (chat?.visibility === ResourceVisibility.ORG) return setNotice("org");
     setAsking(true);
@@ -115,7 +118,7 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
           onPointerDown={aboutToCall}
           onFocus={aboutToCall}
           aria-busy={asking}
-          disabled={!onCall && !projectId}
+          disabled={!onCall && !canStart}
           aria-label={label}
           data-testid="voice-mic-button"
           className={cn(

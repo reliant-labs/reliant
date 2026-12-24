@@ -111,6 +111,35 @@ whose connection could not be brought back says so and offers to call again.
 With no control plane (a self-hosted app without Reliant's cloud), the mic is
 not shown: there is no voice service to call.
 
+## Dictation
+
+The composer's mic turns speech into text in the box; the person reviews it and
+sends it. It never sends by itself, and needs no chat, project or machine. The
+mic is in the new chat, project chat and general chat composers, and is not
+shown during a call or when the server has no dictation.
+
+- **Where words go:** at the cursor, after a selection and never over it. Words
+  still being recognised change in place; words the person has edited are theirs.
+- **Cancel** (or Escape) takes out only the dictated words. Undo and redo do the
+  same after a stop, until the text is changed by hand.
+- **Send while recording** stops, waits for the last words (3 s at most, usually
+  well under one) and sends. A second press sends at once.
+- **It stops** when the person leaves the chat or page, starts a call, or
+  dictates in another composer. The words so far stay in the draft they were
+  spoken into.
+- **English only.** Another language gives no words; after five seconds of sound
+  without one the composer says so.
+
+| File | What it does |
+|---|---|
+| `dictationText.ts` | The box as typed text and dictated stretches; pure |
+| `dictation.ts`, `useDictation.ts` | One composer's dictation. Words still being recognised draw only the text box, to keep the page free |
+| `dictationSource.ts` | The mic and the speech-to-text session, `/v1/voice/session/dictation` |
+| `DictateButton.tsx`, `DictationBar.tsx` | The UI |
+
+The mic opens before the socket. Audio from before the socket opens is kept and
+sent first. A dropped connection ends the dictation and keeps the text.
+
 ## How it works
 
 ### One WebSocket, the server runs the pipeline
@@ -337,6 +366,12 @@ the client, which runs it, enforces that and lists the tools again when the
 chat's sharing changes. `ListLightToolsResponse.seen_by_others` says which case
 it is, and `instructions` has the model offer a private call instead.
 
+**A general conversation** has no project and no machine, and its own agent
+does the work with web search, attachments and images
+(`general_chat_tools.go`). So its list leaves out `pr_status`, `search_files`
+and `read_file`, and `spawn`, `call_status` and `instructions` say what that
+agent can do. Calls in a project keep their words, which a test pins.
+
 **Classes.** `untrusted_read` is text other people or programs wrote, `action`
 changes something. After an `untrusted_read` result the client neither offers
 nor runs a tool marked `withheld_after_untrusted` (every action, and
@@ -360,8 +395,10 @@ finds nothing.
 **A list that is cut says so.** One that is cut without a word is taken for all
 there is: the voice told someone with 9 chats from yesterday that there were
 none. So each of these tools says what it left out, outside the quoted text.
-Without a query, `find_chats` gives the 8 newest chats in full and the older
-ones, of the 100 most recent, by day: each day with its count and some titles.
+Without a query, `find_chats` gives the 100 most recent chats under the days
+they were last active on, each day with its count: the 8 newest in full, the
+older ones by title. The day is a heading because the voice, given it on each
+chat instead, more often counted a chat of today as yesterday's.
 When it gets too long, titles go, never a day. It ends with where the list ends
 if there are older chats. Days and times are the person's own, in the time zone
 the prompt names, not the server's UTC.
@@ -381,7 +418,9 @@ requests, with multi-turn confirmations and hostile mail) against the live
 every app connected, and in a chat other people can see. Held-out cases are
 scored apart. A stronger model reads every conversation for false claims: words
 that say something was saved, sent or started when no tool call did it. Run it
-when a name, description or instruction changes.
+when a name, description or instruction changes, and measure with nothing else:
+unrelated text in a request, such as its date, can turn a borderline answer
+(`tool_choice_eval_test.go` has the case). It is part of no gate.
 
 ### Spoken updates, driven by the chat's stream
 

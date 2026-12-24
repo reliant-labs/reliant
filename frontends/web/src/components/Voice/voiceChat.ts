@@ -113,6 +113,8 @@ Requests from the voice call:
 export interface VoiceChatOptions {
   /** The voice think tag; the delegate runs on its model. */
   thinkTag: string;
+  /** Organization captured when a general call began. */
+  generalOrgId?: string | null;
   /** Called with each spoken update (sub-agent report, question, approval). */
   onNews?: (text: string, about?: string) => void;
   /** What an update was `about` (a question, an approval) no longer waits for the person. */
@@ -290,19 +292,22 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     for (const a of approvals.approvals) approvalsSeen.add(a.id);
   }
 
-  /** Starts a new voice chat in `projectId`. Resolves with its id. */
-  function start(projectId: string, title = voiceChatTitle()): Promise<string> {
+  /** Starts a project voice chat or a projectless general conversation. */
+  function start(projectId: string | null, title = voiceChatTitle()): Promise<string> {
+    ordinary = !projectId;
     ready = clients.chat
       .startChat({
-        projectId,
+        ...(projectId ? {
+          projectId,
+          workflow: "builtin://agent",
+          workflowParams: buildWorkflowParamsPayload({
+            model: { tags: [opts.thinkTag] },
+            tools: CHAT_AGENT_TOOLS,
+            mode: "auto",
+            system_prompt: CHAT_AGENT_PROMPT,
+          }),
+        } : { generalChat: true, ...(opts.generalOrgId ? { orgId: opts.generalOrgId } : {}) }),
         title,
-        workflow: "builtin://agent",
-        workflowParams: buildWorkflowParamsPayload({
-          model: { tags: [opts.thinkTag] },
-          tools: CHAT_AGENT_TOOLS,
-          mode: "auto",
-          system_prompt: CHAT_AGENT_PROMPT,
-        }),
         messages: [{ role: MessageRole.USER, content: VOICE_CHAT_BOOTSTRAP }],
         clientMessageId: newId(),
       })
@@ -491,7 +496,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       }));
     const pendingApprovals = approvals.approvals.filter((a) => a.status === ApprovalStatus.PENDING);
     if (ordinary) {
-      const last = lastAnswer(msgs);
+      const last = lastAnswer(afterBootstrap(msgs));
       return JSON.stringify({
         chat: res.chat ? activityOf(res.chat) : "unknown",
         threads_working: res.chat?.workingThreads ?? 0,
@@ -514,6 +519,16 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     });
   }
 
+  /** The bootstrap is not a request from the person. The general conversation
+   * workflow may answer it (it has no delegate prompt); that answer is call
+   * plumbing, just like the acknowledgement in the timeline. */
+  function afterBootstrap(msgs: Message[]): Message[] {
+    const bootstrap = msgs.findIndex((m) => m.role === MessageRole.USER && m.displayStyle !== DisplayStyle.TRANSCRIPT && textOf(m) === VOICE_CHAT_BOOTSTRAP);
+    if (bootstrap < 0) return msgs;
+    const request = msgs.findIndex((m, i) => i > bootstrap && m.role === MessageRole.USER && m.displayStyle !== DisplayStyle.TRANSCRIPT);
+    return request < 0 ? [] : msgs.slice(request);
+  }
+
   /** The newest thing the chat's own agent wrote after `seq`. */
   function lastAnswer(msgs: Message[], seq = 0n): Message | undefined {
     return [...msgs].reverse().find(
@@ -533,6 +548,14 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       working = true;
       return;
     }
+    // The initial conversation run only acknowledges the call's bootstrap.
+    // Do not announce it as completed work, even if the first request is queued.
+    const work = afterBootstrap(msgs);
+    if (work !== msgs && work.length === 0 && activity !== ChatActivity.ERROR) {
+      working = false;
+      if (msgs.length) lastReportSeq = msgs[msgs.length - 1].seq;
+      return;
+    }
     // Work handed over is saved only when the agent reads it, which may be after the run that is ending.
     const sinceJoin = msgs.length < HISTORY_ROWS || msgs[0].seq <= joinedAt;
     let readTo = 0n;
@@ -542,7 +565,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       return h.seq === undefined && sinceJoin; // else its row may lie further back
     });
     // What it wrote before it read the work says nothing of the work.
-    const answer = lastAnswer(msgs, readTo > lastReportSeq ? readTo : lastReportSeq);
+    const answer = lastAnswer(work, readTo > lastReportSeq ? readTo : lastReportSeq);
     const ended = working || !!answer;
     if (!ended) return;
     working = false;

@@ -226,6 +226,7 @@ func (s *Service) repairActiveWorktree(ctx context.Context, userID string, workt
 	default:
 		return nil, svcerr.FailedPrecondition(fmt.Sprintf("could not recreate the workspace: %s", resp.Detail))
 	}
+	s.forgetAbsentAnswers(ctx, worktree.ID)
 	s.emitWorktreeChanged(ctx, userID, project.ID, worktree.ID)
 	return connect.NewResponse(out), nil
 }

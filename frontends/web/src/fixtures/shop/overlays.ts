@@ -48,12 +48,15 @@ import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
 import { voiceChatPack } from "./overlays/voice";
 import { waitsChatHandlers, waitsChatStream } from "./overlays/waits";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
+import { orgPermissionsOverlay } from "./overlays/orgPermissions";
 import { orgSharingOverlay } from "./overlays/orgSharing";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { overviewPortfolioOverlay } from "./overlays/portfolio";
+import { appsCleanupMemberOverlay, appsCleanupOverlay } from "./overlays/appsCleanup";
 import { testsCostOverlays } from "./overlays/testsCost";
 import { chatScopeHandlers } from "./overlays/chatScope";
+import { mcpAttentionOverlay } from "./overlays/mcpAttention";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
 import { APP_USER, CHAT_IDS, chats, DAEMON_IDS, DAEMON_NAMES, docsProject, isoAgo, PROJECT_IDS, shopProject } from "./workspace";
@@ -355,6 +358,12 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       extends: [pinsOverlay("project-selector")],
       scenario: serve(ProjectService, { listProjectsWithApps: projectsPageCatalog }),
     }),
+  /** Settings › Members › Permissions in an org of 19 environments across 16 apps, four called `dev` (overlays/orgPermissions.ts). */
+  "org-permissions": orgPermissionsOverlay,
+  /** The Projects page of an org that cleaned up little: 16 live apps, 45 not deployed, 2 scheduled for deletion, as an admin (overlays/appsCleanup.ts). */
+  "projects-apps-cleanup": appsCleanupOverlay,
+  /** The same org as an invited member: no Recently deleted, no Select all to delete. */
+  "projects-apps-cleanup-member": appsCleanupMemberOverlay,
   /** Project groups and tags (scope switcher, breadcrumb, group editor): ten projects in three groups, tagged (overlays/projectGroups.ts). */
   "project-groups": projectGroupsOverlay,
   /** The same, with "Always open in" set to forge (Settings → Navigation & scope). */
@@ -427,6 +436,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       name: "gtm-first-run",
       scenario: Object.fromEntries(Object.entries(gtmHandlers({ firstRun: true })).filter(([key]) => key !== `${GtmService.typeName}/GetGtmAccess`)),
     }),
+  /** Connectors' MCP tab with three installs that need attention: postgres, linear and zen (overlays/mcpAttention.ts). */
+  "mcp-attention": mcpAttentionOverlay,
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,
   /** The Overview of several projects with more than shop live (overlays/portfolio.ts). */

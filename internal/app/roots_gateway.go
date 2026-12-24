@@ -28,10 +28,10 @@ import (
 //  3. preview_tunnel_listener: the HTTP side of those tunnels, which
 //     workspace-proxy forwards to. It drains AFTER the daemon listener, so a
 //     request in flight through a draining tunnel still has its listener.
-//  4. activity_subscriber, disconnect_subscriber, tool_bridge,
-//     state_derivation: the NATS sides, after no daemon stream is left to
-//     route to. The disconnect subscriber outlives the drain, so a daemon
-//     whose credential is revoked mid-drain still has its stream ended.
+//  4. disconnect_subscriber, tool_bridge, state_derivation: the NATS
+//     sides, after no daemon stream is left to route to. The disconnect
+//     subscriber outlives the drain, so a daemon whose credential is revoked
+//     mid-drain still has its stream ended.
 //  5. tools_daemon_sweeper: ends anything the service still holds (an
 //     outbound connection), and stops the stale-connection sweeper; then
 //     preview_tunnels ends any tunnel still open.
@@ -62,7 +62,6 @@ type Gateway struct {
 	// PreviewTunnel is the preview tunnel listener (PREVIEW_TUNNEL_PORT),
 	// draining after the daemon listener whose tunnels it forwards through.
 	PreviewTunnel *previewtunnel.Listener
-	Activity      *ActivitySubscriber
 	// Disconnects ends a daemon's established stream on the control plane's
 	// disconnect command (credential revoked, operator removed from the org).
 	Disconnects *DisconnectSubscriber

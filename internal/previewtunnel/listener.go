@@ -17,7 +17,7 @@ import (
 // Listener is the gateway's tunnel listener: plain HTTP/1.1 serving a
 // Registry, which workspace-proxy forwards self-hosted machines' preview
 // requests to. Cluster-internal: never on a public listener, and every
-// request carries an internal-service token.
+// request carries a preview grant (grant.go).
 //
 // Its lifecycle is a supervised node's: Listen binds (Run binds if it has
 // not), Run serves until Drain or Close, Drain stops taking connections and

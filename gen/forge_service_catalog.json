@@ -593,7 +593,6 @@
         "gateway"
       ],
       "components": [
-        "ActivitySubscriber",
         "ChatUpdateHub",
         "ConnectionListeners",
         "DBPools",
@@ -51316,6 +51315,54 @@
               "name": "recommended_name",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "attention",
+              "kind": "message",
+              "type_name": "reliant.v1.MCPServerAttention",
+              "optional": true
+            }
+          ],
+          "reliant.v1.MCPServerAttention": [
+            {
+              "name": "severity",
+              "kind": "enum",
+              "type_name": "reliant.v1.MCPAttentionSeverity"
+            },
+            {
+              "name": "rank",
+              "kind": "int32"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            },
+            {
+              "name": "detail",
+              "kind": "string"
+            },
+            {
+              "name": "fix",
+              "kind": "enum",
+              "type_name": "reliant.v1.MCPAttentionFix"
+            },
+            {
+              "name": "fix_note",
+              "kind": "string"
+            },
+            {
+              "name": "replacement",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "needs_setup",
+              "kind": "bool"
+            },
+            {
+              "name": "setup_note",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.MCPServerConfig": [
@@ -51578,6 +51625,7 @@
           "reliant.v1.ListServersRequest": "reliant/v1/mcp.proto",
           "reliant.v1.ListServersResponse": "reliant/v1/mcp.proto",
           "reliant.v1.MCPServer": "reliant/v1/mcp.proto",
+          "reliant.v1.MCPServerAttention": "reliant/v1/mcp.proto",
           "reliant.v1.MCPServerConfig": "reliant/v1/mcp.proto",
           "reliant.v1.MCPServerInfo": "reliant/v1/mcp.proto",
           "reliant.v1.MCPTool": "reliant/v1/mcp.proto",
@@ -51600,6 +51648,16 @@
             "CONFIG_SCOPE_PROJECT",
             "CONFIG_SCOPE_PROJECT_LOCAL"
           ],
+          "reliant.v1.MCPAttentionFix": [
+            "MCP_ATTENTION_FIX_UNSPECIFIED",
+            "MCP_ATTENTION_FIX_REPLACE",
+            "MCP_ATTENTION_FIX_REMOVE"
+          ],
+          "reliant.v1.MCPAttentionSeverity": [
+            "MCP_ATTENTION_SEVERITY_UNSPECIFIED",
+            "MCP_ATTENTION_SEVERITY_CRITICAL",
+            "MCP_ATTENTION_SEVERITY_WARNING"
+          ],
           "reliant.v1.MCPServerStatus": [
             "MCP_SERVER_STATUS_UNSPECIFIED",
             "MCP_SERVER_STATUS_HEALTHY",
@@ -51615,6 +51673,16 @@
             2,
             3
           ],
+          "reliant.v1.MCPAttentionFix": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.MCPAttentionSeverity": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.MCPServerStatus": [
             0,
             1,
@@ -51627,6 +51695,14 @@
           "reliant.v1.ConfigScope": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ConfigScope"
+          },
+          "reliant.v1.MCPAttentionFix": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MCPAttentionFix"
+          },
+          "reliant.v1.MCPAttentionSeverity": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MCPAttentionSeverity"
           },
           "reliant.v1.MCPServerStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -63620,6 +63696,11 @@
             {
               "name": "warning",
               "kind": "string"
+            },
+            {
+              "name": "purge_after",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.HostedAppSource": [
@@ -94433,18 +94514,6 @@
       "source": {
         "path": "internal/app/providers_worker.go",
         "symbol": "NewAccountUsagePoller"
-      },
-      "methods": [],
-      "implementation_candidates": []
-    },
-    {
-      "id": "ActivitySubscriber",
-      "name": "ActivitySubscriber",
-      "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/app.ActivitySubscriber",
-      "source": {
-        "path": "internal/app/nodes_gateway.go",
-        "symbol": "NewActivitySubscriber"
       },
       "methods": [],
       "implementation_candidates": []

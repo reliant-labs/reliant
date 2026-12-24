@@ -82,6 +82,111 @@ func (MCPServerStatus) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{0}
 }
 
+// How much harm a server that needs attention can do (MCPServerAttention).
+type MCPAttentionSeverity int32
+
+const (
+	MCPAttentionSeverity_MCP_ATTENTION_SEVERITY_UNSPECIFIED MCPAttentionSeverity = 0
+	// It can do harm as it runs, such as change data it should only read.
+	MCPAttentionSeverity_MCP_ATTENTION_SEVERITY_CRITICAL MCPAttentionSeverity = 1
+	// It fails, or is no longer maintained.
+	MCPAttentionSeverity_MCP_ATTENTION_SEVERITY_WARNING MCPAttentionSeverity = 2
+)
+
+// Enum value maps for MCPAttentionSeverity.
+var (
+	MCPAttentionSeverity_name = map[int32]string{
+		0: "MCP_ATTENTION_SEVERITY_UNSPECIFIED",
+		1: "MCP_ATTENTION_SEVERITY_CRITICAL",
+		2: "MCP_ATTENTION_SEVERITY_WARNING",
+	}
+	MCPAttentionSeverity_value = map[string]int32{
+		"MCP_ATTENTION_SEVERITY_UNSPECIFIED": 0,
+		"MCP_ATTENTION_SEVERITY_CRITICAL":    1,
+		"MCP_ATTENTION_SEVERITY_WARNING":     2,
+	}
+)
+
+func (x MCPAttentionSeverity) Enum() *MCPAttentionSeverity {
+	p := new(MCPAttentionSeverity)
+	*p = x
+	return p
+}
+
+func (x MCPAttentionSeverity) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MCPAttentionSeverity) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_mcp_proto_enumTypes[1].Descriptor()
+}
+
+func (MCPAttentionSeverity) Type() protoreflect.EnumType {
+	return &file_reliant_v1_mcp_proto_enumTypes[1]
+}
+
+func (x MCPAttentionSeverity) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MCPAttentionSeverity.Descriptor instead.
+func (MCPAttentionSeverity) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{1}
+}
+
+// What fixing a server that needs attention does (MCPServerAttention).
+type MCPAttentionFix int32
+
+const (
+	MCPAttentionFix_MCP_ATTENTION_FIX_UNSPECIFIED MCPAttentionFix = 0
+	// InstallServer the replacement entry's config under the server's own name,
+	// in the scope it is shown from (MCPServer.scope).
+	MCPAttentionFix_MCP_ATTENTION_FIX_REPLACE MCPAttentionFix = 1
+	// UninstallServer: there is no replacement.
+	MCPAttentionFix_MCP_ATTENTION_FIX_REMOVE MCPAttentionFix = 2
+)
+
+// Enum value maps for MCPAttentionFix.
+var (
+	MCPAttentionFix_name = map[int32]string{
+		0: "MCP_ATTENTION_FIX_UNSPECIFIED",
+		1: "MCP_ATTENTION_FIX_REPLACE",
+		2: "MCP_ATTENTION_FIX_REMOVE",
+	}
+	MCPAttentionFix_value = map[string]int32{
+		"MCP_ATTENTION_FIX_UNSPECIFIED": 0,
+		"MCP_ATTENTION_FIX_REPLACE":     1,
+		"MCP_ATTENTION_FIX_REMOVE":      2,
+	}
+)
+
+func (x MCPAttentionFix) Enum() *MCPAttentionFix {
+	p := new(MCPAttentionFix)
+	*p = x
+	return p
+}
+
+func (x MCPAttentionFix) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MCPAttentionFix) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_mcp_proto_enumTypes[2].Descriptor()
+}
+
+func (MCPAttentionFix) Type() protoreflect.EnumType {
+	return &file_reliant_v1_mcp_proto_enumTypes[2]
+}
+
+func (x MCPAttentionFix) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MCPAttentionFix.Descriptor instead.
+func (MCPAttentionFix) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{2}
+}
+
 // MCPServerConfig represents the configuration for an MCP server
 type MCPServerConfig struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
@@ -304,8 +409,14 @@ type MCPServer struct {
 	// name, and for one installed from an older version of an entry, whose
 	// settings are its own env keys.
 	RecommendedName *string `protobuf:"bytes,13,opt,name=recommended_name,json=recommendedName,proto3,oneof" json:"recommended_name,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Why this server needs attention and what fixing it does: set only for an
+	// enabled server whose configuration runs something Reliant once
+	// recommended and now knows to be broken or unsafe, matched on what it runs
+	// (transport, command and args), never on its name. Nothing changes until
+	// the user acts on it.
+	Attention     *MCPServerAttention `protobuf:"bytes,14,opt,name=attention,proto3,oneof" json:"attention,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MCPServer) Reset() {
@@ -429,6 +540,134 @@ func (x *MCPServer) GetRecommendedName() string {
 	return ""
 }
 
+func (x *MCPServer) GetAttention() *MCPServerAttention {
+	if x != nil {
+		return x.Attention
+	}
+	return nil
+}
+
+// MCPServerAttention is a problem with an installed server and its fix, worded
+// for the user.
+type MCPServerAttention struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Severity MCPAttentionSeverity   `protobuf:"varint,1,opt,name=severity,proto3,enum=reliant.v1.MCPAttentionSeverity" json:"severity,omitempty"`
+	// Orders servers that need attention, worst first: the lowest rank first.
+	Rank int32 `protobuf:"varint,2,opt,name=rank,proto3" json:"rank,omitempty"`
+	// The problem in a few words, such as "Searches hang".
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The problem in a sentence or two.
+	Detail string          `protobuf:"bytes,4,opt,name=detail,proto3" json:"detail,omitempty"`
+	Fix    MCPAttentionFix `protobuf:"varint,5,opt,name=fix,proto3,enum=reliant.v1.MCPAttentionFix" json:"fix,omitempty"`
+	// What the fix button does, written to follow its name ("Replace" or
+	// "Remove"), such as "switches to Linear's own server.".
+	FixNote string `protobuf:"bytes,6,opt,name=fix_note,json=fixNote,proto3" json:"fix_note,omitempty"`
+	// REPLACE: the ListRecommended entry whose config replaces this one.
+	Replacement *string `protobuf:"bytes,7,opt,name=replacement,proto3,oneof" json:"replacement,omitempty"`
+	// REPLACE: a setting the replacement requires has no stored value under its
+	// key in the server's scope, so the fix opens setup instead of installing at
+	// once.
+	NeedsSetup bool `protobuf:"varint,8,opt,name=needs_setup,json=needsSetup,proto3" json:"needs_setup,omitempty"`
+	// REPLACE with setup: what the setup window says first, when it needs more
+	// than the replacement entry's own setup_instructions.
+	SetupNote     *string `protobuf:"bytes,9,opt,name=setup_note,json=setupNote,proto3,oneof" json:"setup_note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MCPServerAttention) Reset() {
+	*x = MCPServerAttention{}
+	mi := &file_reliant_v1_mcp_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MCPServerAttention) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MCPServerAttention) ProtoMessage() {}
+
+func (x *MCPServerAttention) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_mcp_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MCPServerAttention.ProtoReflect.Descriptor instead.
+func (*MCPServerAttention) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *MCPServerAttention) GetSeverity() MCPAttentionSeverity {
+	if x != nil {
+		return x.Severity
+	}
+	return MCPAttentionSeverity_MCP_ATTENTION_SEVERITY_UNSPECIFIED
+}
+
+func (x *MCPServerAttention) GetRank() int32 {
+	if x != nil {
+		return x.Rank
+	}
+	return 0
+}
+
+func (x *MCPServerAttention) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *MCPServerAttention) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *MCPServerAttention) GetFix() MCPAttentionFix {
+	if x != nil {
+		return x.Fix
+	}
+	return MCPAttentionFix_MCP_ATTENTION_FIX_UNSPECIFIED
+}
+
+func (x *MCPServerAttention) GetFixNote() string {
+	if x != nil {
+		return x.FixNote
+	}
+	return ""
+}
+
+func (x *MCPServerAttention) GetReplacement() string {
+	if x != nil && x.Replacement != nil {
+		return *x.Replacement
+	}
+	return ""
+}
+
+func (x *MCPServerAttention) GetNeedsSetup() bool {
+	if x != nil {
+		return x.NeedsSetup
+	}
+	return false
+}
+
+func (x *MCPServerAttention) GetSetupNote() string {
+	if x != nil && x.SetupNote != nil {
+		return *x.SetupNote
+	}
+	return ""
+}
+
 // ConfigField represents a configuration field that needs user input
 type ConfigField struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
@@ -446,7 +685,7 @@ type ConfigField struct {
 
 func (x *ConfigField) Reset() {
 	*x = ConfigField{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[4]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -458,7 +697,7 @@ func (x *ConfigField) String() string {
 func (*ConfigField) ProtoMessage() {}
 
 func (x *ConfigField) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[4]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -471,7 +710,7 @@ func (x *ConfigField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigField.ProtoReflect.Descriptor instead.
 func (*ConfigField) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{4}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ConfigField) GetKey() string {
@@ -550,7 +789,7 @@ type RecommendedServer struct {
 
 func (x *RecommendedServer) Reset() {
 	*x = RecommendedServer{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[5]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -562,7 +801,7 @@ func (x *RecommendedServer) String() string {
 func (*RecommendedServer) ProtoMessage() {}
 
 func (x *RecommendedServer) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[5]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -575,7 +814,7 @@ func (x *RecommendedServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecommendedServer.ProtoReflect.Descriptor instead.
 func (*RecommendedServer) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{5}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RecommendedServer) GetName() string {
@@ -664,7 +903,7 @@ type ListServersRequest struct {
 
 func (x *ListServersRequest) Reset() {
 	*x = ListServersRequest{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[6]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -676,7 +915,7 @@ func (x *ListServersRequest) String() string {
 func (*ListServersRequest) ProtoMessage() {}
 
 func (x *ListServersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[6]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -689,7 +928,7 @@ func (x *ListServersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServersRequest.ProtoReflect.Descriptor instead.
 func (*ListServersRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{6}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListServersRequest) GetProjectId() string {
@@ -709,7 +948,7 @@ type ListServersResponse struct {
 
 func (x *ListServersResponse) Reset() {
 	*x = ListServersResponse{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[7]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -721,7 +960,7 @@ func (x *ListServersResponse) String() string {
 func (*ListServersResponse) ProtoMessage() {}
 
 func (x *ListServersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[7]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -734,7 +973,7 @@ func (x *ListServersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServersResponse.ProtoReflect.Descriptor instead.
 func (*ListServersResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{7}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListServersResponse) GetServers() []*MCPServer {
@@ -761,7 +1000,7 @@ type GetServerRequest struct {
 
 func (x *GetServerRequest) Reset() {
 	*x = GetServerRequest{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[8]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -773,7 +1012,7 @@ func (x *GetServerRequest) String() string {
 func (*GetServerRequest) ProtoMessage() {}
 
 func (x *GetServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[8]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -786,7 +1025,7 @@ func (x *GetServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServerRequest.ProtoReflect.Descriptor instead.
 func (*GetServerRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{8}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetServerRequest) GetProjectId() string {
@@ -812,7 +1051,7 @@ type GetServerResponse struct {
 
 func (x *GetServerResponse) Reset() {
 	*x = GetServerResponse{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[9]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -824,7 +1063,7 @@ func (x *GetServerResponse) String() string {
 func (*GetServerResponse) ProtoMessage() {}
 
 func (x *GetServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[9]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -837,7 +1076,7 @@ func (x *GetServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServerResponse.ProtoReflect.Descriptor instead.
 func (*GetServerResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetServerResponse) GetServer() *MCPServer {
@@ -857,7 +1096,7 @@ type GetServerToolsRequest struct {
 
 func (x *GetServerToolsRequest) Reset() {
 	*x = GetServerToolsRequest{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[10]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -869,7 +1108,7 @@ func (x *GetServerToolsRequest) String() string {
 func (*GetServerToolsRequest) ProtoMessage() {}
 
 func (x *GetServerToolsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[10]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -882,7 +1121,7 @@ func (x *GetServerToolsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServerToolsRequest.ProtoReflect.Descriptor instead.
 func (*GetServerToolsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetServerToolsRequest) GetProjectId() string {
@@ -909,7 +1148,7 @@ type GetServerToolsResponse struct {
 
 func (x *GetServerToolsResponse) Reset() {
 	*x = GetServerToolsResponse{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[11]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -921,7 +1160,7 @@ func (x *GetServerToolsResponse) String() string {
 func (*GetServerToolsResponse) ProtoMessage() {}
 
 func (x *GetServerToolsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[11]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -934,7 +1173,7 @@ func (x *GetServerToolsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServerToolsResponse.ProtoReflect.Descriptor instead.
 func (*GetServerToolsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetServerToolsResponse) GetTools() []*MCPTool {
@@ -964,7 +1203,7 @@ type InstallServerRequest struct {
 
 func (x *InstallServerRequest) Reset() {
 	*x = InstallServerRequest{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[12]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -976,7 +1215,7 @@ func (x *InstallServerRequest) String() string {
 func (*InstallServerRequest) ProtoMessage() {}
 
 func (x *InstallServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[12]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -989,7 +1228,7 @@ func (x *InstallServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallServerRequest.ProtoReflect.Descriptor instead.
 func (*InstallServerRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *InstallServerRequest) GetProjectId() string {
@@ -1031,7 +1270,7 @@ type InstallServerResponse struct {
 
 func (x *InstallServerResponse) Reset() {
 	*x = InstallServerResponse{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[13]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1043,7 +1282,7 @@ func (x *InstallServerResponse) String() string {
 func (*InstallServerResponse) ProtoMessage() {}
 
 func (x *InstallServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[13]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1056,7 +1295,7 @@ func (x *InstallServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallServerResponse.ProtoReflect.Descriptor instead.
 func (*InstallServerResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *InstallServerResponse) GetSuccess() bool {
@@ -1090,7 +1329,7 @@ type UninstallServerRequest struct {
 
 func (x *UninstallServerRequest) Reset() {
 	*x = UninstallServerRequest{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[14]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1102,7 +1341,7 @@ func (x *UninstallServerRequest) String() string {
 func (*UninstallServerRequest) ProtoMessage() {}
 
 func (x *UninstallServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[14]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1115,7 +1354,7 @@ func (x *UninstallServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UninstallServerRequest.ProtoReflect.Descriptor instead.
 func (*UninstallServerRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UninstallServerRequest) GetProjectId() string {
@@ -1143,7 +1382,7 @@ type UninstallServerResponse struct {
 
 func (x *UninstallServerResponse) Reset() {
 	*x = UninstallServerResponse{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[15]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1155,7 +1394,7 @@ func (x *UninstallServerResponse) String() string {
 func (*UninstallServerResponse) ProtoMessage() {}
 
 func (x *UninstallServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[15]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1168,7 +1407,7 @@ func (x *UninstallServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UninstallServerResponse.ProtoReflect.Descriptor instead.
 func (*UninstallServerResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *UninstallServerResponse) GetSuccess() bool {
@@ -1202,7 +1441,7 @@ type RestartServerRequest struct {
 
 func (x *RestartServerRequest) Reset() {
 	*x = RestartServerRequest{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[16]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1214,7 +1453,7 @@ func (x *RestartServerRequest) String() string {
 func (*RestartServerRequest) ProtoMessage() {}
 
 func (x *RestartServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[16]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1227,7 +1466,7 @@ func (x *RestartServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartServerRequest.ProtoReflect.Descriptor instead.
 func (*RestartServerRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RestartServerRequest) GetProjectId() string {
@@ -1255,7 +1494,7 @@ type RestartServerResponse struct {
 
 func (x *RestartServerResponse) Reset() {
 	*x = RestartServerResponse{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[17]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1267,7 +1506,7 @@ func (x *RestartServerResponse) String() string {
 func (*RestartServerResponse) ProtoMessage() {}
 
 func (x *RestartServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[17]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1280,7 +1519,7 @@ func (x *RestartServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartServerResponse.ProtoReflect.Descriptor instead.
 func (*RestartServerResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RestartServerResponse) GetSuccess() bool {
@@ -1313,7 +1552,7 @@ type ListRecommendedRequest struct {
 
 func (x *ListRecommendedRequest) Reset() {
 	*x = ListRecommendedRequest{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[18]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1325,7 +1564,7 @@ func (x *ListRecommendedRequest) String() string {
 func (*ListRecommendedRequest) ProtoMessage() {}
 
 func (x *ListRecommendedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[18]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1338,7 +1577,7 @@ func (x *ListRecommendedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRecommendedRequest.ProtoReflect.Descriptor instead.
 func (*ListRecommendedRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListRecommendedRequest) GetProjectId() string {
@@ -1358,7 +1597,7 @@ type ListRecommendedResponse struct {
 
 func (x *ListRecommendedResponse) Reset() {
 	*x = ListRecommendedResponse{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[19]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1370,7 +1609,7 @@ func (x *ListRecommendedResponse) String() string {
 func (*ListRecommendedResponse) ProtoMessage() {}
 
 func (x *ListRecommendedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[19]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1383,7 +1622,7 @@ func (x *ListRecommendedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRecommendedResponse.ProtoReflect.Descriptor instead.
 func (*ListRecommendedResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListRecommendedResponse) GetRecommended() []*RecommendedServer {
@@ -1411,7 +1650,7 @@ type UpdateServerConfigRequest struct {
 
 func (x *UpdateServerConfigRequest) Reset() {
 	*x = UpdateServerConfigRequest{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[20]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1423,7 +1662,7 @@ func (x *UpdateServerConfigRequest) String() string {
 func (*UpdateServerConfigRequest) ProtoMessage() {}
 
 func (x *UpdateServerConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[20]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1436,7 +1675,7 @@ func (x *UpdateServerConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateServerConfigRequest.ProtoReflect.Descriptor instead.
 func (*UpdateServerConfigRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *UpdateServerConfigRequest) GetProjectId() string {
@@ -1470,7 +1709,7 @@ type UpdateServerConfigResponse struct {
 
 func (x *UpdateServerConfigResponse) Reset() {
 	*x = UpdateServerConfigResponse{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[21]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1482,7 +1721,7 @@ func (x *UpdateServerConfigResponse) String() string {
 func (*UpdateServerConfigResponse) ProtoMessage() {}
 
 func (x *UpdateServerConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[21]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1495,7 +1734,7 @@ func (x *UpdateServerConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateServerConfigResponse.ProtoReflect.Descriptor instead.
 func (*UpdateServerConfigResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UpdateServerConfigResponse) GetSuccess() bool {
@@ -1523,7 +1762,7 @@ type SetServerEnabledRequest struct {
 
 func (x *SetServerEnabledRequest) Reset() {
 	*x = SetServerEnabledRequest{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[22]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1535,7 +1774,7 @@ func (x *SetServerEnabledRequest) String() string {
 func (*SetServerEnabledRequest) ProtoMessage() {}
 
 func (x *SetServerEnabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[22]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1548,7 +1787,7 @@ func (x *SetServerEnabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetServerEnabledRequest.ProtoReflect.Descriptor instead.
 func (*SetServerEnabledRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SetServerEnabledRequest) GetProjectId() string {
@@ -1584,7 +1823,7 @@ type SetServerEnabledResponse struct {
 
 func (x *SetServerEnabledResponse) Reset() {
 	*x = SetServerEnabledResponse{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[23]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1596,7 +1835,7 @@ func (x *SetServerEnabledResponse) String() string {
 func (*SetServerEnabledResponse) ProtoMessage() {}
 
 func (x *SetServerEnabledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[23]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1609,7 +1848,7 @@ func (x *SetServerEnabledResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetServerEnabledResponse.ProtoReflect.Descriptor instead.
 func (*SetServerEnabledResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *SetServerEnabledResponse) GetSuccess() bool {
@@ -1651,7 +1890,7 @@ type MoveServerScopeRequest struct {
 
 func (x *MoveServerScopeRequest) Reset() {
 	*x = MoveServerScopeRequest{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[24]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1663,7 +1902,7 @@ func (x *MoveServerScopeRequest) String() string {
 func (*MoveServerScopeRequest) ProtoMessage() {}
 
 func (x *MoveServerScopeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[24]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1676,7 +1915,7 @@ func (x *MoveServerScopeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveServerScopeRequest.ProtoReflect.Descriptor instead.
 func (*MoveServerScopeRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{24}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *MoveServerScopeRequest) GetProjectId() string {
@@ -1712,7 +1951,7 @@ type MoveServerScopeResponse struct {
 
 func (x *MoveServerScopeResponse) Reset() {
 	*x = MoveServerScopeResponse{}
-	mi := &file_reliant_v1_mcp_proto_msgTypes[25]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1724,7 +1963,7 @@ func (x *MoveServerScopeResponse) String() string {
 func (*MoveServerScopeResponse) ProtoMessage() {}
 
 func (x *MoveServerScopeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_mcp_proto_msgTypes[25]
+	mi := &file_reliant_v1_mcp_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1737,7 +1976,7 @@ func (x *MoveServerScopeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveServerScopeResponse.ProtoReflect.Descriptor instead.
 func (*MoveServerScopeResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_mcp_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *MoveServerScopeResponse) GetSuccess() bool {
@@ -1790,7 +2029,7 @@ const file_reliant_v1_mcp_proto_rawDesc = "" +
 	"\aversion\x18\x02 \x01(\tR\aversion\"?\n" +
 	"\aMCPTool\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
-	"\vdescription\x18\x02 \x01(\tR\vdescription\"\xc8\x04\n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\"\x99\x05\n" +
 	"\tMCPServer\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x123\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1b.reliant.v1.MCPServerStatusR\x06status\x12\x1c\n" +
@@ -1808,10 +2047,27 @@ const file_reliant_v1_mcp_proto_rawDesc = "" +
 	" \x01(\tH\x01R\tlastError\x88\x01\x01\x12\x18\n" +
 	"\aenabled\x18\v \x01(\bR\aenabled\x12-\n" +
 	"\x05scope\x18\f \x01(\x0e2\x17.reliant.v1.ConfigScopeR\x05scope\x12.\n" +
-	"\x10recommended_name\x18\r \x01(\tH\x02R\x0frecommendedName\x88\x01\x01B\x0e\n" +
+	"\x10recommended_name\x18\r \x01(\tH\x02R\x0frecommendedName\x88\x01\x01\x12A\n" +
+	"\tattention\x18\x0e \x01(\v2\x1e.reliant.v1.MCPServerAttentionH\x03R\tattention\x88\x01\x01B\x0e\n" +
 	"\f_server_infoB\r\n" +
 	"\v_last_errorB\x13\n" +
-	"\x11_recommended_name\"\xdc\x02\n" +
+	"\x11_recommended_nameB\f\n" +
+	"\n" +
+	"_attention\"\xeb\x02\n" +
+	"\x12MCPServerAttention\x12<\n" +
+	"\bseverity\x18\x01 \x01(\x0e2 .reliant.v1.MCPAttentionSeverityR\bseverity\x12\x12\n" +
+	"\x04rank\x18\x02 \x01(\x05R\x04rank\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x16\n" +
+	"\x06detail\x18\x04 \x01(\tR\x06detail\x12-\n" +
+	"\x03fix\x18\x05 \x01(\x0e2\x1b.reliant.v1.MCPAttentionFixR\x03fix\x12\x19\n" +
+	"\bfix_note\x18\x06 \x01(\tR\afixNote\x12%\n" +
+	"\vreplacement\x18\a \x01(\tH\x00R\vreplacement\x88\x01\x01\x12\x1f\n" +
+	"\vneeds_setup\x18\b \x01(\bR\n" +
+	"needsSetup\x12\"\n" +
+	"\n" +
+	"setup_note\x18\t \x01(\tH\x01R\tsetupNote\x88\x01\x01B\x0e\n" +
+	"\f_replacementB\r\n" +
+	"\v_setup_note\"\xdc\x02\n" +
 	"\vConfigField\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x12\n" +
@@ -1930,7 +2186,15 @@ const file_reliant_v1_mcp_proto_rawDesc = "" +
 	"\x19MCP_SERVER_STATUS_HEALTHY\x10\x01\x12\x1f\n" +
 	"\x1bMCP_SERVER_STATUS_UNHEALTHY\x10\x02\x12\"\n" +
 	"\x1eMCP_SERVER_STATUS_DISCONNECTED\x10\x03\x12\x1e\n" +
-	"\x1aMCP_SERVER_STATUS_DISABLED\x10\x042\xd0\n" +
+	"\x1aMCP_SERVER_STATUS_DISABLED\x10\x04*\x87\x01\n" +
+	"\x14MCPAttentionSeverity\x12&\n" +
+	"\"MCP_ATTENTION_SEVERITY_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fMCP_ATTENTION_SEVERITY_CRITICAL\x10\x01\x12\"\n" +
+	"\x1eMCP_ATTENTION_SEVERITY_WARNING\x10\x02*q\n" +
+	"\x0fMCPAttentionFix\x12!\n" +
+	"\x1dMCP_ATTENTION_FIX_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19MCP_ATTENTION_FIX_REPLACE\x10\x01\x12\x1c\n" +
+	"\x18MCP_ATTENTION_FIX_REMOVE\x10\x022\xd0\n" +
 	"\n" +
 	"\n" +
 	"MCPService\x12P\n" +
@@ -1978,82 +2242,88 @@ func file_reliant_v1_mcp_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_mcp_proto_rawDescData
 }
 
-var file_reliant_v1_mcp_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_reliant_v1_mcp_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_reliant_v1_mcp_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_reliant_v1_mcp_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_reliant_v1_mcp_proto_goTypes = []any{
 	(MCPServerStatus)(0),               // 0: reliant.v1.MCPServerStatus
-	(*MCPServerConfig)(nil),            // 1: reliant.v1.MCPServerConfig
-	(*MCPServerInfo)(nil),              // 2: reliant.v1.MCPServerInfo
-	(*MCPTool)(nil),                    // 3: reliant.v1.MCPTool
-	(*MCPServer)(nil),                  // 4: reliant.v1.MCPServer
-	(*ConfigField)(nil),                // 5: reliant.v1.ConfigField
-	(*RecommendedServer)(nil),          // 6: reliant.v1.RecommendedServer
-	(*ListServersRequest)(nil),         // 7: reliant.v1.ListServersRequest
-	(*ListServersResponse)(nil),        // 8: reliant.v1.ListServersResponse
-	(*GetServerRequest)(nil),           // 9: reliant.v1.GetServerRequest
-	(*GetServerResponse)(nil),          // 10: reliant.v1.GetServerResponse
-	(*GetServerToolsRequest)(nil),      // 11: reliant.v1.GetServerToolsRequest
-	(*GetServerToolsResponse)(nil),     // 12: reliant.v1.GetServerToolsResponse
-	(*InstallServerRequest)(nil),       // 13: reliant.v1.InstallServerRequest
-	(*InstallServerResponse)(nil),      // 14: reliant.v1.InstallServerResponse
-	(*UninstallServerRequest)(nil),     // 15: reliant.v1.UninstallServerRequest
-	(*UninstallServerResponse)(nil),    // 16: reliant.v1.UninstallServerResponse
-	(*RestartServerRequest)(nil),       // 17: reliant.v1.RestartServerRequest
-	(*RestartServerResponse)(nil),      // 18: reliant.v1.RestartServerResponse
-	(*ListRecommendedRequest)(nil),     // 19: reliant.v1.ListRecommendedRequest
-	(*ListRecommendedResponse)(nil),    // 20: reliant.v1.ListRecommendedResponse
-	(*UpdateServerConfigRequest)(nil),  // 21: reliant.v1.UpdateServerConfigRequest
-	(*UpdateServerConfigResponse)(nil), // 22: reliant.v1.UpdateServerConfigResponse
-	(*SetServerEnabledRequest)(nil),    // 23: reliant.v1.SetServerEnabledRequest
-	(*SetServerEnabledResponse)(nil),   // 24: reliant.v1.SetServerEnabledResponse
-	(*MoveServerScopeRequest)(nil),     // 25: reliant.v1.MoveServerScopeRequest
-	(*MoveServerScopeResponse)(nil),    // 26: reliant.v1.MoveServerScopeResponse
-	nil,                                // 27: reliant.v1.MCPServerConfig.HeadersEntry
-	nil,                                // 28: reliant.v1.UpdateServerConfigRequest.EnvEntry
-	(v1.ConfigScope)(0),                // 29: reliant.v1.ConfigScope
+	(MCPAttentionSeverity)(0),          // 1: reliant.v1.MCPAttentionSeverity
+	(MCPAttentionFix)(0),               // 2: reliant.v1.MCPAttentionFix
+	(*MCPServerConfig)(nil),            // 3: reliant.v1.MCPServerConfig
+	(*MCPServerInfo)(nil),              // 4: reliant.v1.MCPServerInfo
+	(*MCPTool)(nil),                    // 5: reliant.v1.MCPTool
+	(*MCPServer)(nil),                  // 6: reliant.v1.MCPServer
+	(*MCPServerAttention)(nil),         // 7: reliant.v1.MCPServerAttention
+	(*ConfigField)(nil),                // 8: reliant.v1.ConfigField
+	(*RecommendedServer)(nil),          // 9: reliant.v1.RecommendedServer
+	(*ListServersRequest)(nil),         // 10: reliant.v1.ListServersRequest
+	(*ListServersResponse)(nil),        // 11: reliant.v1.ListServersResponse
+	(*GetServerRequest)(nil),           // 12: reliant.v1.GetServerRequest
+	(*GetServerResponse)(nil),          // 13: reliant.v1.GetServerResponse
+	(*GetServerToolsRequest)(nil),      // 14: reliant.v1.GetServerToolsRequest
+	(*GetServerToolsResponse)(nil),     // 15: reliant.v1.GetServerToolsResponse
+	(*InstallServerRequest)(nil),       // 16: reliant.v1.InstallServerRequest
+	(*InstallServerResponse)(nil),      // 17: reliant.v1.InstallServerResponse
+	(*UninstallServerRequest)(nil),     // 18: reliant.v1.UninstallServerRequest
+	(*UninstallServerResponse)(nil),    // 19: reliant.v1.UninstallServerResponse
+	(*RestartServerRequest)(nil),       // 20: reliant.v1.RestartServerRequest
+	(*RestartServerResponse)(nil),      // 21: reliant.v1.RestartServerResponse
+	(*ListRecommendedRequest)(nil),     // 22: reliant.v1.ListRecommendedRequest
+	(*ListRecommendedResponse)(nil),    // 23: reliant.v1.ListRecommendedResponse
+	(*UpdateServerConfigRequest)(nil),  // 24: reliant.v1.UpdateServerConfigRequest
+	(*UpdateServerConfigResponse)(nil), // 25: reliant.v1.UpdateServerConfigResponse
+	(*SetServerEnabledRequest)(nil),    // 26: reliant.v1.SetServerEnabledRequest
+	(*SetServerEnabledResponse)(nil),   // 27: reliant.v1.SetServerEnabledResponse
+	(*MoveServerScopeRequest)(nil),     // 28: reliant.v1.MoveServerScopeRequest
+	(*MoveServerScopeResponse)(nil),    // 29: reliant.v1.MoveServerScopeResponse
+	nil,                                // 30: reliant.v1.MCPServerConfig.HeadersEntry
+	nil,                                // 31: reliant.v1.UpdateServerConfigRequest.EnvEntry
+	(v1.ConfigScope)(0),                // 32: reliant.v1.ConfigScope
 }
 var file_reliant_v1_mcp_proto_depIdxs = []int32{
-	27, // 0: reliant.v1.MCPServerConfig.headers:type_name -> reliant.v1.MCPServerConfig.HeadersEntry
+	30, // 0: reliant.v1.MCPServerConfig.headers:type_name -> reliant.v1.MCPServerConfig.HeadersEntry
 	0,  // 1: reliant.v1.MCPServer.status:type_name -> reliant.v1.MCPServerStatus
-	1,  // 2: reliant.v1.MCPServer.config:type_name -> reliant.v1.MCPServerConfig
-	2,  // 3: reliant.v1.MCPServer.server_info:type_name -> reliant.v1.MCPServerInfo
-	29, // 4: reliant.v1.MCPServer.scope:type_name -> reliant.v1.ConfigScope
-	5,  // 5: reliant.v1.RecommendedServer.config_fields:type_name -> reliant.v1.ConfigField
-	1,  // 6: reliant.v1.RecommendedServer.config:type_name -> reliant.v1.MCPServerConfig
-	4,  // 7: reliant.v1.ListServersResponse.servers:type_name -> reliant.v1.MCPServer
-	4,  // 8: reliant.v1.GetServerResponse.server:type_name -> reliant.v1.MCPServer
-	3,  // 9: reliant.v1.GetServerToolsResponse.tools:type_name -> reliant.v1.MCPTool
-	1,  // 10: reliant.v1.InstallServerRequest.config:type_name -> reliant.v1.MCPServerConfig
-	29, // 11: reliant.v1.InstallServerRequest.scope:type_name -> reliant.v1.ConfigScope
-	6,  // 12: reliant.v1.ListRecommendedResponse.recommended:type_name -> reliant.v1.RecommendedServer
-	28, // 13: reliant.v1.UpdateServerConfigRequest.env:type_name -> reliant.v1.UpdateServerConfigRequest.EnvEntry
-	29, // 14: reliant.v1.MoveServerScopeRequest.scope:type_name -> reliant.v1.ConfigScope
-	29, // 15: reliant.v1.MoveServerScopeResponse.scope:type_name -> reliant.v1.ConfigScope
-	7,  // 16: reliant.v1.MCPService.ListServers:input_type -> reliant.v1.ListServersRequest
-	9,  // 17: reliant.v1.MCPService.GetServer:input_type -> reliant.v1.GetServerRequest
-	11, // 18: reliant.v1.MCPService.GetServerTools:input_type -> reliant.v1.GetServerToolsRequest
-	13, // 19: reliant.v1.MCPService.InstallServer:input_type -> reliant.v1.InstallServerRequest
-	15, // 20: reliant.v1.MCPService.UninstallServer:input_type -> reliant.v1.UninstallServerRequest
-	17, // 21: reliant.v1.MCPService.RestartServer:input_type -> reliant.v1.RestartServerRequest
-	19, // 22: reliant.v1.MCPService.ListRecommended:input_type -> reliant.v1.ListRecommendedRequest
-	21, // 23: reliant.v1.MCPService.UpdateServerConfig:input_type -> reliant.v1.UpdateServerConfigRequest
-	23, // 24: reliant.v1.MCPService.SetServerEnabled:input_type -> reliant.v1.SetServerEnabledRequest
-	25, // 25: reliant.v1.MCPService.MoveServerScope:input_type -> reliant.v1.MoveServerScopeRequest
-	8,  // 26: reliant.v1.MCPService.ListServers:output_type -> reliant.v1.ListServersResponse
-	10, // 27: reliant.v1.MCPService.GetServer:output_type -> reliant.v1.GetServerResponse
-	12, // 28: reliant.v1.MCPService.GetServerTools:output_type -> reliant.v1.GetServerToolsResponse
-	14, // 29: reliant.v1.MCPService.InstallServer:output_type -> reliant.v1.InstallServerResponse
-	16, // 30: reliant.v1.MCPService.UninstallServer:output_type -> reliant.v1.UninstallServerResponse
-	18, // 31: reliant.v1.MCPService.RestartServer:output_type -> reliant.v1.RestartServerResponse
-	20, // 32: reliant.v1.MCPService.ListRecommended:output_type -> reliant.v1.ListRecommendedResponse
-	22, // 33: reliant.v1.MCPService.UpdateServerConfig:output_type -> reliant.v1.UpdateServerConfigResponse
-	24, // 34: reliant.v1.MCPService.SetServerEnabled:output_type -> reliant.v1.SetServerEnabledResponse
-	26, // 35: reliant.v1.MCPService.MoveServerScope:output_type -> reliant.v1.MoveServerScopeResponse
-	26, // [26:36] is the sub-list for method output_type
-	16, // [16:26] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	3,  // 2: reliant.v1.MCPServer.config:type_name -> reliant.v1.MCPServerConfig
+	4,  // 3: reliant.v1.MCPServer.server_info:type_name -> reliant.v1.MCPServerInfo
+	32, // 4: reliant.v1.MCPServer.scope:type_name -> reliant.v1.ConfigScope
+	7,  // 5: reliant.v1.MCPServer.attention:type_name -> reliant.v1.MCPServerAttention
+	1,  // 6: reliant.v1.MCPServerAttention.severity:type_name -> reliant.v1.MCPAttentionSeverity
+	2,  // 7: reliant.v1.MCPServerAttention.fix:type_name -> reliant.v1.MCPAttentionFix
+	8,  // 8: reliant.v1.RecommendedServer.config_fields:type_name -> reliant.v1.ConfigField
+	3,  // 9: reliant.v1.RecommendedServer.config:type_name -> reliant.v1.MCPServerConfig
+	6,  // 10: reliant.v1.ListServersResponse.servers:type_name -> reliant.v1.MCPServer
+	6,  // 11: reliant.v1.GetServerResponse.server:type_name -> reliant.v1.MCPServer
+	5,  // 12: reliant.v1.GetServerToolsResponse.tools:type_name -> reliant.v1.MCPTool
+	3,  // 13: reliant.v1.InstallServerRequest.config:type_name -> reliant.v1.MCPServerConfig
+	32, // 14: reliant.v1.InstallServerRequest.scope:type_name -> reliant.v1.ConfigScope
+	9,  // 15: reliant.v1.ListRecommendedResponse.recommended:type_name -> reliant.v1.RecommendedServer
+	31, // 16: reliant.v1.UpdateServerConfigRequest.env:type_name -> reliant.v1.UpdateServerConfigRequest.EnvEntry
+	32, // 17: reliant.v1.MoveServerScopeRequest.scope:type_name -> reliant.v1.ConfigScope
+	32, // 18: reliant.v1.MoveServerScopeResponse.scope:type_name -> reliant.v1.ConfigScope
+	10, // 19: reliant.v1.MCPService.ListServers:input_type -> reliant.v1.ListServersRequest
+	12, // 20: reliant.v1.MCPService.GetServer:input_type -> reliant.v1.GetServerRequest
+	14, // 21: reliant.v1.MCPService.GetServerTools:input_type -> reliant.v1.GetServerToolsRequest
+	16, // 22: reliant.v1.MCPService.InstallServer:input_type -> reliant.v1.InstallServerRequest
+	18, // 23: reliant.v1.MCPService.UninstallServer:input_type -> reliant.v1.UninstallServerRequest
+	20, // 24: reliant.v1.MCPService.RestartServer:input_type -> reliant.v1.RestartServerRequest
+	22, // 25: reliant.v1.MCPService.ListRecommended:input_type -> reliant.v1.ListRecommendedRequest
+	24, // 26: reliant.v1.MCPService.UpdateServerConfig:input_type -> reliant.v1.UpdateServerConfigRequest
+	26, // 27: reliant.v1.MCPService.SetServerEnabled:input_type -> reliant.v1.SetServerEnabledRequest
+	28, // 28: reliant.v1.MCPService.MoveServerScope:input_type -> reliant.v1.MoveServerScopeRequest
+	11, // 29: reliant.v1.MCPService.ListServers:output_type -> reliant.v1.ListServersResponse
+	13, // 30: reliant.v1.MCPService.GetServer:output_type -> reliant.v1.GetServerResponse
+	15, // 31: reliant.v1.MCPService.GetServerTools:output_type -> reliant.v1.GetServerToolsResponse
+	17, // 32: reliant.v1.MCPService.InstallServer:output_type -> reliant.v1.InstallServerResponse
+	19, // 33: reliant.v1.MCPService.UninstallServer:output_type -> reliant.v1.UninstallServerResponse
+	21, // 34: reliant.v1.MCPService.RestartServer:output_type -> reliant.v1.RestartServerResponse
+	23, // 35: reliant.v1.MCPService.ListRecommended:output_type -> reliant.v1.ListRecommendedResponse
+	25, // 36: reliant.v1.MCPService.UpdateServerConfig:output_type -> reliant.v1.UpdateServerConfigResponse
+	27, // 37: reliant.v1.MCPService.SetServerEnabled:output_type -> reliant.v1.SetServerEnabledResponse
+	29, // 38: reliant.v1.MCPService.MoveServerScope:output_type -> reliant.v1.MoveServerScopeResponse
+	29, // [29:39] is the sub-list for method output_type
+	19, // [19:29] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_mcp_proto_init() }
@@ -2065,13 +2335,14 @@ func file_reliant_v1_mcp_proto_init() {
 	file_reliant_v1_mcp_proto_msgTypes[3].OneofWrappers = []any{}
 	file_reliant_v1_mcp_proto_msgTypes[4].OneofWrappers = []any{}
 	file_reliant_v1_mcp_proto_msgTypes[5].OneofWrappers = []any{}
+	file_reliant_v1_mcp_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_mcp_proto_rawDesc), len(file_reliant_v1_mcp_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   28,
+			NumEnums:      3,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

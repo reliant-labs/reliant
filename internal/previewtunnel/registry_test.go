@@ -2,6 +2,7 @@
 package previewtunnel
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -9,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -25,26 +27,32 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/daemonquery"
+	"github.com/reliant-labs/reliant/internal/previewtunnel/previewtunneltest"
 )
 
-const testSecret = "tunnel-test-secret"
-
 // gateway is a Registry served the way the tunnel listener serves it, with
-// its metrics on a reader the test collects.
+// its metrics on a reader the test collects, verifying grants signed by key.
 type gateway struct {
 	r      *Registry
 	url    string
 	reader *sdkmetric.ManualReader
+	key    *previewtunneltest.Key
+}
+
+// grantConfig verifies grants signed by keys, with the test issuer and
+// audience.
+func grantConfig(keys ...*previewtunneltest.Key) GrantConfig {
+	return GrantConfig{Keys: previewtunneltest.KeySet(keys...), Issuer: previewtunneltest.Issuer, Audience: previewtunneltest.Audience}
 }
 
 func newGateway(t *testing.T, cfg Config, nc *nats.Conn) *gateway {
 	t.Helper()
 	reader := sdkmetric.NewManualReader()
 	cfg.MeterProvider = sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	if cfg.InternalSecret == "" {
-		cfg.InternalSecret = testSecret
+	key := previewtunneltest.NewKey(t, "key-1")
+	if cfg.Grants.Keys == "" {
+		cfg.Grants = grantConfig(key)
 	}
 	r, err := NewRegistry(cfg, nc)
 	require.NoError(t, err)
@@ -53,7 +61,16 @@ func newGateway(t *testing.T, cfg Config, nc *nats.Conn) *gateway {
 		srv.Close()
 		_ = r.Close(context.Background())
 	})
-	return &gateway{r: r, url: srv.URL, reader: reader}
+	return &gateway{r: r, url: srv.URL, reader: reader, key: key}
+}
+
+// grant is a valid grant for daemonID and the port path starts with.
+func (g *gateway) grant(t *testing.T, daemonID, path string) string {
+	t.Helper()
+	seg, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	port, err := strconv.Atoi(seg)
+	require.NoError(t, err)
+	return g.key.Grant(t, daemonID, port)
 }
 
 // machine is a daemon's end of a tunnel: a yamux server serving h, as the
@@ -78,13 +95,6 @@ func (g *gateway) attach(t *testing.T, daemonID string, h http.Handler) *machine
 	tunnel, err := g.r.Attach(daemonID, "user-1", gwSide)
 	require.NoError(t, err)
 	return &machine{tunnel: tunnel, goAway: goAway}
-}
-
-func token(t *testing.T, secret string) string {
-	t.Helper()
-	tok, err := auth.SignInternalServiceToken(secret)
-	require.NoError(t, err)
-	return "Bearer " + tok
 }
 
 func (g *gateway) request(t *testing.T, method, path, daemonID, authz string, body io.Reader) *http.Response {
@@ -132,40 +142,6 @@ func (g *gateway) sum(t *testing.T, name string, attrs ...attribute.KeyValue) in
 	return total
 }
 
-func TestRefusesAnyRequestWithoutAValidInternalToken(t *testing.T) {
-	g := newGateway(t, Config{}, nil)
-	reached := false
-	g.attach(t, "d-1", http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
-
-	for name, authz := range map[string]string{
-		"missing":      "",
-		"other secret": token(t, "not-the-secret"),
-		"not bearer":   strings.TrimPrefix(token(t, testSecret), "Bearer "),
-	} {
-		resp := g.request(t, http.MethodGet, "/3000/", "d-1", authz, nil)
-		require.Equal(t, http.StatusUnauthorized, resp.StatusCode, name)
-	}
-	require.False(t, reached, "a refused request never reaches the machine")
-	require.EqualValues(t, 3, g.sum(t, RefusalsMetric, attribute.String("reason", "unauthorized")))
-}
-
-// Without the secret the listener refuses everything, a valid-looking
-// token included.
-func TestRefusesEverythingWithoutTheSecret(t *testing.T) {
-	r, err := NewRegistry(Config{}, nil)
-	require.NoError(t, err)
-	srv := httptest.NewServer(r)
-	defer srv.Close()
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/3000/", nil)
-	require.NoError(t, err)
-	req.Header.Set(HeaderDaemon, "d-1")
-	req.Header.Set(HeaderAuthorization, token(t, testSecret))
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	defer resp.Body.Close()
-	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
-}
-
 func TestForwardsTheRequestAsTheMachineShouldSeeIt(t *testing.T) {
 	g := newGateway(t, Config{}, nil)
 	seen := make(chan *http.Request, 1)
@@ -180,7 +156,7 @@ func TestForwardsTheRequestAsTheMachineShouldSeeIt(t *testing.T) {
 	req, err := http.NewRequest(http.MethodPost, g.url+"/5173/src/main.tsx?x=1", strings.NewReader("payload"))
 	require.NoError(t, err)
 	req.Header.Set(HeaderDaemon, "d-1")
-	req.Header.Set(HeaderAuthorization, token(t, testSecret))
+	req.Header.Set(HeaderAuthorization, g.grant(t, "d-1", "/5173/"))
 	req.Header.Set("Authorization", "Bearer the-users-own")
 	req.Header.Set("X-Forwarded-Host", "5173-d-1.workspaces.example")
 	resp, err := http.DefaultClient.Do(req)
@@ -209,11 +185,11 @@ func TestForwardsTheRequestAsTheMachineShouldSeeIt(t *testing.T) {
 
 func TestNoTunnelIsAnsweredSoTheProxyResolvesAgain(t *testing.T) {
 	g := newGateway(t, Config{}, nil)
-	resp := g.request(t, http.MethodGet, "/3000/", "d-missing", token(t, testSecret), nil)
+	resp := g.request(t, http.MethodGet, "/3000/", "d-missing", g.grant(t, "d-missing", "/3000/"), nil)
 	require.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
 	require.Equal(t, ErrorNoTunnel, resp.Header.Get(HeaderError))
 
-	resp = g.request(t, http.MethodGet, "/3000/", "", token(t, testSecret), nil)
+	resp = g.request(t, http.MethodGet, "/3000/", "", g.grant(t, "d-1", "/3000/"), nil)
 	require.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	require.EqualValues(t, 1, g.sum(t, RefusalsMetric, attribute.String("reason", "no_tunnel")))
 }
@@ -227,12 +203,12 @@ func TestASilentTunnelTakesNoRequests(t *testing.T) {
 	// Silent first: nothing crosses an idle tunnel before its first
 	// keepalive, so no late frame can count as hearing from the machine.
 	m.tunnel.heard.at.Store(time.Now().Add(-silentAfter).UnixNano())
-	resp := g.request(t, http.MethodGet, "/5173/", "d1", token(t, testSecret), nil)
+	resp := g.request(t, http.MethodGet, "/5173/", "d1", g.grant(t, "d1", "/5173/"), nil)
 	require.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
 	require.Equal(t, ErrorNoTunnel, resp.Header.Get(HeaderError))
 
 	m.tunnel.heard.at.Store(time.Now().UnixNano())
-	require.Equal(t, http.StatusOK, g.request(t, http.MethodGet, "/5173/", "d1", token(t, testSecret), nil).StatusCode)
+	require.Equal(t, http.StatusOK, g.request(t, http.MethodGet, "/5173/", "d1", g.grant(t, "d1", "/5173/"), nil).StatusCode)
 }
 
 // The tunnel's own end cancels a request waiting for bandwidth. The client is
@@ -256,10 +232,11 @@ func TestConnectionCapRefusesWithLimit(t *testing.T) {
 	}))
 
 	first := make(chan int, 1)
+	authz := g.grant(t, "d-1", "/3000/")
 	go func() {
 		req, _ := http.NewRequest(http.MethodGet, g.url+"/3000/slow", nil)
 		req.Header.Set(HeaderDaemon, "d-1")
-		req.Header.Set(HeaderAuthorization, token(t, testSecret))
+		req.Header.Set(HeaderAuthorization, authz)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			first <- 0
@@ -270,7 +247,7 @@ func TestConnectionCapRefusesWithLimit(t *testing.T) {
 	}()
 	testkit.Receive(t, "the first request reaching the machine", (<-chan struct{})(entered))
 
-	resp := g.request(t, http.MethodGet, "/3000/other", "d-1", token(t, testSecret), nil)
+	resp := g.request(t, http.MethodGet, "/3000/other", "d-1", g.grant(t, "d-1", "/3000/other"), nil)
 	require.Equal(t, http.StatusTooManyRequests, resp.StatusCode)
 	require.Equal(t, ErrorLimit, resp.Header.Get(HeaderError))
 	require.EqualValues(t, 1, g.sum(t, RefusalsMetric, attribute.String("reason", "limit")))
@@ -291,10 +268,11 @@ func TestDrainFinishesInFlightThenEnds(t *testing.T) {
 	}))
 
 	first := make(chan string, 1)
+	authz := g.grant(t, "d-1", "/3000/")
 	go func() {
 		req, _ := http.NewRequest(http.MethodGet, g.url+"/3000/slow", nil)
 		req.Header.Set(HeaderDaemon, "d-1")
-		req.Header.Set(HeaderAuthorization, token(t, testSecret))
+		req.Header.Set(HeaderAuthorization, authz)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			first <- err.Error()
@@ -310,7 +288,7 @@ func TestDrainFinishesInFlightThenEnds(t *testing.T) {
 	testkit.Receive(t, "the daemon seeing GoAway", m.goAway)
 	require.True(t, g.r.Draining())
 
-	resp := g.request(t, http.MethodGet, "/3000/new", "d-1", token(t, testSecret), nil)
+	resp := g.request(t, http.MethodGet, "/3000/new", "d-1", g.grant(t, "d-1", "/3000/new"), nil)
 	require.Equal(t, http.StatusServiceUnavailable, resp.StatusCode, "a draining tunnel takes no new request")
 	require.Equal(t, ErrorNoTunnel, resp.Header.Get(HeaderError))
 	select {
@@ -336,7 +314,7 @@ func TestNewerTunnelReplacesTheOlder(t *testing.T) {
 
 	testkit.Receive(t, "the older tunnel ending", older.tunnel.Done())
 	require.ErrorIs(t, older.tunnel.Err(), errReplaced)
-	resp := g.request(t, http.MethodGet, "/3000/", "d-1", token(t, testSecret), nil)
+	resp := g.request(t, http.MethodGet, "/3000/", "d-1", g.grant(t, "d-1", "/3000/"), nil)
 	body, _ := io.ReadAll(resp.Body)
 	require.Equal(t, "newer", string(body))
 }
@@ -351,10 +329,11 @@ func TestDisconnectEndsDrainingTunnelsToo(t *testing.T) {
 		close(entered)
 		<-release
 	}))
+	authz := g.grant(t, "d-1", "/3000/")
 	go func() {
 		req, _ := http.NewRequest(http.MethodGet, g.url+"/3000/held", nil)
 		req.Header.Set(HeaderDaemon, "d-1")
-		req.Header.Set(HeaderAuthorization, token(t, testSecret))
+		req.Header.Set(HeaderAuthorization, authz)
 		if resp, err := http.DefaultClient.Do(req); err == nil {
 			_ = resp.Body.Close()
 		}
@@ -449,7 +428,7 @@ func TestBandwidthCapSlowsTheTransfer(t *testing.T) {
 	g.attach(t, "d-1", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(payload) }))
 
 	start := time.Now()
-	resp := g.request(t, http.MethodGet, "/3000/big", "d-1", token(t, testSecret), nil)
+	resp := g.request(t, http.MethodGet, "/3000/big", "d-1", g.grant(t, "d-1", "/3000/big"), nil)
 	got, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	require.Equal(t, payload, got)
@@ -567,4 +546,47 @@ func TestGoAwayWatcherFollowsTheFraming(t *testing.T) {
 	default:
 		t.Fatal("a GoAway split across reads was missed")
 	}
+}
+
+// No request trailer reaches the machine, whether the client sends it after
+// the body or the request arrives with it filled in; response trailers come
+// back as the machine sent them.
+func TestRequestTrailersStopAtTheGateway(t *testing.T) {
+	g := newGateway(t, Config{}, nil)
+	seen := make(chan http.Header, 2)
+	g.attach(t, "m-1", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		seen <- r.Trailer.Clone()
+		w.Header().Set("Trailer", "X-Machine-Trailer")
+		_, _ = w.Write([]byte("ok"))
+		w.Header().Set("X-Machine-Trailer", "from-the-machine")
+	}))
+	grant := g.key.Grant(t, "m-1", 5173)
+
+	conn, err := net.Dial("tcp", strings.TrimPrefix(g.url, "http://"))
+	require.NoError(t, err)
+	defer conn.Close()
+	_, err = conn.Write([]byte("POST /5173/ HTTP/1.1\r\nHost: gateway\r\n" +
+		HeaderDaemon + ": m-1\r\n" + HeaderAuthorization + ": " + grant + "\r\n" +
+		"Transfer-Encoding: chunked\r\nTrailer: " + HeaderAuthorization + ", " + HeaderDaemon + ", X-Client-Trailer\r\n" +
+		"Connection: close\r\n\r\n" +
+		"1\r\nx\r\n0\r\n" +
+		HeaderAuthorization + ": " + grant + "\r\n" + HeaderDaemon + ": m-2\r\nX-Client-Trailer: from-the-client\r\n\r\n"))
+	require.NoError(t, err)
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	require.NoError(t, err)
+	body, _ := io.ReadAll(resp.Body)
+	require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
+	require.Equal(t, "from-the-machine", resp.Trailer.Get("X-Machine-Trailer"), "response trailers go back")
+	require.Empty(t, testkit.Receive(t, "the trailers the machine saw", (<-chan http.Header)(seen)))
+
+	req := httptest.NewRequest(http.MethodPost, "/5173/", strings.NewReader("x"))
+	req.ContentLength = -1
+	req.Header.Set(HeaderDaemon, "m-1")
+	req.Header.Set(HeaderAuthorization, grant)
+	req.Trailer = http.Header{HeaderAuthorization: {grant}, HeaderDaemon: {"m-2"}, "X-Client-Trailer": {"filled-in"}}
+	rec := httptest.NewRecorder()
+	g.r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Empty(t, testkit.Receive(t, "the trailers the machine saw", (<-chan http.Header)(seen)))
 }

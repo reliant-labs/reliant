@@ -135,8 +135,7 @@ type daemonConnection struct {
 	boundCredential bool
 	connectedAt     time.Time
 	// lastActivity is when anything last happened on this connection in
-	// EITHER direction — a message read, a message sent, an LLM call the
-	// control plane attributed to the user (TouchDaemonsForUser). It answers
+	// EITHER direction — a message read or a message sent. It answers
 	// "is this daemon in use" (DaemonStatus), not "is this stream alive".
 	lastActivity time.Time
 	// lastReceived is when the receive loop last READ a message off the
@@ -388,7 +387,7 @@ func (s *Service) Start(ctx context.Context) {
 // brand-new connection that hasn't sent its first message yet).
 //
 // Silence is measured INBOUND only (lastReceived). It used to be lastActivity,
-// which our own sends and the control plane's LLM-activity pings also bump —
+// which our own sends also bump —
 // so a stream whose daemon-to-gateway direction had stalled stayed "active"
 // forever on the strength of the gateway's own 15s heartbeat, and was never
 // reaped. Prod 2026-10-11: nothing was read from one daemon for twenty

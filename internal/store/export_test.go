@@ -1,6 +1,13 @@
 // Copyright (c) 2025 Reliant Labs
 package store
 
+import (
+	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/uptrace/bun"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
+)
+
 // The statements the external store_test plan tests EXPLAIN, exported to them
 // only.
 const (
@@ -10,4 +17,9 @@ const (
 
 func MemberLiveRunsSQL(daemonExpr, poolExpr string) string {
 	return memberLiveRunsSQL(daemonExpr, poolExpr)
+}
+
+// ListRunsQuery is the statement ListRuns runs.
+func ListRunsQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQuery {
+	return listRunsQuery(db, filters)
 }

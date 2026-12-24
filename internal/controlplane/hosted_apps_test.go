@@ -73,6 +73,32 @@ func TestListHostedApps_ReadsTheOrgsAppsAsTheCaller(t *testing.T) {
 	}
 }
 
+// Apps scheduled for deletion are asked for by name and come back marked
+// with their purge time; a control plane that predates the field lists them
+// unmarked, which reads as today's list.
+func TestListHostedApps_ScheduledForDeletion(t *testing.T) {
+	created := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	purge := created.Add(7 * 24 * time.Hour)
+	svc, _, gotReq := listAppsServer(t, &deployv1.ListDeployAppsResponse{Apps: []*deployv1.DeployApp{
+		{Name: "going", CreatedAt: timestamppb.New(created), PurgeAfter: timestamppb.New(purge)},
+		{Name: "staying", CreatedAt: timestamppb.New(created)},
+	}}, nil)
+
+	apps, err := svc.ListHostedApps(context.Background(), "user-jwt", "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (*gotReq).IncludeScheduledForDeletion == nil || !(*gotReq).GetIncludeScheduledForDeletion() {
+		t.Fatalf("include_scheduled_for_deletion %v, want it set to true", (*gotReq).IncludeScheduledForDeletion)
+	}
+	if len(apps) != 2 || apps[0].PurgeAfter == nil || !apps[0].PurgeAfter.Equal(purge) {
+		t.Fatalf("apps %+v, want going marked with its purge time", apps)
+	}
+	if apps[1].PurgeAfter != nil {
+		t.Fatalf("a live app (or any app from an older control plane) is marked: %+v", apps[1])
+	}
+}
+
 func TestListHostedApps_Errors(t *testing.T) {
 	for _, tc := range []struct {
 		code   connect.Code

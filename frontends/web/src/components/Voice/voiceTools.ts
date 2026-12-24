@@ -89,7 +89,7 @@ export interface VoiceToolsOptions {
   light?: LightToolClient;
   /** The app's clients for the tools it serves itself; none leaves only the voice chat's. */
   clients?: ClientToolClients;
-  projectId: string;
+  projectId: string | null;
   beforeSend?: () => Promise<void>;
   /** Whether anyone else can read the call's chat, asked now. */
   shared: () => Promise<boolean>;
