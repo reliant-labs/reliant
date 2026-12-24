@@ -317,7 +317,8 @@ func SearchChats(ctx context.Context, db orm.Context, f core.ChatSearchFilters) 
 //
 // ?1 narrows it to one org ("" lists every org), and ?2 also lists the chats
 // with no org yet, as core.OrgScope decides: one statement text either way.
-// ?6 narrows it to text (1) or phone (2) chats (0: both).
+// ?6 narrows it to text (1) or phone (2) chats (0: both), and ?7 to a set of
+// orgs (NULL: any), ?8 with the chats that have none.
 //
 // Paged by keyset on (updated_at, id): ?3/?4 are the previous page's last
 // chat (NULL for the first page) and ?5 the row limit (NULL lists every
@@ -350,6 +351,7 @@ WHERE k.state = 3
   AND c.list_in_sidebar
   AND (?1 = '' OR c.org_id = ?1 OR (?2 AND c.org_id IS NULL))
   AND (?6 = 0 OR k.phone_chat = (?6 = 2))
+  AND (?7::text[] IS NULL OR k.org_id = ANY(?7::text[]) OR (?8 AND k.org_id IS NULL))
   AND (p.id IS NULL OR p.delete_after IS NULL)
   AND (?3::timestamptz IS NULL OR (k.updated_at, k.id) < (?3::timestamptz, ?4::text))
 ORDER BY k.updated_at DESC, k.id DESC
@@ -375,12 +377,17 @@ func ListArchivedChats(ctx context.Context, db orm.Context, userID string, org *
 		n := page.Limit + 1
 		limit = &n
 	}
+	var orgs any
+	orgless := false
+	if page.Orgs != nil {
+		orgs, orgless = pgdialect.Array(append([]string{}, page.Orgs.IDs...)), page.Orgs.Unassigned
+	}
 	var rows []struct {
 		ChatsWithActivity
 		WorktreeName      *string    `bun:"worktree_name"`
 		WorktreeDeletedAt *time.Time `bun:"worktree_deleted_at"`
 	}
-	if err := db.Bun().NewRaw(listArchivedChatsSQL, userID, orgID, unassigned, afterAt, afterID, limit, int32(page.Kind)).Scan(ctx, &rows); err != nil {
+	if err := db.Bun().NewRaw(listArchivedChatsSQL, userID, orgID, unassigned, afterAt, afterID, limit, int32(page.Kind), orgs, orgless).Scan(ctx, &rows); err != nil {
 		return nil, false, fmt.Errorf("failed to list archived chats: %w", err)
 	}
 	more := page.Limit > 0 && len(rows) > page.Limit

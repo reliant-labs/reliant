@@ -76,6 +76,8 @@ export type NavSlotId =
   | "chat-list"
   /** The Inbox row, with its count. */
   | "inbox"
+  /** The Phone row: its page, a call in one tap, and the time of the one that is on. */
+  | "phone"
   /** A row's trail: the live automations pill (Workflows). */
   | "workflows-pill"
   /** A row's trail: a dot while a chat waits on the person (Agents). */

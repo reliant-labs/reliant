@@ -94,10 +94,17 @@ export function groupChatListScope(groupId: string): string {
   return `${GROUP_SCOPE_PREFIX}${groupId}`;
 }
 
-/** The project ids a list scope names: [] for every project, and for a group's list. */
+/**
+ * The list of every phone chat (ListChats' kind PHONE, hooks/phone-queries).
+ * Like a group's list it names no projects: the other lists leave phone chats
+ * out, so nothing is put into it for a project's sake.
+ */
+export const PHONE_CHAT_SCOPE = "phone";
+
+/** The project ids a list scope names: [] for every project, and for a group's list or the phone chats'. */
 export function projectIdsOfScope(scope: string | null): string[] {
   if (!scope) return [];
-  if (scope.startsWith(GROUP_SCOPE_PREFIX)) return [];
+  if (scope === PHONE_CHAT_SCOPE || scope.startsWith(GROUP_SCOPE_PREFIX)) return [];
   if (scope.startsWith(PROJECTS_SCOPE_PREFIX)) return scope.slice(PROJECTS_SCOPE_PREFIX.length).split(",").filter(Boolean);
   return [scope];
 }

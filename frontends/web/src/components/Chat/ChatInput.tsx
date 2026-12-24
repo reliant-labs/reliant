@@ -1186,7 +1186,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
 
     const chatForStatusQuery = useChat(chatId || undefined);
     const chatForStatus = chatForStatusQuery.data;
-    // A voice call started here works in the chat's project.
+    // Calling again in a phone chat works in its project.
     const voiceProjectId = chatForStatus?.projectId ?? currentProjectFromStore?.id;
     const onCall = useComposerOnCall(chatId);
     // On a call that takes typing, a line goes to the voice agent, whatever the chat's own agent is doing.

@@ -14,7 +14,8 @@
 
 import { useMemo } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Activity, CalendarClock, Workflow } from "lucide-react";
+import { Activity, CalendarClock } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 
 import { runErrorMessage } from "@/hooks/run-queries";
 import { useChat } from "@/hooks/chat-queries";
@@ -183,7 +184,7 @@ function NoRuns() {
         Runs appear here when you start a chat, run a workflow, or a trigger fires.
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-2">
-        <Button variant="primary" leftIcon={<Workflow className="h-4 w-4" />} onClick={() => void navigate({ to: workflowLibraryPath() })}>
+        <Button variant="primary" leftIcon={<WorkflowsIcon className="h-4 w-4" />} onClick={() => void navigate({ to: workflowLibraryPath() })}>
           Run a workflow
         </Button>
         <Button variant="ghost" leftIcon={<CalendarClock className="h-4 w-4" />} onClick={() => openAutomationDialog({})}>

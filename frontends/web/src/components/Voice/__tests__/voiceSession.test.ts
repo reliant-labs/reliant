@@ -237,6 +237,37 @@ describe("VoiceSession", () => {
         expect(heard(ws)).toEqual([]);
         expect(heard(t.sockets[1])).toEqual([12, 13, 14, 15, 16, 17]);
       });
+
+      it.each([2, 3])("keeps resolved speech when the socket is at state %s before its close event", async (state) => {
+        const { t, ws } = await waiting();
+        ws.readyState = state;
+        mic(t, 17, 0.09); // resolves the held audio before the close event arrives
+        mic(t, 18, 0.09);
+        expect(heard(ws)).toEqual([]);
+        ws.serverClose(1006);
+        await t.pass(250);
+        const next = t.sockets[1];
+        next.server({ ...SESSION_EVENT, resumed: true });
+        next.server({ type: "ready" });
+        mic(t, 19, 0.09);
+        expect(heard(ws)).toEqual([]);
+        expect(heard(next)).toEqual([12, 13, 14, 15, 16, 17, 18, 19]);
+      });
+
+      it.each(["held", "sent", "muted"] as const)("reports unheard only for audio still held when reconnects run out (%s)", async (outcome) => {
+        const { t, ws } = await waiting();
+        if (outcome === "sent") mic(t, 17, 0.09);
+        if (outcome === "muted") t.session.setMuted(true);
+        ws.serverClose(1006);
+        await t.pass(250);
+        expect(t.sockets).toHaveLength(2);
+        await t.pass(60_000); // no further session event; retries never become ready
+        expect(t.session.getState()).toMatchObject({ status: "ended", lost: true, unheard: outcome === "held" });
+        if (outcome === "held") {
+          expect(heard(ws)).toEqual([]);
+          expect(callProblem(t.session.getState(), { electron: false, mac: false })?.detail).toContain("Nothing you said after the connection dropped was heard.");
+        }
+      });
     });
 
     it("the first words, said while it still says Connecting, are kept too", async () => {

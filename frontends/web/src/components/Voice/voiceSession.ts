@@ -413,7 +413,7 @@ export class VoiceSession {
   private heldBytes = 0;
   /** The server is ready, and more sound is needed to tell what of `held` is only the room (heldToSend). */
   private settling = false;
-  /** The call said to go ahead, and has not been ready since. */
+  /** The call said to go ahead, and its held audio has not been sent or discarded since. */
   private promised = false;
 
   constructor(deps: VoiceSessionDeps) {
@@ -726,18 +726,19 @@ export class VoiceSession {
 
   /** Sends what was said before the server was ready, in order, ahead of what is said now; its long silences are left out. What is said now joins it while it waits. */
   private sendHeld(): void {
-    this.promised = false;
     const send = heldToSend(this.held, this.settling);
-    this.settling = send === null;
+    this.settling = true;
     if (send) this.sendAll(send);
   }
 
   private sendAll(frames: readonly HeldFrame[]): void {
-    if (this.ws?.readyState === OPEN) for (const { pcm } of frames) this.ws.send(pcm);
+    if (this.ws?.readyState !== OPEN) return;
+    for (const { pcm } of frames) this.ws.send(pcm);
     this.dropHeld();
   }
 
   private dropHeld(): void {
+    this.promised = false;
     this.settling = false;
     this.held = [];
     this.heldBytes = 0;

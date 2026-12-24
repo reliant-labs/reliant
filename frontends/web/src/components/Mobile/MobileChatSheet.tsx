@@ -28,8 +28,8 @@ import {
   Loader2,
   Pencil,
   PieChart,
-  Workflow as WorkflowIcon,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import Modal from "../forge-ui/modal";
 import { SheetCloseButton } from "../Chat/ComposerSheet";
 import { dialogOpener } from "../../lib/dialogOpener";
@@ -226,7 +226,7 @@ export function MobileChatSheet({
               onClick={onClose}
               className={MOBILE_ROW}
             >
-              <MobileRowIcon icon={WorkflowIcon} />
+              <MobileRowIcon icon={WorkflowsIcon} />
               <RowText label={`Workflow: ${workflowName}`} detail={workflowStatusLabel(workflow)} />
               {(workflow.state === WorkflowState.ACTIVE || workflow.state === WorkflowState.PENDING) && (
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary-ink" aria-hidden />
