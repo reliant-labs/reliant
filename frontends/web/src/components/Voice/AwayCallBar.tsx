@@ -73,7 +73,7 @@ export function AwayCallBar() {
     </>
   );
   // A page with no shell around it (the workflow builder) has no row to give.
-  return mobile || inShell ? rows : <div className="fixed bottom-3 left-1/2 z-40 flex w-[min(420px,calc(100vw-1.5rem))] -translate-x-1/2 flex-col gap-2">{rows}</div>;
+  return mobile || inShell ? rows : <div data-guide-clear className="fixed bottom-3 left-1/2 z-40 flex w-[min(420px,calc(100vw-1.5rem))] -translate-x-1/2 flex-col gap-2">{rows}</div>;
 }
 
 /** Where a row of the page is, or a card of its own over a page that has none to give. */

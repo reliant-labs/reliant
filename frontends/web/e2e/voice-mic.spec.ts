@@ -291,8 +291,8 @@ test.describe('on a phone', () => {
 });
 
 /** A call from the Phone page, on its own chat's page. */
-async function onCall(page: Page): Promise<void> {
-  await open(page, { at: '/phone' });
+async function onCall(page: Page, overlays: string[] = []): Promise<void> {
+  await open(page, { at: '/phone', overlays });
   await page.getByTestId('phone-call').click({ timeout: 30_000 });
   await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
   await expect(page.getByTestId('voice-hang-up')).toBeVisible();
@@ -441,5 +441,106 @@ test.describe('Escape during a call', () => {
     await box(page).fill('');
     await page.keyboard.press('Escape');
     await expect(hangUp(page)).toHaveCount(0);
+  });
+});
+
+test.describe('what floats over a page leaves the call\'s buttons free', () => {
+  /** A click is refused while anything lies over the button. */
+  const press = (page: Page, testId: string) => page.getByTestId(testId).click({ timeout: 5_000 });
+  const muted = (page: Page) => expect(page.getByTestId('voice-mute')).toHaveAttribute('aria-pressed', 'true');
+
+  test.describe('on a desktop', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test('the workflow builder\'s Chat, as a button and open', async ({ page }) => {
+      test.setTimeout(90_000);
+      await onCall(page);
+      await goTo(page, '/workflow/nightly-ci-triage');
+      const inputs = page.locator('[data-tour="workflow-inputs"]');
+      await expect(inputs).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('voice-away-bar')).toBeVisible();
+      await inputs.click();
+      await expect(page.getByTitle('Chat', { exact: true })).toHaveText('Chat');
+      await press(page, 'voice-mute');
+      await muted(page);
+      await page.setViewportSize({ width: 1024, height: 800 });
+      await page.getByTitle('Chat', { exact: true }).click();
+      await expect(page.getByTestId('chat-input')).toBeVisible();
+      await press(page, 'voice-hang-up');
+      await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+    });
+
+    test('a clone being queued', async ({ page }) => {
+      test.setTimeout(90_000);
+      await onCall(page, ['clone-queueing']);
+      await goTo(page, '/projects');
+      await expect(page.getByTestId('voice-away-bar')).toBeVisible();
+      await page.getByRole('button', { name: /add project/i }).first().click({ timeout: 30_000 });
+      await page.getByTestId('add-project-clone').click();
+      await page.getByPlaceholder('https://github.com/org/repo').fill('https://github.com/acme/tools');
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(/^Queueing tools for/)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('add-project-dialog')).toHaveCount(0);
+      await expect(page.getByText(/^Queueing tools for/)).toBeVisible();
+      await press(page, 'voice-return');
+      await expect(page).toHaveURL(/shop-chat-voice/);
+    });
+  });
+
+  test.describe('the workflows offer to someone who came for them', () => {
+    const offered = (page: Page) =>
+      page.addInitScript(() => {
+        localStorage.setItem('reliant.landing_journey', JSON.stringify({ journey: 'workflows', at: Date.now() }));
+        sessionStorage.setItem('reliant.forge_journey', '1');
+      });
+
+    test('on a desktop', async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await offered(page);
+      await onCall(page);
+      await goTo(page, '/phone');
+      // It lay over the buttons' upper half, which leaves their middle free.
+      const gap = async () => {
+        const [offer, bar] = [await page.getByTestId('forge-workflows-offer').boundingBox(), await page.getByTestId('voice-away-bar').boundingBox()];
+        return offer && bar ? bar.y - (offer.y + offer.height) : -1;
+      };
+      await expect.poll(gap).toBeGreaterThan(0);
+      await press(page, 'voice-hang-up');
+      await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+      test('in the call\'s own chat', async ({ page }) => {
+        test.setTimeout(90_000);
+        await offered(page);
+        await onCall(page);
+        await expect(page.getByTestId('forge-workflows-offer')).toBeVisible();
+        await press(page, 'voice-mute');
+        await muted(page);
+        await press(page, 'voice-hang-up');
+        await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+      });
+    });
+  });
+
+  test.describe('a message on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('that stays until it is dismissed', async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.route('**/version.json*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: '99.0.0', commit: 'feedface' }) }));
+      await onCall(page);
+      await goTo(page, '/m/phone');
+      await expect(page.getByTestId('voice-away-bar')).toBeVisible();
+      await expect(page.getByText('A new version of Reliant is available')).toBeVisible();
+      await press(page, 'voice-mute');
+      await muted(page);
+      await press(page, 'voice-hang-up');
+      await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+    });
   });
 });
