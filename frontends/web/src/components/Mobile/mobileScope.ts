@@ -19,6 +19,8 @@
 
 import { useSearch } from "@tanstack/react-router";
 
+import { projectIdsOfScope } from "@/lib/chatProjectFilter";
+import type { GroupSectionScope } from "@/lib/sidebarGroups";
 import { chatScopeOf, oneProjectOf } from "@/lib/urlState/shellScopeStore";
 import { scopeOfSearch, type ShellScope } from "@/lib/urlState/shellScope";
 import type { SearchRecord } from "@/lib/urlState/searchParams";
@@ -32,6 +34,13 @@ export function chatScopeOfSearch(search: SearchRecord | null | undefined): stri
 /** Re-renders with the URL's effective chat-list scope (null: every project). */
 export function useMobileChatScope(): string | null {
   return chatScopeOfSearch(useSearch({ strict: false }) as SearchRecord);
+}
+
+/** Which project groups' chats a chat-list scope lists (lib/sidebarGroups splitGroupChats), as the desktop sidebar decides it. */
+export function groupSectionsOfScope(scope: string | null): GroupSectionScope {
+  if (scope === null) return { mode: "all" };
+  const projectIds = projectIdsOfScope(scope);
+  return projectIds.length > 1 ? { mode: "many", projectIds } : { mode: "one" };
 }
 
 /** `/m/new`'s `?project=`, if it names one (a lone numeric id arrives JSON-parsed). */

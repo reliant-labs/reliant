@@ -13,9 +13,15 @@
 import { SlidersHorizontal } from "lucide-react";
 import type { ComponentType } from "react";
 
-import { settingsPath, withSearch } from "@/lib/paths";
+import { connectorsPath, settingsPath, withSearch } from "@/lib/paths";
 
-import { isSettingsItemCurrent, settingsItemEntry, settingsNavGroups, type SectionItem } from "../../../Settings/SettingsNavigation";
+import {
+  isSettingsItemCurrent,
+  SETTINGS_SECTIONS_ON_CONNECTORS,
+  settingsItemEntry,
+  settingsNavGroups,
+  type SectionItem,
+} from "../../../Settings/SettingsNavigation";
 import type { SettingsTab } from "../../../../routeSchemas";
 import { isAtOrBelow } from "../navLocation";
 import { heading, isSettingsRoute } from "./items";
@@ -29,13 +35,16 @@ import type { NavArea, NavCtx, NavItem, NavRow } from "./types";
 function settingsRow(item: SectionItem): NavRow {
   const { tab } = settingsItemEntry(item);
   const Icon: ComponentType<{ className?: string }> = item.icon;
+  // Integrations and Tools (MCP) are the Connectors page.
+  const onConnectors = SETTINGS_SECTIONS_ON_CONNECTORS.includes(item.id);
   return {
     kind: "row",
     id: tab ? `settings-${item.id}-${tab}` : `settings-${item.id}`,
     label: item.label,
     icon: <Icon className="size-4" aria-hidden="true" />,
-    href: () => withSearch(settingsPath(item.id), { tab }),
+    href: () => (onConnectors ? connectorsPath() : withSearch(settingsPath(item.id), { tab })),
     match: (ctx) =>
+      !onConnectors &&
       isAtOrBelow(ctx.pathname, settingsPath(item.id)) &&
       isSettingsItemCurrent(item, item.id, typeof ctx.search.tab === "string" ? (ctx.search.tab as SettingsTab) : undefined),
     // Machine housekeeping lives on the sandboxes' pages, not in the Inbox.

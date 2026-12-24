@@ -55,7 +55,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
       'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -1148,16 +1148,40 @@ const SURFACES: Surface[] = [
     ready: (page) => page.getByTestId('usage-billing-total'),
   },
   {
+    // Accounts and MCP servers in one list, two of them needing attention
+    // (overlays/connectors.ts), whole, in one tall capture.
     name: 'shell-connectors',
     path: '/connectors',
-    on: ['desktop'],
-    ready: (page) => page.getByTestId('connectors-page'),
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('connector-github'),
+    beforeShot: fitViewportToContent,
+    harness: { overlays: ['connectors'] },
   },
   {
-    name: 'shell-connectors-mcp',
-    path: '/connectors?tab=mcp',
+    name: 'shell-connectors-open',
+    path: '/connectors',
     on: ['desktop'],
-    ready: (page) => page.locator('[data-testid="connectors-page"][data-tab="mcp"]'),
+    act: (page) => page.getByTestId('connector-github').getByRole('button').first().click(),
+    ready: (page) => page.getByRole('list', { name: 'GitHub accounts' }),
+    beforeShot: fitViewportToContent,
+    harness: { overlays: ['connectors'] },
+  },
+  {
+    // A phone opens a connector as a screen of its own.
+    name: 'shell-connectors-screen',
+    path: '/connectors?connector=github',
+    on: ['mobile'],
+    ready: (page) => page.getByRole('list', { name: 'GitHub accounts' }),
+    beforeShot: fitViewportToContent,
+    harness: { overlays: ['connectors'] },
+  },
+  {
+    name: 'shell-connectors-first-visit',
+    path: '/connectors',
+    on: ['desktop'],
+    ready: (page) => page.getByRole('heading', { name: 'More connectors' }),
+    beforeShot: fitViewportToContent,
+    harness: { overlays: ['connectors-new'] },
   },
   {
     // Agents with no sandbox to run a chat: ListDaemons answers empty. The

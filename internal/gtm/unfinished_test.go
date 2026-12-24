@@ -43,6 +43,170 @@ func TestUnfinishedMarkers(t *testing.T) {
 	assert.Len(t, []rune(long[0].Text), maxMarkerText, "a placeholder's text is clipped")
 }
 
+// Notes an agent words itself, which no template heading matches.
+const (
+	headingNotes = "Hi Sam,\n\nA short hello.\n\n## Notes (delete before sending)\n\n- Checked the pricing page."
+	bracketNotes = "Hi Sam,\n\nA short hello.\n\n[NOTES FOR THE REVIEWER, delete everything from this line before sending]\nWhy Sam: runs a bakery."
+)
+
+func TestUnfinishedMarkers_ReviewerNotesInAnyWording(t *testing.T) {
+	assert.Equal(t, []UnfinishedMarker{{UnfinishedReviewNotes, "body_md", 5, "## Notes (delete before sending)"}}, UnfinishedMarkers("", "", headingNotes))
+	assert.Equal(t, []UnfinishedMarker{{UnfinishedReviewNotes, "body_md", 5, "[NOTES FOR THE REVIEWER, delete everything from this line before sending]"}}, UnfinishedMarkers("", "", bracketNotes))
+
+	for _, line := range []string{
+		"## Notes for the reviewer (delete before publishing)",
+		"### Reviewer notes",
+		"**Reviewer's note:** the price is from the docs.",
+		"> Note to the reviewer: check the date.",
+		"Note for the reviewer - check the date.",
+		"Comments for approvers:",
+		"[Internal note: ask Ann first]",
+		"[INTERNAL ONLY]",
+		"<!-- internal notes: ask Ann first -->",
+		"**Why this person** (remove this section before it goes out)",
+		"## Evidence, strip before posting",
+		"--- delete everything below this line before sending ---",
+		"Please remove this paragraph before publishing.",
+		"(cut this before sharing)",
+		"Context (not part of the email)",
+		"Do not send this section.",
+		"- Delete these notes prior to sending",
+		"## Notes for the reviewer: DELETE THIS SECTION before you activate the share link",
+		"**Import note (2026-01-02):** from the old calendar.",
+		"**Claims check (check_gtm_claims, 2026-01-02): BLOCKING.** One number has no source.",
+	} {
+		m := UnfinishedMarkers("", "", line)
+		if assert.Len(t, m, 1, line) {
+			assert.Equal(t, UnfinishedReviewNotes, m[0].Kind, line)
+		}
+	}
+}
+
+// What an email or a post may well say to its own reader.
+func TestUnfinishedMarkers_LeavesOrdinaryTextAlone(t *testing.T) {
+	for _, line := range []string{
+		"## Release notes",
+		"## Notes",
+		"**Note:** prices exclude tax.",
+		"Note to editors: Acme was founded in 2019.",
+		"## A note to founders",
+		"Notes for reviewers are underrated.",
+		"## Review notes are a team habit",
+		"Internal tools deserve care.",
+		"## Internal comments in your codebase",
+		"Remove the old config before publishing the package.",
+		"Delete this file before you publish.",
+		"## Delete unused branches before you post a release",
+		"## What to remove before sending a cold email",
+		"We delete your data before sharing any report.",
+		"You can remove a row before sending the form.",
+		"Your code review notes land in the pull request.",
+		"[Review notes](https://example.com/notes) from the last sprint.",
+		"Reply \"unsubscribe\" and we stop.",
+		"- Delete the branch",
+		"Import notes from Evernote in one click.",
+		"## Import notes from Evernote",
+		"Claims check out: every number has a source.",
+	} {
+		assert.Empty(t, UnfinishedMarkers(line, line, line), line)
+	}
+}
+
+// The refusal says which line to remove, and quotes none of the draft.
+func TestUnfinishedDraftError_ReviewerNoteLine(t *testing.T) {
+	err := refuseUnfinished("it-1", "T", "", bracketNotes, "approve it")
+	require.ErrorIs(t, err, ErrUnfinishedDraft)
+	assert.Contains(t, err.Error(), "a note to the reviewer (body_md, line 5)")
+	assert.NotContains(t, err.Error(), "NOTES FOR THE REVIEWER")
+}
+
+// Every path that lets an item out refuses a note in an agent's own words.
+func TestUnfinished_ReviewerNotesOnEveryPath(t *testing.T) {
+	for name, body := range map[string]string{"heading": headingNotes, "bracketed line": bracketNotes} {
+		t.Run(name, func(t *testing.T) {
+			t.Run("approve", func(t *testing.T) {
+				f := newFixture(t)
+				it := f.leaveMarkers(t, f.mail(t, FormatColdOutreach, ItemReview, ""), body)
+				_, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
+				requireUnfinished(t, err, "approve it")
+			})
+			t.Run("auto-approve rule", func(t *testing.T) {
+				f := newFixture(t)
+				_, err := f.svc.CreateAutoRule(ctx(), person, CreateAutoRuleInput{Kind: AutoRuleItemApprove,
+					Settings: AutoRuleSettings{Name: "Posts", Enabled: true, AllCampaigns: true, Formats: []ItemFormat{FormatLongPost}}})
+				require.NoError(t, err)
+				it, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatLongPost, Title: "Post", BodyMD: body, Status: ItemReview})
+				require.NoError(t, err)
+				assert.Equal(t, ItemReview, it.Status)
+			})
+			t.Run("send by card", func(t *testing.T) {
+				f := newFixture(t)
+				it := f.leaveMarkers(t, f.mail(t, FormatEmail, ItemApproved, ""), body)
+				_, err := f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run-1"}})
+				requireUnfinished(t, err, "send it")
+				assert.Zero(t, f.email.CallCount("Send"))
+			})
+			t.Run("auto-send rule, from approved and from review", func(t *testing.T) {
+				for _, st := range []ItemStatus{ItemApproved, ItemReview} {
+					f := newFixture(t)
+					f.emailRule(t, func(r *AutoRuleSettings) { r.SendFromReview = true })
+					it := f.leaveMarkers(t, f.mail(t, FormatEmail, st, ""), body)
+					_, err := f.evaluate(it, "c1")
+					assert.Contains(t, refusal(t, err).Reason, "review notes")
+					_, err = f.autoSend(it, "c1")
+					requireUnfinished(t, err, "send it")
+					assert.Zero(t, f.email.CallCount("Send"))
+				}
+			})
+			t.Run("a due follow-up", func(t *testing.T) {
+				f := newFixture(t)
+				first := f.mail(t, FormatEmail, ItemApproved, "")
+				_, err := f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: first.ID, ExpectedRevision: first.Revision, ApprovalHash: ApprovalHash(first), Run: EmailRun{RunID: "run-1"}})
+				require.NoError(t, err)
+				f.emailRule(t, func(r *AutoRuleSettings) { r.SendFromReview = true })
+				off := false
+				fu, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: "Nudge", EmailSubject: "Again", BodyMD: body,
+					FollowUpOfItemID: first.ID, FollowUpAfterDays: 3, InThread: &off, Status: ItemReview})
+				require.NoError(t, err)
+				f.advance(4 * 24 * time.Hour)
+				_, err = f.evaluate(fu, "c2")
+				assert.Contains(t, refusal(t, err).Reason, "review notes")
+				_, err = f.autoSend(fu, "c2")
+				requireUnfinished(t, err, "send it")
+				assert.Equal(t, 1, f.email.CallCount("Send"), "only the first email went out")
+			})
+			t.Run("publish to the blog", func(t *testing.T) {
+				f, host := blogFixture(t)
+				setUpBlog(t, f, host)
+				it := f.leaveMarkers(t, f.post(t, FormatLongPost, "blog", ItemApproved), body)
+				_, _, _, err := f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+				requireUnfinished(t, err, "publish it")
+			})
+			t.Run("create its ad", func(t *testing.T) {
+				f, calls, _ := adsFixture(t)
+				setCaps(t, f)
+				it := adItem(t, f, ItemReview)
+				ad, err := f.svc.SaveAdDraft(ctx(), agent, metaDraft(it.ID))
+				require.NoError(t, err)
+				f.leaveMarkers(t, it, body)
+				got, err := f.svc.GetItem(ctx(), person, GetItemInput{ID: it.ID})
+				require.NoError(t, err)
+				row, err := f.store.GetAdSpec(ctx(), orgA, ad.ID)
+				require.NoError(t, err)
+				item, err := f.store.GetItem(ctx(), orgA, got.ID)
+				require.NoError(t, err)
+				caps, err := f.svc.(*service).adCaps(ctx(), orgA)
+				require.NoError(t, err)
+				press := f.svc.(*service).adPress(row, item, caps)
+				_, err = f.svc.CreateAdPaused(ctx(), person, AdPressInput{AdID: ad.ID, ExpectedHash: press.Hash})
+				requireUnfinished(t, err, "create its ad")
+				assert.Empty(t, calls.called(metaCreate))
+				assert.Equal(t, string(ItemReview), f.store.items[it.ID].Status, "the press approved nothing")
+			})
+		})
+	}
+}
+
 func TestUnfinishedDraftError_NamesEachMarkerAndWhere(t *testing.T) {
 	err := refuseUnfinished("it-1", "T", "", "Hi [FOUNDER: name]\n"+ReviewNotesHeading, "approve it")
 	var ue *UnfinishedDraftError

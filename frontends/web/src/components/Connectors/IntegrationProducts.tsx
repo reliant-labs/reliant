@@ -1,8 +1,8 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * Settings → Integrations: the products that use another integration's
- * connection, under that connection ("Uses your Google connection": Google
+ * Connectors: the products that use another integration's account
+ * (connection), under that account ("Uses your Google connection": Google
  * Drive, Docs, Slides, Tasks, Chat). A product has no connection of its own, so its row
  * says where it stands against the caller's Google connection
  * (lib/integrationProducts.ts) and offers the one fix that state needs:
@@ -28,7 +28,7 @@ import { toast } from "sonner";
 import { connectionErrorMessage, invalidateConnectionQueries, type Connection, type Integration } from "@/hooks/connection-queries";
 import { ConnectionOAuthCancelled, connectWithOAuth, connectsThroughSystemBrowser } from "@/lib/connection-oauth";
 import { ownerConnection, ownerConnectable, productAccess, type ProductAccess, type ProductGroup } from "@/lib/integrationProducts";
-import { settingsPath } from "@/lib/paths";
+import { connectorsPath } from "@/lib/paths";
 import Button from "../forge-ui/button";
 import Card from "../forge-ui/card";
 import { IntegrationLogoTile } from "../icons/IntegrationLogo";
@@ -53,13 +53,10 @@ const BADGE: Partial<Record<ProductAccess, { label: string; variant: "neutral" |
 export function IntegrationProducts({
   group,
   connections,
-  showHeading = false,
 }: {
   group: ProductGroup;
   /** Every connection the caller has; the owner's default is picked from them. */
   connections: readonly Connection[];
-  /** Head the section with the owner's name: it has no connection group of its own above. */
-  showHeading?: boolean;
 }) {
   const { owner, products } = group;
   const connection = ownerConnection(connections, owner.id);
@@ -68,13 +65,12 @@ export function IntegrationProducts({
 
   return (
     <section aria-label={`${owner.displayName} products`} className="space-y-2" data-testid={`products-${owner.id}`}>
-      {showHeading && <h2 className="text-sm font-semibold text-foreground">{owner.displayName}</h2>}
       {/* Said once for the group; each row says only what its own state needs. */}
       <p className="text-xs text-muted-foreground" data-testid={`products-${owner.id}-uses`}>
-        Uses your {owner.displayName} connection{account}
+        Uses your {owner.displayName} account{account}
       </p>
-      <Card padding="none">
-        <ul className="divide-y divide-border-subtle" aria-label={`Products that use your ${owner.displayName} connection`}>
+      <Card padding="none" className="overflow-hidden">
+        <ul className="divide-y divide-border-subtle" aria-label={`Products that use your ${owner.displayName} account`}>
           {products.map((product) => (
             <ProductRow key={product.id} product={product} owner={owner} connection={connection} />
           ))}
@@ -82,7 +78,7 @@ export function IntegrationProducts({
       </Card>
       {connection && permissionsUrl && (
         <p className="text-xs text-muted-foreground">
-          Removing your {owner.displayName} connection makes Reliant forget it. To take back the access you gave, use{" "}
+          Removing your {owner.displayName} account makes Reliant forget it. To take back the access you gave, use{" "}
           <a href={permissionsUrl} target="_blank" rel="noreferrer" className="text-primary-ink underline-offset-2 hover:underline">
             your {owner.displayName} account&apos;s permissions
           </a>
@@ -108,10 +104,10 @@ function ProductRow({ product, owner, connection }: { product: Integration; owne
     flow.current = controller;
     setPending(true);
     try {
-      const outcome = await connectWithOAuth({ integrationId: product.id, redirectAfter: settingsPath("integrations") }, controller.signal);
+      const outcome = await connectWithOAuth({ integrationId: product.id, redirectAfter: connectorsPath() }, controller.signal);
       if (outcome.kind === "connected") {
         invalidateConnectionQueries(queryClient);
-        toast.success(`${product.displayName} can use your ${owner.displayName} connection`);
+        toast.success(`${product.displayName} can use your ${owner.displayName} account`);
         setPending(false);
       }
     } catch (err) {
@@ -132,7 +128,7 @@ function ProductRow({ product, owner, connection }: { product: Integration; owne
   // The group's caption already says which connection; the badge says Enabled.
   const detail: Record<ProductAccess, string | null> = {
     enabled: null,
-    needs_access: `Your ${owner.displayName} connection hasn't been given ${product.displayName} access yet.`,
+    needs_access: `Your ${owner.displayName} account hasn't been given ${product.displayName} access yet.`,
     reauth: `Sign in to ${owner.displayName} again to keep using ${product.displayName}.`,
     connect: `Connect ${owner.displayName} to use ${product.displayName}.`,
     unavailable: unavailableMethodMessage("oauth2", owner.displayName),
