@@ -51398,6 +51398,11 @@
               "kind": "message",
               "type_name": "reliant.v1.MCPServerAttention",
               "optional": true
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.MCPServerAttention": [
@@ -74705,6 +74710,11 @@
               "Name": "grants_enabled",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "caller_has_grant",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListSharedChatsRequest": [
@@ -75187,6 +75197,10 @@
             },
             {
               "name": "grants_enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "caller_has_grant",
               "kind": "bool"
             }
           ],

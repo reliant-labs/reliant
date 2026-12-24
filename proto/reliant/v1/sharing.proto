@@ -436,4 +436,8 @@ message ListChatMembersResponse {
   // SetChatMember only when it would be accepted. False from a server that
   // predates it, which is the same answer: granting is off.
   bool grants_enabled = 5;
+  // Whether the caller holds an explicit grant, even if the chat is also
+  // shared with the organization. Lets viewers remove their own access
+  // without revealing any other member's identity.
+  bool caller_has_grant = 6;
 }

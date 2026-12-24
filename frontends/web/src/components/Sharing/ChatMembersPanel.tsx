@@ -62,8 +62,9 @@ export function ChatMembersPanel({ chatId, orgId, open, onClose, sharedWithOrg }
   const memberCount = data?.memberCount ?? 0;
   const ownerName = (data && names.get(data.ownerUserId)) || "The owner";
   const nameOf = (userId: string) => names.get(userId) || "A member";
-  // A viewer of a private chat can read it only through a grant of their own.
-  const viewerHoldsGrant = callerRole === ChatMemberRole.VIEW && !sharedWithOrg;
+  // Older servers omit callerHasGrant; a private-chat viewer still must
+  // hold a grant. Org viewers need the explicit signal, not their read role.
+  const viewerHoldsGrant = callerRole === ChatMemberRole.VIEW && (!!data?.callerHasGrant || !sharedWithOrg);
   const canAdd = admin && !!data?.grantsEnabled;
   const full = isAtMemberCap(memberCount);
 

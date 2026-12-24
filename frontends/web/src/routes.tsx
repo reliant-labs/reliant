@@ -1170,8 +1170,8 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: UsageBillingPage,
   })
 
-  // Connectors: integrations and MCP servers, a tab each (`?tab=`, read
-  // without a route id; components/Connectors/ConnectorsPage.tsx, U6d).
+  // Connectors: accounts and MCP servers as one list
+  // (components/Connectors/ConnectorsPage.tsx).
   const connectorsRoute = createRoute({
     getParentRoute: authParent,
     path: '/connectors',

@@ -1,30 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+/**
+ * Connectors, the "needs attention" panel for MCP servers: worst first, the
+ * server's own words, and Replace or Remove, neither of which happens until
+ * clicked.
+ */
+import { mocks, openRow, renderPage, resetMocks, serve } from "./harness";
+
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConfigScope } from "@/gen/reliant/v1/common_pb";
 import { MCPAttentionFix, MCPAttentionSeverity, MCPServerStatus, type MCPServer } from "@/hooks/mcp-queries";
-import { setTransport } from "@/lib/connect";
-import { mockTransport } from "@/lib/test-utils";
-import { MCPAttentionPanel } from "../MCPAttentionPanel";
-import { MCPInstalledTab } from "../MCPInstalledTab";
-import { MCPSettings } from "../MCPSettings";
-import { MASKED_SECRET_PREFIX } from "../MCPSecretInput";
 
-vi.mock("../../../store/projectStore", () => ({
-  useProjectStore: (selector: (state: { currentProject: { id: string } | null }) => unknown) =>
-    selector({ currentProject: { id: "project-test" } }),
-}));
-
-vi.mock("../../../hooks/settings-queries", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../../hooks/settings-queries")>()),
-  useScopePreferences: () => ({ data: { defaultMcpScope: 2 }, isPending: false }),
-  useUpdateScopePreferences: () => ({ isPending: false, mutateAsync: vi.fn() }),
-}));
-
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+import { MASKED_SECRET_PREFIX } from "../../Settings/MCPSecretInput";
 
 const REPLACE = MCPAttentionFix.MCP_ATTENTION_FIX_REPLACE;
 const REMOVE = MCPAttentionFix.MCP_ATTENTION_FIX_REMOVE;
@@ -32,7 +20,7 @@ const CRITICAL = MCPAttentionSeverity.MCP_ATTENTION_SEVERITY_CRITICAL;
 const WARNING = MCPAttentionSeverity.MCP_ATTENTION_SEVERITY_WARNING;
 const maskedKey = `${MASKED_SECRET_PREFIX}WXYZ`;
 
-function server(name: string, overrides: Partial<MCPServer> = {}): MCPServer {
+function server(name: string, overrides: Partial<MCPServer> = {}) {
   return {
     name,
     status: MCPServerStatus.MCP_SERVER_STATUS_HEALTHY,
@@ -130,93 +118,70 @@ const recommended = [
   },
 ];
 
-describe("MCPAttentionPanel", () => {
-  it("lists the servers that need attention worst first, and nothing else", () => {
-    render(<MCPAttentionPanel servers={[zen, context7, linear, postgres]} onReplace={vi.fn()} onRemove={vi.fn()} />);
+const listServers = vi.fn();
+const installServer = vi.fn();
+const uninstallServer = vi.fn();
 
-    const panel = screen.getByRole("region", { name: "3 servers need attention" });
-    expect(within(panel).getByText("Nothing changes until you click a button.")).toBeInTheDocument();
-    const rows = within(panel).getAllByRole("listitem");
-    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
-      "postgres: Its read-only mode can be bypassed",
-      "linear: Searches hang",
-      "zen: Crashes when it starts",
-    ]);
-    expect(within(rows[0]).getByRole("button", { name: "Replace" })).toBeInTheDocument();
-    expect(within(rows[2]).getByRole("button", { name: "Remove" })).toBeInTheDocument();
-    expect(rows[2]).toHaveTextContent("Remove deletes it from Global, so your other projects lose it too.");
-    expect(within(panel).queryByText("context7")).not.toBeInTheDocument();
-  });
-
-  it("renders nothing when no server needs attention", () => {
-    const { container } = render(
-      <MCPAttentionPanel servers={[context7, server("shop-docs")]} onReplace={vi.fn()} onRemove={vi.fn()} />,
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("tags only the flagged servers' cards", () => {
-    render(
-      <MCPInstalledTab
-        installedServers={[linear, context7]}
-        recommendedServers={[]}
-        onConfigure={vi.fn()}
-        onRestart={vi.fn()}
-        onToggleEnabled={vi.fn()}
-        onMoveScope={vi.fn()}
-        onViewTools={vi.fn()}
-        onRemove={vi.fn()}
-        onGoToDiscover={vi.fn()}
-      />,
-    );
-    // The tag is on linear's card only; context7's has none.
-    expect(screen.getAllByText("Needs attention")).toHaveLength(1);
-    expect(screen.getByRole("region", { name: "1 server needs attention" })).toBeInTheDocument();
+beforeEach(() => {
+  resetMocks();
+  for (const fn of [listServers, installServer, uninstallServer]) fn.mockReset();
+  listServers.mockResolvedValue({ servers: [zen, context7, linear, postgres] });
+  installServer.mockResolvedValue({ success: true, name: "x" });
+  uninstallServer.mockResolvedValue({ success: true, name: "zen" });
+  serve({
+    recommended,
+    handlers: {
+      "MCPService.ListServers": (req) => listServers(req),
+      "MCPService.InstallServer": (req) => installServer(req),
+      "MCPService.UninstallServer": (req) => uninstallServer(req),
+    },
   });
 });
 
-describe("MCPSettings fixes", () => {
-  const listServers = vi.fn();
-  const installServer = vi.fn();
-  const uninstallServer = vi.fn();
-  let queryClient: QueryClient;
+const panel = () => screen.findByRole("region", { name: "3 connectors need attention" });
+const item = async (name: string) => within(await panel()).getByTestId(`attention-server:${name}`);
 
-  function renderSettings() {
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    );
-    return render(<MCPSettings />, { wrapper });
-  }
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    listServers.mockResolvedValue({ servers: [postgres, linear, zen, context7] });
-    installServer.mockResolvedValue({ success: true, name: "x" });
-    uninstallServer.mockResolvedValue({ success: true, name: "zen" });
-    setTransport(
-      mockTransport({
-        "MCPService.ListServers": (req) => listServers(req),
-        "MCPService.ListRecommended": () => ({ recommended }),
-        "MCPService.InstallServer": (req) => installServer(req),
-        "MCPService.UninstallServer": (req) => uninstallServer(req),
-      }),
-    );
+describe("Connectors: servers that need attention", () => {
+  it("lists them worst first, and nothing else", async () => {
+    renderPage();
+    const region = await panel();
+    expect(within(region).getByText("Nothing changes until you click a button.")).toBeInTheDocument();
+    const rows = within(region).getAllByRole("listitem");
+    expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual([
+      "attention-server:postgres",
+      "attention-server:linear",
+      "attention-server:zen",
+    ]);
+    expect(rows[0]).toHaveTextContent("Its read-only mode can be bypassed");
+    expect(within(rows[0]!).getByRole("button", { name: "Replace postgres" })).toBeInTheDocument();
+    expect(within(rows[2]!).getByRole("button", { name: "Remove zen" })).toBeInTheDocument();
+    expect(rows[2]).toHaveTextContent("Remove deletes it from Global, so your other projects lose it too.");
+    expect(within(region).queryByText("context7")).not.toBeInTheDocument();
   });
 
-  afterEach(() => setTransport(null));
+  it("renders no panel when no server needs attention", async () => {
+    listServers.mockResolvedValue({ servers: [context7, server("shop-docs")] });
+    renderPage();
+    await screen.findByTestId("connector-mcp:shop-docs");
+    expect(screen.queryByRole("region", { name: /need attention|needs attention/ })).not.toBeInTheDocument();
+  });
 
-  async function row(name: RegExp) {
-    return screen.findByRole("listitem", { name });
-  }
+  it("marks only the flagged servers' rows", async () => {
+    listServers.mockResolvedValue({ servers: [linear, context7] });
+    renderPage();
+    await screen.findByRole("region", { name: "1 connector needs attention" });
+    expect(screen.getByTestId("connector-mcp:linear")).toHaveAttribute("data-status", "needs_attention");
+    expect(screen.getByTestId("connector-mcp:context7")).toHaveAttribute("data-status", "connected");
+    expect(screen.getAllByText("Needs attention")).toHaveLength(1);
+  });
 
   it("Replace installs the replacement in one click, under the same name and scope, the key sent back masked", async () => {
     const user = userEvent.setup();
-    renderSettings();
-    await user.click(within(await row(/^linear:/)).getByRole("button", { name: "Replace" }));
+    renderPage();
+    await user.click(within(await item("linear")).getByRole("button", { name: "Replace linear" }));
 
     await waitFor(() => expect(installServer).toHaveBeenCalledTimes(1));
-    const req = installServer.mock.calls[0][0];
+    const req = installServer.mock.calls[0]![0];
     expect(req.name).toBe("linear");
     expect(req.scope).toBe(ConfigScope.PROJECT_LOCAL);
     expect(req.config.url).toBe("https://mcp.linear.app/mcp");
@@ -226,8 +191,8 @@ describe("MCPSettings fixes", () => {
 
   it("Replace on postgres opens setup with an empty DSN; Cancel changes nothing", async () => {
     const user = userEvent.setup();
-    renderSettings();
-    await user.click(within(await row(/^postgres:/)).getByRole("button", { name: "Replace" }));
+    renderPage();
+    await user.click(within(await item("postgres")).getByRole("button", { name: "Replace postgres" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Replace postgres" });
     expect(within(dialog).getByText(/DBHub, runs on your machine in read-only mode/)).toBeInTheDocument();
@@ -242,14 +207,14 @@ describe("MCPSettings fixes", () => {
 
   it("Replace on postgres installs DBHub with the DSN entered", async () => {
     const user = userEvent.setup();
-    renderSettings();
-    await user.click(within(await row(/^postgres:/)).getByRole("button", { name: "Replace" }));
+    renderPage();
+    await user.click(within(await item("postgres")).getByRole("button", { name: "Replace postgres" }));
     const dialog = await screen.findByRole("dialog", { name: "Replace postgres" });
     await user.type(within(dialog).getByLabelText("PostgreSQL Connection String"), "postgresql://ro:pw@db/app");
     await user.click(within(dialog).getByRole("button", { name: "Replace server" }));
 
     await waitFor(() => expect(installServer).toHaveBeenCalledTimes(1));
-    const req = installServer.mock.calls[0][0];
+    const req = installServer.mock.calls[0]![0];
     expect(req.name).toBe("postgres");
     expect(req.scope).toBe(ConfigScope.PROJECT);
     expect(req.config.env).toEqual(["DSN=postgresql://ro:pw@db/app"]);
@@ -259,8 +224,8 @@ describe("MCPSettings fixes", () => {
   it("a Replace the server refuses keeps the setup window open with its message", async () => {
     installServer.mockResolvedValue({ success: false, message: "The new server did not start, so the old one was put back as it was." });
     const user = userEvent.setup();
-    renderSettings();
-    await user.click(within(await row(/^postgres:/)).getByRole("button", { name: "Replace" }));
+    renderPage();
+    await user.click(within(await item("postgres")).getByRole("button", { name: "Replace postgres" }));
     const dialog = await screen.findByRole("dialog", { name: "Replace postgres" });
     await user.type(within(dialog).getByLabelText("PostgreSQL Connection String"), "postgresql://ro:pw@db/app");
     await user.click(within(dialog).getByRole("button", { name: "Replace server" }));
@@ -270,8 +235,15 @@ describe("MCPSettings fixes", () => {
 
   it("Remove uninstalls the server", async () => {
     const user = userEvent.setup();
-    renderSettings();
-    await user.click(within(await row(/^zen:/)).getByRole("button", { name: "Remove" }));
+    renderPage();
+    await user.click(within(await item("zen")).getByRole("button", { name: "Remove zen" }));
     await waitFor(() => expect(uninstallServer).toHaveBeenCalledWith(expect.objectContaining({ name: "zen", projectId: "project-test" })));
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith("Server removed successfully"));
+  });
+
+  it("never shows a stored value, masked or not, on the page or in a name", async () => {
+    renderPage();
+    await openRow("mcp:linear");
+    expect(document.body.innerHTML).not.toContain("WXYZ");
   });
 });

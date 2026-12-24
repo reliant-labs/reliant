@@ -56,6 +56,9 @@ func (s *Service) ListChatMembers(
 		least = core.ChatMemberReply
 	}
 	for _, m := range members {
+		if m.UserID == userID {
+			resp.CallerHasGrant = true
+		}
 		if least != "" && m.Role.AtLeast(least) {
 			resp.Members = append(resp.Members, memberProto(m))
 		}

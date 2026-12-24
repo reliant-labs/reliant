@@ -143,6 +143,19 @@ describe("ChatMembersPanel", () => {
     expect(mocks.leaveSharedChat).toHaveBeenCalledWith("c1");
   });
 
+  it("lets a View grantee leave an organization-shared chat without closing it", async () => {
+    mocks.selfId = "rae";
+    answer({ members: [], memberCount: 2, callerRole: ChatMemberRole.VIEW, callerHasGrant: true });
+    const { onClose } = renderPanel(true);
+    expect(screen.queryByTestId("chat-member-rae")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("chat-member-leave"));
+    expect(screen.getByTestId("chat-member-leave-confirm")).toHaveTextContent("You can still view it while it is shared");
+    fireEvent.click(screen.getByTestId("chat-member-leave-confirm-button"));
+    await waitFor(() => expect(mocks.revoke).toHaveBeenCalledWith("c1", "rae"));
+    expect(onClose).toHaveBeenCalled();
+    expect(mocks.leaveSharedChat).not.toHaveBeenCalled();
+  });
+
   it("offers an org-wide viewer of a shared chat nothing to leave", () => {
     mocks.selfId = "rae";
     answer({ members: [], memberCount: 1, callerRole: ChatMemberRole.VIEW });
