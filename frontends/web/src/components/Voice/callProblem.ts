@@ -100,6 +100,7 @@ function problemFor(voice: ProblemState, ctx: ProblemContext): CallProblem | nul
     const { reason, message } = voice.ended;
     if (reason === "max_duration") return { title: message || "The call reached its time limit.", detail: "Start a new call to keep going." };
     if (reason === "metering_lost") return { title: message || "The call ended: its usage could not be recorded.", action: { kind: "retry", label: "Call again" } };
+    if (reason === "recognition_lost") return { title: message || "The call ended: speech recognition stopped working.", action: { kind: "retry", label: "Call again" } };
     return { title: message || "The call ended.", ...billingHint(reason) };
   }
   if (voice.lost) return { title: "The call dropped.", detail: voice.unheard ? `${UNHEARD_SINCE_DROP} What was said before is in the chat.` : "What was said is in the chat.", action: { kind: "retry", label: "Call again" } };

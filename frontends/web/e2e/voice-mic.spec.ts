@@ -215,22 +215,74 @@ test('a call can still be started beside it, and takes the microphone from a dic
   await expect(page.getByTestId('chat-input').first()).toHaveValue('Half a thought.');
 });
 
+/** A call from a new chat's composer, on its own chat's page. */
+async function onCall(page: Page): Promise<void> {
+  await dictate(page, { late: false });
+  await page.getByRole('button', { name: /start a voice call/i }).first().click();
+  await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
+  await expect(page.getByTestId('voice-hang-up')).toBeVisible();
+}
+
+/** Whether the person sees it: nothing lies over its middle. */
+const onTop = (page: Page, testId: string) =>
+  page.getByTestId(testId).evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  });
+
+/** Goes to a page of the app without a load, which would end the call. */
+const goTo = (page: Page, path: string) =>
+  page.evaluate((to) => {
+    history.pushState({}, '', to);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+
+for (const [where, size] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test.describe(`a page that is one card in place of everything (${where})`, () => {
+    test.use({ viewport: size, ...(where === 'phone' ? { hasTouch: true, isMobile: true } : {}) });
+
+    test('leaves the call to be seen and hung up', async ({ page }) => {
+      test.setTimeout(90_000);
+      await onCall(page);
+      await goTo(page, '/o/not-theirs/inbox');
+      await expect(page.getByTestId('org-access-denied')).toBeVisible({ timeout: 30_000 });
+      await expect.poll(() => onTop(page, 'voice-call-status')).toBe(true);
+      await page.getByTestId('voice-hang-up').click({ timeout: 5_000 }); // refused if anything lies over it
+      await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+      await expect(page.getByTestId('org-access-denied')).toBeVisible();
+    });
+  });
+}
+
 test.describe('Escape during a call', () => {
-  /** A call on its own chat's page. */
-  async function onCall(page: Page): Promise<void> {
-    await dictate(page, { late: false });
-    await page.getByRole('button', { name: /start a voice call/i }).first().click();
-    await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
+  /** A call that is listening. */
+  async function listening(page: Page): Promise<void> {
+    await onCall(page);
     await server(page, { type: 'session', session_id: 's1', input_sample_rate: 16_000, output_sample_rate: 24_000, max_session_seconds: 1_800, resumed: false });
     await server(page, { type: 'ready' });
     await expect(page.getByTestId('voice-call-status')).toHaveText('Listening');
   }
   const box = (page: Page) => page.getByTestId('chat-input').first();
   const hangUp = (page: Page) => page.getByTestId('voice-hang-up');
+  async function agentAtWork(page: Page): Promise<void> {
+    await server(page, { type: 'user_turn', turn_id: 1, text: 'Write that test.', eager: false });
+    await server(page, { type: 'tool_call', turn_id: 1, id: 'c1', name: 'spawn', arguments: '{"preset":"general","prompt":"Write a test."}' });
+    await expect(page.getByRole('button', { name: /Open thread/ })).toBeVisible({ timeout: 15_000 });
+  }
+  const paused = (page: Page) => page.evaluate(() => (window as unknown as { __paused?: string[] }).__paused ?? []);
+  /** One press, with the repeats a held key sends. */
+  async function holdEscape(page: Page): Promise<void> {
+    await page.keyboard.down('Escape');
+    for (let i = 0; i < 6; i++) {
+      await page.waitForTimeout(50);
+      await page.keyboard.down('Escape');
+    }
+    await page.keyboard.up('Escape');
+  }
 
   test('hangs up from the empty box, and with text in it never does', async ({ page }) => {
     test.setTimeout(90_000);
-    await onCall(page);
+    await listening(page);
     await box(page).click();
     await page.keyboard.type('half a line');
     await page.keyboard.press('Escape');
@@ -244,31 +296,50 @@ test.describe('Escape during a call', () => {
 
   test('one press, held down, hangs up and leaves the agent running; the next one stops the agent', async ({ page }) => {
     test.setTimeout(90_000);
-    await onCall(page);
-    await server(page, { type: 'user_turn', turn_id: 1, text: 'Write that test.', eager: false });
-    await server(page, { type: 'tool_call', turn_id: 1, id: 'c1', name: 'spawn', arguments: '{"preset":"general","prompt":"Write a test."}' });
-    await expect(page.getByRole('button', { name: /Open thread/ })).toBeVisible({ timeout: 15_000 });
-    const paused = () => page.evaluate(() => (window as unknown as { __paused?: string[] }).__paused ?? []);
+    await listening(page);
+    await agentAtWork(page);
     await box(page).click();
-    await page.keyboard.down('Escape');
-    for (let i = 0; i < 5; i++) await page.keyboard.down('Escape'); // what a held key sends
-    await page.keyboard.up('Escape');
+    await holdEscape(page);
     await expect(hangUp(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^stop/i }).first()).toBeVisible(); // still at work
-    expect(await paused()).toEqual([]);
+    expect(await paused(page)).toEqual([]);
     await page.keyboard.press('Escape');
-    await expect.poll(paused).toHaveLength(1);
+    await expect.poll(() => paused(page)).toHaveLength(1);
   });
 
   test('closes an open menu first, and hangs up on the next press', async ({ page }) => {
     test.setTimeout(90_000);
-    await onCall(page);
+    await listening(page);
     await box(page).click();
     await page.keyboard.type('/');
     await expect(page.locator('[data-slash-menu-open="true"]')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-slash-menu-open="true"]')).toHaveCount(0);
     await expect(hangUp(page)).toBeVisible();
+    await box(page).fill('');
+    await page.keyboard.press('Escape');
+    await expect(hangUp(page)).toHaveCount(0);
+  });
+
+  test('held down to close what is open, does no more than that', async ({ page }) => {
+    test.setTimeout(90_000);
+    await listening(page);
+    await agentAtWork(page);
+    const slashMenu = page.locator('[data-slash-menu-open="true"]');
+    for (const [open, layer] of [
+      [() => page.getByTestId('nav-find').click(), page.locator('[data-modal-open="true"]')],
+      [() => box(page).press('/'), slashMenu],
+      [() => page.getByRole('heading', { level: 1, name: /^Voice call/ }).click(), page.getByRole('textbox', { name: 'Chat title' })],
+    ] as const) {
+      await box(page).fill('');
+      await box(page).click();
+      await open();
+      await expect(layer).toHaveCount(1);
+      await holdEscape(page);
+      await expect(layer).toHaveCount(0);
+      await expect(hangUp(page)).toBeVisible();
+      expect(await paused(page)).toEqual([]);
+    }
     await box(page).fill('');
     await page.keyboard.press('Escape');
     await expect(hangUp(page)).toHaveCount(0);

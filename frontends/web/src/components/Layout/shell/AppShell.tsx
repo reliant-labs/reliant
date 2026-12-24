@@ -206,7 +206,8 @@ export function AppShellFrame({ nav, guide, publicPreview = false, always = fals
         <div role={inShell ? "main" : undefined} className={inShell ? "flex h-full min-w-0 flex-1 flex-col" : "contents"} data-testid={inShell ? "shell-main" : undefined}>
           {/* The page keeps the full height it asks for, less the footer's row when there is one. */}
           <div className={inShell ? "flex min-h-0 flex-1 flex-col" : "contents"}>{children}</div>
-          {footer}
+          {/* Over the page: one that fills the window (a loading screen, a full-page error) must not cover it. */}
+          {footer && <div className={inShell ? "relative z-40 shrink-0" : "contents"}>{footer}</div>}
         </div>
         {inShell && guide && (
           <Suspense fallback={null}>
