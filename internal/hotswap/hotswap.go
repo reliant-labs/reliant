@@ -42,6 +42,7 @@
 package hotswap
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,11 +89,14 @@ type Process struct {
 
 // Handoff is everything one image hands the next.
 type Handoff struct {
-	// Version is the format of the image that wrote it.
+	// Version is the format of the image that wrote it, and the one Exec
+	// writes; 0 is this image's own. A revert sets it to the version this
+	// image was handed, which the previous binary wrote and so reads.
 	Version   int
 	Processes []Process
-	// State is what crosses besides processes, by owner.
-	State map[string]json.RawMessage
+	// Kinds are the kinds of process the image that wrote it takes over, so
+	// a revert to it hands it no other.
+	Kinds []string
 }
 
 // Close closes every descriptor of h: nobody took it over.
@@ -114,8 +118,8 @@ type wireHandoff struct {
 	Version int   `json:"version"`
 	FDs     []int `json:"fds,omitempty"`
 
-	Processes []wireProcess              `json:"processes,omitempty"`
-	State     map[string]json.RawMessage `json:"state,omitempty"`
+	Processes []wireProcess `json:"processes,omitempty"`
+	Kinds     []string      `json:"kinds,omitempty"`
 }
 
 // Exec replaces this process's image with path, keeping the descriptors h
@@ -127,7 +131,7 @@ type wireHandoff struct {
 // has not read stays in the pipe for the new one. argv and env are the new
 // image's; Exec appends [StateEnv].
 func Exec(path string, argv, env []string, h *Handoff) error {
-	w := wireHandoff{Version: Version, State: h.State}
+	w := wireHandoff{Version: cmp.Or(h.Version, Version), Kinds: h.Kinds}
 	var keep []int
 	for _, p := range h.Processes {
 		wp := wireProcess{Process: p, FDs: map[string]int{}}
@@ -210,7 +214,7 @@ func Restore() (*Handoff, error) {
 	if err := json.Unmarshal(state, &w); err != nil {
 		return abandon(fmt.Errorf("hotswap: decode the handoff: %w", err))
 	}
-	h := &Handoff{Version: w.Version, State: w.State}
+	h := &Handoff{Version: w.Version, Kinds: w.Kinds}
 	for _, wp := range w.Processes {
 		p := wp.Process
 		p.Files = map[string]*os.File{}

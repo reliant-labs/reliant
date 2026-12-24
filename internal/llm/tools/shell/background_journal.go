@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -88,7 +90,7 @@ type journalRecord struct {
 	// StartTicks and PGID identify the process across pid reuse
 	// (osutil.ProcessIdentity: its start time and process group); Cgroup is
 	// its proctree cgroup. FileOutput marks a file-backed process, whose
-	// output is in <id>.stdout and <id>.stderr (background_fileoutput.go).
+	// output is in <id>.stdout and <id>.stderr (an older release's: background_legacy.go).
 	StartTicks uint64 `json:"start_ticks,omitempty"`
 	PGID       int    `json:"pgid,omitempty"`
 	Cgroup     string `json:"cgroup,omitempty"`
@@ -100,7 +102,7 @@ type journalRecord struct {
 	Footprint []string `json:"footprint,omitempty"`
 	// HandedOff marks a running process an image handed to the next one
 	// across a self-update's exec, to be read on from the offsets
-	// (background_survive.go).
+	// (background_legacy.go).
 	HandedOff    bool  `json:"handed_off,omitempty"`
 	StdoutOffset int64 `json:"stdout_offset,omitempty"`
 	StderrOffset int64 `json:"stderr_offset,omitempty"`
@@ -174,11 +176,15 @@ func (j *BackgroundJournal) recordHandOff(id string, offsets [2]int64) error {
 	return j.writeRecordLocked(rec)
 }
 
-// Install restores the journal into m (Restore), makes the journal m's
-// persistence, and then starts the processes Restore adopted from the
-// previous image: only once their status changes reach the journal.
+// Install restores the journal into m (Restore), with the processes the
+// previous image handed over, makes the journal m's persistence, and then
+// starts waiting for them: only once their status changes reach the journal.
 func (j *BackgroundJournal) Install(m *BackgroundManager, restartedAt time.Time) (int, error) {
-	restored, err := j.Restore(m, restartedAt)
+	return j.install(m, restartedAt, hotswap.Take(hotswap.KindBackground))
+}
+
+func (j *BackgroundJournal) install(m *BackgroundManager, restartedAt time.Time, handed []hotswap.Process) (int, error) {
+	restored, err := j.restore(m, restartedAt, handed)
 	if err != nil {
 		return restored, err
 	}
@@ -187,20 +193,15 @@ func (j *BackgroundJournal) Install(m *BackgroundManager, restartedAt time.Time)
 	return restored, nil
 }
 
-// Dir is the journal's directory: where file-backed processes write their
-// output too (BackgroundManager.EnableFileOutput).
-func (j *BackgroundJournal) Dir() string { return j.dir }
-
 func (j *BackgroundJournal) recordPath(id string) string { return filepath.Join(j.dir, id+".json") }
 func (j *BackgroundJournal) outputPath(id string) string { return filepath.Join(j.dir, id+".out") }
 
-func (j *BackgroundJournal) recordStart(process *BackgroundProcess) error {
-	if !journalIDPattern.MatchString(process.ID) {
-		return fmt.Errorf("unjournalable process id %q", process.ID)
-	}
+// recordOf is process as the journal records it.
+func recordOf(process *BackgroundProcess) journalRecord {
 	pid := process.GetPID()
 	process.outputMu.RLock()
-	rec := journalRecord{
+	defer process.outputMu.RUnlock()
+	return journalRecord{
 		ID:             process.ID,
 		Command:        process.Command,
 		Status:         process.Status,
@@ -222,8 +223,13 @@ func (j *BackgroundJournal) recordStart(process *BackgroundProcess) error {
 		FileOutput:     process.fileOut != nil,
 		Footprint:      process.tree.Footprint(),
 	}
-	process.outputMu.RUnlock()
+}
 
+func (j *BackgroundJournal) recordStart(process *BackgroundProcess) error {
+	if !journalIDPattern.MatchString(process.ID) {
+		return fmt.Errorf("unjournalable process id %q", process.ID)
+	}
+	rec := recordOf(process)
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	// The directory is made by Restore, never here: a journal whose directory
@@ -383,7 +389,7 @@ func (j *BackgroundJournal) loadRecordsLocked(protectRunning bool) ([]journalRec
 		return records[a].ID < records[b].ID
 	})
 	// A handed-off record is always protected: its process is alive, handed
-	// to this very image to adopt (background_survive.go).
+	// to this very image to adopt (background_legacy.go).
 	protected := func(rec journalRecord) bool {
 		return rec.Status == "running" && (protectRunning || rec.HandedOff)
 	}
@@ -425,14 +431,7 @@ func (j *BackgroundJournal) readOutputLocked(id string) ([]OutputLineWithSeq, bo
 			return false
 		}
 		defer f.Close()
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 0, 64<<10), 2*maxOutputLineBytes+1024)
-		for sc.Scan() {
-			var line OutputLineWithSeq
-			if json.Unmarshal(sc.Bytes(), &line) == nil {
-				lines = append(lines, line)
-			}
-		}
+		lines = append(lines, decodeLines(f)...)
 		return true
 	}
 	rotated := read(j.outputPath(id) + ".1")
@@ -444,6 +443,10 @@ func (j *BackgroundJournal) readOutputLocked(id string) ([]OutputLineWithSeq, bo
 // daemon started). It returns how many it restored. Records m already holds
 // are left alone.
 func (j *BackgroundJournal) Restore(m *BackgroundManager, restartedAt time.Time) (int, error) {
+	return j.restore(m, restartedAt, nil)
+}
+
+func (j *BackgroundJournal) restore(m *BackgroundManager, restartedAt time.Time, handed []hotswap.Process) (int, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if err := os.MkdirAll(j.dir, 0o700); err != nil {
@@ -459,6 +462,16 @@ func (j *BackgroundJournal) Restore(m *BackgroundManager, restartedAt time.Time)
 	j.lastPrune = j.now()
 
 	restored := 0
+	byID := make(map[string]hotswap.Process, len(handed))
+	for _, p := range handed {
+		byID[p.ID] = p
+	}
+	defer func() {
+		for id, p := range byID {
+			logging.Warn("Background journal: a process handed over has no record; it is stopped", "id", id, "pid", p.PID)
+			hotswap.Abandon(p)
+		}
+	}()
 	for _, rec := range records {
 		if m.holds(rec.ID) {
 			// This process's runtime started again (a self-update whose
@@ -466,6 +479,15 @@ func (j *BackgroundJournal) Restore(m *BackgroundManager, restartedAt time.Time)
 			continue
 		}
 		lines, rotated := j.readOutputLocked(rec.ID)
+		if p, ok := byID[rec.ID]; ok {
+			delete(byID, rec.ID)
+			err := m.takeOver(p, lines)
+			if err == nil {
+				restored++
+				continue
+			}
+			logging.Warn("Background journal: a process handed over cannot be taken over", "id", rec.ID, "pid", rec.PID, "error", err)
+		}
 		// A record the previous image handed off across its exec, whose
 		// process is still here and still this process's own, is adopted
 		// as it is: running, same id, output read on where it was.
@@ -546,15 +568,35 @@ func (m *BackgroundManager) holds(id string) bool {
 	return ok
 }
 
-// appendOutputLocked appends lines to id's output file, rotating it first
-// when they would take it past journalSegmentBytes. The caller holds j.mu.
-func (j *BackgroundJournal) appendOutputLocked(id string, lines []OutputLineWithSeq) error {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
+func encodeLines(w io.Writer, lines []OutputLineWithSeq) error {
+	enc := json.NewEncoder(w)
 	for _, line := range lines {
 		if err := enc.Encode(line); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// decodeLines reads what encodeLines wrote, skipping a torn line.
+func decodeLines(r io.Reader) (lines []OutputLineWithSeq) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64<<10), 2*maxOutputLineBytes+1024)
+	for sc.Scan() {
+		var line OutputLineWithSeq
+		if json.Unmarshal(sc.Bytes(), &line) == nil {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// appendOutputLocked appends lines to id's output file, rotating it first
+// when they would take it past journalSegmentBytes. The caller holds j.mu.
+func (j *BackgroundJournal) appendOutputLocked(id string, lines []OutputLineWithSeq) error {
+	var buf bytes.Buffer
+	if err := encodeLines(&buf, lines); err != nil {
+		return err
 	}
 	path := j.outputPath(id)
 	if info, err := os.Stat(path); err == nil && info.Size()+int64(buf.Len()) > journalSegmentBytes {

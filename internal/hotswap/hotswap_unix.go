@@ -34,10 +34,23 @@ func execKeeping(fds []int, path string, argv, env []string) error {
 	return syscall.Exec(path, argv, env)
 }
 
+// execPlain execs path with nothing handed over.
+func execPlain(path string, argv, env []string) error {
+	return syscall.Exec(path, argv, withoutEnv(env, StateEnv))
+}
+
 // adopt wraps an inherited descriptor: close-on-exec again, so no command the
 // new image starts inherits it, and non-blocking, so a pipe can be frozen.
 func adopt(fd int, name string) *os.File {
 	unix.CloseOnExec(fd)
 	_ = unix.SetNonblock(fd, true)
 	return os.NewFile(uintptr(fd), name)
+}
+
+// killGroup kills pid and, when it leads one, its process group.
+func killGroup(pid, pgid int) {
+	if pgid == pid {
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+	}
+	_ = syscall.Kill(pid, syscall.SIGKILL)
 }

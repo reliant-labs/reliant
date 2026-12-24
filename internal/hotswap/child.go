@@ -39,6 +39,7 @@ const (
 // kernel (the unread pipe, the zombie's exit status), so a freeze can come at
 // any moment before the reap and loses nothing.
 type Child struct {
+	proc  *os.Process
 	pid   int
 	start uint64 // its start time, which a reused pid cannot have
 	reap  func() error
@@ -91,7 +92,7 @@ func (p *Pipes) Watch(cmd *exec.Cmd, stdout, stderr io.Writer, drain time.Durati
 	for _, w := range p.w {
 		_ = w.Close() // the command holds its own copies
 	}
-	c := &Child{pid: cmd.Process.Pid, reap: cmd.Wait, drain: drain, done: make(chan struct{})}
+	c := &Child{proc: cmd.Process, pid: cmd.Process.Pid, reap: cmd.Wait, drain: drain, done: make(chan struct{})}
 	if id, ok := osutil.IdentifyProcess(c.pid); ok {
 		c.start = id.Start
 	}
@@ -103,11 +104,10 @@ func (p *Pipes) Watch(cmd *exec.Cmd, stdout, stderr io.Writer, drain time.Durati
 // AdoptChild takes over a child the previous owner froze: this process's
 // child still (the exec kept the pid), and the one handed over, not a later
 // holder of its pid. Output goes on where the previous owner stopped reading.
-// On an error p's descriptors are closed and the command, if it is this
-// process's, is left to the caller.
+// On an error the process is abandoned (Abandon).
 func AdoptChild(p Process, stdout, stderr io.Writer, drain time.Duration) (*Child, error) {
 	fail := func(err error) (*Child, error) {
-		closeAll(p.Files)
+		Abandon(p)
 		return nil, err
 	}
 	id, ok := osutil.IdentifyProcess(p.PID)
@@ -125,7 +125,7 @@ func AdoptChild(p Process, stdout, stderr io.Writer, drain time.Duration) (*Chil
 	if err != nil {
 		return fail(err)
 	}
-	c := &Child{pid: p.PID, start: p.Start, drain: drain, done: make(chan struct{}), reap: func() error {
+	c := &Child{proc: proc, pid: p.PID, start: p.Start, drain: drain, done: make(chan struct{}), reap: func() error {
 		state, err := proc.Wait()
 		if err == nil && !state.Success() {
 			return &exec.ExitError{ProcessState: state}
@@ -137,8 +137,27 @@ func AdoptChild(p Process, stdout, stderr io.Writer, drain time.Duration) (*Chil
 	return c, nil
 }
 
+// Abandon ends a process nobody can take over: its descriptors are closed, and
+// if it is provably still the one handed over it is killed, with its group,
+// and reaped.
+func Abandon(p Process) {
+	closeAll(p.Files)
+	id, ok := osutil.IdentifyProcess(p.PID)
+	if !ok || !id.Same(p.Start) || id.PPID != os.Getpid() {
+		return
+	}
+	killGroup(p.PID, id.PGID)
+	if proc, err := os.FindProcess(p.PID); err == nil {
+		go func() { _, _ = proc.Wait() }()
+	}
+}
+
 // PID is the command's process.
 func (c *Child) PID() int { return c.pid }
+
+// Process is the command's process, to signal. Never Wait on it: the child
+// reaps itself.
+func (c *Child) Process() *os.Process { return c.proc }
 
 // Wait waits for the command and returns what exec.Cmd.Wait would, once every
 // byte it wrote is in the sinks: nil, an *exec.ExitError, exec.ErrWaitDelay
@@ -167,14 +186,15 @@ func (c *Child) run() {
 
 // wait is the child's one waiter.
 func (c *Child) wait() {
-	if err := WaitExited(c.pid); err != nil {
-		// Its exit cannot be seen without reaping it, so it is reaped below
-		// (a blocking wait4), and a freeze that comes meanwhile is refused.
-		c.mu.Lock()
-		if !c.frozen {
-			c.reaping = true
+	var reaped bool
+	var err error
+	if WaitExited(c.pid) != nil {
+		// Its exit cannot be seen without reaping it, so it is reaped first,
+		// and a freeze that comes meanwhile is refused.
+		if !c.beginReap() {
+			return
 		}
-		c.mu.Unlock()
+		reaped, err = true, c.reap()
 	}
 	// Its output, until every writer is gone or drain has passed.
 	timeout := time.NewTimer(c.drain)
@@ -190,15 +210,12 @@ func (c *Child) wait() {
 			break
 		}
 	}
-	c.mu.Lock()
-	if c.frozen {
-		c.mu.Unlock()
-		return // its next owner reaps it
+	if !reaped {
+		if !c.beginReap() {
+			return // frozen: its next owner reaps it
+		}
+		err = c.reap()
 	}
-	c.reaping = true
-	c.mu.Unlock()
-
-	err := c.reap()
 	for _, s := range c.streams {
 		s.pause()
 		_ = s.r.Close()
@@ -212,12 +229,24 @@ func (c *Child) wait() {
 	c.mu.Unlock()
 }
 
+// beginReap makes this image the one that collects the exit status, unless
+// the child was frozen.
+func (c *Child) beginReap() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.frozen {
+		return false
+	}
+	c.reaping = true
+	return true
+}
+
 // Freeze stops this image reading and waiting for the command and returns its
 // handoff. ok is false when the command is over, or about to be: this image
 // has begun to collect its exit status, and Wait returns it. After a true, the
 // sinks hold exactly what was read, every byte after that is in the pipes, and
-// the handoff is the command's only owner: AdoptChild takes it, in the next
-// image or, when the exec failed, in this one.
+// the handoff is the command's only owner: AdoptChild takes it in the next
+// image, and Thaw takes it back in this one.
 func (c *Child) Freeze() (p Process, ok bool) {
 	c.mu.Lock()
 	if c.reaping || c.frozen {
@@ -234,6 +263,16 @@ func (c *Child) Freeze() (p Process, ok bool) {
 		fileStdout: c.streams[0].r,
 		fileStderr: c.streams[1].r,
 	}}, true
+}
+
+// Thaw takes a frozen command back, because the exec failed or because it
+// moves to another owner in this image: its output goes on into stdout and
+// stderr, and the returned child waits for it.
+func (c *Child) Thaw(stdout, stderr io.Writer) *Child {
+	t := &Child{proc: c.proc, pid: c.pid, start: c.start, reap: c.reap, drain: c.drain, done: make(chan struct{})}
+	t.streams = [2]*stream{{r: c.streams[0].r, sink: stdout}, {r: c.streams[1].r, sink: stderr}}
+	t.run()
+	return t
 }
 
 // stream copies one output pipe into its sink until the pipe's last writer is

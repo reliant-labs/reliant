@@ -81,7 +81,6 @@ type report struct {
 	Err      string
 	SamePID  bool
 	Version  int
-	State    string
 	StateEnv string
 	Leaked   []int
 	Before   int
@@ -112,7 +111,7 @@ func firstImage() {
 	for !strings.Contains(out.String(), "line 100\n") {
 		time.Sleep(time.Millisecond)
 	}
-	h := &Handoff{State: map[string]json.RawMessage{"who": json.RawMessage(`"first"`)}}
+	h := &Handoff{}
 	add := func(id string, c *Child, stdout, stderr *buffer) {
 		p, ok := c.Freeze()
 		if !ok {
@@ -138,7 +137,7 @@ func secondImage() {
 	if err != nil || h == nil {
 		dieIf(fmt.Errorf("restore: %v (handoff %v)", err, h))
 	}
-	r.Version, r.State = h.Version, string(h.State["who"])
+	r.Version = h.Version
 	for _, p := range h.Processes {
 		for _, f := range p.Files {
 			fd, err := rawFD(f)
@@ -199,7 +198,6 @@ func TestCommandsCrossAnExec(t *testing.T) {
 
 	assert.True(t, r.SamePID)
 	assert.Equal(t, Version, r.Version)
-	assert.Equal(t, `"first"`, r.State)
 	assert.Empty(t, r.StateEnv, "commands of the new image must not inherit it")
 	assert.Empty(t, r.Leaked, "handed-over descriptors a command would inherit")
 	assert.Less(t, r.Before, countingLines, "the exec was to land in the middle of the output")
@@ -210,8 +208,8 @@ func TestCommandsCrossAnExec(t *testing.T) {
 	assert.Equal(t, "early\n", r.EarlyOut)
 }
 
-// An exec that fails leaves everything with the caller, which takes its own
-// handoff back: nothing lost, the exit status its own.
+// An exec that fails leaves everything with the caller, which takes the
+// command back: nothing lost, the exit status its own.
 func TestFailedExecIsTakenBack(t *testing.T) {
 	c, out, errOut, err := startChild(sh(counting))
 	require.NoError(t, err)
@@ -231,9 +229,7 @@ func TestFailedExecIsTakenBack(t *testing.T) {
 		require.NotZero(t, flags&unix.FD_CLOEXEC, "%s would leak into a command", name)
 	}
 
-	back, err := AdoptChild(p, out, errOut, testDrain)
-	require.NoError(t, err)
-	require.Equal(t, 7, exitCode(back.Wait()))
+	require.Equal(t, 7, exitCode(c.Thaw(out, errOut).Wait()))
 	require.True(t, numbered(countingLines) == out.String(), "output lost, repeated or reordered")
 	require.Equal(t, "done\n", errOut.String())
 }

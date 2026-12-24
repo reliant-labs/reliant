@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/selfupdate"
+
+	"github.com/reliant-labs/reliant/internal/hotswap"
 )
 
 // The daemon's half: a daemon on a person's machine started with
@@ -49,7 +51,7 @@ func Boot(stateDir string, log *slog.Logger) *selfupdate.Pending {
 		}
 		stateDir = dir
 	}
-	return selfupdate.Boot(selfupdate.BootOptions{Binary: Binary, StateDir: stateDir, Logger: log})
+	return selfupdate.Boot(selfupdate.BootOptions{Binary: Binary, StateDir: stateDir, Logger: log, Exec: hotswap.RevertExec})
 }
 
 // DaemonOptions configures a daemon's updater.
@@ -132,6 +134,7 @@ func NewDaemon(o DaemonOptions) (*Daemon, error) {
 	d.channel = cfg.Channel
 	cfg.Drainer = drainerFunc(d.drain)
 	cfg.Shutdown = d.shutdown
+	cfg.Exec = hotswap.SwapExec // the running commands cross with it
 	updater, err := selfupdate.New(cfg)
 	if err != nil {
 		return nil, err
