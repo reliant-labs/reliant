@@ -52,6 +52,7 @@ async function open(page: Page, { late = false, at = '/new', overlays = [] }: { 
       Object.assign(window, { __moduleIn: true });
     };
     AudioContext.prototype.createMediaStreamSource = function () {
+      Object.assign(window, { __micContext: this });
       const source = this.createBufferSource();
       source.buffer = this.createBuffer(1, numbers, this.sampleRate);
       const samples = source.buffer.getChannelData(0);
@@ -194,6 +195,31 @@ test('Send while recording waits for the last words, then sends them', async ({ 
   await server(page, { type: 'done', reason: 'stopped' });
   await expect(page.getByText('Say hello to Priya.').first()).toBeVisible();
   await expect(page.getByTestId('dictation-bar')).toHaveCount(0);
+});
+
+test('sound lost while recording: the person is told, and Send leaves the words to be checked first', async ({ page }) => {
+  test.setTimeout(60_000);
+  await dictate(page, { late: false });
+  await expect.poll(() => sentFrames(page)).toBeGreaterThan(5);
+  // The browser's audio thread stands still, as on a computer that has no time for it.
+  const stoodStillAt = await page.evaluate(async () => {
+    await (window as unknown as { __micContext: AudioContext }).__micContext.suspend();
+    return performance.now();
+  });
+  await page.waitForFunction((from) => performance.now() - from > 900, stoodStillAt);
+  await page.evaluate(() => (window as unknown as { __micContext: AudioContext }).__micContext.resume());
+  const whenBack = await sentFrames(page);
+  await expect.poll(() => sentFrames(page)).toBeGreaterThan(whenBack + 40);
+  const box = page.getByTestId('chat-input').first();
+  await server(page, { type: 'partial', text: 'say to' });
+  await page.getByTestId('send-button').first().click();
+  await server(page, { type: 'final', text: 'Say to Priya.' });
+  await server(page, { type: 'done', reason: 'stopped' });
+  await expect(page.getByRole('alert').filter({ hasText: 'Some words may be missing.' })).toBeVisible();
+  await expect(box).toHaveValue('Say to Priya.');
+  await page.getByTestId('send-button').first().click();
+  await expect(page.getByTestId('dictation-bar')).toHaveCount(0);
+  await expect(page.getByText('Say to Priya.').first()).toBeVisible();
 });
 
 test('in a chat whose machine is offline: dictation needs none', async ({ page }) => {
