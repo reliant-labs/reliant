@@ -946,6 +946,33 @@ describe("the call UI", () => {
       expect(useVoiceCallStore.getState().earlierUnsaved).toBe(0);
     });
 
+    it("while they can't be saved every page says so, also after the next call is over and gone; Retry saves them", async () => {
+      const h = harness();
+      const append = h.deps.transcriptSink.append;
+      let failing = true;
+      h.deps.transcriptSink.append = (chat, turns) => (failing && chat === "first" ? Promise.reject(new Error("offline")) : append(chat, turns));
+      for (const id of ["first", "second"]) h.chat.startChat.mockImplementationOnce(async () => create(StartChatResponseSchema, { chat: create(ChatSchema, { id }) }));
+      const view = renderCall();
+      say(await goLive(h), "First call.");
+      await hangUp();
+      say(await start(h, 2), "Second call.");
+      await act(flush);
+      const row = () => screen.queryByTestId("voice-earlier-unsaved");
+      expect(row()).toHaveTextContent("Couldn't save an earlier call yet. Keep this page open, or what was said is lost.");
+      await hangUp();
+      await act(flush);
+      act(() => useVoiceCallStore.getState().dismiss());
+      expect(useVoiceCallStore.getState().phase).toBe("idle");
+      view.show({ page: "other" });
+      expect(row()).toHaveTextContent("Keep this page open");
+      expect(saved(h)).toEqual([["second", "Second call."]]);
+      failing = false;
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await act(flush);
+      expect(saved(h)).toEqual([["second", "Second call."], ["first", "First call."]]);
+      expect(row()).toBeNull();
+    });
+
     it("called again in the same chat, the first call's words are saved before the second's", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {

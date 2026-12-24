@@ -20,6 +20,8 @@ import { chatKeys, type ChatListEnvelope } from "./chat-queries";
 export interface PhoneChatsEnvelope extends ChatListEnvelope {
   /** Whether the server tells phone chats apart; an older one does not. */
   known: boolean;
+  /** Whether these are all of them, rather than the most recent ones. */
+  complete: boolean;
 }
 
 /** `fresh`: read again on mount, however new the list is (the page, after a call). */

@@ -51,7 +51,9 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
      listens before that. It asks too when it cannot find out who can read the
      chat within 3 seconds.
    - A new call can start while the last one's words are still being saved;
-     each one's go to its own chat.
+     each one's go to its own chat. Until they are, a row on every page
+     (`AwayCallBar.tsx`) says so and to keep the page open; when saving fails
+     it offers Retry, and the app goes on trying by itself.
 2. **Talk.** Ask a question, or ask for work: "start a sub-agent to fix the
    flaky test in the billing package". Talk over the agent to interrupt it.
    Ask "how's it going?" for a digest.

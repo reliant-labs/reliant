@@ -179,8 +179,9 @@ const PHONE_CHATS_MAX_PAGES = 50;
  *
  * `known` is false for a server from before phone chats, which ignores the
  * filter and answers with chats of any kind: it cannot say which are calls.
+ * `complete` is false when there were more pages than are read.
  */
-export async function listPhoneChats(options: { signal?: AbortSignal; orgId?: string | null } = {}): Promise<{ chats: Chat[]; known: boolean; lastUserUpdateSequence: number }> {
+export async function listPhoneChats(options: { signal?: AbortSignal; orgId?: string | null } = {}): Promise<{ chats: Chat[]; known: boolean; complete: boolean; lastUserUpdateSequence: number }> {
   const byId = new Map<string, Chat>();
   let known = true;
   let sequence = 0;
@@ -205,7 +206,7 @@ export async function listPhoneChats(options: { signal?: AbortSignal; orgId?: st
     if (!pageToken) break;
   }
   const chats = known ? [...byId.values()].sort((a, b) => Date.parse(b.lastActive) - Date.parse(a.lastActive)) : [];
-  return { chats, known, lastUserUpdateSequence: sequence };
+  return { chats, known, complete: !pageToken, lastUserUpdateSequence: sequence };
 }
 
 /** How many chats the all-projects list asks for: the most recently active. */

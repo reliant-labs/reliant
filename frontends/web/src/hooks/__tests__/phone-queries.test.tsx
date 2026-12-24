@@ -43,8 +43,8 @@ describe("listPhoneChats", () => {
       .mockResolvedValueOnce(page([], "t2"))
       .mockResolvedValueOnce(page([phone("c", 10)], "t3"))
       .mockResolvedValueOnce(page([phone("b", 45, { title: "renamed" })]));
-    const { chats, known } = await listPhoneChats({ orgId: "o1" });
-    expect(known).toBe(true);
+    const { chats, known, complete } = await listPhoneChats({ orgId: "o1" });
+    expect([known, complete]).toEqual([true, true]);
     expect(chats.map((c) => [c.id, c.title])).toEqual([["b", "renamed"], ["a", "a"], ["c", "c"]]);
     const asked = listChats.mock.calls.map(([req]) => req as ListChatsRequest);
     expect(asked.map((r) => r.pageToken)).toEqual([undefined, "t1", "t2", "t3"]);
@@ -56,9 +56,9 @@ describe("listPhoneChats", () => {
     expect(await listPhoneChats()).toMatchObject({ known: false, chats: [] });
   });
 
-  it("a server that never stops handing out pages is not asked forever", async () => {
+  it("more pages than are read: not asked forever, and not taken for all of them", async () => {
     listChats.mockImplementation(async () => page([phone("a", 30)], "again"));
-    expect((await listPhoneChats()).chats).toHaveLength(1);
+    expect(await listPhoneChats()).toMatchObject({ known: true, complete: false, chats: [{ id: "a" }] });
     expect(listChats.mock.calls.length).toBeLessThanOrEqual(50);
   });
 });

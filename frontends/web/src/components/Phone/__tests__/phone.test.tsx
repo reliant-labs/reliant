@@ -3,7 +3,7 @@
 /** The Phone row and page: what starts a call, in which project, and what each says while the list or the projects are missing. */
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { ChatActivity, ChatState } from "../../../gen/reliant/v1/chat_pb";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
@@ -70,7 +70,7 @@ const { useActiveOrgStore } = await import("../../../store/activeOrgStore");
 const start = vi.fn(async () => undefined);
 const SHOP = { id: "shop", name: "shop" };
 const DOCS = { id: "docs", name: "docs" };
-const chat = (id: string, extra = {}) => ({ id, title: id, projectId: "shop", state: ChatState.IDLE, phoneChat: true, lastActive: new Date().toISOString(), ...extra });
+const chat = (id: string, extra = {}) => ({ id, title: id, projectId: "shop", state: ChatState.IDLE, phoneChat: true, lastActive: "2026-11-20T09:00:00Z", ...extra });
 
 const page = () => render(<SurfaceProvider surface="mobile"><MobilePhoneScreen /></SurfaceProvider>);
 const row = (pathname = "/inbox", on: { onOpen?: () => void; onCall?: () => void } = {}) => render(<PhoneNavItem pathname={pathname} onOpen={on.onOpen ?? vi.fn()} onCall={on.onCall} />);
@@ -84,7 +84,7 @@ beforeEach(() => {
   start.mockClear();
   world.refetch.mockClear();
   world.openCallChat.mockClear();
-  Object.assign(world, { available: true, projects: { projects: [SHOP, DOCS], isLoading: false, error: null }, chats: { data: { known: true, chats: [] } }, needsYou: 0, openChat: undefined });
+  Object.assign(world, { available: true, projects: { projects: [SHOP, DOCS], isLoading: false, error: null }, chats: { data: { known: true, complete: true, chats: [] } }, needsYou: 0, openChat: undefined });
   useVoiceCallStore.setState({ phase: "idle", voice: initialVoiceState(), chatId: null, start });
 });
 
@@ -144,7 +144,7 @@ describe("the page", () => {
 
   it("lists the calls with their project and what they need; archived ones are left out", () => {
     useActivityStore.setState({ activities: new Map([["needs", ChatActivity.AWAITING_INPUT], ["busy", ChatActivity.RUNNING]]) });
-    world.chats = { data: { known: true, chats: [chat("needs"), chat("busy"), chat("fees", { generalChat: true, projectId: "" }), chat("old", { state: ChatState.ARCHIVED })] } };
+    world.chats = { data: { known: true, complete: true, chats: [chat("needs"), chat("busy"), chat("fees", { generalChat: true, projectId: "" }), chat("old", { state: ChatState.ARCHIVED })] } };
     page();
     const rows = screen.getByTestId("phone-chats").querySelectorAll("li");
     expect(rows).toHaveLength(3);
@@ -165,6 +165,19 @@ describe("the page", () => {
     if (says) expect(screen.getByText(says)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("phone-call"));
     expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when the list is not all of them", () => {
+    world.chats = { data: { known: true, complete: false, chats: [chat("fees")] } };
+    page();
+    expect(screen.getByText(/Older phone chats aren't listed here/)).toBeInTheDocument();
+  });
+
+  it("a list that is there stays when reading it again fails", () => {
+    world.chats = { data: { known: true, complete: true, chats: [chat("fees")] }, isError: true };
+    page();
+    expect(screen.getByTestId("phone-chats")).toHaveTextContent("fees");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("during a call it goes back to it, and offers no project", () => {
@@ -200,6 +213,8 @@ describe("the row", () => {
   });
 
   it("during a call it shows the time in place of the button", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 20, 9) });
+    onTestFinished(() => void vi.useRealTimers());
     useVoiceCallStore.setState({ phase: "starting" });
     row();
     expect(screen.getByTestId("nav-phone-on-call")).toHaveTextContent("Calling");
