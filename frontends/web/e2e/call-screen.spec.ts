@@ -346,8 +346,8 @@ for (const [name, theme, use] of SIZES) {
       await page.waitForTimeout(450);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-${state}.png` });
     };
-    /** The Phone page, once it is the one for this screen: a phone is sent on from it, and what was open closes. */
-    const phonePage = (page: Page) => expect(page).toHaveURL(phone ? /\/m\/phone$/ : /\/phone$/, { timeout: 60_000 });
+    /** The Phone page, once it is the one for this screen: a phone is sent on from the desktop's, and what was open there closes. */
+    const phonePage = (page: Page) => expect(page.getByTestId('mobile-phone-screen')).toHaveCount(phone ? 1 : 0, { timeout: 60_000 });
     const paused = (page: Page) => page.evaluate(() => (window as unknown as { __paused?: string[] }).__paused ?? []);
     /** The phone's pages have no keyboard shortcuts (Shortcuts/ShortcutHost.tsx). */
     const end = (page: Page) => (phone ? hangUp(page).click() : page.keyboard.press('Escape'));
