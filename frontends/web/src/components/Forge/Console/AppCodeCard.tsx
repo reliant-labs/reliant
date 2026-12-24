@@ -36,7 +36,7 @@ import { openAddProject } from "@/store/addProjectDialogStore";
 import { openNewChat } from "@/store/openChat";
 
 import { BUTTON_SMALL } from "../Observability/Dashboards/parts";
-import { Ago, INK_BUTTON, INK_LINK, Note, Panel } from "../Releases/releaseParts";
+import { Ago, INK_BUTTON, INK_LINK, Note } from "../Releases/releaseParts";
 import { appCode, cloneUrlOf, projectLinkLabel, shortCommit, sourceLabel, type AppCode, type AppCodeProject } from "./appCodeModel";
 
 /**
@@ -71,10 +71,10 @@ function AppCodeCardBody({ app }: { app: string }) {
   if (catalog) {
     body = <AppCodeView app={app} code={appCode(catalog, app)} onStartChat={(id) => void start(id)} starting={starting} />;
   } else if (isLoading) {
-    body = <div className="mx-4 mb-3 h-16 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" aria-label="Loading where the code is" />;
+    body = <div className="h-16 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" aria-label="Loading where the code is" />;
   } else {
     body = (
-      <p className="px-4 pb-3 text-xs text-ink-muted" data-testid="app-code-error">
+      <p className="text-xs text-ink-muted" data-testid="app-code-error">
         {error ? "Where this app's code is could not be read right now. " : "Where this app's code is is not known here. "}
         {error ? (
           <button type="button" className={INK_BUTTON} onClick={refetch}>
@@ -84,10 +84,15 @@ function AppCodeCardBody({ app }: { app: string }) {
       </p>
     );
   }
+  // The Overview's rail block frames it (LandingCard): a heading and a body,
+  // never a card of its own inside that card.
   return (
-    <Panel title="Code" flush testId="app-code-card">
+    <section className="min-w-0 space-y-3" aria-labelledby="app-code-heading" data-testid="app-code-card">
+      <h2 id="app-code-heading" className="text-section text-ink">
+        Code
+      </h2>
       {body}
-    </Panel>
+    </section>
   );
 }
 
@@ -106,7 +111,7 @@ export function AppCodeView({ app, code, onStartChat, starting = null }: AppCode
     openAddProject(repoUrl ? "clone" : undefined, repoUrl ? { repoUrl } : undefined);
   };
   return (
-    <div className="space-y-3 px-4 pb-3 text-xs" data-testid="app-code" data-state={code.state}>
+    <div className="space-y-3 text-xs" data-testid="app-code" data-state={code.state}>
       <Source code={code} />
       {code.warning && (
         <Note tone="warning" testId="app-code-warning">
@@ -169,8 +174,8 @@ function Source({ code }: { code: AppCode }) {
     <ul className="space-y-1.5" data-testid="app-code-sources">
       {code.sources.map((source) => (
         <li key={`${source.remote}@${source.subpath}`} className="min-w-0">
+          {/* The card's heading says "Code": the source needs no label of its own. */}
           <div className="flex min-w-0 items-baseline gap-1.5">
-            <span className="shrink-0 text-ink-muted">Code</span>
             {source.remote ? (
               <span className="min-w-0 truncate font-mono text-ink" title={sourceLabel(source)}>
                 {sourceLabel(source)}

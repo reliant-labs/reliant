@@ -14,13 +14,13 @@ import (
 
 // ─── nothing asserts the concrete repository type ──────────────────────────
 //
-// *db.Repo is being retired, and the composition root hands consumers a
-// wrapper around it (rowreads.Repo) wherever a role still names both the
-// facade's other methods and a read that has left it. That is safe because a
-// consumer sees only an interface, and an optional-role assertion
-// (x.(Iface)) answers by method set alone (rowreads' method-set test pins
-// that the wrapper loses none). It stops being safe the day production code
-// asserts the CONCRETE type — x.(*db.Repo) — because the wrapper is not one.
+// *db.Repo, the repository facade, is deleted. While it was being retired,
+// the composition root handed consumers a wrapper around it (rowreads.Repo)
+// wherever a role still named both the facade's other methods and a read that
+// had left it. That was safe because a consumer sees only an interface, and
+// an optional-role assertion (x.(Iface)) answers by method set alone. It
+// stopped being safe wherever production code asserted the CONCRETE type —
+// x.(*db.Repo) — because the wrapper was not one.
 //
 // This guard fails any such assertion, or a type-switch case naming the type,
 // in non-test code, so the wrapper stays interchangeable.

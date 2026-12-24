@@ -6,24 +6,28 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/daemonactivity"
 	"github.com/reliant-labs/reliant/internal/daemonevents"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/daemonquery"
 	"github.com/reliant-labs/reliant/internal/daemonstate"
-	"github.com/reliant-labs/reliant/internal/db"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/previewtunnel"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/servergateway"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -75,6 +79,10 @@ type DaemonListenerDeps struct {
 	Membership *orgs.Resolver
 	// Policies is the org policy resolver every request carries (orgpolicy).
 	Policies *orgpolicy.Resolver
+	// Readiness is the process's readiness (publichealth.ReadinessCheck over
+	// its probe surface), which the public /healthz answers from; nil
+	// answers 503.
+	Readiness publichealth.Check
 }
 
 // NewDaemonListener is the address daemons dial (TOOLS_DAEMON_PORT on
@@ -91,7 +99,62 @@ func NewDaemonListener(d DaemonListenerDeps) (*grpcserver.DaemonListener, error)
 		Logger:      d.Logger,
 		Membership:  d.Membership,
 		Policies:    d.Policies,
+		// The status page's daemon-gateway component: this replica's
+		// readiness (bound, not draining, NATS and the database up),
+		// cached and terse.
+		Health: publichealth.New(publichealth.Config{
+			Name:  "daemon-gateway",
+			Check: d.Readiness,
+			TTL:   10 * time.Second,
+		}),
 	})
+}
+
+// PreviewTunnelsDeps is what the preview tunnel registry is configured from
+// and answers its lookups on.
+type PreviewTunnelsDeps struct {
+	Gateway *config.GatewayConfig
+	NATS    *NATSConn
+}
+
+// NewPreviewTunnels is the registry of the preview tunnels self-hosted
+// machines open (ToolsDaemonService ConnectPreviewTunnel): it answers each
+// one's lookup on NATS with this replica's tunnel endpoint, and serves the
+// tunnel listener's requests (internal/previewtunnel).
+func NewPreviewTunnels(d PreviewTunnelsDeps) (*previewtunnel.Registry, error) {
+	endpoint, err := previewtunnel.ResolveEndpoint(d.Gateway.GetPreviewTunnelAdvertiseAddr(), int(d.Gateway.GetPreviewTunnelPort()))
+	if err != nil {
+		return nil, err
+	}
+	return previewtunnel.NewRegistry(previewtunnel.Config{
+		Endpoint: endpoint,
+		// Every request carries a preview grant for its machine and port,
+		// verified against these public keys; none refuses every request.
+		Grants: previewtunnel.GrantConfig{
+			Keys:     d.Gateway.GetPreviewGrantKeys(),
+			Issuer:   d.Gateway.GetPreviewGrantIssuer(),
+			Audience: d.Gateway.GetPreviewGrantAudience(),
+		},
+		MaxConnections:    int(d.Gateway.GetPreviewTunnelMaxConnections()),
+		MaxBytesPerSecond: d.Gateway.GetPreviewTunnelMaxBytesPerSecond(),
+		MaxConnectionAge:  d.Gateway.GetPreviewTunnelMaxConnectionAge().AsDuration(),
+	}, d.NATS.Conn)
+}
+
+// PreviewTunnelListenerDeps is where the tunnel listener binds and what it
+// serves.
+type PreviewTunnelListenerDeps struct {
+	Gateway *config.GatewayConfig
+	Tunnels *previewtunnel.Registry
+}
+
+// NewPreviewTunnelListener is the tunnel listener (PREVIEW_TUNNEL_PORT on
+// BIND_ADDRESS): plain HTTP that workspace-proxy forwards self-hosted
+// machines' preview requests to, each with its preview grant.
+// Cluster-internal; never exposed.
+func NewPreviewTunnelListener(d PreviewTunnelListenerDeps) (*previewtunnel.Listener, error) {
+	addr := net.JoinHostPort(d.Gateway.GetBindAddress(), strconv.Itoa(int(d.Gateway.GetPreviewTunnelPort())))
+	return previewtunnel.NewListener(addr, d.Tunnels), nil
 }
 
 // DaemonStatePublisherDeps is the connection lifecycle events go out on.
@@ -159,7 +222,7 @@ type StateDerivation struct{ d *daemonstate.Derivation }
 // StateDerivationDeps is what it consumes and writes.
 type StateDerivationDeps struct {
 	NATS        *NATSConn
-	DB          *db.Repo
+	DB          orm.Context
 	Mirror      daemonmirror.Service
 	ToolsDaemon *tools_daemon.Service
 }
@@ -315,35 +378,6 @@ func registerConnectionListeners(reg connectionRegistrar, nc *nats.Conn, src dae
 	return out
 }
 
-// ActivitySubscriber is the cross-process activity ping subscriber: the
-// control-plane LLM proxy publishes to daemon.v1.activity.user.<userID> when
-// forwarding a call, and it bumps lastActivity for that user's daemons so the
-// status query reflects real usage between heartbeats.
-type ActivitySubscriber struct{ s *daemonactivity.Subscriber }
-
-// ActivitySubscriberDeps is the connection it subscribes on and the service
-// whose daemons it bumps.
-type ActivitySubscriberDeps struct {
-	NATS        *NATSConn
-	ToolsDaemon *tools_daemon.Service
-}
-
-// NewActivitySubscriber builds and starts the subscriber.
-func NewActivitySubscriber(d ActivitySubscriberDeps) (*ActivitySubscriber, error) {
-	s := daemonactivity.NewSubscriber()
-	if err := s.Start(d.NATS.Conn, d.ToolsDaemon); err != nil {
-		return nil, fmt.Errorf("failed to start daemon activity subscriber: %w", err)
-	}
-	logging.Info("Daemon activity subscriber started", "subjectPattern", daemonactivity.SubjectWildcard)
-	return &ActivitySubscriber{s: s}, nil
-}
-
-// Close unsubscribes.
-func (a *ActivitySubscriber) Close(context.Context) error {
-	a.s.Stop()
-	return nil
-}
-
 // DisconnectSubscriber is the control plane's disconnect command, received:
 // when a daemon's credential is revoked or its operator leaves the org, the
 // control plane publishes daemonwire.SubjectDisconnectCommand, every gateway
@@ -448,7 +482,7 @@ type FlowHealth struct{ Handler http.Handler }
 
 // FlowHealthDeps is the registry and the connection map it asserts over.
 type FlowHealthDeps struct {
-	DB          *db.Repo
+	DB          orm.Context
 	ToolsDaemon *tools_daemon.Service
 }
 
@@ -456,4 +490,15 @@ type FlowHealthDeps struct {
 // surface.
 func NewFlowHealth(d FlowHealthDeps) (*FlowHealth, error) {
 	return &FlowHealth{Handler: servergateway.FlowHealthHandler(rowreads.Of(d.DB), d.ToolsDaemon)}, nil
+}
+
+// daemonTraceRelay is where the gateway forwards the spans daemons relay over
+// their streams: this process's own collector, through the
+// forwarder observability.Init configured. Nil (an untyped nil, so the
+// service sees none) when it has none.
+func daemonTraceRelay() tools_daemon.TraceRelay {
+	if fwd := observability.TraceForwarder(); fwd != nil {
+		return fwd
+	}
+	return nil
 }

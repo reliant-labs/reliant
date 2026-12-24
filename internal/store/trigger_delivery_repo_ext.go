@@ -66,10 +66,17 @@ func RecordTriggerDelivery(ctx context.Context, db orm.Context, d core.TriggerDe
 
 // RecordDeliveryTriggerEvent commits a receipt's trigger event and its
 // receipt link together. A receipt already linked returns the linked event
-// (read for the event's trigger and owner); otherwise the event is inserted,
-// or the one already recorded under its dedupe key is linked instead.
-func RecordDeliveryTriggerEvent(ctx context.Context, db orm.Context, id, token string, event *core.TriggerEvent) (stored *core.TriggerEvent, created bool, err error) {
-	err = db.RunTx(ctx, orm.Serializable, func(tx context.Context) error {
+// (read for the event's trigger and owner); otherwise the event is admitted
+// under adm (see AdmitTriggerEvent), or the one already recorded under its
+// dedupe key is linked instead.
+//
+// READ COMMITTED, with every read-then-write guarded by a lock or a
+// constraint: the receipt's row lock (a concurrent replay waits, then reads
+// the link the first one wrote), the (kind, dedupe_key) constraint, and the
+// admission's advisory lock, which a SERIALIZABLE snapshot taken before its
+// wait would make useless.
+func RecordDeliveryTriggerEvent(ctx context.Context, db orm.Context, id, token string, event *core.TriggerEvent, adm core.TriggerEventAdmission) (stored *core.TriggerEvent, created bool, err error) {
+	err = db.RunTx(ctx, orm.ReadCommitted, func(tx context.Context) error {
 		created = false
 		linked, err := LockTriggerDeliveryEvent(tx, db, id, token)
 		if err != nil {
@@ -79,15 +86,8 @@ func RecordDeliveryTriggerEvent(ctx context.Context, db orm.Context, id, token s
 			stored, err = LoadDeliveryTriggerEvent(tx, db, linked, *event.TriggerID, event.UserID)
 			return err
 		}
-		if created, err = InsertTriggerEventIfAbsent(tx, db, event); err != nil {
+		if stored, created, err = admitTriggerEvent(tx, db, event, adm); err != nil {
 			return err
-		}
-		stored = event
-		if !created {
-			stored, err = GetTriggerEventByDedupe(tx, db, event.Kind, event.DedupeKey)
-			if err != nil {
-				return err
-			}
 		}
 		return LinkTriggerDeliveryEvent(tx, db, id, token, stored.ID)
 	})

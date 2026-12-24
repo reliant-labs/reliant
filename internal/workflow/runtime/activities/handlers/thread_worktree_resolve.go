@@ -34,7 +34,7 @@ func (a *CreateWorkflowWithThreadActivity) resolveThreadWorktree(ctx context.Con
 		return "", "", fmt.Errorf("load chat %s: %w", input.ChatID, err)
 	}
 
-	row, refusal, handled, err := a.resolveGroupThreadWorktree(ctx, chat, input)
+	row, refusal, handled, err := a.resolveChatProjectsThreadWorktree(ctx, chat, input)
 	if !handled && err == nil {
 		var active []*core.Worktree
 		if active, err = a.activeWorktrees(ctx, chat.ProjectID); err == nil {
@@ -68,23 +68,30 @@ func (a *CreateWorkflowWithThreadActivity) resolveThreadWorktree(ctx context.Con
 	return row.ID, "", nil
 }
 
-// A GROUP CHAT'S SUB-AGENT CAN WORK IN ANY OF ITS PROJECTS' WORKTREES.
+// A SUB-AGENT CAN WORK IN ANY OF ITS CHAT'S PROJECTS' WORKTREES.
 //
-// A chat started on a project group has a branch workspace per project
-// (chat_project_branches.go), so spawn(worktree: …) looks the name up in
+// A chat with several projects (started on a project group, or with projects
+// attached) reaches each of them, so spawn(worktree: …) looks the name up in
 // every one of its projects, the primary first, not the primary's alone. A
-// name that more than one project has (the chat's branch workspaces share
+// name that more than one project has (a group chat's branch workspaces share
 // theirs) is refused with each as `project/name`, and either form of
 // qualifier picks one: spawn's `project`, or the worktree as `project/name`.
-// The thread is then at home in that project (threadHome): its calls run in
-// its checkout. Any other chat looks in its primary alone, as before.
+// In a chat of attachments an unqualified name the primary has is the
+// primary's, as it was before spawn could reach an attached project. The
+// thread is then at home in that project (threadHome): its working directory
+// is that worktree, and its calls run in that project. A chat with one
+// project looks in it alone.
+//
+// Only the chat's projects: a worktree of a project the chat does not have
+// is refused, never adopted, and attaching the project is the user's call.
 
-// resolveGroupThreadWorktree is resolveThreadWorktree's lookup for a group
-// chat: the worktree, or the refusal, when handled; not handled for any
-// other chat (or one whose projects cannot be read), which looks in its
-// primary alone.
-func (a *CreateWorkflowWithThreadActivity) resolveGroupThreadWorktree(ctx context.Context, chat *db.Chat, input CreateWorkflowWithThreadInput) (*core.Worktree, string, bool, error) {
-	if a.chatProjects == nil || a.projects == nil || !isGroupChat(chat) {
+// resolveChatProjectsThreadWorktree is resolveThreadWorktree's lookup for a
+// chat with several projects: the worktree, or the refusal, when handled;
+// not handled for a chat with one project (or whose projects cannot be
+// read), or a chat of attachments whose primary has the worktree, which look
+// in the primary alone.
+func (a *CreateWorkflowWithThreadActivity) resolveChatProjectsThreadWorktree(ctx context.Context, chat *db.Chat, input CreateWorkflowWithThreadInput) (*core.Worktree, string, bool, error) {
+	if a.chatProjects == nil || a.projects == nil || chat == nil || chat.NoMachine {
 		return nil, "", false, nil
 	}
 	primary, err := a.projects.GetProject(ctx, chat.ProjectID)
@@ -99,10 +106,24 @@ func (a *CreateWorkflowWithThreadActivity) resolveGroupThreadWorktree(ctx contex
 	if qualifier := strings.TrimSpace(input.WorktreeProject); qualifier != "" {
 		target, ok := findChatProject(projects, qualifier)
 		if !ok {
-			return nil, fmt.Sprintf("Cannot spawn in worktree %q: %q is not one of this chat's projects (%s).", ref, qualifier, strings.Join(quotedValues(projects), ", ")), true, nil
+			return nil, fmt.Sprintf("Cannot spawn in worktree %q: %q is not one of this chat's projects (%s). "+
+				"To work in another project, ask the user to attach it to this chat in the Reliant UI.", ref, qualifier, strings.Join(quotedValues(projects), ", ")), true, nil
 		}
 		row, refusal, err := a.lookupInProject(ctx, target, ref)
 		return row, refusal, true, err
+	}
+	if !isGroupChat(chat) {
+		// A chat of attachments: the primary's own worktree of that name
+		// or id wins, as before attachments were looked in.
+		active, err := a.activeWorktrees(ctx, projects[0].project.ID)
+		if err != nil {
+			return nil, "", true, err
+		}
+		for _, w := range active {
+			if w.ID == ref || w.Name == ref {
+				return nil, "", false, nil
+			}
+		}
 	}
 
 	type hit struct {

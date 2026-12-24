@@ -9,8 +9,9 @@
 package activities
 
 import (
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/config"
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -29,7 +30,13 @@ import (
 // This is a SIMPLE struct that just holds shared dependencies
 // Unlike V1, it has NO methods - activities are separate structs
 type Activities struct {
-	Repo *db.Repo
+	// Repo is the database the activities read and write: forge's client
+	// rather than an orm.Context, because the catalog reads the run's stores
+	// resolve workflows through cache by its pool (catalogreads.DB).
+	Repo *orm.Client
+	// Publisher is where the updates the activities' writes over Repo commit
+	// go out (the app's update hubs). Nil publishes nothing.
+	Publisher core.UpdatePublisher
 	// CatalogPins pins the catalog a run starts with and reads it back
 	// (catalogpin.Service): every store an activity resolves workflows
 	// through reads its pins here. Required with Repo.
@@ -84,6 +91,9 @@ type Activities struct {
 	// node may run a gated tool it names (InvokeToolActivity.WithFeatureGate).
 	// Optional: nil entitles nothing, so every gated tool is absent.
 	FeatureGate featuregate.Gate
+	// CoreMemory builds call_llm's core memory block
+	// (CallLLMActivity.WithCoreMemory). Optional: nil injects none.
+	CoreMemory handlers.CoreMemory
 	// EngineSwitch decides, when a run's root loads, whether its org has
 	// Reliant Engine on, so its node executions are metered
 	// (LoadWorkflowActivity.WithEngineSwitch). Optional: nil is Engine off
@@ -104,7 +114,7 @@ type Activities struct {
 
 // NewActivities creates a new Activities container
 func NewActivities(
-	repo *db.Repo,
+	repo *orm.Client,
 	hub streaming.StreamingHub,
 	threadsService *threads.Service,
 	toolsFactory *tools.ToolsFactory,

@@ -290,12 +290,12 @@ func (a *ExecuteToolsActivity) makeChatBranch(ctx context.Context, tec *toolExec
 
 	bound, err := a.branches.BindChatBranch(ctx, chatID, target.project.ID, wt.ID, stale)
 	if err != nil {
-		a.discardChatBranch(ctx, wt)
+		a.discardChatBranch(ctx, target.project, wt)
 		return nil, "", fmt.Errorf("bind the branch workspace to the chat: %w", err)
 	}
 	if bound != wt.ID {
 		// Another worker bound one first: that is the chat's.
-		a.discardChatBranch(ctx, wt)
+		a.discardChatBranch(ctx, target.project, wt)
 		winner, err := a.rows.GetWorktree(ctx, bound)
 		if err != nil {
 			return nil, "", fmt.Errorf("read the chat's branch workspace: %w", err)
@@ -311,7 +311,7 @@ func (a *ExecuteToolsActivity) makeChatBranch(ctx context.Context, tec *toolExec
 }
 
 // chatUserUpdater writes a user update and, once it commits, sends it to the
-// user's clients. rowreads.Repo has it (db.Repo's CreateUserUpdate).
+// user's clients. rowreads.Repo has it (rowreads.Updates, chatupdates).
 type chatUserUpdater interface {
 	CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error
 }
@@ -395,10 +395,12 @@ func (a *ExecuteToolsActivity) finishChatBranch(ctx context.Context, machine dae
 
 // discardChatBranch archives a workspace this call made and could not bind;
 // the reclaim sweep removes its directory, which holds no work.
-func (a *ExecuteToolsActivity) discardChatBranch(ctx context.Context, wt *db.Worktree) {
+func (a *ExecuteToolsActivity) discardChatBranch(ctx context.Context, project *db.Project, wt *db.Worktree) {
 	if err := a.branches.ArchiveWorktree(ctx, wt.ID); err != nil {
 		logging.WarnContext(ctx, "[ChatBranches] Could not archive an unbound branch workspace", "worktreeID", wt.ID, "error", err)
+		return
 	}
+	a.announceWorktree(ctx, project, wt.ID)
 }
 
 // announceWorktree tells the owner's clients a worktree of project changed.

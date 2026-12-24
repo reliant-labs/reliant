@@ -15,6 +15,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
@@ -82,7 +83,7 @@ func TestTranscriptBytes_AddChatUpdate(t *testing.T) {
 	message := reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE
 
 	t.Run("wrapped payload with numeric types", func(t *testing.T) {
-		blocks := db.ContentBlockPayloadsWithToolCalls([]*db.MessageContentBlock{
+		blocks := core.ContentBlockPayloadsWithToolCalls([]*db.MessageContentBlock{
 			{ID: "t", BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("hi")},
 			{ID: "c", BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, ToolInput: ptr.Of(`{"a":1}`), ToolCallID: ptr.Of("call")},
 			{ID: "r", BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT, Content: ptr.Of("done"), ToolCallID: ptr.Of("call")},

@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 
 	"connectrpc.com/connect"
@@ -19,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow"
@@ -79,7 +83,7 @@ func (c *emptyAgentLoopsClient) QueryWorkflowWithOptions(ctx context.Context, re
 type pausedAgentMessageFixture struct {
 	sendAgentMessageFixture
 	ctx      context.Context
-	repo     *db.Repo
+	repo     *db.TestDB
 	service  *Service
 	pause    *orderedPauseController
 	temporal *orderedSignalClient
@@ -95,8 +99,8 @@ func setupPausedAgentMessageFixture(t *testing.T) pausedAgentMessageFixture {
 	t.Cleanup(cleanup)
 
 	ctx, fx := setupSendAgentMessageFixture(t, repo, "test-user")
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Paused()))
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.childThreadID, db.Paused()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Paused()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.childThreadID, db.Paused()))
 
 	var log []string
 	temporal := &orderedSignalClient{
@@ -107,8 +111,8 @@ func setupPausedAgentMessageFixture(t *testing.T) pausedAgentMessageFixture {
 	}
 	pause := &orderedPauseController{log: &log}
 	service := &Service{
-		deps: Deps{Writer: repo, Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())},
-		runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause}),
+		deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())},
+		runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause}),
 	}
 	return pausedAgentMessageFixture{
 		sendAgentMessageFixture: fx,
@@ -175,9 +179,9 @@ func TestPausedRunWithNoAgentLoop(t *testing.T) {
 	t.Run("graph without a listener is still refused", func(t *testing.T) {
 		fx := setupPausedAgentMessageFixture(t)
 		fx.service.deps.Temporal = &emptyAgentLoopsClient{fx.temporal}
-		require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Pending()))
-		require.NoError(t, fx.repo.UpdateWorkflowName(fx.ctx, fx.rootThreadID, "project://pr-fix"))
-		require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Paused()))
+		require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Pending()))
+		require.NoError(t, rowreads.WorkflowsOf(fx.repo).UpdateWorkflowName(fx.ctx, fx.rootThreadID, "project://pr-fix"))
+		require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Paused()))
 
 		_, err := fx.service.SendMessage(fx.ctx, sendMessageRequest(t, fx.chatID, "continue"))
 		require.ErrorIs(t, err, core.ErrRunNoListeningAgent)
@@ -223,8 +227,8 @@ func TestSendAgentMessage_RunningChatIsOnlyWoken(t *testing.T) {
 	t.Parallel()
 
 	fx := setupPausedAgentMessageFixture(t)
-	require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Active()))
-	require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.childThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.childThreadID, db.Active()))
 
 	resp := fx.send(t, fx.childThreadID, "look at the tests too")
 	require.True(t, resp.Success, "got: %s", resp.Message)
@@ -260,8 +264,8 @@ func TestSendAgentMessage_AsyncAnswerDoorbellDoesNotYieldQuestions(t *testing.T)
 	t.Parallel()
 
 	fx := setupPausedAgentMessageFixture(t)
-	require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Active()))
-	require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.childThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.childThreadID, db.Active()))
 
 	resp, err := fx.service.SendAgentMessage(threadwake.WithoutQuestionYield(fx.ctx), connect.NewRequest(&reliantv1.SendAgentMessageRequest{
 		ChatId: fx.chatID, ThreadId: fx.childThreadID, Message: "Answer to the question you asked without waiting",

@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/orgs"
 )
 
 // ListRuns lists runs. With session_id or parent_id it lists that session's
@@ -117,40 +118,59 @@ func (s *Service) listAllRuns(
 		filters.After = cursor
 	}
 
-	items, hasMore, err := s.deps.Repo.ListRuns(ctx, filters)
+	items, events, next, err := s.readableRunLog(authz.WithMembershipOnce(ctx), filters, req.GetIncludeUnlaunchedEvents())
 	if err != nil {
-		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list runs"))
+		return nil, err
 	}
-	var next *db.RunCursor
-	if hasMore && len(items) > 0 {
-		last := items[len(items)-1]
-		next = &db.RunCursor{CreatedAt: last.CreatedAt, ChatID: last.ChatID}
-	}
-	var events []*db.UnlaunchedTriggerEvent
-	if req.GetIncludeUnlaunchedEvents() {
-		var eventsMore bool
-		events, eventsMore, err = s.deps.RunLists.ListUnlaunchedTriggerEvents(ctx, filters)
-		if err != nil {
-			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list runs"))
-		}
-		items, events, next = mergeRunLog(items, hasMore, events, eventsMore, limit)
-	}
-	// The store lists what the caller owns; a run (its chat) or a firing (its
-	// trigger) of an org they have left is not theirs to see, named org or
-	// not. Filtered after the page and its cursor are cut from the rows as
-	// read, so a page of denied rows is short, never the end of the log.
-	items = authz.Visible(ctx, userID, items, func(ctx context.Context, userID string, item *db.RunListItem) bool {
-		return authz.CanReadOwn(ctx, userID, item.OrgID)
-	})
-	events = authz.Visible(ctx, userID, events, func(ctx context.Context, userID string, event *db.UnlaunchedTriggerEvent) bool {
-		return authz.CanReadOwn(ctx, userID, event.OrgID)
-	})
 
 	resp := runLogResponse(items, events)
 	if next != nil {
 		resp.NextPageToken = encodeRunCursor(*next)
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// readableRunLog is one page of the run log, and the cursor the next continues
+// from (nil on the last page).
+//
+// The store lists what the caller owns; a run (its chat's) or a firing (its
+// trigger's) of an org they have left is not theirs to see, named org or not.
+// The page and its cursor are cut from the rows they may see, so that neither
+// tells of another. Whether they may follows from the row's org alone (authz),
+// so when a read holds a denied row, the log is read once more from the orgs
+// that are not denied: two reads at most, however many rows are.
+func (s *Service) readableRunLog(ctx context.Context, filters db.RunListFilters, withEvents bool) ([]*db.RunListItem, []*db.UnlaunchedTriggerEvent, *db.RunCursor, error) {
+	for {
+		runRows, runsMore, err := s.deps.Repo.ListRuns(ctx, filters)
+		if err != nil {
+			return nil, nil, nil, svcerr.WrapOr(err, svcerr.Internal("failed to list runs"))
+		}
+		var eventRows []*db.UnlaunchedTriggerEvent
+		eventsMore := false
+		if withEvents {
+			eventRows, eventsMore, err = s.deps.RunLists.ListUnlaunchedTriggerEvents(ctx, filters)
+			if err != nil {
+				return nil, nil, nil, svcerr.WrapOr(err, svcerr.Internal("failed to list runs"))
+			}
+		}
+		runs := authz.Visible(ctx, filters.UserID, runRows, func(ctx context.Context, userID string, item *db.RunListItem) bool {
+			return authz.CanReadOwn(ctx, userID, item.OrgID)
+		})
+		events := authz.Visible(ctx, filters.UserID, eventRows, func(ctx context.Context, userID string, event *db.UnlaunchedTriggerEvent) bool {
+			return authz.CanReadOwn(ctx, userID, event.OrgID)
+		})
+		if len(runs)+len(events) == len(runRows)+len(eventRows) || filters.Orgs != nil {
+			runs, events, next := mergeRunLog(runs, runsMore, events, eventsMore, filters.Limit)
+			return runs, events, next, nil
+		}
+		orgIDs, err := s.deps.RunLists.ListRunLogOrgs(ctx, filters.UserID, orgs.MaxListed+1)
+		if err != nil {
+			return nil, nil, nil, svcerr.WrapOr(err, svcerr.Internal("failed to list runs"))
+		}
+		if filters.Orgs, err = orgs.ReadableOf(ctx, filters.UserID, filters.Org, orgIDs); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 }
 
 func runLogResponse(items []*db.RunListItem, events []*db.UnlaunchedTriggerEvent) *reliantv1.ListRunsResponse {

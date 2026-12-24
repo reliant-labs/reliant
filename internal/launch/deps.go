@@ -27,6 +27,11 @@ type TaskQueue string
 type Deps struct {
 	// Store is everything a launch reads and writes in the database.
 	Store Store
+	// Locks takes the owner's org lock in the launch transaction. Required
+	// beside Store.
+	Locks OrgLocks
+	// Messages saves a launch's seed messages inside its transaction.
+	Messages MessageWriter
 	// Chats reads the chat a launch starts, re-reads and reports on.
 	Chats ChatReader
 	// MachineBinding pins a pending chat to the selected machine in its launch transaction.
@@ -102,8 +107,9 @@ type MachineBinding interface {
 	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
 }
 
-// ChatWriter creates and updates the chat a launch materializes.
-type ChatWriter interface {
+// OrgLocks takes the owner's org lock a launch holds. locks.Service satisfies
+// it.
+type OrgLocks interface {
 	// LockUserOrgsShared takes the owner's org lock, shared, for the
 	// launch's transaction, before any row lock, and re-checks the orgs a new
 	// chat's org was decided from (db.ErrOrgChanged when a backfill changed
@@ -111,12 +117,24 @@ type ChatWriter interface {
 	// the backfill, a move and every exclusive holder are still kept out
 	// (store.LockUserOrgsShared).
 	LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error
+}
+
+// ChatWriter creates and updates the chat a launch materializes.
+type ChatWriter interface {
 	CreateChat(ctx context.Context, chat *db.Chat) error
 	UpdateChat(ctx context.Context, chat *db.Chat) error
 	CountMessagesInChat(ctx context.Context, chatID string) (int, error)
-	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
-	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (msg *db.Message, created bool, err error)
 	CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error
+}
+
+// MessageWriter saves a launch's seed messages to the chat's main thread, in
+// the launch transaction ctx carries. messagewrite.Service satisfies it.
+type MessageWriter interface {
+	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
+	// SaveMessageToThreadOnce saves under a caller-chosen id at most once:
+	// when a row already holds messageID it writes nothing and returns
+	// created=false with a nil message.
+	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (msg *db.Message, created bool, err error)
 }
 
 // TriggerEventStore is the trigger_events ledger a launch dedupes against.
@@ -193,7 +211,8 @@ type Transactor interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 }
 
-// Store is everything a Launcher needs from the database. *db.Repo satisfies it.
+// Store is everything a Launcher needs from the database. catalogpin.Repo
+// satisfies it.
 type Store interface {
 	ChatWriter
 	WorkflowStore

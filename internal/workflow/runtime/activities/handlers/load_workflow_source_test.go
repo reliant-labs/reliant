@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 )
@@ -36,7 +37,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	projectID := "project-" + uuid.NewString()
 	cicd := uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -64,14 +65,14 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	newChat := func(daemonID *string) string {
 		t.Helper()
 		chatID := "chat-" + uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
 			State: db.ChatStateIdle, ActiveDaemonID: daemonID,
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
 		return chatID
 	}
-	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
 	statuses := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 	// start is a run's root load and its "started" status, as the runtime
 	// sends them (DynamicWorkflow, STEP 5 and STEP 6.5).
@@ -88,7 +89,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	}
 	recorded := func(runID string) *db.RunWorkflowSource {
 		t.Helper()
-		got, err := repo.GetRunWorkflowSource(ctx, runID)
+		got, err := readRunSource(ctx, repo, runID)
 		require.NoError(t, err)
 		return got
 	}

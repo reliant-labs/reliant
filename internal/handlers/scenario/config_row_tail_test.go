@@ -35,11 +35,11 @@ import (
 // record carries every skill body and repo memory the daemon indexed — 18 MB
 // in prod — and none of the paths below needs more than one small column.
 //
-// It embeds the concrete *db.Repo, not the Repository role, so the narrow column
+// It embeds the concrete *db.TestDB, not the Repository role, so the narrow column
 // read the scenario RPCs use (GetProjectScenariosJSON) is still there to be
 // used.
 type wholeConfigRowReads struct {
-	*db.Repo
+	*db.TestDB
 	catalogreads.Catalog
 	rowreads.Reads
 
@@ -72,14 +72,14 @@ func bigSkillsJSON() *string {
 // config record. List, export and run each used to read the whole record.
 func TestScenarioRPCs_ReadOnlyTheScenariosColumn(t *testing.T) {
 	repo := db.NewTestRepo(t)
-	spy := &wholeConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
+	spy := &wholeConfigRowReads{TestDB: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
 	service := NewTestScenario(t, WithScenarioDeps(Deps{Repo: spy, Scenarios: store.NewWorkflowScenarioExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(spy), ProjectConfigs: store.NewProjectConfigExtStore(repo.ORM())}))
 
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Scenario Rows", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -140,7 +140,7 @@ expect:
 
 	// A project whose daemon has not synced is NotFound, as before.
 	otherProject := uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: otherProject, UserID: userID, Name: "Unsynced", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

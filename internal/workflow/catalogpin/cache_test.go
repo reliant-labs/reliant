@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 func pinnedCatalogOfSize(n int) *db.PinnedCatalog {
@@ -66,24 +67,24 @@ func TestPinnedCatalogCacheTouchIsDueAfterTheInterval(t *testing.T) {
 }
 
 // newPinnedCatalogTestRepo is a test database and a catalogpin service over it.
-func newPinnedCatalogTestRepo(t *testing.T) (*db.Repo, *service) {
+func newPinnedCatalogTestRepo(t *testing.T) (*db.TestDB, *service) {
 	t.Helper()
 	repo := db.NewTestRepo(t)
 	t.Cleanup(func() { _ = repo.Close() })
 	return repo, newService(Deps{DB: repo.ORM()})
 }
 
-func newPinnedCatalogTestProject(t *testing.T, repo *db.Repo) string {
+func newPinnedCatalogTestProject(t *testing.T, repo *db.TestDB) string {
 	t.Helper()
 	now := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC).UTC()
 	userID, projectID := "user-"+uuid.NewString(), "project-"+uuid.NewString()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID: projectID, UserID: userID, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	return projectID
 }
 
-func snapshotLastUsed(t *testing.T, repo *db.Repo, pin string) time.Time {
+func snapshotLastUsed(t *testing.T, repo *db.TestDB, pin string) time.Time {
 	t.Helper()
 	var at time.Time
 	require.NoError(t, repo.ORM().Bun().NewRaw(`SELECT last_used_at FROM workflow_catalog_snapshots WHERE id = ?`, pin).

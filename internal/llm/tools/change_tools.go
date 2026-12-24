@@ -921,7 +921,7 @@ func (t *changeTool) draft(ctx *rctx.ToolContext, caller *runCaller, p ManageCha
 	}
 	c, err := t.controller.ApplyChange(ctx.Context, caller.userID, op)
 	if err != nil {
-		prefix := ""
+		var prefix string
 		if created != "" {
 			prefix = created + " But its draft could not be saved: "
 		} else {

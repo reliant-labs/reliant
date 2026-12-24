@@ -21,11 +21,11 @@ func TestPinChatDaemonIfUnset_FirstWriterWins(t *testing.T) {
 	ctx := context.Background()
 	createActivityTestChat(t, repo, "pin-first")
 
-	stored, err := repo.PinChatDaemonIfUnset(ctx, "pin-first", "vm")
+	stored, err := chatWrites(repo).PinChatDaemonIfUnset(ctx, "pin-first", "vm")
 	require.NoError(t, err)
 	assert.Equal(t, "vm", stored)
 
-	stored, err = repo.PinChatDaemonIfUnset(ctx, "pin-first", "laptop")
+	stored, err = chatWrites(repo).PinChatDaemonIfUnset(ctx, "pin-first", "laptop")
 	require.NoError(t, err)
 	assert.Equal(t, "vm", stored, "the caller uses what the row holds, not what it asked for")
 
@@ -52,7 +52,7 @@ func TestPinChatDaemonIfUnset_ConcurrentSendsAgree(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			results[i], errs[i] = repo.PinChatDaemonIfUnset(ctx, "pin-race", "daemon-"+string(rune('a'+i)))
+			results[i], errs[i] = chatWrites(repo).PinChatDaemonIfUnset(ctx, "pin-race", "daemon-"+string(rune('a'+i)))
 		}(i)
 	}
 	wg.Wait()
@@ -79,7 +79,7 @@ func TestPinChatDaemonIfUnset_NeverPinsANoMachineChat(t *testing.T) {
 	_, err := raw.Exec(`UPDATE chats SET no_machine = true WHERE id = $1`, "pin-nomachine")
 	require.NoError(t, err)
 
-	stored, err := repo.PinChatDaemonIfUnset(ctx, "pin-nomachine", "vm")
+	stored, err := chatWrites(repo).PinChatDaemonIfUnset(ctx, "pin-nomachine", "vm")
 	require.NoError(t, err)
 	assert.Empty(t, stored)
 
@@ -107,11 +107,11 @@ func TestPinChatDaemonIfUnset_AnnouncesOnlyTheWrite(t *testing.T) {
 	}
 	require.Zero(t, count())
 
-	_, err := repo.PinChatDaemonIfUnset(ctx, "pin-announce", "vm")
+	_, err := chatWrites(repo).PinChatDaemonIfUnset(ctx, "pin-announce", "vm")
 	require.NoError(t, err)
 	assert.Equal(t, 1, count())
 
-	_, err = repo.PinChatDaemonIfUnset(ctx, "pin-announce", "laptop")
+	_, err = chatWrites(repo).PinChatDaemonIfUnset(ctx, "pin-announce", "laptop")
 	require.NoError(t, err)
 	assert.Equal(t, 1, count(), "a pin that was already there is not announced again")
 }
@@ -123,7 +123,7 @@ func TestPinChatDaemonIfUnset_MissingChat(t *testing.T) {
 	repo, _, cleanup := SetupTestDBWithRawDB(t)
 	defer cleanup()
 
-	stored, err := repo.PinChatDaemonIfUnset(context.Background(), "no-such-chat", "vm")
+	stored, err := chatWrites(repo).PinChatDaemonIfUnset(context.Background(), "no-such-chat", "vm")
 	require.NoError(t, err)
 	assert.Empty(t, stored)
 }

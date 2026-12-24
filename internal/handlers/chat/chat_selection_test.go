@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -59,7 +62,7 @@ func (c *startRecorder) lastStart(t *testing.T) v2.WorkflowInput {
 	return c.started[len(c.started)-1]
 }
 
-func selectionFixture(t *testing.T, status db.WorkflowStatus) (context.Context, absorbFixture, *db.Repo, *startRecorder, *Service) {
+func selectionFixture(t *testing.T, status db.WorkflowStatus) (context.Context, absorbFixture, *db.TestDB, *startRecorder, *Service) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
@@ -69,13 +72,13 @@ func selectionFixture(t *testing.T, status db.WorkflowStatus) (context.Context, 
 		absorbTestTemporalClient: absorbTestTemporalClient{exists: true, status: enums.WORKFLOW_EXECUTION_STATUS_RUNNING},
 	}}
 	service := &Service{
-		deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: repo, Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())},
-		runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: temporal, Store: repo, Workflows: store.NewWorkflowExtStore(repo.ORM())})}),
+		deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: messagewrite.Over(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())},
+		runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: temporal, Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})}),
 	}
 	return ctx, fx, repo, temporal, service
 }
 
-func setSelection(t *testing.T, ctx context.Context, repo *db.Repo, chatID string, params map[string]any) *chatselection.Selection {
+func setSelection(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string, params map[string]any) *chatselection.Selection {
 	t.Helper()
 	sel, err := chatselection.New(chatselection.Deps{Store: store.NewChatSelectionExtStore(repo.ORM())}).Merge(ctx, chatID, "test-user", "builtin://agent", params, 0)
 	require.NoError(t, err)
@@ -227,7 +230,7 @@ func TestUpdateWorkflowParams_ThreadScopedCarriesNoPresetAndIsNotStored(t *testi
 	chat, err := store.GetChat(ctx, repo.ORM(), fx.chatID)
 	require.NoError(t, err)
 	chat.SelectedPresets = map[string]string{"": "general"}
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 	before := setSelection(t, ctx, repo, fx.chatID, map[string]any{"model": map[string]any{"id": sonnetOnClaude}})
 
 	thread := fx.rootThreadID
@@ -369,12 +372,12 @@ func TestGetChat_CarriesTheSelectionToAnyDevice(t *testing.T) {
 	assert.EqualValues(t, 1, got.Msg.Chat.Selection.Version)
 }
 
-func branchTestContext(t *testing.T, repo *db.Repo) (context.Context, string) {
+func branchTestContext(t *testing.T, repo *db.TestDB) (context.Context, string) {
 	t.Helper()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()
 	projectID := "test-project-selection-branch-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Selection Branch", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -394,7 +397,9 @@ func TestBranchChat_CopiesTheSelectionAndPresets(t *testing.T) {
 	source, err := store.GetChat(ctx, repo.ORM(), sourceChatID)
 	require.NoError(t, err)
 	source.SelectedPresets = map[string]string{"": "general"}
-	require.NoError(t, repo.UpdateChat(ctx, source))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, source))
+	_, err = repo.ORM().Bun().NewRaw(`UPDATE chats SET phone_chat = true WHERE id = ?`, sourceChatID).Exec(ctx)
+	require.NoError(t, err)
 	policy := chatselection.ProviderPolicy{OnLimit: chatselection.OnLimitWait}
 	svc := chatselection.New(chatselection.Deps{Store: store.NewChatSelectionExtStore(repo.ORM())})
 	_, err = svc.Merge(ctx, sourceChatID, "test-user", "builtin://agent", map[string]any{
@@ -404,11 +409,12 @@ func TestBranchChat_CopiesTheSelectionAndPresets(t *testing.T) {
 	_, err = svc.SetPolicy(ctx, sourceChatID, "test-user", "builtin://agent", policy, 0)
 	require.NoError(t, err)
 
-	service := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: repo, Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
+	service := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: messagewrite.Over(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{ChatId: sourceChatID, MessageId: messageID}))
 	require.NoError(t, err)
 
 	branch := resp.Msg.Chat
+	assert.False(t, branch.PhoneChat, "a branch of a phone chat is a text chat")
 	assert.Equal(t, map[string]string{"": "general"}, branch.SelectedPresets)
 	require.NotNil(t, branch.Selection, "the branch response carries the selection the composer seeds from")
 	assert.Equal(t, map[string]any{"id": "gpt-5.6-sol@codex", "thinking_level": "high"}, branch.Selection.Params.AsMap()["model"])

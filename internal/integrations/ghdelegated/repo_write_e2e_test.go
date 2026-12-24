@@ -41,7 +41,7 @@ func (e *env) launchedByActivation(run, userID, repository string) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "proj-" + uuid.NewString()
-	require.NoError(e.t, e.repo.CreateProject(ctx, &db.Project{
+	require.NoError(e.t, rowreads.Of(e.repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "p", Path: e.t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	trigger := "trg-" + uuid.NewString()

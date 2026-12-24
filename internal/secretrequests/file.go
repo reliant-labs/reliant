@@ -300,9 +300,13 @@ func (s *Service) FileRefusal(ctx context.Context, in RefusalInput) (*Filed, err
 	if chat == nil || chat.ProjectID == "" {
 		return nil, ErrNotRequestable
 	}
-	src, err := s.deps.Sources.GetRunWorkflowSource(ctx, in.RunID)
+	raw, err := s.deps.Sources.GetWorkflowSourceJSON(ctx, in.RunID)
 	if err != nil {
 		return nil, err
+	}
+	src, err := db.DecodeRunWorkflowSource(raw)
+	if err != nil {
+		return nil, fmt.Errorf("read the workflow source of run %s: %w", in.RunID, err)
 	}
 	if src == nil || src.Root.ClosureDigest == "" {
 		return nil, ErrNotRequestable

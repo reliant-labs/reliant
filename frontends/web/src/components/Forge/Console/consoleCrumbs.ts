@@ -8,14 +8,14 @@
  *  - consoleCrumbs: the console's own trail, after the app's name.
  *  - groupedCrumbs: the led console's rework of it (ledConsole.tsx), naming
  *    the group of the shell's nav a page sits in (Layout/sidebar/navConfig/
- *    items.tsx): "Performance & issues › Errors", "Deployments › Releases".
+ *    items.tsx): "Observability › Errors", "Services › Releases".
  */
 
 import { shortVersion } from "../Releases/releaseModel";
 import { testIdParts } from "../Tests/flakyModel";
 import type { ProductAnalyticsHub } from "./consoleNavModel";
 import { consoleNavEntries } from "./consoleNavRegistry";
-import { ANALYTICS_TAB_LABELS, AUTH_TAB_LABELS, consolePath, OBS_NAV_LABELS, OBS_NAV_VIEWS, SITE_INSIGHTS_VIEW_LABELS, withSearch, type ConsolePage, type ObsNavView } from "./paths";
+import { adminActionSegment, ANALYTICS_TAB_LABELS, AUTH_TAB_LABELS, consolePath, OBS_NAV_LABELS, OBS_NAV_VIEWS, SITE_INSIGHTS_VIEW_LABELS, withSearch, type ConsolePage, type ObsNavView } from "./paths";
 
 export type Crumb = { label: string; href?: string };
 
@@ -44,7 +44,22 @@ export const PAGE_SUBTITLES: Readonly<Record<string, string>> = {
   storage: "Your app's object storage buckets: files, uploads and assets",
   experiments: "Turn things on for some people, and compare versions",
   runbooks: "What your team knows about each alert, service and dependency",
+  // Never "what your users see": the page may be private (StatusPage/publication.ts).
+  "status-page": "Each component’s state, and the incidents you post about them",
+  "admin-actions": "Run your app's own admin operations on an environment, with a reason and an audit record",
 };
+
+/**
+ * The trail's root on a page across several projects, in the app's place:
+ * the scope's one name, the one the sidebar and the page's facts use. The
+ * group's or the tag's name ("Storefront") when the shell shows one; "All
+ * projects" only for all of them; a count only for a choice of several that
+ * has no name.
+ */
+export function scopeRootLabel({ mode, count, lensName }: { mode: "many" | "all"; count: number; lensName?: string | null }): string {
+  if (mode === "all") return "All projects";
+  return lensName || `${count} projects`;
+}
 
 /** The breadcrumb trail for `page`, after the project. The last crumb is the page itself. */
 export function consoleCrumbs(project: string, page: ConsolePage, env: string, dashboardTitle?: string): Crumb[] {
@@ -98,7 +113,7 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
     case "speed-insights":
       return consoleCrumbs(project, { kind: "site-insights" }, env, dashboardTitle);
     case "site-insights":
-      return [{ label: "Observability" }, { label: "Site insights", href: href({ kind: "site-insights" }) }, { label: SITE_INSIGHTS_VIEW_LABELS[page.view ?? "speed"] }];
+      return [{ label: "Insights" }, { label: "Site insights", href: href({ kind: "site-insights" }) }, { label: SITE_INSIGHTS_VIEW_LABELS[page.view ?? "speed"] }];
     case "extension":
       return [{ label: consoleNavEntries().find((entry) => entry.id === page.id)?.label ?? page.segment }];
     case "tests":
@@ -127,6 +142,10 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
       return [{ label: "Security" }, { label: "Vulnerabilities", href: href({ kind: "vulnerabilities" }) }, { label: page.advisory }];
     case "sboms":
       return [{ label: "Security" }, { label: "SBOMs" }];
+    case "admin-actions":
+      return [{ label: "Admin actions" }];
+    case "admin-action":
+      return [{ label: "Admin actions", href: href({ kind: "admin-actions" }) }, { label: adminActionSegment(page.procedure).split(".").pop() ?? page.procedure }];
     case "runbooks":
       return [{ label: "Observability", href: href({ kind: "obs-view", view: OBS_NAV_VIEWS[0] }) }, { label: "Runbooks" }];
     case "runbook":
@@ -135,20 +154,23 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
         { label: "Runbooks", href: href({ kind: "runbooks" }) },
         { label: page.name },
       ];
+    case "status-page":
+      return [{ label: "Observability", href: href({ kind: "obs-view", view: OBS_NAV_VIEWS[0] }) }, { label: "Uptime & Status page" }];
   }
 }
 
-/** The group each view sits in, for the breadcrumb: the shell's (Layout/sidebar/navConfig/items.tsx). */
+/** The group each view sits in, for the breadcrumb: the shell's (Layout/sidebar/navConfig/items.tsx; U17). */
 const GROUP_OF: Partial<Record<ObsNavView, string>> = {
-  errors: "Performance & issues",
-  alerts: "Performance & issues",
-  traces: "Performance & issues",
+  errors: "Observability",
+  alerts: "Observability",
+  traces: "Observability",
   rpc: "Observability",
   logs: "Observability",
   metrics: "Observability",
   profiles: "Observability",
   graph: "Observability",
-  sessions: "Performance & issues",
+  // Session replay's row is in Insights, its URL still Observability's.
+  sessions: "Insights",
 };
 
 const isHubPage = (page: ConsolePage, hub: ProductAnalyticsHub | undefined) => !!hub && page.kind === "dashboard" && hub.keys.includes(page.key);
@@ -166,17 +188,9 @@ export function groupedCrumbs(page: ConsolePage, own: Crumb[], productAnalytics?
   if (isHubPage(page, productAnalytics)) return [{ label: "Analytics" }, ...own.slice(-1)];
   // Events & metrics is a tab of Analytics, as in the shell's nav.
   if (page.kind === "events") return [{ label: "Analytics" }, { label: "Events & metrics" }];
-  // Services, Releases and Environments sit in the shell nav's Deployments ▾ (U6e).
-  if (
-    page.kind === "services" ||
-    page.kind === "service" ||
-    page.kind === "workload" ||
-    page.kind === "releases" ||
-    page.kind === "release" ||
-    page.kind === "environments" ||
-    page.kind === "environment"
-  ) {
-    return own[0]?.label === "Deployments" ? own : [{ label: "Deployments" }, ...own];
+  // Releases and Environments sit under the shell nav's Services ▾ (U17), whose own page is the Services list.
+  if (page.kind === "releases" || page.kind === "release" || page.kind === "environments" || page.kind === "environment") {
+    return own[0]?.label === "Services" ? own : [{ label: "Services" }, ...own];
   }
   if (page.kind === "dashboard") {
     const rest = own.filter((crumb) => crumb.label !== "Observability");

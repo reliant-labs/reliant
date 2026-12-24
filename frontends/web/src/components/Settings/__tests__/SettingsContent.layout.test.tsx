@@ -18,12 +18,14 @@ vi.mock("../ChatEditorSettings", () => ({ ChatEditorSettings: () => <div data-te
 vi.mock("../KeyboardShortcutsSettings", () => ({ KeyboardShortcutsSettings: () => <div data-testid="section">shortcuts</div> }));
 vi.mock("../AccountSettings", () => ({ AccountSettings: () => <div data-testid="section">account</div> }));
 vi.mock("../PrivacySettings", () => ({ PrivacySettings: () => <div data-testid="section">privacy</div> }));
+vi.mock("../memory/MemorySettings", () => ({ MemorySettings: () => <div data-testid="section">memory</div> }));
 vi.mock("../NotificationSettings", () => ({ NotificationSettings: () => <div data-testid="section">notifications</div> }));
+vi.mock("../DailyBriefSettings", () => ({ DailyBriefSettings: () => <div data-testid="section">daily-brief</div> }));
 vi.mock("../MCPSettings", () => ({ MCPSettings: () => <div data-testid="section">mcp</div> }));
 vi.mock("../BranchesSection", () => ({ BranchesSection: () => <div data-testid="section">branches</div> }));
 vi.mock("../BrowserSettings", () => ({ BrowserSettings: () => <div data-testid="section">browser</div> }));
 vi.mock("../TokenSettings", () => ({ TokenSettings: () => <div data-testid="section">tokens</div> }));
-// The tokens page also lists the Reliant Forge connectors (a query of its own).
+// The tokens page also lists the Reliant Cloud connectors (a query of its own).
 vi.mock("../ForgeConnectorsSection", () => ({ ForgeConnectorsSection: () => <div>forge connectors</div> }));
 vi.mock("../cloud/members/MembersPage", () => ({ MembersPage: () => <div data-testid="section">member-permissions</div> }));
 vi.mock("../cloud/policies/PoliciesPage", () => ({ PoliciesPage: () => <div data-testid="section">policies</div> }));

@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/pkg/middleware"
+	"github.com/reliant-labs/reliant/internal/middleware"
 )
 
 // TestUnauthenticatedProceduresArePinned pins the procedures the API's auth

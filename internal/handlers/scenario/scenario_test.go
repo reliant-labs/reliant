@@ -23,7 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func setupTestScenarioService(t *testing.T) (*Service, *db.Repo, string, string, context.Context) {
+func setupTestScenarioService(t *testing.T) (*Service, *db.TestDB, string, string, context.Context) {
 	t.Helper()
 
 	repo := db.NewTestRepo(t)
@@ -32,7 +32,7 @@ func setupTestScenarioService(t *testing.T) (*Service, *db.Repo, string, string,
 	now := time.Now().UTC()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Scenario Test Project",

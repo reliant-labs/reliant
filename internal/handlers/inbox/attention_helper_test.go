@@ -11,7 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func applyAttentionUpdateRC(ctx context.Context, r *db.Repo, u core.AttentionUpdate) (core.AttentionResult, error) {
+func applyAttentionUpdateRC(ctx context.Context, r *db.TestDB, u core.AttentionUpdate) (core.AttentionResult, error) {
 	var result core.AttentionResult
 	err := r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		var err error

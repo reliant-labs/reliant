@@ -2312,8 +2312,7 @@ func (tc *SchemaTypeChecker) checkExpr(e ast.Expr, originalExpr string, path []s
 		return schemaTypeObject
 
 	case ast.ComprehensionKind:
-		// List comprehensions return arrays
-		return schemaTypeArray
+		return tc.comprehensionType(e.AsComprehension())
 
 	default:
 		return schemaTypeDyn
@@ -2678,6 +2677,31 @@ func (tc *SchemaTypeChecker) checkComparisonOp(args []ast.Expr, funcName string,
 }
 
 // checkIdentExpr returns the type for an identifier.
+// comprehensionType is the type a macro's expansion yields. map and filter
+// return their accumulator, a list started as []; all and exists return theirs,
+// started as a bool. Any other comprehension yields its result expression:
+// cel.bind(v, init, body) is one whose result is body, of any type, and
+// exists_one compares a count. Those are dyn here, never array.
+func (tc *SchemaTypeChecker) comprehensionType(comp ast.ComprehensionExpr) schemaType {
+	if comp == nil {
+		return schemaTypeDyn
+	}
+	res := comp.Result()
+	if res == nil || res.Kind() != ast.IdentKind || res.AsIdent() != comp.AccuVar() {
+		return schemaTypeDyn
+	}
+	switch init := comp.AccuInit(); {
+	case init == nil:
+		return schemaTypeDyn
+	case init.Kind() == ast.ListKind:
+		return schemaTypeArray
+	case init.Kind() == ast.LiteralKind:
+		return tc.checkLiteralExpr(init.AsLiteral())
+	default:
+		return schemaTypeDyn
+	}
+}
+
 func (tc *SchemaTypeChecker) checkIdentExpr(ident string) schemaType {
 	// Check if this is a known object input
 	for schemaPath := range tc.objectSchemas {

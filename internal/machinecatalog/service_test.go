@@ -20,7 +20,7 @@ import (
 // syncFixture: a project of org "acme" with a checkout record on a machine,
 // and the service over the same database.
 type syncFixture struct {
-	repo                   *db.Repo
+	repo                   *db.TestDB
 	svc                    machinecatalog.Service
 	user, project, machine string
 }
@@ -35,9 +35,9 @@ func newSyncFixture(t *testing.T) *syncFixture {
 	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	acme := "acme"
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: f.machine, UserID: f.user}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: f.project, UserID: f.user, Name: "p", Path: "/work/p", OrgID: &acme,
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: f.project, UserID: f.user, Name: "p", Path: "/work/p", OrgID: &acme,
 		CreatedAt: at, UpdatedAt: at, LastActive: at}))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, f.project, f.machine, f.checkoutPath(), nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, f.project, f.machine, f.checkoutPath(), nil))
 	return f
 }
 

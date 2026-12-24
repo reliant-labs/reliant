@@ -67,7 +67,7 @@ func git(t *testing.T, dir string, args ...string) string {
 }
 
 type env struct {
-	repo    *db.Repo
+	repo    *db.TestDB
 	sweeper *Sweeper
 	sender  *daemonSender
 	userID  string
@@ -94,13 +94,13 @@ func newEnv(t *testing.T) *env {
 
 	now := time.Now().UTC()
 	e.project = &db.Project{ID: "p-" + e.userID, UserID: e.userID, Name: "proj", Path: projectPath, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(e.ctx, e.project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(e.ctx, e.project))
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(e.ctx, &db.Daemon{ID: e.daemon, UserID: e.userID}))
 	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(e.ctx, &db.DaemonAttachment{DaemonID: e.daemon, UserID: e.userID, Source: db.DaemonAttachmentSourceInbound}))
 	// The machine's installed checkout of the project: the sweep runs git in
 	// the owner's project_daemons row, never projects.path, and holds a row
 	// whose machine has none (no-checkout-on-record).
-	require.NoError(t, repo.UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, projectPath, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, projectPath, nil))
 
 	if err := os.MkdirAll(e.root, 0o755); err != nil {
 		t.Fatal(err)
@@ -128,9 +128,9 @@ func (e *env) worktree(t *testing.T, name string, archived bool) (*db.Worktree, 
 	now := time.Now().UTC()
 	wt := &db.Worktree{ID: id, Name: name, Path: path, Branch: "feat/" + name, BaseBranch: "main", ProjectID: e.project.ID,
 		DaemonID: &e.daemon, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateWorktree(e.ctx, wt))
+	require.NoError(t, rowreads.Of(e.repo).CreateWorktree(e.ctx, wt))
 	if archived {
-		require.NoError(t, e.repo.ArchiveWorktree(e.ctx, id))
+		require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, id))
 	}
 	return wt, path
 }
@@ -199,7 +199,7 @@ func TestSweep_AdoptsUnattributedRows(t *testing.T) {
 
 	e := newEnv(t)
 	wt, path := e.worktree(t, "legacy", true)
-	_, err := e.repo.DB.DB(e.ctx).ExecContext(e.ctx, `UPDATE worktrees SET daemon_id = NULL WHERE id = $1`, wt.ID)
+	_, err := e.repo.SQLConn(e.ctx).ExecContext(e.ctx, `UPDATE worktrees SET daemon_id = NULL WHERE id = $1`, wt.ID)
 	require.NoError(t, err)
 	// With no machine on record the first pass only asks who has the folder
 	// (archived, no fence): never a removal.
@@ -219,7 +219,7 @@ func TestSweep_SkipsOfflineDaemon(t *testing.T) {
 
 	e := newEnv(t)
 	_, path := e.worktree(t, "offline", true)
-	_, err := e.repo.DB.DB(e.ctx).ExecContext(e.ctx, `DELETE FROM daemon_attachment WHERE daemon_id = $1`, e.daemon)
+	_, err := e.repo.SQLConn(e.ctx).ExecContext(e.ctx, `DELETE FROM daemon_attachment WHERE daemon_id = $1`, e.daemon)
 	require.NoError(t, err)
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
 	assert.True(t, exists(path))
@@ -321,7 +321,7 @@ func TestCleanup_OfflineMachineIsRefused(t *testing.T) {
 	wt, path := e.worktree(t, "off", true)
 	require.NoError(t, os.WriteFile(filepath.Join(path, "wip.txt"), []byte("x"), 0o644))
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
-	_, err := e.repo.DB.DB(e.ctx).ExecContext(e.ctx, `DELETE FROM daemon_attachment WHERE daemon_id = $1`, e.daemon)
+	_, err := e.repo.SQLConn(e.ctx).ExecContext(e.ctx, `DELETE FROM daemon_attachment WHERE daemon_id = $1`, e.daemon)
 	require.NoError(t, err)
 	_, _, err = e.sweeper.Cleanup(e.ctx, stores(e.repo), e.userID, e.daemon, []string{wt.ID})
 	assert.ErrorIs(t, err, ErrOffline)
@@ -382,7 +382,7 @@ func TestSweep_UnpushedCommitsRequireRemoteRecoveryProof(t *testing.T) {
 	git(t, path, "add", ".")
 	git(t, path, "commit", "-q", "-m", "local only")
 	sha := git(t, path, "rev-parse", "HEAD")
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
 	assert.True(t, exists(path), "local-only history must remain without an independent remote receipt")

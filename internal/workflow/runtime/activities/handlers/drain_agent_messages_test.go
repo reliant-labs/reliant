@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/models/message"
@@ -27,7 +28,7 @@ func newDrainTestActivity(h *IdempotencyTestHelper) *DrainAgentMessagesActivity 
 	return NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 }
 
-func enqueueDrainTestMessage(t *testing.T, repo *db.Repo, chatID, fromThreadID, toThreadID, body string, createdAt time.Time) {
+func enqueueDrainTestMessage(t *testing.T, repo *db.TestDB, chatID, fromThreadID, toThreadID, body string, createdAt time.Time) {
 	t.Helper()
 	require.NoError(t, store.EnqueueAgentMessage(context.Background(), repo.ORM(), &db.AgentMessage{
 		ID:           uuid.New().String(),
@@ -98,7 +99,7 @@ func TestDrainAgentMessages_DeliversEnvelopeThenOrderedBodies(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
@@ -117,12 +118,12 @@ func TestDrainAgentMessages_DeliversEnvelopeThenOrderedBodies(t *testing.T) {
 	assert.True(t, output.HasMessages)
 
 	// One envelope + one message per queued row.
-	msgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, msgs, 3, "expected a hidden envelope followed by both bodies")
 
 	contentOf := func(m *db.Message) string {
-		blocks, err := h.Repo().ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 		require.NotNil(t, blocks[0].Content)
@@ -211,7 +212,7 @@ func TestDrainAgentMessages_AnnouncesDrainedRowIDs(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
@@ -231,7 +232,7 @@ func TestDrainAgentMessages_AnnouncesDrainedRowIDs(t *testing.T) {
 		DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.Equal(t, 2, output.Count)
 
-	updates, err := h.Repo().GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := chatupdates.Over(h.Repo()).GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 
 	var announcements []db.AgentMessagesDrainedUpdate
@@ -274,7 +275,7 @@ func TestDrainAgentMessages_NoAnnouncementWithoutADrain(t *testing.T) {
 		DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.False(t, output.HasMessages)
 
-	updates, err := h.Repo().GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := chatupdates.Over(h.Repo()).GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 	for _, u := range updates {
 		assert.NotEqual(t, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_AGENT_MESSAGES_DRAINED, u.UpdateType,
@@ -305,7 +306,7 @@ func TestDrainAgentMessages_CompletionNoticeStillDelivers(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	childThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	require.NoError(t, store.EnqueueAgentMessage(ctx, h.Repo().ORM(), &db.AgentMessage{
@@ -329,11 +330,11 @@ func TestDrainAgentMessages_CompletionNoticeStillDelivers(t *testing.T) {
 	// See TestDrainAgentMessages_CompletionHiddenBodyPlusVisibleNotification
 	// for the full assertion of the hidden-body / notification split; this
 	// test only pins that the envelope itself is unaffected by that change.
-	msgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, msgs, 3, "expected a hidden envelope, the child's hidden result, and a visible notification")
 
-	envelopeBlocks, err := h.Repo().ListContentBlocks(ctx, msgs[0].ID)
+	envelopeBlocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, msgs[0].ID)
 	require.NoError(t, err)
 	require.NotNil(t, envelopeBlocks[0].Content)
 	require.NotNil(t, msgs[0].DisplayStyle)
@@ -341,7 +342,7 @@ func TestDrainAgentMessages_CompletionNoticeStillDelivers(t *testing.T) {
 	assert.Contains(t, *envelopeBlocks[0].Content, `status="completed"`)
 	assert.Contains(t, *envelopeBlocks[0].Content, childThreadID)
 
-	bodyBlocks, err := h.Repo().ListContentBlocks(ctx, msgs[1].ID)
+	bodyBlocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, msgs[1].ID)
 	require.NoError(t, err)
 	require.NotNil(t, bodyBlocks[0].Content)
 	assert.Equal(t, "reviewed the migration, found no issues", *bodyBlocks[0].Content)
@@ -371,7 +372,7 @@ func TestDrainAgentMessages_LeavesNoPartialDelivery(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	base := time.Now().UTC().Add(-time.Hour)
@@ -386,7 +387,7 @@ func TestDrainAgentMessages_LeavesNoPartialDelivery(t *testing.T) {
 		DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.Equal(t, 3, output.Count)
 
-	msgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, msgs, 4, "one envelope plus one message per queued row, all or nothing")
 
@@ -429,7 +430,7 @@ func TestDrainAgentMessages_OrderingInvariant(t *testing.T) {
 	thread := chatID
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	h.CreateTestUserMessage(ctx, chatID, thread)
@@ -484,7 +485,7 @@ func TestDrainAgentMessages_OrderingInvariant(t *testing.T) {
 	// Load history the same way call_llm does and assert:
 	//  1. the drained message is the LAST message (after the tool result).
 	//  2. the whole history still passes the tool-pairing invariant.
-	dbMsgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	dbMsgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.True(t, len(dbMsgs) >= 3, "expects at least: user, assistant(tool_calls), tool(results), drained user")
 
@@ -492,7 +493,7 @@ func TestDrainAgentMessages_OrderingInvariant(t *testing.T) {
 	// the last message and the envelope sits directly before it.
 	last := dbMsgs[len(dbMsgs)-1]
 	assert.NotEqual(t, toolOut.MessageId, last.ID, "drained message must not BE the tool-result message")
-	lastBlocks, err := h.Repo().ListContentBlocks(ctx, last.ID)
+	lastBlocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, last.ID)
 	require.NoError(t, err)
 	require.Len(t, lastBlocks, 1)
 	require.NotNil(t, lastBlocks[0].Content)
@@ -545,7 +546,7 @@ func TestDrainAgentMessages_BeforeToolResults_WouldBreakInvariant(t *testing.T) 
 	thread := chatID
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	h.CreateTestUserMessage(ctx, chatID, thread)
@@ -593,11 +594,11 @@ func TestDrainAgentMessages_BeforeToolResults_WouldBreakInvariant(t *testing.T) 
 	// assertion below is the one that actually pins the bad ordering.
 	_ = violations
 
-	dbMsgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	dbMsgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	var drainedMsg, toolMsg *db.Message
 	for _, m := range dbMsgs {
-		blocks, err := h.Repo().ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil && *b.Content != "" && containsSubstr(*b.Content, "premature delivery") {
@@ -639,7 +640,7 @@ func TestDrainAgentMessages_CompletionHiddenBodyPlusVisibleNotification(t *testi
 
 	childThreadID := uuid.New().String()
 	title := "probe-A"
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, Title: &title})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, Title: &title})
 	require.NoError(t, err)
 
 	require.NoError(t, store.EnqueueAgentMessage(ctx, h.Repo().ORM(), &db.AgentMessage{
@@ -659,7 +660,7 @@ func TestDrainAgentMessages_CompletionHiddenBodyPlusVisibleNotification(t *testi
 		DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.Equal(t, 1, output.Count)
 
-	msgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, msgs, 3, "expected the mailbox envelope, the hidden result body, and a visible notification")
 
@@ -677,7 +678,7 @@ func TestDrainAgentMessages_CompletionHiddenBodyPlusVisibleNotification(t *testi
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_USER, body.Role)
 	assert.Nil(t, body.SenderThreadID, "the human has no sender")
 	assert.Nil(t, body.SenderKind, "the human has no sender")
-	bodyBlocks, err := h.Repo().ListContentBlocks(ctx, body.ID)
+	bodyBlocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, body.ID)
 	require.NoError(t, err)
 	require.Len(t, bodyBlocks, 1)
 	require.NotNil(t, bodyBlocks[0].Content)
@@ -689,7 +690,7 @@ func TestDrainAgentMessages_CompletionHiddenBodyPlusVisibleNotification(t *testi
 	require.NotNil(t, notification.DisplayStyle)
 	assert.Equal(t, reliantv1.DisplayStyle_DISPLAY_STYLE_INFO, *notification.DisplayStyle)
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, notification.Role)
-	notifBlocks, err := h.Repo().ListContentBlocks(ctx, notification.ID)
+	notifBlocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, notification.ID)
 	require.NoError(t, err)
 	require.Len(t, notifBlocks, 1)
 	require.NotNil(t, notifBlocks[0].Content)
@@ -755,7 +756,7 @@ func TestDrainAgentMessages_CancelledAndFailedNotificationText(t *testing.T) {
 
 			childThreadID := uuid.New().String()
 			title := "probe-B"
-			_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, Title: &title})
+			_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, Title: &title})
 			require.NoError(t, err)
 
 			require.NoError(t, store.EnqueueAgentMessage(ctx, h.Repo().ORM(), &db.AgentMessage{
@@ -774,11 +775,11 @@ func TestDrainAgentMessages_CancelledAndFailedNotificationText(t *testing.T) {
 			require.NoError(t, h.ExecuteActivity(act.Execute,
 				DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 
-			msgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+			msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 			require.NoError(t, err)
 			require.Len(t, msgs, 3)
 
-			notifBlocks, err := h.Repo().ListContentBlocks(ctx, msgs[2].ID)
+			notifBlocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, msgs[2].ID)
 			require.NoError(t, err)
 			require.Len(t, notifBlocks, 1)
 			require.NotNil(t, notifBlocks[0].Content)
@@ -821,14 +822,14 @@ func TestDrainAgentMessages_HumanMessageStillPlainVisible(t *testing.T) {
 		DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.Equal(t, 1, output.Count)
 
-	msgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, msgs, 2, "expected only the hidden envelope plus one ordinary visible body — no extra notification")
 
 	body := msgs[1]
 	assert.Nil(t, body.DisplayStyle, "a human-authored message must remain an ordinary visible message")
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_USER, body.Role)
-	bodyBlocks, err := h.Repo().ListContentBlocks(ctx, body.ID)
+	bodyBlocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, body.ID)
 	require.NoError(t, err)
 	require.Len(t, bodyBlocks, 1)
 	require.NotNil(t, bodyBlocks[0].Content)
@@ -853,8 +854,8 @@ func TestDrainAgentMessages_RunMessageIsTheSendingRuns(t *testing.T) {
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	// The sending run: another chat, whose main thread shares its id.
-	require.NoError(t, h.Repo().CreateChat(ctx, &db.Chat{ID: prFixRun, ProjectID: projectID, UserID: userID}))
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: prFixRun, ChatID: prFixRun})
+	require.NoError(t, rowreads.Of(h.Repo()).CreateChat(ctx, &db.Chat{ID: prFixRun, ProjectID: projectID, UserID: userID}))
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: prFixRun, ChatID: prFixRun})
 	require.NoError(t, err)
 
 	require.NoError(t, store.EnqueueAgentMessage(ctx, h.Repo().ORM(), &db.AgentMessage{
@@ -875,11 +876,11 @@ func TestDrainAgentMessages_RunMessageIsTheSendingRuns(t *testing.T) {
 		DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.Equal(t, 1, output.Count)
 
-	msgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, msgs, 2)
 
-	envelope, err := h.Repo().ListContentBlocks(ctx, msgs[0].ID)
+	envelope, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, msgs[0].ID)
 	require.NoError(t, err)
 	require.NotEmpty(t, envelope)
 	assert.Contains(t, *envelope[0].Content, `<message from_run="`+prFixRun+`"`,
@@ -935,7 +936,7 @@ func TestDrainAgentMessages_LLMOnlyRowDrainsHidden(t *testing.T) {
 		DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.Equal(t, 1, output.Count)
 
-	msgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, msgs, 2)
 	body := msgs[1]

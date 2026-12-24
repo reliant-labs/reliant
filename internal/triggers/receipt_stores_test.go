@@ -40,7 +40,7 @@ func TestReceiptStoresScopeTheLinkedEvent(t *testing.T) {
 			DedupeKey: triggerID + ":" + id, OccurredAt: at, Payload: map[string]any{}, Outcome: core.TriggerEventLaunched, CreatedAt: at}
 	}
 	stores := NewStores(env.Repo).ReceiptStores
-	if _, created, err := stores.RecordDeliveryTriggerEvent(ctx, receipt.ID, receipt.LeaseToken, event("ev-own", "trg-own", storetest.SeedUserID)); err != nil || !created {
+	if _, created, err := stores.RecordDeliveryTriggerEvent(ctx, receipt.ID, receipt.LeaseToken, event("ev-own", "trg-own", storetest.SeedUserID), core.TriggerEventAdmission{}); err != nil || !created {
 		t.Fatalf("RecordDeliveryTriggerEvent(own) = %v, %v", created, err)
 	}
 	if ev, err := stores.TriggerDeliveryEvent(ctx, "ev-own", "trg-own", storetest.SeedUserID); err != nil || ev.ID != "ev-own" {
@@ -54,7 +54,7 @@ func TestReceiptStoresScopeTheLinkedEvent(t *testing.T) {
 		if ev, err := stores.TriggerDeliveryEvent(ctx, "ev-own", tc.triggerID, tc.userID); !errors.Is(err, core.ErrTriggerEventNotFound) || ev != nil {
 			t.Fatalf("%s: TriggerDeliveryEvent = %+v, %v; want ErrTriggerEventNotFound", tc.name, ev, err)
 		}
-		stored, created, err := stores.RecordDeliveryTriggerEvent(ctx, receipt.ID, receipt.LeaseToken, event("ev-foreign", tc.triggerID, tc.userID))
+		stored, created, err := stores.RecordDeliveryTriggerEvent(ctx, receipt.ID, receipt.LeaseToken, event("ev-foreign", tc.triggerID, tc.userID), core.TriggerEventAdmission{})
 		if !errors.Is(err, core.ErrTriggerEventNotFound) || created || stored != nil {
 			t.Fatalf("%s: RecordDeliveryTriggerEvent = %+v, %v, %v; want ErrTriggerEventNotFound", tc.name, stored, created, err)
 		}

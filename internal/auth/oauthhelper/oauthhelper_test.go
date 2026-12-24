@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/ownports"
 )
 
 // freePort reserves a port and releases it, so a test can bind it without
@@ -36,6 +38,30 @@ func startTestServer(t *testing.T, source string) *Server {
 		_ = srv.Shutdown(ctx)
 	})
 	return srv
+}
+
+func TestShutdown_ReleasesOwnPort(t *testing.T) {
+	srv := startTestServer(t, "daemon")
+	port := srv.ln.Addr().(*net.TCPAddr).Port
+	if !ownports.Held(port) {
+		t.Fatalf("helper port %d is not tracked", port)
+	}
+
+	// Ensure Serve has registered its listener before testing Shutdown.
+	resp, err := http.Get("http://" + srv.Addr() + "/health")
+	if err != nil {
+		t.Fatalf("GET /health: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if ownports.Held(port) {
+		t.Fatalf("helper port %d is still tracked after shutdown", port)
+	}
 }
 
 // /health must IDENTIFY the service, not merely return 200. A bare status

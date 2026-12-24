@@ -12,7 +12,7 @@
 // (Prepare). A run resolves "name", "name@v3" or "name@label" here (Resolve)
 // to a catalog pin (db.PublishedCatalogPin) that launch.Spec.CatalogPin
 // carries: the run's root, children and presets then come from the version's
-// bundle (db.Repo.GetPinnedProjectCatalog), with no machine and no catalog
+// bundle (catalogpin.Service.GetPinnedProjectCatalog), with no machine and no catalog
 // snapshot involved, and it records its source as "published"
 // (db.RunSourcePublished). A newer version never changes a run in flight.
 //

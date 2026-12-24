@@ -43,7 +43,7 @@ func TestGenerateFixture_InterruptDuringToolBatch(t *testing.T) {
 		Turn{Text: "Stopped, as you asked; switching to your request."},
 	)
 	s := requireStack(t)
-	blocker := newFirstCallBlocker(blockCall.ID, newLocalDaemonExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: s.Repo})))
+	blocker := newFirstCallBlocker(blockCall.ID, newLocalDaemonExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: s.Repo.ORM()})))
 	h := newHarnessWith(t, script, blocker.wrap)
 
 	created := h.StartChat("builtin://agent", "Fetch the page, then start the machine", map[string]any{

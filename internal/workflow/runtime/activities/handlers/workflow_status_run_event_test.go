@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
@@ -42,7 +43,7 @@ func newRunEventFixture(t *testing.T, withTrigger bool) *runEventFixture {
 	f := &runEventFixture{h: h, userID: uuid.NewString(), project: uuid.NewString(), chatID: uuid.NewString()}
 	h.CreateTestProject(ctx, f.project, f.userID)
 	h.CreateTestChat(ctx, f.chatID, f.project, f.userID)
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID: f.chatID, ChatID: f.chatID, WorkflowName: "code-review", Thread: f.chatID, Status: db.Active(),
 	}))
 	if withTrigger {
@@ -81,7 +82,7 @@ func (f *runEventFixture) finish(t *testing.T, status, outcome, errText string) 
 
 func (f *runEventFixture) events(t *testing.T) []*core.RunEvent {
 	t.Helper()
-	rows, err := f.h.Repo().ClaimRunEvents(context.Background(), time.Now().UTC(), time.Now().UTC().Add(time.Minute), 100)
+	rows, err := store.ClaimRunEvents(context.Background(), f.h.Repo().ORM(), time.Now().UTC(), time.Now().UTC().Add(time.Minute), 100)
 	require.NoError(t, err)
 	var mine []*core.RunEvent
 	for _, ev := range rows {
@@ -145,13 +146,13 @@ func TestApprovalAndQuestionCreate_EmitBlockedOnceForTheFirstPendingItem(t *test
 	f := newRunEventFixture(t, true)
 
 	var approvalOut ApprovalCreateOutput
-	require.NoError(t, f.h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(f.h.Repo())).Execute, ApprovalCreateInput{
+	require.NoError(t, f.h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(f.h.Repo()))).Execute, ApprovalCreateInput{
 		ChatID: f.chatID, WorkflowID: f.chatID, TemporalWorkflowID: f.chatID, StepID: "gate", Title: "Deploy to production?",
 	}, &approvalOut))
 
 	metadata := `{"type":"ask_user","questions":[{"question":"Which region?","options":[]}]}`
 	var questionOut QuestionCreateOutput
-	require.NoError(t, f.h.ExecuteActivity(NewQuestionCreateActivity(f.h.Repo(), questions.NewFromRepo(f.h.Repo()), store.NewQuestionExtStore(f.h.Repo().ORM()), runevents.NewStore(f.h.Repo().ORM())).Execute, QuestionCreateInput{
+	require.NoError(t, f.h.ExecuteActivity(NewQuestionCreateActivity(rowreads.WithRepo(f.h.Repo()), questions.NewFromRepo(f.h.Repo()), store.NewQuestionExtStore(f.h.Repo().ORM()), runevents.NewStore(f.h.Repo().ORM())).Execute, QuestionCreateInput{
 		ChatID: f.chatID, WorkflowID: f.chatID, TemporalWorkflowID: f.chatID, ThreadID: f.chatID, StepID: "ask", Metadata: &metadata,
 	}, &questionOut))
 
@@ -170,7 +171,7 @@ func TestQuestionCreate_EmitsBlockedWithTheQuestionText(t *testing.T) {
 	f := newRunEventFixture(t, true)
 	metadata := `{"type":"ask_user","questions":[{"question":"Which region?","options":[]}]}`
 	var out QuestionCreateOutput
-	require.NoError(t, f.h.ExecuteActivity(NewQuestionCreateActivity(f.h.Repo(), questions.NewFromRepo(f.h.Repo()), store.NewQuestionExtStore(f.h.Repo().ORM()), runevents.NewStore(f.h.Repo().ORM())).Execute, QuestionCreateInput{
+	require.NoError(t, f.h.ExecuteActivity(NewQuestionCreateActivity(rowreads.WithRepo(f.h.Repo()), questions.NewFromRepo(f.h.Repo()), store.NewQuestionExtStore(f.h.Repo().ORM()), runevents.NewStore(f.h.Repo().ORM())).Execute, QuestionCreateInput{
 		ChatID: f.chatID, WorkflowID: f.chatID, TemporalWorkflowID: f.chatID, ThreadID: f.chatID, StepID: "ask", Metadata: &metadata,
 	}, &out))
 

@@ -25,6 +25,12 @@ type RuntimeContext struct {
 	SessionID  string `json:"session_id,omitempty"`
 	// Excludes automatic saved memory only; never grants or revokes tools.
 	ExcludeAmbientMemory bool `json:"exclude_ambient_memory,omitempty"`
+	// MemoryPolicy is the run's memory namespaces (runtime.MemoryPolicy), for
+	// the core memory block and the thread's recorded policy, and for a
+	// reliant/memory.* server action's namespaces. Nil (a router
+	// call, an older workflow) records nothing and reads the thread's
+	// recorded policy, else general.
+	MemoryPolicy *RunMemoryPolicy `json:"memory_policy,omitempty"`
 
 	// AssistantMessageID is the pre-allocated id for the assistant message a
 	// call_llm activity will stream (delta identity protocol). Minted by the
@@ -264,6 +270,11 @@ type RuntimeContext struct {
 	// tools run in a cgroup at it. Set by the runtime, never authored; 0 for
 	// none (the kernel's 100) and from a workflow that predates it.
 	CPUWeight int `json:"cpu_weight,omitempty"`
+	// CPUTier is the run's CPU tier (internal/cputier): the daemon starts
+	// every command this activity's tools run under the machine's cgroup
+	// for it. Set by the runtime, never authored; "" for none (the
+	// machine's default tier) and from a workflow that predates it.
+	CPUTier string `json:"cpu_tier,omitempty"`
 	// Attribution names who the run's charges belong to, for metering: the
 	// LLM gateway stamps it on every call's charge, and an Engine run reports
 	// its node executions under it. Set by the runtime, never authored; nil
@@ -367,4 +378,13 @@ type SpawnConfig struct {
 	// 0 for a root agent, 1 for a sub-agent. The tool's description tells
 	// the agent whether the sub-agents it starts may spawn their own.
 	SpawnerDepth int `json:"spawner_depth,omitempty"`
+}
+
+// RunMemoryPolicy is a run's resolved memory policy (MEMORY_DESIGN.md §3.6):
+// the namespaces its memory reads in priority order, the one it writes, and
+// where that came from (preset, workflow, inherited or default).
+type RunMemoryPolicy struct {
+	Read  []string `json:"read,omitempty"`
+	Write string   `json:"write,omitempty"`
+	From  string   `json:"from,omitempty"`
 }

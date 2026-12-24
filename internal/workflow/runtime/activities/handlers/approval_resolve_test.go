@@ -76,7 +76,7 @@ func TestApprovalResolveActivity_Timeout(t *testing.T) {
 	require.NotNil(t, approval.ResolvedAt,
 		"ResolvedAt should be set after resolving")
 
-	updates, err := h.Repo().GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, h.Repo().ORM(), chatID)
 	require.NoError(t, err)
 	announced := false
 	for _, u := range updates {

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -78,7 +79,7 @@ nodes:
 
 	now := time.Now().UTC()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Project Workflows",
@@ -100,7 +101,7 @@ nodes:
 	}))
 
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     userID,
 		ProjectID:  projectID,
@@ -148,7 +149,7 @@ nodes:
 
 	now := time.Now().UTC()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Project Workflows",
@@ -170,7 +171,7 @@ nodes:
 	}))
 
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     userID,
 		ProjectID:  projectID,

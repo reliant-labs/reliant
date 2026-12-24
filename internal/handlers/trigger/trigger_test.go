@@ -128,7 +128,7 @@ type triggerTestEnv struct {
 	svc       *Service
 	deps      Deps
 	backend   *fakeTriggerBackend
-	repo      *db.Repo
+	repo      *db.TestDB
 	tokens    automationtokens.Service
 	userID    string
 	projectID string
@@ -144,7 +144,7 @@ func setupTriggerTest(t *testing.T) *triggerTestEnv {
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -388,7 +388,7 @@ func TestServiceWithoutTemporal(t *testing.T) {
 	t.Parallel()
 
 	env := setupTriggerTest(t)
-	syncer, fires := TemporalBackend(nil, triggers.NewStores(env.repo), "", nil)
+	syncer, fires := TemporalBackend(nil, triggers.NewStores(env.repo), "", nil, nil)
 	require.Nil(t, syncer, "TemporalBackend without a client must return a nil interface")
 	require.Nil(t, fires, "TemporalBackend without a client must return a nil interface")
 
@@ -808,7 +808,7 @@ func TestCreateTriggerRequiresTheProjectInstalledOnTheDaemon(t *testing.T) {
 	// Once the project is installed on one daemon, a different daemon is refused.
 	installedOn := uuid.NewString()
 	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(ctx, &db.Daemon{ID: installedOn, UserID: env.userID}))
-	require.NoError(t, env.repo.UpsertProjectDaemon(ctx, env.projectID, installedOn, "/work/project", nil))
+	require.NoError(t, rowreads.Of(env.repo).UpsertProjectDaemon(ctx, env.projectID, installedOn, "/work/project", nil))
 
 	_, err := env.svc.CreateTrigger(env.ctx, connect.NewRequest(&reliantv1.CreateTriggerRequest{
 		Trigger: env.definition(func(d *reliantv1.TriggerDefinition) { d.Name = "elsewhere" }),
@@ -848,7 +848,7 @@ func TestUpdateTriggerReplacesAndValidatesTheDaemon(t *testing.T) {
 
 // realOwners is the trigger owner service over repo's database, as the
 // composition root wires it.
-func realOwners(t testing.TB, repo *db.Repo) triggerowner.Service {
+func realOwners(t testing.TB, repo *db.TestDB) triggerowner.Service {
 	t.Helper()
 	owned, trigs := store.NewTriggerOwnerExtStore(repo.ORM()), store.NewTriggerExtStore(repo.ORM())
 	svc, err := triggerowner.New(triggerowner.Deps{Tx: repo.ORM(), Locks: owned, Triggers: trigs, Adoptions: owned, Offers: owned, OrgReads: owned})

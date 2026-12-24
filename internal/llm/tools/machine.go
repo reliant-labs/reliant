@@ -89,7 +89,7 @@ var serverSafeTools = map[string]struct{}{
 	ToolListTasks: {}, ToolAddTask: {}, ToolUpdateTask: {}, ToolCreateSubtask: {},
 	ToolAddDependency: {}, ToolRemoveDependency: {}, ToolListReadyTasks: {},
 	ToolSpawnStatus: {}, ToolSpawnSend: {}, ToolSpawnStop: {},
-	ToolStartRun: {}, ToolListRuns: {}, ToolGetRun: {}, ToolControlRun: {}, ToolSendToRun: {},
+	ToolStartRun: {}, ToolListRuns: {}, ToolListInbox: {}, ToolGetRun: {}, ToolControlRun: {}, ToolSendToRun: {},
 	ToolSkill: {}, ToolLoadTool: {}, ToolAskUser: {},
 	ToolListPendingQuestions: {}, ToolWithdrawQuestion: {},
 	ToolCreateWorkflow: {}, ToolEditWorkflow: {}, ToolWriteWorkflow: {},
@@ -110,6 +110,9 @@ var serverSafeTools = map[string]struct{}{
 	ToolRequestMachine: {},
 	// Database reads and a Sentry event.
 	ToolReportBug: {},
+	// Memory (internal/memory): database reads and writes for the chat's
+	// owner.
+	ToolRecall: {}, ToolRemember: {}, ToolReviseMemory: {},
 	// One row in the run owner's Inbox.
 	ToolNotify: {},
 	// The user's machines are acted on through the control plane, not by
@@ -141,9 +144,10 @@ var serverSafeTools = map[string]struct{}{
 	ToolListGtmSignalMonitors: {}, ToolFilterNewGtmSignals: {}, ToolSaveGtmSignals: {}, ToolListGtmSignals: {}, ToolSaveGtmSignalMonitor: {}, ToolMarkGtmSignalsDigested: {},
 	ToolListGtmEvents: {}, ToolSaveGtmEvent: {}, ToolLinkGtmEventContact: {}, ToolGetGtmEventFinderConfig: {}, ToolSaveGtmEvents: {},
 	ToolRunGtmBlogPublisher: {},
-	ToolParseGtmEventFeed:   {},
-	ToolRecordGtmPublishPR:  {},
-	ToolClaimGtmWork:        {}, ToolFinishGtmWork: {}, ToolFilterNewGtmProspects: {},
+	ToolSaveGtmAdDraft:      {}, ToolListGtmAds: {}, ToolSyncGtmAdResults: {},
+	ToolParseGtmEventFeed:  {},
+	ToolRecordGtmPublishPR: {},
+	ToolClaimGtmWork:       {}, ToolFinishGtmWork: {}, ToolFilterNewGtmProspects: {},
 }
 
 // noMachineOnlyTools are tools that exist only for a run with no machine, and

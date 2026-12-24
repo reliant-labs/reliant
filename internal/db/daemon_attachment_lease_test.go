@@ -42,7 +42,7 @@ func readLease(t *testing.T, rawDB *sql.DB, daemonID string) (leaseState, bool) 
 	return s, true
 }
 
-func seedLeaseDaemon(t *testing.T, repo *Repo, daemonID, userID string) {
+func seedLeaseDaemon(t *testing.T, repo *TestDB, daemonID, userID string) {
 	t.Helper()
 	if err := upsertDaemon(context.Background(), repo, &Daemon{ID: daemonID, UserID: userID}); err != nil {
 		t.Fatalf("seed daemon %s: %v", daemonID, err)

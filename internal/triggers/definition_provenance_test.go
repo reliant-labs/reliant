@@ -44,7 +44,7 @@ const (
 // control-plane at main 1a2b3c4, with a scheduled activation of release's
 // nightly on cicd and a webhook trigger running release there.
 type provenanceProject struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	pins      catalogpin.Repo
 	ctx       context.Context
 	userID    string
@@ -61,7 +61,7 @@ func newProvenanceProject(t *testing.T) *provenanceProject {
 	p := &provenanceProject{repo: repo, pins: catalogpintest.Repo(t, repo), ctx: ctx, userID: uuid.NewString(), daemonID: uuid.NewString()}
 	p.projectID = "p-" + p.userID
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: p.projectID, UserID: p.userID, Name: "proj", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	host := "cicd"

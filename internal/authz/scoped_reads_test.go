@@ -15,45 +15,17 @@ import (
 	"testing"
 )
 
-// How a user-scoped repository read reaches the org boundary. The store
-// filters these reads on their owner only, so owning a row is not enough to
-// see it: every one is classified here.
-const (
-	// readRepoChecks: the internal/db facade decides each row through authz.
-	readRepoChecks = "the repository decides each row through authz"
-	// readCallersFilter: every caller decides the rows (authz.Visible, a
-	// Can* per row, or the stream's org gate) before showing or acting on one.
-	readCallersFilter = "every caller decides the rows through authz"
-	// readParentAuthorized: keyed by a parent (project, trigger) the caller
-	// authorized first, or a uniqueness check that must see every row.
-	readParentAuthorized = "keyed by a parent the caller authorized first, or a uniqueness check"
-	// readPersonal: the user's own settings, credentials, usage and
-	// preferences; they belong to no org.
-	readPersonal = "personal: belongs to no org"
-	// readOrgless: machines and their state, and trigger firings, which
-	// belong to no org (authz decides them owner-only).
-	readOrgless = "orgless: machines, their disks and firings"
-)
-
 // userScopedReads classifies every exported *Repo read in internal/db that
 // takes a user id or a *Filters struct. A new one fails
 // TestEveryUserScopedReadIsClassified until it is added here.
 var userScopedReads = map[string]string{
-	// A deprecated forwarder that still decides visibility through
-	// workflowdrafts. The other draft reads left the facade for
-	// workflowdrafts.Service (rowreads.Drafts serves them to the store roles),
-	// whose TestReads_AreScopedThroughAuthz pins their org scope.
-	"GetUsableWorkflowBySlug": readRepoChecks,
+	// The draft reads left the facade for workflowdrafts.Service
+	// (rowreads.Drafts serves them to the store roles), whose
+	// TestReads_AreScopedThroughAuthz pins their org scope.
 
-	// Deprecated chat read forwarders retain the store's owner scope; callers
-	// must decide each row's org visibility before showing or acting on it.
-	"GetChatWithUserCheck":     readCallersFilter,
-	"ListArchivedChats":        readCallersFilter,
-	"ListChats":                readCallersFilter,
-	"SearchChats":              readCallersFilter,
-	"ListMainWorktreesForUser": readCallersFilter,
-	"ListProjects":             readCallersFilter,
-	"ListRuns":                 readCallersFilter,
+	// GetChatWithUserCheck, ListArchivedChats, ListChats and SearchChats left
+	// the facade for store.ChatsWithActivityExtStore (chataccess serves the
+	// owner check): their callers still decide each row through authz.
 	// The takeover decides each offer: its offeree and offerer must be live
 	// members of its org, or an admin of it asked (internal/orgtakeover).
 	// The inbox's P11 notices (inbox_automation_notices.go): each row is the
@@ -68,39 +40,44 @@ var userScopedReads = map[string]string{
 	// "Recently deleted": ProjectService decides each row again with
 	// authz.ProjectDelete (its owner, a live member; or an admin of its org,
 	// asked fresh, once the owner left).
-	"ListUnlaunchedTriggerEvents": readCallersFilter,
-	// The inbox passes each incident through authz.Visible (itemReads.incident:
-	// its chat and its project) before showing it.
-	"ListAttentionIncidents":       readCallersFilter,
-	"GetUserUpdatesSince":          readCallersFilter,
-	"GetProjectByPathAndUser":      readCallersFilter,
-	"GetProjectByRemoteURLAndUser": readCallersFilter,
+	// ListAttentionIncidents left the facade for store.InboxDismissalExtStore:
+	// the inbox still passes each incident through authz.Visible
+	// (itemReads.incident: its chat and its project) before showing it.
+	// GetUserUpdatesSince and GetLatestUserUpdateSequence left the facade for
+	// internal/chatupdates (reads.go): the user stream still passes each
+	// update through its org gate, and the cursor is the caller's own.
+	// ListProjects, GetProjectByPathAndUser and GetProjectByRemoteURLAndUser
+	// left the facade for internal/rowreads (projects.go): still owner-scoped
+	// there, and every caller still decides each row through authz.
 
-	// GetPresetBySlugAndProject and ListPresetsByTag left the facade for
-	// internal/rowreads (presets.go): still keyed by a project the caller
-	// authorized first, and owner-scoped there (TestPresetRowsAreTheirOwnersOnly).
-	"ListUserPresetsByProject": readParentAuthorized,
-	"ListWorktrees":            readParentAuthorized,
-	// The caller's own connection, metadata only (the ciphertext is internal/credentials/connectionvault's
-	// alone): the trigger paths resolve an activation's owner and its connection through it.
-	"GetConnection":               readPersonal,
-	"GetIntegrationAccessSubject": readPersonal,
-	// Whether the caller's own grants reach a repository: PullRequestRecordService's gate.
-	"GetLatestUserUpdateSequence": readPersonal,
+	// GetPresetBySlugAndProject, ListPresetsByTag and ListUserPresetsByProject
+	// left the facade for internal/rowreads (presets.go): still keyed by a
+	// project the caller authorized first, and owner-scoped there
+	// (TestPresetRowsAreTheirOwnersOnly).
+	// ListWorktrees (keyed by a project the caller authorized first) and
+	// ListMainWorktreesForUser (every caller decides the rows) left the facade
+	// for internal/rowreads (worktrees.go), unchanged.
+	// ListRuns left the facade for internal/rowreads (runs.go); every caller
+	// still decides the rows through authz.
+	// GetConnection (the caller's own connection, metadata only) and
+	// GetIntegrationAccessSubject left the facade for internal/rowreads
+	// (connections.go), still personal: the trigger paths resolve an
+	// activation's owner and its connection through them.
 	// GetPresetBySlug, GetSetting, GetSettingValue, ListSettings and
 	// ListSettingsByKey left the facade for internal/rowreads (presets.go,
 	// settings.go): still personal, and owner-scoped there
 	// (TestSettingRowsAreTheirOwnersOnly, TestPresetRowsAreTheirOwnersOnly).
-	"ListVisibilityOverrides": readPersonal,
+	// ListVisibilityOverrides left for internal/rowreads (visibility.go) the
+	// same way (TestVisibilityOverridesAreTheirOwnersOnly).
 
 	// The machine-registry reads (ListDaemonsByMachineFingerprint, which the
-	// registration resolver authorizes match by match with CanWriteMachine,
+	// registration resolver authorizes match by match with CanWriteMachine
+	// and restricts adoption to the credential's org,
 	// and the orgless IsDaemonAttached, ListAttachedDaemonIDsForUser,
 	// ListDaemonLocalModels, ListDaemonStorageState, ListDaemonsByUserID and
 	// ListFreshDaemonAttachmentsForUser) left the facade for internal/rowreads
 	// (daemons.go): still keyed by the caller's own user id, and owner-scoped
 	// there (TestDaemonRegistryReadsAreTheirOwnersOnly).
-	"FiringsSinceLastSuccess": readOrgless,
 }
 
 var (

@@ -9,7 +9,34 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+
+	"github.com/reliant-labs/forge/pkg/forgepb"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
+
+	_ "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
+
+// codegenName is the name forge derives a service's generated names from:
+// its (forge.v1.service).codegen_name when it sets one
+// (reliant.v1.MemoryService -> Memories), else the service itself.
+func codegenName(service string) string {
+	d, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(service))
+	if err != nil {
+		return service
+	}
+	opts, _ := d.Options().(*descriptorpb.ServiceOptions)
+	if opts == nil {
+		return service
+	}
+	so, _ := proto.GetExtension(opts, forgepb.E_Service).(*forgepb.ServiceOptions)
+	if n := so.GetCodegenName(); n != "" {
+		return n
+	}
+	return service
+}
 
 // The default alert rules of an env built from this project (`forge env shape
 // <env>`: dev, demo) are assembled by forge from the alert-service parts under
@@ -131,7 +158,7 @@ func TestEveryServedServiceHasItsAlertInventoryPart(t *testing.T) {
 		if file != want {
 			t.Errorf("%s: alert name %q does not match its file name (want %s)", file, p.Alert.Name, want)
 		}
-		if name := alertServiceName(p.Alert.RPCService); name != p.Alert.Name {
+		if name := alertServiceName(codegenName(p.Alert.RPCService)); name != p.Alert.Name {
 			t.Errorf("%s: name %q is not the one derived from rpc_service %q (%q)", file, p.Alert.Name, p.Alert.RPCService, name)
 		}
 		if !served[p.Alert.RPCService] {
@@ -149,7 +176,7 @@ func TestEveryServedServiceHasItsAlertInventoryPart(t *testing.T) {
 		switch files := byService[s]; len(files) {
 		case 1:
 		case 0:
-			t.Errorf("%s is served but has no deploy/observability/spec/alert-service-%s_gen.json: run task generate:forge", s, alertServiceName(s))
+			t.Errorf("%s is served but has no deploy/observability/spec/alert-service-%s_gen.json: run task generate:forge", s, alertServiceName(codegenName(s)))
 		default:
 			sort.Strings(files)
 			t.Errorf("%s has %d alert-service parts, want 1: %v", s, len(files), files)

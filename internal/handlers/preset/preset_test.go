@@ -25,7 +25,7 @@ import (
 
 // setupTestPresetService creates a database and preset service for testing.
 // Returns the service, repo, userID, and projectID.
-func setupTestPresetService(t *testing.T) (*Service, *db.Repo, string, string) {
+func setupTestPresetService(t *testing.T) (*Service, *db.TestDB, string, string) {
 	t.Helper()
 
 	repo := db.NewTestRepo(t)
@@ -34,7 +34,7 @@ func setupTestPresetService(t *testing.T) (*Service, *db.Repo, string, string) {
 	projectID := uuid.New().String()
 	now := time.Now().UTC()
 
-	err := repo.CreateProject(context.Background(), &db.Project{
+	err := rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -52,7 +52,7 @@ func setupTestPresetService(t *testing.T) (*Service, *db.Repo, string, string) {
 }
 
 // insertStoredPresets inserts project presets into the project_configs table.
-func insertStoredPresets(t *testing.T, repo *db.Repo, projectID string, presets []cfg.StoredPreset) {
+func insertStoredPresets(t *testing.T, repo *db.TestDB, projectID string, presets []cfg.StoredPreset) {
 	t.Helper()
 	presetsJSON, err := json.Marshal(presets)
 	if err != nil {

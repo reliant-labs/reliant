@@ -58,18 +58,19 @@ type Daemons interface {
 }
 
 // Lifecycle applies a control-plane lifecycle event to a registry row, newest
-// wins, refusing an event with no daemon id or no time. *db.Repo satisfies it.
+// wins, refusing an event with no daemon id or no time. rowreads.Reads
+// satisfies it.
 type Lifecycle interface {
 	ApplyDaemonLifecycle(ctx context.Context, lc core.DaemonLifecycleUpdate) (bool, error)
 }
 
 // UserUpdates writes a user update and tells the open clients.
-// *db.Repo satisfies it.
+// chatupdates.Service satisfies it.
 type UserUpdates interface {
 	CreateUserUpdate(ctx context.Context, update *core.UserUpdate) error
 }
 
-// TxRunner opens the transaction a write runs in. *db.Repo satisfies it.
+// TxRunner opens the transaction a write runs in. *orm.Client satisfies it.
 type TxRunner interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }

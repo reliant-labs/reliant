@@ -102,7 +102,7 @@ func TestCallLLM_SignedThinkingTurn_IsKeptNotReportedAsEmpty(t *testing.T) {
 	// It must NOT be reported as an empty provider response. That error is for
 	// turns that genuinely produced nothing; using it here is what told the
 	// user to resend into a loop that could not converge.
-	updates, err := h.Repo().GetLatestNonMessageUpdatesPerEntity(ctx, chat.ID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, h.Repo().ORM(), chat.ID)
 	require.NoError(t, err)
 	for _, u := range updates {
 		var p map[string]interface{}

@@ -34,6 +34,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   useParams: () => ({}),
   useSearch: () => ({}),
+  useLocation: () => ({ pathname: "/forge/p/shop/observability/dashboards" }),
   useNavigate: () => vi.fn(),
 }));
 // The dashboards page reads its project and environments from the console (forge's reads, P4.2b).

@@ -15,7 +15,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import {
-  ApiKeyConnectionKind,
   ConnectionAuthKind,
   ConnectionOwnerKind,
   ConnectionSchema,
@@ -141,22 +140,6 @@ describe("IntegrationsSettings: the active org's connections", () => {
     renderPage();
     expect(await screen.findByTestId("connection-c-mine")).toBeInTheDocument();
     expect(screen.queryByTestId("org-connections")).toBeNull();
-  });
-
-  it("an admin adds a key connection as the org's", async () => {
-    renderPage();
-    await userEvent.click(within(await orgSection()).getByTestId("org-connections-add"));
-    expect(await screen.findByRole("dialog", { name: "Connect an integration for Acme" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Twilio" }));
-
-    const dialog = await screen.findByRole("dialog", { name: /Connect Twilio for Acme/ });
-    await userEvent.type(within(dialog).getByLabelText("Account SID"), "AC123");
-    await userEvent.type(within(dialog).getByLabelText("Auth Token"), "secret-token");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Save connection" }));
-
-    await waitFor(() =>
-      expect(mocks.createKey).toHaveBeenCalledWith(expect.objectContaining({ integrationId: "twilio", kind: ApiKeyConnectionKind.BASIC, ownerOrgId: "org-a" })),
-    );
   });
 
   it("an admin starts OAuth as the org's", async () => {

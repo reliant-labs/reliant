@@ -197,8 +197,11 @@ func (x *IntegrationManifest) GetFeature() string {
 type McpBackend struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Url is the https streamable-HTTP endpoint. Its host must be covered by
-	// connection.base_url or allowed_hosts. For mcp_oauth it is also the RFC
-	// 8707 resource.
+	// connection.base_url or allowed_hosts. Path segments may interpolate
+	// declared connection params, {{ connection.params.<name> }} (a
+	// per-connection workspace), rendered with each connection's params; the
+	// host stays literal. For mcp_oauth the rendered url is also the RFC 8707
+	// resource.
 	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
 	// Transport is "streamable_http" (the default and only value).
 	Transport string `protobuf:"bytes,2,opt,name=transport,proto3" json:"transport,omitempty"`
@@ -379,7 +382,20 @@ type McpToolOverride struct {
 	// array's items ("attachments[].content"). The agent sees the rewritten
 	// schema, and the go:mcp executor turns what the agent sent back into what
 	// the vendor takes before calling it.
-	Params        map[string]*McpParamOverride `protobuf:"bytes,10,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Params map[string]*McpParamOverride `protobuf:"bytes,10,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// DispatchParam names the argument carrying the full vendor name of
+	// another snapshot tool the call dispatches to (a vendor's generic
+	// call-tool). Per call, such an action is a read only when that argument
+	// names a snapshot tool that this backend classifies as a read; any other
+	// value (an unknown tool, a write, a missing or non-string argument)
+	// leaves it a write. Its load-time class stays a write (fail closed). The
+	// argument must be a string property of the tool's input schema.
+	DispatchParam string `protobuf:"bytes,11,opt,name=dispatch_param,json=dispatchParam,proto3" json:"dispatch_param,omitempty"`
+	// Deprecated tools remain available by exact name only.
+	Deprecated string `protobuf:"bytes,12,opt,name=deprecated,proto3" json:"deprecated,omitempty"`
+	// ParamDefaults supplies explicit top-level argument defaults, applied to
+	// the action schema and resolved before confirmation and execution.
+	ParamDefaults *structpb.Struct `protobuf:"bytes,13,opt,name=param_defaults,json=paramDefaults,proto3" json:"param_defaults,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -484,6 +500,27 @@ func (x *McpToolOverride) GetParams() map[string]*McpParamOverride {
 	return nil
 }
 
+func (x *McpToolOverride) GetDispatchParam() string {
+	if x != nil {
+		return x.DispatchParam
+	}
+	return ""
+}
+
+func (x *McpToolOverride) GetDeprecated() string {
+	if x != nil {
+		return x.Deprecated
+	}
+	return ""
+}
+
+func (x *McpToolOverride) GetParamDefaults() *structpb.Struct {
+	if x != nil {
+		return x.ParamDefaults
+	}
+	return nil
+}
+
 // McpParamOverride rewrites one property of an MCP tool's input. Exactly one
 // source is set.
 type McpParamOverride struct {
@@ -578,7 +615,16 @@ type McpAttachmentParam struct {
 	Encoding string `protobuf:"bytes,4,opt,name=encoding,proto3" json:"encoding,omitempty"`
 	// MaxBytes caps one attachment's size before encoding: 1..26214400
 	// (25 MiB), default 26214400.
-	MaxBytes      int64 `protobuf:"varint,5,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	MaxBytes int64 `protobuf:"varint,5,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	// PathParam, when set, is a second agent-facing property beside `param`
+	// that names a file on the chat's machine instead of a chat attachment:
+	// an absolute path, or one relative to the chat's workspace. The agent
+	// passes exactly one of the two, so neither is required on its own (the
+	// vendor property's place in `required` is dropped). The executor reads
+	// the file through the chat's daemon, under the same cap and encoding,
+	// fills `filename` and `mime_type` from its name, and drops `path_param`.
+	// Empty: only attachment ids are taken.
+	PathParam     string `protobuf:"bytes,6,opt,name=path_param,json=pathParam,proto3" json:"path_param,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -646,6 +692,13 @@ func (x *McpAttachmentParam) GetMaxBytes() int64 {
 		return x.MaxBytes
 	}
 	return 0
+}
+
+func (x *McpAttachmentParam) GetPathParam() string {
+	if x != nil {
+		return x.PathParam
+	}
+	return ""
 }
 
 // McpToolSnapshot is one tool as the vendor's tools/list described it.
@@ -2069,9 +2122,14 @@ type ReliantTokenMint struct {
 	// Scopes are the forge access-token scopes the token carries ("vuln:read"),
 	// the least the integration needs. The control plane clips them to what the
 	// person holds and refuses a token left with none.
-	Scopes        []string `protobuf:"bytes,1,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Scopes []string `protobuf:"bytes,1,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	// OptionalScopes are scopes the token also carries when the person holds
+	// them ("deploy:read" for the release events of reliant_cloud): asked for
+	// at the mint and clipped like scopes, but a person without one still
+	// connects, and what needs it is left out. Never one of scopes.
+	OptionalScopes []string `protobuf:"bytes,2,rep,name=optional_scopes,json=optionalScopes,proto3" json:"optional_scopes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ReliantTokenMint) Reset() {
@@ -2107,6 +2165,13 @@ func (*ReliantTokenMint) Descriptor() ([]byte, []int) {
 func (x *ReliantTokenMint) GetScopes() []string {
 	if x != nil {
 		return x.Scopes
+	}
+	return nil
+}
+
+func (x *ReliantTokenMint) GetOptionalScopes() []string {
+	if x != nil {
+		return x.OptionalScopes
 	}
 	return nil
 }
@@ -2180,8 +2245,15 @@ func (x *BasicAuth) GetUsernameParam() string {
 // registers with the connections layer; no connection row is stored. A
 // deployment that registered none lists the method as unavailable.
 type DelegatedAuth struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Broker        string                 `protobuf:"bytes,1,opt,name=broker,proto3" json:"broker,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Broker string                 `protobuf:"bytes,1,opt,name=broker,proto3" json:"broker,omitempty"`
+	// Scopes are the access scopes the authority grants ("obs:read"). Empty:
+	// it stands in for a connection to the whole integration, triggers and
+	// pickers included (GitHub's). Set: it serves ONLY the actions whose
+	// required_scopes it covers, and is not a way to connect: the
+	// integration's connect methods, its triggers and every other action
+	// resolve and show exactly as though it were not declared.
+	Scopes        []string `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2221,6 +2293,13 @@ func (x *DelegatedAuth) GetBroker() string {
 		return x.Broker
 	}
 	return ""
+}
+
+func (x *DelegatedAuth) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
 }
 
 // ConnectionParam is one non-secret per-connection setting.
@@ -2340,8 +2419,16 @@ type IdentityProbe struct {
 	SenderId string `protobuf:"bytes,9,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"`
 	// McpTool, for mcp_oauth only, names a no-argument tool of the MCP server
 	// whose result identifies the account; ok, external_id and label are then
-	// CEL over that result instead of an HTTP response.
-	McpTool       string `protobuf:"bytes,10,opt,name=mcp_tool,json=mcpTool,proto3" json:"mcp_tool,omitempty"`
+	// CEL over that result instead of an HTTP response, with
+	// `connection.params` the connection's params (an mcp.url that names the
+	// account, as a workspace segment, may be identified by its param).
+	McpTool string `protobuf:"bytes,10,opt,name=mcp_tool,json=mcpTool,proto3" json:"mcp_tool,omitempty"`
+	// Body is a literal JSON object sent as the request body, with
+	// Content-Type: application/json, for providers whose "who am I" is a
+	// POST (a GraphQL API's viewer query). It needs method POST and is never
+	// templated: no string in it, key or value, may contain {{. Encoded, it is
+	// at most 8 KiB. Unset, the probe sends no body.
+	Body          *structpb.Value `protobuf:"bytes,11,opt,name=body,proto3" json:"body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2446,6 +2533,13 @@ func (x *IdentityProbe) GetMcpTool() string {
 	return ""
 }
 
+func (x *IdentityProbe) GetBody() *structpb.Value {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
 // ActionSpec is one operation: usable as a workflow node and, optionally, as
 // an agent tool, with one parameter schema and one output schema.
 type ActionSpec struct {
@@ -2492,9 +2586,14 @@ type ActionSpec struct {
 	// through an approval card before every call). Hand-written actions may
 	// set it; the loader sets it on derived actions from mcp.confirm and
 	// tools[name].confirm.
-	Confirm       string `protobuf:"bytes,16,opt,name=confirm,proto3" json:"confirm,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Confirm string `protobuf:"bytes,16,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	// RequiredScopes are the access scopes the action needs ("obs:read"). A
+	// delegated method that declares scopes serves the action only when they
+	// cover every one; an action that names none is never served by such a
+	// method.
+	RequiredScopes []string `protobuf:"bytes,17,rep,name=required_scopes,json=requiredScopes,proto3" json:"required_scopes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ActionSpec) Reset() {
@@ -2639,6 +2738,13 @@ func (x *ActionSpec) GetConfirm() string {
 	return ""
 }
 
+func (x *ActionSpec) GetRequiredScopes() []string {
+	if x != nil {
+		return x.RequiredScopes
+	}
+	return nil
+}
+
 // ToolSpec controls exposing an action to agents as a tool.
 type ToolSpec struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
@@ -2654,9 +2760,15 @@ type ToolSpec struct {
 	// exactly still gets it, so a workflow written before keeps working. The
 	// action itself is unaffected: a workflow action node still runs it. The
 	// text says what replaces the tool, e.g. "Use gmail__send_message.".
-	Deprecated    string `protobuf:"bytes,4,opt,name=deprecated,proto3" json:"deprecated,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Deprecated string `protobuf:"bytes,4,opt,name=deprecated,proto3" json:"deprecated,omitempty"`
+	// FileWriteParams names the action's top-level string params that, when a
+	// call sets one, write a file on the chat's machine (gmail's attachment.get
+	// `save_to`). Such a call asks for approval as a mutating one does, even
+	// when the action does not mutate: writing to the user's disk is what the
+	// permission layer guards, as it does for save_attachment.
+	FileWriteParams []string `protobuf:"bytes,5,rep,name=file_write_params,json=fileWriteParams,proto3" json:"file_write_params,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ToolSpec) Reset() {
@@ -2715,6 +2827,13 @@ func (x *ToolSpec) GetDeprecated() string {
 		return x.Deprecated
 	}
 	return ""
+}
+
+func (x *ToolSpec) GetFileWriteParams() []string {
+	if x != nil {
+		return x.FileWriteParams
+	}
+	return nil
 }
 
 // HttpRequestSpec is the declarative request template. String values may embed
@@ -3541,7 +3660,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"ToolsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
 	"\x05value\x18\x02 \x01(\v2\x1b.reliant.v1.McpToolOverrideR\x05value:\x028\x01B\x14\n" +
-	"\x12_trust_annotations\"\xac\x03\n" +
+	"\x12_trust_annotations\"\xb3\x04\n" +
 	"\x0fMcpToolOverride\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\ttool_name\x18\x02 \x01(\tR\btoolName\x12\x1d\n" +
@@ -3553,7 +3672,12 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\x04tags\x18\b \x03(\tR\x04tags\x12\x18\n" +
 	"\aconfirm\x18\t \x01(\tR\aconfirm\x12?\n" +
 	"\x06params\x18\n" +
-	" \x03(\v2'.reliant.v1.McpToolOverride.ParamsEntryR\x06params\x1aW\n" +
+	" \x03(\v2'.reliant.v1.McpToolOverride.ParamsEntryR\x06params\x12%\n" +
+	"\x0edispatch_param\x18\v \x01(\tR\rdispatchParam\x12\x1e\n" +
+	"\n" +
+	"deprecated\x18\f \x01(\tR\n" +
+	"deprecated\x12>\n" +
+	"\x0eparam_defaults\x18\r \x01(\v2\x17.google.protobuf.StructR\rparamDefaults\x1aW\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
 	"\x05value\x18\x02 \x01(\v2\x1c.reliant.v1.McpParamOverrideR\x05value:\x028\x01B\n" +
@@ -3561,13 +3685,15 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\b_mutates\"g\n" +
 	"\x10McpParamOverride\x12I\n" +
 	"\x0ffrom_attachment\x18\x01 \x01(\v2\x1e.reliant.v1.McpAttachmentParamH\x00R\x0efromAttachmentB\b\n" +
-	"\x06source\"\x9c\x01\n" +
+	"\x06source\"\xbb\x01\n" +
 	"\x12McpAttachmentParam\x12\x14\n" +
 	"\x05param\x18\x01 \x01(\tR\x05param\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\x12\x1b\n" +
 	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12\x1a\n" +
 	"\bencoding\x18\x04 \x01(\tR\bencoding\x12\x1b\n" +
-	"\tmax_bytes\x18\x05 \x01(\x03R\bmaxBytes\"\x99\x02\n" +
+	"\tmax_bytes\x18\x05 \x01(\x03R\bmaxBytes\x12\x1d\n" +
+	"\n" +
+	"path_param\x18\x06 \x01(\tR\tpathParam\"\x99\x02\n" +
 	"\x0fMcpToolSnapshot\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -3701,21 +3827,23 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06prefix\x18\x03 \x01(\tR\x06prefix\x12\x14\n" +
 	"\x05label\x18\x04 \x01(\tR\x05label\x12A\n" +
-	"\rreliant_token\x18\x05 \x01(\v2\x1c.reliant.v1.ReliantTokenMintR\freliantToken\"*\n" +
+	"\rreliant_token\x18\x05 \x01(\v2\x1c.reliant.v1.ReliantTokenMintR\freliantToken\"S\n" +
 	"\x10ReliantTokenMint\x12\x16\n" +
-	"\x06scopes\x18\x01 \x03(\tR\x06scopes\"\x80\x01\n" +
+	"\x06scopes\x18\x01 \x03(\tR\x06scopes\x12'\n" +
+	"\x0foptional_scopes\x18\x02 \x03(\tR\x0eoptionalScopes\"\x80\x01\n" +
 	"\tBasicAuth\x12%\n" +
 	"\x0eusername_label\x18\x01 \x01(\tR\rusernameLabel\x12%\n" +
 	"\x0epassword_label\x18\x02 \x01(\tR\rpasswordLabel\x12%\n" +
-	"\x0eusername_param\x18\x03 \x01(\tR\rusernameParam\"'\n" +
+	"\x0eusername_param\x18\x03 \x01(\tR\rusernameParam\"?\n" +
 	"\rDelegatedAuth\x12\x16\n" +
-	"\x06broker\x18\x01 \x01(\tR\x06broker\"\xa9\x01\n" +
+	"\x06broker\x18\x01 \x01(\tR\x06broker\x12\x16\n" +
+	"\x06scopes\x18\x02 \x03(\tR\x06scopes\"\xa9\x01\n" +
 	"\x0fConnectionParam\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x18\n" +
 	"\apattern\x18\x04 \x01(\tR\apattern\x12#\n" +
-	"\rdefault_value\x18\x05 \x01(\tR\fdefaultValue\"\xef\x02\n" +
+	"\rdefault_value\x18\x05 \x01(\tR\fdefaultValue\"\x9b\x03\n" +
 	"\rIdentityProbe\x12\x16\n" +
 	"\x06method\x18\x01 \x01(\tR\x06method\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x12\n" +
@@ -3728,10 +3856,11 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\rroutes_events\x18\b \x01(\bR\froutesEvents\x12\x1b\n" +
 	"\tsender_id\x18\t \x01(\tR\bsenderId\x12\x19\n" +
 	"\bmcp_tool\x18\n" +
-	" \x01(\tR\amcpTool\x1a:\n" +
+	" \x01(\tR\amcpTool\x12*\n" +
+	"\x04body\x18\v \x01(\v2\x16.google.protobuf.ValueR\x04body\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x97\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc0\x04\n" +
 	"\n" +
 	"ActionSpec\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
@@ -3751,14 +3880,16 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\vparam_order\x18\x0e \x03(\tR\n" +
 	"paramOrder\x12\x19\n" +
 	"\bmcp_tool\x18\x0f \x01(\tR\amcpTool\x12\x18\n" +
-	"\aconfirm\x18\x10 \x01(\tR\aconfirm\"j\n" +
+	"\aconfirm\x18\x10 \x01(\tR\aconfirm\x12'\n" +
+	"\x0frequired_scopes\x18\x11 \x03(\tR\x0erequiredScopes\"\x96\x01\n" +
 	"\bToolSpec\x12\x16\n" +
 	"\x06expose\x18\x01 \x01(\bR\x06expose\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
 	"\x04tags\x18\x03 \x03(\tR\x04tags\x12\x1e\n" +
 	"\n" +
 	"deprecated\x18\x04 \x01(\tR\n" +
-	"deprecated\"\xd0\x06\n" +
+	"deprecated\x12*\n" +
+	"\x11file_write_params\x18\x05 \x03(\tR\x0ffileWriteParams\"\xd0\x06\n" +
 	"\x0fHttpRequestSpec\x12\x16\n" +
 	"\x06method\x18\x01 \x01(\tR\x06method\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x12\n" +
@@ -3911,56 +4042,58 @@ var file_reliant_v1_integration_proto_depIdxs = []int32{
 	34, // 5: reliant.v1.McpBackend.tools:type_name -> reliant.v1.McpBackend.ToolsEntry
 	5,  // 6: reliant.v1.McpBackend.snapshot:type_name -> reliant.v1.McpToolSnapshot
 	35, // 7: reliant.v1.McpToolOverride.params:type_name -> reliant.v1.McpToolOverride.ParamsEntry
-	4,  // 8: reliant.v1.McpParamOverride.from_attachment:type_name -> reliant.v1.McpAttachmentParam
-	46, // 9: reliant.v1.McpToolSnapshot.input_schema:type_name -> google.protobuf.Struct
-	46, // 10: reliant.v1.McpToolSnapshot.output_schema:type_name -> google.protobuf.Struct
-	6,  // 11: reliant.v1.McpToolSnapshot.annotations:type_name -> reliant.v1.McpToolAnnotations
-	46, // 12: reliant.v1.TypeSpec.value:type_name -> google.protobuf.Struct
-	8,  // 13: reliant.v1.TypeSpec.options:type_name -> reliant.v1.TypeOptionsSpec
-	36, // 14: reliant.v1.TypeOptionsSpec.params:type_name -> reliant.v1.TypeOptionsSpec.ParamsEntry
-	37, // 15: reliant.v1.TypeOptionsSpec.annotations:type_name -> reliant.v1.TypeOptionsSpec.AnnotationsEntry
-	9,  // 16: reliant.v1.TypeOptionsSpec.warnings:type_name -> reliant.v1.TypeWarningSpec
-	10, // 17: reliant.v1.TypeOptionsSpec.paging:type_name -> reliant.v1.TypeOptionsPaging
-	38, // 18: reliant.v1.TypeOptionsSpec.scope:type_name -> reliant.v1.TypeOptionsSpec.ScopeEntry
-	12, // 19: reliant.v1.TypeOptionsSpec.resolve:type_name -> reliant.v1.TypeResolveSpec
-	39, // 20: reliant.v1.TypeResolveSpec.params:type_name -> reliant.v1.TypeResolveSpec.ParamsEntry
-	40, // 21: reliant.v1.ConnectionSpec.default_headers:type_name -> reliant.v1.ConnectionSpec.DefaultHeadersEntry
-	15, // 22: reliant.v1.ConnectionSpec.auth:type_name -> reliant.v1.AuthMethod
-	23, // 23: reliant.v1.ConnectionSpec.connection_params:type_name -> reliant.v1.ConnectionParam
-	24, // 24: reliant.v1.ConnectionSpec.probe:type_name -> reliant.v1.IdentityProbe
-	14, // 25: reliant.v1.ConnectionSpec.use:type_name -> reliant.v1.ConnectionUse
-	17, // 26: reliant.v1.AuthMethod.oauth2:type_name -> reliant.v1.OAuth2Auth
-	19, // 27: reliant.v1.AuthMethod.api_key:type_name -> reliant.v1.ApiKeyAuth
-	21, // 28: reliant.v1.AuthMethod.basic:type_name -> reliant.v1.BasicAuth
-	22, // 29: reliant.v1.AuthMethod.delegated:type_name -> reliant.v1.DelegatedAuth
-	16, // 30: reliant.v1.AuthMethod.mcp_oauth:type_name -> reliant.v1.McpOAuthAuth
-	41, // 31: reliant.v1.McpOAuthAuth.authorize_params:type_name -> reliant.v1.McpOAuthAuth.AuthorizeParamsEntry
-	42, // 32: reliant.v1.OAuth2Auth.authorize_params:type_name -> reliant.v1.OAuth2Auth.AuthorizeParamsEntry
-	18, // 33: reliant.v1.OAuth2Auth.revoke:type_name -> reliant.v1.RevokeSpec
-	20, // 34: reliant.v1.ApiKeyAuth.reliant_token:type_name -> reliant.v1.ReliantTokenMint
-	43, // 35: reliant.v1.IdentityProbe.headers:type_name -> reliant.v1.IdentityProbe.HeadersEntry
-	26, // 36: reliant.v1.ActionSpec.tool:type_name -> reliant.v1.ToolSpec
-	46, // 37: reliant.v1.ActionSpec.params:type_name -> google.protobuf.Struct
-	27, // 38: reliant.v1.ActionSpec.request:type_name -> reliant.v1.HttpRequestSpec
-	31, // 39: reliant.v1.ActionSpec.output:type_name -> reliant.v1.OutputSpec
-	44, // 40: reliant.v1.HttpRequestSpec.query:type_name -> reliant.v1.HttpRequestSpec.QueryEntry
-	45, // 41: reliant.v1.HttpRequestSpec.headers:type_name -> reliant.v1.HttpRequestSpec.HeadersEntry
-	47, // 42: reliant.v1.HttpRequestSpec.body:type_name -> google.protobuf.Value
-	29, // 43: reliant.v1.HttpRequestSpec.pagination:type_name -> reliant.v1.PaginationSpec
-	30, // 44: reliant.v1.HttpRequestSpec.errors:type_name -> reliant.v1.ErrorRule
-	28, // 45: reliant.v1.HttpRequestSpec.fan_out:type_name -> reliant.v1.FanOutSpec
-	27, // 46: reliant.v1.FanOutSpec.request:type_name -> reliant.v1.HttpRequestSpec
-	46, // 47: reliant.v1.OutputSpec.schema:type_name -> google.protobuf.Struct
-	33, // 48: reliant.v1.TriggerSpec.attributes:type_name -> reliant.v1.TriggerAttribute
-	46, // 49: reliant.v1.TriggerSpec.data:type_name -> google.protobuf.Struct
-	2,  // 50: reliant.v1.McpBackend.ToolsEntry.value:type_name -> reliant.v1.McpToolOverride
-	3,  // 51: reliant.v1.McpToolOverride.ParamsEntry.value:type_name -> reliant.v1.McpParamOverride
-	11, // 52: reliant.v1.TypeOptionsSpec.ScopeEntry.value:type_name -> reliant.v1.TypeScopeSpec
-	53, // [53:53] is the sub-list for method output_type
-	53, // [53:53] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	46, // 8: reliant.v1.McpToolOverride.param_defaults:type_name -> google.protobuf.Struct
+	4,  // 9: reliant.v1.McpParamOverride.from_attachment:type_name -> reliant.v1.McpAttachmentParam
+	46, // 10: reliant.v1.McpToolSnapshot.input_schema:type_name -> google.protobuf.Struct
+	46, // 11: reliant.v1.McpToolSnapshot.output_schema:type_name -> google.protobuf.Struct
+	6,  // 12: reliant.v1.McpToolSnapshot.annotations:type_name -> reliant.v1.McpToolAnnotations
+	46, // 13: reliant.v1.TypeSpec.value:type_name -> google.protobuf.Struct
+	8,  // 14: reliant.v1.TypeSpec.options:type_name -> reliant.v1.TypeOptionsSpec
+	36, // 15: reliant.v1.TypeOptionsSpec.params:type_name -> reliant.v1.TypeOptionsSpec.ParamsEntry
+	37, // 16: reliant.v1.TypeOptionsSpec.annotations:type_name -> reliant.v1.TypeOptionsSpec.AnnotationsEntry
+	9,  // 17: reliant.v1.TypeOptionsSpec.warnings:type_name -> reliant.v1.TypeWarningSpec
+	10, // 18: reliant.v1.TypeOptionsSpec.paging:type_name -> reliant.v1.TypeOptionsPaging
+	38, // 19: reliant.v1.TypeOptionsSpec.scope:type_name -> reliant.v1.TypeOptionsSpec.ScopeEntry
+	12, // 20: reliant.v1.TypeOptionsSpec.resolve:type_name -> reliant.v1.TypeResolveSpec
+	39, // 21: reliant.v1.TypeResolveSpec.params:type_name -> reliant.v1.TypeResolveSpec.ParamsEntry
+	40, // 22: reliant.v1.ConnectionSpec.default_headers:type_name -> reliant.v1.ConnectionSpec.DefaultHeadersEntry
+	15, // 23: reliant.v1.ConnectionSpec.auth:type_name -> reliant.v1.AuthMethod
+	23, // 24: reliant.v1.ConnectionSpec.connection_params:type_name -> reliant.v1.ConnectionParam
+	24, // 25: reliant.v1.ConnectionSpec.probe:type_name -> reliant.v1.IdentityProbe
+	14, // 26: reliant.v1.ConnectionSpec.use:type_name -> reliant.v1.ConnectionUse
+	17, // 27: reliant.v1.AuthMethod.oauth2:type_name -> reliant.v1.OAuth2Auth
+	19, // 28: reliant.v1.AuthMethod.api_key:type_name -> reliant.v1.ApiKeyAuth
+	21, // 29: reliant.v1.AuthMethod.basic:type_name -> reliant.v1.BasicAuth
+	22, // 30: reliant.v1.AuthMethod.delegated:type_name -> reliant.v1.DelegatedAuth
+	16, // 31: reliant.v1.AuthMethod.mcp_oauth:type_name -> reliant.v1.McpOAuthAuth
+	41, // 32: reliant.v1.McpOAuthAuth.authorize_params:type_name -> reliant.v1.McpOAuthAuth.AuthorizeParamsEntry
+	42, // 33: reliant.v1.OAuth2Auth.authorize_params:type_name -> reliant.v1.OAuth2Auth.AuthorizeParamsEntry
+	18, // 34: reliant.v1.OAuth2Auth.revoke:type_name -> reliant.v1.RevokeSpec
+	20, // 35: reliant.v1.ApiKeyAuth.reliant_token:type_name -> reliant.v1.ReliantTokenMint
+	43, // 36: reliant.v1.IdentityProbe.headers:type_name -> reliant.v1.IdentityProbe.HeadersEntry
+	47, // 37: reliant.v1.IdentityProbe.body:type_name -> google.protobuf.Value
+	26, // 38: reliant.v1.ActionSpec.tool:type_name -> reliant.v1.ToolSpec
+	46, // 39: reliant.v1.ActionSpec.params:type_name -> google.protobuf.Struct
+	27, // 40: reliant.v1.ActionSpec.request:type_name -> reliant.v1.HttpRequestSpec
+	31, // 41: reliant.v1.ActionSpec.output:type_name -> reliant.v1.OutputSpec
+	44, // 42: reliant.v1.HttpRequestSpec.query:type_name -> reliant.v1.HttpRequestSpec.QueryEntry
+	45, // 43: reliant.v1.HttpRequestSpec.headers:type_name -> reliant.v1.HttpRequestSpec.HeadersEntry
+	47, // 44: reliant.v1.HttpRequestSpec.body:type_name -> google.protobuf.Value
+	29, // 45: reliant.v1.HttpRequestSpec.pagination:type_name -> reliant.v1.PaginationSpec
+	30, // 46: reliant.v1.HttpRequestSpec.errors:type_name -> reliant.v1.ErrorRule
+	28, // 47: reliant.v1.HttpRequestSpec.fan_out:type_name -> reliant.v1.FanOutSpec
+	27, // 48: reliant.v1.FanOutSpec.request:type_name -> reliant.v1.HttpRequestSpec
+	46, // 49: reliant.v1.OutputSpec.schema:type_name -> google.protobuf.Struct
+	33, // 50: reliant.v1.TriggerSpec.attributes:type_name -> reliant.v1.TriggerAttribute
+	46, // 51: reliant.v1.TriggerSpec.data:type_name -> google.protobuf.Struct
+	2,  // 52: reliant.v1.McpBackend.ToolsEntry.value:type_name -> reliant.v1.McpToolOverride
+	3,  // 53: reliant.v1.McpToolOverride.ParamsEntry.value:type_name -> reliant.v1.McpParamOverride
+	11, // 54: reliant.v1.TypeOptionsSpec.ScopeEntry.value:type_name -> reliant.v1.TypeScopeSpec
+	55, // [55:55] is the sub-list for method output_type
+	55, // [55:55] is the sub-list for method input_type
+	55, // [55:55] is the sub-list for extension type_name
+	55, // [55:55] is the sub-list for extension extendee
+	0,  // [0:55] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_integration_proto_init() }

@@ -40,19 +40,19 @@ func (e *triggerTestEnv) seedFiring(t *testing.T, triggerID string, at time.Time
 	if status != nil {
 		chatID := uuid.NewString()
 		workflow := "builtin://agent"
-		require.NoError(t, e.repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, Title: "run " + chatID[:6], ProjectID: e.projectID, UserID: e.userID,
 			WorkflowName: &workflow, WorkflowID: &chatID, State: db.ChatStateIdle,
 			CreatedAt: at, UpdatedAt: at, LastActive: at,
 		}))
-		_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: at})
+		_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: at})
 		require.NoError(t, err)
 		wf := &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: workflow, Thread: chatID, Status: *status, CreatedAt: at}
 		if status.State == core.WorkflowStateStopped {
 			done := at.Add(time.Minute)
 			wf.CompletedAt = &done
 		}
-		require.NoError(t, e.repo.CreateWorkflow(ctx, wf))
+		require.NoError(t, rowreads.WorkflowsOf(e.repo).CreateWorkflow(ctx, wf))
 		ev.ChatID = &chatID
 	}
 	created, err := rowreads.Of(e.repo).CreateTriggerEvent(ctx, ev)
@@ -253,7 +253,7 @@ func (e *triggerTestEnv) seedLaunchedChat(t *testing.T, kind core.TriggerEventKi
 	chatID := uuid.NewString()
 	now := time.Now().UTC()
 	workflow := "builtin://agent"
-	require.NoError(t, e.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "launched", ProjectID: e.projectID, UserID: e.userID,
 		WorkflowName: &workflow, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

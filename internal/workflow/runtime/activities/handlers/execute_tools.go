@@ -87,6 +87,9 @@ type toolExecutionContext struct {
 	// cpuWeight is the cpu.weight the run declared (RuntimeContext.CPUWeight),
 	// for the cgroups of the commands the call starts; 0 for none.
 	cpuWeight int
+	// cpuTier is the run's CPU tier (RuntimeContext.CPUTier), for the
+	// cgroup those go under; "" for none.
+	cpuTier string
 
 	// projectPathOverride allows sub-workflows to specify a different working directory
 	// When set, this path is used (rebased onto the call machine's checkout)
@@ -141,6 +144,7 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 		toolCallID:          toolCallID,
 		projectPathOverride: projectPathOverride,
 		cpuWeight:           runCPUWeightOf(ctx),
+		cpuTier:             runCPUTierOf(ctx),
 	}
 
 	// Load chat directly from chatID
@@ -283,6 +287,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
 		CPUWeight:        tec.cpuWeight,
+		CPUTier:          tec.cpuTier,
 	}
 }
 
@@ -357,6 +362,9 @@ type ExecuteToolsActivity struct {
 	// preemptionPoll is how often a preemptable call checks for mail; zero
 	// means preemptionPollInterval. Only tests set it.
 	preemptionPoll time.Duration
+	// folderClock times the waits for a group chat's folder
+	// (awaitAdvertisedFolder); zero is the real clock. Only tests set it.
+	folderClock folderClock
 	// chatProjects reads the projects attached to a chat, which a call's
 	// `project` can route it to (routeCallProject). Set by WithChatProjects;
 	// nil makes every chat its primary project alone.
@@ -516,6 +524,7 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	ctx = context.WithValue(ctx, runUserJWTKey{}, rtx.UserJWT)
 	// The run's CPU weight, for the cgroups of the commands its calls start.
 	ctx = context.WithValue(ctx, runCPUWeightKey{}, rtx.CPUWeight)
+	ctx = context.WithValue(ctx, runCPUTierKey{}, rtx.CPUTier)
 	protoArgs := model.GetExecuteToolsArgs(input.Node)
 	if protoArgs == nil {
 		return nil, fmt.Errorf("expected execute_tools node, got %s", model.NodeType(input.Node))
@@ -577,11 +586,15 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	if !isActivityRetry(attemptNumber) && !rtx.InterruptedTurn {
 		workspace = a.ensureBatchWorkspace(ctx, &rtx, resolvedToolCalls, func(call message.ToolCall) bool {
 			return responseToolSet[call.Name] || refusedByWorkflow[call.ID] != ""
-		})
+		}, advertisedFolder(protoArgs.GetResolvedToolCalls()))
 	}
 	// Never reinterpret calls generated for a group folder as primary-checkout
-	// calls, including when a pre-flight returned early or routing changed.
+	// calls, including when a pre-flight returned early or routing changed. A
+	// batch already blocked keeps its reason.
 	for _, call := range protoArgs.GetResolvedToolCalls() {
+		if workspace.blocked != "" {
+			break
+		}
 		if advertised := call.GetAdvertisedGroupFolder(); advertised != "" && !samePath(advertised, workspace.groupFolder) {
 			workspace.blocked = "The group folder advertised for this turn is unavailable. No machine tools ran. Obtain a fresh turn with the current working directory before trying again; do not replay these relative-path calls against the primary checkout."
 			break
@@ -1248,6 +1261,16 @@ func runCPUWeightOf(ctx context.Context) int {
 	return w
 }
 
+// runCPUTierKey carries the batch's RuntimeContext.CPUTier to each call.
+type runCPUTierKey struct{}
+
+// runCPUTierOf is the run's CPU tier the batch carries (runCPUTierKey); ""
+// for none.
+func runCPUTierOf(ctx context.Context) string {
+	tier, _ := ctx.Value(runCPUTierKey{}).(string)
+	return tier
+}
+
 // runUserJWTKey carries the batch's RuntimeContext.UserJWT to each call.
 type runUserJWTKey struct{}
 
@@ -1563,7 +1586,7 @@ func (a *ExecuteToolsActivity) upsertTerminalToolCall(
 	detached, cancel := detachedForTerminalWrite(ctx)
 	defer cancel()
 
-	if err := a.repo.RunTx(detached, orm.Serializable, func(txCtx context.Context) error {
+	if err := a.repo.RunTx(detached, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := a.upsertToolCallTx(txCtx, tec, status, opts); err != nil {
 			return err
 		}
@@ -2254,6 +2277,7 @@ func goMapToProtoStruct(data map[string]interface{}) *structpb.Struct {
 }
 
 // emitWorktreeRefetch emits a refetch signal for worktree changes after a file-mutating tool completes.
+// It says so (FilesOnly): no workspace was made, renamed or archived.
 func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *toolExecutionContext) {
 	if tec.chat == nil {
 		return
@@ -2280,6 +2304,7 @@ func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *too
 	err := a.updates.EmitUserRefetch(ctx, tec.chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{
 		ProjectID:  projectPtr,
 		WorktreeID: worktreePtr,
+		FilesOnly:  true,
 	})
 	if err != nil {
 		logging.WarnContext(ctx, "[ExecuteTools] Failed to emit worktree refetch", "error", err)

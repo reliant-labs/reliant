@@ -104,4 +104,15 @@ message IntegrationsConfig {
     env_var: "RELIANT_PR_RECORD_REPOSITORIES"
     description: "Comma-separated owner/name repositories whose pull requests are recorded (none records none)"
   }];
+
+  // The Linear OAuth app's webhook signing secret. Linear creates the app's
+  // webhook in every workspace that authorizes it, all signed with this one
+  // secret. Unset, Linear events are not received, Linear triggers are
+  // refused and no Linear team access is refreshed.
+  string linear_webhook_secret = 12 [(forge.v1.config) = {
+    env_var: "RELIANT_LINEAR_WEBHOOK_SECRET"
+    sensitive: true
+    optional: true
+    description: "Linear app webhook signing secret (unset: Linear events are not received)"
+  }];
 }

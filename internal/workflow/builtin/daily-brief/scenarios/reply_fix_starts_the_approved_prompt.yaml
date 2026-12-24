@@ -1,0 +1,39 @@
+name: reply_fix_starts_the_approved_prompt
+description: >-
+  A reply in the brief's chat ("fix 1") is a follow-up (workflow.continuation; a scenario starts it at the Q&A,
+  which is where the entry routes it). The agent answers and proposes the item's seed as a fix. The prompt is
+  shown in full, the person approves the card, and start_run starts exactly that prompt. Nothing is gathered.
+  The started chat is remembered as a routine fact, so the next briefs say a chat was started for the item.
+start_at: qa
+events:
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "I can start a fix chat for #1. A card below shows its prompt; nothing starts until you approve it."
+        actions:
+          - kind: fix
+            number: 1
+            item_key: "pr:acme/app#7"
+            prompt: "Fix the failing checks of pull request acme/app#7 (https://github.com/acme/app/pull/7), head 3f2a1c0d9e8b: check out its branch, reproduce the failure, fix the cause (never by skipping or weakening a test), and push to that branch."
+  - node: act.approve
+    output: {status: approved}
+  - node: act.start
+    output: {tool: start_run, is_error: false, data: {run_id: c-fix, chat_id: c-fix}}
+  - node: act_remember
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+expect:
+  outcome: completed
+  completed: [qa, qa_answer, qa_reply, act, act.show, act.approve, act.start, act.started, act_remember]
+  skipped: [qa_remember]
+  not_reached: [route, runs_failed, prs_mine, mail, synth, save_brief, notify, act.declined]
+  messages:
+    qa_reply:
+      content_contains: ["nothing starts until you approve it"]
+    act.show:
+      content_contains:
+        - "**Fix #1** (pr:acme/app#7): once you approve the card below, I start a new chat with exactly this prompt:"
+        - "> Fix the failing checks of pull request acme/app#7 (https://github.com/acme/app/pull/7), head 3f2a1c0d9e8b"
+    act.started:
+      content_contains: ["Started the fix chat for #1 (run c-fix)"]

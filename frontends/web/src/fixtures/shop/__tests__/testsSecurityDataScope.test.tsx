@@ -143,7 +143,7 @@ function expectFamilyOnScope(...rpcs: string[]) {
 
 describe("the console's Tests pages in a TransportScope", () => {
   it("summary", async () => {
-    const hrefs = { flaky: "/f", runs: "/r", run: (id: string) => `/r/${id}`, coverage: "/c" };
+    const hrefs = { flaky: "/f", runs: "/r", run: (id: string) => `/r/${id}`, test: (id: string) => `/f/${id}`, coverage: "/c" };
     renderScoped(<TestsOverviewView scope={SCOPE} hrefs={hrefs} now={demoNow()} />);
     expect(await screen.findByTestId("tests-headline-coverage", {}, { timeout: 15_000 })).toHaveTextContent("73.0%");
     expectFamilyOnScope("controlplane.v1.TestsService/GetTestSummary");

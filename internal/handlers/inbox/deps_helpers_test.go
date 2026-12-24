@@ -21,7 +21,7 @@ func noRecoveries() Recoveries {
 }
 
 // realDeps is Deps over a real database: its stores are the generated ones.
-func realDeps(repo *db.Repo) Deps {
+func realDeps(repo *db.TestDB) Deps {
 	pins, err := catalogpin.New(catalogpin.Deps{DB: repo.ORM()})
 	if err != nil {
 		panic(err)
@@ -51,29 +51,27 @@ func mockDeps(repo Repository) Deps {
 	case *MockRepository:
 		return Deps{Repo: r, Chats: &MockChats{}, ProjectRows: &MockProjectReader{}, Machines: &MockDaemonReader{}, Items: &MockItems{}, Firings: &MockFirings{}, Notices: &MockNotices{}, Registrations: &MockRegistrations{}, Storage: &MockStorage{}, Recoveries: noRecoveries(), Marks: &MockMarkDecisionStore{}}
 	}
-	o := repo.(interface{ ORM() *orm.Client }).ORM()
+	o := repo.(orm.Context)
 	return Deps{Repo: repo, Chats: store.NewChatsWithActivityExtStore(o), ProjectRows: store.NewProjectExtStore(o), Machines: store.NewDaemonExtStore(o), Items: store.NewInboxDismissalExtStore(o), Firings: store.NewTriggerEventExtStore(o), Notices: store.NewTriggerExtStore(o), Registrations: store.NewTriggerRegistrationExtStore(o), Storage: realStorage(repo), Recoveries: store.NewWorktreeRecoveryExtStore(o), Marks: store.NewWorktreeExtStore(o), Preferences: store.NewSettingExtStore(o)}
 }
 
 // realStorage is the sweep's store over a real repository, as the composition
 // root wires it.
 func realStorage(repo Repository) worktreesweep.Stores {
-	type sweepFacade interface {
-		ORM() *orm.Client
-		UpdateWorktreeCleanupMetadata(context.Context, string, *core.CleanupMetadata) error
+	type sweepRows interface {
+		orm.Context
 		ListAttachedDaemonIDsForUser(context.Context, string, time.Duration) ([]string, error)
-		TryAdvisoryLock(context.Context, int64) (func(), bool, error)
 		ListDaemonStorageState(context.Context, string) (map[string]string, error)
 	}
 	// The lease and disk-state reads are rowreads', as the composition root
 	// wires them.
-	var r sweepFacade
-	if facade, ok := any(repo).(*db.Repo); ok {
-		r = rowreads.WithRepo(facade)
+	var r sweepRows
+	if tdb, ok := any(repo).(*db.TestDB); ok {
+		r = rowreads.WithRepo(tdb)
 	} else {
-		r = repo.(sweepFacade)
+		r = repo.(sweepRows)
 	}
-	return worktreesweep.NewStores(r, store.NewWorktreeExtStore(r.ORM()))
+	return worktreesweep.NewStores(r, store.NewWorktreeExtStore(r))
 }
 
 // withDeps is WithInboxDeps with the recovery list and marked-worktree store

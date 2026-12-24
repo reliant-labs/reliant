@@ -442,6 +442,7 @@ triggers:
       events: [issues.opened]                    # "issues.*" or "*" also match
       match: {repository: {input: repos}}        # scope by an input: only the repositories the user picked. A plain value (repository: acme/app) must equal the attribute
     filter: "!('wontfix' in trigger.payload.data.issue.labels)"
+    rate_limit: {runs: 6, per: 1h}  # storm control: at most 6 runs per activation in any hour; see below
     inputs:
       issue_number: "{{ trigger.payload.data.issue.number }}"
     prompt: "Triage issue #{{ trigger.payload.data.issue.number }}: label it, ask for a repro if one is missing."
@@ -495,13 +496,21 @@ triggers:
 - **` + bt + `match: {attribute: {input: name}}` + bt + ` scopes a trigger by an input.** The event is routed only when its attribute is one of the input's values, so an event for any other repository is dropped before a firing is recorded. The attribute and the input must have the same type (` + bt + `repository` + bt + ` is a ` + bt + `github.repository` + bt + `; validation checks it), the input must not be one the trigger maps from the event, and it should be ` + bt + `required` + bt + `. It combines with literal ` + bt + `match:` + bt + ` entries and runs before ` + bt + `filter` + bt + `. Keep ` + bt + `filter` + bt + ` for what a scope cannot say: drafts, labels, trust. Do not write ` + bt + `trigger.payload.attributes.repository in trigger.activation.params.repos` + bt + ` in a filter; validation warns and points at ` + bt + `match:` + bt + `.
 - **Trust by id**: ` + bt + `trigger.sender.id` + bt + ` is the GitHub numeric id, a string. ` + bt + `trigger.sender.verified && (trigger.sender.id == trigger.activation.owner.github_id || trigger.sender.id in trigger.activation.params.trusted_ids)` + bt + ` admits you and the people in a ` + bt + `github.user` + bt + ` input. The event attribute ` + bt + `sender_id` + bt + ` (a ` + bt + `github.user` + bt + `) is the same id: ` + bt + `match: {sender_id: {input: allowed}}` + bt + ` scopes a trigger to the people a ` + bt + `github.user` + bt + ` input lists, on the events that declare ` + bt + `sender_id` + bt + `. Use the filter, as above, when the owner is trusted without being listed.
 
-**` + bt + `dedupe_key` + bt + `** (webhook triggers only) is a ` + bt + `{{ }}` + bt + ` template over ` + bt + `trigger` + bt + ` that names the event a delivery is about. Use
-it for a sender with no idempotency header, such as Alertmanager, which re-sends a group with a changed body: the
-default key (an idempotency header, else the body hash within one minute) would make every repeat a new run. Deliveries
-whose keys render the same within one ` + bt + `dedupe_window` + bt + ` are ONE event (the first starts a run; the rest are recorded as
-duplicates). The window is a fixed UTC-aligned clock bucket, default 1h, at most 24h, so it is the longest a repeat is
-suppressed, not a sliding guarantee. A key that cannot render for a delivery falls back to the default key. It needs a
+**` + bt + `dedupe_key` + bt + `** (webhook and integration triggers) is a ` + bt + `{{ }}` + bt + ` template over ` + bt + `trigger` + bt + ` that names the event a delivery is about. Use
+it for a sender with no idempotency header, such as Alertmanager, which re-sends a group with a changed body (the
+default key, an idempotency header else the body hash within one minute, would make every repeat a new run), or to run
+once per thing an integration reports many events about (` + bt + `{{ trigger.payload.data.issue.id }}` + bt + ` on ` + bt + `issues.*` + bt + `). Deliveries
+whose keys render the same within one ` + bt + `dedupe_window` + bt + ` are ONE event: the first starts a run; each later one is recorded
+SKIPPED, ` + bt + `deduplicated:` + bt + ` naming the event that ran. The window is a fixed UTC-aligned clock bucket, default 1h, at most 24h,
+so it is the longest a repeat is suppressed, not a sliding guarantee. A key that cannot render for a delivery falls back
+to the default key. Only an event that runs holds the key (a filtered or rate-limited one does not). It needs a
 ` + bt + `{{ }}` + bt + `, and ` + bt + `dedupe_window` + bt + ` needs a ` + bt + `dedupe_key` + bt + `.
+
+**` + bt + `rate_limit: {runs: N, per: <duration>}` + bt + `** (any event-driven trigger, never a schedule) caps the runs ONE activation starts in
+any sliding window of ` + bt + `per` + bt + ` (runs 1-1000, per 1m-168h); an event over it is recorded SKIPPED, ` + bt + `rate_limited:` + bt + `, and can be
+replayed. Order: origin_filter, filter, dedupe_key, rate_limit, then ` + bt + `concurrency:` + bt + ` (which caps runs in flight and queues the
+rest instead). Give anything that fires on alerts, errors or busy repositories a rate_limit; unset means no limit. A
+manual Run now is never limited, but counts.
 
 **Test a trigger before handing it over.** ` + bt + `cel_eval` + bt + ` with ` + bt + `integration` + bt + ` + ` + bt + `event` + bt + ` generates ` + bt + `trigger.payload` + bt + ` from the payload that
 event declares (add ` + bt + `trigger_payload` + bt + ` to override only the fields your expression reads), and ` + bt + `scope: trigger` + bt + ` gives a
@@ -604,7 +613,8 @@ Unattended runs are refused: they cannot grant themselves standing privileges.
 each time it fires, so a new cron, filter or input mapping applies on the next event. Renaming or
 removing a declaration, or changing its source kind or integration, leaves its activations BROKEN:
 they fire nothing, report why in ` + bt + `list_triggers` + bt + `, and recover when the declaration is restored (or are
-enabled again by the user). Runs a trigger starts are unattended — nobody answers questions or approvals.
+enabled again by the user). Runs a trigger starts are unattended — nobody answers questions or approvals, except an
+` + bt + `approval` + bt + ` or ` + bt + `ask_question` + bt + ` step that sets ` + bt + `when_unattended: wait` + bt + ` (below).
 
 **Who the run writes as.** Every new activation defaults to ` + bt + `acting_identity: app` + bt + `, whatever its source: GitHub
 comments, reviews, labels and pull requests appear as the Reliant bot, ` + bt + `reliant-labs[bot]` + bt + `. ` + bt + `owner` + bt + ` (writes appear
@@ -755,7 +765,23 @@ func generateAsyncAskQuestion() string {
 	return `### Asking a person from an automation: an async ` + bt + `ask_question` + bt + `
 
 A run a trigger starts is unattended: a waiting ` + bt + `ask_question` + bt + ` (or ` + bt + `approval` + bt + `) resolves at once with no answer.
-To ask a person anyway, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
+To have the run WAIT for the automation's owner at a gate that must not pass without a person (open a fix PR, roll
+back), set ` + bt + `when_unattended: wait` + bt + ` and a ` + bt + `timeout` + bt + ` (required with wait, at most 168h):
+
+` + "```yaml" + `
+- id: approve
+  type: approval
+  args:
+    title: "Open the fix PR for {{ inputs.issue }}?"
+    timeout: 24h
+    when_unattended: wait   # default resolve: status unattended at once
+` + "```" + `
+
+It goes to the owner's Inbox and fires the run's ` + bt + `blocked` + bt + ` workflow event (Slack/SMS recipes), and the run holds its
+max_running slot while it waits. No decision by ` + bt + `timeout` + bt + ` is status ` + bt + `timeout` + bt + ` (a question: no answer), so gate on
+` + bt + `status == 'approved'` + bt + `. A scenario of the automation's path sets ` + bt + `inputs: {unattended: true}` + bt + ` and mocks the status.
+
+To ask a person without stopping the run, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
 the run goes on. A ` + bt + `key` + bt + ` names the question for the owner across runs, so a later run of the same automation reads the
 answer (or withdraws the question) instead of asking again:
 

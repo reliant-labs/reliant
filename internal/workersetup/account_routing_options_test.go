@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 
@@ -70,20 +70,20 @@ func TestAccountRouting_RealWiring_RoutedDriverOptionsMatchTheDefaultPath(t *tes
 
 	runTurn := func(routed bool) llm.DriverOptions {
 		projectID, chatID := "project-"+uuid.NewString(), "chat-"+uuid.NewString()
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir()}))
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: user}))
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir()}))
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: user}))
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 		require.NoError(t, err)
-		_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: chatID + ":" + chatID + ":0", ThreadID: chatID})
+		_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: chatID + ":" + chatID + ":0", ThreadID: chatID})
 		require.NoError(t, err)
-		_, err = repo.SaveMessageToThread(ctx, chatID, chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
+		_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
 		require.NoError(t, err)
 
 		var suite temporaltest.WorkflowTestSuite
 		env := suite.NewTestActivityEnvironment()
 		activity := handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: catalogpintest.Repo(t, repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Spawns: store.NewToolCallExtStore(repo.ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: emptyConfig{}, DriverResolver: nil, MCPBinder: nil})
 		if routed {
-			activity = activity.WithAccountRouting(accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), nil))
+			activity = activity.WithAccountRouting(accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), repo, nil))
 		}
 		env.RegisterActivity(activity.Execute)
 		_, err = env.ExecuteActivity(activity.Execute, types.ActivityInput{

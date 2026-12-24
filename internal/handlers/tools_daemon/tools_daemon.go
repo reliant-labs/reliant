@@ -135,8 +135,7 @@ type daemonConnection struct {
 	boundCredential bool
 	connectedAt     time.Time
 	// lastActivity is when anything last happened on this connection in
-	// EITHER direction — a message read, a message sent, an LLM call the
-	// control plane attributed to the user (TouchDaemonsForUser). It answers
+	// EITHER direction — a message read or a message sent. It answers
 	// "is this daemon in use" (DaemonStatus), not "is this stream alive".
 	lastActivity time.Time
 	// lastReceived is when the receive loop last READ a message off the
@@ -171,6 +170,10 @@ type daemonConnection struct {
 	build   db.DaemonBuild
 	podIP   *string
 	podPort *int
+	// dispatched is the traces this gateway sent the daemon work under
+	// recently: the only traces whose relayed spans it forwards
+	// (tools_daemon_trace_relay.go).
+	dispatched dispatchedTraces
 	// network is where an INBOUND daemon dialed from (its client address and
 	// any load-balancer geo), stamped on this connection's spans. Outbound
 	// connections leave it zero: their address is podIP. See daemonNetworkOf.
@@ -384,7 +387,7 @@ func (s *Service) Start(ctx context.Context) {
 // brand-new connection that hasn't sent its first message yet).
 //
 // Silence is measured INBOUND only (lastReceived). It used to be lastActivity,
-// which our own sends and the control plane's LLM-activity pings also bump —
+// which our own sends also bump —
 // so a stream whose daemon-to-gateway direction had stalled stayed "active"
 // forever on the strength of the gateway's own 15s heartbeat, and was never
 // reaped. Prod 2026-10-11: nothing was read from one daemon for twenty
@@ -567,7 +570,7 @@ func leaseTime(t time.Time) time.Time {
 
 // releaseLease deletes this session's reachability lease as its stream ends:
 // the row for the daemon whose attached_at is this session's or older
-// (db.Repo.ReleaseDaemonAttachment), never a newer session's.
+// (store.DaemonAttachmentExtStore.ReleaseDaemonAttachment), never a newer session's.
 //
 // A daemon id is held by one stream at a time, but not by one PROCESS. A
 // daemon that loses this gateway reconnects to another replica, while this

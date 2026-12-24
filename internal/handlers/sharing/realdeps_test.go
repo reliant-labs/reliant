@@ -10,7 +10,7 @@ import (
 )
 
 // realDeps is the Deps the composition root builds, over repo's database.
-func realDeps(repo *db.Repo, orgs OrgResolver) Deps {
+func realDeps(repo *db.TestDB, orgs OrgResolver) Deps {
 	o := repo.ORM()
 	return Deps{
 		Logger:   slog.Default(),

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -70,7 +71,7 @@ func (w reapingWorkflows) CascadeTerminalStatusToDescendants(ctx context.Context
 // deps is the WorkflowStatusActivity's deps with the passes in place.
 func (r *reapingRepo) deps() WorkflowStatusDeps {
 	d := workflowStatusDeps(r)
-	d.Workflows = reapingWorkflows{WorkflowRuns: NewWorkflowRuns(r.ORM()), repo: r}
+	d.Workflows = reapingWorkflows{WorkflowRuns: NewWorkflowRuns(r), repo: r}
 	return d
 }
 
@@ -191,12 +192,12 @@ func TestWorkflowStatus_TerminalArmsCascadeInTheStatusCommit(t *testing.T) {
 			// own thread must end with the run, in the same commit.
 			childWorkflowID := uuid.New().String()
 			parentID := chatID
-			require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+			require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 				ID: childWorkflowID, ParentID: &parentID, ChatID: chatID,
 				WorkflowName: "builtin://agent", Thread: childWorkflowID,
 				Status: db.Active(), CreatedAt: time.Now(),
 			}))
-			_, err := h.Repo().CreateThread(ctx, &db.Thread{
+			_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 				ID: childWorkflowID, ChatID: chatID, WorkflowID: &childWorkflowID,
 				ParentThreadID: &parentID, CreatedAt: time.Now(), Status: db.ThreadStatusRunning,
 			})

@@ -69,8 +69,9 @@ describe("ExperimentsBlendedPage", () => {
     expect(within(blog).getByRole("link", { name: "prod" })).toHaveAttribute("href", "/forge/p/blog/environments/prod");
     expect(within(blog).getByRole("link", { name: "dark-mode" })).toHaveAttribute("href", "/forge/p/blog/experiments/c2");
     expect(within(table).getByTestId("change-row-shop-banner")).toBeInTheDocument();
-    // The app with nothing deployed is named, and never asked for.
-    expect(screen.getByTestId("blend-notes")).toHaveTextContent("Draft");
+    // The app with nothing deployed is named on its pill (Console/severalProjects.tsx ProjectFilter), and never asked for.
+    expect(screen.getByTestId("project-filter-draft")).toHaveAccessibleDescription("Not deployed");
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(new Set(reads.across.map((p) => [...p].sort().join(",")))).toEqual(new Set(["blog,shop"]));
     expect(screen.queryByText(/select one project/i)).toBeNull();
   });
@@ -78,8 +79,9 @@ describe("ExperimentsBlendedPage", () => {
   it("narrows to one app with ?only=", async () => {
     renderBlended(ExperimentsBlendedPage, { kind: "experiments" }, "/forge/p/shop/experiments?only=blog");
     const table = await screen.findByRole("table", { name: "Changes" });
-    expect(within(table).getByTestId("change-row-blog-dark-mode")).toBeInTheDocument();
-    expect(within(table).queryByTestId("app-tag-shop")).toBeNull();
+    // One app shown: its rows carry no App column (the header names the app).
+    expect(within(table).getByTestId("change-row-dark-mode")).toBeInTheDocument();
+    expect(within(table).queryByTestId(/^app-tag-/)).toBeNull();
   });
 
   it("says a server that ignored the apps may miss changes, never that there are none", async () => {

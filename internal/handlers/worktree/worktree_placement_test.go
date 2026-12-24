@@ -105,7 +105,7 @@ func (r *placementRouter) daemonsFor(commandType string) []string {
 
 // placementFixture is a project with one repo, owned by userID.
 type placementFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	router    *placementRouter
 	svc       *Service
 	userID    string
@@ -144,14 +144,14 @@ var testMachines = []string{"test-daemon-id", placementDefaultDaemon}
 // each owned by userID: the project_daemons rows create, clone and the
 // connect-time reconcile write, from which every worktree command resolves
 // the repos it names.
-func installProject(t testing.TB, repo *db.Repo, projectID, userID, path string, daemonIDs ...string) {
+func installProject(t testing.TB, repo *db.TestDB, projectID, userID, path string, daemonIDs ...string) {
 	t.Helper()
 	ctx := context.Background()
 	for _, id := range daemonIDs {
 		if d, err := store.GetDaemon(ctx, repo.ORM(), id); err != nil || d == nil {
 			require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 		}
-		require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, id, path, nil))
+		require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, id, path, nil))
 	}
 }
 
@@ -172,7 +172,7 @@ func newUninstalledPlacementFixture(t *testing.T) *placementFixture {
 	f.ctx = context.WithValue(context.Background(), auth.UserIDContextKey, f.userID)
 
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID: f.projectID, UserID: f.userID, Name: "Placement Project", Path: f.projectPath,
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -196,7 +196,7 @@ func (f *placementFixture) worktree(t *testing.T, ownerDaemonID string) *db.Work
 	if ownerDaemonID != "" {
 		wt.DaemonID = &ownerDaemonID
 	}
-	require.NoError(t, f.repo.CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(context.Background(), wt))
 	return wt
 }
 
@@ -215,7 +215,7 @@ func (f *placementFixture) chat(t *testing.T, userID, pinnedDaemonID, worktreeID
 	if worktreeID != "" {
 		c.WorktreeID = &worktreeID
 	}
-	require.NoError(t, f.repo.CreateChat(context.Background(), c))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), c))
 	return c.ID
 }
 
@@ -338,8 +338,8 @@ func TestCreateWorktree_UnpinnedChatIsPlacedOnTheMachineWithTheProject(t *testin
 	f := newUninstalledPlacementFixture(t)
 	f.svc.deps.Router = &placingRouter{f.router}
 	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: "daemon-vm", UserID: f.userID}))
-	require.NoError(t, f.repo.UpsertProjectDaemon(context.Background(), f.projectID, "daemon-vm", "/work/project", nil))
-	installed, err := f.repo.MarkProjectDaemonInstalledInScope(context.Background(), f.projectID, "daemon-vm", nil)
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(context.Background(), f.projectID, "daemon-vm", "/work/project", nil))
+	installed, err := rowreads.Of(f.repo).MarkProjectDaemonInstalledInScope(context.Background(), f.projectID, "daemon-vm", nil)
 	require.NoError(t, err)
 	require.True(t, installed)
 	chatID := f.chat(t, f.userID, "", "")
@@ -365,7 +365,7 @@ func TestCreateWorktree_NoInstallsRecordedIsRefusedWithTheWayOut(t *testing.T) {
 	assert.Contains(t, svcerr.ToConnect(err).Message(), "create a workspace from it")
 	assert.True(t, projectcheckout.IsMissing(err))
 	assert.Empty(t, f.router.daemonsFor("worktree.create"))
-	rows, err := f.repo.ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID})
+	rows, err := rowreads.Of(f.repo).ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID})
 	require.NoError(t, err)
 	assert.Empty(t, rows, "no row is recorded for a create that cannot run")
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // chatBelongsToUser verifies the chat exists and is owned by the caller.
@@ -295,7 +296,7 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 	}
 
 	var resolved, skipped []*db.Approval
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		resolved, skipped = nil, nil
 		for _, id := range ids {
 			approval, err := s.deps.ApprovalWrites.GetApproval(txCtx, id)
@@ -500,10 +501,11 @@ func (s *Service) createDenialMessage(ctx context.Context, chatID string, denial
 		return fmt.Errorf("failed to list messages: %w", err)
 	}
 
-	// Find the last assistant message
+	// Find the last assistant message the agent wrote (a voice call's spoken
+	// turn, TRANSCRIPT, carries no tool calls to deny)
 	var lastAssistantMsg *db.Message
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role == reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT {
+		if msgs[i].Role == reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT && !msgs[i].TranscriptOnly() {
 			lastAssistantMsg = msgs[i]
 			break
 		}
@@ -541,7 +543,7 @@ func (s *Service) createDenialMessage(ctx context.Context, chatID string, denial
 	isError := true
 	denialContent := denialReason
 
-	err = s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		// Create the tool message (same context_window as the assistant message)
 		msg := &db.Message{
 			ID:              messageID,

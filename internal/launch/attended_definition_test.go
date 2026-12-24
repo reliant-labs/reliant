@@ -37,7 +37,7 @@ func TestAttendedLaunchCatalogIsTenantScoped(t *testing.T) {
 	at := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 	const foreignUser = "foreign-launch-user"
 	foreignProject := uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: foreignProject, UserID: foreignUser, Name: "Foreign project", Path: t.TempDir(),
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))

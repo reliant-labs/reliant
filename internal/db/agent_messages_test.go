@@ -11,13 +11,14 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // seedAgentMessageThreads creates a chat with a parent and a child thread --
 // the shape a spawn_send / completion-notification write always has -- and
 // returns their ids.
-func seedAgentMessageThreads(t *testing.T, repo *Repo, ctx context.Context) (chatID, parentThreadID, childThreadID string) {
+func seedAgentMessageThreads(t *testing.T, repo *TestDB, ctx context.Context) (chatID, parentThreadID, childThreadID string) {
 	t.Helper()
 	now := time.Now().UTC()
 
@@ -25,13 +26,13 @@ func seedAgentMessageThreads(t *testing.T, repo *Repo, ctx context.Context) (cha
 	parentThreadID = chatID // root thread id equals the chat id (see createTestRootThread)
 	childThreadID = uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "mailbox", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: parentThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: parentThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &Thread{ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: now})
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: now})
 	require.NoError(t, err)
 
 	return chatID, parentThreadID, childThreadID
@@ -39,15 +40,15 @@ func seedAgentMessageThreads(t *testing.T, repo *Repo, ctx context.Context) (cha
 
 // seedDeliveredMessage creates a real message row on the given thread, for
 // use as an agent_messages.delivered_message_id target.
-func seedDeliveredMessage(t *testing.T, repo *Repo, ctx context.Context, chatID, threadID string) string {
+func seedDeliveredMessage(t *testing.T, repo *TestDB, ctx context.Context, chatID, threadID string) string {
 	t.Helper()
 	now := time.Now().UTC()
 
 	cwID := uuid.New().String()
 	messageID := uuid.New().String()
-	_, err := repo.CreateContextWindow(ctx, &ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
+	_, err := store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID: messageID, ChatID: chatID, Ordinal: 1, ThreadID: threadID,
 		ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_USER,
 		CreatedAt: now, UpdatedAt: now,
@@ -55,7 +56,7 @@ func seedDeliveredMessage(t *testing.T, repo *Repo, ctx context.Context, chatID,
 	return messageID
 }
 
-func enqueueTestAgentMessage(t *testing.T, repo *Repo, ctx context.Context, id, chatID, fromThreadID, toThreadID, body string, createdAt time.Time) {
+func enqueueTestAgentMessage(t *testing.T, repo *TestDB, ctx context.Context, id, chatID, fromThreadID, toThreadID, body string, createdAt time.Time) {
 	t.Helper()
 	require.NoError(t, store.EnqueueAgentMessage(ctx, repo.ORM(), &AgentMessage{
 		ID: id, ChatID: chatID, FromThreadID: fromThreadID, ToThreadID: toThreadID,

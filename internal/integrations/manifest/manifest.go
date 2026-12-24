@@ -395,6 +395,34 @@ func parseHTTPS(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// validateFileWriteParams holds tool.file_write_params to its rules: the
+// tool is exposed (only an agent's call asks for approval), and each entry
+// names a distinct top-level string param of the action.
+func validateFileWriteParams(a *reliantv1.ActionSpec) error {
+	names := a.GetTool().GetFileWriteParams()
+	if len(names) == 0 {
+		return nil
+	}
+	if !a.GetTool().GetExpose() {
+		return fmt.Errorf("tool.file_write_params needs tool.expose: it asks an agent's call for approval")
+	}
+	props, _ := a.GetParams().AsMap()["properties"].(map[string]any)
+	seen := map[string]bool{}
+	for _, n := range names {
+		prop, _ := props[n].(map[string]any)
+		switch {
+		case seen[n]:
+			return fmt.Errorf("tool.file_write_params names %q twice", n)
+		case prop == nil:
+			return fmt.Errorf("tool.file_write_params: %q is not a top-level param", n)
+		case prop["type"] != "string":
+			return fmt.Errorf("tool.file_write_params: %q must be a string param (a path)", n)
+		}
+		seen[n] = true
+	}
+	return nil
+}
+
 func validateAction(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, conn *reliantv1.ConnectionSpec, allowed map[string]bool, trust Trust) error {
 	if !ActionIDPattern.MatchString(a.GetId()) {
 		return fmt.Errorf("id must match %s", ActionIDPattern)
@@ -437,6 +465,9 @@ func validateAction(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, c
 	if err := validateActionMcp(m, a); err != nil {
 		return err
 	}
+	if err := validateFileWriteParams(a); err != nil {
+		return err
+	}
 	if a.GetParams() != nil {
 		if t, _ := a.GetParams().AsMap()["type"].(string); t != "object" {
 			return fmt.Errorf("params must be a JSON Schema with type: object")
@@ -451,6 +482,9 @@ func validateAction(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, c
 		if err := validateSchema("output.schema", s.AsMap()); err != nil {
 			return err
 		}
+	}
+	if err := validateAccessScopes("required_scopes", a.GetRequiredScopes()); err != nil {
+		return err
 	}
 	if a.GetExecutor() != "" {
 		if _, ok := ExecutorName(a); !ok {

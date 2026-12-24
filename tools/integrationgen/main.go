@@ -15,13 +15,19 @@
 // so the schema a filter is checked against and the code that fills it cannot
 // drift. See dev-docs/integration-manifests.md.
 //
+// reliant_cloud is generated from a different source: the control plane's
+// platform event types, read from the vendored platform_events.proto
+// (platform.go), each a trigger with its data schema.
+//
 // Usage: go run ./tools/integrationgen [-check] [provider...]
 package main
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -41,11 +47,15 @@ func main() {
 	}
 	providers := flag.Args()
 	if len(providers) == 0 {
-		providers = []string{"github"}
+		providers = []string{"github", platformProvider}
 	}
 	var stale []string
 	for _, p := range providers {
-		out, err := generate(root, p)
+		gen := generate
+		if p == platformProvider {
+			gen = func(root, _ string) (*output, error) { return generatePlatform(root) }
+		}
+		out, err := gen(root, p)
 		if err != nil {
 			fatal(fmt.Errorf("%s: %w", p, err))
 		}
@@ -110,6 +120,9 @@ func apply(root string, out *output, check bool) (stale []string, err error) {
 	}
 	for _, dir := range out.owned {
 		entries, err := os.ReadDir(filepath.Join(root, dir))
+		if errors.Is(err, fs.ErrNotExist) && check {
+			continue // nothing written yet, so nothing stale
+		}
 		if err != nil {
 			return nil, err
 		}

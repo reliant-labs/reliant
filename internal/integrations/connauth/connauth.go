@@ -142,6 +142,16 @@ func (s *source) Credential(ctx context.Context, req httpaction.CredentialReques
 	if cred, handled, err := s.actingCredential(ctx, req); handled {
 		return cred, err
 	}
+	// A call that names no connection to an integration whose authority is
+	// preferred asks it first: the owner's saved connection may be narrower
+	// than what the action needs. The org's integrations policy is applied
+	// here, since no saved connection's lookup does it.
+	if broker, ok := s.preferredBroker(req); ok {
+		if err := s.admitIntegration(ctx, req); err != nil {
+			return nil, err
+		}
+		return s.delegated(ctx, req, broker)
+	}
 	resolved, err := s.resolver.ForCall(ctx,
 		connections.CallSite{RunID: req.RunID, NodeID: req.NodeID, ToolCallID: req.ToolCallID, Placement: connections.PlacementServer},
 		refFor(req.ConnectionID, req.IntegrationID, req.Connection))
@@ -152,7 +162,7 @@ func (s *source) Credential(ctx context.Context, req httpaction.CredentialReques
 	// An explicit connection id that did not resolve is NOT redirected to the
 	// broker: the caller named a connection, and it does not exist for them.
 	if req.ConnectionID == "" && isNoConnection(err) {
-		if broker, ok := s.delegatedBroker(req.Connection); ok {
+		if broker, ok := s.delegatedBrokerFor(req.Connection, req.RequiredScopes); ok {
 			return s.delegated(ctx, req, broker)
 		}
 	}
@@ -424,9 +434,8 @@ func noBotIdentity(req httpaction.CredentialRequest) error {
 
 // UsableIntegrations implements Service.
 func (s *source) UsableIntegrations(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
-	usable := map[string]bool{}
 	if s == nil || s.resolver == nil || len(integrations) == 0 {
-		return usable, nil
+		return map[string]bool{}, nil
 	}
 	refs := make([]connections.Ref, 0, len(integrations))
 	for id, spec := range integrations {
@@ -434,14 +443,34 @@ func (s *source) UsableIntegrations(ctx context.Context, runID string, integrati
 	}
 	results, err := s.resolver.Usable(ctx, connections.CallSite{RunID: runID, Placement: connections.PlacementServer}, refs)
 	if err != nil {
-		return usable, mapError(err)
+		return map[string]bool{}, mapError(err)
 	}
+	return s.usableOf(ctx, integrations, results, func() (string, error) { return s.resolver.OwnerOf(ctx, runID) }), nil
+}
+
+// UsableIntegrationsBy implements Service.
+func (s *source) UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
+	if s == nil || s.resolver == nil || userID == "" {
+		return map[string]bool{}, nil
+	}
+	results := make(map[connections.Ref]error, len(integrations))
+	for id, spec := range integrations {
+		ref := refFor("", id, spec)
+		results[ref] = s.resolver.UsableBy(ctx, userID, orgID, ref)
+	}
+	return s.usableOf(ctx, integrations, results, func() (string, error) { return userID, nil }), nil
+}
+
+// usableOf is which of integrations a call could find a credential for, given
+// the resolver's answer for each one's default connection: that connection,
+// else, when there is none at all, the delegated authority's for the owner.
+func (s *source) usableOf(ctx context.Context, integrations map[string]*reliantv1.ConnectionSpec, results map[connections.Ref]error, ownerOf func() (string, error)) map[string]bool {
+	usable := map[string]bool{}
 	var (
 		owner    string
 		ownerErr error
 	)
-	for _, ref := range refs {
-		err := results[ref]
+	for ref, err := range results {
 		if err == nil {
 			usable[ref.IntegrationID] = true
 			continue
@@ -454,7 +483,7 @@ func (s *source) UsableIntegrations(ctx context.Context, runID string, integrati
 			continue
 		}
 		if owner == "" && ownerErr == nil {
-			owner, ownerErr = s.resolver.OwnerOf(ctx, runID)
+			owner, ownerErr = ownerOf()
 		}
 		if ownerErr != nil {
 			continue
@@ -463,7 +492,7 @@ func (s *source) UsableIntegrations(ctx context.Context, runID string, integrati
 			usable[ref.IntegrationID] = true
 		}
 	}
-	return usable, nil
+	return usable
 }
 
 // UsableConnections implements Service.
@@ -570,13 +599,42 @@ func (s *source) ForTrigger(ctx context.Context, triggerID string) (httpaction.C
 }
 
 // delegatedBroker returns the registered broker the integration's connection
-// spec names, if any.
+// spec names, if any, when it stands in for the whole integration: a scoped
+// one (manifest.ScopedDelegated) serves only the actions it covers, so it is
+// never an identity, a bot, or what makes an integration usable.
 func (s *source) delegatedBroker(conn *reliantv1.ConnectionSpec) (DelegatedBroker, bool) {
 	m, ok := manifest.Method(conn, manifest.AuthDelegated)
-	if !ok {
+	if !ok || manifest.ScopedDelegated(m) {
 		return nil, false
 	}
 	return s.Broker(m.GetDelegated().GetBroker())
+}
+
+// delegatedBrokerFor returns the registered broker the integration's
+// connection spec names, if it serves a call needing required
+// (manifest.DelegatedServes): an unscoped broker serves every call, a scoped
+// one only an action whose required scopes it grants. Anything else resolves
+// as though the integration declared no delegated method.
+func (s *source) delegatedBrokerFor(conn *reliantv1.ConnectionSpec, required []string) (DelegatedBroker, bool) {
+	m, ok := manifest.Method(conn, manifest.AuthDelegated)
+	if !ok || !manifest.DelegatedServes(m, required) {
+		return nil, false
+	}
+	return s.Broker(m.GetDelegated().GetBroker())
+}
+
+// preferredBroker returns the integration's broker when the call names no
+// connection and the broker is a PreferredBroker that asks to go first.
+func (s *source) preferredBroker(req httpaction.CredentialRequest) (DelegatedBroker, bool) {
+	if req.ConnectionID != "" {
+		return nil, false
+	}
+	broker, ok := s.delegatedBrokerFor(req.Connection, req.RequiredScopes)
+	if !ok {
+		return nil, false
+	}
+	p, ok := broker.(PreferredBroker)
+	return broker, ok && p.PreferredOverSavedConnections()
 }
 
 func (s *source) delegated(ctx context.Context, req httpaction.CredentialRequest, broker DelegatedBroker) (httpaction.Credential, error) {
@@ -588,11 +646,32 @@ func (s *source) delegated(ctx context.Context, req httpaction.CredentialRequest
 		}
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeInternal, Message: "could not resolve the run owner", Err: err}
 	}
-	return brokerCredential(ctx, broker, owner)
+	scoped, ok := broker.(OrgScopedBroker)
+	if !ok {
+		return brokerCredential(ctx, broker, owner)
+	}
+	// The run's org, so the credential reads what the run belongs to and not
+	// whatever the owner's default org is. A process that cannot tell asks
+	// for the owner's default org, which they are a member of.
+	orgID := ""
+	if orgs, ok := s.resolver.(runOrgs); ok {
+		if orgID, err = orgs.RunOrgOf(ctx, req.RunID); err != nil {
+			return nil, ownerErr(err)
+		}
+	}
+	return finalBrokerCredential(scoped.OrgCredential(ctx, owner, orgID))
 }
 
 func brokerCredential(ctx context.Context, broker DelegatedBroker, owner string) (httpaction.Credential, error) {
-	cred, err := broker.Credential(ctx, owner)
+	return finalBrokerCredential(broker.Credential(ctx, owner))
+}
+
+// finalBrokerCredential is a broker's answer as the source returns it: any
+// error a *httpaction.CredentialError, and never a nil credential.
+func finalBrokerCredential(cred httpaction.Credential, err error) (httpaction.Credential, error) {
+	if err == nil && cred == nil {
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeInternal, Message: "the delegated authority returned no credential"}
+	}
 	if err != nil {
 		var ce *httpaction.CredentialError
 		if errors.As(err, &ce) {
@@ -671,12 +750,15 @@ func (u userSource) Credential(ctx context.Context, req httpaction.CredentialReq
 	if req.Mutates {
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeInvalidArgument, Message: fmt.Sprintf("%s/%s changes external state, which a picker never does", req.IntegrationID, req.ActionID)}
 	}
+	if broker, ok := u.s.preferredBroker(req); ok {
+		return brokerCredential(ctx, broker, u.userID)
+	}
 	resolved, err := u.s.resolver.ForUser(ctx, u.userID, refFor(req.ConnectionID, req.IntegrationID, req.Connection))
 	if err == nil {
 		return credential{r: resolved}, nil
 	}
 	if req.ConnectionID == "" && isNoConnection(err) {
-		if broker, ok := u.s.delegatedBroker(req.Connection); ok {
+		if broker, ok := u.s.delegatedBrokerFor(req.Connection, req.RequiredScopes); ok {
 			return brokerCredential(ctx, broker, u.userID)
 		}
 	}

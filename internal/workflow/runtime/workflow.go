@@ -1291,6 +1291,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// The run's CPU weight (placement.cpu_weight, run_cpu_weight.go): every
 	// command it starts on a machine runs at it.
 	ctx = withRunCPUWeight(ctx, wfWithPlaceholders, execCtx, parentWorkflowID == "")
+	// And its CPU tier (run_cpu_weight.go): the machine's cgroup its
+	// commands run under.
+	ctx = withRunCPUTier(ctx, wfWithPlaceholders, input, execCtx, parentWorkflowID == "")
 
 	// STEP 5.5: Validate and apply defaults from workflow input schemas
 	// This ensures all inputs with defaults are available for CEL evaluation
@@ -1352,6 +1355,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 			"schemaCount", len(allSchemas),
 		)
 	}
+
+	// The run's memory namespaces: its preset's when the launcher applied one,
+	// else this workflow's own `memory:` (memory_policy.go).
+	if input.Inputs == nil {
+		input.Inputs = map[string]interface{}{}
+	}
+	applyWorkflowMemoryPolicy(input.Inputs, wfWithPlaceholders.GetMemory())
 
 	// Inject runtime-provided values AFTER validation (these are internal, not user-provided)
 	// These are needed by node inputs for CEL expressions like inputs.chat_id
@@ -1456,6 +1466,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// The workflow's placement.priority orders its pool placements against
 	// every other run waiting for the same pool (run_placement.go).
 	runPlacementsFrom(ctx).setPlacementPriority(wf.GetPlacement().GetPriority())
+	// And the disk they ask of a member.
+	runPlacementsFrom(ctx).setPlacementDisk(wf.GetPlacement().GetMinFreeDisk(), wf.GetPlacement().GetDiskPerRun())
 
 	// STEP 6.06: Evaluate workflow-level daemon selector
 	// This sets the default daemon for all tool execution in this workflow.
@@ -3959,7 +3971,7 @@ type spawnChildWorkflowConfig struct {
 	presetName      string // Preset name from spawn tool call
 	title           string // Optional human-readable title for the thread
 	worktree        string // Optional worktree name/id the child works in instead of the chat's
-	worktreeProject string // Optional: which of a group chat's projects worktree is in (spawn's `project`)
+	worktreeProject string // Optional: which of the chat's projects worktree is in (spawn's `project`)
 	// providers is the spawn call's own provider policy; nil when absent. It
 	// beats the preset's and what the child inherits.
 	providers *preset.ProviderRouting
@@ -4343,8 +4355,10 @@ func prepareSpawnInline(
 		ExcludeAmbientMemory: excludesAmbientMemory(childInputs),
 		// A sub-agent is a run of its own on the parent's trace (run_telemetry.go).
 		Telemetry: spawnRunTelemetry(ctx, config.childWorkflowID, parentWorkflowID, targetWorkflow, config.presetName),
-		// A sub-agent's commands are its run's work: they run at its weight.
+		// A sub-agent's commands are its run's work: they run at its weight,
+		// in its tier.
 		CPUWeight: runCPUWeightFrom(ctx),
+		CPUTier:   runCPUTierFrom(ctx),
 		Parent: &ParentContext{
 			WorkflowID: parentWorkflowID,
 			StepPath:   "spawn_tool",
@@ -4973,6 +4987,7 @@ func relaunchCarriedSpawns(
 		prep := prepareSpawnRelaunch(config, handoff, chatID, projectPath, workflowInputs, makeThreadPauseCtrl)
 		prep.childExecContext.Telemetry = spawnRunTelemetry(ctx, config.childWorkflowID, handoff.ParentWorkflowID, prep.targetWorkflow, config.presetName)
 		prep.childExecContext.CPUWeight = runCPUWeightFrom(ctx)
+		prep.childExecContext.CPUTier = runCPUTierFrom(ctx)
 
 		rec := &detachedSpawnRecord{
 			ToolCallID:   handoff.ToolCallID,
@@ -5291,7 +5306,6 @@ func executeToolsWithSpawnSupport(
 		} else if len(spawnConfigs) > 1 {
 			resultCh := workflow.NewChannel(gCtx)
 			for _, cfg := range spawnConfigs {
-				cfg := cfg // Capture loop variable
 				workflow.Go(gCtx, func(spawnCtx workflow.Context) {
 					result := dispatchSpawnBackground(spawnCtx, cfg, rtx.ProjectPath, rtx.ChatID, rtx.WorkflowID, rtx.Thread, workflowInputs, childTracker, makeThreadPauseCtrl, threadInterruptFactory)
 					resultCh.Send(spawnCtx, result)

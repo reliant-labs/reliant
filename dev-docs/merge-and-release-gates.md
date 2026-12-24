@@ -47,8 +47,8 @@ Neither gate keeps a second copy of it.
 
 | Tier | Command | What it runs | When |
 |---|---|---|---|
-| **merge** | `task ci:merge` (`scripts/merge-gate.sh`) | the affected tests (`-short`, cached, no `-race`, a per-test time budget) of the changed packages and their **direct** importers, plus every **transitive** dependent when there are at most 20 more (`MG_REACH_CAP`), and the vitest files within two imports of a changed module; a compile (no link) of every package whose build contains a change, and of every test package the change reaches that the test phase does not run (`testbuild`); golangci-lint over the packages with a changed `.go` file, findings in the changed files, plus staticcheck's SA1019 over the packages that use what the diff deprecates (`scripts/golangci-changed.sh`, the merge queue's `golangci (changed)` job, outside the queue); forge lint's whole-project `--graph --closed-sets --proto-format` lanes on every diff (`projectlint`); the web `tsc -b` (incremental on state this checkout wrote; `--force` on a first run or copied state) when a web lane is selected or a web file changed; forge lint's own lanes over the changed directories (no golangci-lint, no buf lint), in the merge queue too; migration-safety when a migration or forge.yaml changed, and migration order against main's newest (in the queue, also against the entries queued ahead); electron's tests when electron reads a changed file; the whole lane when the rules cannot scope a change; and the forge-generate and docs-generate no-op checks only when one of their inputs changed (`internal/app` included) | locally before you ask for review if you want it, by `fastlane.sh`, and in pieces by the `pr` workflow's check on every PR head. It no longer runs on a merge group |
-| **release** | `task release:gate` (`scripts/release-gate.sh run`) | everything: unscoped `forge lint --skip-frontends` (golangci over the whole module, buf, the whole-project lanes; the frontends' eslint and typecheck are webbuild's and typecheck's, so they run once; its lane timings in the step's `timings`), `task generate:check`, `task generate:docs:check`, `go build`, the web `tsc -b`, the model-serialization vettool (go vet's analyzers are golangci's govet, in the lint), `task test` as three steps (Go `-count=1` without `-short`, so every slow test runs, `-race` only in the nightly run, then web and electron in full), `task test:integration`, `task test:e2e`, and the Go coverage floor over their union (`coverage`, below). CI runs them as parallel parts (below) | on a commit of **main**, before a release. `task release:tag` refuses a commit without a green record |
+| **merge** | `task ci:merge` (`scripts/merge-gate.sh`) | the affected tests (`-short`, cached, no `-race`, a per-test time budget) of the changed packages and their **direct** importers, plus every **transitive** dependent when there are at most 20 more (`MG_REACH_CAP`), and the vitest files within two imports of a changed module; a compile (no link) of every package whose build contains a change, and of every test package the change reaches that the test phase does not run (`testbuild`); golangci-lint over the packages with a changed `.go` file, then again under each build tag for a changed directory holding tagged files (`scripts/golangci-tag-passes.sh`: e2e, integration, replayfixtures, ...), findings in the changed files, plus staticcheck's SA1019 over the packages that use what the diff deprecates (`scripts/golangci-changed.sh`, the merge queue's `golangci (changed)` job, outside the queue); forge lint's fast whole-project lanes on every diff (`projectlint`: `--graph --closed-sets --proto-format` and every other gating default lane with a flag, `merge-gate.sh`'s `projectlint_lanes`); the web `tsc -b` (incremental on state this checkout wrote; `--force` on a first run or copied state) when a web lane is selected or a web file changed; forge lint's own lanes over the changed directories (no golangci-lint, no buf lint), in the merge queue too; migration-safety when a migration or forge.yaml changed, and migration order against main's newest (in the queue, also against the entries queued ahead); electron's tests when electron reads a changed file; the whole lane when the rules cannot scope a change; and the forge-generate and docs-generate no-op checks only when one of their inputs changed (`internal/app` included) | locally before you ask for review if you want it, by `fastlane.sh`, and in pieces by the `pr` workflow's check on every PR head. It no longer runs on a merge group |
+| **release** | `task release:gate` (`scripts/release-gate.sh run`) | everything: unscoped `forge lint --skip-frontends` (golangci over the whole module, untagged and then once per build tag, buf, the whole-project lanes; the frontends' eslint and typecheck are webbuild's and typecheck's, so they run once; its lane timings in the step's `timings`), `task generate:check`, `task generate:docs:check`, `go build`, the web `tsc -b`, the model-serialization vettool (go vet's analyzers are golangci's govet, in the lint), `task test` as three steps (Go `-count=1` without `-short`, so every slow test runs, `-race` only in the nightly run, then web and electron in full), `task test:integration`, `task test:e2e`, and the Go coverage floor over their union (`coverage`, below). CI runs them as parallel parts (below) | on a commit of **main**, before a release. `task release:tag` refuses a commit without a green record |
 
 ## The merge gate
 
@@ -275,10 +275,22 @@ The phases:
      test and typecheck phases.
    - **migsafety** is `forge lint --migration-safety`, and runs only when a
      migration changed.
-   - **projectlint** is `forge lint --graph --closed-sets --proto-format`,
-     unscoped, on every diff in every tier: the whole-project forge lanes that
-     take seconds (12-24s together at load 270 on 48 CPUs; `--closed-sets` 2s,
-     `--proto-format` 1s alone). The scoped lint skips a lane it cannot scope,
+   - **projectlint** is `forge lint` over `scripts/merge-gate.sh`'s
+     `projectlint_lanes`, unscoped, on every diff in every tier: the
+     whole-project forge lanes that take seconds. They are `--graph
+     --closed-sets --proto-format`, then (2026-12-17) every other default lane
+     of the release gate's lint that can gate and that forge lint can name:
+     `--config-deps --idempotency --crud-ownership --secrets --scaffolds
+     --runbooks --test-waits --caller-paths --telemetry`, each 0.6-4.5s
+     alone, so a PR that breaks one fails before it merges rather than turning
+     main red. Together they take 49-59s at `GOMAXPROCS=3` and load 70-90 on
+     48 CPUs, against 42s for the first three
+     (`--closed-sets` 30s of it there); its budget went from 60s to 75s
+     (`scripts/merge-gate-budgets.json`). It runs beside the test phase, so
+     the gate's wall time does not grow. control-plane's `pr` check
+     (`scripts/pr/check.sh`) runs projectlint by its own entry point and names
+     the first three itself; it is to read `projectlint_lanes` as it reads
+     `lint_lanes`. The scoped lint skips a lane it cannot scope,
      and each of these fails on files the diff need not touch: `--graph`, a
      provider no root reaches (#3483: `internal/planning`); `--closed-sets`, a
      CHECK declared `forge:closed-set` (access_tokens' scopes) that no longer
@@ -287,9 +299,15 @@ The phases:
      `task db:migration NAME="<name> --closed-set <constraint>"`);
      `--proto-format`, a `.proto` buf format would rewrite (#3397, #3480). It
      replaced the closedsets phase, which ran only on a migration, `go.mod` or
-     `forge.yaml` change. The other whole-project lanes (golangci over the
-     module, the frontends, component-drift, config-reach) stay in the release
-     gate: they take minutes.
+     `forge.yaml` change. The rest stay in the release gate: golangci over the
+     module and the frontends take minutes; kubernetes inventory,
+     pdb-blocks-drain, flux-safe, hosted-image-base, identity-share-with,
+     identity-methods, shellbuild-tokens, open-signup, auth-no-sign-in,
+     unproven-signup, no-dotenv and commit-policy have no flag of their own,
+     so only the full unscoped run (golangci-lint included) reaches them; and
+     time-bucketing, fixture-drift, component-drift, check-workarounds and the
+     test-presence lane only warn, so they cannot turn main red. `--slow-tests` is an
+     opt-in lane no gate runs (65 findings on main today).
    - **migorder** is `go run ./tools/test-affected migration-order`, and runs
      only when a migration changed. It fetches `origin/main` and fails a
      migration versioned at or below main's newest, which golang-migrate would
@@ -487,14 +505,19 @@ timing out on a loaded runner. Now `test-go` (`test_go` in
 
 A package that really needs more than 300s declares its own budget in
 `scripts/go-test-budgets.txt` (import path, seconds, why), and `test-go` runs
-it alone under that `-timeout` (`task test TEST_LANE=<lane> -- -timeout <s>s
-<pkg>`). The global budget never moves for one package. A budget is not a
+it alone under that `-timeout` (`task test TEST_LANE=unit -- -timeout <s>s
+<pkg>`), recorded as lane `unit` of a run beside the step's
+(`<run>-budget-<n>`; a rerun's is `<run>-rerun-<n>`). Lanes are stable: a
+budgeted package is a shard of lane `unit` and a rerun an attempt of it, never
+a lane of its own, because a commit's merged coverage grows with its lanes
+(control-plane#5335), and a rerun recorded as `unit` that passes is the
+control plane's same-tree flake signal on `unit`. The global budget never moves for one package. A budget is not a
 fix: its entry names the measurement and the work making the package fast.
 
 The merge gate's Go lane honours the same file (2026-12-15): every listed
 package the plan selects, a FULL lane's `./...` included, runs in a
 `go test -short` step of its own under `-timeout <s>s`, recorded as lane
-`short-budget-<n>`; everything else keeps the lane's 5m. One format, two
+`short` of a run beside the gate's (`<run>-budget-<n>`); everything else keeps the lane's 5m. One format, two
 readers: `tools/test-affected/pkgtimeouts.go` parses it exactly as
 `release-gate.sh`'s `go_budgets` awk does, and a test runs that awk to hold
 them equal. Before this, `internal/store` (368s under `-short` alone at load
@@ -539,16 +562,21 @@ These are the trade-offs. Each is caught by the release gate:
 - **golangci-lint and buf lint**, and **link errors**. The merge gate lints
   the changed packages with golangci-lint ("golangci-lint before the queue",
   below), and in the queue a job beside it does, so what reaches main unlinted
-  is a finding in a file the diff did not change, or behind a build tag. buf
-  lint runs only for a proto change.
+  is a finding in a file the diff did not change. Build-tagged files are
+  linted too: each tag that gates a changed directory's files gets a pass of
+  its own (`scripts/golangci-tag-passes.sh`). buf lint runs only for a proto
+  change.
 - **The race detector.** Nothing before a merge runs `-race`, and the release
   gate runs it only nightly (`RG_RACE=1`, ci.yml's schedule): in the 30 days to
   2026-12-16 it caught one product race (control-plane#4576, the scenario
   runner) and three in test code, at several times the CPU of the run.
-- **The slow whole-project lint lanes.** golangci over packages the diff did
-  not touch (except SA1019 where the diff deprecates), the frontend lint,
-  component-drift and config-reach cannot be scoped and take minutes. The fast
-  ones (graph, closed-sets, proto-format) run in `projectlint`.
+- **The slow whole-project lint lanes, and those forge lint cannot name.**
+  golangci over packages the diff did not touch (except SA1019 where the diff
+  deprecates) and the frontend lint take minutes; the deploy and sign-up
+  lanes (kubernetes inventory, pdb-blocks-drain, flux-safe, open-signup, ...)
+  have no flag, so only the full unscoped `forge lint` runs them. The fast
+  ones with a flag (graph, closed-sets, proto-format, config-deps, secrets,
+  runbooks, test-waits, caller-paths, telemetry, ...) run in `projectlint`.
 - **Semantic interactions with a concurrent merge.** When main moves during the
   gate, the queue lands without re-running the gate if main's new commits touch
   none of the branch's files and none of the project-wide inputs: pins, proto,
@@ -793,8 +821,11 @@ gate's five minutes:
   (`scripts/golangci-changed.sh`): `golangci-lint run --new-from-rev=<base>
   --whole-files` with the root `.golangci.yml`, over every package of this
   module with a changed `.go` file (by `scripts/lint-scope.sh`'s rule, so not
-  the root or `sdk/go`; testdata and build-tag-only directories are dropped
-  too). It reports the findings in the files the diff changed, not only on its
+  the root or `sdk/go`; testdata is dropped too, and a build-tag-only
+  directory is left to its tag's pass), then once per build tag over the
+  changed directories that hold files behind it
+  (`scripts/golangci-tag-passes.sh`; tags that share a `//go:build` line share
+  a pass). It reports the findings in the files the diff changed, not only on its
   lines: a linter that reports a block on its first line (forge #1930's
   nestif, grown by lines inside an `if` it never touched) is invisible line by
   line. Main is lint-clean (the release gate holds it there; the whole module
@@ -837,8 +868,11 @@ gate's five minutes:
   stops needing the job). Its cached binary goes unread and GitHub evicts
   it after 7 days.
 - **What it still leaves to the release gate.** Packages the group did not
-  change, findings in files it did not change, the build-tagged pass, and buf
-  lint.
+  change, findings in files it did not change, and buf lint. (The build-tagged
+  passes joined it on 2026-12-17: before, the 34 files behind `e2e`,
+  `integration`, `replayfixtures` and the other test tags were linted only on
+  main, by the release gate's `forge lint`, whose golangci lane runs a pass
+  per tag.)
 
 ### golangci-lint before the queue (owner, 2026-11-18)
 
@@ -925,6 +959,13 @@ queue builds each entry's `gh-readonly-queue/main/pr-<n>-<sha>` head as ONE
 single-parent squash commit on top of the entry ahead of it (or main). When it
 does not hold, the script exits 2 naming the parent count or the ancestry it
 expected: it refuses, it never passes a break it could not isolate.
+
+**No Go API check, on purpose.** The Go import API of reliant's `pkg/` is not a
+v1 surface (owner, 2026-12-17; `reliant.md`): control-plane is its only importer
+outside this module, so a `pkg/` change that breaks it ships in a minor with no
+deprecation shim and no label, and the next control-plane pin bump fixes the
+importers. Code no other module imports lives in `internal/`. The SDK
+(`sdk/go`, `sdk/ts`) is not `pkg/` and stays a public surface.
 
 **One `buf breaking` finding is additive, not a waiver.** buf's FILE rules
 report any change of an rpc's `idempotency_level` (`RPC_SAME_IDEMPOTENCY_LEVEL`),

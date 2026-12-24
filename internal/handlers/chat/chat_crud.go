@@ -112,6 +112,7 @@ func (s *Service) startChat(
 
 	spec := launch.Spec{
 		GeneralChat: msg.GetGeneralChat(),
+		PhoneChat:   msg.GetPhoneChat(),
 		OwnerUserID: userID,
 		ProjectID:   msg.ProjectId,
 		WorktreeID:  msg.WorktreeId,
@@ -145,6 +146,22 @@ func (s *Service) startChat(
 	if msg.GetChatId() == "" {
 		if spec.OrgID, spec.DefaultOrgID, err = s.newChatOrgs(ctx, userID, msg.ProjectId, msg.GetOrgId()); err != nil {
 			return nil, err
+		}
+		// First turns use messagewrite, not the follow-up send's attachment
+		// admission. Check against the general chat's resolved org before the
+		// writer can put an attachment's bytes into model history.
+		if msg.GetGeneralChat() && len(msg.Attachments) > 0 {
+			org := spec.OrgID
+			if org == "" {
+				org = spec.DefaultOrgID
+			}
+			chat := &db.Chat{UserID: userID}
+			if org != "" {
+				chat.OrgID = &org
+			}
+			if err := s.requireUsableAttachments(ctx, chat, msg.Attachments); err != nil {
+				return nil, err
+			}
 		}
 		// Attached projects are written with the chat, against the machine
 		// it was pinned to, before its first turn (chat_projects.go).

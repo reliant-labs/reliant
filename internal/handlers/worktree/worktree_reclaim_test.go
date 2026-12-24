@@ -62,7 +62,7 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 type reclaimEnv struct {
 	svc     *Service
 	sweeper *worktreesweep.Sweeper
-	repo    *db.Repo
+	repo    *db.TestDB
 	router  *realDaemonRouter
 	userID  string
 	daemon  string
@@ -108,9 +108,9 @@ func newReclaimEnv(t *testing.T) *reclaimEnv {
 
 	now := time.Now().UTC()
 	e.project = &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: projectPath, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(e.ctx, e.project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(e.ctx, e.project))
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(e.ctx, &db.Daemon{ID: e.daemon, UserID: userID}))
-	require.NoError(t, repo.UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, projectPath, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, projectPath, nil))
 	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(e.ctx, &db.DaemonAttachment{DaemonID: e.daemon, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
 
 	e.sweeper = worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(repo), store.NewWorktreeExtStore(repo.ORM())), e.router)
@@ -129,7 +129,7 @@ func (e *reclaimEnv) worktree(t *testing.T, name string) (*db.Worktree, string) 
 	now := time.Now().UTC()
 	wt := &db.Worktree{ID: id, Name: name, Path: path, Branch: "feat/" + name, BaseBranch: "main", ProjectID: e.project.ID,
 		DaemonID: &e.daemon, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateWorktree(e.ctx, wt))
+	require.NoError(t, rowreads.Of(e.repo).CreateWorktree(e.ctx, wt))
 	return wt, path
 }
 
@@ -198,7 +198,7 @@ func exists(p string) bool { _, err := os.Lstat(p); return err == nil }
 func TestUnarchive_RelocksAsActiveSoAStaleClaimCannotRemove(t *testing.T) {
 	e := newReclaimEnv(t)
 	wt, path := e.worktree(t, "unarch")
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	// Claim it, as the daemon does for an archived row.
 	archived, err := store.GetWorktree(e.ctx, e.repo.ORM(), wt.ID)
 	require.NoError(t, err)
@@ -226,7 +226,7 @@ func TestRecreate_AppliesTheSavedSnapshotAndKeepsRefsUntilThen(t *testing.T) {
 	wt, path := e.worktree(t, "restore")
 	require.NoError(t, os.WriteFile(filepath.Join(path, "wip.txt"), []byte("precious\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(path, "a.txt"), []byte("edited\n"), 0o644))
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	age(t, path)
 	require.NoError(t, e.sweeper.Sweep(e.ctx)) // holds it: dirty
 	held, _ := store.GetWorktree(e.ctx, e.repo.ORM(), wt.ID)
@@ -264,7 +264,7 @@ func TestPermanentDelete_RefusesWhileTheDirectoryIsStillOnDisk(t *testing.T) {
 	e := newReclaimEnv(t)
 	wt, path := e.worktree(t, "pd")
 	require.NoError(t, os.WriteFile(filepath.Join(path, "wip.txt"), []byte("x"), 0o644))
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	age(t, path)
 	_, err := e.svc.DeleteWorktree(e.ctx, connect.NewRequest(&reliantv1.DeleteWorktreeRequest{WorktreeId: wt.ID}))
 	require.Error(t, err)
@@ -278,7 +278,7 @@ func TestPermanentDelete_RefusesWhileTheDirectoryIsStillOnDisk(t *testing.T) {
 func TestImportWorktree_RejectsAnArchivedRowsPath(t *testing.T) {
 	e := newReclaimEnv(t)
 	wt, path := e.worktree(t, "imp")
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	// Asked of the machine the directory is on (the one discovery ran on),
 	// which holds the project's checkout: unset, the import is placed on the
 	// default machine, which has none, and is refused for that instead.
@@ -291,7 +291,7 @@ func TestImportWorktree_RejectsAnArchivedRowsPath(t *testing.T) {
 func TestStoreCleanupMetadata_MergesInsteadOfOverwriting(t *testing.T) {
 	e := newReclaimEnv(t)
 	wt, _ := e.worktree(t, "merge")
-	require.NoError(t, e.repo.UpdateWorktreeCleanupMetadata(e.ctx, wt.ID, &db.CleanupMetadata{HeldReason: "dirty", SnapshotRefs: []string{"refs/x"}}))
+	require.NoError(t, rowreads.Of(e.repo).UpdateWorktreeCleanupMetadata(e.ctx, wt.ID, &db.CleanupMetadata{HeldReason: "dirty", SnapshotRefs: []string{"refs/x"}}))
 	e.svc.storeCleanupMetadata(e.ctx, wt.ID, true)
 	got, _ := store.GetWorktree(e.ctx, e.repo.ORM(), wt.ID)
 	assert.Equal(t, "dirty", got.CleanupMetadata.HeldReason)
@@ -308,8 +308,8 @@ func newMultiRepoEnv(t *testing.T) (*reclaimEnv, []string) {
 	var repoPaths []string
 	now := time.Now().UTC()
 	e.project = &db.Project{ID: "mp-" + e.userID, UserID: e.userID, Name: "multi", Path: root, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateProject(e.ctx, e.project))
-	require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, root, nil))
+	require.NoError(t, rowreads.Of(e.repo).CreateProject(e.ctx, e.project))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, root, nil))
 	for _, name := range []string{"api", "web"} {
 		p := filepath.Join(root, name)
 		gitIn(t, root, "init", "-q", "-b", "main", p)
@@ -334,10 +334,10 @@ func TestRecreate_RestoresEveryRepoOfAMultiRepoWorkspace(t *testing.T) {
 	now := time.Now().UTC()
 	wt := &db.Worktree{ID: "wsid", Name: "ws", Path: ws, Branch: "feat/ws", BaseBranch: "main", ProjectID: e.project.ID,
 		DaemonID: &e.daemon, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateWorktree(e.ctx, wt))
+	require.NoError(t, rowreads.Of(e.repo).CreateWorktree(e.ctx, wt))
 	require.NoError(t, os.WriteFile(filepath.Join(ws, "api", "api-wip.txt"), []byte("api work\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(ws, "web", "web-wip.txt"), []byte("web work\n"), 0o644))
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	age(t, ws)
 	for _, n := range []string{"api", "web"} {
 		age(t, filepath.Join(ws, n))
@@ -370,8 +370,8 @@ func TestRecreate_AMissingBranchInOneRepoCreatesNothing(t *testing.T) {
 	now := time.Now().UTC()
 	wt := &db.Worktree{ID: "half", Name: "half", Path: ws, Branch: "feat/half", BaseBranch: "main", ProjectID: e.project.ID,
 		DaemonID: &e.daemon, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateWorktree(e.ctx, wt))
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).CreateWorktree(e.ctx, wt))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	_, err := e.svc.RecreateWorktree(e.ctx, connect.NewRequest(&reliantv1.RecreateWorktreeRequest{WorktreeId: wt.ID}))
 	require.Error(t, err)
 	assert.False(t, exists(filepath.Join(ws, "api")), "nothing may be left behind")
@@ -383,7 +383,7 @@ func TestRecreate_AFailedApplyKeepsTheSnapshotRefs(t *testing.T) {
 	e := newReclaimEnv(t)
 	wt, path := e.worktree(t, "failapply")
 	require.NoError(t, os.WriteFile(filepath.Join(path, "wip.txt"), []byte("precious\n"), 0o644))
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	age(t, path)
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
 	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(rowreads.WithRepo(e.repo), store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
@@ -414,7 +414,7 @@ func TestRecreate_BranchMovedIsReportedAndKeepsTheRefs(t *testing.T) {
 	e := newReclaimEnv(t)
 	wt, path := e.worktree(t, "movedbranch")
 	require.NoError(t, os.WriteFile(filepath.Join(path, "wip.txt"), []byte("precious\n"), 0o644))
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	age(t, path)
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
 	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(rowreads.WithRepo(e.repo), store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
@@ -441,7 +441,7 @@ func TestRecreate_BranchMovedIsReportedAndKeepsTheRefs(t *testing.T) {
 func TestUnarchive_UnreachableMachineLeavesTheRowArchived(t *testing.T) {
 	e := newReclaimEnv(t)
 	wt, _ := e.worktree(t, "offlinerestore")
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	e.svc = newWorktreeService(t, rowreads.WithRepo(e.repo), &failingRouter{}, e.sweeper)
 	_, err := e.svc.UnarchiveWorktree(e.ctx, connect.NewRequest(&reliantv1.UnarchiveWorktreeRequest{WorktreeId: wt.ID}))
 	require.Error(t, err)
@@ -461,7 +461,7 @@ func TestUnarchive_OfAParkedRow(t *testing.T) {
 	park := func(t *testing.T) (e *reclaimEnv, wt *db.Worktree, path, q string) {
 		e = newReclaimEnv(t)
 		wt, path = e.worktree(t, "parkedrestore")
-		require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+		require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 		row, err := store.GetWorktree(e.ctx, e.repo.ORM(), wt.ID)
 		require.NoError(t, err)
 		claim := worktreereclaim.ArchivedLockReason(wt.ID, strconv.FormatInt(row.DeletedAt.UnixNano(), 10))
@@ -509,7 +509,7 @@ func TestRecreate_KeepsSavedCommitRefsListed(t *testing.T) {
 	gitIn(t, path, "add", ".")
 	gitIn(t, path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "never pushed")
 	sha := gitIn(t, path, "rev-parse", "HEAD")
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	age(t, path)
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
 	require.True(t, exists(path), "unpushed history requires independent remote recovery before automatic removal")
@@ -520,7 +520,7 @@ func TestRecreate_KeepsSavedCommitRefsListed(t *testing.T) {
 	gitIn(t, e.project.Path, "update-ref", ref, sha)
 	gitIn(t, e.project.Path, "worktree", "unlock", path)
 	gitIn(t, e.project.Path, "worktree", "remove", "--force", path)
-	require.NoError(t, e.repo.UpdateWorktreeCleanupMetadata(e.ctx, wt.ID, &db.CleanupMetadata{DirectoryDeleted: true, SnapshotRefs: []string{ref}}))
+	require.NoError(t, rowreads.Of(e.repo).UpdateWorktreeCleanupMetadata(e.ctx, wt.ID, &db.CleanupMetadata{DirectoryDeleted: true, SnapshotRefs: []string{ref}}))
 	assert.Equal(t, sha, gitIn(t, e.project.Path, "rev-parse", ref))
 
 	_, err := e.svc.RecreateWorktree(e.ctx, connect.NewRequest(&reliantv1.RecreateWorktreeRequest{WorktreeId: wt.ID}))
@@ -542,7 +542,7 @@ func TestRecreate_AppliedSnapshotKeepsSavedCommitRefs(t *testing.T) {
 	lost := gitIn(t, path, "rev-parse", "HEAD")
 	gitIn(t, path, "reset", "-q", "--hard", "HEAD~1")
 	require.NoError(t, os.WriteFile(filepath.Join(path, "wip.txt"), []byte("precious\n"), 0o644))
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 	age(t, path)
 	require.NoError(t, e.sweeper.Sweep(e.ctx)) // dirty: held
 	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(rowreads.WithRepo(e.repo), store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})

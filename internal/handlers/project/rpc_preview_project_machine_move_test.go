@@ -43,7 +43,7 @@ func (r *unmovedRouter) SendDaemonCommandToDaemon(ctx context.Context, userID, d
 
 type previewFixture struct {
 	svc     *Service
-	repo    *db.Repo
+	repo    *db.TestDB
 	router  *unmovedRouter
 	ctx     context.Context
 	userID  string
@@ -61,9 +61,9 @@ func newPreviewFixture(t *testing.T) *previewFixture {
 	machine := "laptop-" + uuid.NewString()[:8]
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: machine, UserID: userID, Hostname: ptrStr("laptop")}))
 	p := seedMultiRepoProject(t, ctx, repo, userID, "git@github.com:reliant-labs/"+uuid.NewString()+".git")
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, p.ID, machine, "/Users/me/src/reliant-labs", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, p.ID, machine, "/Users/me/src/reliant-labs", nil))
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "fix-login", Path: "/Users/me/.reliant/worktrees/reliant-labs/fix-login", Branch: "fix-login",
 		BaseBranch: "main", ProjectID: p.ID, DaemonID: &machine,
 		Status:    int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),

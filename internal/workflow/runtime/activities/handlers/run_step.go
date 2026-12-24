@@ -51,7 +51,10 @@ type ExecuteRunStepInput struct {
 	Telemetry *activitytypes.RunTelemetry `json:"telemetry,omitempty" reliant:"-"`
 	// CPUWeight is the run's cpu.weight (placement.cpu_weight), for the
 	// command's cgroup on the daemon; 0 for none.
-	CPUWeight      int                           `json:"cpu_weight,omitempty" reliant:"-"`
+	CPUWeight int `json:"cpu_weight,omitempty" reliant:"-"`
+	// CPUTier is the run's CPU tier, for the cgroup the command's goes
+	// under on the daemon; "" for none.
+	CPUTier        string                        `json:"cpu_tier,omitempty" reliant:"-"`
 	DaemonSelector *activitytypes.DaemonSelector `json:"daemon_selector,omitempty"` // Target daemon for execution
 	LogFile        string                        `json:"log_file,omitempty"`        // Redirect stdout+stderr to this file (daemon-side)
 	// Credentials is the node's `credentials` setting: "none" runs the command
@@ -347,6 +350,7 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	}
 	execCtx.Credentials = credentials
 	execCtx.CPUWeight = input.CPUWeight
+	execCtx.CPUTier = input.CPUTier
 	execCtx.WritableCheckouts = input.WritableCheckouts
 
 	// The command's machine is final: its checkout is the working directory.

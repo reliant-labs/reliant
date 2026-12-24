@@ -51,7 +51,7 @@ func (r *recordingFSDaemonRouter) SendDaemonCommand(_ context.Context, _ string,
 func newProxy(t *testing.T, router Router, repo any) *Service {
 	t.Helper()
 	deps := Deps{Router: router}
-	if r, ok := repo.(*db.Repo); ok && r != nil {
+	if r, ok := repo.(*db.TestDB); ok && r != nil {
 		repo = rowreads.WithRepo(r)
 	}
 	if r, ok := repo.(Repository); ok {
@@ -131,6 +131,12 @@ func TestFileSystemProxy_MachineStateIsNotAnInternalError(t *testing.T) {
 			err: fmt.Errorf("daemon command fs.mkdir (subject s) via NATS failed: %w: %w",
 				toolexec.ErrDaemonTimeout, context.DeadlineExceeded),
 			want: connect.CodeDeadlineExceeded,
+		},
+		{
+			// Prod e92e95f3, 2026-12-22: a daemon restart under a tree walk.
+			name: "connection dropped with the command in flight",
+			err:  fmt.Errorf("daemon command %q failed: %w", "fs.get_tree", toolexec.ErrDaemonConnectionInterrupted),
+			want: connect.CodeUnavailable,
 		},
 		{
 			name: "a real failure stays Internal",
@@ -336,7 +342,7 @@ func fsProxyContext() context.Context {
 
 // seedFSProxyProject registers a project whose path is a real directory, and
 // returns the repository, the project id, and that workspace root.
-func seedFSProxyProject(t *testing.T) (*db.Repo, string, string) {
+func seedFSProxyProject(t *testing.T) (*db.TestDB, string, string) {
 	t.Helper()
 	// The checkout is on the machines the test routers resolve to by default
 	// (toolexectest.Stub, machineRecordingRouter): the Files tab scopes to
@@ -346,7 +352,7 @@ func seedFSProxyProject(t *testing.T) (*db.Repo, string, string) {
 
 // seedFSProxyProjectOn is seedFSProxyProject with the project checked out on
 // exactly the named machines of the test user (none: on no machine).
-func seedFSProxyProjectOn(t *testing.T, machines ...string) (*db.Repo, string, string) {
+func seedFSProxyProjectOn(t *testing.T, machines ...string) (*db.TestDB, string, string) {
 	t.Helper()
 
 	repo, cleanup := db.SetupTestDB(t)
@@ -354,7 +360,7 @@ func seedFSProxyProjectOn(t *testing.T, machines ...string) (*db.Repo, string, s
 
 	base := t.TempDir()
 	projectID := "fs-proxy-" + uuid.New().String()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:     projectID,
 		Name:   "fs-proxy-project",
 		Path:   base,
@@ -362,7 +368,7 @@ func seedFSProxyProjectOn(t *testing.T, machines ...string) (*db.Repo, string, s
 	}))
 	for _, machine := range machines {
 		require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{ID: machine, UserID: fsProxyTestUser}))
-		require.NoError(t, repo.UpsertProjectDaemon(context.Background(), projectID, machine, base, nil))
+		require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(context.Background(), projectID, machine, base, nil))
 	}
 	return repo, projectID, base
 }

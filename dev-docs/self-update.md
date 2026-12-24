@@ -106,9 +106,14 @@ Windows), the runtime:
    the daemon tries again in 30 minutes.
 2. **Waits for a quiet moment**: no tool call running, no background process
    running that the exec would stop, and no tool or terminal activity
-   (`isActivity`: tool requests, terminal input, resize and attach, `exec.*`,
-   `terminal.*` and `mcp.call_tool` commands, and each tool call's end) for 10
-   minutes. A start counts as activity. Background processes survive the exec
+   (`isActivity`: tool requests, typing in a terminal, `exec.*` and
+   `mcp.call_tool` commands, and the end of each of those calls) for 10
+   minutes. A start counts as activity. Opening, attaching to and resizing a
+   terminal do not (2026-12-24): an open browser tab sends all three by itself
+   on every page load, wake and reconnect, and so do xterm's answers to the
+   shell's queries, which arrive as input (`daemonactivity.IsTerminalReport`).
+   On a shared build box 25 of 26 installs declined for "a terminal was used"
+   were such a connect. Background processes survive the exec
    (R5, below), so they do not hold an install back; the ones that cannot
    (`SurvivesSelfUpdate` false: credentials-none commands, foreground commands
    moved to the background) do, and the wait never kills one.
@@ -121,21 +126,26 @@ Windows), the runtime:
    idle time and with tool calls running. It still needs no background
    process running that the exec would stop, and the terminals idle for 10
    minutes (an open terminal session does not survive the exec). Its drain
-   lasts up to `selfOverdueDrain` (10 minutes, the managed drain's cap D5,
-   which covers the shell tool's 10-minute foreground ceiling) and ends as
-   soon as nothing runs. If a call is still running then, the install is
+   lasts up to `selfOverdueDrain` (10 minutes, the managed drain's cap D5)
+   and ends as soon as nothing runs. That covers an agent's foreground
+   command (the shell tool's 10-minute ceiling) but not a workflow `run`
+   step, which is bounded by its node's own timeout and may run for hours. If a call is still running then, the install is
    declined like any other and the daemon serves `selfOverdueRetry` (5
-   minutes) before it drains again. 0 turns the bound off: the daemon waits
-   for a quiet moment however long that takes. A terminal used while it
-   drains declines the install at once (the terminal is still served, and the
-   exec would end its session), just as running work left at the drain's end
-   does. This departs from the design's D6 ("user-owned machines are never
+   minutes) before it drains again, doubling with each further decline up to
+   `selfOverdueRetryMax` (30 minutes), so a machine whose commands outlast the
+   drain is not refusing new work most of the time. The backoff does not get
+   such a machine updated: while a longer command is running at every
+   attempt, every attempt is declined, and fewer attempts find a gap later. 0 turns the bound off: the daemon
+   waits for a quiet moment however long that takes. Typing in a terminal while
+   it drains declines the install at once (the terminal is still served, and
+   the exec would end its session), just as running work left at the drain's
+   end does. This departs from the design's D6 ("user-owned machines are never
    blocked", forge `docs/proposals/self-upgrade.md`) for daemons whose owner
    opted into auto-update (D7): **owner decision, 2026-12-09** (re-confirmed
    2026-12-15), the 30-minute
    default applies to every daemon started with `--auto-update`, so a busy
    one refuses new work for at most 10 minutes per attempt while running
-   commands finish, then installs.
+   commands finish, then installs if they did.
 4. A **RestartRequested** only makes it sooner: at security or emergency
    urgency, once its deadline has passed, the daemon installs without the idle
    time and despite those background processes. Any other urgency changes
@@ -188,7 +198,8 @@ that their output went through pipes whose read ends are close-on-exec.
   `handed_off` with the byte offsets to read on from. Everything else is
   stopped as at any restart: piped processes, credentials-none commands (they
   die with the daemon by owner decision, 2026-11-10), foreground commands
-  moved to the background. PTY terminals die at the exec as before.
+  moved to the background. PTY terminals die at the exec as before (see
+  "Terminals across the exec").
 - **Exit without reaping, and one owner**: a file-backed process's exit is
   watched with `waitid(WNOWAIT)` (Linux; macOS polls `kinfo_proc` for its own
   zombie child). Whether this image may then reap it is decided under the
@@ -218,6 +229,29 @@ that their output went through pipes whose read ends are close-on-exec.
   `.out` holds its output). While it runs, what was read is released with a
   punched hole every MiB on Linux; on macOS a file keeps its whole output until
   the process ends.
+
+### Terminals across the exec
+
+**A terminal does not survive a self-update yet.** The daemon still closes
+every PTY at the exec, so typing in a terminal still holds an install back as
+described above.
+
+**2026-12-24**: the server and web half is in place. An open terminal is no
+longer tied to one gateway stream of its daemon: when the stream drops and the
+daemon comes back with the session, the terminal goes on in the same shell.
+Today that covers a gateway rollout or a dropped connection, where the daemon
+process kept running. After a self-update the daemon answers that the session
+is gone, and the browser opens a new shell.
+
+| Piece | Where |
+| --- | --- |
+| The api-server subscribes the terminal again, once per new stream, with the same session id | `internal/toolexec/terminal_resubscribe.go` |
+| The gateway forwards a session once per stream, however often it is asked | `internal/toolexec/nats_bridge.go` (`terminalForwarders`) |
+| `resumable`, `paused`, `resumed` and `session_gone` on the websocket, and the window size sent again | `internal/handlers/terminal/terminal_ws.go`, `terminal_ws_resume.go` |
+| The paused card; no input is sent while paused; a new shell after 90s | `frontends/web/src/components/Terminal/Terminal.tsx` |
+
+Still to come is the daemon half: keeping the PTYs and their session ids across
+the exec.
 
 Every self-update wait reads `upgradeDrain.now`, so the tests
 (`upgrade_self_test.go`) drive the idle time and deadlines on a fake clock.

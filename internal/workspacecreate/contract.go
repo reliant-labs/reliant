@@ -23,7 +23,7 @@ type Machine interface {
 	Send(ctx context.Context, commandType string, payload, resp any, timeoutMs int32) error
 }
 
-// Store is the slice of *db.Repo creation writes through.
+// Store is the slice of rowreads.Reads creation writes through.
 type Store interface {
 	CreateWorktree(ctx context.Context, worktree *db.Worktree) error
 	UpdateWorktree(ctx context.Context, worktree *db.Worktree) error
@@ -35,8 +35,9 @@ type Store interface {
 	SettleCheckoutTeardown(ctx context.Context, id, state, detail string) (*db.CheckoutTeardown, error)
 }
 
-// FailedCreateStore is the slice of *db.Repo that RemoveFailedCreatesOn reads
-// and records through when a machine connects.
+// FailedCreateStore is the slice of rowreads.Reads, with the machine's
+// checkout rows, that RemoveFailedCreatesOn reads and records through when a
+// machine connects.
 type FailedCreateStore interface {
 	FailedCreateRepo
 	ListProjectDaemonsForDaemon(ctx context.Context, daemonID string) ([]*core.ProjectDaemon, error)

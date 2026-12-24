@@ -16,7 +16,7 @@ import (
 
 // seedLifecycleDaemon registers a managed machine of userID's, as its
 // connect does.
-func seedLifecycleDaemon(t *testing.T, repo *db.Repo, id, userID string) {
+func seedLifecycleDaemon(t *testing.T, repo *db.TestDB, id, userID string) {
 	t.Helper()
 	hostname := "lifecycle-host"
 	daemonType := "managed"
@@ -29,7 +29,7 @@ func seedLifecycleDaemon(t *testing.T, repo *db.Repo, id, userID string) {
 
 // defaultDaemonIDs returns the user's daemons that carry is_default, read
 // back through ListDaemonsByUserID — the read default resolution uses.
-func defaultDaemonIDs(t *testing.T, repo *db.Repo, userID string) []string {
+func defaultDaemonIDs(t *testing.T, repo *db.TestDB, userID string) []string {
 	t.Helper()
 	daemons, err := Of(repo).ListDaemonsByUserID(context.Background(), userID)
 	if err != nil {
@@ -166,7 +166,7 @@ func TestSetDefaultDaemon_ClearForgetsTheRememberedDefault(t *testing.T) {
 
 // recreate deletes a machine's row and registers it again under the same id,
 // as the registry snapshot and the machine's next connect do.
-func recreate(t *testing.T, repo *db.Repo, id, userID string) {
+func recreate(t *testing.T, repo *db.TestDB, id, userID string) {
 	t.Helper()
 	if _, _, err := daemonmirrortest.New(t, repo).RemoveDaemon(context.Background(), id); err != nil {
 		t.Fatalf("RemoveDaemon(%s): %v", id, err)

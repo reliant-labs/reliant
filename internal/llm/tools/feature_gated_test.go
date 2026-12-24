@@ -243,8 +243,12 @@ var nodeExposedGatedTools = map[string]bool{
 	ToolMarkGtmSignalsDigested: true, ToolGetGtmDraftingBrief: true,
 	// The event finder's first and last steps (node_exposure.go).
 	ToolGetGtmEventFinderConfig: true, ToolSaveGtmEvents: true, ToolParseGtmEventFeed: true,
+	// The event calendar's read and note (node_exposure.go).
+	ToolListGtmEvents: true, ToolSaveGtmEvent: true,
 	// The blog publisher's step (node_exposure.go).
 	ToolRunGtmBlogPublisher: true,
+	// The ads-results workflow's step (node_exposure.go).
+	ToolSyncGtmAdResults: true,
 	// The work ledger and prospect keys (node_exposure.go).
 	ToolClaimGtmWork: true, ToolFinishGtmWork: true, ToolFilterNewGtmProspects: true,
 	// The blog publisher's step (node_exposure.go).

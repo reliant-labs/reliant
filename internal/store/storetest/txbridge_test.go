@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -34,7 +35,7 @@ func newChat(t *testing.T, env *storetest.Env, id string) {
 
 // writeBoth makes one Repository write (a project_daemons upsert) and one generated-store write (a chat) with ctx.
 func writeBoth(ctx context.Context, env *storetest.Env, tag string) error {
-	if err := env.Repo.UpsertProjectDaemon(ctx, storetest.SeedProjectID, "daemon-"+tag, "/srv/"+tag, nil); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertProjectDaemon(ctx, storetest.SeedProjectID, "daemon-"+tag, "/srv/"+tag, nil); err != nil {
 		return err
 	}
 	now := time.Now().UTC()
@@ -150,7 +151,7 @@ func TestNoSelfDeadlockOnARowTheTransactionLocked(t *testing.T) {
 		defer cancel()
 		// forge:lint-disable-next-line forgeconv-tx-lock-under-serializable: one writer, no contention — the row lock exists only so a store write on a second connection would block on it, which is what this test proves does not happen
 		err := env.Repo.RunTx(ctx, orm.Serializable, func(ctx context.Context) error {
-			if _, err := env.Repo.DB.DB(ctx).ExecContext(ctx, `SELECT 1 FROM chats WHERE id = $1 FOR UPDATE`, "chat-locked"); err != nil {
+			if _, err := env.Repo.SQLConn(ctx).ExecContext(ctx, `SELECT 1 FROM chats WHERE id = $1 FOR UPDATE`, "chat-locked"); err != nil {
 				return err
 			}
 			return store.UpdateChatMasked(ctx, env.ORM, &store.Chat{ID: "chat-locked", Title: "from the store"}, []string{store.ChatFieldTitle})

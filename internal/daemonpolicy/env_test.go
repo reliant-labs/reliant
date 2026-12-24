@@ -120,6 +120,10 @@ var daemonConfigEnvPassedThrough = map[string]string{
 	"PROJECT_PATH":  "generic name a user's programs use",
 	// Machine-wide policy, not which daemon this is: a daemon started on the
 	// same machine is meant to apply the same limits.
+	// The owner's telemetry opt-out, like OTEL_SDK_DISABLED beside it: a
+	// daemon a command starts on the same machine honors it too.
+	"RELIANT_DAEMON_NO_TRACE_RELAY":             "the owner's span-relay opt-out; a nested daemon honors it too",
+	"RELIANT_DAEMON_NO_PREVIEW_TUNNEL":          "the owner's preview-tunnel opt-out; a nested daemon honors it too",
 	"RELIANT_CHILD_PRIORITY":                    "machine policy",
 	"RELIANT_WORKTREE_DIR":                      "machine policy",
 	"RELIANT_CHROME_BROWSER_URL":                "machine policy",
@@ -132,6 +136,7 @@ var daemonConfigEnvPassedThrough = map[string]string{
 	"RELIANT_HEAVY_MEMORY_HIGH":                 "machine policy",
 	"RELIANT_COMMANDS_MEMORY_HIGH":              "machine policy",
 	"RELIANT_DAEMON_MEMORY_MIN":                 "machine policy",
+	"RELIANT_CPU_TIERS":                         "machine policy",
 	"RELIANT_COMMAND_THREADS":                   "machine policy",
 	"RELIANT_BACKGROUND_IDLE_REAP":              "machine policy",
 	"RELIANT_FETCH_ALLOW_PRIVATE_NETWORK":       "machine policy",

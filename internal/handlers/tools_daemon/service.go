@@ -103,6 +103,22 @@ type Deps struct {
 	// daemon counts as unknown.
 	// forge:optional-dep
 	Releases LatestReleases
+	// Memories imports the agent-written memory files a snapshot carries
+	// into the memory store (FileMemoryImporter, deps.go). Without it they
+	// are not imported.
+	// forge:optional-dep
+	Memories FileMemoryImporter
+	// TraceRelay forwards the spans daemons relay over their stream
+	// to the collector this gateway exports to (tools_daemon_trace_relay.go).
+	// Nil drops them.
+	// forge:optional-dep
+	TraceRelay TraceRelay
+	// PreviewTunnels holds the preview tunnels self-hosted machines open
+	// (ConnectPreviewTunnel; internal/previewtunnel), and ends a machine's on
+	// the disconnect command with its tool stream. Nil answers
+	// ConnectPreviewTunnel as Unimplemented, as a gateway that predates it.
+	// forge:optional-dep
+	PreviewTunnels PreviewTunnels
 }
 
 // ToolResultPublisher publishes a tool result to the worker waiting for it.
@@ -217,6 +233,10 @@ type Service struct {
 
 	// forgeFactsWait overrides the legacy poller's interval wait in tests.
 	forgeFactsWait func(context.Context, time.Duration) bool
+
+	// traceRelay forwards the spans daemons relay; nil without
+	// Deps.TraceRelay (tools_daemon_trace_relay.go).
+	traceRelay *traceRelayQueue
 }
 
 // New creates a new tools_daemon service instance with the supplied Deps.
@@ -246,6 +266,7 @@ func newService(deps Deps) *Service {
 
 		logMachineStats: logging.InfoContext,
 		logFarBehind:    logging.WarnContext,
+		traceRelay:      newTraceRelayQueue(deps.TraceRelay),
 	}
 }
 

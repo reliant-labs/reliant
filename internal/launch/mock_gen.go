@@ -259,8 +259,57 @@ func (m *MockMachineBinding) UpdateChatActiveDaemonCalls() []MockMachineBindingU
 // Compile-time check.
 var _ MachineBinding = (*MockMachineBinding)(nil)
 
+// forge:section MockOrgLocks
+// forge:hash=161a3c8c23b3b155eed073b31ed3ee0050230a69918910779a6db5349d75b9d7
+
+// MockOrgLocks is a test mock for the OrgLocks interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockOrgLocks.<Method>Func not set" error.
+type MockOrgLocks struct {
+	contractkit.Recorder
+	LockUserOrgsSharedFunc func(context.Context, string, ...db.OrgRead) error
+}
+
+// LockUserOrgsShared records the call and delegates to LockUserOrgsSharedFunc when set.
+func (m *MockOrgLocks) LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error {
+	m.Recorder.Record("LockUserOrgsShared", ctx, userID, reads)
+	if m.LockUserOrgsSharedFunc != nil {
+		return m.LockUserOrgsSharedFunc(ctx, userID, reads...)
+	}
+	return contractkit.MockNotSet("MockOrgLocks", "LockUserOrgsShared")
+}
+
+// MockOrgLocksLockUserOrgsSharedCall is one recorded call of MockOrgLocks.LockUserOrgsShared, one
+// field per parameter.
+type MockOrgLocksLockUserOrgsSharedCall struct {
+	Ctx    context.Context
+	UserID string
+	Reads  []db.OrgRead
+}
+
+// LockUserOrgsSharedCalls returns every recorded LockUserOrgsShared call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockUserOrgsShared").
+func (m *MockOrgLocks) LockUserOrgsSharedCalls() []MockOrgLocksLockUserOrgsSharedCall {
+	var out []MockOrgLocksLockUserOrgsSharedCall
+	for _, c := range m.Recorder.Calls("LockUserOrgsShared") {
+		var r MockOrgLocksLockUserOrgsSharedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Reads, _ = c.Args[2].([]db.OrgRead)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ OrgLocks = (*MockOrgLocks)(nil)
+
 // forge:section MockChatWriter
-// forge:hash=80cb1640ab75e46a0315d244babb9b5da9b702db3a711048db2efb4baa76a1bf
+// forge:hash=b441825f379993a572cd0f17a4be5e5cce11faff62f914cfe81f43160b32b015
 
 // MockChatWriter is a test mock for the ChatWriter interface.
 //
@@ -271,22 +320,10 @@ var _ MachineBinding = (*MockMachineBinding)(nil)
 // canonical "MockChatWriter.<Method>Func not set" error.
 type MockChatWriter struct {
 	contractkit.Recorder
-	LockUserOrgsSharedFunc      func(context.Context, string, ...db.OrgRead) error
-	CreateChatFunc              func(context.Context, *db.Chat) error
-	UpdateChatFunc              func(context.Context, *db.Chat) error
-	CountMessagesInChatFunc     func(context.Context, string) (int, error)
-	SaveMessageToThreadFunc     func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error)
-	SaveMessageToThreadOnceFunc func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error)
-	CreateUserUpdateFunc        func(context.Context, *db.UserUpdate) error
-}
-
-// LockUserOrgsShared records the call and delegates to LockUserOrgsSharedFunc when set.
-func (m *MockChatWriter) LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error {
-	m.Recorder.Record("LockUserOrgsShared", ctx, userID, reads)
-	if m.LockUserOrgsSharedFunc != nil {
-		return m.LockUserOrgsSharedFunc(ctx, userID, reads...)
-	}
-	return contractkit.MockNotSet("MockChatWriter", "LockUserOrgsShared")
+	CreateChatFunc          func(context.Context, *db.Chat) error
+	UpdateChatFunc          func(context.Context, *db.Chat) error
+	CountMessagesInChatFunc func(context.Context, string) (int, error)
+	CreateUserUpdateFunc    func(context.Context, *db.UserUpdate) error
 }
 
 // CreateChat records the call and delegates to CreateChatFunc when set.
@@ -316,24 +353,6 @@ func (m *MockChatWriter) CountMessagesInChat(ctx context.Context, chatID string)
 	return 0, contractkit.MockNotSet("MockChatWriter", "CountMessagesInChat")
 }
 
-// SaveMessageToThread records the call and delegates to SaveMessageToThreadFunc when set.
-func (m *MockChatWriter) SaveMessageToThread(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
-	m.Recorder.Record("SaveMessageToThread", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
-	if m.SaveMessageToThreadFunc != nil {
-		return m.SaveMessageToThreadFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
-	}
-	return nil, contractkit.MockNotSet("MockChatWriter", "SaveMessageToThread")
-}
-
-// SaveMessageToThreadOnce records the call and delegates to SaveMessageToThreadOnceFunc when set.
-func (m *MockChatWriter) SaveMessageToThreadOnce(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error) {
-	m.Recorder.Record("SaveMessageToThreadOnce", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
-	if m.SaveMessageToThreadOnceFunc != nil {
-		return m.SaveMessageToThreadOnceFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
-	}
-	return nil, false, contractkit.MockNotSet("MockChatWriter", "SaveMessageToThreadOnce")
-}
-
 // CreateUserUpdate records the call and delegates to CreateUserUpdateFunc when set.
 func (m *MockChatWriter) CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error {
 	m.Recorder.Record("CreateUserUpdate", ctx, update)
@@ -341,28 +360,6 @@ func (m *MockChatWriter) CreateUserUpdate(ctx context.Context, update *db.UserUp
 		return m.CreateUserUpdateFunc(ctx, update)
 	}
 	return contractkit.MockNotSet("MockChatWriter", "CreateUserUpdate")
-}
-
-// MockChatWriterLockUserOrgsSharedCall is one recorded call of MockChatWriter.LockUserOrgsShared, one
-// field per parameter.
-type MockChatWriterLockUserOrgsSharedCall struct {
-	Ctx    context.Context
-	UserID string
-	Reads  []db.OrgRead
-}
-
-// LockUserOrgsSharedCalls returns every recorded LockUserOrgsShared call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LockUserOrgsShared").
-func (m *MockChatWriter) LockUserOrgsSharedCalls() []MockChatWriterLockUserOrgsSharedCall {
-	var out []MockChatWriterLockUserOrgsSharedCall
-	for _, c := range m.Recorder.Calls("LockUserOrgsShared") {
-		var r MockChatWriterLockUserOrgsSharedCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
-		r.Reads, _ = c.Args[2].([]db.OrgRead)
-		out = append(out, r)
-	}
-	return out
 }
 
 // MockChatWriterCreateChatCall is one recorded call of MockChatWriter.CreateChat, one
@@ -425,72 +422,6 @@ func (m *MockChatWriter) CountMessagesInChatCalls() []MockChatWriterCountMessage
 	return out
 }
 
-// MockChatWriterSaveMessageToThreadCall is one recorded call of MockChatWriter.SaveMessageToThread, one
-// field per parameter.
-type MockChatWriterSaveMessageToThreadCall struct {
-	Ctx           context.Context
-	ChatID        string
-	Thread        string
-	Role          int32
-	Content       string
-	WorkflowID    *string
-	AttachmentIDs []string
-	DisplayStyle  *int32
-}
-
-// SaveMessageToThreadCalls returns every recorded SaveMessageToThread call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SaveMessageToThread").
-func (m *MockChatWriter) SaveMessageToThreadCalls() []MockChatWriterSaveMessageToThreadCall {
-	var out []MockChatWriterSaveMessageToThreadCall
-	for _, c := range m.Recorder.Calls("SaveMessageToThread") {
-		var r MockChatWriterSaveMessageToThreadCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Thread, _ = c.Args[2].(string)
-		r.Role, _ = c.Args[3].(int32)
-		r.Content, _ = c.Args[4].(string)
-		r.WorkflowID, _ = c.Args[5].(*string)
-		r.AttachmentIDs, _ = c.Args[6].([]string)
-		r.DisplayStyle, _ = c.Args[7].(*int32)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockChatWriterSaveMessageToThreadOnceCall is one recorded call of MockChatWriter.SaveMessageToThreadOnce, one
-// field per parameter.
-type MockChatWriterSaveMessageToThreadOnceCall struct {
-	Ctx           context.Context
-	ChatID        string
-	Thread        string
-	Role          int32
-	Content       string
-	WorkflowID    *string
-	AttachmentIDs []string
-	DisplayStyle  *int32
-	MessageID     string
-}
-
-// SaveMessageToThreadOnceCalls returns every recorded SaveMessageToThreadOnce call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SaveMessageToThreadOnce").
-func (m *MockChatWriter) SaveMessageToThreadOnceCalls() []MockChatWriterSaveMessageToThreadOnceCall {
-	var out []MockChatWriterSaveMessageToThreadOnceCall
-	for _, c := range m.Recorder.Calls("SaveMessageToThreadOnce") {
-		var r MockChatWriterSaveMessageToThreadOnceCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Thread, _ = c.Args[2].(string)
-		r.Role, _ = c.Args[3].(int32)
-		r.Content, _ = c.Args[4].(string)
-		r.WorkflowID, _ = c.Args[5].(*string)
-		r.AttachmentIDs, _ = c.Args[6].([]string)
-		r.DisplayStyle, _ = c.Args[7].(*int32)
-		r.MessageID, _ = c.Args[8].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockChatWriterCreateUserUpdateCall is one recorded call of MockChatWriter.CreateUserUpdate, one
 // field per parameter.
 type MockChatWriterCreateUserUpdateCall struct {
@@ -513,6 +444,109 @@ func (m *MockChatWriter) CreateUserUpdateCalls() []MockChatWriterCreateUserUpdat
 
 // Compile-time check.
 var _ ChatWriter = (*MockChatWriter)(nil)
+
+// forge:section MockMessageWriter
+// forge:hash=948497376495f77053c21fca511317cf1fe362305555f2ece0d6a0a02e849a25
+
+// MockMessageWriter is a test mock for the MessageWriter interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMessageWriter.<Method>Func not set" error.
+type MockMessageWriter struct {
+	contractkit.Recorder
+	SaveMessageToThreadFunc     func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error)
+	SaveMessageToThreadOnceFunc func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error)
+}
+
+// SaveMessageToThread records the call and delegates to SaveMessageToThreadFunc when set.
+func (m *MockMessageWriter) SaveMessageToThread(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
+	m.Recorder.Record("SaveMessageToThread", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
+	if m.SaveMessageToThreadFunc != nil {
+		return m.SaveMessageToThreadFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
+	}
+	return nil, contractkit.MockNotSet("MockMessageWriter", "SaveMessageToThread")
+}
+
+// SaveMessageToThreadOnce records the call and delegates to SaveMessageToThreadOnceFunc when set.
+func (m *MockMessageWriter) SaveMessageToThreadOnce(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error) {
+	m.Recorder.Record("SaveMessageToThreadOnce", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
+	if m.SaveMessageToThreadOnceFunc != nil {
+		return m.SaveMessageToThreadOnceFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
+	}
+	return nil, false, contractkit.MockNotSet("MockMessageWriter", "SaveMessageToThreadOnce")
+}
+
+// MockMessageWriterSaveMessageToThreadCall is one recorded call of MockMessageWriter.SaveMessageToThread, one
+// field per parameter.
+type MockMessageWriterSaveMessageToThreadCall struct {
+	Ctx           context.Context
+	ChatID        string
+	Thread        string
+	Role          int32
+	Content       string
+	WorkflowID    *string
+	AttachmentIDs []string
+	DisplayStyle  *int32
+}
+
+// SaveMessageToThreadCalls returns every recorded SaveMessageToThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveMessageToThread").
+func (m *MockMessageWriter) SaveMessageToThreadCalls() []MockMessageWriterSaveMessageToThreadCall {
+	var out []MockMessageWriterSaveMessageToThreadCall
+	for _, c := range m.Recorder.Calls("SaveMessageToThread") {
+		var r MockMessageWriterSaveMessageToThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Thread, _ = c.Args[2].(string)
+		r.Role, _ = c.Args[3].(int32)
+		r.Content, _ = c.Args[4].(string)
+		r.WorkflowID, _ = c.Args[5].(*string)
+		r.AttachmentIDs, _ = c.Args[6].([]string)
+		r.DisplayStyle, _ = c.Args[7].(*int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMessageWriterSaveMessageToThreadOnceCall is one recorded call of MockMessageWriter.SaveMessageToThreadOnce, one
+// field per parameter.
+type MockMessageWriterSaveMessageToThreadOnceCall struct {
+	Ctx           context.Context
+	ChatID        string
+	Thread        string
+	Role          int32
+	Content       string
+	WorkflowID    *string
+	AttachmentIDs []string
+	DisplayStyle  *int32
+	MessageID     string
+}
+
+// SaveMessageToThreadOnceCalls returns every recorded SaveMessageToThreadOnce call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveMessageToThreadOnce").
+func (m *MockMessageWriter) SaveMessageToThreadOnceCalls() []MockMessageWriterSaveMessageToThreadOnceCall {
+	var out []MockMessageWriterSaveMessageToThreadOnceCall
+	for _, c := range m.Recorder.Calls("SaveMessageToThreadOnce") {
+		var r MockMessageWriterSaveMessageToThreadOnceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Thread, _ = c.Args[2].(string)
+		r.Role, _ = c.Args[3].(int32)
+		r.Content, _ = c.Args[4].(string)
+		r.WorkflowID, _ = c.Args[5].(*string)
+		r.AttachmentIDs, _ = c.Args[6].([]string)
+		r.DisplayStyle, _ = c.Args[7].(*int32)
+		r.MessageID, _ = c.Args[8].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MessageWriter = (*MockMessageWriter)(nil)
 
 // forge:section MockTriggerEventStore
 // forge:hash=73d99ab920e8b9b2bf29e0971daee99c8ceae0b593c2ed2976e183b0a7e61dfb
@@ -1398,7 +1432,7 @@ func (m *MockTransactor) RunTxCalls() []MockTransactorRunTxCall {
 var _ Transactor = (*MockTransactor)(nil)
 
 // forge:section MockStore
-// forge:hash=8b40011bdf69536151311afbea379b600689f804081585f27e136366d246d5a7
+// forge:hash=af9f2679dcbe04594566ae2155424cd1df3fc3e8ffd0be55da1c7dae89445e38
 
 // MockStore is a test mock for the Store interface.
 //
@@ -1409,12 +1443,9 @@ var _ Transactor = (*MockTransactor)(nil)
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
-	LockUserOrgsSharedFunc             func(context.Context, string, ...db.OrgRead) error
 	CreateChatFunc                     func(context.Context, *db.Chat) error
 	UpdateChatFunc                     func(context.Context, *db.Chat) error
 	CountMessagesInChatFunc            func(context.Context, string) (int, error)
-	SaveMessageToThreadFunc            func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error)
-	SaveMessageToThreadOnceFunc        func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error)
 	CreateUserUpdateFunc               func(context.Context, *db.UserUpdate) error
 	CompareAndSwapWorkflowStatusFunc   func(context.Context, string, db.WorkflowStatus, db.WorkflowStatus) (bool, error)
 	UpdateWorkflowNameFunc             func(context.Context, string, string) error
@@ -1434,15 +1465,6 @@ type MockStore struct {
 	GetSettingFunc                     func(context.Context, string, *string, string) (*db.Setting, error)
 	RunTxFunc                          func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
 	PinProjectCatalogFunc              func(context.Context, db.CatalogPinScope) (string, error)
-}
-
-// LockUserOrgsShared records the call and delegates to LockUserOrgsSharedFunc when set.
-func (m *MockStore) LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error {
-	m.Recorder.Record("LockUserOrgsShared", ctx, userID, reads)
-	if m.LockUserOrgsSharedFunc != nil {
-		return m.LockUserOrgsSharedFunc(ctx, userID, reads...)
-	}
-	return contractkit.MockNotSet("MockStore", "LockUserOrgsShared")
 }
 
 // CreateChat records the call and delegates to CreateChatFunc when set.
@@ -1470,24 +1492,6 @@ func (m *MockStore) CountMessagesInChat(ctx context.Context, chatID string) (int
 		return m.CountMessagesInChatFunc(ctx, chatID)
 	}
 	return 0, contractkit.MockNotSet("MockStore", "CountMessagesInChat")
-}
-
-// SaveMessageToThread records the call and delegates to SaveMessageToThreadFunc when set.
-func (m *MockStore) SaveMessageToThread(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
-	m.Recorder.Record("SaveMessageToThread", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
-	if m.SaveMessageToThreadFunc != nil {
-		return m.SaveMessageToThreadFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
-	}
-	return nil, contractkit.MockNotSet("MockStore", "SaveMessageToThread")
-}
-
-// SaveMessageToThreadOnce records the call and delegates to SaveMessageToThreadOnceFunc when set.
-func (m *MockStore) SaveMessageToThreadOnce(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error) {
-	m.Recorder.Record("SaveMessageToThreadOnce", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
-	if m.SaveMessageToThreadOnceFunc != nil {
-		return m.SaveMessageToThreadOnceFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
-	}
-	return nil, false, contractkit.MockNotSet("MockStore", "SaveMessageToThreadOnce")
 }
 
 // CreateUserUpdate records the call and delegates to CreateUserUpdateFunc when set.
@@ -1661,28 +1665,6 @@ func (m *MockStore) PinProjectCatalog(ctx context.Context, scope db.CatalogPinSc
 	return "", contractkit.MockNotSet("MockStore", "PinProjectCatalog")
 }
 
-// MockStoreLockUserOrgsSharedCall is one recorded call of MockStore.LockUserOrgsShared, one
-// field per parameter.
-type MockStoreLockUserOrgsSharedCall struct {
-	Ctx    context.Context
-	UserID string
-	Reads  []db.OrgRead
-}
-
-// LockUserOrgsSharedCalls returns every recorded LockUserOrgsShared call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LockUserOrgsShared").
-func (m *MockStore) LockUserOrgsSharedCalls() []MockStoreLockUserOrgsSharedCall {
-	var out []MockStoreLockUserOrgsSharedCall
-	for _, c := range m.Recorder.Calls("LockUserOrgsShared") {
-		var r MockStoreLockUserOrgsSharedCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
-		r.Reads, _ = c.Args[2].([]db.OrgRead)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockStoreCreateChatCall is one recorded call of MockStore.CreateChat, one
 // field per parameter.
 type MockStoreCreateChatCall struct {
@@ -1738,72 +1720,6 @@ func (m *MockStore) CountMessagesInChatCalls() []MockStoreCountMessagesInChatCal
 		var r MockStoreCountMessagesInChatCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockStoreSaveMessageToThreadCall is one recorded call of MockStore.SaveMessageToThread, one
-// field per parameter.
-type MockStoreSaveMessageToThreadCall struct {
-	Ctx           context.Context
-	ChatID        string
-	Thread        string
-	Role          int32
-	Content       string
-	WorkflowID    *string
-	AttachmentIDs []string
-	DisplayStyle  *int32
-}
-
-// SaveMessageToThreadCalls returns every recorded SaveMessageToThread call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SaveMessageToThread").
-func (m *MockStore) SaveMessageToThreadCalls() []MockStoreSaveMessageToThreadCall {
-	var out []MockStoreSaveMessageToThreadCall
-	for _, c := range m.Recorder.Calls("SaveMessageToThread") {
-		var r MockStoreSaveMessageToThreadCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Thread, _ = c.Args[2].(string)
-		r.Role, _ = c.Args[3].(int32)
-		r.Content, _ = c.Args[4].(string)
-		r.WorkflowID, _ = c.Args[5].(*string)
-		r.AttachmentIDs, _ = c.Args[6].([]string)
-		r.DisplayStyle, _ = c.Args[7].(*int32)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockStoreSaveMessageToThreadOnceCall is one recorded call of MockStore.SaveMessageToThreadOnce, one
-// field per parameter.
-type MockStoreSaveMessageToThreadOnceCall struct {
-	Ctx           context.Context
-	ChatID        string
-	Thread        string
-	Role          int32
-	Content       string
-	WorkflowID    *string
-	AttachmentIDs []string
-	DisplayStyle  *int32
-	MessageID     string
-}
-
-// SaveMessageToThreadOnceCalls returns every recorded SaveMessageToThreadOnce call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SaveMessageToThreadOnce").
-func (m *MockStore) SaveMessageToThreadOnceCalls() []MockStoreSaveMessageToThreadOnceCall {
-	var out []MockStoreSaveMessageToThreadOnceCall
-	for _, c := range m.Recorder.Calls("SaveMessageToThreadOnce") {
-		var r MockStoreSaveMessageToThreadOnceCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Thread, _ = c.Args[2].(string)
-		r.Role, _ = c.Args[3].(int32)
-		r.Content, _ = c.Args[4].(string)
-		r.WorkflowID, _ = c.Args[5].(*string)
-		r.AttachmentIDs, _ = c.Args[6].([]string)
-		r.DisplayStyle, _ = c.Args[7].(*int32)
-		r.MessageID, _ = c.Args[8].(string)
 		out = append(out, r)
 	}
 	return out

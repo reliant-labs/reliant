@@ -49,6 +49,13 @@ export interface ScopeGroup {
   memberIds: string[];
   /** Whether the viewer may change or delete it (the server decides: its creator, or an org admin for an org group). */
   canEdit: boolean;
+  /** An explicit org group shares each project its editor adds that they own (ProjectGroup.share_added_projects). */
+  shareAddedProjects?: boolean;
+  /**
+   * The group lists projects the viewer may not read: other people's private
+   * projects (ProjectGroup.has_unreadable_members). Never which, or how many.
+   */
+  hasUnreadableMembers?: boolean;
 }
 
 export function scopeGroupFromProto(group: ProjectGroup): ScopeGroup {
@@ -61,7 +68,21 @@ export function scopeGroupFromProto(group: ProjectGroup): ScopeGroup {
     tagRule: [...group.tagRule],
     memberIds: [...group.memberProjectIds],
     canEdit: group.canEdit,
+    shareAddedProjects: group.shareAddedProjects,
+    hasUnreadableMembers: group.hasUnreadableMembers,
   };
+}
+
+/**
+ * Whether an org group resolves to nothing for the viewer only because its
+ * projects are private to other people: it says so, rather than look empty
+ * or broken. Never how many there are, or which.
+ */
+/** What an org group whose projects are not shared with the viewer says in place of its members. */
+export const NOT_SHARED_WITH_YOU = "Its projects aren’t shared with you yet";
+
+export function groupNotSharedWithViewer(group: Pick<ScopeGroup, "visibility" | "memberIds" | "hasUnreadableMembers">): boolean {
+  return group.visibility === "org" && group.memberIds.length === 0 && !!group.hasUnreadableMembers;
 }
 
 /** What the model needs of a project. */
@@ -178,6 +199,8 @@ export interface GroupDraft {
   /** The tag rule (an OR). */
   tagRule: string[];
   visibility: GroupVisibility;
+  /** "Share projects added to this group later" (an explicit org group's only). */
+  shareAddedProjects?: boolean;
 }
 
 export type GroupDraftField = "name" | "members" | "tagRule" | "visibility";
@@ -195,7 +218,36 @@ export function draftOfGroup(group: ScopeGroup): GroupDraft {
     memberIds: [...group.memberIds],
     tagRule: [...group.tagRule],
     visibility: group.visibility,
+    shareAddedProjects: !!group.shareAddedProjects,
   };
+}
+
+/** Whether `draft` keeps "share projects added later" on: only an explicit org group can. */
+export function sharesAddedProjects(draft: GroupDraft): boolean {
+  return !!draft.shareAddedProjects && draft.visibility === "org" && draft.membership === "explicit";
+}
+
+/** What the group editor needs of a project to offer sharing it. */
+export interface ShareableScopeProject extends ScopeProject {
+  /** The viewer owns it and may share it (components/Sharing canShareProject). */
+  shareable: boolean;
+  /** Already shared with the org. */
+  shared: boolean;
+}
+
+/**
+ * The projects of `draft` (its picked members, or what its tag rule matches
+ * now) the viewer could share with the org: their own, still private, in the
+ * group's order. Empty unless the draft is an org group. Another person's
+ * project is never among them: only its owner shares it.
+ */
+export function privateOwnMembers(draft: GroupDraft, projects: readonly ShareableScopeProject[]): ShareableScopeProject[] {
+  if (draft.visibility !== "org") return [];
+  const members =
+    draft.membership === "explicit"
+      ? draft.memberIds.flatMap((id) => projects.find((p) => p.id === id) ?? [])
+      : (projectsTagged(projects, draft.tagRule) as ShareableScopeProject[]);
+  return members.filter((p) => p.shareable && !p.shared);
 }
 
 /**
@@ -234,7 +286,11 @@ const MEMBERSHIP: Record<GroupMembership, ProjectGroupMembership> = {
   tag_rule: ProjectGroupMembership.TAG_RULE,
 };
 
-export function createGroupRequest(draft: GroupDraft, orgId: string | null | undefined): CreateProjectGroupRequest {
+/**
+ * `shareProjectIds`: the viewer's own private members to share with the org in
+ * the same call (privateOwnMembers), for an org group only.
+ */
+export function createGroupRequest(draft: GroupDraft, orgId: string | null | undefined, shareProjectIds: readonly string[] = []): CreateProjectGroupRequest {
   const explicit = draft.membership === "explicit";
   return create(CreateProjectGroupRequestSchema, {
     orgId: orgId ?? undefined,
@@ -243,11 +299,23 @@ export function createGroupRequest(draft: GroupDraft, orgId: string | null | und
     membership: MEMBERSHIP[draft.membership],
     memberProjectIds: explicit ? draft.memberIds : [],
     tagRule: explicit ? [] : draft.tagRule,
+    shareProjectIds: draft.visibility === "org" ? [...shareProjectIds] : [],
+    shareAddedProjects: sharesAddedProjects(draft),
   });
 }
 
-/** The fields `draft` changes from `group`: unset fields are left alone (UpdateProjectGroupRequest). */
-export function updateGroupRequest(group: ScopeGroup, draft: GroupDraft): UpdateProjectGroupRequest {
+/**
+ * The fields `draft` changes from `group`: unset fields are left alone
+ * (UpdateProjectGroupRequest). `shareProjectIds` as createGroupRequest's;
+ * `keepPrivateProjectIds` are the projects the person left unticked, which
+ * the server must not share even while the group shares what is added.
+ */
+export function updateGroupRequest(
+  group: ScopeGroup,
+  draft: GroupDraft,
+  shareProjectIds: readonly string[] = [],
+  keepPrivateProjectIds: readonly string[] = [],
+): UpdateProjectGroupRequest {
   const name = draft.name.trim();
   const explicit = draft.membership === "explicit";
   const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -263,6 +331,13 @@ export function updateGroupRequest(group: ScopeGroup, draft: GroupDraft): Update
     tagRule:
       !explicit && (draft.membership !== group.membership || !sameList(draft.tagRule, group.tagRule))
         ? create(ProjectGroupTagRuleSchema, { tags: draft.tagRule })
+        : undefined,
+    shareProjectIds: draft.visibility === "org" ? [...shareProjectIds] : [],
+    keepPrivateProjectIds: [...keepPrivateProjectIds],
+    // Only an explicit org group carries it; making the group private or a tag rule clears it on the server.
+    shareAddedProjects:
+      draft.visibility === "org" && draft.membership === "explicit" && sharesAddedProjects(draft) !== !!group.shareAddedProjects
+        ? sharesAddedProjects(draft)
         : undefined,
   });
 }

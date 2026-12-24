@@ -68,8 +68,8 @@ func TestFileSystemProxy_GetFileTree_QueuedCloneIsCloningNotInternal(t *testing.
 	// On no machine yet: the clone onto 2aab1465 is the only record.
 	ctx := fsProxyContext()
 	remote := "https://github.com/reliant-labs/forge.git"
-	require.NoError(t, repo.UpdateProject(ctx, &db.Project{ID: projectID, Name: "forge", Path: base, UserID: fsProxyTestUser, RemoteURL: &remote}, fsProxyTestUser))
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, projectID, "2aab1465", base, nil, "clone:"+projectID+":2aab1465", nil))
+	require.NoError(t, rowreads.Of(repo).UpdateProject(ctx, &db.Project{ID: projectID, Name: "forge", Path: base, UserID: fsProxyTestUser, RemoteURL: &remote}, fsProxyTestUser))
+	require.NoError(t, rowreads.Of(repo).UpsertQueuedProjectDaemon(ctx, projectID, "2aab1465", base, nil, "clone:"+projectID+":2aab1465", nil))
 
 	svc := newProxy(t, &fsMissingDirRouter{daemonID: "2aab1465"}, repo)
 	_, err := svc.GetFileTree(ctx, connect.NewRequest(&reliantv1.GetFileTreeRequest{ProjectId: projectID, Path: "/"}))
@@ -95,10 +95,10 @@ func TestFileSystemProxy_GetFileTree_ProjectNotOnThisMachineIsAbsent(t *testing.
 	// is read there instead (TestFileSystemProxy_ChatlessTreeIsReadOnAMachineThatHasIt).
 	ctx := fsProxyContext()
 	remote := "https://github.com/acme/houndersclub.git"
-	require.NoError(t, repo.UpdateProject(ctx, &db.Project{ID: projectID, Name: "houndersclub", Path: base, UserID: fsProxyTestUser, RemoteURL: &remote}, fsProxyTestUser))
+	require.NoError(t, rowreads.Of(repo).UpdateProject(ctx, &db.Project{ID: projectID, Name: "houndersclub", Path: base, UserID: fsProxyTestUser, RemoteURL: &remote}, fsProxyTestUser))
 	// Cloned onto a DIFFERENT machine, still installing there: that must not
 	// make this machine read as "cloning".
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, projectID, "old-machine", base, nil, "clone:"+projectID+":old-machine", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertQueuedProjectDaemon(ctx, projectID, "old-machine", base, nil, "clone:"+projectID+":old-machine", nil))
 
 	svc := newProxy(t, &fsMissingDirRouter{daemonID: "2aab1465"}, repo)
 	_, err := svc.GetFileTree(ctx, connect.NewRequest(&reliantv1.GetFileTreeRequest{ProjectId: projectID}))
@@ -118,7 +118,7 @@ func TestFileSystemProxy_GetFileTree_MissingSubdirStaysAsItWas(t *testing.T) {
 	repo, projectID, base := seedFSProxyProject(t)
 	// The machine has the checkout; only the subdirectory is missing.
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{ID: "2aab1465", UserID: fsProxyTestUser}))
-	require.NoError(t, repo.UpsertProjectDaemon(context.Background(), projectID, "2aab1465", base, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(context.Background(), projectID, "2aab1465", base, nil))
 	svc := newProxy(t, &fsMissingDirRouter{daemonID: "2aab1465"}, repo)
 	_, err := svc.GetFileTree(fsProxyContext(), connect.NewRequest(&reliantv1.GetFileTreeRequest{ProjectId: projectID, Path: "pkg"}))
 	require.Error(t, err)
@@ -138,7 +138,7 @@ func TestFileSystemProxy_GetFileTree_MissingRootViaMainWorktreeIsACheckoutState(
 	ctx := fsProxyContext()
 	now := time.Now()
 	mainID := uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: mainID, Name: "main", Path: base, Branch: "main", BaseBranch: "main", ProjectID: projectID,
 		Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,

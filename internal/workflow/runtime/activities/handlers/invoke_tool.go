@@ -213,7 +213,14 @@ func (a *InvokeToolActivity) Execute(ctx context.Context, input ActivityInput) (
 	}
 
 	activityInfo := activity.GetInfo(ctx)
-	toolCallID := invokeToolCallID(rtx.WorkflowID, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration)
+	callScope := rtx.WorkflowID
+	if toolName == tools.StartRunToolName && rtx.Telemetry != nil && rtx.Telemetry.RunID != "" {
+		// A chat reuses its workflow ID for fresh follow-ups. The logical
+		// run ID distinguishes those entries, but is carried through both
+		// continue-as-new and checkpoint resumes (unlike the Temporal RunID).
+		callScope += ":" + rtx.Telemetry.RunID
+	}
+	toolCallID := invokeToolCallID(callScope, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration)
 
 	// The call's span (execute_tool), under this node's: no agent turn asked
 	// for it, the graph did. Its duration and outcome are also its row in the

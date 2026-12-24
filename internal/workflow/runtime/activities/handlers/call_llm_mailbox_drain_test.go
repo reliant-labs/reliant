@@ -37,7 +37,7 @@ import (
 
 // queueHumanMessage puts a human message in a thread's mailbox, exactly as
 // SendAgentMessage does.
-func queueHumanMessage(t *testing.T, repo *db.Repo, chatID, thread, body string) string {
+func queueHumanMessage(t *testing.T, repo *db.TestDB, chatID, thread, body string) string {
 	t.Helper()
 	id := uuid.New().String()
 	require.NoError(t, store.EnqueueAgentMessage(context.Background(), repo.ORM(), &db.AgentMessage{
@@ -55,16 +55,16 @@ func queueHumanMessage(t *testing.T, repo *db.Repo, chatID, thread, body string)
 
 // threadBodies returns the message bodies on a thread, oldest first. Text lives
 // in content blocks, not on the message row.
-func threadBodies(t *testing.T, repo *db.Repo, chatID, thread string) []string {
+func threadBodies(t *testing.T, repo *db.TestDB, chatID, thread string) []string {
 	t.Helper()
-	msgs, err := repo.ListMessages(context.Background(), chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(repo).ListMessages(context.Background(), chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	var out []string
 	for _, m := range msgs {
 		if m.ThreadID != thread {
 			continue
 		}
-		blocks, err := repo.ListContentBlocks(context.Background(), m.ID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(context.Background(), m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil {

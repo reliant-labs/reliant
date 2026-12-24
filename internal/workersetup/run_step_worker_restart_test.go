@@ -137,7 +137,7 @@ func TestRunStepSurvivesAWorkerRestart(t *testing.T) {
 // restartRig is one machine, its gateway, NATS and Temporal, shared by the
 // scenarios; each scenario has its own task queue, workers and command.
 type restartRig struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	temporal  client.Client
 	natsURL   string
 	userID    string
@@ -200,11 +200,11 @@ func newRestartRig(t *testing.T) *restartRig {
 	ctx := context.Background()
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC) // row timestamps only; nothing reads them
 	projectID := uuid.NewString()
-	require.NoError(t, rig.repo.CreateProject(ctx, &db.Project{ID: projectID, Name: "restart-rig", Path: rig.checkout,
+	require.NoError(t, rowreads.Of(rig.repo).CreateProject(ctx, &db.Project{ID: projectID, Name: "restart-rig", Path: rig.checkout,
 		UserID: rig.userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, rig.repo.UpsertProjectDaemon(ctx, projectID, rig.daemonID, rig.checkout, nil))
+	require.NoError(t, rowreads.Of(rig.repo).UpsertProjectDaemon(ctx, projectID, rig.daemonID, rig.checkout, nil))
 	rig.chatID = uuid.NewString()
-	require.NoError(t, rig.repo.CreateChat(ctx, &db.Chat{ID: rig.chatID, Title: "rc-train", ProjectID: projectID,
+	require.NoError(t, rowreads.Of(rig.repo).CreateChat(ctx, &db.Chat{ID: rig.chatID, Title: "rc-train", ProjectID: projectID,
 		UserID: rig.userID, CreatedAt: now, UpdatedAt: now}))
 
 	// Temporal.
@@ -351,13 +351,13 @@ func (r *restartRig) startWorker(t *testing.T, queue string) *restartWorker {
 	nc := r.connectNATS(t)
 	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(rowreads.Of(r.repo)))
 	// The worker's executor as internal/app's NewRemoteExecutor builds it.
-	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: r.repo, Planning: planningtest.New(t, r.repo)})
+	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: r.repo.ORM(), Planning: planningtest.New(t, r.repo)})
 	executor := toolexec.NewRemoteExecutor(router)
 	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(factory))
 	executor.SetDaemonClientFactory(toolexec.RemoteDaemonClients(router))
 	w, _, err := workersetup.NewWorker(&workersetup.Config{
 		TemporalClient:  r.temporal,
-		Database:        r.repo,
+		Database:        r.repo.ORM(),
 		ToolsFactory:    factory,
 		ToolExecutor:    executor,
 		DaemonRouter:    router,

@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/gatetest"
+	"github.com/reliant-labs/reliant/internal/testdocker"
 )
 
 // clickhouseImage is the ClickHouse forge's own dashboard SQL tests run on.
@@ -51,7 +52,14 @@ var sharedClickHouse struct {
 	name, ours string // the ready container; the one this process started
 }
 
+// dashsqlSuite is the forge.test label on the shared container.
+const dashsqlSuite = "reliant-dashsql"
+
 func TestMain(m *testing.M) {
+	// The removal below does not run when the binary is killed: an interrupt
+	// removes the container here, and its owner labels (testdocker.Labels)
+	// let the host's reaper remove it after a SIGKILL or a timeout panic.
+	testdocker.RemoveOwnOnSignal(dashsqlSuite)
 	code := m.Run()
 	if sharedClickHouse.ours != "" {
 		_ = exec.Command("docker", "rm", "-fv", sharedClickHouse.ours).Run()
@@ -76,7 +84,9 @@ func clickhouseContainer(t *testing.T) string {
 		gatetest.DockerUnavailable(t, "no docker on this host: the shipped dashboard SQL needs a ClickHouse container")
 	}
 	container := fmt.Sprintf("reliant-dashsql-%d", time.Now().UnixNano())
-	if out, err := exec.Command("docker", "run", "-d", "--name", container, "-e", "CLICKHOUSE_PASSWORD=pw", clickhouseImage).CombinedOutput(); err != nil {
+	args := append([]string{"run", "-d", "--name", container}, testdocker.Labels(dashsqlSuite)...)
+	args = append(args, "-e", "CLICKHOUSE_PASSWORD=pw", clickhouseImage)
+	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
 		gatetest.DockerUnavailable(t, "cannot start a ClickHouse container (docker run: %v): %s", err, out)
 	}
 	c.ours = container

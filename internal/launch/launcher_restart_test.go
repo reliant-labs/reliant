@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
@@ -22,10 +23,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func threadTexts(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) []string {
+func threadTexts(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) []string {
 	t.Helper()
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 50})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 50})
 	require.NoError(t, err)
 	texts := make([]string, 0, len(messages))
 	for _, message := range messages {
@@ -170,7 +171,7 @@ func TestLaunchPendingConcurrentStartsDoNotLoseMessages(t *testing.T) {
 }
 
 // failingLookups makes the named reads fail the way a database outage does,
-// over a real *db.Repo.
+// over a real *db.TestDB.
 type failingLookups struct {
 	catalogpin.Repo
 	failProject  bool
@@ -189,7 +190,7 @@ func (r *failingLookups) GetChat(ctx context.Context, id string) (*db.Chat, erro
 	if r.failChat {
 		return nil, errors.New("connection reset by peer")
 	}
-	return store.GetChat(ctx, r.ORM(), id)
+	return store.GetChat(ctx, r, id)
 }
 
 func (r *failingLookups) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*core.WorkflowDraft, error) {

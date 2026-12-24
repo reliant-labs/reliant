@@ -33,14 +33,17 @@ type requestShapeDriver struct {
 	toolCaptureMockDriver
 	prompts []string
 	schemas map[string]string
+	// descriptions is what each tool tells the model it does.
+	descriptions map[string]string
 }
 
 func (d *requestShapeDriver) StreamResponse(ctx context.Context, prompts []string, messages []message.Message, available []tools.Tool) <-chan llm.DriverEvent {
 	d.prompts = append([]string(nil), prompts...)
-	d.schemas = map[string]string{}
+	d.schemas, d.descriptions = map[string]string{}, map[string]string{}
 	for _, tool := range available {
 		raw, _ := json.Marshal(tool.ParamSchema())
 		d.schemas[tool.Name()] = string(raw)
+		d.descriptions[tool.Name()] = tool.Description()
 	}
 	return d.toolCaptureMockDriver.StreamResponse(ctx, prompts, messages, available)
 }
@@ -58,7 +61,7 @@ func runChatProjectsThreadTurn(t *testing.T, h *IdempotencyTestHelper, chatID, t
 	driver := &requestShapeDriver{}
 	act := NewCallLLMActivity(CallLLMDeps{Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()),
 		Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}),
-		Spawns:  store.NewToolCallExtStore(h.Repo().ORM()), ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo()}),
+		Spawns:  store.NewToolCallExtStore(h.Repo().ORM()), ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}),
 		ConfigProvider: &staticConfigProvider{},
 		DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 			return driver, nil
@@ -102,7 +105,7 @@ func TestCallLLM_ChatProjectsShapeTheToolsAndPromptOnlyWithMoreThanOne(t *testin
 
 	apiDir := t.TempDir()
 	api := &db.Project{ID: uuid.NewString(), UserID: user, Name: "api", Path: apiDir}
-	require.NoError(t, h.Repo().CreateProject(ctx, api))
+	require.NoError(t, rowreads.Of(h.Repo()).CreateProject(ctx, api))
 	installTestCheckout(t, h.Repo(), api.ID, user, apiDir)
 	machine := testMachine
 	require.NoError(t, store.AttachChatProject(ctx, h.Repo().ORM(), &core.ChatProject{ChatID: chat.ID, ProjectID: api.ID, DaemonID: &machine, CreatedAt: time.Now()}))

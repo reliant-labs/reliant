@@ -56,8 +56,10 @@
 #              fails it (-test-budget auto). Each Go package it selects
 #              that scripts/go-test-budgets.txt lists runs in a step of its
 #              own under that -timeout, the rest under 5m. Recorded (-capture)
-#              as lanes short (short-budget-<n>) and web-affected of one forge
-#              test run, which never changes the verdict (scripts/test-capture.sh)
+#              as lanes short and web-affected of one forge test run (a
+#              budgeted package's step as lane short of a run beside it,
+#              <run>-budget-<n>), which never changes the verdict
+#              (scripts/test-capture.sh)
 #   typecheck  scripts/web-typecheck.sh: frontends/web's `tsgo -b` (app, tests,
 #              gen, node configs), incremental on state this checkout wrote,
 #              when the web lane is selected or anything under
@@ -85,16 +87,28 @@
 #              mode, so it reads the amended tree (lint reads generated files
 #              such as gen/forge_descriptor.json)
 #   migsafety  forge lint --migration-safety, only when a migration or forge.yaml changed
-#   projectlint forge lint --graph --closed-sets --proto-format, unscoped, in every
+#   projectlint forge lint "${projectlint_lanes[@]}", unscoped, in every
 #              tier: the whole-project lanes that take seconds. --graph: every
 #              provider reached by a root (#3483). --closed-sets: a CHECK declared
 #              forge:closed-set lists exactly the set the pinned forge carries (a pin
 #              bump that grew accesstoken.AllScopes merged without the widening
 #              migration, #3382). --proto-format: buf format is a no-op (#3397,
-#              #3480). It replaced the closedsets phase, which ran only on a
-#              migration, go.mod or forge.yaml change.
+#              #3480). Since 2026-12-17 also every other gating default lane of
+#              the release gate's lint that has a flag (config-deps, idempotency,
+#              crud-ownership, secrets, scaffolds, runbooks, test-waits,
+#              caller-paths, telemetry). It replaced the closedsets
+#              phase, which ran only on a migration, go.mod or forge.yaml change.
 #   migorder   every migration is versioned above origin/main's newest (fetched
 #              first, fail closed), only when a migration changed
+# Every phase is also a lane of one forge test run (forge test begin; the test
+# phase's lanes short and web-affected, every other phase a lane with no test
+# results under its own name, the pnpm-* installs as lane pnpm and plan-2 as
+# lane plan: phase_lane), which a gate that began it uploads at the end as a
+# local run with the runs beside it (upload_run), printing the run directory
+# after the summary.
+# Every phase's go test skips the tests the flake quarantine names
+# (ci/quarantine/, scripts/quarantine.sh, overdue entries included); the
+# summary names that -skip.
 # When the gate may rewrite the tree it judges (--amend, or a dirty tree),
 # generate and docs run FIRST, in place, and only then do build, test,
 # typecheck, golangci, lint and migsafety run, at the same time, on the regenerated tree:
@@ -139,6 +153,11 @@ test_vet=""; [ "$skip_golangci" = 1 ] || test_vet=-vet=off
 test_vet=${GO_TEST_VET-$test_vet}
 
 export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" GOPRIVATE="${GOPRIVATE:-github.com/reliant-labs/*}"
+# The flake quarantine (ci/quarantine/, scripts/quarantine.sh): every go test
+# of every phase skips the tests it names, so a quarantined test cannot fail
+# the gate. The summary names them. A reader that fails runs every test.
+if qflags=$(bash scripts/quarantine.sh goflags "$GOFLAGS"); then GOFLAGS=$qflags; fi
+qskip=$(sed -n 's/^.*-skip=\([^ ]*\).*$/\1/p' <<<"$GOFLAGS")
 # A gate must not rewrite the clone's git config (forge's merge driver).
 export FORGE_NO_MERGE_DRIVER=1
 
@@ -247,6 +266,7 @@ if [ "$skip_lint" = 1 ]; then echo skip-lint >"$L/tier"; elif [ "$queue" = 1 ]; 
 [ "$skip_golangci" = 1 ] && echo "a golangci (changed) job beside the gate runs it" >"$L/golangci-elsewhere"
 
 rows=() notes=() fail=0
+[ -z "${qskip:-}" ] || notes+=("quarantined (go test -skip): $qskip")
 # ── the pinned release tools, before any phase ────────────────────────────
 # `task tools` (scripts/install-tools.sh): the pinned golangci-lint linked into
 # this checkout's gitignored .tools/bin, which goes first on PATH for every
@@ -268,16 +288,29 @@ forge=("$PWD/scripts/forge.sh")
 # Paths generators write. A regenerate in --amend mode may change only these.
 gen_re='^gen/|^generated/|^docs/reference/[^/]*\.mdx$|^docs/changelog\.mdx$|^frontends/web/src/gen/|^\.forge/|^deploy/observability/|_gen(_test)?\.(go|json|ndjson|ts|k)$|^frontends/web/src/store/shortcutsData\.generated\.ts$|^internal/workflow/runtime/schema/field_descriptions\.go$|^internal/skills/catalog/builtin/workflow-builder/SKILL\.md$'
 
-# The test phase's lanes are recorded as ONE run of forge's test record
-# (scripts/test-capture.sh, via tools/test-affected run -capture): lane short
-# (the affected Go tests, with coverage) and lane web-affected (the selected
-# vitest files). The record never changes a verdict, and FORGE_TESTS=off (or
-# a forge that cannot begin a run) runs every lane unrecorded. Begun here
-# so the run carries this gate's diff base; .forge/ is gitignored, so it is
-# not a change the generators' no-op judgment or the plan sees.
+# The gate is recorded as ONE run of forge's test record: the test phase's
+# lanes (scripts/test-capture.sh, via tools/test-affected run -capture): lane
+# short (the affected Go tests, with coverage) and lane web-affected (the
+# selected vitest files), and every other phase as a lane with no test
+# results named for the phase (record_phase, phase_lane), so each phase's
+# duration and CPU reach the control plane's test reporting. The record never changes a
+# verdict, and FORGE_TESTS=off (or a forge that cannot begin a run) runs every
+# phase unrecorded; a pinned forge without `forge test capture --format none`
+# records only the test lanes. Begun here so the run carries this gate's diff
+# base, or joining the caller's FORGE_TEST_RUN (the release gate's hotfix
+# merge step), which the caller then uploads; .forge/ is gitignored, so it is
+# not a change the generators' no-op judgment or the plan sees. A run this
+# gate began is uploaded at the end (upload_run).
+own_run=0 none_lanes=0
+[ -n "${FORGE_TEST_RUN:-}" ] || own_run=1
 if [ "${FORGE_TESTS:-}" != off ] && test_run=$("${forge[@]}" test begin --base "$base" 2>/dev/null) && [ -d "$test_run" ]; then
   export FORGE_TEST_RUN=$test_run
   notes+=("tests: recorded as run $test_run (forge test report $(basename "$test_run"))")
+  # grep -c, not -q: -q stops reading, and under pipefail the help's SIGPIPE
+  # would read as "no".
+  "${forge[@]}" test capture --help 2>&1 | grep -c -- '--format.*none' >/dev/null && none_lanes=1
+else
+  own_run=0
 fi
 # phase <name> <cmd>...: run one phase, timed, output to $L/<name>.log.
 # Each phase is recorded in $L/expected BEFORE it launches and leaves its .row
@@ -297,12 +330,68 @@ phase() {
   echo "$n" >>"$L/expected"
   o0=$(oom_kills)
   s=$(date +%s)
-  "$@" >"$L/$n.log" 2>&1; rc=$?
+  if [ "$none_lanes" = 1 ] && [ "$n" != test ]; then
+    record_phase "$n" "$@" >"$L/$n.log" 2>&1; rc=$?
+  else
+    "$@" >"$L/$n.log" 2>&1; rc=$?
+  fi
   e=$(date +%s)
   o1=$(oom_kills)
   case "$o0,$o1" in ,*|*,|*[!0-9,]*) ;; *) [ "$o1" -gt "$o0" ] && echo $((o1 - o0)) >"$L/$n.oom" ;; esac
   echo "$n $rc $((e - s)) $((s - t0))" >"$L/$n.row"
   return $rc
+}
+# record_phase <name> <cmd>...: <cmd> as lane $(phase_lane <name>) of the
+# run phase_run picks, a lane with no test results (`forge test capture
+# --format none`), which
+# passes the output through and exits with the command's status (128+n for a
+# signal: an OOM kill stays a 137). Not the test phase: its lanes record
+# themselves. The phase runs with the environment it has unrecorded, without
+# the lane variables capture adds. Capture runs a command, not a function, so
+# a phase that is one of this script's functions runs in a child bash under
+# the gate's shell options, given those functions and the variables they
+# read; one that reads a variable not exported here fails there as unbound
+# (set -u), never silently.
+record_phase() {
+  local lane run
+  lane=$(phase_lane "$1"); run=$(phase_run "$1" "$lane"); shift
+  if ! declare -F "$1" >/dev/null; then
+    "${forge[@]}" test capture --format none --run "$run" --lane "$lane" -- env -u FORGE_TEST_LANE -u FORGE_TEST_LANE_DIR "$@"
+    return
+  fi
+  (
+    export -f snapshot judge gen_forge gen_docs build_check prewarm_tests
+    export L root amend gen_re hooks_only hooks gen_procs gofull run_plan build_procs quarter
+    exec "${forge[@]}" test capture --format none --run "$run" --lane "$lane" -- \
+      bash -c 'set -uo pipefail; unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; forge=("$root/scripts/forge.sh"); "$@"' merge-gate-phase "$@"
+  )
+}
+# phase_lane <phase>: the lane a phase records as. Lanes are stable, a fixed
+# set (tools/test-affected/gate_record_test.go): a commit's merged coverage
+# grows with its lanes (control-plane#5335), so a phase that runs more than
+# once in a gate is one lane, never a lane per run of it. Each
+# pnpm-<dir> install is a shard of lane pnpm, and plan-2 (the plan again,
+# on the regenerated tree) an attempt of lane plan.
+phase_lane() {
+  case "$1" in
+    pnpm-*) echo pnpm ;;
+    plan-2) echo plan ;;
+    *) echo "$1" ;;
+  esac
+}
+# phase_run <phase> <lane>: the run <phase> records <lane> into. A run holds
+# one capture per lane (a second one replaces the first), so a lane captured
+# again goes into a run beside the gate's, $FORGE_TEST_RUN-<tag>, as the
+# test phase's budgeted packages do (tools/test-affected budgetedRunEnv):
+# plan-2 into -regen (plan has always run first), and the pnpm installs,
+# which run at the same time, each claim lane pnpm (scripts/test-capture.sh
+# claim, atomic): the first in the gate's run, every other in -<dir>.
+phase_run() {
+  case "$1" in
+    plan-2) echo "$FORGE_TEST_RUN-regen" ;;
+    pnpm-*) bash "$root/scripts/test-capture.sh" claim "$FORGE_TEST_RUN" "$2" "${1#pnpm-}" ;;
+    *) echo "$FORGE_TEST_RUN" ;;
+  esac
 }
 snapshot() {
   git ls-files -z --modified --others --exclude-standard | sort -zu |
@@ -642,6 +731,30 @@ build_procs=$gate_cpus
 lint_lanes=(--contract --conventions --generated-drift --go-markers --proto-markers
   --create-nullability --computed-fields --read-only-fields --db-grants
   --column-markers --tracing --guarded-fields --optional-deps-guard)
+# The projectlint phase: forge lint's whole-project lanes that take seconds,
+# unscoped, in every tier. The scoped lint above skips a lane it cannot scope,
+# and each of these judges files the diff need not touch, so before they ran
+# here a PR could break one and main found it in the release gate's unscoped
+# `forge lint`. --graph: every provider reached by a root (#3483's
+# unreachable internal/planning). --closed-sets: a forge:closed-set CHECK
+# lists exactly the pinned forge's set (#3382's pin bump). --proto-format: buf
+# format leaves every .proto alone (#3397, #3480). Then every other default
+# lane of the release gate's lint that can gate and has a flag of its own
+# (2026-12-17): --config-deps and the idempotency and crud-ownership rules
+# forge.yaml does not hold at warn, --secrets, --scaffolds, --runbooks,
+# --test-waits, --caller-paths and --telemetry, 0.6-4.5s each alone. The
+# first three took 42s, these twelve 49-59s, at
+# GOMAXPROCS=3 and load 70-90 on 48 CPUs. Left to the release gate: golangci
+# over the module (minutes), the frontends, and the lanes forge lint has no
+# flag for (kubernetes inventory, pdb-blocks-drain, flux-safe,
+# hosted-image-base, identity-*, shellbuild-tokens, the sign-up lanes,
+# no-dotenv, commit-policy) or that only warn (time-bucketing, fixture-drift,
+# component-drift, check-workarounds). control-plane's pr check
+# (scripts/pr/check.sh) runs the projectlint phase too; it reads this array,
+# as it reads lint_lanes, once it stops naming the first three itself.
+projectlint_lanes=(--graph --closed-sets --proto-format --config-deps
+  --idempotency --crud-ownership --secrets --scaffolds --runbooks
+  --test-waits --caller-paths --telemetry)
 # The whole vitest suite (1033 files, ~20 min on a loaded host) is a release
 # blocker, not a merge blocker (owner, 2026-10-28: slow suites gate releases;
 # the merge gate aims at five minutes). A full web fallback (a package.json or
@@ -733,15 +846,9 @@ if [ "$fail" = 0 ]; then
     # Reliant bot on the owner's instruction (scripts/check-compat.sh).
     phase migsafety env CI_BASE="$base" CI_QUEUE_ENTRY="$queue" bash -c '"$@" && scripts/check-compat.sh migrations' _ "${forge[@]}" lint --migration-safety --no-fix & pids+=($!)
   fi
-  # forge lint's whole-project lanes that take seconds, in every tier: the
-  # scoped lint above skips a lane that cannot be scoped, and each of these
-  # judges files the diff need not touch. --graph: every provider reached by
-  # a root (#3483's unreachable internal/planning). --closed-sets: a
-  # forge:closed-set CHECK lists exactly the pinned forge's set (#3382's pin
-  # bump). --proto-format: buf format leaves every .proto alone (#3397,
-  # #3480). 12-24s together at load 270 on 48 CPUs; the other whole-project
-  # lanes (golangci over the module, the frontends) stay in the release gate.
-  phase projectlint env GOMAXPROCS="$quarter" "${forge[@]}" lint --quiet --no-fix --skip-frontends --graph --closed-sets --proto-format & pids+=($!)
+  # forge lint's whole-project lanes that take seconds, in every tier
+  # (projectlint_lanes, above, says which and why).
+  phase projectlint env GOMAXPROCS="$quarter" "${forge[@]}" lint --quiet --no-fix --skip-frontends "${projectlint_lanes[@]}" & pids+=($!)
   # A migration below main's newest is never applied and reliant's migrator
   # refuses to start on it (reliant#1399). The check fetches origin/main
   # itself, so it judges main as it is now, not as this clone last saw it.
@@ -812,4 +919,33 @@ end=$(date +%s)
   echo "head: $(git rev-parse --short HEAD)  logs: $L"
 } >"$L/summary.md"
 cat "$L/summary.md"
+
+# ── the run, uploaded ─────────────────────────────────────────────────────
+# upload_run: a run this gate began goes to the control plane's test
+# reporting as a local run (`forge test report <run> --upload --event local`,
+# FORGE_TEST_HOST naming this host), best effort: it never changes the
+# verdict. Not in CI (the workflow's own uploads report CI runs), under
+# --amend (the run judged a commit the amend replaced) or on a dirty tree
+# (forge never uploads one); forge itself skips it, saying so, when this
+# machine is not signed in. A pinned forge without --event uploads nothing:
+# an unmarked run would read as CI's.
+upload_run() {
+  local why="" to=() runs=("$FORGE_TEST_RUN") d
+  if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then why="a CI run (the workflow uploads its own)"
+  elif [ "$amend" = 1 ]; then why="--amend replaced the commit the run judged"
+  elif [ -n "$(git status --porcelain)" ]; then why="the tree is dirty"
+  elif ! "${forge[@]}" test report --help 2>&1 | grep -c -- '--event' >/dev/null; then why="the pinned forge's test report has no --event"
+  fi
+  if [ -n "$why" ]; then echo "merge-gate: test run not uploaded: $why"; return 0; fi
+  command -v timeout >/dev/null 2>&1 && to=(timeout 300)
+  # The runs beside it hold the lanes captured again (phase_run, and the test
+  # phase's budgeted packages and tree guards): the same commit's lanes.
+  for d in "$FORGE_TEST_RUN"-*/; do [ -d "$d" ] && runs+=("${d%/}"); done
+  FORGE_TEST_HOST=$(hostname) ${to[@]+"${to[@]}"} "${forge[@]}" test report "${runs[@]}" --upload --event local >"$L/test-upload.log" 2>&1
+  echo "merge-gate: test run upload: $(grep -i 'upload' "$L/test-upload.log" | tail -n 1 || true) ($L/test-upload.log)"
+}
+if [ "$own_run" = 1 ]; then
+  echo "merge-gate: test run $FORGE_TEST_RUN"
+  upload_run
+fi
 exit "$fail"

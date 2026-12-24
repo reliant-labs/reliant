@@ -15,6 +15,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -42,7 +43,7 @@ func (f *credFixture) mvProject(id string) {
 	f.t.Helper()
 	now := credT0
 	org := mvSrc
-	require.NoError(f.t, f.env.Repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(f.t, store.InsertProject(context.Background(), f.env.Repo.ORM(), &db.Project{
 		ID: id, Name: id, Path: "/tmp/" + id, UserID: mvOwner, OrgID: &org,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -55,11 +56,11 @@ func (f *credFixture) mvChat(id, projectID string) {
 	ctx := context.Background()
 	now := credT0
 	org := mvSrc
-	require.NoError(f.t, f.env.Repo.CreateChat(ctx, &db.Chat{
+	require.NoError(f.t, rowreads.Of(f.env.Repo).CreateChat(ctx, &db.Chat{
 		ID: id, Title: id, ProjectID: projectID, UserID: mvOwner, OrgID: &org,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := f.env.Repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
+	_, err := store.InsertThread(ctx, f.env.ORM, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 	require.NoError(f.t, err)
 }
 
@@ -292,7 +293,7 @@ func TestThreadFundingPersistsAcrossAccountDeletion(t *testing.T) {
 	_, _, _, found, err = store.GetThreadFunding(ctx, f.env.ORM, "no-such-thread")
 	require.NoError(t, err)
 	assert.False(t, found)
-	require.NoError(t, f.env.Repo.DeleteChat(ctx, "c-1"))
+	require.NoError(t, rowreads.Of(f.env.Repo).DeleteChat(ctx, "c-1"))
 	assert.Equal(t, 0, f.count(`SELECT count(*) FROM thread_funding`), "it goes with its thread")
 }
 

@@ -70,7 +70,7 @@ func sampleInventory() *reliantv1.LocalModelInventory {
 }
 
 // seedDaemon creates a daemon row, optionally attached (online).
-func seedDaemon(t *testing.T, repo *db.Repo, userID, daemonID string, online bool) {
+func seedDaemon(t *testing.T, repo *db.TestDB, userID, daemonID string, online bool) {
 	t.Helper()
 	ctx := context.Background()
 	host := "laptop"
@@ -95,8 +95,8 @@ func userCtx(userID string) context.Context {
 // registryPools is the generated pool store over repo when it is a database,
 // else an empty mock.
 func registryPools(repo daemon_registry.Repository) daemon_registry.Pools {
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
-		return store.NewMachinePoolExtStore(r.ORM())
+	if o, ok := repo.(orm.Context); ok {
+		return store.NewMachinePoolExtStore(o)
 	}
 	return &daemon_registry.MockPools{}
 }

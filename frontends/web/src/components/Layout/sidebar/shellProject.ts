@@ -51,7 +51,7 @@ import { useChat } from "@/hooks/chat-queries";
 import { chatShellRouteOf } from "@/lib/chatRoute";
 import { orgFreePath } from "@/lib/paths/org";
 import { useProjectGroups } from "@/hooks/project-group-queries";
-import { resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
+import { groupNotSharedWithViewer, resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
 import { focusOfSearch, lensKey, lensOfKey, lensOfSearch, scopeOfSearch, type ScopeLens } from "@/lib/urlState/shellScope";
 import { publishShellScope, seededScope, useShellScopeStore } from "@/lib/urlState/shellScopeStore";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
@@ -67,6 +67,7 @@ import {
 import { useProjectStore } from "@/store/projectStore";
 
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
+import type { MarkPeer } from "../ProjectMark";
 import { consolePageOf, type ConsolePage } from "../../Forge/Console/paths";
 import { isSampleApp, SAMPLE_APP, SAMPLE_APP_LABEL } from "../../Forge/Sample/sampleApp";
 
@@ -490,4 +491,69 @@ export function useShellSeveral(): { mode: "many" | "all" | null; rows: ProjectC
     );
   }, [mode, catalog, filterKey]);
   return { mode, rows };
+}
+
+/**
+ * The name of the lens the nav on screen publishes (usePublishShellScope): a
+ * group's name, or its tags; null with no lens, or a group not known (yet).
+ * What a page across several calls the scope (ConsoleFrame's breadcrumb).
+ */
+export function useShellLensName(): string | null {
+  const lens = useShellScopeStore((state) => state.published?.lens ?? null);
+  const { groups } = useProjectGroups();
+  const { catalog } = useSelectorCatalog(undefined);
+  const lensId = lens ? lensKey(lens) : "";
+  return useMemo(
+    () => (lens ? resolveLens(lens, groups, scopeProjectsOf(catalog)).name : null),
+    // The lens object is rebuilt on each publish; its key is what changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lensId, groups, catalog],
+  );
+}
+
+/**
+ * The group the nav on screen shows (its published lens) when it is an org
+ * group none of whose projects is shared with the viewer
+ * (lib/projectGroups.ts groupNotSharedWithViewer): the page says so instead
+ * of showing an empty scope. Null for any other scope.
+ */
+export function useShellLensNotShared(): ScopeGroup | null {
+  const lens = useShellScopeStore((state) => state.published?.lens ?? null);
+  const { groups } = useProjectGroups();
+  const groupId = lens?.kind === "group" ? lens.groupId : null;
+  return useMemo(() => {
+    const group = groupId ? groups?.find((candidate) => candidate.id === groupId) : undefined;
+    return group && groupNotSharedWithViewer(group) ? group : null;
+  }, [groupId, groups]);
+}
+
+/**
+ * The projects the scope on screen shows together, as their marks read them
+ * (Layout/ProjectMark.tsx ProjectMarkScope: two letters where initials
+ * collide, no colour twice): the lens's projects (also while zoomed into one
+ * of them), the several chosen, or every project under All; null for one
+ * project alone. The nav, the breadcrumb and the console page all read it, so
+ * a project wears the same mark in each.
+ */
+export function useScopeMarkPeers(): MarkPeer[] | null {
+  const published = useShellScopeStore((state) => state.published);
+  const { groups } = useProjectGroups();
+  const { catalog } = useSelectorCatalog(undefined);
+  return useMemo(() => {
+    if (!published || !catalog) return null;
+    const projects = catalog.rows.filter((row): row is ProjectCatalogRow => row.kind === "project");
+    const ids = published.lens
+      ? resolveLens(published.lens, groups, scopeProjectsOf(catalog)).ids
+      : published.scope.mode === "many"
+        ? published.scope.projectIds
+        : published.scope.mode === "all"
+          ? projects.map((row) => row.project.id)
+          : [];
+    if (ids.length < 2) return null;
+    const byId = new Map(projects.map((row) => [row.project.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [{ key: row.key, name: row.name }] : [];
+    });
+  }, [published, groups, catalog]);
 }

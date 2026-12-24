@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/webhook/github"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -43,7 +45,7 @@ import (
 // skipped, and the Automations history says so.
 
 type scenario struct {
-	repo     *db.Repo
+	repo     *db.TestDB
 	starter  *flakyStarter
 	intake   *Intake
 	firer    *EventFirer
@@ -69,7 +71,7 @@ func newScenario(t *testing.T, workflow string) *scenario {
 	})
 	ctx := context.Background()
 
-	launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, f.repo), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Worktrees: store.NewWorktreeExtStore(f.repo.ORM()), Installs: daemonplacement.NewRecords(f.repo.ORM()), ProjectRows: store.NewProjectExtStore(f.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(f.repo.ORM()), Projects: projectaccess.NewFromORM(f.repo.ORM()), Selections: store.NewChatSelectionExtStore(f.repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.repo), Messages: store.NewMessageExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM())}), Temporal: f.starter, Runs: noopRunRecorder{}, TaskQueue: "test-queue"})
+	launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, f.repo), Locks: locks.NewFromORM(f.repo.ORM()), Messages: messagewrite.Over(f.repo), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Worktrees: store.NewWorktreeExtStore(f.repo.ORM()), Installs: daemonplacement.NewRecords(f.repo.ORM()), ProjectRows: store.NewProjectExtStore(f.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(f.repo.ORM()), Projects: projectaccess.NewFromORM(f.repo.ORM()), Selections: store.NewChatSelectionExtStore(f.repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.repo), Messages: store.NewMessageExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM())}), Temporal: f.starter, Runs: noopRunRecorder{}, TaskQueue: "test-queue"})
 	workflows := launchableDeclarations{fakeWorkflows: fakeWorkflows{yaml: map[string]string{scenarioWorkflow: workflow}}}
 	enricher := NewOriginEnricher(writeledger.NewLedger(store.NewIntegrationWriteExtStore(f.repo.ORM())), store.NewTriggerEventExtStore(f.repo.ORM()), "reliant-labs")
 	starter := &recordingStarter{}
@@ -96,7 +98,7 @@ func (s *scenario) writeAsRun(t *testing.T, workflow, action string, params map[
 		wfID := uuid.NewString()
 		now := time.Now().UTC()
 		name := workflow
-		require.NoError(t, s.repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(s.repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, Title: workflow, ProjectID: s.trigger.ProjectID, UserID: s.userID, WorkflowName: &name, WorkflowID: &wfID,
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -358,7 +360,7 @@ func (s *scenario) recordPush(t *testing.T, workflow, triggerName, branch, headS
 	chatID, wfID := uuid.NewString(), uuid.NewString()
 	now := time.Now().UTC()
 	name := workflow
-	require.NoError(t, s.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(s.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: workflow, ProjectID: s.trigger.ProjectID, UserID: s.userID, WorkflowName: &name, WorkflowID: &wfID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

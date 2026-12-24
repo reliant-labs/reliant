@@ -209,7 +209,7 @@ func TestCallLLM_WorkerStopCancelledStreamFailsForRetry(t *testing.T) {
 
 	// The partial is not the turn's answer, so it must not become the
 	// thread's tail: the retry re-streams the whole turn.
-	msgs, err := h.Repo().ListMessages(ctx, chat.ID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chat.ID, db.MessageListOptions{})
 	require.NoError(t, err)
 	for _, m := range msgs {
 		assert.NotEqual(t, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, m.Role,

@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -36,8 +37,9 @@ import (
 // (MACHINE_LIST_BUGS_2026-10-07).
 
 // txPolicy is the level both removals and the snapshot run at: READ COMMITTED
-// with the default attempts, as the facade's RunTx call did.
-var txPolicy = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+// with the default attempts, as the facade's RunTx call did, re-run on the
+// failures its retry ladder retries (store.RetryTxAborted).
+var txPolicy = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted)
 
 // Deps holds dependencies for the daemonmirror package.
 type Deps struct {

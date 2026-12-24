@@ -74,7 +74,7 @@ func TestFileSystemProxy_AChatPinnedToAMachineWithoutTheCheckoutIsRefused(t *tes
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC) // a fixture, not the wall clock
 	pinned := mac
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: fsProxyTestUser,
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: fsProxyTestUser,
 		ActiveDaemonID: &pinned, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 
 	router := &placingRouter{def: mac}
@@ -143,7 +143,7 @@ func TestFileSystemProxy_ChatlessRequestForAProjectTheCallerMayNotUseIsNotFound(
 			setup := authz.WithMembership(context.Background(), authz.NoOrgs{})
 			projectID := "fs-proxy-" + uuid.NewString()
 			remote := "https://github.com/secret-org/secret-repo"
-			require.NoError(t, repo.CreateProject(setup, &db.Project{
+			require.NoError(t, rowreads.Of(repo).CreateProject(setup, &db.Project{
 				ID: projectID, Name: "secret-project", Path: t.TempDir(), UserID: tc.owner, OrgID: tc.orgID, RemoteURL: &remote,
 			}))
 			require.NoError(t, rowreads.Of(repo).UpsertDaemon(setup, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))

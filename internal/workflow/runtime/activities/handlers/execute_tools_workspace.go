@@ -93,11 +93,16 @@ func (w batchWorkspace) callContext(ctx context.Context, name string) context.Co
 // touches the machine asks it nothing — that round trip could wake nothing,
 // but would still be paid for no reason. Every failure (a machine that is
 // asleep or too old to know the command) leaves the batch exactly as it was.
+//
+// advertised is the group folder the batch's calls were made for ("" for
+// none): the batch waits for a machine that gives no answer about it, and is
+// blocked when none comes (awaitAdvertisedFolder).
 func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	ctx context.Context,
 	rtx *types.RuntimeContext,
 	calls []message.ToolCall,
 	skip func(message.ToolCall) bool,
+	advertised string,
 ) batchWorkspace {
 	out := batchWorkspace{noteIndex: -1}
 	ensurer, ok := a.toolExecutor.(workspaceEnsurer)
@@ -258,6 +263,7 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	}
 
 	resp, err := ensureWorkspace(ctx, ensurer, project.UserID, selector, req)
+	unanswered := advertised != "" && toolexec.GroupWorkspaceUnanswered(err)
 	if err != nil {
 		logging.WarnContext(ctx, "[ExecuteTools] Could not check the batch's working directory",
 			"chatID", rtx.ChatID, "path", path, "error", err)
@@ -274,7 +280,12 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		return out
 	}
 	if err != nil {
-		return out
+		if !unanswered {
+			return out
+		}
+		// The calls start in the folder, and its link to this workspace is
+		// ready only when the workspace is there: ask that instead.
+		resp, revived = &toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspacePresent, Path: path}, false
 	}
 	if threadBound && resp.Status == toolexec.WorkspaceFallback {
 		// The batch stays in the thread's workspace (buildToolRequest never
@@ -319,9 +330,29 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	if !threadBound && !boundToMain && (resp.Status == toolexec.WorkspacePresent || resp.Status == toolexec.WorkspaceRepaired) && samePath(runningIn, chatRoot) {
 		// The folder links each attached project's branch workspace: put
 		// back any that went missing first, so the links lead somewhere.
-		out.note += a.ensureAttachedBranches(ctx, chat, project, selector, checkout.daemonID, req.Audience)
-		if folder := a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath); folder != nil {
+		// Not asked of a machine that just gave no answer: a call to such a
+		// project checks its branch itself.
+		if !unanswered {
+			out.note += a.ensureAttachedBranches(ctx, chat, project, selector, checkout.daemonID, req.Audience)
+		}
+		ensure := a.ensureChatGroupFolder
+		if advertised != "" {
+			ensure = a.awaitAdvertisedFolder
+		}
+		folder, err := ensure(ctx, chat, project, selector, mainPath)
+		if folder != nil {
 			out.groupFolder = folder.path
+		}
+		if err != nil && advertised != "" {
+			a.trackDaemonPending(ctx, rtx.ChatID, nil, err)
+			out.blocked = groupFolderPendingRefusal(err)
+			// Any answer ends the wait: the next turn states it.
+			out.recheck = func(ctx context.Context) string {
+				if _, err := a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath); err != nil {
+					return groupFolderPendingRefusal(err)
+				}
+				return ""
+			}
 		}
 	}
 	return out

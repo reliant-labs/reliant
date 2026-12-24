@@ -2,7 +2,7 @@
 
 /**
  * Tests ▾ (owner): the project's own test suite — Overview, Coverage, Runs,
- * Flaky tests, Cost — after Deployments (forge docs/proposals/tests-coverage-flakes.md
+ * Flaky tests, Cost — after Services and Observability (forge docs/proposals/tests-coverage-flakes.md
  * §3.1). Tests are per commit and branch and most runs never become a
  * release, so they get a group of their own rather than a release tab.
  *

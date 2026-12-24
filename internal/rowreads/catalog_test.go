@@ -32,7 +32,7 @@ func TestRepoAnswersTheCatalogReadsCallersAssertFor(t *testing.T) {
 	name := "cicd"
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: "test-user", Hostname: &name}))
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: "test-user", Name: "p", Path: "/p/" + projectID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: "test-user", Name: "p", Path: "/p/" + projectID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
 	workflows, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: "name: release\n"}})
 	require.NoError(t, err)

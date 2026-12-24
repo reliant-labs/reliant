@@ -13,7 +13,7 @@ import (
 
 // A version conflict is another tab or client writing first; the user reloads.
 // It stays an Aborted on the wire with the same text, and is a user error, so
-// RunTx's "Transaction failed" line is not an ERROR (prod a9117392).
+// it is never reported as an ERROR (prod a9117392).
 func TestVersionConflictIsAUserErrorThatStaysAborted(t *testing.T) {
 	t.Parallel()
 	err := fmt.Errorf("update selection: %w", ErrVersionConflict)

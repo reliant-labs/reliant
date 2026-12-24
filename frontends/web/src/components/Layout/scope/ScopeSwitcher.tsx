@@ -43,7 +43,7 @@ import { useNeedsYouCounts } from "@/hooks/useNeedsYouCounts";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
 import { openAddProject } from "@/store/addProjectDialogStore";
 import { useShortcutLabel } from "@/store/shortcutsStore";
-import { foldUngrouped, groupNamesOf, tagCountsOf, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
+import { foldUngrouped, groupNamesOf, groupNotSharedWithViewer, NOT_SHARED_WITH_YOU, tagCountsOf, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
 import { lensKey } from "@/lib/urlState/shellScope";
 import { cn } from "@/lib/utils";
 import { compareByActivity, matchesQuery, type CatalogRow, type ProjectCatalogRow } from "@/services/projects/catalog";
@@ -353,6 +353,11 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
                 <span className="truncate">
                   <TagText tag={tagRuleLabel(group.tagRule)} className="text-meta" /> · {group.memberIds.length} {group.memberIds.length === 1 ? "project" : "projects"}
                 </span>
+              ) : groupNotSharedWithViewer(group) ? (
+                // An org group whose projects are all private to their owners: say so, never how many.
+                <span className="truncate" data-testid={`scope-group-not-shared-${group.id}`}>
+                  {NOT_SHARED_WITH_YOU}
+                </span>
               ) : (
                 <>
                   <MarkStack names={item.memberNames} />
@@ -396,7 +401,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
           {item.row.kind === "app" ? (
             <AppWindow className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-label="App without code here" />
           ) : (
-            <ProjectMark name={item.row.name} className="size-5 text-meta" />
+            <ProjectMark name={item.row.name} id={item.row.key} className="size-5 text-meta" />
           )}
           <span className="min-w-0 flex-1 truncate text-foreground">{item.row.name}</span>
           <span className="flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground">

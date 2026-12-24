@@ -39,7 +39,7 @@ type ChildWorkflowInitOpts struct {
 	// Worktree names the workspace (a worktree's name or id) the child thread
 	// works in instead of its chat's. Empty keeps the chat's. Only a spawn sets it.
 	Worktree string
-	// WorktreeProject names which of a group chat's projects Worktree is a
+	// WorktreeProject names which of the chat's projects Worktree is a
 	// worktree of (spawn's `project`); empty looks it up in every one.
 	WorktreeProject string
 	// WorktreePath, when non-nil, receives the checkout path of the thread's

@@ -46,7 +46,7 @@ import (
 // itself), and every one a fresh restart of a dead run forgot. So:
 //
 //   - A doorbell for a thread this execution has no record of asks the
-//     database (LookupStoppedSubAgent → db.Repo.GetStoppedSpawnAgent): the
+//     database (LookupStoppedSubAgent → store.GetStoppedSpawnAgent): the
 //     agent's thread and its latest spawn run both recorded failed. If so it
 //     is resumed exactly as a remembered one is.
 //   - A run that is ending does not start an agent nobody would wait on. A
@@ -567,6 +567,7 @@ func resumeStoppedSpawn(ctx workflow.Context, thread string, deps stoppedSpawnRe
 	prep := prepareSpawnRelaunch(config, h, deps.chatID, deps.projectPath, deps.workflowInputs, deps.makeThreadPauseCtrl)
 	prep.childExecContext.Telemetry = spawnRunTelemetry(ctx, config.childWorkflowID, h.ParentWorkflowID, prep.targetWorkflow, config.presetName)
 	prep.childExecContext.CPUWeight = runCPUWeightFrom(ctx)
+	prep.childExecContext.CPUTier = runCPUTierFrom(ctx)
 	// Live from this moment, so a second doorbell finds it running, and its
 	// parent's loop waits for its outcome.
 	tracker.registerDetachedSpawn(&detachedSpawnRecord{

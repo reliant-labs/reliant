@@ -8,6 +8,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 )
 
 // The display walk counts transcript rows, not HIDDEN ones. Hidden rows
@@ -37,7 +38,7 @@ func (h *testHelper) addHiddenMessageWithID(id, chatID, threadID, contextWindowI
 	h.t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := h.repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(h.repo).AllocateMessageOrder(ctx, threadID, chatID)
 	if err != nil {
 		h.t.Fatalf("failed to get next seq: %v", err)
 	}
@@ -53,7 +54,7 @@ func (h *testHelper) addHiddenMessageWithID(id, chatID, threadID, contextWindowI
 		DisplayStyle:    &hidden,
 		CreatedAt:       time.Now(),
 	}
-	if err := h.repo.CreateMessage(ctx, msg); err != nil {
+	if err := messagewrite.Over(h.repo).CreateMessage(ctx, msg); err != nil {
 		h.t.Fatalf("failed to create message: %v", err)
 	}
 	return msg

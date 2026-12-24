@@ -49,7 +49,7 @@ func toolsConfig(permission string, preloaded, loadable, spawn []string) *relian
 // workflow recorded for the thread, and returns its output.
 func (f *noMachineFixture) turn(t *testing.T, cfg *reliantv1.ToolsConfig, grants []string) *reliantv1.CallLLMOutput {
 	t.Helper()
-	callLLM := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: f.h.Repo()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: f.callLLM.driverResolver, MCPBinder: f.callLLM.mcpBinder})
+	callLLM := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: f.h.Repo().ORM()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: f.callLLM.driverResolver, MCPBinder: f.callLLM.mcpBinder})
 	var output CallLLMOutput
 	require.NoError(t, f.h.ExecuteActivity(callLLM.Execute, ActivityInput{
 		Runtime: RuntimeContext{ChatID: f.chat.ID, Thread: f.chat.ID, ToolGrants: grants},
@@ -75,9 +75,9 @@ func throughHistory(t *testing.T, caps *reliantv1.ToolCapabilities) *reliantv1.T
 
 // serverToolExecutor runs server-placed tools in-process, as the worker does,
 // so load_tool really runs.
-func serverToolExecutor(repo *db.Repo) toolexec.ToolExecutor {
+func serverToolExecutor(repo *db.TestDB) toolexec.ToolExecutor {
 	executor := toolexec.NewRemoteExecutor(nil)
-	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo})))
+	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()})))
 	return executor
 }
 

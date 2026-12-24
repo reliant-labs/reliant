@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
@@ -144,7 +145,7 @@ func TestSetChatVisibility(t *testing.T) {
 func TestSetChatVisibilityNeedsAnOrg(t *testing.T) {
 	svc, f := sharingFixture(t)
 	now := viewertest.SeededAt
-	require.NoError(t, f.Repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(t, rowreads.Of(f.Repo).CreateChat(context.Background(), &db.Chat{
 		ID: "orgless-" + f.OwnerID, UserID: f.OwnerID, ProjectID: f.ProjectID, Title: "no org",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

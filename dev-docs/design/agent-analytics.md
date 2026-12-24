@@ -75,10 +75,14 @@ RunWorkflow:DynamicWorkflow     gen_ai.operation.name=invoke_workflow
 ```
 
 A tool call is parented to the turn that asked for it through a traceparent
-carried in the workflow's data (`TraceParentOf`, `ai_spans.go:163`). The daemon
-exports no spans at all (`internal/observability/propagation.go` installs a
-propagator only, on purpose: a local daemon sends nothing off the machine), so
-tool timing is the worker's view of the call, transport included. The chat span
+carried in the workflow's data (`TraceParentOf`, `ai_spans.go:163`). Tool
+timing is the worker's view of the call, transport included. Under the
+gateway's `gateway.daemon.tool` span the daemon adds its own `daemon.tool
+<tool>` SERVER span (names, ids, outcome, error code and timing only), relayed
+over its gateway stream and forwarded by the gateway
+(`internal/toolexec/daemonruntime/trace_relay.go`); a daemon whose owner turned
+the relay off (`--no-trace-relay`, `OTEL_SDK_DISABLED`, `OTEL_TRACES_EXPORTER=none`)
+sends none. The chat span
 carries tokens, cache and reasoning tokens, a first-token event
 (`genai_span.go:81`), retries, and the gateway-reported cost under both
 `forge.ai.cost.usd` and `reliant.cost_usd` (`genai_span.go:131-136`;
@@ -246,7 +250,7 @@ Temporal workflow id. The gaps, each fixed additively:
 | **Human-intervention rates** | `approvals` (created, resolved, status, `batch_id`), `questions` (created, resolved, `async`, withdrawn), user messages in a run's window | Per run: approvals requested, granted, denied; questions asked; user messages sent while the run was live. **Autonomy rate** = runs ending with none of those ÷ runs. **Time-to-approve** = `resolved_at − created_at`, the measured review bottleneck | Exact per run. Per person only after `decided_by` ships |
 | **Workflow step success** | `step_executions` (`success`, `duration_ms`, `attempt`, `loop_iteration`) and `workflows.run_outcome` (`succeeded` / `failure_handled` / `failed`, `proto/reliant/v1/run.proto:250-257`) | `step_executions.run_id` = `forge.ai.run.id` = `workflows` run. Per workflow, per node, per loop; first-attempt success = attempt 1 succeeded; `failure_handled` is reported on its own, never counted a success | Exact; rolled up before step pruning removes the rows |
 | **Model comparison on real traffic** | `llm_call_usage` (`model`, `outcome`, `error_class`, `latency_ms`, tokens) joined to `run_outcome` and, where linked, merged-PR | Same workflow name across models: call error rate and `error_class` mix, p50/p95 latency, tokens per run, run success, cost per success. Best of Three already produces a paired comparison | Exact; latency percentiles need the histogram the daily rollup lacks today (§3.1). Cache-read ratio is `cache_read ÷ (input + cache_read)` |
-| **Tool and daemon error rates** | `tool_call_usage` (new): tool name, location (worker/daemon), outcome, closed `error_class`, `duration_ms`. Machine failures from the run placement and recovery records (`run_machine_placements`, migration `20261121043858`) | Tool row → run by `run_id`; machine failure → run by placement. Recovered vs lost runs ties to the "always recover" rule | Exact for what the worker saw. The daemon exports no spans, so a daemon-side tool failure is measured as the worker observes it (error class `transport` vs `tool`) |
+| **Tool and daemon error rates** | `tool_call_usage` (new): tool name, location (worker/daemon), outcome, closed `error_class`, `duration_ms`. Machine failures from the run placement and recovery records (`run_machine_placements`, migration `20261121043858`) | Tool row → run by `run_id`; machine failure → run by placement. Recovered vs lost runs ties to the "always recover" rule | Exact for what the worker saw. A daemon-side tool failure is measured as the worker observes it (error class `transport` vs `tool`); the daemon's relayed `daemon.tool` span adds its own outcome where the relay is on |
 | **Wasted spend** | `llm_call_usage` outcomes and attempts, `run_outcome`, archive state, links | Five labelled buckets, shown separately and never summed into one number: tokens of calls that ended `error` or `cancelled` (exact); spend of runs that ended `failed` (exact); spend on compaction and title calls (exact, from `purpose`); retried attempts beyond the first; spend of **archived chats with no linked PR or completed run** (a heuristic, labelled as one) | Mixed, and the page says which |
 | **GitHub API spend per workflow** | `integration.call` spans from the workflow-observability line (not on main at the pinned commit): call count, status, `reliant.integration.rate_limit.*` | Span → run → workflow name, rolled into a daily `(workflow_name, resource)` count before the seven-day span TTL; the bot's per-machine `bot-gh.sh` JSONL is not queryable and must move onto integration steps | Call **counts** exact; remaining-budget burn is approximate (limits are per token and resource, shared with other callers) |
 

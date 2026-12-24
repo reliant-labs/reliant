@@ -69,6 +69,16 @@ g add -A; g commit -qm big
 labels '[]'; events '[]'
 check "a large breaks-rollback migration with no label fails" 1 CI_PR=7
 
+# Renames. One WITHIN db/migrations is R to git, which neither AM nor A matches; one INTO it from
+# outside is already an addition, since git applies the pathspec before it looks for renames.
+g tag -f base >/dev/null
+g mv db/migrations/4_big.up.sql db/migrations/8_moved.up.sql; g commit -qm "move within"
+check "a breaks-rollback migration moved within the directory is judged" 1 CI_PR=7
+g tag -f base >/dev/null
+mkdir -p "$T/r/scratch"; printf -- '-- forge:breaks-rollback moved in\nALTER TABLE a DROP COLUMN id;\n' >"$T/r/scratch/x.sql"; g add -A; g commit -qm scratch; g tag -f base >/dev/null
+g mv scratch/x.sql db/migrations/9_in.up.sql; g commit -qm "move in"
+check "a breaks-rollback migration renamed in from outside is judged" 1 CI_PR=7
+
 
 if command -v buf >/dev/null; then
   mkdir -p "$T/r/proto/x/v1"

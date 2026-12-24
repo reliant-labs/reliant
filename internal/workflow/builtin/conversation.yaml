@@ -2,7 +2,7 @@ name: conversation
 title: Conversation
 hidden: true
 apiVersion: "0.0.5"
-description: A general conversation without a project agent or work tools.
+description: "A general conversation without a project: web and code search, image generation, and no access to the user's machine."
 inputs:
   model:
     type: model
@@ -17,7 +17,7 @@ entry: [conversation]
 nodes:
   - id: conversation
     type: loop
-    while: outputs.stop_reason in ['incomplete', 'interrupted'] || outputs.continuation != '' || outputs.pending_inbox == true
+    while: outputs.stop_reason in ['tool_use', 'incomplete', 'interrupted'] || outputs.continuation != '' || outputs.pending_inbox == true
     inline:
       entry: [call_llm]
       outputs:
@@ -37,3 +37,37 @@ nodes:
             model: "{{inputs.model}}"
             continue_turn: "{{has(outputs.stop_reason) && outputs.stop_reason == 'incomplete'}}"
             continuation: "{{has(outputs.continuation) ? outputs.continuation : ''}}"
+            # The server offers a general chat at most its own allowlist
+            # (generalChatTools in call_llm's general_chat_tools.go), whatever
+            # is named here: a tool must be on both to be offered.
+            tools_config:
+              preloaded_tools: [websearch, fetch, read_attachment, sourcegraph, generate_image, ask_user]
+
+        - id: execute_tools
+          type: execute_tools
+          save_message:
+            role: tool
+            content: ""
+            tool_results: "{{output.tool_results}}"
+          args:
+            tool_calls: "{{nodes.call_llm.tool_calls}}"
+            compaction_threshold: "{{nodes.call_llm.compaction_threshold}}"
+
+        - id: compact
+          type: compact
+          timeout: "10m"
+          args:
+            model: "{{inputs.model}}"
+
+      edges:
+        - from: call_llm
+          cases:
+            - to: execute_tools
+              condition: size(nodes.call_llm.tool_calls) > 0
+              label: "tool_calls"
+
+        - from: execute_tools
+          cases:
+            - to: compact
+              condition: "nodes.execute_tools.thread_token_count > nodes.call_llm.compaction_threshold"
+              label: "compact"

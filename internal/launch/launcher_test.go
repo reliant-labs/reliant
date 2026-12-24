@@ -9,13 +9,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess"
-
-	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/store"
 
@@ -142,7 +144,7 @@ const launchTestUserID = "launch-user"
 
 // launchFixture builds a project with its main worktree — the minimum a launch
 // needs, since every chat must bind to a resolvable worktree.
-func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
+func launchFixture(t *testing.T) (*db.TestDB, context.Context, string, string) {
 	t.Helper()
 
 	repo, cleanup := db.SetupTestDB(t)
@@ -151,7 +153,7 @@ func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "launch-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     launchTestUserID,
 		Name:       "Launch Project",
@@ -162,7 +164,7 @@ func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
 	}))
 
 	mainWorktreeID := uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         mainWorktreeID,
 		Name:       "main",
 		Path:       t.TempDir(),
@@ -180,31 +182,32 @@ func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
 }
 
 // launchTestStore is what newTestLauncher hands the Launcher and its thread
-// creator: a *db.Repo, or a fake wrapping one.
+// creator: a *db.TestDB, or a fake wrapping one.
 type launchTestStore interface {
 	Store
 	threads.Repository
-	ORM() *orm.Client
+	orm.Context
+	UpdatePublisher() core.UpdatePublisher
 }
 
 func projectsOf(repo launchTestStore) projectaccess.Service {
 	if p, ok := repo.(projectaccess.Service); ok {
 		return p
 	}
-	return projectaccess.NewFromORM(repo.ORM())
+	return projectaccess.NewFromORM(repo)
 }
 
 func newTestLauncher(t *testing.T, repo launchTestStore, starter *fakeStarter) (*Launcher, *recordingRunRecorder) {
 	t.Helper()
 	// A fixture that wraps the repository to fail a chat read is its own
 	// reader; every other one reads the generated store.
-	var chats ChatReader = store.NewChatsWithActivityExtStore(repo.ORM())
+	var chats ChatReader = store.NewChatsWithActivityExtStore(repo)
 	if own, ok := repo.(ChatReader); ok {
 		chats = own
 	}
 	recorder := &recordingRunRecorder{repo: repo, chats: chats}
 	projects := projectsOf(repo)
-	return New(Deps{Store: repo, MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: chats, Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projects, Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
+	return New(Deps{Store: repo, Locks: locks.NewFromORM(repo), Messages: messagewrite.NewFromORM(repo, repo.UpdatePublisher()), MachineBinding: store.NewChatExtStore(repo), Chats: chats, Workflows: store.NewWorkflowExtStore(repo), Worktrees: store.NewWorktreeExtStore(repo), Installs: daemonplacement.NewRecords(repo), ProjectRows: store.NewProjectExtStore(repo), TriggerEvents: store.NewTriggerEventExtStore(repo), Projects: projects, Selections: store.NewChatSelectionExtStore(repo), Threads: threads.New(threads.Deps{Repo: repo, DB: repo, Messages: store.NewMessageExtStore(repo), Senders: store.NewThreadExtStore(repo)}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
 }
 
 // chatStartEvent is what an interactive first send produces.
@@ -218,9 +221,9 @@ func userSeed(content string) []SeedMessage {
 
 // messageText reads a message's rendered text, which lives in its content
 // blocks rather than on the row.
-func messageText(t *testing.T, ctx context.Context, repo *db.Repo, messageID string) string {
+func messageText(t *testing.T, ctx context.Context, repo *db.TestDB, messageID string) string {
 	t.Helper()
-	blocks, err := repo.ListContentBlocks(ctx, messageID)
+	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, messageID)
 	require.NoError(t, err)
 	var text string
 	for _, block := range blocks {
@@ -289,7 +292,7 @@ func TestLaunchCreatesSessionAndStartsRun(t *testing.T) {
 	// Both seed messages landed, system first — the order matters, because the
 	// system framing has to be in view before the model reads the user's ask.
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, messages, 2)
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, messages[0].Role)
@@ -492,7 +495,7 @@ func TestLaunchValidationKinds(t *testing.T) {
 	t.Run("a project with no main worktree is a failed precondition", func(t *testing.T) {
 		now := time.Now().UTC()
 		barrenProjectID := "launch-barren-" + uuid.NewString()
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID:         barrenProjectID,
 			UserID:     launchTestUserID,
 			Name:       "No Worktree",
@@ -558,12 +561,12 @@ func TestLaunchValidationKinds(t *testing.T) {
 
 // pendingBranch seeds what BranchChat leaves behind: a chat whose root run is
 // pending, with a thread and one inherited message, and nothing started.
-func pendingBranch(t *testing.T, repo *db.Repo, ctx context.Context, projectID, worktreeID string) string {
+func pendingBranch(t *testing.T, repo *db.TestDB, ctx context.Context, projectID, worktreeID string) string {
 	t.Helper()
 	chatID := uuid.NewString()
 	now := time.Now().UTC()
 	workflowName := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: launchTestUserID, Title: "", ProjectID: projectID,
 		WorktreeID: &worktreeID, WorkflowName: &workflowName, WorkflowID: &chatID,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -581,7 +584,7 @@ func pendingBranch(t *testing.T, repo *db.Repo, ctx context.Context, projectID, 
 
 func ptr[T any](v T) *T { return &v }
 
-func eventsFor(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) *core.TriggerEvent {
+func eventsFor(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) *core.TriggerEvent {
 	t.Helper()
 	ev, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindChatStart, chatID)
 	require.NoError(t, err)
@@ -645,7 +648,7 @@ func TestLaunchStartsPendingBranchAndRefusesASecondStart(t *testing.T) {
 	assert.Equal(t, chatID, result.Chat.ID)
 
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, messages, 1)
 	assert.Equal(t, "continue on the branch", messageText(t, ctx, repo, messages[0].ID))
@@ -748,7 +751,7 @@ func TestLaunchResumesAfterTemporalStartFailure(t *testing.T) {
 	assert.Equal(t, db.Active(), root.Status)
 
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	assert.Len(t, messages, 1, "the retry must not save the seed messages twice")
 	assert.Equal(t, result.EventID, eventsFor(t, ctx, repo, chatID).ID)
@@ -1019,7 +1022,7 @@ func TestConcurrentLaunchesOfTheSameEventConvergeOnOneChat(t *testing.T) {
 	assert.Equal(t, chatID, *stored.ChatID, "the event must point at the one chat")
 
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	assert.Len(t, messages, 1, "the seed message must be saved exactly once")
 

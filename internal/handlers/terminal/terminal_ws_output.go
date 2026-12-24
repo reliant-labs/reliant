@@ -17,7 +17,7 @@ const wsOutputFrameMax = 64 * 1024
 
 // isOutputData reports whether evt carries PTY bytes and nothing else.
 func isOutputData(evt *toolexec.TerminalOutputEvent) bool {
-	return evt != nil && evt.Error == "" && !evt.Closed && !evt.Overflow
+	return evt != nil && evt.Error == "" && !evt.Closed && !evt.Overflow && evt.Stream == toolexec.TerminalStreamUnchanged
 }
 
 // coalesceOutput appends to data the PTY bytes of every data event already

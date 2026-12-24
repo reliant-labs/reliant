@@ -87,7 +87,7 @@ func TestTriggerQueries(t *testing.T) {
 	}
 
 	// Another project's trigger, for the project filter.
-	if err := env.Repo.CreateProject(ctx, &db.Project{ID: "proj-trg-2", Name: "second", Path: "/tmp/second", UserID: storetest.SeedUserID}); err != nil {
+	if err := store.InsertProject(ctx, env.Repo.ORM(), &db.Project{ID: "proj-trg-2", Name: "second", Path: "/tmp/second", UserID: storetest.SeedUserID}); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	c := newStoreTrigger("trg-c", "c", base.Add(2*time.Minute))

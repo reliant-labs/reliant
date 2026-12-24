@@ -164,7 +164,7 @@ func TestItemDefaultAndPresetAssignmentQueries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListHiddenItemDefaults: %v", err)
 	}
-	twinHidden, err := env.Repo.ListHiddenItemDefaults(ctx, int32(workflow))
+	twinHidden, err := rowreads.Of(env.Repo).ListHiddenItemDefaults(ctx, int32(workflow))
 	if err != nil {
 		t.Fatalf("Repo.ListHiddenItemDefaults: %v", err)
 	}

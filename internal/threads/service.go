@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Service provides centralized thread and context window management.
@@ -34,8 +35,8 @@ func New(deps Deps) *Service {
 	if deps.AmbientMemory == nil {
 		if memory, ok := deps.Repo.(AmbientMemory); ok {
 			deps.AmbientMemory = memory
-		} else if o, ok := deps.Repo.(interface{ ORM() *orm.Client }); ok && o.ORM() != nil {
-			deps.AmbientMemory = repoAmbientMemory{deps.Repo}
+		} else if deps.DB != nil {
+			deps.AmbientMemory = store.NewThreadExtStore(deps.DB)
 		}
 	}
 	return &Service{repo: deps.Repo, chats: deps.Chats, messages: deps.Messages, senders: deps.Senders, ambientMemory: deps.AmbientMemory, temporalSignaler: deps.Signaler, toolCanceler: deps.ToolCanceler}
@@ -183,8 +184,8 @@ func (s *Service) CreateWorkflowWithThread(ctx context.Context, opts CreateWorkf
 	//     worktree's activity_generation;
 	//   - two creates of one new thread id (a retried activity overlapping
 	//     its first attempt) collide on threads_pkey, SQLSTATE 23505, which the
-	//     attempt budget below retries; the retry finds the thread and takes
-	//     the inherit path;
+	//     attempt budget below retries (store.RetryRacedInsert); the retry
+	//     finds the thread and takes the inherit path;
 	//   - an inherited thread's workflow_id is one UPDATE, last writer wins,
 	//     as it was when SERIALIZABLE retried the loser;
 	//   - the new thread's context window counter is the new thread's own;
@@ -201,7 +202,8 @@ func (s *Service) CreateWorkflowWithThread(ctx context.Context, opts CreateWorkf
 	// with "read/write dependencies" instead. READ COMMITTED re-reads the row
 	// it waited for and goes on
 	// (TestCreateWorkflowWithThread_ConcurrentChildrenInOneChatDoNotConflict).
-	createTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+	createTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).
+		WithRetryOn(store.RetryTxAborted).WithRetryOn(store.RetryRacedInsert)
 	err = s.repo.RunTx(ctx, createTx, func(txCtx context.Context) error {
 		// Step 1: Create workflow first (if it doesn't exist).
 		// For inline workflows (workflow nodes that execute within parent), the
@@ -360,12 +362,4 @@ func contextWindowID(chatID, threadID string, sequence int) string {
 // now returns the current UTC time (extracted for testing).
 var now = func() time.Time {
 	return time.Now().UTC()
-}
-
-// repoAmbientMemory is the ambient-memory latch of a repository that has a
-// database handle: the generated thread store over it.
-type repoAmbientMemory struct{ repo any }
-
-func (r repoAmbientMemory) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return chatviews.AmbientMemory(r.repo)(ctx, chatID, threadID, requested)
 }

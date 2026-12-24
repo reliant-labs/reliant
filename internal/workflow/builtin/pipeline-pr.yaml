@@ -21,6 +21,11 @@ concurrency:
   max_running: 6
 timeout: 3h
 
+# The PR-review family files and reads review memory (what reviewers here insist on, recurring
+# findings) in the pr-review namespace, then general.
+memory:
+  namespace: pr-review
+
 inputs:
   repos:
     type: github.repository

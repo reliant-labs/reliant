@@ -27,14 +27,15 @@ import (
 // record carries every skill body and repo memory the daemon indexed — 18 MB
 // in prod — and none of the paths below needs more than one small column.
 //
-// It embeds the concrete *db.Repo, so every other read is real. Repository
+// It embeds the concrete *db.TestDB, so every other read is real. Repository
 // (deps.go) does not declare GetProjectConfigRecord, so the compiler already
 // keeps the gateway off the whole row; the spy catches the role growing it
 // back.
 type wholeConfigRowReads struct {
-	*db.Repo
+	*db.TestDB
 	catalogreads.Catalog
 	rowreads.Reads
+	rowreads.Updates
 
 	mu      sync.Mutex
 	callers []string
@@ -66,7 +67,7 @@ func bigSkillsJSON() *string {
 // the whole record to get it.
 func TestDaemonConfigSync_StalenessCheckReadsOnlyPushedAt(t *testing.T) {
 	repo := db.NewTestRepo(t)
-	spy := &wholeConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
+	spy := &wholeConfigRowReads{TestDB: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Updates: rowreads.UpdatesOf(repo)}
 	svc := newTestService(spy)
 	defer svc.Close()
 	ctx := context.Background()
@@ -76,7 +77,7 @@ func TestDaemonConfigSync_StalenessCheckReadsOnlyPushedAt(t *testing.T) {
 	projectID := uuid.NewString()
 	projectPath := "/tmp/config-row-tail-" + uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: "test-user"}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "tail", Path: projectPath, IsGitRepo: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -160,7 +161,7 @@ func TestDaemonConfigSync_SecondMachineDoesNotEraseTheFirstsWorkflows(t *testing
 		conns[name] = &daemonConnection{userID: "test-user", daemonID: id,
 			sendCh: make(chan *reliantv1.ServerMessage, 8), done: make(chan struct{})}
 	}
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "labs", Path: projectPath, IsGitRepo: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

@@ -77,7 +77,7 @@ func (f *chatMachineRecovery) register(t *testing.T, id, user string, updated ti
 	// Each of the user's machines has its own installed checkout of the
 	// project: a run is refused on a machine with none (projectcheckout).
 	if user == f.user {
-		require.NoError(t, f.h.Repo().UpsertProjectDaemon(ctx, f.project, id, f.path, nil))
+		require.NoError(t, rowreads.Of(f.h.Repo()).UpsertProjectDaemon(ctx, f.project, id, f.path, nil))
 	}
 	now := time.Now()
 	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
@@ -94,7 +94,6 @@ func (f *chatMachineRecovery) serve(t *testing.T, id, user string) func() {
 	require.NoError(t, err)
 	subs := []*nats.Subscription{status}
 	for _, prefix := range []string{"tools.request.sync.", "daemon.command.", "tools.online."} {
-		prefix := prefix
 		sub, err := f.nc.Subscribe(prefix+user+"."+id, func(m *nats.Msg) {
 			if prefix == "tools.online." {
 				_ = m.Respond([]byte("true"))
@@ -201,7 +200,7 @@ func TestRunStep_DurableMachineAcrossRegistrationOfflineAndReconnect(t *testing.
 	assert.Contains(t, err.Error(), "suspended")
 	assert.Contains(t, err.Error(), "the command never ran")
 	assert.Empty(t, out.Stdout)
-	wake := NewMachineResumeWakeActivity(f.h.Repo(), NewTriggerReads(f.h.Repo().ORM()), workspaceRowsOf(f.h.Repo()), f.remote)
+	wake := NewMachineResumeWakeActivity(rowreads.WithRepo(f.h.Repo()), NewTriggerReads(f.h.Repo().ORM()), workspaceRowsOf(f.h.Repo()), f.remote)
 	wakeOut, err := wake.Execute(ctx, MachineResumeWakeInput{ChatID: f.chat})
 	require.NoError(t, err)
 	require.True(t, wakeOut.Waiting || wakeOut.NotComing != "", "nil snapshot must not consider online cicd ready for this chat")

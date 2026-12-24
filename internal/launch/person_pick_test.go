@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -51,7 +52,7 @@ func TestRecordStartSelection_PersonPickMatrix(t *testing.T) {
 			now := time.Now().UTC()
 			chat := &db.Chat{ID: uuid.NewString(), UserID: tc.owner, Title: "start", ProjectID: projectID,
 				State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}
-			require.NoError(t, repo.CreateChat(ctx, chat))
+			require.NoError(t, rowreads.Of(repo).CreateChat(ctx, chat))
 			chat.OrgID = tc.org
 			c := userCtx
 			if tc.cred != nil {

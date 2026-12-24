@@ -39,6 +39,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chataccess"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/configadapter"
 	"github.com/reliant-labs/reliant/internal/daemon"
@@ -50,8 +51,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
@@ -156,7 +159,7 @@ func startTemporalDevServer() error {
 // ---------------------------------------------------------------------------
 
 type Stack struct {
-	Repo     *db.Repo
+	Repo     *db.TestDB
 	Temporal temporalclient.Client
 }
 
@@ -258,7 +261,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 
 	now := time.Now().UTC()
-	require.NoError(t, s.Repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(s.Repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		Name:       "replayfix-" + t.Name(),
 		Path:       projectPath,
@@ -273,7 +276,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	// StartChat resolves to it. Production project creation provisions this
 	// automatically; this harness must do the same or every StartChat below
 	// fails FailedPrecondition.
-	require.NoError(t, s.Repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(s.Repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         uuid.New().String(),
 		Name:       "main",
 		Path:       projectPath,
@@ -305,7 +308,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 		PushedAt:  now,
 	}), "seed synced (empty) project config snapshot")
 
-	toolsFactory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: s.Repo})
+	toolsFactory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: s.Repo.ORM()})
 	if executor == nil {
 		executor = newLocalDaemonExecutor(toolsFactory)
 	}
@@ -330,7 +333,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	temporalWorker, _, err := workersetup.NewWorker(&workersetup.Config{
 		CatalogPins:     pins,
 		TemporalClient:  s.Temporal,
-		Database:        s.Repo,
+		Database:        s.Repo.ORM(),
 		StreamingHub:    hub,
 		ToolsFactory:    toolsFactory,
 		ToolExecutor:    executor,
@@ -359,18 +362,19 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 
 	waitForWorkerPollers(t, s.Temporal, workersetup.TaskQueueName(taskQueueSuffix))
 
-	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: s.Repo, Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
+	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: rowreads.WithRepo(s.Repo), Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
 	// No daemon router: the replay harness has no daemon. A new chat's run
 	// still schedules the greenfield probe (StartChat asks for it on every
 	// first turn); the worker above has no router either, so the activity
 	// settles as skipped_no_daemon_router without touching a filesystem.
 	chatSvc, err := chat.New(chat.Deps{
+		Locks:             locks.NewFromORM(s.Repo.ORM()),
 		ChatLists:         store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		StepExecutions:    store.NewStepExecutionExtStore(s.Repo.ORM()),
 		Logger:            slog.Default(),
 		Config:            &typedconfig.Config{},
 		Repo:              catalogpin.WithRepo(s.Repo, pins),
-		Writer:            s.Repo,
+		Writer:            messagewrite.Over(s.Repo),
 		TriggerReads:      store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:             chataccess.NewFromORM(s.Repo.ORM()),
 		Projects:          projectaccess.NewFromORM(s.Repo.ORM()),
@@ -386,7 +390,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 		ChatProjects:      store.NewChatProjectExtStore(s.Repo.ORM()),
 		Selections:        store.NewChatSelectionExtStore(s.Repo.ORM()),
 		Backoff:           providerbackofftest.New(t, s.Repo),
-		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo.UpdateWriter()}),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
 		AgentMessages:     store.NewAgentMessageExtStore(s.Repo.ORM()),
 		Messages:          store.NewMessageExtStore(s.Repo.ORM()),
 		ToolBlocks:        store.NewMessageContentBlockExtStore(s.Repo.ORM()),
@@ -399,15 +403,15 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	})
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
-		Writer:    s.Repo,
+		Writer:    messagewrite.Over(s.Repo),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
-		Repo:      s.Repo,
+		Repo:      rowreads.WithRepo(s.Repo),
 		ChatRows:  store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		Resolver:  questions.NewFromRepo(s.Repo),
 		Questions: store.NewQuestionExtStore(s.Repo.ORM()),
-		Mailbox:   agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo.UpdateWriter()}),
+		Mailbox:   agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
 		Signals:   pause,
 		Messages:  chatSvc,
 	})

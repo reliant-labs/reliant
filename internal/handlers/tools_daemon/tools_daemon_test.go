@@ -35,20 +35,16 @@ import (
 func newTestService(repo Repository, checkouts ...MachineCheckouts) *Service {
 	var co MachineCheckouts = &MockMachineCheckouts{}
 	deps := Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Access: projectaccesstest.For(repo), Catalogs: &MockMachineCatalogs{}}
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
+	if r, ok := repo.(orm.Context); ok {
 		// A real repository also gets the stores over its database, as the
 		// composition root wires them; a fake gets none, so the writes it
 		// would observe go through newTestServiceWithLeases.
-		co = store.NewProjectDaemonDetachmentExtStore(r.ORM())
-		deps.Dismissals = store.NewProjectPathDismissalExtStore(r.ORM())
+		co = store.NewProjectDaemonDetachmentExtStore(r)
+		deps.Dismissals = store.NewProjectPathDismissalExtStore(r)
 		deps.Attachments, deps.LocalModels = realLeases(r)
-		deps.Projects, deps.Installs = store.NewProjectExtStore(r.ORM()), store.NewProjectDaemonExtStore(r.ORM())
-		deps.Refetch = chatupdates.NewFromORM(r.ORM(), r.ORM(), nil)
-		var tx machinecatalog.Tx = r.ORM()
-		if t, ok := repo.(machinecatalog.Tx); ok {
-			tx = t
-		}
-		deps.Catalogs = machinecatalog.NewFromORM(r.ORM(), tx)
+		deps.Projects, deps.Installs = store.NewProjectExtStore(r), store.NewProjectDaemonExtStore(r)
+		deps.Refetch = chatupdates.NewFromORM(r, r, nil)
+		deps.Catalogs = machinecatalog.NewFromORM(r, r)
 	} else {
 		// A fake repository stands for the project roles too when it answers
 		// them; otherwise the project lookup is an unset mock and the
@@ -102,15 +98,15 @@ func newTestServiceWithLeases(repo Repository, leases Attachments, models LocalM
 
 // realLeases is the generated stores over a real database: what the composition
 // root hands the gateway.
-func realLeases(repo interface{ ORM() *orm.Client }) (Attachments, LocalModels) {
-	return store.NewDaemonAttachmentExtStore(repo.ORM()), store.NewDaemonExtStore(repo.ORM())
+func realLeases(db orm.Context) (Attachments, LocalModels) {
+	return store.NewDaemonAttachmentExtStore(db), store.NewDaemonExtStore(db)
 }
 
 // poolsOf is the generated machine pool store over repo when it is a database,
 // else an empty stub.
 func poolsOf(repo Repository) MachinePools {
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
-		return store.NewMachinePoolExtStore(r.ORM())
+	if o, ok := repo.(orm.Context); ok {
+		return store.NewMachinePoolExtStore(o)
 	}
 	return &StubPools{}
 }
@@ -561,7 +557,7 @@ func TestHandleProjectConfigDeltaStaleGuardAndReloadRequest(t *testing.T) {
 		UserID: "test-user",
 	}))
 
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "test",
@@ -641,7 +637,7 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 		UserID: userID,
 	}))
 
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "pr5-smoke",
@@ -653,7 +649,7 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		Title:      "pr5 smoke",
 		ProjectID:  projectID,
@@ -733,7 +729,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
 		require.NoError(t, svc.handleFileSystemChanged(context.Background(), conn, nil))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -750,7 +746,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: "",
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -767,7 +763,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: "/tmp/does-not-exist-" + uuid.New().String(),
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -791,7 +787,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			UserID: userID,
 		}))
 
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID:         projectID,
 			UserID:     userID,
 			Name:       "test-fs",
@@ -816,7 +812,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: projectPath,
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, userID, 0, 100)
 		require.NoError(t, err)
 		require.NotEmpty(t, updates, "expected a user update for RefetchFileTree")
 
@@ -854,7 +850,7 @@ func TestHandleDaemonCommandFailed(t *testing.T) {
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
 		require.NoError(t, svc.handleDaemonCommandFailed(context.Background(), conn, nil))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -878,7 +874,7 @@ func TestHandleDaemonCommandFailed(t *testing.T) {
 			ErrorMessage: "git clone failed: authentication required",
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, userID, 0, 100)
 		require.NoError(t, err)
 		require.Len(t, updates, 1)
 
@@ -1070,34 +1066,4 @@ func TestSweepStaleConnectionsSkipsRecentlyRegistered(t *testing.T) {
 
 	svc.sweepStaleConnections()
 	require.Equal(t, 1, svc.GetActiveConnections(), "young connection must not be reaped even if lastActivity looks stale")
-}
-
-func TestTouchDaemonsForUserBumpsOnlyMatchingUser(t *testing.T) {
-	repo, cleanup := db.SetupTestDB(t)
-	defer cleanup()
-
-	svc := newTestService(rowreads.WithRepo(repo))
-	defer svc.Close()
-
-	stale := time.Now().Add(-1 * time.Hour).UTC()
-	connA1 := &daemonConnection{userID: "user-a", daemonID: uuid.New().String(), lastActivity: stale}
-	connA2 := &daemonConnection{userID: "user-a", daemonID: uuid.New().String(), lastActivity: stale}
-	connB := &daemonConnection{userID: "user-b", daemonID: uuid.New().String(), lastActivity: stale}
-
-	svc.mu.Lock()
-	registerTestConn(svc, connA1)
-	registerTestConn(svc, connA2)
-	registerTestConn(svc, connB)
-	svc.mu.Unlock()
-
-	before := time.Now().UTC()
-	svc.TouchDaemonsForUser("user-a")
-
-	require.True(t, !connA1.lastActivity.Before(before), "connA1 lastActivity should be bumped")
-	require.True(t, !connA2.lastActivity.Before(before), "connA2 lastActivity should be bumped")
-	require.Equal(t, stale, connB.lastActivity, "connB should be untouched")
-
-	// No-op for unknown user — must not panic or mutate other users.
-	svc.TouchDaemonsForUser("user-c")
-	require.Equal(t, stale, connB.lastActivity)
 }

@@ -19,7 +19,7 @@ import (
 // from its earliest trigger_events row — so the UI can tell automation chats
 // from interactive ones without a lookup per chat.
 
-func recordLaunchEvent(t *testing.T, repo *Repo, chatID string, kind core.TriggerEventKind, triggerID *string, at time.Time) {
+func recordLaunchEvent(t *testing.T, repo *TestDB, chatID string, kind core.TriggerEventKind, triggerID *string, at time.Time) {
 	t.Helper()
 	created, err := store.InsertTriggerEventIfAbsent(context.Background(), repo.ORM(), &core.TriggerEvent{
 		ID:         "evt-" + chatID + "-" + string(kind),
@@ -45,7 +45,7 @@ func recordLaunchEvent(t *testing.T, repo *Repo, chatID string, kind core.Trigge
 
 // setTestChatOrigin is dbtest.SetChatOrigin for this package's own tests
 // (dbtest imports db, so they cannot import it).
-func setTestChatOrigin(t *testing.T, repo *Repo, chatID string, origin core.ChatOrigin) {
+func setTestChatOrigin(t *testing.T, repo *TestDB, chatID string, origin core.ChatOrigin) {
 	t.Helper()
 	_, err := repo.ORM().Bun().NewRaw(`UPDATE chats SET origin = ? WHERE id = ?`, int32(origin), chatID).
 		Exec(context.Background())

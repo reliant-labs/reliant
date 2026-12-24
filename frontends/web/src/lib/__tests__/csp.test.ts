@@ -88,6 +88,13 @@ describe("runtime connect-src (from config.js)", () => {
     );
   });
 
+  it("allows a voice call's socket to the control plane, over wss:// or (plain-http self-hosted) ws://", () => {
+    expect(directive(runtimePolicy(PROD_CONFIG), "connect-src")).toContain("wss://admin.reliantapi.com");
+    const plain = directive(runtimePolicy({ CONTROL_PLANE_API_URL: "http://cp.internal:8090" }), "connect-src");
+    expect(plain).toContain("http://cp.internal:8090");
+    expect(plain).toContain("ws://cp.internal:8090");
+  });
+
   it("allows loopback on any port for the packaged daemon and auth serve", () => {
     const connect = directive(runtimePolicy(PROD_CONFIG), "connect-src");
 
@@ -261,6 +268,21 @@ describe("buildCSP (the build-time policy)", () => {
     expect(directive(policy, "script-src")).toContain("https://js.stripe.com");
     expect(directive(policy, "frame-src")).toContain("https://js.stripe.com");
     expect(directive(policy, "frame-src")).toContain("https://hooks.stripe.com");
+  });
+
+  it("frames only 'self' and named origins: no wildcard, no bare scheme", () => {
+    // The status page preview (Forge/Observability/StatusPage/PublicationDialogs.tsx
+    // PreviewDialog) shows the publisher's HTML in a sandboxed srcdoc frame.
+    // A link followed inside it is a frame navigation, so frame-src is what
+    // stops an outside site from loading in the preview; a `*`, `https:` or
+    // `http:` here would let any page the status page links to fill it.
+    const frameSrc = directive(buildCSP([]), "frame-src").split(" ");
+
+    expect(frameSrc).toContain("'self'");
+    for (const source of frameSrc) {
+      expect(source, source).not.toContain("*");
+      expect(source, source).not.toMatch(/^[a-z][a-z0-9+.-]*:$/i);
+    }
   });
 
   it("serves Monaco from 'self': no CDN in any directive", () => {

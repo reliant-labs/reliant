@@ -230,6 +230,9 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 		CopyPaths:     copyPaths,
 		ChatID:        chatIDPtr,
 		OwnerDaemonID: ownerDaemonID,
+		// The run's steps work in the repos they name; one this machine never
+		// cloned must not fail a run that does not touch it.
+		SkipMissingRepos: true,
 	}
 	machine := daemonMachine{router: a.daemonRouter, userID: chat.UserID, daemonID: ownerDaemonID}
 	wt, err := workspacecreate.Insert(ctx, a.repo, machine, createReq)
@@ -238,7 +241,7 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 		// refuse): a user error crosses the activity boundary as Benign.
 		return CreateWorktreeOutput{}, fmt.Errorf("create worktree: %w", err)
 	}
-	finishErr := workspacecreate.Finish(ctx, a.repo, machine, createReq, wt)
+	finishErr := retryAfterMachineRestart(workspacecreate.Finish(ctx, a.repo, machine, createReq, wt))
 	// Settled either way (ACTIVE or FAILED): tell connected clients.
 	if a.updates != nil {
 		if err := a.updates.EmitUserRefetch(ctx, chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{
@@ -249,7 +252,7 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 		}
 	}
 	if finishErr != nil {
-		return CreateWorktreeOutput{}, finishErr
+		return CreateWorktreeOutput{}, worktreeFinishError(finishErr)
 	}
 
 	return CreateWorktreeOutput{
@@ -264,6 +267,18 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 		RepoId: "",
 		Status: "active",
 	}, nil
+}
+
+// worktreeFinishError is what the node fails with. A repo the machine has no
+// checkout of stays missing until a person clones it, so the run ends with the
+// sentence that says so (StepConfigFailedErrType). Retried like any other
+// failure, it held an unattended run through its whole self-resume ladder.
+func worktreeFinishError(err error) error {
+	var missing *workspacecreate.RepoMissingError
+	if !errors.As(err, &missing) {
+		return err
+	}
+	return stepConfigFailed(missing.Error())
 }
 
 // daemonMachine is a workspacecreate.Machine bound to one owner daemon.
@@ -299,6 +314,7 @@ func (m daemonMachine) Send(ctx context.Context, commandType string, payload, re
 // by routing git operations through the user's daemon via DaemonRouter.
 type DeleteWorktreeActivity struct {
 	repo         DeleteWorktreeStore
+	updates      UserRefetcher
 	rows         WorkspaceRows
 	daemonRouter toolexec.DaemonRouter
 }
@@ -310,6 +326,13 @@ func NewDeleteWorktreeActivity(repo DeleteWorktreeStore, rows WorkspaceRows, dae
 		rows:         rows,
 		daemonRouter: daemonRouter,
 	}
+}
+
+// WithUpdates sets what tells the owner's clients the workspace is gone; nil
+// announces nothing.
+func (a *DeleteWorktreeActivity) WithUpdates(u UserRefetcher) *DeleteWorktreeActivity {
+	a.updates = u
+	return a
 }
 
 // Name returns the activity name for registration
@@ -418,7 +441,7 @@ func (a *DeleteWorktreeActivity) Execute(ctx context.Context, input DeleteWorktr
 		if err != nil {
 			return DeleteWorktreeOutput{}, fmt.Errorf("failed to delete worktree via daemon: %w", err)
 		}
-		if err := a.softDeleteWorktree(ctx, worktree.ID); err != nil {
+		if err := a.softDeleteWorktree(ctx, chat.UserID, worktree); err != nil {
 			return DeleteWorktreeOutput{}, err
 		}
 		return DeleteWorktreeOutput{Deleted: deleteResp.Deleted}, nil
@@ -461,16 +484,23 @@ func (a *DeleteWorktreeActivity) Execute(ctx context.Context, input DeleteWorktr
 			"workspace", worktree.Path, "error", wsResp.Error)
 	}
 
-	if err := a.softDeleteWorktree(ctx, worktree.ID); err != nil {
+	if err := a.softDeleteWorktree(ctx, chat.UserID, worktree); err != nil {
 		return DeleteWorktreeOutput{}, err
 	}
 	return DeleteWorktreeOutput{Deleted: true}, nil
 }
 
-// softDeleteWorktree marks the Worktree row as archived (DeletedAt set).
-func (a *DeleteWorktreeActivity) softDeleteWorktree(ctx context.Context, worktreeID string) error {
-	if err := a.repo.ArchiveWorktree(ctx, worktreeID); err != nil {
+// softDeleteWorktree marks the Worktree row as archived (DeletedAt set) and
+// tells its owner's clients.
+func (a *DeleteWorktreeActivity) softDeleteWorktree(ctx context.Context, userID string, worktree *db.Worktree) error {
+	if err := a.repo.ArchiveWorktree(ctx, worktree.ID); err != nil {
 		return fmt.Errorf("failed to soft-delete worktree row: %w", err)
+	}
+	if a.updates == nil {
+		return nil
+	}
+	if err := a.updates.EmitUserRefetch(ctx, userID, db.RefetchWorktreeChanges, db.RefetchOpts{ProjectID: &worktree.ProjectID, WorktreeID: &worktree.ID}); err != nil {
+		logging.WarnContext(ctx, "Failed to emit worktree refetch", "error", err, "worktreeID", worktree.ID)
 	}
 	return nil
 }

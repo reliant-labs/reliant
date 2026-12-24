@@ -92,6 +92,18 @@ func TestToolsConfigRejectsUnknownParameter(t *testing.T) {
 	}
 }
 
+func TestCalendarCompatibilityToolBindings(t *testing.T) {
+	for _, name := range []string{"create_event", "update_event", "delete_event", "respond_to_event"} {
+		wf := workflowWithToolBindings(t, map[string]map[string]any{
+			"google_calendar__" + name: {"notificationLevel": "NONE", "connection": "saved-calendar"},
+		})
+		errs := bindingErrors(t, StaticAnalysis(wf, nil))
+		if len(errs) != 0 {
+			t.Fatalf("%s compatibility binding rejected: %+v", name, errs)
+		}
+	}
+}
+
 func TestToolsConfigRejectsUnknownTool(t *testing.T) {
 	wf := workflowWithToolBindings(t, map[string]map[string]any{
 		"generate_imagee": {"size": "1536x1024"},

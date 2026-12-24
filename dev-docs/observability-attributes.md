@@ -19,6 +19,7 @@ names), `ai_spans.go` (node, agent turn, tool call), `run_scope.go` (the scope
 and the `reliant.chat.id` family), `run_exec_attrs.go` and `run_exec_span.go`,
 `ai_error_type.go` (the `error.type` vocabulary of the AI spans),
 `gateway_attrs.go` (the LLM gateway's call id on the `chat` span),
+`release_attrs.go` (the resource's `reliant.release.version`),
 `internal/llm/genai_span.go` and `genai_error_type.go` (the provider call), and
 `internal/workflow/runtime/run_telemetry.go` (the run's own span). #3286 adds
 `integration_attrs.go` and `integration_spans.go`; #3289 adds `trigger_attrs.go`
@@ -133,6 +134,36 @@ The run span and the node span use `SpanAttributes()` plus
 neither names `gen_ai.agent.*` (details in each section). New spans use
 `GenAIAttributes()`.
 
+## The resource: which release a process is
+
+Every span, log record and metric a server role exports (`reliant server
+api|worker|gateway`, through `observability.Init` and forge's `observe.Setup`)
+carries one resource. Forge builds it from `service.name`, `service.version`,
+`service.instance.id` and the process environment (`OTEL_RESOURCE_ATTRIBUTES`,
+which wins over the code for those keys). Reliant adds one key of its own:
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `reliant.release.version` | string | The reliant release the binary was built as: its link-time stamp (`internal/version.Version`, `v1.42.3`). Set through forge's `observe.Config.ResourceAttributes`, which is applied after `OTEL_RESOURCE_ATTRIBUTES`, so the environment cannot override it. Absent from a binary with no release stamp (a local `go build`). |
+
+It exists because `service.version` does not say it. On Reliant Cloud the
+platform's render sets `service.version` to the control-plane train that
+deployed the server (`OTEL_RESOURCE_ATTRIBUTES=…,service.version=v1.60.0-rc.7`,
+forge's `kcl/render.k` default), which is the right answer for "which
+deployment" and the wrong one for "which reliant code". `service.version` keeps
+meaning the deployment (owner, 2026-12-18); `reliant.release.version` is the
+code. Where both are the binary's stamp (a self-hosted server), they are equal.
+
+A daemon's relayed spans carry it too: the daemon stamps its own release on each
+batch's resource as it scrubs it (`daemonruntime`'s `scrubResource`, which keeps
+only `service.name` and `service.version` of what the environment built), and the
+gateway's overwrite (`daemonRelayResource`) leaves it alone.
+
+`internal/observability/observability_test.go`
+(`TestInitStampsTheBinarysReleaseOverTheEnvironment`) and
+`internal/toolexec/daemonruntime/trace_relay_test.go`
+(`TestScrubResourceStampsTheBinarysRelease`) pin both.
+
 ## Namespaces
 
 Four namespaces, and a name belongs to the first that fits.
@@ -159,6 +190,7 @@ new `forge.ai.*` name on its own: that namespace is forge's to extend.
 | `reliant.trigger.*` | `trigger_attrs.go` (#3289) | A trigger firing, and the join from a run back to it. |
 | `reliant.observe.*` | `observe_attrs.go` | What a node's `observe:` block declared, on its `workflow.node` span. The keys after the prefix are the author's ([Observed attributes](#observed-attributes-a-nodes-observe-block)). |
 | `reliant.node.*` | `observe_attrs.go` | How the node's own record went: today `reliant.node.observe.errors` and `.truncated`. |
+| `reliant.release.*` | `release_attrs.go` | A *resource* attribute, not a span's: the reliant release the process's binary was built as. Today only `reliant.release.version` ([The resource](#the-resource-which-release-a-process-is)). |
 
 `reliant.cost_usd` and `reliant.model_id` and `reliant.tool_calls` on the `chat`
 span are older, flat `reliant.*` names, kept as they are. forge reads

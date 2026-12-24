@@ -151,11 +151,75 @@ func TestNewDispatcherRefusesBadGroupSwitches(t *testing.T) {
 
 // TestEveryBuiltinActionHasAGroup: every action Reliant ships is in a group
 // something switches, so none is silently off (or silently on) on every
-// server. A new namespace either joins pipelineGroups or is switched by the
-// worker's Config.Groups (app.WorkerServerActions); add it here when it is.
+// server. A new namespace either joins pipelineGroups or DefaultGroups, which
+// the worker's Config.Groups switches (app.WorkerServerActions).
 func TestEveryBuiltinActionHasAGroup(t *testing.T) {
+	defaults := DefaultGroups()
 	for _, name := range Builtin().Names() {
 		group := groupOf(name)
-		assert.True(t, pipelineGroups[group], "%s is in group %q, which nothing switches", name, group)
+		_, switched := defaults[group]
+		assert.True(t, pipelineGroups[group] || switched, "%s is in group %q, which nothing switches", name, group)
 	}
+}
+
+// TestMemoryGroupIsOnByDefault: memory's actions run on a server whose
+// pipeline is off (memory is on for everyone), and a server can still switch
+// the group off on its own.
+func TestMemoryGroupIsOnByDefault(t *testing.T) {
+	for _, name := range []string{MemoryPrepareConsolidation, MemoryApplyConsolidation} {
+		_, err := Builtin().Resolve(name)
+		require.NoError(t, err, name)
+		assert.Equal(t, GroupMemory, groupOf(name))
+	}
+	assert.False(t, pipelineGroups[GroupMemory], "memory does not follow pipeline.enabled")
+	d, err := NewDispatcher(Config{Enabled: false, Groups: DefaultGroups()})
+	require.NoError(t, err)
+	assert.True(t, d.GroupEnabled(GroupMemory))
+	off := DefaultGroups()
+	off[GroupMemory] = false
+	d, err = NewDispatcher(Config{Enabled: true, Groups: off})
+	require.NoError(t, err)
+	assert.False(t, d.GroupEnabled(GroupMemory))
+}
+
+// TestMemoryActionParams: the schemas accept what the daily brief passes and
+// refuse what it must not.
+func TestMemoryActionParams(t *testing.T) {
+	c := Builtin()
+	ok := func(name string, params map[string]any) {
+		t.Helper()
+		assert.NoError(t, c.CheckParams(name, params), "%s %v", name, params)
+	}
+	bad := func(name string, params map[string]any) {
+		t.Helper()
+		assert.Error(t, c.CheckParams(name, params), "%s %v", name, params)
+	}
+	ok(MemoryPrepareConsolidation, map[string]any{"local_date": "2026-12-17"})
+	ok(MemoryPrepareConsolidation, map[string]any{"local_date": "2026-12-17", "max_threads": 10, "max_input_tokens": 50000})
+	bad(MemoryPrepareConsolidation, map[string]any{})
+	bad(MemoryPrepareConsolidation, map[string]any{"local_date": "17/12/2026"})
+	bad(MemoryPrepareConsolidation, map[string]any{"local_date": "2026-12-17", "max_threads": 41})
+	bad(MemoryPrepareConsolidation, map[string]any{"local_date": "2026-12-17", "actor_user_id": "someone-else"})
+
+	ok(MemoryApplyConsolidation, map[string]any{})
+	ok(MemoryApplyConsolidation, map[string]any{
+		"batch_id": "memcons:ada:2026-12-17:1", "model_cost_usd": 0.04, "review_shown_on": "2026-12-17",
+		"results": []any{map[string]any{
+			"thread_id": "t1", "extra_model_key": true,
+			"episode": map[string]any{"title": "Fixed CI", "summary": "Fixed the flaky test", "outcome": "done", "refs": []any{}},
+			"decisions": []any{map[string]any{"op": "add", "fact": map[string]any{
+				"kind": "preference", "subject": "Tabs", "body": "Prefers tabs", "user_quote": "I prefer tabs"}}},
+		}},
+		"daily_note": map[string]any{"local_date": "2026-12-17", "subject": "Brief 2026-12-17", "body": "top: pr:a#1@abc",
+			"tags": []any{"brief:daily"}},
+		"routine_facts": []any{map[string]any{"kind": "preference", "subject": "Snooze pr:a#1", "body": "snoozed",
+			"tags": []any{"brief:snooze", "brief-item:pr:a#1"}, "expires_at": "2026-12-24T09:00:00Z"}},
+	})
+	bad(MemoryApplyConsolidation, map[string]any{"actor_user_id": "someone-else"})
+	bad(MemoryApplyConsolidation, map[string]any{"results": []any{map[string]any{"decisions": []any{}}}})
+	bad(MemoryApplyConsolidation, map[string]any{"results": []any{map[string]any{"thread_id": "t", "decisions": []any{
+		map[string]any{"op": "merge_everything"}}}}})
+	bad(MemoryApplyConsolidation, map[string]any{"routine_facts": []any{map[string]any{"kind": "fact", "subject": "s", "body": "b"}}})
+	bad(MemoryApplyConsolidation, map[string]any{"daily_note": map[string]any{"subject": "s", "body": "b"}})
+	bad(MemoryApplyConsolidation, map[string]any{"model_cost_usd": -1})
 }

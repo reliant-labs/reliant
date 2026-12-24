@@ -28,6 +28,8 @@ interface ProtoFieldRendererProps {
   currentNodeType?: string
   /** Hide CEL toggle and CEL badge — for contexts where CEL doesn't apply (e.g. workflow params) */
   hideCELToggle?: boolean
+  /** Keep numeric text intact for callers that validate before converting. */
+  preserveNumericInput?: boolean
 }
 
 const DEFAULT_CEL_REGEX = /\{\{[\s\S]*\}\}/
@@ -113,6 +115,7 @@ export function ProtoFieldRenderer({
   celContext,
   currentNodeType,
   hideCELToggle = false,
+  preserveNumericInput = false,
 }: ProtoFieldRendererProps) {
   // The description is printed under the input, where it is read; the ?
   // popover carries only what it adds (default, range), never a copy.
@@ -410,6 +413,11 @@ export function ProtoFieldRenderer({
             const nextValue = event.target.value
             if (nextValue === '') {
               onChange(undefined)
+              return
+            }
+
+            if (preserveNumericInput) {
+              onChange(nextValue)
               return
             }
 

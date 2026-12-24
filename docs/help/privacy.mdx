@@ -204,6 +204,7 @@ Turning off analytics also stops the analytics events our servers record about y
 
 - **Server logs.** They record identifiers (such as user, chat and run IDs, and sometimes your email address), counts, durations, status codes and IP addresses, not the content of your prompts, chats, tool inputs or outputs, or files. (Server logs are separate from browser telemetry, whose IP address is discarded as described in [Approximate location](#approximate-location).) File paths can appear in error logs for file operations. Server logs are kept for 3 days at TRACE and DEBUG and for 30 days at INFO and above, and metrics for 30 days.
 - **Server-side error reports**, which go to our own telemetry store with the same shortening and credential redaction.
+- **Daemon timings.** For each tool call and command our servers send a daemon, the daemon records how it went and sends that back over its existing connection to our gateway, which files it in our own telemetry store with the request that asked for it. Each record holds the tool or command name, request IDs, the outcome (for example `ok` or `tool_error`), a short error code and how long it took, and names the daemon's Reliant version. It never includes the tool's input or output, a command line, a file path, file contents, environment values or error messages. The daemon only records work our servers asked it to do, never anything else on the machine, and it holds no telemetry credential. To turn it off on a machine, start its daemon with `reliant daemon start --no-trace-relay` (or set `RELIANT_DAEMON_NO_TRACE_RELAY=true`); the standard `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none` turn it off too.
 - **Billing usage records:** the model, token count and cost of each request, which we need to bill you. These cover Reliant AI. Usage on your own keys and logins is covered by [Model usage records](#model-usage-records).
 - **Model usage records:** the counts described under [Model usage records](#model-usage-records).
 - **Update checks:** the desktop app checks `downloads.reliantlabs.io` for updates, which sends your IP address and app version. Updates download only after you agree.
@@ -279,7 +280,7 @@ If a visitor's browser sends Global Privacy Control or Do Not Track, the visitor
 
 #### Who can see it, and how long it is kept
 
-Usage data is stored in our own telemetry store, in a database set aside for your organization. It is visible to you and, like the rest of our telemetry, to the Reliant staff who operate the service. We use it to show it to you and to run the service, not to advertise to your visitors, and we don't combine it across customers' apps. It is kept for up to 90 days by default, or for the shorter period your app is set to.
+Usage data is visible to you and, like the rest of our telemetry, to the Reliant staff who operate the service. We use it to show it to you and to run the service, not to advertise to your visitors, and we don't combine it across customers' apps. It is kept for up to 90 days by default, or for the shorter period your app is set to.
 
 #### Our own sites
 

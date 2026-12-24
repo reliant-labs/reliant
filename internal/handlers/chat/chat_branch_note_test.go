@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -31,13 +33,13 @@ var branchNoteForkTime = time.Date(2026, 10, 6, 0, 39, 0, 0, time.UTC)
 // setupBranchNoteSource builds a chat whose transcript ends at forkPoint, with
 // `spawns` background sub-agents issued from an earlier assistant message —
 // the shape of the 2026-10-06 roofers orchestrator that was branched mid-wait.
-func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, projectID string, spawns int) (chatID, forkPoint string) {
+func setupBranchNoteSource(t *testing.T, repo *db.TestDB, ctx context.Context, projectID string, spawns int) (chatID, forkPoint string) {
 	t.Helper()
 	chatID = uuid.NewString()
 	threadID := chatID
 	cwID := chatID + ":" + threadID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "Roofing Management App", ProjectID: projectID,
 		State: db.ChatStateIdle, CreatedAt: branchNoteForkTime, UpdatedAt: branchNoteForkTime,
 	}))
@@ -53,7 +55,7 @@ func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, pro
 
 	message := func(ordinal int64, role reliantv1.MessageRole) string {
 		id := uuid.NewString()
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: id, ChatID: chatID, ThreadID: threadID, ContextWindowID: cwID,
 			Role: role, Ordinal: ordinal, Seq: ordinal, CreatedAt: branchNoteForkTime,
 		}))
@@ -63,12 +65,12 @@ func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, pro
 	spawnMsg := message(2, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT)
 	for i := 0; i < spawns; i++ {
 		child := uuid.NewString()
-		_, err := repo.CreateThread(ctx, &db.Thread{
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 			ID: child, ChatID: chatID, ParentThreadID: &threadID,
 			Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: branchNoteForkTime,
 		})
 		require.NoError(t, err)
-		require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 			ID: child, ChatID: chatID, WorkflowName: "builtin://agent",
 			Thread: child, Status: db.Active(), CreatedAt: branchNoteForkTime,
 		}))
@@ -84,20 +86,20 @@ func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, pro
 
 // branchNote branches sourceChatID at forkPoint and returns the hidden note
 // the branch starts with — the only message the branch's own thread holds.
-func branchNote(t *testing.T, repo *db.Repo, ctx context.Context, sourceChatID, forkPoint string) string {
+func branchNote(t *testing.T, repo *db.TestDB, ctx context.Context, sourceChatID, forkPoint string) string {
 	t.Helper()
-	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
+	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
 		ChatId: sourceChatID, MessageId: forkPoint,
 	}))
 	require.NoError(t, err)
 	branchThread := resp.Msg.Chat.Id
 
-	count, err := repo.CountMessagesInThread(ctx, branchThread)
+	count, err := rowreads.Of(repo).CountMessagesInThread(ctx, branchThread)
 	require.NoError(t, err)
 	require.Equal(t, 1, count, "a fresh branch holds exactly one message of its own: the branch note")
 
-	note, err := repo.GetLatestMessageInThread(ctx, branchThread)
+	note, err := rowreads.Of(repo).GetLatestMessageInThread(ctx, branchThread)
 	require.NoError(t, err)
 	require.NotNil(t, note, "the branch must start with a note explaining what a branch is")
 	require.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, note.Role)
@@ -105,7 +107,7 @@ func branchNote(t *testing.T, repo *db.Repo, ctx context.Context, sourceChatID, 
 	require.Equal(t, reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN, *note.DisplayStyle,
 		"the note is for the model; the user's transcript must not show it")
 
-	blocks, err := repo.ListContentBlocks(ctx, note.ID)
+	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, note.ID)
 	require.NoError(t, err)
 	require.Len(t, blocks, 1)
 	require.NotNil(t, blocks[0].Content)

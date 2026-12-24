@@ -130,7 +130,7 @@ func (m *machinesDisk) SendDaemonCommandToDaemon(_ context.Context, _, machine, 
 // machinesFixture is a user with three machines — "laptop" (the default),
 // "cloud" and "desktop" — and another user's machine.
 type machinesFixture struct {
-	repo                            *db.Repo
+	repo                            *db.TestDB
 	disk                            *machinesDisk
 	svc                             *Service
 	ctx                             context.Context
@@ -166,15 +166,15 @@ func (f *machinesFixture) project(t *testing.T, name, path, machine string, remo
 	now := time.Now().UTC()
 	p := &db.Project{ID: uuid.NewString(), UserID: f.userID, Name: name, Path: path, RemoteURL: remote,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, f.repo.CreateProject(f.ctx, p))
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, p.ID, machine, path, nil))
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(f.ctx, p))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, p.ID, machine, path, nil))
 	f.disk.folder(machine, path, "")
 	return p
 }
 
 func (f *machinesFixture) rows(t *testing.T, projectID string) map[string]string {
 	t.Helper()
-	rows, err := f.repo.ListProjectDaemonsForProject(f.ctx, projectID)
+	rows, err := rowreads.Of(f.repo).ListProjectDaemonsForProject(f.ctx, projectID)
 	require.NoError(t, err)
 	out := map[string]string{}
 	for _, r := range rows {
@@ -272,7 +272,7 @@ func TestCreateProject_AttachesTheProjectOfTheFoldersRepositoryInAnyRemoteForm(t
 			require.NotNil(t, resp.Msg.ProjectDaemon)
 			assert.Equal(t, local, resp.Msg.ProjectDaemon.Path)
 			assert.Equal(t, map[string]string{f.cloud: existing.Path, f.laptop: local}, f.rows(t, existing.ID))
-			projects, err := f.repo.ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
+			projects, err := rowreads.Of(f.repo).ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
 			require.NoError(t, err)
 			assert.Len(t, projects, 1, "no second project for the repository")
 		})
@@ -310,7 +310,7 @@ func TestCreateProject_NeverAttachesAnotherUsersRepository(t *testing.T) {
 	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	theirs := &db.Project{ID: uuid.NewString(), UserID: "someone-else", Name: "theirs", Path: "/srv/theirs",
 		RemoteURL: &remote, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, f.repo.CreateProject(f.ctx, theirs))
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(f.ctx, theirs))
 	local := "/Users/me/theirs-" + uuid.NewString()
 	f.disk.folder(f.laptop, local, remote)
 
@@ -352,7 +352,7 @@ func TestCreateProject_NamedMachine_RefusesAnotherUsersMachineAndAnOfflineOne(t 
 	_, err = f.svc.CreateProject(f.ctx, connect.NewRequest(&reliantv1.CreateProjectRequest{Name: "x", Path: path, DaemonId: &f.desktop}))
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeUnavailable, codeOf(err))
-	_, lookupErr := f.repo.GetProjectByPathAndUser(f.ctx, path, f.userID)
+	_, lookupErr := rowreads.Of(f.repo).GetProjectByPathAndUser(f.ctx, path, f.userID)
 	assert.Error(t, lookupErr, "nothing is recorded for a machine that did not answer")
 }
 
@@ -501,7 +501,7 @@ func TestDetachProjectFromDaemon_ForgetsTheRowAndKeepsTheFiles(t *testing.T) {
 	path := "/home/workspace/f-" + uuid.NewString()
 	p := f.project(t, "f", path, f.cloud, nil)
 	local := "/Users/me/f-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, p.ID, f.laptop, local, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, p.ID, f.laptop, local, nil))
 	f.disk.folder(f.laptop, local, "")
 
 	_, err := f.svc.DetachProjectFromDaemon(f.ctx, connect.NewRequest(&reliantv1.DetachProjectFromDaemonRequest{
@@ -548,9 +548,9 @@ func TestDetachProjectFromDaemon_RefusesTheOnlyMachineAndOneWithWorkspaces(t *te
 	assert.Equal(t, connect.CodeFailedPrecondition, codeOf(err))
 	assert.Contains(t, err.Error(), "only machine")
 
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, p.ID, f.laptop, "/Users/me/g", nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, p.ID, f.laptop, "/Users/me/g", nil))
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "feature", Path: "/home/workspace/.reliant/worktrees/x", Branch: "feature",
 		BaseBranch: "main", ProjectID: p.ID, DaemonID: &f.cloud,
 		Status:    int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
@@ -572,17 +572,17 @@ func TestDetachProjectFromDaemon_RefusesTheOnlyMachineAndOneWithWorkspaces(t *te
 func TestDetachProjectFromDaemon_RefusesWhileAnArchivedWorkspaceRetainsItsDirectory(t *testing.T) {
 	f := newMachinesFixture(t)
 	p := f.project(t, "kept", "/home/workspace/kept-"+uuid.NewString(), f.cloud, nil)
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, p.ID, f.laptop, "/Users/me/kept", nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, p.ID, f.laptop, "/Users/me/kept", nil))
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	wtID := uuid.NewString()
-	require.NoError(t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: wtID, Name: "unmerged", Path: "/home/workspace/.reliant/worktrees/kept", Branch: "unmerged",
 		BaseBranch: "main", ProjectID: p.ID, DaemonID: &f.cloud,
 		Status:    int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
-	require.NoError(t, f.repo.ArchiveWorktree(f.ctx, wtID))
-	require.NoError(t, f.repo.MergeWorktreeCleanupMetadata(f.ctx, wtID, func(m *db.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(f.ctx, wtID))
+	require.NoError(t, rowreads.Of(f.repo).MergeWorktreeCleanupMetadata(f.ctx, wtID, func(m *db.CleanupMetadata, _ bool) bool {
 		m.HeldReason = "unmerged"
 		return true
 	}))
@@ -599,7 +599,7 @@ func TestDetachProjectFromDaemon_RefusesWhileAnArchivedWorkspaceRetainsItsDirect
 	assert.Contains(t, err.Error(), "archived")
 	assert.Len(t, f.rows(t, p.ID), 2, "a refused detach changes nothing")
 
-	require.NoError(t, f.repo.MergeWorktreeCleanupMetadata(f.ctx, wtID, func(m *db.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(f.repo).MergeWorktreeCleanupMetadata(f.ctx, wtID, func(m *db.CleanupMetadata, _ bool) bool {
 		m.HeldReason = ""
 		m.DirectoryDeleted = true
 		return true
@@ -633,7 +633,7 @@ func TestListProjectDaemons_NamesEachMachineAndWhenItWasVerified(t *testing.T) {
 func TestDetachProjectFromDaemon_ConcurrentDetachesLeaveOneCheckout(t *testing.T) {
 	f := newMachinesFixture(t)
 	p := f.project(t, "race", "/home/workspace/race-"+uuid.NewString(), f.cloud, nil)
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, p.ID, f.laptop, "/Users/me/race", nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, p.ID, f.laptop, "/Users/me/race", nil))
 
 	errs := make(chan error, 2)
 	var wg sync.WaitGroup
@@ -685,9 +685,9 @@ func TestDetachProjectFromDaemon_RefusesACheckoutMovedUnderIt(t *testing.T) {
 	f := newMachinesFixture(t)
 	p := f.project(t, "m", "/home/workspace/m-"+uuid.NewString(), f.cloud, nil)
 	oldPath, newPath := "/Users/me/m-"+uuid.NewString(), "/Users/me/moved-"+uuid.NewString()
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, p.ID, f.laptop, oldPath, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, p.ID, f.laptop, oldPath, nil))
 	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo), Router: f.disk, Detachments: moveBeforeDetach{Detachments: store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), move: func(ctx context.Context) {
-		require.NoError(t, f.repo.UpsertProjectDaemon(ctx, p.ID, f.laptop, newPath, nil))
+		require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(ctx, p.ID, f.laptop, newPath, nil))
 	}}})))
 
 	_, err := svc.DetachProjectFromDaemon(f.ctx, connect.NewRequest(&reliantv1.DetachProjectFromDaemonRequest{

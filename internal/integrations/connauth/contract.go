@@ -59,6 +59,11 @@ type Service interface {
 	// and is returned as the error for the caller to log.
 	UsableIntegrations(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
 
+	// UsableIntegrationsBy is UsableIntegrations before any run exists: what a
+	// run userID owned in orgID ("" for none) could find a credential for now.
+	// The caller has verified that userID may start one there.
+	UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
+
 	// UsableConnections reports, for each integration an agent node names a
 	// connection for (its `connections` argument: integration id to connection
 	// id), whether a call from this run could authenticate with THAT
@@ -140,6 +145,7 @@ type Resolver interface {
 	ForUser(ctx context.Context, userID string, ref connections.Ref) (*connections.Resolved, error)
 	OwnerOf(ctx context.Context, runID string) (string, error)
 	Usable(ctx context.Context, call connections.CallSite, refs []connections.Ref) (map[connections.Ref]error, error)
+	UsableBy(ctx context.Context, userID, orgID string, ref connections.Ref) error
 }
 
 // ActingBroker is a DelegatedBroker that can also speak as an identity other
@@ -199,6 +205,37 @@ type OrgActingBroker interface {
 // the host a call started at, and the broker decides where it may start.
 type DelegatedBroker interface {
 	Credential(ctx context.Context, ownerUserID string) (httpaction.Credential, error)
+}
+
+// OrgScopedBroker is a DelegatedBroker whose authority is per organization:
+// a control-plane access token is minted in one org, so the run owner's
+// credential depends on which org the run belongs to. A run's delegated call
+// asks OrgCredential with the run's org (RunOrgOf; "" for a run of no org,
+// which the broker reads as the owner's default org); Credential, asked where
+// there is no run (a picker), is the owner's default org. Optional.
+type OrgScopedBroker interface {
+	DelegatedBroker
+	// OrgCredential returns ownerUserID's credential in orgID ("" is their
+	// default org). The authority checks the membership: an owner who is not
+	// a live member of orgID, or holds nothing the broker asks for there, is
+	// refused. Errors are *httpaction.CredentialError.
+	OrgCredential(ctx context.Context, ownerUserID, orgID string) (httpaction.Credential, error)
+}
+
+// PreferredBroker is a DelegatedBroker asked BEFORE the owner's saved
+// connections when a call names none and the broker serves it
+// (manifest.DelegatedServes: a scoped delegated method serves only the
+// actions whose required scopes it grants). For those calls the authority's
+// credential is the right one, while a saved connection may be narrower
+// (Reliant Cloud's, saved for the vulnerability trigger with vuln:read
+// alone). A call that names a connection still gets exactly that connection,
+// a trigger still polls through its own, and a call the broker does not serve
+// resolves as though there were no broker. Optional: a plain DelegatedBroker
+// stands in only when the owner has no saved connection.
+type PreferredBroker interface {
+	DelegatedBroker
+	// PreferredOverSavedConnections reports whether the broker is asked first.
+	PreferredOverSavedConnections() bool
 }
 
 // Deps are the credential source's collaborators.

@@ -340,7 +340,6 @@ func ensureDaemonCredentials(ctx context.Context, cmd *cobra.Command, conn *conn
 				fmt.Fprintln(cmd.OutOrStdout(), "Daemon credentials expired. Re-registering...")
 			}
 			_ = auth.DeleteDaemonCredentials(apiURL, account)
-			creds = nil
 		} else {
 			// Update gateway URL if it changed (e.g. flag override). The in-memory
 			// creds are authoritative for this boot; persisting the drift back to
@@ -1135,6 +1134,9 @@ keeps running.
 			// rotate the same file.
 			setupToolsDaemonLogging(dataDir, verbose, host.Managed(), logSettings(base))
 			defer logging.Close() //nolint:errcheck
+			// Propagation always; the span relay (on unless --no-trace-relay
+			// or the OTEL_* switches turn it off) is the runtime's
+			// (daemonruntime/trace_relay.go).
 			observability.InstallPropagation()
 
 			// The daemon runtime publishes the record `daemon status` and
@@ -1190,6 +1192,8 @@ keeps running.
 						SelfUpdate:         selfUpdate,
 						RestartRequests:    restartRequests,
 						Supervisor:         supervisor,
+						NoTraceRelay:       dcfg.GetNoTraceRelay(),
+						NoPreviewTunnel:    dcfg.GetNoPreviewTunnel(),
 					})
 				}, selfExec, handOffBackgroundForSwap)
 				if errors.Is(err, daemonruntime.ErrUpgradeExit) {
@@ -1266,6 +1270,8 @@ keeps running.
 						SelfUpdate:         selfUpdate,
 						RestartRequests:    restartRequests,
 						Supervisor:         supervisor,
+						NoTraceRelay:       dcfg.GetNoTraceRelay(),
+						NoPreviewTunnel:    dcfg.GetNoPreviewTunnel(),
 					})
 				}, selfExec, handOffBackgroundForSwap)
 			}

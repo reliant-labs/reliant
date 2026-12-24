@@ -24,7 +24,7 @@ func (f *placementFixture) ownedDaemon(t *testing.T, userID string) string {
 	t.Helper()
 	id := "daemon-" + uuid.NewString()[:8]
 	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: id, UserID: userID}))
-	require.NoError(t, f.repo.UpsertProjectDaemon(context.Background(), f.projectID, id, f.projectPath, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(context.Background(), f.projectID, id, f.projectPath, nil))
 	return id
 }
 
@@ -88,11 +88,11 @@ func TestCreateWorktree_RefusesARequestedMachineWithAnotherProjectsChat(t *testi
 	machine := f.ownedDaemon(t, f.userID)
 	now := time.Now().UTC()
 	otherProject := uuid.NewString()
-	require.NoError(t, f.repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(context.Background(), &db.Project{
 		ID: otherProject, UserID: f.userID, Name: "Other", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	c := &db.Chat{ID: uuid.NewString(), UserID: f.userID, Title: "elsewhere", ProjectID: otherProject, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, f.repo.CreateChat(context.Background(), c))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), c))
 
 	_, err := f.createWorktree(t, &reliantv1.CreateWorktreeRequest{ChatId: &c.ID, DaemonId: &machine})
 	require.Error(t, err)

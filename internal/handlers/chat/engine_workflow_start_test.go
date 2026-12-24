@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	engine_run "github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
@@ -44,7 +45,7 @@ nodes:
 `,
 	}))
 	runs, err := run.New(run.Deps{
-		Logger: testkit.Logger(t), Config: &config.Config{}, Repo: f.repo,
+		Logger: testkit.Logger(t), Config: &config.Config{}, Repo: rowreads.WithRepo(f.repo),
 		RunLists:  store.NewRunListExtStore(f.repo.ORM()),
 		Workflows: store.NewWorkflowExtStore(f.repo.ORM()),
 		ChatRows:  store.NewChatExtStore(f.repo.ORM()),
@@ -77,7 +78,7 @@ nodes:
 	require.NoError(t, err)
 	require.Equal(t, "bt-draft", wf.WorkflowName)
 	require.Equal(t, "agent.start_run", f.launchKind(t, wf.ChatID))
-	messages, err := f.repo.ListMessages(f.ctx, wf.ChatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(f.repo).ListMessages(f.ctx, wf.ChatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Empty(t, messages, "workflow starts must not fabricate user content")
 

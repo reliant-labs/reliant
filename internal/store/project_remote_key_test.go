@@ -117,7 +117,7 @@ func TestGetProjectByRemoteKeyAndUserInScope(t *testing.T) {
 	} {
 		p.CreatedAt, p.UpdatedAt, p.LastActive = at, at, at
 		at = at.Add(time.Minute)
-		if err := env.Repo.CreateProject(ctx, p); err != nil {
+		if err := store.InsertProject(ctx, env.Repo.ORM(), p); err != nil {
 			t.Fatalf("CreateProject(%s): %v", p.ID, err)
 		}
 	}

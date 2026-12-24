@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -26,7 +27,7 @@ import (
 // fakeReconciler records who asked to close which card, and handles only
 // secret-request cards, as secretrequests.Service does.
 type fakeReconciler struct {
-	repo  *db.Repo
+	repo  *db.TestDB
 	calls []string
 }
 
@@ -42,7 +43,7 @@ func (r *fakeReconciler) Reconcile(ctx context.Context, caller, id string, _ boo
 	return true, nil
 }
 
-func secretCardApproval(t *testing.T, repo *db.Repo, chatID string) *db.Approval {
+func secretCardApproval(t *testing.T, repo *db.TestDB, chatID string) *db.Approval {
 	t.Helper()
 	meta, err := json.Marshal(core.SecretRequestCard{
 		Kind: core.ApprovalKindSecretRequest, RequestID: "cr-1", OrgID: "org-1", EnvironmentID: "env-1", Environment: "reliant/prod",
@@ -59,13 +60,13 @@ func secretCardApproval(t *testing.T, repo *db.Repo, chatID string) *db.Approval
 	return a
 }
 
-func secretCardService(t *testing.T, withReconciler bool) (*Service, *db.Repo, *fakeReconciler) {
+func secretCardService(t *testing.T, withReconciler bool) (*Service, *db.TestDB, *fakeReconciler) {
 	t.Helper()
 	repo := db.NewTestRepo(t)
 	rec := &fakeReconciler{repo: repo}
 	deps := Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Signals: &MockSignaler{}, Connections: &MockProposalConnections{},
 	}
 	if withReconciler {

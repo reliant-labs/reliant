@@ -3,15 +3,18 @@ package threads
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/reliant-labs/forge/pkg/orm"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
@@ -73,7 +76,7 @@ func TestLegacyAllocatorBaseline_StillConflicts(t *testing.T) {
 						return err
 					}
 					ts := time.Now().UTC()
-					return h.repo.CreateMessage(txCtx, &db.Message{
+					return messagewrite.Over(h.repo).CreateMessage(txCtx, &db.Message{
 						ID:              fmt.Sprintf("legacy-%d-%d", writerIdx, m),
 						ChatID:          h.chatID,
 						Ordinal:         ordinal,
@@ -89,9 +92,10 @@ func TestLegacyAllocatorBaseline_StillConflicts(t *testing.T) {
 
 				mu.Lock()
 				if err != nil {
-					if strings.Contains(err.Error(), "40001") ||
-						strings.Contains(err.Error(), "could not serialize") ||
-						strings.Contains(err.Error(), "transaction failed after retries") {
+					// The driver error, raw or as the cause of forge's
+					// Aborted once the retries are exhausted.
+					var pgErr *pgconn.PgError
+					if errors.As(err, &pgErr) && (pgErr.Code == "40001" || pgErr.Code == "40P01") {
 						conflicts++
 					} else {
 						other = append(other, err)
@@ -182,7 +186,7 @@ func runNewPathUnderContention(t *testing.T, h *testHelper, writers, messagesPer
 // legacyMaxAllocation is the allocation production no longer has: one past
 // the highest ordinal of the thread and the highest seq of the chat, read
 // from messages. It lives on here only as this control's contention source.
-func legacyMaxAllocation(ctx context.Context, repo *db.Repo, threadID, chatID string) (ordinal, seq int64, err error) {
+func legacyMaxAllocation(ctx context.Context, repo *db.TestDB, threadID, chatID string) (ordinal, seq int64, err error) {
 	err = repo.ORM().QueryRow(ctx, `
 SELECT COALESCE((SELECT MAX(ordinal) FROM messages WHERE thread_id = $1), -1) + 1,
        COALESCE((SELECT MAX(seq) FROM messages WHERE chat_id = $2), -1) + 1`,

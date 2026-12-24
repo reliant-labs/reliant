@@ -164,7 +164,7 @@ const (
 // waits for this write and then deletes its rows, or commits first and is seen
 // here.
 //
-// The caller's ctx must be a transaction (db.Repo.RunTx) so the lock holds
+// The caller's ctx must be a transaction (orm.Client.RunTx) so the lock holds
 // until the rollup is written.
 func RecordLLMCallUsage(ctx context.Context, db orm.Context, rec LLMCallUsageRecord) (bool, error) {
 	if rec.ID == "" || rec.UserID == "" {
@@ -230,7 +230,7 @@ func RecordLLMCallUsage(ctx context.Context, db orm.Context, rec LLMCallUsageRec
 // the insights rollups do not count yet (written before them, or by a previous
 // release) and returns how many. Each row is counted exactly once: it is
 // marked in the transaction that adds it. Call it until it returns less than
-// batch. The caller's ctx must be a transaction (db.Repo.RunTx).
+// batch. The caller's ctx must be a transaction (orm.Client.RunTx).
 func FoldLLMCallUsageIntoInsights(ctx context.Context, db orm.Context, batch int) (int64, error) {
 	return llmInsights.foldBacklog(ctx, db, batch, insightsModelTeam, insightsModelMember)
 }

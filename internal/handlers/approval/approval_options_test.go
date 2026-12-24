@@ -44,7 +44,7 @@ var googleCard = &toolinput.InputRequired{
 // what the workflow writes for ir's card, beside the run keys and, to prove
 // they are never read, the request state under the keys a careless writer
 // might use.
-func createCardApproval(t *testing.T, repo *db.Repo, chatID, workflowID string, ir *toolinput.InputRequired) string {
+func createCardApproval(t *testing.T, repo *db.TestDB, chatID, workflowID string, ir *toolinput.InputRequired) string {
 	t.Helper()
 	metadata := map[string]any{
 		"workflow_id":   workflowID,
@@ -84,7 +84,7 @@ func requireInvalidActionTaken(t *testing.T, err error) {
 	assert.NotContains(t, ce.Message(), secretState)
 }
 
-func requireStatus(t *testing.T, repo *db.Repo, id string, want reliantv1.ApprovalStatus, wantAction string) {
+func requireStatus(t *testing.T, repo *db.TestDB, id string, want reliantv1.ApprovalStatus, wantAction string) {
 	t.Helper()
 	a, err := store.GetApproval(context.Background(), repo.ORM(), id)
 	require.NoError(t, err)
@@ -98,6 +98,13 @@ func requireStatus(t *testing.T, repo *db.Repo, id string, want reliantv1.Approv
 }
 
 func strPtr(s string) *string { return &s }
+
+// An approval names the thread that raised it, where the calls it asks about
+// wait; one with none leaves it unset.
+func TestApprovalToProto_Thread(t *testing.T) {
+	assert.Equal(t, "th-agent", approvalToProto(&db.Approval{ThreadID: strPtr("th-agent")}).GetThreadId())
+	assert.Nil(t, approvalToProto(&db.Approval{}).ThreadId)
+}
 
 // ListApprovalsByChat shows a card's options and markdown body, in order and
 // with their direction, and never the request state stored beside them.

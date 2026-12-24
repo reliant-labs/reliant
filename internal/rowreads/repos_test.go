@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // The repo rows the facade gave up: a repo created through Repo is read back
@@ -23,7 +24,7 @@ func TestRepoRows(t *testing.T) {
 	r := WithRepo(repo)
 
 	project := &db.Project{ID: uuid.NewString(), Name: "p", UserID: "u1", Path: "/p-" + uuid.NewString()}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), project))
 	now := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
 	nested := &core.Repo{ID: uuid.NewString(), ProjectID: project.ID, Name: "api", RelativePath: "api", CreatedAt: now, UpdatedAt: now}
 	require.NoError(t, r.CreateRepo(ctx, nested))

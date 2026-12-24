@@ -5,7 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 
 	"github.com/google/uuid"
@@ -28,14 +32,14 @@ import (
 // straight into the transcript, so the recovered run read it before the older
 // queued messages, which its first call_llm delivers only then.
 
-func newFailedSendService(repo *db.Repo, temporalExists bool) (*Service, *wakeTestTemporalClient, *questionSignalPause) {
+func newFailedSendService(repo *db.TestDB, temporalExists bool) (*Service, *wakeTestTemporalClient, *questionSignalPause) {
 	temporal := &wakeTestTemporalClient{absorbTestTemporalClient: absorbTestTemporalClient{
 		exists: temporalExists, status: enums.WORKFLOW_EXECUTION_STATUS_FAILED,
 	}}
 	pause := &questionSignalPause{}
 	return &Service{
-		deps: Deps{Writer: repo, Repo: catalogpin.WithRepo(repo, mustPins(repo)), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())},
-		runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause}),
+		deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpin.WithRepo(repo, mustPins(repo)), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())},
+		runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause}),
 	}, temporal, pause
 }
 
@@ -86,7 +90,7 @@ func TestSendMessage_FailedRunResetRevivesTheThreadItQueuedTo(t *testing.T) {
 	service, _, pause := newFailedSendService(repo, true)
 
 	failedAt := time.Now().UTC()
-	_, err := repo.UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusFailed, &failedAt)
+	_, err := rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusFailed, &failedAt)
 	require.NoError(t, err)
 	queueHumanMessage(t, repo, fx.chatID, fx.rootThreadID, fx.rootThreadID, "queued first", failedAt.Add(-time.Minute))
 
@@ -163,7 +167,7 @@ func TestSendMessage_FailedRunQuestionAnswerStillResumesTheQuestion(t *testing.T
 	assert.Equal(t, []string{"signal.question." + questionID}, pause.signals,
 		"the message still answers the question its thread is parked on")
 	assert.False(t, resp.Msg.Queued)
-	q, err := repo.GetQuestionByID(ctx, questionID)
+	q, err := rowreads.Of(repo).GetQuestionByID(ctx, questionID)
 	require.NoError(t, err)
 	assert.Equal(t, db.QuestionStatusResolved, q.Status)
 
@@ -205,7 +209,7 @@ func TestSendMessage_FailedRunRepeatAfterQueuedRecoveryIsReplayed(t *testing.T) 
 	require.True(t, queued)
 
 	// The recovered run is open; its row has not caught up.
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Failed()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Failed()))
 	temporal.status = enums.WORKFLOW_EXECUTION_STATUS_RUNNING
 
 	second, queued, err := send()

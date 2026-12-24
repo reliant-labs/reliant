@@ -26,22 +26,23 @@ import (
 // create (lostProjectCreateError) is reached only once the retries ran out,
 // which one attempt stands for.
 type createRaceRepo struct {
-	*db.Repo
+	*db.TestDB
 	rowreads.Reads
+	rowreads.Updates
 	once   sync.Once
 	winner func()
 }
 
 func (r *createRaceRepo) CreateProject(ctx context.Context, p *db.Project) error {
 	r.once.Do(r.winner)
-	return r.Repo.CreateProject(ctx, p)
+	return rowreads.Of(r.TestDB).CreateProject(ctx, p)
 }
 
 // raceCheckouts is the machine's checkouts with the locked transaction run
 // once, as createRaceRepo's comment says.
 type raceCheckouts struct {
 	MachineCheckouts
-	repo *db.Repo
+	repo *db.TestDB
 }
 
 func (r raceCheckouts) WithMachineCheckoutsLocked(ctx context.Context, _ string, fn func(ctx context.Context) error) error {
@@ -63,13 +64,13 @@ func TestDiscoveryThatLosesTheCreateRace_RecordsItsCheckoutAndStoresTheSnapshot(
 	path := "/home/workspace/projects/race-" + uuid.NewString()
 
 	var winnerID string
-	racing := &createRaceRepo{Repo: repo, Reads: rowreads.Of(repo), winner: func() {
+	racing := &createRaceRepo{TestDB: repo, Reads: rowreads.Of(repo), Updates: rowreads.UpdatesOf(repo), winner: func() {
 		// The winning machine's discovery, whole: its project, and its own
 		// checkout of it.
 		winnerID = uuid.NewString()
-		require.NoError(t, repo.CreateProject(context.Background(), &db.Project{ID: winnerID, UserID: userID, Name: "race", Path: path,
+		require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{ID: winnerID, UserID: userID, Name: "race", Path: path,
 			CreatedAt: fixedNow, UpdatedAt: fixedNow, LastActive: fixedNow}))
-		recorded, err := repo.RecordObservedProjectDaemonInScope(context.Background(), winnerID, winner, path, nil, nil)
+		recorded, err := rowreads.Of(repo).RecordObservedProjectDaemonInScope(context.Background(), winnerID, winner, path, nil, nil)
 		require.NoError(t, err)
 		require.True(t, recorded)
 	}}
@@ -82,7 +83,7 @@ func TestDiscoveryThatLosesTheCreateRace_RecordsItsCheckoutAndStoresTheSnapshot(
 	}, false))
 
 	require.NotEmpty(t, winnerID, "the create race never ran")
-	rows, err := repo.ListProjectDaemonsForProject(ctx, winnerID)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, winnerID)
 	require.NoError(t, err)
 	var machines []string
 	for _, r := range rows {

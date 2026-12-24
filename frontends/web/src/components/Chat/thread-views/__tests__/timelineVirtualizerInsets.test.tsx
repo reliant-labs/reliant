@@ -51,8 +51,9 @@ function setup(initial: { paddingStart: number; endInset: number }, scroller = s
   return { ...hook, scroller };
 }
 
-/** What the virtualizer's onChange does on a scroll: re-read "at the end". */
+/** The reader scrolls, and the virtualizer's onChange re-reads "at the end". */
 function scrolled(scroller: HTMLDivElement) {
+  scroller.dispatchEvent(new Event("wheel"));
   const onChange = lastOptions.current?.onChange as (instance: { scrollElement: HTMLElement }) => void;
   act(() => onChange({ scrollElement: scroller }));
 }
@@ -89,6 +90,17 @@ describe("useTimelineVirtualizer insets", () => {
     const { rerender } = setup({ paddingStart: 80, endInset: 120 });
     rerender({ paddingStart: 96, endInset: 120 });
     expect(virtualizer.scrollToEnd).toHaveBeenCalledTimes(1);
+    expect(virtualizer.scrollBy).not.toHaveBeenCalled();
+  });
+
+  it("keeps opening at the end when the top bar is first measured before the opening scroll has landed", () => {
+    // A chat reopened with its messages already loaded: rows mount before the floating bar is measured.
+    const scroller = scrollerAt(600);
+    const { rerender } = setup({ paddingStart: 0, endInset: 0 }, scroller);
+    const onChange = lastOptions.current?.onChange as (instance: { scrollElement: HTMLElement }) => void;
+    act(() => onChange({ scrollElement: scroller })); // still on the way
+    rerender({ paddingStart: 48, endInset: 120 });
+    expect(virtualizer.scrollToEnd).toHaveBeenCalled();
     expect(virtualizer.scrollBy).not.toHaveBeenCalled();
   });
 

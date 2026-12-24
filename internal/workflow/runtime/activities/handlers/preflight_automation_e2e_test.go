@@ -86,7 +86,7 @@ func (c *enforcingControlPlane) requestCount() int {
 }
 
 type automationHarness struct {
-	repo        *db.Repo
+	repo        *db.TestDB
 	cp          *enforcingControlPlane
 	activity    *PreflightDaemonCheckActivity
 	userID      string
@@ -170,14 +170,14 @@ func newAutomationHarnessWithChat(t *testing.T, launchKind core.TriggerEventKind
 		toolexec.WithControlPlaneCredentials(automationcred.New(automationcred.Deps{Keys: tokens})))
 
 	projectID, chatID := uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: "/tmp/p",
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: "/tmp/p",
 		CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	chat := &db.Chat{ID: chatID, UserID: userID, Title: "t", ProjectID: projectID,
 		State: db.ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 	if editChat != nil {
 		editChat(chat)
 	}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, chat))
 	created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: userID, Kind: launchKind, DedupeKey: chatID,
 		OccurredAt: time.Now(), Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: time.Now()})
@@ -191,8 +191,8 @@ func newAutomationHarnessWithChat(t *testing.T, launchKind core.TriggerEventKind
 	}
 }
 
-func newFastPollPreflight(repo *db.Repo, router toolexec.DaemonRouter) *PreflightDaemonCheckActivity {
-	a := NewPreflightDaemonCheckActivity(repo, NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), toolexec.NewRemoteExecutor(router))
+func newFastPollPreflight(repo *db.TestDB, router toolexec.DaemonRouter) *PreflightDaemonCheckActivity {
+	a := NewPreflightDaemonCheckActivity(rowreads.WithRepo(repo), NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), toolexec.NewRemoteExecutor(router))
 	a.pollInterval = 20 * time.Millisecond
 	return a
 }

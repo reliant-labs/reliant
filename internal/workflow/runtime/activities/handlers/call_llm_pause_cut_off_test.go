@@ -177,14 +177,14 @@ func (f *cutOffFixture) runCutOff(t *testing.T, input ActivityInput) {
 func (f *cutOffFixture) assistantTexts(t *testing.T) map[string]string {
 	t.Helper()
 	ctx := context.Background()
-	msgs, err := f.h.Repo().ListMessages(ctx, f.chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(f.h.Repo()).ListMessages(ctx, f.chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	out := map[string]string{}
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT {
 			continue
 		}
-		blocks, err := f.h.Repo().ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(f.h.Repo()).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		var text strings.Builder
 		for _, b := range blocks {

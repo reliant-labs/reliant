@@ -15,12 +15,13 @@ import (
 
 // ─── handlers never reach tenant data through an unscoped store call ───────
 //
-// internal/db is being retired (dev-docs: facade plan). Its methods carry the
-// tenant scoping handlers rely on: "WithUserCheck" reads, empty-owner guards,
-// owner invariants on writes. A handler that calls internal/store directly
-// skips all of it: store.GetChatRow plus a forgotten authz check is a
-// cross-tenant read, and a generated store List with an empty owner returns
-// every row. This guard keeps that door shut while the facade is dismantled.
+// The tenant scoping handlers rely on ("WithUserCheck" reads, empty-owner
+// guards, owner invariants on writes) lived on the *db.Repo facade, which is
+// deleted; it now lives in the services that own it (chataccess,
+// projectaccess, rowreads, the credential packages). A handler that calls
+// internal/store directly skips all of it: store.GetChatRow plus a forgotten
+// authz check is a cross-tenant read, and a generated store List with an
+// empty owner returns every row. This guard keeps that door shut.
 //
 // For code under internal/handlers/** and internal/llm/tools/** (non-test,
 // non-generated files):
@@ -72,6 +73,16 @@ var sealedTableSQL = regexp.MustCompile(
 var storeCallAllowlist = map[string][]string{
 	// Pure state/stop-reason mapping; performs no store reads or writes.
 	"internal/handlers/engine_run": {"EngineRunStatusOf"},
+	// Pure retry classifiers a transaction's policy names (tx_retry.go):
+	// they read an error and touch no data.
+	"internal/handlers/approval":    {"RetryTxAborted"},
+	"internal/handlers/chat":        {"RetryTxAborted", "RetryRacedInsert"},
+	"internal/handlers/secret_exec": {"RetryTxAborted"},
+	"internal/handlers/trigger":     {"RetryTxAborted"},
+	"internal/handlers/workflow":    {"RetryTxAborted"},
+	// ListInboxPending and ListDismissedInboxItemIDs (list_inbox) take the
+	// run owner's id, scope every row by it and refuse an empty one.
+	"internal/llm/tools": {"RetryTxAborted", "ListInboxPending", "ListDismissedInboxItemIDs"},
 }
 
 // storeIdents classifies the exported identifiers of internal/store.
@@ -333,7 +344,6 @@ func TestStoreScopeGuardSelfCheck(t *testing.T) {
 		{"constant is free", "var _ = store.LLMPurposeChat", nil, ""},
 	}
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fset := token.NewFileSet()

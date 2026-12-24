@@ -58,7 +58,8 @@ type Outcome struct {
 	Detail string
 }
 
-// Store is the move ledger and reliant's transaction. *db.Repo is one.
+// Store is the move ledger and reliant's transaction.
+// store.ProjectOrgMoveExtStore is one.
 type Store interface {
 	GetProjectOrgMove(ctx context.Context, id string) (*core.ProjectOrgMove, error)
 	TransitionProjectOrgMove(ctx context.Context, id string, from []core.ProjectOrgMoveState, to core.ProjectOrgMoveState, detail string, counts *core.ProjectOrgMoveCounts) (*core.ProjectOrgMove, error)

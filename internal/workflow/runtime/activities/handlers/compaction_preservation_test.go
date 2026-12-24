@@ -184,7 +184,7 @@ func TestCompactionOverflow_SaveReloadAndSkip(t *testing.T) {
 			require.NoError(t, h.ExecuteActivity(compact.Execute, input, &out))
 			after, err := LoadMessagesForLLM(ctx, rowreads.WithRepo(h.Repo()), toolCallsOf(h.Repo()), chatID, thread, nil)
 			require.NoError(t, err)
-			seq, err := h.Repo().GetMaxSequenceForThread(ctx, thread)
+			seq, err := store.GetMaxSequenceForThread(ctx, h.Repo().ORM(), thread)
 			require.NoError(t, err)
 			if limit == 1 {
 				assert.Contains(t, out.GetSkippedReason(), "compaction skipped")

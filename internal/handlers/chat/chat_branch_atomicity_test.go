@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
@@ -46,7 +48,7 @@ func (r *branchAtomicityRepo) CreateUserUpdate(ctx context.Context, update *db.U
 
 // setupBranchAtomicitySource creates a source chat with one message,
 // suitable as a branch point, and returns (sourceChatID, messageID).
-func setupBranchAtomicitySource(t *testing.T, repo *db.Repo, ctx context.Context, projectID string) (string, string) {
+func setupBranchAtomicitySource(t *testing.T, repo *db.TestDB, ctx context.Context, projectID string) (string, string) {
 	t.Helper()
 	now := time.Now().UTC()
 
@@ -54,7 +56,7 @@ func setupBranchAtomicitySource(t *testing.T, repo *db.Repo, ctx context.Context
 	threadID := chatID
 	cwID := chatID + ":" + threadID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Source Chat",
@@ -80,7 +82,7 @@ func setupBranchAtomicitySource(t *testing.T, repo *db.Repo, ctx context.Context
 	require.NoError(t, err)
 
 	msgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              msgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -108,7 +110,7 @@ func TestBranchChat_AtomicOnMidTransactionFailure(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	projectID := "test-project-branch-atomic-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Atomicity Project",
@@ -129,7 +131,7 @@ func TestBranchChat_AtomicOnMidTransactionFailure(t *testing.T) {
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: &MockQuestions{}, Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
 		threads: threads.New(threads.Deps{Repo: failingRepo, AmbientMemory: store.NewThreadExtStore(repo.ORM())}),
@@ -150,7 +152,7 @@ func TestBranchChat_AtomicOnMidTransactionFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, after, beforeCount, "no orphan branch chat row should survive a failed transaction")
 
-	updates, err := repo.GetUserUpdatesSince(ctx, "test-user", 0, 100)
+	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, "test-user", 0, 100)
 	require.NoError(t, err)
 	for _, u := range updates {
 		require.NotEqual(t, db.UserUpdateChatCreated, u.UpdateType,
@@ -169,7 +171,7 @@ func TestBranchChat_NoteFailureRollsBackTheBranch(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	projectID := "test-project-branch-note-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Branch Note Project", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -192,7 +194,7 @@ func TestBranchChat_NoteFailureRollsBackTheBranch(t *testing.T) {
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: &MockQuestions{}, Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
 		threads: threads.New(threads.Deps{Repo: role, AmbientMemory: store.NewThreadExtStore(repo.ORM())}),
@@ -208,7 +210,7 @@ func TestBranchChat_NoteFailureRollsBackTheBranch(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, chats, len(before), "no branch chat survives")
 	require.NotEmpty(t, branchChatID, "the note was written")
-	messages, err := repo.ListMessages(ctx, branchChatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, branchChatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Empty(t, messages, "the note saved before the failure rolled back with the branch")
 }
@@ -226,7 +228,7 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	projectID := "test-project-branch-atomic-ok-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Atomicity Control Project",
@@ -247,7 +249,7 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: &MockQuestions{}, Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
 		threads: threads.New(threads.Deps{
@@ -281,7 +283,7 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 	require.NoError(t, threadErr)
 	require.NotNil(t, thread, "forked root thread should exist for the branched chat")
 
-	updates, updatesErr := repo.GetUserUpdatesSince(ctx, "test-user", 0, 100)
+	updates, updatesErr := chatupdates.Over(repo).GetUserUpdatesSince(ctx, "test-user", 0, 100)
 	require.NoError(t, updatesErr)
 	foundChatCreated := false
 	for _, u := range updates {

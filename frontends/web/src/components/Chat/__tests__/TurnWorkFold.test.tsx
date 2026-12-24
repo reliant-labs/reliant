@@ -212,14 +212,21 @@ describe("TurnWorkFold", () => {
     expect(screen.getByTestId("row-work").dataset.calls).toBe("c1");
   });
 
-  it("keeps failures explained and inspectable in the disclosure", () => {
+  it.each([1, 2])("keeps %i failed calls as a quiet count, not an activity error", (failed) => {
     const work = makeWork();
-    work.parts[0].message.contentBlocks[0].toolCallStatus = ToolCallStatus.FAILED;
+    work.parts.forEach(({ message }, i) => {
+      message.contentBlocks[0].toolCallStatus = i < failed ? ToolCallStatus.FAILED : ToolCallStatus.COMPLETED;
+    });
     render(<TurnWorkFold work={work} />);
-    expect(toggle().textContent).toContain("1 failed step");
-    expect(toggle().getAttribute("aria-label")).toBe("Activity, 1 file read · 1 command, 1 failed step");
-    fireEvent.click(toggle());
-    expect(screen.getByText("1 step failed. Expand the steps below to inspect their errors.")).toBeTruthy();
+    const label = `${failed} failed ${failed === 1 ? "step" : "steps"}`;
+    const button = toggle();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveAttribute("aria-label", `Activity, 1 file read · 1 command, ${label}`);
+    expect(screen.getByText(`· ${label}`)).toHaveClass("text-muted-foreground");
+    expect(button.querySelector(".lucide-list-tree")).not.toBeNull();
+    expect(button.querySelector(".text-destructive-ink")).toBeNull();
+    fireEvent.click(button);
+    expect(screen.queryByText(/Expand the steps below/)).toBeNull();
     expect(screen.getAllByTestId("row-work")).toHaveLength(2);
   });
 

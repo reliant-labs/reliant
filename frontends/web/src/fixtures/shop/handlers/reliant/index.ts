@@ -17,7 +17,7 @@ import { chatHandlers } from "./chats";
 import { connectionHandlers } from "./connections";
 import { daemonHandlers } from "./daemons";
 import { forgeHandlers } from "./forge";
-import { gtmHandlers } from "./gtm";
+import { lazyGtmHandlers } from "./gtmAccess";
 import { inboxHandlers } from "./inbox";
 import { projectHandlers } from "./projects";
 import { providerAccountHandlers } from "./providerAccounts";
@@ -41,7 +41,7 @@ export function reliantScenarioHandlers(): MockHandlers {
     ...streamingHandlers(),
     ...workflowHandlers(),
     ...inboxHandlers(),
-    ...gtmHandlers(),
+    ...lazyGtmHandlers(),
     ...providerAccountHandlers(),
     ...systemHandlers(),
   };

@@ -20,7 +20,7 @@ import { MlAxis, MlCollection, MlSeverity, MlSubjectKind } from "@/gen/controlpl
 import type { AlertInstance } from "@/services/controlPlane/observability/alertingTypes";
 import { NO_CLIENT } from "@/services/controlPlane/observability/client";
 import type { ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
-import type { AttributeFilter, Flamegraph, LogRecord, ObsScope, PanelResult, Series, Severity, Span, TimeWindow, TraceSummary } from "@/services/controlPlane/observability/types";
+import type { AttributeFilter, Flamegraph, LogRecord, PanelResult, Series, Severity, Span, TimeWindow, TraceSummary } from "@/services/controlPlane/observability/types";
 import type { SeriesMeta } from "@/services/controlPlane/observability/metricsTypes";
 import {
   alertLabel,
@@ -40,26 +40,12 @@ import {
 } from "@/services/controlPlane/ml/telemetry";
 
 import { ML_TELEMETRY } from "./index";
+import { isMlScope, readsMl } from "./telemetryScope";
 import { MlAlertState, MlSpanStatus, type EventInit, type LogLineInit, type MlTelemetryDomain, type SpanInit, type SubjectArg, type TraceSummaryInit } from "./telemetryTypes";
-import { ALL_POOLS, CLUSTERS, gpuUuid, SERVICES } from "./world";
+import { gpuUuid } from "./world";
 
 type Now = () => number;
 type Domains = readonly MlTelemetryDomain[];
-
-const ML_ONLY_ATTRS: ReadonlySet<string> = new Set([ML_ATTR.gpu, ML_ATTR.queue, ML_ATTR.workload, ...Object.values(ML_ATTR).filter((a) => a.startsWith("ml."))]);
-const ML_SERVICES: ReadonlySet<string> = new Set(Object.values(SERVICES).map((s) => s.id));
-const ML_CLUSTERS: ReadonlySet<string> = new Set(Object.values(CLUSTERS).map((c) => c.id));
-const ML_NODES: ReadonlySet<string> = new Set(ALL_POOLS.flatMap((p) => p.nodes as readonly string[]));
-
-/** Whether a scope's filters name an ML subject (not one of shop's services or pods). */
-function namesMl(filters: readonly AttributeFilter[]): boolean {
-  return filters.some((f) => {
-    const attr = attrOfFilterKey(f.key);
-    if (ML_ONLY_ATTRS.has(attr)) return true;
-    const v = f.value ?? "";
-    return (attr === ML_ATTR.service && ML_SERVICES.has(v)) || (attr === ML_ATTR.cluster && ML_CLUSTERS.has(v)) || (attr === ML_ATTR.node && ML_NODES.has(v));
-  });
-}
 
 /** The subject a scope names, as the domains take it; the org when it names none. */
 function subjectArg(filters: readonly AttributeFilter[]): SubjectArg {
@@ -175,8 +161,6 @@ function mlPanel(domains: Domains, req: Parameters<ObservabilityApi["queryPanel"
 }
 
 /** Whether a panel reads ML metrics. */
-const readsMl = (req: Parameters<ObservabilityApi["queryPanel"]>[0]) => req.panel.signal === "metrics" && req.panel.series.some((s) => (s.field ?? "").startsWith("ml."));
-
 // ── Logs and events ───────────────────────────────────────────────────────────
 
 const LEVEL: Record<string, Severity> = { error: "error", warn: "warn", warning: "warn", info: "info", debug: "debug" };
@@ -445,8 +429,6 @@ function mlAlerts(domains: Domains, now: Now): AlertInstance[] {
 }
 
 // ── The decorator ─────────────────────────────────────────────────────────────
-
-const isMlScope = (scope: ObsScope) => namesMl(scope.filters);
 
 /**
  * `base` with the ML world's telemetry: ML-scoped reads answered from

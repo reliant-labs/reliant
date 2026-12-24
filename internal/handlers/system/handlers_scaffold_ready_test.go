@@ -59,7 +59,9 @@ func TestReady_Generated(t *testing.T) {
 				NATSConnected: func() bool { return false },
 				StreamingHub:  connection(false),
 			},
-			wantStatus: "not_ready: db: connection refused; temporal: deadline exceeded; nats: disconnected; nats-streaming: disconnected",
+			// A dependency's error text (which can carry a host or an
+			// address) never reaches this public response.
+			wantStatus: "not_ready: db: unavailable; temporal: unavailable; nats: disconnected; nats-streaming: disconnected",
 		},
 	}
 	for _, tt := range tests {

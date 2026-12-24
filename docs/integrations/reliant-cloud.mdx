@@ -1,0 +1,74 @@
+---
+title: "Reliant Cloud"
+description: "Start workflows on your forge projects' platform events (releases, verdicts, alerts, errors, tests, vulnerabilities) and read their issues, alerts, traces and releases from a workflow"
+---
+
+The Reliant Cloud integration connects a workflow to the forge projects you deploy on [Reliant Cloud](/hosting/overview). It **listens** for [platform events](/automations/platform-events), from a release promoted to a new error, and it **reads** what Reliant Cloud knows about them: issues, alerts, traces, release health, promotions, coverage and flaky tests.
+
+## Connect
+
+In **Settings → Integrations**, choose **Connect**, pick **Reliant Cloud**, and choose **Connect with your Reliant account**. Reliant creates an access token that acts as you, in your organization, named after the connection, and saves it as the connection's credential. Deleting the connection revokes the token. You can also find and revoke it in **Settings → Access tokens**.
+
+The token carries:
+
+| Scope | Reads | |
+|-------|-------|--|
+| `vuln:read` | `vulnerability.found` and the other security events | Always |
+| `deploy:read` | Releases, promotions, gates, deploys, previews, health verdicts, site audits | When you hold it in the organization |
+| `obs:read` | Alerts and issues | When you hold it |
+| `tests:read` | Test runs and flakes | When you hold it |
+
+A scope you do not hold is left off and the connection still saves; the control plane then leaves that family's events out of what the connection reads, **without an error**. An automation that listens for alerts through a connection without `obs:read` hears nothing, so check the token's scopes in **Settings → Access tokens** if one stays quiet. To read every family but security and admin actions with one scope, paste a token you made yourself with `events:read`.
+
+You can bind the connection to one environment; it then reads only that environment's events.
+
+## Listen for platform events
+
+Every event type is a trigger of this integration:
+
+```yaml
+inputs:
+  forge_projects:
+    type: reliant_cloud.project
+    multi: true
+    default: []
+triggers:
+  - name: new-error
+    integration:
+      integration: reliant_cloud
+      events: [issue.new, issue.regressed]
+      match: {project: {input: forge_projects}}
+    filter: trigger.payload.attributes.environment == "prod"
+```
+
+The catalog, the fields each event carries, CEL examples, delivery and storm control are on [Platform events](/automations/platform-events).
+
+## Read from a workflow
+
+Read actions are workflow steps (they are not offered to agents as tools). Each names the scopes it needs; a run uses the run owner's own access, minted for the read, on Reliant's hosted platform, and the connection elsewhere.
+
+| Action | Reads |
+|--------|-------|
+| `reliant_cloud/issue.get@1`, `issue.list@1` | An issue with its latest event, stack and first release; a project's issues |
+| `reliant_cloud/alert.list@1`, `alert.history@1` | Firing alerts; an alert's transitions |
+| `reliant_cloud/trace.list@1` | Traces |
+| `reliant_cloud/service.overview@1` | A service's latency, errors and throughput |
+| `reliant_cloud/release_health.get@1`, `release_tests.get@1` | A release's health verdict; its test runs |
+| `reliant_cloud/promotion.list@1`, `deploy_attempt.list@1`, `environment.list@1` | Promotions, deploy attempts, environments |
+| `reliant_cloud/file_coverage.get@1`, `flaky.list@1` | Coverage of a file; flaky tests |
+| `reliant_cloud/user_activity.get@1` | Product analytics for a user |
+
+Issue, alert, trace and release-health output carries text whoever makes your application fail can choose. Wrap it with `untrustedText()` or `untrustedJson()` before a model reads it.
+
+## Built-ins that use it
+
+- [Autopilot on-call](/guides/autopilot#alerts-and-errors) and [runbook ingest](/guides/autopilot#runbook-ingest), on alert and issue events.
+- **Autopilot · investigate an issue** (`autopilot-investigate-issue`), on new, regressed and spiking errors and firing alerts, and by hand from **Run investigation** on an issue or alert in the console.
+- **Release guard** (`release-guard`), on a failed health verdict.
+- **Vulnerability patch** (`vuln-patch`), on `vulnerability.found`.
+
+## Related topics
+
+- [Platform events](/automations/platform-events)
+- [Automations overview](/automations/overview)
+- [Integrations](/integrations/overview)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/secretasks"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
@@ -61,7 +62,7 @@ func TestApprovedSaveFilesTheWorkflowsSecretAsks(t *testing.T) {
 	org := "org-" + uuid.NewString()[:8]
 	now := time.Now()
 	wfName := "test-workflow"
-	require.NoError(t, repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(context.Background(), &db.Chat{
 		ID: chatID, Title: "Test Chat", ProjectID: "test-project", UserID: "test-user", OrgID: &org,
 		WorkflowName: &wfName, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

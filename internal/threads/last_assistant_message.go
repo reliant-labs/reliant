@@ -36,9 +36,11 @@ func (s *Service) LastAssistantMessage(ctx context.Context, threadID string) (La
 		return LastAssistantMessageResult{}, fmt.Errorf("failed to load thread messages: %w", err)
 	}
 
+	// A TRANSCRIPT row's assistant turn is what a voice agent said aloud in
+	// the thread's chat, not this thread's agent: never its outcome.
 	lastIndex := -1
 	for i := len(messages) - 1; i >= 0; i-- {
-		if messages[i].Role == reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT {
+		if messages[i].Role == reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT && !messages[i].TranscriptOnly() {
 			lastIndex = i
 			break
 		}

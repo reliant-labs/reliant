@@ -335,7 +335,7 @@ func TestBackgroundProcessQueries(t *testing.T) {
 	if err := store.InsertBackgroundProcess(ctx, env.ORM, p1); err != nil {
 		t.Fatalf("InsertBackgroundProcess: %v", err)
 	}
-	twin, err := env.Repo.GetBackgroundProcess(ctx, "p1")
+	twin, err := store.GetBackgroundProcess(ctx, env.Repo.ORM(), "p1")
 	if err != nil || *twin.PID != 42 || *twin.PackageType != "2" || twin.SourceType != core.BgProcessSourcePackageCommand || twin.Status != running || !twin.UpdatedAt.Equal(base) {
 		t.Fatalf("Repo.GetBackgroundProcess = %+v, %v", twin, err)
 	}
@@ -355,7 +355,7 @@ func TestBackgroundProcessQueries(t *testing.T) {
 	if err := store.InsertBackgroundProcess(ctx, env.ORM, &core.BackgroundProcess{ID: "p3", Command: "x", WorkingDir: "/", UserID: "u2", Status: completed, StartedAt: base.Add(-time.Minute)}); err != nil {
 		t.Fatalf("InsertBackgroundProcess(defaults): %v", err)
 	}
-	if p, _ := env.Repo.GetBackgroundProcess(ctx, "p3"); p.SourceType != core.BgProcessSourceLLM {
+	if p, _ := store.GetBackgroundProcess(ctx, env.Repo.ORM(), "p3"); p.SourceType != core.BgProcessSourceLLM {
 		t.Fatalf("defaulted source type = %q, want llm", p.SourceType)
 	}
 
@@ -395,7 +395,7 @@ func TestBackgroundProcessQueries(t *testing.T) {
 	if err := store.SetBackgroundProcessStatus(ctx, env.ORM, "p1", completed, &exit, &ended); err != nil {
 		t.Fatalf("SetBackgroundProcessStatus: %v", err)
 	}
-	if p, _ := env.Repo.GetBackgroundProcess(ctx, "p1"); p.Status != completed || *p.ExitCode != 0 || !p.EndedAt.Equal(ended) || !p.UpdatedAt.After(base) {
+	if p, _ := store.GetBackgroundProcess(ctx, env.Repo.ORM(), "p1"); p.Status != completed || *p.ExitCode != 0 || !p.EndedAt.Equal(ended) || !p.UpdatedAt.After(base) {
 		t.Fatalf("after status = %+v", p)
 	}
 	runningRows, err := store.ListRunningBackgroundProcesses(ctx, env.ORM)
@@ -410,7 +410,7 @@ func TestBackgroundProcessQueries(t *testing.T) {
 	if err := store.MarkStaleBackgroundProcesses(ctx, env.ORM, nil); err != nil {
 		t.Fatalf("MarkStaleBackgroundProcesses(none): %v", err)
 	}
-	if p, _ := env.Repo.GetBackgroundProcess(ctx, "p2"); p.Status != reliantv1.BackgroundProcessStatus_BACKGROUND_PROCESS_STATUS_STALE || p.EndedAt == nil {
+	if p, _ := store.GetBackgroundProcess(ctx, env.Repo.ORM(), "p2"); p.Status != reliantv1.BackgroundProcessStatus_BACKGROUND_PROCESS_STATUS_STALE || p.EndedAt == nil {
 		t.Fatalf("after stale = %+v", p)
 	}
 	// p3 has no ended_at, so only p1 (ended in the past) and p2 (ended now) qualify.

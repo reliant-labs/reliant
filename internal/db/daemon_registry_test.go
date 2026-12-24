@@ -22,14 +22,14 @@ import (
 // two guards on snapshot removal — and only executing it proves any of that.
 // The consumer's routing is covered in internal/daemonstate/registry_test.go.
 
-func registryTestRepo(t *testing.T) (*Repo, *sql.DB) {
+func registryTestRepo(t *testing.T) (*TestDB, *sql.DB) {
 	t.Helper()
 	repo, rawDB, cleanup := SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
 	return repo, rawDB
 }
 
-func mustGetDaemon(t *testing.T, repo *Repo, id string) *Daemon {
+func mustGetDaemon(t *testing.T, repo *TestDB, id string) *Daemon {
 	t.Helper()
 	d, err := store.GetDaemon(context.Background(), repo.ORM(), id)
 	if err != nil {
@@ -38,7 +38,7 @@ func mustGetDaemon(t *testing.T, repo *Repo, id string) *Daemon {
 	return d
 }
 
-func daemonExists(t *testing.T, repo *Repo, id string) bool {
+func daemonExists(t *testing.T, repo *TestDB, id string) bool {
 	t.Helper()
 	_, err := store.GetDaemon(context.Background(), repo.ORM(), id)
 	if svcerr.IsNotFound(err) {
@@ -246,6 +246,9 @@ func readMachineBindings(t *testing.T, rawDB *sql.DB, daemonID string) machineBi
 			t.Fatalf("scan user update: %v", err)
 		}
 		b.configUpdates = append(b.configUpdates, data)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read user updates: %v", err)
 	}
 	return b
 }

@@ -6,7 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -86,7 +89,7 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-terminate-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Terminate Test Project",
@@ -99,7 +102,7 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 
 	chatID := uuid.NewString()
 	rootID := chatID
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     "test-user",
 		Title:      "Terminate me",
@@ -112,7 +115,7 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 
 	newWorkflow := func(id string, parent *string, status db.WorkflowStatus) {
 		t.Helper()
-		require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 			ID:           id,
 			ParentID:     parent,
 			ChatID:       chatID,
@@ -143,26 +146,26 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 	temporal := &terminateTestTemporalClient{}
 	service := &Service{
 		deps: Deps{
-			Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
+			Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 			Temporal:      temporal,
 		},
 		// TerminateChat delegates execution state and reconciliation to the
 		// run-lifecycle service. No pause controller: terminate never signals or
 		// resets, so a nil one would be a panic rather than a silent no-op.
-		runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil}),
+		runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil}),
 	}
 
 	resp, err := service.TerminateChat(ctx, connect.NewRequest(&reliantv1.TerminateChatRequest{ChatId: chatID}))
 	require.NoError(t, err)
 	require.True(t, resp.Msg.Success)
 	require.Equal(t, []string{rootID}, temporal.terminated)
-	checkpoint, err := repo.GetWorkflowCheckpoint(ctx, rootID)
+	checkpoint, err := rowreads.WorkflowsOf(repo).GetWorkflowCheckpoint(ctx, rootID)
 	require.NoError(t, err)
 	require.Nil(t, checkpoint, "terminate must drop the resume checkpoint")
 

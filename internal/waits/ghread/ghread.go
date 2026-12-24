@@ -60,6 +60,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/mergequeue/ghport"
 	"github.com/reliant-labs/reliant/internal/netguard"
+	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/waits/conditions"
 )
 
@@ -361,6 +362,39 @@ type request struct {
 	what string
 }
 
+// kind names the read for the polls metric: a fixed vocabulary, never an
+// id or a name from the path.
+func (req request) kind() string {
+	seg := req.segments
+	switch {
+	case len(seg) > 0 && seg[0] == "repos":
+		return "repo"
+	case len(seg) >= 5 && seg[2] == "pulls" && seg[4] == "reviews":
+		return "reviews"
+	case len(seg) >= 4 && seg[2] == "pulls":
+		return "pull"
+	case len(seg) >= 5 && seg[2] == "commits":
+		return "check_suites"
+	case len(seg) >= 4 && seg[2] == "git":
+		return "refs"
+	case len(seg) >= 3 && seg[2] == "compare":
+		return "compare"
+	}
+	return "other"
+}
+
+// statusClass is a failed answer's status for the polls metric.
+func statusClass(status int, err error) string {
+	switch {
+	case errors.Is(err, ghport.ErrRateLimited):
+		return "ratelimited"
+	case status >= 500:
+		return "5xx"
+	default:
+		return "4xx"
+	}
+}
+
 // answer is a read's outcome: the body of every page, or a 304.
 type answer struct {
 	pages       [][]byte
@@ -429,14 +463,19 @@ func (r *Reader) fetch(ctx context.Context, token string, req request) (answer, 
 		}
 		resp, body, err := r.do(ctx, token, next, etag)
 		if err != nil {
+			observability.WaitPolls.WithLabelValues(req.kind(), "error").Inc()
 			return answer{}, err
 		}
 		if page == 1 && resp.StatusCode == http.StatusNotModified && etag != "" {
+			observability.WaitPolls.WithLabelValues(req.kind(), "304").Inc()
 			return answer{etag: etag, notModified: true, path: out.path}, nil
 		}
 		if resp.StatusCode < 200 || resp.StatusCode > 299 {
-			return answer{}, r.mapStatus(resp, body, req.what)
+			err := r.mapStatus(resp, body, req.what)
+			observability.WaitPolls.WithLabelValues(req.kind(), statusClass(resp.StatusCode, err)).Inc()
+			return answer{}, err
 		}
+		observability.WaitPolls.WithLabelValues(req.kind(), "200").Inc()
 		if page == 1 {
 			out.etag = resp.Header.Get("ETag")
 		}

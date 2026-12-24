@@ -114,7 +114,8 @@ func TestReleaseGateAssemblesEitherPartition(t *testing.T) {
 					ss = append(ss, map[string]any{"name": s, "result": p.result, "seconds": 1})
 				}
 				rec := map[string]any{"sha": sha, "result": p.result, "started": "2026-11-20T10:00:00Z", "finished": "2026-11-20T10:05:00Z",
-					"seconds": 300, "slot_wait_seconds": 0, "host": "h", "steps": ss, "part": p.name, "shard": p.shard}
+					"seconds": 300, "slot_wait_seconds": 0, "host": "h", "steps": ss, "part": p.name, "shard": p.shard,
+					"quarantined": "^(TestBroken)$"}
 				if p.name == "go" {
 					rec["go_seconds"] = map[string]int{fmt.Sprintf("example.com/p%d", i): 10 + i}
 					if p.split != "" {
@@ -154,6 +155,16 @@ func TestReleaseGateAssemblesEitherPartition(t *testing.T) {
 			out, err := run(append([]string{"assemble", sha}, files...)...)
 			if (err == nil) != tc.wantOK || !strings.Contains(out, tc.want) {
 				t.Fatalf("assemble: err=%v, want ok=%v and %q in:\n%s", err, tc.wantOK, tc.want, out)
+			}
+			if strings.Contains(tc.want, "PASSED") || strings.Contains(tc.want, "FAILED") || strings.Contains(tc.want, "UNJUDGED") {
+				if !strings.Contains(out, "quarantined (go test -skip): ^(TestBroken)$") {
+					t.Fatalf("assembled summary lost quarantine:\n%s", out)
+				}
+				show, err := run("show", sha)
+				var record struct{ Quarantined string }
+				if err != nil || json.Unmarshal([]byte(show), &record) != nil || record.Quarantined != "^(TestBroken)$" {
+					t.Fatalf("assembled record lost quarantine: %v\n%s", err, show)
+				}
 			}
 			if tc.wantOK && !strings.Contains(out, "coverage: 75.00% of Go statements (floor 50%)") {
 				t.Fatalf("assemble: a green record names its coverage and floor:\n%s", out)

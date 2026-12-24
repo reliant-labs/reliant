@@ -63,6 +63,7 @@ const (
 	// Run-management tools: start and manage OTHER top-level runs the user owns
 	ToolStartRun   = "start_run"
 	ToolListRuns   = "list_runs"
+	ToolListInbox  = "list_inbox"
 	ToolGetRun     = "get_run"
 	ToolControlRun = "control_run"
 	ToolSendToRun  = "send_to_run"
@@ -92,6 +93,11 @@ const (
 
 	// Inbox notices: a workflow tells the run's owner something in the Inbox
 	ToolNotify = "notify"
+
+	// Memory: an agent's reads and writes of Reliant's memory (internal/memory)
+	ToolRecall       = "recall"
+	ToolRemember     = "remember"
+	ToolReviseMemory = "revise_memory"
 
 	// Media tools
 	ToolGenerateImage = "generate_image"
@@ -258,6 +264,11 @@ const (
 	// The hosted blog publisher's step: publish due held posts, republish
 	// a stale blog, list posts awaiting a press (node-exposed).
 	ToolRunGtmBlogPublisher = "run_gtm_blog_publisher"
+	// GTM ads: draft an AD item's platform spec, list ads, and the
+	// ads-results workflow's step (node-exposed).
+	ToolSaveGtmAdDraft   = "save_gtm_ad_draft"
+	ToolListGtmAds       = "list_gtm_ads"
+	ToolSyncGtmAdResults = "sync_gtm_ad_results"
 	// The GTM work ledger and prospect keys: a run claims and closes its
 	// subjects, and a finder drops the people the org holds (node-exposed;
 	// node_exposure.go).
@@ -286,6 +297,7 @@ var AllToolNames = []string{
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolGetGtmThread, ToolRecordGtmReply, ToolRecordGtmPublishPR, ToolRunGtmBlogPublisher,
+	ToolSaveGtmAdDraft, ToolListGtmAds, ToolSyncGtmAdResults,
 	ToolListGtmSignalMonitors, ToolFilterNewGtmSignals, ToolSaveGtmSignals, ToolListGtmSignals, ToolSaveGtmSignalMonitor, ToolMarkGtmSignalsDigested,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolCreateGtmShareLink,
@@ -301,7 +313,7 @@ var AllToolNames = []string{
 	ToolStateTransition,
 	ToolAgent,
 	ToolSpawnStatus, ToolSpawnSend, ToolSpawnStop,
-	ToolStartRun, ToolListRuns, ToolGetRun, ToolControlRun, ToolSendToRun,
+	ToolStartRun, ToolListRuns, ToolListInbox, ToolGetRun, ToolControlRun, ToolSendToRun,
 	ToolWorktree,
 	ToolSkill,
 	ToolInstallSkill,
@@ -312,6 +324,7 @@ var AllToolNames = []string{
 	ToolMetadataWriter,
 	ToolReportBug,
 	ToolNotify,
+	ToolRecall, ToolRemember, ToolReviseMemory,
 	ToolComponentLibrary,
 	// Workflow editing
 	ToolCreateWorkflow, ToolEditWorkflow, ToolWriteWorkflow,
@@ -332,7 +345,7 @@ var AllToolNames = []string{
 	"github__pr_review_comment_reply",
 	"github__repo_list_for_user", "github__repo_get", "github__branch_get", "github__repo_get_content", "github__repo_get_tree",
 	"github__code_search", "github__workflow_dispatch", "github__check_run_list",
-	"github__branch_rules", "github__compare", "github__commit_statuses",
+	"github__branch_rules", "github__compare", "github__commit_list", "github__commit_statuses",
 	"gmail__message_send", "gmail__draft_create", "gmail__message_list", "gmail__message_get", "gmail__thread_get", "gmail__label_list",
 	"gmail__sendas_list", "gmail__attachment_get",
 	"google_calendar__calendar_list", "google_calendar__event_list", "google_calendar__event_get", "google_calendar__event_create",
@@ -348,6 +361,18 @@ var AllToolNames = []string{
 	"google_drive__resolve_comment_thread", "google_drive__search_files", "google_drive__share_file",
 	"google_drive__trash_file", "google_drive__update_file", "google_drive__upload_file_revision",
 	"google_docs__read_doc", "google_docs__update_doc",
+	// Derived from the google_slides, google_tasks and google_chat MCP
+	// snapshots (agent tools only, as above).
+	"google_slides__read_presentation", "google_slides__read_slide_page", "google_slides__read_slide_page_thumbnail",
+	"google_slides__update_presentation",
+	"google_tasks__complete_task", "google_tasks__create_task", "google_tasks__create_task_list", "google_tasks__delete_task",
+	"google_tasks__get_task", "google_tasks__list_task_lists", "google_tasks__list_tasks", "google_tasks__move_task",
+	"google_tasks__uncomplete_task", "google_tasks__undelete_task", "google_tasks__update_task", "google_tasks__update_task_list",
+	"google_chat__add_membership", "google_chat__add_reaction", "google_chat__create_conversation",
+	"google_chat__get_notification_settings", "google_chat__list_memberships", "google_chat__list_messages",
+	"google_chat__mark_as_read", "google_chat__mark_as_unread", "google_chat__remove_membership",
+	"google_chat__search_conversations", "google_chat__search_messages", "google_chat__send_message",
+	"google_chat__update_membership", "google_chat__update_notification_settings",
 	// Derived from the gmail MCP snapshot (agent tools only, as above).
 	"gmail__create_draft", "gmail__create_label", "gmail__forward", "gmail__get_draft", "gmail__get_message",
 	"gmail__get_thread", "gmail__label_message", "gmail__label_thread", "gmail__list_drafts", "gmail__list_filters",
@@ -355,6 +380,15 @@ var AllToolNames = []string{
 	"gmail__send_message", "gmail__trash_message", "gmail__trash_thread", "gmail__unlabel_message", "gmail__unlabel_thread",
 	"gmail__unmark_message_spam", "gmail__unmark_thread_spam", "gmail__untrash_message", "gmail__untrash_thread",
 	"gmail__update_draft", "gmail__update_label", "gmail__update_message_labels",
+	// Derived from the google_sheets and google_calendar MCP snapshots (agent
+	// tools only, as above).
+	"google_sheets__append_values", "google_sheets__batch_clear_values", "google_sheets__copy_sheet_to_another_spreadsheet",
+	"google_sheets__get_spreadsheet", "google_sheets__get_values", "google_sheets__insert_dimension",
+	"google_sheets__update_formulas", "google_sheets__update_spreadsheet", "google_sheets__update_values",
+	"google_calendar__get_event", "google_calendar__list_calendars", "google_calendar__list_events",
+	"google_calendar__search_events", "google_calendar__suggest_time",
+	// Deprecated exact-name compatibility tools.
+	"google_calendar__create_event", "google_calendar__update_event", "google_calendar__delete_event", "google_calendar__respond_to_event",
 	"slack__message_post", "slack__message_reply", "slack__message_update", "slack__reaction_add",
 	"slack__user_lookup_by_email", "slack__conversations_list", "slack__conversations_history",
 	"slack__conversations_replies",
@@ -363,6 +397,113 @@ var AllToolNames = []string{
 	"growth__inbox_status", "growth__agent_run_list", "growth__agent_run_create",
 	"apollo__people_search", "apollo__organizations_search", "apollo__people_enrich", "apollo__profile_get",
 	"attio__self_get",
+	// Derived from the cogny MCP snapshot (agent tools only, gated behind gtm).
+	"cogny__cogny_status", "cogny__list_integrations", "cogny__list_integration_tools", "cogny__call_integration_tool",
+	"cogny__call_integration_write_tool", "cogny__get_integration_task", "cogny__search_targeting",
+	"cogny__browse_targeting", "cogny__google_ads_add_asset_to_asset_group",
+	"cogny__google_ads_add_audience_to_ad_group", "cogny__google_ads_add_audience_to_campaign",
+	"cogny__google_ads_add_campaign_proximity_target", "cogny__google_ads_add_keywords_to_ad_group",
+	"cogny__google_ads_add_keywords_to_negative_keyword_list",
+	"cogny__google_ads_add_negative_keyword_list_to_campaign", "cogny__google_ads_add_negative_keywords_to_ad_group",
+	"cogny__google_ads_add_negative_keywords_to_campaign", "cogny__google_ads_add_placements_to_ad_group",
+	"cogny__google_ads_add_webpage_target_to_ad_group", "cogny__google_ads_assign_campaign_budget",
+	"cogny__google_ads_create_ad_group", "cogny__google_ads_create_app_ad", "cogny__google_ads_create_asset_group",
+	"cogny__google_ads_create_asset_group_signal", "cogny__google_ads_create_bidding_data_exclusion",
+	"cogny__google_ads_create_campaign", "cogny__google_ads_create_campaign_budget",
+	"cogny__google_ads_create_conversion_action", "cogny__google_ads_create_experiment",
+	"cogny__google_ads_create_negative_keyword_list", "cogny__google_ads_create_portfolio_bidding_strategy",
+	"cogny__google_ads_create_responsive_display_ad", "cogny__google_ads_create_responsive_search_ad",
+	"cogny__google_ads_end_experiment", "cogny__google_ads_execute_gaql", "cogny__google_ads_generate_keyword_ideas",
+	"cogny__google_ads_get_experiment", "cogny__google_ads_get_gaql_doc", "cogny__google_ads_get_performance_report",
+	"cogny__google_ads_get_reporting_view_doc", "cogny__google_ads_graduate_experiment",
+	"cogny__google_ads_link_asset_to_ad_group", "cogny__google_ads_link_asset_to_campaign",
+	"cogny__google_ads_link_asset_to_customer", "cogny__google_ads_list_accessible_accounts",
+	"cogny__google_ads_list_audience_segments", "cogny__google_ads_promote_experiment",
+	"cogny__google_ads_schedule_experiment", "cogny__google_ads_search_geo_targets",
+	"cogny__google_ads_set_asset_group_listing_groups", "cogny__google_ads_set_campaign_goal_config_level",
+	"cogny__google_ads_set_campaign_targeting_setting", "cogny__google_ads_set_shopping_product_groups",
+	"cogny__google_ads_update_ad_group_ad_rotation", "cogny__google_ads_update_ad_group_cpc_bid",
+	"cogny__google_ads_update_ad_group_status", "cogny__google_ads_update_ad_group_target_roas",
+	"cogny__google_ads_update_ad_status", "cogny__google_ads_update_app_campaign_setting",
+	"cogny__google_ads_update_asset_group", "cogny__google_ads_update_audience_bid_modifier",
+	"cogny__google_ads_update_bidding_data_exclusion", "cogny__google_ads_update_campaign_ad_rotation",
+	"cogny__google_ads_update_campaign_ad_schedule", "cogny__google_ads_update_campaign_bidding_strategy",
+	"cogny__google_ads_update_campaign_budget", "cogny__google_ads_update_campaign_conversion_goal",
+	"cogny__google_ads_update_campaign_device_bid_modifier", "cogny__google_ads_update_campaign_geo_target_type",
+	"cogny__google_ads_update_campaign_language_targets", "cogny__google_ads_update_campaign_location_bid_modifier",
+	"cogny__google_ads_update_campaign_location_targets", "cogny__google_ads_update_campaign_schedule_dates",
+	"cogny__google_ads_update_campaign_status", "cogny__google_ads_update_campaign_tracking_settings",
+	"cogny__google_ads_update_conversion_action", "cogny__google_ads_update_customer_conversion_goal",
+	"cogny__google_ads_update_customer_tracking_settings", "cogny__google_ads_update_keyword_cpc_bid",
+	"cogny__google_ads_update_keyword_status", "cogny__google_ads_update_portfolio_bidding_strategy",
+	"cogny__google_ads_update_responsive_search_ad", "cogny__google_ads_update_sitelink_asset",
+	"cogny__google_ads_upload_asset", "cogny__google_analytics_4_get_metadata",
+	"cogny__google_analytics_4_get_property", "cogny__google_analytics_4_list_account_summaries",
+	"cogny__google_analytics_4_list_audiences", "cogny__google_analytics_4_list_conversion_events",
+	"cogny__google_analytics_4_list_custom_dimensions", "cogny__google_analytics_4_list_custom_metrics",
+	"cogny__google_analytics_4_list_data_streams", "cogny__google_analytics_4_list_google_ads_links",
+	"cogny__google_analytics_4_run_realtime_report", "cogny__google_analytics_4_run_report",
+	"cogny__google_search_console_get_search_analytics", "cogny__google_search_console_get_sitemaps",
+	"cogny__google_search_console_get_striking_distance_queries", "cogny__google_search_console_inspect_url",
+	"cogny__google_search_console_list_properties", "cogny__linkedin_ads_create_campaign",
+	"cogny__linkedin_ads_create_campaign_group", "cogny__linkedin_ads_create_conversion",
+	"cogny__linkedin_ads_create_creative", "cogny__linkedin_ads_get_analytics",
+	"cogny__linkedin_ads_get_audience_counts", "cogny__linkedin_ads_get_campaign",
+	"cogny__linkedin_ads_get_campaign_groups", "cogny__linkedin_ads_get_campaigns",
+	"cogny__linkedin_ads_get_company_engagement", "cogny__linkedin_ads_get_conversions",
+	"cogny__linkedin_ads_get_creative_posts", "cogny__linkedin_ads_get_creatives",
+	"cogny__linkedin_ads_get_media_download_urls", "cogny__linkedin_ads_get_targeting_facets",
+	"cogny__linkedin_ads_list_ad_accounts", "cogny__linkedin_ads_search_targeting_entities",
+	"cogny__linkedin_ads_update_campaign_budget", "cogny__linkedin_ads_update_campaign_delivery_settings",
+	"cogny__linkedin_ads_update_campaign_group_status", "cogny__linkedin_ads_update_campaign_political_intent",
+	"cogny__linkedin_ads_update_campaign_status", "cogny__linkedin_ads_update_campaign_targeting",
+	"cogny__linkedin_ads_update_creative_status", "cogny__linkedin_ads_upload_image",
+	"cogny__linkedin_ads_upload_video", "cogny__meta_ads_create_ad", "cogny__meta_ads_create_ad_creative",
+	"cogny__meta_ads_create_ad_set", "cogny__meta_ads_create_campaign", "cogny__meta_ads_create_lookalike_audience",
+	"cogny__meta_ads_create_website_custom_audience", "cogny__meta_ads_get_ad_preview", "cogny__meta_ads_get_ad_sets",
+	"cogny__meta_ads_get_ads", "cogny__meta_ads_get_campaigns", "cogny__meta_ads_get_custom_audiences",
+	"cogny__meta_ads_get_facebook_pages", "cogny__meta_ads_get_insights", "cogny__meta_ads_get_pixels",
+	"cogny__meta_ads_get_targeting_options", "cogny__meta_ads_get_video", "cogny__meta_ads_get_video_thumbnails",
+	"cogny__meta_ads_list_ad_accounts", "cogny__meta_ads_resolve_partnership_ad_code", "cogny__meta_ads_update_ad",
+	"cogny__meta_ads_update_ad_creative", "cogny__meta_ads_update_ad_set_budget",
+	"cogny__meta_ads_update_ad_set_custom_audiences", "cogny__meta_ads_update_ad_set_placements",
+	"cogny__meta_ads_update_ad_set_status", "cogny__meta_ads_update_ad_set_targeting",
+	"cogny__meta_ads_update_ad_set_url_tags", "cogny__meta_ads_update_ad_status",
+	"cogny__meta_ads_update_campaign_bid_strategy", "cogny__meta_ads_update_campaign_budget",
+	"cogny__meta_ads_update_campaign_status", "cogny__meta_ads_upload_ad_image",
+	"cogny__openai_ads_add_custom_audience_members", "cogny__openai_ads_create_ad", "cogny__openai_ads_create_ad_group",
+	"cogny__openai_ads_create_campaign", "cogny__openai_ads_create_conversion_event_setting",
+	"cogny__openai_ads_create_custom_audience", "cogny__openai_ads_create_pixel", "cogny__openai_ads_get_ad",
+	"cogny__openai_ads_get_ad_account", "cogny__openai_ads_get_ad_group", "cogny__openai_ads_get_ad_groups",
+	"cogny__openai_ads_get_ads", "cogny__openai_ads_get_campaign", "cogny__openai_ads_get_campaigns",
+	"cogny__openai_ads_get_conversion_insights", "cogny__openai_ads_get_custom_audience",
+	"cogny__openai_ads_get_insights", "cogny__openai_ads_get_pixel_events",
+	"cogny__openai_ads_list_conversion_event_settings", "cogny__openai_ads_list_custom_audiences",
+	"cogny__openai_ads_list_pixels", "cogny__openai_ads_preview_ad", "cogny__openai_ads_search_geo_locations",
+	"cogny__openai_ads_update_ad", "cogny__openai_ads_update_ad_group", "cogny__openai_ads_update_ad_group_status",
+	"cogny__openai_ads_update_ad_status", "cogny__openai_ads_update_campaign",
+	"cogny__openai_ads_update_campaign_status", "cogny__openai_ads_upload_image", "cogny__reddit_ads_create_ad",
+	"cogny__reddit_ads_create_ad_group", "cogny__reddit_ads_create_campaign",
+	"cogny__reddit_ads_create_custom_audience", "cogny__reddit_ads_get_ad_groups", "cogny__reddit_ads_get_ads",
+	"cogny__reddit_ads_get_campaigns", "cogny__reddit_ads_get_conversion_events",
+	"cogny__reddit_ads_get_custom_audiences", "cogny__reddit_ads_get_reporting",
+	"cogny__reddit_ads_get_targeting_options", "cogny__reddit_ads_list_ad_accounts",
+	"cogny__reddit_ads_list_funding_instruments", "cogny__reddit_ads_update_ad_group_bid",
+	"cogny__reddit_ads_update_ad_group_budget", "cogny__reddit_ads_update_ad_group_status",
+	"cogny__reddit_ads_update_ad_group_targeting", "cogny__reddit_ads_update_ad_status",
+	"cogny__reddit_ads_update_campaign_budget", "cogny__reddit_ads_update_campaign_funding",
+	"cogny__reddit_ads_update_campaign_status", "cogny__x_ads_add_targeting_criteria",
+	"cogny__x_ads_appeal_promoted_tweet", "cogny__x_ads_create_campaign", "cogny__x_ads_create_card",
+	"cogny__x_ads_create_line_item", "cogny__x_ads_create_promoted_tweet", "cogny__x_ads_create_tailored_audience",
+	"cogny__x_ads_create_tweet", "cogny__x_ads_get_analytics", "cogny__x_ads_get_campaigns", "cogny__x_ads_get_card",
+	"cogny__x_ads_get_cards", "cogny__x_ads_get_funding_instruments", "cogny__x_ads_get_line_items",
+	"cogny__x_ads_get_promoted_tweet", "cogny__x_ads_get_promoted_tweets", "cogny__x_ads_get_tailored_audiences",
+	"cogny__x_ads_get_targeting_criteria", "cogny__x_ads_get_tweets", "cogny__x_ads_get_web_event_tags",
+	"cogny__x_ads_list_ad_accounts", "cogny__x_ads_pause_promoted_tweet", "cogny__x_ads_search_conversations",
+	"cogny__x_ads_search_events", "cogny__x_ads_search_locations", "cogny__x_ads_update_campaign",
+	"cogny__x_ads_update_campaign_status", "cogny__x_ads_update_card", "cogny__x_ads_update_line_item",
+	"cogny__x_ads_update_line_item_status", "cogny__x_ads_update_tailored_audience", "cogny__x_ads_update_tweet",
+	"cogny__x_ads_upload_media",
 	// Scenarios
 	ToolListScenarios, ToolViewScenario, ToolEditScenario, ToolWriteScenario, ToolDeleteScenario, ToolRunScenario,
 }
@@ -385,7 +526,7 @@ var AllToolNames = []string{
 // comment in registry.go.
 var AllToolTags = []string{
 	"readonly", "file", "search", "execution", "shell", "web",
-	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration",
+	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration", "memory",
 	"coding:default", "coding:plan", "coding:core",
 	// Feature-gated (tools.HidesTag): accepted here, listed to nobody.
 	"gtm",
@@ -398,9 +539,9 @@ var AllToolTags = []string{
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
 	ToolAckGtmCrmSync, ToolClaimGtmWork, ToolFilterNewGtmProspects, ToolFilterNewGtmSignals, ToolFinishGtmWork, ToolGenerateImage, ToolGetGtmDraftingBrief, ToolGetGtmEventFinderConfig,
-	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolMarkGtmSignalsDigested, ToolNotify,
-	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmPublishPR, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvents, ToolSaveGtmSignals,
-	ToolSendToRun, ToolStopChangeArm,
+	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmEvents, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolListInbox, ToolListRuns, ToolMarkGtmSignalsDigested, ToolNotify,
+	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmPublishPR, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvent, ToolSaveGtmEvents, ToolSaveGtmSignals,
+	ToolSendToRun, ToolStartRun, ToolStopChangeArm, ToolSyncGtmAdResults,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

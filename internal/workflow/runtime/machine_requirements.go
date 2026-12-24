@@ -22,7 +22,8 @@ import (
 //
 // It is separate from RequiresDaemon on purpose. RequiresDaemon runs inside
 // workflow code (the preflight step), so its answer is part of every run's
-// replay and cannot change; this runs only at launch and at trigger write.
+// replay and cannot change; this runs only at launch and at trigger write, and
+// where its answer cannot reach replay (handlerTimeout: a timer's duration).
 type MachineRequirement struct {
 	// Hard reasons name nodes that cannot run at all without a machine: a
 	// shell `run`, a `create_worktree`, a daemon-placed action, an invoke_tool

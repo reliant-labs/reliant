@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -79,10 +80,10 @@ func (f *streakFixture) launch(kind core.TriggerEventKind, status db.WorkflowSta
 	chatID := uuid.NewString()
 	// Not h.CreateTestChat: it also makes a shared "0" thread, so a second chat
 	// in the same database would collide.
-	require.NoError(f.t, f.h.Repo().CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: f.projectID, UserID: f.userID}))
-	_, err := f.h.Repo().CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
+	require.NoError(f.t, rowreads.Of(f.h.Repo()).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: f.projectID, UserID: f.userID}))
+	_, err := rowreads.Of(f.h.Repo()).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 	require.NoError(f.t, err)
-	require.NoError(f.t, f.h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(f.t, rowreads.WorkflowsOf(f.h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: status,
 	}))
 	// chats_with_activity derives the run's display state through
@@ -114,7 +115,7 @@ func (f *streakFixture) finish(chatID, status string) (bool, string) {
 func (f *streakFixture) reply(chatID, status string) (bool, string) {
 	f.t.Helper()
 	ctx := context.Background()
-	require.NoError(f.t, f.h.Repo().UpdateChatUnread(ctx, chatID, false, "opened"))
+	require.NoError(f.t, rowreads.WithRepo(f.h.Repo()).UpdateChatUnread(ctx, chatID, false, "opened"))
 	in := WorkflowStatusInput{ChatID: chatID, WorkflowID: chatID, WorkflowName: "builtin://agent", Status: "started", Thread: chatID}
 	var out WorkflowStatusOutput
 	require.NoError(f.t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(f.t, f.h.Repo()))).Execute, in, &out))
@@ -133,7 +134,7 @@ func (f *streakFixture) report(chatID, status string, launchRun bool) (bool, str
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), chatID)
 	require.NoError(f.t, err)
 	reason := ""
-	updates, err := f.h.Repo().GetUserUpdatesSince(ctx, f.userID, 0, 200)
+	updates, err := chatupdates.Over(f.h.Repo()).GetUserUpdatesSince(ctx, f.userID, 0, 200)
 	require.NoError(f.t, err)
 	for _, u := range updates {
 		var data struct {
@@ -273,7 +274,7 @@ func TestWorkflowStatus_NotifyOnCompleteOptIn(t *testing.T) {
 // adopt takes the run into the owner's chats, as replying from the run page does.
 func (f *streakFixture) adopt(chatID string) {
 	f.t.Helper()
-	owned, err := f.h.Repo().SetChatAdopted(context.Background(), chatID, f.userID, true)
+	owned, err := rowreads.WithRepo(f.h.Repo()).SetChatAdopted(context.Background(), chatID, f.userID, true)
 	require.NoError(f.t, err)
 	require.True(f.t, owned)
 }

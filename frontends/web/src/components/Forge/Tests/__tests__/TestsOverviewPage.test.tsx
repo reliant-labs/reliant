@@ -8,7 +8,7 @@
 
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 
@@ -37,6 +37,7 @@ const HREFS = {
   flaky: "/forge/p/shopfront/tests/flaky",
   runs: "/forge/p/shopfront/tests/runs",
   run: (id: string) => `/forge/p/shopfront/tests/runs/${id}`,
+  test: (id: string) => `/forge/p/shopfront/tests/flaky/${id}`,
   coverage: "/forge/p/shopfront/tests/coverage",
 };
 
@@ -55,7 +56,9 @@ describe("Tests overview: a full report", () => {
     renderOverview(scenario("report"));
     const coverage = await screen.findByTestId("tests-headline-coverage");
     expect(coverage).toHaveTextContent("74.2%");
-    expect(within(coverage).getByTestId("tests-coverage-delta")).toHaveTextContent("+0.6");
+    expect(within(coverage).getByTestId("tests-headline-coverage-delta")).toHaveTextContent("+0.6 against the base report");
+    // A rise is not news: the delta stays grey.
+    expect(within(coverage).getByTestId("tests-headline-coverage-delta")).not.toHaveAttribute("data-significant");
     expect(within(coverage).getByTestId("tests-coverage-lanes")).toHaveTextContent("unit 61.4 · integration 38.0 · e2e 52.7");
 
     const passRate = screen.getByTestId("tests-headline-pass-rate");
@@ -73,6 +76,21 @@ describe("Tests overview: a full report", () => {
     expect(last).toHaveTextContent("Passed");
     expect(last).toHaveTextContent("CI #4411 · e2e · main 9f3c2a1");
     expect(within(last).getByRole("link", { name: "Open run" })).toHaveAttribute("href", HREFS.run("01JD7Q4XK2M8N5P3R6T9V1W4Y7"));
+    // The tile links are real links, in the link colour.
+    expect(within(coverage).getByRole("link", { name: "Browse coverage" })).toHaveClass("text-primary-ink");
+  });
+
+  it("lists the latest runs and the flakiest tests under the chart, five of each at most", async () => {
+    renderOverview(scenario("report"));
+    const runs = await screen.findByTestId("tests-latest-runs");
+    await waitFor(() => expect(within(runs).getAllByTestId(/^tests-run-row-/).length).toBeGreaterThan(0));
+    expect(within(runs).getAllByTestId(/^tests-run-row-/).length).toBeLessThanOrEqual(5);
+    expect(within(runs).getByRole("link", { name: "All runs" })).toHaveAttribute("href", HREFS.runs);
+    const flaky = await screen.findByTestId("tests-latest-flaky-list");
+    const rows = within(flaky).getAllByTestId(/^tests-flake-row-/);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThanOrEqual(5);
+    expect(within(screen.getByTestId("tests-latest-flaky")).getByRole("link", { name: "Triage" })).toHaveAttribute("href", HREFS.flaky);
   });
 
   it("draws coverage over time, combined and per lane, with the releases marked", async () => {
@@ -109,7 +127,7 @@ describe("Tests overview: partial records", () => {
     renderOverview(scenario("unit-only"));
     expect(await screen.findByTestId("tests-coverage-lanes")).toHaveTextContent("unit only so far");
     expect(screen.getByTestId("tests-headline-coverage")).toHaveTextContent("no base report to compare");
-    expect(screen.queryByTestId("tests-coverage-delta")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tests-headline-coverage-delta")).not.toBeInTheDocument();
     expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
   });
 });

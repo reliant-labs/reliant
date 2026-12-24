@@ -87,19 +87,19 @@ func TestSetProjectForgeName_IdempotentAndOwnerScoped(t *testing.T) {
 	projectID := resp.Msg.GetProject().GetId()
 	assert.Nil(t, resp.Msg.GetProject().ForgeProjectName, "never read → unset, not guessed")
 
-	changed, err := repo.SetProjectForgeName(ctx, projectID, userID, "hounders")
+	changed, err := rowreads.Of(repo).SetProjectForgeName(ctx, projectID, userID, "hounders")
 	require.NoError(t, err)
 	assert.True(t, changed)
 
-	changed, err = repo.SetProjectForgeName(ctx, projectID, userID, "hounders")
+	changed, err = rowreads.Of(repo).SetProjectForgeName(ctx, projectID, userID, "hounders")
 	require.NoError(t, err)
 	assert.False(t, changed, "an unchanged name is a no-op")
 
-	changed, err = repo.SetProjectForgeName(ctx, projectID, "someone-else", "stolen")
+	changed, err = rowreads.Of(repo).SetProjectForgeName(ctx, projectID, "someone-else", "stolen")
 	require.NoError(t, err)
 	assert.False(t, changed, "another user's call must not touch the row")
 
-	changed, err = repo.SetProjectForgeName(ctx, projectID, userID, "barksocial")
+	changed, err = rowreads.Of(repo).SetProjectForgeName(ctx, projectID, userID, "barksocial")
 	require.NoError(t, err)
 	assert.True(t, changed)
 

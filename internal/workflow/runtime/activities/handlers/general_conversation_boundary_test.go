@@ -43,6 +43,7 @@ func TestGeneralConversationProviderBoundary(t *testing.T) {
 	req := driver.sent[0]
 	require.Empty(t, req.Tools)
 	text := req.text(t)
+	require.NotContains(t, req.Prompts, generalChatToolsNote, "a turn offered no tools is not told to use them")
 	require.Contains(t, text, approvedBriefCanary)
 	for _, canary := range []string{ambientGlobalCanary, ambientProjectCanary, ambientRepoCanary, privateSkillPath, skillCatalogCanary, skillBodyCanary} {
 		require.NotContains(t, text, canary)

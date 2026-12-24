@@ -22,12 +22,12 @@ func TestWorkflowCheckpointRecordsTheCatalogPin(t *testing.T) {
 	require.NoError(t, store.SaveWorkflowCheckpoint(ctx, repo.ORM(), &WorkflowCheckpoint{
 		WorkflowID: workflowID, ChatID: "chat-" + uuid.NewString(), NodeID: "loop", LoopIteration: 2, CatalogPin: "pin-1",
 	}))
-	cp, err := repo.GetWorkflowCheckpoint(ctx, workflowID)
+	cp, err := store.LoadWorkflowCheckpoint(ctx, repo.ORM(), workflowID)
 	require.NoError(t, err)
 	assert.Equal(t, "pin-1", cp.CatalogPin)
 
 	require.NoError(t, store.SaveWorkflowCheckpoint(ctx, repo.ORM(), &WorkflowCheckpoint{WorkflowID: workflowID, ChatID: cp.ChatID, NodeID: "loop"}))
-	cp, err = repo.GetWorkflowCheckpoint(ctx, workflowID)
+	cp, err = store.LoadWorkflowCheckpoint(ctx, repo.ORM(), workflowID)
 	require.NoError(t, err)
 	assert.Empty(t, cp.CatalogPin, "a run with no pin records none")
 }

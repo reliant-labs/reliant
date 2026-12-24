@@ -67,7 +67,7 @@ func Bound[R any](repo R, row RowFunc, view ViewFunc) R {
 
 // For is the Chats dependency of a handler built over repo: the reads bound to
 // it, else the repository's own methods when it has them (a hand fixture),
-// else the real service over its ORM handle (*db.Repo), else a service that
+// else the real service over its database handle (ormOf), else a service that
 // fails every read, so an unprogrammed one is loud.
 func For(repo any) chataccess.Service {
 	if hashable(repo) {
@@ -75,8 +75,8 @@ func For(repo any) chataccess.Service {
 			return v.(*chataccess.MockService)
 		}
 	}
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok && r.ORM() != nil {
-		return chataccess.NewFromORM(r.ORM())
+	if db := ormOf(repo); db != nil {
+		return chataccess.NewFromORM(db)
 	}
 	svc := &chataccess.MockService{}
 	if r, ok := repo.(interface {
@@ -105,4 +105,22 @@ func Failing(err error) chataccess.Service {
 	return Func(
 		func(context.Context, string, string) (*core.ChatRow, error) { return nil, err },
 		func(context.Context, string, string) (*core.Chat, error) { return nil, err })
+}
+
+// ormOf is repo's database handle: repo itself when it is an orm.Context,
+// else what its ORM method returns (a test fixture's), else nil. A nil
+// pointer has none.
+func ormOf(repo any) orm.Context {
+	if v := reflect.ValueOf(repo); !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil()) {
+		return nil
+	}
+	if db, ok := repo.(orm.Context); ok {
+		return db
+	}
+	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
+		if c := r.ORM(); c != nil {
+			return c
+		}
+	}
+	return nil
 }

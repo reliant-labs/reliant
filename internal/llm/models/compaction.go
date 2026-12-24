@@ -37,6 +37,21 @@ func DeriveCompactionThreshold(promptCeiling int) int {
 	return int(float64(promptCeiling) * CompactionThresholdFraction)
 }
 
+// DefaultCompactionThresholdCap is the most context an UNPINNED chat carries
+// before it compacts, however large the model's window. A 1M window derives
+// 741k, and every prompt-cache miss re-writes all of it: replaying prod's Opus
+// calls, compacting at 500k instead cost 12-14% less for 2026-12-14 to 12-22 and
+// 26-31% less for 12-22 to 12-23, when threads ran longer. A pinned threshold may
+// still go past it, up to CompactionThresholdCeiling.
+const DefaultCompactionThresholdCap = 500_000
+
+// DefaultCompactionThresholdForCeiling is the compaction threshold of an
+// unpinned chat on a model with the given prompt ceiling: the derived
+// threshold, at most DefaultCompactionThresholdCap.
+func DefaultCompactionThresholdForCeiling(promptCeiling int) int {
+	return min(DeriveCompactionThreshold(promptCeiling), DefaultCompactionThresholdCap)
+}
+
 // PromptCeiling is THE rule for how big a prompt a model accepts: its published
 // TOTAL context window less the response it must leave room for, window −
 // maxOutput. Providers publish the window as input + output (OpenAI's GPT-5.6
@@ -44,8 +59,9 @@ func DeriveCompactionThreshold(promptCeiling int) int {
 // a prompt that fills the window leaves no room to answer.
 //
 // Every context-management threshold derives from this one number: the default
-// compaction threshold (85%), the cap on a pinned threshold, the trim backstop
-// (95%) and the check that a stored token count is plausible. Use
+// compaction threshold (85%, at most DefaultCompactionThresholdCap), the cap on
+// a pinned threshold, the trim backstop (95%) and the check that a stored token
+// count is plausible. Use
 // ProviderPromptCeiling for a resolved model; it applies this rule to the
 // serving provider's window and honors a lower limit the provider advertises.
 //
@@ -207,7 +223,7 @@ func EffectiveMaxOutputTokens(def *ModelDefinition, providerDriver string) int {
 //  1. an explicit default_compaction_threshold declared on the definition wins
 //     (a per-model escape hatch, e.g. for a user-defined project model), then
 //  2. the value DERIVED from the model's prompt ceiling for this provider
-//     (ProviderPromptCeiling), then
+//     (ProviderPromptCeiling), at most DefaultCompactionThresholdCap, then
 //  3. the global default when neither is available (nil definition / no window).
 //
 // This is the provider-aware form the agent loop uses: the same model reached
@@ -219,7 +235,7 @@ func CompactionThresholdForProvider(def *ModelDefinition, providerDriver string)
 	if def.DefaultCompactionThreshold != nil && *def.DefaultCompactionThreshold > 0 {
 		return *def.DefaultCompactionThreshold
 	}
-	return DeriveCompactionThreshold(ProviderPromptCeiling(def, providerDriver))
+	return DefaultCompactionThresholdForCeiling(ProviderPromptCeiling(def, providerDriver))
 }
 
 // CompactionThresholdForDefinition returns the compaction threshold for a

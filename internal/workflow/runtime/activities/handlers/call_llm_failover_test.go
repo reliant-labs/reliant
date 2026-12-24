@@ -144,14 +144,14 @@ func TestCallLLM_AllAccountsLimitedMakesNoProviderCall(t *testing.T) {
 
 func systemNotices(t *testing.T, h *IdempotencyTestHelper, chatID string) []string {
 	t.Helper()
-	msgs, err := h.Repo().ListMessages(context.Background(), chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(context.Background(), chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	var out []string
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM {
 			continue
 		}
-		blocks, err := h.Repo().ListContentBlocks(context.Background(), m.ID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(context.Background(), m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil {
@@ -198,7 +198,7 @@ func TestCallLLM_DropsReasoningAnotherAccountProduced(t *testing.T) {
 	env.store.assignments[chat.ID+"|codex"] = "cx-b"
 	// A request that carries tools keeps reasoning parts; a tool-less one is
 	// flattened to text first, which would hide whether the strip ran.
-	activity := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil}).WithAccountRouting(env.routing)
+	activity := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil}).WithAccountRouting(env.routing)
 
 	input := callLLMInput(chat.ID, chat.ID, "gpt-5.6-sol@codex")
 	input.Node.GetCallLlm().ToolsConfig = &reliantv1.ToolsConfig{PreloadedTools: celStringListLiteral([]string{"view"})}

@@ -24,6 +24,13 @@ export interface TraceBuilds {
 
 const DEVICE_TYPES = new Set<string>(["desktop", "mobile", "tablet", "bot"]);
 
+/**
+ * The reliant release a server's binary was built as, beside service.version
+ * (which the platform may set to the train that deployed it): reliant's
+ * internal/telemetry AttrReleaseVersion.
+ */
+export const RELEASE_VERSION_KEY = "reliant.release.version";
+
 export function traceBuildsOf(spans: readonly Pick<Span, "resource" | "service">[]): TraceBuilds {
   let client: ClientInfo = NO_CLIENT;
   let frontendVersion = "";
@@ -53,9 +60,13 @@ export function traceBuildsOf(spans: readonly Pick<Span, "resource" | "service">
       }
     } else if (version) {
       const service = span.service || r["service.name"] || "";
-      backends.set(`${service}\u0000${version}`, { service, version });
+      const release = r[RELEASE_VERSION_KEY] ?? "";
+      const build: ServiceBuild = release && release !== version ? { service, version, release } : { service, version };
+      backends.set(`${service}\u0000${version}\u0000${build.release ?? ""}`, build);
     }
   }
-  const backendBuilds = [...backends.values()].sort((a, b) => a.service.localeCompare(b.service) || a.version.localeCompare(b.version));
+  const backendBuilds = [...backends.values()].sort(
+    (a, b) => a.service.localeCompare(b.service) || a.version.localeCompare(b.version) || (a.release ?? "").localeCompare(b.release ?? "")
+  );
   return { client, frontendService, frontendVersion, backendBuilds };
 }

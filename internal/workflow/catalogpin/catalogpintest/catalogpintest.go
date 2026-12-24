@@ -13,11 +13,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 )
 
-// New is a catalogpin.Service over repo's database with its own cache, as
-// each test's repository is its own database.
-func New(tb testing.TB, repo *db.Repo) catalogpin.Service {
+// New is a catalogpin.Service over a test's database with its own cache, as
+// each test's database is its own.
+func New(tb testing.TB, db catalogpin.DB) catalogpin.Service {
 	tb.Helper()
-	svc, err := catalogpin.NewInstrumented(catalogpin.Deps{DB: repo.ORM()})
+	svc, err := catalogpin.NewInstrumented(catalogpin.Deps{DB: db})
 	if err != nil {
 		tb.Fatalf("catalogpin.NewInstrumented: %v", err)
 	}
@@ -25,7 +25,7 @@ func New(tb testing.TB, repo *db.Repo) catalogpin.Service {
 }
 
 // Repo is catalogpin.WithRepo(repo, New(tb, repo)).
-func Repo(tb testing.TB, repo *db.Repo) catalogpin.Repo {
+func Repo(tb testing.TB, repo *db.TestDB) catalogpin.Repo {
 	tb.Helper()
 	return catalogpin.WithRepo(repo, New(tb, repo))
 }

@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // Repository is this package's own declaration of what the daemon gateway
-// reads and writes; mock_gen.go mocks it. *db.Repo satisfies it, and the
+// reads and writes; mock_gen.go mocks it. rowreads.Repo satisfies it, and the
 // composition root hands it to New.
 //
 // It lists the methods the handlers call directly, then embeds the role of
@@ -11,10 +11,13 @@ package tools_daemon
 
 import (
 	"context"
+	"net"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/memory"
+	"github.com/reliant-labs/reliant/internal/previewtunnel"
 	"github.com/reliant-labs/reliant/internal/projectfacts"
 )
 
@@ -208,4 +211,23 @@ type ProjectDaemons interface {
 // user_updates refetch). chatupdates.Service satisfies it.
 type UserRefetch interface {
 	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
+}
+
+// FileMemoryImporter imports the memory files agents wrote on a machine
+// (.claude/memory), as its config snapshot carries them, into the memory
+// store. memory.Service satisfies it.
+type FileMemoryImporter interface {
+	ImportFiles(ctx context.Context, req memory.ImportRequest) (*memory.ImportResult, error)
+}
+
+// PreviewTunnels is the gateway's preview tunnel registry.
+// *previewtunnel.Registry implements it.
+type PreviewTunnels interface {
+	// Attach serves a tunnel for daemonID over conn, replacing any older
+	// one on this replica.
+	Attach(daemonID, userID string, conn net.Conn) (*previewtunnel.Tunnel, error)
+	// Disconnect ends every tunnel this replica holds for daemonID.
+	Disconnect(daemonID, reason string) bool
+	// Draining reports whether the replica has begun to drain its tunnels.
+	Draining() bool
 }

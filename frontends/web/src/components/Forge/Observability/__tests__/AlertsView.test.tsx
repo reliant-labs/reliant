@@ -345,6 +345,24 @@ describe("notifications", () => {
     await waitFor(() => expect(screen.queryByTestId("obs-notifications-unread")).not.toBeInTheDocument());
   });
 
+  it("shows an outage as one entry, its alerts listed under it", async () => {
+    const user = userEvent.setup();
+    renderPanel(createFixtureApi(), { view: "overview" }, PROJECT);
+    await user.click(await screen.findByTestId("obs-notifications"));
+    const entry = within(screen.getByTestId("obs-notifications-popover")).getByTestId("obs-notification-n-uptime");
+    expect(entry).toHaveTextContent("UptimeCheckFailing");
+    expect(entry).toHaveTextContent("4 alerts, all resolved");
+    expect(within(entry).getByTestId("obs-notification-seen-n-uptime")).toHaveTextContent("3 deliveries");
+    expect(within(entry).queryByTestId("obs-notification-alerts-n-uptime")).not.toBeInTheDocument();
+    await user.click(within(entry).getByTestId("obs-notification-toggle-n-uptime"));
+    const alerts = within(entry).getByTestId("obs-notification-alerts-n-uptime");
+    expect(within(alerts).getAllByRole("listitem")).toHaveLength(4);
+    expect(alerts).toHaveTextContent("route-checkout returned 503");
+    expect(alerts).toHaveTextContent("and 1 more not listed");
+    // A lone alert is its own entry, with nothing to expand.
+    expect(screen.queryByTestId("obs-notification-toggle-n2")).not.toBeInTheDocument();
+  });
+
   it("takes the reader to what is firing", async () => {
     const user = userEvent.setup();
     const harness = renderPanel(createFixtureApi(), { view: "logs", q: "timeout" }, PROJECT);

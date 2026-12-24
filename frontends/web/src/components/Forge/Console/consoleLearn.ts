@@ -21,6 +21,7 @@ const BY_KIND: Partial<Record<string, LearnSection>> = {
   "obs-view": "observability",
   runbooks: "observability",
   runbook: "observability",
+  "status-page": "observability",
   dashboard: "dashboards",
   dashboards: "dashboards",
   storage: "storage",

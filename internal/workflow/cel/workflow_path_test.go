@@ -52,3 +52,23 @@ func TestWorkflowBranch_EmptyIsAValue(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "[]", got)
 }
+
+// workflow.continuation is a bool every expression can read: true for a run a
+// reply started after the chat's previous run closed, false otherwise, so an
+// entry route can send a follow-up somewhere other than the first run's work.
+func TestWorkflowContinuation_IsABool(t *testing.T) {
+	t.Parallel()
+	route := "workflow.continuation ? 'qa' : 'gather'"
+	for want, wc := range map[string]*model.WorkflowContext{
+		"qa":     {ID: "wf-1", Continuation: true},
+		"gather": {ID: "wf-1"},
+	} {
+		ctx := &WorkflowTemplateContext{Inputs: map[string]interface{}{}, Workflow: wc}
+		got, err := EvaluateTemplate("{{"+route+"}}", ctx)
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+		b, err := EvaluateBool("workflow.continuation", ctx)
+		require.NoError(t, err)
+		assert.Equal(t, wc.Continuation, b)
+	}
+}

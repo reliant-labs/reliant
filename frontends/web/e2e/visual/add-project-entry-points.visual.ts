@@ -7,7 +7,8 @@ const WORKSPACE = { overlays: ['project-pickers'] }
 test('Add project opens directly from the all-projects Overview', { tag: ['@desktop', '@mobile'] }, async ({ page }) => {
   await installHarness(page, WORKSPACE)
   await page.goto('/projects?projects=all')
-  const overview = page.getByTestId('projects-overview')
+  // The Projects page's Home: the blended Overview of every project, Add project in its header.
+  const overview = page.locator('[data-testid="projects-page"][data-mode="home"]')
   const add = overview.getByRole('button', { name: 'Add project' })
   await add.click()
   const dialog = page.getByRole('dialog', { name: 'Add project' })

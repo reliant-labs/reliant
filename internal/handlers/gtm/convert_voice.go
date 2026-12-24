@@ -118,5 +118,28 @@ func draftingBriefOut(b gtmsvc.DraftingBrief) *pb.GtmDraftingBrief {
 	for _, c := range b.Caps {
 		out.Caps = append(out.Caps, &pb.GtmBriefCap{Name: c.Name, Value: c.Value})
 	}
+	out.Outcomes = briefOutcomesOut(b.Outcomes)
+	return out
+}
+
+func briefOutcomesOut(o *gtmsvc.BriefOutcomes) *pb.GtmBriefOutcomes {
+	if o == nil {
+		return nil
+	}
+	out := &pb.GtmBriefOutcomes{Note: o.Note, Scope: o.Scope, Contacts: count32(o.Contacts), ChannelsNote: o.ChannelsNote}
+	for _, g := range o.Groups {
+		out.Groups = append(out.Groups, &pb.GtmOutcomeGroup{
+			Dimension: g.Dimension, Key: g.Key, TooFew: g.TooFew,
+			Sent: count32(g.Sent), Replied: count32(g.Replied), Meeting: count32(g.Meeting), NotAFit: count32(g.NotAFit),
+		})
+	}
+	for _, r := range o.Reasons {
+		out.Reasons = append(out.Reasons, &pb.GtmOutcomeReason{Source: r.Source, Text: r.Text})
+	}
+	for _, c := range o.Channels {
+		out.Channels = append(out.Channels, &pb.GtmOutcomeChannel{
+			UtmSource: c.UTMSource, ChannelId: c.ChannelID, TooFew: c.TooFew, VisitorDays: c.VisitorDays, Signups: c.Signups, Partial: c.Partial,
+		})
+	}
 	return out
 }

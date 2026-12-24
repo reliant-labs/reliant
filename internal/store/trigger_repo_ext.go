@@ -42,6 +42,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -51,6 +52,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
 
 // InsertTrigger stores a new trigger definition. The caller's CreatedAt and
@@ -62,7 +64,50 @@ func InsertTrigger(ctx context.Context, db orm.Context, t *core.Trigger) error {
 	}
 	// A trigger in a project scheduled for deletion is refused
 	// (project_schedule.go).
-	return projectDeletedError(CreateTrigger(ctx, db, row))
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if t.WorkflowTrigger != nil {
+			if err := lockActivationSlot(ctx, db, t, *t.WorkflowTrigger); err != nil {
+				return err
+			}
+		}
+		return projectDeletedError(CreateTrigger(ctx, db, row))
+	})
+}
+
+// activationWorkflowKey matches the workflow identity used by EnableWorkflow.
+func activationWorkflowKey(ref string) string {
+	ref = strings.TrimSpace(ref)
+	if strings.HasPrefix(ref, "builtin://") {
+		return strings.ToLower(ref)
+	}
+	return workflowref.ProjectSlug(ref)
+}
+
+// lockActivationSlot serializes adoption with explicit creation and editing.
+// Explicit actions may share a declaration; only adoption checks for a collision.
+func lockActivationSlot(ctx context.Context, db orm.Context, t *core.Trigger, name string) error {
+	key, err := json.Marshal([]string{"activation-slot", t.UserID, t.ProjectID, activationWorkflowKey(t.Workflow), name})
+	if err != nil {
+		return err
+	}
+	_, err = db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, string(key)).Exec(ctx)
+	return err
+}
+
+// activationSlotFree must be called after locking, in READ COMMITTED, so its
+// existence check sees a competing writer's commit after waiting for the lock.
+func activationSlotFree(ctx context.Context, db orm.Context, t *core.Trigger, name string) (bool, error) {
+	rows, err := ListTrigger(ctx, db, orm.WhereEq(TriggerFieldUserID, t.UserID),
+		orm.WhereEq(TriggerFieldProjectID, t.ProjectID), orm.WhereEq(TriggerFieldWorkflowTrigger, name))
+	if err != nil {
+		return false, err
+	}
+	for _, row := range rows {
+		if row.ID != t.ID && activationWorkflowKey(row.Workflow) == activationWorkflowKey(t.Workflow) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // namedTrigger is a triggers row with the display names its reads join in.
@@ -412,6 +457,67 @@ func SetTriggerProjection(ctx context.Context, db orm.Context, id string, p core
 	return nil
 }
 
+// UpgradeTriggerActivation moves activation id off the declared trigger from
+// onto up.WorkflowTrigger (core.TriggerUpgrade), only while it still
+// activates from: a second upgrader, or an edit that re-activated it, wins,
+// and this reports false and writes nothing. The config keeps the row's own
+// installation binding, as a projection does.
+func UpgradeTriggerActivation(ctx context.Context, db orm.Context, id, from string, up core.TriggerUpgrade) (bool, error) {
+	if id == "" || from == "" || up.WorkflowTrigger == "" {
+		return false, errors.New("trigger ID, its current and its new declared trigger are required")
+	}
+	params, err := triggerJSONObject(up.Params)
+	if err != nil {
+		return false, err
+	}
+	var conn *string
+	if up.ConnectionID != "" {
+		conn = &up.ConnectionID
+	}
+	var moved bool
+	err = db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		moved = false
+		t, err := GetTrigger(ctx, db, id)
+		if errors.Is(err, core.ErrTriggerNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := lockActivationSlot(ctx, db, t, up.WorkflowTrigger); err != nil {
+			return err
+		}
+		free, err := activationSlotFree(ctx, db, t, up.WorkflowTrigger)
+		if err != nil || !free {
+			return err
+		}
+		cfg := string(triggerConfigJSON(up.Projection.Config))
+		res, err := db.Bun().NewUpdate().Model((*Trigger)(nil)).
+			Set(projectionConfigSQL, cfg, cfg, core.ActivationInstallationKey, core.ActivationInstallationKey,
+				core.ActivationInstallationKey, core.ActivationInstallationKey, cfg).
+			Set("filter = ?", up.Projection.Filter).
+			Set("workflow_trigger = ?", up.WorkflowTrigger).
+			Set("kind = ?", up.Kind).
+			Set("connection_id = ?", conn).
+			Set("params = ?::jsonb", string(params)).
+			Set("updated_at = NOW()").
+			Where("id = ?", id).
+			Where("workflow_trigger = ?", from).
+			Where("updated_at = ?", up.ExpectedUpdatedAt).
+			Exec(ctx)
+		if err != nil {
+			return fmt.Errorf("failed to upgrade trigger activation: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		moved = n > 0
+		return nil
+	})
+	return moved, err
+}
+
 // projectionConfigSQL is the new config: the projection without any
 // "installation", plus the row's own "installation" when it has one. A
 // projection that is not an object is stored as it is.
@@ -486,6 +592,34 @@ func ListIntegrationTriggers(ctx context.Context, db orm.Context, integration st
 		out = append(out, route)
 	}
 	return out, nil
+}
+
+// listOrgIntegrationTriggersSQL is one org's ENABLED triggers of one
+// integration whose connection is live and active (the routing join above),
+// for a control-plane doorbell that names the org.
+var listOrgIntegrationTriggersSQL = `SELECT ` + columnsOf[Trigger]("t") + `
+FROM triggers t
+JOIN connections c
+	ON c.id = t.connection_id
+	AND ((c.owner_kind = 'user' AND c.user_id = t.user_id)
+		OR (c.owner_kind = 'org' AND c.org_id = t.org_id))
+	AND c.deleted_at IS NULL
+	AND c.status = 'active'
+WHERE t.kind = 'integration'
+	AND t.enabled
+	AND t.config ->> 'integration' = ?0::text
+	AND t.org_id = ?1::text
+ORDER BY t.id`
+
+// ListOrgIntegrationTriggers lists the enabled triggers of one integration
+// in one org whose connection is live and active, with their source config:
+// what a doorbell for that org asks to poll now.
+func ListOrgIntegrationTriggers(ctx context.Context, db orm.Context, integration, orgID string) ([]*core.Trigger, error) {
+	var rows []*Trigger
+	if err := db.Bun().NewRaw(listOrgIntegrationTriggersSQL, integration, orgID).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("list the org's integration triggers: %w", err)
+	}
+	return triggersToCore(rows)
 }
 
 // listAccessRoutedTriggersSQL is every enabled integration trigger of one

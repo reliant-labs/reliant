@@ -109,6 +109,15 @@ type Deps struct {
 	Catalog IntegrationCatalog
 	// forge:optional-dep
 	Intake EventIntake
+	// Matches and RecentEvents preview an integration trigger against its
+	// source's newest events (PreviewTriggerMatches): RecentEvents reads them
+	// as the caller, Matches judges them with the intake's own code. Without
+	// either the preview reads no events and says so; the filter is still
+	// type-checked.
+	// forge:optional-dep
+	Matches MatchPreviews
+	// forge:optional-dep
+	RecentEvents RecentEventsSource
 	// Access holds the access refresher of each integration whose events
 	// are access-gated, keyed by integration id. A trigger of one needs no
 	// saved connection (its token may be delegated), and writing or
@@ -176,6 +185,20 @@ type Deps struct {
 	// them to the run, which never falls back from an unusable one.
 	// forge:optional-dep
 	NamedConnections NamedConnections
+
+	// BriefChoices records what was decided about a person's daily brief
+	// (daily_brief.go): ChooseDailyBrief writes it, pausing or deleting the
+	// brief writes "off", and EnsureDefaultBrief turns the brief on only for
+	// a person with none. Nil records nothing and turns nothing on.
+	// forge:optional-dep
+	BriefChoices BriefChoices
+	// BriefProjects picks the project EnsureDefaultBrief turns the brief on
+	// in: the person's most recently active. Nil turns nothing on.
+	// forge:optional-dep
+	BriefProjects BriefProjects
+	// BriefNotices tells a person, once, that their brief was turned on.
+	// forge:optional-dep
+	BriefNotices BriefNotices
 }
 
 // OrgGitHubApps names an org's linked GitHub App installations.
@@ -208,20 +231,21 @@ type AutomationTokens interface {
 
 // TemporalBackend is the Syncer and FireStarter over a Temporal client:
 // schedules converge onto its Schedules and fires start on taskQueue, and an
-// integration polled reports true for gets a poll schedule (nil polls none).
+// integration pollers has gets a poll schedule (nil polls none), polled at
+// once while the trigger has no cursor in state to resume from.
 //
 // A nil client, a deployment without Temporal, returns nil interfaces. That
 // is the point of building them here: a nil *triggers.Backend assigned to
 // Deps.Syncer is a non-nil interface holding a nil pointer, which passes
 // the handlers' nil checks and panics on the first write. New does not
 // unwrap one, so every composition builds Syncer and Fires through here.
-func TemporalBackend(temporalClient client.Client, repo triggers.Repo, taskQueue string, polled func(integration string) bool) (Syncer, FireStarter) {
+func TemporalBackend(temporalClient client.Client, repo triggers.Repo, taskQueue string, pollers triggers.Pollers, state triggers.PollState) (Syncer, FireStarter) {
 	if temporalClient == nil {
 		return nil, nil
 	}
 	backend := triggers.NewBackend(temporalClient.ScheduleClient(), temporalClient, repo, taskQueue)
-	if polled != nil {
-		backend.WithPolledIntegrations(polled)
+	if pollers != nil {
+		backend.WithPollers(pollers, state)
 	}
 	return backend, backend
 }

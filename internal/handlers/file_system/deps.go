@@ -1,7 +1,7 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository;
-// daemonplacement.Records satisfies Placement.
+// needs from its Deps; mock_gen.go mocks them. store.ChatsWithActivityExtStore
+// satisfies Repository; daemonplacement.Records satisfies Placement.
 package file_system
 
 import (
@@ -11,8 +11,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// Repository is the slice of *db.Repo the filesystem handlers use: the chat
-// a request names. With Placement it resolves a request's workspace
+// Repository is what the filesystem handlers read: the chat a request
+// names. With Placement it resolves a request's workspace
 // (filepreview.ResolveBasePath) and its machine (daemonplacement).
 type Repository interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)

@@ -108,7 +108,7 @@ func controlPlane(t *testing.T, tickets secretexec.Store) *httptest.Server {
 
 type fixture struct {
 	svc      *Service
-	repo     *db.Repo
+	repo     *db.TestDB
 	chatID   string
 	daemonID string
 	dir      string
@@ -125,8 +125,8 @@ func newFixture(t *testing.T) *fixture {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID, chatID, daemonID := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/p", CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "c", ProjectID: projectID, UserID: owner, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/p", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, Title: "c", ProjectID: projectID, UserID: owner, CreatedAt: now, UpdatedAt: now}))
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: owner}))
 
 	tickets := store.NewSecretExecTicketExtStore(repo.ORM())
@@ -139,7 +139,7 @@ func newFixture(t *testing.T) *fixture {
 	cat := &catalog{}
 	svc := NewTestSecretExec(t, WithSecretExecDeps(Deps{
 		Logger: slog.Default(), Config: &config.Config{},
-		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Daemons: store.NewDaemonExtStore(repo.ORM()), Closer: approvalclose.NewFromRepo(repo), Tickets: tickets,
 		Catalogs: cat, Resolver: resolver,
 	}))
@@ -394,7 +394,7 @@ func TestStaleSweepClosesACLICardOnlyPastItsDeadline(t *testing.T) {
 	require.NoError(t, err)
 	id := resp.GetApprovalId()
 	wfID := uuid.NewString()
-	require.NoError(t, f.repo.CreateWorkflow(ctx, &db.Workflow{ID: wfID, ChatID: f.chatID, WorkflowName: "chat", Thread: "/main", Status: db.Active()}))
+	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{ID: wfID, ChatID: f.chatID, WorkflowName: "chat", Thread: "/main", Status: db.Active()}))
 	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE workflows SET state=3, stop_reason=1 WHERE id=?`, wfID).Exec(ctx)
 	require.NoError(t, err)
 	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE chats SET workflow_id=? WHERE id=?`, wfID, f.chatID).Exec(ctx)

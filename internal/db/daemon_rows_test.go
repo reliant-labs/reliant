@@ -14,7 +14,7 @@ import (
 // this package cannot import. Each helper takes the repository as its second
 // argument and otherwise reads like the method it stands in for.
 
-func upsertDaemon(ctx context.Context, r *Repo, d *Daemon) error {
+func upsertDaemon(ctx context.Context, r *TestDB, d *Daemon) error {
 	now := time.Now().UTC()
 	createdAt := d.CreatedAt
 	if createdAt.IsZero() {
@@ -27,7 +27,7 @@ func upsertDaemon(ctx context.Context, r *Repo, d *Daemon) error {
 	return err
 }
 
-func upsertDaemonAttachment(ctx context.Context, r *Repo, att *DaemonAttachment) error {
+func upsertDaemonAttachment(ctx context.Context, r *TestDB, att *DaemonAttachment) error {
 	now := time.Now().UTC()
 	if att.AttachedAt.IsZero() {
 		att.AttachedAt = now
@@ -42,30 +42,30 @@ func upsertDaemonAttachment(ctx context.Context, r *Repo, att *DaemonAttachment)
 	return err
 }
 
-func applyDaemonLifecycle(ctx context.Context, r *Repo, lc DaemonLifecycleUpdate) (bool, error) {
+func applyDaemonLifecycle(ctx context.Context, r *TestDB, lc DaemonLifecycleUpdate) (bool, error) {
 	return store.ApplyDaemonLifecycle(ctx, r.ORM(), lc)
 }
 
-func listDaemonsByUserID(ctx context.Context, r *Repo, userID string) ([]*Daemon, error) {
+func listDaemonsByUserID(ctx context.Context, r *TestDB, userID string) ([]*Daemon, error) {
 	return store.ListDaemonsByUserID(ctx, r.ORM(), userID)
 }
 
-func daemonLastSeenAt(ctx context.Context, r *Repo, userID, daemonID string) (time.Time, error) {
+func daemonLastSeenAt(ctx context.Context, r *TestDB, userID, daemonID string) (time.Time, error) {
 	return store.DaemonLastSeenAt(ctx, r.ORM(), userID, daemonID)
 }
 
-func deleteStaleDaemonAttachments(ctx context.Context, r *Repo, olderThan time.Duration) (int64, error) {
+func deleteStaleDaemonAttachments(ctx context.Context, r *TestDB, olderThan time.Duration) (int64, error) {
 	return store.DeleteStaleDaemonAttachments(ctx, r.ORM(), time.Now().UTC().Add(-olderThan))
 }
 
-func isDaemonIDAttached(ctx context.Context, r *Repo, daemonID string, staleThreshold time.Duration) (bool, error) {
+func isDaemonIDAttached(ctx context.Context, r *TestDB, daemonID string, staleThreshold time.Duration) (bool, error) {
 	return store.IsDaemonIDAttached(ctx, r.ORM(), daemonID, time.Now().UTC().Add(-staleThreshold))
 }
 
-func listAllDaemonAttachments(ctx context.Context, r *Repo) ([]*DaemonAttachment, error) {
+func listAllDaemonAttachments(ctx context.Context, r *TestDB) ([]*DaemonAttachment, error) {
 	return store.ListAllDaemonAttachments(ctx, r.ORM())
 }
 
-func listFreshDaemonAttachmentsForUser(ctx context.Context, r *Repo, userID string, staleThreshold time.Duration) ([]*DaemonAttachment, error) {
+func listFreshDaemonAttachmentsForUser(ctx context.Context, r *TestDB, userID string, staleThreshold time.Duration) ([]*DaemonAttachment, error) {
 	return store.ListFreshDaemonAttachmentsForUser(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
 }

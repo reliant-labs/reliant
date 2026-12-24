@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
@@ -26,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -91,11 +94,11 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 	userID := "stuck-user-" + uuid.NewString()
 	projectID := "stuck-project-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Stuck Project", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "main", Path: t.TempDir(), Branch: "main", BaseBranch: "main",
 		ProjectID: projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -114,7 +117,7 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 	require.NoError(t, triggertest.Create(ctx, repo, trigger))
 
 	starter := &switchableStarter{}
-	firer := triggers.NewFirer(triggers.NewStores(repo), launch.New(launch.Deps{Store: catalogpintest.Repo(t, repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: discardRunRecorder{}, TaskQueue: "test-queue"}))
+	firer := triggers.NewFirer(triggers.NewStores(repo), launch.New(launch.Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: discardRunRecorder{}, TaskQueue: "test-queue"}))
 	fireAt := func(day int) triggers.FireRequest {
 		scheduled := time.Date(2026, 1, day, 9, 0, 0, 0, time.UTC)
 		return triggers.FireRequest{
@@ -135,7 +138,7 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, ev.ChatID)
 	stuckChat := *ev.ChatID
-	stillPending, err := repo.ClaimWorkflowStart(ctx, stuckChat)
+	stillPending, err := rowreads.WorkflowsOf(repo).ClaimWorkflowStart(ctx, stuckChat)
 	require.NoError(t, err)
 	require.True(t, stillPending)
 
@@ -144,11 +147,11 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 	require.Equal(t, string(core.TriggerEventSkipped), skipped.Outcome,
 		"inside the bound the stuck fire reads as a start in flight: %+v", skipped)
 
-	reconciler := New(Deps{Store: catalogpintest.Repo(t, repo), Messages: repo, RunEvents: runevents.NewStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), PendingApprovals: store.NewApprovalExtStore(repo.ORM()), ToolCalls: store.NewToolCallExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Daemons: store.NewDaemonExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), Orphans: store.NewAgentMessageExtStore(repo.ORM())})
+	reconciler := New(Deps{Store: catalogpintest.Repo(t, repo), Messages: messagewrite.Over(repo), RunEvents: runevents.NewStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), PendingApprovals: store.NewApprovalExtStore(repo.ORM()), ToolCalls: store.NewToolCallExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Daemons: store.NewDaemonExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), Orphans: store.NewAgentMessageExtStore(repo.ORM())})
 
 	// Inside the bound the reconciler leaves it alone: it may yet start.
 	_, _ = reconciler.ReconcileRunningWorkflows(ctx)
-	roots, err := repo.ListRootWorkflows(ctx, stuckChat)
+	roots, err := rowreads.WorkflowsOf(repo).ListRootWorkflows(ctx, stuckChat)
 	require.NoError(t, err)
 	require.Nil(t, roots[0].StartFailedAt, "a launch younger than the bound must not be judged stranded")
 
@@ -159,7 +162,7 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 	_, err = raw.ExecContext(ctx, `UPDATE trigger_events SET created_at = $1 WHERE chat_id = $2`, backdate, stuckChat)
 	require.NoError(t, err)
 	_, _ = reconciler.ReconcileRunningWorkflows(ctx)
-	roots, err = repo.ListRootWorkflows(ctx, stuckChat)
+	roots, err = rowreads.WorkflowsOf(repo).ListRootWorkflows(ctx, stuckChat)
 	require.NoError(t, err)
 	require.Equal(t, core.Pending(), roots[0].Status)
 	require.NotNil(t, roots[0].StartFailedAt, "the reconciler must record the stuck start as failed")
@@ -168,7 +171,7 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, string(core.TriggerEventLaunched), recovered.Outcome, "%+v", recovered)
 	assert.Equal(t, 1, starter.starts)
-	roots, err = repo.ListRootWorkflows(ctx, stuckChat)
+	roots, err = rowreads.WorkflowsOf(repo).ListRootWorkflows(ctx, stuckChat)
 	require.NoError(t, err)
 	assert.Equal(t, core.Failed(), roots[0].Status, "the fire that launched must abandon the stuck one")
 }

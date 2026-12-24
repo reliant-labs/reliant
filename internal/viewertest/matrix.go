@@ -62,6 +62,19 @@ var Matrix = map[string]Viewer{
 	// (dev-docs/design/agent-analytics.md §2.2, D4).
 	"reliant.v1.ChatTraceService/GetChatTrace": Answered,
 
+	// Memory read in a chat as its agent would: a viewer reads the shared
+	// chat's team memory, never anyone's personal facts (memory.ScopeFor is
+	// a registered viewer read site, MEMORY_DESIGN.md §3.2).
+	"reliant.v1.MemoryService/Recall":       Answered,
+	"reliant.v1.MemoryService/ListMemories": Answered,
+	// Writing memory from a chat is acting in it: its owner and reply
+	// members only.
+	"reliant.v1.MemoryService/Remember":      AsOutsider,
+	"reliant.v1.MemoryService/Revise":        AsOutsider,
+	"reliant.v1.MemoryService/ResolveReview": AsOutsider,
+	// Forgetting what a chat taught is acting in it, too.
+	"reliant.v1.MemoryService/ForgetChatMemories": AsOutsider,
+
 	"reliant.v1.StreamingService/StreamChatUpdates": Stream,
 	"reliant.v1.StreamingService/StreamUserUpdates": Stream,
 
@@ -81,6 +94,8 @@ var Matrix = map[string]Viewer{
 	// a viewer the chat's waits read-only (Answered), cancel staying with
 	// the owner and reply-capable members.
 	"reliant.v1.WaitService/ListWaits":                      AsOutsider,
+	"reliant.v1.LightToolService/ListLightTools":            AsOutsider,
+	"reliant.v1.LightToolService/RunLightTool":              AsOutsider,
 	"reliant.v1.ApprovalService/ListApprovalsByChat":        AsOutsider,
 	"reliant.v1.BackgroundService/ListProcesses":            AsOutsider,
 	"reliant.v1.ChatService/AdoptChat":                      AsOutsider,
@@ -108,6 +123,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.ChatService/RetryUsageLimitWait":            AsOutsider,
 	"reliant.v1.ChatService/RunNow":                         AsOutsider,
 	"reliant.v1.ChatService/SearchChats":                    AsOutsider,
+	"reliant.v1.ChatService/AppendVoiceTranscript":          AsOutsider,
 	"reliant.v1.ChatService/SendAgentMessage":               AsOutsider,
 	"reliant.v1.ChatService/SendMessage":                    AsOutsider,
 	"reliant.v1.ChatService/SetChatDaemon":                  AsOutsider,
@@ -240,6 +256,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.SettingsService/UpdateSetting":                       AsOutsider,
 	"reliant.v1.TaskService/CreateTask":                              AsOutsider,
 	"reliant.v1.TaskService/ListReadyTasks":                          AsOutsider,
+	"reliant.v1.TriggerService/ChooseDailyBrief":                     AsOutsider,
 	"reliant.v1.TriggerService/DisableWorkflow":                      AsOutsider,
 	"reliant.v1.TriggerService/DraftAutomation":                      AsOutsider,
 	"reliant.v1.TriggerService/EnableWorkflow":                       AsOutsider,
@@ -247,6 +264,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.TriggerService/ListReplayEvents":                     AsOutsider,
 	"reliant.v1.TriggerService/ListTriggers":                         AsOutsider,
 	"reliant.v1.TriggerService/PreviewReplay":                        AsOutsider,
+	"reliant.v1.TriggerService/PreviewTriggerMatches":                AsOutsider,
 
 	"reliant.v1.WorkflowService/CopyWorkflow":        AsOutsider,
 	"reliant.v1.WorkflowService/CreateWorkflowDraft": AsOutsider,

@@ -143,13 +143,8 @@ service WorktreeService {
     };
   }
   // forge:custom — authorizes through the project; retains legacy main-worktree repair during stage one
-  // Declared NO_SIDE_EFFECTS though that repair writes: it creates the main
-  // worktree only for a project with none (archived included) and re-lists
-  // after a concurrent insert, so a repeat converges on the same rows, and no
-  // reliant client enables Connect's useHttpGet.
-  rpc ListWorktrees(ListWorktreesRequest) returns (ListWorktreesResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
-  }
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: repairs projects without worktrees by creating a persisted main worktree
+  rpc ListWorktrees(ListWorktreesRequest) returns (ListWorktreesResponse) {}
   // ListArchivedWorktrees pages through the project's archived workspaces,
   // most recently archived first. Archived workspaces are never part of
   // ListWorktrees: only the archived view asks for them.

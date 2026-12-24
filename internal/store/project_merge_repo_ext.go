@@ -405,6 +405,30 @@ var projectMergeColumns = []projectMergeColumn{
 		why: "Per-run attention receipts, read with their incident (attention_incidents).",
 	},
 	{
+		table: "memory_items", column: "project_id", policy: projectMergeDedupe,
+		why: "Project and repo memory is the project's: the two rows are one project, so its facts and their " +
+			"history move (the one re-pointing of a fact's project, which is otherwise immutable). A live " +
+			"source fact the target already holds for the same author, scope, namespace and repo is " +
+			"superseded by the target's, so the dedupe index holds and the lineage says where it went.",
+		steps: []string{
+			`UPDATE memory_items s SET status = 'superseded', retired_at = NOW(), updated_at = NOW(), superseded_by = t.id
+			FROM memory_items t
+			WHERE s.project_id = ?0 AND t.project_id = ?1
+			  AND s.status IN ('candidate', 'active') AND t.status IN ('candidate', 'active')
+			  AND t.owner_user_id = s.owner_user_id AND t.scope = s.scope AND t.namespace = s.namespace
+			  AND COALESCE(t.repo_key, '') = COALESCE(s.repo_key, '') AND t.content_hash = s.content_hash`,
+			`UPDATE memory_items SET project_id = ?1, updated_at = NOW() WHERE project_id = ?0`,
+		},
+		other: true,
+	},
+	{
+		table: "memory_episodes", column: "project_id", policy: projectMergeMove,
+		why: "A thread digest's project is a filter, never a grant (episodes are authorised through their " +
+			"chat, which moves): it follows its chat to the target.",
+		steps: []string{`UPDATE memory_episodes SET project_id = ?1, updated_at = NOW() WHERE project_id = ?0`},
+		other: true,
+	},
+	{
 		table: "trigger_events", column: "capacity_project_id", policy: projectMergeLeave,
 		why: "forge:immutable: the capacity bucket a firing was admitted to. A firing of the source that " +
 			"still holds or waits for capacity refuses the merge; released ones are history.",

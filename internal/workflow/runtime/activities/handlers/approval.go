@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalkind"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 )
@@ -316,7 +317,7 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	//   - the idempotency read is outside the transaction, and entity_id is
 	//     UNIQUE (approvals_entity_id_key), so a duplicate insert fails;
 	//   - each counter allocation is one UPDATE whose row lock orders the
-	//     sequence numbers by commit (Repo.CreateChatUpdate);
+	//     sequence numbers by commit (chatupdates.Service.CreateChatUpdate);
 	//   - unread=true is an idempotent UPDATE that writes (and row-locks)
 	//     the chat only when the flag is not already set, so N siblings do
 	//     not queue on the chats row once the first has committed it;
@@ -330,7 +331,7 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	//     waited on the update counter this transaction holds, and a turn's
 	//     14 approvals deadlocked in prod (store.LockChatForRunEvent).
 	// The full attempt budget keeps the Repo ladder (a deadlock, 40P01).
-	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
+	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := a.writes.CreateApproval(txCtx, approval); err != nil {
 			return fmt.Errorf("failed to create approval: %w", err)
 		}

@@ -179,6 +179,10 @@ export interface WireRunSummary {
   forgeVersion: string;
   uploadedBy: string;
   createdAt?: Timestamp;
+  event?: string;
+  resources?: { cpuUserMs: bigint; cpuSystemMs: bigint; maxRssKb: bigint };
+  host?: string;
+  noTests?: boolean;
 }
 
 export interface WireReleaseMarker {
@@ -612,6 +616,11 @@ export function runOf(r: WireRunSummary): TestRun {
     forgeVersion: r.forgeVersion,
     uploadedBy: r.uploadedBy,
     createdMs: ms(r.createdAt),
+    // A server before these fields sends none: no event, no host, a lane with tests, no CPU.
+    event: r.event ?? "",
+    host: r.host ?? "",
+    noTests: r.noTests ?? false,
+    resources: r.resources ? { cpuUserMs: n(r.resources.cpuUserMs), cpuSystemMs: n(r.resources.cpuSystemMs), maxRssKb: n(r.resources.maxRssKb) } : null,
   };
 }
 

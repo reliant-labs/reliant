@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/prpolicy"
 	"github.com/reliant-labs/reliant/internal/serveraction"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -122,7 +123,7 @@ func (s *Service) Checked(ctx context.Context, req *serveraction.Request) (*serv
 	key := inv.ExecutionKey
 
 	var result *serveraction.Result
-	err = s.deps.Store.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err = s.deps.Store.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		fixes, err := s.attempts(ctx, p.rec.ID, core.PipelineAttemptFix, attemptFix)
 		if err != nil {
 			return err

@@ -15,13 +15,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-func attentionChat(t *testing.T, r *Repo, id string) {
+func attentionChat(t *testing.T, r *TestDB, id string) {
 	t.Helper()
 	createActivityTestChat(t, r, id)
 	recordLaunchEvent(t, r, id, core.TriggerEventKindSchedule, nil, time.Now().UTC())
 }
 
-func attentionApply(t *testing.T, r *Repo, u core.AttentionUpdate) core.AttentionResult {
+func attentionApply(t *testing.T, r *TestDB, u core.AttentionUpdate) core.AttentionResult {
 	t.Helper()
 	result, err := applyAttentionUpdateRC(context.Background(), r, u)
 	require.NoError(t, err)
@@ -29,9 +29,9 @@ func attentionApply(t *testing.T, r *Repo, u core.AttentionUpdate) core.Attentio
 	return result
 }
 
-func attentionList(t *testing.T, r *Repo) []*core.AttentionIncident {
+func attentionList(t *testing.T, r *TestDB) []*core.AttentionIncident {
 	t.Helper()
-	items, err := r.ListAttentionIncidents(context.Background(), "test-user")
+	items, err := store.ListAttentionIncidents(context.Background(), r.ORM(), "test-user")
 	require.NoError(t, err)
 	return items
 }
@@ -210,7 +210,7 @@ func TestAttentionOwnershipAndKeyIsolation(t *testing.T) {
 	base.State = "resolved"
 	attentionApply(t, r, base)
 	require.Len(t, attentionList(t, r), 1, "unrelated key never resolves")
-	other, err := r.ListAttentionIncidents(ctx, "other-user")
+	other, err := store.ListAttentionIncidents(ctx, r.ORM(), "other-user")
 	require.NoError(t, err)
 	require.Empty(t, other)
 	// Existing chat with mismatched project owner is not a valid identity.
@@ -232,9 +232,9 @@ func TestAttentionScopeIdentityAndNanosecondFence(t *testing.T) {
 	ctx := context.Background()
 	at := time.Now().UTC()
 	for _, scope := range []struct{ project, user string }{{"project-a", "test-user"}, {"project-b", "test-user"}, {"project-c", "other-user"}} {
-		require.NoError(t, r.CreateProject(ctx, &Project{ID: scope.project, UserID: scope.user, Name: scope.project, Path: "/tmp/" + scope.project, CreatedAt: at, UpdatedAt: at, LastActive: at}))
+		require.NoError(t, store.InsertProject(ctx, r.ORM(), &Project{ID: scope.project, UserID: scope.user, Name: scope.project, Path: "/tmp/" + scope.project, CreatedAt: at, UpdatedAt: at, LastActive: at}))
 		chat := "chat-" + scope.project
-		require.NoError(t, r.CreateChat(ctx, &Chat{ID: chat, UserID: scope.user, ProjectID: scope.project, Title: chat, State: 2, CreatedAt: at, UpdatedAt: at, LastActive: at}))
+		require.NoError(t, store.InsertChat(ctx, r.ORM(), &Chat{ID: chat, UserID: scope.user, ProjectID: scope.project, Title: chat, State: 2, CreatedAt: at, UpdatedAt: at, LastActive: at}))
 		_, err := store.InsertTriggerEventIfAbsent(ctx, r.ORM(), &core.TriggerEvent{ID: "event-" + chat, ChatID: &chat, UserID: scope.user, Kind: core.TriggerEventKindSchedule, DedupeKey: chat, OccurredAt: at, CreatedAt: at, Outcome: core.TriggerEventLaunched})
 		require.NoError(t, err)
 		setTestChatOrigin(t, r, chat, core.ChatOriginAutomation)
@@ -243,7 +243,7 @@ func TestAttentionScopeIdentityAndNanosecondFence(t *testing.T) {
 	mine := attentionList(t, r)
 	require.Len(t, mine, 2)
 	require.NotEqual(t, mine[0].ProjectID, mine[1].ProjectID)
-	other, err := r.ListAttentionIncidents(ctx, "other-user")
+	other, err := store.ListAttentionIncidents(ctx, r.ORM(), "other-user")
 	require.NoError(t, err)
 	require.Len(t, other, 1)
 	require.Equal(t, "project-c", other[0].ProjectID)
@@ -251,7 +251,7 @@ func TestAttentionScopeIdentityAndNanosecondFence(t *testing.T) {
 	mine = attentionList(t, r)
 	require.Len(t, mine, 1)
 	require.Equal(t, "project-b", mine[0].ProjectID)
-	other, err = r.ListAttentionIncidents(ctx, "other-user")
+	other, err = store.ListAttentionIncidents(ctx, r.ORM(), "other-user")
 	require.NoError(t, err)
 	require.Len(t, other, 1, "another tenant cannot be resolved by same-key success")
 }

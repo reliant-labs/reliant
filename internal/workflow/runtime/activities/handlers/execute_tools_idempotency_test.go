@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -108,7 +109,7 @@ func (m *mockToolExecutor) Reset() {
 func createTestToolCallBlock(
 	ctx context.Context,
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	messageID string,
 	toolCallID string,
 	toolName string,
@@ -125,7 +126,7 @@ func createTestToolCallBlock(
 		ToolName:   &toolName,
 		ToolInput:  &toolInput,
 	}
-	err := repo.CreateContentBlock(ctx, block)
+	err := messagewrite.Over(repo).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 	return block
 }
@@ -134,7 +135,7 @@ func createTestToolCallBlock(
 func createTestMessage(
 	ctx context.Context,
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	chatID string,
 	threadID string,
 	contextWindowID string,
@@ -142,7 +143,7 @@ func createTestMessage(
 	ordinal int64,
 ) *db.Message {
 	messageID := uuid.New().String()
-	_, seq, err := repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(t, err)
 	msg := &db.Message{
 		ID:              messageID,
@@ -153,7 +154,7 @@ func createTestMessage(
 		Ordinal:         ordinal,
 		Seq:             seq,
 	}
-	err = repo.CreateMessage(ctx, msg)
+	err = messagewrite.Over(repo).CreateMessage(ctx, msg)
 	require.NoError(t, err)
 	return msg
 }
@@ -552,7 +553,7 @@ func TestExecuteToolsActivity_InvalidBlockType(t *testing.T) {
 		Content:    &textContent,
 		ToolCallID: &toolCallID, // Set so we can find it
 	}
-	err := h.Repo().CreateContentBlock(ctx, block)
+	err := messagewrite.Over(h.Repo()).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 
 	mockExecutor := newMockToolExecutor()
@@ -623,7 +624,7 @@ func TestExecuteToolsActivity_IncompleteToolCallBlock(t *testing.T) {
 		ToolInput:  &toolInput,
 		// ToolName is nil - incomplete!
 	}
-	err := h.Repo().CreateContentBlock(ctx, block)
+	err := messagewrite.Over(h.Repo()).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 
 	mockExecutor := newMockToolExecutor()

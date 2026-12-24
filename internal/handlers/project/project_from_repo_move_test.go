@@ -31,14 +31,14 @@ func fromRepoCtx() (context.Context, string) {
 
 // seedMultiRepoProject is a project with a root repository and two nested
 // ones, one of which has no remote.
-func seedMultiRepoProject(t *testing.T, ctx context.Context, repo *db.Repo, userID, rootRemote string) *db.Project {
+func seedMultiRepoProject(t *testing.T, ctx context.Context, repo *db.TestDB, userID, rootRemote string) *db.Project {
 	t.Helper()
 	now := time.Now().UTC()
 	p := &db.Project{
 		ID: uuid.NewString(), Name: "reliant-labs-" + uuid.NewString()[:8], Path: "/Users/me/src/reliant-labs",
 		UserID: userID, IsGitRepo: true, RemoteURL: &rootRemote, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, repo.CreateProject(ctx, p))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 	forgeRemote := "git@github.com:reliant-labs/forge.git"
 	for _, r := range []*core.Repo{
 		{ID: uuid.NewString(), ProjectID: p.ID, Name: p.Name, RemoteURL: &rootRemote},
@@ -99,7 +99,7 @@ func TestCreateProjectFromRepo_FindsTheProjectUnderAnotherSpellingOfItsRemote(t 
 	require.NoError(t, err)
 	assert.Equal(t, p.ID, resp.Msg.GetProject().GetId(), "the same repository over HTTPS must find the SSH project, not make a second one")
 
-	projects, err := repo.ListProjects(ctx, db.ProjectFilters{UserID: userID})
+	projects, err := rowreads.Of(repo).ListProjects(ctx, db.ProjectFilters{UserID: userID})
 	require.NoError(t, err)
 	assert.Len(t, projects, 1)
 	// What is stored is left as it was: nothing is rewritten.
@@ -144,7 +144,7 @@ func TestMachineProjectsDir_ADaemonStartedInsideACheckoutUsesItsParent(t *testin
 	laptop := "laptop-" + uuid.NewString()[:8]
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID, DaemonType: &selfHosted, WorkingDir: ptrStr("/Users/me/src/reliant/web")}))
 	p := seedMultiRepoProject(t, ctx, repo, userID, "https://github.com/acme/"+uuid.NewString())
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, p.ID, laptop, "/Users/me/src/reliant", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, p.ID, laptop, "/Users/me/src/reliant", nil))
 
 	machine, err := store.GetDaemon(ctx, repo.ORM(), laptop)
 	require.NoError(t, err)
@@ -157,7 +157,7 @@ func TestMachineProjectsDir_ADaemonStartedInsideACheckoutUsesItsParent(t *testin
 
 // seedCheckout records a project checked out at path on machine; a deleted
 // project is scheduled for deletion, as DeleteProject leaves it.
-func seedCheckout(t *testing.T, ctx context.Context, repo *db.Repo, userID, machine, path string, deleted bool) *db.Project {
+func seedCheckout(t *testing.T, ctx context.Context, repo *db.TestDB, userID, machine, path string, deleted bool) *db.Project {
 	t.Helper()
 	now := time.Now().UTC()
 	p := &db.Project{
@@ -168,8 +168,8 @@ func seedCheckout(t *testing.T, ctx context.Context, repo *db.Repo, userID, mach
 		after := now.Add(core.ProjectDeleteWindow)
 		p.DeleteAfter, p.DeletedBy = &after, &userID
 	}
-	require.NoError(t, repo.CreateProject(ctx, p))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, p.ID, machine, path, nil))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, p.ID, machine, path, nil))
 	return p
 }
 
@@ -222,7 +222,7 @@ func TestMachineProjectsDir_AFailedCloneIsNoEvidence(t *testing.T) {
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: box, UserID: userID, DaemonType: &selfHosted, WorkingDir: ptrStr("/home/workspace")}))
 	for _, path := range []string{"/opt/elsewhere/a", "/opt/elsewhere/b"} {
 		p := seedCheckout(t, ctx, repo, userID, box, path, false)
-		recorded, err := repo.RecordFailedProjectDaemonRestoreInScope(ctx, p.ID, box, path, nil, "clone failed", nil)
+		recorded, err := rowreads.Of(repo).RecordFailedProjectDaemonRestoreInScope(ctx, p.ID, box, path, nil, "clone failed", nil)
 		require.NoError(t, err)
 		require.True(t, recorded)
 	}
@@ -258,7 +258,7 @@ func TestCreateProjectFromRepo_ClonesAGitHubSSHRemoteOverHTTPS(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://github.com/reliant-labs/"+name+".git", cp.lastReq.CloneURL, "a token cannot authenticate an SSH clone")
 	assert.Equal(t, sshRemote, resp.Msg.GetProject().GetRemoteUrl(), "the project's remote is left as given")
-	projects, err := repo.ListProjects(ctx, db.ProjectFilters{UserID: userID})
+	projects, err := rowreads.Of(repo).ListProjects(ctx, db.ProjectFilters{UserID: userID})
 	require.NoError(t, err)
 	require.Len(t, projects, 1)
 	require.NotNil(t, projects[0].RemoteURL)
@@ -301,7 +301,7 @@ func TestCreateProjectFromRepo_IgnoresAnotherPlatformsCheckoutPath(t *testing.T)
 	}))
 	require.NoError(t, err)
 	projectID := resp.Msg.GetProject().GetId()
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, mac, macPath, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, mac, macPath, nil))
 
 	// The Mac's path, sent for the Linux box: the box's default instead.
 	resp, err = svc.CreateProjectFromRepo(ctx, connect.NewRequest(&reliantv1.CreateProjectFromRepoRequest{

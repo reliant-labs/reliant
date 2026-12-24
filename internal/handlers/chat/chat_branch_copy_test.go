@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -49,11 +50,11 @@ func seedBranchCopySource(t *testing.T, env *storetest.Env, ctx context.Context,
 	src := branchCopySource{chatID: uuid.NewString(), worktreeID: "wt-" + uuid.NewString()}
 	src.threadID = src.chatID
 
-	require.NoError(t, env.Repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, &db.Worktree{
 		ID: src.worktreeID, Name: src.worktreeID, Path: t.TempDir(), Branch: "main",
 		ProjectID: storetest.SeedProjectID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, env.Repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 		ID: src.chatID, UserID: storetest.SeedUserID, Title: "Orchestrator", ProjectID: storetest.SeedProjectID,
 		WorktreeID: &src.worktreeID, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now,
 	}))
@@ -66,7 +67,7 @@ func seedBranchCopySource(t *testing.T, env *storetest.Env, ctx context.Context,
 		ChatID:   src.chatID,
 	})
 	require.NoError(t, err)
-	msg, err := env.Repo.SaveMessageToThread(ctx, src.chatID, src.threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "build it", &src.chatID, nil, nil)
+	msg, err := messagewrite.Over(env.Repo).SaveMessageToThread(ctx, src.chatID, src.threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "build it", &src.chatID, nil, nil)
 	require.NoError(t, err)
 	src.messageID = msg.ID
 
@@ -88,7 +89,7 @@ SELECT $1 || '-task-' || p || '-' || i, $1 || '-plan-' || p,
 	return src
 }
 
-func branchCopyThreads(repo *db.Repo) *threads.Service {
+func branchCopyThreads(repo *db.TestDB) *threads.Service {
 	return threads.New(threads.Deps{
 		Repo: rowreads.WithRepo(repo), Chats: chataccesstest.For(repo),
 		Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
@@ -250,6 +251,7 @@ func TestBranchChat_WhileTheSourceIsWrittenCommitsFirstTime(t *testing.T) {
 	src := seedBranchCopySource(t, env, ctx, 5, 20)
 	sourceTasks, err := env.SQL.QueryContext(ctx, `SELECT id FROM tasks WHERE plan_id LIKE $1 || '-plan-%'`, src.chatID)
 	require.NoError(t, err)
+	defer sourceTasks.Close()
 	var taskIDs []string
 	for sourceTasks.Next() {
 		var id string
@@ -257,7 +259,6 @@ func TestBranchChat_WhileTheSourceIsWrittenCommitsFirstTime(t *testing.T) {
 		taskIDs = append(taskIDs, id)
 	}
 	require.NoError(t, sourceTasks.Err())
-	require.NoError(t, sourceTasks.Close())
 
 	// A branch with nothing else running: how many transactions one branch
 	// begins (the branch, and the activity update its commit emits).
@@ -297,11 +298,11 @@ func TestBranchChat_WhileTheSourceIsWrittenCommitsFirstTime(t *testing.T) {
 				writerErr <- fmt.Errorf("start child workflow: %w", err)
 				return
 			}
-			if _, err := env.Repo.SaveMessageToThread(ctx, src.chatID, src.threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), fmt.Sprintf("step %d", i), &src.chatID, nil, nil); err != nil {
+			if _, err := messagewrite.Over(env.Repo).SaveMessageToThread(ctx, src.chatID, src.threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), fmt.Sprintf("step %d", i), &src.chatID, nil, nil); err != nil {
 				writerErr <- fmt.Errorf("save message: %w", err)
 				return
 			}
-			if err := env.Repo.CreateUserUpdate(ctx, &db.UserUpdate{
+			if err := chatupdates.Over(env.Repo).CreateUserUpdate(ctx, &db.UserUpdate{
 				UserID: storetest.SeedUserID, ChatID: &src.chatID, UpdateType: db.UserUpdateChatActivityChanged,
 				EntityType: db.EntityTypeChat, EntityID: src.chatID, Data: []byte(`{}`),
 			}); err != nil {
@@ -376,7 +377,7 @@ func requireBranchCopiedPlansCount(t *testing.T, env *storetest.Env, ctx context
 }
 
 // mustPins is a catalogpin.Service over repo's database.
-func mustPins(repo *db.Repo) catalogpin.Service {
+func mustPins(repo *db.TestDB) catalogpin.Service {
 	pins, err := catalogpin.New(catalogpin.Deps{DB: repo.ORM()})
 	if err != nil {
 		panic(err)

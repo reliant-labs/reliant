@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // Repository is this package's own declaration of what the worktree handlers
-// read and write; mock_gen.go mocks it. *db.Repo satisfies it, and the
+// read and write; mock_gen.go mocks it. rowreads.Repo satisfies it, and the
 // composition root hands it to New.
 //
 // It lists the methods the handlers call directly, then embeds the role of
@@ -88,9 +88,6 @@ type Repository interface {
 	// (subagent_guard.go).
 	GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error)
 	UpdateChatState(ctx context.Context, chatID string, state db.ChatState, reason string) error
-	// LockChatRunControl takes the chat's run-control lock (runs.Service.LockRunControl):
-	// archiving a chat holds it so no delivery starts a run around the archive.
-	LockChatRunControl(ctx context.Context, chatID string) (release func(), err error)
 
 	// CreateWorktree, UpdateWorktree, ArchiveWorktree and
 	// GetLiveWorktreeByName are called directly too; the roles below already
@@ -114,4 +111,11 @@ type UserRefetch interface {
 type Chats interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 	ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error)
+}
+
+// RunControlLocks takes a chat's run-control lock (runs.Service.LockRunControl):
+// archiving a chat holds it so no delivery starts a run around the archive.
+// locks.Service satisfies it.
+type RunControlLocks interface {
+	LockChatRunControl(ctx context.Context, chatID string) (release func(), err error)
 }

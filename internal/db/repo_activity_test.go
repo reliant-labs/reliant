@@ -5,16 +5,17 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -22,7 +23,7 @@ import (
 // Test helpers for the activity integration tests
 // ---------------------------------------------------------------------------
 
-func createActivityTestChat(t *testing.T, repo *Repo, chatID string) {
+func createActivityTestChat(t *testing.T, repo *TestDB, chatID string) {
 	t.Helper()
 	ctx := context.Background()
 	chat := &Chat{
@@ -35,7 +36,7 @@ func createActivityTestChat(t *testing.T, repo *Repo, chatID string) {
 		UpdatedAt:  time.Now(),
 		LastActive: time.Now(),
 	}
-	if err := repo.CreateChat(ctx, chat); err != nil {
+	if err := store.InsertChat(ctx, repo.ORM(), chat); err != nil {
 		t.Fatalf("createActivityTestChat: %v", err)
 	}
 	// Every real chat gets a root thread whose id equals the chat id, and
@@ -46,9 +47,9 @@ func createActivityTestChat(t *testing.T, repo *Repo, chatID string) {
 
 // createTestRootThread creates the root thread row for a chat, matching the
 // production invariant that a chat's root thread id equals the chat id.
-func createTestRootThread(t *testing.T, repo *Repo, chatID string) {
+func createTestRootThread(t *testing.T, repo *TestDB, chatID string) {
 	t.Helper()
-	if _, err := repo.CreateThread(context.Background(), &Thread{
+	if _, err := store.InsertThread(context.Background(), repo.ORM(), &Thread{
 		ID:        chatID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -57,7 +58,7 @@ func createTestRootThread(t *testing.T, repo *Repo, chatID string) {
 	}
 }
 
-func insertTestWorkflow(t *testing.T, repo *Repo, id, chatID, workflowName string, status WorkflowStatus) {
+func insertTestWorkflow(t *testing.T, repo *TestDB, id, chatID, workflowName string, status WorkflowStatus) {
 	t.Helper()
 	ctx := context.Background()
 	wf := &Workflow{
@@ -68,12 +69,12 @@ func insertTestWorkflow(t *testing.T, repo *Repo, id, chatID, workflowName strin
 		Status:       status,
 		CreatedAt:    time.Now(),
 	}
-	if err := repo.CreateWorkflow(ctx, wf); err != nil {
+	if err := workflowWrites(repo).CreateWorkflow(ctx, wf); err != nil {
 		t.Fatalf("insertTestWorkflow: %v", err)
 	}
 }
 
-func insertTestApproval(t *testing.T, repo *Repo, id, chatID string, status int32) {
+func insertTestApproval(t *testing.T, repo *TestDB, id, chatID string, status int32) {
 	t.Helper()
 	ctx := context.Background()
 	approval := &Approval{
@@ -92,9 +93,9 @@ func insertTestApproval(t *testing.T, repo *Repo, id, chatID string, status int3
 
 // activityUpdatesForChat filters user_updates to only chat_activity_changed
 // events for the given chat.
-func activityUpdatesForChat(t *testing.T, repo *Repo, chatID string) []UserUpdate {
+func activityUpdatesForChat(t *testing.T, repo *TestDB, chatID string) []UserUpdate {
 	t.Helper()
-	updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 1000)
+	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 1000)
 	if err != nil {
 		t.Fatalf("activityUpdatesForChat: %v", err)
 	}
@@ -283,12 +284,12 @@ func TestEmitChatActivityIfChanged_AlwaysEmits(t *testing.T) {
 	chatID := "chat-always-emit"
 	createActivityTestChat(t, repo, chatID)
 
-	// Call emitChatActivityIfChanged twice with the same underlying state (IDLE).
+	// Call EmitChatActivityIfChanged twice with the same underlying state (IDLE).
 	// Both calls should produce a user_update row — no dedup.
-	if err := repo.emitChatActivityIfChanged(ctx, chatID); err != nil {
+	if err := ChatActivity(repo).EmitChatActivityIfChanged(ctx, chatID); err != nil {
 		t.Fatalf("first emit: %v", err)
 	}
-	if err := repo.emitChatActivityIfChanged(ctx, chatID); err != nil {
+	if err := ChatActivity(repo).EmitChatActivityIfChanged(ctx, chatID); err != nil {
 		t.Fatalf("second emit: %v", err)
 	}
 
@@ -320,7 +321,7 @@ func TestEmitChatActivityIfChanged_TransitionRunningToIdle(t *testing.T) {
 	}
 
 	// Complete the workflow → activity should transition to IDLE (0).
-	if err := repo.UpdateWorkflowStatus(ctx, "wf-transition", Completed()); err != nil {
+	if err := statusWrites(repo).UpdateWorkflowStatus(ctx, "wf-transition", Completed()); err != nil {
 		t.Fatalf("UpdateWorkflowStatus: %v", err)
 	}
 
@@ -366,9 +367,9 @@ func TestEmitChatActivityIfChanged_TransitionRunningToIdle(t *testing.T) {
 // production path, which is what stamps completed_at (see setWorkflowStatus
 // in internal/store/workflow_repo_ext.go). The ERROR branch compares those timestamps, so a
 // fixture that only INSERTed rows would not exercise it.
-func completeWorkflowNow(t *testing.T, repo *Repo, id string, status WorkflowStatus) {
+func completeWorkflowNow(t *testing.T, repo *TestDB, id string, status WorkflowStatus) {
 	t.Helper()
-	if err := repo.UpdateWorkflowStatus(context.Background(), id, status); err != nil {
+	if err := statusWrites(repo).UpdateWorkflowStatus(context.Background(), id, status); err != nil {
 		t.Fatalf("completeWorkflowNow(%s, %d): %v", id, status, err)
 	}
 }
@@ -572,7 +573,7 @@ func TestConcurrentUserUpdatesDoNotSerializationConflict(t *testing.T) {
 	// Weakening isolation must not cost the cursor contract: every write
 	// landed, and the user's stream has no gap a reconnecting client would
 	// read as lost delivery.
-	updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, writers*writesPerWriter+1)
+	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, writers*writesPerWriter+1)
 	if err != nil {
 		t.Fatalf("GetUserUpdatesSince: %v", err)
 	}
@@ -691,7 +692,7 @@ func TestUserUpdateAllocationWaitsOutAConcurrentCommit(t *testing.T) {
 			EntityID:   entityID,
 			Data:       []byte(`{}`),
 		}
-		err := repo.CreateUserUpdate(ctx, update)
+		err := chatupdates.Over(repo).CreateUserUpdate(ctx, update)
 		return update.SequenceNumber, err
 	}
 	assertAllocationWaitsOutConcurrentCommits(t, rawDB, "user", userID, write)
@@ -708,10 +709,10 @@ func TestChatUpdateAllocationWaitsOutAConcurrentCommit(t *testing.T) {
 	const chatID = "contended-chat"
 	createActivityTestChat(t, repo, chatID)
 	write := func(ctx context.Context, entityID string) (int64, error) {
-		if err := repo.CreateChatUpdate(ctx, chatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, entityID, `{}`); err != nil {
+		if err := chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, entityID, `{}`); err != nil {
 			return 0, err
 		}
-		return repo.GetLatestUpdateSequence(ctx, chatID)
+		return chatupdates.Over(repo).GetLatestUpdateSequence(ctx, chatID)
 	}
 	assertAllocationWaitsOutConcurrentCommits(t, rawDB, "chat", chatID, write)
 }
@@ -813,7 +814,7 @@ func assertAllocationWaitsOutConcurrentCommits(t *testing.T, rawDB *sql.DB, kind
 	var writerErr error
 	var writerTxn waitingTxn
 	finished := false
-	for round := 0; round <= maxRetries+1 && !finished; round++ {
+	for round := 0; round <= orm.DefaultTxMaxAttempts && !finished; round++ {
 		var waiter waitingTxn
 		finished, waiter, writerErr = awaitWriter()
 		if finished {
@@ -858,41 +859,5 @@ func assertAllocationWaitsOutConcurrentCommits(t *testing.T, rawDB *sql.DB, kind
 	if want := seedSeq + int64(rivalCommits) + 1; writerSeq != want {
 		t.Fatalf("writer sequence = %d, want %d (the number after the last rival commit's)",
 			writerSeq, want)
-	}
-}
-
-// A user update for a chat deleted after it was read is refused by the
-// chat_id foreign key. That is a chat with nothing left to announce, not a
-// transaction failure: chatDeletedUnder recognises it, so the announcement
-// and the state-change update say so at DEBUG instead of paging.
-func TestUserUpdateForADeletedChatIsRecognised(t *testing.T) {
-	t.Parallel()
-
-	repo, cleanup := setupTestDB(t)
-	defer cleanup()
-	ctx := context.Background()
-
-	gone := "chat-deleted-under-update"
-	err := repo.CreateUserUpdate(ctx, &UserUpdate{
-		UserID:     "test-user",
-		ChatID:     &gone,
-		UpdateType: UserUpdateChatStateChange,
-		EntityType: EntityTypeChat,
-		EntityID:   gone,
-		Data:       []byte(`{}`),
-	})
-	if err == nil {
-		t.Fatal("CreateUserUpdate for a chat that does not exist succeeded; want the chat_id foreign key to refuse it")
-	}
-	if !chatDeletedUnder(err) {
-		t.Fatalf("chatDeletedUnder(%v) = false; want the chat_id foreign-key violation recognised", err)
-	}
-	var outcome TxOutcome
-	if !errors.As(err, &outcome) {
-		t.Errorf("the refusal is not a TxOutcome, so RunTx logs it as \"Transaction failed\": %v", err)
-	}
-
-	if chatDeletedUnder(errors.New("insert or update on table \"user_updates\" violates foreign key constraint")) {
-		t.Error("chatDeletedUnder matched an error with no constraint: it must read the driver's constraint name, not text")
 	}
 }

@@ -9,15 +9,20 @@
  * the composer and the Inbox all post it the way they post an answer.
  *
  * One item: "Mark done" sends at once; "Not done" opens the note, and "Send"
- * sends it. Several: each is marked on its own, then one Submit sends them
- * all, once every item is marked.
+ * sends it. Several: one item at a time, like QuestionPrompt's steps, with
+ * Back and Next between them. Marking an item Done moves on to the next
+ * unmarked one; Not done stays to take the note, and Enter in the note moves
+ * on. Each item keeps its mark and its note while the user moves around, and
+ * one Submit sends them all, once every item is marked. (They were once a
+ * list in one scroller: the user saw one item and a Submit that never
+ * enabled.) A note is sent only with Not done, the mark it was typed under.
  *
  * Like QuestionPrompt, the form locks itself after submitting; its parent
  * remounts it (a new key) when the update could not be delivered.
  */
 
 import { useId, useState, type ReactNode } from "react";
-import { Check, Send } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Send } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { SafeMarkdown } from "./SafeMarkdown";
 import type { QuestionAnswer } from "./QuestionPrompt";
@@ -48,17 +53,34 @@ const secondaryButtonClass = cn(
   "disabled:cursor-not-allowed disabled:opacity-60",
 );
 
+/**
+ * The first unmarked item after `from`, wrapping around; -1 when every item
+ * is marked.
+ */
+function nextUnmarked(marks: Mark[], from: number): number {
+  for (let step = 1; step <= marks.length; step++) {
+    const i = (from + step) % marks.length;
+    if (marks[i] === null) return i;
+  }
+  return -1;
+}
+
 export function TaskPrompt({ tasks, onSubmit, inline = false }: TaskPromptProps) {
   const single = tasks.length === 1;
   const [marks, setMarks] = useState<Mark[]>(() => tasks.map(() => null));
   const [notes, setNotes] = useState<string[]>(() => tasks.map(() => ""));
+  // The item shown, when there are several.
+  const [current, setCurrent] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const baseId = useId();
 
   const submit = (finalMarks: Mark[]) => {
     if (submitting || finalMarks.some((m) => m === null)) return;
     setSubmitting(true);
-    const outcomes: TaskOutcome[] = finalMarks.map((m, i) => ({ done: m === "done", note: notes[i] }));
+    const outcomes: TaskOutcome[] = finalMarks.map((m, i) => ({
+      done: m === "done",
+      note: m === "not_done" ? notes[i] : undefined,
+    }));
     onSubmit(taskAnswers(tasks, outcomes));
   };
 
@@ -67,18 +89,55 @@ export function TaskPrompt({ tasks, onSubmit, inline = false }: TaskPromptProps)
     setMarks(next);
     // One item: marking it done is the whole answer.
     if (single && value === "done") submit(next);
+    // Several: Done moves on to the next item still to mark. Not done stays,
+    // for the note.
+    if (!single && value === "done") {
+      const to = nextUnmarked(next, index);
+      if (to !== -1) setCurrent(to);
+    }
+  };
+
+  // Enter in an item's note: send when nothing is left to mark, else move on.
+  const noteEnter = () => {
+    if (single) return submit(marks);
+    const to = nextUnmarked(marks, current);
+    if (to === -1) submit(marks);
+    else setCurrent(to);
   };
 
   const allMarked = marks.every((m) => m !== null);
   const markedCount = marks.filter((m) => m !== null).length;
+  // One item, or the item shown of several.
+  const shown = single ? [0] : [current];
+  const isLast = current === tasks.length - 1;
 
   return (
     <div
       className={cn(!inline && "max-h-[40vh] overflow-y-auto overscroll-contain px-2 py-3")}
       data-testid="task-prompt"
     >
+      {!single && (
+        <div className="mb-2 flex items-center gap-1.5" data-testid="task-prompt-steps">
+          {tasks.map((_, i) => (
+            <span
+              key={i}
+              aria-hidden="true"
+              className={cn(
+                "h-1.5 w-1.5 rounded-full transition-colors",
+                i === current ? "bg-primary" : marks[i] !== null ? "bg-primary/40" : "bg-muted-foreground/25",
+              )}
+            />
+          ))}
+          <span className="ml-1.5 text-meta tabular-nums text-muted-foreground" aria-live="polite">
+            <span className="sr-only">To-do </span>
+            {current + 1} / {tasks.length}
+          </span>
+        </div>
+      )}
+
       <ul className="space-y-4">
-        {tasks.map((task, i) => {
+        {shown.map((i) => {
+          const task = tasks[i]!;
           const itemMark = marks[i];
           const textId = `${baseId}-task-${i}`;
           const noteId = `${baseId}-note-${i}`;
@@ -105,7 +164,7 @@ export function TaskPrompt({ tasks, onSubmit, inline = false }: TaskPromptProps)
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();
-                        submit(marks);
+                        noteEnter();
                       }
                     }}
                     rows={2}
@@ -174,14 +233,45 @@ export function TaskPrompt({ tasks, onSubmit, inline = false }: TaskPromptProps)
       </ul>
 
       {!single && (
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <span className="text-meta tabular-nums text-muted-foreground">
-            {markedCount} of {tasks.length} marked
-          </span>
-          <button type="button" disabled={!allMarked || submitting} onClick={() => submit(marks)} className={primaryButtonClass}>
-            <Send className="h-3.5 w-3.5" aria-hidden="true" />
-            {submitting ? "Sending…" : "Submit"}
-          </button>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {current > 0 && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setCurrent((i) => Math.max(0, i - 1))}
+                className={cn(secondaryButtonClass, "border-transparent px-2 text-muted-foreground hover:text-foreground")}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back
+              </button>
+            )}
+            <span className="text-meta tabular-nums text-muted-foreground">
+              {markedCount} of {tasks.length} marked
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {!isLast && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setCurrent((i) => Math.min(tasks.length - 1, i + 1))}
+                className={cn(secondaryButtonClass, "border-border text-foreground hover:bg-foreground/5")}
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!allMarked || submitting}
+              onClick={() => submit(marks)}
+              className={primaryButtonClass}
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              {submitting ? "Sending…" : "Submit"}
+            </button>
+          </div>
         </div>
       )}
     </div>

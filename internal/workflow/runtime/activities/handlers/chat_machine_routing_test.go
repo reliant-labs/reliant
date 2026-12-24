@@ -35,7 +35,7 @@ func TestExecuteTools_LiveRunFollowsTheChatsMachineMove(t *testing.T) {
 	launchedOn, movedTo := "cicd", "ovh-build-1"
 	for _, id := range []string{launchedOn, movedTo} {
 		require.NoError(t, rowreads.Of(h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user}))
-		require.NoError(t, h.Repo().UpsertProjectDaemon(ctx, project, id, dir, nil))
+		require.NoError(t, rowreads.Of(h.Repo()).UpsertProjectDaemon(ctx, project, id, dir, nil))
 	}
 	run := func() (workspace, tool string) {
 		t.Helper()
@@ -99,7 +99,7 @@ func TestExecuteTools_LiveChatStaysOnMachineWhenSecondCloudRegisters(t *testing.
 	}
 	register(original, time.Now().Add(-time.Minute))
 	// The project is checked out on the chat's machine only.
-	require.NoError(t, h.Repo().UpsertProjectDaemon(ctx, project, original, dir, nil))
+	require.NoError(t, rowreads.Of(h.Repo()).UpsertProjectDaemon(ctx, project, original, dir, nil))
 	router := toolexec.NewNATSDaemonRouter(nil, toolexec.WithDatabase(rowreads.Of(h.Repo())))
 	executor := &daemonLikeExecutor{}
 	run := func() {

@@ -59,7 +59,7 @@ func TestForkOrphanedWorkflow(t *testing.T) {
 	now := time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
 	project := func(userID string) string {
 		id := "p-" + uuid.NewString()
-		require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 			ID: id, UserID: userID, OrgID: &acme, Name: "P", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
 		return id

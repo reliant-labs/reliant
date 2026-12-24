@@ -1,0 +1,126 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# Google Chat, backed by Google's hosted Chat MCP server
+# (https://chatmcp.googleapis.com/mcp/v1). Every tool in mcp_tools.yaml, the
+# checked-in snapshot of its tools/list, becomes an agent tool
+# (google_chat__search_messages, …), run on the server by the go:mcp
+# executor, as agent tools only (dev-docs/design/integration-mcp-backend.md
+# §4.3).
+#
+# Connection: the user's Google connection (catalog/google), with the scopes
+# below added the first time Chat is used. Until every one is granted the
+# Chat tools are hidden (missing_scopes). The credential is sent only to
+# chatmcp.googleapis.com.
+#
+# Scopes: the least set that covers every tool, from the server's
+# scopes_supported and Google's Chat MCP setup guide
+# (https://developers.google.com/workspace/chat/api/guides/configure-mcp-server):
+#   chat.spaces.readonly             search_conversations
+#   chat.spaces.create               create_conversation
+#   chat.messages.readonly           list_messages, search_messages (RESTRICTED)
+#   chat.messages.create             send_message
+#   chat.messages.reactions.create   add_reaction
+#   chat.memberships                 list/add/update/remove_membership, and the
+#                                    group-chat lookup of search_conversations
+#                                    and create_conversation (it covers the
+#                                    guide's chat.memberships.readonly)
+#   chat.users.readstate             mark_as_read, mark_as_unread
+#   chat.users.spacesettings         get/update_notification_settings
+# Not chat.spaces (create, edit and delete spaces) or chat.messages (edit and
+# delete any message): narrower scopes cover every tool. The one thing that
+# costs is create_conversation's historyOn, which needs chat.spaces, so its
+# curated description below says to leave it unset.
+#
+# CHAT APP. Google's guide says write tools (sending messages and the like)
+# need a Chat app configured in the GCP project of the shared OAuth client
+# (Google Chat API > Configuration), and read-only tools do not.
+# UNVERIFIED against a live account: which tools exactly fail without one.
+#
+# Writes: Google asks the user to confirm them through MCP form elicitation,
+# shown as an approval card (elicitation: form), so Reliant adds no
+# confirmation of its own (confirm defaults to never).
+#
+# Refresh the snapshot with `task integrations:mcp-snapshot ID=google_chat`;
+# a refresh is a reviewed PR. Re-read the vendor description of
+# create_conversation then, and carry over what changed.
+id: google_chat
+version: 1
+display_name: Google Chat
+description: Search and read Google Chat messages, send messages and reactions, create conversations and manage their members, read state and notifications, as the connected Google account.
+icon: google_chat
+category: productivity
+keywords: [chat, google chat, hangouts, messages, spaces, dm, direct message, team chat, google]
+
+connection:
+  base_url: https://chatmcp.googleapis.com
+  use:
+    integration: google
+    scopes:
+      - https://www.googleapis.com/auth/chat.spaces.readonly
+      - https://www.googleapis.com/auth/chat.spaces.create
+      - https://www.googleapis.com/auth/chat.messages.readonly
+      - https://www.googleapis.com/auth/chat.messages.create
+      - https://www.googleapis.com/auth/chat.messages.reactions.create
+      - https://www.googleapis.com/auth/chat.memberships
+      - https://www.googleapis.com/auth/chat.users.readstate
+      - https://www.googleapis.com/auth/chat.users.spacesettings
+
+mcp:
+  url: https://chatmcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  # Display names: Google's titles are sentences ("Adds a membership to a
+  # Google Chat conversation") and three tools have none, so each is named
+  # here the way the Settings and approval UI names a tool.
+  tools:
+    add_membership:
+      display_name: Add member
+    add_reaction:
+      display_name: Add reaction
+    get_notification_settings:
+      display_name: Get notification settings
+    list_memberships:
+      display_name: List members
+    list_messages:
+      display_name: List messages
+    mark_as_read:
+      display_name: Mark as read
+    mark_as_unread:
+      display_name: Mark as unread
+    remove_membership:
+      display_name: Remove member
+    search_conversations:
+      display_name: Search conversations
+    search_messages:
+      display_name: Search messages
+    send_message:
+      display_name: Send message
+    update_membership:
+      display_name: Change member role
+    update_notification_settings:
+      display_name: Update notification settings
+    # Google's description, less its historyOn bullet (historyOn needs the
+    # chat.spaces scope, which this integration does not request) and its
+    # pointer to an update_conversation tool the server does not offer.
+    create_conversation:
+      display_name: Create conversation
+      description: |-
+        Creates a Google Chat conversation (named space, direct message (DM), or group chat) with optional space description and external user access.
+
+        Preconditions:
+
+        - At least one of `displayName` or `members` must be provided.
+        - If `displayName` is set (maximum 128 characters), a named space is created. In this case, `members` is optional and specifies initial members to add.
+        - If `displayName` is not set, `members` must be provided: specifying 1 member creates a 1:1 direct message (DM); specifying 2 to 20 members creates a group chat.
+        - A maximum of 20 unique members can be specified in `members`.
+        - `description` (maximum 4,096 characters) and `externalUserAllowed` are only supported when creating a named space (`displayName` is set); setting either on a DM or group chat returns `INVALID_ARGUMENT`.
+        - Leave `historyOn` unset: it needs a permission this connection does not have, so setting it fails. If the server answers `UNIMPLEMENTED` for `description` or `externalUserAllowed`, retry with only `displayName` and `members`.
+
+        Limitations:
+
+        - Creating a named space is not idempotent: retrying creates a duplicate space. Creating a 1:1 DM or group chat returns the existing conversation if one already exists with the exact same participants.
+        - Spaces created by consumer accounts permit external users by default. When the caller is an enterprise user, members external to the caller's organization are only permitted in a named space when `externalUserAllowed` is true (and allowed by domain policy); otherwise external members are silently dropped.
+
+        Returns the created or matched Conversation object containing the conversation ID (format: `spaces/{space}`).
+
+        If the user declines the confirmation, stop and acknowledge; do not retry or use another write tool unless asked.
+  snapshot: { $ref: mcp_tools.yaml }

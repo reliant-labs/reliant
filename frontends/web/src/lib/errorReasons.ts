@@ -42,6 +42,8 @@ export const ERROR_REASONS = [
   "daemon_not_connected",
   /** The machine re-registered but has not answered yet; the request was never sent (ErrDaemonReconnecting). */
   "daemon_reconnecting",
+  /** The machine's connection closed with the request in flight; it may have run, so only a read is asked again (ErrDaemonConnectionInterrupted). */
+  "daemon_interrupted",
   /** No machine exists for the request at all (ErrNoDaemon). Nothing to wait for. */
   "no_daemon",
   /** The machine refused new work in a worktree for a moment while it finalizes that worktree's recovery (ErrRecoveryFinalizing). Retry shortly; the machine is up. */
@@ -270,6 +272,24 @@ export const ERROR_REASONS = [
   "metric_missing",
   /** GetChangeReadout of a run whose split has no control and treatment to compare (FailedPrecondition). */
   "readout_plan_invalid",
+  // ── control-plane: admin actions (AdminActionsService; proto/services/admin_actions/v1) ──
+  // confirmation_required and rate_limited above are its refusals too.
+  /** InvokeAdminAction's release_id is not the environment's running release, or the action is gone or disabled (FailedPrecondition). */
+  "release_changed",
+  /** The environment's KCL does not enable admin actions (FailedPrecondition). */
+  "admin_actions_disabled",
+  /** The environment's admin signing keys are not delivered to the app yet (FailedPrecondition). */
+  "admin_keys_unavailable",
+  /** InvokeAdminActionBatch over the action's bulk cap, of a dangerous action, or of one not batch-runnable (InvalidArgument). */
+  "batch_too_large",
+  /** InvokeAdminAction or a batch on an environment only `forge admin call` reaches (FailedPrecondition). */
+  "cli_delivered",
+  /** DecideAdminActionRun or CancelAdminActionRun on a run that no longer waits for approval (FailedPrecondition). */
+  "run_not_pending",
+  /** DecideAdminActionRun by someone the approval's rule does not admit, the requester included unless it counts them (PermissionDenied). */
+  "approval_not_allowed",
+  /** CancelAdminActionRun by someone other than the run's requester or an org admin (PermissionDenied). */
+  "not_run_actor",
   // ── control-plane: runbooks (RunbooksService; handlers/runbooks/service.go) ──
   /** PutPage/RevertPage named a base revision the page has moved past (Aborted); nothing was written. */
   "runbook_revision_conflict",
@@ -309,6 +329,29 @@ export const ERROR_REASONS = [
    * feature is not CORS-exposed, so a reader never depends on it.
    */
   "FEATURE_NOT_ENTITLED",
+  // ── control-plane: status pages (StatusService; services/status/v1/status.proto) ──
+  /** NotFound: the environment's current release declares no forge.StatusPage, so it has no page (opt-in). */
+  "status_page_not_declared",
+  /** InvalidArgument: a component id the environment's current declaration does not have. */
+  "component_not_declared",
+  /** FailedPrecondition: the incident moved past the revision the caller read; nothing was written. */
+  "status_revision_conflict",
+  /** PermissionDenied: publishing, an override or hiding needs a person in a browser session of the console. */
+  "console_session_required",
+  /** FailedPrecondition: a maintenance window that has started cannot be cancelled (or its start moved); end it instead. */
+  "maintenance_started",
+  /** FailedPrecondition: the org's free public status page is in use; publishing another needs billing. */
+  "status_page_limit",
+  /** FailedPrecondition: this control plane does not publish status pages (publication.publishing_available is false). */
+  "status_publishing_unavailable",
+  /** FailedPrecondition: an unclaimed deploy's organization cannot publish a status page; it is claimed first. */
+  "claimable_ineligible",
+  /** FailedPrecondition: the page was taken down for abuse and is never published again. */
+  "status_page_taken_down",
+  /** FailedPrecondition: the page's app moved to another organization; it is never published again. */
+  "status_page_app_moved",
+  /** FailedPrecondition: the page's app is scheduled for deletion; once it is cancelled a person makes the page public again. */
+  "status_page_app_deletion_scheduled",
 ] as const;
 
 export type ErrorReason = (typeof ERROR_REASONS)[number];

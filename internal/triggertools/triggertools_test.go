@@ -96,7 +96,7 @@ type fakeCatalog struct{}
 func (fakeCatalog) HasInboundSource(string) bool { return true }
 
 type env struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	svc       *trigger.Service
 	list      tools.Tool
 	backend   *fakeBackend
@@ -108,7 +108,7 @@ type env struct {
 
 // realOwners is the real triggerowner service over the test database, the one
 // the trigger service re-owns an orphaned trigger through.
-func realOwners(t *testing.T, repo *db.Repo) triggerowner.Service {
+func realOwners(t *testing.T, repo *db.TestDB) triggerowner.Service {
 	t.Helper()
 	owned, trigs := store.NewTriggerOwnerExtStore(repo.ORM()), store.NewTriggerExtStore(repo.ORM())
 	svc, err := triggerowner.New(triggerowner.Deps{Tx: repo.ORM(), Locks: owned, Triggers: trigs, Adoptions: owned, Offers: owned, OrgReads: owned})
@@ -123,11 +123,11 @@ func setup(t *testing.T, publicURL string) *env {
 	now := time.Now().UTC()
 	e := &env{repo: repo, backend: &fakeBackend{}, userID: uuid.NewString(), projectID: uuid.NewString(),
 		daemonID: uuid.NewString(), chatID: uuid.NewString()}
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: e.projectID, UserID: e.userID, Name: "P", Path: t.TempDir(),
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: e.projectID, UserID: e.userID, Name: "P", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
 	wf := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: e.chatID, UserID: e.userID, ProjectID: e.projectID, Title: "caller",
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: e.chatID, UserID: e.userID, ProjectID: e.projectID, Title: "caller",
 		WorkflowName: &wf, ActiveDaemonID: &e.daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), e.chatID, &e.daemonID))
 	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{ID: uuid.NewString(), UserID: e.userID,

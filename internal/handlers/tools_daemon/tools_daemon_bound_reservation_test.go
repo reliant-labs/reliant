@@ -87,7 +87,7 @@ func connectRegistering(t *testing.T, svc *Service, userID, boundID string, reg 
 	return stream, nil
 }
 
-func requireReserved(t *testing.T, repo *db.Repo, daemonID string, want bool) {
+func requireReserved(t *testing.T, repo *db.TestDB, daemonID string, want bool) {
 	t.Helper()
 	d, err := store.GetDaemon(context.Background(), repo.ORM(), daemonID)
 	require.NoError(t, err)

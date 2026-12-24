@@ -4,6 +4,11 @@ package rowreads
 import (
 	"context"
 	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -112,4 +117,40 @@ func (r Reads) DeleteSetting(ctx context.Context, id string) error {
 		return fmt.Errorf("setting ID cannot be empty")
 	}
 	return r.settings.RemoveSetting(ctx, id)
+}
+
+// SetString writes a user's string setting of one scope (user-level when
+// projectID is nil): the existing row's value is replaced, else a row is
+// created.
+func (r Reads) SetString(ctx context.Context, userID string, projectID *string, key, value string) error {
+	if r.settings == nil {
+		return ErrNoDatabase
+	}
+	if userID == "" {
+		return fmt.Errorf("user_id cannot be empty")
+	}
+	if key == "" {
+		return fmt.Errorf("setting key cannot be empty")
+	}
+	const valueType = "string"
+	setting, err := r.settings.GetSetting(ctx, userID, projectID, key)
+	if err != nil {
+		if !svcerr.IsNotFound(err) {
+			return err
+		}
+		now := time.Now()
+		return r.settings.UpsertSetting(ctx, &core.Setting{
+			ID:        uuid.New().String(),
+			UserID:    userID,
+			ProjectID: projectID,
+			Key:       key,
+			Value:     value,
+			ValueType: valueType,
+			CreatedAt: now,
+			UpdatedAt: now,
+		})
+	}
+	setting.Value = value
+	setting.ValueType = valueType
+	return r.settings.ReplaceSettingValue(ctx, setting)
 }

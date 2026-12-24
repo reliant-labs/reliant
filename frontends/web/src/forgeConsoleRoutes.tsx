@@ -22,6 +22,7 @@
  *       /observability/dashboards, /observability/dashboards/$kind/$key
  *       /observability/runbooks, /observability/runbooks/$
  *                                           Runbooks (`?alert=&env=` an alert's pages); one page by its slash-path name
+ *       /observability/status-page          Uptime & Status page: the scope's status page, its incidents and maintenance (`?incident=`, `?maintenance=`)
  *       /storage                            the storage browser (the scope's buckets; buckets only, U6e)
  *       /data                               the database's home and the data browser (U6e)
  *       /auth, /auth/$tab                   Auth: who can sign in to the scope, and how (U6d)
@@ -46,6 +47,8 @@
  *       /tests/runs[/$run]                  recorded runs (`branch`, `commit`, `release`, `lane`, `source`, `status`), and one run
  *       /tests/flaky[/$test]                flaky tests (`state`), and one test (its id as base64url)
  *       /tests/cost                         where CI time goes: lanes and tests by cost (`window`, `event`)
+ *       /actions, /actions/$action          Admin actions: the scoped environment's (`view=runs`, `status`), and
+ *                                           one action (`pkg.Service.Method`)
  *       /observability, /monitoring, /settings → retired, redirected (paths.ts)
  *
  * The path builders and the redirect mapping live in
@@ -72,6 +75,7 @@ import { memberOnly } from './lib/routeOrg'
 import { isAnalyticsTab, isAuthTab, isMlView, isObsNavView, isSiteInsightsView, ML_VIEWS, mlViewOf, OBS_NAV_VIEWS, orgUsagePath, SITE_INSIGHTS_SEGMENT, SPEED_INSIGHTS_SEGMENT } from './components/Forge/Console/paths'
 import {
   forgeConsoleActivitySearchSchema,
+  forgeConsoleAdminActionsSearchSchema,
   forgeConsoleAnalyticsSearchSchema,
   forgeConsoleDashboardSearchSchema,
   forgeConsoleDashboardsSearchSchema,
@@ -85,6 +89,7 @@ import {
   forgeConsoleRunbookSearchSchema,
   forgeConsoleRunbooksSearchSchema,
   forgeConsoleSearchSchema,
+  forgeConsoleStatusPageSearchSchema,
   forgeConsoleUsageSearchSchema,
   forgeConsoleEnvironmentsSearchSchema,
   forgeConsoleSbomsSearchSchema,
@@ -110,6 +115,7 @@ import {
   forgeConsoleCheckoutSearchSchema,
 } from './routeSchemas'
 import { registerSecurityNav } from './components/Forge/Security/registerSecurityNav'
+import { registerStatusPageNav } from './components/Forge/Observability/StatusPage/registerStatusPageNav'
 
 // Security ▾'s rows (Vulnerabilities, SBOMs) join the nav from here, the
 // module that mounts the console's routes, before the nav first renders
@@ -117,6 +123,8 @@ import { registerSecurityNav } from './components/Forge/Security/registerSecurit
 // this file on main; this branch predates them, so until it is rebased on
 // main the rows link to /security/… pages that are not mounted yet.
 registerSecurityNav()
+// Observability › Uptime & Status page joins the Observability drill-in the same way, beside its route below.
+registerStatusPageNav()
 
 export interface ForgeConsoleComponents {
   /** The pathless `_forge` layout. */
@@ -165,6 +173,11 @@ export interface ForgeConsoleComponents {
   /** Observability › Runbooks: the project's runbook pages, and one page. Optional: a host without them leaves the routes empty. */
   runbooks?: RouteComponent
   runbook?: RouteComponent
+  /** Observability › Uptime & Status page: one environment's status page and its incidents. Optional, as Runbooks. */
+  statusPage?: RouteComponent
+  /** Admin actions: the scoped environment's actions and runs, and one action. Optional: a host without them leaves the routes empty. */
+  adminActions?: RouteComponent
+  adminAction?: RouteComponent
   /** Security › Vulnerabilities: the findings of the scope's releases. */
   vulnerabilities: RouteComponent
   /** One advisory in the project. */
@@ -404,6 +417,14 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     validateSearch: forgeConsoleRunbookSearchSchema,
     component: components.runbook,
   })
+  // Observability › Uptime & Status page (components/Forge/Observability/StatusPage). Static, so it
+  // wins over observability/$view; its nav row registers into Observability (registerStatusPageNav).
+  const statusPageRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: 'observability/status-page',
+    validateSearch: forgeConsoleStatusPageSearchSchema,
+    component: components.statusPage,
+  })
   // The storage browser: the scoped environment's buckets (components/Forge/Storage).
   const storageRoute = createRoute({
     getParentRoute: () => consoleRoute,
@@ -569,6 +590,20 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     validateSearch: forgeConsoleExperimentsSearchSchema,
     component: components.experiment,
   })
+  // Admin actions (components/Forge/Actions). The nav row is behind the web config's
+  // ADMIN_ACTIONS_UI; the routes are always mounted, so a link opens and says what it needs.
+  const adminActionsRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: 'actions',
+    validateSearch: forgeConsoleAdminActionsSearchSchema,
+    component: components.adminActions,
+  })
+  const adminActionRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: 'actions/$action',
+    validateSearch: forgeConsoleAdminActionsSearchSchema,
+    component: components.adminAction,
+  })
   // Security (components/Forge/Security). The section has no page of its
   // own: its first page is where /security lands.
   const securityRoute = createRoute({
@@ -681,6 +716,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       dashboardRoute,
       runbooksRoute,
       runbookRoute,
+      statusPageRoute,
       storageRoute,
       dataRoute,
       usersRoute,
@@ -704,6 +740,8 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       speedInsightsRoute,
       experimentsRoute,
       experimentRoute,
+      adminActionsRoute,
+      adminActionRoute,
       securityRoute,
       vulnerabilitiesRoute,
       vulnerabilityRoute,

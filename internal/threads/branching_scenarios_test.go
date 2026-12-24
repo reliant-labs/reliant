@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
@@ -16,7 +14,9 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -26,7 +26,7 @@ import (
 
 type testEnv struct {
 	t       *testing.T
-	repo    *db.Repo
+	repo    *db.TestDB
 	service *Service
 	ctx     context.Context
 }
@@ -56,7 +56,7 @@ func (e *testEnv) createChat(title string) (chatID, threadID, cwID string) {
 	threadID = chatID // Thread ID = Chat ID pattern
 	cwID = fmt.Sprintf("%s:%s:0", chatID, threadID)
 
-	err := e.repo.CreateChat(e.ctx, &db.Chat{
+	err := rowreads.Of(e.repo).CreateChat(e.ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     title,
@@ -67,14 +67,14 @@ func (e *testEnv) createChat(title string) (chatID, threadID, cwID string) {
 	})
 	require.NoError(e.t, err)
 
-	_, err = e.repo.CreateThread(e.ctx, &db.Thread{
+	_, err = rowreads.Of(e.repo).CreateThread(e.ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
 	})
 	require.NoError(e.t, err)
 
-	_, err = e.repo.CreateContextWindow(e.ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(e.ctx, e.repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -88,7 +88,7 @@ func (e *testEnv) createChat(title string) (chatID, threadID, cwID string) {
 // addMessage adds a message to a thread/CW at the given ordinal
 func (e *testEnv) addMessage(chatID, threadID, cwID string, ordinal int64, role reliantv1.MessageRole) *db.Message {
 	e.t.Helper()
-	_, seq, err := e.repo.AllocateMessageOrder(e.ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(e.repo).AllocateMessageOrder(e.ctx, threadID, chatID)
 	require.NoError(e.t, err)
 	msg := &db.Message{
 		ID:              uuid.New().String(),
@@ -100,11 +100,11 @@ func (e *testEnv) addMessage(chatID, threadID, cwID string, ordinal int64, role 
 		Role:            role,
 		CreatedAt:       time.Now(),
 	}
-	err = e.repo.CreateMessage(e.ctx, msg)
+	err = messagewrite.Over(e.repo).CreateMessage(e.ctx, msg)
 	require.NoError(e.t, err)
 
 	// Add a text block so message isn't empty
-	err = e.repo.CreateContentBlock(e.ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(e.repo).CreateContentBlock(e.ctx, &db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: msg.ID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -135,14 +135,14 @@ func (e *testEnv) compact(chatID, threadID string) *db.ContextWindow {
 	e.t.Helper()
 
 	// Get current CW to link as parent
-	currentCW, err := e.repo.GetLatestContextWindow(e.ctx, threadID)
+	currentCW, err := store.GetLatestContextWindow(e.ctx, e.repo.ORM(), threadID)
 	require.NoError(e.t, err)
 
 	newSeq := currentCW.Sequence + 1
 	newCWID := fmt.Sprintf("%s:%s:%d", chatID, threadID, newSeq)
 
 	// Get max ordinal for summary message
-	msgs, err := e.repo.GetMessagesByContextWindow(e.ctx, currentCW.ID, nil)
+	msgs, err := rowreads.Of(e.repo).GetMessagesByContextWindow(e.ctx, currentCW.ID, nil)
 	require.NoError(e.t, err)
 	maxOrdinal := int64(0)
 	for _, m := range msgs {
@@ -159,14 +159,14 @@ func (e *testEnv) compact(chatID, threadID string) *db.ContextWindow {
 		ParentContextWindowID: &currentCW.ID,
 		CreatedAt:             time.Now(),
 	}
-	_, err = e.repo.CreateContextWindow(e.ctx, newCW)
+	_, err = store.InsertContextWindow(e.ctx, e.repo.ORM(), newCW)
 	require.NoError(e.t, err)
 
 	// Now create summary message in the new CW
 	summaryMsg := e.addMessage(chatID, threadID, newCWID, maxOrdinal+1, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM)
 
 	// Update CW with summary message ID
-	cw, err := e.repo.SetCompactionSummaryMessage(e.ctx, newCWID, summaryMsg.ID)
+	cw, err := store.SetCompactionSummaryMessage(e.ctx, e.repo.ORM(), newCWID, summaryMsg.ID)
 	require.NoError(e.t, err)
 	return cw
 }
@@ -178,7 +178,7 @@ func (e *testEnv) compact(chatID, threadID string) *db.ContextWindow {
 // 20260803010000_fork_points_reference_messages.sql's backfill.
 func (e *testEnv) forkMessageIDAtOrdinal(cwID string, forkAtOrdinal int64) *string {
 	e.t.Helper()
-	msgs, err := e.repo.GetMessagesByContextWindow(e.ctx, cwID, nil)
+	msgs, err := rowreads.Of(e.repo).GetMessagesByContextWindow(e.ctx, cwID, nil)
 	require.NoError(e.t, err)
 	for _, m := range msgs {
 		if m.Ordinal == forkAtOrdinal {
@@ -200,7 +200,7 @@ func (e *testEnv) branch(parentChatID, parentThreadID, parentCWID string, forkAt
 	forkAtMessageID := e.forkMessageIDAtOrdinal(parentCWID, forkAtOrdinal)
 
 	// Create child chat
-	err := e.repo.CreateChat(e.ctx, &db.Chat{
+	err := rowreads.Of(e.repo).CreateChat(e.ctx, &db.Chat{
 		ID:        childChatID,
 		UserID:    "test-user",
 		Title:     branchTitle,
@@ -212,7 +212,7 @@ func (e *testEnv) branch(parentChatID, parentThreadID, parentCWID string, forkAt
 	require.NoError(e.t, err)
 
 	// Create child thread pointing to parent
-	_, err = e.repo.CreateThread(e.ctx, &db.Thread{
+	_, err = rowreads.Of(e.repo).CreateThread(e.ctx, &db.Thread{
 		ID:              childThreadID,
 		ChatID:          childChatID,
 		ParentThreadID:  &parentThreadID,
@@ -222,11 +222,11 @@ func (e *testEnv) branch(parentChatID, parentThreadID, parentCWID string, forkAt
 	require.NoError(e.t, err)
 
 	// Get parent CW sequence for inheritance
-	parentCW, err := e.repo.GetContextWindow(e.ctx, parentCWID)
+	parentCW, err := store.GetContextWindow(e.ctx, e.repo.ORM(), parentCWID)
 	require.NoError(e.t, err)
 
 	// Create child context window with link to parent
-	_, err = e.repo.CreateContextWindow(e.ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(e.ctx, e.repo.ORM(), &db.ContextWindow{
 		ID:                    childCWID,
 		ThreadID:              childThreadID,
 		Sequence:              parentCW.Sequence, // Inherit sequence

@@ -578,3 +578,20 @@ func TestStamp_CarriesTheProcessRefusalEpisode(t *testing.T) {
 		t.Error("the stored report would not be rewritten when refusal starts")
 	}
 }
+
+// HomeVolume is the volume labelled home, the tighter one when the home and
+// the worktrees are on two, whatever else is fuller.
+func TestHomeVolume(t *testing.T) {
+	rep := &reliantv1.DiskReport{Volumes: []*reliantv1.DiskVolume{
+		{Label: "temp", FreeBytes: 1}, {Label: "home", FreeBytes: 30}, {Label: "home", FreeBytes: 20}, {Label: "build caches & docker", FreeBytes: 5},
+	}}
+	if v := HomeVolume(rep); v == nil || v.FreeBytes != 20 {
+		t.Fatalf("got %v, want the home volume with 20 free", v)
+	}
+	if v := HomeVolume(&reliantv1.DiskReport{Volumes: rep.Volumes[:1]}); v != nil {
+		t.Fatalf("got %v, want none", v)
+	}
+	if v := HomeVolume(nil); v != nil {
+		t.Fatalf("got %v from no report", v)
+	}
+}

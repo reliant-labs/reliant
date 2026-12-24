@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -38,6 +39,8 @@ type placementRecordingRouter struct {
 
 	mu      sync.Mutex
 	targets map[string][]string
+	// noCheckout is a machine that has none of the project's repositories.
+	noCheckout bool
 }
 
 func (r *placementRecordingRouter) ResolveDaemonID(context.Context, string) (string, error) {
@@ -69,6 +72,12 @@ func (r *placementRecordingRouter) deliver(daemonID, commandType string) ([]byte
 	r.targets[commandType] = append(r.targets[commandType], daemonID)
 	r.mu.Unlock()
 
+	switch {
+	case r.noCheckout && commandType == "worktree.create":
+		return json.Marshal(map[string]any{"error": "failed to seed initial commit: not a git repository: /home/u/projects/p"})
+	case r.noCheckout && commandType == "worktree.validate_path":
+		return json.Marshal(map[string]any{"exists": false, "error": "not_found"})
+	}
 	switch commandType {
 	case "worktree.create":
 		return json.Marshal(map[string]any{"success": true, "worktree_path": "/home/u/.reliant/worktrees/p/feature"})
@@ -87,7 +96,7 @@ func (r *placementRecordingRouter) daemonsFor(commandType string) []string {
 }
 
 type activityPlacementFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	router    *placementRecordingRouter
 	projectID string
 	userID    string
@@ -116,7 +125,7 @@ func newUnregisteredActivityPlacementFixture(t *testing.T) *activityPlacementFix
 	}
 	now := time.Now().UTC()
 	ctx := context.Background()
-	require.NoError(t, f.repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{
 		ID: f.projectID, Name: "P", Path: "/home/u/projects/p", UserID: f.userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -137,7 +146,7 @@ func (f *activityPlacementFixture) installOn(t *testing.T, daemonID, path string
 	if d, err := store.GetDaemon(ctx, f.repo.ORM(), daemonID); err != nil || d == nil {
 		require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	}
-	require.NoError(t, f.repo.UpsertProjectDaemon(ctx, f.projectID, daemonID, path, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(ctx, f.projectID, daemonID, path, nil))
 }
 
 func (f *activityPlacementFixture) worktree(t *testing.T, name, ownerDaemonID string) string {
@@ -151,7 +160,7 @@ func (f *activityPlacementFixture) worktree(t *testing.T, name, ownerDaemonID st
 	if ownerDaemonID != "" {
 		wt.DaemonID = &ownerDaemonID
 	}
-	require.NoError(t, f.repo.CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(context.Background(), wt))
 	return wt.ID
 }
 
@@ -165,7 +174,7 @@ func (f *activityPlacementFixture) chat(t *testing.T, worktreeID string) string 
 	if worktreeID != "" {
 		c.WorktreeID = &worktreeID
 	}
-	require.NoError(t, f.repo.CreateChat(context.Background(), c))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), c))
 	return c.ID
 }
 
@@ -261,6 +270,31 @@ func TestCreateWorktreeActivity_NoDaemonContextRecordsDefault(t *testing.T) {
 	assertActivityPlacedOn(t, f.router, wt, activityDefaultDaemon)
 }
 
+// TestCreateWorktreeActivity_MissingCheckoutEndsTheRun: no retry makes a clone,
+// so the node fails once, with the type that ends the run instead of pausing it.
+func TestCreateWorktreeActivity_MissingCheckoutEndsTheRun(t *testing.T) {
+	t.Parallel()
+
+	f := newActivityPlacementFixture(t)
+	f.router.noCheckout = true
+	activity := NewCreateWorktreeActivity(rowreads.WithRepo(f.repo), workspaceRowsOf(f.repo), f.router)
+	_, err := activity.Execute(context.Background(), ActivityInput{
+		Runtime: types.RuntimeContext{ChatID: f.chat(t, "")},
+		Node: &reliantv1.Node{
+			Type: "create_worktree",
+			Args: &reliantv1.Node_CreateWorktree{CreateWorktree: &reliantv1.CreateWorktreeArgs{
+				Name: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: "candidate"}},
+			}},
+		},
+	})
+
+	var appErr *temporal.ApplicationError
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, types.StepConfigFailedErrType, appErr.Type())
+	assert.True(t, appErr.NonRetryable())
+	assert.Contains(t, appErr.Message(), "not checked out on this machine")
+}
+
 // TestDeleteWorktreeActivity_RoutesToOwningDaemon: a worktree's checkout exists
 // only on its owner, so tearing it down anywhere else deletes nothing and
 // strands it there.
@@ -271,9 +305,16 @@ func TestDeleteWorktreeActivity_RoutesToOwningDaemon(t *testing.T) {
 	f.worktree(t, "doomed", "daemon-b")
 	chatID := f.chat(t, "")
 
-	activity := NewDeleteWorktreeActivity(rowreads.WithRepo(f.repo), workspaceRowsOf(f.repo), f.router)
+	updates := &MockUserRefetcher{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}
+	activity := NewDeleteWorktreeActivity(rowreads.WithRepo(f.repo), workspaceRowsOf(f.repo), f.router).WithUpdates(updates)
 	_, err := activity.Execute(context.Background(), DeleteWorktreeInput{ChatID: chatID, Name: "doomed"})
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"daemon-b"}, f.router.daemonsFor("worktree.delete_directory"))
+
+	calls := updates.Calls("EmitUserRefetch")
+	require.Len(t, calls, 1, "the owner's clients are told the workspace is gone")
+	assert.Equal(t, f.userID, calls[0].Args[1])
+	assert.Equal(t, core.RefetchWorktreeChanges, calls[0].Args[2])
+	assert.Equal(t, f.projectID, *calls[0].Args[3].(core.RefetchOpts).ProjectID)
 }

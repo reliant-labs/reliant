@@ -43,7 +43,7 @@ func oauthRequestClaude(accountID string) *connect.Request[reliantv1.CompleteCla
 type claudeLogin struct{ acct, org, email string }
 
 // claudeService exchanges codes for whatever login the test sets next.
-func claudeService(t *testing.T, repo *db.Repo, login *claudeLogin, profile func(context.Context, string) (providerusage.ClaudeAccountProfile, error)) *Service {
+func claudeService(t *testing.T, repo *db.TestDB, login *claudeLogin, profile func(context.Context, string) (providerusage.ClaudeAccountProfile, error)) *Service {
 	t.Helper()
 	return newTestService(t, Deps{
 		Repo: rowreads.WithRepo(repo),
@@ -58,7 +58,7 @@ func claudeService(t *testing.T, repo *db.Repo, login *claudeLogin, profile func
 	})
 }
 
-func accountsOfProvider(t *testing.T, ctx context.Context, repo *db.Repo, userID, provider string) []core.ProviderAccount {
+func accountsOfProvider(t *testing.T, ctx context.Context, repo *db.TestDB, userID, provider string) []core.ProviderAccount {
 	t.Helper()
 	all, err := db.TestAccounts(t, repo).ListProviderAccounts(ctx, userID)
 	require.NoError(t, err)
@@ -379,7 +379,7 @@ func TestSyncReliantProvider_WritesTheManagedAccount(t *testing.T) {
 
 // managedKey is the key of the user's managed Reliant account, read from provider_accounts: the
 // source of truth the drivers read.
-func managedKey(t *testing.T, ctx context.Context, repo *db.Repo, userID string) string {
+func managedKey(t *testing.T, ctx context.Context, repo *db.TestDB, userID string) string {
 	t.Helper()
 	all, err := db.TestAccounts(t, repo).ListProviderAccountsWithSecrets(ctx, userID)
 	require.NoError(t, err)
@@ -448,7 +448,7 @@ func TestCompleteClaudeOAuth_SignInInABoundWorkspaceIsTheOrgsSeat(t *testing.T) 
 	require.NoError(t, err)
 }
 
-// seatStore is the accounts joined with the org administration the facade still holds.
+// seatStore is the accounts joined with the org administration (orgaccounts).
 type seatStore struct {
 	accounts provideraccounts.Service
 	org      orgaccounts.Service

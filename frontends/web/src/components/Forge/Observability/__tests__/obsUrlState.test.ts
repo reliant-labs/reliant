@@ -227,8 +227,10 @@ describe("a dashboard's link (Share)", () => {
   });
 
   it("keeps the index's search and filters", () => {
-    const search = { env: "all", view: "all", q: "checkout", group: "services", source: "workspace", owner: "sean" };
+    const search = { env: "all", view: "all", q: "checkout", dashGroup: "services", source: "workspace", owner: "sean" };
     expect(throughTheUrl(search, forgeConsoleDashboardsSearchSchema as never).parsed).toEqual(search);
-    expect(forgeConsoleDashboardsSearchSchema.parse({ source: "template", view: "grid", group: "misc" })).toEqual({});
+    expect(forgeConsoleDashboardsSearchSchema.parse({ source: "template", view: "grid", dashGroup: "misc" })).toEqual({});
+    // `group` is the shell's project group, the console layout's to validate: never parsed (and dropped) here.
+    expect(forgeConsoleDashboardsSearchSchema.parse({ group: "0f9d6a52-3c1e-4c1b-9a7e-6d2f1b8e4a10" })).not.toHaveProperty("group");
   });
 });

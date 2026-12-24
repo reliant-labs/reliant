@@ -33,7 +33,7 @@ import (
 // narrow token, which reaches nothing it was not explicitly granted,
 // including the trigger reads that have no narrow scope yet (GetTrigger,
 // ListTriggers, ListTriggerEvents, GetLaunchEvent, ResolveTriggerSenders,
-// ListReplayEvents, PreviewReplay) and DraftAutomation.
+// ListReplayEvents, PreviewReplay, PreviewTriggerMatches) and DraftAutomation.
 //
 // Choosing a row for a new rpc: reliant:api, unless a narrow scope forge
 // defines covers exactly what the call does. A narrow row widens what every
@@ -179,6 +179,7 @@ var procedureScopes = map[string]fat.Scope{
 
 	// reliant.v1.ChatService
 	reliantv1connect.ChatServiceAdoptChatProcedure:                 fat.ScopeReliantAPI,
+	reliantv1connect.ChatServiceAppendVoiceTranscriptProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceAttachProjectToChatProcedure:       fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceBranchChatProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceCancelQueuedAgentMessageProcedure:  fat.ScopeReliantAPI,
@@ -321,6 +322,7 @@ var procedureScopes = map[string]fat.Scope{
 
 	// reliant.v1.GtmService
 	reliantv1connect.GtmServiceAckCrmSyncProcedure:                 fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceActivateAdProcedure:                 fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceActivateShareLinkProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceAddCampaignStepProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceAddContactsToCampaignProcedure:      fat.ScopeReliantAPI,
@@ -329,6 +331,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.GtmServiceApplyCampaignTemplateProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceCheckClaimsProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceConfirmAssetUploadProcedure:         fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceCreateAdPausedProcedure:             fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceCreateAngleProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceCreateAssetUploadProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceCreateAutoRuleProcedure:             fat.ScopeReliantAPI,
@@ -348,11 +351,11 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.GtmServiceDismissItemResponseProcedure:        fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetAngleProcedure:                   fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetApprovalSettingsProcedure:        fat.ScopeReliantAPI,
-	reliantv1connect.GtmServiceGetAssetProcedure:                   fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetAssetDownloadProcedure:           fat.ScopeReliantAPI,
-	reliantv1connect.GtmServiceGetCampaignProcedure:                fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceGetAssetProcedure:                   fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetCampaignAttributionProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetCampaignDefaultAngleProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceGetCampaignProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetChannelProcedure:                 fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetDraftingBriefProcedure:           fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetEventProcedure:                   fat.ScopeReliantAPI,
@@ -366,13 +369,14 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.GtmServiceGetItemThreadProcedure:              fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetPositioningProcedure:             fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetSignalProcedure:                  fat.ScopeReliantAPI,
-	reliantv1connect.GtmServiceGetStrategyProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetStrategyLibraryEntryProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceGetStrategyProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetStyleGuidesProcedure:             fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetWorkflowTemplateProcedure:        fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceImportContactsCSVProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceLinkCampaignWorkflowProcedure:       fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceListAccountsProcedure:               fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceListAdsProcedure:                    fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceListAnglesProcedure:                 fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceListAssetsProcedure:                 fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceListAutoActionsProcedure:            fat.ScopeReliantAPI,
@@ -401,6 +405,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.GtmServiceListSuppressionsProcedure:           fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceListWorkflowTemplatesProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceMarkItemEmailSentProcedure:          fat.ScopeReliantAPI,
+	reliantv1connect.GtmServicePauseAdProcedure:                    fat.ScopeReliantAPI,
 	reliantv1connect.GtmServicePublishItemToBlogProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceRecordItemPublicationProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceRemoveEventContactProcedure:         fat.ScopeReliantAPI,
@@ -412,7 +417,9 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.GtmServiceRestorePositioningRevisionProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceRetryCrmSyncProcedure:               fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceRevokeShareLinkProcedure:            fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceSaveAdDraftProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceSaveGtmBlogProcedure:                fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceSetAdCapsProcedure:                  fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceSetAutoRulesPausedProcedure:         fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceSetAutoSendCapsProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceSetCampaignContactStatusProcedure:   fat.ScopeReliantAPI,
@@ -467,6 +474,30 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.MCPServiceSetServerEnabledProcedure:   fat.ScopeReliantAPI,
 	reliantv1connect.MCPServiceUninstallServerProcedure:    fat.ScopeReliantAPI,
 	reliantv1connect.MCPServiceUpdateServerConfigProcedure: fat.ScopeReliantAPI,
+
+	// reliant.v1.LightToolService: reads of the caller's own chat, with the
+	// connections and grants the caller already has; scoped as the chat's rpcs.
+	reliantv1connect.LightToolServiceListLightToolsProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.LightToolServiceRunLightToolProcedure:   fat.ScopeReliantAPI,
+
+	// reliant.v1.MemoryService: the caller's own memory, as the Memory page
+	// reads it. Approving and review decisions are a person's
+	// (auth.RequirePerson in the handler), whatever the token's scopes.
+	reliantv1connect.MemoryServiceListMemoriesProcedure:            fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceListReviewCandidatesProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceMarkReviewShownProcedure:         fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceRecallProcedure:                  fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceRememberProcedure:                fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceResolveReviewProcedure:           fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceReviseProcedure:                  fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceGetMemoryProcedure:               fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceDeleteMemoryProcedure:            fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceForgetChatMemoriesProcedure:      fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceListMemoryNamespacesProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceGetMemorySettingsProcedure:       fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceUpdateMemorySettingsProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceGetOrgMemorySettingsProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceUpdateOrgMemorySettingsProcedure: fat.ScopeReliantAPI,
 
 	// reliant.v1.MessageService
 	reliantv1connect.MessageServiceGetMessageProcedure: fat.ScopeReliantAPI,
@@ -698,20 +729,23 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ToolCallServiceConvertToBackgroundProcedure: fat.ScopeReliantAPI,
 
 	// reliant.v1.ToolsDaemonService
-	reliantv1connect.ToolsDaemonServiceConnectDaemonProcedure:    fat.ScopeReliantAPI,
-	reliantv1connect.ToolsDaemonServiceConnectGatewayProcedure:   fat.ScopeReliantAPI,
-	reliantv1connect.ToolsDaemonServiceReportToolResultProcedure: fat.ScopeReliantAPI,
-	reliantv1connect.ToolsDaemonServiceWhoAmIProcedure:           fat.ScopeReliantAPI,
+	reliantv1connect.ToolsDaemonServiceConnectDaemonProcedure:        fat.ScopeReliantAPI,
+	reliantv1connect.ToolsDaemonServiceConnectGatewayProcedure:       fat.ScopeReliantAPI,
+	reliantv1connect.ToolsDaemonServiceConnectPreviewTunnelProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.ToolsDaemonServiceReportToolResultProcedure:     fat.ScopeReliantAPI,
+	reliantv1connect.ToolsDaemonServiceWhoAmIProcedure:               fat.ScopeReliantAPI,
 
 	// reliant.v1.TriggerService
 	reliantv1connect.TriggerServiceDraftAutomationProcedure:       fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceGetActivationCarryProcedure:    fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceGetLaunchEventProcedure:        fat.ScopeReliantAPI,
+	reliantv1connect.TriggerServiceChooseDailyBriefProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceGetTriggerProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceListReplayEventsProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceListTriggerEventsProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceListTriggersProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServicePreviewReplayProcedure:         fat.ScopeReliantAPI,
+	reliantv1connect.TriggerServicePreviewTriggerMatchesProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceResetActivationCarryProcedure:  fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceResolveTriggerSendersProcedure: fat.ScopeReliantAPI,
 

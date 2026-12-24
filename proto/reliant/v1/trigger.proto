@@ -68,6 +68,29 @@ service TriggerService {
   // forge:custom — also removes the schedule and releases the trigger's automation credential
   rpc DeleteTrigger(DeleteTriggerRequest) returns (DeleteTriggerResponse) {}
 
+  // ChooseDailyBrief records the caller's answer to the daily brief
+  // (builtin://daily-brief). On creates their own brief trigger, the default
+  // one (weekdays 08:00 in timezone, no machine, Reliant's runs plus the Gmail
+  // and Calendar they have connected) in project_id, unless they already have
+  // a brief trigger. Off records that they turned it off, so the brief is
+  // never turned on for them later without their asking. Onboarding's brief
+  // step sends it once onboarding completes; the server turns the same
+  // default on once for an existing person who never chose.
+  // forge:custom — creates the caller's default brief trigger, or records that they turned the brief off
+  rpc ChooseDailyBrief(ChooseDailyBriefRequest) returns (ChooseDailyBriefResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "choose_daily_brief"
+        target: {
+          kind: "trigger"
+          id: "response.trigger.id"
+          label: "response.trigger.name"
+        }
+        detail: ["on"]
+      }
+    };
+  }
+
   // SetTriggerEnabled pauses or resumes a trigger. Disabling pauses the
   // schedule rather than deleting it, so re-enabling needs no re-derivation.
   rpc SetTriggerEnabled(SetTriggerEnabledRequest) returns (SetTriggerEnabledResponse) {
@@ -236,6 +259,30 @@ service TriggerService {
   // It only reads (nothing is fired or recorded), and says so with
   // NO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders.
   rpc PreviewReplay(PreviewReplayRequest) returns (PreviewReplayResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // PreviewTriggerMatches judges an integration trigger against the newest
+  // events its source keeps ("matches 12 of the last 50 events"), with the
+  // caller's own connection: for each event, whether it would start a run,
+  // and if not which step stopped it and why. The judgement is the live
+  // intake's own code — routing on the trigger's events, match and input
+  // scope, then the definition, setup, origin guards and CEL filter — so a
+  // preview and a delivery cannot disagree. Whether an event repeats one
+  // already recorded, the rate limit and concurrency caps are not judged.
+  //
+  // For a stored trigger each event also carries what the trigger actually
+  // did with it, when it received it: the trigger's events view.
+  //
+  // Only sources that keep a readable history can be previewed: Reliant
+  // Cloud's platform events. Another source answers with
+  // PreviewTriggerMatchesResponse.unavailable set, and the filter still
+  // type-checked against the events' declared payload.
+  //
+  // It only reads (nothing is fired or recorded), and says so with
+  // NO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders.
+  // forge:custom — reads the source's recent events as the caller and judges them with the intake's own code
+  rpc PreviewTriggerMatches(PreviewTriggerMatchesRequest) returns (PreviewTriggerMatchesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
@@ -549,6 +596,12 @@ message WebhookSource {
   // Only a workflow's declared trigger may set it; an ad hoc trigger is
   // refused, because Reliant reconciles provisioned receivers against
   // activations.
+  //
+  // DEPRECATED: "alerting". Alerts and issues are Reliant Cloud platform
+  // events now: `integration: {integration: reliant_cloud, events:
+  // [alert.firing, issue.new, ...]}`, typed, filterable and delivered by poll
+  // plus doorbell. "alerting" keeps working (validation warns) for
+  // deployments that have no Reliant Cloud connection.
   string source = 2;
 
   // The alert severities (the alert's `severity` label) delivered, with
@@ -669,15 +722,18 @@ message WorkflowTrigger {
   // uses it. Empty means every activation writes its own.
   string prompt = 5;
 
-  // Webhook triggers only: a template over `trigger` that names the real-world
-  // event a delivery is about, e.g.
-  // "{{ trigger.payload.body.groupKey }}:{{ trigger.payload.body.status }}".
-  // Deliveries that render the same key within dedupe_window are ONE event:
-  // the first launches a run, the rest are recorded as duplicates. It replaces
-  // the default (the sender's Idempotency-Key header, else the body's hash
-  // within one minute) for a sender that has no idempotency header, such as
-  // Alertmanager. A key that fails to render or renders empty falls back to
-  // the default for that delivery.
+  // Webhook and integration triggers only: a template over `trigger` that
+  // names the real-world event a delivery is about, e.g.
+  // "{{ trigger.payload.body.groupKey }}:{{ trigger.payload.body.status }}"
+  // or "{{ trigger.payload.data.issue.id }}". Deliveries that render the same
+  // key within dedupe_window are ONE event: the first launches a run, and each
+  // later one is recorded SKIPPED with a detail starting "deduplicated:" that
+  // names the event that ran, and launches nothing. It replaces the
+  // receiver's default (a webhook's Idempotency-Key header, else the body's
+  // hash within one minute; an integration event's own delivery id) for a
+  // sender that repeats one event as new deliveries, such as Alertmanager. A
+  // key that fails to render or renders empty falls back to the default for
+  // that delivery. A manual run ignores it.
   string dedupe_key = 6;
 
   // How long a dedupe_key holds, as a duration ("30m", "4h"); default 1h, at
@@ -685,6 +741,14 @@ message WorkflowTrigger {
   // deliveries that straddle a bucket boundary are two events, so the window
   // is the longest a repeat can be suppressed, and may be shorter.
   string dedupe_window = 7;
+
+  // Event-driven triggers only: at most this many runs per activation in a
+  // sliding window. A firing that would exceed it is recorded SKIPPED with a
+  // detail starting "rate_limited:", launches nothing, and can be replayed.
+  // Unset means no limit. Applied after origin_filter, filter and
+  // dedupe_key, so an event they turn away never counts; a manual run is
+  // never limited, but counts.
+  TriggerRateLimit rate_limit = 9;
 
   // CEL bool over `trigger`, evaluated BEFORE `filter`, that decides whether an
   // event is wanted given WHO CAUSED IT: it reads trigger.origin, which says
@@ -700,6 +764,24 @@ message WorkflowTrigger {
   // run whose chain is already that deep launches nothing, whatever this says.
   string origin_filter = 8;
 
+  // Set on a trigger kept only so the activations already made of it keep
+  // working: what to use instead, for the person who sees it, e.g. "Alerts
+  // now arrive as Reliant Cloud platform events". Empty: a current trigger.
+  //
+  // Enabling the workflow (EnableWorkflow with no `triggers`) skips a
+  // deprecated trigger, unless the caller already has an activation of it in
+  // the project and none of its replaced_by: that setup keeps the trigger it
+  // has. Naming it in `triggers` still enables it. An activation of it keeps
+  // firing; the console marks it deprecated with this text.
+  string deprecated = 10;
+
+  // With deprecated: the name of the trigger, declared in the same workflow
+  // and not itself deprecated, that replaces this one. An activation of this
+  // trigger is moved onto that one in place (same id, history and settings)
+  // once it can follow it: for an integration replacement, when its owner has
+  // a connection the move can verify reaches the replacement's events.
+  string replaced_by = 11;
+
   // What makes it fire.
   oneof source {
     ScheduleSource schedule = 20;
@@ -708,6 +790,22 @@ message WorkflowTrigger {
     WorkflowEventSource workflow_event = 23;
     RecordDueSource record_due = 24;
   }
+}
+
+// TriggerRateLimit caps how many runs one activation of an event-driven
+// trigger starts over time, written `rate_limit: {runs: 6, per: 1h}`. It is
+// storm control, not overlap control: `concurrency:` caps the runs in flight
+// at once, this caps the runs started in any window of `per`, counted over
+// the firings that launched or are about to (a firing that failed to launch
+// does not count). It holds across every server replica: the count and the
+// firing's record are one transaction, taken in turn per activation.
+message TriggerRateLimit {
+  // At most this many runs, 1 to 1000.
+  int32 runs = 1;
+
+  // ...in any sliding window this long, as a duration: "1h", "30m", "24h".
+  // 1m to 168h (7 days).
+  string per = 2;
 }
 
 // Trigger is a stored trigger definition.
@@ -1098,13 +1196,13 @@ message TriggerEventDefinition {
 // TriggerSender is trigger.sender: who sent the event that fired a trigger,
 // as the source authenticated it.
 message TriggerSender {
-  // "slack", "github", "email", "sms", "webhook", "workflow", "schedule" or
-  // "user".
+  // "slack", "github", "linear", "email", "sms", "webhook", "workflow",
+  // "schedule" or "user".
   string kind = 1;
 
   // The provider's stable id for the sender: a Slack user id, a GitHub user
-  // id (the number, as a string), an email address, an E.164 number, a
-  // trigger id. What an allowlist compares.
+  // id (the number, as a string), a Linear user id (one per workspace), an
+  // email address, an E.164 number, a trigger id. What an allowlist compares.
   string id = 2;
 
   // For people (a GitHub login, a Slack name). Never authorize on it.
@@ -1374,6 +1472,29 @@ message DeleteTriggerRequest {
 
 // DeleteTriggerResponse is the response for DeleteTrigger.
 message DeleteTriggerResponse {}
+
+// ChooseDailyBriefRequest is the request for ChooseDailyBrief.
+message ChooseDailyBriefRequest {
+  // True turns the brief on, false records that the caller turned it off.
+  bool on = 1;
+
+  // The project the brief's runs belong to. Required when on is true.
+  string project_id = 2;
+
+  // IANA zone the brief runs at 08:00 in (the browser's). Empty, or a zone
+  // the server does not know, is UTC.
+  string timezone = 3;
+}
+
+// ChooseDailyBriefResponse is the response for ChooseDailyBrief.
+message ChooseDailyBriefResponse {
+  // The caller's brief trigger: the one this call created, or the one they
+  // already had. Unset when on was false.
+  Trigger trigger = 1;
+
+  // True when this call created the trigger.
+  bool created = 2;
+}
 
 // SetTriggerEnabledRequest is the request for SetTriggerEnabled.
 message SetTriggerEnabledRequest {
@@ -1784,6 +1905,121 @@ message PreviewReplayResponse {
   // Prompt is the trigger's prompt rendered against the event. Empty when the
   // declaration has none.
   string prompt = 2;
+}
+
+message PreviewTriggerMatchesRequest {
+  // Preview this trigger of the caller's as stored: an inline integration
+  // trigger, or an activation of a workflow's declared one. With source set
+  // (an inline trigger only), source and filter replace its own: an edit,
+  // previewed before it is saved.
+  optional string trigger_id = 1;
+
+  // The integration source to preview: what the automation dialog is
+  // editing. Required without trigger_id.
+  IntegrationSource source = 2;
+
+  // The CEL filter over `trigger`, with source. Empty matches every event
+  // the source delivers.
+  string filter = 3;
+
+  // The connection to read the events through: one of the caller's own, for
+  // the source's integration. Empty: the trigger's, else the caller's
+  // default for the integration.
+  string connection_id = 4;
+
+  // The project the automation runs in, with source (trigger.activation and
+  // the owner's identity are read in it). Ignored with trigger_id.
+  string project_id = 5;
+
+  // How many of the newest events to judge. Unset or zero means 50; at most
+  // 200.
+  int32 sample_size = 6 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+}
+
+// TriggerMatchStage is the step that decided an event's fate.
+enum TriggerMatchStage {
+  // UNSPECIFIED: no step stopped it; it starts a run.
+  TRIGGER_MATCH_STAGE_UNSPECIFIED = 0;
+  // TYPE: not one of the trigger's events.
+  TRIGGER_MATCH_STAGE_TYPE = 1;
+  // MATCH: an attribute the trigger's `match` names differs, or is absent.
+  TRIGGER_MATCH_STAGE_MATCH = 2;
+  // SCOPE: an attribute scoped to a workflow input is not one of its values.
+  TRIGGER_MATCH_STAGE_SCOPE = 3;
+  // SENDER: the source named no sender, so it is not delivered.
+  TRIGGER_MATCH_STAGE_SENDER = 4;
+  // DEFINITION: the workflow definition cannot run.
+  TRIGGER_MATCH_STAGE_DEFINITION = 5;
+  // SETUP: the activation is missing a required input.
+  TRIGGER_MATCH_STAGE_SETUP = 6;
+  // ORIGIN: who caused it (the lineage cap, or origin_filter).
+  TRIGGER_MATCH_STAGE_ORIGIN = 7;
+  // FILTER: the trigger's CEL filter.
+  TRIGGER_MATCH_STAGE_FILTER = 8;
+}
+
+// TriggerMatch is one recent event, judged.
+message TriggerMatch {
+  // The event's id at its source: trigger.payload.delivery_id.
+  string delivery_id = 1;
+
+  // The event type, e.g. "release.health_verdict".
+  string event = 2;
+
+  // RFC3339 UTC time the event happened.
+  string occurred_at = 3;
+
+  // The event's attributes: what `match` compares.
+  map<string, string> attributes = 4;
+
+  // What a delivery would record: LAUNCHED when it starts a run, SKIPPED or
+  // FAILED otherwise. UNSPECIFIED when it never reaches the trigger (stage
+  // TYPE, MATCH, SCOPE or SENDER), which records nothing.
+  TriggerEventOutcome outcome = 5;
+
+  // The step that decided it; UNSPECIFIED when it starts a run.
+  TriggerMatchStage stage = 6;
+
+  // Why, in words: the attribute that differed, the filter that was false.
+  // Empty when it starts a run.
+  string reason = 7;
+
+  // trigger.payload as the filter reads it. Unset when it never reaches the
+  // trigger.
+  google.protobuf.Struct payload = 8;
+
+  // With trigger_id: what the trigger actually did when it received this
+  // event — the recorded firing and the run it started. Unset when it has
+  // no firing for it (never routed to it, or older than its activation).
+  optional TriggerEvent recorded = 9;
+}
+
+message PreviewTriggerMatchesResponse {
+  // The judged events, newest first.
+  repeated TriggerMatch events = 1;
+
+  // How many of events would start a run.
+  int32 matched = 2;
+
+  // Problems with the filter: it does not compile, or reads a field the
+  // selected events' payload does not declare. Set even when no events were
+  // read.
+  repeated string filter_problems = 3;
+
+  // Why no events were read, e.g. "Connect Reliant Cloud to preview" or a
+  // source with no readable history. Empty when events were read.
+  string unavailable = 4;
+
+  // True when events are every event the source keeps of these types:
+  // fewer than sample_size exist.
+  bool complete = 5;
+
+  // What the read could not do, e.g. reach the newest events of a log too
+  // long to read. Empty normally.
+  string note = 6;
 }
 
 message DraftAutomationRequest {

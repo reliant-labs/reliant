@@ -5,6 +5,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -13,9 +15,9 @@ import (
 
 // EventStores is the generated stores behind the event, registration and
 // root-status reads of this package. They are forwarded one by one rather than
-// embedded: the stores also carry GetTriggerEventByDedupe, which the repository
-// facade still serves for other areas, and two embedded copies would make
-// that selector ambiguous.
+// embedded: the stores also carry GetTriggerEventByDedupe, which the embedded
+// rowreads.Reads serves for other areas too, and two embedded copies would
+// make that selector ambiguous.
 type EventStores struct {
 	events        store.TriggerEventExtStore
 	registrations store.TriggerRegistrationExtStore
@@ -57,15 +59,35 @@ func (s ReceiptStores) TriggerDeliveryEvent(ctx context.Context, id, triggerID, 
 	return s.deliveries.LoadDeliveryTriggerEvent(ctx, id, triggerID, userID)
 }
 
-func (s ReceiptStores) RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent) (*core.TriggerEvent, bool, error) {
-	return s.deliveries.RecordDeliveryTriggerEvent(ctx, id, token, event)
+func (s ReceiptStores) RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	return s.deliveries.RecordDeliveryTriggerEvent(ctx, id, token, event, adm)
+}
+
+// AdmissionStores is the generated event store behind Intake's
+// AdmissionStore: an arrived event's insert under its declaration's dedupe
+// window and rate limit.
+type AdmissionStores struct {
+	events store.TriggerEventExtStore
+}
+
+func (s AdmissionStores) AdmitTriggerEvent(ctx context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	return s.events.AdmitTriggerEvent(ctx, ev, adm)
 }
 
 // TriggerStores is the generated trigger store behind the whole-table reads
 // and the lock and projection writes of the syncer, reconciler and alerting.
 // Forwarded one by one for the same reason as EventStores.
 type TriggerStores struct {
-	triggers store.TriggerExtStore
+	triggers    store.TriggerExtStore
+	connections store.ConnectionExtStore
+}
+
+func (s TriggerStores) UpgradeTriggerActivation(ctx context.Context, id, from string, up core.TriggerUpgrade) (bool, error) {
+	return s.triggers.UpgradeTriggerActivation(ctx, id, from, up)
+}
+
+func (s TriggerStores) ListUserConnections(ctx context.Context, userID, integrationID string) ([]*core.Connection, error) {
+	return s.connections.ListUserConnections(ctx, userID, integrationID)
 }
 
 func (s TriggerStores) SetTriggerWebhookTokenHash(ctx context.Context, id string, hash []byte) error {
@@ -104,35 +126,49 @@ func (s TriggerStores) SetTriggerProjection(ctx context.Context, id string, p co
 	return s.triggers.SetTriggerProjection(ctx, id, p)
 }
 
-// Stores is the production store of the trigger package: the repository
-// facade for the reads other areas still share, joined with the generated
-// stores this package owns.
+// Stores is the production store of the trigger package: the database handle
+// its transactions open on, joined with the generated stores this package
+// owns and the row reads other areas share.
 type Stores struct {
-	*db.Repo
+	orm.Context
 	CapacityStores
 	EventStores
 	ReceiptStores
+	AdmissionStores
 	TriggerStores
 	rowreads.Reads
+	rowreads.Workflows
 }
 
-// NewStores joins the repository facade with the generated trigger stores.
-func NewStores(repo *db.Repo) Stores {
+// NewStores joins the test database's handle with the generated trigger stores,
+// the workflow writes publishing through the test database's publisher (db.TestDB.Pub):
+// the tests' form. Production passes the app's publisher (NewStoresPublishing).
+func NewStores(repo *db.TestDB) Stores {
 	if repo == nil {
 		panic("triggers: NewStores requires a repository")
 	}
-	orm := repo.ORM()
+	return NewStoresPublishing(repo, repo.UpdatePublisher())
+}
+
+// NewStoresPublishing joins the database handle with the generated trigger
+// stores, the workflow writes publishing what they commit through pub.
+func NewStoresPublishing(repo orm.Context, pub core.UpdatePublisher) Stores {
+	if repo == nil {
+		panic("triggers: NewStoresPublishing requires a database")
+	}
 	return Stores{
-		Repo:           repo,
-		CapacityStores: NewCapacityStores(orm),
+		Context:        repo,
+		CapacityStores: NewCapacityStores(repo),
 		EventStores: EventStores{
-			events:        store.NewTriggerEventExtStore(orm),
-			registrations: store.NewTriggerRegistrationExtStore(orm),
-			workflows:     store.NewWorkflowExtStore(orm),
+			events:        store.NewTriggerEventExtStore(repo),
+			registrations: store.NewTriggerRegistrationExtStore(repo),
+			workflows:     store.NewWorkflowExtStore(repo),
 		},
-		ReceiptStores: ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(orm)},
-		TriggerStores: TriggerStores{triggers: store.NewTriggerExtStore(orm)},
-		Reads:         rowreads.Of(repo),
+		ReceiptStores:   ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(repo)},
+		AdmissionStores: AdmissionStores{events: store.NewTriggerEventExtStore(repo)},
+		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(repo), connections: store.NewConnectionExtStore(repo)},
+		Reads:           rowreads.New(repo),
+		Workflows:       rowreads.WorkflowsPublishing(repo, pub),
 	}
 }
 
@@ -144,5 +180,7 @@ var (
 	_ Repo            = Stores{}
 	_ ProjectionStore = Stores{}
 	_ AlertingStore   = Stores{}
+	_ UpgradeStore    = Stores{}
 	_ ReceiptStore    = ReceiptStores{}
+	_ AdmissionStore  = AdmissionStores{}
 )

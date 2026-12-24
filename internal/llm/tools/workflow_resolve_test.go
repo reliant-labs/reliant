@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -22,7 +23,7 @@ import (
 // createResolverDraft inserts a draft owned by "test-user", with unique
 // names. Names and slugs are unique per call because drafts are unique on
 // (user_id, slug) and these tests run in parallel against one database.
-func createResolverDraft(t *testing.T, repo *db.Repo) *db.WorkflowDraft {
+func createResolverDraft(t *testing.T, repo *db.TestDB) *db.WorkflowDraft {
 	t.Helper()
 	now := time.Now()
 	unique := uuid.New().String()[:8]
@@ -248,14 +249,14 @@ func TestCreateWorkflow_DuplicateSlugIsClearToolError(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, first.IsError, first.Content)
 
-	retries := db.RecordRetryBackoffs(repo)
-	second, err := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM())).Run(ctx, call)
+	attempts := dbtest.CountTx(repo)
+	second, err := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.NewWithTx(t, repo, attempts), store.NewWorkflowDraftExtStore(repo.ORM())).Run(ctx, call)
 	require.NoError(t, err)
 	require.True(t, second.IsError)
 	assert.Contains(t, second.Content, name)
 	assert.Contains(t, second.Content, "list_workflows")
 	assert.NotContains(t, second.Content, "SQLSTATE")
-	assert.Zero(t, retries.Len(), "a duplicate slug must not walk the retry ladder")
+	assert.Zero(t, attempts.Retries(), "a duplicate slug must not be retried")
 }
 
 // TestCreateWorkflow_ReturnedIDWorksWithoutChatBinding: create_workflow's id is

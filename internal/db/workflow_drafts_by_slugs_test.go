@@ -53,7 +53,7 @@ func TestWorkflowDraftsBySlug_AnswersAsTheSingleLookups(t *testing.T) {
 		require.Equal(t, wantErr, gotErr, "draft %s", slug)
 		require.Equal(t, wantDraft, gotDraft, "draft %s", slug)
 
-		wantUsable, wantErr := repo.GetUsableWorkflowBySlug(ctx, userID, slug)
+		wantUsable, wantErr := testDrafts(t, repo).GetUsableWorkflowBySlug(ctx, userID, slug)
 		gotUsable, gotErr := batch.Usable(ctx, slug)
 		require.Equal(t, wantErr, gotErr, "usable %s", slug)
 		require.Equal(t, wantUsable, gotUsable, "usable %s", slug)

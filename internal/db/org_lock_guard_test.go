@@ -49,7 +49,7 @@ var draftStoreWrites = map[string]bool{
 // backfill, which takes the lock itself).
 var orgWritingDecls = map[string]string{
 	"ReplaceTrigger":       "stamps a NULL org on a moved trigger (orgSensitiveStoreWrites)",
-	"moveChatToProjectSQL": "stamps the moved chat's org (MoveChatToProject, orgSensitiveStoreWrites)",
+	"moveChatToProjectSQL": "stamps the moved chat's org (MoveChatToProject, orgSensitiveStoreWrites; chatwrite takes the lock)",
 	"orgBackfillSteps":     "the backfill: assignUnassignedOrg takes the org lock for every batch",
 	// A project move's statement set (MoveProjectOrg, orgSensitiveStoreWrites).
 	"moveProjectOrgProjectSQL":     "restamps the moved project's org (MoveProjectOrg, orgSensitiveStoreWrites)",
@@ -293,6 +293,46 @@ func TestOrgSensitiveWritesTakeTheOrgLock(t *testing.T) {
 			}
 		}
 	})
+	// The chat writes left the facade for internal/chatwrite, whose store
+	// role (Deps.Chats) makes the write and whose Deps.Orgs takes the lock:
+	// each of its methods that makes an org-sensitive write takes the lock in
+	// the same body.
+	parse(filepath.Join("..", "chatwrite"), func(path string, _ []byte, file *ast.File, fset *token.FileSet) {
+		if strings.HasSuffix(path, "_gen.go") {
+			return // the generated mock and decorator delegate; they write nothing
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil || fn.Recv == nil {
+				continue
+			}
+			var writes []string
+			locks := false
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				switch {
+				case sel.Sel.Name == "LockUserOrgs":
+					locks = true
+				case orgSensitiveStoreWrites[sel.Sel.Name]:
+					writes = append(writes, sel.Sel.Name)
+				}
+				return true
+			})
+			for _, w := range writes {
+				used[w] = true
+				if !locks {
+					unlocked = append(unlocked, fset.Position(fn.Pos()).String()+": chatwrite."+fn.Name.Name+" calls "+w)
+				}
+			}
+		}
+	})
 	for name, m := range methods {
 		for write := range m.calls {
 			used[write] = true
@@ -301,7 +341,7 @@ func TestOrgSensitiveWritesTakeTheOrgLock(t *testing.T) {
 				locked = locked || lockers[helper]
 			}
 			if !locked {
-				unlocked = append(unlocked, m.pos+": (*Repo)."+name+" calls store."+write)
+				unlocked = append(unlocked, m.pos+": (*TestDB)."+name+" calls store."+write)
 			}
 		}
 	}
@@ -311,7 +351,7 @@ func TestOrgSensitiveWritesTakeTheOrgLock(t *testing.T) {
 	}
 	for write := range orgSensitiveStoreWrites {
 		if !used[write] {
-			t.Errorf("orgSensitiveStoreWrites[%q] is called by no Repo method any more: remove it", write)
+			t.Errorf("orgSensitiveStoreWrites[%q] is called by no Repo or chatwrite method any more: remove it", write)
 		}
 	}
 

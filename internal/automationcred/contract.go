@@ -23,7 +23,8 @@ type Service interface {
 	BearerFor(ctx context.Context, userID, daemonID string) (string, error)
 }
 
-// KeyStore reads the stored automation tokens. *db.Repo satisfies it.
+// KeyStore reads the stored automation tokens. automationtokens.Service
+// satisfies it.
 type KeyStore interface {
 	GetAutomationToken(ctx context.Context, userID, daemonID string) (string, error)
 }

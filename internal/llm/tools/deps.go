@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are each tool's own declaration of what it needs from
-// the database; mock_gen.go mocks them. *db.Repo satisfies every one, and
+// the database; mock_gen.go mocks them. RepoWithChats satisfies every one, and
 // ToolsFactory hands it to each tool as that tool's role (store, factory.go).
 //
 // A tool's store lists the methods the tool calls itself and embeds the role
@@ -348,9 +348,11 @@ type listReadyTasksStore interface {
 
 // --- attachment and media tools -------------------------------------------
 
-// readAttachmentStore is read_attachment's store.
+// readAttachmentStore is read_attachment's store: the attachment, and the
+// calling chat it is authorized against.
 type readAttachmentStore interface {
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // saveAttachmentStore is save_attachment's store.

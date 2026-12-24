@@ -14,7 +14,7 @@ import (
 // replicas and retries rather than only within one consumer goroutine, and a
 // guard expressed in SQL can only be verified by executing SQL. The consumer's
 // dispatch behaviour is covered separately in internal/daemonstate.
-func seedLifecycleDaemon(t *testing.T, repo *Repo, id, userID string) {
+func seedLifecycleDaemon(t *testing.T, repo *TestDB, id, userID string) {
 	t.Helper()
 	hostname := "lifecycle-host"
 	daemonType := "managed"

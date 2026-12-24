@@ -20,12 +20,12 @@ func (s *Service) GetProjectGroup(
 	if err != nil {
 		return nil, err
 	}
-	members, err := s.resolveOne(ctx, userID, g)
+	resolved, err := s.resolveOne(ctx, userID, g)
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&pb.GetProjectGroupResponse{
-		Group:   groupProto(ctx, userID, g, members),
-		Members: memberProtos(members),
+		Group:   groupProto(ctx, userID, g, resolved),
+		Members: memberProtos(resolved.Members),
 	}), nil
 }

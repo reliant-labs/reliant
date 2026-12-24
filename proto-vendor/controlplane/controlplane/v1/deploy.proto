@@ -1226,6 +1226,32 @@ message DeployRelease {
   // promoted only to an environment whose promotions forge does not apply.
   // Readers label it "recorded by CI".
   bool record_only = 16;
+
+  // The versions of the separately versioned products this release ships,
+  // as forge recorded them at the cut (forge's
+  // release.Release.ComponentVersions), name -> version: a control-plane
+  // release names the reliant release it carries, {"reliant": "v1.60.0"},
+  // so a reader can show the pair ("v1.59.1-rc.1 (reliant v1.60.0)").
+  // Empty when none was recorded (a forge that predates it, or a cut that
+  // ships no other product's release). Evidence, not identity: a re-cut is
+  // still a retry whatever it carries here.
+  map<string, string> component_versions = 17;
+
+  // Which committed CPU profile each Go binary of the release's images was
+  // compiled with, as forge recorded it at the cut (forge's
+  // release.Release.PGO), keyed by the image's artifact name. forge's deploy
+  // reads it to warn when an environment that opts in to profile-guided
+  // builds is about to run a release built without them. Empty means NOT
+  // RECORDED (an older forge cut it, or no binary has a profile), never
+  // "built without". Evidence, not identity, as with component_versions.
+  map<string, DeployImagePGO> pgo = 18;
+}
+
+// DeployImagePGO is forge's release.ImagePGO: one image's Go binaries.
+message DeployImagePGO {
+  // Main package ("./cmd/app") -> the sha256 digest of the default.pgo it was
+  // compiled with, or "off" when it has one and was compiled without it.
+  map<string, string> binaries = 1;
 }
 
 // DeployMigrationManifest is forge's release.MigrationManifest: one set per
@@ -1322,6 +1348,78 @@ message DeployRollbackFloorLift {
   string replaced_by_floor_id = 6;
   // Every declaration the lifter vouched for (a declared floor's requires).
   repeated DeployDeclarationRef acknowledged = 7;
+}
+
+// DeployFreeze is one AD-HOC deploy freeze of an environment ("freeze prod
+// until Monday 09:00, incident"): Promote refuses a promotion into it with
+// reason `deploy_frozen` from starts_at until (not including) ends_at, unless
+// it was lifted. It is judged with the environment's declared freeze windows
+// (DeployFreezePolicy), under the same rules. Setting, lifting and
+// overriding one are a person's acts, each with a reason; a machine
+// credential does none of them.
+message DeployFreeze {
+  string id = 1;
+  string environment_id = 2;
+  google.protobuf.Timestamp starts_at = 3;
+  google.protobuf.Timestamp ends_at = 4;
+  // Shown to whoever the freeze refuses. UNTRUSTED: written by an org member.
+  string reason = 5;
+  // The person who set it (empty once that user was deleted).
+  string set_by_user_id = 6;
+  // The client's name for itself, when it gave one.
+  string set_by_actor = 7;
+  google.protobuf.Timestamp set_at = 8;
+  // Set once lifted; a lifted freeze refuses nothing.
+  DeployFreezeLift lift = 9;
+}
+
+// DeployFreezeLift ends an ad-hoc freeze early, and says why.
+message DeployFreezeLift {
+  // UNTRUSTED: written by an org member.
+  string reason = 1;
+  string lifted_by_user_id = 2;
+  string lifted_by_actor = 3;
+  google.protobuf.Timestamp lifted_at = 4;
+}
+
+// DeployFreezePeriod is one freeze in force (or the next to start): an
+// occurrence of a declared window, or an ad-hoc freeze.
+message DeployFreezePeriod {
+  // The declared window's name; empty for an ad-hoc freeze.
+  string window = 1;
+  // The ad-hoc freeze's id; empty for a declared window.
+  string freeze_id = 2;
+  // UNTRUSTED: written by an org member.
+  string reason = 3;
+  google.protobuf.Timestamp starts_at = 4;
+  google.protobuf.Timestamp ends_at = 5;
+}
+
+// DeployFreezePolicy is an environment's declared delivery_policy.freeze
+// (forge.Freeze), as recorded in its declared shape: the rules every freeze of
+// the environment, declared or ad hoc, is judged by.
+message DeployFreezePolicy {
+  // off | audit | enforce.
+  string mode = 1;
+  repeated DeployFreezeWindow windows = 2;
+  // A rollback to a release this environment ran with a PASS verdict is
+  // admitted during a freeze.
+  bool allow_rollback = 3;
+  // Who may promote through a freeze: reason (a person, recorded) |
+  // approval (a person, and the env's approvals quorum) | none.
+  string override = 4;
+}
+
+// DeployFreezeWindow is one declared forge.FreezeWindow: dated (start, end)
+// or weekly (weekly_start, weekly_end), wall-clock in timezone.
+message DeployFreezeWindow {
+  string name = 1;
+  string reason = 2;
+  string timezone = 3;
+  string start = 4;
+  string end = 5;
+  string weekly_start = 6;
+  string weekly_end = 7;
 }
 
 // DeployMigrationSet is one migrations directory as a release carried it.
@@ -1672,6 +1770,31 @@ message DeployPromoteRefusal {
   // target fails, one sentence each in `detail`. Lower or lift the floor
   // (an audited act with a reason), or roll forward; waiting fixes nothing.
   repeated DeployRollbackFloor floors = 9;
+
+  // For `vuln_gate_unscanned`: true when WAITING can change the answer — every
+  // artifact the gate could not judge has an SBOM whose scan is queued or
+  // running (the vuln_scan worker starts one within seconds of the upload),
+  // so the same promote, retried once the scans land, is judged on findings.
+  // False when any artifact has no SBOM, its newest scan failed, or the
+  // findings come from a vulnerability database older than five days: the
+  // same promote would be refused again, so a caller must not wait for it.
+  //
+  // The reason stays `vuln_gate_unscanned` either way (one vocabulary with
+  // forge's own gate); this is the bit that tells the two apart without
+  // reading `detail`. Unset on every other reason, and from a control plane
+  // older than the field, which reads as "do not wait".
+  bool vuln_scan_pending = 10;
+
+  // When waiting fixes the refusal: for `deploy_frozen`, the first instant
+  // no freeze holds (back-to-back freezes followed); for
+  // `promotion_soak_pending`, when the release will have run min_soak in
+  // every env its health gate follows. Unset on every reason waiting does
+  // not fix by a known time.
+  google.protobuf.Timestamp eligible_at = 11;
+
+  // For `deploy_frozen`: the freezes in force, declared windows and ad-hoc
+  // freezes alike.
+  repeated DeployFreezePeriod freezes = 12;
 }
 
 // DeployPromotion is one entry in the append-only ledger: this environment ran
@@ -2604,6 +2727,13 @@ message DeployLiveEnvironment {
   // How the bundle's trees stand against the current promotion, counted.
   // Unset when no tree has been observed, which is not "all healthy".
   DeployTreeHealth tree_health = 13;
+
+  // The environments this one's releases come through first: its declared
+  // shape's `delivery_policy.health_gate.after`, whatever the gate's mode (an
+  // `off` gate still declares the order). Empty when the environment declares
+  // none, or has no declared shape. A client orders the environments it lists
+  // by it (the release pipeline) and never infers one from names.
+  repeated string pipeline_after = 14;
 }
 
 // DeployBundleSummary identifies a bundle without carrying it: the fields a

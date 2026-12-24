@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -33,15 +34,15 @@ const (
 )
 
 // setChatWorkflow points a test chat at a given workflow name.
-func setChatWorkflow(t *testing.T, ctx context.Context, repo *db.Repo, chatID, workflowName string) {
+func setChatWorkflow(t *testing.T, ctx context.Context, repo *db.TestDB, chatID, workflowName string) {
 	t.Helper()
 	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	chat.WorkflowName = ptr.Of(workflowName)
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 }
 
-func chatWorkflowName(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) string {
+func chatWorkflowName(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) string {
 	t.Helper()
 	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
@@ -68,7 +69,7 @@ func TestWorkflowStatus_TransitionToOnCompletion(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	setChatWorkflow(t, ctx, h.Repo(), chatID, oneShotWF)
 
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID:           workflowID,
 		ChatID:       chatID,
 		WorkflowName: oneShotWF,
@@ -144,7 +145,7 @@ func TestWorkflowStatus_NoTransitionWhenTargetAbsent(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	setChatWorkflow(t, ctx, h.Repo(), chatID, agentWF)
 
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID:           workflowID,
 		ChatID:       chatID,
 		WorkflowName: agentWF,
@@ -188,10 +189,10 @@ func TestWorkflowStatus_ChildCompletionDoesNotTransition(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	setChatWorkflow(t, ctx, h.Repo(), chatID, oneShotWF)
 
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID: parentID, ChatID: chatID, WorkflowName: oneShotWF, Thread: parentID, Status: db.Active(),
 	}))
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID: childID, ParentID: &parentID, ChatID: chatID, WorkflowName: oneShotWF, Thread: childID, Status: db.Active(),
 	}))
 

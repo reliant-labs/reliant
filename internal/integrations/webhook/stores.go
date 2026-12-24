@@ -3,35 +3,46 @@ package webhook
 
 import (
 	"context"
+	"fmt"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Stores is the production store of both receivers and the delivery relay:
-// the repository facade for the reads other areas share
-// (RevokeIntegrationAccess), joined with the generated stores that own the
-// delivery inbox, its receipt transaction, and the integration routes. The
+// the generated stores that own the delivery inbox, its receipt transaction,
+// the integration routes and the access grants a revocation deletes. The
 // generated methods are forwarded one by one, not embedded.
 //
-// *db.Repo alone satisfies none of Store, RelayStore or ReceiptStore any more,
-// so a receiver cannot be built over a repository without the delivery inbox:
-// it does not compile.
+// The database handle alone satisfies none of Store, RelayStore or
+// ReceiptStore, so a receiver cannot be built without the delivery inbox: it
+// does not compile.
 type Stores struct {
-	*db.Repo
 	deliveries store.TriggerDeliveryExtStore
 	triggers   store.TriggerExtStore
+	access     store.IntegrationEventAccessExtStore
 }
 
-// NewStores joins the repository facade with the generated webhook stores.
-func NewStores(repo *db.Repo) Stores {
-	if repo == nil {
-		panic("webhook: NewStores requires a repository")
+// NewStores builds the generated webhook stores over db.
+func NewStores(db orm.Context) Stores {
+	if db == nil {
+		panic("webhook: NewStores requires a database")
 	}
-	orm := repo.ORM()
-	return Stores{Repo: repo, deliveries: store.NewTriggerDeliveryExtStore(orm), triggers: store.NewTriggerExtStore(orm)}
+	return Stores{deliveries: store.NewTriggerDeliveryExtStore(db), triggers: store.NewTriggerExtStore(db),
+		access: store.NewIntegrationEventAccessExtStore(db)}
+}
+
+// RevokeIntegrationAccess deletes the grants a provider revocation names, for
+// every user. It returns how many it removed.
+func (s Stores) RevokeIntegrationAccess(ctx context.Context, integration string, rev core.IntegrationAccessRevocation) (int64, error) {
+	n, err := s.access.RevokeIntegrationAccess(ctx, integration, rev)
+	if err != nil {
+		return 0, fmt.Errorf("revoke integration access: %w", err)
+	}
+	return n, nil
 }
 
 func (s Stores) RecordTriggerDelivery(ctx context.Context, d core.TriggerDelivery, revocations []core.IntegrationAccessRevocation) (bool, error) {

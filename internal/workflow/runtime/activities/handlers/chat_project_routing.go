@@ -144,12 +144,12 @@ func homeValue(projects []chatProject) string {
 	return ""
 }
 
-// threadHome is the project a group chat's thread is at home in when it is
-// bound to worktreeID, a worktree of one of the chat's projects other than
-// the primary (resolveThreadWorktree resolves spawn(worktree: …) across them);
-// nil when that is the primary, or the chat is not a group chat.
+// threadHome is the project a thread is at home in when it is bound to
+// worktreeID, a worktree of one of the chat's projects other than the primary
+// (resolveThreadWorktree resolves spawn(worktree: …) across them, in a group
+// chat and in a chat of attachments alike); nil when that is the primary.
 func threadHome(ctx context.Context, rows projectReader, chat *db.Chat, primary *db.Project, worktreeID string) *db.Project {
-	if rows == nil || primary == nil || worktreeID == "" || !isGroupChat(chat) {
+	if rows == nil || primary == nil || worktreeID == "" || chat == nil || chat.NoMachine {
 		return nil
 	}
 	wt, err := rows.GetWorktree(ctx, worktreeID)
@@ -253,7 +253,8 @@ func unknownProjectRefusal(value string, projects []chatProject) string {
 			quoted[i] += " (the primary)"
 		}
 	}
-	return fmt.Sprintf("%q is not one of this chat's projects, so the call was not run. `%s` accepts %s; omit it to run in the primary project.",
+	return fmt.Sprintf("%q is not one of this chat's projects, so the call was not run. `%s` accepts %s; omit it to run in the primary project. "+
+		"A chat reaches only its own projects: to work in another (a repository beside this project, say), ask the user to attach that project to this chat in the Reliant UI, or to start the chat on a project group that holds it.",
 		value, tools.ProjectParam, strings.Join(quoted, ", "))
 }
 
@@ -392,7 +393,8 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 		tec.projectPathOverride = groupRunPath(tec.chat, tec.projectPathOverride, resolved, tec.worktree.Path)
 	}
 	primaryCheckout := func() callCheckout { return resolved }
-	worktreeTool := isGroupChat(tec.chat) && tools.WorktreeTakesProject(tec.toolName)
+	// The worktree tool takes `project` in every chat with several projects.
+	worktreeTool := tools.WorktreeTakesProject(tec.toolName)
 	if !tools.RoutesByProject(tec.toolName) && !worktreeTool {
 		tec.checkout = primaryCheckout()
 		return false, ""
@@ -424,12 +426,14 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 	if isGroupChat(tec.chat) && tec.relinkFolder == nil && batchGroupFolderFrom(ctx) != "" {
 		chat, project, selector, mainPath := tec.chat, tec.project, primary.pin(tec.daemonSelector), primary.main.Path
 		tec.relinkFolder = func(ctx context.Context) {
-			a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath)
+			// Best effort: the next turn asks again.
+			_, _ = a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath)
 		}
 	}
-	if worktreeTool {
-		// Its worktrees are target's; it binds the one it creates
-		// (bindCreatedWorktree), never makes one itself.
+	if worktreeTool && isGroupChat(tec.chat) {
+		// Its worktrees are target's; in a group chat it binds the one it
+		// creates (bindCreatedWorktree), never makes one itself. In a chat
+		// of attachments the worktree is the project's alone.
 		tec.branchTarget = &target
 	}
 	if target.home {

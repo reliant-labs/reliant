@@ -22,7 +22,9 @@ import (
 // new item to the same Intake a webhook delivery goes through.
 //
 // The first poll is a BASELINE: it records where the feed is now and fires
-// nothing, so enabling a trigger never replays the inbox. Every later item is
+// nothing, so enabling a trigger never replays the inbox. The syncer runs it
+// as soon as the trigger is enabled (Syncer.needsPollNow), not at the next
+// interval, so what arrives in between is not swallowed by it. Every later item is
 // an event whose dedupe key is "<trigger id>:<item id>", so a re-poll that
 // sees an item again — a cursor that did not advance, a provider that
 // re-lists — cannot fire it twice.
@@ -52,6 +54,36 @@ type Poller interface {
 	// CodeNeedsReauth: the poll is then recorded as waiting on a reconnect
 	// and is not retried.
 	Poll(ctx context.Context, req PollRequest) (*PollResult, error)
+}
+
+// PartialDelivery is implemented by a receiver (a Poller, a pushed provider)
+// that delivers only some of the event types its integration's manifest
+// declares: reliant_cloud declares every control-plane platform event type
+// ahead of the poller that delivers them. A trigger none of whose events it
+// delivers would never fire, so activating one is refused, naming what it
+// does deliver. A receiver without it delivers every declared type.
+type PartialDelivery interface {
+	// DeliveredEvents is every event type the receiver delivers.
+	DeliveredEvents() []string
+}
+
+// UndeliveredEvents is each of patterns (IntegrationSource.events, exact or
+// with a trailing ".*") that names no type of delivered.
+func UndeliveredEvents(patterns, delivered []string) []string {
+	var out []string
+	for _, p := range patterns {
+		hit := false
+		for _, t := range delivered {
+			if EventPatternMatches(p, t) {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // PollRequest is one poll.
@@ -105,6 +137,54 @@ type PollItem struct {
 // Pollers looks up an integration's poller. The webhook Registry satisfies it.
 type Pollers interface {
 	Poller(integration string) (Poller, bool)
+}
+
+// PerConnectionCursor is implemented by a Poller whose cursor is a position
+// in its connection's own account (Gmail's history id is one mailbox's). A
+// trigger moved to another connection then starts from a fresh baseline
+// there: the old account's position would replay the new one's mail, or skip
+// it. A poller without it keeps its cursor when the trigger's connection
+// changes; reliant_cloud's cursor is a position in each followed project's
+// feed, which reads the same through any of the owner's tokens.
+type PerConnectionCursor interface {
+	CursorPerConnection() bool
+}
+
+// ResumesFromPresent is implemented by a Poller whose triggers skip what
+// arrived while they were paused (Gmail's): a paused trigger forgets its
+// cursor, so its resume takes a fresh baseline and nothing from the pause
+// fires. A poller without it resumes from its cursor and delivers what
+// arrived meanwhile; reliant_cloud's alerts are never dropped by a pause.
+type ResumesFromPresent interface {
+	ResumesFromPresent() bool
+}
+
+func resumesFromPresent(poller Poller) bool {
+	r, ok := poller.(ResumesFromPresent)
+	return ok && r.ResumesFromPresent()
+}
+
+// PollState reads a polled trigger's stored position. Stores satisfies it.
+type PollState interface {
+	GetTriggerRegistration(ctx context.Context, triggerID string) (*core.TriggerRegistration, error)
+}
+
+// resumeCursor is the cursor a trigger's next poll through connectionID
+// resumes from: reg's, unless poller's cursors are per connection and reg
+// was taken through another one, when it is "" (a fresh baseline). A
+// registration naming no connection is taken as connectionID's: every one
+// stored before the connection was recorded on it is, and resetting those on
+// upgrade would re-baseline every live trigger and lose what arrived since
+// its last poll.
+func resumeCursor(poller Poller, reg *core.TriggerRegistration, connectionID string) string {
+	if reg == nil {
+		return ""
+	}
+	if c, ok := poller.(PerConnectionCursor); ok && c.CursorPerConnection() &&
+		reg.RegistrationID != "" && reg.RegistrationID != connectionID {
+		return ""
+	}
+	return reg.Cursor
 }
 
 // PollInput is the poll workflow's and activity's input.
@@ -176,7 +256,7 @@ func (p *TriggerPoller) Poll(ctx context.Context, in PollInput) (*PollOutput, er
 		return nil, fmt.Errorf("load trigger %s: %w", in.TriggerID, err)
 	}
 	if !trigger.Enabled {
-		return &PollOutput{Skipped: true, Reason: "trigger is disabled"}, nil
+		return p.paused(ctx, trigger)
 	}
 	cfg, err := IntegrationConfigFor(trigger)
 	if err != nil {
@@ -204,6 +284,10 @@ func (p *TriggerPoller) Poll(ctx context.Context, in PollInput) (*PollOutput, er
 	case err != nil:
 		return nil, fmt.Errorf("load registration for %s: %w", trigger.ID, err)
 	}
+	// The cursor is recorded with the connection it was taken through, so a
+	// trigger moved to another mailbox starts over from a baseline there.
+	reg.Cursor = resumeCursor(poller, reg, conn.ID)
+	reg.RegistrationID = conn.ID
 	baseline := reg.Cursor == ""
 
 	if conn.Status == core.ConnectionStatusNeedsReauth {
@@ -312,6 +396,44 @@ func (p *TriggerPoller) Poll(ctx context.Context, in PollInput) (*PollOutput, er
 		return nil, fmt.Errorf("save cursor for %s: %w", trigger.ID, err)
 	}
 	return out, nil
+}
+
+// paused ends a poll of a disabled trigger. For a poller that resumes from
+// the present it first forgets the trigger's cursor, so the trigger's resume
+// takes a fresh baseline (at once: Syncer.needsPollNow) and nothing that
+// arrived while it was paused fires. The syncer asks for this poll when it
+// pauses such a trigger, and the schedule runs it after any poll still
+// running, so no cursor that poll saves outlives the pause.
+func (p *TriggerPoller) paused(ctx context.Context, trigger *core.Trigger) (*PollOutput, error) {
+	skipped := &PollOutput{Skipped: true, Reason: "trigger is disabled"}
+	cfg, err := IntegrationConfigFor(trigger)
+	if err != nil {
+		return skipped, nil
+	}
+	poller, ok := p.pollers.Poller(cfg.Integration)
+	if !ok || !resumesFromPresent(poller) {
+		return skipped, nil
+	}
+	reg, err := p.repo.GetTriggerRegistration(ctx, trigger.ID)
+	switch {
+	case errors.Is(err, core.ErrTriggerRegistrationNotFound):
+		return skipped, nil
+	case err != nil:
+		return nil, fmt.Errorf("load registration for %s: %w", trigger.ID, err)
+	}
+	if reg.Cursor == "" {
+		return skipped, nil
+	}
+	reg.Cursor = ""
+	if err := p.repo.UpsertTriggerRegistration(ctx, reg); err != nil {
+		return nil, fmt.Errorf("forget the cursor of paused trigger %s: %w", trigger.ID, err)
+	}
+	// Resumed while this ran: the resume's Sync may have read the cursor
+	// just forgotten and asked for no baseline, so take it here.
+	if again, err := p.repo.GetTrigger(ctx, trigger.ID); err == nil && again.Enabled {
+		return p.Poll(ctx, PollInput{TriggerID: trigger.ID})
+	}
+	return skipped, nil
 }
 
 // credentialFailed records why a poll could not get its credential. A

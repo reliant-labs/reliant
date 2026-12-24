@@ -941,6 +941,9 @@ func TestPurge_RemovesPrivateProjectGroupsOnly(t *testing.T) {
 		}
 		left = append(left, id)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if strings.Join(left, ",") != "org-group,someone-elses" {
 		t.Fatalf("project groups left after the purge: %v, want org-group and someone-elses", left)
 	}

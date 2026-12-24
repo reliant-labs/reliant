@@ -185,6 +185,50 @@ message ClientApp {
   // The app's store identity: the iOS bundle id or the Android package name
   // (com.example.app).
   string app_id = 2 [(buf.validate.field).string.pattern = "^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$"];
+  // attestation is the app's optional attestation (forge.ClientApp
+  // attestation; internal/clientattest): unset or mode off verifies nothing.
+  // EnsureKey holds the key at it on every call, and the answer echoes the
+  // normalized declaration, so a control plane that predates the field (and
+  // drops it) is told apart by its missing echo.
+  ClientAppAttestation attestation = 3;
+}
+
+// ClientAppAttestation is how an app key's ingest treats attestation, and the
+// facts each platform's proof is checked against. Validated by the handler
+// (clientattest.Policy.Normalize), which names the field that is wrong.
+message ClientAppAttestation {
+  // off (the default), audit (admit everything, label each batch attested or
+  // not) or enforce (admit only batches with a valid attestation session).
+  string mode = 1;
+  // App Attest: an ios app's, or a react-native app's that attests on iOS.
+  ClientAppAttestationIOS ios = 2;
+  // Play Integrity: an android app's, or a react-native app's on Android.
+  ClientAppAttestationAndroid android = 3;
+}
+
+message ClientAppAttestationIOS {
+  // The 10-character Apple Developer Team ID.
+  string team_id = 1;
+  // Defaults to the app's app_id.
+  string bundle_id = 2;
+  // production (App Store, TestFlight; the default) or development.
+  string environment = 3;
+}
+
+message ClientAppAttestationAndroid {
+  // Defaults to the app's app_id.
+  string package_name = 1;
+  // The Google Cloud project number linked to the app in Play Console.
+  string cloud_project_number = 2;
+  // The env's managed secret holding a service account key of that project,
+  // which the platform decodes integrity tokens with.
+  string credential_secret = 3;
+  // The app signing certificates' SHA-256 digests (base64url, as Play
+  // reports them); empty accepts any certificate Play recognizes.
+  repeated string certificate_sha256 = 4;
+  // The weakest device verdict admitted: none, basic, device (the default)
+  // or strong.
+  string device_integrity = 5;
 }
 
 message EnsureKeyRequest {

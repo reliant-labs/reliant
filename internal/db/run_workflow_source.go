@@ -1,12 +1,9 @@
 package db
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 
 	"github.com/reliant-labs/reliant/internal/config"
-	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // RunSourceKind is where a run's project definitions came from.
@@ -76,7 +73,7 @@ type RunWorkflowSource struct {
 	// ShadowedChildren is set once a definition the run loaded after its root
 	// (a ref child, a loop body, a router target) was a project file standing
 	// in for a same-named account workflow. It is only ever set, by
-	// MarkRunShadowedChildren, and a re-recorded root keeps it.
+	// store.MarkWorkflowShadowedChildren, and a re-recorded root keeps it.
 	ShadowedChildren bool `json:"shadowed_children,omitempty"`
 }
 
@@ -115,40 +112,26 @@ type RunRootDefinition struct {
 	ClosureDigest string `json:"closure_digest,omitempty"`
 }
 
-// RecordRunWorkflowSource stores where a run's definitions come from.
-// changed is false when the run already recorded exactly this source, or
-// when no run has this id.
-func (r *Repo) RecordRunWorkflowSource(ctx context.Context, workflowID string, src RunWorkflowSource) (changed bool, err error) {
-	if workflowID == "" {
-		return false, fmt.Errorf("workflow ID cannot be empty")
-	}
+// Encode is src as a run's workflows row stores it
+// (store.RecordWorkflowSource).
+func (src RunWorkflowSource) Encode() (string, error) {
 	encoded, err := json.Marshal(src)
 	if err != nil {
-		return false, fmt.Errorf("encode the workflow source of run %s: %w", workflowID, err)
+		return "", err
 	}
-	return store.RecordWorkflowSource(ctx, r.ORM(), workflowID, string(encoded))
+	return string(encoded), nil
 }
 
-// MarkRunShadowedChildren records that a definition the run loaded after its
-// root was a project file standing in for a same-named account workflow. It
-// is set-only, and fails when the run has no row to record it on.
-func (r *Repo) MarkRunShadowedChildren(ctx context.Context, workflowID string) error {
-	if workflowID == "" {
-		return fmt.Errorf("workflow ID cannot be empty")
-	}
-	return store.MarkWorkflowShadowedChildren(ctx, r.ORM(), workflowID)
-}
-
-// GetRunWorkflowSource is where a run's definitions come from; nil when the
-// run recorded none (it started before runs recorded one).
-func (r *Repo) GetRunWorkflowSource(ctx context.Context, workflowID string) (*RunWorkflowSource, error) {
-	raw, err := store.GetWorkflowSourceJSON(ctx, r.ORM(), workflowID)
-	if err != nil || raw == nil {
-		return nil, err
+// DecodeRunWorkflowSource reads a run's stored workflow source
+// (store.GetWorkflowSourceJSON); nil when the run recorded none (it started
+// before runs recorded one).
+func DecodeRunWorkflowSource(raw *string) (*RunWorkflowSource, error) {
+	if raw == nil {
+		return nil, nil
 	}
 	var src RunWorkflowSource
 	if err := json.Unmarshal([]byte(*raw), &src); err != nil {
-		return nil, fmt.Errorf("read the workflow source of run %s: %w", workflowID, err)
+		return nil, err
 	}
 	return &src, nil
 }

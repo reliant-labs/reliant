@@ -8,7 +8,7 @@ import (
 
 // keywordList is a frontmatter `keywords:` list: the search phrases forge
 // introduced in forge#3710, which skill search scores like path words
-// (skillscore.SearchSkills).
+// (forge pkg/skills.Search).
 //
 // It never fails a parse. A scalar is one phrase and any other shape is
 // ignored: Claude and Codex skills are parsed leniently, and before this

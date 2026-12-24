@@ -206,7 +206,7 @@ func (f *asleepFixture) noMachineChat(t *testing.T) string {
 		ID: uuid.NewString(), UserID: f.userID, Title: "No machine", ProjectID: f.projectID,
 		State: db.ChatStateIdle, NoMachine: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.repo.CreateChat(context.Background(), c))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), c))
 	return c.ID
 }
 
@@ -444,7 +444,7 @@ func TestCreateWorktree_AsleepChatMachine_WakesBeforeRecordingAnything(t *testin
 
 	_, err := create()
 	requireWaking(t, err, asleepMachineB)
-	rows, lerr := f.repo.ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID, IncludeArchived: true})
+	rows, lerr := rowreads.Of(f.repo).ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID, IncludeArchived: true})
 	require.NoError(t, lerr)
 	assert.Empty(t, rows, "nothing is recorded while the machine is asleep")
 	assert.Empty(t, f.router.daemonsFor("worktree.create"))

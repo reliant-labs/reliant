@@ -353,6 +353,34 @@ describe("deploy", () => {
   });
 });
 
+describe("add: a resource an empty page has none of", () => {
+  it("declares a database, deploys it and proves it, with the skill that says how", () => {
+    expect(buildAskReliantPrompt({ kind: "add", resource: "database", env: "prod" }, { forgeProject: "shop" })).toBe(
+      "Add a managed Postgres database to this app (forge project shop).\n\n" +
+        "Declare it in the deploy config (`forge.ManagedDatabase`), so each environment gets its own: `reliant forge skill load deploy/hosting` says how. " +
+        "Then deploy environment prod with `reliant forge env deploy prod`, prove it is good with `reliant forge obs check prod --wait --json` and tell me what it says. " +
+        "If the environment is not set up yet, or the deploy is queued on billing, say what it needs instead of working around it."
+    );
+    expect(askAgentCommands({ kind: "add", resource: "bucket", env: null }).map((c) => c.command)).toEqual(["reliant forge skill load storage/blobstore", "reliant forge env deploy <env>"]);
+    expect(askWorkspaceName({ kind: "add", resource: "bucket", env: "prod" }, "x1y2")).toBe("ask-add-bucket-x1y2");
+  });
+
+  it("asks which environment for a bucket rather than picking one", () => {
+    const prompt = buildAskReliantPrompt({ kind: "add", resource: "bucket", env: null }, { envChoices: ["staging", "prod"] });
+    expect(prompt).toContain("`forge.Bucket`");
+    expect(prompt).toContain("Then deploy an environment (one of staging, prod); ask me which before deploying with `reliant forge env deploy <env>`");
+  });
+
+  it("claims a domain with `forge domain`, never the deploy config, and asks for the hostname", () => {
+    const prompt = buildAskReliantPrompt({ kind: "add", resource: "domain", env: null }, { forgeProject: "shop", cli: "forge" });
+    expect(prompt).toContain("Ask me which hostname first.");
+    expect(prompt).toContain("`forge domain add <hostname> --env <env>`");
+    expect(prompt).toContain("`forge domain bind <hostname> --env <env> --target <frontend or service>`");
+    expect(prompt).not.toContain("env deploy");
+    expect(askAgentCommands({ kind: "add", resource: "domain", env: "prod" }).map((c) => c.command)).toEqual(["reliant forge domain add <hostname> --env prod"]);
+  });
+});
+
 describe("the handoff: the reader's own agent, a standalone CLI", () => {
   const issue: AskSubject = {
     kind: "issue",

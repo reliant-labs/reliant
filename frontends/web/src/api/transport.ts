@@ -10,7 +10,7 @@
  *
  * The chain composes forge's web runtime (`@reliantlabs/forge-web-runtime`)
  * with reliant's own interceptors. The order is:
- *   error-normalize → org-snapshot → observability reads → timeout → auth
+ *   error-normalize → release → org-snapshot → observability reads → timeout → auth
  *     → missing-token → client-version → daemon-last-seen → trace
  *     → error-logging → upgrade-modal → machine-wake → 401-signout → write-owner
  * (error-normalize and auth are the runtime's; client-version and
@@ -72,6 +72,7 @@ import type { ContextValues, Interceptor } from "@connectrpc/connect";
 import {
   authInterceptor as runtimeAuthInterceptor,
   errorNormalizeInterceptor,
+  releaseInterceptor,
   traceInterceptor,
 } from "@reliantlabs/forge-web-runtime/interceptors";
 import { reportError, reportFailure, reportTypedFailure } from "../lib/errorReporting";
@@ -84,10 +85,12 @@ import { orgInterceptor } from "./orgInterceptor";
 import { signupAttributionInterceptor } from "./signupAttribution";
 import { machineWakeInterceptor } from "./machineWakeInterceptor";
 import { createDeadlineInterceptor, type StalledCalls } from "./rpcDeadline";
+import { waitsOnUpstream } from "./upstreamCalls";
 import { writeOwnerInterceptor } from "./writeOwner";
 import { isReadSlotProcedure } from "../services/controlPlane/observability/readSlots";
 import { obsReadInterceptor } from "../services/controlPlane/observability/obsInterceptors";
 import { classifyRpcFailure } from "./rpcErrorPolicy";
+import { optionalReadKey } from "./optionalRead";
 import { noteUpgradeRequired, noteVersionSkew } from "./versionSkew";
 import { clientHeaderValue, upgradeRequiredInfo } from "../lib/clientVersion";
 import { pageActivity } from "../lib/pageActivity";
@@ -145,8 +148,24 @@ const daemonLastSeenInterceptor: Interceptor = (next) => async (req) => {
 // same-file const).
 export const RELIANT_CLIENT_HEADER = "Reliant-Client";
 
+// Reliant-Time-Zone is the browser's IANA zone: what the server turns the
+// daily brief on at 08:00 in, once, for a person who never decided about it
+// (internal/briefdefault). Only reliant api-server transports, like
+// Reliant-Client, whose CORS allow-list names it.
+export const TIME_ZONE_HEADER = "Reliant-Time-Zone";
+
+function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    return "";
+  }
+}
+
 const clientVersionInterceptor: Interceptor = (next) => async (req) => {
   req.header.set(RELIANT_CLIENT_HEADER, clientHeaderValue());
+  const timeZone = browserTimeZone();
+  if (timeZone) req.header.set(TIME_ZONE_HEADER, timeZone);
   return await next(req);
 };
 
@@ -194,6 +213,25 @@ const missingTokenInterceptor: Interceptor = (next) => async (req) => {
 // see the module comment for why this is outermost.
 const normalizeInterceptor: Interceptor = errorNormalizeInterceptor({});
 
+/**
+ * The release handshake (the forge runtime's releaseInterceptor): sends the
+ * release this page loaded (config.js FORGE_RELEASE, x-forge-release) to a
+ * forge service, so the environment's Live client releases card counts it,
+ * and reloads once when a service refuses it as older than its floor
+ * (client_outdated). Directly inside error-normalize, where the runtime's own
+ * chain puts it, so it reads the service's raw error metadata.
+ *
+ * reload "off": a release mismatch is only recorded. NewBuildPrompt and the
+ * out-of-date modal (api/versionSkew.ts) already own "a newer Reliant is
+ * out"; a second prompt would say it twice. Same-origin only (the runtime's
+ * default): a production build calls both servers cross-origin, and a header
+ * a server's CORS preflight does not admit blocks every RPC
+ * (x-daemon-last-seen did, transport.test.ts). Sending it cross-origin waits
+ * on every server this page calls admitting X-Forge-Release.
+ * Exported for the chain-shape test.
+ */
+export const releaseStage: Interceptor = releaseInterceptor({ reload: "off" });
+
 /** The observability read stage (obsInterceptors.ts), on control-plane transports only. Exported for the chain-shape test. */
 export const obsReadStage: Interceptor = obsReadInterceptor();
 
@@ -228,6 +266,7 @@ export const LONG_TIMEOUT_METHODS: Record<string, number> = {
   GetWorktreeChanges: WORKTREE_OPERATION_TIMEOUT_MS,
   GetWorktreeGitStatus: WORKTREE_OPERATION_TIMEOUT_MS,
   GetWorktreeCommits: WORKTREE_OPERATION_TIMEOUT_MS,
+  ListWorktreeRepoStatuses: WORKTREE_OPERATION_TIMEOUT_MS,
   StageFiles: WORKTREE_OPERATION_TIMEOUT_MS,
   UnstageFiles: WORKTREE_OPERATION_TIMEOUT_MS,
   CommitWorktree: WORKTREE_OPERATION_TIMEOUT_MS,
@@ -302,6 +341,22 @@ const PROCEDURE_TIMEOUTS: Record<string, number> = {
   // (2026-11-01), and the roster then read as "no environments".
   "controlplane.v1.DeployService/GetLiveView": 30_000,
   "controlplane.v1.DeployService/ListEnvironments": 30_000,
+  // Ordinary file commands on the user's machine. Each is the server's
+  // deadline (file_system.FileSystemRPCDeadlines) plus 5s, so its classified
+  // answer arrives first. At the 10s default a busy machine's file tree was
+  // aborted here with 25s of the server's budget left (prod, 2026-12-15..22).
+  "reliant.v1.FileSystemService/GetFileTree": 40_000,
+  "reliant.v1.FileSystemService/GetFileContent": 50_000,
+  "reliant.v1.FileSystemService/SaveFileContent": 40_000,
+  "reliant.v1.FileSystemService/GetFileMetadata": 50_000,
+  "reliant.v1.FileSystemService/GetFilePreviewInfo": 50_000,
+  "reliant.v1.FileSystemService/GetFilePreview": 110_000,
+  "reliant.v1.FileSystemService/CreateFileOrFolder": 40_000,
+  "reliant.v1.FileSystemService/DeleteFileOrFolder": 40_000,
+  "reliant.v1.FileSystemService/CopyFile": 40_000,
+  "reliant.v1.FileSystemService/SearchFiles": 70_000,
+  "reliant.v1.FileSystemService/ReplaceInFiles": 70_000,
+  "reliant.v1.FileSystemService/DownloadFile": 110_000,
   // Files tab uploads (api/fileUpload.ts). A chunk is up to 1 MiB of request
   // body on the user's uplink, and a commit can copy a 2 GiB file across
   // filesystems on the machine: at the 10s default a slow link or a big
@@ -454,8 +509,20 @@ let _lastRpcStallReportAt = 0;
  * the connection under them stalled, so no one method is to blame. Prod,
  * 2026-11-18: four calls of one tab hung together and the first to run out of
  * budget, ListDeployAttempts, was blamed though the server answered it in 22ms.
+ *
+ * A stall that began as the page came back from being hidden, asleep or
+ * offline is logged and not reported: the connection died while the page was
+ * away, which is nobody's defect. If the server really stopped answering, the
+ * calls that follow stall too, and those are reported.
  */
 function reportRpcStall(stall: StalledCalls): void {
+  if (stall.afterResume) {
+    logger.warn(
+      `[gRPC Client] connection was dead when the page came back: ${stall.methods.length} calls hung together ` +
+        `(${stall.methods.join(", ")}) — ${stall.diagnostics}`,
+    );
+    return;
+  }
   logger.error(
     `[gRPC Client] connection stalled: ${stall.methods.length} calls hung together (${stall.methods.join(", ")}); ` +
       `${stall.method} ran out of its ${stall.budgetMs}ms first — ${stall.diagnostics}`,
@@ -481,6 +548,7 @@ const deadline = createDeadlineInterceptor({
   activity: pageActivity,
   onTimeout: reportRpcTimeout,
   onStall: reportRpcStall,
+  waitsOnUpstream,
   onReplace: (method, why, diagnostics) => {
     logger.warn(
       `[gRPC Client] ${method} replaced with a fresh request (${why}) — ${diagnostics}`,
@@ -536,6 +604,8 @@ const errorInterceptor: Interceptor = (next) => async (req) => {
       serviceTypeName: req.service.typeName,
       methodName: req.method.name,
       signalAborted: req.signal.aborted,
+      // Hand-built requests in tests carry no contextValues at all.
+      optionalRead: req.contextValues?.get(optionalReadKey),
     });
     const context = {
       service: req.service.typeName,
@@ -1082,6 +1152,7 @@ export function buildInterceptors(
 
   const chain: Interceptor[] = [
     normalizeInterceptor,
+    releaseStage,
     ...(withAuth ? [orgInterceptor] : []),
     ...(backend === "control-plane" ? [obsReadStage] : []),
     timeoutInterceptor,

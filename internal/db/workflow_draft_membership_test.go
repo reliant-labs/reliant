@@ -42,7 +42,7 @@ func TestWorkflowDrafts_RemovedMemberReachesNoneByAlternateKey(t *testing.T) {
 	got, err = testDrafts(t, repo).GetWorkflowDraftByName(ctx, userID, left.Name)
 	require.NoError(t, err)
 	require.Nil(t, got, "by name")
-	got, err = repo.GetUsableWorkflowBySlug(ctx, userID, left.Slug)
+	got, err = testDrafts(t, repo).GetUsableWorkflowBySlug(ctx, userID, left.Slug)
 	require.NoError(t, err)
 	require.Nil(t, got, "runnable by slug")
 

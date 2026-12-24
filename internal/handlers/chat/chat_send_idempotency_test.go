@@ -7,7 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
@@ -94,23 +98,23 @@ func (c *startCountingTemporal) startCount() int {
 	return c.starts
 }
 
-func idempotentService(t *testing.T, repo *db.Repo, status db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus) (*Service, *startCountingTemporal) {
+func idempotentService(t *testing.T, repo *db.TestDB, status db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus) (*Service, *startCountingTemporal) {
 	t.Helper()
 	temporal := &startCountingTemporal{wakeTestTemporalClient: wakeTestTemporalClient{
 		absorbTestTemporalClient: absorbTestTemporalClient{exists: true, status: temporalStatus},
 	}}
 	return &Service{
 		deps: Deps{
-			Writer: repo, Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
+			Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 			Temporal:      temporal,
 		},
-		runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: succeedingPauseController{}}),
+		runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: succeedingPauseController{}}),
 	}, temporal
 }
 
@@ -118,17 +122,17 @@ func timeNow() time.Time { return time.Now().UTC() }
 
 // seedAssistantTurn is the agent's reply landing in the root thread, standing
 // in for the history message a drain folds queued rows into.
-func seedAssistantTurn(t *testing.T, ctx context.Context, repo *db.Repo, fx absorbFixture) string {
+func seedAssistantTurn(t *testing.T, ctx context.Context, repo *db.TestDB, fx absorbFixture) string {
 	t.Helper()
-	msg, err := repo.SaveMessageToThread(ctx, fx.chatID, fx.rootThreadID,
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, fx.chatID, fx.rootThreadID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "[queued messages]", nil, nil, nil)
 	require.NoError(t, err)
 	return msg.ID
 }
 
-func newSendAgentMessageService(repo *db.Repo) *Service {
+func newSendAgentMessageService(repo *db.TestDB) *Service {
 	tc := &signaltest.Recorder{}
-	return &Service{deps: Deps{Writer: repo, Repo: catalogpin.WithRepo(repo, mustPins(repo)), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: tc, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: tc, Pause: nil})}
+	return &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpin.WithRepo(repo, mustPins(repo)), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: tc, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: tc, Pause: nil})}
 }
 
 func sendNamed(t *testing.T, chatID, content, id string) *connect.Request[reliantv1.SendMessageRequest] {
@@ -139,7 +143,7 @@ func sendNamed(t *testing.T, chatID, content, id string) *connect.Request[relian
 }
 
 // countUserMessages is how many transcript rows hold this text.
-func countUserMessages(t *testing.T, ctx context.Context, repo *db.Repo, chatID, text string) int {
+func countUserMessages(t *testing.T, ctx context.Context, repo *db.TestDB, chatID, text string) int {
 	t.Helper()
 	n := 0
 	for _, body := range transcriptBodies(t, ctx, repo, chatID) {
@@ -170,7 +174,7 @@ func TestSendMessage_RepeatedWithTheSameIDSavesOnceAndStartsOneRun(t *testing.T)
 
 	// The run the first send started is open, and has not written anything yet.
 	temporal.status = enums.WORKFLOW_EXECUTION_STATUS_RUNNING
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Active()))
 
 	second, err := service.SendMessage(ctx, sendNamed(t, fx.chatID, "ship it", id))
 	require.NoError(t, err, "a repeat is answered, not refused")
@@ -224,7 +228,7 @@ func TestSendMessage_RepeatOfAnAnsweredMessageIsAReplay(t *testing.T) {
 	require.NoError(t, err)
 
 	// The run answered and finished.
-	_, err = repo.SaveMessageToThread(ctx, fx.chatID, fx.rootThreadID,
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, fx.chatID, fx.rootThreadID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), "answer", nil, nil, nil)
 	require.NoError(t, err)
 
@@ -374,11 +378,46 @@ func TestSendMessage_SameIDDifferentAttachmentsIsRefused(t *testing.T) {
 	_, err := service.SendMessage(ctx, sendNamed(t, fx.chatID, "look", id))
 	require.NoError(t, err)
 
+	attachmentID := uuid.NewString()
+	require.NoError(t, rowreads.Of(repo).CreateAttachment(ctx, &db.Attachment{
+		ID: attachmentID, UserID: "test-user", Filename: "a.png", MimeType: "image/png", AttachmentType: "image", Content: []byte("png"),
+	}))
 	req := sendNamed(t, fx.chatID, "look", id)
-	req.Msg.Attachments = []string{"some-attachment"}
+	req.Msg.Attachments = []string{attachmentID}
 	_, err = service.SendMessage(ctx, req)
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
+}
+
+// An attachment id is not a capability: a send naming another user's
+// attachment, or one that does not exist, is refused with the same NotFound
+// before anything is written.
+func TestSendMessage_RefusesAnAttachmentTheChatCannotUse(t *testing.T) {
+	t.Parallel()
+
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+
+	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Active())
+	service, _ := idempotentService(t, repo, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+	theirs := uuid.NewString()
+	require.NoError(t, rowreads.Of(repo).CreateAttachment(ctx, &db.Attachment{
+		ID: theirs, UserID: "someone-else", Filename: "secret.pdf", MimeType: "application/pdf", AttachmentType: "document", Content: []byte("SECRET"),
+	}))
+	before, err := rowreads.Of(repo).ListMessages(ctx, fx.chatID, db.MessageListOptions{})
+	require.NoError(t, err)
+
+	for _, id := range []string{theirs, uuid.NewString()} {
+		req := sendNamed(t, fx.chatID, "summarize this", uuid.NewString())
+		req.Msg.Attachments = []string{id}
+		_, err := service.SendMessage(ctx, req)
+		require.Error(t, err)
+		assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
+		assert.Equal(t, svcerr.NotFound("attachment "+id).Error(), err.Error(), "another user's id and a missing one answer alike")
+	}
+	after, err := rowreads.Of(repo).ListMessages(ctx, fx.chatID, db.MessageListOptions{})
+	require.NoError(t, err)
+	assert.Len(t, after, len(before), "a refused send writes nothing")
 }
 
 // An id is scoped to its owner. Another user's message under the same id must
@@ -623,7 +662,7 @@ func TestStartChat_RepeatedWithTheSameIDMakesOneChatAndOneRun(t *testing.T) {
 
 	// The first message is the client's id, which is what lets a SendMessage
 	// that races it find it.
-	msg, err := e.repo.GetMessage(e.ctx, id)
+	msg, err := rowreads.Of(e.repo).GetMessage(e.ctx, id)
 	require.NoError(t, err)
 	assert.Equal(t, first.Msg.Chat.Id, msg.ChatID)
 }
@@ -759,7 +798,7 @@ func TestSendMessage_RepeatOfAFirstMessageStartChatSavedIsAReplay(t *testing.T) 
 		absorbTestTemporalClient: absorbTestTemporalClient{exists: true, status: enums.WORKFLOW_EXECUTION_STATUS_RUNNING},
 	}}
 	e.svc.deps.Temporal = temporal
-	e.svc.runs = runs.New(runs.Deps{Repo: e.repo, Resolver: questions.NewFromRepo(e.repo), Chats: store.NewChatsWithActivityExtStore(e.repo.ORM()), Workflows: store.NewWorkflowExtStore(e.repo.ORM()), Questions: store.NewQuestionExtStore(e.repo.ORM()), Temporal: temporal, Pause: succeedingPauseController{}})
+	e.svc.runs = runs.New(runs.Deps{Repo: rowreads.WithRepo(e.repo), Locks: locks.NewFromORM(e.repo.ORM()), Resolver: questions.NewFromRepo(e.repo), Chats: store.NewChatsWithActivityExtStore(e.repo.ORM()), Workflows: store.NewWorkflowExtStore(e.repo.ORM()), Questions: store.NewQuestionExtStore(e.repo.ORM()), Temporal: temporal, Pause: succeedingPauseController{}})
 
 	resp, err := e.svc.SendMessage(e.ctx, sendNamed(t, started.Msg.Chat.Id, "first words", id))
 	require.NoError(t, err)

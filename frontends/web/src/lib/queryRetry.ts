@@ -47,6 +47,19 @@ const NON_RETRYABLE_HTTP_STATUSES: ReadonlySet<number> = new Set([401, 403, 404]
 const MAX_RETRIES = 2;
 
 /**
+ * A call that ran out of time is retried once, not twice.
+ *
+ * A read the server needs more than its whole budget for takes as long the next
+ * time, and each try runs it again: the Runs page sent a query that took over
+ * 10s three times in a row, and said so after 33s (prod, 2026-12-23).
+ *
+ * Not zero: a timeout is also what a dead connection looks like. The same day a
+ * browser's 37 calls ran out of time at once without one reaching the server,
+ * and the first retry, a second later, brought the page back.
+ */
+const MAX_TIMEOUT_RETRIES = 1;
+
+/**
  * Pull an HTTP status off a plain (non-Connect) error.
  *
  * Kept because not everything reaching this predicate is a ConnectError —
@@ -77,6 +90,7 @@ const HTTP_STATUS_IN_MESSAGE = /\b(401|403|404)\b/;
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
   if (error instanceof ConnectError) {
     if (NON_RETRYABLE_CONNECT_CODES.has(error.code)) return false;
+    if (error.code === Code.DeadlineExceeded) return failureCount < MAX_TIMEOUT_RETRIES;
     return failureCount < MAX_RETRIES;
   }
 

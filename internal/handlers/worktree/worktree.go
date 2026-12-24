@@ -616,3 +616,12 @@ func (s *Service) emitWorktreeChanged(ctx context.Context, userID, projectID, wo
 		logging.ErrorContext(ctx, "Failed to emit worktree refetch", "error", err, "worktreeID", worktreeID)
 	}
 }
+
+// emitWorktreeRemoved tells connected clients a worktree's row is gone. It
+// names the project alone: user_updates.worktree_id is a foreign key, so an
+// update naming the removed row could not be stored.
+func (s *Service) emitWorktreeRemoved(ctx context.Context, userID, projectID, worktreeID string) {
+	if err := s.deps.Refetch.EmitUserRefetch(ctx, userID, core.RefetchWorktreeChanges, core.RefetchOpts{ProjectID: &projectID}); err != nil {
+		logging.ErrorContext(ctx, "Failed to emit worktree refetch", "error", err, "worktreeID", worktreeID)
+	}
+}

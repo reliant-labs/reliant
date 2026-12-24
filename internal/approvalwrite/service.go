@@ -37,7 +37,7 @@ type Deps struct {
 	// Approvals holds the approval rows (store.ApprovalExtStore).
 	Approvals Approvals
 	// Activity announces a chat's activity after a card changes it
-	// (*db.Repo).
+	// (chatactivity.Service).
 	Activity Activity
 }
 
@@ -93,17 +93,11 @@ func New(deps Deps) (Service, error) {
 	return &service{deps: deps}, nil
 }
 
-// Repo is a database handle. *db.Repo
-// satisfies it.
-type Repo interface {
-	ORM() *orm.Client
-}
-
-// NewFromRepo is the writer over repo's approvals, announcing through
-// activity (db.ChatActivity(repo) for a *db.Repo).
-func NewFromRepo(repo Repo, activity Activity) Service {
+// NewFromRepo is the writer over db's approvals, announcing through
+// activity.
+func NewFromRepo(db orm.Context, activity Activity) Service {
 	return NewServiceWithForgeMiddleware(&service{deps: Deps{
-		Approvals: store.NewApprovalExtStore(repo.ORM()),
+		Approvals: store.NewApprovalExtStore(db),
 		Activity:  activity,
 	}})
 }

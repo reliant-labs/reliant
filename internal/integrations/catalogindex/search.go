@@ -101,9 +101,10 @@ type Result struct {
 }
 
 // Connected reports whether the caller can use an entry now: it needs no
-// connection, or its integration is in usable.
+// connection, or its integration is in usable, or the entry itself is (an
+// action a scoped delegated authority serves, keyed by its ref).
 func (e *Entry) Connected(usable map[string]bool) bool {
-	return !e.ConnectionRequired || usable[e.IntegrationID()]
+	return !e.ConnectionRequired || usable[e.IntegrationID()] || usable[e.Ref]
 }
 
 // VisibleTo reports whether an entry exists for a caller entitled as
@@ -176,6 +177,13 @@ func (idx *Index) Search(q Query) (*Result, error) {
 		if matches[i].score != matches[j].score {
 			return matches[i].score > matches[j].score
 		}
+		// Ties sort by ref without its "@<major>", so an action comes before
+		// its dotted variants (issue.comment before issue.comment.list; with
+		// the version left on, "." sorts before "@").
+		bi, bj := unversioned(matches[i].entry.Ref), unversioned(matches[j].entry.Ref)
+		if bi != bj {
+			return bi < bj
+		}
 		return matches[i].entry.Ref < matches[j].entry.Ref
 	})
 
@@ -195,6 +203,14 @@ func (idx *Index) Search(q Query) (*Result, error) {
 		res.NextPageToken = encodePageToken(end, q.fingerprint())
 	}
 	return res, nil
+}
+
+// unversioned is a ref without its "@<major>" suffix.
+func unversioned(ref string) string {
+	if i := strings.LastIndexByte(ref, '@'); i >= 0 {
+		return ref[:i]
+	}
+	return ref
 }
 
 func facets(counts map[string]int) []Facet {

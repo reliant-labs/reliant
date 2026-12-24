@@ -9,12 +9,14 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/controlplane"
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/approval"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/secretrequests"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
@@ -28,26 +30,26 @@ import (
 // owner or admin of the organization, as themselves. nil when there is no
 // control plane, or no authority or client to reach it: every consumer then
 // says secret requests are unavailable.
-func secretRequests(repo *db.Repo, pins catalogpin.Service, authority tokenauthority.Authority, cp controlplane.Service) *secretrequests.Service {
+func secretRequests(repo catalogreads.DB, pub core.UpdatePublisher, pins catalogpin.Service, authority tokenauthority.Authority, cp controlplane.Service) *secretrequests.Service {
 	if repo == nil || authority == nil || cp == nil {
 		return nil
 	}
-	versions, err := connectionGrants(repo, pins)
+	versions, err := connectionGrants(repo, pub, pins)
 	if err != nil {
 		slog.Default().Warn("secret requests are DISABLED: the workflow version reader could not be built", "error", err)
 		return nil
 	}
-	orm := repo.ORM()
+	orm := repo
 	svc, err := secretrequests.New(secretrequests.Deps{
 		Minter:         authority,
 		ControlPlane:   cp,
-		Cards:          repo,
-		ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
+		Cards:          rowreads.Publishing(repo, pub),
+		ApprovalWrites: approvalwrite.NewFromRepo(repo, activityOver(repo, pub)),
 		Approvals:      store.NewApprovalExtStore(orm),
 		Tx:             repo,
 		Runs:           store.NewWorkflowExtStore(orm),
 		Chats:          store.NewChatsWithActivityExtStore(orm),
-		Sources:        repo,
+		Sources:        store.NewWorkflowExtStore(orm),
 		Drafts:         store.NewWorkflowDraftExtStore(orm),
 		Versions:       versions,
 		OrgAdmin:       authz.RequireOrgAdmin,
@@ -63,16 +65,16 @@ func secretRequests(repo *db.Repo, pins catalogpin.Service, authority tokenautho
 // workerSecretRequests is secretRequests for the worker: its own token
 // authority over the control plane cfg names, and cp (signed as the internal
 // service, for the admins' email). nil when self-hosted.
-func workerSecretRequests(repo *db.Repo, pins catalogpin.Service, cfg *configv1.ControlPlaneConfig, cp controlplane.Service) *secretrequests.Service {
+func workerSecretRequests(repo catalogreads.DB, pub core.UpdatePublisher, pins catalogpin.Service, cfg *configv1.ControlPlaneConfig, cp controlplane.Service) *secretrequests.Service {
 	if !ControlPlaneEndpoint(cfg).Hosted() || cp == nil || repo == nil {
 		return nil
 	}
-	authority, mode, err := tokenauthority.New(tokenauthority.Deps{ControlPlane: cfg, DB: repo.ORM()})
+	authority, mode, err := tokenauthority.New(tokenauthority.Deps{ControlPlane: cfg, DB: repo})
 	if err != nil || mode != tokenauthority.ModeControlPlane {
 		slog.Default().Warn("secret requests are DISABLED on this worker: no control-plane token authority", "error", err)
 		return nil
 	}
-	return secretRequests(repo, pins, authority, cp)
+	return secretRequests(repo, pub, pins, authority, cp)
 }
 
 // secretRequester is request_credential's tools.SecretRequester over the

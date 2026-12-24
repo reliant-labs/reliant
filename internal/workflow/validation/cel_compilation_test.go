@@ -209,7 +209,6 @@ outputs:
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			wf, err := wfyaml.ParseWorkflow([]byte(makeYAML(tc.expr)))
 			require.NoError(t, err)
@@ -262,7 +261,6 @@ outputs:
 		}
 
 		for _, tc := range typedCases {
-			tc := tc
 			t.Run(tc.name, func(t *testing.T) {
 				wf, err := wfyaml.ParseWorkflow([]byte(makeYAML(tc.expr)))
 				require.NoError(t, err)
@@ -336,7 +334,6 @@ outputs:
 		}
 
 		for _, tc := range cases {
-			tc := tc
 			t.Run(tc.name, func(t *testing.T) {
 				wf := makeWorkflowWithDeclaredOutputs(tc.expr, declaredOutputs)
 
@@ -369,7 +366,6 @@ outputs:
 		}
 
 		for _, tc := range cases {
-			tc := tc
 			t.Run(tc.name, func(t *testing.T) {
 				wf := makeWorkflowWithDeclaredOutputs(tc.expr, declaredOutputs)
 
@@ -393,7 +389,6 @@ outputs:
 		}
 
 		for _, tc := range cases {
-			tc := tc
 			t.Run(tc.name, func(t *testing.T) {
 				wf := makeWorkflowWithDeclaredOutputs(tc.expr, declaredOutputs)
 
@@ -422,7 +417,6 @@ outputs:
 		}
 
 		for _, tc := range cases {
-			tc := tc
 			t.Run(tc.name, func(t *testing.T) {
 				wf := makeWorkflowWithDeclaredOutputs(tc.expr, map[string]string{})
 

@@ -43,6 +43,7 @@ type Firer struct {
 	pools     Placer
 	pause     *AutoPause
 	runs      RunCanceller
+	brief     *briefPreflight
 }
 
 // WithAutoPause lets the firer pause a trigger whose creator left its org
@@ -272,6 +273,19 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		return nil, refused(daemonMissingDetail, err)
 	}
 
+	// A daily brief its owner cannot pay for is skipped, said in one line,
+	// rather than launched to fail at its first model call. Only unattended:
+	// "run now" is the person's own request.
+	if enforcePolicy {
+		if reason := f.brief.skipReason(ctx, workflows, trigger); reason != "" {
+			out, err := f.recordSkip(ctx, rec, reason)
+			if err == nil {
+				f.brief.notify(ctx, trigger, reason)
+			}
+			return out, err
+		}
+	}
+
 	spec, err := f.buildSpec(ctx, trigger, sched, req, decl)
 	if err != nil {
 		return f.failPermanently(ctx, rec, err.Error(), err)
@@ -325,18 +339,25 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		if recordedOn == nil && ev.PlacementPriority != nil {
 			recordedOn = &core.TriggerEvent{PlacementPriority: ev.PlacementPriority}
 		}
-		priority, declared = placementPriority(ctx, workflows, recordedOn, trigger, func() triggerspec.Scope {
+		scopeOf := func() triggerspec.Scope {
 			return ActivationScope(ctx, f.repo, trigger, decl, FilterInput{
 				Kind: string(core.TriggerEventKindSchedule), TriggerID: trigger.ID,
 				OccurredAt: req.ScheduledAt, Payload: ev.Payload, Sender: ev.Sender,
 			}.Root())
-		})
-		turn.ask = machinepool.Ask{Priority: int(priority)}
+		}
+		priority, declared = placementPriority(ctx, workflows, recordedOn, trigger, scopeOf)
+		// Recorded on every row this fire writes (launch.Event.PlacementDisk).
+		ev.PlacementDisk = placementDisk(ctx, workflows, trigger, scopeOf)
+		if err := recordPlacementDisk(ctx, f.pools, existing, ev.PlacementDisk); err != nil {
+			return nil, err
+		}
+		turn.ask = machinepool.Ask{Priority: int(priority), Disk: diskOf(ev.PlacementDisk)}
 		if existing != nil {
 			if declared && existing.PlacementPriority == nil {
 				recordPlacementPriority(ctx, f.pools, existing.ID, priority)
 			}
 			turn.ask = machinepool.EventAsk(existing.ID, int(priority))
+			turn.ask.Disk = diskOf(ev.PlacementDisk)
 		}
 	}
 	var recorded *int32
@@ -350,12 +371,13 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		eventID = existing.ID
 	}
 	if capped {
-		row := &core.TriggerEvent{ID: uuid.NewString(), UserID: trigger.UserID, TriggerID: &trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey, OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload, Outcome: core.TriggerEventPending, Definition: def, PlacementPriority: ev.PlacementPriority}
+		row := &core.TriggerEvent{ID: uuid.NewString(), UserID: trigger.UserID, TriggerID: &trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey, OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload, Outcome: core.TriggerEventPending, Definition: def, PlacementPriority: ev.PlacementPriority, PlacementDisk: ev.PlacementDisk}
 		if existing != nil {
 			row = existing
 		} else if !resuming {
 			eventID = row.ID
 			turn.ask = machinepool.EventAsk(row.ID, int(priority))
+			turn.ask.Disk = diskOf(ev.PlacementDisk)
 		}
 		capacityAdmission(ctx, policy, row, func() triggerspec.Scope {
 			return ActivationScope(ctx, f.repo, trigger, decl, FilterInput{
@@ -396,6 +418,9 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		if isPoolWaiting(reason) {
 			out, err := f.recordPoolWait(ctx, trigger, ev, reason, recorded)
 			if err == nil {
+				if existing != nil {
+					noteDiskWait(ctx, f.repo, existing.ID, existing.OutcomeDetail, reason, turn.ask.Disk)
+				}
 				keepPoolTurn(ctx, f.pools, f.wake, f.repo, trigger, out.EventID, turn, capped, limits)
 			}
 			return out, err

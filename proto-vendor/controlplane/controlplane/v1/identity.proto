@@ -104,10 +104,17 @@ message IdentitySocialStatus {
   // applied: the provider exists with the current client secret and is in
   // the login policy. pending: not applied yet. secret_missing: the
   // environment's managed secret holding its client id or secret is unset.
+  // secret_denied: that secret is named where the identity reconciler may
+  // not read it (hosted identity inputs are RELIANT_IDENTITY_INPUT_<NAME>);
+  // the provider stays off and the rest of the identity converges. More
+  // states may be added; treat an unknown one as not applied.
   string state = 2;
   // When the provider was last written (created, or updated with a rotated
   // secret), or first found current by the running reconciler.
   google.protobuf.Timestamp applied_at = 3;
+  // Why the provider is not applied, when the state alone does not say: for
+  // secret_denied, the secret and the naming rule. Never a secret value.
+  string reason = 4;
 }
 
 // IdentitySocialCheck is one declared social provider's sign-in check
@@ -124,7 +131,8 @@ message IdentitySocialCheck {
   // refused. Empty when one was.
   string error = 3;
   // The provider's state as IdentitySocialStatus reports it (applied |
-  // pending | secret_missing). Only an applied provider is started.
+  // pending | secret_missing | secret_denied). Only an applied provider is
+  // started.
   string state = 4;
   // What the authorize URL carries.
   string redirect_uri = 5;
@@ -168,6 +176,21 @@ message IdentityApp {
   // When the app's current broker token expires and renewal is due. Unset for
   // apps without a broker.
   google.protobuf.Timestamp broker_expires_at = 3;
+}
+
+// IdentityClientApp is one mobile app a hosted identity's broker signs in, as
+// recorded from the environment's declaration (forge.ClientApp). Nothing is
+// registered at the identity provider for it: the broker's own allowlist of
+// hand-off redirects is what admits it.
+message IdentityClientApp {
+  string name = 1;
+  // The private-use redirects, as recorded.
+  repeated string redirects = 2;
+  // The https universal-link redirects, as recorded.
+  repeated string native_redirects = 3;
+  // Why the control plane cannot honour this app, as one sentence a CLI can
+  // print as it stands. Empty when it can.
+  string problem = 4;
 }
 
 // IdentityDelivery is one destination the instance's outputs are delivered to.

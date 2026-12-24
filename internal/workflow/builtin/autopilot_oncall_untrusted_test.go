@@ -208,7 +208,7 @@ func TestAutopilotAgents_ShellIsAlwaysBoundToNoCredentials(t *testing.T) {
 	t.Parallel()
 	files := []string{
 		"autopilot-pr-review.yaml", "autopilot-issue-worker.yaml", "autopilot-review-responder.yaml",
-		"autopilot-security-review.yaml", "autopilot-oncall.yaml",
+		"autopilot-security-review.yaml", "autopilot-oncall.yaml", "autopilot-investigate-issue.yaml", "release-guard.yaml",
 	}
 	checked := 0
 	for _, file := range files {
@@ -244,5 +244,5 @@ func TestAutopilotAgents_ShellIsAlwaysBoundToNoCredentials(t *testing.T) {
 		}
 		walk(doc)
 	}
-	assert.GreaterOrEqual(t, checked, 6, "the walk found the agent nodes it is meant to guard")
+	assert.GreaterOrEqual(t, checked, 8, "the walk found the agent nodes it is meant to guard")
 }

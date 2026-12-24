@@ -199,7 +199,7 @@ func TestDefaultWorkflowTemplatesSendOnlyInFollowUpSender(t *testing.T) {
 func TestFounderRemindersTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "founder-reminders")
 	assert.False(t, seed.NeedsMachine)
-	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 (Slack only) is refreshed")
+	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 (Slack only) or v2 is refreshed")
 	assert.Contains(t, seed.Definition, "default: inbox")
 	notify := nodes["notify"]
 	assert.Equal(t, "invoke_tool", notify["type"])
@@ -229,7 +229,7 @@ func TestFounderRemindersTemplate(t *testing.T) {
 // redrafts once; the saving agent can only create items, in REVIEW.
 func TestDrafterTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "drafter")
-	assert.Equal(t, int32(4), seed.Version, "a SEED row of v1, v2 or v3 is refreshed")
+	assert.Equal(t, int32(6), seed.Version, "a SEED row of v1 to v5 is refreshed")
 	for _, id := range []string{"draft", "redraft", "critique", "edit"} {
 		for _, tool := range agentTools(t, nodes[id]) {
 			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "update_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
@@ -404,8 +404,10 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	}
 	// v2: the review itself reaches the founder's Inbox by default, or a
 	// summary reaches Slack when asked. v3: a week is keyed by its Monday.
-	// v4: the last decision and the hysteresis count are carried.
-	assert.Equal(t, int32(4), seed.Version)
+	// v4: the last decision and the hysteresis count are carried. v5: the
+	// review's save is keyed by the run.
+	assert.Equal(t, int32(6), seed.Version)
+	assert.Contains(t, seed.Definition, `idempotency_key "growth-review:{{ workflow.id }}"`)
 	notify := nodes["notify"]
 	assert.Equal(t, "invoke_tool", notify["type"])
 	assert.Equal(t, "notify", notify["tool"])
@@ -883,7 +885,8 @@ func inlineNode(t *testing.T, node map[string]any, id string) map[string]any {
 }
 
 // The workflow, not the model, keeps a sound domain, https origins on it,
-// an owner/name repository, one contact per company, at most max_prospects.
+// an owner/name repository, one contact per company, and at most three
+// candidates per prospect the run may work on (the ledger claims the rest).
 func TestTeardownTargets(t *testing.T) {
 	_, nodes := seedNodes(t, "teardown-outreach")
 	pick := []any{
@@ -892,13 +895,15 @@ func TestTeardownTargets(t *testing.T) {
 		map[string]any{"contact_id": "C2", "account": "Repo only", "domain": "not a domain", "origins": []any{"https://x.test"}, "repo": "acme/../etc"},
 		map[string]any{"contact_id": "C3", "account": "", "domain": "", "origins": []any{}, "repo": "acme/widget"},
 		map[string]any{"contact_id": "C4", "account": "Over the cap", "domain": "other.io", "origins": []any{}, "repo": ""},
+		map[string]any{"contact_id": "C5", "account": "Under the cap", "domain": "fifth.io", "origins": []any{}, "repo": ""},
 	}
 	ctx := &wfcel.NodeResolutionContext{
-		Inputs: map[string]any{"max_prospects": 2, "variant": "alternate"},
+		Inputs: map[string]any{"max_prospects": 1, "variant": "alternate"},
 		Nodes:  map[string]any{"pick": map[string]any{"completed": true, "response": map[string]any{"targets": pick}}},
 	}
 	got := teardownEval(t, output(nodes["picked"], "targets"), ctx).([]any)
-	require.Len(t, got, 2)
+	require.Len(t, got, 3, "three candidates for one prospect")
+	assert.Equal(t, "C4", got[2].(map[string]any)["contact_id"])
 	first := got[0].(map[string]any)
 	assert.Equal(t, "C0", first["contact_id"])
 	assert.Equal(t, "example.com", first["domain"])
@@ -1362,7 +1367,7 @@ func TestEventFinderTemplate(t *testing.T) {
 			t.Errorf("unexpected action %v", a["uses"])
 		}
 	}
-	assert.ElementsMatch(t, []string{"get_gtm_event_finder_config", "parse_gtm_event_feed", "save_gtm_events"}, tools)
+	assert.ElementsMatch(t, []string{"get_gtm_event_finder_config", "parse_gtm_event_feed", "save_gtm_events", "list_gtm_events", "notify"}, tools)
 	// The cron the design names: weekly, Monday 13:00 UTC.
 	assert.Contains(t, seed.Definition, `cron: ["0 13 * * 1"]`)
 	assert.Contains(t, seed.Definition, "never invent attendance")
@@ -1377,7 +1382,7 @@ func TestEventFollowUpTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "event-follow-up")
 	assert.False(t, seed.NeedsMachine)
 	assert.Equal(t, gtm.WorkflowEventFollowUp, seed.Purpose)
-	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 (the drafter saved) or v2 is refreshed")
+	assert.Equal(t, int32(5), seed.Version, "a SEED row of v1 (the drafter saved) to v4 is refreshed")
 	assert.NotContains(t, seed.Definition, "campaign_id")
 	for _, id := range []string{"draft", "redraft", "critique", "edit"} {
 		for _, tool := range agentTools(t, nodes[id]) {

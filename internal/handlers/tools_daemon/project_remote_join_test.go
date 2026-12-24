@@ -21,7 +21,7 @@ import (
 // same repository checked out at its own path, and the remote forms each
 // reports of it.
 type remoteJoinFixture struct {
-	repo          *db.Repo
+	repo          *db.TestDB
 	svc           *Service
 	ctx           context.Context
 	userID        string
@@ -62,7 +62,7 @@ func (f *remoteJoinFixture) discover(t *testing.T, userID, machine, path, remote
 
 func (f *remoteJoinFixture) projects(t *testing.T, userID string) []*db.Project {
 	t.Helper()
-	projects, err := f.repo.ListProjects(f.ctx, db.ProjectFilters{UserID: userID})
+	projects, err := rowreads.Of(f.repo).ListProjects(f.ctx, db.ProjectFilters{UserID: userID})
 	require.NoError(t, err)
 	return projects
 }
@@ -70,7 +70,7 @@ func (f *remoteJoinFixture) projects(t *testing.T, userID string) []*db.Project 
 // checkouts is "<machine>=<path>" of every checkout of the project, sorted.
 func (f *remoteJoinFixture) checkouts(t *testing.T, projectID string) []string {
 	t.Helper()
-	rows, err := f.repo.ListProjectDaemonsForProject(f.ctx, projectID)
+	rows, err := rowreads.Of(f.repo).ListProjectDaemonsForProject(f.ctx, projectID)
 	require.NoError(t, err)
 	out := make([]string, 0, len(rows))
 	for _, r := range rows {

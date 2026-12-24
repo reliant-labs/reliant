@@ -20,7 +20,7 @@ import (
 // and "cicd", as in the incident: default has control-plane's workflows,
 // cicd was set up without the checkouts.
 type twoMachineProject struct {
-	repo                  *Repo
+	repo                  *TestDB
 	projectID             string
 	defaultID, cicdID     string
 	releasePath, cpPreset string
@@ -41,7 +41,7 @@ func newTwoMachineProject(t *testing.T) *twoMachineProject {
 		// diagnostic names a machine by name, else hostname.
 		require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: id, UserID: "test-user", Hostname: testStringPtr(name)}))
 	}
-	require.NoError(t, repo.CreateProject(ctx, &Project{
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 		ID: p.projectID, UserID: "test-user", Name: "labs", Path: "/home/workspace/projects/reliant-labs-" + p.projectID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

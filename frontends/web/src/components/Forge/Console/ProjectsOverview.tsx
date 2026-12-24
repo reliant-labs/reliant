@@ -10,9 +10,11 @@
 
 import type { ReactNode } from "react";
 
+import { GroupNotShared } from "../../Layout/scope/GroupNotShared";
+import { useShellLensNotShared } from "../../Layout/sidebar/shellProject";
 import { BlendedOverviewPage } from "../Workloads/blend/BlendedOverview";
 import { OneAppLinks } from "./blend/oneApp";
-import { useSeveralApps } from "./severalProjects";
+import { useShellSeveralApps } from "./severalProjects";
 
 const OVERVIEW_PAGE = { kind: "overview" } as const;
 
@@ -23,7 +25,11 @@ interface OverviewHeaderProps {
 
 /** The Overview of the projects the shell shows, outside the console (the Projects page's Home). */
 export function ProjectsOverview(header: OverviewHeaderProps) {
-  const several = useSeveralApps();
+  // The scope as it is: outside the console a group of one deployed app is still the group.
+  const several = useShellSeveralApps();
+  // An org group whose projects are all private to other people: say so, not an empty Overview.
+  const notShared = useShellLensNotShared();
+  if (notShared) return <GroupNotShared name={notShared.name} navigation={header.headerNavigation} />;
   if (!several) return null;
   // Its rows open their app alone, as in the console (aggregate/AggregateHost.tsx).
   return (

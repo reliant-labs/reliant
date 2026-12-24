@@ -106,3 +106,30 @@ describe('transport selection under the packaged app:// origin', () => {
     expect(isSameOriginTransport()).toBe(false)
   })
 })
+
+describe('the first RPC of a packaged start', () => {
+  it('goes to the hosted API as soon as the config is posted, whatever the local daemon is doing', async () => {
+    vi.resetModules()
+    runAsPackagedElectron()
+    const requests: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      requests.push(String(input instanceof Request ? input.url : input))
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+    }))
+    const { waitForConfig } = await import('@/lib/configReady')
+    const { connectClient } = await import('@/lib/connect')
+    const { SystemService } = await import('@/gen/reliant/v1/system_pb')
+
+    const started = waitForConfig(5_000).then(() => connectClient(SystemService).version({}))
+    expect(requests).toEqual([])
+    // What preload.js posts once the port is allocated: nothing here says the daemon is connected.
+    window.dispatchEvent(new MessageEvent('message', {
+      source: window,
+      origin: 'app://bundle',
+      data: { type: 'reliant-config-ready', config: { isElectron: true, grpcUrl: 'https://api.example.com', daemonPort: 9234 } },
+    }))
+    await started
+    expect(requests).toEqual(['https://api.example.com/reliant.v1.SystemService/Version'])
+    vi.unstubAllGlobals()
+  })
+})

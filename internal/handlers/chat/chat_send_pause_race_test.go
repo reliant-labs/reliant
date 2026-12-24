@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -34,7 +37,7 @@ import (
 // those two steps, which is exactly where the real one spent ~140ms on chat
 // 264b5697 (signal 20:57:00.721, paused row visible ~.865).
 type gatedPauseController struct {
-	repo *db.Repo
+	repo *db.TestDB
 
 	signalled chan struct{} // closed once the pause signal is "in Temporal"
 	release   chan struct{} // closed by the test to let the status write land
@@ -43,7 +46,7 @@ type gatedPauseController struct {
 	calls []string
 }
 
-func newGatedPauseController(repo *db.Repo) *gatedPauseController {
+func newGatedPauseController(repo *db.TestDB) *gatedPauseController {
 	return &gatedPauseController{
 		repo:      repo,
 		signalled: make(chan struct{}),
@@ -67,12 +70,12 @@ func (p *gatedPauseController) PauseWorkflow(ctx context.Context, workflowID, _,
 	p.record("pause")
 	close(p.signalled)
 	<-p.release
-	return p.repo.UpdateWorkflowStatus(ctx, workflowID, db.Paused())
+	return rowreads.StatusesOf(p.repo).UpdateWorkflowStatus(ctx, workflowID, db.Paused())
 }
 
 func (p *gatedPauseController) ResumeWorkflow(ctx context.Context, workflowID, _ string, _ map[string]interface{}) error {
 	p.record("resume")
-	return p.repo.UpdateWorkflowStatus(ctx, workflowID, db.Active())
+	return rowreads.StatusesOf(p.repo).UpdateWorkflowStatus(ctx, workflowID, db.Active())
 }
 
 func (p *gatedPauseController) ResumeInterruptedWorkflow(context.Context, string, string, map[string]interface{}) (string, error) {
@@ -145,16 +148,16 @@ func TestSendMessage_RacingAnInFlightPauseResumesTheRun(t *testing.T) {
 	pause := newGatedPauseController(repo)
 	service := &Service{
 		deps: Deps{
-			Writer: repo, Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
+			Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 			Temporal:      temporal,
 		},
-		runs:    runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause}),
+		runs:    runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause}),
 		threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), ToolCanceler: &toolexectest.Recorder{}}),
 	}
 
@@ -188,7 +191,7 @@ func TestSendMessage_RacingAnInFlightPauseResumesTheRun(t *testing.T) {
 	case sendErr = <-sendDone:
 		sendReturned = true
 		t.Log("send finished while the pause was still in flight")
-	case <-advisoryLockWaiter(t, repo.DB.SQLDB()):
+	case <-advisoryLockWaiter(t, repo.DB()):
 		t.Log("send parked behind the in-flight pause")
 	case <-time.After(5 * time.Second):
 		t.Log("send neither finished nor parked on an advisory lock within 5s")

@@ -114,7 +114,7 @@ func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 	daemonID := "d-" + uuid.NewString()
 	userCtx := auth.WithUser(ctx, userID, "user", "u@example.com")
 	now := built
-	if err := repo.CreateProject(userCtx, &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: f.project,
+	if err := rowreads.Of(repo).CreateProject(userCtx, &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: f.project,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
 		t.Fatal(err)
 	}

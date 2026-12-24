@@ -27,7 +27,7 @@ var processGrants atomic.Pointer[Grants]
 
 // SetProcessGrants installs g as the Grants of every decision whose context
 // carries none. A process installs its own once, where it opens the database
-// every role shares (app.NewDBRepo), so its requests, activities and
+// every role shares (app.NewDBPools), so its requests, activities and
 // background all read grants without each edge wiring them; a context's own
 // (WithGrants) wins. nil clears it, and a decision with neither fails closed:
 // no grant admits anyone.

@@ -564,7 +564,8 @@ function loadOf(h: Holder | null, off: number, now: () => number): { load: numbe
     case "gate":
       return off < (h.idleFrom ?? 1) ? { load: 0.68, mem: 0.78 } : { load: 0, mem: 0.78 };
     case "prod": {
-      const hour = new Date(msAt(off, now)).getUTCHours() + new Date(msAt(off, now)).getUTCMinutes() / 60;
+      const t = new Date(msAt(off, now));
+      const hour = t.getUTCHours() + t.getUTCMinutes() / 60;
       return { load: 0.18 + 0.5 * (prodRps(hour) / 45), mem: 0.9 };
     }
     case "staging":
@@ -576,13 +577,29 @@ function loadOf(h: Holder | null, off: number, now: () => number): { load: numbe
   }
 }
 
-/** A device at an offset from now (ms ≤ 0). `r` is the caller's seeded noise. */
-export function sampleAt(d: DeviceModel, off: number, now: () => number, r: () => number = () => 0.5): Sample {
-  if (d.node === BAD_NODE && d.index === BAD_GPU_INDEX && off >= XID_AT) return NAN_SAMPLE;
+/** A device's holder, load and noise at an offset (null: the GPU is gone), all of a sample the rest derives from. */
+function loadAt(d: DeviceModel, off: number, now: () => number, r: () => number): { h: Holder | null; load: number; mem: number; n: number } | null {
+  if (d.node === BAD_NODE && d.index === BAD_GPU_INDEX && off >= XID_AT) return null;
   const h = holderAt(d.node, d.index, off);
   const { load: base, mem } = loadOf(h, off, now);
   const n = noise(r);
-  const load = Math.max(0, base * (1 + 0.05 * n));
+  return { h, load: Math.max(0, base * (1 + 0.05 * n)), mem, n };
+}
+
+/** DCGM GPU util at a load. */
+const utilOf = (load: number) => (load > 0 ? Math.min(0.995, 0.42 + load * 0.78) : 0);
+
+/** A device's busy share at an offset: sampleAt(...).util while held, else 0, without building the whole sample. */
+function heldUtilAt(d: DeviceModel, off: number, now: () => number, r: () => number): number {
+  const l = loadAt(d, off, now, r);
+  return l?.h ? utilOf(l.load) : 0;
+}
+
+/** A device at an offset from now (ms ≤ 0). `r` is the caller's seeded noise. */
+export function sampleAt(d: DeviceModel, off: number, now: () => number, r: () => number = () => 0.5): Sample {
+  const l = loadAt(d, off, now, r);
+  if (!l) return NAN_SAMPLE;
+  const { h, load, mem, n } = l;
   const sp = d.spec;
   const serve = isServe(d.pool);
   const hot = d.node === HOT_NODE && d.index === HOT_GPU_INDEX;
@@ -607,7 +624,7 @@ export function sampleAt(d: DeviceModel, off: number, now: () => number, r: () =
   const xmitScale = h?.kind === "training" ? 380 : h?.kind === "eval" ? 95 : 0;
   const crcBase = d.node === NVLINK_NODE && (d.index === 1 || d.index === 3) ? 18_420 * Math.exp(off / (1.6 * DAY)) : (hash(d.uuid) % 7) * 1;
   return {
-    util: load > 0 ? Math.min(0.995, 0.42 + load * 0.78) : 0,
+    util: utilOf(load),
     sm: serve ? NaN : load,
     tensor: serve ? NaN : load * (h?.kind === "training" ? 0.68 : 0.46),
     dram: serve ? NaN : load * (h?.kind === "inference" || h?.kind === "eval" ? 0.82 : 0.52),
@@ -782,10 +799,7 @@ const allocatedAt = (d: DeviceModel, off: number) => (holderAt(d.node, d.index, 
 /** Series for an aggregate (ORG, CLUSTER, POOL) of devices. */
 function aggregateSeries(devices: DeviceModel[], keys: readonly string[], groupBy: string | undefined, w: Window, now: () => number, subject: Subj): SeriesInit[] {
   const out: SeriesInit[] = [];
-  const busyAt = (d: DeviceModel, off: number) => {
-    const s = sampleAt(d, off, now, rng(hash(`${d.uuid}|${Math.round(off / w.res / 1000)}`)));
-    return holderAt(d.node, d.index, off) && Number.isFinite(s.util) ? s.util : 0;
-  };
+  const busyAt = (d: DeviceModel, off: number) => heldUtilAt(d, off, now, rng(hash(`${d.uuid}|${Math.round(off / w.res / 1000)}`)));
   if (keys.includes("fleet.allocated")) out.push(sumSeries(devices, w, "fleet.allocated", "Allocated", allocatedAt, subject));
   if (keys.includes("fleet.busy")) out.push(sumSeries(devices, w, "fleet.busy", "Busy", busyAt, subject));
   if (keys.includes("fleet.alloc_vs_busy")) {
@@ -798,10 +812,8 @@ function aggregateSeries(devices: DeviceModel[], keys: readonly string[], groupB
     const pools = ALL_POOLS.filter((p) => devices.some((d) => d.pool.id === p.id));
     for (const p of pools) {
       const ds = devices.filter((d) => d.pool.id === p.id);
-      out.push({
-        ...sumSeries(ds, w, "pool.busy", "Busy", busyAt, subj(MlSubjectKind.POOL, p.id, p.name), groupBy === "pool" || !groupBy ? p.name : "", "ratio"),
-        y: w.offs.map((off) => ds.reduce((s, d) => s + busyAt(d, off), 0) / ds.length),
-      });
+      const sum = sumSeries(ds, w, "pool.busy", "Busy", busyAt, subj(MlSubjectKind.POOL, p.id, p.name), groupBy === "pool" || !groupBy ? p.name : "", "ratio");
+      out.push({ ...sum, y: sum.y!.map((v) => v / ds.length) });
     }
   }
   if (keys.includes("pool.allocated_by_namespace")) {

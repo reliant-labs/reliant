@@ -34,7 +34,7 @@ func TestResolveLLMCall_AppliesTagPreferences(t *testing.T) {
 	t.Parallel()
 	f64 := func(v float64) *float64 { return &v }
 	moderate := models.ModelSelector{Tags: []string{models.TagModerate}}
-	// [moderate] carries claude-5.5-sonnet at high (#649 floored every tier
+	// [moderate] carries claude-5.6-sonnet at high (#649 floored every tier
 	// entry at high). A case that sets a level through the preference sets
 	// xhigh, so "the preference applied" stays distinguishable from "nothing
 	// applied".
@@ -54,7 +54,7 @@ func TestResolveLLMCall_AppliesTagPreferences(t *testing.T) {
 		{
 			name:         "no preference leaves the tier untouched",
 			selector:     moderate,
-			wantModelID:  "claude-5.5-sonnet@anthropic",
+			wantModelID:  "claude-5.6-sonnet@anthropic",
 			wantThinking: tierEffort,
 		},
 		{
@@ -63,7 +63,7 @@ func TestResolveLLMCall_AppliesTagPreferences(t *testing.T) {
 			reader: fakeSettingsReader{rows: map[string]string{
 				"model.tag_config.moderate": `{"thinking_level":"xhigh","temperature":0.3}`,
 			}},
-			wantModelID:  "claude-5.5-sonnet@anthropic",
+			wantModelID:  "claude-5.6-sonnet@anthropic",
 			wantThinking: "xhigh",
 			wantTemp:     f64(0.3),
 		},
@@ -91,7 +91,7 @@ func TestResolveLLMCall_AppliesTagPreferences(t *testing.T) {
 			reader: fakeSettingsReader{rows: map[string]string{
 				"model.tag_config.moderate": `{"model_id":"gpt-6-sol","thinking_level":"xhigh"}`,
 			}},
-			wantModelID:  "claude-5.5-sonnet@anthropic",
+			wantModelID:  "claude-5.6-sonnet@anthropic",
 			wantThinking: "xhigh",
 		},
 		{
@@ -100,7 +100,7 @@ func TestResolveLLMCall_AppliesTagPreferences(t *testing.T) {
 			reader: fakeSettingsReader{rows: map[string]string{
 				"model.tag_config.moderate": `{"model_id":"no-such-model"}`,
 			}},
-			wantModelID:  "claude-5.5-sonnet@anthropic",
+			wantModelID:  "claude-5.6-sonnet@anthropic",
 			wantThinking: tierEffort,
 		},
 		{
@@ -111,7 +111,7 @@ func TestResolveLLMCall_AppliesTagPreferences(t *testing.T) {
 			reader: fakeSettingsReader{rows: map[string]string{
 				"model.tag_config.moderate": `{"thinking_level":"high","temperature":0.9}`,
 			}},
-			wantModelID:  "claude-5.5-sonnet@anthropic",
+			wantModelID:  "claude-5.6-sonnet@anthropic",
 			wantThinking: "low",
 			wantTemp:     f64(0),
 		},
@@ -121,14 +121,14 @@ func TestResolveLLMCall_AppliesTagPreferences(t *testing.T) {
 			reader: fakeSettingsReader{rows: map[string]string{
 				"model.tag_config.moderate": `{not json`,
 			}},
-			wantModelID:  "claude-5.5-sonnet@anthropic",
+			wantModelID:  "claude-5.6-sonnet@anthropic",
 			wantThinking: tierEffort,
 		},
 		{
 			name:         "a read failure is ignored, not fatal",
 			selector:     moderate,
 			reader:       fakeSettingsReader{err: errors.New("db down")},
-			wantModelID:  "claude-5.5-sonnet@anthropic",
+			wantModelID:  "claude-5.6-sonnet@anthropic",
 			wantThinking: tierEffort,
 		},
 		{
@@ -137,7 +137,7 @@ func TestResolveLLMCall_AppliesTagPreferences(t *testing.T) {
 			reader: fakeSettingsReader{rows: map[string]string{
 				"model.tag_config.moderate": `{"thinking_level":"ultra"}`,
 			}},
-			wantModelID:  "claude-5.5-sonnet@anthropic",
+			wantModelID:  "claude-5.6-sonnet@anthropic",
 			wantThinking: tierEffort,
 		},
 		{
@@ -147,7 +147,7 @@ func TestResolveLLMCall_AppliesTagPreferences(t *testing.T) {
 				"model.tag_config.moderate": `{"thinking_level":"xhigh"}`,
 				"model.tag_config.fast":     `{"thinking_level":"low"}`,
 			}},
-			wantModelID:  "claude-5.5-sonnet@anthropic",
+			wantModelID:  "claude-5.6-sonnet@anthropic",
 			wantThinking: "xhigh",
 		},
 		{
@@ -165,7 +165,7 @@ func TestResolveLLMCall_AppliesTagPreferences(t *testing.T) {
 			reader: fakeSettingsReader{rows: map[string]string{
 				"model.tag_config.moderate": `{"compaction_threshold":50000}`,
 			}},
-			wantModelID:   "claude-5.5-sonnet@anthropic",
+			wantModelID:   "claude-5.6-sonnet@anthropic",
 			wantThinking:  tierEffort,
 			wantCompactAt: 50000,
 		},
@@ -224,7 +224,7 @@ func TestResolveLLMCall_NoTagPrefsReaderIgnoresPreferences(t *testing.T) {
 		providers: providers,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, "claude-5.5-sonnet@anthropic", resolved.ModelID)
+	assert.Equal(t, "claude-5.6-sonnet@anthropic", resolved.ModelID)
 	// The [moderate] entry's own effort (#649: high), untouched by any pref.
 	assert.Equal(t, "high", resolved.ThinkingLevel)
 }

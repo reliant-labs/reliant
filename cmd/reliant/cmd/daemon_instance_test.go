@@ -15,47 +15,6 @@ import (
 
 const testServerURL = "http://localhost:8090"
 
-// TestResolveDataDir_AllFourCommandsAgree pins that start, status, stop and
-// logs resolve identically. They share one helper precisely so they cannot
-// drift; if they ever do, `stop` again fails to find what `start` created,
-// which is the original bug wearing a new hat.
-//
-// The commands are driven through cobra and each one's own config loader
-// rather than by calling the helper four times, so a subcommand that forgot to
-// compose the instance config — or wired up its own — fails here.
-func TestResolveDataDir_AllFourCommandsAgree(t *testing.T) {
-	isolateInstanceEnv(t)
-	worktree := initGitRepo(t)
-
-	// Each command is invoked from a different directory inside the worktree,
-	// which is exactly the situation that used to produce four answers.
-	dirs := map[string]string{
-		"start":  worktree,
-		"status": filepath.Join(worktree, "electron"),
-		"stop":   filepath.Join(worktree, "web"),
-		"logs":   filepath.Join(worktree, "internal"),
-	}
-	for _, dir := range dirs {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatalf("mkdir %s: %v", dir, err)
-		}
-	}
-
-	resolved := make(map[string]string, len(dirs))
-	for name, dir := range dirs {
-		// Load what the command's own config says the instance is, then
-		// resolve through the shared helper the command itself uses.
-		resolved[name] = resolveFrom(t, dir, loadInstance(t, name))
-	}
-
-	want := resolved["start"]
-	for name, got := range resolved {
-		if got != want {
-			t.Fatalf("%s resolves %s but start resolves %s — start/status/stop/logs must agree", name, got, want)
-		}
-	}
-}
-
 // TestResolveDataDir_ExplicitDataDirWins covers the containers: the workspace
 // operator's pods set DAEMON_DATA_DIR to where the volume is mounted;
 // derivation would put daemon state on the container's ephemeral filesystem

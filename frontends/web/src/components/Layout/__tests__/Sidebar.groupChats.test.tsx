@@ -94,6 +94,8 @@ const archived = (id: string, projectId: string, projectGroupId?: string) => ({
 });
 const ARCHIVED = [archived("api-old", "p-api"), archived("group-old", "p-api", "g-platform")];
 
+vi.mock("../../Phone/PhoneNavItem", () => ({ PhoneNavItem: () => null }));
+vi.mock("../../../hooks/phone-queries", () => ({ usePhoneNeedsYou: () => 0 }));
 vi.mock("../../../hooks/chat-queries", () => ({
   useGroupChatList: (groupId: string | null) => ({
     data: groupId === "g-platform" ? { chats: GROUP_CHATS, lastUserUpdateSequence: 0, mainWorktrees: [] } : undefined,
@@ -118,6 +120,11 @@ vi.mock("../../../hooks/inbox-queries", async () => {
   };
 });
 vi.mock("../../../hooks/message-queries", () => ({ useMarkUnread: () => ({ mutateAsync: vi.fn() }) }));
+const openNewGroupChat = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../../store/openChat", async (original) => ({
+  ...(await original<typeof import("../../../store/openChat")>()),
+  openNewGroupChat,
+}));
 
 import { Sidebar } from "../Sidebar";
 import { ALL_PROJECTS_PICK, useShellLastPick } from "../sidebar/shellProject";
@@ -171,6 +178,24 @@ describe("Sidebar: a group chat lives under its group", () => {
     expect(chatsIn(section("Platform"))).toEqual(["group-on-api", "group-on-other"]);
     expect(chatsIn(section("api"))).toEqual(["api-1"]);
     expect(allChats().slice(0, 2)).toEqual(["group-on-api", "group-on-other"]);
+  });
+
+  it("starts a new chat on the group from its section's +, as a project's + does on the project", async () => {
+    openNewGroupChat.mockClear();
+    renderSidebar();
+    const heading = screen.getByTestId("sidebar-group-header-g-platform");
+    const plus = within(heading).getByRole("button", { name: "New chat in Platform" });
+    // The project's + beside it is a peer: the same name pattern and control.
+    expect(within(screen.getByTestId("sidebar-project-header-p-api-heading")).getByRole("button", { name: "New chat in api" }).className).toBe(
+      plus.className,
+    );
+    await userEvent.click(plus);
+    expect(openNewGroupChat).toHaveBeenCalledWith("g-platform");
+    // Keyboard: it is a plain button in the tab order, so Enter starts it too.
+    openNewGroupChat.mockClear();
+    plus.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(openNewGroupChat).toHaveBeenCalledWith("g-platform");
   });
 
   it("is not listed in one project's chats", () => {

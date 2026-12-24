@@ -171,6 +171,14 @@ describe("workflow serializer: node base keys", () => {
     expect(written.nodes[1]).not.toHaveProperty("propagate_outcome");
   });
 
+  it("keeps a run node's stall_watchdog, and writes it only when set", () => {
+    const written = roundTrip(
+      "name: leased\nnodes:\n  - id: heartbeat\n    type: run\n    stall_watchdog: ignore\n    command: beat\n  - id: work\n    type: run\n    command: 'true'\n",
+    );
+    expect(written.nodes[0].stall_watchdog).toBe("ignore");
+    expect(written.nodes[1]).not.toHaveProperty("stall_watchdog");
+  });
+
   it("writes nothing for a node that sets none of them", () => {
     const written = roundTrip("name: bare\nnodes:\n  - id: a\n    type: run\n    command: 'true'\n");
     for (const key of ["daemon", "outcome", "tolerate_failure", "observe", "preflight"]) {

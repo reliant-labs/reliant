@@ -250,7 +250,10 @@ const (
 	// reaching this worktree. Nothing was done; ask again next pass.
 	OutcomeDeferred Outcome = "deferred"
 	// OutcomeForeign: not under this machine's worktree root, or the root is
-	// missing. The server must conclude nothing from it.
+	// missing; Detail says which (DetailOutsideRoot, DetailRootUnavailable; a
+	// daemon from before they were told apart sends neither). The server must
+	// conclude nothing about the workspace from it, only, when it is outside
+	// the root, that this machine does not have it.
 	OutcomeForeign Outcome = "foreign"
 	// OutcomeError: something unexpected failed; nothing was removed.
 	OutcomeError Outcome = "error"

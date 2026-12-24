@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -41,7 +42,7 @@ func (d *fakeDecider) DecideFromCard(_ context.Context, caller, requestID string
 }
 
 // grantCardApproval raises an access request's card in chatID.
-func grantCardApproval(t *testing.T, repo *db.Repo, chatID string) *db.Approval {
+func grantCardApproval(t *testing.T, repo *db.TestDB, chatID string) *db.Approval {
 	t.Helper()
 	meta, err := json.Marshal(core.ConnectionGrantCard{
 		Kind: core.ApprovalKindConnectionGrantRequest, RequestID: "req-1", ConnectionID: "conn-1", ConnectionName: "Attio",
@@ -57,12 +58,12 @@ func grantCardApproval(t *testing.T, repo *db.Repo, chatID string) *db.Approval 
 	return a
 }
 
-func grantCardService(t *testing.T, d ConnectionGrantDecider) (*Service, *db.Repo) {
+func grantCardService(t *testing.T, d ConnectionGrantDecider) (*Service, *db.TestDB) {
 	t.Helper()
 	repo := db.NewTestRepo(t)
 	svc := NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Signals: &MockSignaler{}, Connections: &MockProposalConnections{}, ConnectionGrants: d,
 	}))
 	return svc, repo
@@ -160,7 +161,7 @@ func TestAnAccessRequestCardIsNotDecidedThroughEngine(t *testing.T) {
 	_ = svc
 }
 
-func mustApproval(t *testing.T, repo *db.Repo, id string) *db.Approval {
+func mustApproval(t *testing.T, repo *db.TestDB, id string) *db.Approval {
 	t.Helper()
 	a, err := store.NewApprovalExtStore(repo.ORM()).GetApproval(context.Background(), id)
 	require.NoError(t, err)

@@ -108,6 +108,11 @@ type Capabilities struct {
 	// a tool that exists only to reach one (NeedsControlPlane) is excluded
 	// as if it did not exist. Carried on the wire like EntitledFeatures.
 	NoControlPlane bool
+	// ExcludeAmbientMemory: the thread excludes ambient memory (its latched
+	// threads.exclude_ambient_memory), so the memory tools (MemoryTool), the
+	// back door to that memory, are neither offered nor loadable (owner
+	// decision D7, MEMORY_DESIGN.md §5.3).
+	ExcludeAmbientMemory bool
 }
 
 // BoundParam is one bound parameter as a turn's capability set records it.
@@ -192,6 +197,10 @@ type CapabilityInputs struct {
 	// (ToolsFactory.HasControlPlane is false), so the tools that exist only
 	// to reach one (NeedsControlPlane) are excluded as if they did not exist.
 	NoControlPlane bool
+	// ExcludeAmbientMemory is the thread's latched ambient-memory exclusion
+	// (call_llm resolves it before assembling anything): the memory tools are
+	// withheld.
+	ExcludeAmbientMemory bool
 }
 
 // ResolveCapabilities computes a turn's capability set. Pure: no I/O and no
@@ -217,6 +226,8 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 		SpawnDepthExhausted: in.SpawnDepthExhausted,
 		EntitledFeatures:    entitledFeatureNames(in.EntitledFeatures),
 		NoControlPlane:      in.NoControlPlane,
+
+		ExcludeAmbientMemory: in.ExcludeAmbientMemory,
 	}
 	if in.Unattended {
 		for _, name := range in.Access.Named {
@@ -367,6 +378,9 @@ const (
 	// excludedUnattended: the run is unattended, the tool is one
 	// UnattendedWithholding names, and the declaration did not name it.
 	excludedUnattended
+	// excludedAmbientMemory: a memory tool (MemoryTool) in a thread that
+	// excludes ambient memory. Holds however it is named.
+	excludedAmbientMemory
 	// excludedTier: above the run's tier.
 	excludedTier
 )
@@ -397,6 +411,8 @@ func (c *Capabilities) exclusion(registry map[string]ToolDefinition, name string
 		return excludedUnusableIntegration
 	case c.withheldUnattended(name) != "":
 		return excludedUnattended
+	case c.ExcludeAmbientMemory && MemoryTool(name):
+		return excludedAmbientMemory
 	case !PermissionAtLeast(c.Permission, MinimumPermissionForTool(name)):
 		return excludedTier
 	}
@@ -546,6 +562,8 @@ func (c *Capabilities) LoadRefusal(name string) string {
 		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, c.withheldIntegration(name))
 	case excludedUnattended:
 		return fmt.Sprintf("Tool '%s' was not loaded: %s. %s", name, c.withheldUnattended(name), unattendedNote)
+	case excludedAmbientMemory:
+		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, memoryExcludedReason)
 	}
 	if !c.declaresLoadable(name) {
 		if deprecated := DeprecatedTool(name); deprecated != "" {
@@ -590,6 +608,8 @@ func (c *Capabilities) Explain(name string) string {
 	case excludedUnattended:
 		return fmt.Sprintf("Tool '%s' is not available in this run, so the call was not run: %s. %s Do not attempt it another way; say in your final response what you would have done.",
 			name, c.withheldUnattended(name), unattendedNote)
+	case excludedAmbientMemory:
+		return fmt.Sprintf("Tool '%s' is not available in this thread, so the call was not run: %s.", name, memoryExcludedReason)
 	case excludedTier:
 		return fmt.Sprintf("Tool '%s' requires '%s' permission, but the current permission level is '%s', so the call was not run.",
 			name, MinimumPermissionForTool(name), c.Permission)
@@ -678,6 +698,7 @@ func (c *Capabilities) Proto() *reliantv1.ToolCapabilities {
 		SpawnDepthExhausted:  c.SpawnDepthExhausted,
 		EntitledFeatures:     c.EntitledFeatures,
 		NoControlPlane:       c.NoControlPlane,
+		ExcludeAmbientMemory: c.ExcludeAmbientMemory,
 	}
 }
 
@@ -782,6 +803,8 @@ func CapabilitiesFromProto(p *reliantv1.ToolCapabilities) *Capabilities {
 		SpawnDepthExhausted: p.GetSpawnDepthExhausted(),
 		EntitledFeatures:    sortedUnique(p.GetEntitledFeatures()),
 		NoControlPlane:      p.GetNoControlPlane(),
+
+		ExcludeAmbientMemory: p.GetExcludeAmbientMemory(),
 	}
 	if caps.Unattended {
 		caps.UnattendedOptIn = sortedUnique(p.GetUnattendedOptIn())

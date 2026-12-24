@@ -1,0 +1,13 @@
+version: "v1.75.1"
+date: "2026-12-21"
+title: "1 fix and 1 other change"
+summary: "Every pull request merged since v1.75.0, grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "pin: forge@8f107963aa56 (newest full-green forge main)"
+        description: "[#4923](https://github.com/reliant-labs/reliant/pull/4923)"
+  - title: "Fixed"
+    items:
+      - title: "daemonruntime: the home directory is answered while an unrelated worktree finalizes its recovery"
+        description: "[#4924](https://github.com/reliant-labs/reliant/pull/4924)"

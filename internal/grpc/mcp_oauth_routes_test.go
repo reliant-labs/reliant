@@ -65,7 +65,7 @@ func (noGrants) ListGrantsByUser(context.Context, string) ([]*connectorgrant.Gra
 
 // mcpOAuthRoutes is the API's plain-HTTP routes as internal/app wires them,
 // with the given MCP_OAUTH_ISSUERS and MCP_OAUTH_SCOPES and the control plane
-// as RELIANT_AUTHORIZATION_SERVER and CONTROL_PLANE_URL (so the Reliant Forge
+// as RELIANT_AUTHORIZATION_SERVER and CONTROL_PLANE_URL (so the Reliant Cloud
 // connector is mounted too).
 func mcpOAuthRoutes(t *testing.T, issuers, scopes []string, authority mcpOAuthAuthority) *httptest.Server {
 	t.Helper()
@@ -93,7 +93,7 @@ func mcpOAuthRoutes(t *testing.T, issuers, scopes []string, authority mcpOAuthAu
 }
 
 // supabaseUserAuth authenticates users with a Supabase JWT, as a hosted
-// deployment does: the Reliant Forge connector is mounted only beside a JWT
+// deployment does: the Reliant Cloud connector is mounted only beside a JWT
 // validator.
 func supabaseUserAuth(t *testing.T) *UserAuth {
 	t.Helper()
@@ -119,7 +119,7 @@ func mcpRoutesPrincipal(audience string) *fat.Principal {
 	}
 }
 
-// mcpRoutesForgePrincipal is the Reliant Forge connector's token (mcp:forge)
+// mcpRoutesForgePrincipal is the Reliant Cloud connector's token (mcp:forge)
 // for audience, holding scope (mcp:forge, or another to prove it refused).
 func mcpRoutesForgePrincipal(scope fat.Scope, audience string) *fat.Principal {
 	return &fat.Principal{
@@ -169,7 +169,7 @@ func TestAPIRoutesAcceptMCPOAuthTokensOnlyWhenTheControlPlaneIsListed(t *testing
 	}
 }
 
-// The same switch accepts the Reliant Forge connector's own token at
+// The same switch accepts the Reliant Cloud connector's own token at
 // /forge/mcp, issued for exactly that resource URI (403: authenticated,
 // consent needed), and nothing else: not at /mcp, not for another audience,
 // and not the workspace connector's mcp:oauth.

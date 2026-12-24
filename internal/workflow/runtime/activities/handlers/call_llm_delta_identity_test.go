@@ -265,7 +265,7 @@ func TestCallLLM_CancelledStreamPersistsPartialTurn(t *testing.T) {
 
 	// The partial must exist in the transcript, not just in a payload that the
 	// SDK would have thrown away.
-	msgs, err := h.Repo().ListMessages(ctx, chat.ID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chat.ID, db.MessageListOptions{})
 	require.NoError(t, err)
 
 	var partial string
@@ -273,7 +273,7 @@ func TestCallLLM_CancelledStreamPersistsPartialTurn(t *testing.T) {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT {
 			continue
 		}
-		blocks, err := h.Repo().ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil {

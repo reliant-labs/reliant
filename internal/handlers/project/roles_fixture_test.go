@@ -35,15 +35,15 @@ func (r *stubRepo) GetProject(ctx context.Context, id string) (*db.Project, erro
 // composition root wires them: the stores over d.Repo's database when it has
 // one, else d.Repo itself when it answers the read (a fixture).
 func withDeps(d project.Deps) project.TestOption {
-	if r, ok := d.Repo.(interface{ ORM() *orm.Client }); ok {
+	if r, ok := d.Repo.(orm.Context); ok {
 		if d.ProjectRows == nil {
-			d.ProjectRows = store.NewProjectExtStore(r.ORM())
+			d.ProjectRows = store.NewProjectExtStore(r)
 		}
 		if d.Machines == nil {
-			d.Machines = store.NewDaemonExtStore(r.ORM())
+			d.Machines = store.NewDaemonExtStore(r)
 		}
 		if d.Repos == nil {
-			d.Repos = store.NewRepoExtStore(r.ORM())
+			d.Repos = store.NewRepoExtStore(r)
 		}
 	}
 	if p, ok := d.Repo.(project.ProjectReader); ok && d.ProjectRows == nil {

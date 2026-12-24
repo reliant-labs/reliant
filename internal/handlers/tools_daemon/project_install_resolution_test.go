@@ -23,7 +23,7 @@ import (
 
 // seedInstallingProject creates a project with a queued clone row against a
 // daemon, as CreateProjectFromRepo would leave it.
-func seedInstallingProject(t *testing.T, repo *db.Repo, userID, daemonID, requestID string) *core.Project {
+func seedInstallingProject(t *testing.T, repo *db.TestDB, userID, daemonID, requestID string) *core.Project {
 	t.Helper()
 	ctx := context.Background()
 	project := &core.Project{
@@ -33,10 +33,10 @@ func seedInstallingProject(t *testing.T, repo *db.Repo, userID, daemonID, reques
 		UserID:    userID,
 		IsGitRepo: true,
 	}
-	require.NoError(t, repo.CreateProject(ctx, project))
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, project.ID, daemonID, project.Path, nil, requestID, nil))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).UpsertQueuedProjectDaemon(ctx, project.ID, daemonID, project.Path, nil, requestID, nil))
 
-	rows, err := repo.ListProjectDaemonsForProject(ctx, project.ID)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, project.ID)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, "installing", string(rows[0].InstallState), "precondition: the row starts queued")
@@ -62,7 +62,7 @@ func TestQueuedClone_FailureMarksTheProjectFailedWithAReason(t *testing.T) {
 		ErrorMessage: "Authentication failed for 'https://github.com/acme/widgets'",
 	}))
 
-	rows, err := repo.ListProjectDaemonsForProject(context.Background(), project.ID)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(context.Background(), project.ID)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "failed", string(rows[0].InstallState),
@@ -89,7 +89,7 @@ func TestQueuedClone_FailureWithNoMessageStillReadsAsFailed(t *testing.T) {
 		CommandType: "git.clone",
 	}))
 
-	rows, err := repo.ListProjectDaemonsForProject(context.Background(), project.ID)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(context.Background(), project.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "failed", string(rows[0].InstallState))
 	// A blank reason renders as an empty line pretending to be an
@@ -115,7 +115,7 @@ func TestQueuedClone_FilesystemAnnouncementSettlesTheInstall(t *testing.T) {
 		ProjectPath: project.Path,
 	}))
 
-	rows, err := repo.ListProjectDaemonsForProject(context.Background(), project.ID)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(context.Background(), project.ID)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "installed", string(rows[0].InstallState),
@@ -143,7 +143,7 @@ func TestQueuedClone_UnrelatedCommandFailureLeavesTheInstallAlone(t *testing.T) 
 		ErrorMessage: "permission denied",
 	}))
 
-	rows, err := repo.ListProjectDaemonsForProject(context.Background(), project.ID)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(context.Background(), project.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "installing", string(rows[0].InstallState))
 }
@@ -164,22 +164,22 @@ func TestQueuedClone_RootAnnouncementClonesTheNestedReposBeforeSettling(t *testi
 	userID := "user-install-" + uuid.NewString()
 	daemonID := uuid.NewString()
 	project := &core.Project{ID: uuid.NewString(), Name: "reliant-labs", Path: "/Users/me/src/reliant-labs-" + uuid.NewString(), UserID: userID, IsGitRepo: true}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	remote := "git@github.com:reliant-labs/forge.git"
 	nested := &core.Repo{ID: uuid.NewString(), ProjectID: project.ID, Name: "forge", RelativePath: "forge", RemoteURL: &remote}
 	require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, nested))
 	machinePath := "/srv/src/reliant-labs-" + uuid.NewString()
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, project.ID, daemonID, machinePath, nil, "clone:"+project.ID, []string{nested.ID}))
+	require.NoError(t, rowreads.Of(repo).UpsertQueuedProjectDaemon(ctx, project.ID, daemonID, machinePath, nil, "clone:"+project.ID, []string{nested.ID}))
 
 	conn := &daemonConnection{userID: userID, daemonID: daemonID, done: make(chan struct{})}
 	defer close(conn.done)
 	require.NoError(t, svc.handleFileSystemChanged(ctx, conn, &reliantv1.FileSystemChanged{ProjectPath: machinePath}))
 
 	require.Eventually(t, func() bool {
-		rows, err := repo.ListProjectDaemonsForProject(ctx, project.ID)
+		rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, project.ID)
 		return err == nil && len(rows) == 1 && rows[0].InstallState == core.ProjectInstallFailed
 	}, 10*time.Second, 20*time.Millisecond, "the checkout must settle once its nested clone has")
-	rows, err := repo.ListProjectDaemonsForProject(ctx, project.ID)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, project.ID)
 	require.NoError(t, err)
 	assert.Contains(t, rows[0].InstallError, "forge (forge/)", "the failure names the nested repository")
 }

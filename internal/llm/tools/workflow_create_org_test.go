@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
@@ -31,7 +32,7 @@ func TestCreateWorkflow_TakesTheChatsOrg(t *testing.T) {
 	org := "55949942-3ee9-4cfc-bb7c-817bdba75186"
 	foreign := "11111111-2222-3333-4444-555555555555"
 	for id, chatOrg := range map[string]*string{"chat-org": &org, "chat-no-org": nil, "chat-foreign": &foreign} {
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, Title: "Chat", ProjectID: "test-project", UserID: "test-user", OrgID: chatOrg,
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -59,7 +60,7 @@ func TestCreateWorkflow_TakesTheChatsOrg(t *testing.T) {
 	}
 
 	inOrg := create("chat-org", "in-org")
-	chat, err := repo.GetChat(ctx, "chat-org")
+	chat, err := store.GetChat(ctx, repo.ORM(), "chat-org")
 	require.NoError(t, err)
 	require.NotNil(t, chat.OrgID, "the chat kept its org")
 	require.NotNil(t, inOrg.OrgID, "the workflow takes the chat's org")
@@ -68,12 +69,12 @@ func TestCreateWorkflow_TakesTheChatsOrg(t *testing.T) {
 	noChat := create("", "no-chat")
 	assert.Nil(t, noChat.OrgID)
 
-	noOrgChat, err := repo.GetChat(ctx, "chat-no-org")
+	noOrgChat, err := store.GetChat(ctx, repo.ORM(), "chat-no-org")
 	require.NoError(t, err)
 	require.Nil(t, noOrgChat.OrgID, "the precondition: a chat with no org")
 	assert.Nil(t, create("chat-no-org", "no-org").OrgID, "a chat's absent org stays absent")
 
-	foreignChat, err := repo.GetChat(ctx, "chat-foreign")
+	foreignChat, err := store.GetChat(ctx, repo.ORM(), "chat-foreign")
 	require.NoError(t, err)
 	require.NotNil(t, foreignChat.OrgID, "the precondition: a chat in an org")
 	require.Equal(t, foreign, *foreignChat.OrgID, "the precondition: an org the user is not a member of")

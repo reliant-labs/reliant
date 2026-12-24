@@ -3,7 +3,6 @@ package rowreads
 
 import (
 	"context"
-	"reflect"
 	"testing"
 	"time"
 
@@ -40,7 +39,7 @@ func TestReadsMissingAndNoDatabase(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoDatabase)
 }
 
-// The wrapped repository answers the machine read the facade no longer has.
+// The wrapped repository answers the machine read the deleted facade used to.
 func TestWithRepoReadsAMachine(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
@@ -50,38 +49,6 @@ func TestWithRepoReadsAMachine(t *testing.T) {
 	got, err := WithRepo(repo).GetDaemon(ctx, "d1")
 	require.NoError(t, err)
 	require.Equal(t, "u1", got.UserID)
-}
-
-// Every consumer that was handed a *db.Repo and is now handed a Repo chooses
-// optional roles with interface assertions (store.(Iface)). Those answer the
-// same as before exactly when the wrapper's method set holds every method of
-// *db.Repo with the same signature, so this is the whole proof: the wrapper
-// loses nothing, and what it adds is the reads the facade gave up.
-func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
-	facade := reflect.ValueOf(&db.Repo{})
-	wrapped := reflect.ValueOf(Repo{})
-	ft := facade.Type()
-	for i := 0; i < ft.NumMethod(); i++ {
-		name := ft.Method(i).Name
-		w := wrapped.MethodByName(name)
-		require.True(t, w.IsValid(), "rowreads.Repo lost the facade method %s", name)
-		require.Equal(t, facade.Method(i).Type(), w.Type(), "rowreads.Repo changed the signature of %s", name)
-	}
-	for _, name := range []string{"GetDaemon", "ListReposByProject", "GetProject", "GetWorktree", "GetThread",
-		"CreateRepo", "GetRepo", "GetRepoByProjectAndPath", "DeleteRepo", "SetRepoForgeApps", "ListRepoForgeAppsByProject",
-		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects",
-		"GetWorkflowDraft", "GetWorkflowDraftBySlug", "GetWorkflowDraftsBySlugs",
-		"CreateTriggerEvent", "GetTriggerEventByDedupe", "PriorTriggerFailures",
-		"GetSettingValue", "CreateSetting", "GetSetting", "ListSettings", "ListSettingsByKey", "UpdateSetting", "DeleteSetting",
-		"CreatePreset", "GetPresetBySlug", "GetPresetBySlugAndProject", "ListPresetsByTag", "UpdatePreset", "DeletePreset",
-		"GetToolCall", "UpsertToolCall", "UpsertToolCallResult", "ListToolCallsByIDs", "ListToolCallsByMessageIDs", "ListLiveToolCallsByChat",
-		"UpsertDaemon", "ApplyDaemonLifecycle", "SetDefaultDaemon", "ListDaemonsByUserID", "ListDaemonsByMachineFingerprint",
-		"UpsertDaemonAttachment", "ListDaemonLocalModels", "SetDaemonStorageState", "GetDaemonStorageState", "ListDaemonStorageState",
-		"DaemonLastSeenAt", "DeleteStaleDaemonAttachments", "IsDaemonAttached", "ClaimOfflineDaemon", "IsDaemonIDAttached",
-		"ListAllDaemonAttachments", "ListFreshDaemonAttachmentsForUser", "ListAttachedDaemonIDsForUser"} {
-		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
-		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
-	}
 }
 
 // The saved-workflow reads the facade gave up are answered by the wrapper, the
@@ -100,6 +67,7 @@ func TestRepoAnswersTheDraftReads(t *testing.T) {
 		GetWorkflowDraft(ctx context.Context, id string) (*db.WorkflowDraft, error)
 		GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error)
 		GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error)
+		GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error)
 	}
 	reads, ok := any(WithRepo(repo)).(draftReads)
 	require.True(t, ok, "rowreads.Repo does not answer the draft reads")
@@ -114,6 +82,13 @@ func TestRepoAnswersTheDraftReads(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, got, "another user's slug lookup")
 
+	got, err = reads.GetUsableWorkflowBySlug(ctx, "u1", mine.Slug)
+	require.NoError(t, err)
+	require.Equal(t, mine.ID, got.ID)
+	got, err = reads.GetUsableWorkflowBySlug(ctx, "u2", mine.Slug)
+	require.NoError(t, err)
+	require.Nil(t, got, "another user's runnable slug lookup")
+
 	batch, err := reads.GetWorkflowDraftsBySlugs(ctx, "u1", []string{mine.Slug})
 	require.NoError(t, err)
 	got, err = batch.Draft(ctx, mine.Slug)
@@ -121,6 +96,8 @@ func TestRepoAnswersTheDraftReads(t *testing.T) {
 	require.Equal(t, mine.ID, got.ID)
 
 	_, err = any(WithRepo(nil)).(draftReads).GetWorkflowDraftBySlug(ctx, "u1", mine.Slug)
+	require.ErrorIs(t, err, ErrNoDatabase)
+	_, err = any(WithRepo(nil)).(draftReads).GetUsableWorkflowBySlug(ctx, "u1", mine.Slug)
 	require.ErrorIs(t, err, ErrNoDatabase)
 }
 
@@ -197,6 +174,9 @@ func TestPresetRows(t *testing.T) {
 	tagged, err := r.ListPresetsByTag(ctx, "u1", "agent", project)
 	require.NoError(t, err)
 	require.Len(t, tagged, 2)
+	byProject, err := r.ListUserPresetsByProject(ctx, "u1", project)
+	require.NoError(t, err)
+	require.Len(t, byProject, 2)
 
 	saved.Name = "Faster"
 	updated, err := r.UpdatePreset(ctx, saved)
@@ -208,6 +188,8 @@ func TestPresetRows(t *testing.T) {
 	require.True(t, svcerr.IsNotFound(err), "got %v", err)
 
 	_, err = Reads{}.GetPresetBySlug(ctx, "u1", "fast")
+	require.ErrorIs(t, err, ErrNoDatabase)
+	_, err = Reads{}.ListUserPresetsByProject(ctx, "u1", project)
 	require.ErrorIs(t, err, ErrNoDatabase)
 	require.ErrorIs(t, Reads{}.DeletePreset(ctx, "pr2"), ErrNoDatabase)
 }
@@ -271,6 +253,9 @@ func TestPresetRowsAreTheirOwnersOnly(t *testing.T) {
 	tagged, err := r.ListPresetsByTag(ctx, "other", "agent", project)
 	require.NoError(t, err)
 	require.Empty(t, tagged)
+	byProject, err := r.ListUserPresetsByProject(ctx, "other", project)
+	require.NoError(t, err)
+	require.Empty(t, byProject)
 
 	tagged, err = r.ListPresetsByTag(ctx, "owner", "agent", project)
 	require.NoError(t, err)

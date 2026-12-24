@@ -1,0 +1,31 @@
+name: reply_snooze_and_dismiss_are_remembered
+description: >-
+  "snooze 2 1w, dismiss 3 and less like this: deploys" in a brief with memory on. The agent asks for a snooze of
+  item 2 for 7 days and a dismissal of item 3 with its fingerprint; "deploys" is not a section, so that entry is
+  dropped. Both facts are written to the routine namespace in one memory call, and the reply's last line, built
+  from memory's answer, says what was remembered. No card is raised.
+start_at: qa
+events:
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "Snoozing #2 for a week and dismissing #3."
+        remember:
+          - {op: snooze, number: 2, item_key: "pr:acme/api#12", days: 7}
+          - {op: dismiss, number: 3, item_key: "email:18c2f4a1b9e3d7f0", fp: "mail-18c2f4a1b9e3d7f0"}
+          - {op: less, section: deploys}
+  - node: qa_remember
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 2}}
+expect:
+  outcome: completed
+  completed: [qa, qa_answer, qa_remember, qa_reply]
+  skipped: [act, act_remember]
+  messages:
+    qa_reply:
+      count: 1
+      content_contains:
+        - "Snoozing #2 for a week and dismissing #3."
+        - "Remembered: snoozed #2 (pr:acme/api#12) until "
+        - "; dismissed #3 (email:18c2f4a1b9e3d7f0) until it changes."

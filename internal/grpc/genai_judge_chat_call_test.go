@@ -16,6 +16,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -145,9 +147,9 @@ func newJudgeFixture(t *testing.T) *judgeFixture {
 			ID: c.id, Title: c.id, ProjectID: storetest.SeedProjectID, UserID: "bob", OrgID: &org,
 			CreatedAt: f.base, UpdatedAt: f.base, LastActive: f.base,
 		}))
-		_, err := f.env.Repo.CreateThread(ctx, &core.Thread{ID: c.id + "-main", ChatID: c.id, Origin: core.ThreadOriginMain, CreatedAt: f.base})
+		_, err := rowreads.Of(f.env.Repo).CreateThread(ctx, &core.Thread{ID: c.id + "-main", ChatID: c.id, Origin: core.ThreadOriginMain, CreatedAt: f.base})
 		require.NoError(t, err)
-		_, err = f.env.Repo.CreateContextWindow(ctx, &core.ContextWindow{ID: c.id + "-cw", ThreadID: c.id + "-main", CreatedAt: f.base})
+		_, err = store.InsertContextWindow(ctx, f.env.Repo.ORM(), &core.ContextWindow{ID: c.id + "-cw", ThreadID: c.id + "-main", CreatedAt: f.base})
 		require.NoError(t, err)
 		if c.shared {
 			require.NoError(t, f.env.Repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
@@ -183,7 +185,7 @@ func (f *judgeFixture) msg(t *testing.T, chat, id string, role reliantv1.Message
 	if mutate != nil {
 		mutate(m)
 	}
-	require.NoError(t, f.env.Repo.CreateMessage(ctx, m))
+	require.NoError(t, messagewrite.Over(f.env.Repo).CreateMessage(ctx, m))
 	for i, b := range blocks {
 		block := &core.MessageContentBlock{ID: id + "-b" + string(rune('0'+i)), MessageID: id, Position: i, BlockType: b.kind,
 			CreatedAt: m.CreatedAt, UpdatedAt: m.CreatedAt}
@@ -199,7 +201,7 @@ func (f *judgeFixture) msg(t *testing.T, chat, id string, role reliantv1.Message
 		if b.toolCall != "" {
 			block.ToolCallID = &b.toolCall
 		}
-		require.NoError(t, f.env.Repo.CreateContentBlock(ctx, block))
+		require.NoError(t, messagewrite.Over(f.env.Repo).CreateContentBlock(ctx, block))
 	}
 }
 

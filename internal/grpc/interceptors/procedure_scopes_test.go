@@ -33,8 +33,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/middleware"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
-	"github.com/reliant-labs/reliant/pkg/middleware"
 )
 
 // scopeRow is one rpc and the scope a narrow token needs for it. need == ""
@@ -82,12 +82,15 @@ var runTriggerRows = []scopeRow{
 
 	// No narrow scope yet (forge's mapping): reliant:api only.
 	{reliantv1connect.TriggerServiceGetTriggerProcedure, ""},
+	// The caller's own daily brief choice: reliant:api, like their settings.
+	{reliantv1connect.TriggerServiceChooseDailyBriefProcedure, ""},
 	{reliantv1connect.TriggerServiceListTriggersProcedure, ""},
 	{reliantv1connect.TriggerServiceListTriggerEventsProcedure, ""},
 	{reliantv1connect.TriggerServiceGetLaunchEventProcedure, ""},
 	{reliantv1connect.TriggerServiceResolveTriggerSendersProcedure, ""},
 	{reliantv1connect.TriggerServiceListReplayEventsProcedure, ""},
 	{reliantv1connect.TriggerServicePreviewReplayProcedure, ""},
+	{reliantv1connect.TriggerServicePreviewTriggerMatchesProcedure, ""},
 	{reliantv1connect.TriggerServiceDraftAutomationProcedure, ""},
 	// The activation carry: a person reads and resets it with the full API;
 	// a narrow token reaches neither.

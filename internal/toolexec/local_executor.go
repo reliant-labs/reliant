@@ -195,6 +195,7 @@ func (e *LocalToolExecutor) executeTool(
 		toolContext.RunMachine.Name, _ = machine["name"].(string)
 	}
 	toolContext.CPUWeight = cpuWeightFromContext(contextMap)
+	toolContext.CPUTier = cpuTierFromContext(contextMap)
 
 	// Decode the project's nested repos so tools with a `repo` param can
 	// resolve it to a workspace-relative path. Absent when single-repo.

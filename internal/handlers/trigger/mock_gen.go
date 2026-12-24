@@ -1270,7 +1270,7 @@ func (m *MockTriggers) GetTriggerWebhookCredentialsCalls() []MockTriggersGetTrig
 var _ Triggers = (*MockTriggers)(nil)
 
 // forge:section MockFiringReads
-// forge:hash=bbcece99e8d0bf1424780e677d9ae1d0b23b06e2507ec08f041c6bb655c0b130
+// forge:hash=434e8beaf95a50133a0a8804b8a87c239521b8f02d1ff43b4a65dacb44a99cb9
 
 // MockFiringReads is a test mock for the FiringReads interface.
 //
@@ -1281,8 +1281,9 @@ var _ Triggers = (*MockTriggers)(nil)
 // canonical "MockFiringReads.<Method>Func not set" error.
 type MockFiringReads struct {
 	contractkit.Recorder
-	ListTriggerEventsPageFunc   func(context.Context, core.TriggerEventFilters) ([]*core.TriggerEventWithRun, bool, error)
-	GetTriggerEventByChatIDFunc func(context.Context, string) (*core.TriggerEvent, error)
+	ListTriggerEventsPageFunc       func(context.Context, core.TriggerEventFilters) ([]*core.TriggerEventWithRun, bool, error)
+	GetTriggerEventByChatIDFunc     func(context.Context, string) (*core.TriggerEvent, error)
+	ListTriggerEventsByDeliveryFunc func(context.Context, string, string, []string, []string, time.Time) ([]*core.TriggerEventWithRun, error)
 }
 
 // ListTriggerEventsPage records the call and delegates to ListTriggerEventsPageFunc when set.
@@ -1301,6 +1302,15 @@ func (m *MockFiringReads) GetTriggerEventByChatID(ctx context.Context, chatID st
 		return m.GetTriggerEventByChatIDFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockFiringReads", "GetTriggerEventByChatID")
+}
+
+// ListTriggerEventsByDelivery records the call and delegates to ListTriggerEventsByDeliveryFunc when set.
+func (m *MockFiringReads) ListTriggerEventsByDelivery(ctx context.Context, userID string, triggerID string, dedupeKeys []string, deliveryIDs []string, since time.Time) ([]*core.TriggerEventWithRun, error) {
+	m.Recorder.Record("ListTriggerEventsByDelivery", ctx, userID, triggerID, dedupeKeys, deliveryIDs, since)
+	if m.ListTriggerEventsByDeliveryFunc != nil {
+		return m.ListTriggerEventsByDeliveryFunc(ctx, userID, triggerID, dedupeKeys, deliveryIDs, since)
+	}
+	return nil, contractkit.MockNotSet("MockFiringReads", "ListTriggerEventsByDelivery")
 }
 
 // MockFiringReadsListTriggerEventsPageCall is one recorded call of MockFiringReads.ListTriggerEventsPage, one
@@ -1338,6 +1348,34 @@ func (m *MockFiringReads) GetTriggerEventByChatIDCalls() []MockFiringReadsGetTri
 		var r MockFiringReadsGetTriggerEventByChatIDCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockFiringReadsListTriggerEventsByDeliveryCall is one recorded call of MockFiringReads.ListTriggerEventsByDelivery, one
+// field per parameter.
+type MockFiringReadsListTriggerEventsByDeliveryCall struct {
+	Ctx         context.Context
+	UserID      string
+	TriggerID   string
+	DedupeKeys  []string
+	DeliveryIDs []string
+	Since       time.Time
+}
+
+// ListTriggerEventsByDeliveryCalls returns every recorded ListTriggerEventsByDelivery call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListTriggerEventsByDelivery").
+func (m *MockFiringReads) ListTriggerEventsByDeliveryCalls() []MockFiringReadsListTriggerEventsByDeliveryCall {
+	var out []MockFiringReadsListTriggerEventsByDeliveryCall
+	for _, c := range m.Recorder.Calls("ListTriggerEventsByDelivery") {
+		var r MockFiringReadsListTriggerEventsByDeliveryCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.TriggerID, _ = c.Args[2].(string)
+		r.DedupeKeys, _ = c.Args[3].([]string)
+		r.DeliveryIDs, _ = c.Args[4].([]string)
+		r.Since, _ = c.Args[5].(time.Time)
 		out = append(out, r)
 	}
 	return out

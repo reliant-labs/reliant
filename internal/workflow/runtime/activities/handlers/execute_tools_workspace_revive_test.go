@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/osutil"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -35,7 +36,7 @@ func (f *workspaceRecoveryFixture) archiveUnderTheChat(t *testing.T) string {
 	ok, err := store.ArchiveLandedWorktree(ctx, f.h.Repo().ORM(), f.worktreeID, time.Now().Add(time.Hour))
 	require.NoError(t, err)
 	require.True(t, ok)
-	require.NoError(t, f.h.Repo().MergeWorktreeCleanupMetadata(ctx, f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(f.h.Repo()).MergeWorktreeCleanupMetadata(ctx, f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
 		m.DirectoryDeleted = true
 		return true
 	}))
@@ -150,7 +151,7 @@ func TestExecuteTools_ArchivedWorktreeWithSavedWorkIsLeftForRecreate(t *testing.
 	f := setupWorkspaceRecoveryFixture(t)
 	defer f.h.Cleanup()
 	f.archiveUnderTheChat(t)
-	require.NoError(t, f.h.Repo().MergeWorktreeCleanupMetadata(context.Background(), f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(f.h.Repo()).MergeWorktreeCleanupMetadata(context.Background(), f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
 		m.SnapshotRefs = []string{"refs/reliant/wip/" + f.worktreeID + "/root/1"}
 		return true
 	}))
@@ -175,7 +176,7 @@ func TestExecuteTools_RevivalBlockedByANameRefusesSafely(t *testing.T) {
 	wt, err := store.GetWorktree(ctx, f.h.Repo().ORM(), f.worktreeID)
 	require.NoError(t, err)
 	holder := &db.Worktree{ID: uuid.NewString(), ProjectID: wt.ProjectID, Name: wt.Name, Path: t.TempDir(), Branch: "other"}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, holder))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, holder))
 	executor := recreatingDaemon(t)
 
 	out := f.run(t, executor, bashCall("pwd"))
@@ -239,7 +240,7 @@ func TestExecuteTools_WaitForMachineIsRefusedForAnArchivedWorkspace(t *testing.T
 	f := setupWorkspaceRecoveryFixture(t)
 	defer f.h.Cleanup()
 	f.archiveUnderTheChat(t)
-	require.NoError(t, f.h.Repo().MergeWorktreeCleanupMetadata(context.Background(), f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(f.h.Repo()).MergeWorktreeCleanupMetadata(context.Background(), f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
 		m.SnapshotRefs = []string{"refs/reliant/wip/" + f.worktreeID + "/root/1"}
 		return true
 	}))

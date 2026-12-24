@@ -7,8 +7,8 @@
 // and file provides it (ProjectWorkflowProvenance), why one that missed did
 // not resolve (WorkflowSourceDiagnostic), and a machine's display name.
 //
-// A Catalog is what rowreads.Repo carries beside the repository, so every
-// store built with rowreads.WithRepo answers these reads as *db.Repo did.
+// A Catalog is what rowreads.Repo carries beside its database handle, so every
+// store built with rowreads.Publishing answers these reads.
 //
 //forge:exclude-contract: a cached read set over one handle; nothing to fake behind it
 package catalogreads
@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"runtime"
 	"sort"
 	"strings"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/uptrace/bun"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -34,30 +36,42 @@ import (
 // errNoDatabase is a read through a Catalog built over no database.
 var errNoDatabase = errors.New("catalogreads: no database")
 
+// DB is the database handle the catalog reads run on: forge's *orm.Client,
+// or a value that embeds it. Its pool (BunDB) keys the column cache, so every
+// Catalog over one pool shares one cache whichever handle it was built from.
+type DB interface {
+	orm.Context
+	BunDB() *bun.DB
+	InTx(ctx context.Context) bool
+}
+
 // Catalog is the catalog reads over one database handle.
 type Catalog struct {
-	db    *orm.Client
+	db    DB
 	cache *catalogColumnCache
 }
 
-// Over returns the catalog reads over db. Every Catalog over the same handle
-// shares one cache, as every read through one *db.Repo did; a nil db yields a
-// Catalog whose every read fails.
-func Over(db *orm.Client) Catalog {
+// Over returns the catalog reads over db. Every Catalog over the same pool
+// shares one cache; a nil db (or a nil pointer in one) yields a Catalog whose
+// every read fails.
+func Over(db DB) Catalog {
 	if db == nil {
 		return Catalog{}
 	}
-	return Catalog{db: db, cache: cacheFor(db)}
+	if v := reflect.ValueOf(db); v.Kind() == reflect.Pointer && v.IsNil() {
+		return Catalog{}
+	}
+	return Catalog{db: db, cache: cacheFor(db.BunDB())}
 }
 
-// caches is each live database handle's catalog column cache. A handle is
-// held weakly: its cache goes when it does (a test's database, say).
+// caches is each live pool's catalog column cache. A pool is held weakly: its
+// cache goes when it does (a test's database, say).
 var (
 	cachesMu sync.Mutex
-	caches   = map[weak.Pointer[orm.Client]]*catalogColumnCache{}
+	caches   = map[weak.Pointer[bun.DB]]*catalogColumnCache{}
 )
 
-func cacheFor(db *orm.Client) *catalogColumnCache {
+func cacheFor(db *bun.DB) *catalogColumnCache {
 	key := weak.Make(db)
 	cachesMu.Lock()
 	defer cachesMu.Unlock()
@@ -66,7 +80,7 @@ func cacheFor(db *orm.Client) *catalogColumnCache {
 	}
 	c := newCatalogColumnCache(catalogColumnCacheBytes)
 	caches[key] = c
-	runtime.AddCleanup(db, func(key weak.Pointer[orm.Client]) {
+	runtime.AddCleanup(db, func(key weak.Pointer[bun.DB]) {
 		cachesMu.Lock()
 		defer cachesMu.Unlock()
 		delete(caches, key)
@@ -247,48 +261,77 @@ func (c Catalog) ProjectWorkflowProvenance(ctx context.Context, projectID string
 	return out, nil
 }
 
-// WorkflowSourceDiagnostic says where a project workflow that failed to
-// resolve lives, read only after resolution misses. daemonID is the machine
-// the resolution was for ("" for the project's union of every machine):
+// WorkflowFiles is where a project's workflows live, from ONE read of every
+// machine's workflow files (ProjectWorkflowFiles): it diagnoses any number of
+// missed workflows, on any machine, without reading them again. It is what it
+// was when read, so keep it for one request at most. Safe for concurrent use.
+type WorkflowFiles struct {
+	catalog Catalog
+	files   *machineWorkflowFiles
+	// names is each machine's display name, for the machines in files.
+	names map[string]string
+}
+
+// ProjectWorkflowFiles reads every machine's workflow files of a project: a
+// few MB for a project several machines hold, which is why a caller with more
+// than one miss to diagnose reads them once and asks the result.
+func (c Catalog) ProjectWorkflowFiles(ctx context.Context, projectID string) (*WorkflowFiles, error) {
+	if projectID == "" {
+		return nil, fmt.Errorf("project ID cannot be empty")
+	}
+	files, err := c.projectMachineWorkflowFiles(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return &WorkflowFiles{catalog: c, files: files, names: c.machineNames(ctx, files.catalogs)}, nil
+}
+
+// WorkflowSourceDiagnostic is WorkflowFiles.Diagnostic for a caller with one
+// miss, read only after resolution misses; "" without a project.
+func (c Catalog) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error) {
+	if projectID == "" {
+		return "", nil
+	}
+	files, err := c.ProjectWorkflowFiles(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	return files.Diagnostic(ctx, daemonID, ref), nil
+}
+
+// Diagnostic says where a project workflow that failed to resolve lives.
+// daemonID is the machine the resolution was for ("" for the project's union
+// of every machine):
 //
 //	machine "cicd" has no workflow "release"; it is defined on machine "default" at control-plane/.reliant/workflows/release.yaml
 //
 // When no machine carries it, it names the file and machine it was last
 // synced from, which each machine's catalog retains when a file leaves it.
-func (c Catalog) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error) {
-	if projectID == "" {
-		return "", nil
-	}
-	files, err := c.projectMachineWorkflowFiles(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	catalogs := files.catalogs
-	if len(catalogs) == 0 {
-		return "no machine has synced this project's workflows yet; connect a machine that has the project checked out", nil
+func (f *WorkflowFiles) Diagnostic(ctx context.Context, daemonID, ref string) string {
+	if len(f.files.catalogs) == 0 {
+		return "no machine has synced this project's workflows yet; connect a machine that has the project checked out"
 	}
 	slug := workflowref.ProjectSlug(ref)
-	names := c.machineNames(ctx, catalogs)
 
 	var providers []string
-	for _, mc := range catalogs {
+	for _, mc := range f.files.catalogs {
 		if mc.DaemonID == daemonID {
 			continue
 		}
 		for _, w := range mc.Workflows {
 			if storedWorkflowAnswers(w, slug) {
-				providers = append(providers, fmt.Sprintf("machine %q at %s", names[mc.DaemonID], w.RelativePath))
+				providers = append(providers, fmt.Sprintf("machine %q at %s", f.names[mc.DaemonID], w.RelativePath))
 				break
 			}
 		}
 	}
 	sort.Strings(providers)
 
-	removedFrom := lastRemoval(files.removals, names, slug)
+	removedFrom := lastRemoval(f.files.removals, f.names, slug)
 
 	var b strings.Builder
 	if daemonID != "" {
-		fmt.Fprintf(&b, "machine %q has no workflow %q", c.machineName(ctx, names, daemonID), slug)
+		fmt.Fprintf(&b, "machine %q has no workflow %q", f.catalog.machineName(ctx, f.names, daemonID), slug)
 	} else {
 		fmt.Fprintf(&b, "no machine provides a workflow %q", slug)
 	}
@@ -303,7 +346,7 @@ func (c Catalog) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemon
 	default:
 		b.WriteString("; no machine has ever synced a workflow by that name for this project")
 	}
-	return b.String(), nil
+	return b.String()
 }
 
 // storedWorkflowAnswers reports whether a synced workflow is the one a

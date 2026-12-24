@@ -27,17 +27,20 @@ import (
 // stay one item (and one dismissal), while a new episode after a success is a
 // new item. A waiting-for-machine id embeds the chat and when the block began,
 // so a later block is a new item. Approval and question ids embed their row. Storage ids are described at storageItemID.
+//
+// The pending kinds' prefixes are core's (core.InboxPending.ItemID), which
+// the list_inbox tool names items by too.
 const (
-	inboxApprovalPrefix          = "approval:"
+	inboxApprovalPrefix          = core.InboxApprovalItemPrefix
 	inboxConnectionGrantPrefix   = "connection_grant_request:"
-	inboxQuestionPrefix          = "question:"
-	inboxWaitingForMachinePrefix = "waiting_for_machine:"
+	inboxQuestionPrefix          = core.InboxQuestionItemPrefix
+	inboxWaitingForMachinePrefix = core.InboxWaitingForMachineItemPrefix
 	inboxFailingPrefix           = "automation_failing:"
-	inboxLaunchFailedPrefix      = "automation_launch_failed:"
+	inboxLaunchFailedPrefix      = core.InboxLaunchFailedItemPrefix
 	inboxStoragePrefix           = "storage:"
 	inboxNeedsSetupPrefix        = "automation_needs_setup:"
 	inboxRecoveryPrefix          = "recovery:"
-	inboxRunPausedPrefix         = "automation_run_paused:"
+	inboxRunPausedPrefix         = core.InboxRunPausedItemPrefix
 	// A broken definition's id is its version's identity (project, machine,
 	// file, content hash): another firing of it is the same item, a new
 	// broken version is a new one.
@@ -50,7 +53,7 @@ const (
 	inboxWorktreeMarkedPrefix = "worktree_marked:"
 	// A chat asking before it uses the person's own AI account in place of
 	// its org's: the chat and when it asked.
-	inboxPersonalFundingPrefix = "personal_funding:"
+	inboxPersonalFundingPrefix = core.InboxPersonalFundingItemPrefix
 )
 
 var inboxItemPrefixes = []string{
@@ -59,6 +62,7 @@ var inboxItemPrefixes = []string{
 	inboxNeedsSetupPrefix, inboxRecoveryPrefix, inboxRunPausedPrefix, inboxDefinitionBrokenPrefix,
 	inboxWorktreeReclaimPrefix, inboxWorktreeMarkedPrefix, inboxPersonalFundingPrefix, inboxOrgKeyRejectedPrefix,
 	inboxNoOrgAccountPrefix, inboxOnPersonalAccountsPrefix, inboxNoticePrefix, inboxMlRemediationPrefix, inboxConnectionGrantPrefix,
+	inboxAdminApprovalPrefix,
 }
 
 // maxInboxDismissBatch bounds one Dismiss/Restore call ("Dismiss all" on a
@@ -115,6 +119,9 @@ type inboxReads struct {
 	// mlRemediations are the ML remediation proposals of the caller's orgs
 	// (inbox_ml_remediation.go).
 	mlRemediations []*reliantv1.InboxItem
+	// adminApprovals are the admin action approvals the caller may decide
+	// in their orgs (inbox_admin_action_approval.go).
+	adminApprovals []*reliantv1.InboxItem
 	// orgs is the org of each chat, project ("chat:<id>", "project:<id>")
 	// and trigger ("trigger:<id>") the items are about, nil for one with no
 	// org yet: what ListInbox's org scope decides an item by (itemOrg).

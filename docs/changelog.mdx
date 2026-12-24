@@ -13,6 +13,736 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.87.0" description="December 24, 2026">
+### 3 new features, 1 fix and 5 other changes
+
+Every pull request merged since v1.86.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **voice: the message box's mic turns speech into text you can check before sending** [#5086](https://github.com/reliant-labs/reliant/pull/5086)
+- **llm: an unpinned chat compacts at 500k tokens at most** [#5091](https://github.com/reliant-labs/reliant/pull/5091)
+- **brief: the daily brief leads with your open questions and investigates before it writes** [#5082](https://github.com/reliant-labs/reliant/pull/5082)
+
+#### Changed
+
+- **mcp: agents reuse a machine's MCP tool list for five minutes instead of asking before every turn** [#5072](https://github.com/reliant-labs/reliant/pull/5072)
+- **web: a workspace change re-reads only the lists it can have changed** [#5078](https://github.com/reliant-labs/reliant/pull/5078)
+- **observability: say what customers can see, not how their telemetry is stored** [#5092](https://github.com/reliant-labs/reliant/pull/5092)
+- **heavyjob: real-cgroup bounds test accepts the ledgers original when another holder lowered first** [#5096](https://github.com/reliant-labs/reliant/pull/5096)
+- **pin: @reliantlabs/forge-web-runtime@0.14.10, as promoted in v1.77.0-rc.1** [#5095](https://github.com/reliant-labs/reliant/pull/5095)
+
+#### Fixed
+
+- **web: "not one of yours" is said only of an organization that is not yours** [#5080](https://github.com/reliant-labs/reliant/pull/5080)
+
+</Update>
+
+<Update label="v1.86.0" description="December 24, 2026">
+### 1 new feature, 6 fixes and 4 other changes
+
+Every pull request merged since v1.85.0 (set v1.77.0-rc.1, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **web: the console's status page card: who can see the page, Preview, Publish and Unpublish** [#5065](https://github.com/reliant-labs/reliant/pull/5065)
+
+#### Changed
+
+- **flake: delete the demo's slow foreign-org read test, which times out on a busy machine** [#5076](https://github.com/reliant-labs/reliant/pull/5076)
+- **workflows: listing workflows validates again only the ones that changed** [#5068](https://github.com/reliant-labs/reliant/pull/5068)
+- **web: a chat's child runs are read again only when they can have changed** [#5081](https://github.com/reliant-labs/reliant/pull/5081)
+- **daemon: the built-in forge guide is rendered once per project, not on every MCP load and config poll** [#5073](https://github.com/reliant-labs/reliant/pull/5073)
+
+#### Fixed
+
+- **voice: the mic no longer turns a typed chat into a call; general chats have no mic for now** [#5079](https://github.com/reliant-labs/reliant/pull/5079)
+- **projects: a running purge keeps its claim, so a second worker does not purge beside it** [#5044](https://github.com/reliant-labs/reliant/pull/5044)
+- **web: a permissions edit whose answer was lost is re-read, not reverted** [#5077](https://github.com/reliant-labs/reliant/pull/5077)
+- **web: a page of your own organization works after a slow organization check** [#5075](https://github.com/reliant-labs/reliant/pull/5075)
+- **worktree: announce every rename, archive and removal of a workspace** [#5069](https://github.com/reliant-labs/reliant/pull/5069)
+- **voice: the voice no longer misses words you say while the app is busy, such as when a call's chat opens** [#5045](https://github.com/reliant-labs/reliant/pull/5045)
+
+</Update>
+
+<Update label="v1.85.0" description="December 24, 2026">
+### 6 new features, 15 fixes and 7 other changes
+
+Every pull request merged since v1.84.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **integrations: Linear webhook receiver and six workflow triggers** [#5033](https://github.com/reliant-labs/reliant/pull/5033)
+- **mcp: Settings shows installed MCP servers that need attention, with Replace and Remove** [#5040](https://github.com/reliant-labs/reliant/pull/5040)
+- **preview: the gateway accepts per-machine preview grants** [#5025](https://github.com/reliant-labs/reliant/pull/5025)
+- **projects: fold undeployed apps and list scheduled deletions apart on the Projects page** [#5058](https://github.com/reliant-labs/reliant/pull/5058)
+- **triggers: a workflow's own Linear changes do not restart it** [#5050](https://github.com/reliant-labs/reliant/pull/5050)
+- **web: person-first member permissions, with levels and extra access by app** [#5056](https://github.com/reliant-labs/reliant/pull/5056)
+
+#### Changed
+
+- **pin: forge@f15f0d9fdcd6 (newest full-green forge main)** [#5038](https://github.com/reliant-labs/reliant/pull/5038)
+- **voice: the tool-choice evaluation answers as the app does, and is the only way wordings are measured** [#5053](https://github.com/reliant-labs/reliant/pull/5053)
+- **gateway: remove the unused daemon.v1.activity.user subscriber** [#5054](https://github.com/reliant-labs/reliant/pull/5054)
+- **workflows: validating a workflow looks an agent-only tool up instead of scanning every integration** [#5052](https://github.com/reliant-labs/reliant/pull/5052)
+- **desktop: the app loads while its local daemon connects, not after** [#4983](https://github.com/reliant-labs/reliant/pull/4983)
+- **voice: the evaluation's prompt covers calls in a general chat** [#5067](https://github.com/reliant-labs/reliant/pull/5067)
+- **web: the first chat list and the settings are read once at startup, not twice** [#5064](https://github.com/reliant-labs/reliant/pull/5064)
+
+#### Fixed
+
+- **voice: asked what you worked on yesterday, the voice names those chats, and it says when a list is cut off** [#5039](https://github.com/reliant-labs/reliant/pull/5039)
+- **voice: asked to run a command, the tests or a build, the voice starts the work** [#5036](https://github.com/reliant-labs/reliant/pull/5036)
+- **projects: a purge takes a worktree's updates in slices, not in one cascade** [#5037](https://github.com/reliant-labs/reliant/pull/5037)
+- **voice: recent chats are listed under their day, so a chat of today is less often called yesterday's** [#5046](https://github.com/reliant-labs/reliant/pull/5046)
+- **web: keep chat activity summaries quiet when tool calls fail** [#5049](https://github.com/reliant-labs/reliant/pull/5049)
+- **streaming: set an explicit consumer limit on the live-deltas stream** [#5047](https://github.com/reliant-labs/reliant/pull/5047)
+- **runs: the run list filtered by state reads the runs in those states, not every chat** [#5048](https://github.com/reliant-labs/reliant/pull/5048)
+- **web: prevent personal account row overlap** [#5062](https://github.com/reliant-labs/reliant/pull/5062)
+- **chat: enable attachments and voice in general chats** [#5055](https://github.com/reliant-labs/reliant/pull/5055)
+- **web: a sub-agent's thread that can't be loaded says so and can be tried again** [#5057](https://github.com/reliant-labs/reliant/pull/5057)
+- **web: a read that timed out is retried once, not twice** [#5059](https://github.com/reliant-labs/reliant/pull/5059)
+- **worktrees: a machine is asked once a day, not every ten minutes, about a workspace folder it does not have** [#5060](https://github.com/reliant-labs/reliant/pull/5060)
+- **projects: a file change in an installed checkout no longer asks the machine for the forge name** [#5061](https://github.com/reliant-labs/reliant/pull/5061)
+- **voice: on a call in a general chat, the voice no longer promises work that chat cannot do** [#5071](https://github.com/reliant-labs/reliant/pull/5071)
+- **web: a refused permissions edit goes back to what the server confirmed** [#5070](https://github.com/reliant-labs/reliant/pull/5070)
+
+</Update>
+
+<Update label="v1.84.0" description="December 23, 2026">
+### 7 new features, 9 fixes and 2 other changes
+
+Every pull request merged since v1.83.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **integrations: Linear connection and actions** [#5019](https://github.com/reliant-labs/reliant/pull/5019)
+- **voice: the voice looks things up itself, and answers what you type** [#5007](https://github.com/reliant-labs/reliant/pull/5007)
+- **integrations: team-gated Linear routing and access refresh** [#5030](https://github.com/reliant-labs/reliant/pull/5030)
+- **web: the Reliant logo in the macOS title strip, or before the org (REL-46)** [#5027](https://github.com/reliant-labs/reliant/pull/5027)
+- **voice: call from any of your chats; its own agent does the work** [#5010](https://github.com/reliant-labs/reliant/pull/5010)
+- **mcp: refresh the recommended MCP servers; fix dirScoped on install and uvx on uv 0.14** [#5020](https://github.com/reliant-labs/reliant/pull/5020)
+- **voice: a call's tools can be listed while its chat is still being created** [#5029](https://github.com/reliant-labs/reliant/pull/5029)
+
+#### Changed
+
+- **web: browser and sign-in guard tests wait for the page's code, not a fixed time** [#4998](https://github.com/reliant-labs/reliant/pull/4998)
+- **machines: count a pool member's live runs from the runs that are live** [#4976](https://github.com/reliant-labs/reliant/pull/4976)
+
+#### Fixed
+
+- **machines: a pool places no run on a machine draining for a restart** [#4973](https://github.com/reliant-labs/reliant/pull/4973)
+- **daemon: command replies do not wait behind project config snapshots after a reconnect** [#4965](https://github.com/reliant-labs/reliant/pull/4965)
+- **mcp: Settings reports a running server another checkout started, and an unknown status as unknown** [#5028](https://github.com/reliant-labs/reliant/pull/5028)
+- **daemon: the folder picker opens while a workspace is being cleaned up, and says busy, not offline** [#5026](https://github.com/reliant-labs/reliant/pull/5026)
+- **voice: a quick lookup's answer keeps to its length limit; the evaluation covers memory requests** [#4996](https://github.com/reliant-labs/reliant/pull/4996)
+- **chats: deleting an archived chat that had an approval no longer fails on approvals_thread_id_fkey** [#5023](https://github.com/reliant-labs/reliant/pull/5023)
+- **voice: the voice reports what a text it read asks for, and no longer offers to do it** [#5032](https://github.com/reliant-labs/reliant/pull/5032)
+- **gmail: a trigger takes its baseline at once, re-baselines on a mailbox move, bounds bursts, and resumes from the present** [#5024](https://github.com/reliant-labs/reliant/pull/5024)
+- **catalog: an action ranks before its dotted variants on a tie; onboarding finish e2e waits for the home page** [#5035](https://github.com/reliant-labs/reliant/pull/5035)
+
+</Update>
+
+<Update label="v1.83.0" description="December 23, 2026">
+### 3 new features, 9 fixes and 8 other changes
+
+Every pull request merged since v1.82.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **workflows: placement.min_free_disk and disk_per_run place a run only on a pool machine with room for it** [#4993](https://github.com/reliant-labs/reliant/pull/4993)
+- **integrations: a connection probe may POST a literal JSON body** [#5006](https://github.com/reliant-labs/reliant/pull/5006)
+- **sharing: make project sharing findable and share a group's projects with it** [#5005](https://github.com/reliant-labs/reliant/pull/5005)
+
+#### Changed
+
+- **flake: delete overdue quarantined flaky TestPastedTokensFromTwoAccountsGetSeparateIdentities (cmd/reliant/cmd)** [#5016](https://github.com/reliant-labs/reliant/pull/5016)
+- **flake: delete overdue quarantined flaky TestChatService_CreateChat_AtomicOnMidTransactionFailure (internal/handlers/chat)** [#5017](https://github.com/reliant-labs/reliant/pull/5017)
+- **flake: delete overdue quarantined flaky TestListMessages_ThreadScoped_Bounded (internal/handlers/chat)** [#5018](https://github.com/reliant-labs/reliant/pull/5018)
+- **triggers: diagnose every missing workflow of a list from one read** [#4990](https://github.com/reliant-labs/reliant/pull/4990)
+- **pin: forge@26175180e41a (carries forge#3907 user_id_format)** [#5008](https://github.com/reliant-labs/reliant/pull/5008)
+- **web: the demo loads only the fixtures its page reads, behind the loading screen** [#4971](https://github.com/reliant-labs/reliant/pull/4971)
+- **integrations: share the access refresh loop between providers** [#5015](https://github.com/reliant-labs/reliant/pull/5015)
+- **db: index chats.source_general_chat_id, which every chat delete looks up** [#4987](https://github.com/reliant-labs/reliant/pull/4987)
+
+#### Fixed
+
+- **websearch: say when the search provider blocked us, and count it** [#4999](https://github.com/reliant-labs/reliant/pull/4999)
+- **inbox: a run that declared it skipped its work does not end a failure streak** [#4989](https://github.com/reliant-labs/reliant/pull/4989)
+- **web: Book a demo opens the live booking page** [#5013](https://github.com/reliant-labs/reliant/pull/5013)
+- **desktop: a daemon still finishing its work is explained, with a Try Again button** [#4984](https://github.com/reliant-labs/reliant/pull/4984)
+- **web: with forge sign-in, "Claim it" signs in to claim and the old MCP consent page says reconnect** [#5004](https://github.com/reliant-labs/reliant/pull/5004)
+- **projects: a purge looks up what is left of a batch by index, whatever the planner expects** [#5012](https://github.com/reliant-labs/reliant/pull/5012)
+- **web: a slow machine or a waking tab is not reported as a stalled connection** [#4961](https://github.com/reliant-labs/reliant/pull/4961)
+- **auth: export reliant_auth_credentials_total to the env's telemetry** [#5009](https://github.com/reliant-labs/reliant/pull/5009)
+- **daemon: a restarting machine's refusal is its state, retried after the drain** [#4969](https://github.com/reliant-labs/reliant/pull/4969)
+
+</Update>
+
+<Update label="v1.82.0" description="December 23, 2026">
+### 1 new feature, 6 fixes and 2 other changes
+
+Every pull request merged since v1.81.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **voice: a chat's agent hears what was said on the call** [#4994](https://github.com/reliant-labs/reliant/pull/4994)
+
+#### Changed
+
+- **web: prefetch the Monaco editor after the first page is up, not beside it** [#4972](https://github.com/reliant-labs/reliant/pull/4972)
+- **machines: desktop app 1.79.0 no longer stops a daemon you run yourself; update before opening it** [#5000](https://github.com/reliant-labs/reliant/pull/5000)
+
+#### Fixed
+
+- **web: empty password fields look empty; the save-account prompt says what it does** [#4997](https://github.com/reliant-labs/reliant/pull/4997)
+- **workflow: the stall watchdog counts idle time from the run's last activity, not the server's start** [#4991](https://github.com/reliant-labs/reliant/pull/4991)
+- **ci: a red scheduled run keeps an issue open until the schedule is green** [#4995](https://github.com/reliant-labs/reliant/pull/4995)
+- **web: let a temporary account sign in to an existing one, after a warning** [#5002](https://github.com/reliant-labs/reliant/pull/5002)
+- **web: a machine that is away is a wait, not an error, in the Commands panel and after a dropped read** [#4968](https://github.com/reliant-labs/reliant/pull/4968)
+- **daemonerr: a connection dropped mid-command is the machine's state, not a server error** [#4963](https://github.com/reliant-labs/reliant/pull/4963)
+
+</Update>
+
+<Update label="v1.81.0" description="December 23, 2026">
+### 1 new feature and 4 fixes
+
+Every pull request merged since v1.80.0 (set v1.72.0-rc.4, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **workflow: stall_watchdog: ignore marks a keep-alive node the stall watchdog does not count** [#4977](https://github.com/reliant-labs/reliant/pull/4977)
+
+#### Fixed
+
+- **runs: a terminal cascade's retried conflict is not an ERROR; one that runs out of retries is** [#4958](https://github.com/reliant-labs/reliant/pull/4958)
+- **approvals: an approval shows the calls it would run, in the chat and the Inbox** [#4992](https://github.com/reliant-labs/reliant/pull/4992)
+- **worktreereclaim: interrupted deletions finish while the repository's refs move** [#4982](https://github.com/reliant-labs/reliant/pull/4982)
+- **workflow: the requirements preflight waits for a restarting machine on a timer, not inside a 5-minute attempt** [#4964](https://github.com/reliant-labs/reliant/pull/4964)
+
+</Update>
+
+<Update label="v1.80.0" description="December 23, 2026">
+### 1 new feature, 2 fixes and 2 other changes
+
+Every pull request merged since v1.79.0 (set v1.72.0-rc.3, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **gateway: preview tunnels for self-hosted machines** [#4988](https://github.com/reliant-labs/reliant/pull/4988)
+
+#### Changed
+
+- **machines: warn that opening the desktop app can stop a daemon you run yourself** [#4979](https://github.com/reliant-labs/reliant/pull/4979)
+- **inbox: find failure episodes without walking skipped firings** [#4970](https://github.com/reliant-labs/reliant/pull/4970)
+
+#### Fixed
+
+- **projects: a purge that stops part way leaves less for the next pass** [#4986](https://github.com/reliant-labs/reliant/pull/4986)
+- **daemon: a declined overdue update backs off instead of draining again every 5 minutes** [#4962](https://github.com/reliant-labs/reliant/pull/4962)
+
+</Update>
+
+<Update label="v1.79.0" description="December 23, 2026">
+### 1 new feature, 5 fixes and 3 other changes
+
+Every pull request merged since v1.78.2 (set v1.72.0-rc.2, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **autopilot: the issue worker can be allowed to edit deploy configuration (off by default)** [#4959](https://github.com/reliant-labs/reliant/pull/4959)
+
+#### Changed
+
+- **release-gate: the hotfix test does not inherit the nightly gate's RG_RACE** [#4954](https://github.com/reliant-labs/reliant/pull/4954)
+- **pin: forge@918fb005eb51 (newest full-green forge main)** [#4974](https://github.com/reliant-labs/reliant/pull/4974)
+- **worktree: fixtures answer the missing-checkout probe; web guards fit the gate budget** [#4981](https://github.com/reliant-labs/reliant/pull/4981)
+
+#### Fixed
+
+- **llm: align Claude 5.6 subscription requests** [#4952](https://github.com/reliant-labs/reliant/pull/4952)
+- **workflow: a project repo missing on the machine no longer fails a run's worktree** [#4956](https://github.com/reliant-labs/reliant/pull/4956)
+- **web: a read the server does not implement yet is absent, not an error report** [#4955](https://github.com/reliant-labs/reliant/pull/4955)
+- **workflow: a finally or on_failure handler outlasts the wait for its machine** [#4960](https://github.com/reliant-labs/reliant/pull/4960)
+- **desktop: opening the app no longer stops a `reliant daemon` you run yourself (launchd, a systemd system service, nohup); if you run one beside the app, update the app** [#4978](https://github.com/reliant-labs/reliant/pull/4978)
+
+</Update>
+
+<Update label="v1.78.0" description="December 22, 2026">
+### 1 new feature, 1 fix and 3 other changes
+
+Every pull request merged since v1.77.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **models: add Claude Haiku 5.5 to fast and cheap, expand Fable 5.2 support** [#4945](https://github.com/reliant-labs/reliant/pull/4945)
+
+#### Changed
+
+- **pin: @reliantlabs/forge-web-runtime@0.14.8, as promoted in v1.70.0-rc.2** [#4942](https://github.com/reliant-labs/reliant/pull/4942)
+- **quarantine flaky TestDrainAgentMessages_ConcurrentDrainsInOneChatDoNotConflict (internal/workflow/runtime/activities/handlers)** [#4946](https://github.com/reliant-labs/reliant/pull/4946)
+- **pin: forge@cb9a92da1bca (newest full-green forge main)** [#4948](https://github.com/reliant-labs/reliant/pull/4948)
+
+#### Fixed
+
+- **web: Add to Home Screen opens its steps over the phone's nav, not inside it** [#4947](https://github.com/reliant-labs/reliant/pull/4947)
+
+</Update>
+
+<Update label="v1.77.0" description="December 22, 2026">
+### 2 new features and 2 other changes
+
+Every pull request merged since v1.76.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **chat: give chats without a project web, code search, image and question tools** [#4931](https://github.com/reliant-labs/reliant/pull/4931)
+- **web: the alert inbox shows one entry per Alertmanager notification group, its alerts listed under it** [#4940](https://github.com/reliant-labs/reliant/pull/4940)
+
+#### Changed
+
+- **pin: forge@0d386ba296d3 (newest full-green forge main)** [#4939](https://github.com/reliant-labs/reliant/pull/4939)
+- **move GitHub Actions to Node 24 versions** [#4941](https://github.com/reliant-labs/reliant/pull/4941)
+
+</Update>
+
+<Update label="v1.76.0" description="December 22, 2026">
+### 1 new feature, 3 fixes and 2 other changes
+
+Every pull request merged since v1.75.2, grouped by its conventional-commit type.
+
+#### Added
+
+- **models: add Claude Opus 5.6 and Sonnet 5.6; they lead [flagship] and [moderate]** [#4928](https://github.com/reliant-labs/reliant/pull/4928)
+
+#### Changed
+
+- **pin: forge@5d127ded71e9 (newest full-green forge main)** [#4933](https://github.com/reliant-labs/reliant/pull/4933)
+- **quarantine flaky TestReconcile_RepliesAtTheDeadlineWithWhatFinished (internal/worktreereclaim)** [#4938](https://github.com/reliant-labs/reliant/pull/4938)
+
+#### Fixed
+
+- **voice: the mobile call sheet shows the whole transcript; live E2E covers limits and metering** [#4926](https://github.com/reliant-labs/reliant/pull/4926)
+- **test: run voice-e2e.test.mjs under vitest; make the Reconcile deadline test deterministic** [#4936](https://github.com/reliant-labs/reliant/pull/4936)
+- **chat: a message carries only attachments its chat may use** [#4935](https://github.com/reliant-labs/reliant/pull/4935)
+
+</Update>
+
+<Update label="v1.75.2" description="December 21, 2026">
+### 2 other changes
+
+Every pull request merged since v1.75.1, grouped by its conventional-commit type.
+
+#### Changed
+
+- **pin: forge@686c96aee103 (newest full-green forge main)** [#4925](https://github.com/reliant-labs/reliant/pull/4925)
+- **pin: forge@0968639176e9 (newest full-green forge main)** [#4927](https://github.com/reliant-labs/reliant/pull/4927)
+
+</Update>
+
+<Update label="v1.75.1" description="December 21, 2026">
+### 1 fix and 1 other change
+
+Every pull request merged since v1.75.0, grouped by its conventional-commit type.
+
+#### Changed
+
+- **pin: forge@8f107963aa56 (newest full-green forge main)** [#4923](https://github.com/reliant-labs/reliant/pull/4923)
+
+#### Fixed
+
+- **daemonruntime: the home directory is answered while an unrelated worktree finalizes its recovery** [#4924](https://github.com/reliant-labs/reliant/pull/4924)
+
+</Update>
+
+<Update label="v1.75.0" description="December 21, 2026">
+### 2 new features and 2 other changes
+
+Every pull request merged since v1.74.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **voice: voice calls from the composer, backed by a voice chat** [#4914](https://github.com/reliant-labs/reliant/pull/4914)
+- **web: schedule, edit and cancel status page maintenance on the Uptime & Status page** [#4917](https://github.com/reliant-labs/reliant/pull/4917)
+
+#### Changed
+
+- **pin: forge@8077dea97626 (newest full-green forge main)** [#4919](https://github.com/reliant-labs/reliant/pull/4919)
+- **pin: forge@79fc49df32ae (newest full-green forge main)** [#4922](https://github.com/reliant-labs/reliant/pull/4922)
+
+</Update>
+
+<Update label="v1.74.0" description="December 21, 2026">
+### 1 new feature and 1 fix
+
+Every pull request merged since v1.73.6, grouped by its conventional-commit type.
+
+#### Added
+
+- **chat: AppendVoiceTranscript — a voice call's transcript in its chat, never model input** [#4915](https://github.com/reliant-labs/reliant/pull/4915)
+
+#### Fixed
+
+- **web: halve the ML fleet fixtures pool busy series cost** [#4918](https://github.com/reliant-labs/reliant/pull/4918)
+
+</Update>
+
+<Update label="v1.73.6" description="December 21, 2026">
+### 1 other change
+
+Every pull request merged since v1.73.5 (set v1.66.0-rc.1, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Changed
+
+- **pin: forge@1c66e6297383 (newest full-green forge main)** [#4913](https://github.com/reliant-labs/reliant/pull/4913)
+
+</Update>
+
+<Update label="v1.73.5" description="December 21, 2026">
+### 7 other changes
+
+Every pull request merged since v1.73.4, grouped by its conventional-commit type.
+
+#### Changed
+
+- **pin: forge@fa2294a4f38d (newest full-green forge main)** [#4905](https://github.com/reliant-labs/reliant/pull/4905)
+- **flake: delete overdue quarantined flaky TestQueriesUnderASpanAreTraced (internal/db)** [#4907](https://github.com/reliant-labs/reliant/pull/4907)
+- **flake: delete overdue quarantined flaky TestPRReviewProductionRender (internal/forgetest)** [#4908](https://github.com/reliant-labs/reliant/pull/4908)
+- **flake: delete overdue quarantined flaky TestSweepStalePendingWithoutAssets (internal/gtm/assetstore)** [#4910](https://github.com/reliant-labs/reliant/pull/4910)
+- **flake: delete overdue quarantined flaky TestStartChatOnGroupRefusals (internal/handlers/chat)** [#4911](https://github.com/reliant-labs/reliant/pull/4911)
+- **pgo: refresh default.pgo from prod profiles** [#4912](https://github.com/reliant-labs/reliant/pull/4912)
+- **flake: delete overdue quarantined flaky TestSweepRunStopsWithItsContext (internal/gtm/assetstore)** [#4909](https://github.com/reliant-labs/reliant/pull/4909)
+
+</Update>
+
+<Update label="v1.73.4" description="December 21, 2026">
+### 1 other change
+
+Every pull request merged since v1.73.3 (set v1.65.3-rc.1, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Changed
+
+- **pin: forge@e1e2fe694b4b (newest full-green forge main)** [#4902](https://github.com/reliant-labs/reliant/pull/4902)
+
+</Update>
+
+<Update label="v1.73.3" description="December 21, 2026">
+### 1 fix and 1 other change
+
+Every pull request merged since v1.73.2, grouped by its conventional-commit type.
+
+#### Changed
+
+- **quarantine flaky TestPastedTokensFromTwoAccountsGetSeparateIdentities (cmd/reliant/cmd)** [#4899](https://github.com/reliant-labs/reliant/pull/4899)
+
+#### Fixed
+
+- **cmd: finish the KCL fixture prewarm before tests run** [#4900](https://github.com/reliant-labs/reliant/pull/4900)
+
+</Update>
+
+<Update label="v1.73.2" description="December 21, 2026">
+### 2 fixes and 2 other changes
+
+Every pull request merged since v1.73.1, grouped by its conventional-commit type.
+
+#### Changed
+
+- **quarantine flaky TestListMessages_ThreadScoped_Bounded (internal/handlers/chat)** [#4895](https://github.com/reliant-labs/reliant/pull/4895)
+- **quarantine flaky TestToolPairing_CrashBetweenAssistantAndResults (internal/workflow/runtime/activities/handlers)** [#4897](https://github.com/reliant-labs/reliant/pull/4897)
+
+#### Fixed
+
+- **release-gate: rerun a Go package whose failures all trace to the lost shared test Postgres** [#4890](https://github.com/reliant-labs/reliant/pull/4890)
+- **rc: re-apply the v1.73.1-rc.1 Go SDK pin onto main** [#4891](https://github.com/reliant-labs/reliant/pull/4891)
+
+</Update>
+
+<Update label="v1.73.1" description="December 20, 2026">
+### 1 fix and 3 other changes
+
+Every pull request merged since v1.73.0, grouped by its conventional-commit type.
+
+#### Changed
+
+- **pin: forge@42f5e22083fd (newest full-green forge main)** [#4886](https://github.com/reliant-labs/reliant/pull/4886)
+- **pin: forge@e5e13ba50537 (newest full-green forge main)** [#4887](https://github.com/reliant-labs/reliant/pull/4887)
+- **quarantine flaky TestChatService_CreateChat_AtomicOnMidTransactionFailure (internal/handlers/chat)** [#4893](https://github.com/reliant-labs/reliant/pull/4893)
+
+#### Fixed
+
+- **release-gate: rerun an e2e step that lost the shared test Postgres** [#4888](https://github.com/reliant-labs/reliant/pull/4888)
+
+</Update>
+
+<Update label="v1.73.0" description="December 20, 2026">
+### 2 new features and 3 other changes
+
+Every pull request merged since v1.72.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **inbox: admin action approvals you can decide appear in the Inbox** [#4834](https://github.com/reliant-labs/reliant/pull/4834)
+- **console: a live client releases card on each env** [#4861](https://github.com/reliant-labs/reliant/pull/4861)
+
+#### Changed
+
+- **pin: forge@b4d0c5d1d4ad (newest full-green forge main)** [#4881](https://github.com/reliant-labs/reliant/pull/4881)
+- **pin: forge@2a9e6f7f51d7 (newest full-green forge main)** [#4883](https://github.com/reliant-labs/reliant/pull/4883)
+- **pin: forge@a50fc055ba88 (newest full-green forge main)** [#4885](https://github.com/reliant-labs/reliant/pull/4885)
+
+</Update>
+
+<Update label="v1.72.0" description="December 20, 2026">
+### 1 new feature and 1 other change
+
+Every pull request merged since v1.71.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **reliant_cloud: a minted Reliant Cloud connection asks for events:read, the platform event log's umbrella read** [#4872](https://github.com/reliant-labs/reliant/pull/4872)
+
+#### Changed
+
+- **pin: forge@b2b7062e92a7 (newest full-green forge main)** [#4879](https://github.com/reliant-labs/reliant/pull/4879)
+
+</Update>
+
+<Update label="v1.71.0" description="December 20, 2026">
+### 6 new features, 3 fixes and 15 other changes
+
+Every pull request merged since v1.70.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **electron: the desktop app links the status page and watches it (STATUS_PAGE_URL in its release config)** [#4855](https://github.com/reliant-labs/reliant/pull/4855)
+- **console: an Actions area to run an app's admin actions (works once the control plane serves them)** [#4784](https://github.com/reliant-labs/reliant/pull/4784)
+- **web: Observability › Uptime & Status page — post, update and resolve status page incidents** [#4857](https://github.com/reliant-labs/reliant/pull/4857)
+- **console: run admin actions from data-browser rows and saved views, and approve them from the Admin actions page** [#4823](https://github.com/reliant-labs/reliant/pull/4823)
+- **console: a slow or heavy dashboard panel says so, and refreshes on demand instead of on a timer** [#4783](https://github.com/reliant-labs/reliant/pull/4783)
+- **autopilot: on-call runs on platform events; investigate an issue from the console** [#4863](https://github.com/reliant-labs/reliant/pull/4863)
+
+#### Changed
+
+- **hosting: the status page measures workflows too** [#4850](https://github.com/reliant-labs/reliant/pull/4850)
+- **pin: @reliantlabs/forge-web-runtime@0.14.7, as promoted in v1.63.0-rc.2** [#4851](https://github.com/reliant-labs/reliant/pull/4851)
+- **pin: forge@04df57829699 (newest full-green forge main)** [#4854](https://github.com/reliant-labs/reliant/pull/4854)
+- **db: describe the storage layer after the facade's removal** [#4856](https://github.com/reliant-labs/reliant/pull/4856)
+- **Go tests are selected by forge's affected gate, not tools/test-affected** [#4862](https://github.com/reliant-labs/reliant/pull/4862)
+- **pin: forge@6c552eeabd91 (newest full-green forge main)** [#4858](https://github.com/reliant-labs/reliant/pull/4858)
+- **forgetest: regenerate preview runtime_config golden for ADMIN_ACTIONS_UI** [#4865](https://github.com/reliant-labs/reliant/pull/4865)
+- **pin: forge@cac665f31d18 (newest full-green forge main)** [#4866](https://github.com/reliant-labs/reliant/pull/4866)
+- **Go tests are selected by forge's affected gate, SDK manifests included** [#4864](https://github.com/reliant-labs/reliant/pull/4864)
+- **flake: delete overdue quarantined flaky TestResolveDataDir_AllFourCommandsAgree (cmd/reliant/cmd)** [#4867](https://github.com/reliant-labs/reliant/pull/4867)
+- **flake: delete overdue quarantined flaky TestMergeGateRecordsEveryPhaseAsALane (tools/test-affected)** [#4869](https://github.com/reliant-labs/reliant/pull/4869)
+- **flake: delete overdue quarantined flaky TestTestCaptureScript (tools/test-affected)** [#4870](https://github.com/reliant-labs/reliant/pull/4870)
+- **flake: delete overdue quarantined flaky TestWaitForCredentialsNonInteractive_RespectsCancellation (cmd/reliant/cmd)** [#4868](https://github.com/reliant-labs/reliant/pull/4868)
+- **pin: forge@5b3c35a8a3d6 (newest full-green forge main)** [#4873](https://github.com/reliant-labs/reliant/pull/4873)
+- **pin: forge@bb3ace047846 (newest full-green forge main)** [#4875](https://github.com/reliant-labs/reliant/pull/4875)
+
+#### Fixed
+
+- **cli: reliant secret list|exec load CLIConfig, so they run instead of failing before they start** [#4853](https://github.com/reliant-labs/reliant/pull/4853)
+- **rc: pin the Go SDK for v1.63.1-rc.2 and remove the flaky sidebar-geometry e2e** [#4859](https://github.com/reliant-labs/reliant/pull/4859)
+- **grpc: CORS admits and exposes forge's x-forge-release handshake headers** [#4871](https://github.com/reliant-labs/reliant/pull/4871)
+
+</Update>
+
+<Update label="v1.70.0" description="December 19, 2026">
+### 1 new feature and 7 other changes
+
+Every pull request merged since v1.69.0 (set v1.63.0-rc.1, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **console: search the audit log — free text, several actions and object types, server-counted pickers, and Membership history search** [#4831](https://github.com/reliant-labs/reliant/pull/4831)
+
+#### Changed
+
+- **app: wire forge's orm handle instead of *db.Repo** [#4843](https://github.com/reliant-labs/reliant/pull/4843)
+- **runtime: the worker, activities and tool factory take forge's orm handle** [#4844](https://github.com/reliant-labs/reliant/pull/4844)
+- **pin: forge@1d6595d419f2 (newest full-green forge main)** [#4845](https://github.com/reliant-labs/reliant/pull/4845)
+- **db: the test harness hands out forge's client** [#4846](https://github.com/reliant-labs/reliant/pull/4846)
+- **db: delete the repository facade** [#4847](https://github.com/reliant-labs/reliant/pull/4847)
+- **pin: forge@e86382c2d30d (newest full-green forge main)** [#4848](https://github.com/reliant-labs/reliant/pull/4848)
+- **db: comments name forge's handle, not the deleted *db.Repo** [#4849](https://github.com/reliant-labs/reliant/pull/4849)
+
+</Update>
+
+<Update label="v1.67.0" description="December 19, 2026">
+### 2 new features and 3 other changes
+
+Every pull request merged since v1.66.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **brief: the daily brief is on by default, existing users included** [#4828](https://github.com/reliant-labs/reliant/pull/4828)
+- **triggers: every control-plane platform event type is a typed reliant_cloud trigger** [#4711](https://github.com/reliant-labs/reliant/pull/4711)
+
+#### Changed
+
+- **db: transactions run on forge's retry loop** [#4832](https://github.com/reliant-labs/reliant/pull/4832)
+- **handlers: take forge's orm handle instead of *db.Repo** [#4835](https://github.com/reliant-labs/reliant/pull/4835)
+- **runtime: take forge's orm handle instead of *db.Repo** [#4836](https://github.com/reliant-labs/reliant/pull/4836)
+
+</Update>
+
+<Update label="v1.66.0" description="December 19, 2026">
+### 4 new features, 4 fixes and 7 other changes
+
+Every pull request merged since v1.65.0 (set v1.61.0-rc.19, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **workflows: an approval step can wait for a person in a run an automation started** [#4733](https://github.com/reliant-labs/reliant/pull/4733)
+- **brief: Reliant Cloud sources and code facts in the daily brief (brief B5)** [#4800](https://github.com/reliant-labs/reliant/pull/4800)
+- **gtm: GTM seed templates read and write the gtm memory namespace** [#4829](https://github.com/reliant-labs/reliant/pull/4829)
+- **telemetry: stamp reliant's own release version on its servers' telemetry (reliant.release.version)** [#4824](https://github.com/reliant-labs/reliant/pull/4824)
+
+#### Changed
+
+- **app: session-scoped locks come from a Sessions node** [#4818](https://github.com/reliant-labs/reliant/pull/4818)
+- **web: re-capture the 70 visual baselines main drifted from, and pin the phone Observability drawer's scroll** [#4819](https://github.com/reliant-labs/reliant/pull/4819)
+- **quarantine flaky TestPRReviewProductionRender (internal/forgetest)** [#4817](https://github.com/reliant-labs/reliant/pull/4817)
+- **pin: forge@f7e81567b6b1 (activity ExcludeTargetKinds and search, Reliant Cloud connector)** [#4812](https://github.com/reliant-labs/reliant/pull/4812)
+- **db: name each transaction's retry classifiers at its call site** [#4825](https://github.com/reliant-labs/reliant/pull/4825)
+- **chatupdates: the update publisher is injected, not read from the repository** [#4820](https://github.com/reliant-labs/reliant/pull/4820)
+- **locks: the named database locks move to internal/locks** [#4821](https://github.com/reliant-labs/reliant/pull/4821)
+
+#### Fixed
+
+- **db: recognise a transaction conflict whether it arrives raw or as Aborted** [#4816](https://github.com/reliant-labs/reliant/pull/4816)
+- **rc: retry sdk-release-pins go get of the Go SDK on a transient GitHub fetch failure** [#4822](https://github.com/reliant-labs/reliant/pull/4822)
+- **deps: bump google.golang.org/genai to v1.85.0, pinning the API version we post to** [#4826](https://github.com/reliant-labs/reliant/pull/4826)
+- **mcp: the hosted connector's server name, resource name and errors say Reliant Cloud** [#4830](https://github.com/reliant-labs/reliant/pull/4830)
+
+</Update>
+
+<Update label="v1.65.0" description="December 18, 2026">
+### 5 new features, 7 fixes and 10 other changes
+
+Every pull request merged since v1.64.0 (set v1.61.0-rc.15, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **web: link the status page and tell people when the service is degraded** [#4752](https://github.com/reliant-labs/reliant/pull/4752)
+- **brief: daily brief settings and onboarding offer (brief B8)** [#4789](https://github.com/reliant-labs/reliant/pull/4789)
+- **web: the Overview is one 12-column grid: severity-ranked Needs attention, one flaky-tests row, one release per version, a third column from 1760px** [#4744](https://github.com/reliant-labs/reliant/pull/4744)
+- **tracing: daemons relay their spans to the gateway's collector** [#4802](https://github.com/reliant-labs/reliant/pull/4802)
+- **memory: episodes, past-chat digests made by the daily brief's consolidation step** [#4799](https://github.com/reliant-labs/reliant/pull/4799)
+
+#### Changed
+
+- **pin: forge@08d6ad2206f8 (KCL 0.13.4 renders, pkg/skills.Search on main)** [#4801](https://github.com/reliant-labs/reliant/pull/4801)
+- **db: thread rows leave the facade; callers use rowreads.Reads** [#4756](https://github.com/reliant-labs/reliant/pull/4756)
+- **quarantine flaky TestQueriesUnderASpanAreTraced (internal/db)** [#4805](https://github.com/reliant-labs/reliant/pull/4805)
+- **db: the chat writes leave the facade; callers use internal/chatwrite through rowreads** [#4751](https://github.com/reliant-labs/reliant/pull/4751)
+- **assistant design (memory, daily brief, voice)** [#4785](https://github.com/reliant-labs/reliant/pull/4785)
+- **quarantine flaky TestStartChatOnGroupRefusals (internal/handlers/chat)** [#4807](https://github.com/reliant-labs/reliant/pull/4807)
+- **db: the message row writes leave the facade; callers use messagewrite through rowreads.MessageWrites** [#4749](https://github.com/reliant-labs/reliant/pull/4749)
+- **db: the update stream reads leave the facade; callers use chatupdates.Service through rowreads.Updates** [#4810](https://github.com/reliant-labs/reliant/pull/4810)
+- **db: the scenario, attention, connection, access, LLM-call and tool-grant reads leave the facade; callers use rowreads and the generated stores** [#4811](https://github.com/reliant-labs/reliant/pull/4811)
+- **db: the update stream writes leave the facade; callers use chatupdates.Service, publishing through the repository's update publisher** [#4813](https://github.com/reliant-labs/reliant/pull/4813)
+
+#### Fixed
+
+- **memory: resolve a member's org from membership, not ownership** [#4782](https://github.com/reliant-labs/reliant/pull/4782)
+- **web: Activity is one feed under the page title, its app marks in one column, the same event in several apps one row** [#4788](https://github.com/reliant-labs/reliant/pull/4788)
+- **web: sparse group pages lead with the agent action and each app's line** [#4790](https://github.com/reliant-labs/reliant/pull/4790)
+- **integrations: keep Google Calendar's MCP tools read-only until guest notification is explicit** [#4791](https://github.com/reliant-labs/reliant/pull/4791)
+- **tracing: bound queued relay bytes, drop relayed spans from connections with no known org** [#4809](https://github.com/reliant-labs/reliant/pull/4809)
+- **web: the MCP connector consent says Reliant Cloud, not Reliant Forge** [#4814](https://github.com/reliant-labs/reliant/pull/4814)
+- **web: a project group's sidebar section gets the + that starts a chat on it** [#4771](https://github.com/reliant-labs/reliant/pull/4771)
+
+</Update>
+
+<Update label="v1.61.0" description="December 17, 2026">
+### 28 new features, 20 fixes and 23 other changes
+
+Every pull request merged since v1.60.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **telemetry: record how long each workflow run waited for a machine-pool slot and how long it ran** [#4636](https://github.com/reliant-labs/reliant/pull/4636)
+- **workflows: tool_params one_of allowlists, and agents' GitHub reads as the Reliant bot** [#4596](https://github.com/reliant-labs/reliant/pull/4596)
+- **chat: a group chat lives under its project group** [#4621](https://github.com/reliant-labs/reliant/pull/4621)
+- **engine: publishing a workflow checks that the connections its agents name are its org's own** [#4224](https://github.com/reliant-labs/reliant/pull/4224)
+- **ml: the console's Training view shows Ray runs and clusters** [#4564](https://github.com/reliant-labs/reliant/pull/4564)
+- **gtm: refuse to approve, send or publish a draft that still has review notes or placeholders** [#4610](https://github.com/reliant-labs/reliant/pull/4610)
+- **waits: read-only GitHub reader for wait conditions** [#4624](https://github.com/reliant-labs/reliant/pull/4624)
+- **files: ListFilePaths lists a workspace's files flat for the quick file open** [#4628](https://github.com/reliant-labs/reliant/pull/4628)
+- **approvals: record who decided an approval; read-tool allowlist, annotation trust and GTM-only MCP manifests** [#4538](https://github.com/reliant-labs/reliant/pull/4538)
+- **triggers: a source:alerting webhook chooses the alert severities it receives** [#4563](https://github.com/reliant-labs/reliant/pull/4563)
+- **web: waiting card, composer band and wait result notice** [#4632](https://github.com/reliant-labs/reliant/pull/4632)
+- **web: the forge console's Tests pages rank where CI time goes (Cost)** [#4645](https://github.com/reliant-labs/reliant/pull/4645)
+- **engine: dogfood plan and prepared PR-review app for Reliant Engine** [#4193](https://github.com/reliant-labs/reliant/pull/4193)
+- **agent: a group chat works on a branch per project, made on demand** [#4630](https://github.com/reliant-labs/reliant/pull/4630)
+- **waits: condition evaluators and wait registration service** [#4633](https://github.com/reliant-labs/reliant/pull/4633)
+- **autopilot: AI alerts get a per-prompt-arm investigation in on-call, content only through the owner's grant, and an opted-in arm stop** [#4572](https://github.com/reliant-labs/reliant/pull/4572)
+- **waits: add waits schema, store and WaitService proto** [#4627](https://github.com/reliant-labs/reliant/pull/4627)
+- **web: annotation queue review inbox in the GenAI lens** [#4571](https://github.com/reliant-labs/reliant/pull/4571)
+- **workflow: activation carry** [#4656](https://github.com/reliant-labs/reliant/pull/4656)
+- **skills: rank skill search as forge does, scoring the keywords: frontmatter** [#4669](https://github.com/reliant-labs/reliant/pull/4669)
+- **agent: group chats repair, announce and share their per-project branch workspaces** [#4665](https://github.com/reliant-labs/reliant/pull/4665)
+- **gtm: growth-review remembers across runs with activation carry** [#4672](https://github.com/reliant-labs/reliant/pull/4672)
+- **projects: an internal route removes the project a deploy created for an app** [#4608](https://github.com/reliant-labs/reliant/pull/4608)
+- **chat: chat search finds a group chat where the sidebar lists it** [#4658](https://github.com/reliant-labs/reliant/pull/4658)
+- **gtm: work ledger, unique prospect source keys and idempotent saves** [#4655](https://github.com/reliant-labs/reliant/pull/4655)
+- **web: console primitives StatStrip and ConsoleSection** [#4703](https://github.com/reliant-labs/reliant/pull/4703)
+- **waits: scanner, webhook nudge and worker wiring** [#4640](https://github.com/reliant-labs/reliant/pull/4640)
+- **workflow: continuation flag and run tools for invoke_tool** [#4687](https://github.com/reliant-labs/reliant/pull/4687)
+
+#### Changed
+
+- **merge-gate: run walker packages' guards only, compile only reached test packages, drop the duplicate vet phase and the retired --queue tier** [#4629](https://github.com/reliant-labs/reliant/pull/4629)
+- **pin: forge@33c6e37d4c33 (newest full-green forge main)** [#4567](https://github.com/reliant-labs/reliant/pull/4567)
+- **db: settings and preset methods leave the facade; callers use rowreads over the generated setting and preset stores** [#4581](https://github.com/reliant-labs/reliant/pull/4581)
+- **release-gate: -race nightly only, vet only the model rule golangci lacks, lint the frontends once, record lint lane timings** [#4631](https://github.com/reliant-labs/reliant/pull/4631)
+- **web: remove the flaky org-switch notice e2e test (flake:removed #4643)** [#4644](https://github.com/reliant-labs/reliant/pull/4644)
+- **db: the trigger-event methods leave the facade; callers use rowreads and the generated trigger-event store** [#4583](https://github.com/reliant-labs/reliant/pull/4583)
+- **db: the live workflow catalog reads and their column cache leave the facade; callers read them through internal/catalogreads on rowreads.Repo** [#4575](https://github.com/reliant-labs/reliant/pull/4575)
+- **db: the trigger-delivery and record-due Repo methods leave the facade; callers use the generated delivery and record-due stores** [#4556](https://github.com/reliant-labs/reliant/pull/4556)
+- **db: the workflow draft and scenario methods leave the facade; callers use workflowdrafts through rowreads and the scenario ext store** [#4584](https://github.com/reliant-labs/reliant/pull/4584)
+- **release-gate: drop the duplicate web typecheck step, batch the shipped analytics SQL on one shared ClickHouse** [#4648](https://github.com/reliant-labs/reliant/pull/4648)
+- **web: drop the flaky desktop keep the new site live claim e2e** [#4662](https://github.com/reliant-labs/reliant/pull/4662)
+- **db: PinProjectCatalog and GetPinnedProjectCatalog leave the facade; callers declare catalogpin.Service, which owns the pinned-catalog cache** [#4582](https://github.com/reliant-labs/reliant/pull/4582)
+- **credsandbox: wait on the init's exit, not a 10s clock, for the sandbox to die with its starter** [#4671](https://github.com/reliant-labs/reliant/pull/4671)
+- **drop flaky drain make-before-break and CallLLM deadline tests** [#4679](https://github.com/reliant-labs/reliant/pull/4679)
+- **run CI and AI code review on your own machines or Reliant's, and correct the CI row of what Reliant replaces** [#4673](https://github.com/reliant-labs/reliant/pull/4673)
+- **db: the machine-registry methods leave the facade; callers use rowreads over the generated daemon and attachment stores** [#4678](https://github.com/reliant-labs/reliant/pull/4678)
+- **db: approval methods leave the facade; writes go through internal/approvalwrite** [#4585](https://github.com/reliant-labs/reliant/pull/4585)
+- **heavyjob: the real-cgroup bounds test expects a raised cpu.weight left alone** [#4705](https://github.com/reliant-labs/reliant/pull/4705)
+- **refactor(db): the machine-registry methods leave the facade; callers use rowreads over the generated daemon and attachment stores (#4678)** [#4698](https://github.com/reliant-labs/reliant/pull/4698)
+- **db: attachment, visibility, SetString, question, background-process and plan-dependency methods leave the facade; callers use rowreads and the generated stores** [#4693](https://github.com/reliant-labs/reliant/pull/4693)
+- **lint: lint build-tagged code and run the cheap whole-repo forge lanes before merge** [#4688](https://github.com/reliant-labs/reliant/pull/4688)
+- **DORA and test analytics guides; hosted deployments are public today** [#4690](https://github.com/reliant-labs/reliant/pull/4690)
+- **reliant.md: open PRs with control-plane's pr-open.sh, which runs the preflight first** [#4677](https://github.com/reliant-labs/reliant/pull/4677)
+
+#### Fixed
+
+- **web: absolute and ~ paths open from chat text and the quick file open** [#4620](https://github.com/reliant-labs/reliant/pull/4620)
+- **daemon: re-register a machine by its fingerprint; offer moving a chat off an offline machine** [#4560](https://github.com/reliant-labs/reliant/pull/4560)
+- **auth: provider sign-in through reliant auth serve works in Safari** [#4617](https://github.com/reliant-labs/reliant/pull/4617)
+- **workflow: Move to Forge loads migration/port-go, the skill's name since forge#3564** [#4650](https://github.com/reliant-labs/reliant/pull/4650)
+- **triggers: pool placement counts every live run on a member and scales its cap by CPUs** [#4637](https://github.com/reliant-labs/reliant/pull/4637)
+- **gtm: growth-review keys its weekly question by the week's Monday, and signal-watch's look-back stays inside its seen set** [#4653](https://github.com/reliant-labs/reliant/pull/4653)
+- **credsandbox: never move aside a credentialed scratch a running process uses** [#4666](https://github.com/reliant-labs/reliant/pull/4666)
+- **web: offer moving a main-checkout chat off an offline machine, and narrate the terminal's own machine while it waits** [#4657](https://github.com/reliant-labs/reliant/pull/4657)
+- **guidance: post-deploy recipe reads obs check's serving state for a quiet release** [#4618](https://github.com/reliant-labs/reliant/pull/4618)
+- **lint: clear the findings golangci-lint v2.16.0 adds (errcheck on discarded chan-error receives, gosec G602)** [#4659](https://github.com/reliant-labs/reliant/pull/4659)
+- **rc: drop flaky TestSecretExecStoredCredentialIsHidden that failed the v1.60.0-rc.1 gate** [#4667](https://github.com/reliant-labs/reliant/pull/4667)
+- **web: a step-up code typed as the field appears is no longer wiped** [#4712](https://github.com/reliant-labs/reliant/pull/4712)
+- **web: the scope chip's org half gives way, so the project beside it shows** [#4695](https://github.com/reliant-labs/reliant/pull/4695)
+- **web: Dashboards keeps the shell's project group** [#4704](https://github.com/reliant-labs/reliant/pull/4704)
+- **test: label test containers with their owner process so a host reaper can remove a killed run's leftovers** [#4696](https://github.com/reliant-labs/reliant/pull/4696)
+- **web: blended console pages drop app tags with one app shown, and stop clipping** [#4702](https://github.com/reliant-labs/reliant/pull/4702)
+- **web: one-app console pages title at text-title, like group pages** [#4709](https://github.com/reliant-labs/reliant/pull/4709)
+- **release-gate: record budgeted packages and reruns as runs of lane unit, not as lanes of their own** [#4697](https://github.com/reliant-labs/reliant/pull/4697)
+- **web: the console Overview uses the full width, and its rows stop clipping and overlapping** [#4701](https://github.com/reliant-labs/reliant/pull/4701)
+- **web: one environment order in the console: a declared release pipeline, else by name** [#4706](https://github.com/reliant-labs/reliant/pull/4706)
+
+</Update>
+
 <Update label="v1.60.0" description="December 16, 2026">
 ### 11 new features, 25 fixes and 10 other changes
 

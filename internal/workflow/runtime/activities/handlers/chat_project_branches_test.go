@@ -206,7 +206,7 @@ func TestChatBranches_ThePrimarysFirstEditMakesTheChatsWorktree(t *testing.T) {
 	apiBranch := t.TempDir()
 	wt := &db.Worktree{ID: "wt-" + uuid.NewString(), Name: "feature", Path: apiBranch, Branch: "feat/x", BaseBranch: "main", ProjectID: f.api.ID, Status: 1,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastActive: time.Now().UTC()}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, wt))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, wt))
 	_, err := store.BindChatBranch(ctx, f.h.Repo().ORM(), f.chat, f.api.ID, wt.ID, "")
 	require.NoError(t, err)
 
@@ -236,7 +236,7 @@ func TestChatBranches_TheWorktreeToolBindsWhatItCreatesWithProject(t *testing.T)
 	// What the tool would have created (the test's executor only records).
 	made := &db.Worktree{ID: "wt-" + uuid.NewString(), Name: "feature", Path: t.TempDir(), Branch: "feat/x", BaseBranch: "main", ProjectID: f.api.ID, Status: 1,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastActive: time.Now().UTC()}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, made))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, made))
 
 	result, req := f.callOn(t, machine, tools.ToolWorktree, `{"action":"create","name":"feature","project":"api"}`)
 	require.False(t, result.IsError, result.Content)
@@ -249,7 +249,7 @@ func TestChatBranches_TheWorktreeToolBindsWhatItCreatesWithProject(t *testing.T)
 
 	other := &db.Worktree{ID: "wt-" + uuid.NewString(), Name: "second", Path: t.TempDir(), Branch: "feat/y", BaseBranch: "main", ProjectID: f.api.ID, Status: 1,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastActive: time.Now().UTC()}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, other))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, other))
 	result, _ = f.callOn(t, machine, tools.ToolWorktree, `{"action":"create","name":"second","project":"api"}`)
 	require.False(t, result.IsError, result.Content)
 	assert.Contains(t, result.Content, `This chat's branch workspace of "api" stays "feature"`)
@@ -271,10 +271,10 @@ func TestChatBranches_AnArchivedBranchWorkspaceIsMadeAgain(t *testing.T) {
 	// The attached branch is the chat's only branch binding.
 	old := &db.Worktree{ID: "wt-" + uuid.NewString(), Name: "old", Path: t.TempDir(), Branch: "old-branch", BaseBranch: "main", ProjectID: f.api.ID, Status: 1,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastActive: time.Now().UTC()}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, old))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, old))
 	_, err := store.BindChatBranch(ctx, f.h.Repo().ORM(), f.chat, f.api.ID, old.ID, "")
 	require.NoError(t, err)
-	require.NoError(t, f.h.Repo().ArchiveWorktree(ctx, old.ID))
+	require.NoError(t, rowreads.Of(f.h.Repo()).ArchiveWorktree(ctx, old.ID))
 
 	result, req := f.callOn(t, machine, tools.ToolWrite, `{"file_path":"b.go","content":"x","project":"api"}`)
 	require.False(t, result.IsError, result.Content)
@@ -297,7 +297,7 @@ func TestChatBranches_ForeignBranchIsNotLinkedEvenWhenItsPathExists(t *testing.T
 	require.NoError(t, err)
 	wt := &db.Worktree{ID: uuid.NewString(), Name: "foreign", Path: t.TempDir(), Branch: "feat/x", BaseBranch: "main", ProjectID: f.api.ID, DaemonID: &owner, Status: 1,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastActive: time.Now().UTC()}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, wt))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, wt))
 	_, err = store.BindChatBranch(ctx, f.h.Repo().ORM(), f.chat, f.api.ID, wt.ID, "")
 	require.NoError(t, err)
 
@@ -323,7 +323,7 @@ func TestChatBranches_PrimaryWorktreeCreationRelinksBeforeNextCall(t *testing.T)
 	ctx := context.Background()
 	made := &db.Worktree{ID: uuid.NewString(), Name: "feature", Path: t.TempDir(), Branch: "feat/x", BaseBranch: "main", ProjectID: f.project, Status: 1,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastActive: time.Now().UTC()}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, made))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, made))
 	executor := &daemonLikeExecutor{}
 	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).
 		WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(machine).

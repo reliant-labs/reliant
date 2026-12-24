@@ -169,6 +169,57 @@ func (m *MockMlRemediations) ListPendingMlRemediationsCalls() []MockMlRemediatio
 // Compile-time check.
 var _ MlRemediations = (*MockMlRemediations)(nil)
 
+// forge:section MockAdminActionApprovals
+// forge:hash=8225cec7a04e9dd54097f5941044f3c133d23b07c165a023f2ae789dcba89a55
+
+// MockAdminActionApprovals is a test mock for the AdminActionApprovals interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockAdminActionApprovals.<Method>Func not set" error.
+type MockAdminActionApprovals struct {
+	contractkit.Recorder
+	ListPendingAdminActionApprovalsFunc func(context.Context, string, string, time.Time) ([]controlplane.AdminActionApproval, error)
+}
+
+// ListPendingAdminActionApprovals records the call and delegates to ListPendingAdminActionApprovalsFunc when set.
+func (m *MockAdminActionApprovals) ListPendingAdminActionApprovals(ctx context.Context, jwt string, orgID string, now time.Time) ([]controlplane.AdminActionApproval, error) {
+	m.Recorder.Record("ListPendingAdminActionApprovals", ctx, jwt, orgID, now)
+	if m.ListPendingAdminActionApprovalsFunc != nil {
+		return m.ListPendingAdminActionApprovalsFunc(ctx, jwt, orgID, now)
+	}
+	return nil, contractkit.MockNotSet("MockAdminActionApprovals", "ListPendingAdminActionApprovals")
+}
+
+// MockAdminActionApprovalsListPendingAdminActionApprovalsCall is one recorded call of MockAdminActionApprovals.ListPendingAdminActionApprovals, one
+// field per parameter.
+type MockAdminActionApprovalsListPendingAdminActionApprovalsCall struct {
+	Ctx   context.Context
+	Jwt   string
+	OrgID string
+	Now   time.Time
+}
+
+// ListPendingAdminActionApprovalsCalls returns every recorded ListPendingAdminActionApprovals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingAdminActionApprovals").
+func (m *MockAdminActionApprovals) ListPendingAdminActionApprovalsCalls() []MockAdminActionApprovalsListPendingAdminActionApprovalsCall {
+	var out []MockAdminActionApprovalsListPendingAdminActionApprovalsCall
+	for _, c := range m.Recorder.Calls("ListPendingAdminActionApprovals") {
+		var r MockAdminActionApprovalsListPendingAdminActionApprovalsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Jwt, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Now, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ AdminActionApprovals = (*MockAdminActionApprovals)(nil)
+
 // forge:section MockOrgMemberCounter
 // forge:hash=4f9aca51fded440dcc6436a3f5ea9aa90c204d63018ddeeb535c582f085d0cf7
 
@@ -1025,7 +1076,7 @@ func (m *MockNotices) ListTriggersForUserCalls() []MockNoticesListTriggersForUse
 var _ Notices = (*MockNotices)(nil)
 
 // forge:section MockStorage
-// forge:hash=5b85b935103c2367710ddf9dc20bc79631f735f9cc64859a6b4727574d945d28
+// forge:hash=46c96b62968b40f2625c4acf656258b9019b2758461f4c4998d7df13d977edf0
 
 // MockStorage is a test mock for the Storage interface.
 //
@@ -1046,7 +1097,6 @@ type MockStorage struct {
 	ListReposByProjectFunc                  func(context.Context, string) ([]*core.Repo, error)
 	ListWorktreesForReclaimFunc             func(context.Context) ([]*core.ReclaimCandidate, error)
 	MergeWorktreeCleanupMetadataFunc        func(context.Context, string, func(m *core.CleanupMetadata, archived bool) bool) error
-	TryAdvisoryLockFunc                     func(context.Context, int64) (func(), bool, error)
 	UpdateWorktreeCleanupMetadataFunc       func(context.Context, string, *core.CleanupMetadata) error
 }
 
@@ -1138,15 +1188,6 @@ func (m *MockStorage) MergeWorktreeCleanupMetadata(ctx context.Context, id strin
 		return m.MergeWorktreeCleanupMetadataFunc(ctx, id, fn)
 	}
 	return contractkit.MockNotSet("MockStorage", "MergeWorktreeCleanupMetadata")
-}
-
-// TryAdvisoryLock records the call and delegates to TryAdvisoryLockFunc when set.
-func (m *MockStorage) TryAdvisoryLock(ctx context.Context, key int64) (func(), bool, error) {
-	m.Recorder.Record("TryAdvisoryLock", ctx, key)
-	if m.TryAdvisoryLockFunc != nil {
-		return m.TryAdvisoryLockFunc(ctx, key)
-	}
-	return nil, false, contractkit.MockNotSet("MockStorage", "TryAdvisoryLock")
 }
 
 // UpdateWorktreeCleanupMetadata records the call and delegates to UpdateWorktreeCleanupMetadataFunc when set.
@@ -1359,26 +1400,6 @@ func (m *MockStorage) MergeWorktreeCleanupMetadataCalls() []MockStorageMergeWork
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.Fn, _ = c.Args[2].(func(m *core.CleanupMetadata, archived bool) bool)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockStorageTryAdvisoryLockCall is one recorded call of MockStorage.TryAdvisoryLock, one
-// field per parameter.
-type MockStorageTryAdvisoryLockCall struct {
-	Ctx context.Context
-	Key int64
-}
-
-// TryAdvisoryLockCalls returns every recorded TryAdvisoryLock call, oldest first, with
-// its arguments typed. It reads the same log as Calls("TryAdvisoryLock").
-func (m *MockStorage) TryAdvisoryLockCalls() []MockStorageTryAdvisoryLockCall {
-	var out []MockStorageTryAdvisoryLockCall
-	for _, c := range m.Recorder.Calls("TryAdvisoryLock") {
-		var r MockStorageTryAdvisoryLockCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Key, _ = c.Args[1].(int64)
 		out = append(out, r)
 	}
 	return out

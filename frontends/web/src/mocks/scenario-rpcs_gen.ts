@@ -138,7 +138,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.ChatService
-  // forge:hash=eb8f95e4cb269efb0ddeef0f1290c2bc3fa2e5c9dd3dc6c2598eeedfb5fff788
+  // forge:hash=c302ab412107eadc92cb5eefa2f7fcb6352754b16e72b86bc956e907fd5c9a07
   & {
     "reliant.v1.ChatService/StartChat"?: (req: import("@/gen/reliant/v1/chat_pb").StartChatRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").StartChatResponseSchema>>;
     "reliant.v1.ChatService/RunNow"?: (req: import("@/gen/reliant/v1/chat_pb").RunNowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").RunNowResponseSchema>>;
@@ -151,6 +151,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.ChatService/SearchChats"?: (req: import("@/gen/reliant/v1/chat_pb").SearchChatsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").SearchChatsResponseSchema>>;
     "reliant.v1.ChatService/ListArchivedChats"?: (req: import("@/gen/reliant/v1/chat_pb").ListArchivedChatsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ListArchivedChatsResponseSchema>>;
     "reliant.v1.ChatService/SendMessage"?: (req: import("@/gen/reliant/v1/chat_pb").SendMessageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").SendMessageResponseSchema>>;
+    "reliant.v1.ChatService/AppendVoiceTranscript"?: (req: import("@/gen/reliant/v1/chat_pb").AppendVoiceTranscriptRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").AppendVoiceTranscriptResponseSchema>>;
     "reliant.v1.ChatService/SendAgentMessage"?: (req: import("@/gen/reliant/v1/chat_pb").SendAgentMessageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").SendAgentMessageResponseSchema>>;
     "reliant.v1.ChatService/ListQueuedAgentMessages"?: (req: import("@/gen/reliant/v1/chat_pb").ListQueuedAgentMessagesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ListQueuedAgentMessagesResponseSchema>>;
     "reliant.v1.ChatService/CancelQueuedAgentMessage"?: (req: import("@/gen/reliant/v1/chat_pb").CancelQueuedAgentMessageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").CancelQueuedAgentMessageResponseSchema>>;
@@ -307,7 +308,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=4f2071ff2e2e1f5a3fef80ff9b4a4cbac25d8e50444aafff6d34ebd1f1ba499c
+  // forge:hash=de87bcc3cafacd8eabe0243b49e1769473ac74f81ba3bfcce5fafb0c0423defd
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/GetGtmOrgEnablement"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementResponseSchema>>;
@@ -438,6 +439,12 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/CreateSignal"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").CreateSignalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").CreateSignalResponseSchema>>;
     "reliant.v1.GtmService/PublishItemToBlog"?: (req: import("@/gen/reliant/v1/gtm_pb").PublishItemToBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").PublishItemToBlogResponseSchema>>;
     "reliant.v1.GtmService/UnpublishItemFromBlog"?: (req: import("@/gen/reliant/v1/gtm_pb").UnpublishItemFromBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UnpublishItemFromBlogResponseSchema>>;
+    "reliant.v1.GtmService/ListAds"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").ListAdsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").ListAdsResponseSchema>>;
+    "reliant.v1.GtmService/SaveAdDraft"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").SaveAdDraftRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").SaveAdDraftResponseSchema>>;
+    "reliant.v1.GtmService/CreateAdPaused"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").CreateAdPausedRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").CreateAdPausedResponseSchema>>;
+    "reliant.v1.GtmService/ActivateAd"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").ActivateAdRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").ActivateAdResponseSchema>>;
+    "reliant.v1.GtmService/PauseAd"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").PauseAdRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").PauseAdResponseSchema>>;
+    "reliant.v1.GtmService/SetAdCaps"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").SetAdCapsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").SetAdCapsResponseSchema>>;
   }
 
   // forge:section reliant.v1.InboxService
@@ -450,6 +457,13 @@ export type ScenarioRpcHandlers =
     "reliant.v1.InboxService/ReclaimMarkedWorktreeNow"?: (req: import("@/gen/reliant/v1/inbox_pb").ReclaimMarkedWorktreeNowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/inbox_pb").ReclaimMarkedWorktreeNowResponseSchema>>;
     "reliant.v1.InboxService/DismissInboxItem"?: (req: import("@/gen/reliant/v1/inbox_pb").DismissInboxItemRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/inbox_pb").DismissInboxItemResponseSchema>>;
     "reliant.v1.InboxService/RestoreInboxItem"?: (req: import("@/gen/reliant/v1/inbox_pb").RestoreInboxItemRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/inbox_pb").RestoreInboxItemResponseSchema>>;
+  }
+
+  // forge:section reliant.v1.LightToolService
+  // forge:hash=6eab69c7b12d77e2772803cfd6ee65a9da57a6e1a41868b691a40184cb4fa012
+  & {
+    "reliant.v1.LightToolService/ListLightTools"?: (req: import("@/gen/reliant/v1/light_tool_pb").ListLightToolsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/light_tool_pb").ListLightToolsResponseSchema>>;
+    "reliant.v1.LightToolService/RunLightTool"?: (req: import("@/gen/reliant/v1/light_tool_pb").RunLightToolRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/light_tool_pb").RunLightToolResponseSchema>>;
   }
 
   // forge:section reliant.v1.MCPService
@@ -465,6 +479,26 @@ export type ScenarioRpcHandlers =
     "reliant.v1.MCPService/UpdateServerConfig"?: (req: import("@/gen/reliant/v1/mcp_pb").UpdateServerConfigRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/mcp_pb").UpdateServerConfigResponseSchema>>;
     "reliant.v1.MCPService/SetServerEnabled"?: (req: import("@/gen/reliant/v1/mcp_pb").SetServerEnabledRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/mcp_pb").SetServerEnabledResponseSchema>>;
     "reliant.v1.MCPService/MoveServerScope"?: (req: import("@/gen/reliant/v1/mcp_pb").MoveServerScopeRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/mcp_pb").MoveServerScopeResponseSchema>>;
+  }
+
+  // forge:section reliant.v1.MemoryService
+  // forge:hash=718f0c006cc0f9b8274905652c1546026ca4dec86adc43be6a5bd7a59343d49f
+  & {
+    "reliant.v1.MemoryService/Recall"?: (req: import("@/gen/reliant/v1/memory_pb").RecallMemoriesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").RecallMemoriesResponseSchema>>;
+    "reliant.v1.MemoryService/Remember"?: (req: import("@/gen/reliant/v1/memory_pb").RememberMemoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").RememberMemoryResponseSchema>>;
+    "reliant.v1.MemoryService/Revise"?: (req: import("@/gen/reliant/v1/memory_pb").ReviseMemoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ReviseMemoryResponseSchema>>;
+    "reliant.v1.MemoryService/ListMemories"?: (req: import("@/gen/reliant/v1/memory_pb").ListMemoriesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ListMemoriesResponseSchema>>;
+    "reliant.v1.MemoryService/ListReviewCandidates"?: (req: import("@/gen/reliant/v1/memory_pb").ListReviewCandidatesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ListReviewCandidatesResponseSchema>>;
+    "reliant.v1.MemoryService/ResolveReview"?: (req: import("@/gen/reliant/v1/memory_pb").ResolveReviewRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ResolveReviewResponseSchema>>;
+    "reliant.v1.MemoryService/MarkReviewShown"?: (req: import("@/gen/reliant/v1/memory_pb").MarkReviewShownRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").MarkReviewShownResponseSchema>>;
+    "reliant.v1.MemoryService/GetMemory"?: (req: import("@/gen/reliant/v1/memory_pb").GetMemoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").GetMemoryResponseSchema>>;
+    "reliant.v1.MemoryService/DeleteMemory"?: (req: import("@/gen/reliant/v1/memory_pb").DeleteMemoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").DeleteMemoryResponseSchema>>;
+    "reliant.v1.MemoryService/ForgetChatMemories"?: (req: import("@/gen/reliant/v1/memory_pb").ForgetChatMemoriesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ForgetChatMemoriesResponseSchema>>;
+    "reliant.v1.MemoryService/ListMemoryNamespaces"?: (req: import("@/gen/reliant/v1/memory_pb").ListMemoryNamespacesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ListMemoryNamespacesResponseSchema>>;
+    "reliant.v1.MemoryService/GetMemorySettings"?: (req: import("@/gen/reliant/v1/memory_pb").GetMemorySettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").GetMemorySettingsResponseSchema>>;
+    "reliant.v1.MemoryService/UpdateMemorySettings"?: (req: import("@/gen/reliant/v1/memory_pb").UpdateMemorySettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").UpdateMemorySettingsResponseSchema>>;
+    "reliant.v1.MemoryService/GetOrgMemorySettings"?: (req: import("@/gen/reliant/v1/memory_pb").GetOrgMemorySettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").GetOrgMemorySettingsResponseSchema>>;
+    "reliant.v1.MemoryService/UpdateOrgMemorySettings"?: (req: import("@/gen/reliant/v1/memory_pb").UpdateOrgMemorySettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").UpdateOrgMemorySettingsResponseSchema>>;
   }
 
   // forge:section reliant.v1.MessageService
@@ -799,13 +833,14 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.TriggerService
-  // forge:hash=4562db155a202623ab4b0b8f25795dcbd0ce420b518658c11e67a694f2b97c08
+  // forge:hash=e21d960b593fcb0aee88249b0e9bf3fcdcb83d5b1509b4d7cd9d3a847f6cc9b5
   & {
     "reliant.v1.TriggerService/CreateTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").CreateTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").CreateTriggerResponseSchema>>;
     "reliant.v1.TriggerService/GetTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").GetTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").GetTriggerResponseSchema>>;
     "reliant.v1.TriggerService/ListTriggers"?: (req: import("@/gen/reliant/v1/trigger_pb").ListTriggersRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ListTriggersResponseSchema>>;
     "reliant.v1.TriggerService/UpdateTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").UpdateTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").UpdateTriggerResponseSchema>>;
     "reliant.v1.TriggerService/DeleteTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").DeleteTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").DeleteTriggerResponseSchema>>;
+    "reliant.v1.TriggerService/ChooseDailyBrief"?: (req: import("@/gen/reliant/v1/trigger_pb").ChooseDailyBriefRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ChooseDailyBriefResponseSchema>>;
     "reliant.v1.TriggerService/SetTriggerEnabled"?: (req: import("@/gen/reliant/v1/trigger_pb").SetTriggerEnabledRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").SetTriggerEnabledResponseSchema>>;
     "reliant.v1.TriggerService/FireTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").FireTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").FireTriggerResponseSchema>>;
     "reliant.v1.TriggerService/ListTriggerEvents"?: (req: import("@/gen/reliant/v1/trigger_pb").ListTriggerEventsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ListTriggerEventsResponseSchema>>;
@@ -818,6 +853,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.TriggerService/ResolveTriggerSenders"?: (req: import("@/gen/reliant/v1/trigger_pb").ResolveTriggerSendersRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ResolveTriggerSendersResponseSchema>>;
     "reliant.v1.TriggerService/ListReplayEvents"?: (req: import("@/gen/reliant/v1/trigger_pb").ListReplayEventsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ListReplayEventsResponseSchema>>;
     "reliant.v1.TriggerService/PreviewReplay"?: (req: import("@/gen/reliant/v1/trigger_pb").PreviewReplayRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").PreviewReplayResponseSchema>>;
+    "reliant.v1.TriggerService/PreviewTriggerMatches"?: (req: import("@/gen/reliant/v1/trigger_pb").PreviewTriggerMatchesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").PreviewTriggerMatchesResponseSchema>>;
     "reliant.v1.TriggerService/DraftAutomation"?: (req: import("@/gen/reliant/v1/trigger_pb").DraftAutomationRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").DraftAutomationResponseSchema>>;
   }
 

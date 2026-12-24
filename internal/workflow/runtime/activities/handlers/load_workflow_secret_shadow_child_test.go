@@ -33,7 +33,7 @@ import (
 // source and ticket store, and a stand-in for the hosted controller only.
 type shadowEnv struct {
 	t         *testing.T
-	repo      *db.Repo
+	repo      *db.TestDB
 	userID    string
 	projectID string
 	daemonID  string
@@ -60,7 +60,7 @@ func newShadowEnv(t *testing.T) *shadowEnv {
 		ref: stepsecrets.Ref{Environment: "trader/staging", Name: "TRADER_KEY"},
 	}
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: e.projectID, UserID: e.userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: e.now, UpdatedAt: e.now, LastActive: e.now,
 	}))
@@ -92,7 +92,7 @@ func newShadowEnv(t *testing.T) *shadowEnv {
 	})
 	require.NoError(t, err)
 	e.resolver = resolver
-	e.loads = NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
+	e.loads = NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
 	e.statuses = NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 	return e
 }
@@ -146,7 +146,7 @@ func (e *shadowEnv) start(origin core.ChatOrigin, onMachine bool, rootRef string
 	if onMachine {
 		chat.ActiveDaemonID = &e.daemonID
 	}
-	require.NoError(e.t, e.repo.CreateChat(ctx, chat))
+	require.NoError(e.t, rowreads.Of(e.repo).CreateChat(ctx, chat))
 	dbtest.SetChatOrigin(e.t, e.repo, chat.ID, origin)
 	_, err := e.repo.ORM().Bun().NewRaw(`DELETE FROM workflows WHERE id = ?`, shadowRunID).Exec(ctx)
 	require.NoError(e.t, err)

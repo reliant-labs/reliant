@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -33,7 +34,7 @@ const (
 
 type moveFixture struct {
 	t    *testing.T
-	repo *Repo
+	repo *TestDB
 	raw  *sql.DB
 }
 
@@ -49,7 +50,7 @@ func newMoveFixture(t *testing.T) *moveFixture {
 func (f *moveFixture) commit(ctx context.Context, c core.ProjectOrgMoveCommit) (*core.ProjectOrgMoveResult, error) {
 	return store.CommitProjectOrgMove(ctx, f.repo.ORM(), c, func(ctx context.Context, res *core.ProjectOrgMoveResult) error {
 		projectID := res.Move.ProjectID
-		return f.repo.UpdateWriter().EmitUserRefetch(ctx, res.Move.OwnerUserID, RefetchProjectOrgMoved, RefetchOpts{ProjectID: &projectID})
+		return chatupdates.Over(f.repo).EmitUserRefetch(ctx, res.Move.OwnerUserID, RefetchProjectOrgMoved, RefetchOpts{ProjectID: &projectID})
 	})
 }
 
@@ -63,7 +64,7 @@ func (f *moveFixture) exec(query string, args ...any) {
 func (f *moveFixture) project(id string, org *string) {
 	f.t.Helper()
 	now := time.Now().UTC()
-	require.NoError(f.t, f.repo.CreateProject(context.Background(), &Project{
+	require.NoError(f.t, store.InsertProject(context.Background(), f.repo.ORM(), &Project{
 		ID: id, Name: id, Path: "/tmp/" + id, UserID: moveOwner, OrgID: org,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -73,7 +74,7 @@ func (f *moveFixture) project(id string, org *string) {
 func (f *moveFixture) chat(id, projectID string, org *string) {
 	f.t.Helper()
 	now := time.Now().UTC()
-	require.NoError(f.t, f.repo.CreateChat(context.Background(), &Chat{
+	require.NoError(f.t, store.InsertChat(context.Background(), f.repo.ORM(), &Chat{
 		ID: id, Title: id, ProjectID: projectID, UserID: moveOwner, OrgID: org,
 		State: ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -203,7 +204,7 @@ func TestMoveProjectOrg_RestampsWhatMovesAndLeavesWhatStays(t *testing.T) {
 	draft := newDraftForTest(moveOwner)
 	require.NoError(t, testDrafts(t, f.repo).CreateWorkflowDraft(ctx, draft))
 	f.exec(`UPDATE workflow_drafts SET org_id = $1 WHERE id = $2`, moveSrc, draft.ID)
-	require.NoError(t, f.repo.CreateUserUpdate(ctx, &UserUpdate{
+	require.NoError(t, chatupdates.Over(f.repo).CreateUserUpdate(ctx, &UserUpdate{
 		UserID: moveOwner, ProjectID: strp("p-move"), UpdateType: UserUpdateProjectSettingsChanged,
 		EntityType: EntityTypeProject, EntityID: "p-move", Data: []byte(`{}`),
 	}))
@@ -379,7 +380,7 @@ func TestMoveProjectOrg_RefusesUnlessQuiescent(t *testing.T) {
 		setup: func(f *moveFixture) {
 			now := time.Now()
 			require.NoError(f.t, store.InsertBackgroundProcess(context.Background(), f.repo.ORM(), &BackgroundProcess{
-				ID: generateID(), CreatedAt: now, UpdatedAt: now, StartedAt: now,
+				ID: uuid.New().String(), CreatedAt: now, UpdatedAt: now, StartedAt: now,
 				Command: "npm run dev", WorkingDir: "/tmp", ProjectID: strp("p-busy"), UserID: moveOwner,
 				Status: reliantv1.BackgroundProcessStatus_BACKGROUND_PROCESS_STATUS_RUNNING,
 			}))
@@ -435,7 +436,7 @@ func TestMoveProjectOrg_SerializesWithTheOwnersOrgLock(t *testing.T) {
 	launchDone := make(chan error, 1)
 	go func() {
 		launchDone <- f.repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-			if err := f.repo.LockUserOrgs(ctx, moveOwner, OrgRead{Table: "projects", ID: "p-race", Org: strp(moveSrc)}); err != nil {
+			if err := store.LockUserOrgs(ctx, f.repo.ORM(), moveOwner, OrgRead{Table: "projects", ID: "p-race", Org: strp(moveSrc)}); err != nil {
 				return err
 			}
 			close(locked)
@@ -482,11 +483,11 @@ func TestMoveProjectOrg_SerializesWithTheOwnersOrgLock(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, strp(moveDst), f.org("workflows", "r-race"))
 	err = f.repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		return f.repo.LockUserOrgs(ctx, moveOwner, OrgRead{Table: "projects", ID: "p-race", Org: strp(moveSrc)})
+		return store.LockUserOrgs(ctx, f.repo.ORM(), moveOwner, OrgRead{Table: "projects", ID: "p-race", Org: strp(moveSrc)})
 	})
 	require.True(t, errors.Is(err, ErrOrgChanged), "a decision on the source org after the move: %v", err)
 	err = f.repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		return f.repo.LockUserOrgs(ctx, moveOwner, OrgRead{Table: "chats", ID: "c-race", Org: strp(moveSrc)})
+		return store.LockUserOrgs(ctx, f.repo.ORM(), moveOwner, OrgRead{Table: "chats", ID: "c-race", Org: strp(moveSrc)})
 	})
 	require.True(t, errors.Is(err, ErrOrgChanged), "a chat decided on in the source org after the move: %v", err)
 }

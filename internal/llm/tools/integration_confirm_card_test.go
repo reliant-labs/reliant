@@ -53,6 +53,6 @@ func TestConfirmTitleMarksADestructiveTool(t *testing.T) {
 	}}}
 	destructive := &integrationTool{manifest: m, action: &reliantv1.ActionSpec{Id: "delete_campaign", DisplayName: "Delete campaign", McpTool: "delete_campaign"}}
 	plain := &integrationTool{manifest: m, action: &reliantv1.ActionSpec{Id: "update_campaign", DisplayName: "Update campaign", McpTool: "update_campaign"}}
-	assert.Equal(t, "Ads: Delete campaign (destructive)", destructive.confirmTitle())
-	assert.Equal(t, "Ads: Update campaign", plain.confirmTitle())
+	assert.Equal(t, "Ads: Delete campaign (destructive)", destructive.confirmTitle(nil))
+	assert.Equal(t, "Ads: Update campaign", plain.confirmTitle(nil))
 }

@@ -80,7 +80,7 @@ func linkedReceipt(t *testing.T, env *storetest.Env) (core.TriggerDelivery, *cor
 		t.Fatalf("InsertTriggerDelivery = %v, %v", created, err)
 	}
 	first := newStoreTriggerEvent("ev-dlv-1", "trg-dlv", core.TriggerEventLaunched, now)
-	stored, created, err := store.RecordDeliveryTriggerEvent(ctx, env.ORM, receipt.ID, receipt.LeaseToken, first)
+	stored, created, err := store.RecordDeliveryTriggerEvent(ctx, env.ORM, receipt.ID, receipt.LeaseToken, first, core.TriggerEventAdmission{})
 	if err != nil || !created || stored == nil || stored.ID != first.ID {
 		t.Fatalf("RecordDeliveryTriggerEvent = %+v, %v, %v; want %s created", stored, created, err, first.ID)
 	}
@@ -97,7 +97,7 @@ func TestRecordDeliveryTriggerEventLinksOnce(t *testing.T) {
 	receipt, first := linkedReceipt(t, env)
 
 	replay := newStoreTriggerEvent("ev-dlv-2", "trg-dlv", core.TriggerEventLaunched, first.OccurredAt)
-	stored, created, err := store.RecordDeliveryTriggerEvent(ctx, env.ORM, receipt.ID, receipt.LeaseToken, replay)
+	stored, created, err := store.RecordDeliveryTriggerEvent(ctx, env.ORM, receipt.ID, receipt.LeaseToken, replay, core.TriggerEventAdmission{})
 	if err != nil || created || stored == nil || stored.ID != first.ID {
 		t.Fatalf("RecordDeliveryTriggerEvent(replay) = %+v, %v, %v; want the linked %s", stored, created, err, first.ID)
 	}
@@ -121,7 +121,7 @@ func TestRecordDeliveryTriggerEventReplayIsScoped(t *testing.T) {
 	} {
 		replay := newStoreTriggerEvent("ev-dlv-foreign", tc.triggerID, core.TriggerEventLaunched, first.OccurredAt)
 		replay.UserID = tc.userID
-		stored, created, err := store.RecordDeliveryTriggerEvent(ctx, env.ORM, receipt.ID, receipt.LeaseToken, replay)
+		stored, created, err := store.RecordDeliveryTriggerEvent(ctx, env.ORM, receipt.ID, receipt.LeaseToken, replay, core.TriggerEventAdmission{})
 		if !errors.Is(err, core.ErrTriggerEventNotFound) || created || stored != nil {
 			t.Fatalf("%s: RecordDeliveryTriggerEvent = %+v, %v, %v; want ErrTriggerEventNotFound", tc.name, stored, created, err)
 		}

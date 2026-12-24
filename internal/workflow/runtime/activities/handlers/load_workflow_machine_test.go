@@ -35,7 +35,7 @@ func TestLoadWorkflowActivity_LoadsFromTheRunsMachine(t *testing.T) {
 	for _, id := range []string{cicd, laptop, fresh} {
 		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -82,7 +82,7 @@ nodes:
 
 	chatOn := func(daemonID *string) string {
 		id := "chat-" + uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, UserID: userID, ProjectID: projectID, Title: "run",
 			State: db.ChatStateIdle, ActiveDaemonID: daemonID,
 			CreatedAt: now, UpdatedAt: now, LastActive: now,

@@ -384,6 +384,19 @@ const (
 	// GtmServiceUnpublishItemFromBlogProcedure is the fully-qualified name of the GtmService's
 	// UnpublishItemFromBlog RPC.
 	GtmServiceUnpublishItemFromBlogProcedure = "/reliant.v1.GtmService/UnpublishItemFromBlog"
+	// GtmServiceListAdsProcedure is the fully-qualified name of the GtmService's ListAds RPC.
+	GtmServiceListAdsProcedure = "/reliant.v1.GtmService/ListAds"
+	// GtmServiceSaveAdDraftProcedure is the fully-qualified name of the GtmService's SaveAdDraft RPC.
+	GtmServiceSaveAdDraftProcedure = "/reliant.v1.GtmService/SaveAdDraft"
+	// GtmServiceCreateAdPausedProcedure is the fully-qualified name of the GtmService's CreateAdPaused
+	// RPC.
+	GtmServiceCreateAdPausedProcedure = "/reliant.v1.GtmService/CreateAdPaused"
+	// GtmServiceActivateAdProcedure is the fully-qualified name of the GtmService's ActivateAd RPC.
+	GtmServiceActivateAdProcedure = "/reliant.v1.GtmService/ActivateAd"
+	// GtmServicePauseAdProcedure is the fully-qualified name of the GtmService's PauseAd RPC.
+	GtmServicePauseAdProcedure = "/reliant.v1.GtmService/PauseAd"
+	// GtmServiceSetAdCapsProcedure is the fully-qualified name of the GtmService's SetAdCaps RPC.
+	GtmServiceSetAdCapsProcedure = "/reliant.v1.GtmService/SetAdCaps"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -432,14 +445,13 @@ type GtmServiceClient interface {
 	// ListChannels lists the org's channels by key. An allowlisted org with no
 	// channel yet is given the default set on its first List or Get (blog,
 	// email, hacker-news, reddit, linkedin, x, youtube), each with a small
-	// generic channel_types set. Declared NO_SIDE_EFFECTS though that first
-	// read seeds the defaults: the seed is idempotent (ON CONFLICT DO NOTHING)
-	// and no reliant client enables Connect's useHttpGet, so nothing caches or
-	// replays it. connection_state is computed per caller (whether that
-	// caller can reach the integration), so one caller's answer is not
+	// generic channel_types set. connection_state is computed per caller
+	// (whether that caller can reach the integration), so one caller's answer is not
 	// another's.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default channels on first read
 	ListChannels(context.Context, *connect.Request[v1.ListChannelsRequest]) (*connect.Response[v1.ListChannelsResponse], error)
 	// GetChannel returns one channel (seeding the defaults as ListChannels does).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default channels on first read
 	GetChannel(context.Context, *connect.Request[v1.GetChannelRequest]) (*connect.Response[v1.GetChannelResponse], error)
 	// CreateChannel adds a channel. A key the org already holds is
 	// AlreadyExists. An agent may create a channel, with its channel_types,
@@ -751,8 +763,8 @@ type GtmServiceClient interface {
 	ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error)
 	// ListCampaignTemplates lists the org's campaign templates by key. An org
 	// with none of the seeded ones (outreach, blog-post) is given them on its
-	// first template read or use. Declared NO_SIDE_EFFECTS though that read
-	// seeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'.
+	// first template read or use.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default campaign templates on first read
 	ListCampaignTemplates(context.Context, *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error)
 	// UpsertCampaignTemplate creates a template (expected_revision 0) or
 	// replaces the org's template with that key whole. A person's act: an
@@ -781,13 +793,12 @@ type GtmServiceClient interface {
 	// workflow and its activations are untouched.
 	UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error)
 	// ListWorkflowTemplates lists the org's workflow templates by key,
-	// seeding the defaults first. Declared NO_SIDE_EFFECTS though that read
-	// seeds them, as ListChannels: the seed is idempotent (ON CONFLICT DO
-	// NOTHING, and a refresh only moves a still-seeded row to the newer seed),
-	// and no reliant client enables Connect's useHttpGet.
+	// seeding defaults and refreshing still-seeded definitions first.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: seeds persisted templates and refreshes definitions, incrementing revisions
 	ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error)
-	// GetWorkflowTemplate returns one template by key, seeding as
-	// ListWorkflowTemplates does (NO_SIDE_EFFECTS for the same reason).
+	// GetWorkflowTemplate returns one template by key, seeding and refreshing
+	// as ListWorkflowTemplates does.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: seeds persisted templates and refreshes definitions, incrementing revisions
 	GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error)
 	// UpsertWorkflowTemplate creates a template (id empty) or changes one.
 	// A person's act: an agent is PermissionDenied. The definition must be
@@ -925,9 +936,8 @@ type GtmServiceClient interface {
 	// attempts reset. A person's act: an agent is PermissionDenied.
 	RetryCrmSync(context.Context, *connect.Request[v1.RetryCrmSyncRequest]) (*connect.Response[v1.RetryCrmSyncResponse], error)
 	// ListCrmConnectors lists the org's CRM connectors by name, seeding the
-	// defaults (disabled) first. Declared NO_SIDE_EFFECTS though that read
-	// seeds them, as ListChannels: the seed is idempotent (ON CONFLICT DO
-	// NOTHING) and no reliant client enables Connect's useHttpGet.
+	// defaults (disabled) first.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default connectors on first read
 	ListCrmConnectors(context.Context, *connect.Request[v1.ListCrmConnectorsRequest]) (*connect.Response[v1.ListCrmConnectorsResponse], error)
 	// UpsertCrmConnector creates a connector (id empty) or replaces one at the
 	// revision read; the mapping is validated. Enabling one disables the
@@ -1076,6 +1086,33 @@ type GtmServiceClient interface {
 	// without it. FailedPrecondition when the post is not on the blog. A
 	// person's act only; an agent is PermissionDenied.
 	UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error)
+	// ListAds lists the org's ads (newest first), each with the press it waits
+	// for, and the org's ad caps.
+	ListAds(context.Context, *connect.Request[v1.ListAdsRequest]) (*connect.Response[v1.ListAdsResponse], error)
+	// SaveAdDraft drafts an AD item's platform spec, or edits a DRAFT (or a
+	// FAILED one without a campaign). The item is an AD item, DRAFT or REVIEW;
+	// the create call's tool is the platform's create_campaign, its status
+	// field is set to paused, and its budget must be within the caps (and the
+	// caps within the org's) after each platform's unit is converted. An agent
+	// or a person; nothing is called.
+	SaveAdDraft(context.Context, *connect.Request[v1.SaveAdDraftRequest]) (*connect.Response[v1.SaveAdDraftResponse], error)
+	// CreateAdPaused is a person's press creating the ad's platform campaign,
+	// paused, exactly as its card shows (expected_hash). It approves the AD
+	// item's content too. The caps are checked again first; the campaign is
+	// then read back, and an ad whose campaign is not paused and within its
+	// caps is FAILED. A person's act only; an agent is PermissionDenied.
+	CreateAdPaused(context.Context, *connect.Request[v1.CreateAdPausedRequest]) (*connect.Response[v1.CreateAdPausedResponse], error)
+	// ActivateAd is an org owner or admin's press starting a PAUSED ad's
+	// campaign, after a read-back shows it paused, within its caps and within
+	// its dates. It pre-approves one pause of the campaign when its synced
+	// spend reaches the lifetime cap (the card says so). A person's act only.
+	ActivateAd(context.Context, *connect.Request[v1.ActivateAdRequest]) (*connect.Response[v1.ActivateAdResponse], error)
+	// PauseAd is a person's press pausing an ad's campaign. A person's act
+	// only.
+	PauseAd(context.Context, *connect.Request[v1.PauseAdRequest]) (*connect.Response[v1.PauseAdResponse], error)
+	// SetAdCaps sets the org's ad caps (no ad's budget may cap above them);
+	// both 0 turns ads off. An org owner or admin's act only.
+	SetAdCaps(context.Context, *connect.Request[v1.SetAdCapsRequest]) (*connect.Response[v1.SetAdCapsResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -1140,14 +1177,12 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceListChannelsProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("ListChannels")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		getChannel: connect.NewClient[v1.GetChannelRequest, v1.GetChannelResponse](
 			httpClient,
 			baseURL+GtmServiceGetChannelProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("GetChannel")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		createChannel: connect.NewClient[v1.CreateChannelRequest, v1.CreateChannelResponse](
@@ -1426,7 +1461,6 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceListCampaignTemplatesProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("ListCampaignTemplates")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		upsertCampaignTemplate: connect.NewClient[v1.UpsertCampaignTemplateRequest, v1.UpsertCampaignTemplateResponse](
@@ -1470,14 +1504,12 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceListWorkflowTemplatesProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("ListWorkflowTemplates")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		getWorkflowTemplate: connect.NewClient[v1.GetWorkflowTemplateRequest, v1.GetWorkflowTemplateResponse](
 			httpClient,
 			baseURL+GtmServiceGetWorkflowTemplateProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("GetWorkflowTemplate")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		upsertWorkflowTemplate: connect.NewClient[v1.UpsertWorkflowTemplateRequest, v1.UpsertWorkflowTemplateResponse](
@@ -1711,7 +1743,6 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceListCrmConnectorsProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("ListCrmConnectors")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		upsertCrmConnector: connect.NewClient[v1.UpsertCrmConnectorRequest, v1.UpsertCrmConnectorResponse](
@@ -1917,6 +1948,43 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("UnpublishItemFromBlog")),
 			connect.WithClientOptions(opts...),
 		),
+		listAds: connect.NewClient[v1.ListAdsRequest, v1.ListAdsResponse](
+			httpClient,
+			baseURL+GtmServiceListAdsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListAds")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		saveAdDraft: connect.NewClient[v1.SaveAdDraftRequest, v1.SaveAdDraftResponse](
+			httpClient,
+			baseURL+GtmServiceSaveAdDraftProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SaveAdDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		createAdPaused: connect.NewClient[v1.CreateAdPausedRequest, v1.CreateAdPausedResponse](
+			httpClient,
+			baseURL+GtmServiceCreateAdPausedProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateAdPaused")),
+			connect.WithClientOptions(opts...),
+		),
+		activateAd: connect.NewClient[v1.ActivateAdRequest, v1.ActivateAdResponse](
+			httpClient,
+			baseURL+GtmServiceActivateAdProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ActivateAd")),
+			connect.WithClientOptions(opts...),
+		),
+		pauseAd: connect.NewClient[v1.PauseAdRequest, v1.PauseAdResponse](
+			httpClient,
+			baseURL+GtmServicePauseAdProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("PauseAd")),
+			connect.WithClientOptions(opts...),
+		),
+		setAdCaps: connect.NewClient[v1.SetAdCapsRequest, v1.SetAdCapsResponse](
+			httpClient,
+			baseURL+GtmServiceSetAdCapsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetAdCaps")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -2051,6 +2119,12 @@ type gtmServiceClient struct {
 	createSignal               *connect.Client[v1.CreateSignalRequest, v1.CreateSignalResponse]
 	publishItemToBlog          *connect.Client[v1.PublishItemToBlogRequest, v1.PublishItemToBlogResponse]
 	unpublishItemFromBlog      *connect.Client[v1.UnpublishItemFromBlogRequest, v1.UnpublishItemFromBlogResponse]
+	listAds                    *connect.Client[v1.ListAdsRequest, v1.ListAdsResponse]
+	saveAdDraft                *connect.Client[v1.SaveAdDraftRequest, v1.SaveAdDraftResponse]
+	createAdPaused             *connect.Client[v1.CreateAdPausedRequest, v1.CreateAdPausedResponse]
+	activateAd                 *connect.Client[v1.ActivateAdRequest, v1.ActivateAdResponse]
+	pauseAd                    *connect.Client[v1.PauseAdRequest, v1.PauseAdResponse]
+	setAdCaps                  *connect.Client[v1.SetAdCapsRequest, v1.SetAdCapsResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -2708,6 +2782,36 @@ func (c *gtmServiceClient) UnpublishItemFromBlog(ctx context.Context, req *conne
 	return c.unpublishItemFromBlog.CallUnary(ctx, req)
 }
 
+// ListAds calls reliant.v1.GtmService.ListAds.
+func (c *gtmServiceClient) ListAds(ctx context.Context, req *connect.Request[v1.ListAdsRequest]) (*connect.Response[v1.ListAdsResponse], error) {
+	return c.listAds.CallUnary(ctx, req)
+}
+
+// SaveAdDraft calls reliant.v1.GtmService.SaveAdDraft.
+func (c *gtmServiceClient) SaveAdDraft(ctx context.Context, req *connect.Request[v1.SaveAdDraftRequest]) (*connect.Response[v1.SaveAdDraftResponse], error) {
+	return c.saveAdDraft.CallUnary(ctx, req)
+}
+
+// CreateAdPaused calls reliant.v1.GtmService.CreateAdPaused.
+func (c *gtmServiceClient) CreateAdPaused(ctx context.Context, req *connect.Request[v1.CreateAdPausedRequest]) (*connect.Response[v1.CreateAdPausedResponse], error) {
+	return c.createAdPaused.CallUnary(ctx, req)
+}
+
+// ActivateAd calls reliant.v1.GtmService.ActivateAd.
+func (c *gtmServiceClient) ActivateAd(ctx context.Context, req *connect.Request[v1.ActivateAdRequest]) (*connect.Response[v1.ActivateAdResponse], error) {
+	return c.activateAd.CallUnary(ctx, req)
+}
+
+// PauseAd calls reliant.v1.GtmService.PauseAd.
+func (c *gtmServiceClient) PauseAd(ctx context.Context, req *connect.Request[v1.PauseAdRequest]) (*connect.Response[v1.PauseAdResponse], error) {
+	return c.pauseAd.CallUnary(ctx, req)
+}
+
+// SetAdCaps calls reliant.v1.GtmService.SetAdCaps.
+func (c *gtmServiceClient) SetAdCaps(ctx context.Context, req *connect.Request[v1.SetAdCapsRequest]) (*connect.Response[v1.SetAdCapsResponse], error) {
+	return c.setAdCaps.CallUnary(ctx, req)
+}
+
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
 type GtmServiceHandler interface {
 	// GetGtmAccess reports whether GTM is enabled for the org. It is the one
@@ -2754,14 +2858,13 @@ type GtmServiceHandler interface {
 	// ListChannels lists the org's channels by key. An allowlisted org with no
 	// channel yet is given the default set on its first List or Get (blog,
 	// email, hacker-news, reddit, linkedin, x, youtube), each with a small
-	// generic channel_types set. Declared NO_SIDE_EFFECTS though that first
-	// read seeds the defaults: the seed is idempotent (ON CONFLICT DO NOTHING)
-	// and no reliant client enables Connect's useHttpGet, so nothing caches or
-	// replays it. connection_state is computed per caller (whether that
-	// caller can reach the integration), so one caller's answer is not
+	// generic channel_types set. connection_state is computed per caller
+	// (whether that caller can reach the integration), so one caller's answer is not
 	// another's.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default channels on first read
 	ListChannels(context.Context, *connect.Request[v1.ListChannelsRequest]) (*connect.Response[v1.ListChannelsResponse], error)
 	// GetChannel returns one channel (seeding the defaults as ListChannels does).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default channels on first read
 	GetChannel(context.Context, *connect.Request[v1.GetChannelRequest]) (*connect.Response[v1.GetChannelResponse], error)
 	// CreateChannel adds a channel. A key the org already holds is
 	// AlreadyExists. An agent may create a channel, with its channel_types,
@@ -3073,8 +3176,8 @@ type GtmServiceHandler interface {
 	ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error)
 	// ListCampaignTemplates lists the org's campaign templates by key. An org
 	// with none of the seeded ones (outreach, blog-post) is given them on its
-	// first template read or use. Declared NO_SIDE_EFFECTS though that read
-	// seeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'.
+	// first template read or use.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default campaign templates on first read
 	ListCampaignTemplates(context.Context, *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error)
 	// UpsertCampaignTemplate creates a template (expected_revision 0) or
 	// replaces the org's template with that key whole. A person's act: an
@@ -3103,13 +3206,12 @@ type GtmServiceHandler interface {
 	// workflow and its activations are untouched.
 	UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error)
 	// ListWorkflowTemplates lists the org's workflow templates by key,
-	// seeding the defaults first. Declared NO_SIDE_EFFECTS though that read
-	// seeds them, as ListChannels: the seed is idempotent (ON CONFLICT DO
-	// NOTHING, and a refresh only moves a still-seeded row to the newer seed),
-	// and no reliant client enables Connect's useHttpGet.
+	// seeding defaults and refreshing still-seeded definitions first.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: seeds persisted templates and refreshes definitions, incrementing revisions
 	ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error)
-	// GetWorkflowTemplate returns one template by key, seeding as
-	// ListWorkflowTemplates does (NO_SIDE_EFFECTS for the same reason).
+	// GetWorkflowTemplate returns one template by key, seeding and refreshing
+	// as ListWorkflowTemplates does.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: seeds persisted templates and refreshes definitions, incrementing revisions
 	GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error)
 	// UpsertWorkflowTemplate creates a template (id empty) or changes one.
 	// A person's act: an agent is PermissionDenied. The definition must be
@@ -3247,9 +3349,8 @@ type GtmServiceHandler interface {
 	// attempts reset. A person's act: an agent is PermissionDenied.
 	RetryCrmSync(context.Context, *connect.Request[v1.RetryCrmSyncRequest]) (*connect.Response[v1.RetryCrmSyncResponse], error)
 	// ListCrmConnectors lists the org's CRM connectors by name, seeding the
-	// defaults (disabled) first. Declared NO_SIDE_EFFECTS though that read
-	// seeds them, as ListChannels: the seed is idempotent (ON CONFLICT DO
-	// NOTHING) and no reliant client enables Connect's useHttpGet.
+	// defaults (disabled) first.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default connectors on first read
 	ListCrmConnectors(context.Context, *connect.Request[v1.ListCrmConnectorsRequest]) (*connect.Response[v1.ListCrmConnectorsResponse], error)
 	// UpsertCrmConnector creates a connector (id empty) or replaces one at the
 	// revision read; the mapping is validated. Enabling one disables the
@@ -3398,6 +3499,33 @@ type GtmServiceHandler interface {
 	// without it. FailedPrecondition when the post is not on the blog. A
 	// person's act only; an agent is PermissionDenied.
 	UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error)
+	// ListAds lists the org's ads (newest first), each with the press it waits
+	// for, and the org's ad caps.
+	ListAds(context.Context, *connect.Request[v1.ListAdsRequest]) (*connect.Response[v1.ListAdsResponse], error)
+	// SaveAdDraft drafts an AD item's platform spec, or edits a DRAFT (or a
+	// FAILED one without a campaign). The item is an AD item, DRAFT or REVIEW;
+	// the create call's tool is the platform's create_campaign, its status
+	// field is set to paused, and its budget must be within the caps (and the
+	// caps within the org's) after each platform's unit is converted. An agent
+	// or a person; nothing is called.
+	SaveAdDraft(context.Context, *connect.Request[v1.SaveAdDraftRequest]) (*connect.Response[v1.SaveAdDraftResponse], error)
+	// CreateAdPaused is a person's press creating the ad's platform campaign,
+	// paused, exactly as its card shows (expected_hash). It approves the AD
+	// item's content too. The caps are checked again first; the campaign is
+	// then read back, and an ad whose campaign is not paused and within its
+	// caps is FAILED. A person's act only; an agent is PermissionDenied.
+	CreateAdPaused(context.Context, *connect.Request[v1.CreateAdPausedRequest]) (*connect.Response[v1.CreateAdPausedResponse], error)
+	// ActivateAd is an org owner or admin's press starting a PAUSED ad's
+	// campaign, after a read-back shows it paused, within its caps and within
+	// its dates. It pre-approves one pause of the campaign when its synced
+	// spend reaches the lifetime cap (the card says so). A person's act only.
+	ActivateAd(context.Context, *connect.Request[v1.ActivateAdRequest]) (*connect.Response[v1.ActivateAdResponse], error)
+	// PauseAd is a person's press pausing an ad's campaign. A person's act
+	// only.
+	PauseAd(context.Context, *connect.Request[v1.PauseAdRequest]) (*connect.Response[v1.PauseAdResponse], error)
+	// SetAdCaps sets the org's ad caps (no ad's budget may cap above them);
+	// both 0 turns ads off. An org owner or admin's act only.
+	SetAdCaps(context.Context, *connect.Request[v1.SetAdCapsRequest]) (*connect.Response[v1.SetAdCapsResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -3458,14 +3586,12 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceListChannelsProcedure,
 		svc.ListChannels,
 		connect.WithSchema(gtmServiceMethods.ByName("ListChannels")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceGetChannelHandler := connect.NewUnaryHandler(
 		GtmServiceGetChannelProcedure,
 		svc.GetChannel,
 		connect.WithSchema(gtmServiceMethods.ByName("GetChannel")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceCreateChannelHandler := connect.NewUnaryHandler(
@@ -3744,7 +3870,6 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceListCampaignTemplatesProcedure,
 		svc.ListCampaignTemplates,
 		connect.WithSchema(gtmServiceMethods.ByName("ListCampaignTemplates")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceUpsertCampaignTemplateHandler := connect.NewUnaryHandler(
@@ -3788,14 +3913,12 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceListWorkflowTemplatesProcedure,
 		svc.ListWorkflowTemplates,
 		connect.WithSchema(gtmServiceMethods.ByName("ListWorkflowTemplates")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceGetWorkflowTemplateHandler := connect.NewUnaryHandler(
 		GtmServiceGetWorkflowTemplateProcedure,
 		svc.GetWorkflowTemplate,
 		connect.WithSchema(gtmServiceMethods.ByName("GetWorkflowTemplate")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceUpsertWorkflowTemplateHandler := connect.NewUnaryHandler(
@@ -4029,7 +4152,6 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceListCrmConnectorsProcedure,
 		svc.ListCrmConnectors,
 		connect.WithSchema(gtmServiceMethods.ByName("ListCrmConnectors")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceUpsertCrmConnectorHandler := connect.NewUnaryHandler(
@@ -4233,6 +4355,43 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceUnpublishItemFromBlogProcedure,
 		svc.UnpublishItemFromBlog,
 		connect.WithSchema(gtmServiceMethods.ByName("UnpublishItemFromBlog")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListAdsHandler := connect.NewUnaryHandler(
+		GtmServiceListAdsProcedure,
+		svc.ListAds,
+		connect.WithSchema(gtmServiceMethods.ByName("ListAds")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSaveAdDraftHandler := connect.NewUnaryHandler(
+		GtmServiceSaveAdDraftProcedure,
+		svc.SaveAdDraft,
+		connect.WithSchema(gtmServiceMethods.ByName("SaveAdDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceCreateAdPausedHandler := connect.NewUnaryHandler(
+		GtmServiceCreateAdPausedProcedure,
+		svc.CreateAdPaused,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateAdPaused")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceActivateAdHandler := connect.NewUnaryHandler(
+		GtmServiceActivateAdProcedure,
+		svc.ActivateAd,
+		connect.WithSchema(gtmServiceMethods.ByName("ActivateAd")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServicePauseAdHandler := connect.NewUnaryHandler(
+		GtmServicePauseAdProcedure,
+		svc.PauseAd,
+		connect.WithSchema(gtmServiceMethods.ByName("PauseAd")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetAdCapsHandler := connect.NewUnaryHandler(
+		GtmServiceSetAdCapsProcedure,
+		svc.SetAdCaps,
+		connect.WithSchema(gtmServiceMethods.ByName("SetAdCaps")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -4495,6 +4654,18 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServicePublishItemToBlogHandler.ServeHTTP(w, r)
 		case GtmServiceUnpublishItemFromBlogProcedure:
 			gtmServiceUnpublishItemFromBlogHandler.ServeHTTP(w, r)
+		case GtmServiceListAdsProcedure:
+			gtmServiceListAdsHandler.ServeHTTP(w, r)
+		case GtmServiceSaveAdDraftProcedure:
+			gtmServiceSaveAdDraftHandler.ServeHTTP(w, r)
+		case GtmServiceCreateAdPausedProcedure:
+			gtmServiceCreateAdPausedHandler.ServeHTTP(w, r)
+		case GtmServiceActivateAdProcedure:
+			gtmServiceActivateAdHandler.ServeHTTP(w, r)
+		case GtmServicePauseAdProcedure:
+			gtmServicePauseAdHandler.ServeHTTP(w, r)
+		case GtmServiceSetAdCapsProcedure:
+			gtmServiceSetAdCapsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -5018,4 +5189,28 @@ func (UnimplementedGtmServiceHandler) PublishItemToBlog(context.Context, *connec
 
 func (UnimplementedGtmServiceHandler) UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UnpublishItemFromBlog is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListAds(context.Context, *connect.Request[v1.ListAdsRequest]) (*connect.Response[v1.ListAdsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAds is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SaveAdDraft(context.Context, *connect.Request[v1.SaveAdDraftRequest]) (*connect.Response[v1.SaveAdDraftResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SaveAdDraft is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) CreateAdPaused(context.Context, *connect.Request[v1.CreateAdPausedRequest]) (*connect.Response[v1.CreateAdPausedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateAdPaused is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ActivateAd(context.Context, *connect.Request[v1.ActivateAdRequest]) (*connect.Response[v1.ActivateAdResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ActivateAd is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) PauseAd(context.Context, *connect.Request[v1.PauseAdRequest]) (*connect.Response[v1.PauseAdResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.PauseAd is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetAdCaps(context.Context, *connect.Request[v1.SetAdCapsRequest]) (*connect.Response[v1.SetAdCapsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetAdCaps is not implemented"))
 }

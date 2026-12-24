@@ -11,18 +11,21 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // latestApprovalFeedStatus is the status the chat feed's newest update for an
 // approval names: what a client rebuilding the chat's approvals reads.
-func latestApprovalFeedStatus(t *testing.T, repo *db.Repo, chatID, approvalID string) string {
+func latestApprovalFeedStatus(t *testing.T, repo *db.TestDB, chatID, approvalID string) string {
 	t.Helper()
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(context.Background(), chatID)
+	updates, _, err := store.SnapshotUpdateHeads(context.Background(), repo.ORM(), chatID)
 	require.NoError(t, err)
 	for _, u := range updates {
 		if u.EntityID != approvalID || u.UpdateType != db.UpdateTypeApproval {
@@ -205,7 +208,7 @@ func TestListStaleApprovals_ArchivedChat(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, staleIDs(stale), approvalID, "a live run's approval is not stale")
 
-	require.NoError(t, repo.UpdateChatState(ctx, chatID, db.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(repo).UpdateChatState(ctx, chatID, db.ChatStateArchived, "test"))
 	stale, err = store.NewApprovalExtStore(repo.ORM()).ListStaleApprovals(ctx, 100)
 	require.NoError(t, err)
 	require.Contains(t, staleIDs(stale), approvalID)
@@ -231,7 +234,7 @@ func TestListUnannouncedApprovalResolutions(t *testing.T) {
 	ctx := context.Background()
 	chatID, workflowID := createApprovalTestData(t, repo)
 	approvalID := createTestApproval(t, repo, chatID, workflowID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeApproval, approvalID, `{"update_type":"approval","id":"`+approvalID+`","status":"pending"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeApproval, approvalID, `{"update_type":"approval","id":"`+approvalID+`","status":"pending"}`))
 	timeout := "timeout"
 	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).UpdateApprovalStatus(ctx, approvalID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, &timeout, nil))
 	require.Equal(t, "pending", latestApprovalFeedStatus(t, repo, chatID, approvalID))

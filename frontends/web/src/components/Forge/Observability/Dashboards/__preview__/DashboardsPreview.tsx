@@ -12,7 +12,7 @@
  * read cap, an interceptor (readCap). The harness's URL says where it opens:
  *
  *   /forge-dashboards-preview                                  Dashboards (the grouped list)
- *   /forge-dashboards-preview?group=services                   narrowed to one group
+ *   /forge-dashboards-preview?dashGroup=services               narrowed to one group
  *   /forge-dashboards-preview?page=dashboard&dash=workspace/payments-provider
  *   …&dash=release/frontend-web   (sessions)   …&dash=release/checkout (funnel)   …&dash=release/product (day buckets)
  *   …&compare=period|release  &range=24h  &service=api  &tv=1  &version=2

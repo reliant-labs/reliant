@@ -25,7 +25,7 @@
 // runs. A single graph node could not be both.
 //
 //forge:provided
-//forge:lint-disable-next-line forge-exclude-contract-multi-impl: the store roles here are consumer-declared seams (db.Repo, request memo, trigger batch stores and test fakes satisfy them), not alternative Services; a contract.go would add nothing
+//forge:lint-disable-next-line forge-exclude-contract-multi-impl: the store roles here are consumer-declared seams (catalogpin.Repo, request memo, trigger batch stores and test fakes satisfy them), not alternative Services; a contract.go would add nothing
 //forge:exclude-contract: a concrete launcher built by hand with a plain Deps; callers take the narrow roles they need, not a Service interface
 package launch
 
@@ -68,6 +68,10 @@ type Event struct {
 	// recorded on the event row (core.TriggerEvent.PlacementPriority). nil
 	// for every other start.
 	PlacementPriority *int32
+	// PlacementDisk is the disk the firing's workflow asks of a pool member,
+	// recorded on the event row (core.TriggerEvent.PlacementDisk): the
+	// launched run holds its share from the launch transaction on.
+	PlacementDisk *core.PlacementDisk
 }
 
 // SeedMessage is one message written to the root thread before the run starts.
@@ -80,6 +84,9 @@ type SeedMessage struct {
 // Spec is what to launch.
 type Spec struct {
 	GeneralChat bool
+	// PhoneChat marks a new chat as one a voice call started
+	// (core.Chat.PhoneChat). Ignored for an existing chat.
+	PhoneChat   bool
 	OwnerUserID string
 	ProjectID   string
 	WorktreeID  *string // nil → the project's main worktree
@@ -309,11 +316,6 @@ func (e *DeclinedError) Error() string { return "launch declined: " + e.Reason }
 // Is makes errors.Is(err, ErrDeclined) match.
 func (e *DeclinedError) Is(target error) bool { return target == ErrDeclined }
 
-// TxOutcome marks a decline as the launch transaction's intended rollback,
-// not a failure: the repo logs it quietly (a trigger waiting for workflow
-// capacity is declined on every poll, and each one was an ERROR and an issue).
-func (e *DeclinedError) TxOutcome() {}
-
 // chatCreatedError carries Spec.OnChatCreated's refusal out of the launch
 // transaction, so Launch returns it unchanged instead of as an InternalError.
 type chatCreatedError struct{ err error }
@@ -321,14 +323,9 @@ type chatCreatedError struct{ err error }
 func (e *chatCreatedError) Error() string { return e.err.Error() }
 func (e *chatCreatedError) Unwrap() error { return e.err }
 
-// TxOutcome: the refusal is the transaction's intended rollback.
-func (e *chatCreatedError) TxOutcome() {}
-
-var _ db.TxOutcome = (*DeclinedError)(nil)
-
 // ErrorClass implements svcerr.Classed: a guard declining a launch ("waiting
 // for workflow capacity") is the system working, never a fault, wherever the
-// error surfaces. TxOutcome only quiets the transaction ladder's own log.
+// error surfaces.
 func (e *DeclinedError) ErrorClass() svcerr.Class { return svcerr.ClassUser }
 
 // ErrNotPending reports that Spec.ChatID names a chat whose root run has
@@ -478,10 +475,11 @@ func (e *InternalError) Unwrap() error { return svcerr.WithCause(svcerr.Internal
 // Is makes errors.Is(err, ErrInternal) match.
 func (e *InternalError) Is(target error) bool { return target == ErrInternal }
 
-// The Launcher reads and writes through these role interfaces instead of the
-// whole *db.Repo, so each dependency of a launch is visible here and a
-// fake implements only what a test exercises. Production's Store is the
-// repository with its row and catalog reads (rowreads.Repo).
+// The Launcher reads and writes through these role interfaces instead of one
+// whole repository, so each dependency of a launch is visible here and a
+// fake implements only what a test exercises. Production's Store is the row
+// and catalog reads (rowreads.Repo) joined with the catalog pins
+// (catalogpin.Repo).
 
 var (
 	_ Store         = catalogpin.Repo{}

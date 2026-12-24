@@ -252,6 +252,7 @@ Provides workflow metadata and execution context.
 | `workflow.path` | string | Absolute working directory of the current scope: the chat's worktree or project, or a sub-workflow's `project.path` |
 | `workflow.worktree_path` | string | The chat's worktree, when the current scope runs in it. Empty in the project's main checkout |
 | `workflow.branch` | string | That worktree's git branch. Empty in the project's main checkout, whose branch is not tracked |
+| `workflow.continuation` | bool | `true` for a run started by a reply in a chat whose previous run had already finished (completed or cancelled); `false` for a launch (a trigger, a schedule, Run now, the chat's first message), a run resumed at its checkpoint, and a message to a run still going |
 
 `workflow.path` is never rendered as an empty string. In a run with no project
 directory, reading it fails the node, the same way reading a missing key does.

@@ -78,14 +78,14 @@ func withResumeTurn(input ActivityInput) ActivityInput {
 // hiddenContinueRows returns the persisted hidden continue messages on thread.
 func hiddenContinueRows(t *testing.T, h *IdempotencyTestHelper, chatID string) []*db.Message {
 	t.Helper()
-	msgs, err := h.Repo().ListMessages(context.Background(), chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(context.Background(), chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	var rows []*db.Message
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_USER {
 			continue
 		}
-		blocks, err := h.Repo().ListContentBlocks(context.Background(), m.ID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(context.Background(), m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil && *b.Content == resumeContinueText {

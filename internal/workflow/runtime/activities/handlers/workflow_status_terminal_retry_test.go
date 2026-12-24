@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -59,7 +60,7 @@ func TestWorkflowStatus_RefusedTerminalWritesFailTheActivityUntilOneLands(t *tes
 			h.CreateTestProject(ctx, projectID, userID)
 			h.CreateTestChat(ctx, chatID, projectID, userID)
 			workflowID := uuid.NewString()
-			require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+			require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 				ID: workflowID, ChatID: chatID, WorkflowName: "builtin://chat", Thread: chatID, Status: db.Active(),
 			}))
 

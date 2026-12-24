@@ -82,7 +82,7 @@ By the end of this guide, Claude Code or Cursor will list Forge's tools next to 
     Every line ends in a file and line, so the agent's next step is one targeted read instead of a search. Outside a Forge project, `benefits` (in the `catalog` group) says what Forge does for that repo as it stands.
   </Step>
   <Step title="Add the hosted connector for telemetry">
-    The local server's `ops` tools read telemetry through the forge CLI, so they work only after `forge login` on that machine. For an editor with no signed-in forge, errors, logs, traces and release checks for your deployed environments come from the hosted Reliant Forge connector (`obs_status`, `obs_issues`, `obs_issue`, `obs_logs`, `obs_traces`, `obs_check` and more), which signs you in over OAuth:
+    The local server's `ops` tools read telemetry through the forge CLI, so they work only after `forge login` on that machine. For an editor with no signed-in forge, errors, logs, traces and release checks for your deployed environments come from the hosted Reliant Cloud connector (`obs_status`, `obs_issues`, `obs_issue`, `obs_logs`, `obs_traces`, `obs_check` and more), which signs you in over OAuth:
 
     ```bash terminal
     claude mcp add --transport http reliant-forge https://api.reliantapi.com/forge/mcp
