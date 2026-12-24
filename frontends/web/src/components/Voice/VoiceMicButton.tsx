@@ -63,13 +63,8 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
   }, [chatId]);
   const canCall = voiceAvailable();
   useEffect(() => {
-    if (!canCall || onCall) return;
-    fetchMicrophone();
-    // A finger gives no sign before it taps, and one that taps anything here may tap the mic next.
-    if (!projectId || !window.matchMedia?.("(hover: none)").matches) return;
-    window.addEventListener("pointerdown", prepareMicrophone, { capture: true, once: true });
-    return () => window.removeEventListener("pointerdown", prepareMicrophone, { capture: true });
-  }, [canCall, onCall, projectId]);
+    if (canCall && !onCall) fetchMicrophone();
+  }, [canCall, onCall]);
   if (here || !canCall) return null;
 
   const chat = chatId ? getChatFromCache(chatId) : undefined;

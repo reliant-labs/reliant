@@ -618,7 +618,7 @@ still open (#5436).
   The mic is then read with a `ScriptProcessorNode`, on the page's own thread
   (`microphone.ts`), for the whole call: loading the module into a running call
   can stop its sound. Loading starts when the pointer or the focus comes to the
-  mic button, and on a touch screen at the first touch of a page that has one.
+  mic button, and on a touch screen when a finger presses it.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.
