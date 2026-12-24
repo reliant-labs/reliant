@@ -143,6 +143,15 @@ A cloud machine is different in one way. Its whole disk is on Reliant's infrastr
 
 **Fail closed.** If the sandbox can't be built, the command doesn't run. A `credentials: none` command that quietly ran with credentials would be worse than an error, because the workflow author would believe it was safe.
 
+## Preview links to your computer
+
+A daemon on your own computer opens a preview tunnel, so that a [preview link](/guides/machines/share-dev-server-preview-url#on-a-computer-you-connected-yourself) can reach servers listening on `localhost`. This puts those servers one sign-in away from the internet, so the limits are tight:
+
+- **Only you, by default.** Public and token access are set per port.
+- **Loopback only.** Requests go to `127.0.0.1` or `::1`, never to other hosts on your network, and never to the daemon's own ports.
+- **Its own pages only.** A private port refuses requests that another website makes with your sign-in.
+- **Off on your say.** `--no-preview-tunnel` opens no tunnel, and the server cannot turn it back on.
+
 ## Limits and what it does not do
 
 - **On macOS and Windows, `credentials: none` only cleans the environment.** A command that goes looking can still read `~/.config/gh/hosts.yml`, `~/.git-credentials` or `~/.ssh` there. The daemon's file tools still refuse Reliant's own credential files.

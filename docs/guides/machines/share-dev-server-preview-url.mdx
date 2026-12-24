@@ -1,29 +1,60 @@
 ---
 title: "Share a localhost URL from a dev server on your machine"
 sidebarTitle: "Share a dev server"
-description: "Turn a dev server on a Reliant cloud machine into a link: get its URL with reliant preview-url, open it yourself, then make the port public or token-only."
+description: "Open a dev server or a file on your machine in a browser: get its preview link from a cloud machine or your own computer, then make the port public or token-only."
 keywords: ["open a file on my machine in a browser", "link to a local HTML file", "share localhost URL", "reliant preview-url", "preview URL dev server", "cloud machine port access", "share dev server link", "workspaces.reliantapi.com"]
 ---
 
-A server on a **cloud machine** has a preview link: `https://<port>-<machine-id>.workspaces.reliantapi.com`. It points at whatever is listening on that port inside the machine. It starts private: only you can open it, after signing in. To share it, you change that port's access rule.
+A server running on a machine has a preview link: `https://<port>-<machine-id>.workspaces.reliantapi.com`. It points at whatever is listening on that port on the machine. This works for a cloud machine and for a computer you connected yourself. The link starts private: only you can open it, after signing in. To share it, you change that port's access rule.
 
-A server on **a computer you connected yourself** has no preview link yet. Its only address is `http://localhost:<port>/`, which opens on that computer and nowhere else. To give someone a link from it, [publish the page instead](#from-a-computer-you-connected-yourself).
+The steps below are for a cloud machine. A computer you connected works a little differently: start with [the next section](#on-a-computer-you-connected-yourself).
 
-## From a computer you connected yourself
+## On a computer you connected yourself
 
-`reliant preview-url` prints a `localhost` address there. An agent may also print a `workspaces.reliantapi.com` address for a server it started on such a computer. That address does not work yet, and neither do the addresses beside **Port Access** rules for that machine.
+Nothing on your computer is opened to the internet. Reliant on it holds a connection out to Reliant, the preview tunnel, and requests for the link travel back over it to `localhost` on your computer.
 
-What works today depends on what you want to share:
+For the link to work:
 
-| You want to share | Do this | Who can open it |
-|---|---|---|
-| A finished HTML file, or a folder of static files | [Publish one HTML file](/guides/forge/deploy-static-site-cdn#publish-one-html-file) to Reliant's static hosting | Anyone with the link |
-| A Vite or Next.js static site | [Deploy a static site](/guides/forge/deploy-static-site-cdn) | Anyone with the link |
-| An app with a server or a database | [Deploy it](/hosting/overview) | Anyone with the link. Your app's own sign-in protects what its API returns |
+- **Reliant is running on the computer**, as the desktop app or `reliant daemon start`, and the computer is awake.
+- **Reliant there is up to date.** An older version has no preview tunnel. Accept the update in the desktop app, or run `reliant update`.
+- **The tunnel is on.** It is on unless you [turned it off](#turn-preview-links-off).
+- **Your server listens on `127.0.0.1`, `localhost` or all interfaces.**
 
-<Warning>
-  A hosted URL is public. Access protection for hosted deployments is not enforced yet, so anyone who has the link can open it. Don't publish anything you would not post openly.
-</Warning>
+### Get the link
+
+- **Ask the agent.** When it starts a server on the computer, its output carries the link, and `reliant preview-url <port>` in the agent's shell prints it.
+- **In the app**, open the machine under **Settings → Machines**. Under **Port Access**, enter the port, choose **Authenticated** and click **Add**. The link appears beside the rule.
+
+In a terminal of your own, `reliant preview-url` still prints `http://localhost:<port>/`. There is no **Detected ports** menu for a computer you connected.
+
+### Send one HTML file
+
+Put the file, and nothing else, in a folder, because the server hands out everything in it:
+
+```bash terminal
+mkdir ~/share && cp report.html ~/share/index.html
+python3 -m http.server 8000 --bind 127.0.0.1 --directory ~/share
+```
+
+Add port `8000` under **Port Access**. **Authenticated** opens it for you alone. To send it to someone else, choose **Public**, and anyone with the link can open it. **Token** also works for a page that loads nothing else from your computer: send the link with `?rlnt_access_token=<token>` on the end. When you are done, remove the rule and stop the server.
+
+The link works only while your computer is on. For one that stays up, [publish the file to static hosting](/guides/forge/deploy-static-site-cdn#publish-one-html-file) instead. A hosted URL is always public.
+
+### Calls from another origin
+
+A private port on your computer accepts requests only from its own pages, so that other websites can't use your sign-in to reach your computer. Opening the link, or clicking it anywhere, works. Another website can't fetch from it, open a WebSocket to it or show it in a frame.
+
+Each port has its own address and its own sign-in. If your page on one port calls an API on another:
+
+- Open the API's address once, so the browser is signed in to it.
+- Send credentials with the call, and have the API allow your page's origin.
+- A call that needs a CORS preflight is refused, because the browser sends the preflight without your sign-in.
+
+The simplest fix is to serve both from one port, for example through your dev server's proxy. A **Public** or **Token** port has no origin check.
+
+### Turn preview links off
+
+Start the daemon with `--no-preview-tunnel`, or set `RELIANT_DAEMON_NO_PREVIEW_TUNNEL=true`. For the desktop app's daemon, set the variable in the environment the app is launched from. The computer then opens no preview tunnel, and nothing on the server side can turn it back on.
 
 ## Before you begin
 
@@ -96,7 +127,6 @@ What works today depends on what you want to share:
 
 - **It is not hosting.** The link works only while the machine is awake and the server is running. A suspended machine keeps its files but not its processes ([Waking and suspending](/machines/cloud#waking-and-suspending)). To publish an app that stays up, deploy it ([App hosting](/hosting/overview)).
 - **You can't change access from a terminal yet.** `reliant preview-url` suggests `reliant preview access set`, and the [CLI reference](/reference/cli#reliant-preview-access) lists it. Today that command fails with `unauthenticated: missing owner`, even after `reliant auth login`. Use the app.
-- **It does not reach a computer you connected yourself, yet.** Only cloud machines have a working preview link. See [what to do instead](#from-a-computer-you-connected-yourself).
 
 How the machine reaches Reliant without opening inbound ports is explained in [how a tool call reaches your machine](/deep-dives/how-tool-calls-reach-your-machine). What runs on the machine and what leaves it is in the [daemon security model](/deep-dives/daemon-security-model).
 
@@ -110,7 +140,19 @@ How the machine reaches Reliant without opening inbound ports is explained in [h
     You passed `--require-listening` and the check found no listener. The same causes apply as for the warning above.
   </Accordion>
   <Accordion title="The URL is http://localhost:…">
-    You ran the command on a computer you connected yourself, not on a cloud machine. Only cloud machines have a preview link today. See [From a computer you connected yourself](#from-a-computer-you-connected-yourself).
+    You ran the command in your own terminal on a computer you connected, or the computer has no preview tunnel open. Check that Reliant on it is up to date and running, and that previews are not turned off.
+  </Accordion>
+  <Accordion title="This preview runs on a self-hosted machine that is not serving previews right now">
+    Reliant has no preview tunnel to the computer. Make sure it is on and awake and Reliant is running on it, update Reliant there if it is out of date, and check that it was not started with `--no-preview-tunnel`. The page reloads by itself, so it loads once the computer connects.
+  </Accordion>
+  <Accordion title="nothing is listening on port N on this machine">
+    The link reached your computer, but no server answered on that port. Start the server, bound to `127.0.0.1`, `localhost`, `::1` or all interfaces, and reload.
+  </Accordion>
+  <Accordion title="Cross-origin request refused">
+    A page from another origin called a private port on your computer. See [Calls from another origin](#calls-from-another-origin).
+  </Accordion>
+  <Accordion title="Large pages are slow, or some requests fail with 429">
+    One computer can have 256 preview connections open at once, and transfers are slowed past 16 MiB per second. A single connection, such as a WebSocket, is closed after 12 hours, and the browser reconnects.
   </Accordion>
 </AccordionGroup>
 

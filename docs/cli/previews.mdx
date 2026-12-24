@@ -3,7 +3,7 @@ title: "Preview a running app"
 description: "Get the browser URL for a dev server running on a machine with reliant preview-url, and decide who can open it"
 ---
 
-When an agent starts a dev server on a cloud machine (`npm run dev`, a Go API, a docs site), the server listens on a port inside that machine, and you need a URL to open it in your browser. `reliant preview-url <port>` prints that URL. On a computer you connected yourself it prints a `localhost` address, which opens only there: [there is no preview link for those yet](#on-your-own-computer). It is meant to be run on the machine where the server is, usually by an agent finishing a task ("it's running, open it here") or by you in a terminal on that machine.
+When an agent starts a dev server on a cloud machine (`npm run dev`, a Go API, a docs site), the server listens on a port inside that machine, and you need a URL to open it in your browser. `reliant preview-url <port>` prints that URL. A computer you connected yourself has preview links too, with [a few differences](#on-your-own-computer). It is meant to be run on the machine where the server is, usually by an agent finishing a task ("it's running, open it here") or by you in a terminal on that machine.
 
 ## On a cloud machine
 
@@ -27,14 +27,14 @@ By default a preview opens only for you, signed in to Reliant. To share a port, 
 
 ## On your own computer
 
-On a daemon you run yourself, the port is on your own computer, so the URL is the plain loopback address:
+A computer you connected yourself has the same kind of link, carried by a preview tunnel that Reliant on the computer opens. In an agent's shell, the command prints the link while the tunnel is open. In a terminal of your own, it prints the loopback address, which opens only on that computer:
 
 ```text
 $ reliant preview-url 5173
 http://localhost:5173/
 ```
 
-That address opens only on that computer. There is no preview link for a connected computer yet, and access rules set for one have no effect. To give someone a link to a page on it, [publish it to static hosting](/guides/forge/deploy-static-site-cdn#publish-one-html-file). A hosted URL is public to anyone who has it.
+To get the link without an agent, add the port under **Settings → Machines → Port Access**, and the link appears beside the rule. The computer must be on, with an up-to-date Reliant running on it. [Share a dev server](/guides/machines/share-dev-server-preview-url#on-a-computer-you-connected-yourself) covers sharing, the cross-origin limit and how to turn links off (`--no-preview-tunnel`).
 
 ## When nothing is listening yet
 
@@ -67,7 +67,7 @@ $ reliant preview-url 5173 --json --built "Vite dev server" --run "npm run dev"
 }
 ```
 
-`access_level` is `owner` on a cloud machine and `local` on your own computer.
+`access_level` is `owner` when the URL is a preview link and `local` when it is the loopback address.
 
 ## Related topics
 

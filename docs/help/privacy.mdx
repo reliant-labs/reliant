@@ -39,6 +39,8 @@ flowchart LR
 
 A local daemon connects outbound to our gateway; it doesn't open any inbound ports on your machine. It only reads files and runs commands when the agent asks it to.
 
+It also keeps a second outbound connection, the preview tunnel, so that a [preview link](/guides/machines/share-dev-server-preview-url#on-a-computer-you-connected-yourself) can reach a server on your machine's `localhost`. Only you can open such a link unless you make the port public or token-only, and `reliant daemon start --no-preview-tunnel` turns it off. Requests and responses pass through our servers on the way.
+
 ## What goes where
 
 | Data | Stays on your machine? | Stored by Reliant? | Sent to the model provider? |

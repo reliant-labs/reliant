@@ -7,7 +7,7 @@ keywords: ["how reliant daemon works", "ai agent run commands on my machine", "o
 
 **In short**
 
-- The daemon on your machine dials **out** to Reliant's gateway and holds one long-lived, two-way gRPC stream open. Your machine needs no open inbound port.
+- The daemon on your machine dials **out** to Reliant's gateway and holds one long-lived, two-way gRPC stream open. Your machine needs no open inbound port. [Preview links](/guides/machines/share-dev-server-preview-url) travel over a separate stream it also opens outward, so page loads never compete with tool calls.
 - When an agent calls a tool that needs your files or shell, the cloud worker publishes the request on a NATS subject named after your user and your daemon. Only the gateway holding your daemon's stream is subscribed to it, so only that gateway receives it and sends it down the stream.
 - The daemon and the gateway exchange heartbeats every 15 seconds. A daemon that stops cleanly shows as disconnected at once. One that vanishes without a word is treated as gone after 90 seconds of silence.
 - A short drop is ridden out: the daemon reconnects by itself, a call that never reached it is sent again, and a result it finished while away is delivered when it comes back.

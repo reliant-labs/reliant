@@ -56,7 +56,7 @@ Use `--non-interactive` when something else owns sign-in (this is how the deskto
 | `--account` | | Which account this daemon runs as, by user id, when several accounts share one computer. `reliant auth status` prints yours on its `Account:` line (a login made by an older release says `not recorded`; log in again to record it). See [Run several daemons on one computer](/guides/machines/run-several-daemons-one-computer) |
 | `--workspace` | git worktree root of the current directory | The workspace this daemon serves |
 | `--data-dir` | this instance's folder under `~/.reliant/instances` | Where its state and logs live |
-| `--no-preview-tunnel` | off | Don't open the preview tunnel to Reliant's gateway (or `RELIANT_DAEMON_NO_PREVIEW_TUNNEL`). The daemon otherwise opens one for preview links, which [aren't available for your own computer yet](#open-something-from-this-computer-in-a-browser) |
+| `--no-preview-tunnel` | off | Open no preview tunnel, so [preview links](#open-something-from-this-computer-in-a-browser) do not reach this computer (or `RELIANT_DAEMON_NO_PREVIEW_TUNNEL`) |
 | `--port` | `9190` | Port of a local daemon gateway, dialled only when no gateway URL is known |
 | `--server-mode`, `--listen-port` | off, `9190` | Listen for gateway connections instead of dialing out |
 | `--grpc-url` | | gRPC server URL to connect to |
@@ -66,9 +66,11 @@ The global `--server` and `--gateway` flags choose which Reliant server the daem
 
 ## Open something from this computer in a browser
 
-On this computer, open a server at `http://localhost:<port>/`. From anywhere else there is no way in: Reliant's [preview links](/cli/previews) work for cloud machines, not yet for a computer you connected.
+On this computer, open a server at `http://localhost:<port>/`. From anywhere else, use its [preview link](/guides/machines/share-dev-server-preview-url#on-a-computer-you-connected-yourself). The link opens only for you unless you make the port public or token-only. It works while the computer is on and an up-to-date Reliant is running on it.
 
-To send someone a link to a finished page on this computer, [publish it to Reliant's static hosting](/guides/forge/deploy-static-site-cdn#publish-one-html-file). The hosted URL is public to anyone who has it.
+The daemon opens a preview tunnel to Reliant for these links, so the computer still needs no open inbound port. Start it with `--no-preview-tunnel` to have no links at all.
+
+For a link that works when this computer is off, [publish the page to static hosting](/guides/forge/deploy-static-site-cdn#publish-one-html-file). A hosted URL is public to anyone who has it.
 
 ## One daemon per workspace
 
