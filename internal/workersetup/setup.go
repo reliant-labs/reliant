@@ -60,6 +60,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 )
 
@@ -407,6 +408,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	}
 	if cfg.ProviderAccounts != nil && cfg.Database != nil {
 		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, rowreads.Publishing(cfg.Database, cfg.Publisher), cfg.Database, cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
+		activityDeps.AccountRouting.Inbox = chatupdates.NewFromORM(cfg.Database, cfg.Database, cfg.Publisher)
 	}
 
 	// Register all activities
@@ -424,6 +426,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	})
 	w.RegisterWorkflowWithOptions(GenerateTitleWorkflow, workflow.RegisterOptions{
 		Name: "GenerateTitleWorkflow",
+	})
+	w.RegisterWorkflowWithOptions(TitlePhoneChatWorkflow, workflow.RegisterOptions{
+		Name: core.TitlePhoneChatWorkflowName,
 	})
 	w.RegisterWorkflowWithOptions(DraftAutomationWorkflow, workflow.RegisterOptions{
 		Name: DraftAutomationWorkflowName,

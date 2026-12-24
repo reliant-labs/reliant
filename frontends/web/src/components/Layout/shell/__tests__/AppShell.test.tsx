@@ -47,6 +47,7 @@ vi.mock("@/hooks/useNarrowViewport", async (importOriginal) => ({
   useNarrowViewport: () => probe.narrow,
 }));
 
+import { GUIDE_CLEAR_SELECTOR } from "../../../Onboarding/guideClearance";
 import { AppShellFrame, type ShellNavProps } from "../AppShell";
 import { PageMain, shellFrameScope, toggleShellNav, useShellFrame } from "../shellFrame";
 
@@ -68,10 +69,10 @@ function renderInSession(ui: ReactElement) {
   return renderWithSession(ui, { session: probe.signedIn ? undefined : null });
 }
 
-function renderAt(path: string) {
+function renderAt(path: string, footer?: ReactElement) {
   const root = createRootRoute({
     component: () => (
-      <AppShellFrame nav={ProbeNav}>
+      <AppShellFrame nav={ProbeNav} footer={footer}>
         <Outlet />
       </AppShellFrame>
     ),
@@ -138,6 +139,14 @@ describe("the one shell", () => {
     expect(nav).toHaveTextContent("/forge/p/shop");
     expect(probe.navMounts).toBe(1);
     expect(screen.getByTestId("page")).toHaveAttribute("data-in-shell", "true");
+  });
+
+  it("marks its footer as something the Setup Guide stays above, on its own pages only", async () => {
+    const router = renderAt("/inbox", <p>On a call</p>);
+    expect((await screen.findByText("On a call")).closest(GUIDE_CLEAR_SELECTOR)).not.toBeNull();
+    await go(router, "/workflow/new");
+    await waitFor(() => expect(screen.getByTestId("page")).toHaveAttribute("data-name", "builder"));
+    expect(screen.getByText("On a call").closest(GUIDE_CLEAR_SELECTOR)).toBeNull();
   });
 
   // U5's chat URLs render the chat shell (App) as the home does, one route

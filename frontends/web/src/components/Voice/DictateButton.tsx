@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The composer's mic: speech becomes text in the box. A tap starts it and
- * another stops it; nothing is sent. Not there during a call, which has the
+ * The composer's mic: speech becomes text in the box. A tap starts it, and
+ * the same button, now Done, ends it with the words kept; nothing is sent. Not there during a call, which has the
  * microphone, nor when the server cannot recognise speech.
  */
 
 import { useEffect } from "react";
-import { Mic } from "lucide-react";
+import { Check, Mic } from "lucide-react";
 import { useStore } from "zustand";
 import Tooltip from "../forge-ui/tooltip";
 import { COMPOSER_ROUND_BUTTON } from "../Chat/composerControl";
@@ -28,7 +28,7 @@ export function DictateButton({ dictation, disabled }: { dictation: Dictation; d
   if (!shown) return null;
 
   const on = phase !== "idle";
-  const label = on ? "Stop dictating" : "Dictate";
+  const label = on ? "Done" : "Dictate";
   const aboutTo = () => {
     if (!on && !disabled) prepareMicrophone();
   };
@@ -41,7 +41,6 @@ export function DictateButton({ dictation, disabled }: { dictation: Dictation; d
         onPointerEnter={aboutTo}
         onPointerDown={aboutTo}
         onFocus={aboutTo}
-        aria-pressed={on}
         aria-busy={phase === "finishing"}
         disabled={!on && disabled}
         aria-label={label}
@@ -53,7 +52,7 @@ export function DictateButton({ dictation, disabled }: { dictation: Dictation; d
             : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
         )}
       >
-        {on ? <span className="h-2.5 w-2.5 rounded-[2px] bg-current" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
+        {on ? <Check className="h-4 w-4" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
       </button>
     </Tooltip>
   );

@@ -36,7 +36,8 @@ export function frontAgentPrompt(opts: FrontAgentPromptInput): string {
 - call_status: an instant digest of what this call started, the latest reports, and questions or approvals waiting for the user. Use it for "how's it going" questions.
 - spawn_status: Reliant's detailed status of one sub-agent; slower, use it only when the user wants detail.
 - spawn_send: pass the user's words to a running sub-agent.
-- spawn_stop: stop one.`;
+- spawn_stop: stop one.
+Your other tools could not be loaded for this call. Asked about the user's email, calendar, Slack, GitHub or other chats, say that, and that a new call may have them.`;
   const earlier =
     opts.earlier && opts.earlier.length > 0
       ? `\n\nEarlier in this call (the user is continuing it; do not greet them again as if new):\n${opts.earlier.join("\n")}`

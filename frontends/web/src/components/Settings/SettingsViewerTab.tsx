@@ -6,6 +6,7 @@ import {
   activeSettingsNavEntryIndex,
   getReachableSettingsSectionIds,
   getVisibleSettingsNavEntries,
+  SETTINGS_SECTIONS_ON_CONNECTORS,
   settingsNavEntrySelector,
   type SettingsNavEntry,
   type SettingsSection,
@@ -61,7 +62,12 @@ export function SettingsViewerTab({ section, tab, onSectionChange, onClose }: Se
   const engineApps = useEngineAppsAccess().enabled;
   const gtmSwitch = useGtmOrgSwitch().selfServe;
   const access = useMemo(() => ({ engineApps, gtmSwitch }), [engineApps, gtmSwitch]);
-  const navEntries = useMemo(() => getVisibleSettingsNavEntries(access), [access]);
+  // The arrows walk Settings' own pages: an entry that leaves for Connectors is
+  // opened with Enter, never by arrowing past it.
+  const navEntries = useMemo(
+    () => getVisibleSettingsNavEntries(access).filter((entry) => !SETTINGS_SECTIONS_ON_CONNECTORS.includes(entry.section)),
+    [access],
+  );
 
   // Same order as SettingsNavigation sidebar (single source: settingsSections)
   // An org-gated section is reachable by its link whatever the answer (its

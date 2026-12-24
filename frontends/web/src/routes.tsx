@@ -7,7 +7,7 @@ import { OrgArrivalNotice } from './components/Orgs/OrgArrivalNotice'
 import { followActiveOrg } from './components/Orgs/followActiveOrg'
 import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, redirect, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
 import { DEMO_BUILT_PATH, demoLayer } from './lib/demoLayer'
-import { AwayCallBar } from './components/Voice/AwayCallBar'
+import { RootCallRow } from './components/Voice/CallRow'
 import { appMovesTo } from './components/Voice/callPage'
 import { SurfaceProvider } from './lib/surfaceContext'
 import { surfaceForPath } from './lib/surface'
@@ -46,7 +46,7 @@ import {
   upgradeSearchSchema,
   workflowSearchSchema,
 } from './routeSchemas'
-import { reportCaughtError, RouteErrorFallback } from './components/ErrorBoundary'
+import ErrorBoundary, { reportCaughtError, RouteErrorFallback } from './components/ErrorBoundary'
 import { lazyRoute } from './lib/lazyRoute'
 import { watchRoutedChatOpens } from './lib/routedChatOpen'
 import { listenForOpenRouteLinks } from './lib/openRouteLink'
@@ -241,6 +241,8 @@ const WorkflowDetailPage = lazyRoute(
   () => import('./components/workflows/detail/WorkflowDetailPage'), 'WorkflowDetailPage')
 const InboxPage = lazyRoute(
   () => import('./components/inbox/InboxPage'), 'InboxPage')
+const PhonePage = lazyRoute(
+  () => import('./components/Phone/PhonePage'), 'PhonePage')
 // GTM (components/Gtm): org-gated, so its chunks load only on its pages.
 const GtmStrategyPage = lazyRoute(
   () => import('./components/Gtm/Strategy/StrategyPage'), 'StrategyPage')
@@ -304,6 +306,8 @@ const MobileWorkflowCatalog = lazyRoute(
   () => import('./components/Mobile/MobileWorkflowCatalog'), 'MobileWorkflowCatalog')
 const MobileInboxScreen = lazyRoute(
   () => import('./components/Mobile/MobileInboxScreen'), 'MobileInboxScreen')
+const MobilePhoneScreen = lazyRoute(
+  () => import('./components/Phone/PhonePage'), 'MobilePhoneScreen')
 const MobileRunsScreen = lazyRoute(
   () => import('./components/Mobile/MobileRunsScreen'), 'MobileRunsScreen')
 const MobileAutomationRedirect = lazyRoute(
@@ -407,7 +411,7 @@ function RootShell() {
       <ShortcutHost overlays={APP_OVERLAYS}>
         {/* The one shell: one nav around every app page, above the outlet so
             moving between pages never remounts it (Layout/shell/AppShell.tsx). */}
-        <AppShellFrame nav={AppNav} guide={demo?.guide ?? AppSetupGuide} footer={surfaceForPath(pathname) === 'mobile' ? null : <AwayCallBar />}>
+        <AppShellFrame nav={AppNav} guide={demo?.guide ?? AppSetupGuide} footer={<RootCallRow />}>
           <Outlet />
         </AppShellFrame>
       </ShortcutHost>
@@ -497,7 +501,16 @@ const rootRoute = createRootRoute({
   // console showed, and Back brings back the scope each entry had.
   search: { middlewares: [retainTourParam as never, retainSearchParams([...PROJECTS_CARRIED]) as never] },
   notFoundComponent: () => <Navigate to={homePath()} search={{}} />,
-  errorComponent: RouteErrorFallback,
+  // It takes the place of everything the root draws, a call's row included.
+  errorComponent: (props) => (
+    <>
+      <RouteErrorFallback {...props} />
+      {/* If the row is what failed, the error page must still stand. */}
+      <ErrorBoundary fallback={<></>}>
+        <RootCallRow />
+      </ErrorBoundary>
+    </>
+  ),
 })
 
 const authRoute = createRoute({
@@ -1118,6 +1131,9 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
+  // Voice calls: start one, and every chat a call began.
+  const phoneRoute = createRoute({ getParentRoute: authParent, path: '/phone', component: PhonePage })
+
   // GTM: the Overview (`/gtm`), sent emails that need a response
   // (`/gtm/inbox`), strategies (with the strategy library,
   // `?view=library`), campaigns, the calendar, channels, positioning and
@@ -1154,8 +1170,8 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: UsageBillingPage,
   })
 
-  // Connectors: integrations and MCP servers, a tab each (`?tab=`, read
-  // without a route id; components/Connectors/ConnectorsPage.tsx, U6d).
+  // Connectors: accounts and MCP servers as one list
+  // (components/Connectors/ConnectorsPage.tsx).
   const connectorsRoute = createRoute({
     getParentRoute: authParent,
     path: '/connectors',
@@ -1209,7 +1225,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
 
   return {
     app: [indexRoute, projectRoute, chatRoute, threadRoute, newChatRoute] as const,
-    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
+    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, phoneRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
   }
 }
 
@@ -1388,6 +1404,8 @@ const mobileInboxRoute = createRoute({
   component: MobileInboxScreen,
 })
 
+const mobilePhoneRoute = createRoute({ getParentRoute: () => mobileLayoutRoute, path: '/m/phone', component: MobilePhoneScreen })
+
 // The run log, and an automation link resolved to its workflow: so a desktop
 // /workflows/runs or automation link opened on a phone lands on its target
 // (lib/mobileRedirect.ts, mobilePathFor) instead of the chat list.
@@ -1515,6 +1533,7 @@ export const routeTree = rootRoute.addChildren([
       mobileSettingsRoute,
       mobileGitHubRoute,
       mobileInboxRoute,
+      mobilePhoneRoute,
       mobileRunsRoute,
       mobileAutomationRoute,
       mobileDiagnosticsRoute,

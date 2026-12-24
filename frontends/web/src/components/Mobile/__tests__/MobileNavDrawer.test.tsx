@@ -43,6 +43,9 @@ vi.mock("../../../hooks/project-catalog-queries", async (original) => ({
   ...(await original<typeof import("../../../hooks/project-catalog-queries")>()),
   useProjectCatalog: () => ({ catalog: undefined, isLoading: false, error: null }),
 }));
+const projectGroups = vi.hoisted(() => [
+  { id: "g1", name: "Platform", visibility: "org", membership: "explicit", tagRule: [], memberIds: ["p1"], canEdit: true },
+]);
 const chats = vi.hoisted(() => [
   {
     id: "c1",
@@ -62,6 +65,10 @@ vi.mock("../../../hooks/chat-queries", async (original) => ({
   ...(await original<typeof import("../../../hooks/chat-queries")>()),
   useChatListWithWorkspaces: () => ({ data: { chats, mainWorktrees: [], lastUserUpdateSequence: 0 }, isPending: false, isError: false }),
   useChat: () => ({ data: undefined }),
+}));
+vi.mock("../../../hooks/project-group-queries", async (original) => ({
+  ...(await original<typeof import("../../../hooks/project-group-queries")>()),
+  useProjectGroups: () => ({ groups: projectGroups, available: true }),
 }));
 vi.mock("../../../hooks/inbox-queries", async (original) => ({
   ...(await original<typeof import("../../../hooks/inbox-queries")>()),
@@ -154,6 +161,20 @@ describe("MobileNavDrawer", () => {
     await user.click(within(list).getByRole("button", { name: /Fix the drawer/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/m/chats/c1"));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("leaves a project group's chat out of one project's chats, and lists it across all", async () => {
+    chats.push({ ...chats[0], id: "c-group", title: "Started on Platform", projectGroupId: "g1" } as (typeof chats)[number]);
+    try {
+      const router = renderAt("/m/chats?projects=p1", true, vi.fn());
+      const list = within(await screen.findByTestId("mobile-nav-chat-list"));
+      expect(list.getByText("Fix the drawer")).toBeInTheDocument();
+      expect(list.queryByText("Started on Platform")).not.toBeInTheDocument();
+      await router.navigate({ to: "/m/chats", search: { projects: "all" } as never });
+      expect(await screen.findByText("Started on Platform")).toBeInTheDocument();
+    } finally {
+      chats.pop();
+    }
   });
 
   it("opens the phone's Search screen from Find, and closes", async () => {

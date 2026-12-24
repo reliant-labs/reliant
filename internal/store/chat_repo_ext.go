@@ -164,7 +164,7 @@ func InsertChat(ctx context.Context, db orm.Context, chat *core.Chat) error {
 		if err := CreateChat(ctx, db, chatToRow(chat)); err != nil {
 			return fmt.Errorf("failed to create chat: %w", recoveryAdmissionError(err))
 		}
-		return nil
+		return StartChatInboxNote(ctx, db, chat.ID)
 	})
 }
 
@@ -195,6 +195,142 @@ func withChatWorktreeAdmission(ctx context.Context, db orm.Context, chatID strin
 		}
 		return fn(ctx)
 	})
+}
+
+// markPhoneChatsSQL marks, among the ?1 chats after id ?0, those a voice call
+// started: the chat's root thread opens with exactly core.PhoneChatOpening (?2)
+// from the person, and so did the start that created it. The second leaves out a
+// copy of such a chat (ContinueChatInProject), which holds its messages.
+//
+// block_type 1 is CONTENT_BLOCK_TYPE_TEXT, role 1 MESSAGE_ROLE_USER and origin 1
+// CHAT_ORIGIN_USER.
+const markPhoneChatsSQL = `
+WITH batch AS MATERIALIZED (
+    SELECT id, workflow_id, origin, phone_chat FROM chats WHERE id > ?0 ORDER BY id LIMIT ?1
+), marked AS (
+    UPDATE chats c SET phone_chat = true
+    FROM batch b
+    WHERE c.id = b.id AND b.origin = 1 AND NOT b.phone_chat
+      AND EXISTS (
+          SELECT 1 FROM trigger_events te
+          WHERE te.chat_id = b.id AND te.kind = 'chat.start' AND te.payload->'start'->>'prompt' = ?2
+            AND te.payload->>'message_count' = '1'
+            AND te.payload->>'attachment_count' = '0'
+      )
+      AND EXISTS (
+          SELECT 1
+          FROM (SELECT m.id, m.role FROM messages m WHERE m.thread_id = b.workflow_id ORDER BY m.seq LIMIT 1) first
+          JOIN message_content_blocks mb ON mb.message_id = first.id
+          WHERE first.role = 1 AND mb.block_type = 1 AND mb.content = ?2
+            AND NOT EXISTS (
+                SELECT 1 FROM message_content_blocks extra
+                WHERE extra.message_id = first.id AND extra.id <> mb.id
+            )
+      )
+    RETURNING c.id
+)
+SELECT COALESCE((SELECT max(id) FROM batch), '') AS last, (SELECT count(*) FROM marked) AS marked`
+
+// MarkPhoneChats sets phone_chat on the chats a voice call started that lack it:
+// those from before the column, and any the previous release creates while both
+// run. It looks at the batch chats after id after, and returns the last id it
+// saw ("" when there are none left) and how many it marked. Marking twice, or
+// from two servers at once, changes nothing more.
+func MarkPhoneChats(ctx context.Context, db orm.Context, after string, batch int) (string, int, error) {
+	var row struct {
+		Last   string `bun:"last"`
+		Marked int    `bun:"marked"`
+	}
+	if err := db.Bun().NewRaw(markPhoneChatsSQL, after, batch, core.PhoneChatOpening).Scan(ctx, &row); err != nil {
+		return "", 0, fmt.Errorf("failed to mark phone chats: %w", err)
+	}
+	return row.Last, row.Marked, nil
+}
+
+// listPhoneChatLinesSQL reads the first ?1 things a person said or typed in
+// thread ?0, oldest first: their messages, without those another agent sent
+// under their role, those no one sees, and the two the app writes itself (?2 the
+// call's fixed first message, ?3 the start of a request the voice agent relays).
+//
+// role 1 is MESSAGE_ROLE_USER, block_type 1 CONTENT_BLOCK_TYPE_TEXT and
+// display_style 5 DISPLAY_STYLE_TRANSCRIPT, a spoken line.
+const listPhoneChatLinesSQL = `
+SELECT t.text
+FROM messages m
+CROSS JOIN LATERAL (
+    SELECT COALESCE(string_agg(b.content, ' ' ORDER BY b.position), '') AS text
+    FROM message_content_blocks b WHERE b.message_id = m.id AND b.block_type = 1
+) t
+WHERE m.thread_id = ?0 AND m.role = 1 AND m.sender_thread_id IS NULL
+  AND COALESCE(m.display_style, 0) IN (0, 5)
+  AND t.text <> '' AND t.text <> ?2 AND NOT starts_with(t.text, ?3)
+ORDER BY m.seq LIMIT ?1`
+
+// ListPhoneChatLines returns the first limit things the person said or typed in
+// a phone chat's thread, oldest first.
+func ListPhoneChatLines(ctx context.Context, db orm.Context, threadID string, limit int) ([]string, error) {
+	var lines []string
+	if err := db.Bun().NewRaw(listPhoneChatLinesSQL, threadID, limit, core.PhoneChatOpening, core.PhoneChatRequestPrefix).Scan(ctx, &lines); err != nil {
+		return nil, fmt.Errorf("failed to list what was said in a phone chat: %w", err)
+	}
+	return lines, nil
+}
+
+// phoneTitleStartSQL is the start event of phone chat ?0, while the chat's naming
+// is about the title ?1 the app gave it.
+const phoneTitleStartSQL = `(SELECT id FROM trigger_events WHERE chat_id = ?0 AND payload->>'` + core.PayloadPhoneTitle + `' = ?1 ORDER BY created_at, id LIMIT 1)`
+
+const phoneTitleAsksSQL = `COALESCE((payload->>'` + core.PayloadPhoneTitleAsks + `')::int, 0)`
+
+// GetPhoneChatTitleTries returns how a phone chat's naming stands. A chat that
+// was not started with the title placeholder has no asks left.
+func GetPhoneChatTitleTries(ctx context.Context, db orm.Context, chatID, placeholder string) (core.PhoneChatTitleTries, error) {
+	tries := []core.PhoneChatTitleTries{}
+	if err := db.Bun().NewRaw(`SELECT `+phoneTitleAsksSQL+` AS asks, COALESCE((payload->>'`+core.PayloadPhoneTitleRead+`')::int, 0) AS read
+		FROM trigger_events WHERE id = `+phoneTitleStartSQL, chatID, placeholder).Scan(ctx, &tries); err != nil {
+		return core.PhoneChatTitleTries{}, fmt.Errorf("failed to read a phone chat's title tries: %w", err)
+	}
+	if len(tries) == 0 {
+		return core.PhoneChatTitleTries{Asks: core.MaxPhoneChatTitleAsks}, nil
+	}
+	return tries[0], nil
+}
+
+// ClaimPhoneChatTitleAsk counts one more request to name a phone chat, before it
+// is made, and reports whether it may be: false once there were
+// core.MaxPhoneChatTitleAsks. A request that then fails stays counted, so the
+// limit holds whatever happens to it.
+func ClaimPhoneChatTitleAsk(ctx context.Context, db orm.Context, chatID, placeholder string) (bool, error) {
+	res, err := db.Bun().NewRaw(`UPDATE trigger_events SET payload = jsonb_set(payload, '{`+core.PayloadPhoneTitleAsks+`}', to_jsonb(`+phoneTitleAsksSQL+` + 1))
+		WHERE id = `+phoneTitleStartSQL+` AND `+phoneTitleAsksSQL+` < ?2`, chatID, placeholder, core.MaxPhoneChatTitleAsks).Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to claim a phone chat title request: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// SetPhoneChatTitleRead records that what was said in a phone chat so far, read
+// characters of it, has no topic.
+func SetPhoneChatTitleRead(ctx context.Context, db orm.Context, chatID, placeholder string, read int) error {
+	if _, err := db.Bun().NewRaw(`UPDATE trigger_events SET payload = jsonb_set(payload, '{`+core.PayloadPhoneTitleRead+`}', to_jsonb(?2::int))
+		WHERE id = `+phoneTitleStartSQL, chatID, placeholder, read).Exec(ctx); err != nil {
+		return fmt.Errorf("failed to record a phone chat without a topic: %w", err)
+	}
+	return nil
+}
+
+// ReplaceChatTitle gives a chat the title to if its title is still from, and
+// reports whether it was. The one statement compares and writes, so a title
+// somebody set in the meantime stays. last_active is left alone: a chat does
+// not move up the list for being named.
+func ReplaceChatTitle(ctx context.Context, db orm.Context, chatID, from, to string) (bool, error) {
+	res, err := db.Bun().NewRaw(`UPDATE chats SET title = ?0, updated_at = NOW() WHERE id = ?1 AND title = ?2`, to, chatID, from).Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to replace a chat's title: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // chatUpdateColumns are the columns SaveChat writes; updated_at is stamped
@@ -868,6 +1004,8 @@ func chatToRow(chat *core.Chat) *Chat {
 		// Insert only, like app_name: the group a chat was started on.
 		ProjectGroupID: chat.ProjectGroupID,
 		GeneralChat:    chat.GeneralChat,
+		// Insert only, like app_name: whether a call started the chat.
+		PhoneChat: chat.PhoneChat,
 		// Insert only, like app_name: the Engine end user the chat was
 		// started for (internal/endusers). An end-user session reaches only
 		// its own end user's chats (internal/authz).

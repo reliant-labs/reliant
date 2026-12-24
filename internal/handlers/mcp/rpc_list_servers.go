@@ -63,6 +63,11 @@ func (s *Service) ListServers(
 		status = s.serverStatus(ctx, userID, checkout)
 	}
 
+	var machine map[string]serverScopeConfig
+	if len(scopedServers) > 0 {
+		machine = s.machineMCPServers(ctx, projectID, checkout)
+	}
+
 	// Build server list from merged scoped config (source of truth)
 	servers := make([]*reliantv1.MCPServer, 0, len(scopedServers))
 	for _, name := range names {
@@ -70,6 +75,7 @@ func (s *Service) ListServers(
 		server := mcpServerFromConfig(name, scoped)
 		setRecommendedName(server, scoped.Config)
 		setAttention(server, scoped)
+		setMachine(server, scoped, machine, checkout.DaemonID)
 		if !scoped.Config.IsEnabled() {
 			server.Status = reliantv1.MCPServerStatus_MCP_SERVER_STATUS_DISABLED
 		} else {

@@ -100,6 +100,9 @@ func (s *Service) startChat(
 		"message_count":    len(msg.Messages),
 		"attachment_count": len(msg.Attachments),
 	}
+	if msg.GetPhoneChat() && phoneTitlePlaceholder(msg.GetTitle()) {
+		payload[core.PayloadPhoneTitle] = msg.GetTitle()
+	}
 	for key, value := range extraPayload {
 		payload[key] = value
 	}
@@ -112,6 +115,7 @@ func (s *Service) startChat(
 
 	spec := launch.Spec{
 		GeneralChat: msg.GetGeneralChat(),
+		PhoneChat:   msg.GetPhoneChat(),
 		OwnerUserID: userID,
 		ProjectID:   msg.ProjectId,
 		WorktreeID:  msg.WorktreeId,
@@ -133,8 +137,10 @@ func (s *Service) startChat(
 		// An interactive start always had both of these, and still does. A
 		// branch is not a first turn of new work, so it skips the probe. A
 		// command-line run is always titled by StartChat (RunTitle), and a
-		// generated title would replace it with "Run X Workflow".
-		GenerateTitle:   eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
+		// generated title would replace it with "Run X Workflow". A phone
+		// chat's first message is the app's, so it is named later, by what
+		// is said (titlePhoneChat).
+		GenerateTitle:   !msg.GetPhoneChat() && eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
 		GreenfieldProbe: !msg.GetGeneralChat() && msg.GetChatId() == "",
 	}
 	if jwt, ok := auth.GetUserJWT(userID); ok {

@@ -13,6 +13,11 @@
  * themselves sort main-first, then by whether any chat in them needs
  * attention, then by most recent activity.
  *
+ * A chat started on a project group is listed in that group's own section,
+ * above the workspaces, never under its primary project's workspace, and not
+ * at all in one project's list: the desktop sidebar's rule, from the same
+ * `splitGroupChats` (lib/sidebarGroups).
+ *
  * ## One affordance per action
  *
  * "New chat" is the compose button in the header, and nothing else on this
@@ -55,11 +60,15 @@ import {
 } from "../../hooks/chat-queries";
 import { prefetchChatMessages } from "../../hooks/message-queries";
 import { useProjectStore } from "../../store/projectStore";
-import { useMobileChatScope } from "./mobileScope";
+import { groupSectionsOfScope, useMobileChatScope } from "./mobileScope";
 import { useProjects } from "../../hooks/project-queries";
+import { useProjectGroups } from "../../hooks/project-group-queries";
+import { splitGroupChats, type SectionGroup } from "../../lib/sidebarGroups";
 import { cn } from "../../lib/utils";
 import { isChatBusy, needsUserAttention } from "../../lib/chatSendState";
 import { chatListIndicators, stillRunningPhrase } from "../../lib/runStatus";
+import { chatListFailed } from "../../lib/chatListRecovery";
+import { ChatListFailed } from "../Layout/ChatListFailed";
 import { relativeTime } from "./relativeTime";
 import { MobileMenuButton } from "./MobileMenuButton";
 import {
@@ -120,6 +129,8 @@ interface ChatGroup {
   hasActivity: boolean;
   lastActivityAt: number;
   general?: boolean;
+  /** A project group's chats: a section of the list, not a workspace. */
+  projectGroup?: boolean;
 }
 
 const chatNeedsAttention = (chat: Chat) =>
@@ -133,11 +144,18 @@ const chatNeedsAttention = (chat: Chat) =>
 // already named for it (a main checkout is: "shop", not "shop · shop"), and a
 // project's empty main workspace is not listed — that would be one empty
 // group per project.
+//
+// `projectGroups` are the groups the viewer sees: a chat started on one is
+// listed in its section (splitGroupChats), any other under its workspace.
 export function buildGroups(
   chats: Chat[],
   mainWorktrees: readonly WorktreeSummary[] | undefined,
   sortOrder: ChatSortOption,
-  { scope, projectNames }: { scope: string | null; projectNames?: ReadonlyMap<string, string> } = { scope: null },
+  {
+    scope,
+    projectNames,
+    projectGroups,
+  }: { scope: string | null; projectNames?: ReadonlyMap<string, string>; projectGroups?: readonly SectionGroup[] } = { scope: null },
 ): ChatGroup[] {
   const groupsById = new Map<string, ChatGroup>();
   const named = (projectId: string, name: string) => {
@@ -146,8 +164,13 @@ export function buildGroups(
   };
 
   const general = sortChats(chats.filter((chat) => chat.generalChat && chat.state !== ChatState.ARCHIVED), sortOrder, chatNeedsAttention);
-  for (const chat of chats) {
-    if (chat.generalChat || chat.state === ChatState.ARCHIVED) continue;
+  const { sections, rest } = splitGroupChats(
+    chats.filter((chat) => !chat.generalChat && chat.state !== ChatState.ARCHIVED),
+    projectGroups,
+    groupSectionsOfScope(scope),
+    { sortOrder, needsAttention: chatNeedsAttention },
+  );
+  for (const chat of rest) {
     const worktree = workspaceOfChat(chat, mainWorktrees);
     // A chat whose worktree was deleted out from under it (rather than
     // archived through the normal flow) still needs somewhere to render —
@@ -210,6 +233,11 @@ export function buildGroups(
     return compareChatGroups(a.chats, b.chats, sortOrder, chatNeedsAttention);
   });
 
+  groups.unshift(...sections.map((section): ChatGroup => ({
+    worktreeId: `group:${section.groupId}`, projectId: "", worktreeName: section.groupName, worktreeBranch: "",
+    isMain: false, hasWorktree: false, chats: section.chats, hasActivity: section.chats.some(chatNeedsAttention),
+    lastActivityAt: 0, projectGroup: true,
+  })));
   if (general.length) groups.unshift({
     worktreeId: "general-chats", projectId: "", worktreeName: "", worktreeBranch: "",
     isMain: false, hasWorktree: false, chats: general, hasActivity: general.some(chatNeedsAttention),
@@ -355,7 +383,8 @@ interface GroupHeaderProps {
 }
 
 /**
- * The workspace header that caps each group's card.
+ * The header that caps each group's card: a workspace's, or a project
+ * group's, which has no workspace to browse or archive.
  *
  * Rounds its own top and, when collapsed or empty, its bottom too — a
  * collapsed group is a single standalone card, and only an expanded one hands
@@ -432,7 +461,7 @@ function GroupHeader({ group, isCollapsed, onToggle, onArchive, onBrowse }: Grou
           </button>
         )}
 
-        {!group.isMain && (
+        {!group.isMain && !group.projectGroup && (
           <button
             type="button"
             onClick={onArchive}
@@ -457,7 +486,10 @@ export function MobileChatList() {
   const scope = useMobileChatScope();
   const { projects } = useProjects();
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
-  const { data: chatList, isLoading } = useChatListWithWorkspaces(scope);
+  const { groups: projectGroups } = useProjectGroups();
+  const listRead = useChatListWithWorkspaces(scope);
+  const { data: chatList, isLoading } = listRead;
+  const failed = chatListFailed(listRead);
   const { data: allChatList } = useChatListWithWorkspaces(null);
   const sortOrder = useSortOrder();
   const queryClient = useQueryClient();
@@ -477,8 +509,8 @@ export function MobileChatList() {
     return chatListRows([...scoped, ...(allChatList?.chats ?? []).filter((chat) => chat.generalChat && !ids.has(chat.id))]);
   }, [chatList?.chats, allChatList?.chats]);
   const groups = useMemo(
-    () => buildGroups(chats ?? [], chatList?.mainWorktrees, sortOrder, { scope, projectNames }),
-    [chats, chatList?.mainWorktrees, sortOrder, scope, projectNames],
+    () => buildGroups(chats ?? [], chatList?.mainWorktrees, sortOrder, { scope, projectNames, projectGroups }),
+    [chats, chatList?.mainWorktrees, sortOrder, scope, projectNames, projectGroups],
   );
 
   const toggleGroup = useCallback((worktreeId: string) => {
@@ -575,7 +607,10 @@ export function MobileChatList() {
         }
       />
 
-      {isLoading ? (
+      {/* Above any general chats, which come from another list. */}
+      {failed && <ChatListFailed className="mx-4 my-3 shrink-0" onRetry={() => void listRead.refetch()} retrying={listRead.isFetching} />}
+
+      {failed && groups.length === 0 ? null : isLoading && !failed ? (
         <div className="flex flex-1 items-center justify-center">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>

@@ -25,6 +25,9 @@ func (s *Service) SearchChats(
 	if err := validListProjectIDs(req.Msg.ProjectIds); err != nil {
 		return nil, err
 	}
+	if err := validChatKind(req.Msg.GetKind()); err != nil {
+		return nil, err
+	}
 	group := req.Msg.GetProjectGroupId()
 	if group != "" && (req.Msg.ProjectId != "" || len(req.Msg.ProjectIds) > 0) {
 		// As ListChats: a group chat lives under its group, and its primary
@@ -55,6 +58,7 @@ func (s *Service) SearchChats(
 		ProjectIDs:     req.Msg.ProjectIds,
 		ProjectGroupID: group,
 		SearchQuery:    req.Msg.Query,
+		Kind:           req.Msg.GetKind(),
 		Org:            scope,
 		Limit:          limit,
 	}

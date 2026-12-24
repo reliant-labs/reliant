@@ -21,7 +21,8 @@
  * it; hidden is remembered per org in this browser.
  */
 
-import { Check, ClipboardList, Workflow } from "lucide-react";
+import { Check, ClipboardList } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { useState, type ReactNode } from "react";
 
 import Button from "@/components/forge-ui/button";
@@ -119,7 +120,7 @@ export function FirstRunGuide({ orgId }: { orgId: string }) {
           title="Turn on the drafter and founder reminders"
           detail="The agent tailors both from their templates and leaves them as drafts. You review them and turn them on."
         >
-          <AskAgentButton slug="first-workflows" label="Set up these workflows" icon={<Workflow />} variant="outline" size="xs" prompt={FIRST_WORKFLOWS_PROMPT} preferWorkspace={false} />
+          <AskAgentButton slug="first-workflows" label="Set up these workflows" icon={<WorkflowsIcon />} variant="outline" size="xs" prompt={FIRST_WORKFLOWS_PROMPT} preferWorkspace={false} />
         </Step>
       </ol>
     </section>

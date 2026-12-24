@@ -1,15 +1,10 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The composer's call button. In a voice chat it calls in that chat (its transcript
- * and its sub-agents); in any other chat of a project, and in a new chat, it
- * starts a new voice chat in that project: a chat begun by typing never
- * becomes a call. A voice chat other people can read, or may be able to, asks
- * first (SharedCallNotice). General conversations show none.
- *
- * The store can still hold a call in an ordinary chat or a general one
- * (`ordinary`, handOff.ts); nothing here starts one until calls get their own
- * place (dev-docs/design/assistant/voice.md).
+ * Call again: a phone chat's composer calls in that chat (its transcript and
+ * its sub-agents). Every other call starts from Phone (components/Phone): a
+ * chat begun by typing never becomes a call. A phone chat other people can
+ * read, or may be able to, asks first (SharedCallNotice).
  *
  * Hidden in the call's own composer (its call bar has the controls), and when
  * this app has no control plane: there is no voice service to call. A machine
@@ -21,8 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { Phone } from "lucide-react";
 import Tooltip from "../forge-ui/tooltip";
 import { COMPOSER_ROUND_BUTTON } from "../Chat/composerControl";
-import { getChatFromCache } from "../../hooks/chat-queries";
-import { getMessagesFromCache } from "../../hooks/message-queries";
+import { useChat } from "../../hooks/chat-queries";
 import { WorkflowState } from "../../gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "../../gen/reliant/v1/common_pb";
 import { cn } from "../../lib/utils";
@@ -30,13 +24,13 @@ import { useOpenCallChat } from "./callParts";
 import { useComposerOnCall } from "./ComposerCallBar";
 import { SharedCallNotice, type NoticeAudience } from "./SharedCallNotice";
 import { fetchMicrophone, prepareMicrophone } from "./microphone";
-import { isVoiceChat } from "./voiceChat";
 import { callActive, chatAudience, useVoiceCallStore, voiceAvailable } from "./voiceCallStore";
 import "./voiceCallRuntime";
 
 export interface VoiceMicButtonProps {
   /** The chat the composer writes to; none in a new chat. */
   chatId?: string | null;
+  /** The chat's project; none in a general one. */
   projectId?: string | null;
   projectName?: string | null;
 }
@@ -61,29 +55,22 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
       composerOf.current = null;
     };
   }, [chatId]);
-  const canCall = voiceAvailable();
+  const { data: chat } = useChat(chatId ?? undefined);
+  const canCall = !!chat?.phoneChat && voiceAvailable();
   useEffect(() => {
     if (canCall && !onCall) fetchMicrophone();
   }, [canCall, onCall]);
   if (here || !canCall) return null;
 
-  const chat = chatId ? getChatFromCache(chatId) : undefined;
-  /** The call continues this chat: a voice chat whose agent has run (one that has not has nowhere to save what is said). */
-  const inThisChat = !!chatId && chat?.workflowState !== WorkflowState.PENDING && isVoiceChat({ title: chat?.title, messages: getMessagesFromCache(chatId) });
-  const label = onCall
-    ? "Return to the call"
-    : !projectId
-      ? "Open a project to start a voice call"
-      : inThisChat
-        ? "Call in this voice chat"
-        : "Start a voice call in a new chat";
+  /** An agent that has not run yet has nowhere to save what is said. */
+  const inThisChat = chat?.workflowState !== WorkflowState.PENDING;
+  const label = onCall ? "Return to the call" : inThisChat ? "Call again" : "Start a call in a new chat";
 
   const startCall = (at: { inChat: boolean }) => {
-    if (!projectId) return;
     setNotice(null);
     void start({
-      projectId,
-      projectName: projectName || "this project",
+      projectId: projectId ?? null,
+      projectName: projectId ? projectName || "this project" : null,
       continueChatId: at.inChat ? chatId : null,
       originChatId: chatId ?? null,
     });
@@ -94,7 +81,7 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
       openCallChat();
       return;
     }
-    if (!projectId || asking) return;
+    if (asking) return;
     if (!inThisChat || !chatId) return startCall({ inChat: false });
     if (chat?.visibility === ResourceVisibility.ORG) return setNotice("org");
     setAsking(true);
@@ -107,7 +94,7 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
   };
 
   const aboutToCall = () => {
-    if (!onCall && projectId) prepareMicrophone();
+    if (!onCall) prepareMicrophone();
   };
 
   return (
@@ -120,14 +107,13 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
           onPointerDown={aboutToCall}
           onFocus={aboutToCall}
           aria-busy={asking}
-          disabled={!onCall && !projectId}
           aria-label={label}
           data-testid="voice-mic-button"
           className={cn(
             COMPOSER_ROUND_BUTTON,
             onCall
               ? "text-primary-ink hover:bg-foreground/5"
-              : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
+              : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
           )}
         >
           <Phone className={cn("h-4 w-4", asking && "animate-pulse")} aria-hidden />

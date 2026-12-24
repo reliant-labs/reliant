@@ -13,9 +13,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { ChevronRight, MessageSquare } from "lucide-react";
 
 import { useChatListWithWorkspaces } from "@/hooks/chat-queries";
+import { chatListFailed } from "@/lib/chatListRecovery";
 import { chatPath, projectChatsPath } from "@/lib/paths";
 import { formatRelativeTime } from "@/lib/relativeTime";
 import { ChatActivity, useActivityStore } from "@/store/activityStore";
+
+import { ChatListFailed } from "../Layout/ChatListFailed";
 
 const RECENT = 5;
 
@@ -40,7 +43,9 @@ export function RowLink({ href, children, testId }: { href: string; children: Re
 
 /** The project's chats, read once: every chat, the ones waiting on the person, and the latest few. */
 export function useProjectChats(projectId: string | null) {
-  const { data: list, isPending } = useChatListWithWorkspaces(projectId || null, { enabled: !!projectId });
+  const listRead = useChatListWithWorkspaces(projectId || null, { enabled: !!projectId });
+  const { data: list, isPending } = listRead;
+  const failed = chatListFailed(listRead);
   const activities = useActivityStore((state) => state.activities);
   const chats = useMemo(() => (list?.chats ?? []).filter((chat) => chat.projectId === projectId), [list?.chats, projectId]);
   const waiting = useMemo(() => chats.filter((chat) => activities.get(chat.id) === ChatActivity.AWAITING_INPUT), [chats, activities]);
@@ -48,11 +53,19 @@ export function useProjectChats(projectId: string | null) {
     () => [...chats].sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || "")).slice(0, RECENT),
     [chats]
   );
-  return { chats, waiting, recent, loading: isPending && !list };
+  return {
+    chats,
+    waiting,
+    recent,
+    loading: isPending && !failed,
+    failed,
+    retry: () => void listRead.refetch(),
+    retrying: listRead.isFetching,
+  };
 }
 
 export function ProjectChats({ projectId, name }: { projectId: string; name: string }) {
-  const { waiting, recent, loading } = useProjectChats(projectId);
+  const { waiting, recent, loading, failed, retry, retrying } = useProjectChats(projectId);
   return (
     <section className="min-w-0 space-y-2" data-testid="project-landing-chats">
       <div className="flex min-h-7 items-center justify-between gap-3">
@@ -67,6 +80,8 @@ export function ProjectChats({ projectId, name }: { projectId: string; name: str
             <div key={i} className="h-7 animate-pulse rounded-md bg-ink/5 motion-reduce:animate-none" />
           ))}
         </div>
+      ) : failed ? (
+        <ChatListFailed onRetry={retry} retrying={retrying} />
       ) : recent.length === 0 && waiting.length === 0 ? (
         <p className="text-ui text-ink-muted">No chats in {name} yet.</p>
       ) : (

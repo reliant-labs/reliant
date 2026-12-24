@@ -41,6 +41,66 @@ const (
 	ChatOriginCLI         ChatOrigin = reliantv1.ChatOrigin_CHAT_ORIGIN_CLI
 )
 
+// PhoneChatOpening is the message every app released before chats.phone_chat
+// starts a call's chat with, and today's still sends (VOICE_CHAT_BOOTSTRAP in
+// frontends/web/src/components/Voice/voiceChat.ts). It is how the server knows
+// such a start for a phone chat, so the two must stay the same text.
+const PhoneChatOpening = "A voice call started in this chat. Wait for voice call requests."
+
+// PhoneChatTitlePrefix starts the title every app gives a phone chat until it is
+// named (VOICE_CHAT_TITLE_PREFIX in the same file).
+const PhoneChatTitlePrefix = "Voice call"
+
+// PhoneChatRequestPrefix starts the messages a call's voice agent sends to the
+// chat's own agent (RELAY_PREFIX in frontends/web/src/components/Voice/relayAnswer.ts).
+// They are not the person's words.
+const PhoneChatRequestPrefix = "Voice call request:"
+
+// TitlePhoneChatWorkflowName is the workflow that names a phone chat; it takes a
+// PhoneChatTitleJob.
+const TitlePhoneChatWorkflowName = "TitlePhoneChatWorkflow"
+
+// PhoneChatTitleJob is the phone chat to name, and the title the app started it
+// with: the only one the job replaces.
+type PhoneChatTitleJob struct {
+	ChatID      string `json:"chat_id"`
+	Placeholder string `json:"placeholder"`
+}
+
+// PhoneChatTitleTries is how often the model was asked to name a phone chat, and
+// how much had been said, in characters, when it last answered that there was no
+// topic yet.
+type PhoneChatTitleTries struct {
+	Asks int `bun:"asks"`
+	Read int `bun:"read"`
+}
+
+// MaxPhoneChatTitleAsks is how often the model is asked to name one phone chat,
+// over all its calls and counting the times it failed to answer. After that the
+// chat keeps the title the app gave it.
+const MaxPhoneChatTitleAsks = 6
+
+// The chat.start payload keys of a phone chat's naming.
+const (
+	// PayloadPhoneTitle is the title an app gave the chat until it can be
+	// named. Only a chat still titled exactly that is given a generated title;
+	// one without the key keeps the title it has.
+	PayloadPhoneTitle = "phone_title"
+	// PayloadPhoneTitleAsks and PayloadPhoneTitleRead are its
+	// PhoneChatTitleTries (store.GetPhoneChatTitleTries); absent: none.
+	PayloadPhoneTitleAsks = "phone_title_asks"
+	PayloadPhoneTitleRead = "phone_title_read"
+)
+
+// ChatKind narrows a chat list by chats.phone_chat.
+type ChatKind = reliantv1.ChatKindFilter
+
+const (
+	ChatKindAny   ChatKind = reliantv1.ChatKindFilter_CHAT_KIND_FILTER_UNSPECIFIED
+	ChatKindText  ChatKind = reliantv1.ChatKindFilter_CHAT_KIND_FILTER_TEXT
+	ChatKindPhone ChatKind = reliantv1.ChatKindFilter_CHAT_KIND_FILTER_PHONE
+)
+
 // ChatOriginUnknownLabel is ChatOriginLabel's value for an origin it cannot
 // name: unspecified, or a number this build does not know.
 const ChatOriginUnknownLabel = "unknown"
@@ -210,8 +270,11 @@ func (s WorkflowStatus) Label() string {
 
 // Chat represents a top-level conversation.
 type Chat struct {
-	SourceGeneralChatID  *string `json:"source_general_chat_id,omitempty"`
-	GeneralChat          bool    `json:"general_chat,omitempty"`
+	SourceGeneralChatID *string `json:"source_general_chat_id,omitempty"`
+	GeneralChat         bool    `json:"general_chat,omitempty"`
+	// PhoneChat is a chat a voice call started (chats.phone_chat). Written only
+	// on insert; a branch, and a copy into a project, are text chats.
+	PhoneChat            bool    `json:"phone_chat,omitempty"`
 	ID                   string  `json:"id"`
 	Title                string  `json:"title"`
 	ProjectID            string  `json:"project_id"`
@@ -401,6 +464,24 @@ type ArchivedChatCursor struct {
 type ArchivedChatPage struct {
 	Limit int
 	After *ArchivedChatCursor
+	// Kind narrows the list to text or phone chats.
+	Kind ChatKind
+	// Orgs narrows the list, within its org, to the chats of these orgs; nil
+	// does not narrow it.
+	Orgs *ChatOrgs
+}
+
+// ChatCursor is a position in the chat list: a listed chat's last activity and
+// id, the list's sort key.
+type ChatCursor struct {
+	LastActive time.Time
+	ChatID     string
+}
+
+// ChatOrgs is a set of orgs, and whether the chats (or runs) with no org are in it.
+type ChatOrgs struct {
+	IDs        []string
+	Unassigned bool
 }
 
 // ChatFilters contains options for filtering chats.
@@ -414,6 +495,9 @@ type ChatFilters struct {
 	// Org narrows the list to one organization; nil lists every chat UserID
 	// owns, in any org or none (every client before orgs).
 	Org *OrgScope
+	// Orgs narrows the list, within Org, to the chats of these orgs; nil does
+	// not narrow it.
+	Orgs *ChatOrgs
 	// AppName narrows the list to chats tagged with that app (chats.app_name).
 	AppName *string
 	// ProjectGroupID narrows the list to chats started on that project group
@@ -426,8 +510,16 @@ type ChatFilters struct {
 	// ListChats rpc always sets it; internal sweeps (a worktree's chats) do
 	// not, because they act on runs too.
 	SidebarOnly bool
-	Limit       int
-	Offset      int
+	// Kind narrows the list to text or phone chats.
+	Kind ChatKind
+	// Before keeps only the chats after this position in the list, less
+	// recently active. Since keeps only those before it, more recently active,
+	// and lists them the other way round: least recently active first. At most
+	// one is set.
+	Before *ChatCursor
+	Since  *ChatCursor
+	Limit  int
+	Offset int
 }
 
 // MaxListProjectIDs is how many project ids one list request may name
@@ -495,9 +587,11 @@ type ChatSearchFilters struct {
 	// group (chats.project_group_id), whatever their primary project; empty
 	// does not narrow it.
 	ProjectGroupID string
-	State          *ChatState
-	Limit          int
-	Offset         int
+	// Kind narrows the search to text or phone chats.
+	Kind   ChatKind
+	State  *ChatState
+	Limit  int
+	Offset int
 }
 
 // Projects is the set of projects the search is narrowed to: ProjectID and
