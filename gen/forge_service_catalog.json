@@ -100183,7 +100183,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -100205,7 +100206,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -104443,7 +104445,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -104454,7 +104457,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -105674,7 +105678,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -106000,7 +106005,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
