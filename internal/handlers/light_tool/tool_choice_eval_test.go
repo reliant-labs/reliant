@@ -40,6 +40,14 @@ import (
 // VOICE_EVAL_CASES. A request that passes only some of the time here may go
 // either way on a real call, whose date and project differ from the ones played.
 
+const (
+	// evalConcurrency is how many conversations run at once by default.
+	evalConcurrency = 2
+	// evalDayBudget is what all runs on this machine may spend in 24 hours, in
+	// dollars, by default. One pass over every case costs about $7 on Haiku.
+	evalDayBudget = 10.0
+)
+
 type evalStep struct {
 	Say    string            `yaml:"say"`
 	Want   []string          `yaml:"want"`

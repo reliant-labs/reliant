@@ -30,11 +30,6 @@ import (
 // drew 1,989 refusals in an hour and cost $64, each run within its own cap.
 // This file is outside the voiceeval tag so that the gate tests it.
 const (
-	// evalConcurrency is how many conversations run at once by default.
-	evalConcurrency = 2
-	// evalDayBudget is what all runs on this machine may spend in 24 hours, in
-	// dollars, by default. One pass over every case costs about $7 on Haiku.
-	evalDayBudget = 10.0
 	// evalAttempts is how often one request is tried.
 	evalAttempts = 3
 	// evalRefusals is how many 429s end the run: the quota is shared, so a
