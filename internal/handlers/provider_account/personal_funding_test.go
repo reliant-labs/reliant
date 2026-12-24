@@ -37,8 +37,15 @@ func asPerson(user string) context.Context {
 func TestPersonalFundingQuestion_ReadAndAnswer(t *testing.T) {
 	e := newEnv(t)
 	waker := &wakeRecorder{}
+	inboxReads := 0
+	refetch := &provider_account.StubRefetch{EmitUserRefetchFunc: func(_ context.Context, userID string, kind core.RefetchType, _ core.RefetchOpts) error {
+		if userID == "u-funding" && kind == core.RefetchInbox {
+			inboxReads++
+		}
+		return nil
+	}}
 	e.svc = provider_account.NewTestProviderAccount(t, provider_account.WithProviderAccountDeps(provider_account.Deps{
-		Store: rowreads.WithRepo(e.repo), Accounts: e.accounts, Chats: chataccess.NewFromORM(e.repo.ORM()), Funding: store.NewChatPersonalFundingExtStore(e.repo.ORM()), ChatWaker: waker,
+		Store: rowreads.WithRepo(e.repo), Accounts: e.accounts, Chats: chataccess.NewFromORM(e.repo.ORM()), Funding: store.NewChatPersonalFundingExtStore(e.repo.ORM()), ChatWaker: waker, Refetch: refetch,
 		ValidateKey: func(context.Context, models.Family, string) (bool, string) { return true, "ok" },
 	}))
 	const user = "u-funding"
@@ -83,6 +90,7 @@ func TestPersonalFundingQuestion_ReadAndAnswer(t *testing.T) {
 	_, err = answer(asPerson(user), pb.ResolvePersonalFundingChoiceRequest_CHOICE_UNSPECIFIED, false)
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 	assert.Empty(t, waker.users, "nothing refused woke anything")
+	assert.Zero(t, inboxReads, "nothing refused announced anything")
 
 	// Keep waiting, remembered: the setting says wait for the org.
 	res, err := answer(asPerson(user), pb.ResolvePersonalFundingChoiceRequest_CHOICE_KEEP_WAITING, true)
@@ -90,6 +98,7 @@ func TestPersonalFundingQuestion_ReadAndAnswer(t *testing.T) {
 	assert.Equal(t, pb.PersonalFundingQuestion_STATE_KEEP_WAITING, res.Question.State)
 	v, _ := rowreads.Of(e.repo).GetSettingValue(as(user), user, orgfunding.SettingKey)
 	assert.Equal(t, orgfunding.OnOrgLimitWait, orgfunding.Parse(v).For("org-acme").OnOrgLimit)
+	assert.Equal(t, 1, inboxReads, "the answer leaves the person's other windows no question to show")
 
 	// Use my account, remembered: the lease lasts until the org's reset, and the
 	// chat is woken to act on it.
