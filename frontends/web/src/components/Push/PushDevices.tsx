@@ -204,7 +204,7 @@ function DeviceRow({ device, isThis, touch }: { device: PushDevice; isThis: bool
   };
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+    <li className={cn("flex gap-x-4 gap-y-2 py-3", touch ? "flex-col" : "items-center justify-between")}>
       <div className="min-w-0">
         <p className="truncate text-ui text-foreground">
           {device.label}

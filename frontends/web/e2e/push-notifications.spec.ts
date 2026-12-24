@@ -91,6 +91,28 @@ test.beforeEach(async ({ context }) => {
   await context.grantPermissions(['notifications']);
 });
 
+// A server with no VAPID key: as it answers, nothing can be turned on.
+for (const [name, use, url] of [
+  ['a computer', { viewport: { width: 1280, height: 800 } }, '/settings/notifications'],
+  ['a phone', PHONE, '/m/settings?section=notifications'],
+] as const) {
+  test.describe(`with no key on the server, on ${name}`, () => {
+    test.use(use);
+
+    test('settings say so and offer nothing to turn on', async ({ page }) => {
+      await signedIn(page);
+      await page.route('**/reliant.v1.PushService/ListPushDevices**', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) }),
+      );
+      await page.goto(url);
+      const section = page.getByTestId('push-devices');
+      await expect(section.getByText('Push notifications are not set up on this server.')).toBeVisible(LOADED);
+      await expect(section.getByRole('button')).toHaveCount(0);
+      expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+    });
+  });
+}
+
 test.describe('on a computer', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
