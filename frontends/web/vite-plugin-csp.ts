@@ -74,9 +74,6 @@ const STRIPE_FRAMES = ["https://js.stripe.com", "https://hooks.stripe.com"];
  * that brings jsDelivr back.
  */
 
-/** Icon CDNs used by the MCP server avatars (`Settings/mcpAvatar.tsx`). */
-const ICON_HOSTS = ["https://cdn.simpleicons.org"];
-
 /**
  * Loopback, with any port, for BOTH schemes and websockets.
  *
@@ -136,7 +133,6 @@ const LOOPBACK_HTTP = ["http://localhost:*", "http://127.0.0.1:*"];
 /** connect-src hosts that are not per environment. */
 const FIXED_CONNECT = [
   ...LOOPBACK,
-  ...ICON_HOSTS,
 ];
 
 /**

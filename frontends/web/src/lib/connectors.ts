@@ -81,6 +81,9 @@ const ACCOUNT_ORDER: readonly string[] = [
 ];
 const LAST_ACCOUNT = "http";
 
+/** The order recommended servers are offered in; unlisted ones follow as listed. */
+const TOOL_ORDER: readonly string[] = ["playwright", "chrome-devtools", "postgres", "serena", "context7", "linear", "aws", "stripe", "github"];
+
 /** The order an owner's products are named in; unlisted ones follow by name. */
 const PRODUCT_ORDER: readonly string[] = ["google_drive", "google_docs", "google_slides", "google_tasks", "google_chat"];
 
@@ -516,6 +519,7 @@ export function buildConnectors(input: ConnectorsInput): ConnectorsModel {
       const service = SERVICE_OF_MCP_ENTRY[entry.name];
       return !service || !hasAccountHalf(service);
     })
+    .sort((a, b) => rank(TOOL_ORDER, a.name) - rank(TOOL_ORDER, b.name))
     .map((entry) => ({
       key: `tool:${entry.name}`,
       kind: "tool",

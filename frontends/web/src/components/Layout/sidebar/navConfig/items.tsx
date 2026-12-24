@@ -586,15 +586,19 @@ export const sandboxes: NavRow = {
   trail: "sandboxes-housekeeping",
 };
 
+/** Settings' Integrations and Tools (MCP) URLs, which are the Connectors page. */
+function isOnConnectors(pathname: string): boolean {
+  return isAtOrBelow(pathname, settingsPath("integrations")) || isAtOrBelow(pathname, settingsPath("mcp"));
+}
 
-/** Connectors: integrations and MCP servers on one page (owner, U6d). */
+/** Connectors: the accounts and tools agents use, as one list. */
 export const connectors: NavRow = {
   kind: "row",
   id: "connectors",
   label: "Connectors",
   icon: icon(Plug),
   href: () => connectorsPath(),
-  match: (ctx) => isAtOrBelow(ctx.pathname, connectorsPath()) || isAtOrBelow(ctx.pathname, connectorsPath("mcp")),
+  match: (ctx) => isAtOrBelow(ctx.pathname, connectorsPath()) || isOnConnectors(ctx.pathname),
 };
 
 /** The routes that are Agents: the chats (home, a project's, one chat, New chat), Workflows, the sandboxes, Connectors. */
@@ -676,7 +680,7 @@ export const usageBilling: NavRow = {
  * Keep this matcher independent of Settings' modules for the public demo.
  */
 export const isSettingsRoute = (ctx: NavCtx) =>
-  isAtOrBelow(ctx.pathname, settingsPath()) && !isAtOrBelow(ctx.pathname, sandboxesPath());
+  isAtOrBelow(ctx.pathname, settingsPath()) && !isAtOrBelow(ctx.pathname, sandboxesPath()) && !isOnConnectors(ctx.pathname);
 
 /** Settings: a plain link (U6d, owner); bare /settings opens the section last visited. */
 export const settings: NavRow = {

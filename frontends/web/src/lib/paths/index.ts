@@ -257,16 +257,14 @@ export function settingsPath(section?: SettingsSection): string {
   return section ? `/settings/${section}` : "/settings";
 }
 
-/** The Connectors page's tabs: the integrations agents act through, and MCP servers. */
-export type ConnectorsTab = "integrations" | "mcp";
-
 /**
- * Connectors (components/Connectors/ConnectorsPage.tsx, U6d): the
- * integrations and the MCP servers agents use, one page with a tab each
- * (`?tab=mcp`; absent: Integrations). The Agents area's Connectors row.
+ * Connectors (components/Connectors/ConnectorsPage.tsx): the accounts and
+ * tools agents use, as one list. The Agents area's Connectors row, and what
+ * Settings' Integrations and Tools (MCP) entries open. Older links that carry
+ * `?tab=integrations` or `?tab=mcp` open the same page.
  */
-export function connectorsPath(tab?: ConnectorsTab, ctx?: PathContext): string {
-  return withSearch(withOrg("/connectors", ctx), { tab: tab === "integrations" ? undefined : tab });
+export function connectorsPath(ctx?: PathContext): string {
+  return withOrg("/connectors", ctx);
 }
 
 /**
