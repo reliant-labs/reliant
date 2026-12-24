@@ -1,0 +1,22 @@
+-- forge:backward-compatible — user_updates_user_id_sequence_number_key is a unique index on the same (user_id, sequence_number); every read the previous release makes through this one (MAX(sequence_number), the replay cursor, the account purge) is served by it, scanned in either direction.
+-- forge:lock-timeout 2s — reads and writes of user_updates queue behind the drop while it waits; above deadlock_timeout (1s), so it can cancel an autovacuum in its way
+
+-- Migration: drop_user_updates_poll_index
+--
+-- idx_user_updates_poll (user_id, sequence_number DESC) duplicates the unique
+-- constraint user_updates_user_id_sequence_number_key (user_id,
+-- sequence_number). A btree scans both directions, and every reader fixes
+-- user_id by equality, so the column's sort direction never changes which index
+-- can answer. In prod (2026-12-24) it was 457MB and a second index write on
+-- every user update. chat_updates lost the same duplicate in 20261110160125.
+--
+-- Not CONCURRENTLY, on purpose. The api-server runs this at boot, and the
+-- migrator does not retry a concurrent drop: one that times out leaves the index
+-- INVALID and the schema dirty, which no api-server starts on until a person
+-- repairs it. A plain drop rolls back whole, so it is tried five times, and
+-- again when the pod restarts. The price is a pause of at most 2s a try for
+-- statements on this table.
+--
+-- Undo by recreating the index CONCURRENTLY in a new migration, as
+-- dev-docs/redundant-index-drop-rollout.md describes.
+DROP INDEX IF EXISTS public.idx_user_updates_poll;
