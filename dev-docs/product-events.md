@@ -337,6 +337,15 @@ sends nothing; the choice is held for the page's lifetime only (no read of past
 ratings). Like every web event it is gated by the analytics toggle, dev mode
 and `OTEL_ENDPOINT`, so a rating from a user who opted out is not recorded.
 
+## Send feedback (`feedback_sent`)
+
+Help › Send feedback (`frontends/web/src/components/Feedback/feedbackStore.ts`)
+stores the person's message through control-plane's `UserService.SendFeedback`.
+When the server answers that it stored it, the web sends `feedback_sent` with
+**no props**: the event counts that feedback was sent, nothing about it. The
+message, its length, the page and the client id never go into an event, a log
+or an error report; the message itself reaches the team only through the rpc.
+
 ## Claim funnel (the `/claim` page)
 
 A claimable deploy is handed to a human as `…/claim#rcl_<token>`
