@@ -124,8 +124,9 @@ Windows), the runtime:
    default 30 minutes) of the release becoming installable (first staged in
    this run, or its soak's end if later), the daemon installs without the
    idle time and with tool calls running. It still needs no background
-   process running that the exec would stop, and the terminals idle for 10
-   minutes (an open terminal session does not survive the exec). Its drain
+   process running that the exec would stop, and, while a terminal is open
+   that the exec would end (`credentials: none`, or any on macOS), 10 minutes
+   without typing in one. Its drain
    lasts up to `selfOverdueDrain` (10 minutes, the managed drain's cap D5)
    and ends as soon as nothing runs. That covers an agent's foreground
    command (the shell tool's 10-minute ceiling) but not a workflow `run`
@@ -137,9 +138,8 @@ Windows), the runtime:
    such a machine updated: while a longer command is running at every
    attempt, every attempt is declined, and fewer attempts find a gap later. 0 turns the bound off: the daemon
    waits for a quiet moment however long that takes. Typing in a terminal while
-   it drains declines the install at once (the terminal is still served, and
-   the exec would end its session), just as running work left at the drain's
-   end does. This departs from the design's D6 ("user-owned machines are never
+   it drains declines the install at once if one is open that the exec would
+   end, just as running work left at the drain's end does. This departs from the design's D6 ("user-owned machines are never
    blocked", forge `docs/proposals/self-upgrade.md`) for daemons whose owner
    opted into auto-update (D7): **owner decision, 2026-12-09** (re-confirmed
    2026-12-15), the 30-minute
@@ -164,8 +164,8 @@ Windows), the runtime:
    swapped, nothing is stopped, and the daemon goes back to `STAGED`.
 7. **`DRAINED`**, then an upgrade exit stops the runtime. `daemon start`
    (`runSelfUpdating`) calls `ExecPending`: swap, then exec with the same
-   argv, environment and pid, handing the background processes over inside
-   the exec (`hotswap.SwapExec`). If the swap fails, the old
+   argv, environment and pid, handing the background processes and the
+   terminals over inside the exec (`hotswap.SwapExec`). If the swap fails, the old
    binary is still in place, so the handoff is undone and the runtime starts
    again on it with auto-update off for that process (`Disable`). An
    unsupervised daemon is never left down.
@@ -215,8 +215,8 @@ daemon hands those pipes to the next image inside the exec itself.
   stopped, and its record says so.
 - **Failed exec**: the owners take everything back (`Child.Thaw`).
 - **Still stopped by the swap**: credentials-none commands and foreground
-  commands moved to the background. PTY terminals die too (see
-  "Terminals across the exec").
+  commands moved to the background. Terminals: see "Terminals across the
+  exec".
 - **Normal stop and crash are unchanged**: `KillAllRunning` runs on every other
   exit, and after a crash the pipes break under what was left.
 
@@ -239,26 +239,57 @@ file-backed processes are adopted, and everything after that uses pipes.
 
 ### Terminals across the exec
 
-**A terminal does not survive a self-update yet.** The daemon still closes
-every PTY at the exec, so typing in a terminal still holds an install back as
-described above.
-
-**2026-12-24**: the server and web half is in place. An open terminal is no
-longer tied to one gateway stream of its daemon: when the stream drops and the
-daemon comes back with the session, the terminal goes on in the same shell.
-Today that covers a gateway rollout or a dropped connection, where the daemon
-process kept running. After a self-update the daemon answers that the session
-is gone, and the browser opens a new shell.
+**2026-12-24**: an open terminal goes on across a self-update on Linux: the
+same shell under the same session id, with its environment, directory and
+running program, and no output lost. The browser shows it as paused for the
+moment the daemon is away, then goes on in it.
 
 | Piece | Where |
 | --- | --- |
+| A session's one reader; output that waits for a subscriber | `internal/terminal/output.go` |
+| Handing sessions over, taking them over or back | `internal/terminal/handoff.go` (`hotswap.KindTerminal`) |
+| Which exits keep the sessions; closing the ones nobody comes back to | `internal/toolexec/daemonruntime/terminal_survive.go` |
 | The api-server subscribes the terminal again, once per new stream, with the same session id | `internal/toolexec/terminal_resubscribe.go` |
 | The gateway forwards a session once per stream, however often it is asked | `internal/toolexec/nats_bridge.go` (`terminalForwarders`) |
 | `resumable`, `paused`, `resumed` and `session_gone` on the websocket, and the window size sent again | `internal/handlers/terminal/terminal_ws.go`, `terminal_ws_resume.go` |
 | The paused card; no input is sent while paused; a new shell after 90s | `frontends/web/src/components/Terminal/Terminal.tsx` |
 
-Still to come is the daemon half: keeping the PTYs and their session ids across
-the exec.
+- **Output waits for a subscriber.** A pump belongs to the gateway stream its
+  subscribe came in on and stops with it, swap or not. What a program prints
+  meanwhile stays in the PTY; one that fills it blocks, as behind any slow
+  reader. A chunk (at most 4 KB) whose send failed is kept, crosses the exec
+  too, and comes first after the next subscribe.
+- **The PTY's master** is non-blocking, so a read can be stopped without losing
+  a byte. It crosses the exec as the background processes' pipes do. The
+  daemon holds no slave.
+- **The runtime that stops for a self-update leaves its sessions running.**
+  Every other exit ends them. After a failed exec the next runtime of the same
+  process has them again. The new image takes them over before it registers
+  with the gateway.
+- **The shell is reaped last**, once its output has been read, so one that
+  exits during the exec still ends with its output and exit code.
+- **A session nobody comes back to** is closed 3 minutes after the new stream
+  registered (`terminalClaimWait`): the browser's `terminal.close` finds no
+  daemon while it is away. Only sessions that crossed a swap, or a failed one,
+  and have had no subscriber since. An ordinary reconnect closes nothing.
+- **A subscribe to a session the daemon does not have** is answered with
+  `session not found`, and the browser opens a new shell. So it is for a
+  session the new image could not take over, whose shell is ended.
+- **A revert** gives the sessions back to a previous binary that takes them.
+  One from before 2026-12-24 is not offered them, and they end.
+
+**What still ends or is lost:**
+
+- A `credentials: none` terminal ends at the exec, with its sandbox's init
+  (`Session.SurvivesSelfUpdate` is the place to change that). While one is
+  open, typing in a terminal holds an install back as before.
+- On macOS every terminal ends, as before: the PTY library reads a master
+  blocking there on purpose (golang/go#22099, creack/pty#52), and a
+  non-blocking one is untested. Windows has no exec in place.
+- Output that the stream had taken and the gateway had not passed on when the
+  connection broke. The daemon has no acknowledgement for terminal output.
+- Typing while the daemon is away. The web client sends none while paused.
+- A new binary that crashes outright takes the terminals with it.
 
 Every self-update wait reads `upgradeDrain.now`, so the tests
 (`upgrade_self_test.go`) drive the idle time and deadlines on a fake clock.
