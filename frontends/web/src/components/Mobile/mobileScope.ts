@@ -15,6 +15,8 @@
  *   `/m/new?project=<id>`   the project a new chat starts in, as on desktop
  *                           `/new?project=`; it wins over `projects`, which
  *                           stays for Back to the list
+ *   `/m/new?chatGroup=<id>` the project group it starts on instead, picked
+ *                           there; with neither, the list's `group`
  *
  * So a reload, Back and a shared link show what the screen showed. The
  * stores follow the URL in one place, MobileScopeSync.
@@ -25,6 +27,7 @@ import { useSearch } from "@tanstack/react-router";
 
 import { useProjectGroups } from "@/hooks/project-group-queries";
 import { useProjects } from "@/hooks/project-queries";
+import { defaultChatScope } from "@/lib/chatScope";
 import { resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
 import { oneProjectOf } from "@/lib/urlState/shellScopeStore";
 import { lensKey, lensOfKey, lensOfSearch, projectsParam, scopeOfSearch, type ScopeLens, type ShellScope } from "@/lib/urlState/shellScope";
@@ -82,11 +85,30 @@ export function useMobileView(): MobileView {
   return useMobileViewOf(useSearch({ strict: false }) as SearchRecord);
 }
 
-/** `/m/new`'s `?project=`, if it names one (a lone numeric id arrives JSON-parsed). */
-export function newChatProjectParam(search: SearchRecord | null | undefined): string | undefined {
-  const raw = search?.project;
+/** An id `search` names under `key`, if any (a lone numeric id arrives JSON-parsed). */
+function idOf(search: SearchRecord | null | undefined, key: string): string | undefined {
+  const raw = search?.[key];
   const value = typeof raw === "number" ? String(raw) : raw;
   return typeof value === "string" && value ? value : undefined;
+}
+
+/** `/m/new`'s `?project=`, if it names one. */
+export function newChatProjectParam(search: SearchRecord | null | undefined): string | undefined {
+  return idOf(search, "project");
+}
+
+/**
+ * The project group a new chat starts on, or null for a project: the one
+ * picked on `/m/new` (`?chatGroup=`), else, unless a project was picked
+ * (`?project=`), the chat list's group, as the desktop composer defaults to
+ * the shell's (lib/chatScope defaultChatScope). A group the viewer does not
+ * see, or one with no project for them, is passed over once `groups` loads.
+ */
+export function newChatGroupOf(search: SearchRecord | null | undefined, groups: readonly ScopeGroup[] | undefined): string | null {
+  const lens = lensOfSearch(search);
+  const listed = newChatProjectParam(search) || lens?.kind !== "group" ? null : lens.groupId;
+  const scope = defaultChatScope({ shellGroupId: idOf(search, "chatGroup") ?? listed, groups, projectId: null });
+  return scope?.kind === "group" ? scope.groupId : null;
 }
 
 /**
