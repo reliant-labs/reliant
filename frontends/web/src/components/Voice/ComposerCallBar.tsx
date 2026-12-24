@@ -53,6 +53,14 @@ function CallBar({ chatId }: { chatId?: string | null }) {
   }, [here, arrived, setArrived]);
 
   const active = callActive(s.phase);
+  // Escape, where it may (lib/keyboard/contexts.ts, voice-call).
+  const { hangUp } = s;
+  useEffect(() => {
+    if (!active) return;
+    const end = () => void hangUp();
+    window.addEventListener("hang-up", end);
+    return () => window.removeEventListener("hang-up", end);
+  }, [active, hangUp]);
   // The app knows at once when the person shares it here; the call learns of the rest from the server.
   const shared = useChat(s.chatId ?? undefined).data?.visibility === ResourceVisibility.ORG || s.audience !== null;
   const problem = active ? null : problemOf(s);
@@ -60,7 +68,7 @@ function CallBar({ chatId }: { chatId?: string | null }) {
   const last = s.voice.partial || s.voice.transcript.at(-1)?.text;
 
   return (
-    <div className="mb-1 border-b border-border-subtle px-1 pb-2 pt-0.5" data-testid="voice-call-bar" role="region" aria-label="Voice call">
+    <div className="mb-1 border-b border-border-subtle px-1 pb-2 pt-0.5" data-testid="voice-call-bar" data-on-call={active} role="region" aria-label="Voice call">
       <div className="flex min-h-[32px] items-center gap-2 touch:min-h-[44px]">
         {problem ? (
           <CallProblemNotice s={s} problem={problem} />
@@ -77,7 +85,7 @@ function CallBar({ chatId }: { chatId?: string | null }) {
             {active && !s.chatId && last && <span className="min-w-0 flex-1 truncate text-ui text-muted-foreground">{last}</span>}
           </div>
         )}
-        {active ? <CallControls s={s} /> : <DismissCall s={s} />}
+        {active ? <CallControls s={s} escape /> : <DismissCall s={s} />}
       </div>
       {notes.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 pt-1">

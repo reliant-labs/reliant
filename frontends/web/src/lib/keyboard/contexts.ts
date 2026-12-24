@@ -34,10 +34,14 @@
  * disjoint and neither can silently swallow the other.
  */
 
+import { hasOpenEscapeLayer } from "../../hooks/useEscapeLayer";
+
 export const CONTEXTS = [
   // Innermost: transient surfaces that fully capture input while open.
   "modal",
   "slash-menu",
+  // A voice call in the composer on screen, which Escape may end.
+  "voice-call",
   // Editing surfaces.
   "monaco",
   "terminal",
@@ -111,6 +115,7 @@ export function detectActiveContexts(
     if (document.querySelector('[data-slash-menu-open="true"]')) {
       active.push("slash-menu");
     }
+    if (escapeHangsUp(target)) active.push("voice-call");
     if (chatOnScreen()) active.push("chat-view");
   }
 
@@ -129,6 +134,19 @@ export function detectActiveContexts(
 
   active.push("global");
   return sortByPrecedence(active) as ShortcutContext[];
+}
+
+/**
+ * Whether Escape may end the voice call: its composer is on screen with
+ * nothing typed, nothing is open that Escape would close, and the person is
+ * not in another field (a terminal, an editor, a search box).
+ */
+function escapeHangsUp(target: Element | null): boolean {
+  const bar = document.querySelector('[data-on-call="true"]');
+  if (!bar || hasOpenEscapeLayer()) return false;
+  const composer = bar.closest("[data-composer]");
+  if (composer?.querySelector("textarea")?.value) return false;
+  return !isEditableTarget(target) || !!composer?.contains(target);
 }
 
 /**

@@ -664,6 +664,17 @@ export const defaultShortcuts: Record<string, Omit<ShortcutDefinition, 'currentB
     handler: 'onDismissSlashMenu',
     allowInInput: true
   },
+  hangUp: {
+    id: 'hangUp',
+    name: 'Hang Up',
+    description: 'End the voice call in the chat on screen',
+    category: 'Chat Control',
+    defaultBinding: 'Escape',
+    defaultWebBinding: 'Escape',
+    context: 'voice-call',
+    handler: 'onHangUp',
+    allowInInput: true
+  },
   changeModel: {
     id: 'changeModel',
     name: 'Change Model',

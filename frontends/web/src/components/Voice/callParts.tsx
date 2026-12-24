@@ -17,6 +17,7 @@ import { useSurface } from "../../lib/surfaceContext";
 import { cn } from "../../lib/utils";
 import { resolveChat } from "../../hooks/chat-queries";
 import { openChat } from "../../store/openChat";
+import { useShortcutLabel } from "../../store/shortcutsStore";
 import { callProblem, formatClock, remainingNearLimit, type CallProblem } from "./callProblem";
 import { callActive, callLevel, useVoiceCallStore, type VoiceCallState } from "./voiceCallStore";
 
@@ -103,9 +104,11 @@ export function LevelMeter({ s }: { s: Pick<VoiceCallState, "phase" | "voice"> }
   );
 }
 
-/** Mute and Hang up. */
-export function CallControls({ s }: { s: VoiceCallState }) {
+/** Mute and Hang up; `escape`: here the shortcut hangs up too. */
+export function CallControls({ s, escape }: { s: VoiceCallState; escape?: boolean }) {
   const { muted } = s.voice;
+  const hangUpKey = useShortcutLabel("hangUp");
+  const desktop = useSurface() !== "mobile";
   return (
     <div className="flex shrink-0 items-center gap-1">
       <Tooltip content={muted ? "Unmute" : "Mute"} side="top" delay={300} triggerClassName="inline-flex">
@@ -120,7 +123,7 @@ export function CallControls({ s }: { s: VoiceCallState }) {
           {muted ? <MicOff className="h-4 w-4" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
         </button>
       </Tooltip>
-      <Tooltip content="Hang up" side="top" delay={300} triggerClassName="inline-flex">
+      <Tooltip content="Hang up" shortcut={escape && desktop && hangUpKey ? hangUpKey : undefined} side="top" delay={300} triggerClassName="inline-flex">
         <button
           type="button"
           onClick={() => void s.hangUp()}

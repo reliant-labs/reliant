@@ -325,6 +325,11 @@ describe("shortcut definitions", () => {
 
       expect(result.shortcut?.id).toBe("dismissSlashMenu");
     });
+
+    it("hangs up a call instead of stopping the response", () => {
+      const result = buildRegistry(MAC_DESKTOP).resolve("Escape", ["voice-call", "chat-input", "global"]);
+      expect(result.shortcut?.id).toBe("hangUp");
+    });
   });
 
   describe("Cmd+F", () => {

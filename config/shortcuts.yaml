@@ -73,7 +73,7 @@
 #   `context` names the focus surface where a shortcut applies. Resolution runs
 #   innermost-first, so an inner context shadows the same chord in an outer one
 #   and neither needs to know about the other. Valid values, innermost first:
-#     modal, slash-menu, monaco, terminal, chat-input, file-tree,
+#     modal, slash-menu, voice-call, monaco, terminal, chat-input, file-tree,
 #     workflow-canvas, right-sidebar, chat-view, global
 #   Defaults to `global`. `chat-view` is active while a workspace conversation
 #   is on screen, wherever focus is.
@@ -755,6 +755,19 @@ shortcuts:
     context: slash-menu
     allow_in_input: true
     handler: onDismissSlashMenu
+
+  # Escape hangs up a voice call whose own composer is on screen. The
+  # `voice-call` context is not there while something else would close on
+  # Escape, a draft is in the box, or the person types elsewhere
+  # (lib/keyboard/contexts.ts): then the key does what it always did.
+  - id: hangUp
+    name: Hang Up
+    description: End the voice call in the chat on screen
+    category: Chat Control
+    binding: Escape
+    context: voice-call
+    allow_in_input: true
+    handler: onHangUp
 
   # ==================================
   # Parameters
