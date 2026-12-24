@@ -42,7 +42,8 @@ import (
 //     handed to the new image, which takes it over (R5,
 //     shell/background_survive.go), so it never holds an update back. One
 //     that cannot survive it — on Windows, where there is no exec in place,
-//     every one; a credentials-none command — is never killed by an update,
+//     every one; a credentials-none command whose sandbox cannot cross
+//     (hotswap.CanHandOver) — is never killed by an update,
 //     with one exception: a RestartRequested of security or emergency
 //     urgency whose deadline has passed installs even while such processes
 //     run (they are stopped, as at any restart) and without waiting out the
@@ -51,14 +52,14 @@ import (
 //  3. Or install while busy, as soon as everything running crosses the swap
 //     (ready): every tool call and background process goes on in the new
 //     image, and no open terminal the swap would end was typed in for
-//     quietIdle. A terminal survives the swap (terminal_survive.go), except a
-//     credentials-none one, and any on macOS. Not before the gateway accepted
-//     this daemon.
+//     quietIdle. A terminal survives the swap (terminal_survive.go), except
+//     on macOS. Not before the gateway accepted this daemon.
 //  4. Or, when neither moment came within Host.AutoUpdateWithin (30 minutes
 //     by default) of the release becoming installable (staged, and past its
 //     soak), drain with work running that does not cross: an overdue install.
 //     It needs only that no background process the swap would stop is running
-//     and the same of terminals. It drains for up to selfOverdueDrain instead. 0 turns this and step 3 off.
+//     and the same of terminals. It drains for up to selfOverdueDrain
+//     instead. 0 turns this and step 3 off.
 //  5. Drain (UPDATING): new tool calls and daemon commands are refused with
 //     the code their senders re-send on after the restart, and running ones
 //     that cannot cross the swap (blockingWork) may finish: until

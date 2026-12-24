@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -166,8 +167,41 @@ func TestARevertToABinaryThatTakesNoCallsStopsThem(t *testing.T) {
 	assert.Equal(t, toolexec.ErrorCodeDaemonRestarted, heldResponse(t, carryingDaemon(t, data), "req-1").GetErrorCode())
 }
 
-// What cannot cross still holds the update back: a credentials-none command,
-// another tool, and any call of a daemon that does not update itself.
+// A credentials-none command whose sandbox cannot cross (this test binary does
+// not keep its main thread for them, as a daemon does) holds an update back. A
+// forced one stops it, and if the exec then fails its call is answered.
+func TestASandboxedCallThatCannotCrossIsAnswered(t *testing.T) {
+	testkit.Slow(t, "starts a command in the credential sandbox")
+	if !credsandbox.Enabled() {
+		t.Skip("this host does not allow the sandbox")
+	}
+	dir := t.TempDir()
+	d := carryingDaemon(t, t.TempDir())
+	command, started, _ := gatedCommand(dir, "call")
+	req := shellCall(t, "req-1", dir, command, true)
+	input := map[string]any{}
+	require.NoError(t, json.Unmarshal([]byte(req.GetToolInput()), &input))
+	input["credentials"] = "none"
+	raw, err := json.Marshal(input)
+	require.NoError(t, err)
+	req.ToolInput = string(raw)
+	run := d.prepareToolRequest(nil, req)
+	require.NotNil(t, run)
+	go run()
+	testkit.Eventually(t, "the command runs", func() bool {
+		_, err := os.Stat(started)
+		return err == nil
+	})
+	require.Equal(t, 1, d.blockingWork())
+
+	procs, takeBack := d.HandOff(true)
+	require.Empty(t, procs)
+	takeBack()
+	require.Equal(t, toolexec.ErrorCodeDaemonRestarted, heldResponse(t, d, "req-1").GetErrorCode())
+}
+
+// What cannot cross still holds the update back: another tool, and any call of
+// a daemon that does not update itself.
 func TestWhatDoesNotCrossHoldsAnUpdateBack(t *testing.T) {
 	d := carryingDaemon(t, t.TempDir())
 	for id, tool := range map[string]string{"r-1": tools.ViewToolName, "r-2": "mcp__x__y"} {

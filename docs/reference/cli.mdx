@@ -1397,11 +1397,11 @@ joins the pool "pipeline" as soon as it connects, with no one labelling it.
 RELIANT_DAEMON_LABELS (comma-separated) declares the same without the flag.
 
 --auto-update (RELIANT_DAEMON_AUTO_UPDATE) has the daemon install new signed
-releases by itself: it stages each one in the background and installs it at a
-quiet moment (no tool call running and no activity for ten minutes),
-restarting in place. Background processes keep running across the restart,
-and the new daemon goes on tracking them; it waits only for a credentials-none
-one, which cannot outlive the old daemon. Only a reliant nothing else owns does: one
+releases by itself: it stages each one in the background and installs it as
+soon as nothing running would notice, restarting in place. Running shell
+commands, background processes and, on Linux, terminals go on across it. It
+waits for what cannot: other tool calls, and on macOS a terminal used in the
+last ten minutes. Only a reliant nothing else owns does: one
 unpacked from a release archive into a directory you can write. The desktop
 app's, Homebrew's or a system package's is left to them, and the log says so.
 Off by default; 'reliant update' updates by hand.
@@ -1424,7 +1424,7 @@ reliant daemon start [flags]
 |------|------|---------|-------------|
 | `--account` | `string` | - | Account (user id) this daemon runs as; selects among several accounts on one server [env: RELIANT_INSTANCE_ACCOUNT] |
 | `--attach` | `string` | - | Once connected, link this folder (a checkout) as a project on this machine |
-| `--auto-update` | `bool` | - | Install new signed releases of reliant at quiet moments, restarting in place (a self-owned install only; off by default) [env: RELIANT_DAEMON_AUTO_UPDATE] |
+| `--auto-update` | `bool` | - | Install new signed releases of reliant by itself, restarting in place without interrupting running commands (a self-owned install only; off by default) [env: RELIANT_DAEMON_AUTO_UPDATE] |
 | `--data-dir` | `string` | - | Data directory (default: this instance's directory under ~/.reliant/instances) [env: DAEMON_DATA_DIR] |
 | `--grpc-url` | `string` | - | Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port) [env: DAEMON_GRPC_URL] |
 | `--label` | `key=value` | - | Durable machine label key=value, merged into this machine's labels on every connect (repeatable, or comma-separated; replaces RELIANT_DAEMON_LABELS). pool=`<name>` joins that machine pool |

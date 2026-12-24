@@ -115,8 +115,8 @@ Windows), the runtime:
    On a shared build box 25 of 26 installs declined for "a terminal was used"
    were such a connect. Background processes survive the exec
    (R5, below), so they do not hold an install back; the ones that cannot
-   (`SurvivesSelfUpdate` false: credentials-none commands) do, and the wait
-   never kills one.
+   (`SurvivesSelfUpdate` false: a credentials-none command whose sandbox could
+   not be started in the way that crosses) do, and the wait never kills one.
 3. **Or installs at once, when everything running can cross** (`ready`,
    **owner decision, 2026-12-24**): every running tool call and background
    process goes on in the new image, and so does every open terminal, or nobody
@@ -135,14 +135,15 @@ Windows), the runtime:
    this run, or its soak's end if later), the daemon installs without the
    idle time and with tool calls running. It still needs no background
    process running that the exec would stop, and, while a terminal is open
-   that the exec would end (`credentials: none`, or any on macOS), 10 minutes
-   without typing in one. Its drain
+   that the exec would end (any on macOS), 10 minutes without typing in one.
+   Its drain
    lasts up to `selfOverdueDrain` (10 minutes, the managed drain's cap D5)
    and ends as soon as nothing is left that has to finish here
    (`blockingWork`). Since 2026-12-24 a running shell command or `shell_wait`
    is not such work, whatever its length: it crosses the exec (below). What is
-   left is every other tool call, daemon commands and credentials-none
-   commands. If one of those is still running then, the install is
+   left is every other tool call and daemon commands, and a credentials-none
+   command whose sandbox could not be started in the way that crosses. If one
+   of those is still running then, the install is
    declined like any other and the daemon serves `selfOverdueRetry` (5
    minutes) before it drains again, doubling with each further decline up to
    `selfOverdueRetryMax` (30 minutes), so a machine whose commands outlast the
@@ -206,6 +207,7 @@ daemon hands those pipes to the next image inside the exec itself.
 | The handoff: format, descriptors, exec, restore | `internal/hotswap/hotswap.go` |
 | `Child`: a command whose output and exit status can move to the next image | `internal/hotswap/child.go` |
 | Who hands over what, at an update and at a revert | `internal/hotswap/owners.go`, `inherited.go` |
+| Credential sandboxes across the exec: the start thread, the liveness pipe | `internal/hotswap/inits.go` |
 | Background processes: hand off, take over | `internal/llm/tools/shell/background_survive.go` |
 | Processes an older release started (file-backed) | `internal/llm/tools/shell/background_legacy.go` |
 | Journal: pid, start time, pgid, cgroup | `internal/llm/tools/shell/background_journal.go` |
@@ -221,7 +223,9 @@ daemon hands those pipes to the next image inside the exec itself.
   other daemon is unchanged.
 - **Start gate**: the handoff first closes the manager's start gate. A start is
   then refused with `ErrRestartingForUpdate`, and closing waits for every start
-  already admitted, so the handoff misses none. A failed exec reopens it.
+  already admitted, so the handoff misses none. It waits 30 seconds at most:
+  a start stuck in the kernel must not hold an update for good. A failed exec
+  reopens it.
 - **Freeze** (`Child.Freeze`, inside the exec): this image stops reading and
   waiting. What it read is in the handoff, with unterminated lines; the rest
   stays in the pipe. A command that fills its pipe meanwhile blocks until the
@@ -239,11 +243,63 @@ daemon hands those pipes to the next image inside the exec itself.
   journal that lost its record, or cannot be used at all, loses no command. One
   that cannot be taken over is stopped, and its record says so.
 - **Failed exec**: the owners take everything back (`Child.Thaw`).
-- **Still stopped by the swap**: credentials-none commands. A foreground
-  command moved to the background crosses like any other background process
-  (2026-12-24). Terminals: see "Terminals across the exec".
+- **What a swap still stops**: credentials-none commands when the next image
+  cannot keep their sandbox (below). A foreground command moved to the
+  background crosses like any other background process (2026-12-24).
+  Terminals: see "Terminals across the exec".
 - **Normal stop and crash are unchanged**: `KillAllRunning` runs on every other
   exit, and after a crash the pipes break under what was left.
+
+### Credentials-none commands across the exec
+
+**Owner decision, 2026-12-24**: a `credentials: none` command survives the
+swap, still sandboxed and still without credentials. The rule of 2026-11-10,
+that such a command dies with the daemon, now holds for a stop and a crash
+only: the swap is the same process going on.
+
+The command runs under an init (`internal/credsandbox`) that ends itself, and
+everything in its sandbox, in two independent ways. Both took the exec for the
+daemon's death; both now cross it and still work in every image:
+
+- **The parent-death signal** is sent by the kernel when the *thread* that
+  forked the init ends, and execve ends every thread but the one calling it,
+  which becomes the main thread. So inits are forked, and the exec is made, on
+  the process's main thread. `main` keeps that thread for this and runs the
+  program on other ones (`hotswap.Main`). Another fixed thread would work for
+  one exec only: at the next one, or a revert, the inits' parent is the main
+  thread.
+- **The liveness pipe** hangs up when the process holding its write end is gone.
+  Both ends cross in the handoff, so the inits of every image watch one pipe.
+  An init used to look at it only while starting; it now watches it for as long
+  as its command runs, so the pipe alone is enough too.
+
+What follows:
+
+- **Starting one**: every command that `credsandbox.Wrap`, `WrapSecret` or
+  `WrapTerminal` may have rewritten is started with `credsandbox.Start(cmd)`, or
+  `proctree`'s `Tree.Start`, which calls it. The main thread is held only for
+  the fork and exec.
+- **Handing one over**: an owner asks `hotswap.CanHandOver(pid)` in its
+  `HandOff`, and stops the command when the answer is no. An init nobody hands
+  over is ended by the next image (`hotswap.Receive`): neither mechanism fired,
+  so it would otherwise run on.
+- **A stuck start** (a program on a file system that hangs) does not hold the
+  swap back: after 10 seconds the exec is made without the main thread and
+  without the pipe, and the credentials-none commands are stopped, as they all
+  were before. A start that finds the main thread busy that long runs on
+  another one, and its command does not cross.
+- **No leak**: a command inherits neither end. An init inherits the read end
+  only, and its command nothing above stderr.
+- macOS and Windows have no such sandbox. A credentials-none command there is
+  an ordinary child with a reduced environment, and crosses as one on macOS.
+
+| From | To | A credentials-none command or terminal |
+| --- | --- | --- |
+| a release without this | any | is stopped by the old release, as before |
+| one with it | an update | crosses |
+| an update | a revert to one with it | crosses back |
+| an update | a revert to one without it | is stopped |
+| any | an exec that fails | goes on |
 
 ### Tool calls across the exec
 
@@ -276,7 +332,7 @@ first run started it.
   recognised as running. A command that could not be taken over is stopped and
   answered as interrupted, outcome unknown, never run again.
 - **What the drain still waits for** (`blockingWork`): every other tool call,
-  credentials-none commands, and daemon commands, `exec.run` among them. An
+  and daemon commands, `exec.run` among them. An
   `exec.run` is not a tool call: its caller waits on one gateway connection, so
   after a reconnect its answer has nowhere to go. Agents' `shell` calls do not
   use it; `run_with_secrets` and the MCP connector's `run_command` do.
@@ -288,7 +344,9 @@ first run started it.
 The watchdog's exec (forge `BootOptions.Exec`) is `hotswap.RevertExec`, so a
 revert hands the commands back too. The handoff is versioned: a revert writes
 the version the previous binary wrote, and offers only the kinds it said it
-takes. A previous binary that wrote no handoff reads none: it gets back the
+takes. Whether it keeps credential sandboxes alive is one more entry of that
+list (`sandbox-init`), so a binary that does not is handed none. A previous
+binary that wrote no handoff reads none: it gets back the
 file-backed processes it started itself, through the journal, and commands the
 updated binary started are stopped.
 
@@ -343,10 +401,8 @@ moment the daemon is away, then goes on in it.
 
 **What still ends or is lost:**
 
-- A `credentials: none` terminal ends at the exec, with its sandbox's init
-  (`Session.SurvivesSelfUpdate` is the place to change that). While one is
-  open, typing in a terminal holds an install back as before.
-- On macOS every terminal ends, as before: the PTY library reads a master
+- On macOS every terminal ends, as before, and typing in one holds an install
+  back: the PTY library reads a master
   blocking there on purpose (golang/go#22099, creack/pty#52), and a
   non-blocking one is untested. Windows has no exec in place.
 - Output that the stream had taken and the gateway had not passed on when the

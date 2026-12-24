@@ -22,7 +22,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/hotswap"
+	"github.com/reliant-labs/reliant/internal/procledger"
 )
 
 // The test binary is every daemon image of these tests: imageEnv names the
@@ -355,6 +357,51 @@ func TestSessionsAreTakenBackWhenTheExecFails(t *testing.T) {
 	require.True(t, strings.HasSuffix(before.String()+after.String(), numbers(1, last)), "output lost, repeated or reordered")
 	_, err := m.CreateSession(t.TempDir(), "")
 	require.NoError(t, err)
+}
+
+// A credentials-none session crosses too, and the next image accounts its
+// sandbox's init again: unaccounted, it holds every worktree reclaim on the
+// machine for as long as the terminal is open.
+func TestACredentialsNoneSessionCrosses(t *testing.T) {
+	testkit.Slow(t, "starts a shell in the credential sandbox")
+	if !credsandbox.Enabled() {
+		t.Skip("this host does not allow the sandbox")
+	}
+	first := NewManager()
+	t.Cleanup(first.Cleanup)
+	s, err := first.CreateSessionWith(t.TempDir(), "", SessionOptions{CredentialsNone: true})
+	require.NoError(t, err)
+	require.True(t, credsandbox.IsInit(s.sandboxed), "the shell is not sandboxed")
+	require.True(t, s.SurvivesSelfUpdate())
+	pid := s.Process().Pid
+	accounted, ok := procledger.Lookup(pid)
+	require.True(t, ok)
+
+	// Twice: the second image hands it on as the first did.
+	for range 2 {
+		procs, _ := first.HandOff(true)
+		require.Len(t, procs, 1)
+		procledger.Forget(pid, accounted.Start) // the exec empties this process's memory
+		hotswap.Return(procs)
+		next := NewManager()
+		t.Cleanup(next.Cleanup)
+		next.AdoptInherited()
+		s, ok = next.GetSession(s.ID)
+		require.True(t, ok)
+		require.True(t, s.SurvivesSelfUpdate())
+		again, ok := procledger.Lookup(pid)
+		require.True(t, ok, "the next image does not account the init")
+		require.Equal(t, accounted, again)
+		first = next
+	}
+	on := newScreen()
+	subscribe(t, first, s, on)
+	typeLine(t, first, s, "echo ppid-$PPID; exit 4")
+	require.NoError(t, testkit.Receive(t, "the end of the session", on.ended))
+	require.Contains(t, on.String(), "ppid-1\r\n")
+	require.Equal(t, 4, s.ExitCode())
+	_, ok = procledger.Lookup(pid)
+	require.False(t, ok, "the ledger still has the ended init")
 }
 
 // What the next image does not take is closed, as before.

@@ -985,9 +985,9 @@ RELIANT_DAEMON_LABELS (comma-separated) declares the same without the flag.
 --auto-update (RELIANT_DAEMON_AUTO_UPDATE) has the daemon install new signed
 releases by itself: it stages each one in the background and installs it as
 soon as nothing running would notice, restarting in place. Running shell
-commands, background processes and, on Linux, terminals go on across it. It waits for what
-cannot: other tool calls, credentials-none commands, and a terminal used in the
-last ten minutes that would end (on macOS, any). Only a reliant nothing else owns does: one
+commands, background processes and, on Linux, terminals go on across it. It
+waits for what cannot: other tool calls, and on macOS a terminal used in the
+last ten minutes. Only a reliant nothing else owns does: one
 unpacked from a release archive into a directory you can write. The desktop
 app's, Homebrew's or a system package's is left to them, and the log says so.
 Off by default; 'reliant update' updates by hand.
