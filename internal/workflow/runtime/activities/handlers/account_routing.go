@@ -106,6 +106,9 @@ type AccountRouting struct {
 	// accounts to the person's own (§10). Optional: without it a call that
 	// would make that move waits, never asks and never spends.
 	Funding PersonalFundingStore
+	// Inbox tells the person's clients that the chat's question is gone
+	// without their answer. Optional: without it they find out on their next read.
+	Inbox UserRefetcher
 }
 
 func (r *AccountRouting) active() bool {

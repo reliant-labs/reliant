@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContentBlockType, DisplayStyle, MessageRole, MessageSchema } from "../../../gen/reliant/v1/chat_pb";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
 import type { Message } from "../../../types/chat";
+import { QuestionInfoSchema } from "../../../gen/reliant/v1/question_pb";
+import { answerQuestion } from "../../../hooks/question-queries";
+import { toast } from "sonner";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), useRouterState: () => "/chat/c1" }));
 vi.mock("../voiceCallRuntime", () => ({}));
@@ -17,7 +20,9 @@ vi.mock("../../../hooks/question-queries", () => ({ usePendingQuestions: () => (
 vi.mock("../../../hooks/chat-queries", () => ({ useChat: () => ({ data: undefined }), resolveChat: vi.fn(), getChatFromCache: vi.fn() }));
 vi.mock("../../../store/openChat", () => ({ openChat: vi.fn() }));
 
-const { CallButtons, CallStage } = await import("../CallScreen");
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+
+const { CallButtons, CallStage, CallQuestions } = await import("../CallScreen");
 const { ringState } = await import("../CallRings");
 const { lineAges } = await import("../CallLine");
 const { ComposerCallBar } = await import("../ComposerCallBar");
@@ -52,6 +57,42 @@ const STATES = [
 ] as const;
 
 describe("the call screen", () => {
+  it.each([false, true])("allows a failed answer to be retried (task: %s)", async (task) => {
+    const send = vi.mocked(answerQuestion).mockReset();
+    vi.mocked(toast.error).mockClear();
+    let reject!: (error: Error) => void;
+    send.mockImplementationOnce(() => new Promise<void>((_, fail) => { reject = fail; }));
+    send.mockResolvedValueOnce(undefined);
+    const questions = [create(QuestionInfoSchema, {
+      questionId: "q1",
+      metadata: JSON.stringify({ type: "ask_user", task, questions: [{ question: "Ready?", options: [{ label: "Yes", description: "" }] }] }),
+    })];
+    render(<CallQuestions layout={layout({ questions })} chatId="c1" />);
+    const submit = () => {
+      if (task) {
+        fireEvent.click(screen.getByRole("button", { name: /mark done/i }));
+      } else {
+        fireEvent.click(screen.getByText("Yes"));
+        fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+      }
+    };
+    const firstSubmit = screen.getByRole("button", { name: task ? /mark done/i : /submit/i });
+    submit();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(firstSubmit).toBeDisabled();
+    await act(async () => reject(new Error("Network unavailable")));
+    expect(toast.error).toHaveBeenCalledWith("Could not send your answer", { description: "Network unavailable" });
+    const retrySubmit = screen.getByRole("button", { name: task ? /mark done/i : /submit/i });
+    if (task) expect(retrySubmit).toBeEnabled();
+    else expect(screen.getByPlaceholderText("Or type your own answer...")).toBeEnabled();
+    submit();
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    const answer = { answers: [{ question: "Ready?", selected: [task ? "Done" : "Yes"] }] };
+    expect(send).toHaveBeenNthCalledWith(1, "c1", "q1", answer);
+    expect(send).toHaveBeenNthCalledWith(2, "c1", "q1", answer);
+    expect(retrySubmit).toBeDisabled();
+  });
+
   it.each(STATES)("%s %o: the shape and the word agree, and Hang up is there and works", (phase, voice, shape, word) => {
     for (const surface of ["desktop", "mobile"] as const) {
       const hangUp = vi.fn(async () => undefined);

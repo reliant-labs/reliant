@@ -19,7 +19,7 @@ import { Keyboard, Mic, MicOff, PhoneOff } from "lucide-react";
 import { toast } from "sonner";
 import { StreamingState, MessageRole } from "../../gen/reliant/v1/chat_pb";
 import { usePendingApprovals } from "../../hooks/approval-queries";
-import { answerQuestion, usePendingQuestions } from "../../hooks/question-queries";
+import { answerQuestion, usePendingQuestions, type QuestionInfo } from "../../hooks/question-queries";
 import { hasOpenEscapeLayer } from "../../hooks/useEscapeLayer";
 import { useSurface } from "../../lib/surfaceContext";
 import { cn } from "../../lib/utils";
@@ -305,24 +305,29 @@ export function CallEmpty({ layout }: { layout: CallScreenLayout }) {
  */
 export function CallQuestions({ layout, chatId }: { layout: CallScreenLayout; chatId: string }) {
   if (layout.cardsAway) return null;
-  return layout.questions.map((q) => {
-    const items = askUserQuestionItems(q.metadata);
-    if (!items) return null;
-    const task = isTaskAskUserMetadata(q.metadata);
-    const onSubmit = (answer: { answers: QuestionAnswer[] }) =>
-      void answerQuestion(chatId, q.questionId, answer).catch((err: unknown) => {
-        toast.error("Could not send your answer", { description: err instanceof Error ? err.message : String(err) });
-      });
-    return (
-      <section key={q.questionId} aria-label={task ? "To do for you" : "Question for you"} data-testid="call-question" className="mx-[var(--chat-gutter)] mb-2 max-h-[45dvh] shrink-0 overflow-y-auto rounded-xl border border-border bg-background p-4">
-        <p className="mb-2 flex items-center gap-2 text-meta text-muted-foreground">
-          <span className="size-2 rounded-full bg-warning" aria-hidden />
-          {task ? "To do for you" : "An agent has a question"}
-        </p>
-        {task ? <TaskPrompt tasks={items.map((i) => i.question)} onSubmit={onSubmit} /> : <QuestionPrompt inline questions={items} onSubmit={onSubmit} />}
-      </section>
-    );
-  });
+  return layout.questions.map((q) => <CallQuestion key={q.questionId} question={q} chatId={chatId} />);
+}
+
+function CallQuestion({ question: q, chatId }: { question: QuestionInfo; chatId: string }) {
+  // Both forms lock after submit; remount only the failed form to allow a retry.
+  const [attempt, setAttempt] = useState(0);
+  const items = askUserQuestionItems(q.metadata);
+  if (!items) return null;
+  const task = isTaskAskUserMetadata(q.metadata);
+  const onSubmit = (answer: { answers: QuestionAnswer[] }) =>
+    void answerQuestion(chatId, q.questionId, answer).catch((err: unknown) => {
+      toast.error("Could not send your answer", { description: err instanceof Error ? err.message : String(err) });
+      setAttempt((n) => n + 1);
+    });
+  return (
+    <section aria-label={task ? "To do for you" : "Question for you"} data-testid="call-question" className="mx-[var(--chat-gutter)] mb-2 max-h-[45dvh] shrink-0 overflow-y-auto rounded-xl border border-border bg-background p-4">
+      <p className="mb-2 flex items-center gap-2 text-meta text-muted-foreground">
+        <span className="size-2 rounded-full bg-warning" aria-hidden />
+        {task ? "To do for you" : "An agent has a question"}
+      </p>
+      {task ? <TaskPrompt key={attempt} tasks={items.map((i) => i.question)} onSubmit={onSubmit} /> : <QuestionPrompt key={attempt} inline questions={items} onSubmit={onSubmit} />}
+    </section>
+  );
 }
 
 /** What waits, in one row, while the phone's keyboard leaves no room for its card. */
