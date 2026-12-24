@@ -39,6 +39,9 @@ type Deps struct {
 	// is what the handlers call plus the roles of launch, threads, runs and
 	// the other callees they hand it to.
 	Repo Repository
+	// Locks are the run-control lock the handlers' runs take and the org
+	// lock their launches take (Locks, deps.go).
+	Locks Locks
 	// Chats reads a chat the caller may write, the owner check and the org
 	// check in one call (chataccess).
 	Chats chataccess.Service
@@ -135,6 +138,22 @@ type Deps struct {
 	// TriggerReads reads the launch event of an existing chat, for the restarts
 	// that rebuild its WorkflowInput.
 	TriggerReads TriggerReads
+	// Plans lists a chat's plans and copies them onto a branch
+	// (planning.Service).
+	Plans Plans
+
+	// Waits reads the waits whose results DeliverWaitResult brings into
+	// their chats, and records each delivery (WaitDeliveries, deps.go).
+	// Nil delivers nothing: DeliverWaitResult refuses, and a run
+	// ContinueQueued starts for a wait's result runs as the owner, as for
+	// any other message.
+	// forge:optional-dep
+	Waits WaitDeliveries
+	// PersonTurns reads when a person last spoke in a chat (PersonTurns,
+	// deps.go). Nil cannot tell, so a wait's result resumes its chat as the
+	// owner (fail closed: never the bot without proof no person spoke).
+	// forge:optional-dep
+	PersonTurns PersonTurns
 }
 
 // Temporal is the slice of the Temporal client the chat handlers use, and
@@ -178,11 +197,17 @@ func (d Deps) validateDeps() error {
 	if d.Repo == nil {
 		return fmt.Errorf("chat: Deps.Repo is required")
 	}
+	if d.Locks == nil {
+		return fmt.Errorf("chat: Deps.Locks is required")
+	}
 	if d.Writer == nil {
 		return fmt.Errorf("chat: Deps.Writer is required")
 	}
 	if d.TriggerReads == nil {
 		return fmt.Errorf("chat: Deps.TriggerReads is required")
+	}
+	if d.Plans == nil {
+		return fmt.Errorf("chat: Deps.Plans is required")
 	}
 	if d.Chats == nil {
 		return fmt.Errorf("chat: Deps.Chats is required")
@@ -288,6 +313,31 @@ func (s *Service) chats() chataccess.Service {
 		return fixtureChats(s.deps.Repo)
 	}
 	return s.deps.Chats
+}
+
+// fixtureLocks fills Locks for the tests, as fixtureChats fills Chats: nil in
+// every binary.
+var fixtureLocks func(Repository) Locks
+
+// locks is Deps.Locks; in this package's tests, a fixture that left it nil
+// gets the one fixtureLocks builds over its repository.
+func (s *Service) locks() Locks {
+	if s.deps.Locks == nil && fixtureLocks != nil {
+		return fixtureLocks(s.deps.Repo)
+	}
+	return s.deps.Locks
+}
+
+// isMockLocks reports Locks the harness filled with its generated mock and
+// no test programmed.
+func isMockLocks(v Locks) bool {
+	switch m := v.(type) {
+	case nil:
+		return true
+	case *MockLocks:
+		return m.LockChatRunControlFunc == nil && m.LockUserOrgsSharedFunc == nil
+	}
+	return false
 }
 
 // fixtureChatReads fills ChatRows and ChatViews for the tests (nil in every
@@ -409,11 +459,27 @@ func (s *Service) chatProjectStore() ChatProjects {
 	return s.deps.ChatProjects
 }
 
+// fixturePlans fills Plans for the tests (nil in every binary: validateDeps
+// refuses a nil one), as fixtureTriggerReads fills TriggerReads.
+var fixturePlans func(Repository, Plans) Plans
+
+// plans is Deps.Plans; in this package's tests a fixture that left it
+// unnamed (the harness's mock) reads and writes through its own repository.
+func (s *Service) plans() Plans {
+	if fixturePlans != nil {
+		return fixturePlans(s.deps.Repo, s.deps.Plans)
+	}
+	return s.deps.Plans
+}
+
 // New creates a new chat service instance with the supplied Deps.
 // Returns an error when validateDeps rejects a nil required field.
 func New(deps Deps) (*Service, error) {
 	if deps.Chats == nil && fixtureChats != nil {
 		deps.Chats = fixtureChats(deps.Repo)
+	}
+	if fixtureLocks != nil && isMockLocks(deps.Locks) {
+		deps.Locks = fixtureLocks(deps.Repo)
 	}
 	if fixtureQuestionResolver != nil && isMockResolver(deps.QuestionResolver) {
 		deps.QuestionResolver = fixtureQuestionResolver(deps.Repo)
@@ -447,7 +513,7 @@ func New(deps Deps) (*Service, error) {
 	}
 	return &Service{
 		deps:    deps,
-		runs:    runs.New(runs.Deps{Repo: deps.Repo, Chats: deps.ChatViews, Resolver: deps.QuestionResolver, Workflows: deps.Workflows, Questions: deps.Questions, Temporal: deps.Temporal, Pause: deps.Pause, Waits: deps.Backoff}),
+		runs:    runs.New(runs.Deps{Repo: deps.Repo, Locks: deps.Locks, Chats: deps.ChatViews, Resolver: deps.QuestionResolver, Workflows: deps.Workflows, Questions: deps.Questions, Temporal: deps.Temporal, Pause: deps.Pause, Waits: deps.Backoff}),
 		threads: threads.New(threads.Deps{Repo: deps.Repo, Chats: deps.Chats, Signaler: deps.Temporal, ToolCanceler: deps.Router}),
 	}, nil
 }
@@ -462,7 +528,7 @@ func New(deps Deps) (*Service, error) {
 // disagree.
 func (s *Service) launcher() *launch.Launcher {
 	s.launcherOnce.Do(func() {
-		s.launcherImpl = launch.New(launch.Deps{Store: s.deps.Repo, Chats: s.chatViews(), MachineBinding: s.chatRows(), Workflows: s.deps.Workflows, Worktrees: s.deps.Worktrees, Installs: s.deps.Repo, ProjectRows: s.deps.ProjectRows, TriggerEvents: s.deps.TriggerEvents, Projects: s.deps.Projects, Selections: s.deps.Selections, Threads: threads.New(threads.Deps{Repo: s.deps.Repo}), Temporal: s.deps.Temporal, Runs: s.runs, TaskQueue: workflow.SharedTaskQueue, Pinner: s.chatPinner()})
+		s.launcherImpl = launch.New(launch.Deps{Store: s.deps.Repo, Locks: s.locks(), Messages: s.deps.Writer, Chats: s.chatViews(), MachineBinding: s.chatRows(), Workflows: s.deps.Workflows, Worktrees: s.deps.Worktrees, Installs: s.deps.Repo, ProjectRows: s.deps.ProjectRows, TriggerEvents: s.deps.TriggerEvents, Projects: s.deps.Projects, Selections: s.deps.Selections, Threads: threads.New(threads.Deps{Repo: s.deps.Repo}), Temporal: s.deps.Temporal, Runs: s.runs, TaskQueue: workflow.SharedTaskQueue, Pinner: s.chatPinner()})
 	})
 	return s.launcherImpl
 }

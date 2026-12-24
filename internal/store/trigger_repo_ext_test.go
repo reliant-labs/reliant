@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -48,7 +49,7 @@ func TestTriggerQueries(t *testing.T) {
 	ctx := context.Background()
 	base := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
 	host := "build-box"
-	if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: "daemon-trg", UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: "daemon-trg", UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
 		t.Fatalf("UpsertDaemon: %v", err)
 	}
 
@@ -86,7 +87,7 @@ func TestTriggerQueries(t *testing.T) {
 	}
 
 	// Another project's trigger, for the project filter.
-	if err := env.Repo.CreateProject(ctx, &db.Project{ID: "proj-trg-2", Name: "second", Path: "/tmp/second", UserID: storetest.SeedUserID}); err != nil {
+	if err := store.InsertProject(ctx, env.Repo.ORM(), &db.Project{ID: "proj-trg-2", Name: "second", Path: "/tmp/second", UserID: storetest.SeedUserID}); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	c := newStoreTrigger("trg-c", "c", base.Add(2*time.Minute))
@@ -187,11 +188,51 @@ func TestTriggerQueries(t *testing.T) {
 	if creds, _ := store.GetTriggerWebhookCredentials(ctx, env.ORM, "trg-b"); creds.SecretSealed != nil || string(creds.TokenHash) != "hash" {
 		t.Fatalf("after clearing the secret = %+v, want hash kept and secret NULL", creds)
 	}
+	// A pending token is staged beside the current one, only when none is
+	// pending; promoting it is conditional on it still being the pending
+	// one; and any SetTriggerWebhookTokenHash clears it.
+	if staged, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("next"), []byte("sealed-next")); err != nil || !staged {
+		t.Fatalf("StageTriggerWebhookPendingToken = %v, %v; want staged", staged, err)
+	}
+	if staged, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("other"), []byte("sealed-other")); err != nil || staged {
+		t.Fatalf("StageTriggerWebhookPendingToken over a pending one = %v, %v; want not staged", staged, err)
+	}
+	if creds, _ := store.GetTriggerWebhookCredentials(ctx, env.ORM, "trg-b"); string(creds.TokenHash) != "hash" ||
+		string(creds.PendingTokenHash) != "next" || string(creds.PendingTokenSealed) != "sealed-next" {
+		t.Fatalf("after staging = %+v, want hash kept and the first staged token pending", creds)
+	}
+	if err := store.PromoteTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("other")); err != nil {
+		t.Fatalf("PromoteTriggerWebhookPendingToken(not pending): %v", err)
+	}
+	if creds, _ := store.GetTriggerWebhookCredentials(ctx, env.ORM, "trg-b"); string(creds.TokenHash) != "hash" || string(creds.PendingTokenHash) != "next" {
+		t.Fatalf("promoting a token that is not pending wrote %+v", creds)
+	}
+	if err := store.PromoteTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("next")); err != nil {
+		t.Fatalf("PromoteTriggerWebhookPendingToken: %v", err)
+	}
+	if creds, _ := store.GetTriggerWebhookCredentials(ctx, env.ORM, "trg-b"); string(creds.TokenHash) != "next" ||
+		creds.PendingTokenHash != nil || creds.PendingTokenSealed != nil {
+		t.Fatalf("after promoting = %+v, want hash next and pending NULL", creds)
+	}
+	if _, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("third"), []byte("s")); err != nil {
+		t.Fatalf("StageTriggerWebhookPendingToken: %v", err)
+	}
+	if err := store.SetTriggerWebhookTokenHash(ctx, env.ORM, "trg-b", []byte("hash")); err != nil {
+		t.Fatalf("SetTriggerWebhookTokenHash: %v", err)
+	}
+	if creds, _ := store.GetTriggerWebhookCredentials(ctx, env.ORM, "trg-b"); string(creds.TokenHash) != "hash" ||
+		creds.PendingTokenHash != nil || creds.PendingTokenSealed != nil {
+		t.Fatalf("after a rotation = %+v, want hash and no pending token", creds)
+	}
 	if def, _ := store.GetTrigger(ctx, env.ORM, "trg-b"); def.Name != "b" {
 		t.Fatalf("a credential write touched the definition: %+v", def)
 	}
 	for _, write := range []func() error{
 		func() error { return store.SetTriggerWebhookTokenHash(ctx, env.ORM, "missing", []byte("h")) },
+		func() error {
+			_, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "missing", []byte("h"), []byte("s"))
+			return err
+		},
 		func() error { return store.SetTriggerWebhookSecret(ctx, env.ORM, "missing", nil) },
 		func() error { _, err := store.GetTriggerWebhookCredentials(ctx, env.ORM, "missing"); return err },
 	} {

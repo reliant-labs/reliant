@@ -166,6 +166,9 @@ func rewriteMcpParams(tool string, schema *structpb.Struct, params map[string]*r
 		replaceWithAttachmentParam(parent, vendor, param, fa)
 		if i := slices.Index(order, vendor); top && i >= 0 {
 			order[i] = param
+			if p := fa.GetPathParam(); p != "" {
+				order = slices.Insert(order, i+1, p)
+			}
 		}
 	}
 	return order, nil
@@ -246,6 +249,18 @@ func checkAttachmentParam(where string, parent *structpb.Struct, at, vendor stri
 	case top && param == connectionParam:
 		return fmt.Errorf("%s: param %q: Reliant reserves it for the saved connection", where, param)
 	}
+	if pp := fa.GetPathParam(); pp != "" {
+		switch {
+		case !McpParamNamePattern.MatchString(pp):
+			return fmt.Errorf("%s: path_param %q must match %s", where, pp, McpParamNamePattern)
+		case pp == param:
+			return fmt.Errorf("%s: path_param %q is also the param; name the two differently", where, pp)
+		case pp == vendor || props[pp] != nil:
+			return fmt.Errorf("%s: path_param %q is already a property in %s", where, pp, at)
+		case top && pp == connectionParam:
+			return fmt.Errorf("%s: path_param %q: Reliant reserves it for the saved connection", where, pp)
+		}
+	}
 	for _, f := range []struct{ field, name string }{{"filename", fa.GetFilename()}, {"mime_type", fa.GetMimeType()}} {
 		switch {
 		case f.name == "":
@@ -267,7 +282,10 @@ func checkAttachmentParam(where string, parent *structpb.Struct, at, vendor stri
 }
 
 // replaceWithAttachmentParam swaps parent's vendor property for param, a
-// string that names a chat attachment, required where vendor was.
+// string that names a chat attachment, required where vendor was. With a
+// path_param, that string property is added beside it and the agent passes
+// one of the two, so the vendor property leaves required instead: neither is
+// required on its own (the executor refuses a call that sets both).
 func replaceWithAttachmentParam(parent *structpb.Struct, vendor, param string, fa *reliantv1.McpAttachmentParam) {
 	props := parent.GetFields()["properties"].GetStructValue()
 	delete(props.Fields, vendor)
@@ -275,10 +293,32 @@ func replaceWithAttachmentParam(parent *structpb.Struct, vendor, param string, f
 		"type":        structpb.NewStringValue("string"),
 		"description": structpb.NewStringValue(attachmentParamDescription(vendor, fa)),
 	}})
-	for _, v := range parent.GetFields()["required"].GetListValue().GetValues() {
+	pathParam := fa.GetPathParam()
+	if pathParam != "" {
+		props.Fields[pathParam] = structpb.NewStructValue(&structpb.Struct{Fields: map[string]*structpb.Value{
+			"type":        structpb.NewStringValue("string"),
+			"description": structpb.NewStringValue(pathParamDescription(vendor, param, fa)),
+		}})
+	}
+	required := parent.GetFields()["required"].GetListValue()
+	if required == nil {
+		return
+	}
+	kept := required.GetValues()[:0]
+	for _, v := range required.GetValues() {
 		if v.GetStringValue() == vendor {
+			if pathParam != "" {
+				continue
+			}
 			v.Kind = &structpb.Value_StringValue{StringValue: param}
 		}
+		kept = append(kept, v)
+	}
+	required.Values = kept
+	if len(kept) == 0 {
+		// An empty required list is valid JSON Schema, but some providers'
+		// tool schemas refuse it.
+		delete(parent.Fields, "required")
 	}
 }
 
@@ -286,6 +326,23 @@ func replaceWithAttachmentParam(parent *structpb.Struct, vendor, param string, f
 // takes, and that the bytes never pass through it.
 func attachmentParamDescription(vendor string, fa *reliantv1.McpAttachmentParam) string {
 	d := fmt.Sprintf("Id of a chat attachment (the user's upload; a file on the machine, via attach_file; or one from attachment.get, generate_image, …). Reliant reads its bytes and sends them as `%s`; never paste file contents here.", vendor)
+	if pp := fa.GetPathParam(); pp != "" {
+		d += fmt.Sprintf(" Pass this or `%s`, not both.", pp)
+	}
+	return d + attachmentFillsDescription(fa)
+}
+
+// pathParamDescription tells the agent what a path param takes: a file on
+// the chat's machine, read server-side like an attachment.
+func pathParamDescription(vendor, param string, fa *reliantv1.McpAttachmentParam) string {
+	d := fmt.Sprintf("Path of a file on this chat's machine: absolute, or relative to the chat's workspace. "+
+		"Reliant reads the file and sends its bytes as `%s`; never paste file contents here. Pass this or `%s`, not both.", vendor, param)
+	return d + attachmentFillsDescription(fa)
+}
+
+// attachmentFillsDescription names the sibling properties an attachment or
+// file fills when the agent leaves them empty, or "" when there are none.
+func attachmentFillsDescription(fa *reliantv1.McpAttachmentParam) string {
 	var fills []string
 	for _, n := range []string{fa.GetFilename(), fa.GetMimeType()} {
 		if n != "" {
@@ -294,9 +351,9 @@ func attachmentParamDescription(vendor string, fa *reliantv1.McpAttachmentParam)
 	}
 	switch len(fills) {
 	case 1:
-		d += " " + fills[0] + " defaults to the attachment's own."
+		return " " + fills[0] + " defaults to the attachment's or file's own."
 	case 2:
-		d += " " + fills[0] + " and " + fills[1] + " default to the attachment's own."
+		return " " + fills[0] + " and " + fills[1] + " default to the attachment's or file's own."
 	}
-	return d
+	return ""
 }

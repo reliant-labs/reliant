@@ -173,15 +173,9 @@ function StepRow({
           {noting ? <NoteEditor step={step} onClose={() => setNoting(false)} /> : step.note && <p className="mt-1 whitespace-pre-wrap rounded-md bg-surface-sunken px-2 py-1 text-xs text-ink">{step.note}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-0.5 max-sm:mt-1 max-sm:basis-full max-sm:pl-5">
-          <Button variant="ghost" size="xs" className={TAP} onClick={() => setNoting((v) => !v)} aria-label={`Note: ${step.title}`} aria-expanded={noting} disabled={busy}>
-            <StickyNote className="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button variant="ghost" size="xs" className={TAP} onClick={() => onMove(-1)} disabled={busy || first} aria-label={`Move up: ${step.title}`}>
-            <ArrowUp className="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button variant="ghost" size="xs" className={TAP} onClick={() => onMove(1)} disabled={busy || last} aria-label={`Move down: ${step.title}`}>
-            <ArrowDown className="size-3.5" aria-hidden="true" />
-          </Button>
+          <Button variant="ghost" size="xs" className={TAP} onClick={() => setNoting((v) => !v)} aria-label={`Note: ${step.title}`} aria-expanded={noting} disabled={busy} icon={<StickyNote />} />
+          <Button variant="ghost" size="xs" className={TAP} onClick={() => onMove(-1)} disabled={busy || first} aria-label={`Move up: ${step.title}`} icon={<ArrowUp />} />
+          <Button variant="ghost" size="xs" className={TAP} onClick={() => onMove(1)} disabled={busy || last} aria-label={`Move down: ${step.title}`} icon={<ArrowDown />} />
           <Button variant="ghost" size="xs" className={TAP} onClick={onSkip} disabled={busy || checked} aria-label={`${skipped ? "Unskip" : "Skip"}: ${step.title}`}>
             {skipped ? "Unskip" : "Skip"}
           </Button>

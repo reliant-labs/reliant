@@ -30,8 +30,14 @@ import {
   costTable,
   evalCurves,
   failureCards,
+  attemptGpus,
+  attemptNoun,
   filterRuns,
   groupRuns,
+  isRayRun,
+  rayPods,
+  runOrchestrator,
+  runOrchestrators,
   listKpis,
   lostToFailures,
   meshGrid,
@@ -51,11 +57,13 @@ const experiments = create(ListMlExperimentsResponseSchema, trainingAnswers.list
 describe("the list", () => {
   it("counts active runs, GPUs held now and failures in the week", () => {
     const k = listKpis(runs, NOW);
-    expect(k.activeRuns).toBe(2); // v3 (degraded) and sweep trial 3
-    expect(k.queuedRuns).toBe(1); // the DPO ablation
-    expect(k.gpusInUse).toBe(64 + 8 + 8); // v3 sft a3, the sweep trial, and eval-periodic holding its A100s
-    expect(k.failures7d).toBe(3); // v3: preemption, NCCL timeout, Xid (the cancelled trial is not a failure)
-    expect(k.restarts7d).toBe(3);
+    expect(k.activeRuns).toBe(3); // v3 (degraded), sweep trial 3 and priya's Ray cluster
+    expect(k.queuedRuns).toBe(2); // the DPO ablation and the RayJob Kueue holds
+    // v3 sft a3, the sweep trial, and eval-periodic holding its A100s; the running Ray cluster's 3 pods hold no GPU.
+    expect(k.gpusInUse).toBe(64 + 8 + 8);
+    // v3: preemption, NCCL timeout, Xid; reranker-distill-ray's first Ray cluster (the cancelled trial is not a failure).
+    expect(k.failures7d).toBe(4);
+    expect(k.restarts7d).toBe(4);
     // 24h: v3 sft a3 ran the whole day on 64 H100s; the sweep and eval-periodic add a little.
     expect(k.gpuHours24h).toBeGreaterThan(24 * 64);
     expect(k.usd24h).toBeGreaterThan(24 * 64 * 2.85);
@@ -95,9 +103,31 @@ describe("the list", () => {
     expect(filterRuns(runs, undefined, "maya sweep").length).toBe(4);
   });
 
+  it("filters and searches by orchestrator; a Ray run's attempts are Ray clusters", () => {
+    const ray = [RUNS.rayDistill.id, RUNS.rayEmbed.id, RUNS.rayDev.id, RUNS.rayTrain.id];
+    expect(filterRuns(runs, undefined, undefined, "RayCluster").map((r) => r.id)).toEqual([RUNS.rayDev.id]);
+    expect(filterRuns(runs, undefined, undefined, "RayJob").map((r) => r.id).sort()).toEqual([RUNS.rayDistill.id, RUNS.rayEmbed.id, RUNS.rayTrain.id].sort());
+    expect(filterRuns(runs, undefined, "rayjob").length).toBe(3);
+    expect(filterRuns(runs, undefined, undefined, "PyTorchJob").map((r) => r.id).sort()).toEqual([RUNS.v1.id, RUNS.reranker.id].sort());
+    expect(runs.filter(isRayRun).map((r) => r.id).sort()).toEqual([...ray].sort());
+    const distill = runs.find((r) => r.id === RUNS.rayDistill.id)!;
+    expect(runOrchestrators(distill)).toEqual(["RayJob"]);
+    expect(attemptNoun(distill)).toBe("Ray cluster");
+    expect(attemptNoun(run)).toBe("attempt");
+    expect(runOrchestrator(run)).toBe("JobSet · Job");
+    expect(rayPods(3)).toBe("1 head + 2 workers");
+    // An older control plane set only the deprecated run-level orchestrator.
+    expect(runOrchestrators(create(MlRunSchema, { orchestrator: "RayJob" }))).toEqual(["RayJob"]);
+    // A Ray attempt's world size is its pods; its GPUs are the cluster's.
+    const p = distill.phases[0];
+    expect(attemptGpus(distill, p, p.attempts[0])).toBe(4);
+    expect(p.attempts[0].worldSize).toBe(3);
+  });
+
   it("groups by experiment in the experiments' order", () => {
     const g = groupRuns(runs, experiments, "experiment");
-    expect(g.map((x) => x.label)).toEqual(["support-assistant-8b", "reranker"]);
+    // The Ray runs belong to no experiment: they group last, unlabelled.
+    expect(g.map((x) => x.label)).toEqual(["support-assistant-8b", "reranker", ""]);
     expect(groupRuns(runs, experiments, undefined)).toHaveLength(1);
   });
 

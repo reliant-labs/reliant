@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatactivity"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -46,8 +48,7 @@ type Chats interface {
 }
 
 // ChatActivity announces a chat's current activity to its watchers, after the
-// enclosing transaction commits. *db.Repo satisfies it until the chat update
-// emitters have their own package.
+// enclosing transaction commits. chatactivity.Service satisfies it.
 type ChatActivity interface {
 	EmitChatActivityIfChanged(ctx context.Context, chatID string) error
 }
@@ -75,9 +76,16 @@ func New(s Store, chats Chats, activity ChatActivity, updates Updates) *Service 
 }
 
 // NewFromRepo returns a Service over the repository's own questions, whose
-// updates publish through the repository's update notifiers.
-func NewFromRepo(r *db.Repo) *Service {
-	return New(store.NewQuestionExtStore(r.ORM()), store.NewChatsWithActivityExtStore(r.ORM()), r, r.UpdateWriter())
+// updates publish through the test database's publisher (db.TestDB.Pub): the tests' form.
+// Production passes the app's publisher (Publishing).
+func NewFromRepo(r chatupdates.Repository) *Service {
+	return Publishing(r, r.UpdatePublisher())
+}
+
+// Publishing returns a Service over h's questions, whose activity and updates
+// publish through pub once they commit.
+func Publishing(h chatupdates.Handle, pub core.UpdatePublisher) *Service {
+	return New(store.NewQuestionExtStore(h), store.NewChatsWithActivityExtStore(h), chatactivity.NewFromORM(h, h, pub), chatupdates.NewFromORM(h, h, pub))
 }
 
 // CreateQuestion stores question, announces its chat's activity (which cannot

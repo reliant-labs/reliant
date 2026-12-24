@@ -12,7 +12,10 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A child node's preset, applied at run time, is the run's machine's: the
@@ -28,9 +31,9 @@ func TestLoadPresetParams_ReadsTheRunsMachinesPreset(t *testing.T) {
 	userID, projectID := "user-"+uuid.NewString(), "project-"+uuid.NewString()
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	push := func(daemonID string, at time.Time, mode string) {
@@ -39,7 +42,7 @@ func TestLoadPresetParams_ReadsTheRunsMachinesPreset(t *testing.T) {
 		})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectPresetsJSON: pj, PushedAt: at,
 		}, true, nil)
 
@@ -50,13 +53,13 @@ func TestLoadPresetParams_ReadsTheRunsMachinesPreset(t *testing.T) {
 
 	chatOn := func(daemonID string) string {
 		id := "chat-" + uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, UserID: userID, ProjectID: projectID, Title: "run", State: db.ChatStateIdle,
 			ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
 		return id
 	}
-	load := NewLoadPresetParamsActivity(repo)
+	load := NewLoadPresetParamsActivity(catalogpintest.Repo(t, repo))
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	env.RegisterActivity(load.Execute)
 	mode := func(chatID string) any {

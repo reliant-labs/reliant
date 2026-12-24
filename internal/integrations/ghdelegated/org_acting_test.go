@@ -104,6 +104,20 @@ func TestOrgActingCredential_Refusals(t *testing.T) {
 			orgID: "org-1", connID: OrgAppConnectionID(4242), inst: &fakeInstallations{err: gitcredentialclient.ErrOwnerCannotPush},
 			wantCode: httpaction.CodeFailedPrecondition, wantText: "cannot push to acme/widgets", minted: true,
 		},
+		// A service account's refusals are final preconditions, never a
+		// transient "try again".
+		"service account: repository not listed": {
+			orgID: "org-1", connID: OrgAppConnectionID(4242), inst: &fakeInstallations{err: gitcredentialclient.ErrServiceAccountRepoNotAllowed},
+			wantCode: httpaction.CodeFailedPrecondition, wantText: "acme/widgets is not on this app's list", minted: true,
+		},
+		"service account: permission over the cap": {
+			orgID: "org-1", connID: OrgAppConnectionID(4242), inst: &fakeInstallations{err: gitcredentialclient.ErrServiceAccountPermissions},
+			wantCode: httpaction.CodeFailedPrecondition, wantText: "at most pull requests and issues at write", minted: true,
+		},
+		"service account: not its org's installation": {
+			orgID: "org-1", connID: OrgAppConnectionID(4242), inst: &fakeInstallations{err: gitcredentialclient.ErrServiceAccountOrgInstallationRequired},
+			wantCode: httpaction.CodeFailedPrecondition, wantText: "its own organization's GitHub App installation", minted: true,
+		},
 		// The org linked another installation that covers the repository: the
 		// step named 4242, so a token through 777 is not what it asked for.
 		"another installation covers the repository": {

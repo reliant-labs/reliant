@@ -10,7 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// DB is what the ledger needs of a test database: *db.Repo is one.
+// DB is what the ledger needs of a test database: *db.TestDB is one.
 type DB interface {
 	llmusage.TxRunner
 	ORM() *orm.Client

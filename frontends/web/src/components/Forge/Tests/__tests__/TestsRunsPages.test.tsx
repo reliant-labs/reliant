@@ -16,8 +16,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import { forgeConsoleTestsRunsSearchSchema } from "@/routeSchemas";
 
-import { FIXTURE_NOW, FIXTURE_PROJECT, fixtureTests, type FixtureTests, type TestsScenario } from "../fixtures";
-import { FIXTURE_PR_BRANCH, FIXTURE_PREVIEW_ENV_ID, FIXTURE_RUN_IDS } from "../runFlakeFixtures";
+import { FIXTURE_COMMIT, FIXTURE_NOW, FIXTURE_PROJECT, fixtureTests, type FixtureTests, type TestsScenario } from "../fixtures";
+import { FIXTURE_PR_BRANCH, FIXTURE_PR_COMMIT, FIXTURE_PREVIEW_ENV_ID, FIXTURE_RUN_IDS } from "../runFlakeFixtures";
 import { TestsRunPage, TestsRunView } from "../TestsRunPage";
 import { TestsRunsPage } from "../TestsRunsPage";
 import { renderRoutedPage, renderWithTests } from "./testsTestUtils";
@@ -94,7 +94,8 @@ describe("Tests › Runs: the full list", () => {
     expect(e2e).toHaveTextContent("e2e");
     expect(e2e).toHaveTextContent("CI");
     expect(e2e).toHaveTextContent("9f3c2a1");
-    expect(e2e).toHaveTextContent("main");
+    // A run on the default branch shows its sha alone: one line per row.
+    await waitFor(() => expect(within(e2e).queryByTestId(`tests-run-branch-${FIXTURE_RUN_IDS.e2e}`)).toBeNull());
     expect(e2e).toHaveTextContent("214 passed · 3 skipped");
     expect(e2e).toHaveTextContent("9m");
     expect(within(e2e).getByTestId(`tests-run-ci-${FIXTURE_RUN_IDS.e2e}`)).toHaveAttribute("href", "https://github.com/acme/shopfront/actions/runs/4411");
@@ -110,7 +111,7 @@ describe("Tests › Runs: the full list", () => {
 
     const failed = screen.getByTestId(`tests-run-row-${FIXTURE_RUN_IDS.branchUnit}`);
     expect(failed).toHaveTextContent("5 failed");
-    expect(failed).toHaveTextContent(FIXTURE_PR_BRANCH);
+    expect(within(failed).getByTestId(`tests-run-branch-${FIXTURE_RUN_IDS.branchUnit}`)).toHaveTextContent(FIXTURE_PR_BRANCH);
 
     expect(lastRunsRequest(api).filters).toEqual({});
   });
@@ -165,6 +166,39 @@ describe("Tests › Runs: filters held in the URL", () => {
 
     fireEvent.click(screen.getByTestId("tests-runs-filters-clear"));
     await waitFor(() => expect(search()).toEqual({}));
+  });
+
+  it("draws one commit's runs on a timeline above the list, and no timeline without a commit", async () => {
+    const { api } = renderRuns("report", `?commit=${FIXTURE_COMMIT}`);
+    const timeline = await screen.findByTestId("tests-timeline");
+    expect(lastRunsRequest(api).filters).toEqual({ gitCommit: FIXTURE_COMMIT });
+    for (const runId of [FIXTURE_RUN_IDS.unit, FIXTURE_RUN_IDS.integration, FIXTURE_RUN_IDS.e2e]) {
+      expect(within(timeline).getByTestId(`tests-timeline-row-${runId}`)).toHaveAttribute("href", `/forge/p/shopfront/tests/runs/${runId}`);
+    }
+    // e2e finished last.
+    expect(within(timeline).getByTestId("tests-timeline-critical")).toHaveTextContent("e2e");
+    expect(screen.getByTestId("tests-runs-list")).toBeInTheDocument();
+
+    const without = renderRuns("report", "?lane=unit");
+    await waitFor(() => expect(without.container.querySelector('[data-testid="tests-runs-list"]')).not.toBeNull());
+    expect(without.container.querySelector('[data-testid="tests-timeline"]')).toBeNull();
+  });
+
+  it.each([
+    [FIXTURE_COMMIT, "lane=unit", { lane: "unit" }],
+    [FIXTURE_PR_COMMIT, "status=failed", { outcome: "failed" }],
+    [FIXTURE_COMMIT, "source=ci", { source: "ci" }],
+    [FIXTURE_COMMIT, "branch=main", { branch: "main" }],
+    [FIXTURE_PR_COMMIT, "environment=pr-88", { environmentId: FIXTURE_PREVIEW_ENV_ID }],
+  ])("marks commit results narrowed by %s / %s as a subset, without a gate summary", async (commit, query, filters) => {
+    const { api } = renderRuns("report", `?commit=${commit}&${query}`);
+    const timeline = await screen.findByTestId("tests-timeline");
+    expect(lastRunsRequest(api).filters).toEqual({ gitCommit: commit, ...filters });
+    expect(within(timeline).getByTestId("tests-timeline-filtered")).toHaveTextContent("Filtered subset");
+    expect(within(timeline).queryByTestId("tests-timeline-summary")).not.toBeInTheDocument();
+    expect(within(timeline).queryByTestId("tests-timeline-span")).not.toBeInTheDocument();
+    expect(within(timeline).queryByTestId("tests-timeline-critical")).not.toBeInTheDocument();
+    expect(within(timeline).getAllByTestId(/^tests-timeline-row-/).length).toBeGreaterThan(0);
   });
 
   it("says when filters match nothing, and clears them", async () => {
@@ -261,6 +295,8 @@ describe("a run's page", () => {
     expect(facts).toHaveTextContent("5 failed");
     expect(within(facts).getByTestId("tests-run-ci")).toHaveAttribute("href", "https://github.com/acme/shopfront/actions/runs/4409");
     expect(within(facts).getByRole("link", { name: "1a2b3c4" })).toHaveAttribute("href", RUN_HREFS.runs({ commit: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d" }));
+    // The commit's lanes on a timeline: the Runs list filtered to the commit draws them.
+    expect(within(facts).getByTestId("tests-run-timeline")).toHaveAttribute("href", RUN_HREFS.runs({ commit: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d" }));
     expect(screen.getByTestId("tests-run-passed")).toHaveTextContent("806");
     expect(screen.getByTestId("tests-run-failed")).toHaveTextContent("5");
     expect(screen.getByTestId("tests-run-packages")).toHaveTextContent("41");

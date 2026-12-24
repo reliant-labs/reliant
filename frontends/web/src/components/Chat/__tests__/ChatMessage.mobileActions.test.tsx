@@ -184,36 +184,46 @@ describe("ChatMessage long-press actions (mobile)", () => {
   it.each([
     ["user", MessageRole.USER],
     ["assistant", MessageRole.ASSISTANT],
-  ] as const)("keeps %s prose selectable on mobile", (_n, role) => {
-    renderMobile(role);
-    const surface = messageSurface();
-    expect(surface.className).toContain("select-text");
-    expect(surface.className).not.toContain("touch-callout");
-  });
-
-  it("preserves the native context menu on prose", () => {
-    renderMobile(MessageRole.USER);
-    const surface = messageSurface();
-    const notPrevented = fireEvent.contextMenu(surface);
-    expect(notPrevented).toBe(true);
-  });
-
-  it("never clears selection or opens actions while holding prose", () => {
+  ] as const)("opens the actions sheet when %s prose is pressed and held", (_n, role) => {
     const removeAllRanges = vi.fn();
     const spy = vi
       .spyOn(window, "getSelection")
       .mockReturnValue({ removeAllRanges } as unknown as Selection);
     try {
-      renderMobile(MessageRole.USER);
-      fireEvent.touchStart(messageSurface(), touch(10, 10));
+      renderMobile(role);
+      const surface = messageSurface();
+      // The press, not iOS's own selection and callout, owns the gesture.
+      expect(surface.className).toContain("select-none");
+      expect(surface.className).toContain("touch-callout");
+      fireEvent.touchStart(surface, touch(10, 10));
       act(() => {
         vi.advanceTimersByTime(500);
       });
-      expect(removeAllRanges).not.toHaveBeenCalled();
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(removeAllRanges).toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByText("Branch in place")).toBeInTheDocument();
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("suppresses Android's own long-press menu on prose", () => {
+    renderMobile(MessageRole.USER);
+    expect(fireEvent.contextMenu(messageSurface())).toBe(false);
+  });
+
+  it("opens the sheet by long-press on a turn's earlier message, which has no actions button", () => {
+    render(
+      <SurfaceProvider surface="mobile">
+        <ChatMessage message={buildMessage(MessageRole.ASSISTANT)} chatId="chat-1" turnEnd={false} />
+      </SurfaceProvider>,
+    );
+    expect(screen.queryByRole("button", { name: "Message actions" })).not.toBeInTheDocument();
+    fireEvent.touchStart(messageSurface(), touch(10, 10));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("rates an answer from the sheet, as ai_feedback", () => {

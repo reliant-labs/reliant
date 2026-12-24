@@ -38,31 +38,31 @@
 
 import { useCallback, useMemo, type ReactNode } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { FlaskConical, Info, Lock } from "lucide-react";
+import { ArrowRight, FlaskConical, Info, Lock } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
 import Card from "@/components/forge-ui/card";
 import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
-import Link from "@/components/forge-ui/link";
-import Status from "@/components/forge-ui/status";
 import { AppScopeProvider } from "@/fixtures/scope";
 import { LIST_MAX_PROJECTS, useCoverage, useFlakyTestsAcross, useTestPortfolio, useTestRunsAcross, useTestsAcross } from "@/hooks/test-queries";
 import { testsErrorKind } from "@/services/controlPlane/tests/errors";
 import type { CoverageNode, CoverageTree, PortfolioCoverage, PortfolioProject, PortfolioTotals, TestDetail, TestFlake, TestPortfolio, TestRun } from "@/services/controlPlane/tests/types";
 
-import { AppTag, BlendHeader, GroupLink, useBlendScope, useFanOut, type BlendScope, type BlendedPageProps } from "../../Console/blend";
+import { AppTag, BlendHeader, blendTagged, GroupLink, GroupLinks, useBlendScope, useFanOut, type BlendScope, type BlendedPageProps } from "../../Console/blend";
+import { OneAppLink } from "../../Console/blend/oneApp";
+import ConsoleSection from "../../Console/parts/ConsoleSection";
+import StatStrip, { type StatCell } from "../../Console/parts/StatStrip";
 import { consolePath, flakyTestPath, testRunPath, testsPath, withSearch, type ConsolePage } from "../../Console/paths";
 import type { SeveralApp } from "../../Console/severalProjects";
-import { formatAgo, formatWhen } from "../../Observability/format";
 import { ObsLoadingRows, StateFrame } from "../../Observability/ObsStates";
 import { compactCount } from "../coverageModel";
 import { FLAKY_SEARCH_KEYS, FLAKY_STATE_FILTER_LABEL, pickFlakySearch, type FlakySearch } from "../flakyModel";
-import { coverageCounts, coverageName, rowsByProject } from "../portfolioModel";
+import { coverageCounts, coverageName, granularityWords, languageName, rowsByProject } from "../portfolioModel";
 import { activeRunsFilterCount, pickRunsSearch, runsFiltersOf, RUNS_SEARCH_KEYS, type RunsSearch } from "../runsModel";
 import { KIND_ICON, Meter } from "../TestsCoveragePage";
 import { FlakyListHead, FlakyRow, HostHealth, StateTabs, stateCounts, SummaryStrip } from "../TestsFlakyPage";
-import { formatPassRate, formatPercent, runSourceWords, runVerdict, shortSha } from "../testsModel";
-import { HEADLINE_LINK, HeadlineCell } from "../TestsOverviewPage";
+import { formatPassRate, formatPercent } from "../testsModel";
+import { lastRunCell, OVERVIEW_LIST_ROWS, SECTION_LINK } from "../TestsOverviewPage";
 import { RunsFilters, RunsTable } from "../TestsRunsPage";
 import { TestsError } from "../TestsStates";
 import { OverviewTestsCard } from "../surfaces/OverviewTests";
@@ -73,9 +73,6 @@ const TESTS_BLEND = { needsDeploy: false } as const;
 
 const RECORD_COMMAND = "reliant forge test run && reliant forge test report --upload";
 
-/** The Overview's latest runs, and its flaky tests: the head of each list, the rest one link away. */
-const OVERVIEW_RUNS = 8;
-const OVERVIEW_FLAKES = 6;
 /** The Coverage page's lowest-covered packages and files, across the apps. */
 const LOWEST_SHOWN = 20;
 
@@ -116,18 +113,6 @@ function useOwnSearch<S extends object>(keys: readonly string[]): (next: S) => v
         replace: true,
       } as never),
     [keys, navigate]
-  );
-}
-
-function Section({ title, action, testId, children }: { title: string; action?: ReactNode; testId: string; children: ReactNode }) {
-  return (
-    <section className="min-w-0 space-y-3" data-testid={testId} aria-label={title}>
-      <div className="flex min-h-7 flex-wrap items-center justify-between gap-3">
-        <h2 className="text-section text-ink">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
   );
 }
 
@@ -346,8 +331,20 @@ function useFlakeDetails(flakes: readonly TestFlake[]): ReadonlyMap<string, Test
 
 const flakeKey = (flake: TestFlake) => `${flake.project}/${flake.test.id}`;
 
-/** The flaky rows across apps, each tagged with its app and opening the test in it. */
-function FlakyRows({ rows, details, apps, now }: { rows: readonly TestFlake[]; details: ReadonlyMap<string, TestDetail>; apps: ReadonlyMap<string, SeveralApp>; now: number }) {
+/** The flaky rows across apps, each opening the test in its app; `tagged`: each tagged with its app (blendTagged). */
+function FlakyRows({
+  rows,
+  details,
+  apps,
+  tagged,
+  now,
+}: {
+  rows: readonly TestFlake[];
+  details: ReadonlyMap<string, TestDetail>;
+  apps: ReadonlyMap<string, SeveralApp>;
+  tagged: boolean;
+  now: number;
+}) {
   const topRate = Math.max(...rows.map((flake) => flake.score), 0);
   const tag = tagOf(apps);
   return (
@@ -361,7 +358,7 @@ function FlakyRows({ rows, details, apps, now }: { rows: readonly TestFlake[]; d
           href={flakyTestPath(flake.project, flake.test.id)}
           now={now}
           project={flake.project}
-          tag={tag(flake.project)}
+          tag={tagged ? tag(flake.project) : undefined}
         />
       ))}
     </ul>
@@ -389,7 +386,7 @@ export function TestsBlendedOverviewPage(props: BlendedPageProps) {
   const portfolio = useTestPortfolio(shown);
   return (
     <div className="min-w-0 space-y-6" data-testid="tests-blended">
-      <BlendHeader title="Tests" scope={scope} meta={<span className="text-meta text-ink-muted">each on its default branch</span>} />
+      <BlendHeader title="Tests" scope={scope} meta="each on its default branch" />
       {scope.shown.length === 0 || !shown ? (
         <NothingShown scope={scope} />
       ) : (
@@ -408,31 +405,35 @@ function OverviewBody({ data, scope, shown }: { data: TestPortfolio; scope: Blen
   const groupPath = useGroupPath(scope);
   // The answer's moment: relative times are measured from it, so they do not move as the page re-renders.
   const now = useMemo(() => (data ? Date.now() : 0), [data]);
+  const tagged = blendTagged(scope);
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <BlendedHeadline totals={data.totals} rows={rows} apps={apps} groupPath={groupPath} now={now} />
+        <BlendedHeadline totals={data.totals} rows={rows} apps={apps} tagged={tagged} groupPath={groupPath} now={now} />
         <NoRunsLine apps={noRuns} />
         <NotIncludedLine apps={notIncluded} />
       </div>
       {withRuns.length > 0 && (
         <>
-          <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Tests per app" data-testid="tests-blended-cards">
-            {withRuns.map((candidate) => (
-              <AppScopeProvider key={candidate.key} app={candidate.app}>
-                <OverviewTestsCard
-                  project={candidate.app}
-                  heading={<AppTag app={candidate} />}
-                  frame={(card) => (
-                    <Card className="min-w-0" data-testid={`tests-blended-card-${candidate.app}`}>
-                      {card}
-                    </Card>
-                  )}
-                />
-              </AppScopeProvider>
-            ))}
-          </section>
-          <LatestRuns shown={shown} scope={scope} apps={apps} groupPath={groupPath} />
+          {/* A card per app only across several: one app's card would repeat the headline above. */}
+          {tagged && (
+            <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Tests per app" data-testid="tests-blended-cards">
+              {withRuns.map((candidate) => (
+                <AppScopeProvider key={candidate.key} app={candidate.app}>
+                  <OverviewTestsCard
+                    project={candidate.app}
+                    heading={<AppTag app={candidate} />}
+                    frame={(card) => (
+                      <Card className="min-w-0" data-testid={`tests-blended-card-${candidate.app}`}>
+                        {card}
+                      </Card>
+                    )}
+                  />
+                </AppScopeProvider>
+              ))}
+            </section>
+          )}
+          <LatestRuns shown={shown} scope={scope} apps={apps} defaultBranch={(run) => rows.get(run.project)?.branch || undefined} groupPath={groupPath} />
           <LatestFlakes shown={shown} scope={scope} apps={apps} groupPath={groupPath} />
         </>
       )}
@@ -448,13 +449,21 @@ function newestRun(rows: ReadonlyMap<string, PortfolioProject>): TestRun | null 
   return newest;
 }
 
-/** "Go · statements 79.2%": one (language, granularity) as the server summed it. */
-function CoverageLine({ coverage }: { coverage: PortfolioCoverage }) {
-  return (
-    <span className="block" title={`${coverageCounts(coverage)} statements`}>
-      <span className="text-ink-muted">{coverageName(coverage)}</span> <span className="tabular-nums">{formatPercent(coverage.combined.percent)}</span>
-    </span>
-  );
+/**
+ * Every language's coverage as one figure: covered over counted, summed (a
+ * weighted rate, never an average of rates), and the unit it counts in.
+ * Null with nothing counted.
+ */
+export function combinedCoverage(coverage: readonly PortfolioCoverage[]): { percent: number; covered: number; statements: number; unit: string } | null {
+  let covered = 0;
+  let statements = 0;
+  for (const entry of coverage) {
+    covered += entry.combined.covered;
+    statements += entry.combined.statements;
+  }
+  if (statements === 0) return null;
+  const units = [...new Set(coverage.map((entry) => granularityWords(entry.granularity)))];
+  return { percent: (covered / statements) * 100, covered, statements, unit: units.join(" and ") };
 }
 
 /** The one-app Overview's headline over the group: every figure the server's (PortfolioTotals), the newest run the newest row's. */
@@ -462,109 +471,110 @@ function BlendedHeadline({
   totals,
   rows,
   apps,
+  tagged,
   groupPath,
   now,
 }: {
   totals: PortfolioTotals;
   rows: ReadonlyMap<string, PortfolioProject>;
   apps: ReadonlyMap<string, SeveralApp>;
+  tagged: boolean;
   groupPath: (page: ConsolePage) => string;
   now: number;
 }) {
   const run = newestRun(rows);
   const runApp = run ? apps.get(run.project) : undefined;
-  const verdict = run ? runVerdict(run) : null;
-  const ranMs = run ? (run.finishedMs ?? run.createdMs) : null;
-  const only = totals.coverage.length === 1 ? totals.coverage[0]! : null;
-  return (
-    <Card padding="none" data-testid="tests-blended-headline">
-      <div className="grid grid-cols-1 divide-y divide-border-subtle sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-        <HeadlineCell
-          label="Coverage"
-          testId="tests-blended-headline-coverage"
-          primary={totals.coverage.length <= 1}
-          figure={
-            totals.coverage.length === 0 ? (
-              "—"
-            ) : only ? (
-              formatPercent(only.combined.percent)
-            ) : (
-              <span className="block space-y-0.5 text-ui font-medium">
-                {totals.coverage.map((coverage) => (
-                  <CoverageLine key={`${coverage.lang}/${coverage.granularity}`} coverage={coverage} />
-                ))}
-              </span>
-            )
-          }
-        >
-          {only && (
-            <p>
-              {coverageName(only)} · {coverageCounts(only)}
+  const combined = combinedCoverage(totals.coverage);
+  // The run's link opens it in its app, alone (OneAppLink): every other link here stays in the group (GroupLinks).
+  const runCell = lastRunCell({ run, now, tag: tagged && runApp ? <AppTag app={runApp} /> : undefined });
+  const last: StatCell = !run
+    ? runCell
+    : {
+        ...runCell,
+        detail: (
+          <>
+            {runCell.detail}
+            <OneAppLink href={testRunPath(run.project, run.runId)} className={CELL_LINK}>
+              Open run
+              <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+            </OneAppLink>
+          </>
+        ),
+      };
+  const cells: StatCell[] = [
+    {
+      id: "coverage",
+      label: "Coverage",
+      hint: combined && totals.coverage.length > 1 ? "every language" : undefined,
+      figure: combined ? <span title={`${count(combined.covered)} / ${count(combined.statements)} ${combined.unit} covered`}>{formatPercent(combined.percent)}</span> : "—",
+      detail: (
+        <>
+          {totals.coverage.length > 0 && (
+            <p className="truncate" data-testid="tests-blended-coverage-languages">
+              {totals.coverage.length === 1
+                ? `${coverageName(totals.coverage[0]!)} · ${coverageCounts(totals.coverage[0]!)}`
+                : totals.coverage.map((coverage) => `${languageName(coverage.lang)} ${formatPercent(coverage.combined.percent)}`).join(" · ")}
             </p>
           )}
-          <p>
-            {totals.coverage.length === 0 ? "No report has coverage yet" : `${count(totals.projectsWithReport)} of ${plural(totals.projects, "app")} with a report`}
-          </p>
-          {totals.coverage.length > 0 && (
-            <GroupLink href={groupPath({ kind: "tests-coverage" })} className={HEADLINE_LINK}>
-              Browse coverage
-            </GroupLink>
-          )}
-        </HeadlineCell>
-        <HeadlineCell label="Pass rate" testId="tests-blended-headline-pass-rate" figure={totals.passRate === null ? "—" : formatPassRate(totals.passRate)}>
-          <p>{totals.passRateRuns > 0 ? `over the last ${plural(totals.passRateRuns, "run")} across the apps` : "No run judged yet"}</p>
-          <GroupLink href={groupPath({ kind: "tests-runs" })} className={HEADLINE_LINK}>
-            See runs
-          </GroupLink>
-        </HeadlineCell>
-        <HeadlineCell label="Flaky tests" testId="tests-blended-headline-flaky" figure={count(totals.flaky)}>
-          <p>
-            {count(totals.quarantined)} quarantined · {count(totals.suspected)} suspected
-          </p>
-          <GroupLink href={groupPath({ kind: "tests-flaky" })} className={HEADLINE_LINK}>
-            Triage
-          </GroupLink>
-        </HeadlineCell>
-        <HeadlineCell
-          label="Last run"
-          testId="tests-blended-headline-last-run"
-          figure={ranMs !== null ? <span title={formatWhen(ranMs, now)}>{formatAgo(ranMs, now)}</span> : "—"}
-        >
-          {run && verdict ? (
-            <>
-              <p className="flex flex-wrap items-center gap-1.5">
-                {runApp && <AppTag app={runApp} />}
-                <Status tone={verdict.tone} label={verdict.words} size="sm" />
-              </p>
-              <p>
-                {runSourceWords(run)} · {run.lane} · {run.branch || "no branch"} <code className="font-mono">{shortSha(run.gitCommit)}</code>
-              </p>
-              <Link href={testRunPath(run.project, run.runId)} className={HEADLINE_LINK}>
-                Open run
-              </Link>
-            </>
-          ) : (
-            <p>No run recorded</p>
-          )}
-        </HeadlineCell>
-      </div>
-    </Card>
+          <p>{totals.coverage.length === 0 ? "No report has coverage yet" : `${count(totals.projectsWithReport)} of ${plural(totals.projects, "app")} with a report`}</p>
+        </>
+      ),
+      link: totals.coverage.length > 0 ? { label: "Browse coverage", href: groupPath({ kind: "tests-coverage" }) } : undefined,
+    },
+    {
+      id: "pass-rate",
+      label: "Pass rate",
+      figure: totals.passRate === null ? "—" : formatPassRate(totals.passRate),
+      detail: <p>{totals.passRateRuns > 0 ? `over the last ${plural(totals.passRateRuns, "run")} across the apps` : "No run judged yet"}</p>,
+      link: { label: "See runs", href: groupPath({ kind: "tests-runs" }) },
+    },
+    {
+      id: "flaky",
+      label: "Flaky tests",
+      figure: count(totals.flaky),
+      detail: (
+        <p>
+          {count(totals.quarantined)} quarantined · {count(totals.suspected)} suspected
+        </p>
+      ),
+      link: { label: "Triage", href: groupPath({ kind: "tests-flaky" }) },
+    },
+    last,
+  ];
+  return (
+    <GroupLinks>
+      <StatStrip cells={cells} lead label="Test health across the apps" testId="tests-blended-headline" />
+    </GroupLinks>
   );
 }
 
-const RAIL_LINK = "no-color -mr-2 inline-flex h-7 items-center gap-1 rounded-md px-2 text-meta text-ink-muted hover:bg-ink/5 hover:text-ink";
+/** A cell's link drawn in its detail, as StatStrip draws its own (for a link that must leave the group). */
+const CELL_LINK = "inline-flex w-fit items-center gap-1 pt-1 text-meta font-medium text-primary-ink underline-offset-2 hover:underline";
 
 /** The newest runs across the apps: the head of the Runs page's list (the same read, so one cache entry). */
-function LatestRuns({ shown, scope, apps, groupPath }: { shown: readonly string[]; scope: BlendScope; apps: ReadonlyMap<string, SeveralApp>; groupPath: (page: ConsolePage) => string }) {
+function LatestRuns({
+  shown,
+  scope,
+  apps,
+  defaultBranch,
+  groupPath,
+}: {
+  shown: readonly string[];
+  scope: BlendScope;
+  apps: ReadonlyMap<string, SeveralApp>;
+  defaultBranch: (run: TestRun) => string | undefined;
+  groupPath: (page: ConsolePage) => string;
+}) {
   const list = useTestRunsAcross(shown);
   const rows = useHeldRuns(list.data?.pages, apps);
   const now = list.dataUpdatedAt;
   return (
-    <Section
+    <ConsoleSection
       title="Latest runs"
+      variant="bare"
       testId="tests-blended-latest-runs"
-      action={
-        <GroupLink href={groupPath({ kind: "tests-runs" })} className={RAIL_LINK}>
+      actions={
+        <GroupLink href={groupPath({ kind: "tests-runs" })} className={SECTION_LINK}>
           All runs
         </GroupLink>
       }
@@ -574,20 +584,21 @@ function LatestRuns({ shown, scope, apps, groupPath }: { shown: readonly string[
           <p className="text-ui text-ink-muted">No run recorded yet.</p>
         ) : (
           <RunsTable
-              rows={rows.slice(0, OVERVIEW_RUNS)}
-              envName={NO_ENV_NAMES}
-              runHref={(run) => testRunPath(run.project, run.runId)}
-              tag={(run) => tagOf(apps)(run.project)}
-              ariaLabel="Latest test runs across apps"
-              now={now}
-              hasMore={false}
-              loadingMore={false}
-              onLoadMore={() => undefined}
-              moreError={null}
-            />
+            rows={rows.slice(0, OVERVIEW_LIST_ROWS)}
+            envName={NO_ENV_NAMES}
+            runHref={(run) => testRunPath(run.project, run.runId)}
+            tag={blendTagged(scope) ? (run) => tagOf(apps)(run.project) : undefined}
+            defaultBranch={defaultBranch}
+            ariaLabel="Latest test runs across apps"
+            now={now}
+            hasMore={false}
+            loadingMore={false}
+            onLoadMore={() => undefined}
+            moreError={null}
+          />
         )}
       </ListState>
-    </Section>
+    </ConsoleSection>
   );
 }
 
@@ -595,14 +606,15 @@ function LatestRuns({ shown, scope, apps, groupPath }: { shown: readonly string[
 function LatestFlakes({ shown, scope, apps, groupPath }: { shown: readonly string[]; scope: BlendScope; apps: ReadonlyMap<string, SeveralApp>; groupPath: (page: ConsolePage) => string }) {
   const list = useFlakyTestsAcross(shown);
   const all = useHeldFlakes(list.data?.pages, apps);
-  const rows = useMemo(() => all.slice(0, OVERVIEW_FLAKES), [all]);
+  const rows = useMemo(() => all.slice(0, OVERVIEW_LIST_ROWS), [all]);
   const details = useFlakeDetails(rows);
   return (
-    <Section
+    <ConsoleSection
       title="Flaky tests"
+      variant="bare"
       testId="tests-blended-flaky"
-      action={
-        <GroupLink href={groupPath({ kind: "tests-flaky" })} className={RAIL_LINK}>
+      actions={
+        <GroupLink href={groupPath({ kind: "tests-flaky" })} className={SECTION_LINK}>
           Triage
         </GroupLink>
       }
@@ -615,11 +627,11 @@ function LatestFlakes({ shown, scope, apps, groupPath }: { shown: readonly strin
         ) : (
           <Card padding="none" className="overflow-hidden" data-testid="tests-blended-flaky-list">
             <FlakyListHead />
-            <FlakyRows rows={rows} details={details} apps={apps} now={list.dataUpdatedAt} />
+            <FlakyRows rows={rows} details={details} apps={apps} tagged={blendTagged(scope)} now={list.dataUpdatedAt} />
           </Card>
         )}
       </ListState>
-    </Section>
+    </ConsoleSection>
   );
 }
 
@@ -632,7 +644,7 @@ export function TestsBlendedCoveragePage(props: BlendedPageProps) {
   const portfolio = useTestPortfolio(shown);
   return (
     <div className="min-w-0 space-y-6" data-testid="tests-coverage-blended">
-      <BlendHeader title="Coverage" scope={scope} meta={<span className="text-meta text-ink-muted">the newest report on each app&apos;s default branch, generated code left out</span>} />
+      <BlendHeader title="Coverage" scope={scope} meta="the newest report on each app's default branch, generated code left out" />
       {scope.shown.length === 0 || !shown ? (
         <NothingShown scope={scope} />
       ) : (
@@ -665,27 +677,30 @@ function CoverageBody({ data, scope }: { data: TestPortfolio; scope: BlendScope 
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <Card padding="none" data-testid="tests-coverage-blended-totals">
-          <div className="grid grid-cols-1 divide-y divide-border-subtle sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-            {totals.coverage.map((coverage) => (
-              <HeadlineCell
-                key={`${coverage.lang}/${coverage.granularity}`}
-                label={coverageName(coverage)}
-                testId={`tests-coverage-blended-total-${coverage.lang}-${coverage.granularity}`}
-                primary
-                figure={formatPercent(coverage.combined.percent)}
-              >
-                <p>{coverageCounts(coverage)} covered</p>
-                <p>across {plural(coverage.projects, "app")}</p>
-              </HeadlineCell>
-            ))}
-            <HeadlineCell label="Apps with a report" testId="tests-coverage-blended-reported" figure={`${count(totals.projectsWithReport)} of ${count(totals.projects)}`} />
-          </div>
-        </Card>
+        <StatStrip
+          testId="tests-coverage-blended-totals"
+          label="Coverage across the apps"
+          cells={[
+            ...totals.coverage.map(
+              (coverage): StatCell => ({
+                id: `${coverage.lang}-${coverage.granularity}`,
+                label: coverageName(coverage),
+                figure: formatPercent(coverage.combined.percent),
+                detail: (
+                  <>
+                    <p>{coverageCounts(coverage)} covered</p>
+                    <p>across {plural(coverage.projects, "app")}</p>
+                  </>
+                ),
+              })
+            ),
+            { id: "reported", label: "Apps with a report", figure: `${count(totals.projectsWithReport)} of ${count(totals.projects)}` },
+          ]}
+        />
         <NoRunsLine apps={unreported} what="No coverage report yet" />
         <NotIncludedLine apps={notIncluded} />
       </div>
-      {reported.length > 0 && <LowestCovered apps={reported} />}
+      {reported.length > 0 && <LowestCovered apps={reported} tagged={blendTagged(scope)} />}
     </div>
   );
 }
@@ -699,8 +714,11 @@ function useRootCoverage(app: SeveralApp): { tree: CoverageTree | undefined; err
 
 type CoverageRow = { app: SeveralApp; node: CoverageNode; percent: number } & Record<string, unknown>;
 
-/** The lowest-covered packages and files across the apps (each app's own listing: no read takes several), each opening its app's tree there. */
-function LowestCovered({ apps }: { apps: readonly ReportApp[] }) {
+/**
+ * The lowest-covered packages and files across the apps (each app's own listing: no read takes several), each opening its app's tree there;
+ * `tagged`: an App column first (blendTagged).
+ */
+function LowestCovered({ apps, tagged }: { apps: readonly ReportApp[]; tagged: boolean }) {
   const fan = useFanOut(apps, useRootCoverage, { page: { kind: "tests-coverage" } });
   const failed = apps.filter((candidate) => !!fan.results.get(candidate.app)?.error && !fan.results.get(candidate.app)?.tree);
   const ranked = useMemo(() => {
@@ -714,7 +732,7 @@ function LowestCovered({ apps }: { apps: readonly ReportApp[] }) {
   }, [apps, fan.results]);
   const loading = apps.some((candidate) => fan.results.get(candidate.app)?.loading !== false);
   const columns: DataTableColumn<CoverageRow>[] = [
-    { key: "app", header: "App", render: (_, { app }) => <AppTag app={app} /> },
+    ...(tagged ? [{ key: "app", header: "App", render: (_: unknown, { app }: CoverageRow) => <AppTag app={app} /> } satisfies DataTableColumn<CoverageRow>] : []),
     {
       key: "name",
       header: "Package or file",
@@ -732,7 +750,7 @@ function LowestCovered({ apps }: { apps: readonly ReportApp[] }) {
     { key: "combined", header: "Combined", numeric: true, render: (_, { percent }) => <Meter percent={percent} color="--chart-1" label="Covered by any lane" /> },
   ];
   return (
-    <Section title="Lowest coverage" testId="tests-coverage-blended-lowest">
+    <ConsoleSection title="Lowest coverage" variant="bare" testId="tests-coverage-blended-lowest" bodyClassName="space-y-3">
       {fan.probes}
       <p className="text-meta text-ink-muted">
         Packages and files of every app&apos;s newest report, lowest first
@@ -758,7 +776,7 @@ function LowestCovered({ apps }: { apps: readonly ReportApp[] }) {
           />
         </Card>
       )}
-    </Section>
+    </ConsoleSection>
   );
 }
 
@@ -781,6 +799,9 @@ export function TestsBlendedRunsPage(props: BlendedPageProps) {
   const filters = useMemo(() => runsFiltersOf(undefined, search), [search]);
   const list = useTestRunsAcross(shown, filters);
   const rows = useHeldRuns(list.data?.pages, apps);
+  // Each app's default branch (the Overview's portfolio read, one cache entry): a run on it shows its sha alone.
+  const portfolio = useTestPortfolio(shown);
+  const branches = useMemo(() => rowsByProject(portfolio.data), [portfolio.data]);
   const totalCount = list.data?.pages[0]?.totalCount ?? null;
   const filterCount = activeRunsFilterCount(search);
   return (
@@ -789,7 +810,7 @@ export function TestsBlendedRunsPage(props: BlendedPageProps) {
         title="Runs"
         scope={scope}
         meta={
-          <span className="text-meta text-ink-muted" data-testid="tests-runs-blended-count">
+          <span data-testid="tests-runs-blended-count">
             {totalCount === null ? "newest first" : `${plural(totalCount, "run")}, newest first`}
           </span>
         }
@@ -821,7 +842,8 @@ export function TestsBlendedRunsPage(props: BlendedPageProps) {
                   rows={rows}
                   envName={NO_ENV_NAMES}
                   runHref={(run) => testRunPath(run.project, run.runId)}
-                  tag={(run) => tagOf(apps)(run.project)}
+                  tag={blendTagged(scope) ? (run) => tagOf(apps)(run.project) : undefined}
+                  defaultBranch={(run) => branches.get(run.project)?.branch || undefined}
                   ariaLabel="Recorded test runs across apps"
                   now={list.dataUpdatedAt}
                   hasMore={!!list.hasNextPage}
@@ -871,7 +893,7 @@ export function TestsBlendedFlakyPage(props: BlendedPageProps) {
   const now = list.dataUpdatedAt || Date.now();
   return (
     <div className="min-w-0 space-y-5" data-testid="tests-flaky-blended">
-      <BlendHeader title="Flaky tests" scope={scope} meta={<span className="text-meta text-ink-muted">failed and then passed on the same code, last 30 days</span>} />
+      <BlendHeader title="Flaky tests" scope={scope} meta="failed and then passed on the same code, last 30 days" />
       {scope.shown.length === 0 || !shown ? (
         <NothingShown scope={scope} />
       ) : (
@@ -900,7 +922,7 @@ export function TestsBlendedFlakyPage(props: BlendedPageProps) {
           ) : (
             <Card padding="none" className="overflow-hidden" data-testid="tests-flaky-blended-list">
               <FlakyListHead />
-              <FlakyRows rows={rows} details={details} apps={apps} now={now} />
+              <FlakyRows rows={rows} details={details} apps={apps} tagged={blendTagged(scope)} now={now} />
               <MoreButton
                 hasMore={!!list.hasNextPage}
                 loading={list.isFetchingNextPage}

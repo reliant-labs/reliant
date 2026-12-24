@@ -3,6 +3,8 @@ package toolexec
 import (
 	"context"
 	"fmt"
+
+	"github.com/reliant-labs/reliant/internal/db"
 )
 
 type daemonSelectorContextKey struct{}
@@ -43,6 +45,28 @@ func SendDaemonCommandForSelector(ctx context.Context, router DaemonRouter, user
 		return router.SendDaemonCommandToDaemon(ctx, userID, selector.ID, commandType, payload, timeoutMs)
 	}
 	return nil, fmt.Errorf("daemon router cannot resolve a daemon selector for %s", commandType)
+}
+
+// RecordedDaemonID is the one of a user's machines selector names by their
+// records, asleep or not: the default for nil, or the user's only machine. ""
+// when none matches or several do. Resolution fails for a sleeping machine;
+// this still says which one it is, so that what is remembered of it is not
+// taken for another's.
+func RecordedDaemonID(daemons []*db.Daemon, selector *DaemonSelector) string {
+	if selector == nil {
+		selector = userDefaultSelector(daemons)
+	}
+	id := ""
+	for _, d := range daemons {
+		if d == nil || !daemonRecordMatches(d, selector) {
+			continue
+		}
+		if id != "" {
+			return ""
+		}
+		id = d.ID
+	}
+	return id
 }
 
 // selectorDaemonResolver is implemented by routers that can resolve a selector

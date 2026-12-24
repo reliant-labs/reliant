@@ -78,7 +78,10 @@ const mockChatListData: Array<Record<string, unknown>> = [
   },
 ];
 
+vi.mock("../Phone/PhoneNavItem", () => ({ PhoneNavItem: () => null }));
+vi.mock("../../hooks/phone-queries", () => ({ usePhoneNeedsYou: () => 0 }));
 vi.mock("../../hooks/chat-queries", () => ({
+  useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
     data: {
       chats: mockChatListData,

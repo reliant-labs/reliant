@@ -21,6 +21,7 @@ import { useMemo } from "react";
 import type { DataTableColumn } from "@/components/forge-ui/data_table";
 import Status from "@/components/forge-ui/status";
 import { useReleaseTests } from "@/hooks/test-queries";
+import { cn } from "@/lib/utils";
 import { testsErrorKind } from "@/services/controlPlane/tests/errors";
 
 import { releaseTestsMark } from "./surfacesModel";
@@ -50,15 +51,26 @@ export function useReleaseTestsColumn<T extends { version: string }>(project: st
   );
 }
 
+/**
+ * Every state of the mark is one block flex line at the row's line height,
+ * its content centred on it: an inline-flex (or inline-block) sits on the
+ * cell's text baseline instead, below the neighbouring cells' centre line.
+ */
+export const RELEASE_TESTS_LINE = "flex h-5 items-center";
+
 export function ReleaseTestsMark({ project, version }: { project: string; version: string }) {
   const tests = useReleaseTests(project, version);
   if (tests.isLoading) {
-    return <span className="inline-block h-3 w-14 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" aria-label="Loading tests" data-testid={`release-tests-mark-${version}`} />;
+    return (
+      <span className={RELEASE_TESTS_LINE} aria-label="Loading tests" data-testid={`release-tests-mark-${version}`}>
+        <span className="h-3 w-14 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" aria-hidden="true" />
+      </span>
+    );
   }
   if (tests.error || !tests.data) {
     const kind = testsErrorKind(tests.error);
     return (
-      <span className="text-ink-muted" title={kind === "not-found" ? "No test record for this release" : "Its tests could not be read right now"} data-testid={`release-tests-mark-${version}`} data-state="error">
+      <span className={cn(RELEASE_TESTS_LINE, "text-ink-muted")} title={kind === "not-found" ? "No test record for this release" : "Its tests could not be read right now"} data-testid={`release-tests-mark-${version}`} data-state="error">
         —
       </span>
     );
@@ -66,13 +78,13 @@ export function ReleaseTestsMark({ project, version }: { project: string; versio
   const mark = releaseTestsMark(tests.data);
   if (tests.data.status === "unavailable" || !tests.data.report) {
     return (
-      <span className="text-ink-muted" title={mark.title} data-testid={`release-tests-mark-${version}`} data-state="unavailable">
+      <span className={cn(RELEASE_TESTS_LINE, "text-ink-muted")} title={mark.title} data-testid={`release-tests-mark-${version}`} data-state="unavailable">
         —<span className="sr-only"> {mark.title}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap" title={mark.title} data-testid={`release-tests-mark-${version}`} data-state={tests.data.status} data-tone={mark.tone}>
+    <span className={cn(RELEASE_TESTS_LINE, "gap-2 whitespace-nowrap")} title={mark.title} data-testid={`release-tests-mark-${version}`} data-state={tests.data.status} data-tone={mark.tone}>
       <Status tone={mark.tone} label={mark.words} hideLabel />
       <span className="tabular-nums text-ink">{mark.coverage ?? <span className="text-ink-muted">no coverage</span>}</span>
     </span>

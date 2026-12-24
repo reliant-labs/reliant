@@ -106,6 +106,13 @@ export interface AlertEvent {
   atMs: number;
 }
 
+/**
+ * One inbox entry: the deliveries of one Alertmanager notification group, from
+ * the first that fires to the one that resolves it. A repeat delivery updates
+ * the entry (receivedAtMs, deliveryCount) instead of adding one. The top-level
+ * fields summarize `alerts`: what they share, the highest severity, the
+ * earliest start.
+ */
 export interface Notification {
   id: string;
   envId: string;
@@ -115,8 +122,29 @@ export interface Notification {
   labels: Record<string, string>;
   annotations: Record<string, string>;
   startsAtMs: number | null;
+  /** The entry's latest delivery (last seen). */
   receivedAtMs: number;
   read: boolean;
+  /** The entry's alerts, firing first. Never empty. */
+  alerts: NotificationAlert[];
+  /** Alerts the latest delivery left out (Alertmanager's max_alerts). */
+  truncatedAlerts: number;
+  /** The entry's first delivery (first seen). */
+  firstReceivedAtMs: number;
+  deliveryCount: number;
+  endsAtMs: number | null;
+}
+
+/** One alert of an inbox entry, as its latest delivery reported it. */
+export interface NotificationAlert {
+  fingerprint: string;
+  status: "firing" | "resolved";
+  alertname: string;
+  severity: string;
+  labels: Record<string, string>;
+  annotations: Record<string, string>;
+  startsAtMs: number | null;
+  endsAtMs: number | null;
 }
 
 export interface NotificationList {

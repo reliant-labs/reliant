@@ -23,12 +23,12 @@ import (
 // and passes the client in), so a developer machine with it pointed at
 // PRODUCTION cannot turn a local-purge test into a real account-deletion RPC
 // against the live control plane.
-func newLocalOnlyAccountService(t *testing.T, repo *db.Repo) *Service {
+func newLocalOnlyAccountService(t *testing.T, repo *db.TestDB) *Service {
 	return NewTestAccount(t, WithAccountDeps(Deps{Purger: purgetest.New(t, repo)}))
 }
 
 // newAccountService builds the service against a scripted control plane.
-func newAccountService(t *testing.T, repo *db.Repo, cp ControlPlane) *Service {
+func newAccountService(t *testing.T, repo *db.TestDB, cp ControlPlane) *Service {
 	return NewTestAccount(t, WithAccountDeps(Deps{Purger: purgetest.New(t, repo), ControlPlane: cp}))
 }
 

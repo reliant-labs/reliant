@@ -1,6 +1,7 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies
+// Repository.
 package scenario
 
 import (
@@ -16,21 +17,25 @@ type ProjectReader interface {
 	GetProject(ctx context.Context, id string) (*db.Project, error)
 }
 
-// Repository is the slice of *db.Repo the scenario handlers use. The
-// last three feed workflowsource.Loader and launch, which resolve the
-// workflows a scenario runs.
+// Repository is what the scenario handlers read through the repository to
+// feed workflowsource.Loader and launch, which resolve the workflows a
+// scenario runs.
 type Repository interface {
-	GetWorkflowScenario(ctx context.Context, id string) (*db.WorkflowScenario, error)
-	ListWorkflowScenariosByDraft(ctx context.Context, workflowDraftID string) ([]*db.WorkflowScenario, error)
-	CreateWorkflowScenario(ctx context.Context, scenario *db.WorkflowScenario) error
-	UpdateWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error
-	DeleteWorkflowScenario(ctx context.Context, id string) error
-
 	GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error)
 
 	// Installs is each machine's checkout of the project and who owns each
 	// machine (projectcheckout.Resolve).
 	daemonplacement.Installs
+}
+
+// Scenarios is the workflow_scenarios rows the handlers find, list, write,
+// record results on and delete. store.WorkflowScenarioExtStore satisfies it.
+type Scenarios interface {
+	FindWorkflowScenario(ctx context.Context, id string) (*db.WorkflowScenario, error)
+	ListDraftWorkflowScenarios(ctx context.Context, draftID string) ([]*db.WorkflowScenario, error)
+	InsertWorkflowScenario(ctx context.Context, s *db.WorkflowScenario) error
+	RecordWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error
+	RemoveWorkflowScenario(ctx context.Context, id string) error
 }
 
 // Drafts is the caller's saved workflows, each read scoped to what the caller

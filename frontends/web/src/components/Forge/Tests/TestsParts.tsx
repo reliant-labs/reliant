@@ -9,21 +9,18 @@
 import { useState, type ReactNode } from "react";
 import { ExternalLink as ExternalIcon } from "lucide-react";
 
-import Card from "@/components/forge-ui/card";
 import { filterChipClass } from "@/components/forge-ui/filter_bar";
 import type { TestKey } from "@/services/controlPlane/tests/types";
 import { cn } from "@/lib/utils";
 
-/** A titled panel of a page: heading and an optional note on one line, then the body. */
+import ConsoleSection from "../Console/parts/ConsoleSection";
+
+/** A titled panel of a page: the console's one section card (ConsoleSection), its note quiet beside the heading. */
 export function Section({ title, note, testId, children, flush }: { title: string; note?: ReactNode; testId: string; children: ReactNode; flush?: boolean }) {
   return (
-    <Card padding="none" className="overflow-hidden" data-testid={testId}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 pb-2 pt-3">
-        <h2 className="text-section text-ink">{title}</h2>
-        {note && <p className="text-meta text-ink-muted">{note}</p>}
-      </div>
-      <div className={flush ? undefined : "px-4 pb-4"}>{children}</div>
-    </Card>
+    <ConsoleSection title={title} meta={note} testId={testId} flush={flush}>
+      {children}
+    </ConsoleSection>
   );
 }
 

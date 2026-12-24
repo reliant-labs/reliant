@@ -285,8 +285,10 @@ message VerifyDomainResponse {
 message CreateDomainBindingRequest {
   string domain_id = 1;
   string environment_id = 2;
-  // The workload or static-site name within the environment. Required
-  // unless redirect_to is set.
+  // The workload or static-site name within the environment, or "@status",
+  // the environment's public status page (served once the page is public
+  // and written; until then a domain already live keeps serving what it
+  // served). Required unless redirect_to is set.
   string target = 3;
   // Serve a 308 to this hostname instead of proxying to a target. Mutually
   // exclusive with target.

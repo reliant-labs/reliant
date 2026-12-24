@@ -37,6 +37,12 @@ func NewGitHubProvider(secret string) *GitHubProvider {
 // ID implements Provider.
 func (p *GitHubProvider) ID() string { return github.ProviderID }
 
+// AccessRouting implements AccessRouted: a repository event reaches a trigger
+// on its owner's grant alone. An installation is shared by an org, hosted
+// tokens have no connection row, and a GitHub connection records the user,
+// not the installation an event names.
+func (p *GitHubProvider) AccessRouting() AccessRouting { return AccessOnly }
+
 // Verify implements Provider: X-Hub-Signature-256 over the raw body, in
 // constant time. The legacy SHA-1 X-Hub-Signature is never accepted.
 func (p *GitHubProvider) Verify(_ context.Context, req *Request) error {

@@ -10,6 +10,7 @@ import { create } from "@bufbuild/protobuf";
 import { SettingSchema, type Setting } from "../gen/reliant/v1/settings_pb";
 import { deleteSetting as deleteStoredSetting, fetchSettings } from "../hooks/settings-queries";
 import { onAccountChange } from "../lib/auth/accountScopedState";
+import { currentSessionOwner, isCurrentSessionOwner, type SessionOwner } from "../lib/auth/sessionOwner";
 import { waitForConfig } from "../lib/configReady";
 import { logger } from "../lib/logger";
 import { applyRootFontSize, DEFAULT_FONT_SIZE } from "../lib/rootFontSize";
@@ -77,6 +78,9 @@ export class SettingsSyncService {
   // instead of filling the next user's cache with that user's settings.
   private generation = 0;
   private initListeners = new Set<() => void>();
+  // The user's own settings (no project's) as the startup load answered, for
+  // userSettingAtStartup. Null until that load succeeded.
+  private startup: { owner: SessionOwner; at: number; values: Map<string, string> } | null = null;
 
   /**
    * Initialize the settings sync service by loading all settings from the database
@@ -103,6 +107,7 @@ export class SettingsSyncService {
   reset(): void {
     this.generation++;
     this.settingsCache.clear();
+    this.startup = null;
     this.initialized = false;
     this.initPromise = null;
     this.settingsAppliedToDOM = false;
@@ -110,11 +115,13 @@ export class SettingsSyncService {
 
   private async doInitialize(): Promise<void> {
     const startedIn = this.generation;
+    const owner = currentSessionOwner();
 
     const attemptLoad = async (retryCount = 0): Promise<void> => {
       try {
         // Fetch all appearance settings from the database (via gRPC)
         logger.info('[SettingsSync] Fetching settings from database...');
+        const at = Date.now();
         const response = await fetchSettings();
         if (startedIn !== this.generation) return;
         
@@ -125,6 +132,11 @@ export class SettingsSyncService {
         for (const setting of settings) {
           this.settingsCache.set(setting.key, setting);
         }
+        this.startup = {
+          owner,
+          at,
+          values: new Map(settings.filter((s) => !s.projectId).map((s) => [s.key, s.value])),
+        };
         logger.info(`[SettingsSync] Cached ${this.settingsCache.size} settings in memory`);
 
         // Load appearance/toolcalls/notifications settings into localStorage (don't trigger sync back to DB)
@@ -416,9 +428,20 @@ export class SettingsSyncService {
   }
 
   /**
+   * The user's setting as the server answered at startup, kept current with
+   * this tab's writes, and when it was asked. Null when that load failed or has
+   * not answered, or was another account's: never "nothing stored".
+   */
+  userSettingAtStartup(key: string): { value: string | undefined; at: number } | null {
+    if (!this.startup || !isCurrentSessionOwner(this.startup.owner)) return null;
+    return { value: this.startup.values.get(key), at: this.startup.at };
+  }
+
+  /**
    * Update the in-memory cache entry for a setting (called after writes).
    */
   updateCache(key: string, value: string): void {
+    this.startup?.values.set(key, value);
     const existing = this.settingsCache.get(key);
     const now = new Date().toISOString();
     this.settingsCache.set(
@@ -433,6 +456,7 @@ export class SettingsSyncService {
    * Remove a setting from the in-memory cache.
    */
   removeFromCache(key: string): void {
+    this.startup?.values.delete(key);
     this.settingsCache.delete(key);
   }
 

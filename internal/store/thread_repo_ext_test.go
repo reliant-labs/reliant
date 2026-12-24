@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -71,10 +72,10 @@ func TestThreadQueries(t *testing.T) {
 		t.Fatalf("InsertThread(child) origin = %q, want node (it has a parent)", child.Origin)
 	}
 	// Written by the Repository.
-	if _, err := env.Repo.CreateThread(ctx, convThread("th-spawn", "th-chat", convStr("th-root"), core.ThreadOriginSpawn, base.Add(2*time.Minute))); err != nil {
+	if _, err := store.InsertThread(ctx, env.ORM, convThread("th-spawn", "th-chat", convStr("th-root"), core.ThreadOriginSpawn, base.Add(2*time.Minute))); err != nil {
 		t.Fatalf("Repo.CreateThread(spawn): %v", err)
 	}
-	if _, err := env.Repo.CreateThread(ctx, convThread("th-fork", "th-branch", convStr("th-root"), core.ThreadOriginFork, base.Add(3*time.Minute))); err != nil {
+	if _, err := store.InsertThread(ctx, env.ORM, convThread("th-fork", "th-branch", convStr("th-root"), core.ThreadOriginFork, base.Add(3*time.Minute))); err != nil {
 		t.Fatalf("Repo.CreateThread(fork): %v", err)
 	}
 
@@ -116,11 +117,6 @@ func TestThreadQueries(t *testing.T) {
 	if err != nil || fork.ID != "th-fork" || parentChat == nil || *parentChat != "th-chat" {
 		t.Fatalf("GetThreadWithParent(fork) = %v, %v, %v; want parent chat th-chat", fork, parentChat, err)
 	}
-	twinFork, twinParentChat, err := env.Repo.GetThreadWithParent(ctx, "th-fork")
-	if err != nil || *twinParentChat != *parentChat {
-		t.Fatalf("Repo.GetThreadWithParent = %v, %v, %v", twinFork, twinParentChat, err)
-	}
-	requireSameThread(t, "GetThreadWithParent", fork, twinFork)
 	if _, parentChat, err := store.GetThreadWithParent(ctx, env.ORM, "th-root"); err != nil || parentChat != nil {
 		t.Fatalf("GetThreadWithParent(root) parent chat = %v, %v; want nil", parentChat, err)
 	}
@@ -128,7 +124,7 @@ func TestThreadQueries(t *testing.T) {
 	lists := map[string][2]func() ([]*core.Thread, error){
 		"by conversation": {
 			func() ([]*core.Thread, error) { return store.ListThreadsByConversation(ctx, env.ORM, "th-chat") },
-			func() ([]*core.Thread, error) { return env.Repo.ListThreadsByConversation(ctx, "th-chat") },
+			func() ([]*core.Thread, error) { return store.ListThreadsByConversation(ctx, env.ORM, "th-chat") },
 		},
 		"children": {
 			func() ([]*core.Thread, error) { return store.ListChildThreads(ctx, env.ORM, "th-root") },
@@ -264,17 +260,17 @@ func TestThreadCascadeAndReap(t *testing.T) {
 	if th := mustThread(t, env, "t-cas-p"); th.Status != core.ThreadStatusRunning {
 		t.Fatalf("reaper touched a paused run's thread: %+v", th)
 	}
-	if again, err := env.Repo.ReapOrphanedThreads(ctx); err != nil || len(again) != 0 {
+	if again, err := rowreads.StatusesOf(env.Repo).ReapOrphanedThreads(ctx); err != nil || len(again) != 0 {
 		t.Fatalf("Repo.ReapOrphanedThreads(again) = %+v, %v; want none", again, err)
 	}
 
 	// The Repository's cascade (stop reason -> thread status) lands the same
 	// way through the store.
 	mustExecConv(t, env, `UPDATE threads SET status = 2, completed_at = NULL WHERE chat_id = 'cas-chat'`)
-	if err := env.Repo.CascadeTerminalStatusToThreadSubtree(ctx, "cas-mid", core.StopReasonFailed); err != nil {
+	if err := rowreads.StatusesOf(env.Repo).CascadeTerminalStatusToThreadSubtree(ctx, "cas-mid", core.StopReasonFailed); err != nil {
 		t.Fatalf("Repo.CascadeTerminalStatusToThreadSubtree: %v", err)
 	}
-	if err := env.Repo.CascadeTerminalStatusToThreadSubtree(ctx, "cas-root", core.StopReasonPaused); err != nil {
+	if err := rowreads.StatusesOf(env.Repo).CascadeTerminalStatusToThreadSubtree(ctx, "cas-root", core.StopReasonPaused); err != nil {
 		t.Fatalf("Repo.CascadeTerminalStatusToThreadSubtree(paused): %v", err)
 	}
 	var failed []string

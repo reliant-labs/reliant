@@ -124,7 +124,10 @@ func (r *Reclaimer) shedTree(ctx context.Context, full string, quiet time.Durati
 	if r.now().Sub(tree.newest) < quiet {
 		return 0, false
 	}
-	if r.ProcessUse(ctx, []string{full}) != nil {
+	// The inventory's own descriptors are open in full, and they are no use of
+	// it: a check that counts them refuses every tree. Anything else this
+	// process or another holds there still does.
+	if r.ProcessUse(withInspectionFiles(ctx, tree.inspectionFiles()), []string{full}) != nil {
 		return 0, false
 	}
 	if err := tree.remove(ctx, func() error { return ctx.Err() }); err != nil {

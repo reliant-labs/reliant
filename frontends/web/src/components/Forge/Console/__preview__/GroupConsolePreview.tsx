@@ -22,14 +22,17 @@
  *   …&devtools=0                                          without the harness's pickers (for screenshots)
  *
  * `scope` is `group` (default), `all` (`?projects=all`), or a comma list of
- * apps (`?projects=<ids>`). `path` opens any console path instead of a case.
+ * apps (`?projects=<ids>`), whose first app's console it opens: `scope=ledger,billing`
+ * is a group whose only deployed app is billing, seen from ledger's console. `path`
+ * opens any console path instead of a case.
  * Captured by e2e/group-console-shots.spec.ts.
  */
 
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useSearch } from "@tanstack/react-router";
 
-import { ForgeBrand } from "@/components/ForgeShell/ForgeBrand";
+import { ReliantCloudBrand } from "@/components/ForgeShell/ReliantCloudBrand";
+import { ScopeBreadcrumb } from "@/components/Layout/scope/ScopeBreadcrumb";
 import { AppShellFrame, type ShellNavProps } from "@/components/Layout/shell/AppShell";
 import { SidebarOrgRow, SidebarProjectLabel } from "@/components/Layout/sidebar/primitives";
 import { ShellNavColumn } from "@/components/Layout/sidebar/ShellNavColumn";
@@ -42,6 +45,7 @@ import { GROUP_WORLD_GROUP_ID, groupWorldPack, groupWorldProjectId, GROUP_WORLD_
 import { shopProject } from "@/fixtures/shop/workspace";
 import type { FixtureServeOptions } from "@/fixtures/preview";
 
+import { registerConsoleScopeBar } from "../consoleScopeBar";
 import { consolePath, withSearch, type ConsolePage } from "../paths";
 import { ConsoleFixturePreview, isDark, PreviewControls } from "../../__preview__/ConsoleFixturePreview";
 import { PREVIEW_NAV } from "../../__preview__/PreviewShellFrame";
@@ -98,7 +102,7 @@ function GroupNav({ pathname, search, onNavigate }: ShellNavProps) {
       header={
         <>
           <SidebarOrgRow>
-            <ForgeBrand />
+            <ReliantCloudBrand />
           </SidebarOrgRow>
           <SidebarProjectLabel name={shell.lensName ?? "All projects"} />
         </>
@@ -139,8 +143,12 @@ function scopeSearch(scope: string | undefined): Record<string, string> {
 
 export default function GroupConsolePreview() {
   const search = useSearch({ strict: false }) as PreviewSearch;
+  // The product's breadcrumb (the app's nav registers it: Layout/Sidebar.tsx): the group, then the page's app.
+  useEffect(() => registerConsoleScopeBar(ScopeBreadcrumb), []);
   const caseId = (search.case && search.case in GROUP_PAGES ? search.case : "overview") as GroupPageId;
-  const app = GROUP_WORLD_PROJECTS[0].name;
+  // The console's app: a listed scope's first (`scope=ledger,billing` opens ledger's console), else shop.
+  const listed = search.scope && search.scope !== "group" && search.scope !== "all" ? search.scope.split(",")[0]?.trim() : undefined;
+  const app = GROUP_WORLD_PROJECTS.find((candidate) => candidate.name === listed)?.name ?? GROUP_WORLD_PROJECTS[0].name;
   const path = useMemo(
     () => search.path ?? withSearch(consolePath(app, GROUP_PAGES[caseId]), { ...scopeSearch(search.scope), env: search.env ?? "prod", range: search.range, only: search.only }),
     [search.path, search.scope, search.env, search.range, search.only, caseId, app],

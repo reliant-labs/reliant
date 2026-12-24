@@ -168,3 +168,58 @@ func TestTestUploadScriptAlwaysAsksToUpload(t *testing.T) {
 		t.Errorf("no recorded run: want exit 0, a warning and no forge call; ok=%v:\n%s", ok, out)
 	}
 }
+
+// TestReleaseGateKeepsEveryPartsTestRuns: every release-gate part keeps the
+// runs it recorded for test-upload, not only the test parts. lint, generate,
+// webbuild and compile record their steps as lanes with no test results
+// (scripts/release-gate.sh record_step); a step that kept only go and web
+// dropped them before they reached the upload. The kept path is the private
+// checkout's run directory under the RELEASE_GATE_DIR the gate step sets.
+func TestReleaseGateKeepsEveryPartsTestRuns(t *testing.T) {
+	j := loadCIWorkflow(t).job(t, "release-gate")
+	parts := map[string]bool{}
+	include, _ := j.Strategy.Matrix["include"].([]any)
+	for _, e := range include {
+		if m, ok := e.(map[string]any); ok {
+			if p, ok := m["part"].(string); ok {
+				parts[p] = true
+			}
+		}
+	}
+	for _, p := range []string{"lint", "generate", "webbuild", "compile", "go", "web"} {
+		if !parts[p] {
+			t.Errorf("release-gate matrix has no part %q (has %v); this test pins that its runs are kept", p, parts)
+		}
+	}
+	var gate, keep *ciStep
+	for i := range j.Steps {
+		s := &j.Steps[i]
+		if strings.Contains(s.Run, "task release:gate") {
+			gate = s
+		}
+		if s.Name == "Keep the recorded test runs (main only)" {
+			keep = s
+		}
+	}
+	if gate == nil || keep == nil {
+		t.Fatalf("release-gate has no `task release:gate` step (%v) or no \"Keep the recorded test runs (main only)\" step (%v)", gate != nil, keep != nil)
+	}
+	// Pin the whole condition: main's pushes, every part. A part filter
+	// (matrix.part, matrix.label) drops the other parts' runs.
+	const mainOnly = "${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}"
+	if keep.If != mainOnly {
+		t.Errorf("Keep the recorded test runs if=%q, want %q: every part's runs, on main only", keep.If, mainOnly)
+	}
+	if !strings.HasPrefix(keep.Uses, "actions/upload-artifact@") {
+		t.Errorf("Keep the recorded test runs uses %q, want actions/upload-artifact", keep.Uses)
+	}
+	if name, _ := keep.With["name"].(string); name != "test-runs-${{ env.artifact }}" {
+		t.Errorf("Keep the recorded test runs artifact %q, want test-runs-${{ env.artifact }} (one per part and shard; test-upload downloads test-runs-*)", name)
+	}
+	if !strings.Contains(gate.Run, `RELEASE_GATE_DIR="${RUNNER_TEMP}/release-gate"`) {
+		t.Errorf("the release:gate step no longer sets RELEASE_GATE_DIR=${RUNNER_TEMP}/release-gate, where the kept path points:\n%s", gate.Run)
+	}
+	if path, _ := keep.With["path"].(string); path != "${{ runner.temp }}/release-gate/snap/.forge/tests/runs" {
+		t.Errorf("Keep the recorded test runs path %q, want the private checkout's runs, ${{ runner.temp }}/release-gate/snap/.forge/tests/runs", path)
+	}
+}

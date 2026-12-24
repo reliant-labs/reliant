@@ -9,10 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
-	"github.com/reliant-labs/reliant/internal/store"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -21,6 +17,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
@@ -40,10 +38,10 @@ func runSpawnStatus(t *testing.T, tool Tool, rc *rctx.ToolContext, params SpawnS
 // seedMessage creates the child thread's context window (if not already
 // present) and saves one message of the given role/content via
 // threads.Service, mirroring how real messages land during a spawn's run.
-func seedMessage(t *testing.T, repo *db.Repo, ctx context.Context, chatID, threadID string, role reliantv1.MessageRole, content string) {
+func seedMessage(t *testing.T, repo *db.TestDB, ctx context.Context, chatID, threadID string, role reliantv1.MessageRole, content string) {
 	t.Helper()
-	if _, err := repo.GetLatestContextWindow(ctx, threadID); err != nil {
-		_, cwErr := repo.CreateContextWindow(ctx, &db.ContextWindow{
+	if _, err := store.GetLatestContextWindow(ctx, repo.ORM(), threadID); err != nil {
+		_, cwErr := store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 			ID:       chatID + ":" + threadID + ":0",
 			ThreadID: threadID,
 			Sequence: 0,
@@ -138,7 +136,7 @@ func TestSpawnStatus_Listing_NoChildren_ReturnsFriendlyMessage(t *testing.T) {
 	createTestChat(t, repo, chatID)
 
 	threadID := uuid.New().String()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: threadID, ChatID: chatID, Origin: db.ThreadOriginMain,
 		Status: db.ThreadStatusRunning,
 	})

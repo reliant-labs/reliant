@@ -3,10 +3,11 @@ package worktreereclaim
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -46,6 +47,9 @@ import (
 // e.Lock afresh, and has the daemon's admission (r.Acquire is set).
 func (r *Reclaimer) finishDisposal(ctx context.Context, e *SweepEntry, q, orig, common string, m reclaimMarker) {
 	keep := func(reason HeldReason, why string) {
+		// Back of the queue: disposalTried orders the next pass by this.
+		now := time.Now()
+		_ = os.Chtimes(q+".disposing", now, now)
 		e.hold(reason, fmt.Sprintf("a deletion was interrupted at %s; what remains is kept there (%s), and all of it is in %s", q, why, m.Ref))
 	}
 	b, err := os.ReadFile(q + ".disposing")
@@ -72,100 +76,49 @@ func (r *Reclaimer) finishDisposal(ctx context.Context, e *SweepEntry, q, orig, 
 		return
 	}
 
-	paths := []string{q, orig}
-	lease, err := r.Acquire(ctx, paths)
-	if err != nil || lease == nil {
-		keep(ReasonInUse, admissionRefused("daemon work is running in it", err))
+	guard, err := r.guardReclaim(ctx, e.Key, q, orig)
+	if err != nil {
+		keep(ReasonInUse, err.Error())
 		return
 	}
-	acquired := time.Now()
-	defer func() { lease.Release() }()
-	var lastFull time.Time
-	var inspection []*os.File
-	check := func(force bool) error {
-		if !force && time.Since(lastFull) < fullCheckEvery {
-			return nil
-		}
-		if time.Since(acquired) > leaseRenewAfter {
-			lease.Release()
-			next, err := r.Acquire(ctx, paths)
-			if err != nil || next == nil {
-				return errors.New(admissionRefused("daemon work started in it", err))
-			}
-			lease, acquired = next, time.Now()
-		}
-		pctx := withInspectionFiles(ctx, inspection)
-		if err := lease.Check(pctx); err != nil {
-			return err
-		}
-		if err := r.ProcessUse(pctx, paths); err != nil {
-			return err
-		}
-		for _, p := range paths {
-			if h := r.inUse(ctx, Worktree{ID: e.Key, Path: p}, true); h != nil {
-				return errors.New(h.Detail)
-			}
-		}
-		lastFull = time.Now()
-		return nil
-	}
-	if err := check(true); err != nil {
+	defer guard.release()
+	if err := guard.check(ctx); err != nil {
 		keep(ReasonInUse, err.Error())
 		return
 	}
 
-	if reason, why := remainsOfCapture(ctx, q, capt); reason != "" {
-		keep(reason, why)
-		return
-	}
+	// The inventory and the git state are bound before the remains are
+	// compared with the capture: a change made while they are compared must
+	// not become the baseline.
 	tree, err := inspectRetirementTree(ctx, q)
 	if err != nil {
 		keep(ReasonUnverified, "what remains cannot be inventoried: "+err.Error())
 		return
 	}
 	defer tree.close()
-	inspection = append(inspection, tree.inspectionFiles()...)
-	gitState, err := inspectRetirementGitState(ctx, q, e.Key)
+	guard.pinned = tree.inspectionFiles()
+	admin := adminDir(q)
+	gitState, err := inspectRetirementGitState(ctx, q)
 	if err != nil {
 		keep(ReasonUnverified, err.Error())
+		return
+	}
+	if reason, why := remainsOfCapture(ctx, q, capt); reason != "" {
+		keep(reason, why)
 		return
 	}
 	if err := tree.validate(ctx); err != nil {
 		keep(ReasonRecentlyActive, "it changed while it was verified: "+err.Error())
 		return
 	}
-	if err := check(true); err != nil {
-		keep(ReasonInUse, err.Error())
-		return
-	}
-	stable := func() error {
-		if _, err := os.Lstat(orig); !os.IsNotExist(err) {
-			return errors.New("original path became occupied")
-		}
-		if time.Since(lastFull) < fullCheckEvery {
-			return nil // each entry is still checked against its inventory
-		}
-		if err := check(true); err != nil {
-			return err
-		}
-		info, err := inspectLock(ctx, q)
-		if err != nil || !info.Locked || info.Reason != reclaimingLock(e.Key, fence) {
-			return errors.New("the reclaim lock changed")
-		}
-		if s, err := inspectRetirementGitState(ctx, q, e.Key); err != nil || s != gitState {
-			return errors.New("its git state changed")
-		}
-		return nil
-	}
-	if err := tree.remove(ctx, stable); err != nil {
+	boundary := guard.boundary(ctx, orig, q, fence, Capture{Ref: capt.Ref, Commit: capt.Commit, CommonDir: common}, gitState)
+	if err := tree.remove(ctx, boundary); err != nil {
 		keep(ReasonQuarantined, "deletion stopped again: "+err.Error())
 		return
 	}
-	rctx := context.WithoutCancel(ctx)
-	_, _ = git(rctx, "", nil, "--git-dir="+common, "worktree", "unlock", q)
 	// The class the reclaim was decided on, as its capture records it.
 	e.Class, e.Outcome, e.FreedBytes, e.Reason = SweepClass(capt.Meta.Class), OutcomeReclaimed, tree.bytes, ""
-	if _, err := git(rctx, "", nil, "--git-dir="+common, "worktree", "remove", q); err != nil {
+	if err := retireReclaimed(context.WithoutCancel(ctx), common, admin, q, e.Key); err != nil {
 		e.Detail = fmt.Sprintf("an interrupted deletion was finished (captured at %s); its git registration was kept: %v", m.Ref, err)
 		return
 	}
@@ -175,6 +128,61 @@ func (r *Reclaimer) finishDisposal(ctx context.Context, e *SweepEntry, q, orig, 
 	removeEmptyQuarantine(q)
 	e.Detail = "an interrupted deletion was finished; captured at " + m.Ref + "; restore with: reliant worktree restore " + m.Ref + " --repo " + common
 	r.leaveTombstone(orig, e, m.Ref, common, "interrupted reclaim finished")
+}
+
+// recoverInterrupted settles what earlier passes' reclaims left behind
+// (needsRecovery), several at once, before anything else looks at their
+// repositories. In mode on an interrupted deletion is finished until finishBy.
+func (r *Reclaimer) recoverInterrupted(ctx context.Context, entries []SweepEntry, opts SweepOptions, dir string, finishBy time.Time) {
+	parked := interruptedOrder(entries)
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range min(sweepWorkerCount(opts.Pressure), len(parked)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				e, at := &entries[i], entries[i].Path
+				finish := opts.Mode == SweepOn && !opts.CaptureOnly && time.Now().Before(finishBy)
+				r.recoverReclaim(ctx, e, dir, finish)
+				if e.Outcome == OutcomeSweepHeld {
+					// Measured afresh: a deletion that stopped has shrunk it.
+					e.Bytes, _ = DirSize(ctx, at)
+				}
+			}
+		}()
+	}
+	for _, i := range parked {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+}
+
+// interruptedOrder is the entries that need recovery, the one longest untried
+// first: in a fixed order, the same few that could not finish used up every
+// pass, and 118 of 156 on one machine were not tried again (2026-12-22).
+func interruptedOrder(entries []SweepEntry) []int {
+	var parked []int
+	tried := map[int]time.Time{}
+	for i := range entries {
+		if needsRecovery(entries[i]) {
+			parked = append(parked, i)
+			tried[i] = disposalTried(entries[i].Path)
+		}
+	}
+	sort.SliceStable(parked, func(a, b int) bool { return tried[parked[a]].Before(tried[parked[b]]) })
+	return parked
+}
+
+// disposalTried is when the deletion of the checkout parked at q began or was
+// last tried; zero when none did.
+func disposalTried(q string) time.Time {
+	fi, err := os.Stat(q + ".disposing")
+	if err != nil {
+		return time.Time{}
+	}
+	return fi.ModTime()
 }
 
 // remainsOfCapture checks that the partly deleted checkout q holds nothing its

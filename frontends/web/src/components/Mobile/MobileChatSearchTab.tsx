@@ -16,6 +16,7 @@ import { Link } from "@tanstack/react-router";
 import { Loader2, MessageSquare, SearchX } from "lucide-react";
 import { useMobileChatScope } from "./mobileScope";
 import { useChatSearch } from "../../hooks/chat-pull-queries";
+import { ChatListFailed } from "../Layout/ChatListFailed";
 import { relativeTime } from "./relativeTime";
 import {
   MOBILE_PRIMARY_ACTION,
@@ -30,7 +31,7 @@ import { mobileChatPath, mobileNewChatPath } from "@/lib/paths";
 export function MobileChatSearchTab({ query }: { query: string }) {
   // The chat list's scope: the URL's one project (`?projects=`), or every project.
   const scope = useMobileChatScope();
-  const { results, isLoading, titleOnly } = useChatSearch(scope, query);
+  const { results, isLoading, titleOnly, listFailed, retry, retrying } = useChatSearch(scope, query);
   // The server search failed or timed out: these are title matches alone.
   const titleOnlyNotice = titleOnly && (
     <p role="status" className="px-4 pt-3 text-meta text-muted-foreground">
@@ -45,6 +46,8 @@ export function MobileChatSearchTab({ query }: { query: string }) {
       </div>
     );
   }
+
+  if (results.length === 0 && listFailed) return <ChatListFailed className="m-4" onRetry={retry} retrying={retrying} />;
 
   if (results.length === 0) {
     return query.trim() ? (

@@ -12,7 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func insertTestSpawnToolCall(t *testing.T, repo *Repo, id, chatID, threadID string, childWorkflowID *string, status core.ToolCallStatus) {
+func insertTestSpawnToolCall(t *testing.T, repo *TestDB, id, chatID, threadID string, childWorkflowID *string, status core.ToolCallStatus) {
 	t.Helper()
 	now := time.Now().UTC()
 	call := &ToolCall{
@@ -29,7 +29,7 @@ func insertTestSpawnToolCall(t *testing.T, repo *Repo, id, chatID, threadID stri
 	if status.IsTerminal() {
 		call.CompletedAt = &now
 	}
-	if err := repo.UpsertToolCall(context.Background(), call); err != nil {
+	if err := store.UpsertToolCall(context.Background(), repo.ORM(), call); err != nil {
 		t.Fatalf("insertTestSpawnToolCall(%s): %v", id, err)
 	}
 }
@@ -87,7 +87,7 @@ func TestListStrandedSpawnToolCalls(t *testing.T) {
 	insertTestWorkflowWithParent(t, repo, settledChild, chatID, nil, Completed())
 	insertTestSpawnToolCall(t, repo, "tc-settled", chatID, chatID, &settledChild, core.ToolCallStatusCompleted)
 	now := time.Now().UTC()
-	if err := repo.UpsertToolCallResult(ctx, chatID, &ToolCallResult{
+	if err := store.UpsertToolCallResult(ctx, repo.ORM(), chatID, &ToolCallResult{
 		ToolCallID: "tc-settled",
 		Content:    "the sub-agent's real answer",
 		CreatedAt:  now,

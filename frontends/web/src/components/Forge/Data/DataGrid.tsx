@@ -13,6 +13,9 @@
  *   - A cell opens a popover with its whole value (JSON pretty-printed) and
  *     Copy. A foreign-key cell's value is a link to the row it references.
  *   - A table with a primary key gives each row a link to its row page.
+ *   - A table some admin action names as its subject gives each row a menu of
+ *     those actions (behind ADMIN_ACTIONS_UI), each opening its form
+ *     prefilled from the row (Actions/RowActionDialog.tsx).
  */
 
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
@@ -51,6 +54,11 @@ import {
 } from "./dataUrl-model";
 import { FilterBar } from "./FilterBar";
 import { useBrowseTable } from "./useDataBrowser";
+import { useOfferedAdminActions } from "@/hooks/admin-action-queries";
+import type { AdminActionView } from "@/services/controlPlane/adminActions/adminActionsApi";
+import { RowActionDialog, type RowActionTarget } from "../Actions/RowActionDialog";
+import { RowActionsMenu } from "../Actions/RowActionsMenu";
+import { actionsForTable } from "../Actions/rowActionsModel";
 
 export interface DataGridProps {
   env: { id: string; name: string };
@@ -87,6 +95,10 @@ export function DataGrid({ env, database, table, tables, search, access, onSearc
   useEffect(() => {
     if (query.error && dataBrowserErrorKind(query.error) === "confirmation") onConfirmationLost();
   }, [query.error, onConfirmationLost]);
+
+  const offered = useOfferedAdminActions(env.id);
+  const rowActions = useMemo(() => actionsForTable(offered.actions, table), [offered.actions, table]);
+  const [acting, setActing] = useState<RowActionTarget | null>(null);
 
   const visible = visibleColumns(search, table);
   const sort = effectiveSort(search, table);
@@ -165,6 +177,8 @@ export function DataGrid({ env, database, table, tables, search, access, onSearc
             linkTo={linkTo}
             // A row opens on the grid's whole view, so the row page's Back returns to it.
             rowHref={(row) => linkTo(patchSearch(search, { row }))}
+            rowActions={rowActions}
+            onRowAction={(action, record, rowParam, truncatedColumns) => setActing({ action, record, rowParam, truncatedColumns })}
           />
           {page.truncated && (
             <p className="text-xs text-ink-muted" data-testid="data-page-cut">
@@ -185,6 +199,9 @@ export function DataGrid({ env, database, table, tables, search, access, onSearc
           onOffset={(next) => onSearch({ offset: next })}
           onSize={(next) => onSearch({ size: next })}
         />
+      )}
+      {acting && (
+        <RowActionDialog env={env} database={database} table={table} target={acting} releaseId={offered.releaseId} access={access} onClose={() => setActing(null)} />
       )}
     </section>
   );
@@ -253,6 +270,8 @@ function GridTable({
   onSort,
   linkTo,
   rowHref,
+  rowActions,
+  onRowAction,
 }: {
   env: { id: string; name: string };
   page: BrowsePage;
@@ -264,6 +283,9 @@ function GridTable({
   onSort: (column: string, additive: boolean) => void;
   linkTo: (target: DataSearch) => string;
   rowHref: (row: string) => string;
+  /** The admin actions each row offers; empty for none. */
+  rowActions: readonly AdminActionView[];
+  onRowAction: (action: AdminActionView, record: ReadonlyMap<string, DbCell>, rowParam: string | null, truncatedColumns: string[]) => void;
 }) {
   const [open, setOpen] = useState<OpenCell | null>(null);
   const meta = useMemo(() => new Map(table.columns.map((c) => [c.name, c])), [table.columns]);
@@ -273,6 +295,7 @@ function GridTable({
   const resultType = (name: string) => page.columns[index.get(name)!]?.pgType ?? "";
   const shown = visible.filter((name) => index.has(name));
   const hasKey = table.primaryKey.length > 0;
+  const lead = hasKey || rowActions.length > 0;
   const fkColumns = useMemo(() => new Set(table.foreignKeys.flatMap((fk) => fk.columns)), [table.foreignKeys]);
 
   const openCell = (event: MouseEvent<HTMLElement>, cell: Omit<OpenCell, "anchor">) => {
@@ -289,9 +312,9 @@ function GridTable({
       <table className="min-w-full border-separate border-spacing-0 text-sm" aria-label={qualifiedName(table)} aria-rowcount={-1}>
         <thead>
           <tr>
-            {hasKey && (
-              <th scope="col" className="sticky left-0 top-0 z-20 w-8 border-b border-border bg-surface">
-                <span className="sr-only">Open row</span>
+            {lead && (
+              <th scope="col" className={cn("sticky left-0 top-0 z-20 border-b border-border bg-surface", rowActions.length > 0 && hasKey ? "w-14" : "w-8")}>
+                <span className="sr-only">{rowActions.length > 0 ? "Row" : "Open row"}</span>
               </th>
             )}
             {shown.map((name) => {
@@ -340,18 +363,29 @@ function GridTable({
             const rowParam = hasKey ? rowParamOf(table, record) : null;
             return (
               <tr key={rowParam ?? rowIndex} className="group hover:bg-ink/5" data-testid="data-row">
-                {hasKey && (
+                {lead && (
                   <td className="sticky left-0 z-[1] h-8 border-b border-border/60 bg-surface px-1 group-hover:bg-surface-sunken">
-                    {rowParam !== null && (
-                      <Link
-                        href={rowHref(rowParam)}
-                        aria-label={`Open row ${table.primaryKey.map((k) => `${k} ${record.get(k)}`).join(", ")}`}
-                        className="flex h-6 w-6 items-center justify-center rounded text-ink-muted hover:bg-ink/5 hover:text-ink"
-                        data-testid="data-row-open"
-                      >
-                        <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    )}
+                    <div className="flex items-center gap-0.5">
+                      {rowParam !== null && (
+                        <Link
+                          href={rowHref(rowParam)}
+                          aria-label={`Open row ${table.primaryKey.map((k) => `${k} ${record.get(k)}`).join(", ")}`}
+                          className="flex h-6 w-6 items-center justify-center rounded text-ink-muted hover:bg-ink/5 hover:text-ink"
+                          data-testid="data-row-open"
+                        >
+                          <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Link>
+                      )}
+                      {rowActions.length > 0 && (
+                        <span data-testid="data-row-actions">
+                          <RowActionsMenu
+                            actions={rowActions}
+                            label={`Admin actions for ${hasKey ? table.primaryKey.map((k) => `${k} ${record.get(k)}`).join(", ") : `row ${rowIndex + 1}`}`}
+                            onPick={(action) => onRowAction(action, record, rowParam, page.columns.filter((_, i) => cutCells.has(i)).map((column) => column.name))}
+                          />
+                        </span>
+                      )}
+                    </div>
                   </td>
                 )}
                 {shown.map((name) => (

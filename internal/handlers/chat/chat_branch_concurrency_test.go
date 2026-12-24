@@ -16,10 +16,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // userStreamRaceRepo commits another write to the user's update stream from
@@ -28,7 +31,7 @@ import (
 // all the time.
 type userStreamRaceRepo struct {
 	Repository
-	real     *db.Repo
+	real     *db.TestDB
 	attempts atomic.Int32
 }
 
@@ -44,7 +47,7 @@ func (r *userStreamRaceRepo) CreateUserUpdate(ctx context.Context, update *db.Us
 			EntityID:   uuid.NewString(),
 			Data:       json.RawMessage(`{}`),
 		}
-		if err := r.real.CreateUserUpdate(context.Background(), other); err != nil {
+		if err := chatupdates.Over(r.real).CreateUserUpdate(context.Background(), other); err != nil {
 			return err
 		}
 	}
@@ -54,7 +57,7 @@ func (r *userStreamRaceRepo) CreateUserUpdate(ctx context.Context, update *db.Us
 // branchTestTime is a fixed instant for the rows these tests seed.
 var branchTestTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-func newBranchTestService(repo *db.Repo, role Repository) *Service {
+func newBranchTestService(repo *db.TestDB, role Repository) *Service {
 	return &Service{
 		deps: Deps{
 			Writer: testMessageWriter(repo), Repo: role, Chats: chataccesstest.For(repo),
@@ -62,18 +65,18 @@ func newBranchTestService(repo *db.Repo, role Repository) *Service {
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: &MockQuestions{}, Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
 		threads: threads.New(threads.Deps{Repo: role, Chats: chataccesstest.For(role), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), AmbientMemory: store.NewThreadExtStore(repo.ORM()), Signaler: nil, ToolCanceler: nil}),
 	}
 }
 
-func setupBranchProject(t *testing.T, repo *db.Repo, ctx context.Context) string {
+func setupBranchProject(t *testing.T, repo *db.TestDB, ctx context.Context) string {
 	t.Helper()
 	projectID := "test-project-branch-" + uuid.NewString()
 	now := branchTestTime
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Branch Project", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -97,7 +100,7 @@ func TestBranchChat_ConcurrentUserStreamWriteDoesNotAbortTheBranch(t *testing.T)
 	projectID := setupBranchProject(t, repo, ctx)
 	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
 
-	racing := &userStreamRaceRepo{Repository: rowreads.WithRepo(repo), real: repo}
+	racing := &userStreamRaceRepo{Repository: catalogpintest.Repo(t, repo), real: repo}
 	service := newBranchTestService(repo, racing)
 
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
@@ -128,14 +131,14 @@ func TestBranchChat_CopiesPlansAndTasksPending(t *testing.T) {
 	complexity := int32(reliantv1.PlanComplexity_PLAN_COMPLEXITY_SIMPLE)
 	older := &db.Plan{ID: uuid.NewString(), ThreadID: sourceChatID, Title: "older", Status: int32(db.PlanStatusCompleted), CreatedAt: base}
 	newer := &db.Plan{ID: uuid.NewString(), ThreadID: sourceChatID, Title: "newer", Description: &desc, Complexity: &complexity, Status: int32(db.PlanStatusActive), CreatedAt: base.Add(time.Minute)}
-	require.NoError(t, repo.CreatePlan(ctx, older))
-	require.NoError(t, repo.CreatePlan(ctx, newer))
+	require.NoError(t, planningtest.New(t, repo).CreatePlan(ctx, older))
+	require.NoError(t, planningtest.New(t, repo).CreatePlan(ctx, newer))
 	parent := &db.Task{ID: uuid.NewString(), PlanID: newer.ID, Title: "parent", Status: int32(db.TaskStatusCompleted), Position: 0}
-	require.NoError(t, repo.CreateTask(ctx, parent))
-	require.NoError(t, repo.CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: newer.ID, ParentTaskID: &parent.ID, Title: "child", Description: &desc, Status: int32(db.TaskStatusInProgress), Position: 1}))
-	require.NoError(t, repo.CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: older.ID, Title: "lone", Status: int32(db.TaskStatusCompleted), Position: 0}))
+	require.NoError(t, planningtest.New(t, repo).CreateTask(ctx, parent))
+	require.NoError(t, planningtest.New(t, repo).CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: newer.ID, ParentTaskID: &parent.ID, Title: "child", Description: &desc, Status: int32(db.TaskStatusInProgress), Position: 1}))
+	require.NoError(t, planningtest.New(t, repo).CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: older.ID, Title: "lone", Status: int32(db.TaskStatusCompleted), Position: 0}))
 
-	service := newBranchTestService(repo, rowreads.WithRepo(repo))
+	service := newBranchTestService(repo, catalogpintest.Repo(t, repo))
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
 		ChatId:    sourceChatID,
 		MessageId: msgID,
@@ -143,7 +146,7 @@ func TestBranchChat_CopiesPlansAndTasksPending(t *testing.T) {
 	require.NoError(t, err)
 	branchChatID := resp.Msg.Chat.Id
 
-	plans, err := repo.ListPlansByChatID(ctx, branchChatID)
+	plans, err := planningtest.New(t, repo).ListPlansByChatID(ctx, branchChatID)
 	require.NoError(t, err)
 	require.Len(t, plans, 2)
 	// Newest first, as in the source.
@@ -159,7 +162,7 @@ func TestBranchChat_CopiesPlansAndTasksPending(t *testing.T) {
 	require.Equal(t, desc, *plans[0].Description)
 	require.Equal(t, complexity, *plans[0].Complexity)
 
-	tasks, err := repo.ListTasksByPlan(ctx, plans[0].ID)
+	tasks, err := planningtest.New(t, repo).ListTasksByPlan(ctx, plans[0].ID)
 	require.NoError(t, err)
 	require.Len(t, tasks, 2)
 	require.Equal(t, "parent", tasks[0].Title)
@@ -171,13 +174,13 @@ func TestBranchChat_CopiesPlansAndTasksPending(t *testing.T) {
 	for _, task := range tasks {
 		require.Equal(t, int32(db.TaskStatusPending), task.Status)
 	}
-	lone, err := repo.ListTasksByPlan(ctx, plans[1].ID)
+	lone, err := planningtest.New(t, repo).ListTasksByPlan(ctx, plans[1].ID)
 	require.NoError(t, err)
 	require.Len(t, lone, 1)
 	require.Equal(t, "lone", lone[0].Title)
 
 	// The source keeps its own plans as they were.
-	sourcePlans, err := repo.ListPlansByChatID(ctx, sourceChatID)
+	sourcePlans, err := planningtest.New(t, repo).ListPlansByChatID(ctx, sourceChatID)
 	require.NoError(t, err)
 	require.Len(t, sourcePlans, 2)
 	require.Equal(t, newer.ID, sourcePlans[0].ID)

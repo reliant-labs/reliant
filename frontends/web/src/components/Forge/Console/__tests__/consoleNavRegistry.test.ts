@@ -20,10 +20,12 @@ function ctxAt(page: ConsolePage, project = "shop"): NavCtx {
   };
 }
 
-const analytics = hybridNav.items.find((item) => item.id === "analytics")!;
-const analyticsRows = (ctx: NavCtx) => childrenOf(analytics, ctx);
-const TABS = ["Product overview", "Users", "Product", "Acquisition", "Events & metrics"];
-const labelsOf = (ctx: NavCtx) => analyticsRows(ctx).map((row) => (row.kind === "row" ? row.label : row.id));
+// Insights ▾ (U17): Product analytics, the registered rows after it (and Experiments, behind CHANGES_UI), ML ›, Sessions, Site insights.
+const insights = hybridNav.items.find((item) => item.id === "insights")!;
+const analyticsRows = (ctx: NavCtx) => childrenOf(insights, ctx);
+const ROWS = ["Product analytics", "ML", "Sessions", "Site insights"];
+const labelsOf = (ctx: NavCtx) => analyticsRows(ctx).map((row) => ("label" in row ? row.label : row.id));
+const funnelsRow = (ctx: NavCtx) => analyticsRows(ctx).find((row) => row.id === "registered-funnels")!;
 
 let unregister: (() => void) | undefined;
 afterEach(() => {
@@ -35,15 +37,15 @@ afterEach(() => {
 describe("the console nav's registered rows", () => {
   it("has no Funnels row, and no Funnels page, until one is registered", () => {
     expect(flattenIds(hybridNav.items, ctxAt({ kind: "overview" }))).not.toContain("registered-funnels");
-    expect(labelsOf(ctxAt({ kind: "overview" }))).toEqual(TABS);
+    expect(labelsOf(ctxAt({ kind: "overview" }))).toEqual(ROWS);
     expect(consolePageOf("/forge/p/shop/funnels")).toBeNull();
   });
 
-  it("puts a row registered into the Product analytics group inside Analytics, last, linking to its page, current there", () => {
+  it("puts a row registered into the Product analytics group inside Insights, after Product analytics, linking to its page, current there", () => {
     unregister = registerConsoleNavEntry({ id: "funnels", label: "Funnels", segment: "funnels", after: "product-analytics", group: "product-analytics" });
     const overview = ctxAt({ kind: "overview" });
-    expect(labelsOf(overview)).toEqual([...TABS, "Funnels"]);
-    const row = analyticsRows(overview).at(-1)!;
+    expect(labelsOf(overview)).toEqual(["Product analytics", "Funnels", "ML", "Sessions", "Site insights"]);
+    const row = funnelsRow(overview);
     expect(hrefOf(row, overview)).toBe("/forge/p/shop/funnels?env=prod");
     expect(isCurrent(row, overview)).toBe(false);
 
@@ -51,7 +53,7 @@ describe("the console nav's registered rows", () => {
     expect(page).toEqual({ project: "shop", page: { kind: "extension", id: "funnels", segment: "funnels" } });
     expect(consolePath("shop", page!.page)).toBe("/forge/p/shop/funnels");
     const onPage = ctxAt(page!.page);
-    expect(isCurrent(analyticsRows(onPage).at(-1)!, onPage)).toBe(true);
+    expect(isCurrent(funnelsRow(onPage), onPage)).toBe(true);
     expect(isCurrent(hybridNav.items.find((item) => item.id === "overview")!, onPage)).toBe(false);
   });
 

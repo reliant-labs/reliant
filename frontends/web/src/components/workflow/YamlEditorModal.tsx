@@ -145,13 +145,8 @@ export function YamlEditorModal({
               onClick={handleCopy}
               aria-label="Copy YAML"
               title="Copy YAML"
-            >
-              {copied ? (
-                <Check className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Copy className="w-4 h-4" aria-hidden="true" />
-              )}
-            </Button>
+              icon={copied ? <Check /> : <Copy />}
+            />
             <span className="sr-only" role="status">
               {copied ? 'YAML copied' : ''}
             </span>

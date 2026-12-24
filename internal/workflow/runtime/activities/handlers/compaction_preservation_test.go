@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
@@ -178,12 +179,12 @@ func TestCompactionOverflow_SaveReloadAndSkip(t *testing.T) {
 			input := CompactInput{ChatID: chatID, Thread: thread}.V3()
 			input.Node.GetCompact().Force = &reliantv1.CelBool{Value: &reliantv1.CelBool_Literal{Literal: true}}
 			driver := &fitSummarizer{limit: limit}
-			compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
+			compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
 			var out CompactOutput
 			require.NoError(t, h.ExecuteActivity(compact.Execute, input, &out))
 			after, err := LoadMessagesForLLM(ctx, rowreads.WithRepo(h.Repo()), toolCallsOf(h.Repo()), chatID, thread, nil)
 			require.NoError(t, err)
-			seq, err := h.Repo().GetMaxSequenceForThread(ctx, thread)
+			seq, err := store.GetMaxSequenceForThread(ctx, h.Repo().ORM(), thread)
 			require.NoError(t, err)
 			if limit == 1 {
 				assert.Contains(t, out.GetSkippedReason(), "compaction skipped")

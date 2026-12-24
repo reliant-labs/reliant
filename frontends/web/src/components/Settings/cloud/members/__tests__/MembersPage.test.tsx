@@ -6,7 +6,8 @@
  * every call naming the org being looked at; a plain member sees the roster
  * and nothing that would only be refused; leaving switches the app to the
  * default org the server returns; a refusal shows its human words; admins get
- * the membership history.
+ * the membership history, searched and windowed by the server (and no search
+ * from a control plane that would ignore it).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -18,11 +19,18 @@ vi.mock("@/services/controlPlane/config", () => ({ CONTROL_PLANE_API_URL: "https
 const toastSuccess = vi.fn();
 vi.mock("@/lib/toast-manager", () => ({ toast: { success: (m: string) => toastSuccess(m), error: vi.fn() } }));
 
+// The tab and the person Permissions shows are the URL's.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...(await import("@/test/routerSearch")).routerSearchModule(),
+}));
+
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { renderWithQuery } from "@/test/renderWithQuery";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
 import { useAuthStore } from "@/store/authStore";
+import { routerSearch as url } from "@/test/routerSearch";
 
 import { MembersPage } from "../MembersPage";
 
@@ -91,6 +99,7 @@ function setup(role = "owner", overrides: Handlers = {}) {
 }
 
 beforeEach(() => {
+  url.set({});
   localStorage.clear();
   toastSuccess.mockReset();
   setTransport(null);
@@ -182,10 +191,69 @@ describe("MembersPage (admin)", () => {
     expect(screen.getByText("Ada made bob@example.com a member")).toBeInTheDocument();
   });
 
-  it("keeps the per-permission editor as its own tab", async () => {
+  it("searches membership history and windows it to a preset, sent to the server", async () => {
+    const { calls } = setup("owner", { "ActivityService.ListActivityFacets": { response: {} } });
+    await userEvent.click(await screen.findByRole("tab", { name: "Activity" }));
+    await userEvent.type(await screen.findByTestId("members-activity-q"), "carol");
+    await waitFor(() => expect(calls.activity).toHaveBeenLastCalledWith(expect.objectContaining({ orgId: ORG, query: "carol" })));
+    await userEvent.click(screen.getByTestId("members-activity-time"));
+    await userEvent.click(screen.getByRole("menuitemradio", { name: "Last 7 days" }));
+    await waitFor(() => expect(calls.activity).toHaveBeenLastCalledWith(expect.objectContaining({ query: "carol", timeRange: expect.objectContaining({ relative: expect.objectContaining({ last: expect.objectContaining({ seconds: BigInt(7 * 86_400) }) }) }) })));
+  });
+
+  it("says a search past 200 characters is too long, and reads nothing for it", async () => {
+    const { calls } = setup("owner", { "ActivityService.ListActivityFacets": { response: {} } });
+    await userEvent.click(await screen.findByRole("tab", { name: "Activity" }));
+    const box = await screen.findByTestId("members-activity-q");
+    await userEvent.click(box);
+    await userEvent.paste("x".repeat(201));
+    expect(await screen.findByTestId("members-activity-query-error")).toHaveTextContent("at most 200 characters; this one is 201");
+    expect(calls.activity.mock.calls.some(([req]) => (req as { query?: string }).query?.length === 201)).toBe(false);
+  });
+
+  it("offers no search on a control plane from before it (which would ignore it)", async () => {
+    const { calls } = setup("owner", { "ActivityService.ListActivityFacets": { error: new ConnectError("no", Code.Unimplemented) } });
+    await userEvent.click(await screen.findByRole("tab", { name: "Activity" }));
+    expect(await screen.findByText("Ada invited carol@example.com as an admin")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("members-activity-q")).toBeNull());
+    expect(calls.activity.mock.calls.every(([req]) => !(req as { query?: string }).query)).toBe(true);
+  });
+
+  it("keeps the permission editor as its own tab, in the URL", async () => {
     setup("owner");
     await userEvent.click(await screen.findByRole("tab", { name: "Permissions" }));
-    expect(await screen.findByText(/one permission at a time/)).toBeInTheDocument();
+    expect(await screen.findByText(/Pick a person/)).toBeInTheDocument();
+    expect(url.get()).toMatchObject({ tab: "permissions" });
+  });
+
+  it("opens the person a link names, and puts the person picked into the URL", async () => {
+    url.set({ tab: "permissions", member: "u_bob" });
+    setup("owner", {
+      "AccessTokenService.ListOrgMemberGrants": {
+        response: {
+          members: [
+            { userId: "u_ada", email: "ada@example.com", role: "owner", scopes: ["deploy:read"], environmentGrants: [] },
+            { userId: "u_bob", email: "bob@example.com", role: "member", scopes: [], environmentGrants: [] },
+          ],
+          grantable: ["deploy:read", "token:write"],
+        },
+      },
+    });
+    // Bob, from the link, with the day Ada joined known for when she is picked.
+    expect(await screen.findByTestId("permissions-member-u_bob")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("permissions-row-u_ada"));
+    expect(url.get()).toMatchObject({ tab: "permissions", member: "u_ada" });
+    expect(await screen.findByTestId("permissions-member-u_ada")).toHaveTextContent(/member since/);
+    // An owner's level is the role's, changed on the Members tab.
+    await userEvent.click(screen.getByRole("button", { name: "Change the role on the Members tab" }));
+    expect(url.get()).toMatchObject({ tab: "members" });
+    expect(await screen.findByTestId("member-u_bob")).toBeInTheDocument();
+  });
+
+  it("an unknown tab in the URL opens Members", async () => {
+    url.set({ tab: "plans" });
+    setup("owner");
+    expect(await screen.findByTestId("member-u_bob")).toBeInTheDocument();
   });
 });
 
@@ -200,6 +268,13 @@ describe("MembersPage (member)", () => {
     expect(screen.queryByRole("tab", { name: "Activity" })).toBeNull();
     expect(calls.invitations).not.toHaveBeenCalled();
     expect(screen.getByTestId("member-u_ada")).toHaveTextContent("Owner");
+  });
+
+  it("a link to an admin-only tab opens Members", async () => {
+    url.set({ tab: "activity" });
+    setup("member");
+    expect(await screen.findByTestId("member-u_bob")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Activity" })).toBeNull();
   });
 });
 

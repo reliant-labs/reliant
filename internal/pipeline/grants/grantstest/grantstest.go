@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -31,7 +32,7 @@ type Fixture struct {
 // Seed writes a Fixture for userID in projectID (which must exist): a
 // webhook activation of builtin://pr on a pool selecting pool=gate, a machine labelled
 // pool=gate by its owner, and a chat.
-func Seed(t testing.TB, repo *db.Repo, userID, orgID, projectID string) Fixture {
+func Seed(t testing.TB, repo *db.TestDB, userID, orgID, projectID string) Fixture {
 	t.Helper()
 	ctx := context.Background()
 	f := Fixture{
@@ -45,7 +46,7 @@ func Seed(t testing.TB, repo *db.Repo, userID, orgID, projectID string) Fixture 
 		VALUES (?, ?, NULLIF(?, ''), ?, ?, 'webhook', 'builtin://pr', ?)`, f.TriggerID, userID, orgID, projectID, "pr-"+f.TriggerID[len(f.TriggerID)-8:], f.PoolID)
 	f.DaemonID = Machine(t, repo, userID, f.PoolSelector)
 	now := time.Now().UTC()
-	if err := repo.CreateChat(ctx, &db.Chat{ID: f.ChatID, UserID: userID, ProjectID: projectID, Title: "pr",
+	if err := rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: f.ChatID, UserID: userID, ProjectID: projectID, Title: "pr",
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
 		t.Fatalf("grantstest: chat: %v", err)
 	}
@@ -54,15 +55,15 @@ func Seed(t testing.TB, repo *db.Repo, userID, orgID, projectID string) Fixture 
 
 // Machine writes a machine of userID's with the durable labels its owner
 // set, and returns its id. nil labels leave it unlabelled.
-func Machine(t testing.TB, repo *db.Repo, userID string, labels map[string]string) string {
+func Machine(t testing.TB, repo *db.TestDB, userID string, labels map[string]string) string {
 	t.Helper()
 	ctx := context.Background()
 	id := uuid.NewString()
-	if err := repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}); err != nil {
+	if err := rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}); err != nil {
 		t.Fatalf("grantstest: machine: %v", err)
 	}
 	if labels != nil {
-		if _, err := store.SetDaemonLabels(ctx, repo.ORM(), userID, id, labels); err != nil {
+		if _, err := store.SetDaemonLabels(ctx, repo, userID, id, labels); err != nil {
 			t.Fatalf("grantstest: machine labels: %v", err)
 		}
 	}
@@ -70,12 +71,12 @@ func Machine(t testing.TB, repo *db.Repo, userID string, labels map[string]strin
 }
 
 // Exec runs one statement against the test's database.
-func Exec(t testing.TB, repo *db.Repo, query string, args ...any) {
+func Exec(t testing.TB, repo *db.TestDB, query string, args ...any) {
 	t.Helper()
 	exec(t, repo, query, args...)
 }
 
-func exec(t testing.TB, repo *db.Repo, query string, args ...any) {
+func exec(t testing.TB, repo *db.TestDB, query string, args ...any) {
 	t.Helper()
 	if _, err := repo.ORM().Bun().NewRaw(query, args...).Exec(context.Background()); err != nil {
 		t.Fatalf("grantstest: %s: %v", query, err)

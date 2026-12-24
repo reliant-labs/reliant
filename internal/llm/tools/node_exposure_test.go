@@ -62,13 +62,17 @@ func TestNodeOutputSchemaReflectsToolOutput(t *testing.T) {
 	}
 }
 
-// TestRunToolsAreNodeExposed pins the run hand-off an automation draws: read a
-// run's state, then message it. Their structured output is what the next
-// node routes on (state, waiting; delivered).
+// TestRunToolsAreNodeExposed pins the run steps an automation draws: list the
+// owner's runs, read one's state, message it, and (behind an approval node)
+// start a new one. Their structured output is what the next node routes on
+// (runs[].state, waiting; delivered; the started run's id).
 func TestRunToolsAreNodeExposed(t *testing.T) {
 	for tool, fields := range map[string][]string{
+		ToolListRuns:  {"runs"},
+		ToolListInbox: {"items", "total"},
 		ToolGetRun:    {"run_id", "state", "waiting", "last_active_at", "working_threads"},
 		ToolSendToRun: {"run_id", "delivered", "state", "message_id"},
+		ToolStartRun:  {"run_id", "chat_id", "temporal_run_id", "already_started"},
 	} {
 		if !IsNodeExposedTool(tool) {
 			t.Fatalf("%s should be node-exposed", tool)
@@ -83,8 +87,30 @@ func TestRunToolsAreNodeExposed(t *testing.T) {
 			}
 		}
 	}
-	// start_run and control_run create or stop work; they stay agent-only.
-	for _, tool := range []string{ToolStartRun, ToolControlRun} {
+	// list_runs' entries carry what a digest routes on.
+	runs, ok := NodeOutputSchema(ToolListRuns).Properties.Get("runs")
+	if !ok || runs.Items == nil || runs.Items.Properties == nil {
+		t.Fatalf("list_runs' output schema must type its runs, got %+v", runs)
+	}
+	for _, field := range []string{"run_id", "title", "workflow", "state", "waiting", "last_active_at",
+		"created_at", "ended_at", "failure", "trigger_id", "trigger_name"} {
+		if _, ok := runs.Items.Properties.Get(field); !ok {
+			t.Errorf("list_runs output schema missing runs[].%s", field)
+		}
+	}
+	// list_inbox's items carry what the digest says about each.
+	items, ok := NodeOutputSchema(ToolListInbox).Properties.Get("items")
+	if !ok || items.Items == nil || items.Items.Properties == nil {
+		t.Fatalf("list_inbox's output schema must type its items, got %+v", items)
+	}
+	for _, field := range []string{"item_id", "kind", "chat_id", "chat_title", "project_id", "project_name", "trigger_name",
+		"waiting_since", "title", "options", "recommended", "task", "blocking"} {
+		if _, ok := items.Items.Properties.Get(field); !ok {
+			t.Errorf("list_inbox output schema missing items[].%s", field)
+		}
+	}
+	// control_run stops or resumes the owner's work; it stays agent-only.
+	for _, tool := range []string{ToolControlRun} {
 		if IsNodeExposedTool(tool) {
 			t.Errorf("%s must not be node-exposed", tool)
 		}

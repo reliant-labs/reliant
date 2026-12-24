@@ -19,8 +19,8 @@ import (
 // daemon's own data directory, and a daemon command a test runs without an
 // explicit --data-dir must never land on it.
 //
-// Outside -short it starts evaluating this package's KCL fixtures in the
-// background (prewarmKCLFixtures, kcl_eval_cache_test.go).
+// Outside -short it first evaluates this package's KCL fixtures
+// (prewarmKCLFixtures, kcl_eval_cache_test.go).
 func TestMain(m *testing.M) {
 	credsandbox.Dispatch()
 	for _, name := range []string{

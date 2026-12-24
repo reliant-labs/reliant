@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
-	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -33,12 +35,12 @@ func bodiesByID(resp *reliantv1.GetContentBlockBodiesResponse) map[string]*relia
 }
 
 // addBlock appends a block to an existing message.
-func addBlock(t *testing.T, repo *db.Repo, msgID string, pos int, b *db.MessageContentBlock) string {
+func addBlock(t *testing.T, repo *db.TestDB, msgID string, pos int, b *db.MessageContentBlock) string {
 	t.Helper()
 	now := time.Now().UTC()
 	b.ID, b.MessageID, b.Position = uuid.New().String(), msgID, pos
 	b.Version, b.CreatedAt, b.UpdatedAt = ptr.Of(1), now, now
-	require.NoError(t, repo.CreateContentBlock(context.Background(), b))
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(context.Background(), b))
 	return b.ID
 }
 
@@ -50,7 +52,7 @@ func TestGetContentBlockBodies(t *testing.T) {
 		return context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	}
 	ctx := as("test-user")
-	svc := &Service{deps: Deps{Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), MessageReads: store.NewMessageExtStore(repo.ORM()), ContentBlockReads: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
+	svc := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), MessageReads: store.NewMessageExtStore(repo.ORM()), ContentBlockReads: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
 	mine := dbtest.SeedTranscriptBodies(t, ctx, repo, "test-user")
 	theirs := dbtest.SeedTranscriptBodies(t, as("someone-else"), repo, "someone-else")
 
@@ -136,7 +138,7 @@ func TestGetContentBlockBodies(t *testing.T) {
 		f := dbtest.SeedTranscriptBodies(t, ctx, repo, "test-user")
 		now := time.Now().UTC()
 		hiddenID := uuid.New().String()
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: hiddenID, ChatID: f.ChatID, Ordinal: 3, Seq: 3, ThreadID: f.ThreadID, ContextWindowID: f.ContextWindowID,
 			Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, DisplayStyle: ptr.Of(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
 			CreatedAt: now, UpdatedAt: now,
@@ -200,7 +202,7 @@ func TestGetToolResultAndBodiesAgreeOnBranches(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
-	svc := &Service{deps: Deps{Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), MessageReads: store.NewMessageExtStore(repo.ORM()), ContentBlockReads: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
+	svc := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), MessageReads: store.NewMessageExtStore(repo.ORM()), ContentBlockReads: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
 	mine := dbtest.SeedTranscriptBodies(t, ctx, repo, "test-user")
 	branch := seedToolResult(t, repo, "test-user", "", "", ptr.Of(mine.ContextWindowID))
 

@@ -19,7 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/grpc/interceptors"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
-	"github.com/reliant-labs/reliant/pkg/middleware"
+	"github.com/reliant-labs/reliant/internal/middleware"
 )
 
 // UserAuth authenticates the user audience: a JWT — Supabase's, or, with
@@ -73,6 +73,11 @@ type UserChainDeps struct {
 	// when it says so, refuses callers by (clientVersionGate); nil counts
 	// and refuses nothing.
 	ClientVersions *configv1.ClientVersionPolicy
+	// AfterAuth runs inside authentication and the chain's own checks, on
+	// every call they admit: what reads the authenticated caller without
+	// changing the call (the daily brief's default, briefdefault). Nil
+	// entries are skipped.
+	AfterAuth []connect.Interceptor
 }
 
 // NewUserChain builds the API listener's chain. Outermost first:
@@ -134,6 +139,15 @@ func NewUserChain(deps UserChainDeps) (*UserChain, error) {
 	if err != nil {
 		return nil, fmt.Errorf("user chain: trace interceptor: %w", err)
 	}
+	extras := []connect.Interceptor{
+		interceptors.NewDomainWhitelistInterceptor(deps.AllowedEmailDomains),
+		newClientVersionGate(deps.ClientVersions),
+	}
+	for _, ic := range deps.AfterAuth {
+		if ic != nil {
+			extras = append(extras, ic)
+		}
+	}
 	chain, err := serverkit.NewChain(serverkit.ChainDeps{
 		Auth:   serverkit.AuthFor(serverkit.AudienceUser, deps.Auth),
 		Logger: deps.Logger,
@@ -155,10 +169,7 @@ func NewUserChain(deps UserChainDeps) (*UserChain, error) {
 			Procedures: interceptors.ProcedureTimeouts(forge.ForgeRPCDeadlines(), file_system.FileSystemRPCDeadlines()),
 			OnSlow:     interceptors.ReportSlowRPC,
 		},
-		Extras: []connect.Interceptor{
-			interceptors.NewDomainWhitelistInterceptor(deps.AllowedEmailDomains),
-			newClientVersionGate(deps.ClientVersions),
-		},
+		Extras:       extras,
 		Validate:     serverkit.NoValidate,
 		ReadMaxBytes: -1,
 		SendMaxBytes: -1,

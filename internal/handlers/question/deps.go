@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package question
 
 import (
@@ -35,7 +35,7 @@ type ChatViews interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
-// Repository is the slice of *db.Repo the question handlers use.
+// Repository is the slice of rowreads.Repo the question handlers use.
 type Repository interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)
 }

@@ -41,7 +41,7 @@ func (m defaultOrgMembership) DefaultOrg(context.Context, string) (string, error
 // the schema of the release after this one, which these readers must already
 // handle.
 type orgMachinesFixture struct {
-	repo           *db.Repo
+	repo           *db.TestDB
 	ctx            context.Context
 	userID         string
 	globexMachine  string
@@ -66,7 +66,7 @@ func newOrgMachinesFixture(t *testing.T) *orgMachinesFixture {
 		},
 	}
 	globex := "globex"
-	require.NoError(t, repo.UpsertDaemon(f.ctx, &db.Daemon{ID: f.globexMachine, UserID: f.userID, OrgID: &globex}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(f.ctx, &db.Daemon{ID: f.globexMachine, UserID: f.userID, OrgID: &globex}))
 	f.acme = f.newProject(t, "acme")
 	f.globex = f.newProject(t, "globex")
 	return f
@@ -76,13 +76,13 @@ func (f *orgMachinesFixture) newProject(t *testing.T, org string) *db.Project {
 	t.Helper()
 	p := &db.Project{ID: uuid.NewString(), UserID: f.userID, Name: "dbpwathces", Path: f.path, OrgID: &org,
 		CreatedAt: fixedNow, UpdatedAt: fixedNow, LastActive: fixedNow}
-	require.NoError(t, f.repo.CreateProject(f.ctx, p))
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(f.ctx, p))
 	return p
 }
 
 func (f *orgMachinesFixture) machinesOf(t *testing.T, projectID string) []string {
 	t.Helper()
-	rows, err := f.repo.ListProjectDaemonsForProject(f.ctx, projectID)
+	rows, err := rowreads.Of(f.repo).ListProjectDaemonsForProject(f.ctx, projectID)
 	require.NoError(t, err)
 	var out []string
 	for _, r := range rows {
@@ -129,8 +129,8 @@ func TestReconcile_MachineOfOneOrgNeverRecordsAnotherOrgsProject(t *testing.T) {
 func TestReconcile_MachineWithNoKnownOrgHoldsOnlyTheDefaultOrg(t *testing.T) {
 	f := newOrgMachinesFixture(t)
 	unknown := "unknown-machine-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: unknown, UserID: f.userID}))
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.globex.ID, unknown, f.path, nil)) // an old cross-org record
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: unknown, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.globex.ID, unknown, f.path, nil)) // an old cross-org record
 
 	_, _, err := reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, unknown, f.userID, f.scope(t, ""), "", f.everythingHere)
 	require.NoError(t, err)
@@ -147,9 +147,9 @@ func TestReconcile_MachineWithNoKnownOrgHoldsOnlyTheDefaultOrg(t *testing.T) {
 func TestReconcile_DetachesAnotherOrgsCheckoutIdempotentlyAndRecordsIt(t *testing.T) {
 	f := newOrgMachinesFixture(t)
 	acmeMachine := "acme-machine-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: acmeMachine, UserID: f.userID}))
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.acme.ID, acmeMachine, f.path, nil))
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.acme.ID, f.globexMachine, f.path, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: acmeMachine, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.acme.ID, acmeMachine, f.path, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.acme.ID, f.globexMachine, f.path, nil))
 
 	for pass := range 2 {
 		_, _, err := reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.globexMachine, f.userID, f.scope(t, "globex"), "globex", f.everythingHere)
@@ -175,7 +175,7 @@ func TestReconcileAndWatch_KillSwitchStopsTheCleanup(t *testing.T) {
 	}{{"off", false}, {"on", true}, {"", true}} {
 		t.Run("cleanup="+tc.setting, func(t *testing.T) {
 			f := newOrgMachinesFixture(t)
-			require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.acme.ID, f.globexMachine, f.path, nil))
+			require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.acme.ID, f.globexMachine, f.path, nil))
 			svc := newTestService(rowreads.WithRepo(f.repo))
 			svc.deps.Config = &configv1.ReliantConfig{MachineOrg: &configv1.MachineOrgConfig{CrossOrgCleanup: tc.setting}}
 			conn := newTestConn(f.userID, f.globexMachine, nil)
@@ -194,7 +194,7 @@ func TestReconcileAndWatch_KillSwitchStopsTheCleanup(t *testing.T) {
 // treated as a machine of no org.
 func TestUnresolvedMachineOrg_RunsNothingOrgSensitive(t *testing.T) {
 	f := newOrgMachinesFixture(t)
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.acme.ID, f.globexMachine, f.path, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.acme.ID, f.globexMachine, f.path, nil))
 	svc := newTestService(rowreads.WithRepo(f.repo))
 	conn := newTestConn(f.userID, f.globexMachine, nil)
 	conn.orgUnresolved = true
@@ -212,7 +212,7 @@ func TestUnresolvedMachineOrg_RunsNothingOrgSensitive(t *testing.T) {
 // (and not in org B) is a new project of org B, never org A's.
 func TestEnsureOwnedProjectForPath_ResolvesOnlyTheMachinesOrg(t *testing.T) {
 	f := newOrgMachinesFixture(t)
-	require.NoError(t, f.repo.DeleteProject(f.ctx, f.globex.ID, f.userID))
+	require.NoError(t, rowreads.Of(f.repo).DeleteProject(f.ctx, f.globex.ID, f.userID))
 	svc := newTestService(rowreads.WithRepo(f.repo))
 	conn := newTestConn(f.userID, f.globexMachine, nil)
 	conn.orgID = "globex"
@@ -226,7 +226,7 @@ func TestEnsureOwnedProjectForPath_ResolvesOnlyTheMachinesOrg(t *testing.T) {
 
 	// A discovered project has its main worktree from birth: ListWorktrees,
 	// a read, no longer creates it.
-	mains, err := f.repo.ListWorktrees(f.ctx, db.WorktreeFilters{ProjectID: &got.ID, MainOnly: true})
+	mains, err := rowreads.Of(f.repo).ListWorktrees(f.ctx, db.WorktreeFilters{ProjectID: &got.ID, MainOnly: true})
 	require.NoError(t, err)
 	require.Len(t, mains, 1)
 	assert.Equal(t, f.path, mains[0].Path)
@@ -278,12 +278,12 @@ func TestMachineOrgAtConnect(t *testing.T) {
 	assert.False(t, unresolved)
 
 	// A registration naming no org keeps the recorded one.
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: f.globexMachine, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: f.globexMachine, UserID: f.userID}))
 	org, _ = at(f.globexMachine, MachineOrg{})
 	assert.Equal(t, "globex", org)
 
 	unknown := "unknown-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: unknown, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: unknown, UserID: f.userID}))
 	org, unresolved = at(unknown, MachineOrg{})
 	assert.Equal(t, "", org)
 	assert.False(t, unresolved)
@@ -334,7 +334,7 @@ func TestReconcile_LostCloneOfAProjectMovedOutDuringTheProbeIsNotSettled(t *test
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newOrgMachinesFixture(t)
-			require.NoError(t, f.repo.UpsertQueuedProjectDaemon(f.ctx, f.globex.ID, f.globexMachine, f.path, nil, "clone:"+f.globex.ID, nil))
+			require.NoError(t, rowreads.Of(f.repo).UpsertQueuedProjectDaemon(f.ctx, f.globex.ID, f.globexMachine, f.path, nil, "clone:"+f.globex.ID, nil))
 			_, err := f.repo.ORM().Bun().ExecContext(f.ctx,
 				`UPDATE project_daemons SET cloned_at = ?, clone_started_at = ? WHERE project_id = ? AND daemon_id = ?`,
 				staleSince, staleSince, f.globex.ID, f.globexMachine)
@@ -359,7 +359,7 @@ func TestReconcile_LostCloneOfAProjectMovedOutDuringTheProbeIsNotSettled(t *test
 			} else {
 				assert.Empty(t, added, "a watcher would start for a checkout that did not settle installed")
 			}
-			rows, err := f.repo.ListProjectDaemonsForProject(f.ctx, f.globex.ID)
+			rows, err := rowreads.Of(f.repo).ListProjectDaemonsForProject(f.ctx, f.globex.ID)
 			require.NoError(t, err)
 			require.Len(t, rows, 1)
 			assert.Equal(t, tc.wantState, rows[0].InstallState)
@@ -398,7 +398,7 @@ func TestMachineOfAnOrgItsOwnerLeft_CreatesAndResolvesNothing(t *testing.T) {
 	assert.Equal(t, f.globex.ID, got.ID)
 	assert.Equal(t, []string{f.globexMachine}, f.machinesOf(t, f.globex.ID))
 	// Gone again, so what follows shows what an owner outside the org records.
-	require.NoError(t, f.repo.DeleteProjectDaemon(ctx, f.globex.ID, f.globexMachine))
+	require.NoError(t, rowreads.Of(f.repo).DeleteProjectDaemon(ctx, f.globex.ID, f.globexMachine))
 
 	membership.left.Store(true)
 
@@ -416,7 +416,7 @@ func TestMachineOfAnOrgItsOwnerLeft_CreatesAndResolvesNothing(t *testing.T) {
 	assert.Error(t, err, "a machine whose owner left its org created a project")
 
 	// The connect reconcile records and detaches nothing, folder or not.
-	require.NoError(t, f.repo.UpsertProjectDaemon(ctx, f.acme.ID, f.globexMachine, f.path, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(ctx, f.acme.ID, f.globexMachine, f.path, nil))
 	_, err = svc.reconcileAndWatch(ctx, conn, f.everythingHere)
 	require.NoError(t, err)
 	assert.Empty(t, f.machinesOf(t, f.globex.ID), "the reconcile recorded a checkout for an owner outside the org")

@@ -41,10 +41,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	userconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
 	reliantgrpc "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/secretexec"
@@ -412,6 +414,12 @@ func newSecretRig(t *testing.T) *secretRig {
 	// The daemon never touches the developer's ~/.reliant.
 	userconfig.UseUserConfigDirForTest(t, t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	// The daemon runtime records its data directory for the whole process and
+	// never clears it; restored after the daemon stops, so no later test in
+	// this binary runs credentialed commands as a daemon whose data directory
+	// is gone, under the real home (reliant bug b23fdd37).
+	prevDataDir := daemonpolicy.DaemonDataDir()
+	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
 	rig := &secretRig{t: t, stack: stack, envID: "7b0c5a0e-3f0d-4b7a-9a43-1d1c2f3e4a5b", bus: &busTap{}, logs: &logTap{},
 		dataDir: t.TempDir(), checkout: t.TempDir(), tokens: tokenauthority.NewMemory()}
@@ -447,6 +455,7 @@ func newSecretRig(t *testing.T) *secretRig {
 	repo := stack.Repo
 	toolsSvc, err := tools_daemon.New(tools_daemon.Deps{Refetch: chatupdates.NewFromORM(repo.ORM(), repo, nil), Logger: slog.Default(), Config: &typedconfig.Config{},
 		Projects: store.NewProjectExtStore(repo.ORM()), Access: projectaccess.NewFromORM(repo.ORM()), Installs: store.NewProjectDaemonExtStore(repo.ORM()),
+		Catalogs:    machinecatalog.NewFromORM(repo.ORM(), repo),
 		Attachments: store.NewDaemonAttachmentExtStore(repo.ORM()), LocalModels: store.NewDaemonExtStore(repo.ORM()), Repo: rowreads.WithRepo(repo),
 		Checkouts: store.NewProjectDaemonDetachmentExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM()),
 		MachineStats:    tools_daemon.MachineStatsSelection{},
@@ -457,7 +466,7 @@ func newSecretRig(t *testing.T) *secretRig {
 	require.NoError(t, bridge.Start())
 	t.Cleanup(func() { _ = bridge.Close() })
 	rig.gateway = serveRigGateway(t, rig.tokens, toolsSvc)
-	rig.router = toolexec.NewNATSDaemonRouter(rig.nc, toolexec.WithDatabase(repo))
+	rig.router = toolexec.NewNATSDaemonRouter(rig.nc, toolexec.WithDatabase(rowreads.Of(repo)))
 
 	// The control plane and the worker's client of it.
 	ticketStore := store.NewSecretExecTicketExtStore(repo.ORM())
@@ -531,7 +540,7 @@ func (r *secretRig) startDaemon(h *Harness) {
 		}
 	})
 	require.Eventually(t, func() bool {
-		ds, err := h.Stack.Repo.ListDaemonsByUserID(context.Background(), h.UserID)
+		ds, err := rowreads.Of(h.Stack.Repo).ListDaemonsByUserID(context.Background(), h.UserID)
 		if err != nil {
 			return false
 		}
@@ -539,7 +548,7 @@ func (r *secretRig) startDaemon(h *Harness) {
 			if d.ID == "" || d.Capabilities == nil {
 				continue
 			}
-			if attached, err := h.Stack.Repo.IsDaemonIDAttached(context.Background(), d.ID, time.Minute); err == nil && attached && gitpublish.HasCapability(d.Capabilities, secretexec.Capability) {
+			if attached, err := rowreads.Of(h.Stack.Repo).IsDaemonIDAttached(context.Background(), d.ID, time.Minute); err == nil && attached && gitpublish.HasCapability(d.Capabilities, secretexec.Capability) {
 				r.daemonID = d.ID
 				return true
 			}

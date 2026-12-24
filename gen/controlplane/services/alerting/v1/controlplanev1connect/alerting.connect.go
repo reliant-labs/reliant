@@ -98,7 +98,8 @@ type AlertingServiceClient interface {
 	ListAlerts(context.Context, *connect.Request[v1.ListAlertsRequest]) (*connect.Response[v1.ListAlertsResponse], error)
 	// ListAlertHistory returns state transitions, newest first.
 	ListAlertHistory(context.Context, *connect.Request[v1.ListAlertHistoryRequest]) (*connect.Response[v1.ListAlertHistoryResponse], error)
-	// ListNotifications returns in-app notifications, newest first.
+	// ListNotifications returns the in-app inbox's entries, the most recently
+	// delivered first, and the count of unread entries.
 	ListNotifications(context.Context, *connect.Request[v1.ListNotificationsRequest]) (*connect.Response[v1.ListNotificationsResponse], error)
 	// MarkNotificationsRead marks notifications read (all of the org's unread
 	// when ids is empty).
@@ -299,7 +300,8 @@ type AlertingServiceHandler interface {
 	ListAlerts(context.Context, *connect.Request[v1.ListAlertsRequest]) (*connect.Response[v1.ListAlertsResponse], error)
 	// ListAlertHistory returns state transitions, newest first.
 	ListAlertHistory(context.Context, *connect.Request[v1.ListAlertHistoryRequest]) (*connect.Response[v1.ListAlertHistoryResponse], error)
-	// ListNotifications returns in-app notifications, newest first.
+	// ListNotifications returns the in-app inbox's entries, the most recently
+	// delivered first, and the count of unread entries.
 	ListNotifications(context.Context, *connect.Request[v1.ListNotificationsRequest]) (*connect.Response[v1.ListNotificationsResponse], error)
 	// MarkNotificationsRead marks notifications read (all of the org's unread
 	// when ids is empty).

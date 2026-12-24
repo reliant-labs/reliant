@@ -35,6 +35,15 @@ func TestReliantTokenRules(t *testing.T) {
 	if got := a.GetApiKey().GetReliantToken().GetScopes(); len(got) != 1 || got[0] != "vuln:read" {
 		t.Fatalf("reliant_token.scopes = %v", got)
 	}
+	withOptional, err := Parse([]byte(strings.Replace(reliantTokenManifest, "scopes: [vuln:read] }",
+		"scopes: [vuln:read], optional_scopes: [deploy:read, obs:read, tests:read] }", 1)), TrustCurated)
+	if err != nil {
+		t.Fatalf("Parse with optional_scopes: %v", err)
+	}
+	a, _ = Method(withOptional.GetConnection(), AuthAPIKey)
+	if got := a.GetApiKey().GetReliantToken().GetOptionalScopes(); strings.Join(got, ",") != "deploy:read,obs:read,tests:read" {
+		t.Fatalf("reliant_token.optional_scopes = %v", got)
+	}
 
 	for name, tc := range map[string]struct {
 		trust      Trust
@@ -64,6 +73,18 @@ func TestReliantTokenRules(t *testing.T) {
 		},
 		"a scope twice": {
 			trust: TrustCurated, old: "[vuln:read]", new: "[vuln:read, vuln:read]", wantSubstr: "listed twice",
+		},
+		"an unknown optional scope": {
+			trust: TrustCurated, old: "scopes: [vuln:read] }", new: "scopes: [vuln:read], optional_scopes: [deploy:raed] }",
+			wantSubstr: `optional_scopes: "deploy:raed" is not an access-token scope`,
+		},
+		"a scope both required and optional": {
+			trust: TrustCurated, old: "scopes: [vuln:read] }", new: "scopes: [vuln:read], optional_scopes: [deploy:read, vuln:read] }",
+			wantSubstr: `optional_scopes: "vuln:read" is listed twice`,
+		},
+		"only optional scopes": {
+			trust: TrustCurated, old: "scopes: [vuln:read] }", new: "scopes: [], optional_scopes: [deploy:read] }",
+			wantSubstr: "at least one scope",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

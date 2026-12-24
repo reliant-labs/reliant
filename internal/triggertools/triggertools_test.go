@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
-
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
@@ -96,7 +96,7 @@ type fakeCatalog struct{}
 func (fakeCatalog) HasInboundSource(string) bool { return true }
 
 type env struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	svc       *trigger.Service
 	list      tools.Tool
 	backend   *fakeBackend
@@ -108,7 +108,7 @@ type env struct {
 
 // realOwners is the real triggerowner service over the test database, the one
 // the trigger service re-owns an orphaned trigger through.
-func realOwners(t *testing.T, repo *db.Repo) triggerowner.Service {
+func realOwners(t *testing.T, repo *db.TestDB) triggerowner.Service {
 	t.Helper()
 	owned, trigs := store.NewTriggerOwnerExtStore(repo.ORM()), store.NewTriggerExtStore(repo.ORM())
 	svc, err := triggerowner.New(triggerowner.Deps{Tx: repo.ORM(), Locks: owned, Triggers: trigs, Adoptions: owned, Offers: owned, OrgReads: owned})
@@ -123,19 +123,19 @@ func setup(t *testing.T, publicURL string) *env {
 	now := time.Now().UTC()
 	e := &env{repo: repo, backend: &fakeBackend{}, userID: uuid.NewString(), projectID: uuid.NewString(),
 		daemonID: uuid.NewString(), chatID: uuid.NewString()}
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: e.projectID, UserID: e.userID, Name: "P", Path: t.TempDir(),
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: e.projectID, UserID: e.userID, Name: "P", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
 	wf := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: e.chatID, UserID: e.userID, ProjectID: e.projectID, Title: "caller",
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: e.chatID, UserID: e.userID, ProjectID: e.projectID, Title: "caller",
 		WorkflowName: &wf, ActiveDaemonID: &e.daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), e.chatID, &e.daemonID))
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{ID: uuid.NewString(), UserID: e.userID,
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{ID: uuid.NewString(), UserID: e.userID,
 		Name: "triage", Slug: "triage", Definition: toolWorkflowYAML, Status: db.WorkflowDraftStatusComplete,
 		CreatedAt: now, UpdatedAt: now}))
 
 	svc, err := trigger.New(trigger.Deps{
-		Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: rowreads.WithRepo(repo), Chats: store.NewChatExtStore(repo.ORM()), OrgMoves: store.NewProjectOrgMoveExtStore(repo.ORM()),
+		Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: catalogpintest.Repo(t, repo), Chats: store.NewChatExtStore(repo.ORM()), OrgMoves: store.NewProjectOrgMoveExtStore(repo.ORM()),
 		Owners: realOwners(t, repo), Firings: store.NewTriggerEventExtStore(repo.ORM()), WebhookSecrets: store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
 		Projects: projectaccesstest.For(repo), Pools: store.NewMachinePoolExtStore(repo.ORM()), Syncer: e.backend, Fires: e.backend,
 		Integrations: &configv1.IntegrationsConfig{PublicUrl: publicURL}, Catalog: fakeCatalog{}, Intake: fakeIntake{},
@@ -191,7 +191,7 @@ func TestListTriggersScopedToAWorkflowShowsBrokenHealth(t *testing.T) {
 	assert.Contains(t, resp.Content, "Workflows -> the workflow -> Enable", "the agent is told where the user enables it")
 
 	// The workflow drops the webhook declaration: its activation is BROKEN.
-	draft, err := e.repo.GetWorkflowDraftBySlug(context.Background(), e.userID, "triage")
+	draft, err := workflowdraftstest.New(t, e.repo).GetWorkflowDraftBySlug(context.Background(), e.userID, "triage")
 	require.NoError(t, err)
 	trimmed := toolWorkflowYAML[:strings.Index(toolWorkflowYAML, "  - name: hook")] + toolWorkflowYAML[strings.Index(toolWorkflowYAML, "entry:"):]
 	require.NoError(t, workflowdraftstest.New(t, e.repo).UpdateWorkflowDraftDefinition(context.Background(), draft.ID, "triage", "triage", trimmed, db.WorkflowDraftStatusComplete))

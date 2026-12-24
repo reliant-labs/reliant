@@ -5,8 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -41,7 +44,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Test Project",
@@ -55,7 +58,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	// Create two worktrees
 	worktreeID1 := "wt-1-" + uuid.NewString()
 	worktreeID2 := "wt-2-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID1,
 		Name:       "main",
 		Path:       t.TempDir(),
@@ -65,7 +68,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 		UpdatedAt:  now,
 		LastActive: now,
 	}))
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID2,
 		Name:       "feature-x",
 		Path:       t.TempDir(),
@@ -81,7 +84,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	threadAID := chatAID
 	cwAID := chatAID + ":" + threadAID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatAID,
 		UserID:     "test-user",
 		Title:      "Chat A",
@@ -109,7 +112,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 
 	// Add messages to Chat A
 	msgM1ID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              msgM1ID,
 		ChatID:          chatAID,
 		ThreadID:        threadAID,
@@ -121,7 +124,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	}))
 
 	msgM2ID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              msgM2ID,
 		ChatID:          chatAID,
 		ThreadID:        threadAID,
@@ -134,7 +137,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 
 	// ---- Chat B: branched from Chat A at M2, using worktree W2 ----
 	chatBID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatBID,
 		UserID:     "test-user",
 		Title:      "Chat B",
@@ -166,12 +169,12 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	// The branch should inherit Chat B's worktree (W2), not Chat A's (W1).
 	service := &Service{
 		deps: Deps{
-			Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+			Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
 		threads: threadsSvc,
@@ -204,7 +207,7 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-same-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Same Chat Project",
@@ -216,7 +219,7 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 	}))
 
 	worktreeID := "wt-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID,
 		Name:       "main",
 		Path:       t.TempDir(),
@@ -231,7 +234,7 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 	threadID := chatID
 	cwID := chatID + ":" + threadID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     "test-user",
 		Title:      "Test Chat",
@@ -258,7 +261,7 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 	require.NoError(t, err)
 
 	msgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              msgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -271,12 +274,12 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 
 	service := &Service{
 		deps: Deps{
-			Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+			Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
 		threads: threadsSvc,
@@ -310,7 +313,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-daemon-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Daemon Project",
@@ -322,7 +325,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 
 	daemonID := "daemon-owning-branch"
 	worktreeID := "wt-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID,
 		Name:       "feature",
 		Path:       t.TempDir(),
@@ -337,7 +340,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 	chatID := uuid.NewString()
 	threadID := chatID
 	cwID := chatID + ":" + threadID + ":0"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     "test-user",
 		Title:      "Source Chat",
@@ -364,7 +367,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 	require.NoError(t, err)
 
 	msgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              msgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -375,7 +378,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 		CreatedAt:       now,
 	}))
 
-	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threadsSvc}
+	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threadsSvc}
 
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
 		ChatId:    chatID,
@@ -404,13 +407,13 @@ func TestBranchChat_InheritsSourceMachineOnUnownedWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-inherit-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Branch Inherit Project", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	mainWorktreeID := "wt-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: mainWorktreeID, Name: "main", Path: t.TempDir(), Branch: "main", ProjectID: projectID,
 		IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -418,7 +421,7 @@ func TestBranchChat_InheritsSourceMachineOnUnownedWorktree(t *testing.T) {
 	sourceDaemonID := "daemon-b"
 	chatID := uuid.NewString()
 	threadID := chatID
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "Source Chat", ProjectID: projectID,
 		WorktreeID: &mainWorktreeID, ActiveDaemonID: &sourceDaemonID, State: db.ChatStateIdle,
 		CreatedAt: now, UpdatedAt: now,
@@ -436,12 +439,12 @@ func TestBranchChat_InheritsSourceMachineOnUnownedWorktree(t *testing.T) {
 	require.NoError(t, err)
 
 	msgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: msgID, ChatID: chatID, ThreadID: threadID, ContextWindowID: chatID + ":" + threadID + ":0",
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Ordinal: 1, Seq: 1, CreatedAt: now,
 	}))
 
-	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threadsSvc}
+	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threadsSvc}
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
 		ChatId:    chatID,
 		MessageId: msgID,
@@ -472,7 +475,7 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-multithread-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Multi-Thread Project",
@@ -489,7 +492,7 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	spawnThreadID := uuid.NewString()
 	spawnCWID := chatID + ":" + spawnThreadID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Multi-thread Chat",
@@ -515,13 +518,13 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	require.NoError(t, err)
 
 	// A second thread (e.g. a parallel spawned sub-agent) sharing the chat.
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:        spawnThreadID,
 		ChatID:    chatID,
 		CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        spawnCWID,
 		ThreadID:  spawnThreadID,
 		Sequence:  0,
@@ -540,11 +543,11 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	// chat-global seq diverge: spawn-a/spawn-b get seq 0/1 before any main
 	// message is written, pushing every main-thread message's seq well past
 	// its ordinal.
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: "spawn-a", ChatID: chatID, ThreadID: spawnThreadID, ContextWindowID: spawnCWID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Ordinal: 1, Seq: allocSeq(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: "spawn-b", ChatID: chatID, ThreadID: spawnThreadID, ContextWindowID: spawnCWID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, Ordinal: 2, Seq: allocSeq(), CreatedAt: now,
 	}))
@@ -552,11 +555,11 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	// main-1: assistant message with a tool call (ordinal=1, seq=2)
 	assistantMsgID := "main-assistant-with-toolcall"
 	toolCallID := "toolcall-1"
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: assistantMsgID, ChatID: chatID, ThreadID: mainThreadID, ContextWindowID: mainCWID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, Ordinal: 1, Seq: allocSeq(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.NewString(),
 		MessageID:  assistantMsgID,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
@@ -566,18 +569,18 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 
 	// More spawn-thread traffic between the assistant message and its tool
 	// result, so the tool result's seq is even further from its ordinal.
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: "spawn-c", ChatID: chatID, ThreadID: spawnThreadID, ContextWindowID: spawnCWID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Ordinal: 3, Seq: allocSeq(), CreatedAt: now,
 	}))
 
 	// main-2: the tool result for main-1 (ordinal=2, seq=4)
 	toolResultMsgID := "main-tool-result"
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: toolResultMsgID, ChatID: chatID, ThreadID: mainThreadID, ContextWindowID: mainCWID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_TOOL, Ordinal: 2, Seq: allocSeq(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.NewString(),
 		MessageID:  toolResultMsgID,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT,
@@ -587,16 +590,16 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 
 	// Sanity: confirm ordinal and seq genuinely diverge for both messages
 	// involved, so this test exercises the divergence it's designed to catch.
-	assistantMsg, err := repo.GetMessage(ctx, assistantMsgID)
+	assistantMsg, err := rowreads.Of(repo).GetMessage(ctx, assistantMsgID)
 	require.NoError(t, err)
-	toolResultMsg, err := repo.GetMessage(ctx, toolResultMsgID)
+	toolResultMsg, err := rowreads.Of(repo).GetMessage(ctx, toolResultMsgID)
 	require.NoError(t, err)
 	require.NotEqual(t, assistantMsg.Ordinal, assistantMsg.Seq, "test setup invalid: assistant message ordinal must differ from seq")
 	require.NotEqual(t, toolResultMsg.Ordinal, toolResultMsg.Seq, "test setup invalid: tool result ordinal must differ from seq")
 	t.Logf("assistant: ordinal=%d seq=%d; tool result: ordinal=%d seq=%d",
 		assistantMsg.Ordinal, assistantMsg.Seq, toolResultMsg.Ordinal, toolResultMsg.Seq)
 
-	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threadsSvc}
+	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threadsSvc}
 
 	// ACT: branch from the assistant message (the one with the pending tool call).
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{

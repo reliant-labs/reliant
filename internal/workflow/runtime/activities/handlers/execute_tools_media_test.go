@@ -23,6 +23,7 @@ import (
 	dbstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // mediaMembers is an authz.Membership answering member (or err) for anyone.
@@ -248,7 +249,7 @@ func TestToolResultImageReachesTheNextPrompt(t *testing.T) {
 	thread := chatID
 	h.CreateTestUserMessage(ctx, chatID, thread)
 
-	save := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: dbstore.NewMessageExtStore(h.Repo().ORM()), Senders: dbstore.NewThreadExtStore(h.Repo().ORM())})})
+	save := NewSaveMessageActivity(SaveMessageDeps{Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: dbstore.NewMessageExtStore(h.Repo().ORM()), Senders: dbstore.NewThreadExtStore(h.Repo().ORM())})})
 	const callID = "toolu_view_1"
 	var assistantOut SaveMessageOutput
 	require.NoError(t, h.ExecuteActivity(save.Execute, &SaveMessageInput{
@@ -266,7 +267,7 @@ func TestToolResultImageReachesTheNextPrompt(t *testing.T) {
 		}},
 	}
 	var execOut ExecuteToolsOutput
-	require.NoError(t, h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: dbstore.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
+	require.NoError(t, h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: dbstore.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
 		ChatID: chatID, Thread: thread,
 		ToolCalls: []ToolCall{{ID: callID, Name: "view", Input: `{"file_path":"x"}`}},
 	}, &execOut))

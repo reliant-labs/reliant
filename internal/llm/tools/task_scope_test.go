@@ -45,7 +45,7 @@ func TestUpdateTask_SubAgentsUpdateOnlyTheirOwnTask(t *testing.T) {
 	require.NoError(t, err)
 	plan, err := planningtest.New(t, repo).GetPlanByThreadID(context.Background(), chatID)
 	require.NoError(t, err)
-	tasks, err := repo.ListTasksByPlan(context.Background(), plan.ID)
+	tasks, err := planningtest.New(t, repo).ListTasksByPlan(context.Background(), plan.ID)
 	require.NoError(t, err)
 	var taskA string
 	for _, task := range tasks {
@@ -84,7 +84,7 @@ func TestUpdateTask_SubAgentsUpdateOnlyTheirOwnTask(t *testing.T) {
 	got = update(sibling, UpdateTaskParams{TaskID: "2", Status: "in_progress"})
 	assert.Contains(t, got, "Task updated successfully", "a free task is still claimable by any sub-agent")
 
-	task, err := repo.GetTask(context.Background(), taskA)
+	task, err := planningtest.New(t, repo).GetTask(context.Background(), taskA)
 	require.NoError(t, err)
 	assert.Equal(t, "Task A", task.Title)
 	assert.Equal(t, int32(db.TaskStatusCompleted), task.Status, "the holder's completed status survives the sibling's attempt")
@@ -105,7 +105,7 @@ func TestUpdateTask_SubAgentsUpdateOnlyTheirOwnTask(t *testing.T) {
 	require.NoError(t, err)
 	otherPlan, err := planningtest.New(t, repo).GetPlanByThreadID(context.Background(), otherChat)
 	require.NoError(t, err)
-	otherTasks, err := repo.ListTasksByPlan(context.Background(), otherPlan.ID)
+	otherTasks, err := planningtest.New(t, repo).ListTasksByPlan(context.Background(), otherPlan.ID)
 	require.NoError(t, err)
 	require.Len(t, otherTasks, 1)
 	for _, ctx := range []*rctx.ToolContext{parentCtx, first} {
@@ -114,13 +114,13 @@ func TestUpdateTask_SubAgentsUpdateOnlyTheirOwnTask(t *testing.T) {
 	}
 
 	// create_subtask changes the plan's shape: the owner only.
-	sub, err := (&CreateSubtaskTool{repo: rowreads.WithRepo(repo)}).Execute(first, CreateSubtaskParams{ParentTaskID: taskA, Title: "sneak"})
+	sub, err := (&CreateSubtaskTool{repo: rowreads.WithRepo(repo), plans: planningtest.New(t, repo)}).Execute(first, CreateSubtaskParams{ParentTaskID: taskA, Title: "sneak"})
 	require.NoError(t, err)
 	assert.Contains(t, sub.Content, "read-only", "a sub-agent cannot add subtasks to its parent's plan")
-	sub, err = (&CreateSubtaskTool{repo: rowreads.WithRepo(repo)}).Execute(parentCtx, CreateSubtaskParams{ParentTaskID: otherTasks[0].ID, Title: "sneak"})
+	sub, err = (&CreateSubtaskTool{repo: rowreads.WithRepo(repo), plans: planningtest.New(t, repo)}).Execute(parentCtx, CreateSubtaskParams{ParentTaskID: otherTasks[0].ID, Title: "sneak"})
 	require.NoError(t, err)
 	assert.Contains(t, sub.Content, "not on this thread's plan")
-	sub, err = (&CreateSubtaskTool{repo: rowreads.WithRepo(repo)}).Execute(parentCtx, CreateSubtaskParams{ParentTaskID: taskA, Title: "owned"})
+	sub, err = (&CreateSubtaskTool{repo: rowreads.WithRepo(repo), plans: planningtest.New(t, repo)}).Execute(parentCtx, CreateSubtaskParams{ParentTaskID: taskA, Title: "owned"})
 	require.NoError(t, err)
 	assert.Contains(t, sub.Content, "Subtask created successfully")
 }
@@ -174,7 +174,7 @@ func TestUpdateTask_ConcurrentClaimsHaveOneWinner(t *testing.T) {
 }
 
 // errThreadStore fails every thread read, as a database outage does.
-type errThreadStore struct{ taskScopeStore }
+type errThreadStore struct{}
 
 func (errThreadStore) GetThread(context.Context, string) (*db.Thread, error) {
 	return nil, errors.New("connection reset")
@@ -194,15 +194,15 @@ func TestScopeTaskForThread_ReadFailureIsAnError(t *testing.T) {
 	require.NoError(t, err)
 	plan, err := planningtest.New(t, repo).GetPlanByThreadID(context.Background(), chatID)
 	require.NoError(t, err)
-	tasks, err := repo.ListTasksByPlan(context.Background(), plan.ID)
+	tasks, err := planningtest.New(t, repo).ListTasksByPlan(context.Background(), plan.ID)
 	require.NoError(t, err)
 
 	child := spawnChildThread(t, repo, chatID, chatID)
-	scope, _, err := scopeTaskForThread(context.Background(), errThreadStore{rowreads.WithRepo(repo)}, child, tasks[0])
+	scope, _, err := scopeTaskForThread(context.Background(), errThreadStore{}, planningtest.New(t, repo), child, tasks[0])
 	require.Error(t, err, "a failed ancestry read must surface")
 	assert.Equal(t, taskPlanForeign, scope)
 
-	scope, owner, err := scopeTaskForThread(context.Background(), rowreads.WithRepo(repo), child, tasks[0])
+	scope, owner, err := scopeTaskForThread(context.Background(), rowreads.WithRepo(repo), planningtest.New(t, repo), child, tasks[0])
 	require.NoError(t, err)
 	assert.Equal(t, taskPlanInherited, scope)
 	assert.Equal(t, chatID, owner)

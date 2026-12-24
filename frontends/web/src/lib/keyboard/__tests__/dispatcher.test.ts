@@ -113,6 +113,13 @@ describe("dispatcher", () => {
     expect(onError).toHaveBeenCalled();
   });
 
+  it("leaves every key to an input method that is composing", () => {
+    const onEscape = vi.fn();
+    const dispatcher = setup([shortcut({ id: "escape", binding: "Escape", handler: "onEscape", allowInInput: true })], { onEscape }, ["global"]);
+    dispatcher.handleKeyDown(new KeyboardEvent("keydown", { key: "Escape", isComposing: true }));
+    expect(onEscape).not.toHaveBeenCalled();
+  });
+
   describe("context precedence", () => {
     it("routes the same chord to different handlers by context", () => {
       const onGlobal = vi.fn();

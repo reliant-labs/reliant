@@ -31,17 +31,17 @@ func TestDeletedProjectsFolder_IsNotRecreatedAfterItsPurge(t *testing.T) {
 	userID, laptop := "dismiss-user-"+uuid.NewString(), "laptop-"+uuid.NewString()
 	path := "/Users/me/src/doomed-" + uuid.NewString()
 	checkout := "/Users/me/elsewhere/doomed-" + uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID}))
 	now := time.Now().UTC()
 	project := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "doomed", Path: path, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, project))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, project.ID, laptop, checkout, nil))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, project.ID, laptop, checkout, nil))
 
 	svc := newTestService(rowreads.WithRepo(repo))
 	conn := &daemonConnection{userID: userID, daemonID: laptop, sendCh: make(chan *reliantv1.ServerMessage, 8), done: make(chan struct{})}
 	projects := func() []*db.Project {
 		t.Helper()
-		rows, err := repo.ListProjects(ctx, db.ProjectFilters{UserID: userID})
+		rows, err := rowreads.Of(repo).ListProjects(ctx, db.ProjectFilters{UserID: userID})
 		require.NoError(t, err)
 		return rows
 	}
@@ -71,7 +71,7 @@ func TestDeletedProjectsFolder_IsNotRecreatedAfterItsPurge(t *testing.T) {
 
 	// An explicit create at the folder is the user's: it clears the dismissal.
 	again := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "doomed", Path: path, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, again))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, again))
 	got, err := svc.ensureOwnedProjectForPath(ctx, conn, path, nil)
 	require.NoError(t, err)
 	assert.Equal(t, again.ID, got.ID)
@@ -85,10 +85,10 @@ func TestRemovedNotDeletedProjectsFolder_IsStillDiscovered(t *testing.T) {
 	ctx := context.Background()
 	userID, laptop := "dismiss-user-"+uuid.NewString(), "laptop-"+uuid.NewString()
 	path := "/Users/me/src/failed-" + uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID}))
 	now := time.Now().UTC()
 	project := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "failed", Path: path, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	require.NoError(t, store.DeleteUserProject(ctx, repo.ORM(), project.ID, userID))
 
 	svc := newTestService(rowreads.WithRepo(repo))

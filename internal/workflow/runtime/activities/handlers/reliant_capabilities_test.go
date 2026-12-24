@@ -66,6 +66,10 @@ func TestReliantCapabilities_PinsRoutingFacts(t *testing.T) {
 		"Report \"not proven good\"",
 		"reliant forge db query <env>",
 		"reliant forge agent skill load observability/query",
+		// An agent asked for a site's "speed insights" ran Lighthouse:
+		// forge already holds the real-user Core Web Vitals.
+		"not Lighthouse",
+		"reliant forge agent skill search \"site speed\"",
 	} {
 		assert.Contains(t, g, want)
 	}

@@ -50,6 +50,8 @@ Reliant's servers make the model calls under your account with the provider. Sig
     {"status":"ok","service":"reliant","ready":true,"version":"1.21.3","source":"auth-serve"}
     ```
 
+    **Safari** can't check whether the helper is running (it blocks a secure page's requests to `127.0.0.1`), so there the sign-in button is always shown with the command beside it. Clicking it opens a new tab that goes through the helper to the provider and closes itself when you are signed in. If that tab says it can't connect to `127.0.0.1`, the helper isn't running. Allow pop-ups for the app if Safari blocks the tab.
+
     GitHub Copilot needs none of this: Reliant shows a code, you enter it on GitHub's site and approve.
   </Step>
 

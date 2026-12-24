@@ -267,6 +267,53 @@ func TestCreateIntegrationTriggerRequiresAnInboundIntegration(t *testing.T) {
 	assert.True(t, strings.Contains(err.Error(), "nope"))
 }
 
+// partialCatalog is a catalog whose "cloud" integration delivers only
+// cloud.delivered of the types its manifest declares (reliant_cloud's
+// platform events, declared ahead of their poller).
+type partialCatalog struct{ fakeCatalog }
+
+func (partialCatalog) DeliveredEvents(integration string) ([]string, bool) {
+	if integration != "cloud" {
+		return nil, false
+	}
+	return []string{"cloud.delivered"}, true
+}
+
+// A trigger on an event type the integration declares but does not deliver
+// yet would be active and never fire, so it is refused, naming what is
+// delivered; one every event of which is delivered is created.
+func TestCreateIntegrationTriggerRefusesAnEventNotDeliveredYet(t *testing.T) {
+	t.Parallel()
+
+	env, _ := setupInboundTriggerTest(t)
+	env.configure(t, func(d *Deps) { d.Catalog = partialCatalog{fakeCatalog{"cloud": true, "test": true}} })
+	env.createConnection(t, env.userID, "cloud", "acct-1", core.ConnectionStatusActive)
+	def := func(events ...string) *reliantv1.TriggerDefinition {
+		return env.definition(func(d *reliantv1.TriggerDefinition) {
+			d.Name = "on cloud " + uuid.NewString()[:6]
+			d.Source = &reliantv1.TriggerDefinition_Integration{Integration: &reliantv1.IntegrationSource{Integration: "cloud", Events: events}}
+		})
+	}
+
+	for _, events := range [][]string{{"cloud.coming"}, {"cloud.delivered", "cloud.coming"}, {"other.*"}} {
+		_, err := env.svc.CreateTrigger(env.ctx, connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: def(events...)}))
+		require.Error(t, err, "%v", events)
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+		assert.Contains(t, err.Error(), "does not deliver")
+		assert.Contains(t, err.Error(), "yet")
+		assert.Contains(t, err.Error(), "today it delivers cloud.delivered")
+	}
+	for _, events := range [][]string{{"cloud.delivered"}, {"cloud.*"}} {
+		created := env.create(t, def(events...))
+		assert.Equal(t, events, created.GetIntegration().GetEvents())
+	}
+	// An integration that delivers every type it declares is not checked.
+	env.createConnection(t, env.userID, "test", "acct-2", core.ConnectionStatusActive)
+	env.create(t, env.definition(func(d *reliantv1.TriggerDefinition) {
+		d.Source = &reliantv1.TriggerDefinition_Integration{Integration: &reliantv1.IntegrationSource{Integration: "test", Events: []string{"anything"}}}
+	}))
+}
+
 func TestTriggerKindIsNotUpdatable(t *testing.T) {
 	t.Parallel()
 
@@ -397,4 +444,36 @@ func TestWebhookSecretAndTokenSurviveAFundingOnlyUpdate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, before.SecretSealed, after.SecretSealed, "the secret is kept")
 	assert.Equal(t, before.TokenHash, after.TokenHash, "the token is not re-issued")
+}
+
+// A reliant_cloud vulnerability trigger saves exactly as before the Reliant
+// Cloud read broker: without a saved connection it is refused with the
+// "connect first" error the form shows, and once the owner connects it saves
+// bound to that connection, which its poll authenticates with. Nothing here
+// consults the broker: it serves only the read actions.
+func TestReliantCloudTriggerSavesOnceConnected(t *testing.T) {
+	t.Parallel()
+
+	env := setupTriggerTest(t)
+	env.configure(t, func(d *Deps) {
+		d.Integrations = &configv1.IntegrationsConfig{PublicUrl: "https://api.example.com/"}
+		d.Sealer = fakeSealer{}
+		d.Catalog = fakeCatalog{"reliant_cloud": true}
+		d.Intake = &fakeIntake{}
+	})
+	def := env.definition(func(d *reliantv1.TriggerDefinition) {
+		d.Name = "on vulnerability " + uuid.NewString()[:6]
+		d.Source = &reliantv1.TriggerDefinition_Integration{Integration: &reliantv1.IntegrationSource{
+			Integration: "reliant_cloud", Events: []string{"vulnerability.found"}, Match: map[string]string{"project": "shop"},
+		}}
+	})
+
+	_, err := env.svc.CreateTrigger(env.ctx, connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: def}))
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+	assert.Contains(t, err.Error(), "connect reliant_cloud first")
+
+	mine := env.createConnection(t, env.userID, "reliant_cloud", "acct-1", core.ConnectionStatusActive)
+	created := env.create(t, def)
+	assert.Equal(t, mine.ID, created.GetConnectionId())
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	userconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/instanceid"
@@ -38,8 +39,26 @@ func runInGroup(t *testing.T, group string, probe func(cmd *cobra.Command) error
 // must also be one of CLIConfig's `subtrees` (cli_config.proto), or its
 // commands fail before they run: `reliant github` shipped bound but missing
 // from the annotation, so every `reliant github token|gh` exited with
-// "CLIConfig is declared for the commands at or below ...".
-var cliConfigGroups = []string{"auth", "daemon", "github", "machine", "mcp", "models", "project", "providers", "trigger", "workflow"}
+// "CLIConfig is declared for the commands at or below ...", and so did every
+// `reliant secret list|exec` until secret joined the annotation.
+var cliConfigGroups = []string{"auth", "chat", "daemon", "github", "integrations", "machine", "mcp", "models", "pipeline", "preview", "project", "providers", "secret", "trigger", "workflow", "worktree"}
+
+// cliConfigGroups names every group that carries CLIConfig's flags, so a group
+// bound in root.go but left out here (and so out of the tests below) fails.
+func TestCLIConfigGroupsAreEveryBoundGroup(t *testing.T) {
+	listed := make(map[string]bool, len(cliConfigGroups))
+	for _, group := range cliConfigGroups {
+		listed[group] = true
+	}
+	for _, cmd := range NewRootCmd().Commands() {
+		// Inspect registration only, not the raw connection flag's value.
+		cmd.PersistentFlags().VisitAll(func(flag *pflag.Flag) {
+			if flag.Name == flagServer && !listed[cmd.Name()] {
+				t.Errorf("%s carries CLIConfig (bindCLIConfig) but is not in cliConfigGroups", cmd.Name())
+			}
+		})
+	}
+}
 
 // Every end-user command group hands the machine block to the packages that
 // resolve ~/.reliant and the instance id lazily, before the command runs.

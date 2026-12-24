@@ -6,17 +6,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
@@ -39,10 +39,10 @@ type branchedSpawnFixture struct {
 	laterChildID     string // spawned by the original AFTER the branch point
 }
 
-func saveFixtureMessage(t *testing.T, repo *db.Repo, ctx context.Context, chatID, threadID string, role reliantv1.MessageRole, content string) string {
+func saveFixtureMessage(t *testing.T, repo *db.TestDB, ctx context.Context, chatID, threadID string, role reliantv1.MessageRole, content string) string {
 	t.Helper()
-	if _, err := repo.GetLatestContextWindow(ctx, threadID); err != nil {
-		_, cwErr := repo.CreateContextWindow(ctx, &db.ContextWindow{
+	if _, err := store.GetLatestContextWindow(ctx, repo.ORM(), threadID); err != nil {
+		_, cwErr := store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 			ID:       chatID + ":" + threadID + ":0",
 			ThreadID: threadID,
 			Sequence: 0,
@@ -62,21 +62,21 @@ func saveFixtureMessage(t *testing.T, repo *db.Repo, ctx context.Context, chatID
 // seedFixtureSpawn records a spawn issued by parentThreadID from the assistant
 // message issuingMessageID, exactly as the runtime persists one: a spawn child
 // thread, its workflow row, and a tool_calls row naming the parent.
-func seedFixtureSpawn(t *testing.T, repo *db.Repo, ctx context.Context, chatID, parentThreadID, issuingMessageID, title string) string {
+func seedFixtureSpawn(t *testing.T, repo *db.TestDB, ctx context.Context, chatID, parentThreadID, issuingMessageID, title string) string {
 	t.Helper()
 	now := time.Now()
 	childThreadID := uuid.New().String()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, Title: &title, CreatedAt: now,
 	})
 	require.NoError(t, err)
 	childWorkflowID := childThreadID
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThreadID, Status: db.Active(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: "toolu_" + uuid.New().String(), ChatID: chatID, ThreadID: &parentThreadID,
 		MessageID: &issuingMessageID, ToolName: "spawn", Status: core.ToolCallStatusBackgrounded,
 		Input:           []byte(`{"preset":"general","title":"` + title + `"}`),
@@ -86,7 +86,7 @@ func seedFixtureSpawn(t *testing.T, repo *db.Repo, ctx context.Context, chatID, 
 	return childThreadID
 }
 
-func seedBranchedSpawnFixture(t *testing.T, repo *db.Repo, ctx context.Context) branchedSpawnFixture {
+func seedBranchedSpawnFixture(t *testing.T, repo *db.TestDB, ctx context.Context) branchedSpawnFixture {
 	t.Helper()
 	var f branchedSpawnFixture
 
@@ -95,7 +95,7 @@ func seedBranchedSpawnFixture(t *testing.T, repo *db.Repo, ctx context.Context) 
 	f.sourceChatID = uuid.New().String()
 	createTestChat(t, repo, f.sourceChatID)
 	f.sourceThreadID = f.sourceChatID
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: f.sourceThreadID, ChatID: f.sourceChatID, Origin: db.ThreadOriginMain,
 		Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
 	})
@@ -182,7 +182,7 @@ func TestSpawnSendAndStop_BranchedChat_RefuseInheritedChildWithOwnerNamed(t *tes
 	f := seedBranchedSpawnFixture(t, repo, ctx)
 	branchRC := rctx.NewToolContext(ctx, f.branchThreadID, f.branchThreadID, nil, nil)
 
-	send := runSpawnSend(t, NewSpawnSendTool(SpawnSendDeps{Store: rowreads.WithRepo(repo), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), Tree: store.NewToolCallExtStore(repo.ORM()), Notifier: nil}), branchRC, SpawnSendParams{AgentID: f.inheritedChildID, Subject: "Status", Message: "status?"})
+	send := runSpawnSend(t, NewSpawnSendTool(SpawnSendDeps{Store: rowreads.WithRepo(repo), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), Tree: store.NewToolCallExtStore(repo.ORM()), Notifier: nil}), branchRC, SpawnSendParams{AgentID: f.inheritedChildID, Subject: "Status", Message: "status?"})
 	require.True(t, send.IsError)
 	require.Contains(t, send.Content, "branched", "the refusal must name the branch as the reason")
 	require.Contains(t, send.Content, f.sourceThreadID, "the refusal must name the owning thread")

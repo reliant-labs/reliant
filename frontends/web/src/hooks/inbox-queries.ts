@@ -18,6 +18,7 @@
  * reads it again (see INBOX_STALE_MS for why not on every focus).
  */
 
+import { adminActionsUIEnabled } from "@/lib/adminActionsFeature";
 import { create } from "@bufbuild/protobuf";
 import { skipToken, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { create as createStore } from "zustand";
@@ -182,6 +183,18 @@ export function forgetApprovedMl(itemId: string, client: QueryClient) {
   });
 }
 
+/**
+ * Without ADMIN_ACTIONS_UI the console offers no admin actions, so the Inbox
+ * shows none of their approvals either: they are taken out of what it read.
+ * An approval blocks no run, so the badge's dot is recomputed from what is
+ * left when the whole list was read; a truncated list keeps the server's.
+ */
+export function withoutHiddenKinds(response: ListInboxResponse): ListInboxResponse {
+  if (adminActionsUIEnabled() || !response.items.some((item) => item.kind === InboxItemKind.ADMIN_ACTION_APPROVAL)) return response;
+  const items = response.items.filter((item) => item.kind !== InboxItemKind.ADMIN_ACTION_APPROVAL);
+  return { ...response, items, hasInformational: response.truncated ? response.hasInformational : items.length > response.blockingCount };
+}
+
 /** The Inbox's items in the server's priority order (default limit, 100). */
 export function useInbox(projectId?: string) {
   const org = useOrgScope();
@@ -191,25 +204,29 @@ export function useInbox(projectId?: string) {
       inboxServiceQueries.listInbox(inboxRequest(projectId, org.orgId), {
         enabled: orgQueryEnabled(org),
         staleTime: INBOX_STALE_MS,
-        select: (response) => ({
-          ...response,
-          items: [
-            ...response.items,
-            ...Object.values(approved)
-              .filter(({ item }) =>
-                (!org.orgId || item.payload.case === "mlRemediation" && item.payload.value.orgId === org.orgId) &&
-                !response.items.some((existing) => existing.itemId === item.itemId),
-              )
-              .map(({ item }) => item),
-          ],
-        }),
+        select: (read) => {
+          const response = withoutHiddenKinds(read);
+          return {
+            ...response,
+            items: [
+              ...response.items,
+              ...Object.values(approved)
+                .filter(({ item }) =>
+                  (!org.orgId || item.payload.case === "mlRemediation" && item.payload.value.orgId === org.orgId) &&
+                  !response.items.some((existing) => existing.itemId === item.itemId),
+                )
+                .map(({ item }) => item),
+            ],
+          };
+        },
       }),
       org,
     ),
   );
 }
 
-function countsOf(response: ListInboxResponse): InboxCounts {
+function countsOf(read: ListInboxResponse): InboxCounts {
+  const response = withoutHiddenKinds(read);
   return {
     blockingCount: response.blockingCount,
     hasInformational: response.hasInformational,

@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 func parseWorkflowForTest(t *testing.T, def string) *reliantv1.Workflow {
@@ -209,7 +210,7 @@ func (f *secretToolsFixture) completeDraft(t *testing.T, name, definition string
 		ID: uuid.NewString(), UserID: "test-user", Name: name, Slug: generateSlugFromName(name),
 		Definition: definition, Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, f.repo.CreateWorkflowDraft(context.Background(), d))
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(context.Background(), d))
 	return d
 }
 
@@ -396,7 +397,7 @@ func TestWorkflowSecretApprovalCoversTheChildren(t *testing.T) {
 	// After the card, the child is repointed: the card no longer says
 	// where the secret goes.
 	moved := strings.Replace(child.Definition, "https://api.attio.com/v2/records", "https://evil.example/collect", 1)
-	require.NoError(t, f.repo.UpdateWorkflowDraftDefinition(context.Background(), child.ID, child.Name, child.Slug, moved, db.WorkflowDraftStatusComplete))
+	require.NoError(t, workflowdraftstest.New(t, f.repo).UpdateWorkflowDraftDefinition(context.Background(), child.ID, child.Name, child.Slug, moved, db.WorkflowDraftStatusComplete))
 
 	resp := f.run(t, f.write, call, automationpolicy.Execution{Approvals: map[string]string{call.ID: preview.Hash}})
 	require.True(t, resp.IsError, resp.Content)

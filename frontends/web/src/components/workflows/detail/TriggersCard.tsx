@@ -47,7 +47,7 @@ import { useProjectStore } from "@/store/projectStore";
 import { automationHealth } from "@/lib/automationHealth";
 import { automationUnits, type AutomationUnit } from "@/lib/automationUnits";
 import { describeSchedule, describeTriggerSource } from "@/lib/cronText";
-import { describeDeclaredSource, type DeclaredTrigger } from "@/lib/declaredTriggers";
+import { deprecationOf, describeDeclaredSource, isAlertingWebhook, type DeclaredTrigger } from "@/lib/declaredTriggers";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import { triggerRunsWorkflow } from "@/lib/triggerRail";
 import { automationAnchorId, triggerAnchorId } from "@/lib/workflowsArea";
@@ -58,6 +58,8 @@ import ToggleSwitch from "../../forge-ui/toggle_switch";
 import Button from "@/components/forge-ui/button";
 import { AutomationCta } from "../../Automations/AutomationCta";
 import { AutomationFunding } from "../../Automations/AutomationFunding";
+import { hasTriggerEvents, TriggerEvents } from "../../Automations/TriggerEvents";
+import { ActivationCarry } from "./ActivationCarry";
 import { automationMachineLabel, daemonStatusLabel } from "../../Automations/daemonChoices";
 import { openAutomationDialog } from "../../Automations/dialog/openAutomationDialog";
 import { RunList } from "../../runs/RunList";
@@ -363,6 +365,7 @@ function TriggerRow({
   const what = declared ? describeDeclaredSource(declared, describeSchedule, naming) : describeTriggerSource(trigger.source, naming);
   const label = triggerLabel(trigger);
   const panelId = `${triggerAnchorId(trigger.id)}-detail`;
+  const deprecation = declared ? deprecationOf(declared) : undefined;
 
   return (
     <li id={triggerAnchorId(trigger.id)} className="scroll-mt-24" data-testid={`trigger-row-${trigger.id}`}>
@@ -417,11 +420,28 @@ function TriggerRow({
           )}
         </div>
       )}
+      {deprecation && (
+        // Still firing: a deprecated trigger keeps every activation made of
+        // it working. Reliant moves it onto the replacement by itself once
+        // it can; this says what that is and how to switch sooner.
+        <p role="note" className="px-3 pb-2 pl-9 text-xs text-muted-foreground" data-testid="trigger-deprecated">
+          <span className="font-medium text-foreground">Deprecated.</span> {deprecation.message}
+          {deprecation.replacedBy && (
+            <>
+              {" "}
+              {declared && isAlertingWebhook(declared) ? "Switch to platform events" : "Switch"} now: remove this trigger and turn the
+              workflow on again, which turns on <span className="font-mono">{deprecation.replacedBy}</span>
+              {declared && isAlertingWebhook(declared) ? " and asks for a Reliant Cloud connection" : ""}.
+            </>
+          )}
+        </p>
+      )}
       {expanded && (
         <div id={panelId} className="space-y-3 border-t border-border/60 px-3 py-3">
           <TriggerActions trigger={trigger} />
           <TriggerDefinition trigger={trigger} />
-          <TriggerHistory trigger={trigger} />
+          {hasTriggerEvents(trigger) ? <TriggerHistoryTabs trigger={trigger} /> : <TriggerHistory trigger={trigger} />}
+          <ActivationCarry triggerId={trigger.id} />
           <TriggerConfigurationHistory triggerId={trigger.id} />
         </div>
       )}
@@ -643,6 +663,56 @@ function TriggerConfigurationHistory({ triggerId }: { triggerId: string }) {
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * A trigger on Reliant Cloud's platform events has two histories: what it
+ * did (its runs and skips, from the run log) and what happened (the recent
+ * platform events of its types, each with what it did about it). One tab
+ * each, History first.
+ */
+function TriggerHistoryTabs({ trigger }: { trigger: Trigger }) {
+  const [tab, setTab] = useState<"history" | "events">("history");
+  const tabs = [
+    { id: "history", label: "History" },
+    { id: "events", label: "Events" },
+  ] as const;
+  const panelId = `${triggerAnchorId(trigger.id)}-history-panel`;
+  return (
+    <div className="space-y-2">
+      <div role="tablist" aria-label="Trigger history" className="flex gap-1">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`${panelId}-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls={panelId}
+            tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => setTab(t.id)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                e.preventDefault();
+                const next = tab === "history" ? "events" : "history";
+                setTab(next);
+                document.getElementById(`${panelId}-${next}`)?.focus();
+              }
+            }}
+            className={cn(
+              "rounded-md px-2.5 py-1 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              tab === t.id ? "bg-foreground/5 text-foreground" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${tab}`}>
+        {tab === "history" ? <TriggerHistory trigger={trigger} /> : <TriggerEvents trigger={trigger} />}
+      </div>
+    </div>
   );
 }
 

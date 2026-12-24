@@ -451,7 +451,7 @@ nodes:
           content: "{{inputs.nmae}}"
 `,
 			desc:          "typo in input name should error",
-			shouldContain: "nmae",
+			shouldContain: "nmae", //nolint:misspell // the deliberate typo this case feeds in
 		},
 		{
 			name: "string + int type mismatch",

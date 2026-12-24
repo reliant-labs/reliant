@@ -58,7 +58,7 @@ const Interval = time.Hour
 // pageSize bounds one read of the store and one ResolveGoneOrgs call.
 const pageSize = 200
 
-// Store is the repository slice the sweeps use (*db.Repo).
+// Store is the repository slice the sweeps use (credentials/orgaccounts.Service).
 type Store interface {
 	ListProviderAccountGrantMembers(ctx context.Context, after core.GrantMember, limit int) ([]core.GrantMember, error)
 	DeleteProviderAccountGrantsBefore(ctx context.Context, orgID, userID string, before time.Time) (int64, error)

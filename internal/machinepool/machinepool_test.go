@@ -4,6 +4,7 @@ package machinepool
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ import (
 var t0 = time.Date(2026, 10, 30, 16, 0, 0, 0, time.UTC)
 
 func member(name string, phase Phase, live int) Member {
-	return Member{DaemonID: "id-" + name, Name: name, Phase: phase, LiveRuns: live, Installed: true, Verified: phase == PhaseConnected, CatalogDigest: "cat-main", CatalogPushedAt: t0}
+	return Member{DaemonID: "id-" + name, Name: name, Phase: phase, LiveRuns: live, PoolRuns: live, Installed: true, Verified: phase == PhaseConnected, CatalogDigest: "cat-main", CatalogPushedAt: t0}
 }
 
 func pool(maxPer int) Pool {
@@ -28,13 +29,97 @@ func TestDecide_LeastLoadedConnectedMember(t *testing.T) {
 	}
 }
 
-func TestDecide_TiesBreakOnNameDeterministically(t *testing.T) {
+// Equally loaded members are not chosen by name ("cicd" sorted first and
+// won every tie): each run ranks them its own way, so ties spread across
+// runs, while the same run, asked again in any member order, gets the same
+// member.
+func TestDecide_TiesSpreadAcrossRunsNotByName(t *testing.T) {
 	ms := []Member{member("c", PhaseConnected, 1), member("a", PhaseConnected, 1), member("b", PhaseConnected, 1)}
-	for i := 0; i < 5; i++ {
-		if d := Decide(pool(0), ms); d.Member.Name != "a" {
-			t.Fatalf("got %q, want a", d.Member.Name)
+	won := map[string]int{}
+	for i := 0; i < 300; i++ {
+		key := EventWaiterKey(fmt.Sprintf("ev-%d", i))
+		first := DecideTurn(pool(0), ms, Turn{Key: key})
+		won[first.Member.Name]++
+		for j := 0; j < len(ms); j++ {
+			ms = append(ms[1:], ms[0])
+			if d := DecideTurn(pool(0), ms, Turn{Key: key}); d.Member.Name != first.Member.Name {
+				t.Fatalf("run %s: got %q in another member order, want %q", key, d.Member.Name, first.Member.Name)
+			}
 		}
-		ms = append(ms[1:], ms[0])
+	}
+	for _, name := range []string{"a", "b", "c"} {
+		if won[name] < 50 {
+			t.Fatalf("ties won = %v: want each of 300 runs' ties spread over every member", won)
+		}
+	}
+}
+
+// Equal loads go first to the member with fewer runs this pool placed.
+func TestDecide_EqualLoadPrefersFewerPoolPlacedRuns(t *testing.T) {
+	a, b := member("a", PhaseConnected, 2), member("b", PhaseConnected, 2)
+	a.PoolRuns, b.PoolRuns = 2, 0
+	for i := 0; i < 20; i++ {
+		if d := DecideTurn(pool(4), []Member{a, b}, Turn{Key: fmt.Sprintf("k%d", i)}); d.Member.Name != "b" {
+			t.Fatalf("got %q, want b (none of its runs are the pool's)", d.Member.Name)
+		}
+	}
+}
+
+// A member's load is every live run on it, however it got there: one busy
+// with runs pinned to it by id, or placed by another pool, is not idle.
+func TestDecide_CountsRunsThePoolDidNotPlace(t *testing.T) {
+	pinned := member("a", PhaseConnected, 5) // 5 runs pinned to a; the pool placed none
+	if d := Decide(pool(8), []Member{pinned, member("b", PhaseConnected, 0)}); d.Kind != Run || d.Member.Name != "b" {
+		t.Fatalf("got %v on %q, want run on idle b", d.Kind, d.Member.Name)
+	}
+	// Unrelated load informs ranking but never consumes the pool's limit.
+	full := member("a", PhaseConnected, 30)
+	full.PoolRuns = 0
+	d := Decide(pool(3), []Member{full})
+	if d.Kind != Run || FreeFor(pool(3), []Member{full}, 0) != 3 {
+		t.Fatalf("unrelated runs consumed pool capacity: %+v", d)
+	}
+}
+
+// A member's share of the run limit is scaled by its CPUs over the pool's
+// largest member's (rounded, at least 1), and load is live runs over that
+// share: a 16-CPU member beside 48-CPU ones takes a third as many runs.
+func TestDecide_ScalesEachMembersCapByItsCPUs(t *testing.T) {
+	sized := func(name string, live int, cpus float64) Member {
+		m := member(name, PhaseConnected, live)
+		m.CPUs = cpus
+		return m
+	}
+	p := pool(8)
+	for _, c := range []struct {
+		cpus, poolCPUs float64
+		limit, want    int
+	}{
+		{48, 48, 8, 8}, {16, 48, 8, 8}, {16, 48, 1, 1}, {1, 48, 8, 8}, {0, 48, 8, 8}, {16, 0, 8, 8}, {24, 48, 0, 0},
+	} {
+		m := Member{CPUs: c.cpus, PoolCPUs: c.poolCPUs}
+		if got := (Pool{MaxRunsPerMember: c.limit}).MemberCap(m, 0); got != c.want {
+			t.Errorf("cap of %v/%v CPUs at limit %d = %d, want %d", c.cpus, c.poolCPUs, c.limit, got, c.want)
+		}
+	}
+
+	// 3/8 on a large member is more loaded than 1/3 on the small one.
+	ms := WithPoolCPUs([]Member{sized("cicd", 4, 48), sized("ovh-build-1", 4, 48), sized("ns5005941", 1, 16)})
+	if d := Decide(p, ms); d.Kind != Run || d.Member.Name != "ns5005941" {
+		t.Fatalf("got %v on %q, want the small member, proportionally least loaded", d.Kind, d.Member.Name)
+	}
+	// At its share (3 of 8), the small member is full though the large
+	// ones have room.
+	ms = WithPoolCPUs([]Member{sized("cicd", 4, 48), sized("ns5005941", 3, 16)})
+	d := Decide(p, ms)
+	if d.Kind != Run || d.Member.Name != "cicd" {
+		t.Fatalf("got %v on %q, want cicd", d.Kind, d.Member.Name)
+	}
+	if len(d.Skipped) != 0 {
+		t.Fatalf("CPU weighting changed capacity: %+v", d.Skipped)
+	}
+	if got := FreeFor(p, ms, 0); got != 9 {
+		t.Fatalf("free slots = %d, want 4 + 5 with uniform limits", got)
 	}
 }
 
@@ -101,6 +186,54 @@ func TestDecide_QueuesWhenEveryMemberIsFullOrDown(t *testing.T) {
 		if !strings.Contains(reason, want) {
 			t.Errorf("reason %q lacks %q", reason, want)
 		}
+	}
+}
+
+// A member draining for a restart refuses a run's first command, so the run
+// goes to another member however idle the draining one is; with none, it
+// waits, and says why. When the daemon gives the update up and serves again,
+// the same member takes the run.
+func TestDecide_PassesOverARestartingMember(t *testing.T) {
+	draining := member("a", PhaseConnected, 0)
+	draining.Restarting = true
+	busy := member("b", PhaseConnected, 5)
+	if d := Decide(pool(8), []Member{draining, busy}); d.Kind != Run || d.Member.Name != "b" {
+		t.Fatalf("got %v on %q, want run on b: a is restarting", d.Kind, d.Member.Name)
+	}
+
+	other := member("c", PhaseConnected, 0)
+	other.Restarting = true
+	d := Decide(pool(8), []Member{draining, other})
+	if d.Kind != Queue {
+		t.Fatalf("got %v on %q, want queue: every member is restarting", d.Kind, d.Member.Name)
+	}
+	if reason := d.Reason("cicd"); !strings.Contains(reason, "a: "+ReasonRestarting) {
+		t.Errorf("reason %q does not say a is restarting", reason)
+	}
+	if Admits(pool(8), []Member{draining, other}, Turn{}) {
+		t.Error("the queue counts a restarting member's slots as free")
+	}
+
+	if d := Decide(pool(8), []Member{draining, member("s", PhaseSuspended, 0)}); d.Kind != Wake || d.Member.Name != "s" {
+		t.Fatalf("got %v on %q, want wake s rather than wait out a's restart", d.Kind, d.Member.Name)
+	}
+
+	draining.Restarting = false // the drain was declined: it serves again
+	if d := Decide(pool(8), []Member{draining, other}); d.Kind != Run || d.Member.Name != "a" {
+		t.Fatalf("got %v on %q, want run on a, serving again", d.Kind, d.Member.Name)
+	}
+}
+
+// A chat's own machine is no exception while it restarts.
+func TestPreferHeld_NotARestartingMember(t *testing.T) {
+	m := member("a", PhaseConnected, 0)
+	held := map[string]bool{m.DaemonID: true}
+	if _, ok := preferHeld(pool(8), []Member{m}, held, ""); !ok {
+		t.Fatal("a held member that can take the run was not preferred")
+	}
+	m.Restarting = true
+	if got, ok := preferHeld(pool(8), []Member{m}, held, ""); ok {
+		t.Fatalf("preferred %q, which is restarting", got.Name)
 	}
 }
 
@@ -176,6 +309,7 @@ func TestPlacement_MemberDiesMidRun(t *testing.T) {
 		d := Decide(p, snapshot())
 		if d.Kind == Run {
 			members[d.Member.Name].LiveRuns++
+			members[d.Member.Name].PoolRuns++
 		}
 		return d
 	}
@@ -213,7 +347,7 @@ func TestPlacement_MemberDiesMidRun(t *testing.T) {
 	}
 
 	// B's run ends (Stage 3 / #1889) and B comes back on the pool's catalog.
-	members["b"].LiveRuns, members["b"].Phase = 0, PhaseConnected
+	members["b"].LiveRuns, members["b"].PoolRuns, members["b"].Phase = 0, 0, PhaseConnected
 	if d := place(); d.Kind != Run || d.Member.Name != "b" {
 		t.Fatalf("after B recovered: %v on %q, want b", d.Kind, d.Member.Name)
 	}

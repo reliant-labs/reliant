@@ -26,7 +26,7 @@ import (
 // does, because every fire re-reads the declaration.
 const ReconcileInterval = time.Minute
 
-// ProjectionStore is what the reconciler reads and writes. *db.Repo
+// ProjectionStore is what the reconciler reads and writes. Stores
 // satisfies it.
 type ProjectionStore interface {
 	ListAllWorkflowTriggerActivations(ctx context.Context) ([]*core.Trigger, error)
@@ -46,6 +46,15 @@ type Reconciler struct {
 	workflows WorkflowResolver
 	syncer    ProjectionSyncer
 	alerting  *Alerting
+	upgrader  *Upgrader
+}
+
+// WithUpgrader also moves activations of deprecated triggers onto their
+// replacements (Upgrader), every UpgradeInterval, before the projections of
+// that pass. nil moves none.
+func (r *Reconciler) WithUpgrader(u *Upgrader) *Reconciler {
+	r.upgrader = u
+	return r
 }
 
 // WithAlerting also converges the control plane's alert receivers onto the
@@ -143,7 +152,22 @@ func sameConfig(a, b json.RawMessage) bool {
 
 // Run sweeps every ReconcileInterval until ctx ends, starting immediately.
 func (r *Reconciler) Run(ctx context.Context) {
+	var upgraded time.Time
 	for {
+		// First: an activation moved onto its replacement is projected as
+		// one this same pass, and its old alert receiver retired by the
+		// sweep below.
+		if r.upgrader != nil && time.Since(upgraded) >= UpgradeInterval {
+			upgraded = time.Now()
+			rep, err := r.upgrader.UpgradeAll(ctx)
+			if err != nil {
+				logging.WarnContext(ctx, "deprecated trigger upgrade pass had failures; the next pass retries",
+					"deprecated", rep.Deprecated, "upgraded", rep.Upgraded, "kept", rep.Kept, "error", err)
+			} else if rep.Upgraded > 0 {
+				logging.InfoContext(ctx, "activations of deprecated triggers moved onto their replacements",
+					"deprecated", rep.Deprecated, "upgraded", rep.Upgraded, "kept", rep.Kept)
+			}
+		}
 		report, err := r.ReconcileAll(ctx)
 		if err != nil {
 			logging.WarnContext(ctx, "trigger declaration reconcile pass had failures; the next pass retries",
@@ -159,10 +183,12 @@ func (r *Reconciler) Run(ctx context.Context) {
 			rep, err := r.alerting.Sweep(ctx)
 			if err != nil {
 				logging.WarnContext(ctx, "alert receiver sweep had failures; the next pass retries",
-					"receivers", rep.Receivers, "removed", rep.Removed, "provisioned", rep.Provisioned, "error", err)
-			} else if rep.Removed+rep.Provisioned > 0 {
+					"receivers", rep.Receivers, "removed", rep.Removed, "provisioned", rep.Provisioned, "refiltered", rep.Refiltered,
+					"unpromoted", rep.Unpromoted, "error", err)
+			} else if rep.Removed+rep.Provisioned+rep.Refiltered+rep.Unpromoted > 0 {
 				logging.InfoContext(ctx, "alert receivers reconciled",
-					"receivers", rep.Receivers, "removed", rep.Removed, "provisioned", rep.Provisioned)
+					"receivers", rep.Receivers, "removed", rep.Removed, "provisioned", rep.Provisioned, "refiltered", rep.Refiltered,
+					"unpromoted", rep.Unpromoted)
 			}
 		}
 		select {

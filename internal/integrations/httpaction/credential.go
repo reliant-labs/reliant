@@ -102,6 +102,11 @@ type CredentialRequest struct {
 	Connection *reliantv1.ConnectionSpec
 	// ServerPlaced is false for a daemon-placed action, which must be refused.
 	ServerPlaced bool
+	// RequiredScopes are the access scopes the action declares it needs
+	// (ActionSpec.required_scopes): a delegated authority that grants only
+	// some scopes stands in only for a call it covers
+	// (manifest.DelegatedServes).
+	RequiredScopes []string
 }
 
 // CredentialSource resolves a CredentialRequest for the run's owner.
@@ -187,6 +192,10 @@ type CallSite struct {
 	// caller has none (a call outside any chat): an executor that needs it
 	// answers with a tool error saying so.
 	Attachments Attachments
+	// Files is the files of the machine the call's chat works on, read
+	// through its daemon. Nil where there is no chat or no daemon: a param
+	// that names a file path is then refused with a tool error.
+	Files Files
 }
 
 // ConnectionParam is the action parameter that names a saved connection.
@@ -259,7 +268,8 @@ func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 		ActingIdentity: site.ActingIdentity, Automation: site.Automation,
 		ActionID: a.GetId(), Mutates: a.GetMutates(), Params: params,
 		ConnectionID: ref, IntegrationID: m.GetId(), Connection: conn,
-		ServerPlaced: placement == manifest.PlacementServer || placement == manifest.PlacementAny,
+		ServerPlaced:   placement == manifest.PlacementServer || placement == manifest.PlacementAny,
+		RequiredScopes: a.GetRequiredScopes(),
 	})
 	if err != nil {
 		var ce *CredentialError

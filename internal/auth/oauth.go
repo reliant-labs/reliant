@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/observe"
+
+	"github.com/reliant-labs/reliant/internal/ownports"
 )
 
 // ErrAuthNotConfigured is returned when OAuth is attempted with no provider
@@ -77,6 +79,8 @@ func LoginWithOAuthProvider(ctx context.Context, p Provider, provider string) (*
 	if err != nil {
 		return nil, fmt.Errorf("starting callback listener: %w", err)
 	}
+	// A preview link must never reach the callback (internal/ownports).
+	listener = ownports.Track(listener)
 	port := listener.Addr().(*net.TCPAddr).Port
 	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/auth/callback", port)
 

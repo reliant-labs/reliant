@@ -35,6 +35,7 @@ import { toast } from "@/lib/toast-manager";
 import { CAMPAIGNS_ASK_PROMPT } from "../shared/askAgent";
 import { AskAgentButton } from "../shared/AskAgentButton";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
+import { CampaignAds } from "../shared/AdCard";
 import { AssetPanel } from "../shared/Assets";
 import { ClaimCheck, ItemDialog, useGtmChannels } from "../shared/ItemDialog";
 import { canApprove, isEmailItem } from "../shared/lifecycle";
@@ -247,6 +248,7 @@ export function CampaignsView() {
         <CoveragePanel name={selected.name} rows={detailQ.data.coverage} channels={channels} />
       ) : null}
       {detailQ.data?.truncated && <p className="text-xs text-ink-muted">This campaign's items are shown up to the first 200.</p>}
+      <CampaignAds campaignId={selected.id} />
       <ResultsPanel key={`results-${selected.id}`} campaignId={selected.id} name={selected.name} channels={channels} />
       <AssetPanel key={selected.id} owner={{ campaignId: selected.id }} label="Campaign files" />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">

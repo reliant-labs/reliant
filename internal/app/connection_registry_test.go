@@ -53,7 +53,7 @@ func mcpOAuthCatalog(t *testing.T) []*reliantv1.IntegrationManifest {
 // refreshes mcp_oauth tokens, so the method must be wired there.
 func TestConnectionRegistryWiresMCPOAuth(t *testing.T) {
 	t.Parallel()
-	reg, err := newConnectionRegistry(mcpOAuthCatalog(t), &db.Repo{}, nil, nil)
+	reg, err := newConnectionRegistry(mcpOAuthCatalog(t), &db.TestDB{}, nil, nil)
 	require.NoError(t, err)
 	prov, ok := reg.Get("fake_mcp")
 	require.True(t, ok)
@@ -65,7 +65,7 @@ func TestConnectionRegistryWiresMCPOAuth(t *testing.T) {
 func TestAPIConnectionsWiresMCPOAuth(t *testing.T) {
 	t.Parallel()
 	conns, err := buildAPIConnections(APIConnectionsDeps{
-		DB:           &db.Repo{},
+		DB:           &db.TestDB{},
 		Integrations: &IntegrationSettings{PublicURL: "https://reliant.example"},
 	}, mcpOAuthCatalog(t))
 	require.NoError(t, err)

@@ -48,18 +48,18 @@ func TestInterruptedTurn_AnswersEveryCallWithoutRunningAny(t *testing.T) {
 		if status.IsTerminal() {
 			call.CompletedAt = &now
 		}
-		require.NoError(t, f.h.Repo().UpsertToolCall(ctx, call))
+		require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), call))
 	}
 	// Finished before the interrupt (or recorded Cancelled by InterruptThread).
 	upsert(finished, "shell", core.ToolCallStatusCompleted)
-	require.NoError(t, f.h.Repo().UpsertToolCallResult(ctx, f.chatID, &db.ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, f.h.Repo().ORM(), f.chatID, &db.ToolCallResult{
 		ToolCallID: finished, Content: "real output", CreatedAt: now, UpdatedAt: now,
 	}))
 	// Started, no outcome recorded.
 	upsert(running, "shell", core.ToolCallStatusExecuting)
 	// Handed off to a background process that is still running.
 	upsert(background, "shell", core.ToolCallStatusBackgrounded)
-	require.NoError(t, f.h.Repo().UpsertToolCallResult(ctx, f.chatID, &db.ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, f.h.Repo().ORM(), f.chatID, &db.ToolCallResult{
 		ToolCallID: background, Content: "started in the background", CreatedAt: now, UpdatedAt: now,
 	}))
 	// neverStarted has no row: it was still in its activation preview.
@@ -110,7 +110,7 @@ func TestInterruptedTurn_AnswersEveryCallWithoutRunningAny(t *testing.T) {
 
 	status := func(callID string) core.ToolCallStatus {
 		t.Helper()
-		call, err := f.h.Repo().GetToolCall(ctx, callID)
+		call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, callID)
 		require.NoError(t, err)
 		require.NotNil(t, call, "a row for %s", callID)
 		return call.Status
@@ -154,7 +154,7 @@ func TestInterruptedTurn_AnUnreadableRowIsOfUnknownEffect(t *testing.T) {
 	thread := f.chatID
 	now := time.Now().UTC()
 	running := "toolu_running_" + uuid.NewString()
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &db.ToolCall{
 		ID: running, ChatID: f.chatID, ThreadID: &thread, ToolName: "shell", Status: core.ToolCallStatusExecuting,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,
 	}))
@@ -177,7 +177,7 @@ func TestInterruptedTurn_AnUnreadableRowIsOfUnknownEffect(t *testing.T) {
 	assert.Equal(t, CancelledByInterruptToolResultContent, output.ToolResults[0].GetContent(),
 		"a call whose row could not be read may have started: its effects are unknown")
 	assert.True(t, output.ToolResults[0].GetIsError())
-	call, err := f.h.Repo().GetToolCall(ctx, running)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, running)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusExecuting, call.Status, "nothing is written over a row the settle could not read")
 }

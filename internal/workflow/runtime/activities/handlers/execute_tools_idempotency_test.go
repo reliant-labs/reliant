@@ -14,9 +14,10 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // ============================================================================
@@ -108,7 +109,7 @@ func (m *mockToolExecutor) Reset() {
 func createTestToolCallBlock(
 	ctx context.Context,
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	messageID string,
 	toolCallID string,
 	toolName string,
@@ -125,7 +126,7 @@ func createTestToolCallBlock(
 		ToolName:   &toolName,
 		ToolInput:  &toolInput,
 	}
-	err := repo.CreateContentBlock(ctx, block)
+	err := messagewrite.Over(repo).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 	return block
 }
@@ -134,7 +135,7 @@ func createTestToolCallBlock(
 func createTestMessage(
 	ctx context.Context,
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	chatID string,
 	threadID string,
 	contextWindowID string,
@@ -142,7 +143,7 @@ func createTestMessage(
 	ordinal int64,
 ) *db.Message {
 	messageID := uuid.New().String()
-	_, seq, err := repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(t, err)
 	msg := &db.Message{
 		ID:              messageID,
@@ -153,7 +154,7 @@ func createTestMessage(
 		Ordinal:         ordinal,
 		Seq:             seq,
 	}
-	err = repo.CreateMessage(ctx, msg)
+	err = messagewrite.Over(repo).CreateMessage(ctx, msg)
 	require.NoError(t, err)
 	return msg
 }
@@ -195,7 +196,7 @@ func TestExecuteToolsActivity_Idempotency(t *testing.T) {
 	mockExecutor := newMockToolExecutor()
 
 	// Create activity
-	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
 
 	input := ExecuteToolsInput{
 		ChatID: chatID,
@@ -271,7 +272,7 @@ func TestExecuteToolsActivity_NoReExecutionOnRetry(t *testing.T) {
 	// Create mock executor with side effect tracking
 	mockExecutor := newMockToolExecutor()
 
-	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
 
 	input := ExecuteToolsInput{
 		ChatID: chatID,
@@ -349,7 +350,7 @@ func TestExecuteToolsActivity_MultipleToolCalls(t *testing.T) {
 	}
 
 	mockExecutor := newMockToolExecutor()
-	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
 
 	input := ExecuteToolsInput{
 		ChatID:    chatID,
@@ -432,7 +433,7 @@ func TestExecuteToolsActivity_ToolExecutionFailure(t *testing.T) {
 		}
 	}
 
-	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
 
 	input := ExecuteToolsInput{
 		ChatID:    chatID,
@@ -484,7 +485,7 @@ func TestExecuteToolsActivity_MissingToolCallBlock(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	mockExecutor := newMockToolExecutor()
-	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
 
 	// With the new implementation, tool info comes from ToolCall struct directly.
 	// Even without a block in DB, the tool can execute with valid ToolCall data.
@@ -552,11 +553,11 @@ func TestExecuteToolsActivity_InvalidBlockType(t *testing.T) {
 		Content:    &textContent,
 		ToolCallID: &toolCallID, // Set so we can find it
 	}
-	err := h.Repo().CreateContentBlock(ctx, block)
+	err := messagewrite.Over(h.Repo()).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 
 	mockExecutor := newMockToolExecutor()
-	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
 
 	input := ExecuteToolsInput{
 		ChatID: chatID,
@@ -623,11 +624,11 @@ func TestExecuteToolsActivity_IncompleteToolCallBlock(t *testing.T) {
 		ToolInput:  &toolInput,
 		// ToolName is nil - incomplete!
 	}
-	err := h.Repo().CreateContentBlock(ctx, block)
+	err := messagewrite.Over(h.Repo()).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 
 	mockExecutor := newMockToolExecutor()
-	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
 
 	input := ExecuteToolsInput{
 		ChatID: chatID,
@@ -691,7 +692,7 @@ func TestExecuteToolsActivity_ExecutorError(t *testing.T) {
 	mockExecutor := newMockToolExecutor()
 	mockExecutor.SetError(toolCallID, fmt.Errorf("executor failed: connection timeout"))
 
-	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
 
 	input := ExecuteToolsInput{
 		ChatID: chatID,
@@ -740,7 +741,7 @@ func TestExecuteToolsActivity_EmptyToolCalls(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	mockExecutor := newMockToolExecutor()
-	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
 
 	input := ExecuteToolsInput{
 		ChatID:    chatID,

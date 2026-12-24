@@ -88,7 +88,7 @@ func TestDurableStatus_CompletedToolPersistsCallAndResult(t *testing.T) {
 	require.False(t, output.ToolResults[0].GetIsError())
 
 	// The call row.
-	call, err := f.h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err, "a completed tool must leave a durable tool_calls row")
 	assert.Equal(t, core.ToolCallStatusCompleted, call.Status)
 	assert.Equal(t, f.chatID, call.ChatID)
@@ -124,7 +124,7 @@ func TestDurableStatus_FailedToolRecordsError(t *testing.T) {
 	require.Len(t, output.ToolResults, 1)
 	require.True(t, output.ToolResults[0].GetIsError())
 
-	call, err := f.h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusFailed, call.Status)
 	require.NotNil(t, call.ErrorMessage)
@@ -161,7 +161,7 @@ func TestDurableStatus_ToolReportedErrorIsFailed(t *testing.T) {
 
 	f.executeTool(t, toolCallID, "grep", `{"pattern":"["}`, executor)
 
-	call, err := f.h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusFailed, call.Status)
 
@@ -191,7 +191,7 @@ func TestDurableStatus_BackgroundedToolHasNoResultYet(t *testing.T) {
 
 	f.executeTool(t, toolCallID, "bash", `{"command":"npm run dev"}`, executor)
 
-	call, err := f.h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusBackgrounded, call.Status)
 	assert.Nil(t, call.CompletedAt, "a backgrounded call has not completed")
@@ -296,7 +296,7 @@ func TestDurableStatus_UnparseableInputStoredAsNull(t *testing.T) {
 	assert.NotNil(t, toolInputToJSON(`{"ok":true}`))
 
 	f.executeTool(t, toolCallID, "bash", `{"command":"ls"}`, executor)
-	call, err := f.h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"command":"ls"}`, string(call.Input))
 }
@@ -371,7 +371,7 @@ func TestDurableStatus_CancelledContextDoesNotDiscardCompletedSibling(t *testing
 	assert.Contains(t, result.GetContent(), "drwxr-xr-x",
 		"the completed tool's real output must reach the LLM, not a cancellation notice")
 
-	call, err := f.h.Repo().GetToolCall(context.Background(), toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(context.Background(), toolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusCompleted, call.Status,
 		"a completed tool must persist as COMPLETED even when the shared context is dead")
@@ -402,7 +402,7 @@ func TestDurableStatus_CancelledContextStillCancelsUnfinishedTool(t *testing.T) 
 	assert.True(t, result.GetIsError())
 	assert.Contains(t, result.GetContent(), "cancelled")
 
-	call, err := f.h.Repo().GetToolCall(context.Background(), toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(context.Background(), toolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusCancelled, call.Status)
 	persisted := getToolCallResult(t, f.h, toolCallID)

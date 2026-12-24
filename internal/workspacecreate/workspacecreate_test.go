@@ -40,6 +40,8 @@ type fakeMachine struct {
 	copyErr error
 	// copyStale is the daemon's `stale` answer to worktree.copy_paths.
 	copyStale map[string]string
+	// absent are the paths worktree.validate_path answers not_found for.
+	absent map[string]bool
 }
 
 func (f *fakeMachine) Send(_ context.Context, cmd string, payload, resp any, _ int32) error {
@@ -73,6 +75,14 @@ func (f *fakeMachine) Send(_ context.Context, cmd string, payload, resp any, _ i
 		sub, _ := p["sub_path"].(string)
 		out.WorktreePath = filepath.Join(f.root, sub)
 		out.BaseBranch = "main"
+	case "worktree.validate_path":
+		path, _ := p["path"].(string)
+		answer := map[string]any{"exists": !f.absent[path]}
+		if f.absent[path] {
+			answer["error"] = "not_found"
+		}
+		b, _ := json.Marshal(answer)
+		return json.Unmarshal(b, resp)
 	case "worktree.copy_paths":
 		if f.copyErr != nil {
 			return f.copyErr

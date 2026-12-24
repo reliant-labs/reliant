@@ -65,7 +65,7 @@ func ToolNameFromGlobalSettingKey(key string) (string, bool) {
 
 // SettingsReader is the one thing this package needs from the repository.
 // Declared here, at the consumer, so nothing has to depend on the full
-// *db.Repo surface to resolve a binding.
+// rowreads.Repo surface to resolve a binding.
 type SettingsReader interface {
 	ListSettingsByKey(ctx context.Context, userID string, keyPattern string) ([]*db.Setting, error)
 }
@@ -187,7 +187,7 @@ func DecodeBindings(value string) (tools.Bindings, error) {
 		return nil, fmt.Errorf("not a valid bindings object: %w", err)
 	}
 	for name, bound := range decoded {
-		if bound.Literal == nil && bound.Expr == "" {
+		if bound.IsEmpty() {
 			delete(decoded, name)
 		}
 	}
@@ -201,7 +201,9 @@ func DecodeBindings(value string) (tools.Bindings, error) {
 // bindings, one entry per tool.
 //
 // The authoring shape is the natural one — a parameter name straight to its
-// value — rather than the `{literal: ...}` envelope a settings row carries:
+// value, or `{one_of: [...]}` to constrain it to a list instead (the model
+// picks; anything else is refused) — rather than the `{literal: ...}`
+// envelope a settings row carries:
 //
 //	tools_config:
 //	  tools:
@@ -233,7 +235,14 @@ func FromProtoStructs(byTool map[string]*structpb.Struct) ByTool {
 		}
 		bindings := make(tools.Bindings, len(fields))
 		for paramName, value := range fields {
-			bindings[paramName] = tools.LiteralBinding(value.AsInterface())
+			v := value.AsInterface()
+			// `{one_of: [...]}` constrains the parameter instead of fixing
+			// it (tools.OneOfFromValue); any other value is a literal.
+			if values, ok := tools.OneOfFromValue(v); ok {
+				bindings[paramName] = tools.OneOfBinding(values)
+				continue
+			}
+			bindings[paramName] = tools.LiteralBinding(v)
 		}
 		converted[toolName] = bindings
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 )
@@ -335,8 +336,10 @@ func (s *Service) BranchChat(
 	// all of it) with "read/write dependencies"; seven attempts outlasted
 	// the client's deadline (prod trace 82a3f94880658230b94f738a9c7c066f).
 	// READ COMMITTED waits for the row lock and goes on. The attempt budget
-	// absorbs what it can still raise: a deadlock, or a 23505.
-	branchTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+	// absorbs what it can still raise: a deadlock, or a 23505 from the
+	// message and thread writes that join it (store.RetryRacedInsert).
+	branchTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).
+		WithRetryOn(store.RetryTxAborted).WithRetryOn(store.RetryRacedInsert)
 	if err := s.deps.Repo.RunTx(ctx, branchTx, func(txCtx context.Context) error {
 		if err := s.deps.Repo.CreateChat(txCtx, branchChat); err != nil {
 			return fmt.Errorf("failed to create branch: %w", err)
@@ -367,7 +370,7 @@ func (s *Service) BranchChat(
 
 		// Copy the source chat's plans and tasks to the branched thread, as
 		// pending, in one statement however many there are.
-		plans, tasks, err := s.deps.Repo.CopyChatPlansToThread(txCtx, sourceChatID, branchWorkflowID)
+		plans, tasks, err := s.plans().CopyChatPlansToThread(txCtx, sourceChatID, branchWorkflowID)
 		if err != nil {
 			return fmt.Errorf("failed to copy plan to branched chat: %w", err)
 		}

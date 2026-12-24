@@ -47,6 +47,7 @@ import { mcpServiceKeys } from "../hooks/mcp-service-hooks_gen";
 import { worktreeServiceKeys } from "../hooks/worktree-service-hooks_gen";
 import { planServiceKeys } from "../hooks/plan-service-hooks_gen";
 import { taskServiceKeys } from "../hooks/task-service-hooks_gen";
+import { waitServiceKeys } from "../hooks/wait-service-hooks_gen";
 
 export const STREAM_INVALIDATED_SCOPES = {
   // Chat list/detail reads (chat lifecycle updates). Hand keys: the stream
@@ -78,6 +79,8 @@ export const STREAM_INVALIDATED_SCOPES = {
   // `plan_tasks` on the chat stream (invalidatePlanTasks).
   plans: planServiceKeys.all,
   tasks: taskServiceKeys.all,
+  // `waits` on the chat stream (wait-queries' useChatWaits).
+  waits: waitServiceKeys.all,
 } as const satisfies Record<string, QueryKey>;
 
 export type StreamInvalidatedScope = keyof typeof STREAM_INVALIDATED_SCOPES;

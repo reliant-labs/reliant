@@ -15,7 +15,7 @@ import (
 
 // queueHumanMessage puts a human message in a thread's mailbox, exactly as
 // SendAgentMessage does. Shared by the mailbox tests in this package.
-func queueHumanMessage(t *testing.T, repo *db.Repo, chatID, fromThreadID, toThreadID, body string, createdAt time.Time) string {
+func queueHumanMessage(t *testing.T, repo *db.TestDB, chatID, fromThreadID, toThreadID, body string, createdAt time.Time) string {
 	t.Helper()
 	id := uuid.NewString()
 	require.NoError(t, store.EnqueueAgentMessage(t.Context(), repo.ORM(), &db.AgentMessage{

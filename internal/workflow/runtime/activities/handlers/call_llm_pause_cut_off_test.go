@@ -10,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -139,7 +140,7 @@ func newCutOffFixture(t *testing.T, driver *scriptedDriver) *cutOffFixture {
 		h:        h,
 		chatID:   chat.ID,
 		driver:   driver,
-		activity: NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: resolver, MCPBinder: nil}),
+		activity: NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: resolver, MCPBinder: nil}),
 	}
 }
 
@@ -176,14 +177,14 @@ func (f *cutOffFixture) runCutOff(t *testing.T, input ActivityInput) {
 func (f *cutOffFixture) assistantTexts(t *testing.T) map[string]string {
 	t.Helper()
 	ctx := context.Background()
-	msgs, err := f.h.Repo().ListMessages(ctx, f.chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(f.h.Repo()).ListMessages(ctx, f.chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	out := map[string]string{}
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT {
 			continue
 		}
-		blocks, err := f.h.Repo().ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(f.h.Repo()).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		var text strings.Builder
 		for _, b := range blocks {

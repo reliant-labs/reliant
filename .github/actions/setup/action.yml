@@ -119,7 +119,7 @@ runs:
     - name: Restore Task
       id: task-cache
       if: runner.os == 'Linux' && runner.arch == 'X64'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/ci-tools/task-3.54.0
         key: ci-tool-task-3.54.0-${{ runner.os }}-${{ runner.arch }}
@@ -142,7 +142,7 @@ runs:
 
     - name: Save Task (main only)
       if: runner.os == 'Linux' && runner.arch == 'X64' && steps.task-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ~/.cache/ci-tools/task-3.54.0
         key: ci-tool-task-3.54.0-${{ runner.os }}-${{ runner.arch }}
@@ -150,7 +150,7 @@ runs:
     # Every job runs on ubuntu x64 today; any other runner keeps the action.
     - name: Install Task (other runners)
       if: runner.os != 'Linux' || runner.arch != 'X64'
-      uses: arduino/setup-task@v2
+      uses: arduino/setup-task@v3
       with:
         version: 3.54.0
         repo-token: ${{ inputs.github-read-token }}
@@ -178,7 +178,7 @@ runs:
     # minutes a job (the disk, not the download, was the bound).
     - name: Restore Go module cache
       if: inputs.go == 'true' && runner.environment != 'self-hosted'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/go/pkg/mod
         key: go-mod-nozip-${{ runner.os }}-${{ hashFiles('go.sum') }}
@@ -189,7 +189,7 @@ runs:
     # a package compiled on main's runner is a cache hit on a PR's.
     - name: Restore Go build cache
       if: inputs.go == 'true' && inputs.go-build-cache == 'true' && runner.environment != 'self-hosted'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/go-build
         key: go-build-trimpath-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
@@ -204,7 +204,7 @@ runs:
     # name carries the Postgres version, so the prefix fallback is safe.
     - name: Restore embedded Postgres binaries
       if: inputs.go == 'true' && inputs.postgres-cache == 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/forge/embedded-postgres
         key: embedded-postgres-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.embedded_pg }}
@@ -225,7 +225,7 @@ runs:
     - name: Restore buf
       id: buf-cache
       if: inputs.buf == 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/ci-tools/buf-${{ steps.buf.outputs.version }}
         key: ci-tool-buf-${{ steps.buf.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
@@ -248,7 +248,7 @@ runs:
 
     - name: Save buf (main only)
       if: inputs.buf == 'true' && steps.buf-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ~/.cache/ci-tools/buf-${{ steps.buf.outputs.version }}
         key: ci-tool-buf-${{ steps.buf.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
@@ -274,7 +274,7 @@ runs:
     - name: Restore golangci-lint
       id: golangci-cache
       if: inputs.golangci == 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/ci-tools/golangci-lint-${{ steps.golangci.outputs.version }}
         key: ci-tool-golangci-lint-${{ steps.golangci.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
@@ -298,7 +298,7 @@ runs:
 
     - name: Save golangci-lint (main only)
       if: inputs.golangci == 'true' && steps.golangci-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ~/.cache/ci-tools/golangci-lint-${{ steps.golangci.outputs.version }}
         key: ci-tool-golangci-lint-${{ steps.golangci.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
@@ -313,7 +313,7 @@ runs:
     # saves on main only, see the header).
     - name: Set up pnpm
       if: inputs.node == 'true'
-      uses: pnpm/action-setup@v4
+      uses: pnpm/action-setup@v6
 
     # The major .nvmrc names; package.json engines.node admits 22.12+ and 24.
     - name: Set up Node
@@ -327,7 +327,7 @@ runs:
     - name: Restore ripgrep
       id: rg-cache
       if: inputs.ripgrep == 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/ci-tools/rg-14.1.1
         key: ci-tool-rg-14.1.1-${{ runner.os }}-${{ runner.arch }}
@@ -360,7 +360,7 @@ runs:
 
     - name: Save ripgrep (main only)
       if: inputs.ripgrep == 'true' && steps.rg-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ~/.cache/ci-tools/rg-14.1.1
         key: ci-tool-rg-14.1.1-${{ runner.os }}-${{ runner.arch }}

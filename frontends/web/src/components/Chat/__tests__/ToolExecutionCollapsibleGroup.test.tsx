@@ -5,8 +5,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
+import { ToolCallStatus } from "../../../gen/reliant/v1/chat_pb";
 
-vi.mock("../ToolExecution", () => ({
+vi.mock("../ToolExecution", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ToolExecution")>()),
   ToolExecution: ({ toolCall }: { toolCall: { name: string } }) => <div data-testid="tool-row">{toolCall.name}</div>,
 }));
 
@@ -52,11 +54,28 @@ describe("ToolExecutionCollapsibleGroup", () => {
     expect(screen.getAllByTestId("tool-row")).toHaveLength(3);
   });
 
-  it("names a failed read in its row and its accessible name, and opens on it", () => {
-    render(<ToolExecutionCollapsibleGroup executions={[done("1", "view"), done("2", "grep", {}, true)]} />);
-    expect(header().textContent).toContain("1 failed");
-    expect(header().getAttribute("aria-label")).toBe("Explored 1 file 1 search, 1 failed");
-    expect(header().getAttribute("aria-expanded")).toBe("true");
+  it.each([
+    done("2", "grep", {}, true),
+    { call: { id: "2", name: "grep", durableStatus: ToolCallStatus.FAILED } },
+  ])("keeps settled mixed reads quiet and inspectable ($call.name)", (failed) => {
+    render(<ToolExecutionCollapsibleGroup executions={[done("1", "view"), failed]} />);
+    expect(screen.getByText("1 failed")).toHaveClass("text-muted-foreground");
+    expect(header()).toHaveAttribute("aria-label", "Explored 1 file 1 search, 1 failed");
+    expect(header()).toHaveAttribute("aria-expanded", "false");
+    expect(header().querySelector(".lucide-eye")).not.toBeNull();
+    expect(header().querySelector(".text-destructive-ink")).toBeNull();
+    fireEvent.click(header());
+    expect(screen.getAllByTestId("tool-row").map((row) => row.textContent)).toEqual(["view", "grep"]);
+  });
+
+  it("shows live work beside a failed read and collapses once it settles", () => {
+    const failed = done("1", "view", {}, true);
+    const { rerender } = render(<ToolExecutionCollapsibleGroup executions={[failed, { call: { id: "2", name: "grep" }, status: "executing" }]} />);
+    expect(header()).toHaveAttribute("aria-expanded", "true");
+    expect(header().querySelector(".animate-spin")).not.toBeNull();
+    rerender(<ToolExecutionCollapsibleGroup executions={[failed, done("2", "grep")]} />);
+    expect(header()).toHaveAttribute("aria-expanded", "false");
+    expect(header().querySelector(".animate-spin")).toBeNull();
   });
 
   it("stays closed on the phone, even while a read runs", () => {

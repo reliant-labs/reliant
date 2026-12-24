@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
@@ -94,7 +95,7 @@ func TestCallLLMActivity_ToolParametersReachMockDriver(t *testing.T) {
 		return mockDriver, nil
 	}
 
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: driverResolver, MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: driverResolver, MCPBinder: nil})
 
 	tests := []struct {
 		name                 string
@@ -205,7 +206,7 @@ func TestCallLLMActivity_CreateChatStylePayloadToolFilterCELEvaluation(t *testin
 		return mockDriver, nil
 	}
 
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: driverResolver, MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: driverResolver, MCPBinder: nil})
 
 	// With ToolsConfig, filter and spawn are separate fields.
 	// filter contains tag-based tools, spawn contains spawn entries.
@@ -262,7 +263,7 @@ func TestCallLLMActivity_ResolvedToolFilterContainsNoTemplates(t *testing.T) {
 		return mockDriver, nil
 	}
 
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: driverResolver, MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: driverResolver, MCPBinder: nil})
 
 	resolvedToolFilter := []string{"tag:coding:default", "spawn:builtin://agent(general,researcher)"}
 	for _, filter := range resolvedToolFilter {
@@ -347,7 +348,7 @@ func TestCallLLMActivity_UsesWorkingDirForMCPEnumerationScope(t *testing.T) {
 	resolver := &recordingProjectResolver{}
 	mcpManager.SetProjectConfigResolver(resolver.ResolveProjectConfig)
 
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo()}), ConfigProvider: resolver, DriverResolver: driverResolver, MCPBinder: toolexec.NewLocalMCPContextBinder(mcpManager)})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}), ConfigProvider: resolver, DriverResolver: driverResolver, MCPBinder: toolexec.NewLocalMCPContextBinder(mcpManager)})
 
 	input := ActivityInput{
 		Runtime: RuntimeContext{
@@ -459,7 +460,7 @@ func TestCallLLMActivity_SpawnToolsOfferedOnlyWhenReachable(t *testing.T) {
 				return mockDriver, nil
 			}
 
-			activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: driverResolver, MCPBinder: nil})
+			activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: driverResolver, MCPBinder: nil})
 
 			toolsConfig := &reliantv1.ToolsConfig{
 				PreloadedTools: celStringListLiteral([]string{"view"}),
@@ -587,7 +588,7 @@ func TestCallLLMActivity_SpawnManagementToolsOfferedOnceThreadHasSpawned(t *test
 			driverResolver := func(ctx context.Context, userID string, prefs models.Preferences, opts ...llm.DriverOption) (llm.Driver, error) {
 				return mockDriver, nil
 			}
-			activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: driverResolver, MCPBinder: nil})
+			activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: driverResolver, MCPBinder: nil})
 
 			toolsConfig := &reliantv1.ToolsConfig{
 				PreloadedTools: celStringListLiteral([]string{"view"}),
@@ -627,21 +628,21 @@ func TestCallLLMActivity_SpawnManagementToolsOfferedOnceThreadHasSpawned(t *test
 // seedSpawnedChild records that parentThread spawned a sub-agent that started:
 // the child's thread and workflow, and the backgrounded spawn tool_calls row
 // that names it — the durable state spawnHistory reads.
-func seedSpawnedChild(t *testing.T, repo *db.Repo, chatID, parentThread string) {
+func seedSpawnedChild(t *testing.T, repo *db.TestDB, chatID, parentThread string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now()
 	childThread := "child-" + uuid.New().String()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childThread, ChatID: chatID, ParentThreadID: &parentThread,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childThread, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThread, Status: db.Active(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: "toolu_" + uuid.New().String(), ChatID: chatID, ThreadID: &parentThread,
 		ToolName: "spawn", Status: dbcore.ToolCallStatusBackgrounded, ChildWorkflowID: &childThread,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,
@@ -652,22 +653,22 @@ func seedSpawnedChild(t *testing.T, repo *db.Repo, chatID, parentThread string) 
 // whose root thread forks source's root at its latest message — and returns
 // the branch. Spawns source issued before that message are the branch's
 // inherited sub-agents.
-func branchAtLatestMessage(t *testing.T, repo *db.Repo, source *db.Chat, branchID string) *db.Chat {
+func branchAtLatestMessage(t *testing.T, repo *db.TestDB, source *db.Chat, branchID string) *db.Chat {
 	t.Helper()
 	ctx := context.Background()
-	forkPoint, err := repo.GetLatestMessageInThread(ctx, source.ID)
+	forkPoint, err := rowreads.Of(repo).GetLatestMessageInThread(ctx, source.ID)
 	require.NoError(t, err)
 
 	branch := &db.Chat{ID: branchID, ProjectID: source.ProjectID, UserID: source.UserID}
-	require.NoError(t, repo.CreateChat(ctx, branch))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, branch))
 	sourceThread := source.ID
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: branch.ID, ChatID: branch.ID, ParentThreadID: &sourceThread,
 		ForkAtMessageID: &forkPoint.ID, Origin: db.ThreadOriginFork,
 	})
 	require.NoError(t, err)
 	parentCW := forkPoint.ContextWindowID
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: branch.ID + ":" + branch.ID + ":0", ThreadID: branch.ID,
 		ParentContextWindowID: &parentCW, ForkAtMessageID: &forkPoint.ID,
 	})

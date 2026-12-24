@@ -47,6 +47,7 @@ import {
   useVerifyDomain,
 } from "@/hooks/forge-domain-queries";
 import { useCloudEnvStatuses } from "@/hooks/forge-queries";
+import { useStatusPageTargets } from "@/hooks/status-queries";
 import { cn } from "@/lib/utils";
 import { cloudRunIdOf } from "@/services/forge/environments";
 import type { RosterEnv } from "@/services/forge/roster";
@@ -54,6 +55,7 @@ import { hostedWorkloadsOf } from "@/services/forge/topology";
 import {
   DOMAIN_AVAILABILITY_EXPLANATIONS,
   bindingSummary,
+  boundTo,
   domainStatusLine,
   domainTargetsOf,
   type ForgeDomain,
@@ -115,6 +117,8 @@ export function ForgeDomainsPage() {
     [envs]
   );
   const statuses = useCloudEnvStatuses(cloudRunIds);
+  // Which environments' status pages a domain can serve (@status): declared, on a control plane that publishes them.
+  const statusPages = useStatusPageTargets(cloudRunIds);
 
   /**
    * The environments a domain can be bound into: the ones the control plane
@@ -138,6 +142,7 @@ export function ForgeDomainsPage() {
         environmentId,
         targets,
         targetsLoading: targets.length === 0 && !status?.data && !!status?.isLoading,
+        statusPage: statusPages.get(environmentId),
       },
     ];
   });
@@ -263,7 +268,7 @@ export function ForgeDomainsPage() {
                 domain={domain}
                 open={open}
                 onToggle={() => setExpanded(open ? null : domain.id)}
-                binding={domain.binding && !domain.binding.redirectTo ? `${domain.binding.target} in ${envNameFor(domain.binding.environmentId)}` : bindingSummary(domain.binding)}
+                binding={domain.binding && !domain.binding.redirectTo ? boundTo(domain.binding, envNameFor(domain.binding.environmentId)) : bindingSummary(domain.binding)}
               >
                 <DomainDetail
                   domain={domain}

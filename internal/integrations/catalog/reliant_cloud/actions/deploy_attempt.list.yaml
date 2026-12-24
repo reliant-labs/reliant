@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: deploy_attempt.list
+display_name: List deploy attempts
+summary: A project's deploy attempts, newest first, with how each ended.
+description: >-
+  List the deploy attempts of a forge project (DeployService.ListDeployAttempts),
+  optionally in one environment, newest first: each attempt's environment,
+  release, outcome and failure. Read only.
+keywords: [deploys, deploy attempts, failed deploy, rollout, release, environment]
+placement: server
+mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [deploy:read]
+tool:
+  expose: false
+params:
+  type: object
+  additionalProperties: false
+  required: [project]
+  properties:
+    project:
+      type: string
+      minLength: 1
+      maxLength: 200
+      title: Forge project
+      description: The forge project, by the name in its forge.yaml.
+      examples: [shop]
+    environment:
+      type: string
+      minLength: 1
+      maxLength: 200
+      title: Environment name
+      description: Only attempts in this environment, by name.
+      examples: [prod]
+    limit:
+      type: integer
+      minimum: 1
+      maximum: 100
+      default: 20
+      title: Limit
+      description: At most this many attempts, 1 to 100.
+      examples: [20]
+    before_id:
+      type: string
+      minLength: 1
+      maxLength: 128
+      title: Before
+      description: The id of the oldest attempt of the previous page, to read older ones.
+      examples: [att_01J8Z3]
+    connection: { $ref: ../schemas/connection.yaml }
+output:
+  schema:
+    type: object
+    properties:
+      attempts:
+        type: array
+        description: The deploy attempts, newest first.
+        items: { type: object }

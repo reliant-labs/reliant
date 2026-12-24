@@ -131,6 +131,209 @@ service ScoresService {
       activity: {none: "recorded on the state row (updated_by, updated_at); spend shows in the org's LLM usage"}
     };
   }
+
+  // --- Annotation queues (forge docs/proposals/llm-agent-observability.md
+  // §6.3) ---
+  //
+  // A queue is a list of targets of one environment (spans, traces or
+  // conversations, added by hand, from a span filter or from a low score), a
+  // rubric of criteria, and the people who review them. Items, assignments and
+  // decisions are control-plane Postgres rows; a reviewer's decision writes one
+  // human score per criterion it scores, through CreateScore's validation and
+  // score writer, authored by the reviewer.
+  //
+  // WHO MAY DO WHAT. Every queue belongs to one org, and every RPC names the
+  // org and is answered only for a caller admitted to it; a queue of another
+  // org is NotFound. Reading queues and their items is any member's (or a
+  // credential's with obs:read). Creating, changing and filling a queue needs
+  // obs:write, as CreateScore does. Taking and deciding items is a REVIEWER's
+  // act: a person, a current member of the org, named among the queue's
+  // reviewers; a machine credential is refused. A queue's manager delegates
+  // its rubric's human scores to its reviewers, who need no obs:write.
+  //
+  // No queue RPC returns prompt or completion content: an item names its
+  // target by ids, and the console reads the content of a target behind
+  // obs:content:read (GenAIContentService).
+
+  // CreateAnnotationQueue creates a queue in environment_id, a live
+  // environment of org_id, with its rubric and reviewers (members of the org).
+  //
+  // forge:custom — a queue is control-plane bookkeeping over telemetry in the
+  // org's tenant (annotation_queues), with its own authorization; not an
+  // entity of the generic CRUD kit.
+  rpc CreateAnnotationQueue(CreateAnnotationQueueRequest) returns (CreateAnnotationQueueResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "AlreadyExists",
+        "FailedPrecondition",
+        "Unavailable"
+      ]
+      activity: {none: "recorded on the queue row (created_by, created_at)"}
+    };
+  }
+
+  // UpdateAnnotationQueue changes a queue: each field set replaces the
+  // queue's (criteria and reviewer_ids when non-empty), and archived hides it
+  // from reviewers' inboxes and stops new items.
+  //
+  // forge:custom — see CreateAnnotationQueue.
+  rpc UpdateAnnotationQueue(UpdateAnnotationQueueRequest) returns (UpdateAnnotationQueueResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "AlreadyExists",
+        "Unavailable"
+      ]
+      activity: {none: "recorded on the queue row (updated_by, updated_at)"}
+    };
+  }
+
+  // ListAnnotationQueues lists an org's queues with their counts, by name;
+  // reviewing narrows to the queues the caller reviews (the review inbox).
+  //
+  // forge:custom — see CreateAnnotationQueue.
+  rpc ListAnnotationQueues(ListAnnotationQueuesRequest) returns (ListAnnotationQueuesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "Unavailable"
+      ]
+      activity: {none: "a read: lists queues and changes nothing"}
+    };
+  }
+
+  // GetAnnotationQueue reads one queue with its counts.
+  //
+  // forge:custom — see CreateAnnotationQueue.
+  rpc GetAnnotationQueue(GetAnnotationQueueRequest) returns (GetAnnotationQueueResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "Unavailable"
+      ]
+      activity: {none: "a read: reads a queue and changes nothing"}
+    };
+  }
+
+  // AddAnnotationItems adds targets to a queue by hand. A target the queue
+  // already holds is counted as a duplicate and left as it is.
+  //
+  // forge:custom — see CreateAnnotationQueue.
+  rpc AddAnnotationItems(AddAnnotationItemsRequest) returns (AddAnnotationItemsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "FailedPrecondition",
+        "Unavailable"
+      ]
+      activity: {none: "recorded on each item row (added_by, created_at)"}
+    };
+  }
+
+  // FillAnnotationQueue adds, once, the targets the queue's environment
+  // recorded in time_range that match a source: GenAI spans matching a filter,
+  // or the targets of low scores. It reads the org's tenant through the same
+  // gate as ListScores.
+  //
+  // forge:custom — see CreateAnnotationQueue.
+  rpc FillAnnotationQueue(FillAnnotationQueueRequest) returns (FillAnnotationQueueResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "FailedPrecondition",
+        "ResourceExhausted",
+        "Unavailable"
+      ]
+      activity: {none: "recorded on each item row (added_by, created_at)"}
+    };
+  }
+
+  // ListAnnotationItems lists a queue's items, oldest first, each with its
+  // decisions.
+  //
+  // forge:custom — see CreateAnnotationQueue.
+  rpc ListAnnotationItems(ListAnnotationItemsRequest) returns (ListAnnotationItemsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "Unavailable"
+      ]
+      activity: {none: "a read: lists items and changes nothing"}
+    };
+  }
+
+  // NextAnnotationItem hands the calling reviewer an item to review and holds
+  // it for them for the queue's lease: the item they already hold, else the
+  // oldest pending item nobody holds and they have not decided. No item means
+  // the queue has nothing left for them.
+  //
+  // forge:custom — see CreateAnnotationQueue.
+  rpc NextAnnotationItem(NextAnnotationItemRequest) returns (NextAnnotationItemResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "FailedPrecondition",
+        "Unavailable"
+      ]
+      activity: {none: "recorded on the assignment row (reviewer_id, assigned_at)"}
+    };
+  }
+
+  // DecideAnnotationItem records the calling reviewer's decision on an item:
+  // scored, writing one human score per criterion valued (a reviewer deciding
+  // again revises their scores), or skipped, which leaves the item to the
+  // other reviewers. An item another reviewer holds or has scored is refused.
+  //
+  // A scored decision is recorded first, with its scores, and its scores are
+  // then published to the org's tenant; a publication that fails is retried
+  // in the background until it succeeds, and the decision stands meanwhile
+  // (scores_pending). A revision waits until the reviewer's earlier scores of
+  // the item are published (FailedPrecondition scores_pending).
+  //
+  // forge:custom — see CreateAnnotationQueue.
+  rpc DecideAnnotationItem(DecideAnnotationItemRequest) returns (DecideAnnotationItemResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "FailedPrecondition",
+        "ResourceExhausted",
+        "Unavailable"
+      ]
+      activity: {none: "recorded on the decision row (reviewer_id, decided_at) and as human scores in the org's tenant"}
+    };
+  }
 }
 
 // ScoreType is how a score's value, label or text is read (forge
@@ -379,4 +582,415 @@ message SetEvaluatorStateRequest {
 
 message SetEvaluatorStateResponse {
   Evaluator evaluator = 1;
+}
+
+// AnnotationCriterion is one score a queue's reviewers give each item.
+message AnnotationCriterion {
+  // The score's name: [A-Za-z][A-Za-z0-9_.:-]{0,63}, unique in the queue.
+  string score_name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Numeric, boolean, categorical or text.
+  ScoreType type = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // A categorical criterion's labels: 1 to 20, unique, each 1 to 128
+  // characters. Empty for any other type.
+  repeated string categories = 3 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+  // A numeric criterion's inclusive bounds, when set.
+  optional double min = 4;
+  optional double max = 5;
+  // What a reviewer judges, at most 1024 characters.
+  string description = 6 [(buf.validate.field).string.max_len = 1024];
+}
+
+// AnnotationQueueCounts is a queue's progress.
+message AnnotationQueueCounts {
+  // Items no reviewer has scored, held or not.
+  int64 pending = 1;
+  // Of pending, the items a reviewer holds now.
+  int64 assigned = 2;
+  // Items a reviewer scored.
+  int64 done = 3;
+  // pending + done.
+  int64 total = 4;
+}
+
+// AnnotationQueue is one queue.
+message AnnotationQueue {
+  string id = 1;
+  string org_id = 2;
+  // The environment its targets belong to, and its scores are written in.
+  string environment_id = 3;
+  string name = 4;
+  string description = 5;
+  // Guidance to reviewers, markdown.
+  string instructions = 6;
+  repeated AnnotationCriterion criteria = 7;
+  // The user ids of its reviewers.
+  repeated string reviewer_ids = 8;
+  bool archived = 9;
+  // How long a reviewer holds an item they were handed.
+  int32 lease_seconds = 10;
+  string created_by = 11;
+  google.protobuf.Timestamp created_at = 12;
+  string updated_by = 13;
+  google.protobuf.Timestamp updated_at = 14;
+  AnnotationQueueCounts counts = 15;
+}
+
+// AnnotationTarget is what an item asks a reviewer to judge: a span (trace_id
+// and span_id), a trace (trace_id alone) or a conversation (conversation_id),
+// the ids a score carries.
+message AnnotationTarget {
+  // 32 hex characters.
+  string trace_id = 1 [(buf.validate.field).string.max_len = 64];
+  // 16 hex characters; only with trace_id.
+  string span_id = 2 [(buf.validate.field).string.max_len = 32];
+  // gen_ai.conversation.id.
+  string conversation_id = 3 [(buf.validate.field).string.max_len = 256];
+}
+
+// AnnotationItemSource is how an item was added.
+enum AnnotationItemSource {
+  ANNOTATION_ITEM_SOURCE_UNSPECIFIED = 0;
+  // By hand (AddAnnotationItems).
+  ANNOTATION_ITEM_SOURCE_MANUAL = 1;
+  // From a span filter (FillAnnotationQueue).
+  ANNOTATION_ITEM_SOURCE_FILTER = 2;
+  // From a low score (FillAnnotationQueue).
+  ANNOTATION_ITEM_SOURCE_LOW_SCORE = 3;
+}
+
+// AnnotationItemStatus is where an item stands.
+enum AnnotationItemStatus {
+  ANNOTATION_ITEM_STATUS_UNSPECIFIED = 0;
+  // No reviewer has scored it.
+  ANNOTATION_ITEM_STATUS_PENDING = 1;
+  // A reviewer scored it.
+  ANNOTATION_ITEM_STATUS_DONE = 2;
+}
+
+// AnnotationOutcome is what a reviewer decided.
+enum AnnotationOutcome {
+  ANNOTATION_OUTCOME_UNSPECIFIED = 0;
+  // Scored: one human score per value.
+  ANNOTATION_OUTCOME_SCORED = 1;
+  // Skipped: no score; the item stays for the other reviewers.
+  ANNOTATION_OUTCOME_SKIPPED = 2;
+}
+
+// AnnotationValue is a reviewer's value for one criterion: value for a
+// numeric or boolean (1 or 0) criterion, label for a categorical one, text for
+// a text one.
+message AnnotationValue {
+  string score_name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  optional double value = 2;
+  string label = 3 [(buf.validate.field).string.max_len = 128];
+  string text = 4 [(buf.validate.field).string.max_len = 2048];
+  // The id of the score it wrote. Output only.
+  string score_id = 5;
+}
+
+// AnnotationDecision is one reviewer's decision on one item.
+message AnnotationDecision {
+  string id = 1;
+  string item_id = 2;
+  string reviewer_id = 3;
+  AnnotationOutcome outcome = 4;
+  repeated AnnotationValue values = 5;
+  string comment = 6;
+  google.protobuf.Timestamp decided_at = 7;
+}
+
+// AnnotationItem is one target in a queue.
+message AnnotationItem {
+  string id = 1;
+  string queue_id = 2;
+  AnnotationTarget target = 3;
+  AnnotationItemSource source = 4;
+  // Why it was added ("helpfulness=0.2"), or "".
+  string source_note = 5;
+  AnnotationItemStatus status = 6;
+  // The reviewer who holds it now, and until when; "" when nobody does.
+  string assigned_to = 7;
+  google.protobuf.Timestamp lease_expires_at = 8;
+  // The reviewer who scored it, and when.
+  string decided_by = 9;
+  google.protobuf.Timestamp completed_at = 10;
+  string added_by = 11;
+  google.protobuf.Timestamp created_at = 12;
+  // Every reviewer's decision on it, oldest first.
+  repeated AnnotationDecision decisions = 13;
+}
+
+message CreateAnnotationQueueRequest {
+  // The org the queue belongs to; the caller MUST be admitted to it.
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  // A live environment of org_id.
+  string environment_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // Unique in the org, 1 to 128 characters.
+  string name = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  string description = 4 [(buf.validate.field).string.max_len = 2048];
+  string instructions = 5 [(buf.validate.field).string.max_len = 8192];
+  // 1 to 10 criteria.
+  repeated AnnotationCriterion criteria = 6 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 10
+  }];
+  // 1 to 50 user ids, each a member of org_id.
+  repeated string reviewer_ids = 7 [
+    (buf.validate.field).repeated.min_items = 1,
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+  // How long a reviewer holds an item: 60 to 86400 seconds; 0 is 1800.
+  int32 lease_seconds = 8 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 86400
+  }];
+}
+
+message CreateAnnotationQueueResponse {
+  AnnotationQueue queue = 1;
+}
+
+message UpdateAnnotationQueueRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  string queue_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  optional string name = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  optional string description = 4 [(buf.validate.field).string.max_len = 2048];
+  optional string instructions = 5 [(buf.validate.field).string.max_len = 8192];
+  // Non-empty replaces the rubric. Decisions already made keep their values.
+  repeated AnnotationCriterion criteria = 6 [(buf.validate.field).repeated.max_items = 10];
+  // Non-empty replaces the reviewers. A reviewer removed loses what they hold.
+  repeated string reviewer_ids = 7 [
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+  optional bool archived = 8;
+  optional int32 lease_seconds = 9 [(buf.validate.field).int32 = {
+    gte: 60
+    lte: 86400
+  }];
+}
+
+message UpdateAnnotationQueueResponse {
+  AnnotationQueue queue = 1;
+}
+
+message ListAnnotationQueuesRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  // Only this environment's queues; "" for every environment.
+  string environment_id = 2 [(buf.validate.field).string.max_len = 128];
+  // Only the queues the caller reviews.
+  bool reviewing = 3;
+  // Archived queues too.
+  bool include_archived = 4;
+}
+
+message ListAnnotationQueuesResponse {
+  repeated AnnotationQueue queues = 1;
+}
+
+message GetAnnotationQueueRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  string queue_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message GetAnnotationQueueResponse {
+  AnnotationQueue queue = 1;
+}
+
+message AddAnnotationItemsRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  string queue_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // 1 to 500 targets.
+  repeated AnnotationTarget targets = 3 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 500
+  }];
+}
+
+message AddAnnotationItemsResponse {
+  // Targets added, and targets the queue already held.
+  int32 added = 1;
+  int32 duplicates = 2;
+}
+
+// AnnotationTargetKind is what one matching span adds to a queue.
+enum AnnotationTargetKind {
+  // Its trace.
+  ANNOTATION_TARGET_KIND_UNSPECIFIED = 0;
+  // Its trace (trace_id alone).
+  ANNOTATION_TARGET_KIND_TRACE = 1;
+  // The span itself.
+  ANNOTATION_TARGET_KIND_SPAN = 2;
+  // Its conversation (gen_ai.conversation.id); a span without one adds
+  // nothing.
+  ANNOTATION_TARGET_KIND_CONVERSATION = 3;
+}
+
+// AnnotationSpanFilter matches the environment's GenAI spans (those carrying
+// gen_ai.operation.name), as an online evaluator's filter does: every
+// non-empty field must equal the span's attribute.
+message AnnotationSpanFilter {
+  // gen_ai.operation.name.
+  string operation = 1 [(buf.validate.field).string.max_len = 128];
+  // forge.ai.workflow.name.
+  string workflow = 2 [(buf.validate.field).string.max_len = 256];
+  // gen_ai.agent.name.
+  string agent = 3 [(buf.validate.field).string.max_len = 256];
+  // gen_ai.request.model.
+  string model = 4 [(buf.validate.field).string.max_len = 256];
+  // service.name.
+  string service = 5 [(buf.validate.field).string.max_len = 256];
+  // Only spans with an error status.
+  bool errors_only = 6;
+  AnnotationTargetKind target = 7;
+}
+
+// AnnotationLowScoreSource matches the environment's scores of one name (the
+// newest row of each), and adds each one's target: a numeric or boolean score
+// below `below`, or a categorical one whose label is among `labels`. Set one
+// of below and labels.
+message AnnotationLowScoreSource {
+  string score_name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  optional double below = 2;
+  repeated string labels = 3 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+  // Only scores from these sources; empty for any.
+  repeated ScoreSource sources = 4 [(buf.validate.field).repeated.max_items = 5];
+}
+
+message FillAnnotationQueueRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  string queue_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // When the spans or scores were recorded. Required; at most 7 days.
+  ScoresTimeRange time_range = 3 [(buf.validate.field).required = true];
+  oneof source {
+    option (buf.validate.oneof).required = true;
+    AnnotationSpanFilter span_filter = 4;
+    AnnotationLowScoreSource low_score = 5;
+  }
+  // At most this many targets are added; 0 is 100, the maximum 500.
+  int32 limit = 6 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 500
+  }];
+}
+
+message FillAnnotationQueueResponse {
+  // Distinct targets matched (at most limit), added, and already held.
+  int32 matched = 1;
+  int32 added = 2;
+  int32 duplicates = 3;
+  // More targets matched than limit allowed.
+  bool truncated = 4;
+}
+
+message ListAnnotationItemsRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  string queue_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Only items in this status; unspecified for every item.
+  AnnotationItemStatus status = 3 [(buf.validate.field).enum.defined_only = true];
+  // 0 is 50, the maximum 200.
+  int32 page_size = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  // The previous page's next_page_token.
+  string page_token = 5 [(buf.validate.field).string.max_len = 256];
+}
+
+message ListAnnotationItemsResponse {
+  repeated AnnotationItem items = 1;
+  // "" on the last page.
+  string next_page_token = 2;
+}
+
+message NextAnnotationItemRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  string queue_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message NextAnnotationItemResponse {
+  // The item the caller now holds; unset when nothing is left for them.
+  AnnotationItem item = 1;
+  AnnotationQueueCounts counts = 2;
+}
+
+message DecideAnnotationItemRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  string queue_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  string item_id = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  AnnotationOutcome outcome = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Scored: 1 value per criterion valued, at least one, each naming a
+  // criterion of the queue. Skipped: none.
+  repeated AnnotationValue values = 5 [(buf.validate.field).repeated.max_items = 10];
+  // The reviewer's rationale, written on each score. Never prompt or
+  // completion content.
+  string comment = 6 [(buf.validate.field).string.max_len = 2048];
+}
+
+message DecideAnnotationItemResponse {
+  AnnotationDecision decision = 1;
+  // The human scores the decision recorded, as they are published.
+  repeated Score scores = 2;
+  // True when some of the scores are not yet in the org's tenant: the
+  // decision is recorded and they are published in the background.
+  bool scores_pending = 3;
 }

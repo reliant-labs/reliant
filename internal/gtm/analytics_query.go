@@ -232,10 +232,10 @@ func (q AnalyticsQuery) Resolve(now time.Time) AnalyticsQuery {
 		}
 		// Count before normalizing To: days-based windows have matching
 		// fractional endpoints, and truncating only To would lose a period.
-		n := q.To.Sub(q.From) / period
+		n := int64(q.To.Sub(q.From) / period)
 		q.To = q.To.Truncate(time.Second)
 		if n >= 1 {
-			q.From = q.To.Add(-n * period)
+			q.From = q.To.Add(-time.Duration(n) * period)
 		}
 		if q.Limit == 0 {
 			q.Limit = MaxAnalyticsRows

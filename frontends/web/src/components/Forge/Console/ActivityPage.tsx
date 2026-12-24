@@ -4,10 +4,20 @@
 
 import { useMemo } from "react";
 
-import { useObservabilityOrg } from "@/hooks/observability-queries";
+import { useActivity, useObservabilityOrg } from "@/hooks/observability-queries";
 
 import { ActivityFeed } from "../Activity/ActivityFeed";
-import { Panel } from "../EnvPage/EnvTabPanels";
+import {
+  ActivityDroppedNote,
+  ActivityFilterBar,
+  ActivityQueryError,
+  activitySearchView,
+  pickerFacets,
+  useActivitySearch,
+  useFeedFacets,
+  useLoadedFacets,
+} from "../Activity/ActivityFilterBar";
+import { ACTIVITY_ABOUT } from "../Activity/activityText";
 import { CloudNotice } from "../SourceNotices";
 import { useForgeConsole } from "./consoleContext";
 import { Header, NothingDeployed, Page, RosterLoading, ScopedEnvNote, useDeployedInScope } from "./consolePageFrame";
@@ -16,8 +26,11 @@ import { ENV_ALL } from "./envScope";
 
 /**
  * The AUDIT LOG: the typed activity stream for the project — who changed what,
- * through what. Promotions are not repeated here as their own timelines: a
- * release's promotions, rollbacks and deploys are the Releases page's.
+ * through what — searched and filtered by the URL's text, actor, actions,
+ * object types, channel and time (Activity/activityUrl-model.ts), all of it
+ * read server-side; the pickers' values and counts are ListActivityFacets'.
+ * Promotions are not repeated here as their own timelines: a release's
+ * promotions, rollbacks and deploys are the Releases page's.
  */
 export function ActivityPage() {
   const { roster, forgeProject, env } = useForgeConsole();
@@ -29,9 +42,17 @@ export function ActivityPage() {
     () => (org.orgId && (env === ENV_ALL || scopedId) ? { orgId: org.orgId, projectId: forgeProject, envIds: scopedId ? [scopedId] : [] } : null),
     [org.orgId, forgeProject, env, scopedId]
   );
+  const { search, onSearch, onFilter } = useActivitySearch();
+  const served = useFeedFacets(feedScope, search);
+  const { applied, dropped, queryError, filters, filtered } = activitySearchView(search, served.support);
+  // The same read as the feed's (one request): without the server's facets, the pickers offer what it has shown.
+  const feed = useActivity(feedScope, filters, { enabled: !queryError });
+  const events = useMemo(() => feed.data?.pages.flatMap((page) => page.events), [feed.data]);
+  const loaded = useLoadedFacets(events, JSON.stringify(feedScope));
+  const facets = pickerFacets([served], loaded);
   return (
     <Page testId="console-activity">
-      <Header title="Activity" />
+      <Header title="Activity" subtitle={ACTIVITY_ABOUT} />
       {roster.isLoading || roster.resolvingName ? (
         <RosterLoading />
       ) : (
@@ -39,9 +60,24 @@ export function ActivityPage() {
           <CloudNotice availability={roster.live.data?.availability} detail={roster.live.data?.detail} />
           <ScopedEnvNote scoped={scoped} what="activity" />
           {feedScope && (
-            <Panel title="Everything that changed" description="Who did what, and through what: promotions, triage, database queries, issues Reliant opened." testId="activity-stream" flush>
-              <ActivityFeed scope={feedScope} subject={forgeProject} empty="Nothing recorded yet." testId="activity-stream-feed" />
-            </Panel>
+            <>
+              <ActivityFilterBar search={applied} onSearch={onSearch} facets={facets} support={served.support} />
+              <ActivityDroppedNote dropped={dropped} testId="activity-dropped" />
+              <section className="min-w-0 border-t border-border" data-testid="activity-stream">
+                {queryError ? (
+                  <ActivityQueryError message={queryError} testId="activity-query-error" />
+                ) : (
+                  <ActivityFeed
+                    scope={feedScope}
+                    filters={filters}
+                    onFilter={onFilter}
+                    subject={forgeProject}
+                    empty={filtered ? "No events match these filters." : "Nothing recorded yet."}
+                    testId="activity-stream-feed"
+                  />
+                )}
+              </section>
+            </>
           )}
           {envs.length === 0 && !scoped && deployStatusUnread(roster.live) && (
             <DeployStatusUnread state={deployStatusUnread(roster.live)!} testId="activity-unread" />

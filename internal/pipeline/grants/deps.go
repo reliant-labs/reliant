@@ -26,22 +26,30 @@ type Store interface {
 	GetCapabilityGrantCard(ctx context.Context, entityID string) (*core.Approval, error)
 }
 
-// Cards writes the approval card that asks for a grant, and reads the
-// enrolled repository a request names. pipelinestore.Repo satisfies it.
+// ApprovalWriter raises the card that asks for a grant, announcing the chat activity
+// it changes. approvalwrite.Service satisfies it.
+type ApprovalWriter interface {
+	CreateApproval(ctx context.Context, approval *core.Approval) error
+}
+
+// Cards marks the card's chat unread, announces the card on its feed, and
+// reads the enrolled repository a request names. pipelinestore.Repo
+// satisfies it.
 type Cards interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
-	CreateApproval(ctx context.Context, approval *core.Approval) error
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 	GetPipelineRepo(ctx context.Context, id string) (*core.PipelineRepo, error)
 }
 
-// Deps are the service's collaborators. Store is required; Cards only for
-// RequestGrant, which refuses without it.
+// Deps are the service's collaborators. Store is required; Cards and
+// ApprovalWrites only for RequestGrant, which refuses without them.
 type Deps struct {
 	Store Store
 	// forge:optional-dep
 	Cards Cards
+	// forge:optional-dep
+	ApprovalWrites ApprovalWriter
 	// Now is the clock; nil is time.Now.
 	// forge:optional-dep
 	Now func() time.Time

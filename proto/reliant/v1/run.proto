@@ -433,6 +433,54 @@ message GetRunResponse {
   // outputs are never included; command streams are redacted, bounded tails.
   repeated RunNodeExecution nodes = 2;
   bool nodes_truncated = 3;
+  // What the run read from its activation's carry and what it saved
+  // (Workflow.carry): the values its workflow's author declared, which hold
+  // ids, cursors, counters and decisions. Unset for a run that saved none
+  // (its workflow declares no carry, or no activation started it).
+  RunCarry carry = 4;
+}
+
+// RunCarry is one run's activation carry: what it read when it started and
+// what it saved when it ended.
+message RunCarry {
+  // The activation (trigger) whose carry it is.
+  string trigger_id = 1;
+  // What the run read as `previous.carry`; unset when it read none.
+  google.protobuf.Struct carry_in = 2;
+  // The carry's revision the run read (0: none stored).
+  int64 revision_in = 3;
+  // What the run's carry templates evaluated to; unset when they did not.
+  google.protobuf.Struct carry_out = 4;
+  // RunCarryOutcome: "saved" (revision_out is the new revision),
+  // "conflict" (another run of the activation saved first: not saved),
+  // "error" (a template failed or the carry was over its cap: not saved,
+  // the stored carry kept), "unchanged" (it evaluated to what was stored).
+  string outcome = 5;
+  int64 revision_out = 6;
+  // Why it was not saved, for conflict and error.
+  string note = 7;
+  google.protobuf.Timestamp saved_at = 8;
+}
+
+// ActivationCarry is what an activation's runs carry from one to the next
+// (Workflow.carry): the values the last run saved.
+message ActivationCarry {
+  string trigger_id = 1;
+  // The stored values; empty when nothing is stored or after a reset.
+  google.protobuf.Struct values = 2;
+  // The compare-and-set revision; 0 when nothing was ever stored.
+  int64 revision = 3;
+  // The workflow's carry_version it was saved under.
+  string carry_version = 4;
+  // The run that saved it, how that run ended, and when; empty after a
+  // reset.
+  string run_id = 5;
+  string run_status = 6;
+  google.protobuf.Timestamp finished_at = 7;
+  // A person's reset: who and when; empty otherwise.
+  string reset_by = 8;
+  google.protobuf.Timestamp reset_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
 }
 
 // One recorded node attempt, not an aggregate that hides earlier failures.

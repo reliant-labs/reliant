@@ -15,7 +15,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/integration.proto.
  */
 export const file_reliant_v1_integration: GenFile = /*@__PURE__*/
-  fileDesc("ChxyZWxpYW50L3YxL2ludGVncmF0aW9uLnByb3RvEgpyZWxpYW50LnYxIt0CChNJbnRlZ3JhdGlvbk1hbmlmZXN0EgoKAmlkGAEgASgJEg8KB3ZlcnNpb24YAiABKAUSFAoMZGlzcGxheV9uYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEgwKBGljb24YBSABKAkSEAoIY2F0ZWdvcnkYBiABKAkSLgoKY29ubmVjdGlvbhgHIAEoCzIaLnJlbGlhbnQudjEuQ29ubmVjdGlvblNwZWMSJwoHYWN0aW9ucxgIIAMoCzIWLnJlbGlhbnQudjEuQWN0aW9uU3BlYxIpCgh0cmlnZ2VycxgJIAMoCzIXLnJlbGlhbnQudjEuVHJpZ2dlclNwZWMSEAoIa2V5d29yZHMYCiADKAkSIwoFdHlwZXMYCyADKAsyFC5yZWxpYW50LnYxLlR5cGVTcGVjEiMKA21jcBgMIAEoCzIWLnJlbGlhbnQudjEuTWNwQmFja2VuZCLVAgoKTWNwQmFja2VuZBILCgN1cmwYASABKAkSEQoJdHJhbnNwb3J0GAIgASgJEg8KB2luY2x1ZGUYAyADKAkSDwoHZXhjbHVkZRgEIAMoCRIwCgV0b29scxgFIAMoCzIhLnJlbGlhbnQudjEuTWNwQmFja2VuZC5Ub29sc0VudHJ5EhMKC2VsaWNpdGF0aW9uGAYgASgJEhcKD3RpbWVvdXRfc2Vjb25kcxgHIAEoBRIaChJtYXhfcmVzcG9uc2VfYnl0ZXMYCCABKAMSLQoIc25hcHNob3QYCSADKAsyGy5yZWxpYW50LnYxLk1jcFRvb2xTbmFwc2hvdBIPCgdjb25maXJtGAogASgJGkkKClRvb2xzRW50cnkSCwoDa2V5GAEgASgJEioKBXZhbHVlGAIgASgLMhsucmVsaWFudC52MS5NY3BUb29sT3ZlcnJpZGU6AjgBIsUCCg9NY3BUb29sT3ZlcnJpZGUSCgoCaWQYASABKAkSEQoJdG9vbF9uYW1lGAIgASgJEhQKB211dGF0ZXMYAyABKAhIAIgBARIUCgxkaXNwbGF5X25hbWUYBCABKAkSDwoHc3VtbWFyeRgFIAEoCRITCgtkZXNjcmlwdGlvbhgGIAEoCRIQCghrZXl3b3JkcxgHIAMoCRIMCgR0YWdzGAggAygJEg8KB2NvbmZpcm0YCSABKAkSNwoGcGFyYW1zGAogAygLMicucmVsaWFudC52MS5NY3BUb29sT3ZlcnJpZGUuUGFyYW1zRW50cnkaSwoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEisKBXZhbHVlGAIgASgLMhwucmVsaWFudC52MS5NY3BQYXJhbU92ZXJyaWRlOgI4AUIKCghfbXV0YXRlcyJXChBNY3BQYXJhbU92ZXJyaWRlEjkKD2Zyb21fYXR0YWNobWVudBgBIAEoCzIeLnJlbGlhbnQudjEuTWNwQXR0YWNobWVudFBhcmFtSABCCAoGc291cmNlIm0KEk1jcEF0dGFjaG1lbnRQYXJhbRINCgVwYXJhbRgBIAEoCRIQCghmaWxlbmFtZRgCIAEoCRIRCgltaW1lX3R5cGUYAyABKAkSEAoIZW5jb2RpbmcYBCABKAkSEQoJbWF4X2J5dGVzGAUgASgDItcBCg9NY3BUb29sU25hcHNob3QSDAoEbmFtZRgBIAEoCRINCgV0aXRsZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRItCgxpbnB1dF9zY2hlbWEYBCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Ei4KDW91dHB1dF9zY2hlbWEYBSABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EjMKC2Fubm90YXRpb25zGAYgASgLMh4ucmVsaWFudC52MS5NY3BUb29sQW5ub3RhdGlvbnMi3AEKEk1jcFRvb2xBbm5vdGF0aW9ucxIbCg5yZWFkX29ubHlfaGludBgBIAEoCEgAiAEBEh0KEGRlc3RydWN0aXZlX2hpbnQYAiABKAhIAYgBARIcCg9pZGVtcG90ZW50X2hpbnQYAyABKAhIAogBARIcCg9vcGVuX3dvcmxkX2hpbnQYBCABKAhIA4gBAUIRCg9fcmVhZF9vbmx5X2hpbnRCEwoRX2Rlc3RydWN0aXZlX2hpbnRCEgoQX2lkZW1wb3RlbnRfaGludEISChBfb3Blbl93b3JsZF9oaW50Is0BCghUeXBlU3BlYxIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSJgoFdmFsdWUYBCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiwKB29wdGlvbnMYBSABKAsyGy5yZWxpYW50LnYxLlR5cGVPcHRpb25zU3BlYxIRCglmcmVlX3RleHQYBiABKAgSEAoIa2V5d29yZHMYByADKAkSDwoHc3VtbWFyeRgIIAEoCSLtBAoPVHlwZU9wdGlvbnNTcGVjEg4KBmFjdGlvbhgBIAEoCRI3CgZwYXJhbXMYAiADKAsyJy5yZWxpYW50LnYxLlR5cGVPcHRpb25zU3BlYy5QYXJhbXNFbnRyeRINCgVpdGVtcxgDIAEoCRINCgV2YWx1ZRgEIAEoCRINCgVsYWJlbBgFIAEoCRITCgtkZXNjcmlwdGlvbhgGIAEoCRINCgVncm91cBgHIAEoCRJBCgthbm5vdGF0aW9ucxgIIAMoCzIsLnJlbGlhbnQudjEuVHlwZU9wdGlvbnNTcGVjLkFubm90YXRpb25zRW50cnkSLQoId2FybmluZ3MYCSADKAsyGy5yZWxpYW50LnYxLlR5cGVXYXJuaW5nU3BlYxIOCgZzZWFyY2gYCiABKAkSLQoGcGFnaW5nGAsgASgLMh0ucmVsaWFudC52MS5UeXBlT3B0aW9uc1BhZ2luZxI1CgVzY29wZRgMIAMoCzImLnJlbGlhbnQudjEuVHlwZU9wdGlvbnNTcGVjLlNjb3BlRW50cnkSLAoHcmVzb2x2ZRgNIAEoCzIbLnJlbGlhbnQudjEuVHlwZVJlc29sdmVTcGVjGi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMgoQQW5ub3RhdGlvbnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGkcKClNjb3BlRW50cnkSCwoDa2V5GAEgASgJEigKBXZhbHVlGAIgASgLMhkucmVsaWFudC52MS5UeXBlU2NvcGVTcGVjOgI4ASIwCg9UeXBlV2FybmluZ1NwZWMSDAoEd2hlbhgBIAEoCRIPCgdtZXNzYWdlGAIgASgJIkEKEVR5cGVPcHRpb25zUGFnaW5nEhcKD25leHRfdG9rZW5fcGF0aBgBIAEoCRITCgt0b2tlbl9wYXJhbRgCIAEoCSIvCg1UeXBlU2NvcGVTcGVjEgwKBHR5cGUYASABKAkSEAoIcmVxdWlyZWQYAiABKAgirQEKD1R5cGVSZXNvbHZlU3BlYxIOCgZhY3Rpb24YASABKAkSNwoGcGFyYW1zGAIgAygLMicucmVsaWFudC52MS5UeXBlUmVzb2x2ZVNwZWMuUGFyYW1zRW50cnkSDQoFbGFiZWwYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkaLQoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASK/AwoOQ29ubmVjdGlvblNwZWMSEAoIYmFzZV91cmwYAiABKAkSFQoNYWxsb3dlZF9ob3N0cxgDIAMoCRJHCg9kZWZhdWx0X2hlYWRlcnMYBCADKAsyLi5yZWxpYW50LnYxLkNvbm5lY3Rpb25TcGVjLkRlZmF1bHRIZWFkZXJzRW50cnkSHQoVYWxsb3dfYW55X3B1YmxpY19ob3N0GAUgASgIEiQKBGF1dGgYByADKAsyFi5yZWxpYW50LnYxLkF1dGhNZXRob2QSFQoNYXV0aF9vcHRpb25hbBgIIAEoCBI2ChFjb25uZWN0aW9uX3BhcmFtcxgJIAMoCzIbLnJlbGlhbnQudjEuQ29ubmVjdGlvblBhcmFtEigKBXByb2JlGAogASgLMhkucmVsaWFudC52MS5JZGVudGl0eVByb2JlEiYKA3VzZRgLIAEoCzIZLnJlbGlhbnQudjEuQ29ubmVjdGlvblVzZRIeChZyZXF1aXJlc19hbGxvd2VkX2hvc3RzGAwgASgIGjUKE0RlZmF1bHRIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASI0Cg1Db25uZWN0aW9uVXNlEhMKC2ludGVncmF0aW9uGAEgASgJEg4KBnNjb3BlcxgCIAMoCSLyAQoKQXV0aE1ldGhvZBIoCgZvYXV0aDIYASABKAsyFi5yZWxpYW50LnYxLk9BdXRoMkF1dGhIABIpCgdhcGlfa2V5GAIgASgLMhYucmVsaWFudC52MS5BcGlLZXlBdXRoSAASJgoFYmFzaWMYAyABKAsyFS5yZWxpYW50LnYxLkJhc2ljQXV0aEgAEi4KCWRlbGVnYXRlZBgEIAEoCzIZLnJlbGlhbnQudjEuRGVsZWdhdGVkQXV0aEgAEi0KCW1jcF9vYXV0aBgFIAEoCzIYLnJlbGlhbnQudjEuTWNwT0F1dGhBdXRoSABCCAoGbWV0aG9kIowCCgxNY3BPQXV0aEF1dGgSDgoGc2NvcGVzGAEgAygJEhwKFGF1dGhvcml6YXRpb25fc2VydmVyGAIgASgJEhAKCHJlc291cmNlGAMgASgJEhsKE2NsaWVudF9yZWdpc3RyYXRpb24YBCADKAkSRwoQYXV0aG9yaXplX3BhcmFtcxgFIAMoCzItLnJlbGlhbnQudjEuTWNwT0F1dGhBdXRoLkF1dGhvcml6ZVBhcmFtc0VudHJ5EhMKBnJldm9rZRgGIAEoCEgAiAEBGjYKFEF1dGhvcml6ZVBhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCCQoHX3Jldm9rZSKnAgoKT0F1dGgyQXV0aBIVCg1hdXRob3JpemVfdXJsGAEgASgJEhEKCXRva2VuX3VybBgCIAEoCRIOCgZzY29wZXMYAyADKAkSFwoPc2NvcGVfc2VwYXJhdG9yGAQgASgJEgwKBHBrY2UYBSABKAkSRQoQYXV0aG9yaXplX3BhcmFtcxgGIAMoCzIrLnJlbGlhbnQudjEuT0F1dGgyQXV0aC5BdXRob3JpemVQYXJhbXNFbnRyeRImCgZyZXZva2UYByABKAsyFi5yZWxpYW50LnYxLlJldm9rZVNwZWMSEQoJc2VuZGVyX2lkGAggASgJGjYKFEF1dGhvcml6ZVBhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZQoKUmV2b2tlU3BlYxIOCgZtZXRob2QYASABKAkSCwoDdXJsGAIgASgJEhMKC2NsaWVudF9hdXRoGAMgASgJEhAKCHRva2VuX2luGAQgASgJEhMKC3Rva2VuX3BhcmFtGAUgASgJInoKCkFwaUtleUF1dGgSCgoCaW4YASABKAkSDAoEbmFtZRgCIAEoCRIOCgZwcmVmaXgYAyABKAkSDQoFbGFiZWwYBCABKAkSMwoNcmVsaWFudF90b2tlbhgFIAEoCzIcLnJlbGlhbnQudjEuUmVsaWFudFRva2VuTWludCIiChBSZWxpYW50VG9rZW5NaW50Eg4KBnNjb3BlcxgBIAMoCSJTCglCYXNpY0F1dGgSFgoOdXNlcm5hbWVfbGFiZWwYASABKAkSFgoOcGFzc3dvcmRfbGFiZWwYAiABKAkSFgoOdXNlcm5hbWVfcGFyYW0YAyABKAkiHwoNRGVsZWdhdGVkQXV0aBIOCgZicm9rZXIYASABKAkicgoPQ29ubmVjdGlvblBhcmFtEgwKBG5hbWUYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEg8KB3BhdHRlcm4YBCABKAkSFQoNZGVmYXVsdF92YWx1ZRgFIAEoCSKPAgoNSWRlbnRpdHlQcm9iZRIOCgZtZXRob2QYASABKAkSCwoDdXJsGAIgASgJEgwKBHBhdGgYAyABKAkSNwoHaGVhZGVycxgEIAMoCzImLnJlbGlhbnQudjEuSWRlbnRpdHlQcm9iZS5IZWFkZXJzRW50cnkSCgoCb2sYBSABKAkSEwoLZXh0ZXJuYWxfaWQYBiABKAkSDQoFbGFiZWwYByABKAkSFQoNcm91dGVzX2V2ZW50cxgIIAEoCBIRCglzZW5kZXJfaWQYCSABKAkSEAoIbWNwX3Rvb2wYCiABKAkaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEihQMKCkFjdGlvblNwZWMSCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEgwKBGtpbmQYBCABKAkSEQoJcGxhY2VtZW50GAUgASgJEg8KB211dGF0ZXMYBiABKAgSIgoEdG9vbBgHIAEoCzIULnJlbGlhbnQudjEuVG9vbFNwZWMSJwoGcGFyYW1zGAggASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIsCgdyZXF1ZXN0GAkgASgLMhsucmVsaWFudC52MS5IdHRwUmVxdWVzdFNwZWMSJgoGb3V0cHV0GAogASgLMhYucmVsaWFudC52MS5PdXRwdXRTcGVjEhAKCGV4ZWN1dG9yGAsgASgJEg8KB3N1bW1hcnkYDCABKAkSEAoIa2V5d29yZHMYDSADKAkSEwoLcGFyYW1fb3JkZXIYDiADKAkSEAoIbWNwX3Rvb2wYDyABKAkSDwoHY29uZmlybRgQIAEoCSJKCghUb29sU3BlYxIOCgZleHBvc2UYASABKAgSDAoEbmFtZRgCIAEoCRIMCgR0YWdzGAMgAygJEhIKCmRlcHJlY2F0ZWQYBCABKAki+wQKD0h0dHBSZXF1ZXN0U3BlYxIOCgZtZXRob2QYASABKAkSCwoDdXJsGAIgASgJEgwKBHBhdGgYAyABKAkSNQoFcXVlcnkYBCADKAsyJi5yZWxpYW50LnYxLkh0dHBSZXF1ZXN0U3BlYy5RdWVyeUVudHJ5EjkKB2hlYWRlcnMYBSADKAsyKC5yZWxpYW50LnYxLkh0dHBSZXF1ZXN0U3BlYy5IZWFkZXJzRW50cnkSJAoEYm9keRgGIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRIuCgpwYWdpbmF0aW9uGAcgASgLMhoucmVsaWFudC52MS5QYWdpbmF0aW9uU3BlYxIlCgZlcnJvcnMYCCADKAsyFS5yZWxpYW50LnYxLkVycm9yUnVsZRIXCg90aW1lb3V0X3NlY29uZHMYCSABKAUSGgoSbWF4X3Jlc3BvbnNlX2J5dGVzGAogASgDEhQKDGhlYWRlcnNfZXhwchgLIAEoCRISCgpxdWVyeV9leHByGAwgASgJEhEKCWJvZHlfZXhwchgNIAEoCRITCgtib2R5X2Zvcm1hdBgOIAEoCRIUCgx0aW1lb3V0X2V4cHIYDyABKAkSFwoPcmVzcG9uc2VfZm9ybWF0GBAgASgJEhEKCXJlZGlyZWN0cxgRIAEoCRInCgdmYW5fb3V0GBIgASgLMhYucmVsaWFudC52MS5GYW5PdXRTcGVjGiwKClF1ZXJ5RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARouCgxIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJxCgpGYW5PdXRTcGVjEg0KBWl0ZW1zGAEgASgJEhEKCW1heF9pdGVtcxgCIAEoBRIsCgdyZXF1ZXN0GAMgASgLMhsucmVsaWFudC52MS5IdHRwUmVxdWVzdFNwZWMSEwoLc2tpcF9zdGF0dXMYBCADKAUilwEKDlBhZ2luYXRpb25TcGVjEg0KBXN0eWxlGAEgASgJEhEKCW1heF9wYWdlcxgCIAEoBRIUCgxjdXJzb3JfcGFyYW0YAyABKAkSEwoLbmV4dF9jdXJzb3IYBCABKAkSEgoKcGFnZV9wYXJhbRgFIAEoCRISCgpzdGFydF9wYWdlGAYgASgFEhAKCG5leHRfdXJsGAcgASgJIoUBCglFcnJvclJ1bGUSDgoGc3RhdHVzGAEgASgFEhIKCnN0YXR1c19taW4YAiABKAUSEgoKc3RhdHVzX21heBgDIAEoBRIRCglyZXRyeWFibGUYBCABKAgSDwoHbWVzc2FnZRgFIAEoCRIMCgR3aGVuGAYgASgJEg4KBmFjY2VwdBgHIAEoCCJFCgpPdXRwdXRTcGVjEg4KBnNlbGVjdBgBIAEoCRInCgZzY2hlbWEYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0ItABCgtUcmlnZ2VyU3BlYxIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDwoHc3VtbWFyeRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIQCghrZXl3b3JkcxgFIAMoCRIOCgZldmVudHMYBiADKAkSMAoKYXR0cmlidXRlcxgHIAMoCzIcLnJlbGlhbnQudjEuVHJpZ2dlckF0dHJpYnV0ZRIlCgRkYXRhGAggASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCJUChBUcmlnZ2VyQXR0cmlidXRlEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSDwoHZXhhbXBsZRgDIAEoCRIMCgR0eXBlGAQgASgJQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_google_protobuf_struct]);
+  fileDesc("ChxyZWxpYW50L3YxL2ludGVncmF0aW9uLnByb3RvEgpyZWxpYW50LnYxIu4CChNJbnRlZ3JhdGlvbk1hbmlmZXN0EgoKAmlkGAEgASgJEg8KB3ZlcnNpb24YAiABKAUSFAoMZGlzcGxheV9uYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEgwKBGljb24YBSABKAkSEAoIY2F0ZWdvcnkYBiABKAkSLgoKY29ubmVjdGlvbhgHIAEoCzIaLnJlbGlhbnQudjEuQ29ubmVjdGlvblNwZWMSJwoHYWN0aW9ucxgIIAMoCzIWLnJlbGlhbnQudjEuQWN0aW9uU3BlYxIpCgh0cmlnZ2VycxgJIAMoCzIXLnJlbGlhbnQudjEuVHJpZ2dlclNwZWMSEAoIa2V5d29yZHMYCiADKAkSIwoFdHlwZXMYCyADKAsyFC5yZWxpYW50LnYxLlR5cGVTcGVjEiMKA21jcBgMIAEoCzIWLnJlbGlhbnQudjEuTWNwQmFja2VuZBIPCgdmZWF0dXJlGA0gASgJIp8DCgpNY3BCYWNrZW5kEgsKA3VybBgBIAEoCRIRCgl0cmFuc3BvcnQYAiABKAkSDwoHaW5jbHVkZRgDIAMoCRIPCgdleGNsdWRlGAQgAygJEjAKBXRvb2xzGAUgAygLMiEucmVsaWFudC52MS5NY3BCYWNrZW5kLlRvb2xzRW50cnkSEwoLZWxpY2l0YXRpb24YBiABKAkSFwoPdGltZW91dF9zZWNvbmRzGAcgASgFEhoKEm1heF9yZXNwb25zZV9ieXRlcxgIIAEoAxItCghzbmFwc2hvdBgJIAMoCzIbLnJlbGlhbnQudjEuTWNwVG9vbFNuYXBzaG90Eg8KB2NvbmZpcm0YCiABKAkSEgoKcmVhZF90b29scxgLIAMoCRIeChF0cnVzdF9hbm5vdGF0aW9ucxgMIAEoCEgAiAEBGkkKClRvb2xzRW50cnkSCwoDa2V5GAEgASgJEioKBXZhbHVlGAIgASgLMhsucmVsaWFudC52MS5NY3BUb29sT3ZlcnJpZGU6AjgBQhQKEl90cnVzdF9hbm5vdGF0aW9ucyKiAwoPTWNwVG9vbE92ZXJyaWRlEgoKAmlkGAEgASgJEhEKCXRvb2xfbmFtZRgCIAEoCRIUCgdtdXRhdGVzGAMgASgISACIAQESFAoMZGlzcGxheV9uYW1lGAQgASgJEg8KB3N1bW1hcnkYBSABKAkSEwoLZGVzY3JpcHRpb24YBiABKAkSEAoIa2V5d29yZHMYByADKAkSDAoEdGFncxgIIAMoCRIPCgdjb25maXJtGAkgASgJEjcKBnBhcmFtcxgKIAMoCzInLnJlbGlhbnQudjEuTWNwVG9vbE92ZXJyaWRlLlBhcmFtc0VudHJ5EhYKDmRpc3BhdGNoX3BhcmFtGAsgASgJEhIKCmRlcHJlY2F0ZWQYDCABKAkSLwoOcGFyYW1fZGVmYXVsdHMYDSABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0GksKC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRIrCgV2YWx1ZRgCIAEoCzIcLnJlbGlhbnQudjEuTWNwUGFyYW1PdmVycmlkZToCOAFCCgoIX211dGF0ZXMiVwoQTWNwUGFyYW1PdmVycmlkZRI5Cg9mcm9tX2F0dGFjaG1lbnQYASABKAsyHi5yZWxpYW50LnYxLk1jcEF0dGFjaG1lbnRQYXJhbUgAQggKBnNvdXJjZSKBAQoSTWNwQXR0YWNobWVudFBhcmFtEg0KBXBhcmFtGAEgASgJEhAKCGZpbGVuYW1lGAIgASgJEhEKCW1pbWVfdHlwZRgDIAEoCRIQCghlbmNvZGluZxgEIAEoCRIRCgltYXhfYnl0ZXMYBSABKAMSEgoKcGF0aF9wYXJhbRgGIAEoCSLXAQoPTWNwVG9vbFNuYXBzaG90EgwKBG5hbWUYASABKAkSDQoFdGl0bGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSLQoMaW5wdXRfc2NoZW1hGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCg1vdXRwdXRfc2NoZW1hGAUgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIzCgthbm5vdGF0aW9ucxgGIAEoCzIeLnJlbGlhbnQudjEuTWNwVG9vbEFubm90YXRpb25zItwBChJNY3BUb29sQW5ub3RhdGlvbnMSGwoOcmVhZF9vbmx5X2hpbnQYASABKAhIAIgBARIdChBkZXN0cnVjdGl2ZV9oaW50GAIgASgISAGIAQESHAoPaWRlbXBvdGVudF9oaW50GAMgASgISAKIAQESHAoPb3Blbl93b3JsZF9oaW50GAQgASgISAOIAQFCEQoPX3JlYWRfb25seV9oaW50QhMKEV9kZXN0cnVjdGl2ZV9oaW50QhIKEF9pZGVtcG90ZW50X2hpbnRCEgoQX29wZW5fd29ybGRfaGludCLNAQoIVHlwZVNwZWMSCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEiYKBXZhbHVlGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIsCgdvcHRpb25zGAUgASgLMhsucmVsaWFudC52MS5UeXBlT3B0aW9uc1NwZWMSEQoJZnJlZV90ZXh0GAYgASgIEhAKCGtleXdvcmRzGAcgAygJEg8KB3N1bW1hcnkYCCABKAki7QQKD1R5cGVPcHRpb25zU3BlYxIOCgZhY3Rpb24YASABKAkSNwoGcGFyYW1zGAIgAygLMicucmVsaWFudC52MS5UeXBlT3B0aW9uc1NwZWMuUGFyYW1zRW50cnkSDQoFaXRlbXMYAyABKAkSDQoFdmFsdWUYBCABKAkSDQoFbGFiZWwYBSABKAkSEwoLZGVzY3JpcHRpb24YBiABKAkSDQoFZ3JvdXAYByABKAkSQQoLYW5ub3RhdGlvbnMYCCADKAsyLC5yZWxpYW50LnYxLlR5cGVPcHRpb25zU3BlYy5Bbm5vdGF0aW9uc0VudHJ5Ei0KCHdhcm5pbmdzGAkgAygLMhsucmVsaWFudC52MS5UeXBlV2FybmluZ1NwZWMSDgoGc2VhcmNoGAogASgJEi0KBnBhZ2luZxgLIAEoCzIdLnJlbGlhbnQudjEuVHlwZU9wdGlvbnNQYWdpbmcSNQoFc2NvcGUYDCADKAsyJi5yZWxpYW50LnYxLlR5cGVPcHRpb25zU3BlYy5TY29wZUVudHJ5EiwKB3Jlc29sdmUYDSABKAsyGy5yZWxpYW50LnYxLlR5cGVSZXNvbHZlU3BlYxotCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGjIKEEFubm90YXRpb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARpHCgpTY29wZUVudHJ5EgsKA2tleRgBIAEoCRIoCgV2YWx1ZRgCIAEoCzIZLnJlbGlhbnQudjEuVHlwZVNjb3BlU3BlYzoCOAEiMAoPVHlwZVdhcm5pbmdTcGVjEgwKBHdoZW4YASABKAkSDwoHbWVzc2FnZRgCIAEoCSJBChFUeXBlT3B0aW9uc1BhZ2luZxIXCg9uZXh0X3Rva2VuX3BhdGgYASABKAkSEwoLdG9rZW5fcGFyYW0YAiABKAkiLwoNVHlwZVNjb3BlU3BlYxIMCgR0eXBlGAEgASgJEhAKCHJlcXVpcmVkGAIgASgIIq0BCg9UeXBlUmVzb2x2ZVNwZWMSDgoGYWN0aW9uGAEgASgJEjcKBnBhcmFtcxgCIAMoCzInLnJlbGlhbnQudjEuVHlwZVJlc29sdmVTcGVjLlBhcmFtc0VudHJ5Eg0KBWxhYmVsGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJGi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEivwMKDkNvbm5lY3Rpb25TcGVjEhAKCGJhc2VfdXJsGAIgASgJEhUKDWFsbG93ZWRfaG9zdHMYAyADKAkSRwoPZGVmYXVsdF9oZWFkZXJzGAQgAygLMi4ucmVsaWFudC52MS5Db25uZWN0aW9uU3BlYy5EZWZhdWx0SGVhZGVyc0VudHJ5Eh0KFWFsbG93X2FueV9wdWJsaWNfaG9zdBgFIAEoCBIkCgRhdXRoGAcgAygLMhYucmVsaWFudC52MS5BdXRoTWV0aG9kEhUKDWF1dGhfb3B0aW9uYWwYCCABKAgSNgoRY29ubmVjdGlvbl9wYXJhbXMYCSADKAsyGy5yZWxpYW50LnYxLkNvbm5lY3Rpb25QYXJhbRIoCgVwcm9iZRgKIAEoCzIZLnJlbGlhbnQudjEuSWRlbnRpdHlQcm9iZRImCgN1c2UYCyABKAsyGS5yZWxpYW50LnYxLkNvbm5lY3Rpb25Vc2USHgoWcmVxdWlyZXNfYWxsb3dlZF9ob3N0cxgMIAEoCBo1ChNEZWZhdWx0SGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiNAoNQ29ubmVjdGlvblVzZRITCgtpbnRlZ3JhdGlvbhgBIAEoCRIOCgZzY29wZXMYAiADKAki8gEKCkF1dGhNZXRob2QSKAoGb2F1dGgyGAEgASgLMhYucmVsaWFudC52MS5PQXV0aDJBdXRoSAASKQoHYXBpX2tleRgCIAEoCzIWLnJlbGlhbnQudjEuQXBpS2V5QXV0aEgAEiYKBWJhc2ljGAMgASgLMhUucmVsaWFudC52MS5CYXNpY0F1dGhIABIuCglkZWxlZ2F0ZWQYBCABKAsyGS5yZWxpYW50LnYxLkRlbGVnYXRlZEF1dGhIABItCgltY3Bfb2F1dGgYBSABKAsyGC5yZWxpYW50LnYxLk1jcE9BdXRoQXV0aEgAQggKBm1ldGhvZCKMAgoMTWNwT0F1dGhBdXRoEg4KBnNjb3BlcxgBIAMoCRIcChRhdXRob3JpemF0aW9uX3NlcnZlchgCIAEoCRIQCghyZXNvdXJjZRgDIAEoCRIbChNjbGllbnRfcmVnaXN0cmF0aW9uGAQgAygJEkcKEGF1dGhvcml6ZV9wYXJhbXMYBSADKAsyLS5yZWxpYW50LnYxLk1jcE9BdXRoQXV0aC5BdXRob3JpemVQYXJhbXNFbnRyeRITCgZyZXZva2UYBiABKAhIAIgBARo2ChRBdXRob3JpemVQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQgkKB19yZXZva2UipwIKCk9BdXRoMkF1dGgSFQoNYXV0aG9yaXplX3VybBgBIAEoCRIRCgl0b2tlbl91cmwYAiABKAkSDgoGc2NvcGVzGAMgAygJEhcKD3Njb3BlX3NlcGFyYXRvchgEIAEoCRIMCgRwa2NlGAUgASgJEkUKEGF1dGhvcml6ZV9wYXJhbXMYBiADKAsyKy5yZWxpYW50LnYxLk9BdXRoMkF1dGguQXV0aG9yaXplUGFyYW1zRW50cnkSJgoGcmV2b2tlGAcgASgLMhYucmVsaWFudC52MS5SZXZva2VTcGVjEhEKCXNlbmRlcl9pZBgIIAEoCRo2ChRBdXRob3JpemVQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBImUKClJldm9rZVNwZWMSDgoGbWV0aG9kGAEgASgJEgsKA3VybBgCIAEoCRITCgtjbGllbnRfYXV0aBgDIAEoCRIQCgh0b2tlbl9pbhgEIAEoCRITCgt0b2tlbl9wYXJhbRgFIAEoCSJ6CgpBcGlLZXlBdXRoEgoKAmluGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGcHJlZml4GAMgASgJEg0KBWxhYmVsGAQgASgJEjMKDXJlbGlhbnRfdG9rZW4YBSABKAsyHC5yZWxpYW50LnYxLlJlbGlhbnRUb2tlbk1pbnQiOwoQUmVsaWFudFRva2VuTWludBIOCgZzY29wZXMYASADKAkSFwoPb3B0aW9uYWxfc2NvcGVzGAIgAygJIlMKCUJhc2ljQXV0aBIWCg51c2VybmFtZV9sYWJlbBgBIAEoCRIWCg5wYXNzd29yZF9sYWJlbBgCIAEoCRIWCg51c2VybmFtZV9wYXJhbRgDIAEoCSIvCg1EZWxlZ2F0ZWRBdXRoEg4KBmJyb2tlchgBIAEoCRIOCgZzY29wZXMYAiADKAkicgoPQ29ubmVjdGlvblBhcmFtEgwKBG5hbWUYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEg8KB3BhdHRlcm4YBCABKAkSFQoNZGVmYXVsdF92YWx1ZRgFIAEoCSK1AgoNSWRlbnRpdHlQcm9iZRIOCgZtZXRob2QYASABKAkSCwoDdXJsGAIgASgJEgwKBHBhdGgYAyABKAkSNwoHaGVhZGVycxgEIAMoCzImLnJlbGlhbnQudjEuSWRlbnRpdHlQcm9iZS5IZWFkZXJzRW50cnkSCgoCb2sYBSABKAkSEwoLZXh0ZXJuYWxfaWQYBiABKAkSDQoFbGFiZWwYByABKAkSFQoNcm91dGVzX2V2ZW50cxgIIAEoCBIRCglzZW5kZXJfaWQYCSABKAkSEAoIbWNwX3Rvb2wYCiABKAkSJAoEYm9keRgLIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRouCgxIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKeAwoKQWN0aW9uU3BlYxIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDAoEa2luZBgEIAEoCRIRCglwbGFjZW1lbnQYBSABKAkSDwoHbXV0YXRlcxgGIAEoCBIiCgR0b29sGAcgASgLMhQucmVsaWFudC52MS5Ub29sU3BlYxInCgZwYXJhbXMYCCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiwKB3JlcXVlc3QYCSABKAsyGy5yZWxpYW50LnYxLkh0dHBSZXF1ZXN0U3BlYxImCgZvdXRwdXQYCiABKAsyFi5yZWxpYW50LnYxLk91dHB1dFNwZWMSEAoIZXhlY3V0b3IYCyABKAkSDwoHc3VtbWFyeRgMIAEoCRIQCghrZXl3b3JkcxgNIAMoCRITCgtwYXJhbV9vcmRlchgOIAMoCRIQCghtY3BfdG9vbBgPIAEoCRIPCgdjb25maXJtGBAgASgJEhcKD3JlcXVpcmVkX3Njb3BlcxgRIAMoCSJlCghUb29sU3BlYxIOCgZleHBvc2UYASABKAgSDAoEbmFtZRgCIAEoCRIMCgR0YWdzGAMgAygJEhIKCmRlcHJlY2F0ZWQYBCABKAkSGQoRZmlsZV93cml0ZV9wYXJhbXMYBSADKAki+wQKD0h0dHBSZXF1ZXN0U3BlYxIOCgZtZXRob2QYASABKAkSCwoDdXJsGAIgASgJEgwKBHBhdGgYAyABKAkSNQoFcXVlcnkYBCADKAsyJi5yZWxpYW50LnYxLkh0dHBSZXF1ZXN0U3BlYy5RdWVyeUVudHJ5EjkKB2hlYWRlcnMYBSADKAsyKC5yZWxpYW50LnYxLkh0dHBSZXF1ZXN0U3BlYy5IZWFkZXJzRW50cnkSJAoEYm9keRgGIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRIuCgpwYWdpbmF0aW9uGAcgASgLMhoucmVsaWFudC52MS5QYWdpbmF0aW9uU3BlYxIlCgZlcnJvcnMYCCADKAsyFS5yZWxpYW50LnYxLkVycm9yUnVsZRIXCg90aW1lb3V0X3NlY29uZHMYCSABKAUSGgoSbWF4X3Jlc3BvbnNlX2J5dGVzGAogASgDEhQKDGhlYWRlcnNfZXhwchgLIAEoCRISCgpxdWVyeV9leHByGAwgASgJEhEKCWJvZHlfZXhwchgNIAEoCRITCgtib2R5X2Zvcm1hdBgOIAEoCRIUCgx0aW1lb3V0X2V4cHIYDyABKAkSFwoPcmVzcG9uc2VfZm9ybWF0GBAgASgJEhEKCXJlZGlyZWN0cxgRIAEoCRInCgdmYW5fb3V0GBIgASgLMhYucmVsaWFudC52MS5GYW5PdXRTcGVjGiwKClF1ZXJ5RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARouCgxIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJxCgpGYW5PdXRTcGVjEg0KBWl0ZW1zGAEgASgJEhEKCW1heF9pdGVtcxgCIAEoBRIsCgdyZXF1ZXN0GAMgASgLMhsucmVsaWFudC52MS5IdHRwUmVxdWVzdFNwZWMSEwoLc2tpcF9zdGF0dXMYBCADKAUilwEKDlBhZ2luYXRpb25TcGVjEg0KBXN0eWxlGAEgASgJEhEKCW1heF9wYWdlcxgCIAEoBRIUCgxjdXJzb3JfcGFyYW0YAyABKAkSEwoLbmV4dF9jdXJzb3IYBCABKAkSEgoKcGFnZV9wYXJhbRgFIAEoCRISCgpzdGFydF9wYWdlGAYgASgFEhAKCG5leHRfdXJsGAcgASgJIoUBCglFcnJvclJ1bGUSDgoGc3RhdHVzGAEgASgFEhIKCnN0YXR1c19taW4YAiABKAUSEgoKc3RhdHVzX21heBgDIAEoBRIRCglyZXRyeWFibGUYBCABKAgSDwoHbWVzc2FnZRgFIAEoCRIMCgR3aGVuGAYgASgJEg4KBmFjY2VwdBgHIAEoCCJFCgpPdXRwdXRTcGVjEg4KBnNlbGVjdBgBIAEoCRInCgZzY2hlbWEYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0ItABCgtUcmlnZ2VyU3BlYxIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDwoHc3VtbWFyeRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIQCghrZXl3b3JkcxgFIAMoCRIOCgZldmVudHMYBiADKAkSMAoKYXR0cmlidXRlcxgHIAMoCzIcLnJlbGlhbnQudjEuVHJpZ2dlckF0dHJpYnV0ZRIlCgRkYXRhGAggASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCJUChBUcmlnZ2VyQXR0cmlidXRlEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSDwoHZXhhbXBsZRgDIAEoCRIMCgR0eXBlGAQgASgJQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_google_protobuf_struct]);
 
 /**
  * IntegrationManifest is the declarative description of one integration: how a
@@ -109,6 +109,17 @@ export type IntegrationManifest = Message<"reliant.v1.IntegrationManifest"> & {
    * @generated from field: reliant.v1.McpBackend mcp = 12;
    */
   mcp?: McpBackend | undefined;
+
+  /**
+   * Feature names the gated feature the integration exists for, when it is
+   * one: "" (every org) or "gtm". To a caller whose organization is not
+   * entitled to the feature the integration does not exist: it is not
+   * listed by the catalog or in Settings, and its tools are neither offered
+   * nor callable. Curated manifests only.
+   *
+   * @generated from field: string feature = 13;
+   */
+  feature: string;
 };
 
 /**
@@ -128,8 +139,11 @@ export const IntegrationManifestSchema: GenMessage<IntegrationManifest> = /*@__P
 export type McpBackend = Message<"reliant.v1.McpBackend"> & {
   /**
    * Url is the https streamable-HTTP endpoint. Its host must be covered by
-   * connection.base_url or allowed_hosts. For mcp_oauth it is also the RFC
-   * 8707 resource.
+   * connection.base_url or allowed_hosts. Path segments may interpolate
+   * declared connection params, {{ connection.params.<name> }} (a
+   * per-connection workspace), rendered with each connection's params; the
+   * host stays literal. For mcp_oauth the rendered url is also the RFC 8707
+   * resource.
    *
    * @generated from field: string url = 1;
    */
@@ -201,6 +215,29 @@ export type McpBackend = Message<"reliant.v1.McpBackend"> & {
    * @generated from field: string confirm = 10;
    */
   confirm: string;
+
+  /**
+   * ReadTools lists the snapshot tools that only read, as names or globs
+   * (path.Match: `get_*`, `list_*`): each derived action whose tool matches
+   * does not mutate, unless tools[name].mutates says otherwise. A tool the
+   * vendor marks destructive may match only with that override set. A tool
+   * whose class nothing decides (no override, no match, annotations not
+   * trusted or not saying read-only) mutates.
+   *
+   * @generated from field: repeated string read_tools = 11;
+   */
+  readTools: string[];
+
+  /**
+   * TrustAnnotations says whether the vendor's tool annotations classify a
+   * tool no override or read_tools entry decides: a readOnlyHint tool (not
+   * also destructiveHint) is then a read. Unset means true; set false for a
+   * vendor whose annotations are unverified, so only read_tools and the
+   * overrides make a read.
+   *
+   * @generated from field: optional bool trust_annotations = 12;
+   */
+  trustAnnotations?: boolean | undefined;
 };
 
 /**
@@ -233,7 +270,8 @@ export type McpToolOverride = Message<"reliant.v1.McpToolOverride"> & {
   toolName: string;
 
   /**
-   * Mutates defaults to !annotations.read_only_hint.
+   * Mutates decides whether the tool's action mutates, over read_tools and
+   * the annotations (see McpBackend.read_tools and trust_annotations).
    *
    * @generated from field: optional bool mutates = 3;
    */
@@ -284,6 +322,34 @@ export type McpToolOverride = Message<"reliant.v1.McpToolOverride"> & {
    * @generated from field: map<string, reliant.v1.McpParamOverride> params = 10;
    */
   params: { [key: string]: McpParamOverride };
+
+  /**
+   * DispatchParam names the argument carrying the full vendor name of
+   * another snapshot tool the call dispatches to (a vendor's generic
+   * call-tool). Per call, such an action is a read only when that argument
+   * names a snapshot tool that this backend classifies as a read; any other
+   * value (an unknown tool, a write, a missing or non-string argument)
+   * leaves it a write. Its load-time class stays a write (fail closed). The
+   * argument must be a string property of the tool's input schema.
+   *
+   * @generated from field: string dispatch_param = 11;
+   */
+  dispatchParam: string;
+
+  /**
+   * Deprecated tools remain available by exact name only.
+   *
+   * @generated from field: string deprecated = 12;
+   */
+  deprecated: string;
+
+  /**
+   * ParamDefaults supplies explicit top-level argument defaults, applied to
+   * the action schema and resolved before confirmation and execution.
+   *
+   * @generated from field: google.protobuf.Struct param_defaults = 13;
+   */
+  paramDefaults?: JsonObject | undefined;
 };
 
 /**
@@ -374,6 +440,20 @@ export type McpAttachmentParam = Message<"reliant.v1.McpAttachmentParam"> & {
    * @generated from field: int64 max_bytes = 5;
    */
   maxBytes: bigint;
+
+  /**
+   * PathParam, when set, is a second agent-facing property beside `param`
+   * that names a file on the chat's machine instead of a chat attachment:
+   * an absolute path, or one relative to the chat's workspace. The agent
+   * passes exactly one of the two, so neither is required on its own (the
+   * vendor property's place in `required` is dropped). The executor reads
+   * the file through the chat's daemon, under the same cap and encoding,
+   * fills `filename` and `mime_type` from its name, and drops `path_param`.
+   * Empty: only attachment ids are taken.
+   *
+   * @generated from field: string path_param = 6;
+   */
+  pathParam: string;
 };
 
 /**
@@ -1233,6 +1313,16 @@ export type ReliantTokenMint = Message<"reliant.v1.ReliantTokenMint"> & {
    * @generated from field: repeated string scopes = 1;
    */
   scopes: string[];
+
+  /**
+   * OptionalScopes are scopes the token also carries when the person holds
+   * them ("deploy:read" for the release events of reliant_cloud): asked for
+   * at the mint and clipped like scopes, but a person without one still
+   * connects, and what needs it is left out. Never one of scopes.
+   *
+   * @generated from field: repeated string optional_scopes = 2;
+   */
+  optionalScopes: string[];
 };
 
 /**
@@ -1288,6 +1378,18 @@ export type DelegatedAuth = Message<"reliant.v1.DelegatedAuth"> & {
    * @generated from field: string broker = 1;
    */
   broker: string;
+
+  /**
+   * Scopes are the access scopes the authority grants ("obs:read"). Empty:
+   * it stands in for a connection to the whole integration, triggers and
+   * pickers included (GitHub's). Set: it serves ONLY the actions whose
+   * required_scopes it covers, and is not a way to connect: the
+   * integration's connect methods, its triggers and every other action
+   * resolve and show exactly as though it were not declared.
+   *
+   * @generated from field: repeated string scopes = 2;
+   */
+  scopes: string[];
 };
 
 /**
@@ -1426,11 +1528,24 @@ export type IdentityProbe = Message<"reliant.v1.IdentityProbe"> & {
   /**
    * McpTool, for mcp_oauth only, names a no-argument tool of the MCP server
    * whose result identifies the account; ok, external_id and label are then
-   * CEL over that result instead of an HTTP response.
+   * CEL over that result instead of an HTTP response, with
+   * `connection.params` the connection's params (an mcp.url that names the
+   * account, as a workspace segment, may be identified by its param).
    *
    * @generated from field: string mcp_tool = 10;
    */
   mcpTool: string;
+
+  /**
+   * Body is a literal JSON object sent as the request body, with
+   * Content-Type: application/json, for providers whose "who am I" is a
+   * POST (a GraphQL API's viewer query). It needs method POST and is never
+   * templated: no string in it, key or value, may contain {{. Encoded, it is
+   * at most 8 KiB. Unset, the probe sends no body.
+   *
+   * @generated from field: google.protobuf.Value body = 11;
+   */
+  body?: Value | undefined;
 };
 
 /**
@@ -1565,6 +1680,16 @@ export type ActionSpec = Message<"reliant.v1.ActionSpec"> & {
    * @generated from field: string confirm = 16;
    */
   confirm: string;
+
+  /**
+   * RequiredScopes are the access scopes the action needs ("obs:read"). A
+   * delegated method that declares scopes serves the action only when they
+   * cover every one; an action that names none is never served by such a
+   * method.
+   *
+   * @generated from field: repeated string required_scopes = 17;
+   */
+  requiredScopes: string[];
 };
 
 /**
@@ -1610,6 +1735,17 @@ export type ToolSpec = Message<"reliant.v1.ToolSpec"> & {
    * @generated from field: string deprecated = 4;
    */
   deprecated: string;
+
+  /**
+   * FileWriteParams names the action's top-level string params that, when a
+   * call sets one, write a file on the chat's machine (gmail's attachment.get
+   * `save_to`). Such a call asks for approval as a mutating one does, even
+   * when the action does not mutate: writing to the user's disk is what the
+   * permission layer guards, as it does for save_attachment.
+   *
+   * @generated from field: repeated string file_write_params = 5;
+   */
+  fileWriteParams: string[];
 };
 
 /**

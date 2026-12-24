@@ -235,9 +235,10 @@ message MachinePoolSpec {
   uint32 max_members = 4;
   // The machine size a scale-up creates ("2xl"); empty when it never grows.
   string member_size = 5;
-  // At most this many live runs placed by the pool on one member; 0 is no
-  // limit. A full member is passed over; a pool with every member full
-  // queues the run.
+  // At most this many live runs this pool places on each member, uniformly
+  // regardless of CPU size; unrelated runs do not consume this limit.
+  // 0 is no limit. A full member is passed over; a pool with every member
+  // full queues the run.
   uint32 max_runs_per_member = 6;
   // How long a member may sit idle before it sleeps, as a duration ("10m").
   // Empty means 10m: a CI pool's members wake per burst of work, and the

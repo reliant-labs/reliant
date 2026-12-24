@@ -21,6 +21,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -65,8 +66,26 @@ WHERE tool_calls.chat_id = EXCLUDED.chat_id
 
 // UpsertToolCall writes call, replacing the row with its id when that row is
 // the same chat's. A row recorded for another chat is never replaced: the
-// write fails with core.ErrToolCallIDInAnotherChat.
+// write fails with core.ErrToolCallIDInAnotherChat. Upsert rather than insert
+// because the writers are Temporal activities, which retry: a retry that
+// re-sent the same call must converge on the same row instead of failing on
+// the primary key. A call without an id or chat, or completed without
+// completed_at, is refused before it reaches the database.
 func UpsertToolCall(ctx context.Context, db orm.Context, call *core.ToolCall) error {
+	if call == nil {
+		return fmt.Errorf("tool call cannot be nil")
+	}
+	if call.ID == "" {
+		return fmt.Errorf("tool call ID is required")
+	}
+	if call.ChatID == "" {
+		return fmt.Errorf("chat ID is required")
+	}
+	// The CHECK constraint rejects this at the database, but failing here
+	// names the field instead of surfacing a constraint violation.
+	if call.Status == core.ToolCallStatusCompleted && call.CompletedAt == nil {
+		return fmt.Errorf("completed tool call requires completed_at")
+	}
 	// ErrorMessage is a failed call's output (the same text its result
 	// carries), so it gets the result's protection against bytes PostgreSQL
 	// text cannot store (validUTF8).
@@ -596,7 +615,7 @@ func ListLiveBackgroundSpawns(ctx context.Context, db orm.Context, rootWorkflowI
 // row, the thread, and the thread's own worktree. What a message needs to
 // resume a sub-agent that stopped on a failure, read from durable rows alone,
 // so it does not depend on the execution that saw it stop still being alive
-// (see db.Repo.GetStoppedSpawnAgent).
+// (see GetStoppedSpawnAgent).
 //
 // One thread can carry several runs: spawn(agent_id=...) resumes an agent as a
 // new workflow row on the same thread, while a message resumes it on the row it
@@ -764,6 +783,24 @@ func SpawnResumeReportIDs(ctx context.Context, db orm.Context, chatID, slotPrefi
 		return nil, fmt.Errorf("failed to list the resume reports of %s: %w", slotPrefix, err)
 	}
 	return ids, nil
+}
+
+// ThreadReadOutsideText reports whether threadID, in chatID, has called any of
+// toolNames or any dynamically named MCP tool. All MCP output is conservatively
+// outside text, regardless of the server or tool name. It answers from
+// idx_tool_calls_chat and stops at the first match; memory writes are rare
+// enough that a chat's full scan on a miss is acceptable.
+func ThreadReadOutsideText(ctx context.Context, db orm.Context, chatID, threadID string, toolNames []string) (bool, error) {
+	if chatID == "" || threadID == "" {
+		return false, nil
+	}
+	var found bool
+	err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM tool_calls WHERE chat_id = ?0 AND thread_id = ?1 AND (tool_name = ANY(?2::text[]) OR starts_with(tool_name, 'mcp__')))`,
+		chatID, threadID, pgdialect.Array(toolNames)).Scan(ctx, &found)
+	if err != nil {
+		return false, fmt.Errorf("failed to read the tools thread %s called: %w", threadID, err)
+	}
+	return found, nil
 }
 
 // jsonbArg is a jsonb parameter: NULL for nil input (still streaming), the

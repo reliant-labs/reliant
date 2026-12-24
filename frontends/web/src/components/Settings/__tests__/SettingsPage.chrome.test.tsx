@@ -150,7 +150,7 @@ describe("settings navigation chrome", () => {
     expect(screen.getByRole("button", { name: "Account" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("Escape exits safely, but leaves form and dialog Escape to their owners", async () => {
+  it("Escape exits safely, but leaves forms, dialogs and menus to their owners", async () => {
     render(<SettingsPage />);
     await screen.findByTestId("settings-content");
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
@@ -160,6 +160,11 @@ describe("settings navigation chrome", () => {
     document.body.append(dialog);
     fireEvent.keyDown(document.body, { key: "Escape" });
     dialog.remove();
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    document.body.append(menu);
+    fireEvent.keyDown(menu, { key: "Escape" });
+    menu.remove();
     expect(state.navigate).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole("button", { name: "Back to app" }), { key: "Escape" });
     expect(state.navigate).toHaveBeenCalledWith({ to: "/", search: {} });

@@ -136,9 +136,11 @@ export function useAskReliant(options: AskReliantOptions = {}) {
       const { options: opts, consoleContext: console, obs: ctx } = latest.current;
       const projects = await fetchProjects().catch(() => []);
       const { currentProject } = useProjectStore.getState();
+      const forgeProject = opts.forgeProject ?? console?.forgeProject ?? ctx.forgeProject;
       const resolution = resolveAskProject({
-        forgeProject: opts.forgeProject ?? console?.forgeProject ?? ctx.forgeProject,
-        consoleProjectId: console?.projectId,
+        forgeProject,
+        // The console's checkout is only a fallback for the app it resolved.
+        consoleProjectId: forgeProject === console?.forgeProject ? console?.projectId : undefined,
         projects,
         currentProject,
       });

@@ -13,6 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // The Automations form offers "No machine (server only)" only for a workflow
@@ -21,7 +22,7 @@ func TestListWorkflows_ReportsWhatNeedsAMachine(t *testing.T) {
 	ctx, repo, svc, projectID := saveTestSetup(t)
 	now := time.Now().UTC()
 	create := func(slug, def string) {
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: "test-user", Name: slug, Slug: slug, Definition: def,
 			Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,
 		}))

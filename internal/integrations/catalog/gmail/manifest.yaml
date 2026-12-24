@@ -114,11 +114,13 @@ connection:
 #                                 trash_* and mark_*_spam, which are exposed.
 #
 # Attachments by reference: the tools that send or draft mail take each
-# attachment's chat attachment_id where Google takes the base64 content, and
-# the executor reads the bytes server-side (params.from_attachment), so file
-# contents never pass through the model. A file on the machine (a report the
-# agent wrote) becomes an attachment id through the attach_file tool, which
-# stores it server-side the same way. Reading is attachment.get below:
+# attachment as a chat attachment_id or as the path of a file on the chat's
+# machine where Google takes the base64 content, and the executor reads the
+# bytes itself (params.from_attachment: the attachment from the database, the
+# file through the chat's daemon), so file contents never pass through the
+# model. A file on the machine (a report the agent wrote) can also become an
+# attachment id through the attach_file tool, which stores it server-side
+# the same way. Reading is attachment.get below:
 # Google's server has no tool that downloads an attachment.
 #
 # Scopes: Google's server needs gmail.readonly, gmail.compose and
@@ -142,7 +144,7 @@ mcp:
     send_message:
       params: &attachment_params
         attachments[].content:
-          from_attachment: { param: attachment_id, filename: filename, mime_type: mimeType }
+          from_attachment: { param: attachment_id, path_param: path, filename: filename, mime_type: mimeType }
     create_draft:
       params: *attachment_params
     update_draft:
@@ -696,9 +698,11 @@ actions:
       gmail__get_message, part_id from Get email), or by attachment_id
       (attachments[].id, or Get email's attachment_id); prefer part_id, since
       Gmail changes attachment ids on every read. Returns the chat
-      attachment_id with the filename, mime_type and size. Pass that
-      attachment_id to read_attachment to read the file, to save_attachment
-      to write it to disk, or as attachments[].attachment_id of
+      attachment_id with the filename, mime_type and size. Give save_to to
+      also write the file to that path on the chat's machine (a new file: an
+      existing one is never replaced), with no save_attachment call needed.
+      Pass that attachment_id to read_attachment to read the file, to
+      save_attachment to write it to disk, or as attachments[].attachment_id of
       gmail__send_message, gmail__create_draft, gmail__update_draft,
       gmail__reply or gmail__forward to attach it to an email. Use it
       whenever the content of an attachment is needed: listing a message's
@@ -712,6 +716,8 @@ actions:
     executor: go:gmail.attachment_get
     tool:
       expose: true
+      # save_to writes to the user's disk: such a call asks for approval.
+      file_write_params: [save_to]
     params:
       type: object
       additionalProperties: false
@@ -750,6 +756,17 @@ actions:
           title: File name
           description: Save the file under this name instead of the attachment's own. Without it an attachment the message no longer names is saved as "attachment".
           examples: ["invoice-october.pdf"]
+        save_to:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          title: Save to
+          description: >-
+            Also write the file to this path on the chat's machine: absolute,
+            or relative to the chat's workspace. It must be a new file; an
+            existing one is never replaced. The chat attachment is stored
+            either way. Needs a chat with a machine connected.
+          examples: ["docs/invoices/invoice-october.pdf"]
         connection: *connection
     output:
       schema:
@@ -761,6 +778,7 @@ actions:
           size: { type: integer, description: The file's size in bytes. }
           message_id: { type: string, description: The Gmail message it came from. }
           part_id: { type: string, description: "The MIME part it came from; empty when only an attachment_id that no part carries any more named it." }
+          saved_to: { type: string, description: "The absolute path the file was written to, when save_to was given and the write succeeded." }
 
 triggers:
   - id: message.received
@@ -769,17 +787,26 @@ triggers:
     description: >-
       Fires for each new message added to the INBOX (sent and draft messages
       never fire). Polled from Gmail's history about every five minutes, so
-      expect that delay. Match on from or label_ids, or filter in CEL on
-      trigger.payload.data.subject / .snippet. The payload carries headers and
-      the snippet, not the body: read the full message with Get email
-      (gmail/message.get) using trigger.payload.data.message_id.
+      expect that delay; the first poll, which fires nothing for mail already
+      there, runs as soon as the trigger is turned on. A trigger resumed after
+      a pause starts from the present: mail that arrived while it was paused
+      never fires. match compares an
+      attribute's whole value: from is the From header as sent ("Ann
+      <ann@example.com>") and label_ids every label joined with commas, so to
+      pick a sender or a label use a CEL filter instead, such as
+      trigger.sender.verified && trigger.sender.id == 'ann@example.com' (the
+      lowercased From address) or 'IMPORTANT' in
+      trigger.payload.data.label_ids. Filter on trigger.payload.data.subject /
+      .snippet the same way. The payload carries headers and the snippet, not
+      the body: read the full message with Get email (gmail/message.get) using
+      trigger.payload.data.message_id.
     keywords: [email, new, received, inbox, incoming, mail, arrives]
     events: [message.received]
     attributes:
-      - { name: from, description: "The From header as sent, e.g. Ann <ann@example.com>.", example: "Ann <ann@example.com>" }
+      - { name: from, description: "The From header as sent, e.g. Ann <ann@example.com>. match compares it whole; to pick a sender, filter on trigger.sender.id instead.", example: "Ann <ann@example.com>" }
       - { name: to, description: The To header as sent., example: me@example.com }
       - { name: subject, description: The Subject header., example: Invoice 1234 }
-      - { name: label_ids, description: "The message's label ids, comma-separated in Gmail's order.", example: "INBOX,UNREAD,CATEGORY_PERSONAL" }
+      - { name: label_ids, description: "The message's label ids, comma-separated in Gmail's order. match compares the whole list; to pick one label, filter with 'LABEL' in trigger.payload.data.label_ids instead.", example: "INBOX,UNREAD,CATEGORY_PERSONAL" }
       - { name: thread_id, description: The thread the message is in., example: 18c1f0e2a3b4c5d6 }
     data:
       type: object

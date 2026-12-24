@@ -9,6 +9,8 @@
  */
 
 export interface JsonSchema {
+  $ref?: string;
+  $defs?: Record<string, JsonSchema>;
   type?: string | string[];
   description?: string;
   title?: string;
@@ -35,6 +37,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** The schema as a JsonSchema, or undefined when it is not an object schema at all. */
 export function asJsonSchema(value: unknown): JsonSchema | undefined {
   return isRecord(value) ? (value as JsonSchema) : undefined;
+}
+
+/** Expand local JSON Pointer references, without fetching remote schemas or following cycles. */
+export function resolveLocalSchema(root: JsonSchema): JsonSchema {
+  function expand(schema: JsonSchema, seen: ReadonlySet<string>, depth: number): JsonSchema {
+    if (depth > 32) return {};
+    const { $ref, $defs: _defs, ...rest } = schema;
+    if ($ref?.startsWith("#/") && !seen.has($ref)) {
+      let target: unknown = root;
+      for (const part of $ref.slice(2).split("/")) {
+        let key: string;
+        try { key = decodeURIComponent(part).replace(/~1/g, "/").replace(/~0/g, "~"); } catch { return rest; }
+        target = isRecord(target) && Object.prototype.hasOwnProperty.call(target, key) ? target[key] : undefined;
+      }
+      if (isRecord(target)) return expand({ ...target, ...rest } as JsonSchema, new Set([...seen, $ref]), depth + 1);
+    }
+    const resolved = rest;
+    return {
+      ...resolved,
+      ...(resolved.properties ? { properties: Object.fromEntries(schemaProperties(resolved).map(([name, property]) => [name, expand(property, seen, depth + 1)])) } : {}),
+      ...(resolved.items ? { items: expand(resolved.items, seen, depth + 1) } : {}),
+      ...(isRecord(resolved.additionalProperties) ? { additionalProperties: expand(resolved.additionalProperties as JsonSchema, seen, depth + 1) } : {}),
+    };
+  }
+  return expand(root, new Set(), 0);
 }
 
 /** The schema's primary type: the first non-null entry of a type union. */

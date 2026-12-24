@@ -1,0 +1,27 @@
+name: cloud_without_a_forge_project_is_quiet
+description: >-
+  Reliant Cloud answers, but the organization has no forge project: no environment, so nothing more is read.
+  A day with nothing else stays quiet (no notice), and the section is one word on the Sources line.
+inputs:
+  investigate: false
+  sections: [work, cloud]
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: cloud_envs
+    output: {uses: reliant_cloud/environment.list@1, is_error: false, data: {environments: []}}
+expect:
+  outcome: completed
+  completed: [cloud_scope, render, save_brief]
+  skipped: [cloud_issues, cloud_alerts, cloud_users, cloud_env, code, synth, notify]
+  node_outputs:
+    cloud_scope: {state: none}
+    render: {quiet: true}
+  messages:
+    save_brief:
+      count: 1
+      content_contains: ["Nothing needs you today", "Sources: Runs ok · GitHub off · Gmail off · Calendar off · Reliant Cloud no projects"]

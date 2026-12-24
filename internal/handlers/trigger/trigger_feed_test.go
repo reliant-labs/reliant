@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -40,22 +40,22 @@ func (e *triggerTestEnv) seedFiring(t *testing.T, triggerID string, at time.Time
 	if status != nil {
 		chatID := uuid.NewString()
 		workflow := "builtin://agent"
-		require.NoError(t, e.repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, Title: "run " + chatID[:6], ProjectID: e.projectID, UserID: e.userID,
 			WorkflowName: &workflow, WorkflowID: &chatID, State: db.ChatStateIdle,
 			CreatedAt: at, UpdatedAt: at, LastActive: at,
 		}))
-		_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: at})
+		_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: at})
 		require.NoError(t, err)
 		wf := &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: workflow, Thread: chatID, Status: *status, CreatedAt: at}
 		if status.State == core.WorkflowStateStopped {
 			done := at.Add(time.Minute)
 			wf.CompletedAt = &done
 		}
-		require.NoError(t, e.repo.CreateWorkflow(ctx, wf))
+		require.NoError(t, rowreads.WorkflowsOf(e.repo).CreateWorkflow(ctx, wf))
 		ev.ChatID = &chatID
 	}
-	created, err := e.repo.CreateTriggerEvent(ctx, ev)
+	created, err := rowreads.Of(e.repo).CreateTriggerEvent(ctx, ev)
 	require.NoError(t, err)
 	require.True(t, created)
 	return eventID
@@ -146,7 +146,7 @@ func TestListTriggersCarriesNamesHealthAndLastRun(t *testing.T) {
 
 	env := setupTriggerTest(t)
 	host := "build-box"
-	require.NoError(t, env.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: env.daemonID, UserID: env.userID, Hostname: &host}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: env.daemonID, UserID: env.userID, Hostname: &host}))
 
 	failing := env.create(t, env.definition(nil))
 	healthy := env.create(t, env.definition(func(d *reliantv1.TriggerDefinition) { d.Name = "healthy one" }))
@@ -206,7 +206,7 @@ func TestListTriggersUsesConstantQueries(t *testing.T) {
 		env.seedFiring(t, trig.Id, time.Now().UTC(), core.TriggerEventLaunched, &done)
 	}
 	counting := &triggerQueryCounter{Firings: store.NewTriggerEventExtStore(env.repo.ORM())}
-	svc := NewTestTrigger(t, WithTriggerDeps(realStores(env.repo, Deps{Repo: rowreads.WithRepo(env.repo), Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Firings: counting, Projects: projectaccesstest.For(env.repo), Syncer: env.backend, Fires: env.backend})))
+	svc := NewTestTrigger(t, WithTriggerDeps(realStores(env.repo, Deps{Repo: catalogpintest.Repo(t, env.repo), Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Firings: counting, Projects: projectaccesstest.For(env.repo), Syncer: env.backend, Fires: env.backend})))
 	resp, err := svc.ListTriggers(env.ctx, connect.NewRequest(&reliantv1.ListTriggersRequest{}))
 	require.NoError(t, err)
 	require.Len(t, resp.Msg.Triggers, 6)
@@ -253,14 +253,14 @@ func (e *triggerTestEnv) seedLaunchedChat(t *testing.T, kind core.TriggerEventKi
 	chatID := uuid.NewString()
 	now := time.Now().UTC()
 	workflow := "builtin://agent"
-	require.NoError(t, e.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "launched", ProjectID: e.projectID, UserID: e.userID,
 		WorkflowName: &workflow, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	if kind == "" {
 		return chatID
 	}
-	created, err := e.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(e.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: triggerID, UserID: e.userID, Kind: kind,
 		DedupeKey: uuid.NewString(), OccurredAt: now, Payload: payload,
 		Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: now,

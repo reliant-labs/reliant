@@ -51,3 +51,10 @@ func TestCorrelationRoundTripsThroughTheLedgerColumn(t *testing.T) {
 	assert.Equal(t, c, CorrelationFromMap(c.Map()))
 	assert.Equal(t, Correlation{}, CorrelationFromMap(nil))
 }
+
+func TestLinearScope(t *testing.T) {
+	assert.Equal(t, "linear:issue:99999999-9999-4999-8999-999999999999", LinearScope(" 99999999-9999-4999-8999-999999999999 "))
+	assert.Equal(t, "linear:issue:9999abcd-9999-4999-8999-999999999999", LinearScope("9999ABCD-9999-4999-8999-999999999999"), "a UUID is lowercased")
+	assert.Equal(t, "linear:issue:ENG-42", LinearScope("eng-42"), "an identifier is uppercased")
+	assert.Equal(t, "", LinearScope("  "))
+}

@@ -42,5 +42,24 @@ func contactOut(c gtmsvc.Contact) *pb.GtmContact {
 	if c.Campaign != nil {
 		out.Campaign = campaignContactOut(*c.Campaign)
 	}
+	out.SourceRefDuplicateOf = c.SourceRefDuplicateOf
+	for _, w := range c.WorkAttempts {
+		out.WorkAttempts = append(out.WorkAttempts, workAttemptOut(w))
+	}
+	return out
+}
+
+func workAttemptOut(w gtmsvc.WorkAttempt) *pb.GtmWorkAttempt {
+	out := &pb.GtmWorkAttempt{
+		WorkflowKey: w.WorkflowKey, SubjectKind: enumOut[pb.GtmWorkSubjectKind](w.SubjectKind, pb.GtmWorkSubjectKind_value),
+		SubjectId: w.SubjectID, State: enumOut[pb.GtmWorkState](w.State, pb.GtmWorkState_value), Attempts: w.Attempts,
+		LastError: w.LastError, UpdatedAt: timeOut(w.UpdatedAt),
+	}
+	if w.LeaseUntil != nil {
+		out.LeaseUntil = timeOut(*w.LeaseUntil)
+	}
+	if w.NextEligibleAt != nil {
+		out.NextEligibleAt = timeOut(*w.NextEligibleAt)
+	}
 	return out
 }

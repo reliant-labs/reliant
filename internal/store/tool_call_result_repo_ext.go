@@ -51,9 +51,21 @@ ON CONFLICT (tool_call_id) DO UPDATE SET
     granted_tools = EXCLUDED.granted_tools
 `
 
-// UpsertToolCallResult writes chatID's call's result. It fails with
-// core.ErrToolCallIDInAnotherChat unless the call exists and is chatID's.
+// UpsertToolCallResult writes chatID's call's result, replacing any existing
+// result for the same call (activities retry; see UpsertToolCall). It fails
+// with core.ErrToolCallIDInAnotherChat unless the call exists and is
+// chatID's: a result belongs to its call's chat, and the writer has to prove
+// it is that chat.
 func UpsertToolCallResult(ctx context.Context, db orm.Context, chatID string, result *core.ToolCallResult) error {
+	if result == nil {
+		return fmt.Errorf("tool call result cannot be nil")
+	}
+	if result.ToolCallID == "" {
+		return fmt.Errorf("tool call ID is required")
+	}
+	if chatID == "" {
+		return fmt.Errorf("chat ID is required")
+	}
 	var granted any
 	if result.GrantedTools != nil {
 		granted = result.GrantedTools

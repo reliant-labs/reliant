@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/activity/v1/activity.proto.
  */
 export const file_services_activity_v1_activity: GenFile = /*@__PURE__*/
-  fileDesc("CiNzZXJ2aWNlcy9hY3Rpdml0eS92MS9hY3Rpdml0eS5wcm90bxIPY29udHJvbHBsYW5lLnYxIu8BCh1MaXN0TWVtYmVyc2hpcEFjdGl2aXR5UmVxdWVzdBIbCgZvcmdfaWQYASABKAlCC7pICMgBAXIDGIABEh8KCGFjdG9yX2lkGAIgASgJQgi6SAVyAxiAAkgAiAEBEhoKBHZlcmIYAyABKAlCB7pIBHICGEBIAYgBARIZCgN2aWEYBCABKAlCB7pIBHICGCBIAogBARIdCglwYWdlX3NpemUYBSABKAVCCrpIBxoFGPQDKAASHAoKcGFnZV90b2tlbhgGIAEoCUIIukgFcgMYgARCCwoJX2FjdG9yX2lkQgcKBV92ZXJiQgYKBF92aWEipwIKEUFjdGl2aXR5VGltZVJhbmdlEikKBXN0YXJ0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBInCgNlbmQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKCHJlbGF0aXZlGAMgASgLMh8uY29udHJvbHBsYW5lLnYxLlJlbGF0aXZlV2luZG93OooBukiGARqDAQoaYWN0aXZpdHlfdGltZV9yYW5nZS5ib3VuZHMSKHNldCBzdGFydCBhbmQgZW5kLCBvciByZWxhdGl2ZSwgbm90IGJvdGgaOyFoYXModGhpcy5yZWxhdGl2ZSkgfHwgKCFoYXModGhpcy5zdGFydCkgJiYgIWhhcyh0aGlzLmVuZCkpItoBCg1BY3Rpdml0eVNjb3BlEhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARI2Cgp0aW1lX3JhbmdlGAQgASgLMiIuY29udHJvbHBsYW5lLnYxLkFjdGl2aXR5VGltZVJhbmdlEiEKCnByb2plY3RfaWQYBSABKAlCCLpIBXIDGIABSACIAQESGQoHZW52X2lkcxgGIAMoCUIIukgFkgECEDJCDQoLX3Byb2plY3RfaWRKBAgCEANKBAgDEARKBAgHEAhSBmVudl9pZFIIc2VydmljZXNSB2ZpbHRlcnMirgMKE0xpc3RBY3Rpdml0eVJlcXVlc3QSNQoFc2NvcGUYASABKAsyHi5jb250cm9scGxhbmUudjEuQWN0aXZpdHlTY29wZUIGukgDyAEBEh8KCGFjdG9yX2lkGAIgASgJQgi6SAVyAxiAAkgAiAEBEjsKCmFjdG9yX2tpbmQYAyABKA4yIi5jb250cm9scGxhbmUudjEuQWN0aXZpdHlBY3RvcktpbmRIAYgBARIaCgR2ZXJiGAQgASgJQge6SARyAhhASAKIAQESIQoLdGFyZ2V0X2tpbmQYBSABKAlCB7pIBHICGEBIA4gBARIgCgl0YXJnZXRfaWQYBiABKAlCCLpIBXIDGIACSASIAQESGQoDdmlhGAcgASgJQge6SARyAhggSAWIAQESHQoJcGFnZV9zaXplGAggASgFQgq6SAcaBRj0AygAEhwKCnBhZ2VfdG9rZW4YCSABKAlCCLpIBXIDGIAEQgsKCV9hY3Rvcl9pZEINCgtfYWN0b3Jfa2luZEIHCgVfdmVyYkIOCgxfdGFyZ2V0X2tpbmRCDAoKX3RhcmdldF9pZEIGCgRfdmlhIl8KFExpc3RBY3Rpdml0eVJlc3BvbnNlEi4KBmV2ZW50cxgBIAMoCzIeLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eUV2ZW50EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKFAwoNQWN0aXZpdHlFdmVudBIKCgJpZBgBIAEoCRImCgJhdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoFYWN0b3IYAyABKAsyHi5jb250cm9scGxhbmUudjEuQWN0aXZpdHlBY3RvchIMCgR2ZXJiGAQgASgJEjQKBnRhcmdldBgFIAEoCzIkLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eUV2ZW50VGFyZ2V0EjEKA2VudhgGIAEoCzIkLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eUVudmlyb25tZW50Eg8KB3Byb2plY3QYByABKAkSCwoDdmlhGAggASgJEjoKBmRldGFpbBgJIAMoCzIqLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eUV2ZW50LkRldGFpbEVudHJ5EhEKCXByb2NlZHVyZRgKIAEoCRotCgtEZXRhaWxFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIlsKDUFjdGl2aXR5QWN0b3ISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIwCgRraW5kGAMgASgOMiIuY29udHJvbHBsYW5lLnYxLkFjdGl2aXR5QWN0b3JLaW5kIj4KE0FjdGl2aXR5RXZlbnRUYXJnZXQSDAoEa2luZBgBIAEoCRIKCgJpZBgCIAEoCRINCgVsYWJlbBgDIAEoCSIvChNBY3Rpdml0eUVudmlyb25tZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkqlwEKEUFjdGl2aXR5QWN0b3JLaW5kEiMKH0FDVElWSVRZX0FDVE9SX0tJTkRfVU5TUEVDSUZJRUQQABIcChhBQ1RJVklUWV9BQ1RPUl9LSU5EX1VTRVIQARIfChtBQ1RJVklUWV9BQ1RPUl9LSU5EX01BQ0hJTkUQAhIeChpBQ1RJVklUWV9BQ1RPUl9LSU5EX1NZU1RFTRADMtMCCg9BY3Rpdml0eVNlcnZpY2USaAoMTGlzdEFjdGl2aXR5EiQuY29udHJvbHBsYW5lLnYxLkxpc3RBY3Rpdml0eVJlcXVlc3QaJS5jb250cm9scGxhbmUudjEuTGlzdEFjdGl2aXR5UmVzcG9uc2UiC5ACAaK7GAQIARgBEnwKFkxpc3RNZW1iZXJzaGlwQWN0aXZpdHkSLi5jb250cm9scGxhbmUudjEuTGlzdE1lbWJlcnNoaXBBY3Rpdml0eVJlcXVlc3QaJS5jb250cm9scGxhbmUudjEuTGlzdEFjdGl2aXR5UmVzcG9uc2UiC5ACAaK7GAQIARgBGliCtRhUCg9BY3Rpdml0eVNlcnZpY2USBTEuMC4wGjpUaGUgdHlwZWQgYWN0aXZpdHkgc3RyZWFtOiB3aG8gY2hhbmdlZCB3aGF0LCB3aGVyZSBhbmQgaG93QtcBChNjb20uY29udHJvbHBsYW5lLnYxQg1BY3Rpdml0eVByb3RvUAFaVGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL2NvbnRyb2xwbGFuZS9zZXJ2aWNlcy9hY3Rpdml0eS92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_controlplane_v1_time_window, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("CiNzZXJ2aWNlcy9hY3Rpdml0eS92MS9hY3Rpdml0eS5wcm90bxIPY29udHJvbHBsYW5lLnYxIs8CCh1MaXN0TWVtYmVyc2hpcEFjdGl2aXR5UmVxdWVzdBIbCgZvcmdfaWQYASABKAlCC7pICMgBAXIDGIABEh8KCGFjdG9yX2lkGAIgASgJQgi6SAVyAxiAAkgAiAEBEhoKBHZlcmIYAyABKAlCB7pIBHICGEBIAYgBARIZCgN2aWEYBCABKAlCB7pIBHICGCBIAogBARIdCglwYWdlX3NpemUYBSABKAVCCrpIBxoFGPQDKAASHAoKcGFnZV90b2tlbhgGIAEoCUIIukgFcgMYgAQSHAoFcXVlcnkYByABKAlCCLpIBXIDGMgBSAOIAQESNgoKdGltZV9yYW5nZRgIIAEoCzIiLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eVRpbWVSYW5nZUILCglfYWN0b3JfaWRCBwoFX3ZlcmJCBgoEX3ZpYUIICgZfcXVlcnkipwIKEUFjdGl2aXR5VGltZVJhbmdlEikKBXN0YXJ0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBInCgNlbmQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKCHJlbGF0aXZlGAMgASgLMh8uY29udHJvbHBsYW5lLnYxLlJlbGF0aXZlV2luZG93OooBukiGARqDAQoaYWN0aXZpdHlfdGltZV9yYW5nZS5ib3VuZHMSKHNldCBzdGFydCBhbmQgZW5kLCBvciByZWxhdGl2ZSwgbm90IGJvdGgaOyFoYXModGhpcy5yZWxhdGl2ZSkgfHwgKCFoYXModGhpcy5zdGFydCkgJiYgIWhhcyh0aGlzLmVuZCkpItoBCg1BY3Rpdml0eVNjb3BlEhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARI2Cgp0aW1lX3JhbmdlGAQgASgLMiIuY29udHJvbHBsYW5lLnYxLkFjdGl2aXR5VGltZVJhbmdlEiEKCnByb2plY3RfaWQYBSABKAlCCLpIBXIDGIABSACIAQESGQoHZW52X2lkcxgGIAMoCUIIukgFkgECEDJCDQoLX3Byb2plY3RfaWRKBAgCEANKBAgDEARKBAgHEAhSBmVudl9pZFIIc2VydmljZXNSB2ZpbHRlcnMimwQKE0xpc3RBY3Rpdml0eVJlcXVlc3QSNQoFc2NvcGUYASABKAsyHi5jb250cm9scGxhbmUudjEuQWN0aXZpdHlTY29wZUIGukgDyAEBEh8KCGFjdG9yX2lkGAIgASgJQgi6SAVyAxiAAkgAiAEBEjsKCmFjdG9yX2tpbmQYAyABKA4yIi5jb250cm9scGxhbmUudjEuQWN0aXZpdHlBY3RvcktpbmRIAYgBARIaCgR2ZXJiGAQgASgJQge6SARyAhhASAKIAQESIQoLdGFyZ2V0X2tpbmQYBSABKAlCB7pIBHICGEBIA4gBARIgCgl0YXJnZXRfaWQYBiABKAlCCLpIBXIDGIACSASIAQESGQoDdmlhGAcgASgJQge6SARyAhggSAWIAQESHQoJcGFnZV9zaXplGAggASgFQgq6SAcaBRj0AygAEhwKCnBhZ2VfdG9rZW4YCSABKAlCCLpIBXIDGIAEEhwKBXF1ZXJ5GAogASgJQgi6SAVyAxjIAUgGiAEBEh0KBXZlcmJzGAsgAygJQg66SAuSAQgQFCIEcgIYQBIkCgx0YXJnZXRfa2luZHMYDCADKAlCDrpIC5IBCBAUIgRyAhhAQgsKCV9hY3Rvcl9pZEINCgtfYWN0b3Jfa2luZEIHCgVfdmVyYkIOCgxfdGFyZ2V0X2tpbmRCDAoKX3RhcmdldF9pZEIGCgRfdmlhQggKBl9xdWVyeSKHBAoZTGlzdEFjdGl2aXR5RmFjZXRzUmVxdWVzdBI1CgVzY29wZRgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eVNjb3BlQga6SAPIAQESHwoIYWN0b3JfaWQYAiABKAlCCLpIBXIDGIACSACIAQESOwoKYWN0b3Jfa2luZBgDIAEoDjIiLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eUFjdG9yS2luZEgBiAEBEhoKBHZlcmIYBCABKAlCB7pIBHICGEBIAogBARIhCgt0YXJnZXRfa2luZBgFIAEoCUIHukgEcgIYQEgDiAEBEiAKCXRhcmdldF9pZBgGIAEoCUIIukgFcgMYgAJIBIgBARIZCgN2aWEYByABKAlCB7pIBHICGCBIBYgBARIcCgVxdWVyeRgKIAEoCUIIukgFcgMYyAFIBogBARIdCgV2ZXJicxgLIAMoCUIOukgLkgEIEBQiBHICGEASJAoMdGFyZ2V0X2tpbmRzGAwgAygJQg66SAuSAQgQFCIEcgIYQEILCglfYWN0b3JfaWRCDQoLX2FjdG9yX2tpbmRCBwoFX3ZlcmJCDgoMX3RhcmdldF9raW5kQgwKCl90YXJnZXRfaWRCBgoEX3ZpYUIICgZfcXVlcnlKBAgIEAlKBAgJEApSCXBhZ2Vfc2l6ZVIKcGFnZV90b2tlbiKGAgoaTGlzdEFjdGl2aXR5RmFjZXRzUmVzcG9uc2USMwoGYWN0b3JzGAEgAygLMiMuY29udHJvbHBsYW5lLnYxLkFjdGl2aXR5QWN0b3JGYWNldBIyCgV2ZXJicxgCIAMoCzIjLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eVZhbHVlRmFjZXQSOQoMdGFyZ2V0X2tpbmRzGAMgAygLMiMuY29udHJvbHBsYW5lLnYxLkFjdGl2aXR5VmFsdWVGYWNldBIxCgR2aWFzGAQgAygLMiMuY29udHJvbHBsYW5lLnYxLkFjdGl2aXR5VmFsdWVGYWNldBIRCgl0cnVuY2F0ZWQYBSABKAgiUgoSQWN0aXZpdHlBY3RvckZhY2V0Ei0KBWFjdG9yGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLkFjdGl2aXR5QWN0b3ISDQoFY291bnQYAiABKAMiMgoSQWN0aXZpdHlWYWx1ZUZhY2V0Eg0KBXZhbHVlGAEgASgJEg0KBWNvdW50GAIgASgDIl8KFExpc3RBY3Rpdml0eVJlc3BvbnNlEi4KBmV2ZW50cxgBIAMoCzIeLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eUV2ZW50EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKFAwoNQWN0aXZpdHlFdmVudBIKCgJpZBgBIAEoCRImCgJhdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoFYWN0b3IYAyABKAsyHi5jb250cm9scGxhbmUudjEuQWN0aXZpdHlBY3RvchIMCgR2ZXJiGAQgASgJEjQKBnRhcmdldBgFIAEoCzIkLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eUV2ZW50VGFyZ2V0EjEKA2VudhgGIAEoCzIkLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eUVudmlyb25tZW50Eg8KB3Byb2plY3QYByABKAkSCwoDdmlhGAggASgJEjoKBmRldGFpbBgJIAMoCzIqLmNvbnRyb2xwbGFuZS52MS5BY3Rpdml0eUV2ZW50LkRldGFpbEVudHJ5EhEKCXByb2NlZHVyZRgKIAEoCRotCgtEZXRhaWxFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIlsKDUFjdGl2aXR5QWN0b3ISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIwCgRraW5kGAMgASgOMiIuY29udHJvbHBsYW5lLnYxLkFjdGl2aXR5QWN0b3JLaW5kIj4KE0FjdGl2aXR5RXZlbnRUYXJnZXQSDAoEa2luZBgBIAEoCRIKCgJpZBgCIAEoCRINCgVsYWJlbBgDIAEoCSIvChNBY3Rpdml0eUVudmlyb25tZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkqlwEKEUFjdGl2aXR5QWN0b3JLaW5kEiMKH0FDVElWSVRZX0FDVE9SX0tJTkRfVU5TUEVDSUZJRUQQABIcChhBQ1RJVklUWV9BQ1RPUl9LSU5EX1VTRVIQARIfChtBQ1RJVklUWV9BQ1RPUl9LSU5EX01BQ0hJTkUQAhIeChpBQ1RJVklUWV9BQ1RPUl9LSU5EX1NZU1RFTRADMs8DCg9BY3Rpdml0eVNlcnZpY2USaAoMTGlzdEFjdGl2aXR5EiQuY29udHJvbHBsYW5lLnYxLkxpc3RBY3Rpdml0eVJlcXVlc3QaJS5jb250cm9scGxhbmUudjEuTGlzdEFjdGl2aXR5UmVzcG9uc2UiC5ACAaK7GAQIARgBEnoKEkxpc3RBY3Rpdml0eUZhY2V0cxIqLmNvbnRyb2xwbGFuZS52MS5MaXN0QWN0aXZpdHlGYWNldHNSZXF1ZXN0GisuY29udHJvbHBsYW5lLnYxLkxpc3RBY3Rpdml0eUZhY2V0c1Jlc3BvbnNlIguQAgGiuxgECAEYARJ8ChZMaXN0TWVtYmVyc2hpcEFjdGl2aXR5Ei4uY29udHJvbHBsYW5lLnYxLkxpc3RNZW1iZXJzaGlwQWN0aXZpdHlSZXF1ZXN0GiUuY29udHJvbHBsYW5lLnYxLkxpc3RBY3Rpdml0eVJlc3BvbnNlIguQAgGiuxgECAEYARpYgrUYVAoPQWN0aXZpdHlTZXJ2aWNlEgUxLjAuMBo6VGhlIHR5cGVkIGFjdGl2aXR5IHN0cmVhbTogd2hvIGNoYW5nZWQgd2hhdCwgd2hlcmUgYW5kIGhvd0LXAQoTY29tLmNvbnRyb2xwbGFuZS52MUINQWN0aXZpdHlQcm90b1ABWlRnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvYWN0aXZpdHkvdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_controlplane_v1_time_window, file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message controlplane.v1.ListMembershipActivityRequest
@@ -63,6 +63,20 @@ export type ListMembershipActivityRequest = Message<"controlplane.v1.ListMembers
    * @generated from field: string page_token = 6;
    */
   pageToken: string;
+
+  /**
+   * Free text, as ListActivityRequest.query.
+   *
+   * @generated from field: optional string query = 7;
+   */
+  query?: string | undefined;
+
+  /**
+   * The window. Unset = all time.
+   *
+   * @generated from field: controlplane.v1.ActivityTimeRange time_range = 8;
+   */
+  timeRange?: ActivityTimeRange | undefined;
 };
 
 /**
@@ -213,6 +227,33 @@ export type ListActivityRequest = Message<"controlplane.v1.ListActivityRequest">
    * @generated from field: string page_token = 9;
    */
   pageToken: string;
+
+  /**
+   * Free text, matched case-insensitively as a literal substring (% and _
+   * match themselves) of the actor's id and name, the verb, the target's
+   * kind, id and label, the via, the procedure and the values in detail.
+   * Surrounding space is ignored; unset or blank does not filter. At most 200
+   * characters. The match runs in the database over the scope and its time
+   * range; set a time range to keep a search over a large org fast.
+   *
+   * @generated from field: optional string query = 10;
+   */
+  query?: string | undefined;
+
+  /**
+   * Any of these verbs (AND-combined with verb). Empty does not filter.
+   *
+   * @generated from field: repeated string verbs = 11;
+   */
+  verbs: string[];
+
+  /**
+   * Any of these target kinds (AND-combined with target_kind). Empty does
+   * not filter. A kind the caller may not read matches nothing.
+   *
+   * @generated from field: repeated string target_kinds = 12;
+   */
+  targetKinds: string[];
 };
 
 /**
@@ -221,6 +262,165 @@ export type ListActivityRequest = Message<"controlplane.v1.ListActivityRequest">
  */
 export const ListActivityRequestSchema: GenMessage<ListActivityRequest> = /*@__PURE__*/
   messageDesc(file_services_activity_v1_activity, 3);
+
+/**
+ * ListActivityFacetsRequest takes ListActivityRequest's scope and filters,
+ * under the same field numbers; it has no paging.
+ *
+ * @generated from message controlplane.v1.ListActivityFacetsRequest
+ */
+export type ListActivityFacetsRequest = Message<"controlplane.v1.ListActivityFacetsRequest"> & {
+  /**
+   * @generated from field: controlplane.v1.ActivityScope scope = 1;
+   */
+  scope?: ActivityScope | undefined;
+
+  /**
+   * @generated from field: optional string actor_id = 2;
+   */
+  actorId?: string | undefined;
+
+  /**
+   * @generated from field: optional controlplane.v1.ActivityActorKind actor_kind = 3;
+   */
+  actorKind?: ActivityActorKind | undefined;
+
+  /**
+   * @generated from field: optional string verb = 4;
+   */
+  verb?: string | undefined;
+
+  /**
+   * @generated from field: optional string target_kind = 5;
+   */
+  targetKind?: string | undefined;
+
+  /**
+   * @generated from field: optional string target_id = 6;
+   */
+  targetId?: string | undefined;
+
+  /**
+   * @generated from field: optional string via = 7;
+   */
+  via?: string | undefined;
+
+  /**
+   * @generated from field: optional string query = 10;
+   */
+  query?: string | undefined;
+
+  /**
+   * @generated from field: repeated string verbs = 11;
+   */
+  verbs: string[];
+
+  /**
+   * @generated from field: repeated string target_kinds = 12;
+   */
+  targetKinds: string[];
+};
+
+/**
+ * Describes the message controlplane.v1.ListActivityFacetsRequest.
+ * Use `create(ListActivityFacetsRequestSchema)` to create a new message.
+ */
+export const ListActivityFacetsRequestSchema: GenMessage<ListActivityFacetsRequest> = /*@__PURE__*/
+  messageDesc(file_services_activity_v1_activity, 4);
+
+/**
+ * ListActivityFacetsResponse lists, most frequent first (ties by value), what
+ * the selected events hold. Each list holds at most 100 entries.
+ *
+ * @generated from message controlplane.v1.ListActivityFacetsResponse
+ */
+export type ListActivityFacetsResponse = Message<"controlplane.v1.ListActivityFacetsResponse"> & {
+  /**
+   * Each actor with its current name (as ListActivity names it).
+   *
+   * @generated from field: repeated controlplane.v1.ActivityActorFacet actors = 1;
+   */
+  actors: ActivityActorFacet[];
+
+  /**
+   * @generated from field: repeated controlplane.v1.ActivityValueFacet verbs = 2;
+   */
+  verbs: ActivityValueFacet[];
+
+  /**
+   * @generated from field: repeated controlplane.v1.ActivityValueFacet target_kinds = 3;
+   */
+  targetKinds: ActivityValueFacet[];
+
+  /**
+   * Events with no via are not counted here.
+   *
+   * @generated from field: repeated controlplane.v1.ActivityValueFacet vias = 4;
+   */
+  vias: ActivityValueFacet[];
+
+  /**
+   * At least one list was cut at 100 entries.
+   *
+   * @generated from field: bool truncated = 5;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message controlplane.v1.ListActivityFacetsResponse.
+ * Use `create(ListActivityFacetsResponseSchema)` to create a new message.
+ */
+export const ListActivityFacetsResponseSchema: GenMessage<ListActivityFacetsResponse> = /*@__PURE__*/
+  messageDesc(file_services_activity_v1_activity, 5);
+
+/**
+ * @generated from message controlplane.v1.ActivityActorFacet
+ */
+export type ActivityActorFacet = Message<"controlplane.v1.ActivityActorFacet"> & {
+  /**
+   * @generated from field: controlplane.v1.ActivityActor actor = 1;
+   */
+  actor?: ActivityActor | undefined;
+
+  /**
+   * The number of selected events by this actor.
+   *
+   * @generated from field: int64 count = 2;
+   */
+  count: bigint;
+};
+
+/**
+ * Describes the message controlplane.v1.ActivityActorFacet.
+ * Use `create(ActivityActorFacetSchema)` to create a new message.
+ */
+export const ActivityActorFacetSchema: GenMessage<ActivityActorFacet> = /*@__PURE__*/
+  messageDesc(file_services_activity_v1_activity, 6);
+
+/**
+ * @generated from message controlplane.v1.ActivityValueFacet
+ */
+export type ActivityValueFacet = Message<"controlplane.v1.ActivityValueFacet"> & {
+  /**
+   * @generated from field: string value = 1;
+   */
+  value: string;
+
+  /**
+   * The number of selected events carrying value.
+   *
+   * @generated from field: int64 count = 2;
+   */
+  count: bigint;
+};
+
+/**
+ * Describes the message controlplane.v1.ActivityValueFacet.
+ * Use `create(ActivityValueFacetSchema)` to create a new message.
+ */
+export const ActivityValueFacetSchema: GenMessage<ActivityValueFacet> = /*@__PURE__*/
+  messageDesc(file_services_activity_v1_activity, 7);
 
 /**
  * @generated from message controlplane.v1.ListActivityResponse
@@ -244,7 +444,7 @@ export type ListActivityResponse = Message<"controlplane.v1.ListActivityResponse
  * Use `create(ListActivityResponseSchema)` to create a new message.
  */
 export const ListActivityResponseSchema: GenMessage<ListActivityResponse> = /*@__PURE__*/
-  messageDesc(file_services_activity_v1_activity, 4);
+  messageDesc(file_services_activity_v1_activity, 8);
 
 /**
  * ActivityEvent is one entry: "<actor> <verb> <target> [in <env>] via <via>".
@@ -324,7 +524,7 @@ export type ActivityEvent = Message<"controlplane.v1.ActivityEvent"> & {
  * Use `create(ActivityEventSchema)` to create a new message.
  */
 export const ActivityEventSchema: GenMessage<ActivityEvent> = /*@__PURE__*/
-  messageDesc(file_services_activity_v1_activity, 5);
+  messageDesc(file_services_activity_v1_activity, 9);
 
 /**
  * @generated from message controlplane.v1.ActivityActor
@@ -354,7 +554,7 @@ export type ActivityActor = Message<"controlplane.v1.ActivityActor"> & {
  * Use `create(ActivityActorSchema)` to create a new message.
  */
 export const ActivityActorSchema: GenMessage<ActivityActor> = /*@__PURE__*/
-  messageDesc(file_services_activity_v1_activity, 6);
+  messageDesc(file_services_activity_v1_activity, 10);
 
 /**
  * @generated from message controlplane.v1.ActivityEventTarget
@@ -389,7 +589,7 @@ export type ActivityEventTarget = Message<"controlplane.v1.ActivityEventTarget">
  * Use `create(ActivityEventTargetSchema)` to create a new message.
  */
 export const ActivityEventTargetSchema: GenMessage<ActivityEventTarget> = /*@__PURE__*/
-  messageDesc(file_services_activity_v1_activity, 7);
+  messageDesc(file_services_activity_v1_activity, 11);
 
 /**
  * @generated from message controlplane.v1.ActivityEnvironment
@@ -413,7 +613,7 @@ export type ActivityEnvironment = Message<"controlplane.v1.ActivityEnvironment">
  * Use `create(ActivityEnvironmentSchema)` to create a new message.
  */
 export const ActivityEnvironmentSchema: GenMessage<ActivityEnvironment> = /*@__PURE__*/
-  messageDesc(file_services_activity_v1_activity, 8);
+  messageDesc(file_services_activity_v1_activity, 12);
 
 /**
  * @generated from enum controlplane.v1.ActivityActorKind
@@ -496,6 +696,24 @@ export const ActivityService: GenService<{
     methodKind: "unary";
     input: typeof ListActivityRequestSchema;
     output: typeof ListActivityResponseSchema;
+  },
+  /**
+   * ListActivityFacets answers what a search over the scope can pick from:
+   * the distinct actors, verbs, target kinds and vias among the events
+   * ListActivity would return for the same request, each with how many events
+   * carry it, most frequent first, each list capped at 100 (truncated says
+   * one was cut). Same caller, scope and filters as ListActivity, and the
+   * same target-kind visibility, so a facet never names a kind, or an actor
+   * or verb seen only on a kind, the caller could not list. A search's
+   * pickers send only the scope (and its time range), so each offers every
+   * value in the window, not only those the current search left.
+   *
+   * @generated from rpc controlplane.v1.ActivityService.ListActivityFacets
+   */
+  listActivityFacets: {
+    methodKind: "unary";
+    input: typeof ListActivityFacetsRequestSchema;
+    output: typeof ListActivityFacetsResponseSchema;
   },
   /**
    * ListMembershipActivity is the org-admin audit view of membership: who

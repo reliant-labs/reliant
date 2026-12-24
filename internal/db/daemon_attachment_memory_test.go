@@ -38,7 +38,7 @@ func TestDaemonAttachmentMemoryTelemetry(t *testing.T) {
 		UserID:   userID,
 		Source:   DaemonAttachmentSourceInbound,
 	}
-	if err := repo.UpsertDaemonAttachment(ctx, att); err != nil {
+	if err := upsertDaemonAttachment(ctx, repo, att); err != nil {
 		t.Fatalf("UpsertDaemonAttachment: %v", err)
 	}
 
@@ -48,7 +48,7 @@ func TestDaemonAttachmentMemoryTelemetry(t *testing.T) {
 		t.Fatalf("UpdateDaemonAttachmentMemory: %v", err)
 	}
 
-	fresh, err := repo.ListFreshDaemonAttachmentsForUser(ctx, userID, time.Minute)
+	fresh, err := listFreshDaemonAttachmentsForUser(ctx, repo, userID, time.Minute)
 	if err != nil {
 		t.Fatalf("ListFreshDaemonAttachmentsForUser: %v", err)
 	}
@@ -63,14 +63,14 @@ func TestDaemonAttachmentMemoryTelemetry(t *testing.T) {
 
 	// Re-attachment (new stream) resets telemetry — readings from the
 	// previous daemon session are stale.
-	if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+	if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 		DaemonID: daemonID,
 		UserID:   userID,
 		Source:   DaemonAttachmentSourceInbound,
 	}); err != nil {
 		t.Fatalf("re-UpsertDaemonAttachment: %v", err)
 	}
-	fresh, err = repo.ListFreshDaemonAttachmentsForUser(ctx, userID, time.Minute)
+	fresh, err = listFreshDaemonAttachmentsForUser(ctx, repo, userID, time.Minute)
 	if err != nil {
 		t.Fatalf("ListFreshDaemonAttachmentsForUser after re-attach: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestDaemonAttachmentMemoryTelemetry(t *testing.T) {
 	); err != nil {
 		t.Fatalf("backdating attachment: %v", err)
 	}
-	fresh, err = repo.ListFreshDaemonAttachmentsForUser(ctx, userID, time.Minute)
+	fresh, err = listFreshDaemonAttachmentsForUser(ctx, repo, userID, time.Minute)
 	if err != nil {
 		t.Fatalf("ListFreshDaemonAttachmentsForUser stale: %v", err)
 	}

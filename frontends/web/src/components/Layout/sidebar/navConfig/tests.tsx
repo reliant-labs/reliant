@@ -2,7 +2,7 @@
 
 /**
  * Tests ▾ (owner): the project's own test suite — Overview, Coverage, Runs,
- * Flaky tests — after Deployments (forge docs/proposals/tests-coverage-flakes.md
+ * Flaky tests, Cost — after Services and Observability (forge docs/proposals/tests-coverage-flakes.md
  * §3.1). Tests are per commit and branch and most runs never become a
  * release, so they get a group of their own rather than a release tab.
  *
@@ -12,7 +12,7 @@
  * hybrid.ts places it.
  */
 
-import { ChartPie, FlaskConical, History, LayoutDashboard, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ChartPie, FlaskConical, History, LayoutDashboard, Timer, TriangleAlert, type LucideIcon } from "lucide-react";
 
 import { withSearch } from "@/lib/paths";
 
@@ -23,7 +23,7 @@ import type { NavCtx, NavGroup, NavRow } from "./types";
 const hasApp = (ctx: NavCtx) => !!ctx.app;
 
 /** The flat nav's icon for each Tests view (NavRow `flatIcon`). */
-const TESTS_VIEW_ICONS: Record<TestsView, LucideIcon> = { overview: LayoutDashboard, coverage: ChartPie, runs: History, flaky: TriangleAlert };
+const TESTS_VIEW_ICONS: Record<TestsView, LucideIcon> = { overview: LayoutDashboard, coverage: ChartPie, runs: History, flaky: TriangleAlert, cost: Timer };
 
 function testsRow(view: TestsView): NavRow {
   const kinds = TESTS_VIEW_KINDS[view];

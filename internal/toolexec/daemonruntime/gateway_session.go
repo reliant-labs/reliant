@@ -51,13 +51,26 @@ type gatewaySession struct {
 	// push messages here; the session's single runSender goroutine drains it
 	// and calls stream.Send(), so no work goroutine blocks on the stream's
 	// write mutex or I/O.
-	sendCh   chan *reliantv1.DaemonMessage
-	done     chan struct{} // closed when the session is ending; send() stops queueing
-	endOnce  sync.Once
-	sendDone chan struct{} // closed when runSender exits
+	sendCh chan *reliantv1.DaemonMessage
+	// snapshotCh carries project config snapshots, which the writer takes only
+	// when sendCh is empty (next). They are megabytes each and nobody waits for
+	// one, while a command's reply is small and has a caller with a deadline. In
+	// one queue, every reply after a reconnect waited behind the snapshots of
+	// every project: a laptop with 15 projects sent about 33 MB of them twice,
+	// and most commands to it timed out for 80s, daemon.ping included (prod,
+	// 2026-12-22 16:22:53-16:24:14). Unbuffered: the goroutine that built a
+	// snapshot holds it until the writer is free, so they do not pile up.
+	snapshotCh chan *reliantv1.DaemonMessage
+	done       chan struct{} // closed when the session is ending; send() stops queueing
+	endOnce    sync.Once
+	sendDone   chan struct{} // closed when runSender exits
 
 	// draining is set when the gateway sent GatewayDrain on this stream.
 	draining atomic.Bool
+	// acceptsTraceSpans is set when the gateway said it forwards relayed
+	// spans (RegistrationAck.accepts_trace_spans; trace_relay.go). The span
+	// relay sends none on a stream without it.
+	acceptsTraceSpans atomic.Bool
 	// inFlight counts requests that arrived on this stream and are not done
 	// with it: a daemon command until its response is queued, a tool call
 	// until a gateway acknowledges its result. A draining session is retired
@@ -74,9 +87,10 @@ const sessionSendBuffer = 256
 
 func newGatewaySession() *gatewaySession {
 	return &gatewaySession{
-		sendCh:   make(chan *reliantv1.DaemonMessage, sessionSendBuffer),
-		done:     make(chan struct{}),
-		sendDone: make(chan struct{}),
+		sendCh:     make(chan *reliantv1.DaemonMessage, sessionSendBuffer),
+		snapshotCh: make(chan *reliantv1.DaemonMessage),
+		done:       make(chan struct{}),
+		sendDone:   make(chan struct{}),
 	}
 }
 
@@ -94,11 +108,59 @@ func (s *gatewaySession) send(msg *reliantv1.DaemonMessage) error {
 		return errSessionEnded
 	default:
 	}
+	queue := s.sendCh
+	if isConfigSnapshot(msg) {
+		queue = s.snapshotCh
+	}
 	select {
-	case s.sendCh <- msg:
+	case queue <- msg:
 		return nil
 	case <-s.done:
 		return errSessionEnded
+	}
+}
+
+// isConfigSnapshot reports whether msg carries a project's config snapshot.
+func isConfigSnapshot(msg *reliantv1.DaemonMessage) bool {
+	return msg.GetLoadProjectConfigsResponse() != nil || msg.GetProjectConfigDelta() != nil
+}
+
+// next is the message the writer sends next: anything in sendCh before a
+// snapshot. It returns nil once the session is ending.
+func (s *gatewaySession) next() *reliantv1.DaemonMessage {
+	select {
+	case msg := <-s.sendCh:
+		return msg
+	case <-s.done:
+		return nil
+	default:
+	}
+	select {
+	case msg := <-s.sendCh:
+		return msg
+	case msg := <-s.snapshotCh:
+		return msg
+	case <-s.done:
+		return nil
+	}
+}
+
+// errSessionFull is trySend's refusal when the writer's queue has no room.
+var errSessionFull = errors.New("daemon session send queue is full")
+
+// trySend is send for a message that may be dropped: it never waits for room
+// in the queue, failing with errSessionFull instead. It is for what the daemon
+// volunteers best-effort (relayed spans), which must never hold up the
+// goroutine producing it.
+func (s *gatewaySession) trySend(msg *reliantv1.DaemonMessage) error {
+	if !s.open() {
+		return errSessionEnded
+	}
+	select {
+	case s.sendCh <- msg:
+		return nil
+	default:
+		return errSessionFull
 	}
 }
 
@@ -118,7 +180,8 @@ func (s *gatewaySession) open() bool {
 // end stops the session taking messages. Idempotent.
 func (s *gatewaySession) end() { s.endOnce.Do(func() { close(s.done) }) }
 
-// backlog reports how many messages are waiting for the writer.
+// backlog reports how many messages are waiting for the writer, snapshots
+// aside: nothing in sendCh waits for one that is still queued.
 func (s *gatewaySession) backlog() int {
 	if s == nil {
 		return 0
@@ -126,7 +189,7 @@ func (s *gatewaySession) backlog() int {
 	return len(s.sendCh)
 }
 
-// runSender is the single goroutine that drains sendCh and writes to the
+// runSender is the single goroutine that drains the queues and writes to the
 // bidi stream. This serialises writes (required — stream.Send is not
 // thread-safe) without blocking producers on I/O.
 //
@@ -146,24 +209,20 @@ func (s *gatewaySession) backlog() int {
 func (s *gatewaySession) runSender(stream messageSender) {
 	defer close(s.sendDone)
 	for {
-		select {
-		case msg := <-s.sendCh:
-			if msg == nil {
-				return
-			}
-			err := stream.Send(msg)
-			if err != nil && repairUTF8(msg.ProtoReflect()) {
-				logging.Error(logPrefix+" runSender: a message carried invalid UTF-8; sending it repaired",
-					"message", fmt.Sprintf("%T", msg.GetMessage()), "error", err)
-				err = stream.Send(msg)
-			}
-			if err != nil {
-				logging.Warn(logPrefix+" runSender: stream.Send failed; ending the session to reconnect", "error", err)
-				s.end() // producers stop queueing into a queue nobody drains
-				s.retireNow()
-				return
-			}
-		case <-s.done:
+		msg := s.next()
+		if msg == nil {
+			return
+		}
+		err := stream.Send(msg)
+		if err != nil && repairUTF8(msg.ProtoReflect()) {
+			logging.Error(logPrefix+" runSender: a message carried invalid UTF-8; sending it repaired",
+				"message", fmt.Sprintf("%T", msg.GetMessage()), "error", err)
+			err = stream.Send(msg)
+		}
+		if err != nil {
+			logging.Warn(logPrefix+" runSender: stream.Send failed; ending the session to reconnect", "error", err)
+			s.end() // producers stop queueing into a queue nobody drains
+			s.retireNow()
 			return
 		}
 	}

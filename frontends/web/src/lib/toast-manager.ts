@@ -1,11 +1,13 @@
+import { Code, ConnectError } from '@connectrpc/connect';
 import { toast as sonnerToast } from 'sonner';
+import { openStatusPage, systemStatusLinks } from '@/services/controlPlane/systemStatus';
 import { parseAPIError } from './error-utils';
 import { HTTPError } from './http-error';
 
 export interface ToastOptions {
   /** Toasts sharing an id replace each other in place (loading -> success/error). */
   id?: string | number;
-  /** error() only: the toast's button, in place of Copy (say, "Open chat"). */
+  /** error() only: the toast's button, in place of Copy or System status (say, "Open chat"). */
   action?: { label: string; onClick: () => void };
   duration?: number;
   dismissible?: boolean;
@@ -16,6 +18,19 @@ export interface ToastOptions {
     | 'bottom-left'
     | 'bottom-center'
     | 'bottom-right';
+}
+
+/**
+ * Whether `error` looks like the service being down rather than the request
+ * being wrong: a 502/503/504, a Connect `unavailable`, or a request that never
+ * got an answer. Those are the errors that say "try again later", so their
+ * toast offers the status page instead of Copy (where there is one).
+ */
+export function isOutageShaped(error: unknown): boolean {
+  if (error instanceof HTTPError) return [502, 503, 504].includes(error.response.status);
+  if (error instanceof ConnectError) return error.code === Code.Unavailable;
+  if (error instanceof Error) return error.message.includes('Failed to fetch') || error.message.includes('NetworkError');
+  return false;
 }
 
 const defaultOptions: ToastOptions = {
@@ -47,20 +62,25 @@ class ToastManager {
   async error(error: unknown, options?: ToastOptions) {
     const message = await this.formatError(error);
     const description = this.getErrorDescription(error);
+    const statusPageUrl = isOutageShaped(error) ? systemStatusLinks()?.pageUrl : undefined;
 
     sonnerToast.error(message, {
       id: options?.id,
       duration: options?.duration || 6000,
       dismissible: true,
       description,
-      action: options?.action ?? {
-        label: 'Copy',
-        onClick: () => {
-          const fullMessage = description ? `${message}\n${description}` : message;
-          navigator.clipboard.writeText(fullMessage);
-          sonnerToast.success('Copied to clipboard', { duration: 2000 });
-        },
-      },
+      action:
+        options?.action ??
+        (statusPageUrl
+          ? { label: 'System status', onClick: () => openStatusPage(statusPageUrl) }
+          : {
+              label: 'Copy',
+              onClick: () => {
+                const fullMessage = description ? `${message}\n${description}` : message;
+                navigator.clipboard.writeText(fullMessage);
+                sonnerToast.success('Copied to clipboard', { duration: 2000 });
+              },
+            }),
     });
   }
 

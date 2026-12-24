@@ -217,6 +217,117 @@ func (GtmProspectOutcome) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{2}
 }
 
+// GtmWorkState is where a subject stands in a GTM workflow's work ledger.
+type GtmWorkState int32
+
+const (
+	GtmWorkState_GTM_WORK_STATE_UNSPECIFIED GtmWorkState = 0
+	// A run holds it until lease_until.
+	GtmWorkState_GTM_WORK_STATE_CLAIMED GtmWorkState = 1
+	// The last run finished it.
+	GtmWorkState_GTM_WORK_STATE_DONE GtmWorkState = 2
+	// The last run failed on it; a later run may try again.
+	GtmWorkState_GTM_WORK_STATE_FAILED GtmWorkState = 3
+	// It failed max-attempts times: no run claims it until a person resets
+	// it (ResetWorkAttempt).
+	GtmWorkState_GTM_WORK_STATE_BLOCKED GtmWorkState = 4
+)
+
+// Enum value maps for GtmWorkState.
+var (
+	GtmWorkState_name = map[int32]string{
+		0: "GTM_WORK_STATE_UNSPECIFIED",
+		1: "GTM_WORK_STATE_CLAIMED",
+		2: "GTM_WORK_STATE_DONE",
+		3: "GTM_WORK_STATE_FAILED",
+		4: "GTM_WORK_STATE_BLOCKED",
+	}
+	GtmWorkState_value = map[string]int32{
+		"GTM_WORK_STATE_UNSPECIFIED": 0,
+		"GTM_WORK_STATE_CLAIMED":     1,
+		"GTM_WORK_STATE_DONE":        2,
+		"GTM_WORK_STATE_FAILED":      3,
+		"GTM_WORK_STATE_BLOCKED":     4,
+	}
+)
+
+func (x GtmWorkState) Enum() *GtmWorkState {
+	p := new(GtmWorkState)
+	*p = x
+	return p
+}
+
+func (x GtmWorkState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmWorkState) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_prospects_proto_enumTypes[3].Descriptor()
+}
+
+func (GtmWorkState) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_prospects_proto_enumTypes[3]
+}
+
+func (x GtmWorkState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmWorkState.Descriptor instead.
+func (GtmWorkState) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{3}
+}
+
+// GtmWorkSubjectKind is what a work ledger row is about.
+type GtmWorkSubjectKind int32
+
+const (
+	GtmWorkSubjectKind_GTM_WORK_SUBJECT_KIND_UNSPECIFIED GtmWorkSubjectKind = 0
+	GtmWorkSubjectKind_GTM_WORK_SUBJECT_KIND_CONTACT     GtmWorkSubjectKind = 1
+	GtmWorkSubjectKind_GTM_WORK_SUBJECT_KIND_ITEM        GtmWorkSubjectKind = 2
+)
+
+// Enum value maps for GtmWorkSubjectKind.
+var (
+	GtmWorkSubjectKind_name = map[int32]string{
+		0: "GTM_WORK_SUBJECT_KIND_UNSPECIFIED",
+		1: "GTM_WORK_SUBJECT_KIND_CONTACT",
+		2: "GTM_WORK_SUBJECT_KIND_ITEM",
+	}
+	GtmWorkSubjectKind_value = map[string]int32{
+		"GTM_WORK_SUBJECT_KIND_UNSPECIFIED": 0,
+		"GTM_WORK_SUBJECT_KIND_CONTACT":     1,
+		"GTM_WORK_SUBJECT_KIND_ITEM":        2,
+	}
+)
+
+func (x GtmWorkSubjectKind) Enum() *GtmWorkSubjectKind {
+	p := new(GtmWorkSubjectKind)
+	*p = x
+	return p
+}
+
+func (x GtmWorkSubjectKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmWorkSubjectKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_prospects_proto_enumTypes[4].Descriptor()
+}
+
+func (GtmWorkSubjectKind) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_prospects_proto_enumTypes[4]
+}
+
+func (x GtmWorkSubjectKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmWorkSubjectKind.Descriptor instead.
+func (GtmWorkSubjectKind) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{4}
+}
+
 // GtmAccount is a company the org prospects (gtm_accounts).
 type GtmAccount struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -582,9 +693,17 @@ type GtmContact struct {
 	AccountName   string `protobuf:"bytes,22,opt,name=account_name,json=accountName,proto3" json:"account_name,omitempty"`
 	AccountDomain string `protobuf:"bytes,23,opt,name=account_domain,json=accountDomain,proto3" json:"account_domain,omitempty"`
 	// The contact in the campaign a ListContacts names; unset otherwise.
-	Campaign      *GtmCampaignContact `protobuf:"bytes,24,opt,name=campaign,proto3" json:"campaign,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Campaign *GtmCampaignContact `protobuf:"bytes,24,opt,name=campaign,proto3" json:"campaign,omitempty"`
+	// The contact's rows in GTM workflows' work ledgers (one per workflow
+	// that claimed it), by workflow key: how often each tried it, and
+	// whether it is blocked. Computed when read.
+	WorkAttempts []*GtmWorkAttempt `protobuf:"bytes,25,rep,name=work_attempts,json=workAttempts,proto3" json:"work_attempts,omitempty"`
+	// The older contact with the same source and source_ref, when the two
+	// were found duplicates as the source key became unique: a person
+	// merges them. Empty otherwise.
+	SourceRefDuplicateOf string `protobuf:"bytes,26,opt,name=source_ref_duplicate_of,json=sourceRefDuplicateOf,proto3" json:"source_ref_duplicate_of,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *GtmContact) Reset() {
@@ -785,6 +904,136 @@ func (x *GtmContact) GetCampaign() *GtmCampaignContact {
 	return nil
 }
 
+func (x *GtmContact) GetWorkAttempts() []*GtmWorkAttempt {
+	if x != nil {
+		return x.WorkAttempts
+	}
+	return nil
+}
+
+func (x *GtmContact) GetSourceRefDuplicateOf() string {
+	if x != nil {
+		return x.SourceRefDuplicateOf
+	}
+	return ""
+}
+
+// GtmWorkAttempt is one subject in one GTM workflow's work ledger: the
+// workflows claim and close subjects (claim_gtm_work, finish_gtm_work), so a
+// subject a run failed on is neither forgotten nor tried forever.
+type GtmWorkAttempt struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The GTM workflow template's key (teardown-outreach).
+	WorkflowKey string             `protobuf:"bytes,1,opt,name=workflow_key,json=workflowKey,proto3" json:"workflow_key,omitempty"`
+	SubjectKind GtmWorkSubjectKind `protobuf:"varint,2,opt,name=subject_kind,json=subjectKind,proto3,enum=reliant.v1.GtmWorkSubjectKind" json:"subject_kind,omitempty"`
+	SubjectId   string             `protobuf:"bytes,3,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	State       GtmWorkState       `protobuf:"varint,4,opt,name=state,proto3,enum=reliant.v1.GtmWorkState" json:"state,omitempty"`
+	// Attempts since it was last DONE.
+	Attempts int32 `protobuf:"varint,5,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	// While CLAIMED: until when the claiming run holds it.
+	LeaseUntil *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=lease_until,json=leaseUntil,proto3" json:"lease_until,omitempty"`
+	// Not claimed again before this; unset for no delay.
+	NextEligibleAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=next_eligible_at,json=nextEligibleAt,proto3" json:"next_eligible_at,omitempty"`
+	// The workflow's short reason for the last failure.
+	LastError     string                 `protobuf:"bytes,8,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmWorkAttempt) Reset() {
+	*x = GtmWorkAttempt{}
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmWorkAttempt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmWorkAttempt) ProtoMessage() {}
+
+func (x *GtmWorkAttempt) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmWorkAttempt.ProtoReflect.Descriptor instead.
+func (*GtmWorkAttempt) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GtmWorkAttempt) GetWorkflowKey() string {
+	if x != nil {
+		return x.WorkflowKey
+	}
+	return ""
+}
+
+func (x *GtmWorkAttempt) GetSubjectKind() GtmWorkSubjectKind {
+	if x != nil {
+		return x.SubjectKind
+	}
+	return GtmWorkSubjectKind_GTM_WORK_SUBJECT_KIND_UNSPECIFIED
+}
+
+func (x *GtmWorkAttempt) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *GtmWorkAttempt) GetState() GtmWorkState {
+	if x != nil {
+		return x.State
+	}
+	return GtmWorkState_GTM_WORK_STATE_UNSPECIFIED
+}
+
+func (x *GtmWorkAttempt) GetAttempts() int32 {
+	if x != nil {
+		return x.Attempts
+	}
+	return 0
+}
+
+func (x *GtmWorkAttempt) GetLeaseUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LeaseUntil
+	}
+	return nil
+}
+
+func (x *GtmWorkAttempt) GetNextEligibleAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NextEligibleAt
+	}
+	return nil
+}
+
+func (x *GtmWorkAttempt) GetLastError() string {
+	if x != nil {
+		return x.LastError
+	}
+	return ""
+}
+
+func (x *GtmWorkAttempt) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
 // GtmProspectImportRow is what ImportContactsCSV did with one data row.
 type GtmProspectImportRow struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -802,7 +1051,7 @@ type GtmProspectImportRow struct {
 
 func (x *GtmProspectImportRow) Reset() {
 	*x = GtmProspectImportRow{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[3]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -814,7 +1063,7 @@ func (x *GtmProspectImportRow) String() string {
 func (*GtmProspectImportRow) ProtoMessage() {}
 
 func (x *GtmProspectImportRow) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[3]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -827,7 +1076,7 @@ func (x *GtmProspectImportRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmProspectImportRow.ProtoReflect.Descriptor instead.
 func (*GtmProspectImportRow) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{3}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GtmProspectImportRow) GetLine() int32 {
@@ -886,7 +1135,7 @@ type ListAccountsRequest struct {
 
 func (x *ListAccountsRequest) Reset() {
 	*x = ListAccountsRequest{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[4]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -898,7 +1147,7 @@ func (x *ListAccountsRequest) String() string {
 func (*ListAccountsRequest) ProtoMessage() {}
 
 func (x *ListAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[4]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -911,7 +1160,7 @@ func (x *ListAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ListAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{4}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListAccountsRequest) GetOrgId() string {
@@ -953,7 +1202,7 @@ type ListAccountsResponse struct {
 
 func (x *ListAccountsResponse) Reset() {
 	*x = ListAccountsResponse{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[5]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -965,7 +1214,7 @@ func (x *ListAccountsResponse) String() string {
 func (*ListAccountsResponse) ProtoMessage() {}
 
 func (x *ListAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[5]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -978,7 +1227,7 @@ func (x *ListAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountsResponse.ProtoReflect.Descriptor instead.
 func (*ListAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{5}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListAccountsResponse) GetAccounts() []*GtmAccount {
@@ -1021,7 +1270,7 @@ type UpsertAccountRequest struct {
 
 func (x *UpsertAccountRequest) Reset() {
 	*x = UpsertAccountRequest{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[6]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1033,7 +1282,7 @@ func (x *UpsertAccountRequest) String() string {
 func (*UpsertAccountRequest) ProtoMessage() {}
 
 func (x *UpsertAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[6]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1046,7 +1295,7 @@ func (x *UpsertAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertAccountRequest.ProtoReflect.Descriptor instead.
 func (*UpsertAccountRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{6}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *UpsertAccountRequest) GetOrgId() string {
@@ -1150,7 +1399,7 @@ type UpsertAccountResponse struct {
 
 func (x *UpsertAccountResponse) Reset() {
 	*x = UpsertAccountResponse{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[7]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1162,7 +1411,7 @@ func (x *UpsertAccountResponse) String() string {
 func (*UpsertAccountResponse) ProtoMessage() {}
 
 func (x *UpsertAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[7]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1175,7 +1424,7 @@ func (x *UpsertAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertAccountResponse.ProtoReflect.Descriptor instead.
 func (*UpsertAccountResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{7}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UpsertAccountResponse) GetAccount() *GtmAccount {
@@ -1215,7 +1464,7 @@ type ListContactsRequest struct {
 
 func (x *ListContactsRequest) Reset() {
 	*x = ListContactsRequest{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[8]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1227,7 +1476,7 @@ func (x *ListContactsRequest) String() string {
 func (*ListContactsRequest) ProtoMessage() {}
 
 func (x *ListContactsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[8]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1240,7 +1489,7 @@ func (x *ListContactsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListContactsRequest.ProtoReflect.Descriptor instead.
 func (*ListContactsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{8}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListContactsRequest) GetOrgId() string {
@@ -1317,7 +1566,7 @@ type ListContactsResponse struct {
 
 func (x *ListContactsResponse) Reset() {
 	*x = ListContactsResponse{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[9]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1329,7 +1578,7 @@ func (x *ListContactsResponse) String() string {
 func (*ListContactsResponse) ProtoMessage() {}
 
 func (x *ListContactsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[9]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1342,7 +1591,7 @@ func (x *ListContactsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListContactsResponse.ProtoReflect.Descriptor instead.
 func (*ListContactsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListContactsResponse) GetContacts() []*GtmContact {
@@ -1389,7 +1638,7 @@ type UpsertContactRequest struct {
 
 func (x *UpsertContactRequest) Reset() {
 	*x = UpsertContactRequest{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[10]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1401,7 +1650,7 @@ func (x *UpsertContactRequest) String() string {
 func (*UpsertContactRequest) ProtoMessage() {}
 
 func (x *UpsertContactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[10]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1414,7 +1663,7 @@ func (x *UpsertContactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertContactRequest.ProtoReflect.Descriptor instead.
 func (*UpsertContactRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *UpsertContactRequest) GetOrgId() string {
@@ -1539,7 +1788,7 @@ type UpsertContactResponse struct {
 
 func (x *UpsertContactResponse) Reset() {
 	*x = UpsertContactResponse{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[11]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1551,7 +1800,7 @@ func (x *UpsertContactResponse) String() string {
 func (*UpsertContactResponse) ProtoMessage() {}
 
 func (x *UpsertContactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[11]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1564,7 +1813,7 @@ func (x *UpsertContactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertContactResponse.ProtoReflect.Descriptor instead.
 func (*UpsertContactResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *UpsertContactResponse) GetContact() *GtmContact {
@@ -1594,7 +1843,7 @@ type DeleteContactRequest struct {
 
 func (x *DeleteContactRequest) Reset() {
 	*x = DeleteContactRequest{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[12]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1606,7 +1855,7 @@ func (x *DeleteContactRequest) String() string {
 func (*DeleteContactRequest) ProtoMessage() {}
 
 func (x *DeleteContactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[12]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1619,7 +1868,7 @@ func (x *DeleteContactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteContactRequest.ProtoReflect.Descriptor instead.
 func (*DeleteContactRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeleteContactRequest) GetOrgId() string {
@@ -1659,7 +1908,7 @@ type DeleteContactResponse struct {
 
 func (x *DeleteContactResponse) Reset() {
 	*x = DeleteContactResponse{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[13]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1671,7 +1920,7 @@ func (x *DeleteContactResponse) String() string {
 func (*DeleteContactResponse) ProtoMessage() {}
 
 func (x *DeleteContactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[13]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1684,7 +1933,7 @@ func (x *DeleteContactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteContactResponse.ProtoReflect.Descriptor instead.
 func (*DeleteContactResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DeleteContactResponse) GetSuppressedEntry() string {
@@ -1701,6 +1950,110 @@ func (x *DeleteContactResponse) GetHeldItemIds() []string {
 	return nil
 }
 
+type ResetWorkAttemptRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	WorkflowKey   string                 `protobuf:"bytes,2,opt,name=workflow_key,json=workflowKey,proto3" json:"workflow_key,omitempty"`
+	SubjectKind   GtmWorkSubjectKind     `protobuf:"varint,3,opt,name=subject_kind,json=subjectKind,proto3,enum=reliant.v1.GtmWorkSubjectKind" json:"subject_kind,omitempty"`
+	SubjectId     string                 `protobuf:"bytes,4,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetWorkAttemptRequest) Reset() {
+	*x = ResetWorkAttemptRequest{}
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetWorkAttemptRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetWorkAttemptRequest) ProtoMessage() {}
+
+func (x *ResetWorkAttemptRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetWorkAttemptRequest.ProtoReflect.Descriptor instead.
+func (*ResetWorkAttemptRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ResetWorkAttemptRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ResetWorkAttemptRequest) GetWorkflowKey() string {
+	if x != nil {
+		return x.WorkflowKey
+	}
+	return ""
+}
+
+func (x *ResetWorkAttemptRequest) GetSubjectKind() GtmWorkSubjectKind {
+	if x != nil {
+		return x.SubjectKind
+	}
+	return GtmWorkSubjectKind_GTM_WORK_SUBJECT_KIND_UNSPECIFIED
+}
+
+func (x *ResetWorkAttemptRequest) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+type ResetWorkAttemptResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResetWorkAttemptResponse) Reset() {
+	*x = ResetWorkAttemptResponse{}
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResetWorkAttemptResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResetWorkAttemptResponse) ProtoMessage() {}
+
+func (x *ResetWorkAttemptResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResetWorkAttemptResponse.ProtoReflect.Descriptor instead.
+func (*ResetWorkAttemptResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{16}
+}
+
 type AddContactsToCampaignRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -1712,7 +2065,7 @@ type AddContactsToCampaignRequest struct {
 
 func (x *AddContactsToCampaignRequest) Reset() {
 	*x = AddContactsToCampaignRequest{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[14]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1724,7 +2077,7 @@ func (x *AddContactsToCampaignRequest) String() string {
 func (*AddContactsToCampaignRequest) ProtoMessage() {}
 
 func (x *AddContactsToCampaignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[14]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1737,7 +2090,7 @@ func (x *AddContactsToCampaignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddContactsToCampaignRequest.ProtoReflect.Descriptor instead.
 func (*AddContactsToCampaignRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *AddContactsToCampaignRequest) GetOrgId() string {
@@ -1772,7 +2125,7 @@ type AddContactsToCampaignResponse struct {
 
 func (x *AddContactsToCampaignResponse) Reset() {
 	*x = AddContactsToCampaignResponse{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[15]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1784,7 +2137,7 @@ func (x *AddContactsToCampaignResponse) String() string {
 func (*AddContactsToCampaignResponse) ProtoMessage() {}
 
 func (x *AddContactsToCampaignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[15]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1797,7 +2150,7 @@ func (x *AddContactsToCampaignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddContactsToCampaignResponse.ProtoReflect.Descriptor instead.
 func (*AddContactsToCampaignResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AddContactsToCampaignResponse) GetAdded() []*GtmCampaignContact {
@@ -1829,7 +2182,7 @@ type SetCampaignContactStatusRequest struct {
 
 func (x *SetCampaignContactStatusRequest) Reset() {
 	*x = SetCampaignContactStatusRequest{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[16]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1841,7 +2194,7 @@ func (x *SetCampaignContactStatusRequest) String() string {
 func (*SetCampaignContactStatusRequest) ProtoMessage() {}
 
 func (x *SetCampaignContactStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[16]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1854,7 +2207,7 @@ func (x *SetCampaignContactStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCampaignContactStatusRequest.ProtoReflect.Descriptor instead.
 func (*SetCampaignContactStatusRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SetCampaignContactStatusRequest) GetOrgId() string {
@@ -1908,7 +2261,7 @@ type SetCampaignContactStatusResponse struct {
 
 func (x *SetCampaignContactStatusResponse) Reset() {
 	*x = SetCampaignContactStatusResponse{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[17]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1920,7 +2273,7 @@ func (x *SetCampaignContactStatusResponse) String() string {
 func (*SetCampaignContactStatusResponse) ProtoMessage() {}
 
 func (x *SetCampaignContactStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[17]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1933,7 +2286,7 @@ func (x *SetCampaignContactStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCampaignContactStatusResponse.ProtoReflect.Descriptor instead.
 func (*SetCampaignContactStatusResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SetCampaignContactStatusResponse) GetCampaignContact() *GtmCampaignContact {
@@ -1962,7 +2315,7 @@ type ImportContactsCSVRequest struct {
 
 func (x *ImportContactsCSVRequest) Reset() {
 	*x = ImportContactsCSVRequest{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[18]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1974,7 +2327,7 @@ func (x *ImportContactsCSVRequest) String() string {
 func (*ImportContactsCSVRequest) ProtoMessage() {}
 
 func (x *ImportContactsCSVRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[18]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1987,7 +2340,7 @@ func (x *ImportContactsCSVRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportContactsCSVRequest.ProtoReflect.Descriptor instead.
 func (*ImportContactsCSVRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ImportContactsCSVRequest) GetOrgId() string {
@@ -2032,7 +2385,7 @@ type ImportContactsCSVResponse struct {
 
 func (x *ImportContactsCSVResponse) Reset() {
 	*x = ImportContactsCSVResponse{}
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[19]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2044,7 +2397,7 @@ func (x *ImportContactsCSVResponse) String() string {
 func (*ImportContactsCSVResponse) ProtoMessage() {}
 
 func (x *ImportContactsCSVResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[19]
+	mi := &file_reliant_v1_gtm_prospects_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2057,7 +2410,7 @@ func (x *ImportContactsCSVResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportContactsCSVResponse.ProtoReflect.Descriptor instead.
 func (*ImportContactsCSVResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_gtm_prospects_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ImportContactsCSVResponse) GetRows() []*GtmProspectImportRow {
@@ -2152,7 +2505,7 @@ const file_reliant_v1_gtm_prospects_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xac\x06\n" +
+	"updated_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xa4\a\n" +
 	"\n" +
 	"GtmContact\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
@@ -2190,7 +2543,23 @@ const file_reliant_v1_gtm_prospects_proto_rawDesc = "" +
 	"suppressed\x12!\n" +
 	"\faccount_name\x18\x16 \x01(\tR\vaccountName\x12%\n" +
 	"\x0eaccount_domain\x18\x17 \x01(\tR\raccountDomain\x12:\n" +
-	"\bcampaign\x18\x18 \x01(\v2\x1e.reliant.v1.GtmCampaignContactR\bcampaign\"\xd8\x01\n" +
+	"\bcampaign\x18\x18 \x01(\v2\x1e.reliant.v1.GtmCampaignContactR\bcampaign\x12?\n" +
+	"\rwork_attempts\x18\x19 \x03(\v2\x1a.reliant.v1.GtmWorkAttemptR\fworkAttempts\x125\n" +
+	"\x17source_ref_duplicate_of\x18\x1a \x01(\tR\x14sourceRefDuplicateOf\"\xbe\x03\n" +
+	"\x0eGtmWorkAttempt\x12!\n" +
+	"\fworkflow_key\x18\x01 \x01(\tR\vworkflowKey\x12A\n" +
+	"\fsubject_kind\x18\x02 \x01(\x0e2\x1e.reliant.v1.GtmWorkSubjectKindR\vsubjectKind\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x03 \x01(\tR\tsubjectId\x12.\n" +
+	"\x05state\x18\x04 \x01(\x0e2\x18.reliant.v1.GtmWorkStateR\x05state\x12\x1a\n" +
+	"\battempts\x18\x05 \x01(\x05R\battempts\x12;\n" +
+	"\vlease_until\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"leaseUntil\x12D\n" +
+	"\x10next_eligible_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x0enextEligibleAt\x12\x1d\n" +
+	"\n" +
+	"last_error\x18\b \x01(\tR\tlastError\x129\n" +
+	"\n" +
+	"updated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xd8\x01\n" +
 	"\x14GtmProspectImportRow\x12\x12\n" +
 	"\x04line\x18\x01 \x01(\x05R\x04line\x128\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2\x1e.reliant.v1.GtmProspectOutcomeR\aoutcome\x12\x1d\n" +
@@ -2296,7 +2665,16 @@ const file_reliant_v1_gtm_prospects_proto_rawDesc = "" +
 	"\bsuppress\x18\x03 \x01(\bR\bsuppress\"f\n" +
 	"\x15DeleteContactResponse\x12)\n" +
 	"\x10suppressed_entry\x18\x01 \x01(\tR\x0fsuppressedEntry\x12\"\n" +
-	"\rheld_item_ids\x18\x02 \x03(\tR\vheldItemIds\"\x96\x01\n" +
+	"\rheld_item_ids\x18\x02 \x03(\tR\vheldItemIds\"\xe0\x01\n" +
+	"\x17ResetWorkAttemptRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12,\n" +
+	"\fworkflow_key\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\vworkflowKey\x12M\n" +
+	"\fsubject_kind\x18\x03 \x01(\x0e2\x1e.reliant.v1.GtmWorkSubjectKindB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\vsubjectKind\x12)\n" +
+	"\n" +
+	"subject_id\x18\x04 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xc8\x01R\tsubjectId\"\x1a\n" +
+	"\x18ResetWorkAttemptResponse\"\x96\x01\n" +
 	"\x1cAddContactsToCampaignRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12'\n" +
 	"\vcampaign_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
@@ -2353,7 +2731,17 @@ const file_reliant_v1_gtm_prospects_proto_rawDesc = "" +
 	"\x1cGTM_PROSPECT_OUTCOME_CREATED\x10\x01\x12 \n" +
 	"\x1cGTM_PROSPECT_OUTCOME_UPDATED\x10\x02\x12\"\n" +
 	"\x1eGTM_PROSPECT_OUTCOME_UNCHANGED\x10\x03\x12\x1f\n" +
-	"\x1bGTM_PROSPECT_OUTCOME_FAILED\x10\x04B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"\x1bGTM_PROSPECT_OUTCOME_FAILED\x10\x04*\x9a\x01\n" +
+	"\fGtmWorkState\x12\x1e\n" +
+	"\x1aGTM_WORK_STATE_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16GTM_WORK_STATE_CLAIMED\x10\x01\x12\x17\n" +
+	"\x13GTM_WORK_STATE_DONE\x10\x02\x12\x19\n" +
+	"\x15GTM_WORK_STATE_FAILED\x10\x03\x12\x1a\n" +
+	"\x16GTM_WORK_STATE_BLOCKED\x10\x04*~\n" +
+	"\x12GtmWorkSubjectKind\x12%\n" +
+	"!GTM_WORK_SUBJECT_KIND_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dGTM_WORK_SUBJECT_KIND_CONTACT\x10\x01\x12\x1e\n" +
+	"\x1aGTM_WORK_SUBJECT_KIND_ITEM\x10\x02B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_gtm_prospects_proto_rawDescOnce sync.Once
@@ -2367,65 +2755,77 @@ func file_reliant_v1_gtm_prospects_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_gtm_prospects_proto_rawDescData
 }
 
-var file_reliant_v1_gtm_prospects_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_reliant_v1_gtm_prospects_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_reliant_v1_gtm_prospects_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_reliant_v1_gtm_prospects_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_reliant_v1_gtm_prospects_proto_goTypes = []any{
 	(GtmProspectSource)(0),                   // 0: reliant.v1.GtmProspectSource
 	(GtmProspectStatus)(0),                   // 1: reliant.v1.GtmProspectStatus
 	(GtmProspectOutcome)(0),                  // 2: reliant.v1.GtmProspectOutcome
-	(*GtmAccount)(nil),                       // 3: reliant.v1.GtmAccount
-	(*GtmCampaignContact)(nil),               // 4: reliant.v1.GtmCampaignContact
-	(*GtmContact)(nil),                       // 5: reliant.v1.GtmContact
-	(*GtmProspectImportRow)(nil),             // 6: reliant.v1.GtmProspectImportRow
-	(*ListAccountsRequest)(nil),              // 7: reliant.v1.ListAccountsRequest
-	(*ListAccountsResponse)(nil),             // 8: reliant.v1.ListAccountsResponse
-	(*UpsertAccountRequest)(nil),             // 9: reliant.v1.UpsertAccountRequest
-	(*UpsertAccountResponse)(nil),            // 10: reliant.v1.UpsertAccountResponse
-	(*ListContactsRequest)(nil),              // 11: reliant.v1.ListContactsRequest
-	(*ListContactsResponse)(nil),             // 12: reliant.v1.ListContactsResponse
-	(*UpsertContactRequest)(nil),             // 13: reliant.v1.UpsertContactRequest
-	(*UpsertContactResponse)(nil),            // 14: reliant.v1.UpsertContactResponse
-	(*DeleteContactRequest)(nil),             // 15: reliant.v1.DeleteContactRequest
-	(*DeleteContactResponse)(nil),            // 16: reliant.v1.DeleteContactResponse
-	(*AddContactsToCampaignRequest)(nil),     // 17: reliant.v1.AddContactsToCampaignRequest
-	(*AddContactsToCampaignResponse)(nil),    // 18: reliant.v1.AddContactsToCampaignResponse
-	(*SetCampaignContactStatusRequest)(nil),  // 19: reliant.v1.SetCampaignContactStatusRequest
-	(*SetCampaignContactStatusResponse)(nil), // 20: reliant.v1.SetCampaignContactStatusResponse
-	(*ImportContactsCSVRequest)(nil),         // 21: reliant.v1.ImportContactsCSVRequest
-	(*ImportContactsCSVResponse)(nil),        // 22: reliant.v1.ImportContactsCSVResponse
-	(*timestamppb.Timestamp)(nil),            // 23: google.protobuf.Timestamp
-	(GtmActorKind)(0),                        // 24: reliant.v1.GtmActorKind
+	(GtmWorkState)(0),                        // 3: reliant.v1.GtmWorkState
+	(GtmWorkSubjectKind)(0),                  // 4: reliant.v1.GtmWorkSubjectKind
+	(*GtmAccount)(nil),                       // 5: reliant.v1.GtmAccount
+	(*GtmCampaignContact)(nil),               // 6: reliant.v1.GtmCampaignContact
+	(*GtmContact)(nil),                       // 7: reliant.v1.GtmContact
+	(*GtmWorkAttempt)(nil),                   // 8: reliant.v1.GtmWorkAttempt
+	(*GtmProspectImportRow)(nil),             // 9: reliant.v1.GtmProspectImportRow
+	(*ListAccountsRequest)(nil),              // 10: reliant.v1.ListAccountsRequest
+	(*ListAccountsResponse)(nil),             // 11: reliant.v1.ListAccountsResponse
+	(*UpsertAccountRequest)(nil),             // 12: reliant.v1.UpsertAccountRequest
+	(*UpsertAccountResponse)(nil),            // 13: reliant.v1.UpsertAccountResponse
+	(*ListContactsRequest)(nil),              // 14: reliant.v1.ListContactsRequest
+	(*ListContactsResponse)(nil),             // 15: reliant.v1.ListContactsResponse
+	(*UpsertContactRequest)(nil),             // 16: reliant.v1.UpsertContactRequest
+	(*UpsertContactResponse)(nil),            // 17: reliant.v1.UpsertContactResponse
+	(*DeleteContactRequest)(nil),             // 18: reliant.v1.DeleteContactRequest
+	(*DeleteContactResponse)(nil),            // 19: reliant.v1.DeleteContactResponse
+	(*ResetWorkAttemptRequest)(nil),          // 20: reliant.v1.ResetWorkAttemptRequest
+	(*ResetWorkAttemptResponse)(nil),         // 21: reliant.v1.ResetWorkAttemptResponse
+	(*AddContactsToCampaignRequest)(nil),     // 22: reliant.v1.AddContactsToCampaignRequest
+	(*AddContactsToCampaignResponse)(nil),    // 23: reliant.v1.AddContactsToCampaignResponse
+	(*SetCampaignContactStatusRequest)(nil),  // 24: reliant.v1.SetCampaignContactStatusRequest
+	(*SetCampaignContactStatusResponse)(nil), // 25: reliant.v1.SetCampaignContactStatusResponse
+	(*ImportContactsCSVRequest)(nil),         // 26: reliant.v1.ImportContactsCSVRequest
+	(*ImportContactsCSVResponse)(nil),        // 27: reliant.v1.ImportContactsCSVResponse
+	(*timestamppb.Timestamp)(nil),            // 28: google.protobuf.Timestamp
+	(GtmActorKind)(0),                        // 29: reliant.v1.GtmActorKind
 }
 var file_reliant_v1_gtm_prospects_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.GtmAccount.source:type_name -> reliant.v1.GtmProspectSource
-	23, // 1: reliant.v1.GtmAccount.created_at:type_name -> google.protobuf.Timestamp
-	23, // 2: reliant.v1.GtmAccount.updated_at:type_name -> google.protobuf.Timestamp
+	28, // 1: reliant.v1.GtmAccount.created_at:type_name -> google.protobuf.Timestamp
+	28, // 2: reliant.v1.GtmAccount.updated_at:type_name -> google.protobuf.Timestamp
 	1,  // 3: reliant.v1.GtmCampaignContact.status:type_name -> reliant.v1.GtmProspectStatus
-	24, // 4: reliant.v1.GtmCampaignContact.status_changed_by_kind:type_name -> reliant.v1.GtmActorKind
-	23, // 5: reliant.v1.GtmCampaignContact.status_changed_at:type_name -> google.protobuf.Timestamp
-	23, // 6: reliant.v1.GtmCampaignContact.created_at:type_name -> google.protobuf.Timestamp
-	23, // 7: reliant.v1.GtmCampaignContact.updated_at:type_name -> google.protobuf.Timestamp
+	29, // 4: reliant.v1.GtmCampaignContact.status_changed_by_kind:type_name -> reliant.v1.GtmActorKind
+	28, // 5: reliant.v1.GtmCampaignContact.status_changed_at:type_name -> google.protobuf.Timestamp
+	28, // 6: reliant.v1.GtmCampaignContact.created_at:type_name -> google.protobuf.Timestamp
+	28, // 7: reliant.v1.GtmCampaignContact.updated_at:type_name -> google.protobuf.Timestamp
 	0,  // 8: reliant.v1.GtmContact.source:type_name -> reliant.v1.GtmProspectSource
-	23, // 9: reliant.v1.GtmContact.created_at:type_name -> google.protobuf.Timestamp
-	23, // 10: reliant.v1.GtmContact.updated_at:type_name -> google.protobuf.Timestamp
-	4,  // 11: reliant.v1.GtmContact.campaign:type_name -> reliant.v1.GtmCampaignContact
-	2,  // 12: reliant.v1.GtmProspectImportRow.outcome:type_name -> reliant.v1.GtmProspectOutcome
-	3,  // 13: reliant.v1.ListAccountsResponse.accounts:type_name -> reliant.v1.GtmAccount
-	0,  // 14: reliant.v1.UpsertAccountRequest.source:type_name -> reliant.v1.GtmProspectSource
-	3,  // 15: reliant.v1.UpsertAccountResponse.account:type_name -> reliant.v1.GtmAccount
-	1,  // 16: reliant.v1.ListContactsRequest.status:type_name -> reliant.v1.GtmProspectStatus
-	5,  // 17: reliant.v1.ListContactsResponse.contacts:type_name -> reliant.v1.GtmContact
-	0,  // 18: reliant.v1.UpsertContactRequest.source:type_name -> reliant.v1.GtmProspectSource
-	5,  // 19: reliant.v1.UpsertContactResponse.contact:type_name -> reliant.v1.GtmContact
-	4,  // 20: reliant.v1.AddContactsToCampaignResponse.added:type_name -> reliant.v1.GtmCampaignContact
-	1,  // 21: reliant.v1.SetCampaignContactStatusRequest.status:type_name -> reliant.v1.GtmProspectStatus
-	4,  // 22: reliant.v1.SetCampaignContactStatusResponse.campaign_contact:type_name -> reliant.v1.GtmCampaignContact
-	6,  // 23: reliant.v1.ImportContactsCSVResponse.rows:type_name -> reliant.v1.GtmProspectImportRow
-	24, // [24:24] is the sub-list for method output_type
-	24, // [24:24] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	28, // 9: reliant.v1.GtmContact.created_at:type_name -> google.protobuf.Timestamp
+	28, // 10: reliant.v1.GtmContact.updated_at:type_name -> google.protobuf.Timestamp
+	6,  // 11: reliant.v1.GtmContact.campaign:type_name -> reliant.v1.GtmCampaignContact
+	8,  // 12: reliant.v1.GtmContact.work_attempts:type_name -> reliant.v1.GtmWorkAttempt
+	4,  // 13: reliant.v1.GtmWorkAttempt.subject_kind:type_name -> reliant.v1.GtmWorkSubjectKind
+	3,  // 14: reliant.v1.GtmWorkAttempt.state:type_name -> reliant.v1.GtmWorkState
+	28, // 15: reliant.v1.GtmWorkAttempt.lease_until:type_name -> google.protobuf.Timestamp
+	28, // 16: reliant.v1.GtmWorkAttempt.next_eligible_at:type_name -> google.protobuf.Timestamp
+	28, // 17: reliant.v1.GtmWorkAttempt.updated_at:type_name -> google.protobuf.Timestamp
+	2,  // 18: reliant.v1.GtmProspectImportRow.outcome:type_name -> reliant.v1.GtmProspectOutcome
+	5,  // 19: reliant.v1.ListAccountsResponse.accounts:type_name -> reliant.v1.GtmAccount
+	0,  // 20: reliant.v1.UpsertAccountRequest.source:type_name -> reliant.v1.GtmProspectSource
+	5,  // 21: reliant.v1.UpsertAccountResponse.account:type_name -> reliant.v1.GtmAccount
+	1,  // 22: reliant.v1.ListContactsRequest.status:type_name -> reliant.v1.GtmProspectStatus
+	7,  // 23: reliant.v1.ListContactsResponse.contacts:type_name -> reliant.v1.GtmContact
+	0,  // 24: reliant.v1.UpsertContactRequest.source:type_name -> reliant.v1.GtmProspectSource
+	7,  // 25: reliant.v1.UpsertContactResponse.contact:type_name -> reliant.v1.GtmContact
+	4,  // 26: reliant.v1.ResetWorkAttemptRequest.subject_kind:type_name -> reliant.v1.GtmWorkSubjectKind
+	6,  // 27: reliant.v1.AddContactsToCampaignResponse.added:type_name -> reliant.v1.GtmCampaignContact
+	1,  // 28: reliant.v1.SetCampaignContactStatusRequest.status:type_name -> reliant.v1.GtmProspectStatus
+	6,  // 29: reliant.v1.SetCampaignContactStatusResponse.campaign_contact:type_name -> reliant.v1.GtmCampaignContact
+	9,  // 30: reliant.v1.ImportContactsCSVResponse.rows:type_name -> reliant.v1.GtmProspectImportRow
+	31, // [31:31] is the sub-list for method output_type
+	31, // [31:31] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_gtm_prospects_proto_init() }
@@ -2434,17 +2834,17 @@ func file_reliant_v1_gtm_prospects_proto_init() {
 		return
 	}
 	file_reliant_v1_gtm_common_proto_init()
-	file_reliant_v1_gtm_prospects_proto_msgTypes[6].OneofWrappers = []any{}
-	file_reliant_v1_gtm_prospects_proto_msgTypes[8].OneofWrappers = []any{}
-	file_reliant_v1_gtm_prospects_proto_msgTypes[10].OneofWrappers = []any{}
-	file_reliant_v1_gtm_prospects_proto_msgTypes[18].OneofWrappers = []any{}
+	file_reliant_v1_gtm_prospects_proto_msgTypes[7].OneofWrappers = []any{}
+	file_reliant_v1_gtm_prospects_proto_msgTypes[9].OneofWrappers = []any{}
+	file_reliant_v1_gtm_prospects_proto_msgTypes[11].OneofWrappers = []any{}
+	file_reliant_v1_gtm_prospects_proto_msgTypes[21].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_gtm_prospects_proto_rawDesc), len(file_reliant_v1_gtm_prospects_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   20,
+			NumEnums:      5,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

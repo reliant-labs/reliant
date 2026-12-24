@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -40,9 +41,9 @@ func TestSkillToolReadsTheSkillsOfTheMachineTheCallRunsOn(t *testing.T) {
 	a, b := uuid.NewString(), uuid.NewString()
 	for id, name := range map[string]string{a: "laptop", b: "ci-box"} {
 		// The registry matches a selector's name against the hostname.
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID, Hostname: &name}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID, Hostname: &name}))
 		now := time.Now()
-		require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
+		require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
 			DaemonID: id, UserID: userID, Source: db.DaemonAttachmentSourceInbound,
 			AttachedAt: now, LastStreamActivity: now,
 		}))
@@ -51,19 +52,19 @@ func TestSkillToolReadsTheSkillsOfTheMachineTheCallRunsOn(t *testing.T) {
 		sj, err := cfgpkg.EncodeCatalogJSON([]cfgpkg.StoredSkill{{SkillPath: "house-deploy", Name: "house-deploy", Description: "How we deploy", Scope: "project", Body: body}})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, project.ID, daemonID)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: project.ID, DaemonID: daemonID, ProjectSkillsJSON: sj, PushedAt: time.Now().UTC(),
 		}, true, nil)
 
 		require.NoError(t, err)
 	}
 	chat := h.CreateTestChat(ctx, "chat-"+uuid.NewString(), project.ID, userID)
-	_, err := repo.PinChatDaemonIfUnset(ctx, chat.ID, a)
+	_, err := rowreads.WithRepo(repo).PinChatDaemonIfUnset(ctx, chat.ID, a)
 	require.NoError(t, err)
 	h.CreateTestUserMessage(ctx, chat.ID, chat.ID)
 
 	provider := cfgpkg.NewCachedStoredConfigProvider(configadapter.NewRepoConfigStore(configadapter.NewORMRecordReader(repo.ORM())), store.NewProjectConfigExtStore(repo.ORM()), cfgpkg.DefaultParsedConfigCacheBytes)
-	router := toolexec.NewNATSDaemonRouter(nil, toolexec.WithDatabase(repo))
+	router := toolexec.NewNATSDaemonRouter(nil, toolexec.WithDatabase(rowreads.Of(repo)))
 	activity := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(repo), Rows: workspaceRowsOf(repo), ToolCalls: toolCallsOf(repo), ToolExecutor: serverToolExecutor(repo), Preemption: store.NewAgentMessageExtStore(repo.ORM())}).WithConfigProvider(provider).WithDaemonRouter(router)
 	load := func(thread string, selector *activitytypes.DaemonSelector) string {
 		t.Helper()
@@ -91,12 +92,12 @@ func TestSkillToolReadsTheSkillsOfTheMachineTheCallRunsOn(t *testing.T) {
 	// it reads B's skills even under the chat's pin to A.
 	worktreeID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: worktreeID, Name: "feature", Path: t.TempDir(), Branch: "feature", BaseBranch: "main", ProjectID: project.ID,
 		Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), DaemonID: &b, CreatedAt: now, UpdatedAt: now,
 	}))
 	thread := "thread-" + uuid.NewString()
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: thread, ChatID: chat.ID, WorktreeID: &worktreeID})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: thread, ChatID: chat.ID, WorktreeID: &worktreeID})
 	require.NoError(t, err)
 	h.CreateTestUserMessage(ctx, chat.ID, thread)
 	require.Contains(t, load(thread, nil), "Deploy from machine B.", "the thread's worktree owner beats the inherited pin")

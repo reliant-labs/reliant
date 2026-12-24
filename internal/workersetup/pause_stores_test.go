@@ -10,15 +10,15 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
-// A pause's notice reads its trigger through the repository facade and writes
+// A pause's notice reads its trigger through the shared row reads and writes
 // claims, confirmations and refusals through the generated notice store. The
-// facade no longer carries the three writes, so it cannot stand in for the
-// store, and the joined store refuses to be built without its trigger read.
+// bare database handle (*db.TestDB) carries none of the three writes, so it
+// cannot stand in for the store, and the joined store refuses to be built without its trigger read.
 func TestPauseStoresNeedBothHalves(t *testing.T) {
-	var facade any = (*db.Repo)(nil)
-	_, store := facade.(PauseNoticeStore)
-	_, confirmer := facade.(pauseNoticeConfirmer)
-	assert.False(t, store || confirmer, "*db.Repo must not satisfy the notice store on its own")
+	var bare any = (*db.TestDB)(nil)
+	_, store := bare.(PauseNoticeStore)
+	_, confirmer := bare.(pauseNoticeConfirmer)
+	assert.False(t, store || confirmer, "*db.TestDB must not satisfy the notice store on its own")
 
 	require.PanicsWithValue(t, "workersetup: newPauseStores requires the trigger read", func() { newPauseStores(nil, nil) })
 }

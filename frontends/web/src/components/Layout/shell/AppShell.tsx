@@ -37,7 +37,8 @@ import Tooltip from "@/components/forge-ui/tooltip";
 import { useNarrowViewport } from "@/hooks/useNarrowViewport";
 import { useShortcutHost } from "@/hooks/useShortcutHost";
 import { useSidebarOverlay } from "@/hooks/useSidebarOverlay";
-import { useTitleBarChrome } from "@/hooks/useTitleBarChrome";
+import { useTitleBarChrome, type UseTitleBarChromeResult } from "@/hooks/useTitleBarChrome";
+import { useWindowZoom } from "@/hooks/useWindowZoom";
 import { runsPath } from "@/lib/paths";
 import type { RunsSearch } from "@/routeSchemas";
 import { useSignedIn } from "@/lib/session";
@@ -49,6 +50,7 @@ import { pickerParam } from "../../Onboarding/tourParam";
 import { ResizableSidebar } from "../ResizableSidebar";
 import type { NavigateOptions } from "../sidebar/NavRenderer";
 import { holdNavDrawerOpen, navDrawerHeld, releaseNavDrawerHold } from "../sidebar/navDrawerHold";
+import { ShellTitleBrand } from "../sidebar/shellBrand";
 import { ShellFrameContext, shellFrameScope, toggleShellNav, useNavDrawer, useShellFrame, type ShellFrame } from "./shellFrame";
 
 // ── The frame ───────────────────────────────────────────────────────────────
@@ -106,10 +108,12 @@ export interface AppShellFrameProps {
    * Omitted, the matched routes decide, as for every app page.
    */
   always?: boolean;
+  /** A row under every page (the app's: a voice call whose chat is not on screen). */
+  footer?: ReactNode;
   children: ReactNode;
 }
 
-export function AppShellFrame({ nav, guide, publicPreview = false, always = false, children }: AppShellFrameProps) {
+export function AppShellFrame({ nav, guide, publicPreview = false, always = false, footer, children }: AppShellFrameProps) {
   // The RENDERED matches, like the keyboard host: mid-navigation the location
   // already names the destination while the page on screen is still the old one.
   const pathname = useRouterState({
@@ -147,7 +151,11 @@ export function AppShellFrame({ nav, guide, publicPreview = false, always = fals
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [narrow, drawerOpen, setDrawerOpen]);
 
-  const frame = useMemo<ShellFrame>(() => ({ inShell, navDocked: docked }), [inShell, docked]);
+  // One fullscreen subscription for the frame: the strip and the scope row
+  // read the same answer, so the brand moves between them in one render.
+  const chrome = useTitleBarChrome();
+  const titleStrip = inShell && chrome.isMac && !chrome.isFullscreen;
+  const frame = useMemo<ShellFrame>(() => ({ inShell, navDocked: docked, titleStrip }), [inShell, docked, titleStrip]);
 
   return (
     <ShellFrameContext.Provider value={frame}>
@@ -188,7 +196,7 @@ export function AppShellFrame({ nav, guide, publicPreview = false, always = fals
               {/* The id is how the right panels leave room for the nav; only a docked nav takes any. */}
               <div id={docked ? "layout-left-sidebar" : undefined} className="flex h-full flex-col">
                 <Suspense fallback={null}>
-                  <ShellNav nav={nav} />
+                  <ShellNav nav={nav} chrome={chrome} />
                 </Suspense>
               </div>
             </ResizableSidebar>
@@ -196,7 +204,10 @@ export function AppShellFrame({ nav, guide, publicPreview = false, always = fals
         )}
         {/* The shell's ONE main landmark: pages inside it render their body as a plain region (PageMain). */}
         <div role={inShell ? "main" : undefined} className={inShell ? "flex h-full min-w-0 flex-1 flex-col" : "contents"} data-testid={inShell ? "shell-main" : undefined}>
-          {children}
+          {/* The page keeps the full height it asks for, less the footer's row when there is one. */}
+          <div className={inShell ? "flex min-h-0 flex-1 flex-col" : "contents"}>{children}</div>
+          {/* Over the page: one that fills the window (a loading screen, a full-page error) must not cover it. */}
+          {footer && <div className={inShell ? "relative z-40 shrink-0" : "contents"}>{footer}</div>}
         </div>
         {inShell && guide && (
           <Suspense fallback={null}>
@@ -239,13 +250,21 @@ function ShellSetupGuide({ guide: SetupGuide }: { guide: ComponentType<ShellGuid
   return <SetupGuide onNavigate={onNavigate} onOpenTours={onOpenTours} />;
 }
 
+/**
+ * Where the strip's content starts, in screen points: past the traffic lights
+ * (electron window-config.js puts them at x 12, about 54pt wide), with the
+ * same clearance as the page header's (useTitleBarChrome `trafficLightPadding`).
+ */
+const TRAFFIC_LIGHTS_INSET_PT = 80;
+
 /** The nav, wired to the router and the keyboard host. */
-function ShellNav({ nav: Nav }: { nav: ComponentType<ShellNavProps> }) {
+function ShellNav({ nav: Nav, chrome }: { nav: ComponentType<ShellNavProps>; chrome: UseTitleBarChromeResult }) {
   const navigate = useNavigate();
   const shortcutHost = useShortcutHost();
   const location = useRouterState({ select: (s) => s.location });
-  const { isMac, isFullscreen, dragRegionStyle, noDragRegionStyle } = useTitleBarChrome();
-  const { navDocked } = useShellFrame();
+  const { dragRegionStyle, noDragRegionStyle } = chrome;
+  const { navDocked, titleStrip } = useShellFrame();
+  const zoom = useWindowZoom();
   const toggleShortcut = useShortcutLabel("toggleSidebar");
 
   // A destination closes the narrow window's drawer, even one that is the page
@@ -267,9 +286,19 @@ function ShellNav({ nav: Nav }: { nav: ComponentType<ShellNavProps> }) {
   return (
     <>
       {/* macOS draws its traffic lights over the nav's top-left: a strip that
-          moves the window, with the way to hide the nav at its right. */}
-      {isMac && !isFullscreen && (
-        <div className="flex h-[var(--shell-bar-h)] shrink-0 items-center justify-end px-2" style={dragRegionStyle}>
+          moves the window, with the brand after the lights (sidebar/shellBrand.tsx)
+          and the way to hide the nav at its right. The lights are drawn in
+          screen points and do not zoom, so the brand's inset is divided by the
+          page's zoom: it clears them at every zoom level. */}
+      {titleStrip && (
+        <div
+          className="flex h-[var(--shell-bar-h)] shrink-0 select-none items-center gap-2 pr-2"
+          style={{ ...dragRegionStyle, paddingLeft: `${TRAFFIC_LIGHTS_INSET_PT / zoom}px` }}
+          data-testid="shell-title-strip"
+        >
+          <div className="flex min-w-0 flex-1 items-center overflow-hidden">
+            <ShellTitleBrand />
+          </div>
           {navDocked && (
             <Tooltip content={toggleShortcut ? `Hide sidebar (${toggleShortcut})` : "Hide sidebar"} side="bottom" delay={300}>
               <button

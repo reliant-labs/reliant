@@ -149,7 +149,9 @@ describe("EventsBlendedPage", () => {
     const metrics = screen.getByTestId("metrics-list");
     expect(within(metrics).getByTestId("metric-row-shop-shop_orders_total")).toBeInTheDocument();
     expect(within(metrics).getByTestId("metric-row-blog-blog_orders_total")).toBeInTheDocument();
-    expect(screen.getByTestId("blend-notes")).toHaveTextContent("Draft");
+    // Its pill says it is not deployed (Console/severalProjects.tsx ProjectFilter): no notes line repeats it.
+    expect(screen.getByTestId("project-filter-draft")).toHaveAccessibleDescription("Not deployed");
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(reads.catalogs).not.toContain("draft");
     expect(screen.queryByText(/select one project/i)).toBeNull();
   });
@@ -180,9 +182,9 @@ describe("AnalyticsBlendedPage", () => {
 
   it("narrows to one app with ?only=", async () => {
     renderBlended(AnalyticsBlendedPage, { kind: "analytics" }, "/forge/p/shop/analytics?only=shop");
-    const byApp = await screen.findByTestId("analytics-blend-by-app");
-    expect(within(byApp).getByTestId("analytics-blend-app-shop")).toBeInTheDocument();
-    expect(within(byApp).queryByTestId("analytics-blend-app-blog")).toBeNull();
+    expect(await screen.findByTestId("analytics-blend-panel-visitors")).toBeInTheDocument();
+    // One app: a row per app would repeat the headline, so there is none.
+    expect(screen.queryByTestId("analytics-blend-by-app")).toBeNull();
   });
 });
 
@@ -196,7 +198,9 @@ describe("SiteInsightsBlendedPage", () => {
     expect(within(routes[1]!).getByTestId("app-tag-blog")).toBeInTheDocument();
     const summary = reads.panels.find((r) => r.panel === "speed-insights-summary" && r.scope);
     expect(summary?.scope?.projectIds).toEqual(["blog", "shop"]);
-    expect(screen.getByTestId("blend-notes")).toHaveTextContent("Draft");
+    // Its pill says it is not deployed (Console/severalProjects.tsx ProjectFilter): no notes line repeats it.
+    expect(screen.getByTestId("project-filter-draft")).toHaveAccessibleDescription("Not deployed");
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(screen.queryByText(/select one project/i)).toBeNull();
   });
 

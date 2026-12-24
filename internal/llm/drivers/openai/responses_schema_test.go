@@ -53,7 +53,7 @@ func TestResponsesToolSchemaNormalization(t *testing.T) {
 	client := NewClient(llm.DriverOptions{Model: def.ToModel()})
 
 	// We only need one tool to reproduce the strictest schema issues.
-	repo := &db.Repo{} // schema generation doesn't touch the repo
+	repo := &db.TestDB{} // schema generation doesn't touch the repo
 	addTask := llmtools.NewAddTaskTool(rowreads.WithRepo(repo), nil, nil)
 	updateTask := llmtools.NewUpdateTaskTool(rowreads.WithRepo(repo), nil, nil)
 	// Simulate a malformed/underspecified MCP schema that still must become

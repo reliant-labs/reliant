@@ -222,10 +222,10 @@ production/browser/deploy proof was run; no full frontend/backend equivalence is
 claimed. One earlier exit-zero test run emitted Vite dep-scan shutdown diagnostics
 (`Request is outdated`); the final scoped run above completed without those.
 
-Tooling follow-up: Reliant's `task fmt:web -- <files>` ignores the file arguments
-and runs `eslint . --fix` across the app (reported as
-`e78feffa-356b-4d66-a898-96026d492eb5`). It timed out on this loaded host without
-unrelated tracked edits; use explicit scoped eslint until that task is fixed.
+Tooling follow-up (fixed): Reliant's `task fmt:web -- <files>` ignored the file
+arguments and ran `eslint . --fix` across the app (reported as
+`e78feffa-356b-4d66-a898-96026d492eb5`). It now runs eslint --fix on just the named
+files (`scripts/fmt-web.sh`); with no files it still formats the whole app.
 
 Commands for the first slice (from `frontends/web`):
 

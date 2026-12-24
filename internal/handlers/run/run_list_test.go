@@ -19,13 +19,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
 type runListFixture struct {
 	svc    *Service
-	repo   *db.Repo
+	repo   *db.TestDB
 	ctx    context.Context
 	userID string
 }
@@ -36,12 +37,12 @@ func newRunListFixture(t *testing.T) *runListFixture {
 	userID := uuid.NewString()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: "p-" + userID, UserID: userID, Name: "proj", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	// The harness stubs Chats: listing never reaches the chat service.
-	svc := NewTestRun(t, WithRunDeps(Deps{Repo: repo, RunLists: store.NewRunListExtStore(repo.ORM())}))
+	svc := NewTestRun(t, WithRunDeps(Deps{Repo: rowreads.WithRepo(repo), RunLists: store.NewRunListExtStore(repo.ORM())}))
 	return &runListFixture{svc: svc, repo: repo, ctx: ctx, userID: userID}
 }
 
@@ -50,14 +51,14 @@ func (f *runListFixture) project() string { return "p-" + f.userID }
 func (f *runListFixture) seed(t *testing.T, id, workflow string, status db.WorkflowStatus, at time.Time) {
 	t.Helper()
 	workflowID := id
-	require.NoError(t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: id, Title: "run " + id, ProjectID: f.project(), UserID: f.userID,
 		WorkflowName: &workflow, WorkflowID: &workflowID, State: db.ChatStateIdle,
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
-	_, err := f.repo.CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: at})
+	_, err := rowreads.Of(f.repo).CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: at})
 	require.NoError(t, err)
-	require.NoError(t, f.repo.CreateWorkflow(f.ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(f.ctx, &db.Workflow{
 		ID: id, ChatID: id, WorkflowName: workflow, Thread: id, Status: status, CreatedAt: at,
 	}))
 }
@@ -116,12 +117,12 @@ func TestListRuns_CrossCuttingNeverReturnsAnotherUsersRuns(t *testing.T) {
 	foreignProject := "p-" + foreignUser
 	foreignCtx := context.WithValue(context.Background(), auth.UserIDContextKey, foreignUser)
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateProject(foreignCtx, &db.Project{
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(foreignCtx, &db.Project{
 		ID: foreignProject, UserID: foreignUser, Name: "theirs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	wf, workflowID := "wf", "theirs"
-	require.NoError(t, f.repo.CreateChat(foreignCtx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(foreignCtx, &db.Chat{
 		ID: "theirs", Title: "x", ProjectID: foreignProject, UserID: foreignUser,
 		WorkflowName: &wf, WorkflowID: &workflowID, State: db.ChatStateIdle,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -213,7 +214,7 @@ func TestListRuns_ParentChatIDFilterAndFields(t *testing.T) {
 	f.seed(t, "parent", "builtin://agent", db.Active(), now)
 	f.seed(t, "kid", "builtin://agent", db.Active(), now.Add(time.Second))
 	f.seed(t, "stranger", "builtin://agent", db.Active(), now.Add(2*time.Second))
-	_, err := f.repo.CreateTriggerEvent(f.ctx, &core.TriggerEvent{
+	_, err := rowreads.Of(f.repo).CreateTriggerEvent(f.ctx, &core.TriggerEvent{
 		ID: "evt-kid", UserID: f.userID, Kind: core.TriggerEventKindAgentStartRun, DedupeKey: "d-kid",
 		OccurredAt: now, Payload: map[string]any{"parent_chat_id": "parent"},
 		Outcome: core.TriggerEventLaunched, ChatID: ptr.Of("kid"), CreatedAt: now,
@@ -241,7 +242,7 @@ func TestListRuns_BuilderTestsHiddenUnlessFilteredByKind(t *testing.T) {
 	base := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
 	f.seed(t, "real", "wf-a", db.Completed(), base)
 	f.seed(t, "test", "wf-a", db.Completed(), base.Add(time.Minute))
-	_, err := f.repo.CreateTriggerEvent(f.ctx, &core.TriggerEvent{
+	_, err := rowreads.Of(f.repo).CreateTriggerEvent(f.ctx, &core.TriggerEvent{
 		ID: "evt-test", UserID: f.userID, Kind: core.TriggerEventKindBuilderTest, DedupeKey: "test",
 		OccurredAt: base, Outcome: core.TriggerEventLaunched, ChatID: ptr.Of("test"),
 	})
@@ -261,7 +262,7 @@ func TestListRuns_ArchivedRunsAreListedOnRequestAndMarked(t *testing.T) {
 	base := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
 	f.seed(t, "kept", "wf-a", db.Completed(), base)
 	f.seed(t, "archived", "wf-a", db.Completed(), base.Add(time.Minute))
-	require.NoError(t, f.repo.UpdateChatState(f.ctx, "archived", db.ChatStateArchived, "automation_succeeded"))
+	require.NoError(t, rowreads.WithRepo(f.repo).UpdateChatState(f.ctx, "archived", db.ChatStateArchived, "automation_succeeded"))
 
 	assert.Equal(t, []string{"kept"}, runIDs(f.list(t, &reliantv1.ListRunsRequest{}).Runs))
 
@@ -290,7 +291,7 @@ func TestListRuns_UnlaunchedEventsInterleaveAndPage(t *testing.T) {
 	}))
 	event := func(id string, outcome core.TriggerEventOutcome, at time.Time, chatID *string) {
 		t.Helper()
-		_, err := f.repo.CreateTriggerEvent(f.ctx, &core.TriggerEvent{
+		_, err := rowreads.Of(f.repo).CreateTriggerEvent(f.ctx, &core.TriggerEvent{
 			ID: id, TriggerID: &triggerID, UserID: f.userID, Kind: core.TriggerEventKindSchedule,
 			DedupeKey: id, OccurredAt: at, Outcome: outcome, OutcomeDetail: "detail " + id, ChatID: chatID, CreatedAt: at,
 		})

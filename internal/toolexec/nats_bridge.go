@@ -491,6 +491,10 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 	// (NATSDaemonRouter). This starts the terminal output forwarder, which in
 	// turn sends the terminal-output-subscribe message down to the daemon and
 	// starts its PTY pump. Mirrors the process-output subscribe handler above.
+	//
+	// A request that names a reply subject is told whether the session is now
+	// being forwarded (terminalSubscribeAck).
+	forwarders := newTerminalForwarders()
 	addSub(b.nc.Subscribe(daemonSubject(terminalSubscribeSubject, userID, daemonID)+".*", func(msg *nats.Msg) {
 		ctx, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.subscribe")
 		defer span.End()
@@ -504,7 +508,16 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 		}
 		sessionID := parts[5]
 
-		b.startTerminalOutputForwarder(daemonCtx, ctx, userID, daemonID, sessionID)
+		err := b.startTerminalOutputForwarder(daemonCtx, ctx, forwarders, userID, daemonID, sessionID)
+		if msg.Reply == "" {
+			return
+		}
+		var ack terminalSubscribeAck
+		if err != nil {
+			ack.Error = err.Error()
+		}
+		data, _ := json.Marshal(ack)
+		_ = msg.Respond(data)
 	}))
 
 	// -----------------------------------------------------------------------
@@ -706,11 +719,17 @@ func (b *NATSToolBridge) respondDaemonCommand(ctx context.Context, msg *nats.Msg
 		return
 	}
 
-	respData, _ := json.Marshal(map[string]interface{}{
+	reply := map[string]interface{}{
 		"success":       resp.Success,
 		"payload":       resp.Payload,
 		"error_message": resp.ErrorMessage,
-	})
+	}
+	// Only the code a daemon may answer with: the others are this gateway's
+	// own account of the round trip, and the requester trusts them as such.
+	if !resp.Success && resp.ErrorCode == ErrorCodeDaemonUpdating {
+		reply["error_code"] = resp.ErrorCode
+	}
+	respData, _ := json.Marshal(reply)
 	// A reply exceeding the NATS server's max_payload can't transit as a
 	// single message — and the old `_ = msg.Respond(...)` DISCARDED the
 	// publish error, so the caller waited out its full timeout with zero
@@ -990,17 +1009,27 @@ func (b *NATSToolBridge) OnDaemonDisconnected(userID, daemonID string) {
 // subscribe, and on the FIRST output message published, never on the rest:
 // the subscriber links that one message to it (recordStreamOpened), and a
 // trace context on every keystroke echo would be header bytes nobody reads.
-func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx, traceCtx context.Context, userID, daemonID, sessionID string) {
+//
+// A session this stream already forwards needs nothing more, whoever asks
+// again (terminalForwarders).
+func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx, traceCtx context.Context, forwarders *terminalForwarders, userID, daemonID, sessionID string) error {
 	if sessionID == "" {
 		logging.WarnContext(userCtx, "[NATSToolBridge] Empty sessionID for terminal output forwarder", "userID", userID)
-		return
+		return errors.New("terminal subscribe names no session")
+	}
+	if err := userCtx.Err(); err != nil {
+		return fmt.Errorf("this daemon stream has ended: %w", err)
+	}
+	if !forwarders.claim(sessionID) {
+		return nil
 	}
 
 	outputCh, unsub, err := b.subscribeTerminalOutput(traceCtx, userID, daemonID, sessionID)
 	if err != nil {
 		logging.WarnContext(userCtx, "[NATSToolBridge] Failed to subscribe to terminal output for forwarding",
 			"error", err, "userID", userID, "sessionID", sessionID)
-		return
+		forwarders.release(sessionID)
+		return err
 	}
 
 	subject := daemonSubject(terminalOutputSubject, userID, daemonID) + "." + sessionID
@@ -1008,6 +1037,7 @@ func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx, traceCtx context.
 		"userID", userID, "sessionID", sessionID, "subject", subject)
 
 	started := b.goTracked(func() {
+		defer forwarders.release(sessionID)
 		defer unsub()
 		first := true
 		for {
@@ -1035,12 +1065,18 @@ func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx, traceCtx context.
 					return
 				}
 				observability.NATSPublishTotal.WithLabelValues("daemon.terminal.output").Inc()
+				if evt.Closed || evt.Error != "" {
+					return // it ends the session for every subscriber
+				}
 			}
 		}
 	})
 	if !started {
 		unsub() // the bridge is closing
+		forwarders.release(sessionID)
+		return errors.New("the gateway is shutting down")
 	}
+	return nil
 }
 
 // startProcessOutputForwarder subscribes to local process output and publishes

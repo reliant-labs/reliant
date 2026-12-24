@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=c253ee79fe1353a43d260afab1da66df14343957027ade1bc147c339e04f6fd3
+// forge:hash=138df4a0f5a3c4147e6aa0dcc05f85d861411caeab42394ae87dd9d43c4db27b
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -31,9 +31,7 @@ import (
 type MockRepository struct {
 	contractkit.Recorder
 	RunTxFunc                 func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
-	GetApprovalFunc           func(context.Context, string) (*db.Approval, error)
 	CreateChatUpdateFunc      func(context.Context, string, pb.ChatUpdateType, string, string) error
-	UpdateApprovalStatusFunc  func(context.Context, string, int32, *string, *string, *string) error
 	ListMessagesFunc          func(context.Context, string, db.MessageListOptions) ([]*db.Message, error)
 	ListContentBlocksFunc     func(context.Context, string) ([]*db.MessageContentBlock, error)
 	CreateNumberedMessageFunc func(context.Context, *db.Message) error
@@ -49,15 +47,6 @@ func (m *MockRepository) RunTx(p0 context.Context, policy orm.TxPolicy, f func(c
 	return contractkit.MockNotSet("MockRepository", "RunTx")
 }
 
-// GetApproval records the call and delegates to GetApprovalFunc when set.
-func (m *MockRepository) GetApproval(ctx context.Context, id string) (*db.Approval, error) {
-	m.Recorder.Record("GetApproval", ctx, id)
-	if m.GetApprovalFunc != nil {
-		return m.GetApprovalFunc(ctx, id)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "GetApproval")
-}
-
 // CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
 func (m *MockRepository) CreateChatUpdate(ctx context.Context, chatID string, updateType pb.ChatUpdateType, entityID string, data string) error {
 	m.Recorder.Record("CreateChatUpdate", ctx, chatID, updateType, entityID, data)
@@ -65,15 +54,6 @@ func (m *MockRepository) CreateChatUpdate(ctx context.Context, chatID string, up
 		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
 	return contractkit.MockNotSet("MockRepository", "CreateChatUpdate")
-}
-
-// UpdateApprovalStatus records the call and delegates to UpdateApprovalStatusFunc when set.
-func (m *MockRepository) UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string) error {
-	m.Recorder.Record("UpdateApprovalStatus", ctx, id, status, denialReason, actionTaken, metadata)
-	if m.UpdateApprovalStatusFunc != nil {
-		return m.UpdateApprovalStatusFunc(ctx, id, status, denialReason, actionTaken, metadata)
-	}
-	return contractkit.MockNotSet("MockRepository", "UpdateApprovalStatus")
 }
 
 // ListMessages records the call and delegates to ListMessagesFunc when set.
@@ -134,26 +114,6 @@ func (m *MockRepository) RunTxCalls() []MockRepositoryRunTxCall {
 	return out
 }
 
-// MockRepositoryGetApprovalCall is one recorded call of MockRepository.GetApproval, one
-// field per parameter.
-type MockRepositoryGetApprovalCall struct {
-	Ctx context.Context
-	ID  string
-}
-
-// GetApprovalCalls returns every recorded GetApproval call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetApproval").
-func (m *MockRepository) GetApprovalCalls() []MockRepositoryGetApprovalCall {
-	var out []MockRepositoryGetApprovalCall
-	for _, c := range m.Recorder.Calls("GetApproval") {
-		var r MockRepositoryGetApprovalCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockRepositoryCreateChatUpdateCall is one recorded call of MockRepository.CreateChatUpdate, one
 // field per parameter.
 type MockRepositoryCreateChatUpdateCall struct {
@@ -175,34 +135,6 @@ func (m *MockRepository) CreateChatUpdateCalls() []MockRepositoryCreateChatUpdat
 		r.UpdateType, _ = c.Args[2].(pb.ChatUpdateType)
 		r.EntityID, _ = c.Args[3].(string)
 		r.Data, _ = c.Args[4].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryUpdateApprovalStatusCall is one recorded call of MockRepository.UpdateApprovalStatus, one
-// field per parameter.
-type MockRepositoryUpdateApprovalStatusCall struct {
-	Ctx          context.Context
-	ID           string
-	Status       int32
-	DenialReason *string
-	ActionTaken  *string
-	Metadata     *string
-}
-
-// UpdateApprovalStatusCalls returns every recorded UpdateApprovalStatus call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpdateApprovalStatus").
-func (m *MockRepository) UpdateApprovalStatusCalls() []MockRepositoryUpdateApprovalStatusCall {
-	var out []MockRepositoryUpdateApprovalStatusCall
-	for _, c := range m.Recorder.Calls("UpdateApprovalStatus") {
-		var r MockRepositoryUpdateApprovalStatusCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.Status, _ = c.Args[2].(int32)
-		r.DenialReason, _ = c.Args[3].(*string)
-		r.ActionTaken, _ = c.Args[4].(*string)
-		r.Metadata, _ = c.Args[5].(*string)
 		out = append(out, r)
 	}
 	return out
@@ -292,6 +224,93 @@ func (m *MockRepository) CreateContentBlockCalls() []MockRepositoryCreateContent
 
 // Compile-time check.
 var _ Repository = (*MockRepository)(nil)
+
+// forge:section MockApprovalWriter
+// forge:hash=537e6c7b4345c21c0559d5d5f4d8b594efa52b8ffe2146127920e4302166a482
+
+// MockApprovalWriter is a test mock for the ApprovalWriter interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockApprovalWriter.<Method>Func not set" error.
+type MockApprovalWriter struct {
+	contractkit.Recorder
+	GetApprovalFunc    func(context.Context, string) (*db.Approval, error)
+	DecideApprovalFunc func(context.Context, string, int32, *string, *string, *string, string) error
+}
+
+// GetApproval records the call and delegates to GetApprovalFunc when set.
+func (m *MockApprovalWriter) GetApproval(ctx context.Context, id string) (*db.Approval, error) {
+	m.Recorder.Record("GetApproval", ctx, id)
+	if m.GetApprovalFunc != nil {
+		return m.GetApprovalFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockApprovalWriter", "GetApproval")
+}
+
+// DecideApproval records the call and delegates to DecideApprovalFunc when set.
+func (m *MockApprovalWriter) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error {
+	m.Recorder.Record("DecideApproval", ctx, id, status, denialReason, actionTaken, metadata, decidedBy)
+	if m.DecideApprovalFunc != nil {
+		return m.DecideApprovalFunc(ctx, id, status, denialReason, actionTaken, metadata, decidedBy)
+	}
+	return contractkit.MockNotSet("MockApprovalWriter", "DecideApproval")
+}
+
+// MockApprovalWriterGetApprovalCall is one recorded call of MockApprovalWriter.GetApproval, one
+// field per parameter.
+type MockApprovalWriterGetApprovalCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetApprovalCalls returns every recorded GetApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetApproval").
+func (m *MockApprovalWriter) GetApprovalCalls() []MockApprovalWriterGetApprovalCall {
+	var out []MockApprovalWriterGetApprovalCall
+	for _, c := range m.Recorder.Calls("GetApproval") {
+		var r MockApprovalWriterGetApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockApprovalWriterDecideApprovalCall is one recorded call of MockApprovalWriter.DecideApproval, one
+// field per parameter.
+type MockApprovalWriterDecideApprovalCall struct {
+	Ctx          context.Context
+	ID           string
+	Status       int32
+	DenialReason *string
+	ActionTaken  *string
+	Metadata     *string
+	DecidedBy    string
+}
+
+// DecideApprovalCalls returns every recorded DecideApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DecideApproval").
+func (m *MockApprovalWriter) DecideApprovalCalls() []MockApprovalWriterDecideApprovalCall {
+	var out []MockApprovalWriterDecideApprovalCall
+	for _, c := range m.Recorder.Calls("DecideApproval") {
+		var r MockApprovalWriterDecideApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(int32)
+		r.DenialReason, _ = c.Args[3].(*string)
+		r.ActionTaken, _ = c.Args[4].(*string)
+		r.Metadata, _ = c.Args[5].(*string)
+		r.DecidedBy, _ = c.Args[6].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ApprovalWriter = (*MockApprovalWriter)(nil)
 
 // forge:section MockApprovals
 // forge:hash=a64a6b4d2649ac944892d301a124711d34b4dd4e95ba4c526a9c0611dcdd72ab

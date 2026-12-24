@@ -29,7 +29,7 @@ import (
 // newModelEndpoint builds the endpoint handler with no daemon router and no
 // credential store, under a network policy that refuses private targets
 // unless allowPrivateEgress opts a self-hosted deployment in.
-func newModelEndpoint(t *testing.T, repo *db.Repo, allowPrivateEgress bool) *model_endpoint.Service {
+func newModelEndpoint(t *testing.T, repo *db.TestDB, allowPrivateEgress bool) *model_endpoint.Service {
 	t.Helper()
 	svc, err := model_endpoint.New(model_endpoint.Deps{
 		Logger:    slog.New(slog.DiscardHandler),
@@ -140,7 +140,7 @@ func TestModelEndpointServiceCRUDOverTheHandler(t *testing.T) {
 		_, err := svc.UpdateModelEndpoint(ctxFor("svc-user-a"), connect.NewRequest(&reliantv1.UpdateModelEndpointRequest{Id: ep.GetId(), Endpoint: upd}))
 		require.NoError(t, err)
 
-		catalog := NewTestCatalog(t, WithCatalogDeps(Deps{LocalModels: local.NewRepoDirectory(repo, store.NewModelEndpointExtStore(repo.ORM()))}))
+		catalog := NewTestCatalog(t, WithCatalogDeps(Deps{LocalModels: local.NewRepoDirectory(rowreads.Of(repo), store.NewModelEndpointExtStore(repo.ORM()))}))
 		infos := localModelInfos(catalog.listLocalModels(ctxFor("svc-user-a"), "svc-user-a"))
 		require.Len(t, infos, 1)
 		got := infos[0]

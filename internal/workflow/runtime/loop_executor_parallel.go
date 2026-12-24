@@ -834,6 +834,7 @@ func (e *InlineLoopExecutor) buildParallelIterationInputs(
 	propagateTrigger(e.workflowInputs, iterInputs)
 	propagateFailure(e.workflowInputs, iterInputs)
 	propagateProviderPreference(e.workflowInputs, iterInputs)
+	propagateMemoryPolicy(e.workflowInputs, iterInputs, e.subWorkflow.GetMemory())
 	iterInputs["loop"] = map[string]interface{}{"iteration": index}
 	iterInputs["iter"] = model.BuildParallelIterContext(index, item, key)
 	return iterInputs, nil

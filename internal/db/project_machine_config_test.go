@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -20,7 +21,7 @@ func (p *twoMachineProject) pushConfig(t *testing.T, daemonID string, at int64, 
 	sj, err := config.EncodeCatalogJSON(skills)
 	require.NoError(t, err)
 	HoldProjectOnMachineForTest(t, p.repo, p.projectID, daemonID)
-	_, err = p.repo.SyncProjectConfigSnapshot(context.Background(), &ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(context.Background(), &ProjectConfigRecord{
 		ProjectID: p.projectID, DaemonID: daemonID,
 		UserConfigYAML:    testStringPtr("from " + daemonID),
 		ProjectSkillsJSON: sj, RepoMemoriesJSON: testStringPtr(memories), MCPConfigs: testStringPtr(mcp),
@@ -108,7 +109,7 @@ func TestStoredConfigProvider_ReadsTheRunsMachine(t *testing.T) {
 
 // machineRecordStore adapts *Repo to config.MachineConfigStore the way
 // configadapter does, without importing it (it imports this package).
-type machineRecordStore struct{ repo *Repo }
+type machineRecordStore struct{ repo *TestDB }
 
 func (s machineRecordStore) GetProjectConfigRecord(ctx context.Context, projectID string) (*config.StoredProjectConfigRecord, error) {
 	r, err := store.GetProjectConfigRecord(ctx, s.repo.ORM(), projectID)

@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/orgfunding"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // The person's org funding choice is consent to spend their own AI accounts in
@@ -23,7 +24,7 @@ import (
 func TestOrgFundingSettingIsPersonOnly(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	const user = "funding-guard"
 	as := func(c auth.Credential) context.Context {
 		return auth.WithCredential(context.WithValue(context.Background(), auth.UserIDContextKey, user), c)
@@ -31,7 +32,7 @@ func TestOrgFundingSettingIsPersonOnly(t *testing.T) {
 	usePersonal := orgfunding.Settings{}.With("org-acme", orgfunding.Preference{OnOrgLimit: orgfunding.OnOrgLimitUsePersonal}, nil).Value()
 	stored := func() string {
 		t.Helper()
-		s, err := repo.GetSetting(context.Background(), user, nil, orgfunding.SettingKey)
+		s, err := rowreads.Of(repo).GetSetting(context.Background(), user, nil, orgfunding.SettingKey)
 		if err != nil {
 			return ""
 		}
@@ -65,7 +66,7 @@ func TestOrgFundingSettingIsPersonOnly(t *testing.T) {
 		}
 	}
 	assert.Empty(t, stored(), "nothing was written")
-	_, err := repo.GetSetting(context.Background(), user, nil, "ui.theme")
+	_, err := rowreads.Of(repo).GetSetting(context.Background(), user, nil, "ui.theme")
 	assert.Error(t, err, "a refused batch writes none of its keys")
 
 	person := as(auth.CredentialSession)

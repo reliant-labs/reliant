@@ -11,14 +11,19 @@ import { create, toBinary } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
 import {
+  GetMlQueuesResponseSchema,
   GetMlRunResponseSchema,
   ListMlExperimentsResponseSchema,
   ListMlRunsResponseSchema,
+  MlAttemptEndReason,
   MlCheckpointStatus,
   MlEventKind,
   MlEventSchema,
+  MlPhaseState,
+  MlRunBadge,
   MlRunState,
   MlSubjectKind,
+  type GetMlQueuesRequest,
   type GetMlRunResponse,
   type ListMlExperimentsRequest,
   type ListMlRunsRequest,
@@ -26,9 +31,10 @@ import {
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { timestampMs } from "@bufbuild/protobuf/wkt";
 
+import { queuesAnswers } from "@/fixtures/shop/model/ml/queues";
 import { recoveryGapSeconds, trainingAnswers, trainingEventsAndAlerts, V3_RECOVERIES, V3_SPECS } from "@/fixtures/shop/model/ml/training";
-import { ALERTS, attemptId, BAD_NODE, checkpointId, EXPERIMENTS, HOT_NODE, RUNS, SPARE_NODE, V3_ATTEMPTS } from "@/fixtures/shop/model/ml/world";
-import { scopedNumbers } from "../trainingModel";
+import { ALERTS, attemptId, BAD_NODE, checkpointId, EXPERIMENTS, HOT_NODE, QUEUES, RAY_DISTILL, RAY_EMBED_PENDING, RAY_TRAIN, RAY_VERSION, RUNS, SPARE_NODE, V3_ATTEMPTS } from "@/fixtures/shop/model/ml/world";
+import { failureCards, isRayRun, latestLoss, rayTracked, rayUntracked, scopedNumbers, unrecordedFailures } from "../trainingModel";
 
 const NOW = Date.UTC(2026, 10, 26, 3, 0);
 const now = () => NOW;
@@ -182,6 +188,106 @@ describe("training fixture: lists, events, alerts", () => {
     expect(org).toEqual(alerts(MlSubjectKind.RUN, RUNS.v3.id).map((a) => a.id));
     expect(org).toContain(ALERTS.straggler);
     expect(alerts(MlSubjectKind.RUN, RUNS.v3.id).find((a) => a.id === ALERTS.lossSpike)?.autoActionEnabled).toBe(false);
+  });
+});
+
+describe("training fixture: the KubeRay runs", () => {
+  const list = () => create(ListMlRunsResponseSchema, trainingAnswers.listMlRuns!({ orgId: "o" } as ListMlRunsRequest, now)!).runs;
+  const queues = () => create(GetMlQueuesResponseSchema, queuesAnswers.getMlQueues!({ orgId: "o" } as GetMlQueuesRequest, now)!);
+
+  it("shapes each run as control-plane does: observed, untracked, the orchestrator on the phase and the run, Ray params, nothing from pods", () => {
+    for (const key of [RUNS.rayDistill, RUNS.rayEmbed, RUNS.rayDev]) {
+      const { run } = getRun(key.name);
+      const phase = run!.phases[0];
+      expect(run!.launchedVia, key.name).toBe("observed");
+      expect(run!.badges).toEqual([MlRunBadge.UNTRACKED]);
+      expect(run!.phases).toHaveLength(1);
+      expect(phase.key).toBe("train");
+      expect(run!.orchestrator).toBe(phase.orchestrator);
+      expect(isRayRun(run!)).toBe(true);
+      expect(Number(run!.step) + Number(run!.totalSteps)).toBe(0);
+      expect(run!.cost).toBeUndefined();
+      for (const a of phase.attempts) {
+        expect(a.nodeIds).toEqual([]);
+        expect(a.podStart).toBeUndefined();
+        expect(a.recovery).toBeUndefined();
+        expect(a.ranks).toEqual([]);
+      }
+      expect(getRun(key.id).run?.name).toBe(key.name);
+    }
+  });
+
+  it("a RayJob that succeeded on its second Ray cluster, one Workload admitting both", () => {
+    const { run, checkpoints } = getRun(RUNS.rayDistill.name);
+    const [a1, a2] = run!.phases[0].attempts;
+    expect(run!.phases[0].orchestrator).toBe("RayJob");
+    expect(run!.state).toBe(MlRunState.SUCCEEDED);
+    expect(run!.restarts).toBe(1);
+    expect(run!.params).toEqual({ "ray.version": RAY_VERSION, "ray.submission_mode": "K8sJobMode" });
+    expect([a1.n, a1.state, a1.endReason]).toEqual([1, MlPhaseState.FAILED, MlAttemptEndReason.UNKNOWN]);
+    expect([a2.n, a2.endReason]).toEqual([2, MlAttemptEndReason.COMPLETED]);
+    expect(ms(a2.queuedAt)).toBe(ms(a1.endedAt));
+    expect(a1.workload?.name).toBe(RAY_DISTILL.workload);
+    expect(a2.workload?.name).toBe(RAY_DISTILL.workload);
+    expect(a1.worldSize).toBe(1 + RAY_DISTILL.workers);
+    expect(run!.accelerators).toBe(RAY_DISTILL.gpus);
+    expect(checkpoints).toEqual([]);
+    expect(unrecordedFailures(run!).map((r) => [r.failed.n, r.next?.n])).toEqual([[1, 2]]);
+    expect(failureCards(run!)).toEqual([]);
+  });
+
+  it("a RayJob Kueue holds is a pending workload of team-research, naming its run", () => {
+    const { run } = getRun(RUNS.rayEmbed.name);
+    const a = run!.phases[0].attempts[0];
+    expect(run!.state).toBe(MlRunState.QUEUED);
+    expect(a.state).toBe(MlPhaseState.QUEUED);
+    expect(a.runningAt).toBeUndefined();
+    const pending = queues().pending.find((p) => p.name === a.workload?.name)!;
+    expect(pending.queueId).toBe(QUEUES.research.id);
+    expect(pending.gpus).toBe(RAY_EMBED_PENDING.gpus);
+    expect(pending.subject?.id).toBe(attemptId(RUNS.rayEmbed.id, "train", 1));
+    expect(ms(a.queuedAt)).toBe(-pending.waitingSeconds * 1000);
+  });
+
+  it("a Ray Train RayJob tracked by forge's SDK: steps, loss and checkpoints on the Ray cluster that wrote them", () => {
+    const { run, checkpoints, stepBreakdown, health } = getRun(RUNS.rayTrain.name);
+    const [a1, a2] = run!.phases[0].attempts;
+    expect(isRayRun(run!)).toBe(true);
+    expect(rayTracked(run!)).toBe(true);
+    expect(rayUntracked(run!)).toBe(false);
+    expect(run!.badges).toEqual([]);
+    expect([Number(run!.step), Number(run!.totalSteps)]).toEqual([RAY_TRAIN.totalSteps, RAY_TRAIN.totalSteps]);
+    expect(latestLoss(run!)).toEqual({ key: "loss", value: 0.2117 });
+    expect([Number(a1.startStep), Number(a1.endStep), Number(a1.stepsLost)]).toEqual([1, 1400, 400]);
+    expect([Number(a2.startStep), Number(a2.endStep), a2.resumedFromCheckpointId]).toEqual([1001, 3000, checkpointId(RUNS.rayTrain.id, "train", 1000)]);
+    expect(checkpoints.map((c) => [c.attempt, Number(c.step)])).toEqual(RAY_TRAIN.checkpoints.map(([n, step]) => [n, step]));
+    expect(stepBreakdown.map((s) => s.stage)).toEqual(["forward", "backward", "optimizer"]);
+    expect(health.map((h) => [h.key, h.status])).toEqual([["tracking", "ok"]]);
+    for (const a of run!.phases[0].attempts) {
+      expect(a.nodeIds).toEqual([]);
+      expect(a.recovery).toBeUndefined();
+    }
+    // The untracked Ray runs stay as they were.
+    for (const key of [RUNS.rayDistill, RUNS.rayEmbed, RUNS.rayDev]) expect(rayUntracked(getRun(key.name).run!)).toBe(true);
+  });
+
+  it("a standalone RayCluster, running, CPU only and outside Kueue", () => {
+    const { run } = getRun(RUNS.rayDev.name);
+    const a = run!.phases[0].attempts[0];
+    expect(run!.phases[0].orchestrator).toBe("RayCluster");
+    expect(run!.state).toBe(MlRunState.RUNNING);
+    expect(run!.accelerators).toBe(0);
+    expect(run!.params["ray.version"]).toBe(RAY_VERSION);
+    expect(a.workload).toBeUndefined();
+    expect(a.endedAt).toBeUndefined();
+  });
+
+  it("lists the Ray runs after the observed reranker job, never under an experiment", () => {
+    const names = list().map((r) => r.name);
+    const at = names.indexOf(RUNS.reranker.name);
+    expect(names.slice(at + 1, at + 5).sort()).toEqual([RUNS.rayDev.name, RUNS.rayDistill.name, RUNS.rayEmbed.name, RUNS.rayTrain.name].sort());
+    const support = trainingAnswers.listMlRuns!({ orgId: "o", experimentId: EXPERIMENTS.support.id } as ListMlRunsRequest, now)!.runs ?? [];
+    expect(support.some((r) => r.id === RUNS.rayDev.id)).toBe(false);
   });
 });
 

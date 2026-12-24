@@ -115,6 +115,14 @@ func validateToolsConfigBindings(wf *reliantv1.Workflow, result *Result) {
 
 			for _, paramName := range paramNames {
 				if toolcatalog.IsBindable(toolName, paramName) {
+					// `{one_of: [...]}` constrains the parameter instead of
+					// fixing it: its list must be one the model can meet.
+					value := toolBindings[toolName].GetFields()[paramName].AsInterface()
+					if values, ok := toolcatalog.OneOfFromValue(value); ok {
+						if err := toolcatalog.ValidateOneOf(values); err != nil {
+							result.AddError(CategoryToolBinding, append(path, toolName), paramName, err.Error())
+						}
+					}
 					continue
 				}
 				result.AddError(

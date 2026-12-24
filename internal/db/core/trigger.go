@@ -393,6 +393,10 @@ type WebhookConfig struct {
 	// Source names the sender Reliant wires itself (WebhookSourceAlerting),
 	// or "" for one the user configures.
 	Source string `json:"source,omitempty"`
+	// Severities are the alert severities a WebhookSourceAlerting webhook
+	// receives: lowercase, sorted, unique. Empty is the default, critical
+	// and error; ["*"] is every severity.
+	Severities []string `json:"severities,omitempty"`
 }
 
 // WebhookSourceAlerting is a webhook the control plane's alerting delivers
@@ -503,10 +507,16 @@ const (
 
 // TriggerWebhookCredentials are a webhook trigger's secrets, read only by the
 // receiver. TokenHash is SHA-256 of the token; SecretSealed is the vault-
-// sealed HMAC secret (nil when HMAC is not configured).
+// sealed HMAC secret (nil when HMAC is not configured). PendingTokenHash is
+// the hash of a token handed to its sender and not yet promoted to TokenHash
+// (nil when none is in flight); the receiver accepts either.
+// PendingTokenSealed is that token, vault-sealed, for the retry that hands
+// the same one over again.
 type TriggerWebhookCredentials struct {
-	TokenHash    []byte
-	SecretSealed []byte
+	TokenHash          []byte
+	PendingTokenHash   []byte
+	PendingTokenSealed []byte
+	SecretSealed       []byte
 }
 
 // IntegrationTriggerRoute is an enabled integration trigger together with its
@@ -525,8 +535,11 @@ type IntegrationTriggerRoute struct {
 // TriggerRegistration is a trigger's state at its provider: the poll cursor,
 // or the id of a per-trigger webhook registration.
 type TriggerRegistration struct {
-	TriggerID      string
-	Provider       string
+	TriggerID string
+	Provider  string
+	// RegistrationID is, for a polled trigger, the connection Cursor was
+	// taken through (triggers.PerConnectionCursor). Empty on a registration
+	// written before it was recorded.
 	RegistrationID string
 	Cursor         string
 	LastPolledAt   *time.Time
@@ -618,6 +631,10 @@ type TriggerEvent struct {
 	// trigger's, else the workflow's placement.priority. Nil until the
 	// firing first needed it.
 	PlacementPriority *int32
+	// PlacementDisk is the disk this firing's workflow asks of a pool member
+	// (placement.min_free_disk, disk_per_run), as its last fire resolved it.
+	// Nil when the workflow asks for none.
+	PlacementDisk *PlacementDisk
 	// RunStatus is how the run this firing launched ended — one of the
 	// TriggerRun* values — recorded when that run, the one the trigger itself
 	// fired, reaches a terminal status. Empty while it is still going, and for
@@ -677,7 +694,7 @@ type TriggerEventDefinition struct {
 	// Error is why this definition cannot run (it does not parse, or does not
 	// validate, or does not resolve); empty when it can.
 	Error string `json:"error,omitempty"`
-	// CatalogPin is the catalog snapshot (db.Repo.PinProjectCatalog) the
+	// CatalogPin is the catalog snapshot (catalogpin.Service.PinProjectCatalog) the
 	// firing read this definition in and launched its run on: the run loads
 	// exactly this version, whatever was synced after. Empty when the firing
 	// read the live catalog.
@@ -745,8 +762,11 @@ type TriggerSenderKind string
 
 // The sender kinds. A test in frontends/web/ mirrors this list.
 const (
-	TriggerSenderKindSlack    TriggerSenderKind = "slack"
-	TriggerSenderKindGitHub   TriggerSenderKind = "github"
+	TriggerSenderKindSlack  TriggerSenderKind = "slack"
+	TriggerSenderKindGitHub TriggerSenderKind = "github"
+	// TriggerSenderKindLinear is a Linear actor: id is their Linear user id
+	// (per workspace), verified only for a person, not an app.
+	TriggerSenderKindLinear   TriggerSenderKind = "linear"
 	TriggerSenderKindEmail    TriggerSenderKind = "email"
 	TriggerSenderKindSMS      TriggerSenderKind = "sms"
 	TriggerSenderKindWebhook  TriggerSenderKind = "webhook"
@@ -823,6 +843,23 @@ type TriggerEventFilters struct {
 type TriggerProjection struct {
 	Config json.RawMessage
 	Filter string
+}
+
+// TriggerUpgrade moves an activation from a deprecated declared trigger onto
+// the one that replaces it (WorkflowTrigger.replaced_by), in place: the row
+// keeps its id, owner, project, machine, history and enabled state, and
+// takes the replacement's name, kind, projection, connection and the params
+// it needs. See triggers.Upgrader.
+type TriggerUpgrade struct {
+	// ExpectedUpdatedAt is the activation snapshot used to plan this move.
+	ExpectedUpdatedAt time.Time
+	WorkflowTrigger   string
+	Kind              TriggerKind
+	Projection        TriggerProjection
+	// ConnectionID is the connection an integration replacement listens
+	// through; "" for another kind (the row's is cleared).
+	ConnectionID string
+	Params       map[string]any
 }
 
 // TriggerFilters narrows ListTriggers. UserID is required: the unscoped

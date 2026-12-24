@@ -27,7 +27,7 @@ import (
 // It does not run when the run pauses (it is coming back) or hands off to a
 // successor run (continue-as-new: the work goes on). When the run failed, it
 // runs AFTER on_failure. Like on_failure it cannot change how the run ended,
-// it is bounded by onFailureTimeout, nothing in it can pause, and an error in
+// it is bounded by handlerTimeout, nothing in it can pause, and an error in
 // it is logged and dropped.
 //
 // Its nodes read `run.status` — RunStatusCompleted, RunStatusFailed or

@@ -352,7 +352,7 @@ func (m *MockOwners) AdoptTriggerCalls() []MockOwnersAdoptTriggerCall {
 var _ Owners = (*MockOwners)(nil)
 
 // forge:section MockRepository
-// forge:hash=01fd0d0ab8bfaeb6593fe22eea258a8f5ce38a72e7ee78e3596d150d33d9a85a
+// forge:hash=975a27cc40d8880c0845076deee3d013d8edbbd70de67a07519cd82ef749a364
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -380,6 +380,7 @@ type MockRepository struct {
 	GetProjectMachineWorkflowsJSONFunc func(context.Context, string, string) (*string, bool, error)
 	GetProjectMachinePresetsJSONFunc   func(context.Context, string, string) (*string, bool, error)
 	WorkflowSourceDiagnosticFunc       func(context.Context, string, string, string) (string, error)
+	GetPinnedProjectCatalogFunc        func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	GetDaemonFunc                      func(context.Context, string) (*db.Daemon, error)
 	ListProjectDaemonsForProjectFunc   func(context.Context, string) ([]*core.ProjectDaemon, error)
 }
@@ -535,6 +536,15 @@ func (m *MockRepository) WorkflowSourceDiagnostic(ctx context.Context, projectID
 		return m.WorkflowSourceDiagnosticFunc(ctx, projectID, daemonID, ref)
 	}
 	return "", contractkit.MockNotSet("MockRepository", "WorkflowSourceDiagnostic")
+}
+
+// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
+func (m *MockRepository) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
+	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
+	if m.GetPinnedProjectCatalogFunc != nil {
+		return m.GetPinnedProjectCatalogFunc(ctx, pin)
+	}
+	return nil, false, contractkit.MockNotSet("MockRepository", "GetPinnedProjectCatalog")
 }
 
 // GetDaemon records the call and delegates to GetDaemonFunc when set.
@@ -929,6 +939,26 @@ func (m *MockRepository) WorkflowSourceDiagnosticCalls() []MockRepositoryWorkflo
 	return out
 }
 
+// MockRepositoryGetPinnedProjectCatalogCall is one recorded call of MockRepository.GetPinnedProjectCatalog, one
+// field per parameter.
+type MockRepositoryGetPinnedProjectCatalogCall struct {
+	Ctx context.Context
+	Pin string
+}
+
+// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
+func (m *MockRepository) GetPinnedProjectCatalogCalls() []MockRepositoryGetPinnedProjectCatalogCall {
+	var out []MockRepositoryGetPinnedProjectCatalogCall
+	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
+		var r MockRepositoryGetPinnedProjectCatalogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Pin, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockRepositoryGetDaemonCall is one recorded call of MockRepository.GetDaemon, one
 // field per parameter.
 type MockRepositoryGetDaemonCall struct {
@@ -1272,7 +1302,7 @@ func (m *MockTriggers) GetTriggerWebhookCredentialsCalls() []MockTriggersGetTrig
 var _ Triggers = (*MockTriggers)(nil)
 
 // forge:section MockFiringReads
-// forge:hash=bbcece99e8d0bf1424780e677d9ae1d0b23b06e2507ec08f041c6bb655c0b130
+// forge:hash=434e8beaf95a50133a0a8804b8a87c239521b8f02d1ff43b4a65dacb44a99cb9
 
 // MockFiringReads is a test mock for the FiringReads interface.
 //
@@ -1283,8 +1313,9 @@ var _ Triggers = (*MockTriggers)(nil)
 // canonical "MockFiringReads.<Method>Func not set" error.
 type MockFiringReads struct {
 	contractkit.Recorder
-	ListTriggerEventsPageFunc   func(context.Context, core.TriggerEventFilters) ([]*core.TriggerEventWithRun, bool, error)
-	GetTriggerEventByChatIDFunc func(context.Context, string) (*core.TriggerEvent, error)
+	ListTriggerEventsPageFunc       func(context.Context, core.TriggerEventFilters) ([]*core.TriggerEventWithRun, bool, error)
+	GetTriggerEventByChatIDFunc     func(context.Context, string) (*core.TriggerEvent, error)
+	ListTriggerEventsByDeliveryFunc func(context.Context, string, string, []string, []string, time.Time) ([]*core.TriggerEventWithRun, error)
 }
 
 // ListTriggerEventsPage records the call and delegates to ListTriggerEventsPageFunc when set.
@@ -1303,6 +1334,15 @@ func (m *MockFiringReads) GetTriggerEventByChatID(ctx context.Context, chatID st
 		return m.GetTriggerEventByChatIDFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockFiringReads", "GetTriggerEventByChatID")
+}
+
+// ListTriggerEventsByDelivery records the call and delegates to ListTriggerEventsByDeliveryFunc when set.
+func (m *MockFiringReads) ListTriggerEventsByDelivery(ctx context.Context, userID string, triggerID string, dedupeKeys []string, deliveryIDs []string, since time.Time) ([]*core.TriggerEventWithRun, error) {
+	m.Recorder.Record("ListTriggerEventsByDelivery", ctx, userID, triggerID, dedupeKeys, deliveryIDs, since)
+	if m.ListTriggerEventsByDeliveryFunc != nil {
+		return m.ListTriggerEventsByDeliveryFunc(ctx, userID, triggerID, dedupeKeys, deliveryIDs, since)
+	}
+	return nil, contractkit.MockNotSet("MockFiringReads", "ListTriggerEventsByDelivery")
 }
 
 // MockFiringReadsListTriggerEventsPageCall is one recorded call of MockFiringReads.ListTriggerEventsPage, one
@@ -1340,6 +1380,34 @@ func (m *MockFiringReads) GetTriggerEventByChatIDCalls() []MockFiringReadsGetTri
 		var r MockFiringReadsGetTriggerEventByChatIDCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockFiringReadsListTriggerEventsByDeliveryCall is one recorded call of MockFiringReads.ListTriggerEventsByDelivery, one
+// field per parameter.
+type MockFiringReadsListTriggerEventsByDeliveryCall struct {
+	Ctx         context.Context
+	UserID      string
+	TriggerID   string
+	DedupeKeys  []string
+	DeliveryIDs []string
+	Since       time.Time
+}
+
+// ListTriggerEventsByDeliveryCalls returns every recorded ListTriggerEventsByDelivery call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListTriggerEventsByDelivery").
+func (m *MockFiringReads) ListTriggerEventsByDeliveryCalls() []MockFiringReadsListTriggerEventsByDeliveryCall {
+	var out []MockFiringReadsListTriggerEventsByDeliveryCall
+	for _, c := range m.Recorder.Calls("ListTriggerEventsByDelivery") {
+		var r MockFiringReadsListTriggerEventsByDeliveryCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.TriggerID, _ = c.Args[2].(string)
+		r.DedupeKeys, _ = c.Args[3].([]string)
+		r.DeliveryIDs, _ = c.Args[4].([]string)
+		r.Since, _ = c.Args[5].(time.Time)
 		out = append(out, r)
 	}
 	return out

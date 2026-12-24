@@ -2,32 +2,37 @@
 
 /**
  * An integration's logo, keyed off its manifest's `icon:` field
- * (IntegrationManifest.icon: "github", "slack", "gmail", "google", "google_calendar", "google_docs",
- * "google_drive", "google_sheets", "attio", "twilio", "globe").
+ * (IntegrationManifest.icon: "github", "slack", "gmail", "google", "google_calendar", "google_chat",
+ * "google_docs", "google_drive", "google_sheets", "google_slides", "google_tasks", "attio", "linear", "twilio", "globe").
  * One component everywhere an integration appears — the step palette, catalog
  * results, the action node and its config header, connections — so a new
  * integration gets its mark in one place.
  *
  * The marks are embedded path data, not a dependency or a CDN fetch:
  *
- *  - GitHub, Gmail, Google, Google Calendar, Google Docs, Google Drive, Google
- *    Sheets: Simple Icons v16.34.0 (https://simpleicons.org), CC0 1.0.
+ *  - GitHub, Gmail, Google, Google Calendar, Google Chat, Google Docs, Google
+ *    Drive, Google Sheets, Google Slides, Google Tasks: Simple Icons v16.34.0
+ *    (https://simpleicons.org), CC0 1.0.
  *  - Slack, Twilio: Simple Icons v11.15.0, CC0 1.0. Later Simple Icons releases
  *    no longer ship these two, so the path data is pinned to the last one that
  *    did.
  *  - Attio: theSVG (https://github.com/glincker/thesvg), MIT, Copyright (c)
  *    2025 thesvg.org. Simple Icons has no Attio mark.
+ *  - Linear: Linear's own logomark, logo-dark.svg from its brand kit
+ *    (https://linear.app/brand, Linear-Brand-Assets.zip), fetched 2026-12-23.
  *
  * Those licences cover the path data. The marks themselves are their owners'
  * trademarks, used here only to name the integration they belong to (GitHub:
  * https://github.com/logos, Slack: https://slack.com/brand-guidelines,
- * Twilio: https://www.twilio.com/company/brand, Attio: Attio's logo, Gmail,
- * Google and the Google Calendar, Docs, Drive and Sheets marks: Google's
- * product logos).
+ * Twilio: https://www.twilio.com/company/brand, Attio: Attio's logo, Linear:
+ * https://linear.app/brand, Gmail,
+ * Google and the Google Calendar, Chat, Docs, Drive, Sheets, Slides and Tasks
+ * marks: Google's product logos).
  *
  * Colour: each mark renders in its brand colour where that colour reads on
- * both the light and the dark card; GitHub's near-black (#181717) and Attio's
- * (#2E3238) do not on dark, so they use `currentColor` like a monochrome mark. Brand
+ * both the light and the dark card; GitHub's near-black (#181717), Attio's
+ * (#2E3238) and Linear's monochrome mark (#222326 or white in its kit) do not on
+ * both, so they use `currentColor` like a monochrome mark. Brand
  * colours are fixed, not theme tokens, which is why they are literal fills.
  * An unknown icon name falls back to a neutral plug, never an empty square.
  */
@@ -110,6 +115,33 @@ const MARKS: Record<string, Mark> = {
       },
     ],
   },
+  google_slides: {
+    kind: "brand",
+    paths: [
+      {
+        fill: "#FBBC04",
+        d: "M16.09 15.273H7.91v-4.637h8.18v4.637zm1.728-8.523h2.91v15.614c0 .904-.733 1.636-1.637 1.636H4.909a1.636 1.636 0 0 1-1.636-1.636V1.636C3.273.732 4.005 0 4.909 0h9.068v6.75h3.841zm-.363 2.523H6.545v7.363h10.91V9.273zm-2.728-5.979V6h6.001l-6-6v3.294z",
+      },
+    ],
+  },
+  google_tasks: {
+    kind: "brand",
+    paths: [
+      {
+        fill: "#2684FC",
+        d: "M11.383.617C5.097.617 0 5.714 0 12c0 6.286 5.097 11.383 11.383 11.383 6.286 0 11.38-5.097 11.38-11.383a11.34 11.34 0 0 0-.878-4.389l-3.203 3.203c.062.387.1.782.1 1.186a7.398 7.398 0 1 1-7.4-7.398c1.499 0 2.889.448 4.054 1.214l2.857-2.857a11.325 11.325 0 0 0-6.91-2.342zm9.674.756c-.292 0-.583.112-.805.334-2.97 2.965-5.934 5.934-8.9 8.902L9.596 8.854a1.139 1.139 0 0 0-1.61 0l-1.775 1.773a1.139 1.139 0 0 0 0 1.61l4.166 4.163a1.421 1.421 0 0 0 2.012 0L23.666 5.121a1.136 1.136 0 0 0 0-1.61l-1.805-1.804a1.136 1.136 0 0 0-.804-.334z",
+      },
+    ],
+  },
+  google_chat: {
+    kind: "brand",
+    paths: [
+      {
+        fill: "#34A853",
+        d: "M1.637 0C.733 0 0 .733 0 1.637v16.5c0 .904.733 1.636 1.637 1.636h3.955v3.323c0 .804.97 1.207 1.539.638l3.963-3.96h11.27c.903 0 1.636-.733 1.636-1.637V5.592L18.408 0Zm3.955 5.592h12.816v8.59H8.455l-2.863 2.863Z",
+      },
+    ],
+  },
   // theSVG draws Attio on a 32x28 grid; the viewBox pads it square.
   attio: {
     kind: "brand",
@@ -118,6 +150,17 @@ const MARKS: Record<string, Mark> = {
       {
         fill: "currentColor",
         d: "m31.669 19.175l-2.673-4.279l-.016-.026l-.211-.336a2.16 2.16 0 0 0-1.838-1.022l-4.306-.014l-.3.481l-5.146 8.235l-.284.456l2.156 3.444a2.15 2.15 0 0 0 1.843 1.023h6.035a2.19 2.19 0 0 0 1.842-1.02l.213-.34s.008-.01.01-.015l2.677-4.284c.44-.7.44-1.605 0-2.303zm-.816 1.792l-2.677 4.284l-.037.052a.363.363 0 0 1-.579-.054l-2.678-4.284a1.2 1.2 0 0 1-.137-.969c.03-.105.076-.21.135-.306l2.674-4.28l.006-.01a.34.34 0 0 1 .213-.154q.04-.01.071-.014h.03c.062 0 .215.02.31.176l2.674 4.278c.244.39.244.891 0 1.28zM23.758 8.823a2.19 2.19 0 0 0 0-2.303l-2.673-4.278l-.223-.36a2.16 2.16 0 0 0-1.844-1.02h-6.034c-.754 0-1.442.381-1.844 1.022L.333 19.178a2.16 2.16 0 0 0-.002 2.301L3.23 26.12c.4.64 1.088 1.02 1.842 1.02h6.035c.758 0 1.446-.381 1.844-1.022l.22-.35v-.004s.005-.006.005-.008l2.154-3.445l6.384-10.218l2.041-3.268zm-.63-1.151c0 .22-.062.443-.187.64L12.355 25.255a.36.36 0 0 1-.31.17a.36.36 0 0 1-.31-.17l-2.676-4.286a1.22 1.22 0 0 1 0-1.28L19.645 2.752a.36.36 0 0 1 .31-.173c.062 0 .215.018.313.175L22.94 7.03c.125.197.187.42.187.64",
+      },
+    ],
+  },
+  // Linear's brand kit draws the mark on a 100x100 grid.
+  linear: {
+    kind: "brand",
+    viewBox: "0 0 100 100",
+    paths: [
+      {
+        fill: "currentColor",
+        d: "M1.22541 61.5228c-.2225-.9485.90748-1.5459 1.59638-.857L39.3342 97.1782c.6889.6889.0915 1.8189-.857 1.5964C20.0515 94.4522 5.54779 79.9485 1.22541 61.5228ZM.00189135 46.8891c-.01764375.2833.08887215.5599.28957165.7606L52.3503 99.7085c.2007.2007.4773.3075.7606.2896 2.3692-.1476 4.6938-.46 6.9624-.9259.7645-.157 1.0301-1.0963.4782-1.6481L2.57595 39.4485c-.55186-.5519-1.49117-.2863-1.648174.4782-.465915 2.2686-.77832 4.5932-.92588465 6.9624ZM4.21093 29.7054c-.16649.3738-.08169.8106.20765 1.1l64.77602 64.776c.2894.2894.7262.3742 1.1.2077 1.7861-.7956 3.5171-1.6927 5.1855-2.684.5521-.328.6373-1.0867.1832-1.5407L8.43566 24.3367c-.45409-.4541-1.21271-.3689-1.54074.1832-.99132 1.6684-1.88843 3.3994-2.68399 5.1855ZM12.6587 18.074c-.3701-.3701-.393-.9637-.0443-1.3541C21.7795 6.45931 35.1114 0 49.9519 0 77.5927 0 100 22.4073 100 50.0481c0 14.8405-6.4593 28.1724-16.7199 37.3375-.3903.3487-.984.3258-1.3542-.0443L12.6587 18.074Z",
       },
     ],
   },
@@ -179,6 +222,9 @@ const ALIASES: Record<string, string> = {
   "google-sheets": "google_sheets",
   "google-drive": "google_drive",
   "google-docs": "google_docs",
+  "google-slides": "google_slides",
+  "google-tasks": "google_tasks",
+  "google-chat": "google_chat",
 };
 
 const FALLBACK: GlyphMark = { kind: "glyph", icon: Plug };

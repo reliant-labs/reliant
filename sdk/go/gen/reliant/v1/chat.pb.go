@@ -327,6 +327,9 @@ const (
 	DisplayStyle_DISPLAY_STYLE_WARNING     DisplayStyle = 2
 	DisplayStyle_DISPLAY_STYLE_SUCCESS     DisplayStyle = 3
 	DisplayStyle_DISPLAY_STYLE_HIDDEN      DisplayStyle = 4
+	// Shown in the transcript, never sent to a model: a voice call's spoken
+	// turns (AppendVoiceTranscript). The inverse of HIDDEN.
+	DisplayStyle_DISPLAY_STYLE_TRANSCRIPT DisplayStyle = 5
 )
 
 // Enum value maps for DisplayStyle.
@@ -337,6 +340,7 @@ var (
 		2: "DISPLAY_STYLE_WARNING",
 		3: "DISPLAY_STYLE_SUCCESS",
 		4: "DISPLAY_STYLE_HIDDEN",
+		5: "DISPLAY_STYLE_TRANSCRIPT",
 	}
 	DisplayStyle_value = map[string]int32{
 		"DISPLAY_STYLE_UNSPECIFIED": 0,
@@ -344,6 +348,7 @@ var (
 		"DISPLAY_STYLE_WARNING":     2,
 		"DISPLAY_STYLE_SUCCESS":     3,
 		"DISPLAY_STYLE_HIDDEN":      4,
+		"DISPLAY_STYLE_TRANSCRIPT":  5,
 	}
 )
 
@@ -396,6 +401,11 @@ const (
 	// to AGENT_MESSAGE_KIND_MESSAGE, which is between a parent and its own
 	// sub-agent. The sender thread is that run's main thread, in another chat.
 	AgentMessageKind_AGENT_MESSAGE_KIND_RUN_MESSAGE AgentMessageKind = 6
+	// The result of a wait the thread's agent registered (wait_for): its
+	// condition held, or it timed out. The server writes it; the sender is the
+	// thread itself, and the transcript shows it as a notice, never as the
+	// human's.
+	AgentMessageKind_AGENT_MESSAGE_KIND_WAIT_RESULT AgentMessageKind = 7
 )
 
 // Enum value maps for AgentMessageKind.
@@ -408,6 +418,7 @@ var (
 		4: "AGENT_MESSAGE_KIND_FAILED",
 		5: "AGENT_MESSAGE_KIND_HUMAN_MESSAGE",
 		6: "AGENT_MESSAGE_KIND_RUN_MESSAGE",
+		7: "AGENT_MESSAGE_KIND_WAIT_RESULT",
 	}
 	AgentMessageKind_value = map[string]int32{
 		"AGENT_MESSAGE_KIND_UNSPECIFIED":   0,
@@ -417,6 +428,7 @@ var (
 		"AGENT_MESSAGE_KIND_FAILED":        4,
 		"AGENT_MESSAGE_KIND_HUMAN_MESSAGE": 5,
 		"AGENT_MESSAGE_KIND_RUN_MESSAGE":   6,
+		"AGENT_MESSAGE_KIND_WAIT_RESULT":   7,
 	}
 )
 
@@ -798,6 +810,109 @@ func (ToolBodyMode) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{11}
 }
 
+// ChatKindFilter narrows a chat list to phone chats (Chat.phone_chat) or to
+// everything but them.
+type ChatKindFilter int32
+
+const (
+	// Both kinds.
+	ChatKindFilter_CHAT_KIND_FILTER_UNSPECIFIED ChatKindFilter = 0
+	// Text chats only: no phone chats.
+	ChatKindFilter_CHAT_KIND_FILTER_TEXT ChatKindFilter = 1
+	// Phone chats only.
+	ChatKindFilter_CHAT_KIND_FILTER_PHONE ChatKindFilter = 2
+)
+
+// Enum value maps for ChatKindFilter.
+var (
+	ChatKindFilter_name = map[int32]string{
+		0: "CHAT_KIND_FILTER_UNSPECIFIED",
+		1: "CHAT_KIND_FILTER_TEXT",
+		2: "CHAT_KIND_FILTER_PHONE",
+	}
+	ChatKindFilter_value = map[string]int32{
+		"CHAT_KIND_FILTER_UNSPECIFIED": 0,
+		"CHAT_KIND_FILTER_TEXT":        1,
+		"CHAT_KIND_FILTER_PHONE":       2,
+	}
+)
+
+func (x ChatKindFilter) Enum() *ChatKindFilter {
+	p := new(ChatKindFilter)
+	*p = x
+	return p
+}
+
+func (x ChatKindFilter) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ChatKindFilter) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_chat_proto_enumTypes[12].Descriptor()
+}
+
+func (ChatKindFilter) Type() protoreflect.EnumType {
+	return &file_reliant_v1_chat_proto_enumTypes[12]
+}
+
+func (x ChatKindFilter) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ChatKindFilter.Descriptor instead.
+func (ChatKindFilter) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{12}
+}
+
+type VoiceSpeaker int32
+
+const (
+	VoiceSpeaker_VOICE_SPEAKER_UNSPECIFIED VoiceSpeaker = 0
+	VoiceSpeaker_VOICE_SPEAKER_PERSON      VoiceSpeaker = 1 // saved as role USER
+	VoiceSpeaker_VOICE_SPEAKER_AGENT       VoiceSpeaker = 2 // saved as role ASSISTANT
+)
+
+// Enum value maps for VoiceSpeaker.
+var (
+	VoiceSpeaker_name = map[int32]string{
+		0: "VOICE_SPEAKER_UNSPECIFIED",
+		1: "VOICE_SPEAKER_PERSON",
+		2: "VOICE_SPEAKER_AGENT",
+	}
+	VoiceSpeaker_value = map[string]int32{
+		"VOICE_SPEAKER_UNSPECIFIED": 0,
+		"VOICE_SPEAKER_PERSON":      1,
+		"VOICE_SPEAKER_AGENT":       2,
+	}
+)
+
+func (x VoiceSpeaker) Enum() *VoiceSpeaker {
+	p := new(VoiceSpeaker)
+	*p = x
+	return p
+}
+
+func (x VoiceSpeaker) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (VoiceSpeaker) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_chat_proto_enumTypes[13].Descriptor()
+}
+
+func (VoiceSpeaker) Type() protoreflect.EnumType {
+	return &file_reliant_v1_chat_proto_enumTypes[13]
+}
+
+func (x VoiceSpeaker) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use VoiceSpeaker.Descriptor instead.
+func (VoiceSpeaker) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{13}
+}
+
 // RecoveryType indicates what kind of resume/recovery happened
 type RecoveryType int32
 
@@ -835,11 +950,11 @@ func (x RecoveryType) String() string {
 }
 
 func (RecoveryType) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_chat_proto_enumTypes[12].Descriptor()
+	return file_reliant_v1_chat_proto_enumTypes[14].Descriptor()
 }
 
 func (RecoveryType) Type() protoreflect.EnumType {
-	return &file_reliant_v1_chat_proto_enumTypes[12]
+	return &file_reliant_v1_chat_proto_enumTypes[14]
 }
 
 func (x RecoveryType) Number() protoreflect.EnumNumber {
@@ -848,7 +963,7 @@ func (x RecoveryType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RecoveryType.Descriptor instead.
 func (RecoveryType) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{14}
 }
 
 // WorkflowExecutionView selects how much step history GetWorkflowExecutions
@@ -899,11 +1014,11 @@ func (x WorkflowExecutionView) String() string {
 }
 
 func (WorkflowExecutionView) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_chat_proto_enumTypes[13].Descriptor()
+	return file_reliant_v1_chat_proto_enumTypes[15].Descriptor()
 }
 
 func (WorkflowExecutionView) Type() protoreflect.EnumType {
-	return &file_reliant_v1_chat_proto_enumTypes[13]
+	return &file_reliant_v1_chat_proto_enumTypes[15]
 }
 
 func (x WorkflowExecutionView) Number() protoreflect.EnumNumber {
@@ -912,7 +1027,7 @@ func (x WorkflowExecutionView) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkflowExecutionView.Descriptor instead.
 func (WorkflowExecutionView) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{15}
 }
 
 type ProviderPolicy_OnLimit int32
@@ -948,11 +1063,11 @@ func (x ProviderPolicy_OnLimit) String() string {
 }
 
 func (ProviderPolicy_OnLimit) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_chat_proto_enumTypes[14].Descriptor()
+	return file_reliant_v1_chat_proto_enumTypes[16].Descriptor()
 }
 
 func (ProviderPolicy_OnLimit) Type() protoreflect.EnumType {
-	return &file_reliant_v1_chat_proto_enumTypes[14]
+	return &file_reliant_v1_chat_proto_enumTypes[16]
 }
 
 func (x ProviderPolicy_OnLimit) Number() protoreflect.EnumNumber {
@@ -1003,11 +1118,11 @@ func (x ProviderPolicy_Funding) String() string {
 }
 
 func (ProviderPolicy_Funding) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_chat_proto_enumTypes[15].Descriptor()
+	return file_reliant_v1_chat_proto_enumTypes[17].Descriptor()
 }
 
 func (ProviderPolicy_Funding) Type() protoreflect.EnumType {
-	return &file_reliant_v1_chat_proto_enumTypes[15]
+	return &file_reliant_v1_chat_proto_enumTypes[17]
 }
 
 func (x ProviderPolicy_Funding) Number() protoreflect.EnumNumber {
@@ -1502,8 +1617,12 @@ type Chat struct {
 	GeneralChat bool `protobuf:"varint,50,opt,name=general_chat,json=generalChat,proto3" json:"general_chat,omitempty"`
 	// The general chat this project chat was copied from, if it still exists.
 	SourceGeneralChatId *string `protobuf:"bytes,51,opt,name=source_general_chat_id,json=sourceGeneralChatId,proto3,oneof" json:"source_general_chat_id,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// True for a phone chat: one a voice call started, listed under Phone. Fixed
+	// when the chat is created. A branch of a phone chat, and its copy into a
+	// project (ContinueChatInProject), are text chats.
+	PhoneChat     bool `protobuf:"varint,52,opt,name=phone_chat,json=phoneChat,proto3" json:"phone_chat,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Chat) Reset() {
@@ -1807,6 +1926,13 @@ func (x *Chat) GetSourceGeneralChatId() string {
 		return *x.SourceGeneralChatId
 	}
 	return ""
+}
+
+func (x *Chat) GetPhoneChat() bool {
+	if x != nil {
+		return x.PhoneChat
+	}
+	return false
 }
 
 // ChatSelection is the server-side record of what the composer chose for a chat.
@@ -2779,7 +2905,14 @@ type StartChatRequest struct {
 	// is not the chosen primary.
 	ProjectGroupId *string `protobuf:"bytes,26,opt,name=project_group_id,json=projectGroupId,proto3,oneof" json:"project_group_id,omitempty"`
 	// Start a project-free general conversation, without a machine.
-	GeneralChat   bool `protobuf:"varint,27,opt,name=general_chat,json=generalChat,proto3" json:"general_chat,omitempty"`
+	GeneralChat bool `protobuf:"varint,27,opt,name=general_chat,json=generalChat,proto3" json:"general_chat,omitempty"`
+	// Start a phone chat (Chat.phone_chat): a voice call's own chat. It goes with
+	// general_chat for a call without a project. INVALID_ARGUMENT with chat_id
+	// (an existing chat keeps what it is), builder_test or cli_run.
+	//
+	// The server also sets it on a start whose only message is the fixed one
+	// apps released before this field send when a call begins.
+	PhoneChat     bool `protobuf:"varint,28,opt,name=phone_chat,json=phoneChat,proto3" json:"phone_chat,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2950,6 +3083,13 @@ func (x *StartChatRequest) GetProjectGroupId() string {
 func (x *StartChatRequest) GetGeneralChat() bool {
 	if x != nil {
 		return x.GeneralChat
+	}
+	return false
+}
+
+func (x *StartChatRequest) GetPhoneChat() bool {
+	if x != nil {
+		return x.PhoneChat
 	}
 	return false
 }
@@ -3317,7 +3457,27 @@ type ListChatsRequest struct {
 	// the caller, so an id that is not the caller's contributes nothing. At
 	// most 200 ids, none of them empty (INVALID_ARGUMENT otherwise).
 	// main_worktrees then holds the main workspace of each listed project.
-	ProjectIds    []string `protobuf:"bytes,6,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"`
+	ProjectIds []string `protobuf:"bytes,6,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"`
+	// List only the chats started on this project group
+	// (Chat.project_group_id): the sidebar's section of a group. A group chat
+	// lives under its group, wherever its primary project (Chat.project_id)
+	// is, so this lists by the group the chat records, not by the group's
+	// members today. Still only the caller's own chats, and still narrowed by
+	// org_id and app_name when they are set; a group id the caller cannot see
+	// lists nothing of anyone else's. It cannot be combined with project_id
+	// or project_ids (INVALID_ARGUMENT): a group chat's primary project is a
+	// v1 compatibility detail, not a scope. An empty id is the same as unset.
+	// main_worktrees then holds the main workspace of each listed chat's
+	// project (Chat.project_id), so its rows group like any other list's.
+	ProjectGroupId *string `protobuf:"bytes,7,opt,name=project_group_id,json=projectGroupId,proto3,oneof" json:"project_group_id,omitempty"`
+	// Which kind of chat to list. Unset lists both, as before this field
+	// existed. It applies before the limit, so phone chats never push text
+	// chats off a page.
+	Kind ChatKindFilter `protobuf:"varint,8,opt,name=kind,proto3,enum=reliant.v1.ChatKindFilter" json:"kind,omitempty"`
+	// The previous response's next_page_token, sent with the same filters.
+	// Unset lists from the start; one this server did not make is
+	// INVALID_ARGUMENT.
+	PageToken     *string `protobuf:"bytes,9,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3387,6 +3547,27 @@ func (x *ListChatsRequest) GetProjectIds() []string {
 	return nil
 }
 
+func (x *ListChatsRequest) GetProjectGroupId() string {
+	if x != nil && x.ProjectGroupId != nil {
+		return *x.ProjectGroupId
+	}
+	return ""
+}
+
+func (x *ListChatsRequest) GetKind() ChatKindFilter {
+	if x != nil {
+		return x.Kind
+	}
+	return ChatKindFilter_CHAT_KIND_FILTER_UNSPECIFIED
+}
+
+func (x *ListChatsRequest) GetPageToken() string {
+	if x != nil && x.PageToken != nil {
+		return *x.PageToken
+	}
+	return ""
+}
+
 // ListChatsResponse returns the list of chats
 type ListChatsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3401,6 +3582,15 @@ type ListChatsResponse struct {
 	// no chat runs there. A project with no main worktree row yet has no entry.
 	// Each carries its project_id.
 	MainWorktrees []*WorktreeSummary `protobuf:"bytes,5,rep,name=main_worktrees,json=mainWorktrees,proto3" json:"main_worktrees,omitempty"`
+	// Set when there are more chats: send it back as page_token. Empty on the
+	// last page.
+	//
+	// Pages run from the most recently active chat to the least (last_active,
+	// then id). A chat that becomes active while a client pages moves above the
+	// pages still to come, so the last pages list the chats active since the
+	// first one: every chat is returned at least once. One may come twice; keep
+	// the later copy. A page can be short, or empty, before the last.
+	NextPageToken string `protobuf:"bytes,6,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3461,6 +3651,13 @@ func (x *ListChatsResponse) GetMainWorktrees() []*WorktreeSummary {
 		return x.MainWorktrees
 	}
 	return nil
+}
+
+func (x *ListChatsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
 }
 
 // GetChatRequest retrieves a chat by ID
@@ -3955,8 +4152,8 @@ func (x *DeleteChatResponse) GetPermanentlyDeleted() bool {
 // (RunService.ListRuns query).
 type SearchChatsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The project to search. Empty searches every project the caller owns; each
-	// result carries its project_id.
+	// The project to search. Empty (and no project_ids) searches every project
+	// the caller owns; each result carries its project_id.
 	ProjectId string `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Query     string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"` // Search query
 	Limit     *int32 `protobuf:"varint,3,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
@@ -3964,7 +4161,23 @@ type SearchChatsRequest struct {
 	// live member of (PERMISSION_DENIED otherwise). Chats created before orgs
 	// are searched with the caller's default org. Unset searches every chat
 	// the caller owns, in any org, as before this field existed.
-	OrgId         *string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	OrgId *string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	// Search several projects at once, as ListChatsRequest.project_ids lists
+	// them: the projects searched are the union of project_id and project_ids,
+	// and with both empty every project is searched, as before this field
+	// existed. Still only the caller's chats. At most 200 ids, none of them
+	// empty (INVALID_ARGUMENT otherwise).
+	ProjectIds []string `protobuf:"bytes,5,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"`
+	// Search only the chats started on this project group
+	// (Chat.project_group_id), with ListChatsRequest.project_group_id's
+	// semantics: by the group the chat records, whatever its primary project
+	// (Chat.project_id); still only the caller's chats, still narrowed by
+	// org_id; a group id the caller cannot see finds nothing of anyone
+	// else's. It cannot be combined with project_id or project_ids
+	// (INVALID_ARGUMENT). An empty id is the same as unset.
+	ProjectGroupId *string `protobuf:"bytes,6,opt,name=project_group_id,json=projectGroupId,proto3,oneof" json:"project_group_id,omitempty"`
+	// Which kind of chat to search. Unset searches both.
+	Kind          ChatKindFilter `protobuf:"varint,7,opt,name=kind,proto3,enum=reliant.v1.ChatKindFilter" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4025,6 +4238,27 @@ func (x *SearchChatsRequest) GetOrgId() string {
 		return *x.OrgId
 	}
 	return ""
+}
+
+func (x *SearchChatsRequest) GetProjectIds() []string {
+	if x != nil {
+		return x.ProjectIds
+	}
+	return nil
+}
+
+func (x *SearchChatsRequest) GetProjectGroupId() string {
+	if x != nil && x.ProjectGroupId != nil {
+		return *x.ProjectGroupId
+	}
+	return ""
+}
+
+func (x *SearchChatsRequest) GetKind() ChatKindFilter {
+	if x != nil {
+		return x.Kind
+	}
+	return ChatKindFilter_CHAT_KIND_FILTER_UNSPECIFIED
 }
 
 // SearchChatsResponse returns matching chats
@@ -4100,7 +4334,9 @@ type ListArchivedChatsRequest struct {
 	// Continues a previous response's next_page_token. Opaque. Pages are
 	// ordered most recently updated first, keyset on (updated time, id), so a
 	// chat archived mid-pagination can neither repeat nor be skipped.
-	PageToken     *string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
+	PageToken *string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
+	// Which kind of chat to list. Unset lists both.
+	Kind          ChatKindFilter `protobuf:"varint,4,opt,name=kind,proto3,enum=reliant.v1.ChatKindFilter" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4154,6 +4390,13 @@ func (x *ListArchivedChatsRequest) GetPageToken() string {
 		return *x.PageToken
 	}
 	return ""
+}
+
+func (x *ListArchivedChatsRequest) GetKind() ChatKindFilter {
+	if x != nil {
+		return x.Kind
+	}
+	return ChatKindFilter_CHAT_KIND_FILTER_UNSPECIFIED
 }
 
 // ListArchivedChatsResponse returns archived chats with worktree info
@@ -4453,6 +4696,173 @@ func (x *SendMessageResponse) GetQueued() bool {
 	return false
 }
 
+type VoiceTranscriptTurn struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Client-chosen UUID naming this turn; a repeat saves nothing again.
+	ClientTurnId string       `protobuf:"bytes,1,opt,name=client_turn_id,json=clientTurnId,proto3" json:"client_turn_id,omitempty"`
+	Speaker      VoiceSpeaker `protobuf:"varint,2,opt,name=speaker,proto3,enum=reliant.v1.VoiceSpeaker" json:"speaker,omitempty"`
+	// What was said. For an agent turn the person cut off, what they heard.
+	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// The person interrupted the agent mid-reply (agent turns only).
+	Cut           bool `protobuf:"varint,4,opt,name=cut,proto3" json:"cut,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VoiceTranscriptTurn) Reset() {
+	*x = VoiceTranscriptTurn{}
+	mi := &file_reliant_v1_chat_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VoiceTranscriptTurn) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VoiceTranscriptTurn) ProtoMessage() {}
+
+func (x *VoiceTranscriptTurn) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_chat_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VoiceTranscriptTurn.ProtoReflect.Descriptor instead.
+func (*VoiceTranscriptTurn) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *VoiceTranscriptTurn) GetClientTurnId() string {
+	if x != nil {
+		return x.ClientTurnId
+	}
+	return ""
+}
+
+func (x *VoiceTranscriptTurn) GetSpeaker() VoiceSpeaker {
+	if x != nil {
+		return x.Speaker
+	}
+	return VoiceSpeaker_VOICE_SPEAKER_UNSPECIFIED
+}
+
+func (x *VoiceTranscriptTurn) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *VoiceTranscriptTurn) GetCut() bool {
+	if x != nil {
+		return x.Cut
+	}
+	return false
+}
+
+type AppendVoiceTranscriptRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChatId        string                 `protobuf:"bytes,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	Turns         []*VoiceTranscriptTurn `protobuf:"bytes,2,rep,name=turns,proto3" json:"turns,omitempty"` // 1..50, in spoken order
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AppendVoiceTranscriptRequest) Reset() {
+	*x = AppendVoiceTranscriptRequest{}
+	mi := &file_reliant_v1_chat_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AppendVoiceTranscriptRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AppendVoiceTranscriptRequest) ProtoMessage() {}
+
+func (x *AppendVoiceTranscriptRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_chat_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AppendVoiceTranscriptRequest.ProtoReflect.Descriptor instead.
+func (*AppendVoiceTranscriptRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *AppendVoiceTranscriptRequest) GetChatId() string {
+	if x != nil {
+		return x.ChatId
+	}
+	return ""
+}
+
+func (x *AppendVoiceTranscriptRequest) GetTurns() []*VoiceTranscriptTurn {
+	if x != nil {
+		return x.Turns
+	}
+	return nil
+}
+
+type AppendVoiceTranscriptResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MessageIds    []string               `protobuf:"bytes,1,rep,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"` // one per turn, in request order (the existing row on a repeat)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AppendVoiceTranscriptResponse) Reset() {
+	*x = AppendVoiceTranscriptResponse{}
+	mi := &file_reliant_v1_chat_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AppendVoiceTranscriptResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AppendVoiceTranscriptResponse) ProtoMessage() {}
+
+func (x *AppendVoiceTranscriptResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_chat_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AppendVoiceTranscriptResponse.ProtoReflect.Descriptor instead.
+func (*AppendVoiceTranscriptResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *AppendVoiceTranscriptResponse) GetMessageIds() []string {
+	if x != nil {
+		return x.MessageIds
+	}
+	return nil
+}
+
 // SendAgentMessageRequest queues a human message into a specific running
 // thread's mailbox (agent_messages), delivered at that thread's next loop
 // step boundary. Unlike SendMessage, this never touches workflow/pause
@@ -4477,7 +4887,7 @@ type SendAgentMessageRequest struct {
 
 func (x *SendAgentMessageRequest) Reset() {
 	*x = SendAgentMessageRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[39]
+	mi := &file_reliant_v1_chat_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4489,7 +4899,7 @@ func (x *SendAgentMessageRequest) String() string {
 func (*SendAgentMessageRequest) ProtoMessage() {}
 
 func (x *SendAgentMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[39]
+	mi := &file_reliant_v1_chat_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4502,7 +4912,7 @@ func (x *SendAgentMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendAgentMessageRequest.ProtoReflect.Descriptor instead.
 func (*SendAgentMessageRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{39}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *SendAgentMessageRequest) GetChatId() string {
@@ -4553,7 +4963,7 @@ type SendAgentMessageResponse struct {
 
 func (x *SendAgentMessageResponse) Reset() {
 	*x = SendAgentMessageResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[40]
+	mi := &file_reliant_v1_chat_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4565,7 +4975,7 @@ func (x *SendAgentMessageResponse) String() string {
 func (*SendAgentMessageResponse) ProtoMessage() {}
 
 func (x *SendAgentMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[40]
+	mi := &file_reliant_v1_chat_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4578,7 +4988,7 @@ func (x *SendAgentMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendAgentMessageResponse.ProtoReflect.Descriptor instead.
 func (*SendAgentMessageResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{40}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *SendAgentMessageResponse) GetSuccess() bool {
@@ -4607,7 +5017,7 @@ type ListQueuedAgentMessagesRequest struct {
 
 func (x *ListQueuedAgentMessagesRequest) Reset() {
 	*x = ListQueuedAgentMessagesRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[41]
+	mi := &file_reliant_v1_chat_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4619,7 +5029,7 @@ func (x *ListQueuedAgentMessagesRequest) String() string {
 func (*ListQueuedAgentMessagesRequest) ProtoMessage() {}
 
 func (x *ListQueuedAgentMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[41]
+	mi := &file_reliant_v1_chat_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4632,7 +5042,7 @@ func (x *ListQueuedAgentMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQueuedAgentMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListQueuedAgentMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{41}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListQueuedAgentMessagesRequest) GetChatId() string {
@@ -4665,7 +5075,7 @@ type QueuedAgentMessage struct {
 
 func (x *QueuedAgentMessage) Reset() {
 	*x = QueuedAgentMessage{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[42]
+	mi := &file_reliant_v1_chat_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4677,7 +5087,7 @@ func (x *QueuedAgentMessage) String() string {
 func (*QueuedAgentMessage) ProtoMessage() {}
 
 func (x *QueuedAgentMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[42]
+	mi := &file_reliant_v1_chat_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4690,7 +5100,7 @@ func (x *QueuedAgentMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueuedAgentMessage.ProtoReflect.Descriptor instead.
 func (*QueuedAgentMessage) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{42}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *QueuedAgentMessage) GetId() string {
@@ -4738,7 +5148,7 @@ type ListQueuedAgentMessagesResponse struct {
 
 func (x *ListQueuedAgentMessagesResponse) Reset() {
 	*x = ListQueuedAgentMessagesResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[43]
+	mi := &file_reliant_v1_chat_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4750,7 +5160,7 @@ func (x *ListQueuedAgentMessagesResponse) String() string {
 func (*ListQueuedAgentMessagesResponse) ProtoMessage() {}
 
 func (x *ListQueuedAgentMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[43]
+	mi := &file_reliant_v1_chat_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4763,7 +5173,7 @@ func (x *ListQueuedAgentMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQueuedAgentMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListQueuedAgentMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{43}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ListQueuedAgentMessagesResponse) GetMessages() []*QueuedAgentMessage {
@@ -4784,7 +5194,7 @@ type CancelQueuedAgentMessageRequest struct {
 
 func (x *CancelQueuedAgentMessageRequest) Reset() {
 	*x = CancelQueuedAgentMessageRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[44]
+	mi := &file_reliant_v1_chat_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4796,7 +5206,7 @@ func (x *CancelQueuedAgentMessageRequest) String() string {
 func (*CancelQueuedAgentMessageRequest) ProtoMessage() {}
 
 func (x *CancelQueuedAgentMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[44]
+	mi := &file_reliant_v1_chat_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4809,7 +5219,7 @@ func (x *CancelQueuedAgentMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelQueuedAgentMessageRequest.ProtoReflect.Descriptor instead.
 func (*CancelQueuedAgentMessageRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{44}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *CancelQueuedAgentMessageRequest) GetChatId() string {
@@ -4839,7 +5249,7 @@ type CancelQueuedAgentMessageResponse struct {
 
 func (x *CancelQueuedAgentMessageResponse) Reset() {
 	*x = CancelQueuedAgentMessageResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[45]
+	mi := &file_reliant_v1_chat_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4851,7 +5261,7 @@ func (x *CancelQueuedAgentMessageResponse) String() string {
 func (*CancelQueuedAgentMessageResponse) ProtoMessage() {}
 
 func (x *CancelQueuedAgentMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[45]
+	mi := &file_reliant_v1_chat_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4864,7 +5274,7 @@ func (x *CancelQueuedAgentMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelQueuedAgentMessageResponse.ProtoReflect.Descriptor instead.
 func (*CancelQueuedAgentMessageResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{45}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *CancelQueuedAgentMessageResponse) GetSuccess() bool {
@@ -4894,7 +5304,7 @@ type InterruptThreadRequest struct {
 
 func (x *InterruptThreadRequest) Reset() {
 	*x = InterruptThreadRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[46]
+	mi := &file_reliant_v1_chat_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4906,7 +5316,7 @@ func (x *InterruptThreadRequest) String() string {
 func (*InterruptThreadRequest) ProtoMessage() {}
 
 func (x *InterruptThreadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[46]
+	mi := &file_reliant_v1_chat_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4919,7 +5329,7 @@ func (x *InterruptThreadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterruptThreadRequest.ProtoReflect.Descriptor instead.
 func (*InterruptThreadRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{46}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *InterruptThreadRequest) GetChatId() string {
@@ -4954,7 +5364,7 @@ type InterruptThreadResponse struct {
 
 func (x *InterruptThreadResponse) Reset() {
 	*x = InterruptThreadResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[47]
+	mi := &file_reliant_v1_chat_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4966,7 +5376,7 @@ func (x *InterruptThreadResponse) String() string {
 func (*InterruptThreadResponse) ProtoMessage() {}
 
 func (x *InterruptThreadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[47]
+	mi := &file_reliant_v1_chat_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4979,7 +5389,7 @@ func (x *InterruptThreadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterruptThreadResponse.ProtoReflect.Descriptor instead.
 func (*InterruptThreadResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{47}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *InterruptThreadResponse) GetCancelledToolCalls() int32 {
@@ -5024,7 +5434,7 @@ type ListMessagesRequest struct {
 
 func (x *ListMessagesRequest) Reset() {
 	*x = ListMessagesRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[48]
+	mi := &file_reliant_v1_chat_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5036,7 +5446,7 @@ func (x *ListMessagesRequest) String() string {
 func (*ListMessagesRequest) ProtoMessage() {}
 
 func (x *ListMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[48]
+	mi := &file_reliant_v1_chat_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5049,7 +5459,7 @@ func (x *ListMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{48}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ListMessagesRequest) GetChatId() string {
@@ -5104,7 +5514,7 @@ type ListMessagesResponse struct {
 
 func (x *ListMessagesResponse) Reset() {
 	*x = ListMessagesResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[49]
+	mi := &file_reliant_v1_chat_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5116,7 +5526,7 @@ func (x *ListMessagesResponse) String() string {
 func (*ListMessagesResponse) ProtoMessage() {}
 
 func (x *ListMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[49]
+	mi := &file_reliant_v1_chat_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5129,7 +5539,7 @@ func (x *ListMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{49}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ListMessagesResponse) GetMessages() []*Message {
@@ -5181,7 +5591,7 @@ type ChatErrorUpdate struct {
 
 func (x *ChatErrorUpdate) Reset() {
 	*x = ChatErrorUpdate{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[50]
+	mi := &file_reliant_v1_chat_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5193,7 +5603,7 @@ func (x *ChatErrorUpdate) String() string {
 func (*ChatErrorUpdate) ProtoMessage() {}
 
 func (x *ChatErrorUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[50]
+	mi := &file_reliant_v1_chat_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5206,7 +5616,7 @@ func (x *ChatErrorUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatErrorUpdate.ProtoReflect.Descriptor instead.
 func (*ChatErrorUpdate) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{50}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ChatErrorUpdate) GetEntityId() string {
@@ -5250,7 +5660,7 @@ type GetToolResultRequest struct {
 
 func (x *GetToolResultRequest) Reset() {
 	*x = GetToolResultRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[51]
+	mi := &file_reliant_v1_chat_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5262,7 +5672,7 @@ func (x *GetToolResultRequest) String() string {
 func (*GetToolResultRequest) ProtoMessage() {}
 
 func (x *GetToolResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[51]
+	mi := &file_reliant_v1_chat_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5275,7 +5685,7 @@ func (x *GetToolResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetToolResultRequest.ProtoReflect.Descriptor instead.
 func (*GetToolResultRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{51}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GetToolResultRequest) GetChatId() string {
@@ -5305,7 +5715,7 @@ type GetToolResultResponse struct {
 
 func (x *GetToolResultResponse) Reset() {
 	*x = GetToolResultResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[52]
+	mi := &file_reliant_v1_chat_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5317,7 +5727,7 @@ func (x *GetToolResultResponse) String() string {
 func (*GetToolResultResponse) ProtoMessage() {}
 
 func (x *GetToolResultResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[52]
+	mi := &file_reliant_v1_chat_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5330,7 +5740,7 @@ func (x *GetToolResultResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetToolResultResponse.ProtoReflect.Descriptor instead.
 func (*GetToolResultResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{52}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *GetToolResultResponse) GetToolCallId() string {
@@ -5377,7 +5787,7 @@ type GetContentBlockBodiesRequest struct {
 
 func (x *GetContentBlockBodiesRequest) Reset() {
 	*x = GetContentBlockBodiesRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[53]
+	mi := &file_reliant_v1_chat_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5389,7 +5799,7 @@ func (x *GetContentBlockBodiesRequest) String() string {
 func (*GetContentBlockBodiesRequest) ProtoMessage() {}
 
 func (x *GetContentBlockBodiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[53]
+	mi := &file_reliant_v1_chat_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5402,7 +5812,7 @@ func (x *GetContentBlockBodiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetContentBlockBodiesRequest.ProtoReflect.Descriptor instead.
 func (*GetContentBlockBodiesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{53}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *GetContentBlockBodiesRequest) GetChatId() string {
@@ -5441,7 +5851,7 @@ type ContentBlockBody struct {
 
 func (x *ContentBlockBody) Reset() {
 	*x = ContentBlockBody{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[54]
+	mi := &file_reliant_v1_chat_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5453,7 +5863,7 @@ func (x *ContentBlockBody) String() string {
 func (*ContentBlockBody) ProtoMessage() {}
 
 func (x *ContentBlockBody) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[54]
+	mi := &file_reliant_v1_chat_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5466,7 +5876,7 @@ func (x *ContentBlockBody) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContentBlockBody.ProtoReflect.Descriptor instead.
 func (*ContentBlockBody) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{54}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ContentBlockBody) GetBlockId() string {
@@ -5519,7 +5929,7 @@ type GetContentBlockBodiesResponse struct {
 
 func (x *GetContentBlockBodiesResponse) Reset() {
 	*x = GetContentBlockBodiesResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[55]
+	mi := &file_reliant_v1_chat_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5531,7 +5941,7 @@ func (x *GetContentBlockBodiesResponse) String() string {
 func (*GetContentBlockBodiesResponse) ProtoMessage() {}
 
 func (x *GetContentBlockBodiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[55]
+	mi := &file_reliant_v1_chat_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5544,7 +5954,7 @@ func (x *GetContentBlockBodiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetContentBlockBodiesResponse.ProtoReflect.Descriptor instead.
 func (*GetContentBlockBodiesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{55}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *GetContentBlockBodiesResponse) GetBodies() []*ContentBlockBody {
@@ -5579,7 +5989,7 @@ type UpdateChatStateRequest struct {
 
 func (x *UpdateChatStateRequest) Reset() {
 	*x = UpdateChatStateRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[56]
+	mi := &file_reliant_v1_chat_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5591,7 +6001,7 @@ func (x *UpdateChatStateRequest) String() string {
 func (*UpdateChatStateRequest) ProtoMessage() {}
 
 func (x *UpdateChatStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[56]
+	mi := &file_reliant_v1_chat_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5604,7 +6014,7 @@ func (x *UpdateChatStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateChatStateRequest.ProtoReflect.Descriptor instead.
 func (*UpdateChatStateRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{56}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *UpdateChatStateRequest) GetChatId() string {
@@ -5633,7 +6043,7 @@ type UpdateChatStateResponse struct {
 
 func (x *UpdateChatStateResponse) Reset() {
 	*x = UpdateChatStateResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[57]
+	mi := &file_reliant_v1_chat_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5645,7 +6055,7 @@ func (x *UpdateChatStateResponse) String() string {
 func (*UpdateChatStateResponse) ProtoMessage() {}
 
 func (x *UpdateChatStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[57]
+	mi := &file_reliant_v1_chat_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5658,7 +6068,7 @@ func (x *UpdateChatStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateChatStateResponse.ProtoReflect.Descriptor instead.
 func (*UpdateChatStateResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{57}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *UpdateChatStateResponse) GetState() ChatState {
@@ -5692,7 +6102,7 @@ type TerminateChatRequest struct {
 
 func (x *TerminateChatRequest) Reset() {
 	*x = TerminateChatRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[58]
+	mi := &file_reliant_v1_chat_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5704,7 +6114,7 @@ func (x *TerminateChatRequest) String() string {
 func (*TerminateChatRequest) ProtoMessage() {}
 
 func (x *TerminateChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[58]
+	mi := &file_reliant_v1_chat_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5717,7 +6127,7 @@ func (x *TerminateChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminateChatRequest.ProtoReflect.Descriptor instead.
 func (*TerminateChatRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{58}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *TerminateChatRequest) GetChatId() string {
@@ -5738,7 +6148,7 @@ type TerminateChatResponse struct {
 
 func (x *TerminateChatResponse) Reset() {
 	*x = TerminateChatResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[59]
+	mi := &file_reliant_v1_chat_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5750,7 +6160,7 @@ func (x *TerminateChatResponse) String() string {
 func (*TerminateChatResponse) ProtoMessage() {}
 
 func (x *TerminateChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[59]
+	mi := &file_reliant_v1_chat_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5763,7 +6173,7 @@ func (x *TerminateChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminateChatResponse.ProtoReflect.Descriptor instead.
 func (*TerminateChatResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{59}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *TerminateChatResponse) GetSuccess() bool {
@@ -5790,7 +6200,7 @@ type PauseChatRequest struct {
 
 func (x *PauseChatRequest) Reset() {
 	*x = PauseChatRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[60]
+	mi := &file_reliant_v1_chat_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5802,7 +6212,7 @@ func (x *PauseChatRequest) String() string {
 func (*PauseChatRequest) ProtoMessage() {}
 
 func (x *PauseChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[60]
+	mi := &file_reliant_v1_chat_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5815,7 +6225,7 @@ func (x *PauseChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseChatRequest.ProtoReflect.Descriptor instead.
 func (*PauseChatRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{60}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *PauseChatRequest) GetChatId() string {
@@ -5836,7 +6246,7 @@ type PauseChatResponse struct {
 
 func (x *PauseChatResponse) Reset() {
 	*x = PauseChatResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[61]
+	mi := &file_reliant_v1_chat_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5848,7 +6258,7 @@ func (x *PauseChatResponse) String() string {
 func (*PauseChatResponse) ProtoMessage() {}
 
 func (x *PauseChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[61]
+	mi := &file_reliant_v1_chat_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5861,7 +6271,7 @@ func (x *PauseChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseChatResponse.ProtoReflect.Descriptor instead.
 func (*PauseChatResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{61}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *PauseChatResponse) GetSuccess() bool {
@@ -5888,7 +6298,7 @@ type ResumeChatRequest struct {
 
 func (x *ResumeChatRequest) Reset() {
 	*x = ResumeChatRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[62]
+	mi := &file_reliant_v1_chat_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5900,7 +6310,7 @@ func (x *ResumeChatRequest) String() string {
 func (*ResumeChatRequest) ProtoMessage() {}
 
 func (x *ResumeChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[62]
+	mi := &file_reliant_v1_chat_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5913,7 +6323,7 @@ func (x *ResumeChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeChatRequest.ProtoReflect.Descriptor instead.
 func (*ResumeChatRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{62}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *ResumeChatRequest) GetChatId() string {
@@ -5937,7 +6347,7 @@ type RetryUsageLimitWaitRequest struct {
 
 func (x *RetryUsageLimitWaitRequest) Reset() {
 	*x = RetryUsageLimitWaitRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[63]
+	mi := &file_reliant_v1_chat_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5949,7 +6359,7 @@ func (x *RetryUsageLimitWaitRequest) String() string {
 func (*RetryUsageLimitWaitRequest) ProtoMessage() {}
 
 func (x *RetryUsageLimitWaitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[63]
+	mi := &file_reliant_v1_chat_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5962,7 +6372,7 @@ func (x *RetryUsageLimitWaitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryUsageLimitWaitRequest.ProtoReflect.Descriptor instead.
 func (*RetryUsageLimitWaitRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{63}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *RetryUsageLimitWaitRequest) GetChatId() string {
@@ -5989,7 +6399,7 @@ type RetryUsageLimitWaitResponse struct {
 
 func (x *RetryUsageLimitWaitResponse) Reset() {
 	*x = RetryUsageLimitWaitResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[64]
+	mi := &file_reliant_v1_chat_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6001,7 +6411,7 @@ func (x *RetryUsageLimitWaitResponse) String() string {
 func (*RetryUsageLimitWaitResponse) ProtoMessage() {}
 
 func (x *RetryUsageLimitWaitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[64]
+	mi := &file_reliant_v1_chat_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6014,7 +6424,7 @@ func (x *RetryUsageLimitWaitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryUsageLimitWaitResponse.ProtoReflect.Descriptor instead.
 func (*RetryUsageLimitWaitResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{64}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *RetryUsageLimitWaitResponse) GetWoken() bool {
@@ -6041,7 +6451,7 @@ type ResumeChatResponse struct {
 
 func (x *ResumeChatResponse) Reset() {
 	*x = ResumeChatResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[65]
+	mi := &file_reliant_v1_chat_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6053,7 +6463,7 @@ func (x *ResumeChatResponse) String() string {
 func (*ResumeChatResponse) ProtoMessage() {}
 
 func (x *ResumeChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[65]
+	mi := &file_reliant_v1_chat_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6066,7 +6476,7 @@ func (x *ResumeChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeChatResponse.ProtoReflect.Descriptor instead.
 func (*ResumeChatResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{65}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *ResumeChatResponse) GetSuccess() bool {
@@ -6121,7 +6531,7 @@ type DismissChatRequest struct {
 
 func (x *DismissChatRequest) Reset() {
 	*x = DismissChatRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[66]
+	mi := &file_reliant_v1_chat_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6133,7 +6543,7 @@ func (x *DismissChatRequest) String() string {
 func (*DismissChatRequest) ProtoMessage() {}
 
 func (x *DismissChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[66]
+	mi := &file_reliant_v1_chat_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6146,7 +6556,7 @@ func (x *DismissChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DismissChatRequest.ProtoReflect.Descriptor instead.
 func (*DismissChatRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{66}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *DismissChatRequest) GetChatId() string {
@@ -6168,7 +6578,7 @@ type DismissChatResponse struct {
 
 func (x *DismissChatResponse) Reset() {
 	*x = DismissChatResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[67]
+	mi := &file_reliant_v1_chat_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6180,7 +6590,7 @@ func (x *DismissChatResponse) String() string {
 func (*DismissChatResponse) ProtoMessage() {}
 
 func (x *DismissChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[67]
+	mi := &file_reliant_v1_chat_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6193,7 +6603,7 @@ func (x *DismissChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DismissChatResponse.ProtoReflect.Descriptor instead.
 func (*DismissChatResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{67}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *DismissChatResponse) GetState() ChatState {
@@ -6227,7 +6637,7 @@ type MarkUnreadChatRequest struct {
 
 func (x *MarkUnreadChatRequest) Reset() {
 	*x = MarkUnreadChatRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[68]
+	mi := &file_reliant_v1_chat_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6239,7 +6649,7 @@ func (x *MarkUnreadChatRequest) String() string {
 func (*MarkUnreadChatRequest) ProtoMessage() {}
 
 func (x *MarkUnreadChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[68]
+	mi := &file_reliant_v1_chat_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6252,7 +6662,7 @@ func (x *MarkUnreadChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkUnreadChatRequest.ProtoReflect.Descriptor instead.
 func (*MarkUnreadChatRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{68}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *MarkUnreadChatRequest) GetChatId() string {
@@ -6274,7 +6684,7 @@ type MarkUnreadChatResponse struct {
 
 func (x *MarkUnreadChatResponse) Reset() {
 	*x = MarkUnreadChatResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[69]
+	mi := &file_reliant_v1_chat_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6286,7 +6696,7 @@ func (x *MarkUnreadChatResponse) String() string {
 func (*MarkUnreadChatResponse) ProtoMessage() {}
 
 func (x *MarkUnreadChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[69]
+	mi := &file_reliant_v1_chat_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6299,7 +6709,7 @@ func (x *MarkUnreadChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkUnreadChatResponse.ProtoReflect.Descriptor instead.
 func (*MarkUnreadChatResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{69}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *MarkUnreadChatResponse) GetState() ChatState {
@@ -6334,7 +6744,7 @@ type CompactChatRequest struct {
 
 func (x *CompactChatRequest) Reset() {
 	*x = CompactChatRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[70]
+	mi := &file_reliant_v1_chat_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6346,7 +6756,7 @@ func (x *CompactChatRequest) String() string {
 func (*CompactChatRequest) ProtoMessage() {}
 
 func (x *CompactChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[70]
+	mi := &file_reliant_v1_chat_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6359,7 +6769,7 @@ func (x *CompactChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactChatRequest.ProtoReflect.Descriptor instead.
 func (*CompactChatRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{70}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *CompactChatRequest) GetChatId() string {
@@ -6390,7 +6800,7 @@ type CompactChatResponse struct {
 
 func (x *CompactChatResponse) Reset() {
 	*x = CompactChatResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[71]
+	mi := &file_reliant_v1_chat_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6402,7 +6812,7 @@ func (x *CompactChatResponse) String() string {
 func (*CompactChatResponse) ProtoMessage() {}
 
 func (x *CompactChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[71]
+	mi := &file_reliant_v1_chat_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6415,7 +6825,7 @@ func (x *CompactChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactChatResponse.ProtoReflect.Descriptor instead.
 func (*CompactChatResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{71}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *CompactChatResponse) GetChatId() string {
@@ -6465,7 +6875,7 @@ type WorkspaceBranchContext struct {
 
 func (x *WorkspaceBranchContext) Reset() {
 	*x = WorkspaceBranchContext{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[72]
+	mi := &file_reliant_v1_chat_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6477,7 +6887,7 @@ func (x *WorkspaceBranchContext) String() string {
 func (*WorkspaceBranchContext) ProtoMessage() {}
 
 func (x *WorkspaceBranchContext) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[72]
+	mi := &file_reliant_v1_chat_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6490,7 +6900,7 @@ func (x *WorkspaceBranchContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceBranchContext.ProtoReflect.Descriptor instead.
 func (*WorkspaceBranchContext) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{72}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *WorkspaceBranchContext) GetSourceWorktreeId() string {
@@ -6536,7 +6946,7 @@ type BranchChatRequest struct {
 
 func (x *BranchChatRequest) Reset() {
 	*x = BranchChatRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[73]
+	mi := &file_reliant_v1_chat_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6548,7 +6958,7 @@ func (x *BranchChatRequest) String() string {
 func (*BranchChatRequest) ProtoMessage() {}
 
 func (x *BranchChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[73]
+	mi := &file_reliant_v1_chat_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6561,7 +6971,7 @@ func (x *BranchChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BranchChatRequest.ProtoReflect.Descriptor instead.
 func (*BranchChatRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{73}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *BranchChatRequest) GetChatId() string {
@@ -6616,7 +7026,7 @@ type BranchChatResponse struct {
 
 func (x *BranchChatResponse) Reset() {
 	*x = BranchChatResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[74]
+	mi := &file_reliant_v1_chat_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6628,7 +7038,7 @@ func (x *BranchChatResponse) String() string {
 func (*BranchChatResponse) ProtoMessage() {}
 
 func (x *BranchChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[74]
+	mi := &file_reliant_v1_chat_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6641,7 +7051,7 @@ func (x *BranchChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BranchChatResponse.ProtoReflect.Descriptor instead.
 func (*BranchChatResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{74}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *BranchChatResponse) GetChat() *Chat {
@@ -6665,7 +7075,7 @@ type BranchInfo struct {
 
 func (x *BranchInfo) Reset() {
 	*x = BranchInfo{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[75]
+	mi := &file_reliant_v1_chat_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6677,7 +7087,7 @@ func (x *BranchInfo) String() string {
 func (*BranchInfo) ProtoMessage() {}
 
 func (x *BranchInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[75]
+	mi := &file_reliant_v1_chat_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6690,7 +7100,7 @@ func (x *BranchInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BranchInfo.ProtoReflect.Descriptor instead.
 func (*BranchInfo) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{75}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *BranchInfo) GetId() string {
@@ -6738,7 +7148,7 @@ type ListBranchesRequest struct {
 
 func (x *ListBranchesRequest) Reset() {
 	*x = ListBranchesRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[76]
+	mi := &file_reliant_v1_chat_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6750,7 +7160,7 @@ func (x *ListBranchesRequest) String() string {
 func (*ListBranchesRequest) ProtoMessage() {}
 
 func (x *ListBranchesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[76]
+	mi := &file_reliant_v1_chat_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6763,7 +7173,7 @@ func (x *ListBranchesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBranchesRequest.ProtoReflect.Descriptor instead.
 func (*ListBranchesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{76}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ListBranchesRequest) GetChatId() string {
@@ -6784,7 +7194,7 @@ type ListBranchesResponse struct {
 
 func (x *ListBranchesResponse) Reset() {
 	*x = ListBranchesResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[77]
+	mi := &file_reliant_v1_chat_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6796,7 +7206,7 @@ func (x *ListBranchesResponse) String() string {
 func (*ListBranchesResponse) ProtoMessage() {}
 
 func (x *ListBranchesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[77]
+	mi := &file_reliant_v1_chat_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6809,7 +7219,7 @@ func (x *ListBranchesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBranchesResponse.ProtoReflect.Descriptor instead.
 func (*ListBranchesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{77}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *ListBranchesResponse) GetBranches() []*BranchInfo {
@@ -6841,7 +7251,7 @@ type UpdateWorkflowParamsRequest struct {
 
 func (x *UpdateWorkflowParamsRequest) Reset() {
 	*x = UpdateWorkflowParamsRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[78]
+	mi := &file_reliant_v1_chat_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6853,7 +7263,7 @@ func (x *UpdateWorkflowParamsRequest) String() string {
 func (*UpdateWorkflowParamsRequest) ProtoMessage() {}
 
 func (x *UpdateWorkflowParamsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[78]
+	mi := &file_reliant_v1_chat_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6866,7 +7276,7 @@ func (x *UpdateWorkflowParamsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateWorkflowParamsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateWorkflowParamsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{78}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *UpdateWorkflowParamsRequest) GetChatId() string {
@@ -6910,7 +7320,7 @@ type UpdateWorkflowParamsResponse struct {
 
 func (x *UpdateWorkflowParamsResponse) Reset() {
 	*x = UpdateWorkflowParamsResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[79]
+	mi := &file_reliant_v1_chat_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6922,7 +7332,7 @@ func (x *UpdateWorkflowParamsResponse) String() string {
 func (*UpdateWorkflowParamsResponse) ProtoMessage() {}
 
 func (x *UpdateWorkflowParamsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[79]
+	mi := &file_reliant_v1_chat_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6935,7 +7345,7 @@ func (x *UpdateWorkflowParamsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateWorkflowParamsResponse.ProtoReflect.Descriptor instead.
 func (*UpdateWorkflowParamsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{79}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *UpdateWorkflowParamsResponse) GetSuccess() bool {
@@ -6970,7 +7380,7 @@ type UpdateChatProviderPolicyRequest struct {
 
 func (x *UpdateChatProviderPolicyRequest) Reset() {
 	*x = UpdateChatProviderPolicyRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[80]
+	mi := &file_reliant_v1_chat_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6982,7 +7392,7 @@ func (x *UpdateChatProviderPolicyRequest) String() string {
 func (*UpdateChatProviderPolicyRequest) ProtoMessage() {}
 
 func (x *UpdateChatProviderPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[80]
+	mi := &file_reliant_v1_chat_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6995,7 +7405,7 @@ func (x *UpdateChatProviderPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateChatProviderPolicyRequest.ProtoReflect.Descriptor instead.
 func (*UpdateChatProviderPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{80}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *UpdateChatProviderPolicyRequest) GetChatId() string {
@@ -7028,7 +7438,7 @@ type UpdateChatProviderPolicyResponse struct {
 
 func (x *UpdateChatProviderPolicyResponse) Reset() {
 	*x = UpdateChatProviderPolicyResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[81]
+	mi := &file_reliant_v1_chat_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7040,7 +7450,7 @@ func (x *UpdateChatProviderPolicyResponse) String() string {
 func (*UpdateChatProviderPolicyResponse) ProtoMessage() {}
 
 func (x *UpdateChatProviderPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[81]
+	mi := &file_reliant_v1_chat_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7053,7 +7463,7 @@ func (x *UpdateChatProviderPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateChatProviderPolicyResponse.ProtoReflect.Descriptor instead.
 func (*UpdateChatProviderPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{81}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *UpdateChatProviderPolicyResponse) GetSelection() *ChatSelection {
@@ -7077,7 +7487,7 @@ type ChatUpdate struct {
 
 func (x *ChatUpdate) Reset() {
 	*x = ChatUpdate{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[82]
+	mi := &file_reliant_v1_chat_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7089,7 +7499,7 @@ func (x *ChatUpdate) String() string {
 func (*ChatUpdate) ProtoMessage() {}
 
 func (x *ChatUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[82]
+	mi := &file_reliant_v1_chat_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7102,7 +7512,7 @@ func (x *ChatUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatUpdate.ProtoReflect.Descriptor instead.
 func (*ChatUpdate) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{82}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *ChatUpdate) GetSequenceNumber() int64 {
@@ -7154,7 +7564,7 @@ type GetChatUpdatesRequest struct {
 
 func (x *GetChatUpdatesRequest) Reset() {
 	*x = GetChatUpdatesRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[83]
+	mi := &file_reliant_v1_chat_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7166,7 +7576,7 @@ func (x *GetChatUpdatesRequest) String() string {
 func (*GetChatUpdatesRequest) ProtoMessage() {}
 
 func (x *GetChatUpdatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[83]
+	mi := &file_reliant_v1_chat_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7179,7 +7589,7 @@ func (x *GetChatUpdatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChatUpdatesRequest.ProtoReflect.Descriptor instead.
 func (*GetChatUpdatesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{83}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *GetChatUpdatesRequest) GetChatId() string {
@@ -7215,7 +7625,7 @@ type GetChatUpdatesResponse struct {
 
 func (x *GetChatUpdatesResponse) Reset() {
 	*x = GetChatUpdatesResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[84]
+	mi := &file_reliant_v1_chat_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7227,7 +7637,7 @@ func (x *GetChatUpdatesResponse) String() string {
 func (*GetChatUpdatesResponse) ProtoMessage() {}
 
 func (x *GetChatUpdatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[84]
+	mi := &file_reliant_v1_chat_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7240,7 +7650,7 @@ func (x *GetChatUpdatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChatUpdatesResponse.ProtoReflect.Descriptor instead.
 func (*GetChatUpdatesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{84}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *GetChatUpdatesResponse) GetUpdates() []*ChatUpdate {
@@ -7281,7 +7691,7 @@ type ChatPlan struct {
 
 func (x *ChatPlan) Reset() {
 	*x = ChatPlan{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[85]
+	mi := &file_reliant_v1_chat_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7293,7 +7703,7 @@ func (x *ChatPlan) String() string {
 func (*ChatPlan) ProtoMessage() {}
 
 func (x *ChatPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[85]
+	mi := &file_reliant_v1_chat_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7306,7 +7716,7 @@ func (x *ChatPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatPlan.ProtoReflect.Descriptor instead.
 func (*ChatPlan) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{85}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *ChatPlan) GetId() string {
@@ -7375,7 +7785,7 @@ type ListChatPlansRequest struct {
 
 func (x *ListChatPlansRequest) Reset() {
 	*x = ListChatPlansRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[86]
+	mi := &file_reliant_v1_chat_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7387,7 +7797,7 @@ func (x *ListChatPlansRequest) String() string {
 func (*ListChatPlansRequest) ProtoMessage() {}
 
 func (x *ListChatPlansRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[86]
+	mi := &file_reliant_v1_chat_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7400,7 +7810,7 @@ func (x *ListChatPlansRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChatPlansRequest.ProtoReflect.Descriptor instead.
 func (*ListChatPlansRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{86}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *ListChatPlansRequest) GetChatId() string {
@@ -7421,7 +7831,7 @@ type ListChatPlansResponse struct {
 
 func (x *ListChatPlansResponse) Reset() {
 	*x = ListChatPlansResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[87]
+	mi := &file_reliant_v1_chat_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7433,7 +7843,7 @@ func (x *ListChatPlansResponse) String() string {
 func (*ListChatPlansResponse) ProtoMessage() {}
 
 func (x *ListChatPlansResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[87]
+	mi := &file_reliant_v1_chat_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7446,7 +7856,7 @@ func (x *ListChatPlansResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChatPlansResponse.ProtoReflect.Descriptor instead.
 func (*ListChatPlansResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{87}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ListChatPlansResponse) GetPlans() []*ChatPlan {
@@ -7510,7 +7920,7 @@ type StepExecution struct {
 
 func (x *StepExecution) Reset() {
 	*x = StepExecution{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[88]
+	mi := &file_reliant_v1_chat_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7522,7 +7932,7 @@ func (x *StepExecution) String() string {
 func (*StepExecution) ProtoMessage() {}
 
 func (x *StepExecution) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[88]
+	mi := &file_reliant_v1_chat_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7535,7 +7945,7 @@ func (x *StepExecution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepExecution.ProtoReflect.Descriptor instead.
 func (*StepExecution) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{88}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *StepExecution) GetId() string {
@@ -7692,7 +8102,7 @@ type WorkflowExecution struct {
 
 func (x *WorkflowExecution) Reset() {
 	*x = WorkflowExecution{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[89]
+	mi := &file_reliant_v1_chat_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7704,7 +8114,7 @@ func (x *WorkflowExecution) String() string {
 func (*WorkflowExecution) ProtoMessage() {}
 
 func (x *WorkflowExecution) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[89]
+	mi := &file_reliant_v1_chat_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7717,7 +8127,7 @@ func (x *WorkflowExecution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowExecution.ProtoReflect.Descriptor instead.
 func (*WorkflowExecution) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{89}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *WorkflowExecution) GetId() string {
@@ -7864,7 +8274,7 @@ type GetThreadWorkflowInputsRequest struct {
 
 func (x *GetThreadWorkflowInputsRequest) Reset() {
 	*x = GetThreadWorkflowInputsRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[90]
+	mi := &file_reliant_v1_chat_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7876,7 +8286,7 @@ func (x *GetThreadWorkflowInputsRequest) String() string {
 func (*GetThreadWorkflowInputsRequest) ProtoMessage() {}
 
 func (x *GetThreadWorkflowInputsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[90]
+	mi := &file_reliant_v1_chat_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7889,7 +8299,7 @@ func (x *GetThreadWorkflowInputsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetThreadWorkflowInputsRequest.ProtoReflect.Descriptor instead.
 func (*GetThreadWorkflowInputsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{90}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *GetThreadWorkflowInputsRequest) GetChatId() string {
@@ -7923,7 +8333,7 @@ type GetThreadWorkflowInputsResponse struct {
 
 func (x *GetThreadWorkflowInputsResponse) Reset() {
 	*x = GetThreadWorkflowInputsResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[91]
+	mi := &file_reliant_v1_chat_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7935,7 +8345,7 @@ func (x *GetThreadWorkflowInputsResponse) String() string {
 func (*GetThreadWorkflowInputsResponse) ProtoMessage() {}
 
 func (x *GetThreadWorkflowInputsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[91]
+	mi := &file_reliant_v1_chat_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7948,7 +8358,7 @@ func (x *GetThreadWorkflowInputsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetThreadWorkflowInputsResponse.ProtoReflect.Descriptor instead.
 func (*GetThreadWorkflowInputsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{91}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *GetThreadWorkflowInputsResponse) GetWorkflowName() string {
@@ -7990,7 +8400,7 @@ type GetWorkflowExecutionsRequest struct {
 
 func (x *GetWorkflowExecutionsRequest) Reset() {
 	*x = GetWorkflowExecutionsRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[92]
+	mi := &file_reliant_v1_chat_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8002,7 +8412,7 @@ func (x *GetWorkflowExecutionsRequest) String() string {
 func (*GetWorkflowExecutionsRequest) ProtoMessage() {}
 
 func (x *GetWorkflowExecutionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[92]
+	mi := &file_reliant_v1_chat_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8015,7 +8425,7 @@ func (x *GetWorkflowExecutionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowExecutionsRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkflowExecutionsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{92}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *GetWorkflowExecutionsRequest) GetChatId() string {
@@ -8044,7 +8454,7 @@ type GetWorkflowExecutionsResponse struct {
 
 func (x *GetWorkflowExecutionsResponse) Reset() {
 	*x = GetWorkflowExecutionsResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[93]
+	mi := &file_reliant_v1_chat_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8056,7 +8466,7 @@ func (x *GetWorkflowExecutionsResponse) String() string {
 func (*GetWorkflowExecutionsResponse) ProtoMessage() {}
 
 func (x *GetWorkflowExecutionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[93]
+	mi := &file_reliant_v1_chat_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8069,7 +8479,7 @@ func (x *GetWorkflowExecutionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowExecutionsResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkflowExecutionsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{93}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *GetWorkflowExecutionsResponse) GetAllRootWorkflows() []*WorkflowExecution {
@@ -8093,7 +8503,7 @@ type ListStepExecutionsRequest struct {
 
 func (x *ListStepExecutionsRequest) Reset() {
 	*x = ListStepExecutionsRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[94]
+	mi := &file_reliant_v1_chat_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8105,7 +8515,7 @@ func (x *ListStepExecutionsRequest) String() string {
 func (*ListStepExecutionsRequest) ProtoMessage() {}
 
 func (x *ListStepExecutionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[94]
+	mi := &file_reliant_v1_chat_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8118,7 +8528,7 @@ func (x *ListStepExecutionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStepExecutionsRequest.ProtoReflect.Descriptor instead.
 func (*ListStepExecutionsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{94}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *ListStepExecutionsRequest) GetChatId() string {
@@ -8147,7 +8557,7 @@ type ListStepExecutionsResponse struct {
 
 func (x *ListStepExecutionsResponse) Reset() {
 	*x = ListStepExecutionsResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[95]
+	mi := &file_reliant_v1_chat_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8159,7 +8569,7 @@ func (x *ListStepExecutionsResponse) String() string {
 func (*ListStepExecutionsResponse) ProtoMessage() {}
 
 func (x *ListStepExecutionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[95]
+	mi := &file_reliant_v1_chat_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8172,7 +8582,7 @@ func (x *ListStepExecutionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStepExecutionsResponse.ProtoReflect.Descriptor instead.
 func (*ListStepExecutionsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{95}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ListStepExecutionsResponse) GetStepExecutions() []*StepExecution {
@@ -8200,7 +8610,7 @@ type GetWorkflowNodeExecutionsRequest struct {
 
 func (x *GetWorkflowNodeExecutionsRequest) Reset() {
 	*x = GetWorkflowNodeExecutionsRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[96]
+	mi := &file_reliant_v1_chat_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8212,7 +8622,7 @@ func (x *GetWorkflowNodeExecutionsRequest) String() string {
 func (*GetWorkflowNodeExecutionsRequest) ProtoMessage() {}
 
 func (x *GetWorkflowNodeExecutionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[96]
+	mi := &file_reliant_v1_chat_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8225,7 +8635,7 @@ func (x *GetWorkflowNodeExecutionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowNodeExecutionsRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkflowNodeExecutionsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{96}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *GetWorkflowNodeExecutionsRequest) GetChatId() string {
@@ -8254,7 +8664,7 @@ type GetWorkflowNodeExecutionsResponse struct {
 
 func (x *GetWorkflowNodeExecutionsResponse) Reset() {
 	*x = GetWorkflowNodeExecutionsResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[97]
+	mi := &file_reliant_v1_chat_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8266,7 +8676,7 @@ func (x *GetWorkflowNodeExecutionsResponse) String() string {
 func (*GetWorkflowNodeExecutionsResponse) ProtoMessage() {}
 
 func (x *GetWorkflowNodeExecutionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[97]
+	mi := &file_reliant_v1_chat_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8279,7 +8689,7 @@ func (x *GetWorkflowNodeExecutionsResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetWorkflowNodeExecutionsResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkflowNodeExecutionsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{97}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *GetWorkflowNodeExecutionsResponse) GetUpdates() []*ChatUpdate {
@@ -8301,7 +8711,7 @@ type SetChatDaemonRequest struct {
 
 func (x *SetChatDaemonRequest) Reset() {
 	*x = SetChatDaemonRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[98]
+	mi := &file_reliant_v1_chat_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8313,7 +8723,7 @@ func (x *SetChatDaemonRequest) String() string {
 func (*SetChatDaemonRequest) ProtoMessage() {}
 
 func (x *SetChatDaemonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[98]
+	mi := &file_reliant_v1_chat_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8326,7 +8736,7 @@ func (x *SetChatDaemonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetChatDaemonRequest.ProtoReflect.Descriptor instead.
 func (*SetChatDaemonRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{98}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *SetChatDaemonRequest) GetChatId() string {
@@ -8353,7 +8763,7 @@ type SetChatDaemonResponse struct {
 
 func (x *SetChatDaemonResponse) Reset() {
 	*x = SetChatDaemonResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[99]
+	mi := &file_reliant_v1_chat_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8365,7 +8775,7 @@ func (x *SetChatDaemonResponse) String() string {
 func (*SetChatDaemonResponse) ProtoMessage() {}
 
 func (x *SetChatDaemonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[99]
+	mi := &file_reliant_v1_chat_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8378,7 +8788,7 @@ func (x *SetChatDaemonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetChatDaemonResponse.ProtoReflect.Descriptor instead.
 func (*SetChatDaemonResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{99}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *SetChatDaemonResponse) GetChat() *Chat {
@@ -8405,7 +8815,7 @@ type ContinueChatInProjectRequest struct {
 
 func (x *ContinueChatInProjectRequest) Reset() {
 	*x = ContinueChatInProjectRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[100]
+	mi := &file_reliant_v1_chat_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8417,7 +8827,7 @@ func (x *ContinueChatInProjectRequest) String() string {
 func (*ContinueChatInProjectRequest) ProtoMessage() {}
 
 func (x *ContinueChatInProjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[100]
+	mi := &file_reliant_v1_chat_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8430,7 +8840,7 @@ func (x *ContinueChatInProjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueChatInProjectRequest.ProtoReflect.Descriptor instead.
 func (*ContinueChatInProjectRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{100}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *ContinueChatInProjectRequest) GetChatId() string {
@@ -8478,7 +8888,7 @@ type ContinueChatInProjectResponse struct {
 
 func (x *ContinueChatInProjectResponse) Reset() {
 	*x = ContinueChatInProjectResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[101]
+	mi := &file_reliant_v1_chat_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8490,7 +8900,7 @@ func (x *ContinueChatInProjectResponse) String() string {
 func (*ContinueChatInProjectResponse) ProtoMessage() {}
 
 func (x *ContinueChatInProjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[101]
+	mi := &file_reliant_v1_chat_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8503,7 +8913,7 @@ func (x *ContinueChatInProjectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueChatInProjectResponse.ProtoReflect.Descriptor instead.
 func (*ContinueChatInProjectResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{101}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *ContinueChatInProjectResponse) GetChat() *Chat {
@@ -8532,7 +8942,7 @@ type MoveChatToProjectRequest struct {
 
 func (x *MoveChatToProjectRequest) Reset() {
 	*x = MoveChatToProjectRequest{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[102]
+	mi := &file_reliant_v1_chat_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8544,7 +8954,7 @@ func (x *MoveChatToProjectRequest) String() string {
 func (*MoveChatToProjectRequest) ProtoMessage() {}
 
 func (x *MoveChatToProjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[102]
+	mi := &file_reliant_v1_chat_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8557,7 +8967,7 @@ func (x *MoveChatToProjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveChatToProjectRequest.ProtoReflect.Descriptor instead.
 func (*MoveChatToProjectRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{102}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *MoveChatToProjectRequest) GetChatId() string {
@@ -8598,7 +9008,7 @@ type MoveChatToProjectResponse struct {
 
 func (x *MoveChatToProjectResponse) Reset() {
 	*x = MoveChatToProjectResponse{}
-	mi := &file_reliant_v1_chat_proto_msgTypes[103]
+	mi := &file_reliant_v1_chat_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8610,7 +9020,7 @@ func (x *MoveChatToProjectResponse) String() string {
 func (*MoveChatToProjectResponse) ProtoMessage() {}
 
 func (x *MoveChatToProjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_chat_proto_msgTypes[103]
+	mi := &file_reliant_v1_chat_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8623,7 +9033,7 @@ func (x *MoveChatToProjectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveChatToProjectResponse.ProtoReflect.Descriptor instead.
 func (*MoveChatToProjectResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{103}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *MoveChatToProjectResponse) GetChat() *Chat {
@@ -8665,7 +9075,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\"T\n" +
 	"\x1dDetachProjectFromChatResponse\x123\n" +
-	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"\xe3\x0f\n" +
+	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"\x82\x10\n" +
 	"\x04Chat\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
@@ -8718,7 +9128,9 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\bapp_name\x180 \x01(\tH\rR\aappName\x88\x01\x01\x12-\n" +
 	"\x10project_group_id\x181 \x01(\tH\x0eR\x0eprojectGroupId\x88\x01\x01\x12!\n" +
 	"\fgeneral_chat\x182 \x01(\bR\vgeneralChat\x128\n" +
-	"\x16source_general_chat_id\x183 \x01(\tH\x0fR\x13sourceGeneralChatId\x88\x01\x01\x1aB\n" +
+	"\x16source_general_chat_id\x183 \x01(\tH\x0fR\x13sourceGeneralChatId\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"phone_chat\x184 \x01(\bR\tphoneChat\x1aB\n" +
 	"\x14SelectedPresetsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0e\n" +
@@ -8867,7 +9279,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x04role\x18\x01 \x01(\x0e2\x17.reliant.v1.MessageRoleR\x04role\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12B\n" +
 	"\rdisplay_style\x18\x03 \x01(\x0e2\x18.reliant.v1.DisplayStyleH\x00R\fdisplayStyle\x88\x01\x01B\x10\n" +
-	"\x0e_display_style\"\x9e\t\n" +
+	"\x0e_display_style\"\xbd\t\n" +
 	"\x10StartChatRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x19\n" +
@@ -8892,7 +9304,9 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"R\aappName\x88\x01\x01\x120\n" +
 	"\x14attached_project_ids\x18\x19 \x03(\tR\x12attachedProjectIds\x12-\n" +
 	"\x10project_group_id\x18\x1a \x01(\tH\vR\x0eprojectGroupId\x88\x01\x01\x12!\n" +
-	"\fgeneral_chat\x18\x1b \x01(\bR\vgeneralChat\x1aY\n" +
+	"\fgeneral_chat\x18\x1b \x01(\bR\vgeneralChat\x12\x1d\n" +
+	"\n" +
+	"phone_chat\x18\x1c \x01(\bR\tphoneChat\x1aY\n" +
 	"\x13WorkflowParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\x1aB\n" +
@@ -8956,7 +9370,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x04chat\x18\x01 \x01(\v2\x10.reliant.v1.ChatR\x04chat\x12\x1f\n" +
 	"\vworkflow_id\x18\x02 \x01(\tR\n" +
 	"workflowId\x12\x15\n" +
-	"\x06run_id\x18\x03 \x01(\tR\x05runId\"\xf0\x01\n" +
+	"\x06run_id\x18\x03 \x01(\tR\x05runId\"\xa1\x03\n" +
 	"\x10ListChatsRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x19\n" +
@@ -8964,15 +9378,22 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x06org_id\x18\x04 \x01(\tH\x01R\x05orgId\x88\x01\x01\x12\x1e\n" +
 	"\bapp_name\x18\x05 \x01(\tH\x02R\aappName\x88\x01\x01\x120\n" +
 	"\vproject_ids\x18\x06 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\xc8\x01\"\x04r\x02\x10\x01R\n" +
-	"projectIdsB\b\n" +
+	"projectIds\x12-\n" +
+	"\x10project_group_id\x18\a \x01(\tH\x03R\x0eprojectGroupId\x88\x01\x01\x128\n" +
+	"\x04kind\x18\b \x01(\x0e2\x1a.reliant.v1.ChatKindFilterB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04kind\x12\"\n" +
+	"\n" +
+	"page_token\x18\t \x01(\tH\x04R\tpageToken\x88\x01\x01B\b\n" +
 	"\x06_limitB\t\n" +
 	"\a_org_idB\v\n" +
-	"\t_app_nameJ\x04\b\x03\x10\x04R\fsidebar_only\"\xe5\x01\n" +
+	"\t_app_nameB\x13\n" +
+	"\x11_project_group_idB\r\n" +
+	"\v_page_tokenJ\x04\b\x03\x10\x04R\fsidebar_only\"\x8d\x02\n" +
 	"\x11ListChatsResponse\x12&\n" +
 	"\x05chats\x18\x01 \x03(\v2\x10.reliant.v1.ChatR\x05chats\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x129\n" +
 	"\x19last_user_update_sequence\x18\x03 \x01(\x03R\x16lastUserUpdateSequence\x12B\n" +
-	"\x0emain_worktrees\x18\x05 \x03(\v2\x1b.reliant.v1.WorktreeSummaryR\rmainWorktreesJ\x04\b\x04\x10\x05R\rmain_worktree\")\n" +
+	"\x0emain_worktrees\x18\x05 \x03(\v2\x1b.reliant.v1.WorktreeSummaryR\rmainWorktrees\x12&\n" +
+	"\x0fnext_page_token\x18\x06 \x01(\tR\rnextPageTokenJ\x04\b\x04\x10\x05R\rmain_worktree\")\n" +
 	"\x0eGetChatRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\"7\n" +
 	"\x0fGetChatResponse\x12$\n" +
@@ -9001,23 +9422,29 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x12DeleteChatResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12/\n" +
-	"\x13permanently_deleted\x18\x03 \x01(\bR\x12permanentlyDeleted\"\x95\x01\n" +
+	"\x13permanently_deleted\x18\x03 \x01(\bR\x12permanentlyDeleted\"\xc5\x02\n" +
 	"\x12SearchChatsRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x19\n" +
 	"\x05limit\x18\x03 \x01(\x05H\x00R\x05limit\x88\x01\x01\x12\x1a\n" +
-	"\x06org_id\x18\x04 \x01(\tH\x01R\x05orgId\x88\x01\x01B\b\n" +
+	"\x06org_id\x18\x04 \x01(\tH\x01R\x05orgId\x88\x01\x01\x120\n" +
+	"\vproject_ids\x18\x05 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\xc8\x01\"\x04r\x02\x10\x01R\n" +
+	"projectIds\x12-\n" +
+	"\x10project_group_id\x18\x06 \x01(\tH\x02R\x0eprojectGroupId\x88\x01\x01\x128\n" +
+	"\x04kind\x18\a \x01(\x0e2\x1a.reliant.v1.ChatKindFilterB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04kindB\b\n" +
 	"\x06_limitB\t\n" +
-	"\a_org_id\"S\n" +
+	"\a_org_idB\x13\n" +
+	"\x11_project_group_id\"S\n" +
 	"\x13SearchChatsResponse\x12&\n" +
 	"\x05chats\x18\x01 \x03(\v2\x10.reliant.v1.ChatR\x05chats\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x05R\x05total\"\xa4\x01\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\"\xde\x01\n" +
 	"\x18ListArchivedChatsRequest\x12\x1a\n" +
 	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01\x12 \n" +
 	"\tpage_size\x18\x02 \x01(\x05H\x01R\bpageSize\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"page_token\x18\x03 \x01(\tH\x02R\tpageToken\x88\x01\x01B\t\n" +
+	"page_token\x18\x03 \x01(\tH\x02R\tpageToken\x88\x01\x01\x128\n" +
+	"\x04kind\x18\x04 \x01(\x0e2\x1a.reliant.v1.ChatKindFilterB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04kindB\t\n" +
 	"\a_org_idB\f\n" +
 	"\n" +
 	"_page_sizeB\r\n" +
@@ -9061,7 +9488,18 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\n" +
 	"message_id\x18\x06 \x01(\tR\tmessageId\x12\x16\n" +
 	"\x06queued\x18\a \x01(\bR\x06queuedB\x12\n" +
-	"\x10_workflow_status\"\xd2\x01\n" +
+	"\x10_workflow_status\"\x95\x01\n" +
+	"\x13VoiceTranscriptTurn\x12$\n" +
+	"\x0eclient_turn_id\x18\x01 \x01(\tR\fclientTurnId\x122\n" +
+	"\aspeaker\x18\x02 \x01(\x0e2\x18.reliant.v1.VoiceSpeakerR\aspeaker\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x10\n" +
+	"\x03cut\x18\x04 \x01(\bR\x03cut\"n\n" +
+	"\x1cAppendVoiceTranscriptRequest\x12\x17\n" +
+	"\achat_id\x18\x01 \x01(\tR\x06chatId\x125\n" +
+	"\x05turns\x18\x02 \x03(\v2\x1f.reliant.v1.VoiceTranscriptTurnR\x05turns\"@\n" +
+	"\x1dAppendVoiceTranscriptResponse\x12\x1f\n" +
+	"\vmessage_ids\x18\x01 \x03(\tR\n" +
+	"messageIds\"\xd2\x01\n" +
 	"\x17SendAgentMessageRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x1b\n" +
 	"\tthread_id\x18\x02 \x01(\tR\bthreadId\x12\x18\n" +
@@ -9459,13 +9897,14 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x1bSTREAMING_STATE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19STREAMING_STATE_STREAMING\x10\x01\x12\x1c\n" +
 	"\x18STREAMING_STATE_COMPLETE\x10\x02\x12\x1a\n" +
-	"\x16STREAMING_STATE_FAILED\x10\x03*\x95\x01\n" +
+	"\x16STREAMING_STATE_FAILED\x10\x03*\xb3\x01\n" +
 	"\fDisplayStyle\x12\x1d\n" +
 	"\x19DISPLAY_STYLE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12DISPLAY_STYLE_INFO\x10\x01\x12\x19\n" +
 	"\x15DISPLAY_STYLE_WARNING\x10\x02\x12\x19\n" +
 	"\x15DISPLAY_STYLE_SUCCESS\x10\x03\x12\x18\n" +
-	"\x14DISPLAY_STYLE_HIDDEN\x10\x04*\x84\x02\n" +
+	"\x14DISPLAY_STYLE_HIDDEN\x10\x04\x12\x1c\n" +
+	"\x18DISPLAY_STYLE_TRANSCRIPT\x10\x05*\xa8\x02\n" +
 	"\x10AgentMessageKind\x12\"\n" +
 	"\x1eAGENT_MESSAGE_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aAGENT_MESSAGE_KIND_MESSAGE\x10\x01\x12!\n" +
@@ -9473,7 +9912,8 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x1cAGENT_MESSAGE_KIND_CANCELLED\x10\x03\x12\x1d\n" +
 	"\x19AGENT_MESSAGE_KIND_FAILED\x10\x04\x12$\n" +
 	" AGENT_MESSAGE_KIND_HUMAN_MESSAGE\x10\x05\x12\"\n" +
-	"\x1eAGENT_MESSAGE_KIND_RUN_MESSAGE\x10\x06*\xca\x02\n" +
+	"\x1eAGENT_MESSAGE_KIND_RUN_MESSAGE\x10\x06\x12\"\n" +
+	"\x1eAGENT_MESSAGE_KIND_WAIT_RESULT\x10\a*\xca\x02\n" +
 	"\x10ContentBlockType\x12\"\n" +
 	"\x1eCONTENT_BLOCK_TYPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17CONTENT_BLOCK_TYPE_TEXT\x10\x01\x12 \n" +
@@ -9514,13 +9954,21 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x1aTOOL_BODY_MODE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TOOL_BODY_MODE_FULL\x10\x01\x12\x17\n" +
 	"\x13TOOL_BODY_MODE_STUB\x10\x02*i\n" +
+	"\x0eChatKindFilter\x12 \n" +
+	"\x1cCHAT_KIND_FILTER_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15CHAT_KIND_FILTER_TEXT\x10\x01\x12\x1a\n" +
+	"\x16CHAT_KIND_FILTER_PHONE\x10\x02*`\n" +
+	"\fVoiceSpeaker\x12\x1d\n" +
+	"\x19VOICE_SPEAKER_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14VOICE_SPEAKER_PERSON\x10\x01\x12\x17\n" +
+	"\x13VOICE_SPEAKER_AGENT\x10\x02*i\n" +
 	"\fRecoveryType\x12\x1d\n" +
 	"\x19RECOVERY_TYPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15RECOVERY_TYPE_RESUMED\x10\x01\x12\x1f\n" +
 	"\x1bRECOVERY_TYPE_WORKFLOW_LOST\x10\x02*\\\n" +
 	"\x15WorkflowExecutionView\x12!\n" +
 	"\x1dWORKFLOW_EXECUTION_VIEW_BASIC\x10\x00\x12 \n" +
-	"\x1cWORKFLOW_EXECUTION_VIEW_FULL\x10\x012\xd2-\n" +
+	"\x1cWORKFLOW_EXECUTION_VIEW_FULL\x10\x012\x9b/\n" +
 	"\vChatService\x12\x90\x01\n" +
 	"\tStartChat\x12\x1c.reliant.v1.StartChatRequest\x1a\x1d.reliant.v1.StartChatResponse\"F\xa2\xbb\x18B:@\n" +
 	"\x05start\x12-\n" +
@@ -9546,7 +9994,8 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x04chat\x12\achat_id*\x1cresponse.permanently_deleted\x12S\n" +
 	"\vSearchChats\x12\x1e.reliant.v1.SearchChatsRequest\x1a\x1f.reliant.v1.SearchChatsResponse\"\x03\x90\x02\x01\x12e\n" +
 	"\x11ListArchivedChats\x12$.reliant.v1.ListArchivedChatsRequest\x1a%.reliant.v1.ListArchivedChatsResponse\"\x03\x90\x02\x01\x12\xa8\x01\n" +
-	"\vSendMessage\x12\x1e.reliant.v1.SendMessageRequest\x1a\x1f.reliant.v1.SendMessageResponse\"X\xa2\xbb\x18T:R:Pper-turn conversation traffic: the chat's own message history records every send\x12\xcc\x01\n" +
+	"\vSendMessage\x12\x1e.reliant.v1.SendMessageRequest\x1a\x1f.reliant.v1.SendMessageResponse\"X\xa2\xbb\x18T:R:Pper-turn conversation traffic: the chat's own message history records every send\x12\xc6\x01\n" +
+	"\x15AppendVoiceTranscript\x12(.reliant.v1.AppendVoiceTranscriptRequest\x1a).reliant.v1.AppendVoiceTranscriptResponse\"X\xa2\xbb\x18T:R:Pper-turn conversation traffic: the chat's own message history records every turn\x12\xcc\x01\n" +
 	"\x10SendAgentMessage\x12#.reliant.v1.SendAgentMessageRequest\x1a$.reliant.v1.SendAgentMessageResponse\"m\xa2\xbb\x18i:g:equeues a message for a running thread: per-turn agent traffic the thread's mailbox and history record\x12w\n" +
 	"\x17ListQueuedAgentMessages\x12*.reliant.v1.ListQueuedAgentMessagesRequest\x1a+.reliant.v1.ListQueuedAgentMessagesResponse\"\x03\x90\x02\x01\x12\xc9\x01\n" +
 	"\x18CancelQueuedAgentMessage\x12+.reliant.v1.CancelQueuedAgentMessageRequest\x1a,.reliant.v1.CancelQueuedAgentMessageResponse\"R\xa2\xbb\x18N:L:Jwithdraws a queued mailbox message before delivery: per-turn agent traffic\x12\xbc\x01\n" +
@@ -9620,8 +10069,8 @@ func file_reliant_v1_chat_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_chat_proto_rawDescData
 }
 
-var file_reliant_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 16)
-var file_reliant_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 113)
+var file_reliant_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 18)
+var file_reliant_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 116)
 var file_reliant_v1_chat_proto_goTypes = []any{
 	(ChatState)(0),                            // 0: reliant.v1.ChatState
 	(WorkflowState)(0),                        // 1: reliant.v1.WorkflowState
@@ -9635,310 +10084,322 @@ var file_reliant_v1_chat_proto_goTypes = []any{
 	(ChatOrigin)(0),                           // 9: reliant.v1.ChatOrigin
 	(ToolCallStatus)(0),                       // 10: reliant.v1.ToolCallStatus
 	(ToolBodyMode)(0),                         // 11: reliant.v1.ToolBodyMode
-	(RecoveryType)(0),                         // 12: reliant.v1.RecoveryType
-	(WorkflowExecutionView)(0),                // 13: reliant.v1.WorkflowExecutionView
-	(ProviderPolicy_OnLimit)(0),               // 14: reliant.v1.ProviderPolicy.OnLimit
-	(ProviderPolicy_Funding)(0),               // 15: reliant.v1.ProviderPolicy.Funding
-	(*ChatProject)(nil),                       // 16: reliant.v1.ChatProject
-	(*ListChatProjectsRequest)(nil),           // 17: reliant.v1.ListChatProjectsRequest
-	(*ListChatProjectsResponse)(nil),          // 18: reliant.v1.ListChatProjectsResponse
-	(*AttachProjectToChatRequest)(nil),        // 19: reliant.v1.AttachProjectToChatRequest
-	(*AttachProjectToChatResponse)(nil),       // 20: reliant.v1.AttachProjectToChatResponse
-	(*DetachProjectFromChatRequest)(nil),      // 21: reliant.v1.DetachProjectFromChatRequest
-	(*DetachProjectFromChatResponse)(nil),     // 22: reliant.v1.DetachProjectFromChatResponse
-	(*Chat)(nil),                              // 23: reliant.v1.Chat
-	(*ChatSelection)(nil),                     // 24: reliant.v1.ChatSelection
-	(*ProviderPolicy)(nil),                    // 25: reliant.v1.ProviderPolicy
-	(*ArchivedChat)(nil),                      // 26: reliant.v1.ArchivedChat
-	(*Message)(nil),                           // 27: reliant.v1.Message
-	(*MessageSender)(nil),                     // 28: reliant.v1.MessageSender
-	(*ContentBlock)(nil),                      // 29: reliant.v1.ContentBlock
-	(*Attachment)(nil),                        // 30: reliant.v1.Attachment
-	(*InputMessage)(nil),                      // 31: reliant.v1.InputMessage
-	(*StartChatRequest)(nil),                  // 32: reliant.v1.StartChatRequest
-	(*StartChatResponse)(nil),                 // 33: reliant.v1.StartChatResponse
-	(*ReplayEvent)(nil),                       // 34: reliant.v1.ReplayEvent
-	(*RunNowRequest)(nil),                     // 35: reliant.v1.RunNowRequest
-	(*RunNowResponse)(nil),                    // 36: reliant.v1.RunNowResponse
-	(*ListChatsRequest)(nil),                  // 37: reliant.v1.ListChatsRequest
-	(*ListChatsResponse)(nil),                 // 38: reliant.v1.ListChatsResponse
-	(*GetChatRequest)(nil),                    // 39: reliant.v1.GetChatRequest
-	(*GetChatResponse)(nil),                   // 40: reliant.v1.GetChatResponse
-	(*UpdateChatRequest)(nil),                 // 41: reliant.v1.UpdateChatRequest
-	(*UpdateChatResponse)(nil),                // 42: reliant.v1.UpdateChatResponse
-	(*AdoptChatRequest)(nil),                  // 43: reliant.v1.AdoptChatRequest
-	(*AdoptChatResponse)(nil),                 // 44: reliant.v1.AdoptChatResponse
-	(*UnadoptChatRequest)(nil),                // 45: reliant.v1.UnadoptChatRequest
-	(*UnadoptChatResponse)(nil),               // 46: reliant.v1.UnadoptChatResponse
-	(*DeleteChatRequest)(nil),                 // 47: reliant.v1.DeleteChatRequest
-	(*DeleteChatResponse)(nil),                // 48: reliant.v1.DeleteChatResponse
-	(*SearchChatsRequest)(nil),                // 49: reliant.v1.SearchChatsRequest
-	(*SearchChatsResponse)(nil),               // 50: reliant.v1.SearchChatsResponse
-	(*ListArchivedChatsRequest)(nil),          // 51: reliant.v1.ListArchivedChatsRequest
-	(*ListArchivedChatsResponse)(nil),         // 52: reliant.v1.ListArchivedChatsResponse
-	(*SendMessageRequest)(nil),                // 53: reliant.v1.SendMessageRequest
-	(*SendMessageResponse)(nil),               // 54: reliant.v1.SendMessageResponse
-	(*SendAgentMessageRequest)(nil),           // 55: reliant.v1.SendAgentMessageRequest
-	(*SendAgentMessageResponse)(nil),          // 56: reliant.v1.SendAgentMessageResponse
-	(*ListQueuedAgentMessagesRequest)(nil),    // 57: reliant.v1.ListQueuedAgentMessagesRequest
-	(*QueuedAgentMessage)(nil),                // 58: reliant.v1.QueuedAgentMessage
-	(*ListQueuedAgentMessagesResponse)(nil),   // 59: reliant.v1.ListQueuedAgentMessagesResponse
-	(*CancelQueuedAgentMessageRequest)(nil),   // 60: reliant.v1.CancelQueuedAgentMessageRequest
-	(*CancelQueuedAgentMessageResponse)(nil),  // 61: reliant.v1.CancelQueuedAgentMessageResponse
-	(*InterruptThreadRequest)(nil),            // 62: reliant.v1.InterruptThreadRequest
-	(*InterruptThreadResponse)(nil),           // 63: reliant.v1.InterruptThreadResponse
-	(*ListMessagesRequest)(nil),               // 64: reliant.v1.ListMessagesRequest
-	(*ListMessagesResponse)(nil),              // 65: reliant.v1.ListMessagesResponse
-	(*ChatErrorUpdate)(nil),                   // 66: reliant.v1.ChatErrorUpdate
-	(*GetToolResultRequest)(nil),              // 67: reliant.v1.GetToolResultRequest
-	(*GetToolResultResponse)(nil),             // 68: reliant.v1.GetToolResultResponse
-	(*GetContentBlockBodiesRequest)(nil),      // 69: reliant.v1.GetContentBlockBodiesRequest
-	(*ContentBlockBody)(nil),                  // 70: reliant.v1.ContentBlockBody
-	(*GetContentBlockBodiesResponse)(nil),     // 71: reliant.v1.GetContentBlockBodiesResponse
-	(*UpdateChatStateRequest)(nil),            // 72: reliant.v1.UpdateChatStateRequest
-	(*UpdateChatStateResponse)(nil),           // 73: reliant.v1.UpdateChatStateResponse
-	(*TerminateChatRequest)(nil),              // 74: reliant.v1.TerminateChatRequest
-	(*TerminateChatResponse)(nil),             // 75: reliant.v1.TerminateChatResponse
-	(*PauseChatRequest)(nil),                  // 76: reliant.v1.PauseChatRequest
-	(*PauseChatResponse)(nil),                 // 77: reliant.v1.PauseChatResponse
-	(*ResumeChatRequest)(nil),                 // 78: reliant.v1.ResumeChatRequest
-	(*RetryUsageLimitWaitRequest)(nil),        // 79: reliant.v1.RetryUsageLimitWaitRequest
-	(*RetryUsageLimitWaitResponse)(nil),       // 80: reliant.v1.RetryUsageLimitWaitResponse
-	(*ResumeChatResponse)(nil),                // 81: reliant.v1.ResumeChatResponse
-	(*DismissChatRequest)(nil),                // 82: reliant.v1.DismissChatRequest
-	(*DismissChatResponse)(nil),               // 83: reliant.v1.DismissChatResponse
-	(*MarkUnreadChatRequest)(nil),             // 84: reliant.v1.MarkUnreadChatRequest
-	(*MarkUnreadChatResponse)(nil),            // 85: reliant.v1.MarkUnreadChatResponse
-	(*CompactChatRequest)(nil),                // 86: reliant.v1.CompactChatRequest
-	(*CompactChatResponse)(nil),               // 87: reliant.v1.CompactChatResponse
-	(*WorkspaceBranchContext)(nil),            // 88: reliant.v1.WorkspaceBranchContext
-	(*BranchChatRequest)(nil),                 // 89: reliant.v1.BranchChatRequest
-	(*BranchChatResponse)(nil),                // 90: reliant.v1.BranchChatResponse
-	(*BranchInfo)(nil),                        // 91: reliant.v1.BranchInfo
-	(*ListBranchesRequest)(nil),               // 92: reliant.v1.ListBranchesRequest
-	(*ListBranchesResponse)(nil),              // 93: reliant.v1.ListBranchesResponse
-	(*UpdateWorkflowParamsRequest)(nil),       // 94: reliant.v1.UpdateWorkflowParamsRequest
-	(*UpdateWorkflowParamsResponse)(nil),      // 95: reliant.v1.UpdateWorkflowParamsResponse
-	(*UpdateChatProviderPolicyRequest)(nil),   // 96: reliant.v1.UpdateChatProviderPolicyRequest
-	(*UpdateChatProviderPolicyResponse)(nil),  // 97: reliant.v1.UpdateChatProviderPolicyResponse
-	(*ChatUpdate)(nil),                        // 98: reliant.v1.ChatUpdate
-	(*GetChatUpdatesRequest)(nil),             // 99: reliant.v1.GetChatUpdatesRequest
-	(*GetChatUpdatesResponse)(nil),            // 100: reliant.v1.GetChatUpdatesResponse
-	(*ChatPlan)(nil),                          // 101: reliant.v1.ChatPlan
-	(*ListChatPlansRequest)(nil),              // 102: reliant.v1.ListChatPlansRequest
-	(*ListChatPlansResponse)(nil),             // 103: reliant.v1.ListChatPlansResponse
-	(*StepExecution)(nil),                     // 104: reliant.v1.StepExecution
-	(*WorkflowExecution)(nil),                 // 105: reliant.v1.WorkflowExecution
-	(*GetThreadWorkflowInputsRequest)(nil),    // 106: reliant.v1.GetThreadWorkflowInputsRequest
-	(*GetThreadWorkflowInputsResponse)(nil),   // 107: reliant.v1.GetThreadWorkflowInputsResponse
-	(*GetWorkflowExecutionsRequest)(nil),      // 108: reliant.v1.GetWorkflowExecutionsRequest
-	(*GetWorkflowExecutionsResponse)(nil),     // 109: reliant.v1.GetWorkflowExecutionsResponse
-	(*ListStepExecutionsRequest)(nil),         // 110: reliant.v1.ListStepExecutionsRequest
-	(*ListStepExecutionsResponse)(nil),        // 111: reliant.v1.ListStepExecutionsResponse
-	(*GetWorkflowNodeExecutionsRequest)(nil),  // 112: reliant.v1.GetWorkflowNodeExecutionsRequest
-	(*GetWorkflowNodeExecutionsResponse)(nil), // 113: reliant.v1.GetWorkflowNodeExecutionsResponse
-	(*SetChatDaemonRequest)(nil),              // 114: reliant.v1.SetChatDaemonRequest
-	(*SetChatDaemonResponse)(nil),             // 115: reliant.v1.SetChatDaemonResponse
-	(*ContinueChatInProjectRequest)(nil),      // 116: reliant.v1.ContinueChatInProjectRequest
-	(*ContinueChatInProjectResponse)(nil),     // 117: reliant.v1.ContinueChatInProjectResponse
-	(*MoveChatToProjectRequest)(nil),          // 118: reliant.v1.MoveChatToProjectRequest
-	(*MoveChatToProjectResponse)(nil),         // 119: reliant.v1.MoveChatToProjectResponse
-	nil,                                       // 120: reliant.v1.Chat.SelectedPresetsEntry
-	nil,                                       // 121: reliant.v1.StartChatRequest.WorkflowParamsEntry
-	nil,                                       // 122: reliant.v1.StartChatRequest.SelectedPresetsEntry
-	nil,                                       // 123: reliant.v1.RunNowRequest.InputsEntry
-	nil,                                       // 124: reliant.v1.RunNowRequest.PresetsEntry
-	nil,                                       // 125: reliant.v1.SendMessageRequest.WorkflowParamsEntry
-	nil,                                       // 126: reliant.v1.SendMessageRequest.SelectedPresetsEntry
-	nil,                                       // 127: reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry
-	nil,                                       // 128: reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry
-	(*WorktreeSummary)(nil),                   // 129: reliant.v1.WorktreeSummary
-	(ResourceVisibility)(0),                   // 130: reliant.v1.ResourceVisibility
-	(*structpb.Struct)(nil),                   // 131: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),             // 132: google.protobuf.Timestamp
-	(PlanStatus)(0),                           // 133: reliant.v1.PlanStatus
-	(*structpb.Value)(nil),                    // 134: google.protobuf.Value
+	(ChatKindFilter)(0),                       // 12: reliant.v1.ChatKindFilter
+	(VoiceSpeaker)(0),                         // 13: reliant.v1.VoiceSpeaker
+	(RecoveryType)(0),                         // 14: reliant.v1.RecoveryType
+	(WorkflowExecutionView)(0),                // 15: reliant.v1.WorkflowExecutionView
+	(ProviderPolicy_OnLimit)(0),               // 16: reliant.v1.ProviderPolicy.OnLimit
+	(ProviderPolicy_Funding)(0),               // 17: reliant.v1.ProviderPolicy.Funding
+	(*ChatProject)(nil),                       // 18: reliant.v1.ChatProject
+	(*ListChatProjectsRequest)(nil),           // 19: reliant.v1.ListChatProjectsRequest
+	(*ListChatProjectsResponse)(nil),          // 20: reliant.v1.ListChatProjectsResponse
+	(*AttachProjectToChatRequest)(nil),        // 21: reliant.v1.AttachProjectToChatRequest
+	(*AttachProjectToChatResponse)(nil),       // 22: reliant.v1.AttachProjectToChatResponse
+	(*DetachProjectFromChatRequest)(nil),      // 23: reliant.v1.DetachProjectFromChatRequest
+	(*DetachProjectFromChatResponse)(nil),     // 24: reliant.v1.DetachProjectFromChatResponse
+	(*Chat)(nil),                              // 25: reliant.v1.Chat
+	(*ChatSelection)(nil),                     // 26: reliant.v1.ChatSelection
+	(*ProviderPolicy)(nil),                    // 27: reliant.v1.ProviderPolicy
+	(*ArchivedChat)(nil),                      // 28: reliant.v1.ArchivedChat
+	(*Message)(nil),                           // 29: reliant.v1.Message
+	(*MessageSender)(nil),                     // 30: reliant.v1.MessageSender
+	(*ContentBlock)(nil),                      // 31: reliant.v1.ContentBlock
+	(*Attachment)(nil),                        // 32: reliant.v1.Attachment
+	(*InputMessage)(nil),                      // 33: reliant.v1.InputMessage
+	(*StartChatRequest)(nil),                  // 34: reliant.v1.StartChatRequest
+	(*StartChatResponse)(nil),                 // 35: reliant.v1.StartChatResponse
+	(*ReplayEvent)(nil),                       // 36: reliant.v1.ReplayEvent
+	(*RunNowRequest)(nil),                     // 37: reliant.v1.RunNowRequest
+	(*RunNowResponse)(nil),                    // 38: reliant.v1.RunNowResponse
+	(*ListChatsRequest)(nil),                  // 39: reliant.v1.ListChatsRequest
+	(*ListChatsResponse)(nil),                 // 40: reliant.v1.ListChatsResponse
+	(*GetChatRequest)(nil),                    // 41: reliant.v1.GetChatRequest
+	(*GetChatResponse)(nil),                   // 42: reliant.v1.GetChatResponse
+	(*UpdateChatRequest)(nil),                 // 43: reliant.v1.UpdateChatRequest
+	(*UpdateChatResponse)(nil),                // 44: reliant.v1.UpdateChatResponse
+	(*AdoptChatRequest)(nil),                  // 45: reliant.v1.AdoptChatRequest
+	(*AdoptChatResponse)(nil),                 // 46: reliant.v1.AdoptChatResponse
+	(*UnadoptChatRequest)(nil),                // 47: reliant.v1.UnadoptChatRequest
+	(*UnadoptChatResponse)(nil),               // 48: reliant.v1.UnadoptChatResponse
+	(*DeleteChatRequest)(nil),                 // 49: reliant.v1.DeleteChatRequest
+	(*DeleteChatResponse)(nil),                // 50: reliant.v1.DeleteChatResponse
+	(*SearchChatsRequest)(nil),                // 51: reliant.v1.SearchChatsRequest
+	(*SearchChatsResponse)(nil),               // 52: reliant.v1.SearchChatsResponse
+	(*ListArchivedChatsRequest)(nil),          // 53: reliant.v1.ListArchivedChatsRequest
+	(*ListArchivedChatsResponse)(nil),         // 54: reliant.v1.ListArchivedChatsResponse
+	(*SendMessageRequest)(nil),                // 55: reliant.v1.SendMessageRequest
+	(*SendMessageResponse)(nil),               // 56: reliant.v1.SendMessageResponse
+	(*VoiceTranscriptTurn)(nil),               // 57: reliant.v1.VoiceTranscriptTurn
+	(*AppendVoiceTranscriptRequest)(nil),      // 58: reliant.v1.AppendVoiceTranscriptRequest
+	(*AppendVoiceTranscriptResponse)(nil),     // 59: reliant.v1.AppendVoiceTranscriptResponse
+	(*SendAgentMessageRequest)(nil),           // 60: reliant.v1.SendAgentMessageRequest
+	(*SendAgentMessageResponse)(nil),          // 61: reliant.v1.SendAgentMessageResponse
+	(*ListQueuedAgentMessagesRequest)(nil),    // 62: reliant.v1.ListQueuedAgentMessagesRequest
+	(*QueuedAgentMessage)(nil),                // 63: reliant.v1.QueuedAgentMessage
+	(*ListQueuedAgentMessagesResponse)(nil),   // 64: reliant.v1.ListQueuedAgentMessagesResponse
+	(*CancelQueuedAgentMessageRequest)(nil),   // 65: reliant.v1.CancelQueuedAgentMessageRequest
+	(*CancelQueuedAgentMessageResponse)(nil),  // 66: reliant.v1.CancelQueuedAgentMessageResponse
+	(*InterruptThreadRequest)(nil),            // 67: reliant.v1.InterruptThreadRequest
+	(*InterruptThreadResponse)(nil),           // 68: reliant.v1.InterruptThreadResponse
+	(*ListMessagesRequest)(nil),               // 69: reliant.v1.ListMessagesRequest
+	(*ListMessagesResponse)(nil),              // 70: reliant.v1.ListMessagesResponse
+	(*ChatErrorUpdate)(nil),                   // 71: reliant.v1.ChatErrorUpdate
+	(*GetToolResultRequest)(nil),              // 72: reliant.v1.GetToolResultRequest
+	(*GetToolResultResponse)(nil),             // 73: reliant.v1.GetToolResultResponse
+	(*GetContentBlockBodiesRequest)(nil),      // 74: reliant.v1.GetContentBlockBodiesRequest
+	(*ContentBlockBody)(nil),                  // 75: reliant.v1.ContentBlockBody
+	(*GetContentBlockBodiesResponse)(nil),     // 76: reliant.v1.GetContentBlockBodiesResponse
+	(*UpdateChatStateRequest)(nil),            // 77: reliant.v1.UpdateChatStateRequest
+	(*UpdateChatStateResponse)(nil),           // 78: reliant.v1.UpdateChatStateResponse
+	(*TerminateChatRequest)(nil),              // 79: reliant.v1.TerminateChatRequest
+	(*TerminateChatResponse)(nil),             // 80: reliant.v1.TerminateChatResponse
+	(*PauseChatRequest)(nil),                  // 81: reliant.v1.PauseChatRequest
+	(*PauseChatResponse)(nil),                 // 82: reliant.v1.PauseChatResponse
+	(*ResumeChatRequest)(nil),                 // 83: reliant.v1.ResumeChatRequest
+	(*RetryUsageLimitWaitRequest)(nil),        // 84: reliant.v1.RetryUsageLimitWaitRequest
+	(*RetryUsageLimitWaitResponse)(nil),       // 85: reliant.v1.RetryUsageLimitWaitResponse
+	(*ResumeChatResponse)(nil),                // 86: reliant.v1.ResumeChatResponse
+	(*DismissChatRequest)(nil),                // 87: reliant.v1.DismissChatRequest
+	(*DismissChatResponse)(nil),               // 88: reliant.v1.DismissChatResponse
+	(*MarkUnreadChatRequest)(nil),             // 89: reliant.v1.MarkUnreadChatRequest
+	(*MarkUnreadChatResponse)(nil),            // 90: reliant.v1.MarkUnreadChatResponse
+	(*CompactChatRequest)(nil),                // 91: reliant.v1.CompactChatRequest
+	(*CompactChatResponse)(nil),               // 92: reliant.v1.CompactChatResponse
+	(*WorkspaceBranchContext)(nil),            // 93: reliant.v1.WorkspaceBranchContext
+	(*BranchChatRequest)(nil),                 // 94: reliant.v1.BranchChatRequest
+	(*BranchChatResponse)(nil),                // 95: reliant.v1.BranchChatResponse
+	(*BranchInfo)(nil),                        // 96: reliant.v1.BranchInfo
+	(*ListBranchesRequest)(nil),               // 97: reliant.v1.ListBranchesRequest
+	(*ListBranchesResponse)(nil),              // 98: reliant.v1.ListBranchesResponse
+	(*UpdateWorkflowParamsRequest)(nil),       // 99: reliant.v1.UpdateWorkflowParamsRequest
+	(*UpdateWorkflowParamsResponse)(nil),      // 100: reliant.v1.UpdateWorkflowParamsResponse
+	(*UpdateChatProviderPolicyRequest)(nil),   // 101: reliant.v1.UpdateChatProviderPolicyRequest
+	(*UpdateChatProviderPolicyResponse)(nil),  // 102: reliant.v1.UpdateChatProviderPolicyResponse
+	(*ChatUpdate)(nil),                        // 103: reliant.v1.ChatUpdate
+	(*GetChatUpdatesRequest)(nil),             // 104: reliant.v1.GetChatUpdatesRequest
+	(*GetChatUpdatesResponse)(nil),            // 105: reliant.v1.GetChatUpdatesResponse
+	(*ChatPlan)(nil),                          // 106: reliant.v1.ChatPlan
+	(*ListChatPlansRequest)(nil),              // 107: reliant.v1.ListChatPlansRequest
+	(*ListChatPlansResponse)(nil),             // 108: reliant.v1.ListChatPlansResponse
+	(*StepExecution)(nil),                     // 109: reliant.v1.StepExecution
+	(*WorkflowExecution)(nil),                 // 110: reliant.v1.WorkflowExecution
+	(*GetThreadWorkflowInputsRequest)(nil),    // 111: reliant.v1.GetThreadWorkflowInputsRequest
+	(*GetThreadWorkflowInputsResponse)(nil),   // 112: reliant.v1.GetThreadWorkflowInputsResponse
+	(*GetWorkflowExecutionsRequest)(nil),      // 113: reliant.v1.GetWorkflowExecutionsRequest
+	(*GetWorkflowExecutionsResponse)(nil),     // 114: reliant.v1.GetWorkflowExecutionsResponse
+	(*ListStepExecutionsRequest)(nil),         // 115: reliant.v1.ListStepExecutionsRequest
+	(*ListStepExecutionsResponse)(nil),        // 116: reliant.v1.ListStepExecutionsResponse
+	(*GetWorkflowNodeExecutionsRequest)(nil),  // 117: reliant.v1.GetWorkflowNodeExecutionsRequest
+	(*GetWorkflowNodeExecutionsResponse)(nil), // 118: reliant.v1.GetWorkflowNodeExecutionsResponse
+	(*SetChatDaemonRequest)(nil),              // 119: reliant.v1.SetChatDaemonRequest
+	(*SetChatDaemonResponse)(nil),             // 120: reliant.v1.SetChatDaemonResponse
+	(*ContinueChatInProjectRequest)(nil),      // 121: reliant.v1.ContinueChatInProjectRequest
+	(*ContinueChatInProjectResponse)(nil),     // 122: reliant.v1.ContinueChatInProjectResponse
+	(*MoveChatToProjectRequest)(nil),          // 123: reliant.v1.MoveChatToProjectRequest
+	(*MoveChatToProjectResponse)(nil),         // 124: reliant.v1.MoveChatToProjectResponse
+	nil,                                       // 125: reliant.v1.Chat.SelectedPresetsEntry
+	nil,                                       // 126: reliant.v1.StartChatRequest.WorkflowParamsEntry
+	nil,                                       // 127: reliant.v1.StartChatRequest.SelectedPresetsEntry
+	nil,                                       // 128: reliant.v1.RunNowRequest.InputsEntry
+	nil,                                       // 129: reliant.v1.RunNowRequest.PresetsEntry
+	nil,                                       // 130: reliant.v1.SendMessageRequest.WorkflowParamsEntry
+	nil,                                       // 131: reliant.v1.SendMessageRequest.SelectedPresetsEntry
+	nil,                                       // 132: reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry
+	nil,                                       // 133: reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry
+	(*WorktreeSummary)(nil),                   // 134: reliant.v1.WorktreeSummary
+	(ResourceVisibility)(0),                   // 135: reliant.v1.ResourceVisibility
+	(*structpb.Struct)(nil),                   // 136: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),             // 137: google.protobuf.Timestamp
+	(PlanStatus)(0),                           // 138: reliant.v1.PlanStatus
+	(*structpb.Value)(nil),                    // 139: google.protobuf.Value
 }
 var file_reliant_v1_chat_proto_depIdxs = []int32{
-	16,  // 0: reliant.v1.ListChatProjectsResponse.projects:type_name -> reliant.v1.ChatProject
-	16,  // 1: reliant.v1.AttachProjectToChatResponse.projects:type_name -> reliant.v1.ChatProject
-	16,  // 2: reliant.v1.DetachProjectFromChatResponse.projects:type_name -> reliant.v1.ChatProject
+	18,  // 0: reliant.v1.ListChatProjectsResponse.projects:type_name -> reliant.v1.ChatProject
+	18,  // 1: reliant.v1.AttachProjectToChatResponse.projects:type_name -> reliant.v1.ChatProject
+	18,  // 2: reliant.v1.DetachProjectFromChatResponse.projects:type_name -> reliant.v1.ChatProject
 	0,   // 3: reliant.v1.Chat.state:type_name -> reliant.v1.ChatState
-	120, // 4: reliant.v1.Chat.selected_presets:type_name -> reliant.v1.Chat.SelectedPresetsEntry
+	125, // 4: reliant.v1.Chat.selected_presets:type_name -> reliant.v1.Chat.SelectedPresetsEntry
 	8,   // 5: reliant.v1.Chat.activity:type_name -> reliant.v1.ChatActivity
 	1,   // 6: reliant.v1.Chat.workflow_state:type_name -> reliant.v1.WorkflowState
 	2,   // 7: reliant.v1.Chat.workflow_stop_reason:type_name -> reliant.v1.WorkflowStopReason
-	24,  // 8: reliant.v1.Chat.selection:type_name -> reliant.v1.ChatSelection
-	129, // 9: reliant.v1.Chat.worktree:type_name -> reliant.v1.WorktreeSummary
+	26,  // 8: reliant.v1.Chat.selection:type_name -> reliant.v1.ChatSelection
+	134, // 9: reliant.v1.Chat.worktree:type_name -> reliant.v1.WorktreeSummary
 	9,   // 10: reliant.v1.Chat.origin:type_name -> reliant.v1.ChatOrigin
-	130, // 11: reliant.v1.Chat.visibility:type_name -> reliant.v1.ResourceVisibility
-	131, // 12: reliant.v1.ChatSelection.params:type_name -> google.protobuf.Struct
-	25,  // 13: reliant.v1.ChatSelection.provider_policy:type_name -> reliant.v1.ProviderPolicy
-	14,  // 14: reliant.v1.ProviderPolicy.on_limit:type_name -> reliant.v1.ProviderPolicy.OnLimit
-	15,  // 15: reliant.v1.ProviderPolicy.funding:type_name -> reliant.v1.ProviderPolicy.Funding
-	23,  // 16: reliant.v1.ArchivedChat.chat:type_name -> reliant.v1.Chat
+	135, // 11: reliant.v1.Chat.visibility:type_name -> reliant.v1.ResourceVisibility
+	136, // 12: reliant.v1.ChatSelection.params:type_name -> google.protobuf.Struct
+	27,  // 13: reliant.v1.ChatSelection.provider_policy:type_name -> reliant.v1.ProviderPolicy
+	16,  // 14: reliant.v1.ProviderPolicy.on_limit:type_name -> reliant.v1.ProviderPolicy.OnLimit
+	17,  // 15: reliant.v1.ProviderPolicy.funding:type_name -> reliant.v1.ProviderPolicy.Funding
+	25,  // 16: reliant.v1.ArchivedChat.chat:type_name -> reliant.v1.Chat
 	3,   // 17: reliant.v1.Message.role:type_name -> reliant.v1.MessageRole
 	4,   // 18: reliant.v1.Message.streaming_state:type_name -> reliant.v1.StreamingState
-	29,  // 19: reliant.v1.Message.content_blocks:type_name -> reliant.v1.ContentBlock
-	30,  // 20: reliant.v1.Message.attachments:type_name -> reliant.v1.Attachment
+	31,  // 19: reliant.v1.Message.content_blocks:type_name -> reliant.v1.ContentBlock
+	32,  // 20: reliant.v1.Message.attachments:type_name -> reliant.v1.Attachment
 	5,   // 21: reliant.v1.Message.display_style:type_name -> reliant.v1.DisplayStyle
-	28,  // 22: reliant.v1.Message.sender:type_name -> reliant.v1.MessageSender
+	30,  // 22: reliant.v1.Message.sender:type_name -> reliant.v1.MessageSender
 	6,   // 23: reliant.v1.MessageSender.kind:type_name -> reliant.v1.AgentMessageKind
 	7,   // 24: reliant.v1.ContentBlock.type:type_name -> reliant.v1.ContentBlockType
 	10,  // 25: reliant.v1.ContentBlock.tool_call_status:type_name -> reliant.v1.ToolCallStatus
-	132, // 26: reliant.v1.Attachment.created_at:type_name -> google.protobuf.Timestamp
-	132, // 27: reliant.v1.Attachment.updated_at:type_name -> google.protobuf.Timestamp
+	137, // 26: reliant.v1.Attachment.created_at:type_name -> google.protobuf.Timestamp
+	137, // 27: reliant.v1.Attachment.updated_at:type_name -> google.protobuf.Timestamp
 	3,   // 28: reliant.v1.InputMessage.role:type_name -> reliant.v1.MessageRole
 	5,   // 29: reliant.v1.InputMessage.display_style:type_name -> reliant.v1.DisplayStyle
-	121, // 30: reliant.v1.StartChatRequest.workflow_params:type_name -> reliant.v1.StartChatRequest.WorkflowParamsEntry
-	122, // 31: reliant.v1.StartChatRequest.selected_presets:type_name -> reliant.v1.StartChatRequest.SelectedPresetsEntry
-	31,  // 32: reliant.v1.StartChatRequest.messages:type_name -> reliant.v1.InputMessage
-	23,  // 33: reliant.v1.StartChatResponse.chat:type_name -> reliant.v1.Chat
-	131, // 34: reliant.v1.ReplayEvent.payload:type_name -> google.protobuf.Struct
-	123, // 35: reliant.v1.RunNowRequest.inputs:type_name -> reliant.v1.RunNowRequest.InputsEntry
-	124, // 36: reliant.v1.RunNowRequest.presets:type_name -> reliant.v1.RunNowRequest.PresetsEntry
-	34,  // 37: reliant.v1.RunNowRequest.replay:type_name -> reliant.v1.ReplayEvent
-	23,  // 38: reliant.v1.RunNowResponse.chat:type_name -> reliant.v1.Chat
-	23,  // 39: reliant.v1.ListChatsResponse.chats:type_name -> reliant.v1.Chat
-	129, // 40: reliant.v1.ListChatsResponse.main_worktrees:type_name -> reliant.v1.WorktreeSummary
-	23,  // 41: reliant.v1.GetChatResponse.chat:type_name -> reliant.v1.Chat
-	23,  // 42: reliant.v1.UpdateChatResponse.chat:type_name -> reliant.v1.Chat
-	23,  // 43: reliant.v1.AdoptChatResponse.chat:type_name -> reliant.v1.Chat
-	23,  // 44: reliant.v1.UnadoptChatResponse.chat:type_name -> reliant.v1.Chat
-	23,  // 45: reliant.v1.SearchChatsResponse.chats:type_name -> reliant.v1.Chat
-	26,  // 46: reliant.v1.ListArchivedChatsResponse.chats:type_name -> reliant.v1.ArchivedChat
-	125, // 47: reliant.v1.SendMessageRequest.workflow_params:type_name -> reliant.v1.SendMessageRequest.WorkflowParamsEntry
-	126, // 48: reliant.v1.SendMessageRequest.selected_presets:type_name -> reliant.v1.SendMessageRequest.SelectedPresetsEntry
-	31,  // 49: reliant.v1.SendMessageRequest.messages:type_name -> reliant.v1.InputMessage
-	6,   // 50: reliant.v1.QueuedAgentMessage.sender_kind:type_name -> reliant.v1.AgentMessageKind
-	58,  // 51: reliant.v1.ListQueuedAgentMessagesResponse.messages:type_name -> reliant.v1.QueuedAgentMessage
-	11,  // 52: reliant.v1.ListMessagesRequest.tool_bodies:type_name -> reliant.v1.ToolBodyMode
-	27,  // 53: reliant.v1.ListMessagesResponse.messages:type_name -> reliant.v1.Message
-	66,  // 54: reliant.v1.ListMessagesResponse.errors:type_name -> reliant.v1.ChatErrorUpdate
-	70,  // 55: reliant.v1.GetContentBlockBodiesResponse.bodies:type_name -> reliant.v1.ContentBlockBody
-	0,   // 56: reliant.v1.UpdateChatStateRequest.state:type_name -> reliant.v1.ChatState
-	0,   // 57: reliant.v1.UpdateChatStateResponse.state:type_name -> reliant.v1.ChatState
-	0,   // 58: reliant.v1.UpdateChatStateResponse.previous_state:type_name -> reliant.v1.ChatState
-	12,  // 59: reliant.v1.ResumeChatResponse.recovery_type:type_name -> reliant.v1.RecoveryType
-	0,   // 60: reliant.v1.DismissChatResponse.state:type_name -> reliant.v1.ChatState
-	0,   // 61: reliant.v1.MarkUnreadChatResponse.state:type_name -> reliant.v1.ChatState
-	88,  // 62: reliant.v1.BranchChatRequest.workspace_context:type_name -> reliant.v1.WorkspaceBranchContext
-	23,  // 63: reliant.v1.BranchChatResponse.chat:type_name -> reliant.v1.Chat
-	91,  // 64: reliant.v1.ListBranchesResponse.branches:type_name -> reliant.v1.BranchInfo
-	127, // 65: reliant.v1.UpdateWorkflowParamsRequest.params:type_name -> reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry
-	24,  // 66: reliant.v1.UpdateWorkflowParamsResponse.selection:type_name -> reliant.v1.ChatSelection
-	25,  // 67: reliant.v1.UpdateChatProviderPolicyRequest.provider_policy:type_name -> reliant.v1.ProviderPolicy
-	24,  // 68: reliant.v1.UpdateChatProviderPolicyResponse.selection:type_name -> reliant.v1.ChatSelection
-	11,  // 69: reliant.v1.GetChatUpdatesRequest.tool_bodies:type_name -> reliant.v1.ToolBodyMode
-	98,  // 70: reliant.v1.GetChatUpdatesResponse.updates:type_name -> reliant.v1.ChatUpdate
-	133, // 71: reliant.v1.ChatPlan.status:type_name -> reliant.v1.PlanStatus
-	101, // 72: reliant.v1.ListChatPlansResponse.plans:type_name -> reliant.v1.ChatPlan
-	105, // 73: reliant.v1.WorkflowExecution.children:type_name -> reliant.v1.WorkflowExecution
-	104, // 74: reliant.v1.WorkflowExecution.steps:type_name -> reliant.v1.StepExecution
-	1,   // 75: reliant.v1.WorkflowExecution.state:type_name -> reliant.v1.WorkflowState
-	2,   // 76: reliant.v1.WorkflowExecution.stop_reason:type_name -> reliant.v1.WorkflowStopReason
-	128, // 77: reliant.v1.GetThreadWorkflowInputsResponse.inputs:type_name -> reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry
-	13,  // 78: reliant.v1.GetWorkflowExecutionsRequest.view:type_name -> reliant.v1.WorkflowExecutionView
-	105, // 79: reliant.v1.GetWorkflowExecutionsResponse.all_root_workflows:type_name -> reliant.v1.WorkflowExecution
-	104, // 80: reliant.v1.ListStepExecutionsResponse.step_executions:type_name -> reliant.v1.StepExecution
-	98,  // 81: reliant.v1.GetWorkflowNodeExecutionsResponse.updates:type_name -> reliant.v1.ChatUpdate
-	23,  // 82: reliant.v1.SetChatDaemonResponse.chat:type_name -> reliant.v1.Chat
-	23,  // 83: reliant.v1.ContinueChatInProjectResponse.chat:type_name -> reliant.v1.Chat
-	23,  // 84: reliant.v1.MoveChatToProjectResponse.chat:type_name -> reliant.v1.Chat
-	134, // 85: reliant.v1.StartChatRequest.WorkflowParamsEntry.value:type_name -> google.protobuf.Value
-	134, // 86: reliant.v1.RunNowRequest.InputsEntry.value:type_name -> google.protobuf.Value
-	134, // 87: reliant.v1.SendMessageRequest.WorkflowParamsEntry.value:type_name -> google.protobuf.Value
-	134, // 88: reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry.value:type_name -> google.protobuf.Value
-	134, // 89: reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry.value:type_name -> google.protobuf.Value
-	32,  // 90: reliant.v1.ChatService.StartChat:input_type -> reliant.v1.StartChatRequest
-	35,  // 91: reliant.v1.ChatService.RunNow:input_type -> reliant.v1.RunNowRequest
-	43,  // 92: reliant.v1.ChatService.AdoptChat:input_type -> reliant.v1.AdoptChatRequest
-	45,  // 93: reliant.v1.ChatService.UnadoptChat:input_type -> reliant.v1.UnadoptChatRequest
-	37,  // 94: reliant.v1.ChatService.ListChats:input_type -> reliant.v1.ListChatsRequest
-	39,  // 95: reliant.v1.ChatService.GetChat:input_type -> reliant.v1.GetChatRequest
-	41,  // 96: reliant.v1.ChatService.UpdateChat:input_type -> reliant.v1.UpdateChatRequest
-	47,  // 97: reliant.v1.ChatService.DeleteChat:input_type -> reliant.v1.DeleteChatRequest
-	49,  // 98: reliant.v1.ChatService.SearchChats:input_type -> reliant.v1.SearchChatsRequest
-	51,  // 99: reliant.v1.ChatService.ListArchivedChats:input_type -> reliant.v1.ListArchivedChatsRequest
-	53,  // 100: reliant.v1.ChatService.SendMessage:input_type -> reliant.v1.SendMessageRequest
-	55,  // 101: reliant.v1.ChatService.SendAgentMessage:input_type -> reliant.v1.SendAgentMessageRequest
-	57,  // 102: reliant.v1.ChatService.ListQueuedAgentMessages:input_type -> reliant.v1.ListQueuedAgentMessagesRequest
-	60,  // 103: reliant.v1.ChatService.CancelQueuedAgentMessage:input_type -> reliant.v1.CancelQueuedAgentMessageRequest
-	62,  // 104: reliant.v1.ChatService.InterruptThread:input_type -> reliant.v1.InterruptThreadRequest
-	64,  // 105: reliant.v1.ChatService.ListMessages:input_type -> reliant.v1.ListMessagesRequest
-	67,  // 106: reliant.v1.ChatService.GetToolResult:input_type -> reliant.v1.GetToolResultRequest
-	69,  // 107: reliant.v1.ChatService.GetContentBlockBodies:input_type -> reliant.v1.GetContentBlockBodiesRequest
-	72,  // 108: reliant.v1.ChatService.UpdateChatState:input_type -> reliant.v1.UpdateChatStateRequest
-	74,  // 109: reliant.v1.ChatService.TerminateChat:input_type -> reliant.v1.TerminateChatRequest
-	76,  // 110: reliant.v1.ChatService.PauseChat:input_type -> reliant.v1.PauseChatRequest
-	78,  // 111: reliant.v1.ChatService.ResumeChat:input_type -> reliant.v1.ResumeChatRequest
-	79,  // 112: reliant.v1.ChatService.RetryUsageLimitWait:input_type -> reliant.v1.RetryUsageLimitWaitRequest
-	82,  // 113: reliant.v1.ChatService.DismissChat:input_type -> reliant.v1.DismissChatRequest
-	84,  // 114: reliant.v1.ChatService.MarkUnreadChat:input_type -> reliant.v1.MarkUnreadChatRequest
-	86,  // 115: reliant.v1.ChatService.CompactChat:input_type -> reliant.v1.CompactChatRequest
-	89,  // 116: reliant.v1.ChatService.BranchChat:input_type -> reliant.v1.BranchChatRequest
-	92,  // 117: reliant.v1.ChatService.ListBranches:input_type -> reliant.v1.ListBranchesRequest
-	94,  // 118: reliant.v1.ChatService.UpdateWorkflowParams:input_type -> reliant.v1.UpdateWorkflowParamsRequest
-	96,  // 119: reliant.v1.ChatService.UpdateChatProviderPolicy:input_type -> reliant.v1.UpdateChatProviderPolicyRequest
-	99,  // 120: reliant.v1.ChatService.GetChatUpdates:input_type -> reliant.v1.GetChatUpdatesRequest
-	102, // 121: reliant.v1.ChatService.ListChatPlans:input_type -> reliant.v1.ListChatPlansRequest
-	108, // 122: reliant.v1.ChatService.GetWorkflowExecutions:input_type -> reliant.v1.GetWorkflowExecutionsRequest
-	110, // 123: reliant.v1.ChatService.ListStepExecutions:input_type -> reliant.v1.ListStepExecutionsRequest
-	112, // 124: reliant.v1.ChatService.GetWorkflowNodeExecutions:input_type -> reliant.v1.GetWorkflowNodeExecutionsRequest
-	106, // 125: reliant.v1.ChatService.GetThreadWorkflowInputs:input_type -> reliant.v1.GetThreadWorkflowInputsRequest
-	114, // 126: reliant.v1.ChatService.SetChatDaemon:input_type -> reliant.v1.SetChatDaemonRequest
-	118, // 127: reliant.v1.ChatService.MoveChatToProject:input_type -> reliant.v1.MoveChatToProjectRequest
-	116, // 128: reliant.v1.ChatService.ContinueChatInProject:input_type -> reliant.v1.ContinueChatInProjectRequest
-	17,  // 129: reliant.v1.ChatService.ListChatProjects:input_type -> reliant.v1.ListChatProjectsRequest
-	19,  // 130: reliant.v1.ChatService.AttachProjectToChat:input_type -> reliant.v1.AttachProjectToChatRequest
-	21,  // 131: reliant.v1.ChatService.DetachProjectFromChat:input_type -> reliant.v1.DetachProjectFromChatRequest
-	33,  // 132: reliant.v1.ChatService.StartChat:output_type -> reliant.v1.StartChatResponse
-	36,  // 133: reliant.v1.ChatService.RunNow:output_type -> reliant.v1.RunNowResponse
-	44,  // 134: reliant.v1.ChatService.AdoptChat:output_type -> reliant.v1.AdoptChatResponse
-	46,  // 135: reliant.v1.ChatService.UnadoptChat:output_type -> reliant.v1.UnadoptChatResponse
-	38,  // 136: reliant.v1.ChatService.ListChats:output_type -> reliant.v1.ListChatsResponse
-	40,  // 137: reliant.v1.ChatService.GetChat:output_type -> reliant.v1.GetChatResponse
-	42,  // 138: reliant.v1.ChatService.UpdateChat:output_type -> reliant.v1.UpdateChatResponse
-	48,  // 139: reliant.v1.ChatService.DeleteChat:output_type -> reliant.v1.DeleteChatResponse
-	50,  // 140: reliant.v1.ChatService.SearchChats:output_type -> reliant.v1.SearchChatsResponse
-	52,  // 141: reliant.v1.ChatService.ListArchivedChats:output_type -> reliant.v1.ListArchivedChatsResponse
-	54,  // 142: reliant.v1.ChatService.SendMessage:output_type -> reliant.v1.SendMessageResponse
-	56,  // 143: reliant.v1.ChatService.SendAgentMessage:output_type -> reliant.v1.SendAgentMessageResponse
-	59,  // 144: reliant.v1.ChatService.ListQueuedAgentMessages:output_type -> reliant.v1.ListQueuedAgentMessagesResponse
-	61,  // 145: reliant.v1.ChatService.CancelQueuedAgentMessage:output_type -> reliant.v1.CancelQueuedAgentMessageResponse
-	63,  // 146: reliant.v1.ChatService.InterruptThread:output_type -> reliant.v1.InterruptThreadResponse
-	65,  // 147: reliant.v1.ChatService.ListMessages:output_type -> reliant.v1.ListMessagesResponse
-	68,  // 148: reliant.v1.ChatService.GetToolResult:output_type -> reliant.v1.GetToolResultResponse
-	71,  // 149: reliant.v1.ChatService.GetContentBlockBodies:output_type -> reliant.v1.GetContentBlockBodiesResponse
-	73,  // 150: reliant.v1.ChatService.UpdateChatState:output_type -> reliant.v1.UpdateChatStateResponse
-	75,  // 151: reliant.v1.ChatService.TerminateChat:output_type -> reliant.v1.TerminateChatResponse
-	77,  // 152: reliant.v1.ChatService.PauseChat:output_type -> reliant.v1.PauseChatResponse
-	81,  // 153: reliant.v1.ChatService.ResumeChat:output_type -> reliant.v1.ResumeChatResponse
-	80,  // 154: reliant.v1.ChatService.RetryUsageLimitWait:output_type -> reliant.v1.RetryUsageLimitWaitResponse
-	83,  // 155: reliant.v1.ChatService.DismissChat:output_type -> reliant.v1.DismissChatResponse
-	85,  // 156: reliant.v1.ChatService.MarkUnreadChat:output_type -> reliant.v1.MarkUnreadChatResponse
-	87,  // 157: reliant.v1.ChatService.CompactChat:output_type -> reliant.v1.CompactChatResponse
-	90,  // 158: reliant.v1.ChatService.BranchChat:output_type -> reliant.v1.BranchChatResponse
-	93,  // 159: reliant.v1.ChatService.ListBranches:output_type -> reliant.v1.ListBranchesResponse
-	95,  // 160: reliant.v1.ChatService.UpdateWorkflowParams:output_type -> reliant.v1.UpdateWorkflowParamsResponse
-	97,  // 161: reliant.v1.ChatService.UpdateChatProviderPolicy:output_type -> reliant.v1.UpdateChatProviderPolicyResponse
-	100, // 162: reliant.v1.ChatService.GetChatUpdates:output_type -> reliant.v1.GetChatUpdatesResponse
-	103, // 163: reliant.v1.ChatService.ListChatPlans:output_type -> reliant.v1.ListChatPlansResponse
-	109, // 164: reliant.v1.ChatService.GetWorkflowExecutions:output_type -> reliant.v1.GetWorkflowExecutionsResponse
-	111, // 165: reliant.v1.ChatService.ListStepExecutions:output_type -> reliant.v1.ListStepExecutionsResponse
-	113, // 166: reliant.v1.ChatService.GetWorkflowNodeExecutions:output_type -> reliant.v1.GetWorkflowNodeExecutionsResponse
-	107, // 167: reliant.v1.ChatService.GetThreadWorkflowInputs:output_type -> reliant.v1.GetThreadWorkflowInputsResponse
-	115, // 168: reliant.v1.ChatService.SetChatDaemon:output_type -> reliant.v1.SetChatDaemonResponse
-	119, // 169: reliant.v1.ChatService.MoveChatToProject:output_type -> reliant.v1.MoveChatToProjectResponse
-	117, // 170: reliant.v1.ChatService.ContinueChatInProject:output_type -> reliant.v1.ContinueChatInProjectResponse
-	18,  // 171: reliant.v1.ChatService.ListChatProjects:output_type -> reliant.v1.ListChatProjectsResponse
-	20,  // 172: reliant.v1.ChatService.AttachProjectToChat:output_type -> reliant.v1.AttachProjectToChatResponse
-	22,  // 173: reliant.v1.ChatService.DetachProjectFromChat:output_type -> reliant.v1.DetachProjectFromChatResponse
-	132, // [132:174] is the sub-list for method output_type
-	90,  // [90:132] is the sub-list for method input_type
-	90,  // [90:90] is the sub-list for extension type_name
-	90,  // [90:90] is the sub-list for extension extendee
-	0,   // [0:90] is the sub-list for field type_name
+	126, // 30: reliant.v1.StartChatRequest.workflow_params:type_name -> reliant.v1.StartChatRequest.WorkflowParamsEntry
+	127, // 31: reliant.v1.StartChatRequest.selected_presets:type_name -> reliant.v1.StartChatRequest.SelectedPresetsEntry
+	33,  // 32: reliant.v1.StartChatRequest.messages:type_name -> reliant.v1.InputMessage
+	25,  // 33: reliant.v1.StartChatResponse.chat:type_name -> reliant.v1.Chat
+	136, // 34: reliant.v1.ReplayEvent.payload:type_name -> google.protobuf.Struct
+	128, // 35: reliant.v1.RunNowRequest.inputs:type_name -> reliant.v1.RunNowRequest.InputsEntry
+	129, // 36: reliant.v1.RunNowRequest.presets:type_name -> reliant.v1.RunNowRequest.PresetsEntry
+	36,  // 37: reliant.v1.RunNowRequest.replay:type_name -> reliant.v1.ReplayEvent
+	25,  // 38: reliant.v1.RunNowResponse.chat:type_name -> reliant.v1.Chat
+	12,  // 39: reliant.v1.ListChatsRequest.kind:type_name -> reliant.v1.ChatKindFilter
+	25,  // 40: reliant.v1.ListChatsResponse.chats:type_name -> reliant.v1.Chat
+	134, // 41: reliant.v1.ListChatsResponse.main_worktrees:type_name -> reliant.v1.WorktreeSummary
+	25,  // 42: reliant.v1.GetChatResponse.chat:type_name -> reliant.v1.Chat
+	25,  // 43: reliant.v1.UpdateChatResponse.chat:type_name -> reliant.v1.Chat
+	25,  // 44: reliant.v1.AdoptChatResponse.chat:type_name -> reliant.v1.Chat
+	25,  // 45: reliant.v1.UnadoptChatResponse.chat:type_name -> reliant.v1.Chat
+	12,  // 46: reliant.v1.SearchChatsRequest.kind:type_name -> reliant.v1.ChatKindFilter
+	25,  // 47: reliant.v1.SearchChatsResponse.chats:type_name -> reliant.v1.Chat
+	12,  // 48: reliant.v1.ListArchivedChatsRequest.kind:type_name -> reliant.v1.ChatKindFilter
+	28,  // 49: reliant.v1.ListArchivedChatsResponse.chats:type_name -> reliant.v1.ArchivedChat
+	130, // 50: reliant.v1.SendMessageRequest.workflow_params:type_name -> reliant.v1.SendMessageRequest.WorkflowParamsEntry
+	131, // 51: reliant.v1.SendMessageRequest.selected_presets:type_name -> reliant.v1.SendMessageRequest.SelectedPresetsEntry
+	33,  // 52: reliant.v1.SendMessageRequest.messages:type_name -> reliant.v1.InputMessage
+	13,  // 53: reliant.v1.VoiceTranscriptTurn.speaker:type_name -> reliant.v1.VoiceSpeaker
+	57,  // 54: reliant.v1.AppendVoiceTranscriptRequest.turns:type_name -> reliant.v1.VoiceTranscriptTurn
+	6,   // 55: reliant.v1.QueuedAgentMessage.sender_kind:type_name -> reliant.v1.AgentMessageKind
+	63,  // 56: reliant.v1.ListQueuedAgentMessagesResponse.messages:type_name -> reliant.v1.QueuedAgentMessage
+	11,  // 57: reliant.v1.ListMessagesRequest.tool_bodies:type_name -> reliant.v1.ToolBodyMode
+	29,  // 58: reliant.v1.ListMessagesResponse.messages:type_name -> reliant.v1.Message
+	71,  // 59: reliant.v1.ListMessagesResponse.errors:type_name -> reliant.v1.ChatErrorUpdate
+	75,  // 60: reliant.v1.GetContentBlockBodiesResponse.bodies:type_name -> reliant.v1.ContentBlockBody
+	0,   // 61: reliant.v1.UpdateChatStateRequest.state:type_name -> reliant.v1.ChatState
+	0,   // 62: reliant.v1.UpdateChatStateResponse.state:type_name -> reliant.v1.ChatState
+	0,   // 63: reliant.v1.UpdateChatStateResponse.previous_state:type_name -> reliant.v1.ChatState
+	14,  // 64: reliant.v1.ResumeChatResponse.recovery_type:type_name -> reliant.v1.RecoveryType
+	0,   // 65: reliant.v1.DismissChatResponse.state:type_name -> reliant.v1.ChatState
+	0,   // 66: reliant.v1.MarkUnreadChatResponse.state:type_name -> reliant.v1.ChatState
+	93,  // 67: reliant.v1.BranchChatRequest.workspace_context:type_name -> reliant.v1.WorkspaceBranchContext
+	25,  // 68: reliant.v1.BranchChatResponse.chat:type_name -> reliant.v1.Chat
+	96,  // 69: reliant.v1.ListBranchesResponse.branches:type_name -> reliant.v1.BranchInfo
+	132, // 70: reliant.v1.UpdateWorkflowParamsRequest.params:type_name -> reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry
+	26,  // 71: reliant.v1.UpdateWorkflowParamsResponse.selection:type_name -> reliant.v1.ChatSelection
+	27,  // 72: reliant.v1.UpdateChatProviderPolicyRequest.provider_policy:type_name -> reliant.v1.ProviderPolicy
+	26,  // 73: reliant.v1.UpdateChatProviderPolicyResponse.selection:type_name -> reliant.v1.ChatSelection
+	11,  // 74: reliant.v1.GetChatUpdatesRequest.tool_bodies:type_name -> reliant.v1.ToolBodyMode
+	103, // 75: reliant.v1.GetChatUpdatesResponse.updates:type_name -> reliant.v1.ChatUpdate
+	138, // 76: reliant.v1.ChatPlan.status:type_name -> reliant.v1.PlanStatus
+	106, // 77: reliant.v1.ListChatPlansResponse.plans:type_name -> reliant.v1.ChatPlan
+	110, // 78: reliant.v1.WorkflowExecution.children:type_name -> reliant.v1.WorkflowExecution
+	109, // 79: reliant.v1.WorkflowExecution.steps:type_name -> reliant.v1.StepExecution
+	1,   // 80: reliant.v1.WorkflowExecution.state:type_name -> reliant.v1.WorkflowState
+	2,   // 81: reliant.v1.WorkflowExecution.stop_reason:type_name -> reliant.v1.WorkflowStopReason
+	133, // 82: reliant.v1.GetThreadWorkflowInputsResponse.inputs:type_name -> reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry
+	15,  // 83: reliant.v1.GetWorkflowExecutionsRequest.view:type_name -> reliant.v1.WorkflowExecutionView
+	110, // 84: reliant.v1.GetWorkflowExecutionsResponse.all_root_workflows:type_name -> reliant.v1.WorkflowExecution
+	109, // 85: reliant.v1.ListStepExecutionsResponse.step_executions:type_name -> reliant.v1.StepExecution
+	103, // 86: reliant.v1.GetWorkflowNodeExecutionsResponse.updates:type_name -> reliant.v1.ChatUpdate
+	25,  // 87: reliant.v1.SetChatDaemonResponse.chat:type_name -> reliant.v1.Chat
+	25,  // 88: reliant.v1.ContinueChatInProjectResponse.chat:type_name -> reliant.v1.Chat
+	25,  // 89: reliant.v1.MoveChatToProjectResponse.chat:type_name -> reliant.v1.Chat
+	139, // 90: reliant.v1.StartChatRequest.WorkflowParamsEntry.value:type_name -> google.protobuf.Value
+	139, // 91: reliant.v1.RunNowRequest.InputsEntry.value:type_name -> google.protobuf.Value
+	139, // 92: reliant.v1.SendMessageRequest.WorkflowParamsEntry.value:type_name -> google.protobuf.Value
+	139, // 93: reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry.value:type_name -> google.protobuf.Value
+	139, // 94: reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry.value:type_name -> google.protobuf.Value
+	34,  // 95: reliant.v1.ChatService.StartChat:input_type -> reliant.v1.StartChatRequest
+	37,  // 96: reliant.v1.ChatService.RunNow:input_type -> reliant.v1.RunNowRequest
+	45,  // 97: reliant.v1.ChatService.AdoptChat:input_type -> reliant.v1.AdoptChatRequest
+	47,  // 98: reliant.v1.ChatService.UnadoptChat:input_type -> reliant.v1.UnadoptChatRequest
+	39,  // 99: reliant.v1.ChatService.ListChats:input_type -> reliant.v1.ListChatsRequest
+	41,  // 100: reliant.v1.ChatService.GetChat:input_type -> reliant.v1.GetChatRequest
+	43,  // 101: reliant.v1.ChatService.UpdateChat:input_type -> reliant.v1.UpdateChatRequest
+	49,  // 102: reliant.v1.ChatService.DeleteChat:input_type -> reliant.v1.DeleteChatRequest
+	51,  // 103: reliant.v1.ChatService.SearchChats:input_type -> reliant.v1.SearchChatsRequest
+	53,  // 104: reliant.v1.ChatService.ListArchivedChats:input_type -> reliant.v1.ListArchivedChatsRequest
+	55,  // 105: reliant.v1.ChatService.SendMessage:input_type -> reliant.v1.SendMessageRequest
+	58,  // 106: reliant.v1.ChatService.AppendVoiceTranscript:input_type -> reliant.v1.AppendVoiceTranscriptRequest
+	60,  // 107: reliant.v1.ChatService.SendAgentMessage:input_type -> reliant.v1.SendAgentMessageRequest
+	62,  // 108: reliant.v1.ChatService.ListQueuedAgentMessages:input_type -> reliant.v1.ListQueuedAgentMessagesRequest
+	65,  // 109: reliant.v1.ChatService.CancelQueuedAgentMessage:input_type -> reliant.v1.CancelQueuedAgentMessageRequest
+	67,  // 110: reliant.v1.ChatService.InterruptThread:input_type -> reliant.v1.InterruptThreadRequest
+	69,  // 111: reliant.v1.ChatService.ListMessages:input_type -> reliant.v1.ListMessagesRequest
+	72,  // 112: reliant.v1.ChatService.GetToolResult:input_type -> reliant.v1.GetToolResultRequest
+	74,  // 113: reliant.v1.ChatService.GetContentBlockBodies:input_type -> reliant.v1.GetContentBlockBodiesRequest
+	77,  // 114: reliant.v1.ChatService.UpdateChatState:input_type -> reliant.v1.UpdateChatStateRequest
+	79,  // 115: reliant.v1.ChatService.TerminateChat:input_type -> reliant.v1.TerminateChatRequest
+	81,  // 116: reliant.v1.ChatService.PauseChat:input_type -> reliant.v1.PauseChatRequest
+	83,  // 117: reliant.v1.ChatService.ResumeChat:input_type -> reliant.v1.ResumeChatRequest
+	84,  // 118: reliant.v1.ChatService.RetryUsageLimitWait:input_type -> reliant.v1.RetryUsageLimitWaitRequest
+	87,  // 119: reliant.v1.ChatService.DismissChat:input_type -> reliant.v1.DismissChatRequest
+	89,  // 120: reliant.v1.ChatService.MarkUnreadChat:input_type -> reliant.v1.MarkUnreadChatRequest
+	91,  // 121: reliant.v1.ChatService.CompactChat:input_type -> reliant.v1.CompactChatRequest
+	94,  // 122: reliant.v1.ChatService.BranchChat:input_type -> reliant.v1.BranchChatRequest
+	97,  // 123: reliant.v1.ChatService.ListBranches:input_type -> reliant.v1.ListBranchesRequest
+	99,  // 124: reliant.v1.ChatService.UpdateWorkflowParams:input_type -> reliant.v1.UpdateWorkflowParamsRequest
+	101, // 125: reliant.v1.ChatService.UpdateChatProviderPolicy:input_type -> reliant.v1.UpdateChatProviderPolicyRequest
+	104, // 126: reliant.v1.ChatService.GetChatUpdates:input_type -> reliant.v1.GetChatUpdatesRequest
+	107, // 127: reliant.v1.ChatService.ListChatPlans:input_type -> reliant.v1.ListChatPlansRequest
+	113, // 128: reliant.v1.ChatService.GetWorkflowExecutions:input_type -> reliant.v1.GetWorkflowExecutionsRequest
+	115, // 129: reliant.v1.ChatService.ListStepExecutions:input_type -> reliant.v1.ListStepExecutionsRequest
+	117, // 130: reliant.v1.ChatService.GetWorkflowNodeExecutions:input_type -> reliant.v1.GetWorkflowNodeExecutionsRequest
+	111, // 131: reliant.v1.ChatService.GetThreadWorkflowInputs:input_type -> reliant.v1.GetThreadWorkflowInputsRequest
+	119, // 132: reliant.v1.ChatService.SetChatDaemon:input_type -> reliant.v1.SetChatDaemonRequest
+	123, // 133: reliant.v1.ChatService.MoveChatToProject:input_type -> reliant.v1.MoveChatToProjectRequest
+	121, // 134: reliant.v1.ChatService.ContinueChatInProject:input_type -> reliant.v1.ContinueChatInProjectRequest
+	19,  // 135: reliant.v1.ChatService.ListChatProjects:input_type -> reliant.v1.ListChatProjectsRequest
+	21,  // 136: reliant.v1.ChatService.AttachProjectToChat:input_type -> reliant.v1.AttachProjectToChatRequest
+	23,  // 137: reliant.v1.ChatService.DetachProjectFromChat:input_type -> reliant.v1.DetachProjectFromChatRequest
+	35,  // 138: reliant.v1.ChatService.StartChat:output_type -> reliant.v1.StartChatResponse
+	38,  // 139: reliant.v1.ChatService.RunNow:output_type -> reliant.v1.RunNowResponse
+	46,  // 140: reliant.v1.ChatService.AdoptChat:output_type -> reliant.v1.AdoptChatResponse
+	48,  // 141: reliant.v1.ChatService.UnadoptChat:output_type -> reliant.v1.UnadoptChatResponse
+	40,  // 142: reliant.v1.ChatService.ListChats:output_type -> reliant.v1.ListChatsResponse
+	42,  // 143: reliant.v1.ChatService.GetChat:output_type -> reliant.v1.GetChatResponse
+	44,  // 144: reliant.v1.ChatService.UpdateChat:output_type -> reliant.v1.UpdateChatResponse
+	50,  // 145: reliant.v1.ChatService.DeleteChat:output_type -> reliant.v1.DeleteChatResponse
+	52,  // 146: reliant.v1.ChatService.SearchChats:output_type -> reliant.v1.SearchChatsResponse
+	54,  // 147: reliant.v1.ChatService.ListArchivedChats:output_type -> reliant.v1.ListArchivedChatsResponse
+	56,  // 148: reliant.v1.ChatService.SendMessage:output_type -> reliant.v1.SendMessageResponse
+	59,  // 149: reliant.v1.ChatService.AppendVoiceTranscript:output_type -> reliant.v1.AppendVoiceTranscriptResponse
+	61,  // 150: reliant.v1.ChatService.SendAgentMessage:output_type -> reliant.v1.SendAgentMessageResponse
+	64,  // 151: reliant.v1.ChatService.ListQueuedAgentMessages:output_type -> reliant.v1.ListQueuedAgentMessagesResponse
+	66,  // 152: reliant.v1.ChatService.CancelQueuedAgentMessage:output_type -> reliant.v1.CancelQueuedAgentMessageResponse
+	68,  // 153: reliant.v1.ChatService.InterruptThread:output_type -> reliant.v1.InterruptThreadResponse
+	70,  // 154: reliant.v1.ChatService.ListMessages:output_type -> reliant.v1.ListMessagesResponse
+	73,  // 155: reliant.v1.ChatService.GetToolResult:output_type -> reliant.v1.GetToolResultResponse
+	76,  // 156: reliant.v1.ChatService.GetContentBlockBodies:output_type -> reliant.v1.GetContentBlockBodiesResponse
+	78,  // 157: reliant.v1.ChatService.UpdateChatState:output_type -> reliant.v1.UpdateChatStateResponse
+	80,  // 158: reliant.v1.ChatService.TerminateChat:output_type -> reliant.v1.TerminateChatResponse
+	82,  // 159: reliant.v1.ChatService.PauseChat:output_type -> reliant.v1.PauseChatResponse
+	86,  // 160: reliant.v1.ChatService.ResumeChat:output_type -> reliant.v1.ResumeChatResponse
+	85,  // 161: reliant.v1.ChatService.RetryUsageLimitWait:output_type -> reliant.v1.RetryUsageLimitWaitResponse
+	88,  // 162: reliant.v1.ChatService.DismissChat:output_type -> reliant.v1.DismissChatResponse
+	90,  // 163: reliant.v1.ChatService.MarkUnreadChat:output_type -> reliant.v1.MarkUnreadChatResponse
+	92,  // 164: reliant.v1.ChatService.CompactChat:output_type -> reliant.v1.CompactChatResponse
+	95,  // 165: reliant.v1.ChatService.BranchChat:output_type -> reliant.v1.BranchChatResponse
+	98,  // 166: reliant.v1.ChatService.ListBranches:output_type -> reliant.v1.ListBranchesResponse
+	100, // 167: reliant.v1.ChatService.UpdateWorkflowParams:output_type -> reliant.v1.UpdateWorkflowParamsResponse
+	102, // 168: reliant.v1.ChatService.UpdateChatProviderPolicy:output_type -> reliant.v1.UpdateChatProviderPolicyResponse
+	105, // 169: reliant.v1.ChatService.GetChatUpdates:output_type -> reliant.v1.GetChatUpdatesResponse
+	108, // 170: reliant.v1.ChatService.ListChatPlans:output_type -> reliant.v1.ListChatPlansResponse
+	114, // 171: reliant.v1.ChatService.GetWorkflowExecutions:output_type -> reliant.v1.GetWorkflowExecutionsResponse
+	116, // 172: reliant.v1.ChatService.ListStepExecutions:output_type -> reliant.v1.ListStepExecutionsResponse
+	118, // 173: reliant.v1.ChatService.GetWorkflowNodeExecutions:output_type -> reliant.v1.GetWorkflowNodeExecutionsResponse
+	112, // 174: reliant.v1.ChatService.GetThreadWorkflowInputs:output_type -> reliant.v1.GetThreadWorkflowInputsResponse
+	120, // 175: reliant.v1.ChatService.SetChatDaemon:output_type -> reliant.v1.SetChatDaemonResponse
+	124, // 176: reliant.v1.ChatService.MoveChatToProject:output_type -> reliant.v1.MoveChatToProjectResponse
+	122, // 177: reliant.v1.ChatService.ContinueChatInProject:output_type -> reliant.v1.ContinueChatInProjectResponse
+	20,  // 178: reliant.v1.ChatService.ListChatProjects:output_type -> reliant.v1.ListChatProjectsResponse
+	22,  // 179: reliant.v1.ChatService.AttachProjectToChat:output_type -> reliant.v1.AttachProjectToChatResponse
+	24,  // 180: reliant.v1.ChatService.DetachProjectFromChat:output_type -> reliant.v1.DetachProjectFromChatResponse
+	138, // [138:181] is the sub-list for method output_type
+	95,  // [95:138] is the sub-list for method input_type
+	95,  // [95:95] is the sub-list for extension type_name
+	95,  // [95:95] is the sub-list for extension extendee
+	0,   // [0:95] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_chat_proto_init() }
@@ -9964,30 +10425,30 @@ func file_reliant_v1_chat_proto_init() {
 	file_reliant_v1_chat_proto_msgTypes[35].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[37].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[38].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[39].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[48].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[53].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[54].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[63].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[72].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[73].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[42].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[51].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[56].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[57].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[66].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[75].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[76].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[78].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[80].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[81].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[83].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[85].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[86].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[88].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[89].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[94].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[100].OneofWrappers = []any{}
-	file_reliant_v1_chat_proto_msgTypes[102].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[91].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[92].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[97].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[103].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[105].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_chat_proto_rawDesc), len(file_reliant_v1_chat_proto_rawDesc)),
-			NumEnums:      16,
-			NumMessages:   113,
+			NumEnums:      18,
+			NumMessages:   116,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

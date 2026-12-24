@@ -14,6 +14,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
@@ -39,14 +41,14 @@ func TestListInbox_ActivationOnAMachineWithoutItsWorkflowIsBroken(t *testing.T) 
 	defaultID, cicdID := uuid.NewString(), uuid.NewString()
 	for id, host := range map[string]string{defaultID: "default", cicdID: "cicd"} {
 		h := host
-		require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID, Hostname: &h}))
+		require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID, Hostname: &h}))
 	}
 	push := func(daemonID string, at int64, workflows []config.StoredWorkflow) {
 		t.Helper()
 		wj, err := config.EncodeCatalogJSON(workflows)
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, f.repo, f.project(), daemonID)
-		_, err = f.repo.SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
 			ProjectID: f.project(), DaemonID: daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.UnixMilli(at).UTC(),
 		}, false, nil)
 
@@ -92,7 +94,7 @@ func TestListInbox_ActivationWhoseWorkflowDoesNotParseIsBroken(t *testing.T) {
 	f := newInboxFixture(t)
 	cicdID := uuid.NewString()
 	host := "cicd"
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: cicdID, UserID: f.userID, Hostname: &host}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: cicdID, UserID: f.userID, Hostname: &host}))
 	const brokenPath = ".reliant/workflows/release.yaml"
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
 		{Slug: "release", Name: "release", RelativePath: "control-plane/.reliant/workflows/release.yaml", YAMLContent: releaseWorkflow},
@@ -100,7 +102,7 @@ func TestListInbox_ActivationWhoseWorkflowDoesNotParseIsBroken(t *testing.T) {
 	})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, f.repo, f.project(), cicdID)
-	_, err = f.repo.SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
 		ProjectID: f.project(), DaemonID: cicdID, ProjectWorkflowsJSON: wj, PushedAt: time.UnixMilli(1000).UTC(),
 	}, false, nil)
 

@@ -1,0 +1,52 @@
+name: quiet_hours_hold_back_slack_and_sms
+description: >-
+  Slack and SMS are on and the brief fires at 06:30 UTC, 01:30 in New York, inside quiet hours from 22:00 to 07:00
+  there. The brief and its Inbox notice are written as on any day; no Slack member is looked up and nothing is
+  sent, and since the person chose this, no warning is written either.
+inputs:
+  investigate: false
+  sections: [work]
+  deliver_slack: true
+  slack_email: ann@acme.test
+  deliver_sms: true
+  sms_to: "+15551234567"
+  sms_from: "+15557654321"
+  quiet_hours: {start: "22:00", end: "07:00", timezone: America/New_York}
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T06:30:00Z", fired_at: "2026-12-16T06:30:01Z", trigger_name: daily, manual: false}
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: runs_live
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: r-wait, title: "Migrate billing to v2", workflow: "builtin://agent", project_id: p1, state: running, waiting: "needs input", last_active_at: "2026-12-15T13:00:00Z"}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "A run is waiting on you"
+        top: ["run:r-wait"]
+        sections:
+          - id: needs_you
+            items:
+              - {item_key: "run:r-wait", title: "Billing migration needs your input"}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {notice_id: n1, created: true}}
+expect:
+  outcome: completed
+  completed: [save_facts, save_brief, notify, outbound, deliver, delivered]
+  skipped: [slack_member, slack_dm, sms, delivery_note]
+  node_outputs:
+    outbound: {window: quiet}
+    deliver: {slack: quiet_hours, sms: quiet_hours}
+    delivered: {slack: quiet_hours, sms: quiet_hours}
+  messages:
+    save_brief:
+      count: 1
+      content_contains: ["1. ⏳ Billing migration needs your input"]

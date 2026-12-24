@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/telemetry"
+	wfobserve "github.com/reliant-labs/reliant/internal/workflow/observe"
 )
 
 // poolWaitingPrefix starts the reason a pool-bound fire records while no
@@ -49,6 +52,8 @@ type Placer interface {
 	WakeableIn(ctx context.Context, userID, poolID string) ([]machinepool.Waiter, error)
 	// RecordEventPriority records a firing's placement priority, once.
 	RecordEventPriority(ctx context.Context, eventID string, priority int32) error
+	// RecordEventDisk records the disk a firing asks of a member.
+	RecordEventDisk(ctx context.Context, eventID string, disk machinepool.DiskNeed) error
 }
 
 // poolUnsyncedReason is a pool fire's wait reason when no member has synced
@@ -165,20 +170,37 @@ type poolTurn struct {
 	// gated: a member had a slot free, but the runs ahead in the queue were
 	// owed it, so the firing waits its turn.
 	gated bool
+	// since is when the firing began to wait: its stored event's created_at,
+	// which every redrive of it reads again. Zero for a firing with no
+	// stored event yet, which has waited only this attempt.
+	since time.Time
+	// metrics records the launch's queue wait (recordQueueWait); nil is the
+	// process's wfobserve.DefaultRecorder.
+	metrics *wfobserve.Recorder
 }
 
 // launchOnPoolAs is launchOnPool for the firing turn.ask, at its turn in the
 // pool's queue: placement and the slot guard both honour the queue
 // (machinepool.DecideTurn, SlotGuardFor), and the guard dequeues the firing in
 // the launch transaction.
+//
+// A launch that succeeds records how long the firing waited for it
+// (recordQueueWait), with or without a pool.
 func launchOnPoolAs(ctx context.Context, placer Placer, launcher Launcher, t *core.Trigger, ev launch.Event, spec launch.Spec, resuming bool, catalog string, turn *poolTurn) (*launch.Result, error) {
+	started := time.Now()
+	launched := func(res *launch.Result, err error) (*launch.Result, error) {
+		if err == nil {
+			recordQueueWait(ctx, t, turn, resuming, started)
+		}
+		return res, err
+	}
 	if spec.FiringTraceParent == "" {
 		// The run links to this attempt's trigger.fire span, named rather
 		// than left to whichever span ctx holds by the time Launch runs.
 		spec.FiringTraceParent = FireSpanFrom(ctx).TraceParent()
 	}
 	if t.MachinePoolID == "" {
-		return launcher.Launch(ctx, ev, spec)
+		return launched(launcher.Launch(ctx, ev, spec))
 	}
 	if placer == nil {
 		return nil, errNoPlacer
@@ -196,13 +218,15 @@ func launchOnPoolAs(ctx context.Context, placer Placer, launcher Launcher, t *co
 		turn.pool = placed.Pool
 		if resuming {
 			spec.DaemonID = ""
-			return launcher.Launch(ctx, ev, spec)
+			return launched(launcher.Launch(ctx, ev, spec))
 		}
 		d := placed.Decision
 		if d.ExpectedCatalog != catalog {
 			return nil, &launch.DeclinedError{Reason: poolWaitingPrefix + placed.Pool.Name + " (its catalog changed during this fire; it is read again)"}
 		}
 		switch d.Kind {
+		case machinepool.Never:
+			return nil, &launch.ValidationError{Reason: d.Reason(placed.Pool.Name)}
 		case machinepool.Queue:
 			turn.gated = d.Gated
 			return nil, &launch.DeclinedError{Reason: d.Reason(placed.Pool.Name)}
@@ -231,8 +255,31 @@ func launchOnPoolAs(ctx context.Context, placer Placer, launcher Launcher, t *co
 		if errors.As(err, &declined) && declined.Reason == machinepool.MemberBusy {
 			return nil, &launch.DeclinedError{Reason: poolWaitingPrefix + placed.Pool.Name + " (every free member was taken by a concurrent launch)"}
 		}
-		return res, err
+		return launched(res, err)
 	}
+}
+
+// recordQueueWait records how long a launched firing waited
+// (telemetry.MetricTriggerQueueWait): from turn.since, its stored event's
+// created_at, else from this attempt, to now. Never the event's occurred_at:
+// that is the source's clock (a webhook sender's, a schedule's slot), not
+// when the firing reached us.
+func recordQueueWait(ctx context.Context, t *core.Trigger, turn *poolTurn, resuming bool, started time.Time) {
+	since := turn.since
+	if since.IsZero() {
+		since = started
+	}
+	recorder := turn.metrics
+	if recorder == nil {
+		recorder = wfobserve.DefaultRecorder()
+	}
+	recorder.RecordQueueWait(ctx, wfobserve.QueueWait{
+		Workflow:    telemetry.WorkflowDisplayName(t.Workflow),
+		Pool:        turn.pool.Name,
+		TriggerKind: string(t.Kind),
+		Resumed:     resuming,
+		Wait:        time.Since(since),
+	})
 }
 
 // recordPoolWait keeps a scheduled fire that its pool could not place: a
@@ -259,7 +306,7 @@ func (f *Firer) recordPoolWait(ctx context.Context, t *core.Trigger, ev launch.E
 		ID: uuid.NewString(), UserID: t.UserID, TriggerID: &t.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey,
 		OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload,
 		Outcome: core.TriggerEventPending, OutcomeDetail: reason, Definition: ev.Definition,
-		PlacementPriority: priority,
+		PlacementPriority: priority, PlacementDisk: ev.PlacementDisk,
 	}
 	if _, err := f.repo.CreateTriggerEvent(ctx, row); err != nil {
 		return nil, fmt.Errorf("record the pool wait of fire %s: %w", ev.DedupeKey, err)

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -29,7 +30,7 @@ import (
 func (f *noMachineFixture) turnAs(t *testing.T, cfg *reliantv1.ToolsConfig, rtx RuntimeContext) *reliantv1.CallLLMOutput {
 	t.Helper()
 	rtx.ChatID, rtx.Thread = f.chat.ID, f.chat.ID
-	callLLM := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: f.h.Repo()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: f.callLLM.driverResolver, MCPBinder: f.callLLM.mcpBinder})
+	callLLM := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: f.h.Repo().ORM()}), ConfigProvider: &staticConfigProvider{}, DriverResolver: f.callLLM.driverResolver, MCPBinder: f.callLLM.mcpBinder})
 	var output CallLLMOutput
 	require.NoError(t, f.h.ExecuteActivity(callLLM.Execute, ActivityInput{
 		Runtime: rtx,
@@ -91,7 +92,7 @@ func TestUnattendedRun_IsNotOfferedLoadedOrRunAuthoringTools(t *testing.T) {
 		assert.Contains(t, results[id].GetContent(), reason)
 		assert.Equal(t, 0, mock.GetExecutionCount(id), "%s must not run", id)
 
-		row, err := f.h.Repo().GetToolCall(context.Background(), id)
+		row, err := rowreads.Of(f.h.Repo()).GetToolCall(context.Background(), id)
 		require.NoError(t, err)
 		assert.Equal(t, core.ToolCallStatusFailed, row.Status)
 		require.NotNil(t, row.ErrorMessage)

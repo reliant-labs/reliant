@@ -57,7 +57,7 @@ func TestStartChat_CLIRunRecordsCLIRunKindOutOfTheSidebar(t *testing.T) {
 	for _, c := range sidebar {
 		assert.NotEqual(t, chatID, c.ID, "a command-line run is not a sidebar chat")
 	}
-	runs, _, err := f.repo.ListRuns(f.ctx, db.RunListFilters{UserID: "test-user", Limit: 50})
+	runs, _, err := store.ListRuns(f.ctx, f.repo.ORM(), db.RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	listed := false
 	for _, r := range runs {

@@ -321,16 +321,11 @@ export function GitConnectionsSettings() {
                 variant="ghost"
                 size="xs"
                 onClick={() => setConfirmingDisconnect(true)}
-                disabled={disconnecting}
+                loading={disconnecting}
                 aria-label="Disconnect GitHub"
                 title="Disconnect GitHub"
-              >
-                {disconnecting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Trash2 className="h-4 w-4 text-muted-foreground" />
-                )}
-              </Button>
+                icon={<Trash2 className="text-muted-foreground" />}
+              />
               <ConfirmationDialog
                 open={confirmingDisconnect}
                 title="Disconnect GitHub?"
@@ -484,13 +479,10 @@ export function GitConnectionsSettings() {
                   variant="primary"
                   size="sm"
                   onClick={handleAddPat}
-                  disabled={!pat.trim() || submittingPat}
+                  disabled={!pat.trim()}
+                  loading={submittingPat}
                 >
-                  {submittingPat ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    "Add token"
-                  )}
+                  Add token
                 </Button>
                 <Button
                   variant="ghost"

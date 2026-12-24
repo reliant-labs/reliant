@@ -63,6 +63,8 @@ describe("a group as the UI reads it", () => {
       tagRule: ["team:mobile"],
       memberIds: ["taskapp"],
       canEdit: false,
+      shareAddedProjects: false,
+      hasUnreadableMembers: false,
     });
   });
 });

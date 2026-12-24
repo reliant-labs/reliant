@@ -91,7 +91,7 @@ describe("the demo's Tests pages", () => {
   afterEach(() => setTransport(null));
 
   it("leads the overview with main's coverage, pass rate, the flaky test and the last run", async () => {
-    const hrefs = { flaky: "/f", runs: "/r", run: (id: string) => `/r/${id}`, coverage: "/c" };
+    const hrefs = { flaky: "/f", runs: "/r", run: (id: string) => `/r/${id}`, test: (id: string) => `/f/${id}`, coverage: "/c" };
     renderTests(<TestsOverviewView scope={{ project: "shop", environmentId: undefined }} hrefs={hrefs} now={demoNow()} />);
     expect(await screen.findByTestId("tests-headline-coverage")).toHaveTextContent("73.0%");
     expect(screen.getByTestId("tests-headline-pass-rate")).toHaveTextContent("100");

@@ -10,6 +10,7 @@ import { gitService } from "@/services/controlPlane/git";
 import { trackEvent } from "@/lib/analytics";
 import { useCompleteOnboarding } from "@/hooks/useOnboardingQueries";
 import { useGitHubCredential } from "@/hooks/useGitHubCredential";
+import { applyBriefChoice } from "../applyBriefChoice";
 import { ensureProject, finalizeOnboardingSideEffects } from "../useOnboardingComplete";
 import { leaveOnboarding } from "../leaveOnboarding";
 import { markOnboardingFinalized } from "../analytics";
@@ -63,8 +64,9 @@ export function ProjectChoiceStep({ plan, updatePlan, returnTo }: StepProps) {
       const finalPlan: Partial<LaunchPlan> = { ...plan, intent };
       updatePlan({ intent });
 
+      let projectId: string;
       try {
-        await ensureProject(finalPlan);
+        projectId = await ensureProject(finalPlan);
       } catch (projectErr) {
         logger.warn("[ProjectChoiceStep] ensureProject failed; aborting", projectErr);
         trackEvent("onboarding_ensure_project_failed", { error: String(projectErr) });
@@ -83,6 +85,8 @@ export function ProjectChoiceStep({ plan, updatePlan, returnTo }: StepProps) {
       markOnboardingFinalized(finalPlan, "new");
 
       await finalizeOnboardingSideEffects();
+      // The brief offer's answer, now that onboarding is complete. Never fails the flow.
+      await applyBriefChoice(finalPlan, projectId);
 
       // Commit, then let the gate narrate it. A plan that asked for nothing
       // (local compute, own key) commits instantly with no tasks and the gate

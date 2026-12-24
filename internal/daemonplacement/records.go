@@ -16,9 +16,9 @@ import (
 // Records reads the rows placement decides over — a machine, a worktree, a
 // project, and where a project is installed — from the generated stores. It
 // satisfies WorktreeReader, DaemonReader, Installs and WorkspaceReader, so a handler can carry it instead of reaching
-// these reads through *db.Repo.
+// these reads through a whole repository.
 //
-// Like the *db.Repo methods it replaces it checks no owner: every caller
+// Like the *db.Repo methods it replaced it checks no owner: every caller
 // checks the returned row against the requester (authz, ErrForeignWorkspace).
 // It keeps their behaviour too: an empty id is an error, and a daemon read
 // that fails other than not-found names the daemon.

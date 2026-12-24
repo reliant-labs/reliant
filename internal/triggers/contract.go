@@ -15,8 +15,9 @@ import (
 )
 
 // The interfaces below are declared HERE, at the consumer, and deliberately
-// narrow: *db.Repo, *launch.Launcher and the Temporal client satisfy them
-// structurally without knowing this package exists. That is also what lets the
+// narrow: the generated stores and row reads (joined in Stores),
+// *launch.Launcher and the Temporal client satisfy them structurally without
+// knowing this package exists. That is also what lets the
 // fire path be tested with in-memory fakes rather than a database.
 //
 // They are the collaborators the package's components (Syncer, Firer,
@@ -47,18 +48,31 @@ type OwnerSource interface {
 // run time with "receipt-aware event store is required".
 type ReceiptStore interface {
 	TriggerDeliveryEvent(ctx context.Context, id, triggerID, userID string) (*core.TriggerEvent, error)
-	RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent) (stored *core.TriggerEvent, created bool, err error)
+	// RecordDeliveryTriggerEvent admits the event under adm (see
+	// AdmissionStore) in the transaction that links it to the receipt.
+	RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent, adm core.TriggerEventAdmission) (stored *core.TriggerEvent, created bool, err error)
 }
 
-// IntakeRepo is what Intake needs: the inbound event repository and the
-// delivery receipts, both required.
+// AdmissionStore records an arrived event under its declaration's admission
+// rules — a declared dedupe_key's window and a rate_limit — in one
+// transaction with the insert, so every replica agrees (store.AdmitTriggerEvent).
+// The zero admission is CreateTriggerEvent's insert-if-absent. stored is the
+// row standing for the event: ev as admitted when created, else the row
+// already recorded under its key.
+type AdmissionStore interface {
+	AdmitTriggerEvent(ctx context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (stored *core.TriggerEvent, created bool, err error)
+}
+
+// IntakeRepo is what Intake needs: the inbound event repository, the
+// delivery receipts and the admission of an event, all required.
 type IntakeRepo interface {
 	EventRepo
 	ReceiptStore
+	AdmissionStore
 }
 
 // Repo is the slice of the repository this package reads and writes. The
-// signatures match *db.Repo exactly.
+// signatures match Stores exactly.
 type Repo interface {
 	OwnerSource
 	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
@@ -84,7 +98,7 @@ type Repo interface {
 }
 
 // EventRepo is what the inbound path — intake, event fire and redriver —
-// reads and writes. *db.Repo satisfies it.
+// reads and writes. Stores satisfies it.
 type EventRepo interface {
 	OwnerSource
 	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
@@ -134,7 +148,7 @@ type WorkflowStarter interface {
 	ExecuteWorkflow(ctx context.Context, options client.StartWorkflowOptions, workflow any, args ...any) (client.WorkflowRun, error)
 }
 
-// PollRepo is what polling reads and writes. *db.Repo satisfies it.
+// PollRepo is what polling reads and writes. Stores satisfies it.
 type PollRepo interface {
 	EventRepo
 	GetTriggerRegistration(ctx context.Context, triggerID string) (*core.TriggerRegistration, error)

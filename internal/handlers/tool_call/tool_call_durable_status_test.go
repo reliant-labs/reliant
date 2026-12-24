@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
 )
@@ -30,14 +31,14 @@ func TestCancelToolCall_PersistsCancelledStatus(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	f := dbtest.SeedToolCall(t, ctx, repo, `{"command":"sleep 600"}`)
 
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: &toolexectest.Recorder{}}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: &toolexectest.Recorder{}}))
 	resp, err := svc.CancelToolCall(ctx, connect.NewRequest(&reliantv1.CancelToolCallRequest{
 		ToolCallId: f.ToolCallID,
 	}))
 	require.NoError(t, err)
 	require.True(t, resp.Msg.Success)
 
-	call, err := repo.GetToolCall(ctx, f.ToolCallID)
+	call, err := rowreads.Of(repo).GetToolCall(ctx, f.ToolCallID)
 	require.NoError(t, err, "cancelling must leave a durable row, not just an event")
 	assert.Equal(t, core.ToolCallStatusCancelled, call.Status)
 	assert.Equal(t, f.ChatID, call.ChatID)
@@ -60,14 +61,14 @@ func TestConvertToBackground_PersistsBackgroundedStatus(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	f := dbtest.SeedToolCall(t, ctx, repo, `{"command":"npm run dev"}`)
 
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: &toolexectest.Recorder{}}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: &toolexectest.Recorder{}}))
 	resp, err := svc.ConvertToBackground(ctx, connect.NewRequest(&reliantv1.ConvertToBackgroundRequest{
 		ToolCallId: f.ToolCallID,
 	}))
 	require.NoError(t, err)
 	require.True(t, resp.Msg.Success)
 
-	call, err := repo.GetToolCall(ctx, f.ToolCallID)
+	call, err := rowreads.Of(repo).GetToolCall(ctx, f.ToolCallID)
 	require.NoError(t, err, "backgrounding must leave a durable row")
 	assert.Equal(t, core.ToolCallStatusBackgrounded, call.Status)
 	assert.Nil(t, call.CompletedAt, "a backgrounded call is still running elsewhere")
@@ -86,7 +87,7 @@ func TestCancelToolCall_PreservesExistingExecutionFields(t *testing.T) {
 
 	// The execute_tools activity got there first.
 	startedAt := time.Now().UTC()
-	require.NoError(t, repo.UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &core.ToolCall{
 		ID:          f.ToolCallID,
 		ChatID:      f.ChatID,
 		ToolName:    "bash",
@@ -97,13 +98,13 @@ func TestCancelToolCall_PreservesExistingExecutionFields(t *testing.T) {
 		UpdatedAt:   startedAt,
 	}))
 
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: &toolexectest.Recorder{}}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: &toolexectest.Recorder{}}))
 	_, err := svc.CancelToolCall(ctx, connect.NewRequest(&reliantv1.CancelToolCallRequest{
 		ToolCallId: f.ToolCallID,
 	}))
 	require.NoError(t, err)
 
-	call, err := repo.GetToolCall(ctx, f.ToolCallID)
+	call, err := rowreads.Of(repo).GetToolCall(ctx, f.ToolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusCancelled, call.Status)
 	require.NotNil(t, call.StartedAt, "the activity's started_at must survive a later cancel")
@@ -123,7 +124,7 @@ func TestCancelToolCall_IsIdempotent(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	f := dbtest.SeedToolCall(t, ctx, repo, `{"command":"sleep 600"}`)
 
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: &toolexectest.Recorder{}}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: &toolexectest.Recorder{}}))
 	for i := 0; i < 3; i++ {
 		_, err := svc.CancelToolCall(ctx, connect.NewRequest(&reliantv1.CancelToolCallRequest{
 			ToolCallId: f.ToolCallID,

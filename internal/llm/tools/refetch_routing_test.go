@@ -45,7 +45,7 @@ func TestToolsFactory_PlanningAnnouncesThroughRefetch(t *testing.T) {
 	rc := createTestContext(t, chatID)
 	refetch := &toolRefetchRecorder{}
 	plans := planningtest.New(t, repo)
-	factory := NewToolsFactory(&ToolsOptions{Repo: repo, Planning: plans, Refetch: refetch})
+	factory := NewToolsFactory(&ToolsOptions{Repo: repo.ORM(), Planning: plans, Refetch: refetch})
 
 	resp := callRunTool(t, factory.CreatePlan(), rc, "create_plan", CreatePlanParams{
 		Title: "Routing regression", Description: "Announce plan and task mutations", Tasks: []TaskInput{{Title: "First task"}},
@@ -63,7 +63,7 @@ func TestToolsFactory_WorktreeAnnouncesThroughRefetch(t *testing.T) {
 	f := newWorktreeToolFixture(t)
 	refetch := &toolRefetchRecorder{}
 	factory := NewToolsFactory(&ToolsOptions{
-		Repo: f.repo, Placement: rowreads.WithRepo(f.repo), WorktreeChats: store.NewChatExtStore(f.repo.ORM()),
+		Repo: f.repo.ORM(), Placement: rowreads.WithRepo(f.repo), WorktreeChats: store.NewChatExtStore(f.repo.ORM()),
 		RunMachine: f.machine, WorktreeSettler: f.settler, Refetch: refetch,
 	})
 	resp := callRunTool(t, factory.Worktree(), f.rc, WorktreeToolName, WorktreeParams{Action: "create", Name: "refetch-routing"})

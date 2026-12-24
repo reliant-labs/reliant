@@ -4,6 +4,7 @@ import type { RunNodeExecution } from "@/gen/reliant/v1/run_pb";
 import { WorkflowState, WorkflowStopReason } from "@/gen/reliant/v1/chat_pb";
 import Button from "@/components/forge-ui/button";
 import { MissingConnectionLink } from "@/components/workflow/run/MissingConnectionLink";
+import { RunCarry } from "./RunCarry";
 
 /** Reads the same bounded projection get_run uses; never raw node inputs. */
 export function RunNodes({ workflowId }: { workflowId: string }) {
@@ -31,6 +32,7 @@ export function RunNodes({ workflowId }: { workflowId: string }) {
               <MissingConnectionLink message={failure} className="mt-1 inline-block text-sm font-medium text-foreground underline-offset-2 hover:underline" />
             </div>}
             <RunNodeList nodes={query.data?.nodes ?? []} truncated={query.data?.nodesTruncated ?? false} failed={failure !== ""} />
+            {query.data?.carry && <RunCarry carry={query.data.carry} />}
           </>}
       </div>
     </details>

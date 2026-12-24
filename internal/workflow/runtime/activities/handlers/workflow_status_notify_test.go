@@ -7,16 +7,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -51,7 +52,7 @@ func finishRun(t *testing.T, kind core.TriggerEventKind, status, outcome string,
 
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID:           chatID,
 		ChatID:       chatID,
 		WorkflowName: "builtin://agent",
@@ -61,7 +62,7 @@ func finishRun(t *testing.T, kind core.TriggerEventKind, status, outcome string,
 
 	if kind != "" {
 		now := time.Now().UTC()
-		created, err := h.Repo().CreateTriggerEvent(ctx, &core.TriggerEvent{
+		created, err := rowreads.Of(h.Repo()).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID:         uuid.NewString(),
 			UserID:     userID,
 			Kind:       kind,
@@ -92,7 +93,7 @@ func finishRun(t *testing.T, kind core.TriggerEventKind, status, outcome string,
 		input.Thread = chatID + "/child"
 	}
 	var output WorkflowStatusOutput
-	require.NoError(t, h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo()))).Execute, input, &output))
+	require.NoError(t, h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo()))).Execute, input, &output))
 	require.True(t, output.Success)
 
 	chat, err := store.GetChat(ctx, h.Repo().ORM(), chatID)
@@ -100,7 +101,7 @@ func finishRun(t *testing.T, kind core.TriggerEventKind, status, outcome string,
 	// The reason is not stored on the chat; it travels on the user update the
 	// web client notifies from.
 	reason := ""
-	updates, err := h.Repo().GetUserUpdatesSince(ctx, userID, 0, 100)
+	updates, err := chatupdates.Over(h.Repo()).GetUserUpdatesSince(ctx, userID, 0, 100)
 	require.NoError(t, err)
 	for _, u := range updates {
 		var data struct {
@@ -198,7 +199,7 @@ func TestApprovalCreate_MarksScheduleLaunchedChatUnread(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 	now := time.Now().UTC()
-	_, err := h.Repo().CreateTriggerEvent(ctx, &core.TriggerEvent{
+	_, err := rowreads.Of(h.Repo()).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: userID, Kind: core.TriggerEventKindSchedule,
 		DedupeKey: "dedupe-" + chatID, OccurredAt: now, Payload: map[string]any{},
 		Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: now,
@@ -206,7 +207,7 @@ func TestApprovalCreate_MarksScheduleLaunchedChatUnread(t *testing.T) {
 	require.NoError(t, err)
 
 	var output ApprovalCreateOutput
-	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(h.Repo())).Execute, ApprovalCreateInput{
+	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, ApprovalCreateInput{
 		ChatID:             chatID,
 		WorkflowID:         workflowID,
 		TemporalWorkflowID: workflowID,

@@ -272,7 +272,7 @@ func TestInterrupt_CancelWhilePendingNeverDispatches(t *testing.T) {
 	// The call is PENDING: recorded, not yet dispatched. This is the window
 	// execute_tools opens when it upserts PENDING immediately before handing
 	// the call to the executor.
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: f.chatID, ThreadID: &threadID,
 		ToolName: "spawn_status", Status: core.ToolCallStatusPending,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,
@@ -282,12 +282,12 @@ func TestInterrupt_CancelWhilePendingNeverDispatches(t *testing.T) {
 	// durably for every IN-FLIGHT call -- which includes PENDING ones -- at the
 	// moment it is asked, rather than waiting for the activity to notice.
 	completedAt := now.Add(time.Millisecond)
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: f.chatID, ThreadID: &threadID,
 		ToolName: "spawn_status", Status: core.ToolCallStatusCancelled,
 		RequestedAt: now, CompletedAt: &completedAt, CreatedAt: now, UpdatedAt: completedAt,
 	}))
-	require.NoError(t, f.h.Repo().UpsertToolCallResult(ctx, f.chatID, &db.ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, f.h.Repo().ORM(), f.chatID, &db.ToolCallResult{
 		ToolCallID: toolCallID, Content: "Tool execution cancelled by user",
 		IsError: true, CreatedAt: completedAt, UpdatedAt: completedAt,
 	}))

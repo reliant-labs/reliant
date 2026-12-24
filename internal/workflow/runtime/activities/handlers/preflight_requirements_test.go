@@ -15,6 +15,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
 	"github.com/reliant-labs/reliant/internal/workflow/requirements"
 )
 
@@ -152,4 +154,64 @@ func TestPreflightNeedsCredential(t *testing.T) {
 	assert.False(t, needsCredential(&reliantv1.ConnectionSpec{}))
 	assert.True(t, needsCredential(&reliantv1.ConnectionSpec{Auth: []*reliantv1.AuthMethod{{}}}))
 	assert.True(t, needsCredential(&reliantv1.ConnectionSpec{Use: &reliantv1.ConnectionUse{Integration: "google"}}))
+}
+
+// awayRouter is a daemon router that reports one machine state.
+type awayRouter struct {
+	toolexectest.Stub
+	state toolexec.MachineState
+}
+
+func (r *awayRouter) MachineState(context.Context, string, *toolexec.DaemonSelector) (toolexec.MachineState, error) {
+	return r.state, nil
+}
+
+// machineMarks records the chat's waiting-for-machine marker.
+type machineMarks []bool
+
+func (m *machineMarks) SetChatDaemonBlocked(_ context.Context, _ string, blocked bool) error {
+	*m = append(*m, blocked)
+	return nil
+}
+
+// A machine that is draining for an update refuses the probe unrun. That is a
+// wait the chat shows, not a failed check; it fails only when the machine is
+// gone or the workflow's budget is spent, and then for good.
+func TestPreflightRequirementsMachineAway(t *testing.T) {
+	away := &toolexec.TransportError{Code: "DAEMON_EXECUTION_ERROR", NotDispatched: true, DaemonID: "d1", Detail: "your machine is restarting for an update"}
+	up := toolexec.MachineState{DaemonID: "d1", Exists: true}
+	for name, tc := range map[string]struct {
+		probeErr error
+		state    toolexec.MachineState
+		in       PreflightRequirementsInput
+		waiting  bool
+		wantErr  string
+		verdict  bool
+		marks    machineMarks
+	}{
+		"waits":                       {probeErr: away, state: up, in: PreflightRequirementsInput{MachineWait: true}, waiting: true, marks: machineMarks{true}},
+		"back":                        {state: up, in: PreflightRequirementsInput{MachineWait: true, Rechecking: true}, marks: machineMarks{false}},
+		"budget spent":                {probeErr: away, state: up, in: PreflightRequirementsInput{MachineWait: true, Final: true, WaitBudgetSeconds: 1800}, wantErr: "within 30 minutes: your machine is restarting", verdict: true, marks: machineMarks{false}},
+		"removed":                     {probeErr: away, in: PreflightRequirementsInput{MachineWait: true}, wantErr: "was removed", verdict: true, marks: machineMarks{false}},
+		"may have run":                {probeErr: &toolexec.TransportError{Code: "DAEMON_EXECUTION_ERROR"}, state: up, in: PreflightRequirementsInput{MachineWait: true}, wantErr: "checking requires:"},
+		"workflow that does not wait": {probeErr: away, state: up, wantErr: "restarting for an update"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var marks machineMarks
+			a := newRequirementsActivity(requirementsStore{}, &fakeProbeMachine{out: "REQUIRES_PROBE_DONE\n", err: tc.probeErr}, nil).
+				WithDaemonRouter(&awayRouter{state: tc.state}).WithMachineMarker(&marks)
+			tc.in.ChatID, tc.in.Tools = "chat1", []string{"git"}
+			tc.in.DaemonSelector = &toolexec.DaemonSelector{ID: "d1"}
+			out, err := a.Execute(context.Background(), tc.in)
+			assert.Equal(t, tc.waiting, out.Waiting)
+			assert.Equal(t, tc.marks, marks)
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tc.wantErr)
+			var appErr *temporal.ApplicationError
+			assert.Equal(t, tc.verdict, errors.As(err, &appErr) && appErr.NonRetryable())
+		})
+	}
 }

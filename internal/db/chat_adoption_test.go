@@ -57,7 +57,7 @@ func TestListInSidebarTruthTable(t *testing.T) {
 					recordLaunchEvent(t, repo, id, lk.kind, trigger, now)
 				}
 				if adopted {
-					ok, err := repo.SetChatAdopted(ctx, id, "test-user", true)
+					ok, err := chatWrites(repo).SetChatAdopted(ctx, id, "test-user", true)
 					require.NoError(t, err)
 					require.True(t, ok)
 				}
@@ -96,7 +96,7 @@ func TestListChatsSidebarOnlyReadsTheViewColumn(t *testing.T) {
 	recordLaunchEvent(t, repo, "agent-run", core.TriggerEventKindAgentStartRun, nil, now)
 	createActivityTestChat(t, repo, "agent-run-adopted")
 	recordLaunchEvent(t, repo, "agent-run-adopted", core.TriggerEventKindAgentStartRun, nil, now)
-	_, err := repo.SetChatAdopted(ctx, "agent-run-adopted", "test-user", true)
+	_, err := chatWrites(repo).SetChatAdopted(ctx, "agent-run-adopted", "test-user", true)
 	require.NoError(t, err)
 	createActivityTestChat(t, repo, "interactive")
 	// An automation asking a question is the Inbox's, not the sidebar's.
@@ -107,7 +107,7 @@ func TestListChatsSidebarOnlyReadsTheViewColumn(t *testing.T) {
 	createActivityTestChat(t, repo, "schedule-awaiting-adopted")
 	recordLaunchEvent(t, repo, "schedule-awaiting-adopted", core.TriggerEventKindSchedule, nil, now)
 	insertTestApproval(t, repo, "appr-schedule-awaiting-adopted", "schedule-awaiting-adopted", 1)
-	_, err = repo.SetChatAdopted(ctx, "schedule-awaiting-adopted", "test-user", true)
+	_, err = chatWrites(repo).SetChatAdopted(ctx, "schedule-awaiting-adopted", "test-user", true)
 	require.NoError(t, err)
 
 	project := "test-project"
@@ -138,18 +138,18 @@ func TestSetChatAdopted_OwnerScopedAndIdempotent(t *testing.T) {
 	ctx := context.Background()
 	createActivityTestChat(t, repo, "adopt-me")
 
-	ok, err := repo.SetChatAdopted(ctx, "adopt-me", "someone-else", true)
+	ok, err := chatWrites(repo).SetChatAdopted(ctx, "adopt-me", "someone-else", true)
 	require.NoError(t, err)
 	assert.False(t, ok, "another user cannot adopt the chat")
 	chat, err := store.GetChat(ctx, repo.ORM(), "adopt-me")
 	require.NoError(t, err)
 	assert.Nil(t, chat.AdoptedAt)
 
-	ok, err = repo.SetChatAdopted(ctx, "no-such-chat", "test-user", true)
+	ok, err = chatWrites(repo).SetChatAdopted(ctx, "no-such-chat", "test-user", true)
 	require.NoError(t, err)
 	assert.False(t, ok)
 
-	ok, err = repo.SetChatAdopted(ctx, "adopt-me", "test-user", true)
+	ok, err = chatWrites(repo).SetChatAdopted(ctx, "adopt-me", "test-user", true)
 	require.NoError(t, err)
 	require.True(t, ok)
 	chat, err = store.GetChat(ctx, repo.ORM(), "adopt-me")
@@ -157,21 +157,21 @@ func TestSetChatAdopted_OwnerScopedAndIdempotent(t *testing.T) {
 	require.NotNil(t, chat.AdoptedAt)
 	first := *chat.AdoptedAt
 
-	ok, err = repo.SetChatAdopted(ctx, "adopt-me", "test-user", true)
+	ok, err = chatWrites(repo).SetChatAdopted(ctx, "adopt-me", "test-user", true)
 	require.NoError(t, err)
 	assert.True(t, ok)
 	chat, err = store.GetChat(ctx, repo.ORM(), "adopt-me")
 	require.NoError(t, err)
 	assert.Equal(t, first, *chat.AdoptedAt, "adopting twice keeps the original timestamp")
 
-	ok, err = repo.SetChatAdopted(ctx, "adopt-me", "someone-else", false)
+	ok, err = chatWrites(repo).SetChatAdopted(ctx, "adopt-me", "someone-else", false)
 	require.NoError(t, err)
 	assert.False(t, ok)
 	chat, _ = store.GetChat(ctx, repo.ORM(), "adopt-me")
 	assert.NotNil(t, chat.AdoptedAt, "another user cannot un-adopt it")
 
 	for i := 0; i < 2; i++ {
-		ok, err = repo.SetChatAdopted(ctx, "adopt-me", "test-user", false)
+		ok, err = chatWrites(repo).SetChatAdopted(ctx, "adopt-me", "test-user", false)
 		require.NoError(t, err)
 		assert.True(t, ok)
 	}
@@ -186,7 +186,7 @@ func TestSetChatAdopted_EmitsActivityChangedSoSidebarRefetches(t *testing.T) {
 	defer cleanup()
 	createActivityTestChat(t, repo, "adopt-emit")
 	before := len(activityUpdatesForChat(t, repo, "adopt-emit"))
-	_, err := repo.SetChatAdopted(context.Background(), "adopt-emit", "test-user", true)
+	_, err := chatWrites(repo).SetChatAdopted(context.Background(), "adopt-emit", "test-user", true)
 	require.NoError(t, err)
 	assert.Equal(t, before+1, len(activityUpdatesForChat(t, repo, "adopt-emit")))
 }

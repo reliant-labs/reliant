@@ -17,16 +17,28 @@ func (s *Service) UpdateTrigger(
 	ctx context.Context,
 	req *connect.Request[reliantv1.UpdateTriggerRequest],
 ) (*connect.Response[reliantv1.UpdateTriggerResponse], error) {
-	existing, err := s.ownedTrigger(ctx, req.Msg.Id)
+	existing, release, err := s.ownedTriggerForBriefDecision(ctx, req.Msg.Id)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	def := req.Msg.Trigger
 	if def == nil {
 		return nil, svcerr.InvalidArgument("trigger is required")
 	}
+	return s.updateTrigger(ctx, existing, def, true)
+}
 
+// updateTrigger replaces existing's definition with def and reconverges its
+// schedule. The caller holds existing's owner's brief decision lock
+// (ownedTriggerForBriefDecision) and read existing under it.
+func (s *Service) updateTrigger(
+	ctx context.Context,
+	existing *core.Trigger,
+	def *reliantv1.TriggerDefinition,
+	explicitEdit bool,
+) (*connect.Response[reliantv1.UpdateTriggerResponse], error) {
 	updated, err := s.triggerFromDefinition(ctx, existing.UserID, def, existing)
 	if err != nil {
 		return nil, err
@@ -77,6 +89,14 @@ func (s *Service) UpdateTrigger(
 		return nil, err
 	}
 
+	// Saving even the same schedule is an explicit choice, unlike an
+	// automatic timezone repair. Record it before persisting the edit so a
+	// failed choice write cannot leave an edited brief eligible for repair.
+	if explicitEdit && IsBriefTrigger(updated) && updated.Enabled && def.GetSchedule() != nil {
+		if err := s.recordBriefChoice(ctx, updated.UserID, BriefChoiceOn); err != nil {
+			return nil, svcerr.Wrap(err)
+		}
+	}
 	if err := s.writeTrigger(ctx, func(ctx context.Context) error {
 		return s.deps.TriggerWrites.UpdateTriggerInOrg(ctx, updated, reads...)
 	}); err != nil {
@@ -115,6 +135,9 @@ func (s *Service) UpdateTrigger(
 	}
 	if existing.DaemonID != updated.DaemonID || !updated.Enabled {
 		s.grants.releaseIfUnused(ctx, existing.UserID, existing.DaemonID)
+	}
+	if existing.Enabled && !updated.Enabled {
+		s.noteBriefTurnedOff(ctx, updated)
 	}
 	return connect.NewResponse(&reliantv1.UpdateTriggerResponse{
 		Trigger:        s.render(ctx, updated),

@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=7f4369e6762f10232092d4791ca4fa78b977195fe9401e0806541a72cd7a9635
+// forge:hash=8cd91abdd63fb3d04d2d292f850a456947ee09b1dab085954336064cbe7f0b9b
 
 // MockService is a test mock for the Service interface.
 //
@@ -27,14 +27,57 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
+	CreatePlanFunc                 func(context.Context, *core.Plan) error
+	GetPlanFunc                    func(context.Context, string) (*core.Plan, error)
+	ListPlansByChatIDFunc          func(context.Context, string) ([]*core.Plan, error)
+	CopyChatPlansToThreadFunc      func(context.Context, string, string) (int, int, error)
 	GetPlanByThreadIDFunc          func(context.Context, string) (*core.Plan, error)
 	UpdatePlanFunc                 func(context.Context, *core.Plan) error
+	CreateTaskFunc                 func(context.Context, *core.Task) error
+	GetTaskFunc                    func(context.Context, string) (*core.Task, error)
+	ListTasksByPlanFunc            func(context.Context, string) ([]*core.Task, error)
 	UpdateTaskFunc                 func(context.Context, *core.Task) error
 	GetTaskByPositionFunc          func(context.Context, string, int) (*core.Task, error)
 	GetTaskStatsByPlanFunc         func(context.Context, string) (*TaskStats, error)
 	CreateTaskDependencyFunc       func(context.Context, *core.TaskDependency) error
 	ListDependenciesByPlanFunc     func(context.Context, string) ([]*core.TaskDependency, error)
 	DeleteTaskDependencyByPairFunc func(context.Context, string, string, int32) error
+}
+
+// CreatePlan records the call and delegates to CreatePlanFunc when set.
+func (m *MockService) CreatePlan(ctx context.Context, plan *core.Plan) error {
+	m.Recorder.Record("CreatePlan", ctx, plan)
+	if m.CreatePlanFunc != nil {
+		return m.CreatePlanFunc(ctx, plan)
+	}
+	return contractkit.MockNotSet("MockService", "CreatePlan")
+}
+
+// GetPlan records the call and delegates to GetPlanFunc when set.
+func (m *MockService) GetPlan(ctx context.Context, id string) (*core.Plan, error) {
+	m.Recorder.Record("GetPlan", ctx, id)
+	if m.GetPlanFunc != nil {
+		return m.GetPlanFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockService", "GetPlan")
+}
+
+// ListPlansByChatID records the call and delegates to ListPlansByChatIDFunc when set.
+func (m *MockService) ListPlansByChatID(ctx context.Context, chatID string) ([]*core.Plan, error) {
+	m.Recorder.Record("ListPlansByChatID", ctx, chatID)
+	if m.ListPlansByChatIDFunc != nil {
+		return m.ListPlansByChatIDFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListPlansByChatID")
+}
+
+// CopyChatPlansToThread records the call and delegates to CopyChatPlansToThreadFunc when set.
+func (m *MockService) CopyChatPlansToThread(ctx context.Context, sourceChatID string, targetThreadID string) (int, int, error) {
+	m.Recorder.Record("CopyChatPlansToThread", ctx, sourceChatID, targetThreadID)
+	if m.CopyChatPlansToThreadFunc != nil {
+		return m.CopyChatPlansToThreadFunc(ctx, sourceChatID, targetThreadID)
+	}
+	return 0, 0, contractkit.MockNotSet("MockService", "CopyChatPlansToThread")
 }
 
 // GetPlanByThreadID records the call and delegates to GetPlanByThreadIDFunc when set.
@@ -53,6 +96,33 @@ func (m *MockService) UpdatePlan(ctx context.Context, plan *core.Plan) error {
 		return m.UpdatePlanFunc(ctx, plan)
 	}
 	return contractkit.MockNotSet("MockService", "UpdatePlan")
+}
+
+// CreateTask records the call and delegates to CreateTaskFunc when set.
+func (m *MockService) CreateTask(ctx context.Context, task *core.Task) error {
+	m.Recorder.Record("CreateTask", ctx, task)
+	if m.CreateTaskFunc != nil {
+		return m.CreateTaskFunc(ctx, task)
+	}
+	return contractkit.MockNotSet("MockService", "CreateTask")
+}
+
+// GetTask records the call and delegates to GetTaskFunc when set.
+func (m *MockService) GetTask(ctx context.Context, id string) (*core.Task, error) {
+	m.Recorder.Record("GetTask", ctx, id)
+	if m.GetTaskFunc != nil {
+		return m.GetTaskFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockService", "GetTask")
+}
+
+// ListTasksByPlan records the call and delegates to ListTasksByPlanFunc when set.
+func (m *MockService) ListTasksByPlan(ctx context.Context, planID string) ([]*core.Task, error) {
+	m.Recorder.Record("ListTasksByPlan", ctx, planID)
+	if m.ListTasksByPlanFunc != nil {
+		return m.ListTasksByPlanFunc(ctx, planID)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListTasksByPlan")
 }
 
 // UpdateTask records the call and delegates to UpdateTaskFunc when set.
@@ -109,6 +179,88 @@ func (m *MockService) DeleteTaskDependencyByPair(ctx context.Context, fromTaskID
 	return contractkit.MockNotSet("MockService", "DeleteTaskDependencyByPair")
 }
 
+// MockServiceCreatePlanCall is one recorded call of MockService.CreatePlan, one
+// field per parameter.
+type MockServiceCreatePlanCall struct {
+	Ctx  context.Context
+	Plan *core.Plan
+}
+
+// CreatePlanCalls returns every recorded CreatePlan call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreatePlan").
+func (m *MockService) CreatePlanCalls() []MockServiceCreatePlanCall {
+	var out []MockServiceCreatePlanCall
+	for _, c := range m.Recorder.Calls("CreatePlan") {
+		var r MockServiceCreatePlanCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Plan, _ = c.Args[1].(*core.Plan)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetPlanCall is one recorded call of MockService.GetPlan, one
+// field per parameter.
+type MockServiceGetPlanCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetPlanCalls returns every recorded GetPlan call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPlan").
+func (m *MockService) GetPlanCalls() []MockServiceGetPlanCall {
+	var out []MockServiceGetPlanCall
+	for _, c := range m.Recorder.Calls("GetPlan") {
+		var r MockServiceGetPlanCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListPlansByChatIDCall is one recorded call of MockService.ListPlansByChatID, one
+// field per parameter.
+type MockServiceListPlansByChatIDCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListPlansByChatIDCalls returns every recorded ListPlansByChatID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPlansByChatID").
+func (m *MockService) ListPlansByChatIDCalls() []MockServiceListPlansByChatIDCall {
+	var out []MockServiceListPlansByChatIDCall
+	for _, c := range m.Recorder.Calls("ListPlansByChatID") {
+		var r MockServiceListPlansByChatIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCopyChatPlansToThreadCall is one recorded call of MockService.CopyChatPlansToThread, one
+// field per parameter.
+type MockServiceCopyChatPlansToThreadCall struct {
+	Ctx            context.Context
+	SourceChatID   string
+	TargetThreadID string
+}
+
+// CopyChatPlansToThreadCalls returns every recorded CopyChatPlansToThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CopyChatPlansToThread").
+func (m *MockService) CopyChatPlansToThreadCalls() []MockServiceCopyChatPlansToThreadCall {
+	var out []MockServiceCopyChatPlansToThreadCall
+	for _, c := range m.Recorder.Calls("CopyChatPlansToThread") {
+		var r MockServiceCopyChatPlansToThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.SourceChatID, _ = c.Args[1].(string)
+		r.TargetThreadID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceGetPlanByThreadIDCall is one recorded call of MockService.GetPlanByThreadID, one
 // field per parameter.
 type MockServiceGetPlanByThreadIDCall struct {
@@ -144,6 +296,66 @@ func (m *MockService) UpdatePlanCalls() []MockServiceUpdatePlanCall {
 		var r MockServiceUpdatePlanCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Plan, _ = c.Args[1].(*core.Plan)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCreateTaskCall is one recorded call of MockService.CreateTask, one
+// field per parameter.
+type MockServiceCreateTaskCall struct {
+	Ctx  context.Context
+	Task *core.Task
+}
+
+// CreateTaskCalls returns every recorded CreateTask call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateTask").
+func (m *MockService) CreateTaskCalls() []MockServiceCreateTaskCall {
+	var out []MockServiceCreateTaskCall
+	for _, c := range m.Recorder.Calls("CreateTask") {
+		var r MockServiceCreateTaskCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Task, _ = c.Args[1].(*core.Task)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetTaskCall is one recorded call of MockService.GetTask, one
+// field per parameter.
+type MockServiceGetTaskCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetTaskCalls returns every recorded GetTask call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetTask").
+func (m *MockService) GetTaskCalls() []MockServiceGetTaskCall {
+	var out []MockServiceGetTaskCall
+	for _, c := range m.Recorder.Calls("GetTask") {
+		var r MockServiceGetTaskCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListTasksByPlanCall is one recorded call of MockService.ListTasksByPlan, one
+// field per parameter.
+type MockServiceListTasksByPlanCall struct {
+	Ctx    context.Context
+	PlanID string
+}
+
+// ListTasksByPlanCalls returns every recorded ListTasksByPlan call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListTasksByPlan").
+func (m *MockService) ListTasksByPlanCalls() []MockServiceListTasksByPlanCall {
+	var out []MockServiceListTasksByPlanCall
+	for _, c := range m.Recorder.Calls("ListTasksByPlan") {
+		var r MockServiceListTasksByPlanCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.PlanID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -279,7 +491,7 @@ func (m *MockService) DeleteTaskDependencyByPairCalls() []MockServiceDeleteTaskD
 var _ Service = (*MockService)(nil)
 
 // forge:section MockPlans
-// forge:hash=9ed71cea789cd6c733e9f9cda7ac24eee7f7b8e7dc84a258f5ef0a4d88b3e537
+// forge:hash=da930a7c64eb6713d4fa3b4502b58bcd17bb17df5e06af869aa8d0b705bd21db
 
 // MockPlans is a test mock for the Plans interface.
 //
@@ -290,8 +502,30 @@ var _ Service = (*MockService)(nil)
 // canonical "MockPlans.<Method>Func not set" error.
 type MockPlans struct {
 	contractkit.Recorder
-	GetPlanByThreadIDFunc func(context.Context, string) (*core.Plan, error)
-	ReplacePlanFunc       func(context.Context, *core.Plan) error
+	InsertPlanFunc            func(context.Context, *core.Plan) error
+	GetPlanFunc               func(context.Context, string) (*core.Plan, error)
+	GetPlanByThreadIDFunc     func(context.Context, string) (*core.Plan, error)
+	ListPlansByChatIDFunc     func(context.Context, string) ([]*core.Plan, error)
+	ReplacePlanFunc           func(context.Context, *core.Plan) error
+	CopyChatPlansToThreadFunc func(context.Context, string, string, int32, int32) (int, int, error)
+}
+
+// InsertPlan records the call and delegates to InsertPlanFunc when set.
+func (m *MockPlans) InsertPlan(ctx context.Context, p *core.Plan) error {
+	m.Recorder.Record("InsertPlan", ctx, p)
+	if m.InsertPlanFunc != nil {
+		return m.InsertPlanFunc(ctx, p)
+	}
+	return contractkit.MockNotSet("MockPlans", "InsertPlan")
+}
+
+// GetPlan records the call and delegates to GetPlanFunc when set.
+func (m *MockPlans) GetPlan(ctx context.Context, id string) (*core.Plan, error) {
+	m.Recorder.Record("GetPlan", ctx, id)
+	if m.GetPlanFunc != nil {
+		return m.GetPlanFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockPlans", "GetPlan")
 }
 
 // GetPlanByThreadID records the call and delegates to GetPlanByThreadIDFunc when set.
@@ -303,6 +537,15 @@ func (m *MockPlans) GetPlanByThreadID(ctx context.Context, threadID string) (*co
 	return nil, contractkit.MockNotSet("MockPlans", "GetPlanByThreadID")
 }
 
+// ListPlansByChatID records the call and delegates to ListPlansByChatIDFunc when set.
+func (m *MockPlans) ListPlansByChatID(ctx context.Context, chatID string) ([]*core.Plan, error) {
+	m.Recorder.Record("ListPlansByChatID", ctx, chatID)
+	if m.ListPlansByChatIDFunc != nil {
+		return m.ListPlansByChatIDFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockPlans", "ListPlansByChatID")
+}
+
 // ReplacePlan records the call and delegates to ReplacePlanFunc when set.
 func (m *MockPlans) ReplacePlan(ctx context.Context, p *core.Plan) error {
 	m.Recorder.Record("ReplacePlan", ctx, p)
@@ -310,6 +553,55 @@ func (m *MockPlans) ReplacePlan(ctx context.Context, p *core.Plan) error {
 		return m.ReplacePlanFunc(ctx, p)
 	}
 	return contractkit.MockNotSet("MockPlans", "ReplacePlan")
+}
+
+// CopyChatPlansToThread records the call and delegates to CopyChatPlansToThreadFunc when set.
+func (m *MockPlans) CopyChatPlansToThread(ctx context.Context, sourceChatID string, targetThreadID string, planStatus int32, taskStatus int32) (int, int, error) {
+	m.Recorder.Record("CopyChatPlansToThread", ctx, sourceChatID, targetThreadID, planStatus, taskStatus)
+	if m.CopyChatPlansToThreadFunc != nil {
+		return m.CopyChatPlansToThreadFunc(ctx, sourceChatID, targetThreadID, planStatus, taskStatus)
+	}
+	return 0, 0, contractkit.MockNotSet("MockPlans", "CopyChatPlansToThread")
+}
+
+// MockPlansInsertPlanCall is one recorded call of MockPlans.InsertPlan, one
+// field per parameter.
+type MockPlansInsertPlanCall struct {
+	Ctx context.Context
+	P   *core.Plan
+}
+
+// InsertPlanCalls returns every recorded InsertPlan call, oldest first, with
+// its arguments typed. It reads the same log as Calls("InsertPlan").
+func (m *MockPlans) InsertPlanCalls() []MockPlansInsertPlanCall {
+	var out []MockPlansInsertPlanCall
+	for _, c := range m.Recorder.Calls("InsertPlan") {
+		var r MockPlansInsertPlanCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.P, _ = c.Args[1].(*core.Plan)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPlansGetPlanCall is one recorded call of MockPlans.GetPlan, one
+// field per parameter.
+type MockPlansGetPlanCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetPlanCalls returns every recorded GetPlan call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPlan").
+func (m *MockPlans) GetPlanCalls() []MockPlansGetPlanCall {
+	var out []MockPlansGetPlanCall
+	for _, c := range m.Recorder.Calls("GetPlan") {
+		var r MockPlansGetPlanCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockPlansGetPlanByThreadIDCall is one recorded call of MockPlans.GetPlanByThreadID, one
@@ -327,6 +619,26 @@ func (m *MockPlans) GetPlanByThreadIDCalls() []MockPlansGetPlanByThreadIDCall {
 		var r MockPlansGetPlanByThreadIDCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ThreadID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPlansListPlansByChatIDCall is one recorded call of MockPlans.ListPlansByChatID, one
+// field per parameter.
+type MockPlansListPlansByChatIDCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListPlansByChatIDCalls returns every recorded ListPlansByChatID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPlansByChatID").
+func (m *MockPlans) ListPlansByChatIDCalls() []MockPlansListPlansByChatIDCall {
+	var out []MockPlansListPlansByChatIDCall
+	for _, c := range m.Recorder.Calls("ListPlansByChatID") {
+		var r MockPlansListPlansByChatIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -352,11 +664,37 @@ func (m *MockPlans) ReplacePlanCalls() []MockPlansReplacePlanCall {
 	return out
 }
 
+// MockPlansCopyChatPlansToThreadCall is one recorded call of MockPlans.CopyChatPlansToThread, one
+// field per parameter.
+type MockPlansCopyChatPlansToThreadCall struct {
+	Ctx            context.Context
+	SourceChatID   string
+	TargetThreadID string
+	PlanStatus     int32
+	TaskStatus     int32
+}
+
+// CopyChatPlansToThreadCalls returns every recorded CopyChatPlansToThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CopyChatPlansToThread").
+func (m *MockPlans) CopyChatPlansToThreadCalls() []MockPlansCopyChatPlansToThreadCall {
+	var out []MockPlansCopyChatPlansToThreadCall
+	for _, c := range m.Recorder.Calls("CopyChatPlansToThread") {
+		var r MockPlansCopyChatPlansToThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.SourceChatID, _ = c.Args[1].(string)
+		r.TargetThreadID, _ = c.Args[2].(string)
+		r.PlanStatus, _ = c.Args[3].(int32)
+		r.TaskStatus, _ = c.Args[4].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ Plans = (*MockPlans)(nil)
 
 // forge:section MockTasks
-// forge:hash=15e9e1ddbef480730777b1064ff029714a5638237dc9c93bf9aa3a2793e2f1de
+// forge:hash=926afdf84c53c1cebb9f7f88df245e3a2942971f8443f44bd6a0ae221977fec3
 
 // MockTasks is a test mock for the Tasks interface.
 //
@@ -367,8 +705,28 @@ var _ Plans = (*MockPlans)(nil)
 // canonical "MockTasks.<Method>Func not set" error.
 type MockTasks struct {
 	contractkit.Recorder
+	InsertTaskFunc      func(context.Context, *core.Task) error
+	GetTaskFunc         func(context.Context, string) (*core.Task, error)
 	ListTasksByPlanFunc func(context.Context, string) ([]*core.Task, error)
 	ReplaceTaskFunc     func(context.Context, *core.Task) error
+}
+
+// InsertTask records the call and delegates to InsertTaskFunc when set.
+func (m *MockTasks) InsertTask(ctx context.Context, t *core.Task) error {
+	m.Recorder.Record("InsertTask", ctx, t)
+	if m.InsertTaskFunc != nil {
+		return m.InsertTaskFunc(ctx, t)
+	}
+	return contractkit.MockNotSet("MockTasks", "InsertTask")
+}
+
+// GetTask records the call and delegates to GetTaskFunc when set.
+func (m *MockTasks) GetTask(ctx context.Context, id string) (*core.Task, error) {
+	m.Recorder.Record("GetTask", ctx, id)
+	if m.GetTaskFunc != nil {
+		return m.GetTaskFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockTasks", "GetTask")
 }
 
 // ListTasksByPlan records the call and delegates to ListTasksByPlanFunc when set.
@@ -387,6 +745,46 @@ func (m *MockTasks) ReplaceTask(ctx context.Context, t *core.Task) error {
 		return m.ReplaceTaskFunc(ctx, t)
 	}
 	return contractkit.MockNotSet("MockTasks", "ReplaceTask")
+}
+
+// MockTasksInsertTaskCall is one recorded call of MockTasks.InsertTask, one
+// field per parameter.
+type MockTasksInsertTaskCall struct {
+	Ctx context.Context
+	T   *core.Task
+}
+
+// InsertTaskCalls returns every recorded InsertTask call, oldest first, with
+// its arguments typed. It reads the same log as Calls("InsertTask").
+func (m *MockTasks) InsertTaskCalls() []MockTasksInsertTaskCall {
+	var out []MockTasksInsertTaskCall
+	for _, c := range m.Recorder.Calls("InsertTask") {
+		var r MockTasksInsertTaskCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.T, _ = c.Args[1].(*core.Task)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockTasksGetTaskCall is one recorded call of MockTasks.GetTask, one
+// field per parameter.
+type MockTasksGetTaskCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetTaskCalls returns every recorded GetTask call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetTask").
+func (m *MockTasks) GetTaskCalls() []MockTasksGetTaskCall {
+	var out []MockTasksGetTaskCall
+	for _, c := range m.Recorder.Calls("GetTask") {
+		var r MockTasksGetTaskCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockTasksListTasksByPlanCall is one recorded call of MockTasks.ListTasksByPlan, one

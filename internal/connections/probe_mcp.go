@@ -26,7 +26,8 @@ func (p *Provider) hasMCPProbe() bool { return p.spec.GetProbe().GetMcpTool() !=
 // token, through serverclient, and reads the account from its result with the
 // probe's expressions, exactly as an HTTP probe reads its response body:
 // `response` is the tool's structured content when it returned any, else its
-// text parsed as JSON, else the text itself.
+// text parsed as JSON, else the text itself; `connection.params` are the
+// connection's params.
 func (p *Provider) identifyMCP(ctx context.Context, params map[string]string, accessToken string) (Identity, error) {
 	probe := p.spec.GetProbe()
 	if probe.GetMcpTool() == "" || p.mcp == nil {
@@ -36,8 +37,12 @@ func (p *Provider) identifyMCP(ctx context.Context, params map[string]string, ac
 	if err != nil {
 		return Identity{}, &probeError{class: "unreachable"}
 	}
+	endpoint, err := p.mcpURL(params)
+	if err != nil {
+		return Identity{}, &probeError{class: "unreachable"}
+	}
 	ep := serverclient.Endpoint{
-		URL: p.mcpBackend.GetUrl(), Timeout: mcpProbeTimeout,
+		URL: endpoint, Timeout: mcpProbeTimeout,
 		MaxResponseBytes: maxProviderResponse, ClientName: serverclient.DefaultClientName,
 	}
 	res, err := p.mcp.mcp.Call(ctx, ep, bearerAuthorizer{token: accessToken, hosts: hosts}, serverclient.CallRequest{
@@ -62,7 +67,13 @@ func (p *Provider) identifyMCP(ctx context.Context, params map[string]string, ac
 			response = parsed
 		}
 	}
-	return probeIdentity(probe, map[string]any{"response": response})
+	// connection.params is there too: a server whose url names the
+	// account (Cogny's workspace) may identify it by that param.
+	cp := make(map[string]any, len(params))
+	for k, v := range params {
+		cp[k] = v
+	}
+	return probeIdentity(probe, map[string]any{"response": response, "connection": map[string]any{"params": cp}})
 }
 
 // probeIdentity evaluates a probe's ok, external_id, label and sender_id

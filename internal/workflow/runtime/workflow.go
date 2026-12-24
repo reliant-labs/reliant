@@ -1078,6 +1078,12 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// reports its start and end to (workflow_check.go). Armed when the
 	// definition loads; reported by the completion defer below.
 	var checkDecl *reliantv1.WorkflowCheck
+	// carry: what the run remembers for its activation's next run
+	// (activation_carry.go). carryWf is the workflow that declares it, armed
+	// when the definition loads; carryTriggerID is the activation whose carry
+	// this run reads and saves, "" when it saves none.
+	var carryWf *reliantv1.Workflow
+	var carryTriggerID string
 	if err := workflow.SetQueryHandler(ctx, FinallyQuery, func() (FinallyRecord, error) {
 		return finallyRecord, nil
 	}); err != nil {
@@ -1189,6 +1195,14 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 				reportCheckEnded(ctx, checkDecl, input, workflowID, execCtx, failureNodeOutputs, status, runOutcome)
 			}
 		}
+		// The carry is saved last, after every handler: what it saves may
+		// say how the run ended.
+		if carryTriggerID != "" {
+			if status, ending := runEnding(ctx, retErr, runOutcome); ending && activationCarryGate(ctx) {
+				saveActivationCarry(ctx, carryWf, input, carryTriggerID, workflowID, execCtx, failureNodeOutputs,
+					status, failureFor(failRec, retErr, runOutcome, runOutcomeNode))
+			}
+		}
 		// Read at exit, off the final inputs map (ApplyDefaults replaces it).
 		launchRun := IsLaunchRun(input.Inputs)
 		// A root run woken after its last turn hands off to a fresh run
@@ -1229,6 +1243,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		ctx = withCatalogPin(ctx, loadedWf.CatalogPin)
 	}
 	nameRunOrg(ctx, loadedWf.OrgID)
+	// Whose session the run may hold (run_session.go).
+	runSessionFrom(ctx).ownedBy(loadedWf.OwnerUserID)
 	// Who the run's charges belong to, decided from the recorded load
 	// (node_metering.go): every activity carries it from here, and an Engine
 	// run reports the nodes it completes under it.
@@ -1264,6 +1280,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	if reportsCheck(wfWithPlaceholders, input, parentWorkflowID) {
 		checkDecl = wfWithPlaceholders.GetCheck()
 	}
+	if len(wfWithPlaceholders.GetCarry()) > 0 {
+		carryWf = wfWithPlaceholders
+		carryTriggerID = activationCarryTrigger(wfWithPlaceholders, input, parentWorkflowID)
+	}
 	// The run's timeout starts counting from here (workflow_timeout.go);
 	// everything the run does from now on derives from the context it
 	// cancels.
@@ -1271,6 +1291,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// The run's CPU weight (placement.cpu_weight, run_cpu_weight.go): every
 	// command it starts on a machine runs at it.
 	ctx = withRunCPUWeight(ctx, wfWithPlaceholders, execCtx, parentWorkflowID == "")
+	// And its CPU tier (run_cpu_weight.go): the machine's cgroup its
+	// commands run under.
+	ctx = withRunCPUTier(ctx, wfWithPlaceholders, input, execCtx, parentWorkflowID == "")
 
 	// STEP 5.5: Validate and apply defaults from workflow input schemas
 	// This ensures all inputs with defaults are available for CEL evaluation
@@ -1332,6 +1355,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 			"schemaCount", len(allSchemas),
 		)
 	}
+
+	// The run's memory namespaces: its preset's when the launcher applied one,
+	// else this workflow's own `memory:` (memory_policy.go).
+	if input.Inputs == nil {
+		input.Inputs = map[string]interface{}{}
+	}
+	applyWorkflowMemoryPolicy(input.Inputs, wfWithPlaceholders.GetMemory())
 
 	// Inject runtime-provided values AFTER validation (these are internal, not user-provided)
 	// These are needed by node inputs for CEL expressions like inputs.chat_id
@@ -1436,6 +1466,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// The workflow's placement.priority orders its pool placements against
 	// every other run waiting for the same pool (run_placement.go).
 	runPlacementsFrom(ctx).setPlacementPriority(wf.GetPlacement().GetPriority())
+	// And the disk they ask of a member.
+	runPlacementsFrom(ctx).setPlacementDisk(wf.GetPlacement().GetMinFreeDisk(), wf.GetPlacement().GetDiskPerRun())
 
 	// STEP 6.06: Evaluate workflow-level daemon selector
 	// This sets the default daemon for all tool execution in this workflow.
@@ -1730,6 +1762,11 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// in_progress now, not while a machine was still waking.
 	if checkDecl != nil && workflowCheckGate(ctx) {
 		reportCheckStarted(ctx, input.ChatID)
+	}
+	// STEP 6.86: the activation's carry, read once before the first node
+	// and exposed as `previous` (activation_carry.go).
+	if carryWf != nil {
+		readActivationCarry(ctx, carryWf, input, carryTriggerID)
 	}
 
 	// STEP 6.9: Resume-at-position. When this run resumes an interrupted
@@ -3700,6 +3737,10 @@ type LoadedWorkflow struct {
 	// OrgID is the org of the run's chat, for the run's own span
 	// (nameRunOrg); empty from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// OwnerUserID is the user who owns the run's chat: the only user whose
+	// session the run may hold (run_session.go). Empty from a worker that
+	// predates it, or when the chat could not be read.
+	OwnerUserID string `json:"owner_user_id,omitempty"`
 	// EngineMetered, EndUserID and EngineAppID are the run's billing
 	// identity beyond its org, from the root load
 	// (handlers.LoadWorkflowOutput): the run's RunAttribution
@@ -3930,6 +3971,7 @@ type spawnChildWorkflowConfig struct {
 	presetName      string // Preset name from spawn tool call
 	title           string // Optional human-readable title for the thread
 	worktree        string // Optional worktree name/id the child works in instead of the chat's
+	worktreeProject string // Optional: which of the chat's projects worktree is in (spawn's `project`)
 	// providers is the spawn call's own provider policy; nil when absent. It
 	// beats the preset's and what the child inherits.
 	providers *preset.ProviderRouting
@@ -3984,6 +4026,7 @@ func parseSpawnToolCall(ctx workflow.Context, spawnToolCall *reliantv1.ToolCallM
 		providers:  parsed.providers,
 		rawInput:   parsed.rawInput,
 	}
+	config.worktreeProject = parsed.worktreeProject
 
 	if agentID != "" {
 		// Resuming an existing conversation
@@ -4248,6 +4291,7 @@ func prepareSpawnInline(
 		ParentThread:         parentThread,
 		Origin:               model.ThreadOriginSpawn,
 		Worktree:             config.worktree,
+		WorktreeProject:      config.worktreeProject,
 		WorktreePath:         &threadWorktreePath,
 		InjectMessage:        injectMsg,
 		Logger:               logger,
@@ -4311,8 +4355,10 @@ func prepareSpawnInline(
 		ExcludeAmbientMemory: excludesAmbientMemory(childInputs),
 		// A sub-agent is a run of its own on the parent's trace (run_telemetry.go).
 		Telemetry: spawnRunTelemetry(ctx, config.childWorkflowID, parentWorkflowID, targetWorkflow, config.presetName),
-		// A sub-agent's commands are its run's work: they run at its weight.
+		// A sub-agent's commands are its run's work: they run at its weight,
+		// in its tier.
 		CPUWeight: runCPUWeightFrom(ctx),
+		CPUTier:   runCPUTierFrom(ctx),
 		Parent: &ParentContext{
 			WorkflowID: parentWorkflowID,
 			StepPath:   "spawn_tool",
@@ -4941,6 +4987,7 @@ func relaunchCarriedSpawns(
 		prep := prepareSpawnRelaunch(config, handoff, chatID, projectPath, workflowInputs, makeThreadPauseCtrl)
 		prep.childExecContext.Telemetry = spawnRunTelemetry(ctx, config.childWorkflowID, handoff.ParentWorkflowID, prep.targetWorkflow, config.presetName)
 		prep.childExecContext.CPUWeight = runCPUWeightFrom(ctx)
+		prep.childExecContext.CPUTier = runCPUTierFrom(ctx)
 
 		rec := &detachedSpawnRecord{
 			ToolCallID:   handoff.ToolCallID,
@@ -5259,7 +5306,6 @@ func executeToolsWithSpawnSupport(
 		} else if len(spawnConfigs) > 1 {
 			resultCh := workflow.NewChannel(gCtx)
 			for _, cfg := range spawnConfigs {
-				cfg := cfg // Capture loop variable
 				workflow.Go(gCtx, func(spawnCtx workflow.Context) {
 					result := dispatchSpawnBackground(spawnCtx, cfg, rtx.ProjectPath, rtx.ChatID, rtx.WorkflowID, rtx.Thread, workflowInputs, childTracker, makeThreadPauseCtrl, threadInterruptFactory)
 					resultCh.Send(spawnCtx, result)
@@ -5763,8 +5809,9 @@ type workflowStatusOpts struct {
 	// Outcome.
 	OutcomeNode string
 	// RunStartedAtMs is when the run began (ChildWorkflowTracker.runStartedAtMs),
-	// on a "completed" notification: the status activity judges the run's
-	// outcome from the node attempts since then when it has no RunID.
+	// on a terminal notification: the status activity records the run's
+	// duration from it, and on "completed" judges the run's outcome from the
+	// node attempts since then when it has no RunID.
 	RunStartedAtMs int64
 	// RunID is the run's id (ChildWorkflowTracker.runID), on a "completed"
 	// notification: the status activity judges the run's outcome from the
@@ -6300,7 +6347,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
 		notifyWorkflowPanic(cleanupCtx, chatID, workflowID, workflowName, thread, panicErr)
 		_ = notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "failed", parentWorkflowID, thread,
-			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun})
+			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()})
 		return runFailureForPanic(retErr)
 	}
 
@@ -6322,7 +6369,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
 		// Notify UI that workflow was cancelled and update workflow record
 		if err := notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "cancelled", parentWorkflowID, thread,
-			&workflowStatusOpts{LaunchRun: launchRun}); err != nil && attentionHandoff(ctx) != nil {
+			&workflowStatusOpts{LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()}); err != nil && attentionHandoff(ctx) != nil {
 			// The same backstop as normal completion's, below. The exhausted
 			// write rolled back this run's action_required and its cancelled
 			// lifecycle together. Ended CANCELED, the reconciler would repair
@@ -6362,7 +6409,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
 		// Notify UI that workflow failed and update workflow record
 		_ = notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "failed", parentWorkflowID, thread,
-			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun})
+			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()})
 		return nil
 	}
 

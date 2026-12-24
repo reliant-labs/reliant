@@ -21,7 +21,7 @@ func TestSelfUpdateCountsAndDrainsCommands(t *testing.T) {
 	d.upgrade.draining = true
 	d.upgrade.mu.Unlock()
 	require.False(t, d.upgrade.beginCommand("exec.run"), "new work cannot enter a drain")
-	d.upgrade.endCommand()
+	d.upgrade.endCommand("exec.run")
 	require.Zero(t, d.runningWork())
 	require.False(t, d.quiet(selfQuietIdle), "completion resets idle time")
 	s.clock.advance(selfQuietIdle)

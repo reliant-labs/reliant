@@ -191,7 +191,7 @@ _worker = wl.temporal_worker | _host_only | {
 _worker = _worker | {env = _env(_worker)}
 
 _gateway = wl.daemon_gateway | _host_only | {
-    runtime = _host(".air.gateway.toml", [ports.gateway, ports.gateway_health])
+    runtime = _host(".air.gateway.toml", [ports.gateway, ports.gateway_health, ports.gateway_preview_tunnel])
 }
 _gateway = _gateway | {env = _env(_gateway)}
 

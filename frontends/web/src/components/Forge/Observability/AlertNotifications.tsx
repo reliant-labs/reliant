@@ -2,7 +2,11 @@
 
 /**
  * The in-app notifications bell: what the `reliant-inapp` receiver delivered
- * to this organization, newest first, with an unread count.
+ * to this organization, the most recently delivered first, with an unread
+ * count. Each item is one inbox entry: one Alertmanager notification group
+ * from firing to resolved, its alerts listed under it. A repeat delivery
+ * updates the entry rather than adding one, and makes it unread again only
+ * when it brings an alert that was not firing.
  *
  * Notifications are org-wide (a route in any environment can deliver here), so
  * the list is not narrowed by the environments in view. Any member may mark
@@ -11,11 +15,11 @@
  */
 
 import { useState } from "react";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, ChevronDown, ChevronRight } from "lucide-react";
 
 import { useAlertingWriteOptions, useNotifications } from "@/hooks/observability-queries";
 import { useMarkNotificationsRead } from "@/hooks/controlplane/alerting-service-hooks_gen";
-import type { Notification } from "@/services/controlPlane/observability/alertingTypes";
+import type { Notification, NotificationAlert } from "@/services/controlPlane/observability/alertingTypes";
 import { cn } from "@/lib/utils";
 
 import { SeverityChip } from "./AlertsView";
@@ -103,7 +107,9 @@ export function AlertNotifications({ orgId, envName, onOpenAlerts }: AlertNotifi
 }
 
 function NotificationItem({ notification: n, env, onRead }: { notification: Notification; env: string | undefined; onRead: () => void }) {
-  const summary = n.annotations.summary || n.annotations.description || "";
+  const [expanded, setExpanded] = useState(false);
+  const grouped = n.alerts.length > 1 || n.truncatedAlerts > 0;
+  const summary = entrySummary(n);
   return (
     <li className={cn("flex items-start gap-2 px-3 py-2.5", !n.read && "bg-primary/5")} data-testid={`obs-notification-${n.id}`} data-read={n.read}>
       <span
@@ -122,7 +128,35 @@ function NotificationItem({ notification: n, env, onRead }: { notification: Noti
         {summary && <p className="text-xs text-ink">{summary}</p>}
         <p className="text-meta text-ink-muted" title={formatTimestamp(n.receivedAtMs)}>
           {formatAgo(n.receivedAtMs)}
+          {n.deliveryCount > 1 && (
+            <span data-testid={`obs-notification-seen-${n.id}`}>
+              {" "}
+              · first <span title={formatTimestamp(n.firstReceivedAtMs)}>{formatAgo(n.firstReceivedAtMs)}</span> · {n.deliveryCount} deliveries
+            </span>
+          )}
         </p>
+        {grouped && (
+          <>
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              className="inline-flex items-center gap-0.5 rounded-sm text-meta text-ink-muted underline-offset-2 hover:text-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              data-testid={`obs-notification-toggle-${n.id}`}
+            >
+              {expanded ? <ChevronDown className="h-3 w-3" aria-hidden="true" /> : <ChevronRight className="h-3 w-3" aria-hidden="true" />}
+              {expanded ? "Hide alerts" : `Show ${alertCount(n)} alerts`}
+            </button>
+            {expanded && (
+              <ul className="space-y-1 pt-1" data-testid={`obs-notification-alerts-${n.id}`}>
+                {n.alerts.map((a, i) => (
+                  <AlertLine key={a.fingerprint || i} alert={a} entry={n} />
+                ))}
+                {n.truncatedAlerts > 0 && <li className="text-meta text-ink-muted">and {n.truncatedAlerts} more not listed</li>}
+              </ul>
+            )}
+          </>
+        )}
       </div>
       {!n.read && (
         <button
@@ -137,4 +171,33 @@ function NotificationItem({ notification: n, env, onRead }: { notification: Noti
       )}
     </li>
   );
+}
+
+/** One alert of an entry: its status, and what tells it apart from the others (its summary, else the labels it does not share). */
+function AlertLine({ alert: a, entry }: { alert: NotificationAlert; entry: Notification }) {
+  const own = Object.entries(a.labels).filter(([k, v]) => entry.labels[k] !== v && k !== "alertname" && k !== "severity");
+  const text = a.annotations.summary || a.annotations.description || own.map(([k, v]) => `${k}=${v}`).join(" ");
+  return (
+    <li className="flex items-start gap-1.5 text-xs text-ink">
+      <span className={cn("mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full", a.status === "firing" ? "bg-danger" : "bg-success")} aria-label={a.status} role="img" />
+      <span className="min-w-0 break-words">
+        {a.alertname !== entry.alertname && <span className="font-mono font-medium">{a.alertname} </span>}
+        {text || a.fingerprint}
+      </span>
+    </li>
+  );
+}
+
+function alertCount(n: Notification): number {
+  return n.alerts.length + n.truncatedAlerts;
+}
+
+/** The line under an entry's name: the summary its alerts share, a lone alert's own, else how many fire. */
+function entrySummary(n: Notification): string {
+  const shared = n.annotations.summary || n.annotations.description;
+  if (shared) return shared;
+  if (alertCount(n) === 1) return n.alerts[0]?.annotations.summary || n.alerts[0]?.annotations.description || "";
+  const firing = n.alerts.filter((a) => a.status === "firing").length;
+  const total = alertCount(n);
+  return firing === 0 || n.status === "resolved" ? `${total} alerts, all resolved` : `${total} alerts, ${firing} firing`;
 }

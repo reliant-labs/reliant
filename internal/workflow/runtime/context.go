@@ -28,6 +28,14 @@ type ExecutionContext struct {
 	// by DynamicWorkflow from workflow info; inline children inherit it.
 	RunID string
 
+	// Continuation marks a run SendMessage started because a person replied
+	// in a chat whose previous run had closed (workflow.continuation). Set
+	// on the root's context by SendMessage only, so it rides that context
+	// across continue-as-new; every context derived inside the run (a loop
+	// iteration, an inline or ref child, a clone) inherits it, because it
+	// describes how the run started, not where in the graph it is.
+	Continuation bool `json:",omitempty"`
+
 	// Thread - THE authoritative thread for this execution
 	// This is the single source of truth - no lookups needed
 	Thread      string
@@ -91,7 +99,7 @@ type ExecutionContext struct {
 	UserJWT string
 
 	// CatalogPin is the project workflow catalog the run started with (the
-	// root load's, db.Repo.PinProjectCatalog). It rides the root's context
+	// root load's, catalogpin.Service.PinProjectCatalog). It rides the root's context
 	// across continue-as-new and a position-resume, so the successor of a
 	// long run keeps loading the definitions it started with; a fresh run
 	// (a late wake) pins anew. Every load reads it from the workflow
@@ -128,6 +136,11 @@ type ExecutionContext struct {
 	// parent; 0 for none. Activities read the workflow context's
 	// (runCPUWeightFrom), which every context of the run is derived from.
 	CPUWeight int `json:",omitempty"`
+
+	// CPUTier is the run's CPU tier (run_cpu_weight.go, withRunCPUTier),
+	// carried into an execution that has a parent like CPUWeight; "" for
+	// none.
+	CPUTier string `json:",omitempty"`
 }
 
 // DaemonSelectorValue holds a resolved daemon selector for runtime routing.
@@ -367,7 +380,9 @@ func (ctx *ExecutionContext) ForIteration(iteration int, reuseThread bool) *Exec
 		Telemetry:            ctx.Telemetry,
 		Reviewer:             ctx.Reviewer, // A loop inside a reviewer session is still the reviewer's.
 		CPUWeight:            ctx.CPUWeight,
+		CPUTier:              ctx.CPUTier,
 		LoopPath:             ctx.LoopPath, // The enclosing loops; WithLoop adds this one.
+		Continuation:         ctx.Continuation,
 	}
 
 	if reuseThread {
@@ -409,7 +424,9 @@ func (ctx *ExecutionContext) ForChild(stepID string, mode string, workflowName s
 		Telemetry:            ctx.Telemetry, // An inline child is part of the same run.
 		Reviewer:             ctx.Reviewer,  // Nothing below a reviewer session can widen its tools.
 		CPUWeight:            ctx.CPUWeight,
+		CPUTier:              ctx.CPUTier,
 		LoopPath:             ctx.LoopPath, // An inline child runs in its parent's iteration.
+		Continuation:         ctx.Continuation,
 		Parent: &ParentContext{
 			WorkflowID: ctx.WorkflowID,
 			StepPath:   stepID,
@@ -489,7 +506,9 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 		Reviewer:             ctx.Reviewer,
 		LoopPath:             ctx.LoopPath,
 		CPUWeight:            ctx.CPUWeight,
+		CPUTier:              ctx.CPUTier,
 		NodeExecutions:       ctx.NodeExecutions, // Shared: a clone counts into the root's.
+		Continuation:         ctx.Continuation,
 	}
 
 	if ctx.Loop != nil {

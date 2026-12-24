@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -53,9 +54,9 @@ func findResultFor(msgs []message.Message, toolCallID string) (message.ToolResul
 
 // createToolCallBlockOnMessage attaches an extra tool_call block to an existing
 // assistant message, for modelling a multi-tool batch in one turn.
-func createToolCallBlockOnMessage(t *testing.T, repo *db.Repo, messageID, toolCallID, toolName, toolInput string, position int) {
+func createToolCallBlockOnMessage(t *testing.T, repo *db.TestDB, messageID, toolCallID, toolName, toolInput string, position int) {
 	t.Helper()
-	require.NoError(t, repo.CreateContentBlock(context.Background(), &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(context.Background(), &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  messageID,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
@@ -70,9 +71,9 @@ func createToolCallBlockOnMessage(t *testing.T, repo *db.Repo, messageID, toolCa
 
 // createToolResultBlockOnMessage attaches an extra tool_result block to an
 // existing tool message, for a partially-answered batch.
-func createToolResultBlockOnMessage(t *testing.T, repo *db.Repo, messageID, toolCallID, content string, isError bool, position int) {
+func createToolResultBlockOnMessage(t *testing.T, repo *db.TestDB, messageID, toolCallID, content string, isError bool, position int) {
 	t.Helper()
-	require.NoError(t, repo.CreateContentBlock(context.Background(), &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(context.Background(), &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  messageID,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT,

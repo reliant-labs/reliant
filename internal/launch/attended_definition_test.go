@@ -14,14 +14,16 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // attendedPinRecorder proves authorization happens before even reading a catalog.
 type attendedPinRecorder struct {
-	*db.Repo
-	rowreads.Reads
+	catalogpin.Repo
 	scopes []db.CatalogPinScope
 }
 
@@ -35,7 +37,7 @@ func TestAttendedLaunchCatalogIsTenantScoped(t *testing.T) {
 	at := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 	const foreignUser = "foreign-launch-user"
 	foreignProject := uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: foreignProject, UserID: foreignUser, Name: "Foreign project", Path: t.TempDir(),
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
@@ -58,7 +60,7 @@ nodes:
 		t.Helper()
 		data, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "tenant-proof", Name: "tenant-proof", RelativePath: path, YAMLContent: content}})
 		require.NoError(t, err)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: project, DaemonID: daemon, ProjectWorkflowsJSON: data, PushedAt: when,
 		}, true, nil)
 		require.NoError(t, err)
@@ -68,7 +70,7 @@ nodes:
 		{launchTestUserID, projectID, ownDaemon, ownYAML},
 		{foreignUser, foreignProject, foreignDaemon, foreignYAML},
 	} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: tenant.daemon, UserID: tenant.user}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: tenant.daemon, UserID: tenant.user}))
 		db.HoldProjectOnMachineForTest(t, repo, tenant.project, tenant.daemon)
 		push(tenant.project, tenant.daemon, tenant.content, at)
 		require.NoError(t, store.InsertWorkflowDraft(ctx, repo.ORM(), &core.WorkflowDraft{
@@ -81,7 +83,7 @@ nodes:
 		t.Run(string(kind), func(t *testing.T) {
 			when := at.Add(time.Duration(i+1) * time.Hour)
 			push(projectID, ownDaemon, ownYAML, when)
-			recorded := &attendedPinRecorder{Repo: repo, Reads: rowreads.Of(repo)}
+			recorded := &attendedPinRecorder{Repo: catalogpintest.Repo(t, repo)}
 			starter := &fakeStarter{failRootStarts: 1}
 			launcher, _ := newTestLauncher(t, recorded, starter)
 			// Qualify the nested repo to address its project definition explicitly;
@@ -102,14 +104,14 @@ nodes:
 			assert.Equal(t, path, first.Trigger.LaunchDefinition.Path)
 			assert.Equal(t, config.DefinitionHash([]byte(ownYAML)), first.Trigger.LaunchDefinition.ContentHash)
 			require.NotEmpty(t, first.ExecContext.CatalogPin)
-			stored, err := repo.GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
+			stored, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
 			require.NoError(t, err)
 			require.NotNil(t, stored.Definition)
 			assert.Equal(t, first.ExecContext.CatalogPin, stored.Definition.CatalogPin)
 			assert.Equal(t, config.DefinitionHash([]byte(ownYAML)), stored.Definition.ContentHash)
 			require.NotEmpty(t, recorded.scopes)
 			assert.Equal(t, db.CatalogPinScope{ProjectID: projectID, DaemonID: ownDaemon, UserID: launchTestUserID}, recorded.scopes[0])
-			catalog, found, err := repo.GetPinnedProjectCatalog(ctx, first.ExecContext.CatalogPin)
+			catalog, found, err := recorded.GetPinnedProjectCatalog(ctx, first.ExecContext.CatalogPin)
 			require.NoError(t, err)
 			require.True(t, found)
 			assert.Equal(t, ownYAML+"# account copy for "+launchTestUserID+"\n", catalog.UserWorkflows["tenant-proof"].Definition)
@@ -157,13 +159,13 @@ nodes:
   args: {role: assistant, content: done}
 `
 	daemon := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: launchTestUserID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: launchTestUserID}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemon)
 	push := func(t *testing.T, content string, at time.Time) {
 		t.Helper()
 		data, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release-proof", Name: "release-proof", RelativePath: path, YAMLContent: content}})
 		require.NoError(t, err)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{ProjectID: projectID, DaemonID: daemon, ProjectWorkflowsJSON: data, PushedAt: at}, true, nil)
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{ProjectID: projectID, DaemonID: daemon, ProjectWorkflowsJSON: data, PushedAt: at}, true, nil)
 		require.NoError(t, err)
 	}
 	now := time.Now().UTC()
@@ -172,7 +174,7 @@ nodes:
 			at := now.Add(time.Duration(i) * time.Hour)
 			push(t, original, at)
 			starter := &fakeStarter{failRootStarts: 1}
-			launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+			launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 			ev := Event{Kind: kind, DedupeKey: uuid.NewString(), Payload: map[string]any{"launch_definition": map[string]any{"content_hash": "forged"}}}
 			spec := Spec{OwnerUserID: launchTestUserID, ProjectID: projectID, DaemonID: daemon, Workflow: "project://release-proof", Messages: userSeed("recover the release"),
 				Params: map[string]*structpb.Value{"cut_now": structpb.NewBoolValue(true), "require_approval": structpb.NewBoolValue(false)}}
@@ -185,7 +187,7 @@ nodes:
 			require.NotEmpty(t, first.ExecContext.CatalogPin)
 			assert.Equal(t, true, first.Inputs["cut_now"])
 			assert.Equal(t, false, first.Inputs["require_approval"])
-			stored, err := repo.GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
+			stored, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
 			require.NoError(t, err)
 			require.NotNil(t, stored.Definition)
 			assert.Equal(t, first.ExecContext.CatalogPin, stored.Definition.CatalogPin)

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/mergequeue/jobrun"
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
@@ -18,12 +18,12 @@ import (
 // daemon of the repository's gate pool (jobrun.Files), so a PR's diff never
 // reaches the worker. nil, with no router to reach a daemon: pr.next then
 // judges every head it reviews high risk.
-func pipelineFiles(repo *db.Repo, router *WorkerDaemonRouter) (practions.Files, error) {
+func pipelineFiles(repo orm.Context, router *WorkerDaemonRouter) (practions.Files, error) {
 	if router == nil {
 		return nil, nil
 	}
 	files, err := jobrun.NewFiles(jobrun.Deps{
-		Pools: store.NewMachinePoolExtStore(repo.ORM()), Daemons: router,
+		Pools: store.NewMachinePoolExtStore(repo), Daemons: router,
 		GitHub:       nil, // a changed-file report is checked by its shape; no GitHub read
 		Repos:        nil, // the caller names the enrolment
 		Configs:      nil, // pipeline_repos.config_json, as mergequeue.StoredConfig reads it

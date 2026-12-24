@@ -235,9 +235,19 @@ const rowSequence = () =>
       if (row.querySelector('[data-testid="error-row"]')) return "error";
       const card = row.querySelector('[data-testid="tool-card"]');
       if (card) return card.textContent?.replace(/Approve tool execution/, "") ?? "tool";
-      // The message itself, not the phone's date separator above it.
-      return row.querySelector('[data-testid^="message-"]')?.textContent?.trim() || "empty";
+      // The message itself, not the phone's date separator above it, the
+      // hover toolbar floating over it or the phone's time-and-actions line.
+      const message = row.querySelector('[data-testid^="message-"]')?.cloneNode(true) as HTMLElement | undefined;
+      message
+        ?.querySelectorAll(`${FLOATING_ACTIONS}, [data-testid="message-actions-mobile"]`)
+        .forEach((toolbar) => toolbar.remove());
+      return message?.textContent?.trim() || "empty";
     });
+/** The hover toolbar a message floats when the actions row is not under it. */
+const FLOATING_ACTIONS = '[data-testid="message-actions-floating"]';
+/** The actions rows in the flow, under the rows that end their turns. */
+const inFlowActionRows = () =>
+  Array.from(document.querySelectorAll(".message-actions")).filter((row) => !row.matches(FLOATING_ACTIONS));
 const foldButton = () => within(fold()).getAllByRole("button")[0];
 const visible = (content: string) => screen.queryByText(content) !== null;
 
@@ -619,7 +629,10 @@ describe("InterleavedTimeline: the last answer's actions", () => {
 
   /** The actions row under message `id`, asserted to hold copy, branch and the time. */
   const actionsUnder = (id: string) => {
-    const row = within(screen.getByTestId(`message-${id}`)).getByRole("button", { name: "Copy message" }).closest(".message-actions");
+    const row = within(screen.getByTestId(`message-${id}`))
+      .getAllByRole("button", { name: "Copy message" })
+      .map((button) => button.closest(".message-actions"))
+      .find((actions) => actions && !actions.matches(FLOATING_ACTIONS));
     if (!(row instanceof HTMLElement)) throw new Error(`no actions row under ${id}`);
     expect(within(row).getByRole("button", { name: "Branch from message" })).toBeInTheDocument();
     expect(row.querySelector("time")).not.toBeNull();
@@ -634,7 +647,15 @@ describe("InterleavedTimeline: the last answer's actions", () => {
         renderTimeline(finishedTurn(), { surface: "desktop" });
         expect(actionsUnder("m4")).not.toHaveClass("opacity-0");
         // One actions row per exchange: the answer took the prompt's.
-        expect(screen.getAllByRole("button", { name: "Copy message" })).toHaveLength(1);
+        expect(inFlowActionRows()).toHaveLength(1);
+        // Every other message floats copy and the time on hover: the prompt
+        // and the turn's earlier narration are never out of reach.
+        for (const id of ["m1", "m2"]) {
+          const floating = document.querySelector(`[data-testid^="message-${id}"] ${FLOATING_ACTIONS}`);
+          expect(floating).toHaveClass("opacity-0", "group-hover:opacity-100");
+          expect(within(floating as HTMLElement).getByRole("button", { name: "Copy message" })).toBeInTheDocument();
+          expect(floating?.querySelector("time")).not.toBeNull();
+        }
       });
 
       it("keeps them under the final answer when a routine notice follows it", () => {
@@ -669,7 +690,7 @@ describe("InterleavedTimeline: the last answer's actions", () => {
     expect(actionsUnder("m2")).not.toHaveClass("opacity-0");
   });
 
-  it("puts no actions under narration while its run is still live (simplified)", () => {
+  it("puts no actions row under narration while its run is still live (simplified)", () => {
     settings.store.set("appearance.chatThreadMode", "simplified");
     renderTimeline(
       [
@@ -680,7 +701,9 @@ describe("InterleavedTimeline: the last answer's actions", () => {
       { surface: "desktop", isStreaming: true },
     );
     expect(fold()).toHaveAttribute("data-live", "true");
-    expect(within(screen.getByTestId("message-m2")).queryByRole("button", { name: "Copy message" })).toBeNull();
+    expect(inFlowActionRows()).toHaveLength(0);
+    // The narration itself is finished: it floats its actions on hover.
+    expect(within(screen.getByTestId("message-m2")).getByTestId("message-actions-floating")).toBeInTheDocument();
   });
 
   it("gives the final answer its actions button on the phone", () => {

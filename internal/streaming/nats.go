@@ -30,6 +30,13 @@ import (
 const (
 	natsStreamName = "STREAMING_DELTAS"
 	natsSubjectPfx = "streaming.chat."
+
+	// maxDeltaConsumers caps the stream's consumers: one per open chat stream,
+	// each kept about 5 minutes after its chat closes. NATS 2.15 caps a stream
+	// that declares no limit, or -1, at 1,000. 10,000 idle consumers took a
+	// broker to 380 MiB, so this keeps them near half of that. Past it a new
+	// subscription gets no live deltas; the chat still updates from the DB.
+	maxDeltaConsumers = 5000
 )
 
 // NATSHub implements StreamingHub using NATS JetStream.
@@ -82,6 +89,8 @@ func streamConfig() jetstream.StreamConfig {
 		Storage:  jetstream.MemoryStorage,
 		MaxAge:   5 * time.Minute,
 		MaxBytes: 128 * 1024 * 1024, // 128 MB cap
+
+		MaxConsumers: maxDeltaConsumers,
 	}
 }
 
@@ -337,7 +346,6 @@ func (h *NATSHub) consumeLoop(ctx context.Context, sub *NATSSubscription) {
 				if !h.deliver(ctx, sub, *pending) {
 					return
 				}
-				pending = nil
 			}
 			d := delta
 			pending = &d

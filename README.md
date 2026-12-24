@@ -129,22 +129,68 @@ Bring your own key (Anthropic, OpenAI, Google, GitHub Copilot, AWS Bedrock, Azur
 
 ## Installation
 
-### Homebrew (macOS/Linux)
+| You want | Use |
+| --- | --- |
+| To try it now, on any device | [Web app](#web-app): nothing to install |
+| Reliant on your Mac, Windows or Linux desktop | [Desktop app](#desktop-app) (includes the `reliant` CLI) |
+| Agents on a server, in CI or on a headless machine | [CLI only](#cli-only) |
+| The Forge framework and CLI | [Forge](#forge) |
+
+### Web app
+
+Open [app.reliantlabs.io](https://app.reliantlabs.io) and sign in. Agents run on a Reliant cloud machine, so it works from any browser, phone included.
+
+### Desktop app
+
+Homebrew (macOS):
 
 ```bash
 brew install --cask reliant-labs/reliant/reliant
 ```
 
-### Direct Download
+Or download directly:
 
-| Platform              | Download                                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------------------- |
-| macOS (Apple Silicon) | [Reliant-latest-mac-arm64.dmg](https://downloads.reliantlabs.io/Reliant-latest-mac-arm64.dmg)                 |
-| macOS (Intel)         | [Reliant-latest-mac-x64.dmg](https://downloads.reliantlabs.io/Reliant-latest-mac-x64.dmg)                     |
-| Windows (x64)         | [Reliant-latest-win-x64.exe](https://downloads.reliantlabs.io/Reliant-latest-win-x64.exe)                     |
-| Windows (ARM)         | [Reliant-latest-win-arm64.exe](https://downloads.reliantlabs.io/Reliant-latest-win-arm64.exe)                 |
-| Linux (x86_64)        | [Reliant-latest-linux-x86_64.AppImage](https://downloads.reliantlabs.io/Reliant-latest-linux-x86_64.AppImage) |
-| Linux (ARM64)         | [Reliant-latest-linux-arm64.AppImage](https://downloads.reliantlabs.io/Reliant-latest-linux-arm64.AppImage)   |
+| Platform               | Download                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------- |
+| macOS (Apple Silicon)  | [Reliant-latest-mac-arm64.dmg](https://downloads.reliantlabs.io/Reliant-latest-mac-arm64.dmg)                 |
+| macOS (Intel)          | [Reliant-latest-mac-x64.dmg](https://downloads.reliantlabs.io/Reliant-latest-mac-x64.dmg)                     |
+| Windows (x64)          | [Reliant-latest-win-x64.exe](https://downloads.reliantlabs.io/Reliant-latest-win-x64.exe)                     |
+| Windows (ARM64)        | [Reliant-latest-win-arm64.exe](https://downloads.reliantlabs.io/Reliant-latest-win-arm64.exe)                 |
+| Linux (x86_64)         | [Reliant-latest-linux-x86_64.AppImage](https://downloads.reliantlabs.io/Reliant-latest-linux-x86_64.AppImage) |
+| Linux (ARM64)          | [Reliant-latest-linux-arm64.AppImage](https://downloads.reliantlabs.io/Reliant-latest-linux-arm64.AppImage)   |
+| Debian/Ubuntu (x86_64) | [Reliant-latest-linux-amd64.deb](https://downloads.reliantlabs.io/Reliant-latest-linux-amd64.deb)             |
+| Debian/Ubuntu (ARM64)  | [Reliant-latest-linux-arm64.deb](https://downloads.reliantlabs.io/Reliant-latest-linux-arm64.deb)             |
+
+Install a `.deb` with `sudo apt install ./Reliant-latest-linux-amd64.deb`. The desktop app includes the `reliant` CLI and puts it on your `PATH`.
+
+### CLI only
+
+For servers, CI and headless machines (v1.24.0 and later). Each release has a `reliant_<os>_<arch>.tar.gz` archive for `linux`, `darwin` and `windows` on `amd64` and `arm64`, with a `checksums.txt` beside them. On Linux x86_64:
+
+```bash
+curl -fsSLO https://github.com/reliant-labs/reliant/releases/latest/download/reliant_linux_amd64.tar.gz
+curl -fsSLO https://github.com/reliant-labs/reliant/releases/latest/download/checksums.txt
+sha256sum --ignore-missing -c checksums.txt
+tar -xzf reliant_linux_amd64.tar.gz reliant
+sudo install -m 0755 reliant /usr/local/bin/reliant
+reliant --version
+```
+
+Then run `reliant daemon start` so agents can work on that machine; `reliant update` keeps it current. To sign in without a browser, see [sign in where there is no browser](https://docs.reliantlabs.io/cli/sign-in#sign-in-where-there-is-no-browser).
+
+### Forge
+
+Inside Reliant, Forge is already there as `reliant forge`. On its own:
+
+```bash
+npx -y @reliantlabs/forge@latest <command>                               # no install
+brew install reliant-labs/reliant/forge                                  # macOS and Linux
+curl -fsSL https://raw.githubusercontent.com/reliant-labs/forge/main/install.sh | sh
+```
+
+Windows, `go install`, the MCP server and the agent skill are in the [Forge README](https://github.com/reliant-labs/forge#install).
+
+System requirements, updating and uninstalling: the [installation guide](https://docs.reliantlabs.io/getting-started/installation).
 
 ## Quick Start
 

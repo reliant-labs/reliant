@@ -11,11 +11,13 @@ import {
   catalogFromProjects,
   catalogFromResponse,
   catalogGroups,
+  catalogHasDeployedApp,
   chipStateOf,
   compareByActivity,
   filterCounts,
   hasNoCodeYet,
   listCatalog,
+  listScheduled,
   ownAppsOf,
   matchesQuery,
   type CatalogFilter,
@@ -385,5 +387,73 @@ describe("a project made for an app", () => {
     const r = old.rows[0];
     if (r.kind !== "project") throw new Error("want a project row");
     expect(r.apps[0].owns).toBeUndefined();
+  });
+});
+
+describe("apps scheduled for deletion", () => {
+  const PURGE = "2026-03-08T00:00:00Z";
+  const wire = (purge: boolean): WireListProjectsWithAppsResponse => ({
+    orgId: "org-1",
+    hostedAppsState: HostedAppsState.OK,
+    projects: [
+      project({
+        id: "p1",
+        apps: [
+          { name: "shop", repoId: "r", subpath: "", link: ProjectAppLink.SOURCE, hosted: hosted("shop", { lastDeployedAt: "2026-02-01T00:00:00Z", environments: ["prod"] }) },
+          { name: "old-site", repoId: "r", subpath: "site", link: ProjectAppLink.SOURCE, hosted: hosted("old-site", { lastDeployedAt: "2026-01-05T00:00:00Z", ...(purge ? { purgeAfter: PURGE } : {}) }) },
+        ],
+      }),
+    ],
+    unlinkedApps: [
+      hosted("ledger", { environments: ["prod"], lastDeployedAt: "2026-02-02T00:00:00Z" }),
+      hosted("going-later", purge ? { purgeAfter: "2026-03-09T00:00:00Z" } : {}),
+      hosted("going", { lastDeployedAt: "2026-01-04T00:00:00Z", ...(purge ? { purgeAfter: PURGE } : {}) }),
+    ],
+  });
+  const NONE: CatalogPrefs = { pinned: new Set(), hidden: new Set() };
+
+  it("keeps an app-only row scheduled for deletion out of the rows, apart in `scheduled`, soonest purge first", () => {
+    const catalog = catalogFromResponse(wire(true));
+    expect(catalog.rows.map((r) => r.key)).toEqual(["p1", "app:ledger"]);
+    expect(catalog.scheduled?.map((r) => [r.key, r.app.state, r.app.hosted?.purgeAfter])).toEqual([
+      ["app:going", "scheduled_for_deletion", PURGE],
+      ["app:going-later", "scheduled_for_deletion", "2026-03-09T00:00:00Z"],
+    ]);
+  });
+
+  it("marks a project's chip of a scheduled app, and offers it nowhere an app is picked", () => {
+    const catalog = catalogFromResponse(wire(true));
+    const p1 = catalog.rows[0];
+    expect(p1.kind === "project" && p1.apps.map((a) => [a.name, a.state])).toEqual([
+      ["shop", "live"],
+      ["old-site", "scheduled_for_deletion"],
+    ]);
+    expect(appEntries(listCatalog(catalog, NONE, { kinds: "apps" })).map((e) => e.app.name)).toEqual(["ledger", "shop"]);
+  });
+
+  it("counts only what the list shows: the filter counts never include a scheduled app", () => {
+    const catalog = catalogFromResponse(wire(true));
+    expect(filterCounts(catalog, NONE)).toEqual({ all: 2, with_apps: 2, sites: 0, code_only: 0 });
+  });
+
+  it("filters and searches the scheduled apps like the list", () => {
+    const catalog = catalogFromResponse(wire(true));
+    expect(listScheduled(catalog).map((r) => r.name)).toEqual(["going", "going-later"]);
+    expect(listScheduled(catalog, { query: "later" }).map((r) => r.name)).toEqual(["going-later"]);
+    expect(listScheduled(catalog, { filter: "code_only" })).toEqual([]);
+  });
+
+  it("does not count a scheduled app as a deployed one", () => {
+    const only = catalogFromResponse({ orgId: "org-1", hostedAppsState: HostedAppsState.OK, projects: [], unlinkedApps: [hosted("going", { lastDeployedAt: "2026-01-04T00:00:00Z", purgeAfter: PURGE })] });
+    expect(catalogHasDeployedApp(only)).toBe(false);
+  });
+
+  it("reads an older server, which sends no purge_after, as today's list", () => {
+    const catalog = catalogFromResponse(wire(false));
+    expect(catalog.scheduled).toBeUndefined();
+    expect(catalog.rows.map((r) => r.key)).toEqual(["p1", "app:ledger", "app:going-later", "app:going"]);
+    expect(listScheduled(catalog)).toEqual([]);
+    const p1 = catalog.rows[0];
+    expect(p1.kind === "project" && p1.apps.map((a) => a.state)).toEqual(["live", "live"]);
   });
 });

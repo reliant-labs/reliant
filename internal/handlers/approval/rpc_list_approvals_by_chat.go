@@ -29,10 +29,16 @@ func approvalToProto(a *db.Approval) *reliantv1.Approval {
 	if a.BatchID != nil && *a.BatchID != "" {
 		proto.BatchId = a.BatchID
 	}
+	if a.ThreadID != nil && *a.ThreadID != "" {
+		proto.ThreadId = a.ThreadID
+	}
 
 	if a.ResolvedAt != nil {
 		resolvedAt := a.ResolvedAt.Format(time.RFC3339)
 		proto.ResolvedAt = &resolvedAt
+	}
+	if a.DecidedBy != nil && *a.DecidedBy != "" {
+		proto.DecidedBy = a.DecidedBy
 	}
 
 	// Parse and populate structured metadata fields

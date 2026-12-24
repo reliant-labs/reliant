@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/nomachine"
@@ -176,6 +177,12 @@ type CallLLMDeps struct {
 	// MemoryRepos records the repos whose memory a thread carries in full
 	// (fullMemoryRepos); nil reads them from the turn's history alone.
 	MemoryRepos ThreadMemoryRepos
+	// GroupFolders reads what the chat's earlier turns stated about its
+	// group folder (turnGroupFolder); nil remembers nothing.
+	GroupFolders GroupFolderStatements
+	// Waits reads the wait a drained WAIT_RESULT row reports on, for its
+	// envelope (DrainAgentMessagesDeps.Waits); nil attributes it without.
+	Waits WaitResults
 }
 
 // CallLLMActivity implements the call_llm activity.
@@ -193,6 +200,11 @@ type CallLLMActivity struct {
 	driverResolver drivers.DriverResolver
 	mcpBinder      toolexec.MCPContextBinder
 	memoryRepos    ThreadMemoryRepos
+	groupFolders   GroupFolderStatements
+	// folderClock times the waits for a group chat's folder
+	// (sendGroupFolderEnsure); zero is the real clock. Only tests set it.
+	folderClock folderClock
+	waits       WaitResults
 	// localRelay carries local-model HTTP to the daemon that serves it; nil
 	// where no daemon router exists, in which case local models are unavailable.
 	localRelay toolexec.LocalModelRelay
@@ -230,6 +242,9 @@ type CallLLMActivity struct {
 	gate featuregate.Gate
 	// entitlements keeps the gate's answers briefly (entitledFeatures).
 	entitlements *entitlementCache
+	// coreMemory builds the core memory block (memory_core.go); nil injects
+	// none.
+	coreMemory CoreMemory
 }
 
 // WithFeatureGate wires the gate that decides which feature-gated tools the
@@ -329,6 +344,8 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 		driverResolver: deps.DriverResolver,
 		mcpBinder:      deps.MCPBinder,
 		memoryRepos:    deps.MemoryRepos,
+		groupFolders:   deps.GroupFolders,
+		waits:          deps.Waits,
 		trackerFor:     analytics.ForUser,
 	}
 }
@@ -414,8 +431,9 @@ func compactionThresholdIsSet(args *reliantv1.CallLLMArgs) bool {
 // resolveCompactionThreshold returns the token count at which the agent loop
 // compacts this call's thread. Precedence: node arg > model value > the user's
 // tag preference > DERIVED from the resolved model's prompt ceiling for the
-// selected provider (CompactionThresholdFraction × ProviderPromptCeiling, with
-// a per-model explicit override honored if the definition declares one; see
+// selected provider (CompactionThresholdFraction × ProviderPromptCeiling, at
+// most DefaultCompactionThresholdCap, with a per-model explicit override
+// honored if the definition declares one; see
 // models.CompactionThresholdForProvider). With no registry definition (an
 // injected driver resolver, e.g. in tests) it derives from promptLimit, or
 // falls back to the global default when that is unknown.
@@ -447,7 +465,7 @@ func resolveCompactionThreshold(args *reliantv1.CallLLMArgs, tagThreshold int32,
 	if def != nil {
 		return int32(models.CompactionThresholdForProvider(def, providerDriver))
 	}
-	return int32(models.DeriveCompactionThreshold(int(promptLimit)))
+	return int32(models.DefaultCompactionThresholdForCeiling(int(promptLimit)))
 }
 
 // explicitSamplingOverrides applies precedence: node arg (author pinned) >
@@ -1364,7 +1382,7 @@ func (a *CallLLMActivity) drainAgentMailbox(ctx context.Context, chatID, thread 
 		return 0
 	}
 
-	drain := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{Store: a.repo, Mailbox: a.mailbox, Threads: a.threads})
+	drain := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{Store: a.repo, Mailbox: a.mailbox, Threads: a.threads, Waits: a.waits})
 	out, err := drain.Execute(ctx, DrainAgentMessagesInput{ChatID: chatID, Thread: thread})
 	if err != nil {
 		logging.WarnContext(ctx, "[CallLLM] Failed to deliver queued agent messages; they stay queued for the next turn",
@@ -1426,8 +1444,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	if chat.GeneralChat {
 		// The durable chat profile wins over workflow arguments and presets.
 		// In particular, an empty list is not enough if a later preset can
-		// add loadable tools, spawn or named connections.
-		tc = nil
+		// add loadable tools, spawn or named connections: only the allowed
+		// preloaded names survive (general_chat_tools.go).
+		tc = generalChatToolsConfig(tc)
 	}
 
 	// Resolve permission level (defaults to mutating when no tools_config)
@@ -1485,6 +1504,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	var threadBoundToMain bool
 	var effectiveWorktree *string
 	var worktreeThreadBound bool
+	chatPrimary := project
 	if !chat.GeneralChat {
 		effectiveWorktree, worktreeThreadBound, err = effectiveWorktreeID(ctx, a.repo, chat, thread)
 		if err != nil {
@@ -1495,6 +1515,13 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		worktree, err := a.repo.GetWorktree(ctx, *effectiveWorktree)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load worktree %s for chat %s thread %s: %w", *effectiveWorktree, chat.ID, thread, err)
+		}
+		// Resolve the thread's home before main clears branch routing state:
+		// an attached project's main row still belongs to that project.
+		if worktreeThreadBound {
+			if home := threadHome(ctx, a.repo, chat, project, worktree.ID); home != nil {
+				project = home
+			}
 		}
 		// The main worktree row mirrors projects.path, the creating
 		// machine's: the main checkout is resolved on this turn's machine.
@@ -1732,6 +1759,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			ResponseTool:     responseToolName,
 			Unattended:       rtx.Unattended,
 			NamedConnections: namedConnections(args),
+			// Latched above, before anything was assembled: the memory
+			// tools are the ambient memory's back door (D7).
+			ExcludeAmbientMemory: rtx.ExcludeAmbientMemory,
 		})
 		availableTools = toolsResult.Tools
 		caps = toolsResult.Capabilities
@@ -1811,23 +1841,36 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 
 	// A chat with several projects: its file, search and shell tools take
 	// `project`, and the prompt says which projects there are. A group chat
-	// working in its primary's main checkout works from its folder of every
-	// project's checkout instead, when the machine could make it
+	// working in its own workspace of its primary (its main checkout, or its
+	// branch workspace when it works on branches) works from its folder of
+	// every project's workspace instead, when the machine could make it
 	// (chat_group_folder.go): that folder is the working directory the
 	// prompt states. A chat with one project gets exactly the tools and
 	// prompt it always did (the prompt prefix is cached).
-	projects := chatProjects(ctx, a.chatProjects, a.repo, chat, project)
+	projects := homedAt(chatProjects(ctx, a.chatProjects, a.repo, chat, chatPrimary), project.ID)
 	var projectCheckouts []callCheckout
 	var folder *groupFolder
+	var folderStatement *reliantv1.GroupFolderStatement
+	var scope groupScope
 	promptWorktreePath := worktreePath
 	if !chat.GeneralChat && len(projects) > 1 {
 		projectCheckouts = chatProjectCheckouts(ctx, a.repo, a.machines, projects, turnCheckout, turnCheckout.pin(turnSelector))
-		if worktreePath == "" && !worktreeThreadBound && !threadBoundToMain && projectPath != "" && samePath(turnCheckout.path(rtx.ProjectPath, ""), projectPath) {
-			folder = ensureGroupFolder(ctx, a.machines, chat, project.UserID, turnCheckout.pin(turnSelector), projects, projectCheckouts)
+		// Match execute_tools: the chat's own workspace can use its folder;
+		// a thread's workspace or an explicit run path cannot.
+		chatRoot := worktreePath
+		if chatRoot == "" {
+			chatRoot = projectPath
+		}
+		runPath := groupRunPath(chat, rtx.ProjectPath, turnCheckout, worktreePath)
+		inChatWorkspace := !worktreeThreadBound && !threadBoundToMain && (chatRoot == "" || samePath(turnCheckout.path(runPath, worktreePath), chatRoot))
+		inPrimaryMain := inChatWorkspace && worktreePath == ""
+		if inChatWorkspace && chatRoot != "" {
+			folder, folderStatement = a.turnGroupFolder(ctx, chat, project.UserID, turnCheckout.pin(turnSelector), turnCheckout.daemonID, projects, projectCheckouts)
 		}
 		if folder != nil {
 			promptWorktreePath = folder.path
 		}
+		scope = chatGroupScope(chat, folder, inPrimaryMain)
 	}
 
 	systemPrompts := a.getSystemPrompts(
@@ -1844,6 +1887,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	}
 	if chat.NoMachine && !chat.GeneralChat {
 		systemPrompts = append(systemPrompts, noMachineNotes(caps, projectGitHubRepos(project, repos))...)
+	}
+	if chat.GeneralChat && len(caps.Offered) > 0 {
+		systemPrompts = append(systemPrompts, generalChatToolsNote)
 	}
 	if note := bugReportNote(caps); note != "" {
 		systemPrompts = append(systemPrompts, note)
@@ -1864,8 +1910,8 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	}
 
 	if !chat.GeneralChat && len(projects) > 1 {
-		availableTools = withChatProjectParam(availableTools, projects)
-		systemPrompts = append(systemPrompts, a.chatProjectsNote(ctx, projects, projectCheckouts, folder))
+		availableTools = withChatProjectParam(availableTools, projects, scope)
+		systemPrompts = append(systemPrompts, a.chatProjectsNote(ctx, projects, projectCheckouts, folder, scope, caps.CanLoad(tools.ToolWorktree)))
 		activity.GetLogger(ctx).Debug("[CallLLM] Chat has several projects; tools take `project`", "chatID", chat.ID, "projects", len(projects))
 	}
 
@@ -1945,6 +1991,15 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		}
 		if len(omitted) > 0 {
 			repoMemoryOmissions.warn(chat.ProjectID, omitted, budget)
+		}
+	}
+	// Core memory (L1): the facts Reliant remembers for this person, project
+	// and org, after the rule files and under the same exclusion. It is
+	// chosen once per context window, so these bytes do not change between
+	// the window's turns and the prompt cache holds.
+	if !excludeAmbientMemory {
+		if core := a.coreMemoryMessage(ctx, chat, thread, rtx, ceiling); core != nil {
+			prefix = append(prefix, *core)
 		}
 	}
 	if len(prefix) > 0 {
@@ -2721,6 +2776,7 @@ streamLoop:
 		ProviderAccountId:   accountID,
 		MessageId:           streamState.messageID,
 		LastStreamSeq:       streamState.streamSeq,
+		GroupFolder:         folderStatement,
 	}
 
 	// The explanation goes to ResponseText and NOT to Message.Text. That split
@@ -2777,6 +2833,9 @@ type toolRequest struct {
 	SpawnPresets     []string
 	ResponseTool     string
 	Unattended       bool // rtx.Unattended: nobody is attending the run
+	// ExcludeAmbientMemory is the thread's latched exclusion: the memory
+	// tools are withheld.
+	ExcludeAmbientMemory bool
 	// NamedConnections are the connections the node names for its
 	// integration tools (its `connections` argument): integration id to
 	// connection id. A named integration is offered only while that
@@ -2895,7 +2954,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		}
 	}
 
-	// Ensure MCP servers for this project are loaded before getting MCP tools.
+	// MCP servers for this project are loaded before their tools are listed.
 	// Execution-time MCP binding for actual tool runs happens at the executor boundary.
 	var failedMCPServers []string
 	// Asking for MCP tools sends daemon commands, which wake a suspended
@@ -2908,24 +2967,22 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 	if projectScopedToolsFactory != nil && !noMachine && tools.FilterReachesMCP(req.Preloaded, req.Loadable) {
 		toolRuntime = a.mcpRuntimeFromContext(ctx)
 	}
-	if toolRuntime != nil {
-		result := toolRuntime.EnsureProjectServersLoaded(ctx, scopePath)
-		if result.HasFailures() {
-			failedMCPServers = result.FailedServers
-			logWarn("Some MCP servers failed to load (tools from these servers will be unavailable)",
-				"scopePath", scopePath,
-				"failedServers", result.FailedServers)
-		}
-	}
-
 	// A listing the machine cannot answer (suspended, still starting) yields
 	// the last good one rather than nothing: the tools array leads the
 	// provider's prompt-cache prefix, so an MCP tool that vanishes for one
 	// request and returns on the next re-writes the whole conversation twice.
-	// Only a successful listing changes the list.
+	// Only a successful listing changes the list. A complete one serves the
+	// turns of the next minutes without asking the machine (turnMCPTools).
 	var mcpToolSet tools.MCPToolSet
 	if projectScopedToolsFactory != nil {
-		mcpToolSet = projectScopedToolsFactory.GetMCPToolSet(toolRuntime)
+		var load *mcp.ProjectServerLoadResult
+		mcpToolSet, load = a.turnMCPTools(ctx, projectScopedToolsFactory, toolRuntime, chat, scopePath, projectCfg)
+		if load != nil && load.HasFailures() {
+			failedMCPServers = load.FailedServers
+			logWarn("Some MCP servers failed to load (tools from these servers will be unavailable)",
+				"scopePath", scopePath,
+				"failedServers", load.FailedServers)
+		}
 	}
 	// An org's agents are offered only the MCP servers its policy allows
 	// (org-policies §4.5), before access is resolved: a disallowed server's
@@ -2946,6 +3003,11 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		// The machine is remote, so it can drop mid-turn: a node that reaches
 		// any machine tool is handed wait_for_machine to ride that out.
 		access = withWaitForMachine(access)
+	}
+	// A general chat's reach is generalChatTools at most, whatever the
+	// narrowing above added.
+	if chat != nil && chat.GeneralChat {
+		access = generalChatAccess(access)
 	}
 
 	// Integration tools that need a connection reach only an owner who has
@@ -2984,6 +3046,8 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		// A worker with no control plane (self-hosted) has no hosted
 		// secrets: list_secrets does not exist for its runs.
 		NoControlPlane: !a.toolsFactory.HasControlPlane(),
+		// A thread that excludes ambient memory gets no memory tools (D7).
+		ExcludeAmbientMemory: req.ExcludeAmbientMemory,
 	})
 
 	logDebug("[CallLLM] Tool capabilities resolved",
@@ -3315,6 +3379,10 @@ func (a *CallLLMActivity) getSystemPrompts(
 		// elsewhere (and a worktree's checkout is the place for anything to keep).
 		bb.WriteString("\nKeep scratch files (notes, plans, logs, temporary output) outside this directory, so they never sit loose at the workspace root where git cannot see them; put anything meant to last inside a repository checkout. ")
 		bb.WriteString(scratchDirGuidance(chat))
+		// The UI turns a path in a reply into a link and resolves a relative
+		// one against the project root, so a scratch file named bare or
+		// relative to its own directory opens as File not found.
+		bb.WriteString("\nWhen you mention a file in a reply, give its absolute path unless it is relative to this working directory; that is how its link opens.")
 	}
 
 	// Multi-repo hint. When the project has more than one repo, every fs/process

@@ -145,7 +145,7 @@ describe("the Queues page", () => {
     const pending = await screen.findByTestId("ml-queues-pending");
     expect(within(pending).getAllByRole("row")).toHaveLength(2);
     expect(pending).toHaveTextContent("jupyter-jon-a100-0");
-    expect(screen.getByTestId("ml-kpis")).toHaveTextContent("50 / 7");
+    expect(screen.getByTestId("ml-kpis")).toHaveTextContent("58 / 7");
     expect(screen.getByTestId("ml-queues-preemptions")).toHaveTextContent("pretrain attempt 1");
   });
 

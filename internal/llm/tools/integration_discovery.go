@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/integrations/catalogindex"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -130,6 +131,7 @@ func (t *searchIntegrationsTool) Execute(ctx *rctx.ToolContext, args SearchInteg
 	default:
 		return NewTextErrorResponse(fmt.Sprintf("kind must be \"action\", \"trigger\" or \"type\", not %q", args.Kind)), nil
 	}
+	q.Entitled = entitledFeature(ctx)
 	userID, _ := auth.GetUserIDFromContext(ctx)
 	res, err := t.search.Search(ctx, userID, q)
 	if err != nil {
@@ -139,6 +141,14 @@ func (t *searchIntegrationsTool) Execute(ctx *rctx.ToolContext, args SearchInteg
 		return NewTextErrorResponse("integration search failed: " + err.Error()), nil
 	}
 	return NewTextResponse(renderIntegrationSearch(args.Query, res)), nil
+}
+
+// entitledFeature answers, from the run's capability set, whether it is
+// entitled to a gated feature: what the catalog's Entitled filter asks. A
+// context with no set entitles nothing.
+func entitledFeature(ctx context.Context) func(feature string) bool {
+	caps := CapabilitiesFrom(ctx)
+	return func(feature string) bool { return caps.entitledTo(featuregate.Feature(feature)) }
 }
 
 func renderIntegrationSearch(query string, res *catalogindex.Result) string {
@@ -216,6 +226,11 @@ func (t *getIntegrationSchemaTool) Execute(ctx *rctx.ToolContext, args GetIntegr
 	}
 	userID, _ := auth.GetUserIDFromContext(ctx)
 	e, connected, err := t.search.Get(ctx, userID, ref)
+	if err == nil && !e.VisibleTo(entitledFeature(ctx)) {
+		// An integration gated behind a feature the run is not entitled to
+		// does not exist for it.
+		err = catalogindex.ErrNotFound
+	}
 	if err != nil {
 		if errors.Is(err, catalogindex.ErrNotFound) {
 			return NewTextErrorResponse(fmt.Sprintf("no integration action or trigger has ref %q. Refs look like <integration>/<action>@<major> "+

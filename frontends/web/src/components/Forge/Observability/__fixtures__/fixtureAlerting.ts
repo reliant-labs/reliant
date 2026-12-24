@@ -20,6 +20,7 @@ import type {
   Receiver,
   Silence,
 } from "@/services/controlPlane/observability/alertingTypes";
+import { singleAlertNotification } from "@/services/controlPlane/observability/alertingApi";
 import type { ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
 
 import type { ObsDeclared } from "../obsPlace";
@@ -210,9 +211,10 @@ export function createAlertingFixture(
     mode === "quiet"
       ? []
       : [
-          { id: "n3", envId: PROD, status: "firing", alertname: "WorkloadOOMKilled", severity: "warning", labels: { container: "api" }, annotations: { summary: "api was OOMKilled" }, startsAtMs: t0 - 11 * min, receivedAtMs: t0 - 11 * min, read: false },
-          { id: "n2", envId: PROD, status: "firing", alertname: "CheckoutP95High", severity: "critical", labels: { service: "api" }, annotations: { summary: "checkout p95 is 1.42s" }, startsAtMs: t0 - 13 * min, receivedAtMs: t0 - 13 * min, read: false },
-          { id: "n1", envId: PROD, status: "resolved", alertname: "ServiceSilent", severity: "warning", labels: { service: "worker" }, annotations: { summary: "worker received requests again" }, startsAtMs: t0 - 140 * min, receivedAtMs: t0 - 95 * min, read: true },
+          singleAlertNotification({ id: "n3", envId: PROD, status: "firing", alertname: "WorkloadOOMKilled", severity: "warning", labels: { container: "api" }, annotations: { summary: "api was OOMKilled" }, startsAtMs: t0 - 11 * min, receivedAtMs: t0 - 11 * min, read: false }),
+          singleAlertNotification({ id: "n2", envId: PROD, status: "firing", alertname: "CheckoutP95High", severity: "critical", labels: { service: "api" }, annotations: { summary: "checkout p95 is 1.42s" }, startsAtMs: t0 - 13 * min, receivedAtMs: t0 - 13 * min, read: false }),
+          uptimeOutage(t0, min),
+          singleAlertNotification({ id: "n1", envId: PROD, status: "resolved", alertname: "ServiceSilent", severity: "warning", labels: { service: "worker" }, annotations: { summary: "worker received requests again" }, startsAtMs: t0 - 140 * min, receivedAtMs: t0 - 95 * min, read: true, endsAtMs: t0 - 95 * min }),
         ];
 
   const gate = <T>(rpc: string, request: unknown, mutate: boolean, answer: () => T) =>
@@ -304,5 +306,41 @@ export function createAlertingFixture(
         });
         return marked;
       }),
+  };
+}
+
+/**
+ * A resolved, read uptime outage: one Alertmanager group of three failing
+ * route checks, delivered three times (first, a 4h repeat, the resolution),
+ * with one more check the deliveries left out.
+ */
+function uptimeOutage(t0: number, min: number): Notification {
+  const labels = { alertname: "UptimeCheckFailing", severity: "warning" };
+  const check = (route: string) => ({
+    fingerprint: `fp-${route}`,
+    status: "resolved" as const,
+    alertname: "UptimeCheckFailing",
+    severity: "warning",
+    labels: { ...labels, check: `route-${route}` },
+    annotations: { summary: `route-${route} returned 503` },
+    startsAtMs: t0 - 300 * min,
+    endsAtMs: t0 - 20 * min,
+  });
+  return {
+    id: "n-uptime",
+    envId: PROD,
+    status: "resolved",
+    alertname: "UptimeCheckFailing",
+    severity: "warning",
+    labels,
+    annotations: {},
+    startsAtMs: t0 - 300 * min,
+    receivedAtMs: t0 - 20 * min,
+    read: true,
+    alerts: [check("orders"), check("checkout"), check("cart")],
+    truncatedAlerts: 1,
+    firstReceivedAtMs: t0 - 299 * min,
+    deliveryCount: 3,
+    endsAtMs: t0 - 20 * min,
   };
 }

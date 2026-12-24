@@ -36,6 +36,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction" // registers go:mcp, which the actions below run through
 	"github.com/reliant-labs/reliant/internal/netguard/netguardtest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
@@ -219,7 +220,7 @@ func newAttioMCPHandler() (*attioMCPRecorder, http.Handler) {
 // against the fakes.
 type attioE2E struct {
 	t        *testing.T
-	repo     *db.Repo
+	repo     *db.TestDB
 	raw      *sql.DB
 	fake     *mcpauthtest.Server
 	mcp      *attioMCPRecorder
@@ -354,10 +355,10 @@ func (e *attioE2E) newRun(userID string) string {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	id := uuid.NewString()
-	require.NoError(e.t, e.repo.CreateChat(ctx, &db.Chat{ID: id, Title: "t", ProjectID: "test-project", UserID: userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	_, err := e.repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
+	require.NoError(e.t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{ID: id, Title: "t", ProjectID: "test-project", UserID: userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 	require.NoError(e.t, err)
-	require.NoError(e.t, e.repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(e.t, rowreads.WorkflowsOf(e.repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: id, ChatID: id, WorkflowName: "builtin://agent", Thread: id, Status: db.Active(), CreatedAt: now, OwnerUserID: &userID,
 	}))
 	return id
@@ -437,6 +438,7 @@ func TestAttioMCPOAuthEndToEnd(t *testing.T) {
 	// The token is stored sealed: no secret row holds it in the clear.
 	rows, err := e.raw.Query(`SELECT field, ciphertext FROM connection_secrets WHERE connection_id=$1`, conn.ID)
 	require.NoError(t, err)
+	defer rows.Close()
 	fields := map[string]bool{}
 	for rows.Next() {
 		var field string
@@ -445,7 +447,7 @@ func TestAttioMCPOAuthEndToEnd(t *testing.T) {
 		fields[field] = true
 		assert.False(t, bytes.Contains(ciphertext, []byte(first)), "%s is stored in the clear", field)
 	}
-	require.NoError(t, rows.Close())
+	require.NoError(t, rows.Err())
 	assert.True(t, fields["access_token"] && fields["refresh_token"], "stored fields: %v", fields)
 
 	// An agent's tool call: the owner's connection is resolved from the run,
@@ -588,7 +590,7 @@ func TestAttioToolSurface(t *testing.T) {
 // client metadata that names its callback (buildAPIConnections).
 func TestAttioAPIConnectionsServeTheSignIn(t *testing.T) {
 	m := loadAttio(t, "https://mcp.attio.example", "https://app.attio.example", "https://mcp.attio.example/mcp")
-	conns, err := buildAPIConnections(APIConnectionsDeps{DB: &db.Repo{}, Integrations: &IntegrationSettings{PublicURL: attioPublicURL}}, []*reliantv1.IntegrationManifest{m})
+	conns, err := buildAPIConnections(APIConnectionsDeps{DB: &db.TestDB{}, Integrations: &IntegrationSettings{PublicURL: attioPublicURL}}, []*reliantv1.IntegrationManifest{m})
 	require.NoError(t, err)
 
 	var found bool

@@ -26,6 +26,10 @@ Pair this machine with your Reliant account.
 
 Open the link, or type the code into **Add machine → Your own computer** in the app, and approve "this machine". Nothing has to reach back to the terminal, so this works the same over SSH on a headless server. The daemon stores its credential in `~/.reliant/daemon.json` and connects. This is the daemon's own credential: a `reliant auth login` session is separate and is not reused. `reliant daemon register` does only the pairing step, if you prefer to keep it separate. It runs in the foreground until you press Ctrl+C or run `reliant daemon stop`. To keep it running after you close the terminal, run it under your operating system's service manager (systemd, launchd), `tmux`, or `nohup`. When it connects, the computer shows up as a machine in the app, named `<instance-id>@<hostname>` unless you pass `--name`.
 
+<Warning>
+**If you run a daemon yourself on this computer, use desktop app 1.79.0 or later.** When you open versions 1.5.0 to 1.78.0, they stop a daemon that runs under launchd, a systemd system service, or `nohup` after its terminal has closed, along with everything running on it. Don't open one of those versions while that daemon has work running. To update without opening the old app, [download the new version](/getting-started/installation#direct-download) and install it over the old one. The app doesn't update by itself: when it offers an update, you have to accept it and restart. On Linux, a [systemd user service](/cli/run-a-machine#3-keep-it-running) is not affected by app versions 1.6.0 and later.
+</Warning>
+
 <Tip>
 If the daemon loses its connection or is told its credential is no longer valid, it re-registers and reconnects by itself. You do not need to restart it for a network blip.
 </Tip>

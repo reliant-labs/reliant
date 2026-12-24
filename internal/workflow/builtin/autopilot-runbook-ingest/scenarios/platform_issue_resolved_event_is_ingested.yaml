@@ -1,0 +1,17 @@
+name: platform_issue_resolved_event_is_ingested
+description: >-
+  An issue.resolved platform event a person caused fires the platform-issue-resolved trigger: it becomes the one
+  IssueResolved alert the plan reads, with the resolve's time, and the issue is selected for ingest.
+trigger:
+  name: platform-issue-resolved
+  payload:
+    event: issue.resolved
+    attributes: {project: acme, environment: prod, environment_id: env-1, environment_kind: persistent, workload: web, release_version: b42, platform: browser, service: web}
+    data: {id: 5c1d0e2f-0000-4000-8000-000000000003, type: issue.resolved, occurred_at: "2026-12-10T09:30:00Z", agent_eligible: true, actor: {kind: user, id: user-7, name: Dana, via: console}, issue_id: 4f2a91c0-1b2c-4d5e-8f90-a1b2c3d4e5f6, fingerprint: fp1-abc, title: "TypeError: Cannot read properties of undefined (reading 'id')", culprit: src/cart.tsx in addItem, platform: browser, service: web, first_release: b41, regressed_in: "", resolved_by: user-7, resolve_in: "", console_url: "https://app.example.test/forge/p/acme/observability/errors?env=prod"}
+  activation_params: {forge_projects: [acme]}
+events:
+  - node: ingest.dir
+    output: {"exit_code": 1, "stdout": "", "stderr": "no checkout"}
+expect:
+  node_outputs:
+    select: {todo: ["4f2a91c0-1b2c-4d5e-8f90-a1b2c3d4e5f6"]}

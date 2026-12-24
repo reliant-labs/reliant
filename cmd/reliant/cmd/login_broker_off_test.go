@@ -50,7 +50,7 @@ func loadAPIServerConfig(t *testing.T, env map[string]string) *config.ApiServerC
 func signInSessionsFor(t *testing.T, api *config.ApiServerConfig) *app.SignInSessions {
 	t.Helper()
 	s, err := app.NewSignInSessions(app.SignInSessionsDeps{
-		API: api, DB: db.NewTestRepo(t), Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		API: api, DB: db.NewTestRepo(t).ORM(), Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	require.NoError(t, err)
 	return s

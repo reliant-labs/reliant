@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
@@ -72,14 +73,14 @@ func (e *env) newRunInOrg(userID, orgID string) string {
 	now := fixedNow
 	chatID := uuid.NewString()
 	org := orgID
-	require.NoError(e.t, e.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(e.t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: userID, OrgID: &org,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(e.t, err)
 	owner := userID
-	require.NoError(e.t, e.repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(e.t, rowreads.WorkflowsOf(e.repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID,
 		Status: db.Active(), CreatedAt: now, OwnerUserID: &owner, OrgID: &org,
 	}))
@@ -295,4 +296,22 @@ func TestOrgConnection_ListedToMembersOfTheOrg(t *testing.T) {
 	_, err = e.svc.Get(ctx, "admin", conn.ID)
 	require.ErrorIs(t, err, connections.ErrNotFound)
 	require.ErrorIs(t, e.svc.Delete(ctx, "admin", conn.ID), connections.ErrNotFound)
+}
+
+// A published Engine workflow may name only its org's own connection, which
+// the publisher may use as a live member: never the publisher's own, never
+// another org's.
+func TestOrgConnectionUsable(t *testing.T) {
+	e := newEnv(t)
+	ctx := authz.WithMembership(context.Background(), orgMembers{"org-1": {"admin", "dana"}, "org-2": {"dana"}})
+	own := e.orgConnection("org-1", "admin", "Org GitHub", "org-key-0001")
+	other := e.orgConnection("org-2", "dana", "Other GitHub", "org-key-0002")
+	personal := e.connect("dana", "mine")
+
+	ref := func(id string) connections.Ref { return connections.Ref{ConnectionID: id, IntegrationID: "github"} }
+	require.NoError(t, e.resolver.OrgConnectionUsable(ctx, "dana", "org-1", ref(own.ID)))
+	require.Error(t, e.resolver.OrgConnectionUsable(ctx, "dana", "org-1", ref(other.ID)), "another org's")
+	require.Error(t, e.resolver.OrgConnectionUsable(ctx, "dana", "org-1", ref(personal.ID)), "the publisher's own")
+	require.Error(t, e.resolver.OrgConnectionUsable(ctx, "eve", "org-1", ref(own.ID)), "a non-member")
+	require.Error(t, e.resolver.OrgConnectionUsable(ctx, "dana", "", ref(own.ID)), "no org")
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolinput"
@@ -43,7 +44,7 @@ var googleCard = &toolinput.InputRequired{
 // what the workflow writes for ir's card, beside the run keys and, to prove
 // they are never read, the request state under the keys a careless writer
 // might use.
-func createCardApproval(t *testing.T, repo *db.Repo, chatID, workflowID string, ir *toolinput.InputRequired) string {
+func createCardApproval(t *testing.T, repo *db.TestDB, chatID, workflowID string, ir *toolinput.InputRequired) string {
 	t.Helper()
 	metadata := map[string]any{
 		"workflow_id":   workflowID,
@@ -60,7 +61,7 @@ func createCardApproval(t *testing.T, repo *db.Repo, chatID, workflowID string, 
 	require.NoError(t, err)
 	m := string(raw)
 	id := uuid.New().String()
-	require.NoError(t, repo.CreateApproval(context.Background(), &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), &db.Approval{
 		ID:                 id,
 		ChatID:             chatID,
 		ApprovalType:       int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
@@ -83,7 +84,7 @@ func requireInvalidActionTaken(t *testing.T, err error) {
 	assert.NotContains(t, ce.Message(), secretState)
 }
 
-func requireStatus(t *testing.T, repo *db.Repo, id string, want reliantv1.ApprovalStatus, wantAction string) {
+func requireStatus(t *testing.T, repo *db.TestDB, id string, want reliantv1.ApprovalStatus, wantAction string) {
 	t.Helper()
 	a, err := store.GetApproval(context.Background(), repo.ORM(), id)
 	require.NoError(t, err)
@@ -97,6 +98,13 @@ func requireStatus(t *testing.T, repo *db.Repo, id string, want reliantv1.Approv
 }
 
 func strPtr(s string) *string { return &s }
+
+// An approval names the thread that raised it, where the calls it asks about
+// wait; one with none leaves it unset.
+func TestApprovalToProto_Thread(t *testing.T) {
+	assert.Equal(t, "th-agent", approvalToProto(&db.Approval{ThreadID: strPtr("th-agent")}).GetThreadId())
+	assert.Nil(t, approvalToProto(&db.Approval{}).ThreadId)
+}
 
 // ListApprovalsByChat shows a card's options and markdown body, in order and
 // with their direction, and never the request state stored beside them.
@@ -139,13 +147,37 @@ func TestListApprovalsByChat_CardOptionsAndBody(t *testing.T) {
 	assert.NotContains(t, string(wire), "requestState")
 }
 
+// A Reliant confirmation whose summary cuts the call's arguments short
+// carries them in full as call_arguments; a card without them has none.
+func TestListApprovalsByChat_CardCallArguments(t *testing.T) {
+	service, repo := setupTestApprovalService(t)
+	chatID, workflowID := createApprovalTestData(t, repo)
+	full := "{\n  \"name\": \"Launch\"\n}"
+	confirmID := createCardApproval(t, repo, chatID, workflowID, &toolinput.InputRequired{
+		Source: toolinput.SourceReliant, Integration: "ads", Tool: "ads__create_campaign", Key: "confirm",
+		Title: "Ads: Create campaign", BodyMarkdown: "cut … (truncated)", RequestState: secretState, Arguments: full,
+	})
+	googleID := createCardApproval(t, repo, chatID, workflowID, googleCard)
+
+	resp, err := service.ListApprovalsByChat(approvalTestCtx(), connect.NewRequest(&reliantv1.ListApprovalsByChatRequest{ChatId: chatID}))
+	require.NoError(t, err)
+	byID := map[string]*reliantv1.Approval{}
+	for _, a := range resp.Msg.Approvals {
+		byID[a.Id] = a
+	}
+	require.NotNil(t, byID[confirmID])
+	assert.Equal(t, full, byID[confirmID].GetCallArguments())
+	require.NotNil(t, byID[googleID])
+	assert.Nil(t, byID[googleID].CallArguments)
+}
+
 // Metadata that is not a card (malformed, or a card-shaped key of the wrong
 // type) leaves plain approve/deny, and the RPC still answers.
 func TestListApprovalsByChat_UnreadableCardIsPlain(t *testing.T) {
 	service, repo := setupTestApprovalService(t)
 	chatID, workflowID := createApprovalTestData(t, repo)
 	for _, m := range []string{`not json`, `{"options":"ALLOW_ONCE","workflow_id":"w"}`} {
-		require.NoError(t, repo.CreateApproval(context.Background(), &db.Approval{
+		require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), &db.Approval{
 			ID: uuid.New().String(), ChatID: chatID, Title: "t", TemporalWorkflowID: workflowID,
 			ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL), EntityID: uuid.New().String(),
 			Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Metadata: &m, CreatedAt: time.Now().UTC(),

@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/errclass"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -63,7 +64,7 @@ func (r *waitFakeRouter) EnsureAwake(_ context.Context, _ string, sel *toolexec.
 
 // markerRepo records every daemon-blocked write over a real repository.
 type markerRepo struct {
-	*db.Repo
+	rowreads.Repo
 	mu     sync.Mutex
 	writes []bool
 }
@@ -122,12 +123,12 @@ func newWaitFixture(t *testing.T, noMachine bool, router toolexec.DaemonRouter) 
 	base := db.NewTestRepo(t)
 	t.Cleanup(func() { base.Close() })
 	projectID, chatID := uuid.NewString(), uuid.NewString()
-	require.NoError(t, base.CreateProject(ctx, &db.Project{ID: projectID, UserID: "u1", Name: "p", Path: "/tmp/p",
+	require.NoError(t, rowreads.Of(base).CreateProject(ctx, &db.Project{ID: projectID, UserID: "u1", Name: "p", Path: "/tmp/p",
 		CreatedAt: time.Now(), UpdatedAt: time.Now()}))
-	require.NoError(t, base.CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u1", Title: "t", ProjectID: projectID,
+	require.NoError(t, rowreads.Of(base).CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u1", Title: "t", ProjectID: projectID,
 		State: db.ChatStateIdle, NoMachine: noMachine, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
-	repo := &markerRepo{Repo: base}
-	a := NewPreflightDaemonCheckActivity(repo, NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), toolexec.NewRemoteExecutor(router))
+	repo := &markerRepo{Repo: rowreads.WithRepo(base)}
+	a := NewPreflightDaemonCheckActivity(repo, NewTriggerReads(repo), workspaceRowsOf(repo), toolexec.NewRemoteExecutor(router))
 	a.pollInterval = 10 * time.Millisecond
 	return a, repo, chatID
 }
@@ -248,7 +249,7 @@ func TestPreflightWait_QueueRecordsTheMachineTheRunWaitedFor(t *testing.T) {
 		DaemonSelector: &activitytypes.DaemonSelector{Name: "cicd"}})
 	require.Error(t, err)
 
-	queued, err := store.NewChatExtStore(repo.ORM()).ListChatsQueuedForMachine(context.Background(), "u1", 10)
+	queued, err := store.NewChatExtStore(repo).ListChatsQueuedForMachine(context.Background(), "u1", 10)
 	require.NoError(t, err)
 	require.Len(t, queued, 1)
 	assert.Equal(t, chatID, queued[0].ChatID)
@@ -260,7 +261,7 @@ func TestPreflightWait_QueueRecordsTheMachineTheRunWaitedFor(t *testing.T) {
 	require.NoError(t, err)
 	_, err = repo.SetChatQueuedForMachine(context.Background(), chatID, true)
 	require.NoError(t, err)
-	queued, err = store.NewChatExtStore(repo.ORM()).ListChatsQueuedForMachine(context.Background(), "u1", 10)
+	queued, err = store.NewChatExtStore(repo).ListChatsQueuedForMachine(context.Background(), "u1", 10)
 	require.NoError(t, err)
 	require.Len(t, queued, 1)
 	require.NotNil(t, queued[0].Machine)

@@ -36,7 +36,8 @@ interface AttachmentStore {
   replaceAttachment: (sessionId: string, attachmentId: string, file: File, orgId?: string | null) => Promise<Attachment | undefined>;
   removeAttachment: (sessionId: string, attachmentId: string) => void;
   getAttachments: (sessionId: string) => Attachment[];
-  clearAttachments: (sessionId: string) => void;
+  /** Forget sent draft attachments locally; their server bytes belong to the message. */
+  clearAttachments: (sessionId: string, attachmentIds?: string[]) => void;
   getBlobUrl: (attachmentId: string) => string | undefined;
   reset: () => void;
 }
@@ -233,14 +234,15 @@ export const useAttachmentStore = create<AttachmentStore>()(
             return get().attachments.get(sessionId) || [];
           },
 
-          clearAttachments: (sessionId: string) => {
+          clearAttachments: (sessionId: string, attachmentIds?: string[]) => {
             const currentAttachments = get().attachments.get(sessionId) || [];
-
-            // Revoke blob URLs for all attachments in this session to free memory
-            const local = withoutLocal(get(), currentAttachments.map((attachment) => attachment.id));
+            const clearedIds = attachmentIds ?? currentAttachments.map((attachment) => attachment.id);
+            const remaining = currentAttachments.filter((attachment) => !clearedIds.includes(attachment.id));
+            const local = withoutLocal(get(), clearedIds);
 
             const newAttachments = new Map(get().attachments);
-            newAttachments.delete(sessionId);
+            if (remaining.length) newAttachments.set(sessionId, remaining);
+            else newAttachments.delete(sessionId);
             set({ attachments: newAttachments, ...local });
           },
 

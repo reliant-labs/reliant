@@ -10,15 +10,17 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
 
-// declaredDedupeKey is the dedupe key an arriving event is recorded under.
+// declaredDedupeKeyAt is the dedupe key an arriving event is recorded under.
 //
-// A webhook trigger whose declaration sets dedupe_key names the real-world
-// event itself: the key renders over the same `trigger` root a filter sees and
-// REPLACES the receiver's default (the sender's idempotency header, else the
-// body hash in a one-minute bucket). The rendered text is hashed into a fixed
-// clock bucket of dedupe_window, so deliveries of one event within the window
-// share a key — the (kind, dedupe_key) constraint then records the repeat as a
-// duplicate and launches nothing — and the same event after the window is new.
+// A webhook or integration trigger whose declaration sets dedupe_key names the
+// real-world event itself: the key renders over the same `trigger` root a
+// filter sees and REPLACES the receiver's default (a webhook's idempotency
+// header, else the body hash in a one-minute bucket; an integration event's
+// delivery id). The rendered text is hashed into a fixed clock bucket of
+// dedupe_window, so deliveries of one event within the window share a key, and
+// the same event after the window is new. The admission (see admissionFor)
+// records a repeat skipped "deduplicated" under the receiver's key and
+// launches nothing.
 //
 // Anything else keeps the receiver's key: another kind, an ad hoc trigger, a
 // declaration without dedupe_key, and a delivery whose key cannot be rendered
@@ -26,7 +28,7 @@ import (
 // rather than dropping or merging events, and is logged so the author hears
 // about a key that does not fit the payload.
 func (in *Intake) declaredDedupeKeyAt(ctx context.Context, trigger *core.Trigger, decl *Declaration, ev InboundEvent, occurredAt, bucketTime time.Time) string {
-	if decl == nil || decl.DedupeKey == "" || ev.Kind != core.TriggerEventKindWebhook {
+	if decl == nil || decl.DedupeKey == "" || !triggerspec.DedupeKeyApplies(core.TriggerKind(ev.Kind)) {
 		return ev.DedupeKey
 	}
 	window, err := triggerspec.ParseDedupeWindow(decl.DedupeWindow)
@@ -42,4 +44,23 @@ func (in *Intake) declaredDedupeKeyAt(ctx context.Context, trigger *core.Trigger
 		return ev.DedupeKey
 	}
 	return trigger.ID + ":" + triggerspec.DedupeToken(rendered, window, bucketTime)
+}
+
+// admissionFor is what recording ev must check beyond its key: whether its
+// declared dedupe_key already ran (dedupeKey differs from the receiver's key)
+// and the declaration's rate_limit. A manual run is a person's deliberate
+// start, so it is neither deduplicated against nor limited; it keeps the plain
+// insert-if-absent it always had.
+func admissionFor(decl *Declaration, ev InboundEvent, dedupeKey string, manual bool) core.TriggerEventAdmission {
+	var adm core.TriggerEventAdmission
+	if manual {
+		return adm
+	}
+	if dedupeKey != ev.DedupeKey {
+		adm.DeliveryKey = ev.DedupeKey
+	}
+	if decl != nil && decl.RateLimit != nil {
+		adm.MaxRuns, adm.Window = decl.RateLimit.Runs, decl.RateLimit.Per
+	}
+	return adm
 }

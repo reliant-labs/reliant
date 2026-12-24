@@ -29,7 +29,7 @@ import { CHANGES_MAX_PROJECTS, useChangesAcross, useChangesOrg } from "@/hooks/c
 import type { Change } from "@/services/controlPlane/changes/changesTypes";
 import { changeErrorKind, describeChangeError } from "@/services/controlPlane/changes/errors";
 
-import { AppTag, BlendHeader, useBlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, useBlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath } from "../Console/paths";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
@@ -140,13 +140,17 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
           envNameById={envNameById}
           href={(change) => consolePath(change.project ?? "", { kind: "experiment", changeId: change.id })}
           linksOf={linksOf}
-          app={{
-            key: (change) => change.project ?? "",
-            tag: (change) => {
-              const app = appByName.get(change.project ?? "");
-              return app ? <AppTag app={app} href={consolePath(app.app, props.page)} /> : null;
-            },
-          }}
+          app={
+            blendTagged(scope)
+              ? {
+                  key: (change) => change.project ?? "",
+                  tag: (change) => {
+                    const app = appByName.get(change.project ?? "");
+                    return app ? <AppTag app={app} href={consolePath(app.app, props.page)} /> : null;
+                  },
+                }
+              : undefined
+          }
         />
         {list.data.incomplete && (
           <p className="mt-3 text-meta text-ink-muted" data-testid="changes-incomplete">
@@ -168,8 +172,7 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
         title="Experiments"
         scope={scope}
         controls={
-          <Button variant="primary" size="sm" onClick={startNew} disabled={!canCreate} data-testid="experiments-new">
-            <Plus className="h-4 w-4" aria-hidden="true" />
+          <Button variant="primary" size="sm" onClick={startNew} disabled={!canCreate} data-testid="experiments-new" leftIcon={<Plus />}>
             New change
           </Button>
         }
@@ -188,7 +191,7 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
                 }}
                 data-testid={`experiments-pick-${app.app}`}
               >
-                <ProjectMark name={app.name} />
+                <ProjectMark name={app.name} id={app.key} />
                 {app.name}
               </button>
             </li>

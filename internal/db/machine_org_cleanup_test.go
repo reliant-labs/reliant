@@ -16,13 +16,14 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // cleanupFixture: a project of org "acme" with a checkout record on a
 // machine of org "globex" — what the machine-org cleanup removes.
 type cleanupFixture struct {
-	repo                   *Repo
+	repo                   *TestDB
 	raw                    *sql.DB
 	dsn                    string
 	ctx                    context.Context
@@ -38,10 +39,10 @@ func newCleanupFixture(t *testing.T) (*cleanupFixture, func(query string, args .
 		project: uuid.NewString(), machine: "m-" + uuid.NewString(), path: "/home/workspace/projects/p-" + uuid.NewString()}
 	at := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
 	acme := "acme"
-	require.NoError(t, repo.UpsertDaemon(f.ctx, &Daemon{ID: f.machine, UserID: f.user}))
-	require.NoError(t, repo.CreateProject(f.ctx, &Project{ID: f.project, UserID: f.user, Name: "p", Path: f.path, OrgID: &acme,
+	require.NoError(t, upsertDaemon(f.ctx, repo, &Daemon{ID: f.machine, UserID: f.user}))
+	require.NoError(t, store.InsertProject(f.ctx, repo.ORM(), &Project{ID: f.project, UserID: f.user, Name: "p", Path: f.path, OrgID: &acme,
 		CreatedAt: at, UpdatedAt: at, LastActive: at}))
-	require.NoError(t, repo.UpsertProjectDaemon(f.ctx, f.project, f.machine, f.path, nil))
+	require.NoError(t, store.AttachProjectDaemon(f.ctx, repo.ORM(), f.project, f.machine, f.path, nil))
 	exec := func(query string, args ...any) {
 		t.Helper()
 		_, err := raw.ExecContext(f.ctx, query, args...)
@@ -182,7 +183,7 @@ func TestRecordObservedProjectDaemonInScope_WaitsForAMoveOutOfTheMachinesOrg(t *
 	}
 	done := make(chan result, 1)
 	go func() {
-		recorded, err := f.repo.RecordObservedProjectDaemonInScope(f.ctx, f.project, f.machine, f.path, nil, scope)
+		recorded, err := store.RecordObservedProjectDaemonInScope(f.ctx, f.repo.ORM(), f.project, f.machine, f.path, nil, scope)
 		done <- result{recorded, err}
 	}()
 	require.Eventually(t, func() bool {
@@ -210,7 +211,7 @@ func TestRecordObservedProjectDaemonInScope_WaitsForAMoveOutOfTheMachinesOrg(t *
 
 	// In scope again (moved back): recorded.
 	exec(`UPDATE projects SET org_id = 'globex' WHERE id = $1`, f.project)
-	recorded, err := f.repo.RecordObservedProjectDaemonInScope(f.ctx, f.project, f.machine, f.path, nil, scope)
+	recorded, err := store.RecordObservedProjectDaemonInScope(f.ctx, f.repo.ORM(), f.project, f.machine, f.path, nil, scope)
 	require.NoError(t, err)
 	assert.True(t, recorded)
 }
@@ -316,7 +317,7 @@ func TestMachineObservedCheckoutWrites_WaitForAMoveOutOfTheMachinesOrg(t *testin
 			name: "installed",
 			seed: `UPDATE project_daemons SET install_state = 'installing', install_request_id = 'req-1' WHERE project_id = $1`,
 			write: func(f *cleanupFixture) (bool, error) {
-				return f.repo.MarkProjectDaemonInstalledInScope(f.ctx, f.project, f.machine, scope)
+				return store.MarkProjectDaemonInstalledInScope(f.ctx, f.repo.ORM(), f.project, f.machine, scope)
 			},
 			thenState: string(core.ProjectInstallInstalled),
 		},
@@ -324,7 +325,7 @@ func TestMachineObservedCheckoutWrites_WaitForAMoveOutOfTheMachinesOrg(t *testin
 			name: "lost clone failed",
 			seed: `UPDATE project_daemons SET install_state = 'installing', install_request_id = 'req-1' WHERE project_id = $1`,
 			write: func(f *cleanupFixture) (bool, error) {
-				return f.repo.FailProjectDaemonInstallInScope(f.ctx, f.project, f.machine, "lost", scope)
+				return store.FailProjectDaemonInstallInScope(f.ctx, f.repo.ORM(), f.project, f.machine, "lost", scope)
 			},
 			thenState: string(core.ProjectInstallFailed),
 		},
@@ -332,7 +333,7 @@ func TestMachineObservedCheckoutWrites_WaitForAMoveOutOfTheMachinesOrg(t *testin
 			name: "restore failed",
 			seed: `UPDATE project_daemons SET install_state = 'installed' WHERE project_id = $1`,
 			write: func(f *cleanupFixture) (bool, error) {
-				return f.repo.RecordFailedProjectDaemonRestoreInScope(f.ctx, f.project, f.machine, f.path, nil, "restore failed", scope)
+				return store.RecordFailedProjectDaemonRestoreInScope(f.ctx, f.repo.ORM(), f.project, f.machine, f.path, nil, "restore failed", scope)
 			},
 			thenState: string(core.ProjectInstallFailed),
 		},
@@ -367,7 +368,7 @@ func TestRecordFailedProjectDaemonRestoreInScope_LeavesADetachedPairAlone(t *tes
 	f, _ := newCleanupFixture(t)
 	require.NoError(t, store.DetachProjectFromDaemon(f.ctx, f.repo.ORM(), f.project, f.machine, f.path, nil))
 
-	recorded, err := f.repo.RecordFailedProjectDaemonRestoreInScope(f.ctx, f.project, f.machine, f.path, nil, "restore failed", nil)
+	recorded, err := store.RecordFailedProjectDaemonRestoreInScope(f.ctx, f.repo.ORM(), f.project, f.machine, f.path, nil, "restore failed", nil)
 	require.NoError(t, err)
 	assert.False(t, recorded)
 	checkouts, _ := f.recorded(t)
@@ -417,8 +418,8 @@ func TestMachineOrgCleanup_DocumentedRestoreBringsTheCheckoutBack(t *testing.T) 
 	machine, other := p.defaultID, p.cicdID
 	_, err := p.repo.ORM().Bun().ExecContext(ctx, `UPDATE projects SET org_id = 'acme' WHERE id = ?`, p.projectID)
 	require.NoError(t, err)
-	require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, machine, "/work/"+machine, nil))
-	require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, other, "/work/"+other, nil))
+	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, machine, "/work/"+machine, nil))
+	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, other, "/work/"+other, nil))
 	release := config.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
 	deploy := config.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: "deploy.yaml", YAMLContent: releaseYAML}
 	require.True(t, p.push(t, machine, 1000, []config.StoredWorkflow{release}, nil))
@@ -454,7 +455,7 @@ func TestMachineOrgCleanup_DocumentedRestoreBringsTheCheckoutBack(t *testing.T) 
 	// The documented restore: the checkout and the machine's config, exactly.
 	_, err = p.repo.ORM().Bun().ExecContext(ctx, documentedRestoreSQL(t))
 	require.NoError(t, err)
-	rows, err := p.repo.ListProjectDaemonsForProject(ctx, p.projectID)
+	rows, err := store.ListProjectDaemonsForProject(ctx, p.repo.ORM(), p.projectID)
 	require.NoError(t, err)
 	assert.Len(t, rows, 2, "the checkout record is back")
 	assert.JSONEq(t, catalogBefore, machineCatalogJSON(t, p.repo, p.projectID, machine), "the machine's config came back other than it was")
@@ -469,7 +470,7 @@ func TestMachineOrgCleanup_DocumentedRestoreBringsTheCheckoutBack(t *testing.T) 
 }
 
 // machineCatalogJSON is the machine's project_machine_catalogs row, whole.
-func machineCatalogJSON(t *testing.T, repo *Repo, projectID, daemonID string) string {
+func machineCatalogJSON(t *testing.T, repo *TestDB, projectID, daemonID string) string {
 	t.Helper()
 	var out []string
 	require.NoError(t, repo.ORM().Bun().NewRaw(`SELECT to_jsonb(c)::text FROM project_machine_catalogs c WHERE project_id = ? AND daemon_id = ?`,
@@ -492,8 +493,8 @@ func TestSyncProjectConfigSnapshot_ResolvedBeforeTheCleanupPersistsNothingAfterI
 	machine, other := p.defaultID, p.cicdID
 	_, err := p.repo.ORM().Bun().ExecContext(ctx, `UPDATE projects SET org_id = 'acme' WHERE id = ?`, p.projectID)
 	require.NoError(t, err)
-	require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, machine, "/work/"+machine, nil))
-	require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, other, "/work/"+other, nil))
+	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, machine, "/work/"+machine, nil))
+	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, other, "/work/"+other, nil))
 	release := config.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
 	deploy := config.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: "deploy.yaml", YAMLContent: releaseYAML}
 	require.True(t, p.push(t, other, 1000, []config.StoredWorkflow{deploy}, nil))
@@ -513,12 +514,12 @@ func TestSyncProjectConfigSnapshot_ResolvedBeforeTheCleanupPersistsNothingAfterI
 	require.True(t, gone)
 
 	// Persisted after it, with the machine's scope: dropped.
-	stored, err := p.repo.SyncProjectConfigSnapshot(ctx, snapshot(), false, &core.OrgScope{OrgID: "globex"})
+	stored, err := machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(ctx, snapshot(), false, &core.OrgScope{OrgID: "globex"})
 	require.NoError(t, err)
 	assert.False(t, stored)
 	// With no org to keep to (a deployment with no orgs), the missing
 	// checkout record alone drops it.
-	stored, err = p.repo.SyncProjectConfigSnapshot(ctx, snapshot(), true, nil)
+	stored, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(ctx, snapshot(), true, nil)
 	require.NoError(t, err)
 	assert.False(t, stored)
 
@@ -532,8 +533,8 @@ func TestSyncProjectConfigSnapshot_ResolvedBeforeTheCleanupPersistsNothingAfterI
 	// The machine's own org's project, with its checkout: stored.
 	_, err = p.repo.ORM().Bun().ExecContext(ctx, `UPDATE projects SET org_id = 'globex' WHERE id = ?`, p.projectID)
 	require.NoError(t, err)
-	require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, machine, "/work/"+machine, nil))
-	stored, err = p.repo.SyncProjectConfigSnapshot(ctx, snapshot(), false, &core.OrgScope{OrgID: "globex"})
+	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, machine, "/work/"+machine, nil))
+	stored, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(ctx, snapshot(), false, &core.OrgScope{OrgID: "globex"})
 	require.NoError(t, err)
 	assert.True(t, stored)
 }
@@ -559,35 +560,35 @@ func TestMachineObservedWrites_RefuseAProjectScheduledForDeletion(t *testing.T) 
 			name: "found checkout",
 			seed: `DELETE FROM project_daemons WHERE project_id = $1`,
 			write: func(f *cleanupFixture) (bool, error) {
-				return f.repo.RecordObservedProjectDaemonInScope(f.ctx, f.project, f.machine, f.path, nil, scope)
+				return store.RecordObservedProjectDaemonInScope(f.ctx, f.repo.ORM(), f.project, f.machine, f.path, nil, scope)
 			},
 		},
 		{
 			name: "installed",
 			seed: `UPDATE project_daemons SET install_state = 'installing', install_request_id = 'req-1' WHERE project_id = $1`,
 			write: func(f *cleanupFixture) (bool, error) {
-				return f.repo.MarkProjectDaemonInstalledInScope(f.ctx, f.project, f.machine, scope)
+				return store.MarkProjectDaemonInstalledInScope(f.ctx, f.repo.ORM(), f.project, f.machine, scope)
 			},
 		},
 		{
 			name: "lost clone failed",
 			seed: `UPDATE project_daemons SET install_state = 'installing', install_request_id = 'req-1' WHERE project_id = $1`,
 			write: func(f *cleanupFixture) (bool, error) {
-				return f.repo.FailProjectDaemonInstallInScope(f.ctx, f.project, f.machine, "lost", scope)
+				return store.FailProjectDaemonInstallInScope(f.ctx, f.repo.ORM(), f.project, f.machine, "lost", scope)
 			},
 		},
 		{
 			name: "restore failed",
 			seed: `UPDATE project_daemons SET install_state = 'installed' WHERE project_id = $1`,
 			write: func(f *cleanupFixture) (bool, error) {
-				return f.repo.RecordFailedProjectDaemonRestoreInScope(f.ctx, f.project, f.machine, f.path, nil, "restore failed", scope)
+				return store.RecordFailedProjectDaemonRestoreInScope(f.ctx, f.repo.ORM(), f.project, f.machine, f.path, nil, "restore failed", scope)
 			},
 		},
 		{
 			name: "config synced",
 			seed: `UPDATE project_daemons SET install_state = 'installed' WHERE project_id = $1`,
 			write: func(f *cleanupFixture) (bool, error) {
-				return f.repo.SyncProjectConfigSnapshot(f.ctx, snapshot(f), true, scope)
+				return machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, snapshot(f), true, scope)
 			},
 		},
 	} {

@@ -201,6 +201,11 @@ WORKING IN A WORKTREE:
 - Or use the absolute paths from the result with commands that take a path (cd <path> && ...).
 - Commit and push from inside the worktree; each repository's checkout is on its own branch.
 
+WHICH PROJECT AND REPOSITORIES:
+- A worktree is always of one of this chat's projects, with a checkout of every repository of that project (a multi-repo project's nested repositories included).
+- In a chat with several projects (the system prompt lists them), pass project=<project> to create, list, get or delete that project's worktrees, and pass the same project to spawn: spawn(worktree=<name>, project=<project>) runs the sub-agent in that project's worktree.
+- A repository outside this chat's projects (a directory beside the project root, say) cannot get a worktree here. Ask the user to attach its project to this chat in the Reliant UI (or to start the chat on a project group that holds it), then use project=<it>.
+
 FILE COPYING:
 - copy_files: exact paths relative to the project root, for gitignored files a fresh checkout lacks (the new worktree mirrors the project's layout)
 - Nothing is searched for: ".env" copies only the root .env; name "frontend/.env" to copy that one
@@ -296,6 +301,11 @@ func (w *worktreeTool) handleCreate(ctx context.Context, p *WorktreeParams, rc *
 	if checkout == "" {
 		return fail("this run's machine has no checkout of the project; switch the chat to a machine that has it, or clone the project onto this one")
 	}
+	if p.BaseBranchRepo != "" && p.BaseBranch == "" {
+		return fail("base_branch_repo needs base_branch: name the branch that repository starts from")
+	}
+	// Before base_branch_repo is checked: it may name a repository cloned
+	// into the project since it was registered.
 	repos, err := w.projectRepos(ctx, rc, project, machine, checkout)
 	if err != nil {
 		return fail("%v", err)
@@ -305,9 +315,6 @@ func (w *worktreeTool) handleCreate(ctx context.Context, p *WorktreeParams, rc *
 	// from their own default branch (the daemon's detection).
 	globalBase, baseBranches := p.BaseBranch, map[string]string(nil)
 	if p.BaseBranchRepo != "" {
-		if p.BaseBranch == "" {
-			return fail("base_branch_repo needs base_branch: name the branch that repository starts from")
-		}
 		target := baseBranchRepo(repos, p.BaseBranchRepo)
 		if target == nil {
 			return fail("base_branch_repo %q is not a repository of this project (its repositories: %s)", p.BaseBranchRepo, repoNames(repos))
@@ -769,8 +776,9 @@ func (w *worktreeTool) project(ctx context.Context, rc *rctx.ToolContext) (*db.P
 }
 
 // projectRepos lists the repositories a workspace gets a checkout of: the
-// chat's, else the registry's, else whatever exists on the machine (the
-// registry trails the filesystem after a manual `git init`).
+// chat's, else the registry's, with any nested repository cloned into the
+// project since (repopkg.RefreshFromDaemon); else whatever exists on the
+// machine (the registry trails the filesystem after a manual `git init`).
 func (w *worktreeTool) projectRepos(ctx context.Context, rc *rctx.ToolContext, project *db.Project, m *workspaceMachine, checkout string) ([]*core.Repo, error) {
 	repos := rc.Repos
 	if len(repos) == 0 {
@@ -780,11 +788,12 @@ func (w *worktreeTool) projectRepos(ctx context.Context, rc *rctx.ToolContext, p
 			return nil, fmt.Errorf("list the project's repositories: %w", err)
 		}
 	}
-	if len(repos) == 0 {
-		var err error
-		if repos, err = repopkg.AdoptFromDaemon(ctx, w.repo, m, project, checkout); err != nil {
-			return nil, fmt.Errorf("could not check the project for git repositories on this run's machine: %w", err)
-		}
+	if len(repos) > 0 {
+		return repopkg.RefreshFromDaemon(ctx, w.repo, m, project, checkout, repos), nil
+	}
+	repos, err := repopkg.AdoptFromDaemon(ctx, w.repo, m, project, checkout)
+	if err != nil {
+		return nil, fmt.Errorf("could not check the project for git repositories on this run's machine: %w", err)
 	}
 	if len(repos) == 0 {
 		return nil, errors.New(repopkg.NoReposMessage(checkout))

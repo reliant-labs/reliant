@@ -36,6 +36,17 @@ export function isDaemonConnectingError(error: unknown): boolean {
 }
 
 /**
+ * isDaemonConnectingError for a READ: also true when the machine's connection
+ * dropped with the request in flight (reason `daemon_interrupted`). The machine
+ * is redialling, and asking again is safe because nothing was changed. Not part
+ * of isDaemonConnectingError, whose callers send writes again: an interrupted
+ * write may have happened.
+ */
+export function isReadWaitingOnMachine(error: unknown): boolean {
+  return isDaemonConnectingError(error) || hasErrorReason(error, "daemon_interrupted");
+}
+
+/**
  * Returns true when a request found no machine at all: toolexec.ErrNoDaemon,
  * reason `no_daemon`. There is nothing to wait for — unlike
  * isDaemonConnectingError — so a surface says "no machine" instead of

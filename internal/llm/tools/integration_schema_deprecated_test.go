@@ -59,28 +59,34 @@ func TestDeprecatedAgentToolsNameAReplacement(t *testing.T) {
 	idx, err := catalogindex.Builtin()
 	require.NoError(t, err)
 	svc := catalogindex.NewService(idx, nil, nil)
-	res, err := svc.Search(t.Context(), "", catalogindex.Query{Kinds: []catalogindex.Kind{catalogindex.KindAction}, PageSize: 10000})
-	require.NoError(t, err)
-
+	q := catalogindex.Query{Kinds: []catalogindex.Kind{catalogindex.KindAction}, PageSize: catalogindex.MaxPageSize}
 	checked := 0
-	for _, h := range res.Hits {
-		e := h.Entry
-		tool := e.ToolName()
-		deprecated := e.Action.GetTool().GetDeprecated()
-		if tool == "" || deprecated == "" {
-			continue
+	for {
+		res, err := svc.Search(t.Context(), "", q)
+		require.NoError(t, err)
+		for _, h := range res.Hits {
+			e := h.Entry
+			tool := e.ToolName()
+			deprecated := e.Action.GetTool().GetDeprecated()
+			if tool == "" || deprecated == "" {
+				continue
+			}
+			checked++
+			tools := map[string]bool{}
+			for _, a := range e.Manifest.GetActions() {
+				tools[manifest.ToolName(e.Manifest, a)] = true
+			}
+			for _, name := range agentToolNamePattern.FindAllString(deprecated, -1) {
+				assert.True(t, tools[name], "%s: its deprecation names %s, which %s has no tool called", tool, name, e.IntegrationID())
+			}
+			if !noReplacement[tool] {
+				assert.NotEmpty(t, agentToolReplacements(e, tool, deprecated), "%s: its deprecation %q names no live replacement", tool, deprecated)
+			}
 		}
-		checked++
-		tools := map[string]bool{}
-		for _, a := range e.Manifest.GetActions() {
-			tools[manifest.ToolName(e.Manifest, a)] = true
+		if res.NextPageToken == "" {
+			break
 		}
-		for _, name := range agentToolNamePattern.FindAllString(deprecated, -1) {
-			assert.True(t, tools[name], "%s: its deprecation names %s, which %s has no tool called", tool, name, e.IntegrationID())
-		}
-		if !noReplacement[tool] {
-			assert.NotEmpty(t, agentToolReplacements(e, tool, deprecated), "%s: its deprecation %q names no live replacement", tool, deprecated)
-		}
+		q.PageToken = res.NextPageToken
 	}
 	require.Positive(t, checked, "the catalog has deprecated agent tools to check")
 }

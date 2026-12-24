@@ -3,6 +3,7 @@ package drivers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -31,8 +32,13 @@ func anthropicError(t *testing.T, status int, body string) error {
 func openaiError(t *testing.T, status int, body string) error {
 	t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, "https://api.openai.com/v1/chat/completions", nil)
+	// Like the SDK, decode only the body's `error` object into the error.
+	var envelope struct {
+		Error json.RawMessage `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &envelope))
 	e := &openai.Error{}
-	require.NoError(t, e.UnmarshalJSON([]byte(body)))
+	require.NoError(t, e.UnmarshalJSON(envelope.Error))
 	e.StatusCode, e.Request, e.Response = status, req, &http.Response{StatusCode: status}
 	return e
 }
@@ -56,6 +62,8 @@ func TestMarkContextOverflow_SDKErrors(t *testing.T) {
 			`{"error":{"message":"Your input exceeds the context window of this model.","type":"invalid_request_error","code":"context_length_exceeded"}}`), true},
 		"openai code with reworded message": {openaiError(t, 400,
 			`{"error":{"message":"request rejected","type":"invalid_request_error","code":"context_length_exceeded"}}`), true},
+		"openai message alone, no code": {openaiError(t, 400,
+			`{"error":{"message":"prompt is too long: 210000 tokens > 200000 maximum","type":"invalid_request_error"}}`), true},
 		"openai 429": {openaiError(t, 429,
 			`{"error":{"message":"Rate limit reached","type":"requests","code":"rate_limit_exceeded"}}`), false},
 		"llama.cpp exceed_context_size_error type": {openaiError(t, 400,

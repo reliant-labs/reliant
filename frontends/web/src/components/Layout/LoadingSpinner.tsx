@@ -5,14 +5,17 @@ import Tooltip from '../forge-ui/tooltip';
 import { isDev } from '../../lib/constants';
 import { openExternalLink } from '../../lib/open-link';
 import { BrandMark } from '../icons/BrandMark';
+import { useCoversPage } from './loadingOverPage';
 import { stuckLoadEscape } from './stuckLoadEscape';
 
 const STUCK_THRESHOLD_MS = 5000;
 
-export function LoadingSpinner() {
+/** `escapable={false}`: nothing to sign out of yet (main.tsx, while a fixture pack loads). */
+export function LoadingSpinner({ escapable = true }: { escapable?: boolean }) {
   const isMac = window.electronAPI?.platform === 'darwin';
   const [stuck, setStuck] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  useCoversPage();
 
   useEffect(() => {
     const t = setTimeout(() => setStuck(true), STUCK_THRESHOLD_MS);
@@ -100,7 +103,7 @@ export function LoadingSpinner() {
           </svg>
           <BrandMark className="w-16 h-16" />
         </div>
-        {stuck && (
+        {stuck && escapable && (
           <div className="text-center text-sm text-muted-foreground flex flex-col items-center gap-2">
             <p>Loading is taking longer than expected.</p>
             <button
