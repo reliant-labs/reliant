@@ -62,6 +62,12 @@ type baseClient struct {
 	// baseClient's stream loop. Overriding meant forking the whole loop, and
 	// the fork silently missed the retry ladder in stream_retry.go.
 	wireToolPrefix string
+
+	// extendedCache sends the client's breakpoints with ttl "1h". Only
+	// ClaudeCodeClient sets it (from DriverOptions.ExtendedCache): the usage
+	// ledger does not tell a 1h write from a 5m one, so on a metered API key
+	// it would be priced at the 5m rate. A client that says nothing is bare.
+	extendedCache bool
 }
 
 // retryer returns the streaming request's retry ladder.
@@ -96,9 +102,16 @@ func newBase(opts llm.DriverOptions, clientOptions []option.RequestOption) *base
 }
 
 // cacheControl is the single place a breakpoint's cache_control is built: a
-// bare {type:"ephemeral"} (the API's 5m default, no ttl).
+// bare {type:"ephemeral"} (the API's 5m default, no ttl), or ttl "1h" once a
+// Claude subscription's thread has moved to the 1-hour cache (see
+// cache.UpgradesAfter for when, and why not always). One request never mixes
+// the two here: Anthropic refuses a 1h breakpoint after a 5m one.
 func (b *baseClient) cacheControl() anthropic.CacheControlEphemeralParam {
-	return anthropic.CacheControlEphemeralParam{Type: "ephemeral"}
+	cc := anthropic.CacheControlEphemeralParam{Type: "ephemeral"}
+	if b.extendedCache {
+		cc.TTL = anthropic.CacheControlEphemeralTTLTTL1h
+	}
+	return cc
 }
 
 func (b *baseClient) addCacheControl(block *anthropic.ContentBlockParamUnion) {
