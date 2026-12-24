@@ -232,6 +232,7 @@ describe("where the guide sits (guideBottom)", () => {
 
   it("starts toasts under a row at the top, not for an empty one or a bar further down", () => {
     expect(toastTop([box(0, 0, 390, 53)])).toBe(65);
+    expect(toastTop([box(0, 0, 390, 53), box(0, 106, 390, 164)])).toBe(176);
     expect(toastTop([box(0, 0, 390, 0), box(0, 790, 390, 844)])).toBe(0);
   });
 });

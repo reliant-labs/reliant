@@ -18,6 +18,8 @@ export const GUIDE_CLEAR_SELECTOR = `[data-onboarding='chat-input'], ${MARKED_SE
 /** Its distance from the window's edges, and from what it clears. */
 export const EDGE_PX = 16;
 const GAP_PX = 12;
+/** How near the window's edge a bar is when it is pinned there, perhaps with another row between. */
+const NEAR_EDGE_PX = 160;
 /** The panel's width: the room the corner reserves, open or closed, so opening it never moves it. */
 const PANEL_WIDTH_PX = 360;
 /** Room kept above the panel: the page's 48px header bar, where its actions are. */
@@ -51,15 +53,15 @@ export function guideBottom(rects: ReadonlyArray<Box>, viewport: Viewport, { edg
     if (r.width === 0 || r.height === 0) continue;
     if (r.right <= columnLeft) continue;
     // Only what is pinned to the bottom of the window: a bar mid-page scrolls away.
-    if (r.bottom < viewport.height - 160) continue;
+    if (r.bottom < viewport.height - NEAR_EDGE_PX) continue;
     bottom = Math.max(bottom, Math.ceil(viewport.height - r.top + GAP_PX));
   }
   return bottom;
 }
 
-/** How far down toasts start, to be under a marked row at the window's top (a phone's call). 0: there is none. Pure, for tests. */
+/** How far down toasts start, to be under the marked rows at the window's top (a phone's call). 0: there is none. Pure, for tests. */
 export function toastTop(rects: ReadonlyArray<Box>): number {
-  return rects.reduce((top, r) => (r.height > 0 && r.top < TOP_CLEAR_PX ? Math.max(top, Math.ceil(r.bottom + GAP_PX)) : top), 0);
+  return rects.reduce((top, r) => (r.height > 0 && r.top < NEAR_EDGE_PX ? Math.max(top, Math.ceil(r.bottom + GAP_PX)) : top), 0);
 }
 
 /** The bottom offset of the guide, or of what floats elsewhere at the window's bottom (`floating`). */
