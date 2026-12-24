@@ -222,3 +222,14 @@ func TestCanHandOverIgnoresAReusedPID(t *testing.T) {
 	t.Cleanup(func() { inits.procs = nil })
 	require.True(t, CanHandOver(os.Getpid()), strconv.Itoa(os.Getpid()))
 }
+
+// A fork that never ends fails the exec instead of holding it back: this image
+// runs on with everything it has.
+func TestAStuckForkFailsTheExec(t *testing.T) {
+	old := startWait
+	startWait = 20 * time.Millisecond
+	defer func() { startWait = old }()
+	syscall.ForkLock.Lock()
+	defer syscall.ForkLock.Unlock()
+	require.ErrorContains(t, Exec("/nonexistent/reliant", []string{"reliant"}, nil, &Handoff{}), "stuck")
+}
