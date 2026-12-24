@@ -97,7 +97,7 @@ function Bar() {
           data-testid="voice-return"
           className="flex min-h-[32px] min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-[44px]"
         >
-          {active && <LevelMeter phase={s.phase} muted={s.voice.muted} />}
+          {active && <LevelMeter s={s} />}
           {/* A phone's row has room for one thing: what waits on the person comes first. */}
           {!(mobile && approvals > 0) && <CallStatus s={s} />}
           {approvals > 0 ? (

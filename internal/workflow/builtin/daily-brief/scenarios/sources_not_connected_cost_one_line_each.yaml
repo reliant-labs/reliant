@@ -4,11 +4,14 @@ description: >-
   Sources line; nothing fails, no mail or pull request detail is read, and the runs still make a brief. With
   synthesis off there is no model call and the brief is the plain list.
 inputs:
+  investigate: false
   sections: [work, prs, email]
   synthesis: false
 events:
   - node: runs_failed
     output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
   - node: runs_live
     output:
       tool: list_runs

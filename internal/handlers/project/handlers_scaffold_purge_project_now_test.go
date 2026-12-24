@@ -24,12 +24,12 @@ func TestPurgeProjectNow_Generated(t *testing.T) {
 	store := ownedProjectRepo(t)
 	var claimed, purged []string
 	purges := &project.MockProjectPurges{}
-	purges.ClaimProjectPurgeNowFunc = func(_ context.Context, id string, decided core.ProjectDecision) error {
+	purges.ClaimProjectPurgeNowFunc = func(_ context.Context, id string, decided core.ProjectDecision) (core.ProjectPurgeClaim, error) {
 		claimed = append(claimed, id+" by "+decided.OwnerUserID)
-		return nil
+		return core.ProjectPurgeClaim{ProjectID: id, OwnerUserID: decided.OwnerUserID}, nil
 	}
-	purges.PurgeClaimedProjectFunc = func(_ context.Context, id, owner string) ([]string, error) {
-		purged = append(purged, id+" by "+owner)
+	purges.PurgeClaimedProjectFunc = func(_ context.Context, claim core.ProjectPurgeClaim) ([]string, error) {
+		purged = append(purged, claim.ProjectID+" by "+claim.OwnerUserID)
 		return nil, nil
 	}
 	svc := newServicePurges(t, store, purges)

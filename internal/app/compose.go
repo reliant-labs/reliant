@@ -1711,7 +1711,11 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 
 // newMCP constructs the mcp handler (internal/handlers/mcp).
 func (g *Graph) newMCP() (*mcp.Service, error) {
+	rows := rowreads.Publishing(g.ORM(), g.UpdatePublisher())
 	return mcp.New(mcp.Deps{
+		SetUserSetting: func(ctx context.Context, userID, key, value string) error {
+			return rows.SetString(ctx, userID, nil, key, value)
+		},
 		Refetch:        chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Projects:       g.Projectaccess(),
 		ProjectConfigs: store.NewProjectConfigExtStore(g.ORM()),
@@ -2125,6 +2129,14 @@ func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 	})
 }
 
+// newPhoneChatMarking constructs the PhoneChatMarking provider (NewPhoneChatMarking, internal/app/providers_api.go).
+func (g *Graph) newPhoneChatMarking() (*PhoneChatMarking, error) {
+	return NewPhoneChatMarking(PhoneChatMarkingDeps{
+		DB:    g.ORM(),
+		Locks: g.DBLocks(),
+	})
+}
+
 // newSharing constructs the sharing handler (internal/handlers/sharing):
 // read-only sharing of chats, projects and saved workflows with their org's
 // live members.
@@ -2496,7 +2508,8 @@ func (g *Graph) newProjectappdelete() (projectappdelete.Service, error) {
 // newProjectpurge constructs the projectpurge package (internal/projectpurge).
 func (g *Graph) newProjectpurge() (projectpurge.Service, error) {
 	return projectpurge.NewServiceWithForgeMiddleware(projectpurge.New(projectpurge.Deps{
-		DB: g.ORM(), // the project's ORM client
+		DB:  g.ORM(), // the project's ORM client
+		Now: nil,     // optional — no provider
 	})), nil
 }
 

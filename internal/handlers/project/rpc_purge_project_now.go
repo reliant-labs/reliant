@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -56,8 +57,8 @@ func (s *Service) PurgeProjectNow(
 	if err != nil {
 		return nil, err
 	}
-	decided := project.Decision()
-	if err := s.deps.Purges.ClaimProjectPurgeNow(ctx, project.ID, decided); err != nil {
+	claim, err := s.deps.Purges.ClaimProjectPurgeNow(ctx, project.ID, project.Decision())
+	if err != nil {
 		if svcerr.IsNotFound(err) {
 			return nil, core.ErrProjectNotFound
 		}
@@ -77,35 +78,40 @@ func (s *Service) PurgeProjectNow(
 		}
 		apps = appDeletionsToProto(results)
 	}
-	s.startPurge(ctx, project.ID, decided.OwnerUserID)
+	s.startPurge(ctx, claim)
 	return connect.NewResponse(&pb.PurgeProjectNowResponse{MachineRemovals: removals, AppDeletions: apps}), nil
 }
 
-// purgeNowBudget bounds an immediate purge's detached batches. It is shorter
-// than the claim's lease (projectpurge.Lease), so the purge worker, which
-// retakes a claim only once the lease has passed, never runs beside them.
+// purgeNowBudget bounds an immediate purge's detached batches on the API
+// server. A project that needs longer is the purge worker's to finish: a purge
+// the budget stops releases its claim, and the worker's next pass takes it.
 const purgeNowBudget = projectpurge.Lease - 10*time.Minute
 
 // startPurge runs the batches of the purge PurgeProjectNow claimed, detached
 // from the request: auth values and tracing carry over, cancellation does
 // not, and purgeNowBudget bounds it. The triggers it deleted have their
-// schedules converged once it finishes. A purge that fails, or that a
-// shutdown stops, leaves the project hidden and claimed, and the purge
-// worker resumes it once the claim's lease has passed; so a failure is only
-// logged. s.purges tracks the run, for the tests to wait on.
-func (s *Service) startPurge(ctx context.Context, projectID, owner string) {
+// schedules converged once it finishes. A purge that fails leaves the project
+// hidden, and the purge worker resumes it at its next pass, or, when a shutdown
+// stopped it, once the claim's lease has passed; so a failure is only logged.
+// s.purges tracks the run, for the tests to wait on.
+func (s *Service) startPurge(ctx context.Context, claim core.ProjectPurgeClaim) {
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), purgeNowBudget)
 	s.purges.Add(1)
 	go func() {
 		defer s.purges.Done()
 		defer cancel()
-		triggers, err := s.deps.Purges.PurgeClaimedProject(bg, projectID, owner)
+		triggers, err := s.deps.Purges.PurgeClaimedProject(bg, claim)
+		if errors.Is(err, core.ErrProjectPurgeClaimLost) {
+			logging.WarnContext(bg, "[project] an immediate purge lost its claim and stopped; whoever holds the project now decides it",
+				"project_id", claim.ProjectID, "error", err)
+			return
+		}
 		if err != nil {
-			logging.WarnContext(bg, "[project] an immediate purge stopped part way; the project stays hidden, and the purge worker finishes it once its claim's lease has passed",
-				"project_id", projectID, "lease", projectpurge.Lease, "error", err)
+			logging.WarnContext(bg, "[project] an immediate purge stopped part way; the project stays hidden, and the purge worker finishes it",
+				"project_id", claim.ProjectID, "error", err)
 			return
 		}
 		s.convergeTriggerSchedules(bg, triggers)
-		logging.InfoContext(bg, "[project] purged a project at its owner's request", "project_id", projectID, "triggers", len(triggers))
+		logging.InfoContext(bg, "[project] purged a project at its owner's request", "project_id", claim.ProjectID, "triggers", len(triggers))
 	}()
 }

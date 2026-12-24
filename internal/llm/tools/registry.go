@@ -76,6 +76,7 @@ const (
 	// Run-management tools: start and manage OTHER top-level runs the user owns
 	ToolStartRun   = "start_run"
 	ToolListRuns   = "list_runs"
+	ToolListInbox  = "list_inbox"
 	ToolGetRun     = "get_run"
 	ToolControlRun = "control_run"
 	ToolSendToRun  = "send_to_run"
@@ -947,6 +948,7 @@ func GetToolRegistry() []ToolDefinition {
 		// are further gated in MinimumPermissionForTool.
 		{ToolStartRun, (*ToolsFactory).StartRun, []ToolTag{TagRuns}, PlacementServer, false},
 		{ToolListRuns, (*ToolsFactory).ListRuns, []ToolTag{TagRuns, TagReadOnly}, PlacementServer, false},
+		{ToolListInbox, (*ToolsFactory).ListInbox, []ToolTag{TagRuns, TagReadOnly}, PlacementServer, false},
 		{ToolGetRun, (*ToolsFactory).GetRun, []ToolTag{TagRuns, TagReadOnly}, PlacementServer, false},
 		{ToolControlRun, (*ToolsFactory).ControlRun, []ToolTag{TagRuns}, PlacementServer, false},
 		{ToolSendToRun, (*ToolsFactory).SendToRun, []ToolTag{TagRuns}, PlacementServer, false},

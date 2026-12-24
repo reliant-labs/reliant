@@ -164,6 +164,7 @@ func TestInvokeToolActivity_WithUpdatesReachesTheSharedExecutionPath(t *testing.
 	require.NotNil(t, opts.WorktreeID)
 	assert.Equal(t, worktree, *opts.WorktreeID)
 	assert.Equal(t, project, *opts.ProjectID)
+	assert.True(t, opts.FilesOnly, "a tool call edits files; it makes, renames and archives no workspace")
 }
 
 // Without WithUpdates the shared path announces nothing, which is why the
