@@ -1,0 +1,602 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/99de26e819aa.20261224T093204Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-99de26e819aa.20261224T093205Z.go.Xh8KMJ/test-go.log
+=== FAIL go TestInterrupt_DuringActivationPreview_SettlesStepInsteadOfRedispatching (test-go.log)
+--- FAIL: TestInterrupt_DuringActivationPreview_SettlesStepInsteadOfRedispatching (2.76s)
+=== FAIL go TestGreenfieldProbeFailureDoesNotStopTheRun (test-go.log)
+--- FAIL: TestGreenfieldProbeFailureDoesNotStopTheRun (2.44s)
+    greenfield_probe_test.go:66: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/workflow/runtime/greenfield_probe_test.go:66
+        	            				go.temporal.io/sdk@v1.53.0/internal/internal_workflow_testsuite.go:1165
+        	            				go.temporal.io/sdk@v1.53.0/internal/internal_workflow_testsuite.go:2672
+        	            				go.temporal.io/sdk@v1.53.0/internal/internal_workflow_testsuite.go:1180
+        	            				go.temporal.io/sdk@v1.53.0/internal/internal_workflow_testsuite.go:1120
+        	            				go.temporal.io/sdk@v1.53.0/internal/internal_workflow_testsuite.go:836
+        	            				go.temporal.io/sdk@v1.53.0/internal/internal_workflow_testsuite.go:764
+        	            				go.temporal.io/sdk@v1.53.0/internal/workflow_testsuite.go:917
+        	            				github.com/reliant-labs/reliant/internal/workflow/runtime/greenfield_probe_test.go:73
+        	            				github.com/reliant-labs/reliant/internal/workflow/runtime/greenfield_probe_test.go:141
+        	Error:      	Should NOT be empty, but was 
+        	Test:       	TestGreenfieldProbeFailureDoesNotStopTheRun
+=== FAIL go TestInterrupt_LongToolCallInFlight_NextCallLLMRunsPromptly (test-go.log)
+--- FAIL: TestInterrupt_LongToolCallInFlight_NextCallLLMRunsPromptly (62.26s)
+=== FAIL go panic (test-go.log)
+panic: test timeout: 1m0s, workflow stack: coroutine root [blocked on selector-4.Select]:
+	github.com/reliant-labs/reliant/internal/workflow/runtime.waitForStepCompletions({0x570cca0, 0x257db0252de0}, {0x257dad5c2ee0, 0x1, 0x257dae549da0?})
+		github.com/reliant-labs/reliant/internal/workflow/runtime/workflow.go:5745 +0x17c
+	github.com/reliant-labs/reliant/internal/workflow/runtime.(*InlineLoopExecutor).executeIteration(0x257dad9aef00, 0x0, 0x0)
+		github.com/reliant-labs/reliant/internal/workflow/runtime/loop_executor.go:1994 +0x806f
+	github.com/reliant-labs/reliant/internal/workflow/runtime.(*InlineLoopExecutor).execute(0x257dad9aef00)
+		github.com/reliant-labs/reliant/internal/workflow/runtime/loop_executor.go:1082 +0x216e
+	github.com/reliant-labs/reliant/internal/workflow/runtime.(*InlineLoopExecutor).Execute(0x257dad9aef00)
+		github.com/reliant-labs/reliant/internal/workflow/runtime/loop_executor.go:858 +0x40b
+	github.com/reliant-labs/reliant/internal/workflow/runtime.DynamicWorkflow({0x570cca0, 0x257daff1f590}, {{0x257db05cd770, 0x17}, {0x257dac36dcb8, 0x5}, 0x257daff1f560, 0x257db18f18c0, 0x0, 0x0, ...})
+		github.com/reliant-labs/reliant/internal/workflow/runtime/workflow.go:2439 +0x1618e
+	reflect.Value.call({0x50c89a8?, 0x572b4a0?, 0x257dadc57b18?}, {0x2710087, 0x4}, {0x257daff1f5c0, 0x2, 0x257daa57e008?})
+		reflect/value.go:586 +0xed9
+	reflect.Value.Call({0x50c89a8?, 0x572b4a0?, 0x257daa57e008?}, {0x257daff1f5c0?, 0x257dadc57bb0?, 0x4c3b2f?})
+		reflect/value.go:369 +0xb9
+	go.temporal.io/sdk/internal.executeFunction({0x50c89a8, 0x572b4a0?}, {0x257dac49a640?, 0x2, 0x5298fd8?})
+		go.temporal.io/sdk@v1.53.0/internal/internal_worker.go:3123 +0x2e8
+	go.temporal.io/sdk/internal.(*workflowEnvironmentInterceptor).ExecuteWorkflow(0x257dad1015e0, {0x570d758, 0x257db2289580}, 0x257daec2ac60)
+		go.temporal.io/sdk@v1.53.0/internal/workflow.go:1036 +0x15d
+	go.temporal.io/sdk/internal.(*workflowExecutor).Execute(0x257db061c740, {0x570d758, 0x257db2289580}, 0x257db061c700)
+		go.temporal.io/sdk@v1.53.0/internal/internal_worker.go:1260 +0x3b6
+	go.temporal.io/sdk/internal.(*workflowExecutorWrapper).Execute(0x257dafb96680, {0x570d758, 0x257db2289580}, 0x257db061c700)
+		go.temporal.io/sdk@v1.53.0/internal/internal_workflow_testsuite.go:2387 +0x74d
+	go.temporal.io/sdk/internal.(*syncWorkflowDefinition).Execute.func1({0x570cca0, 0x257daff1ee40})
+		go.temporal.io/sdk@v1.53.0/internal/internal_workflow.go:574 +0x9b
+	
+	coroutine 3 [blocked on selector-1.Select]:
+	github.com/reliant-labs/reliant/internal/workflow/runtime.setupInputUpdateHandler.func1({0x570cca0, 0x257db0252ae0})
+		github.com/reliant-labs/reliant/internal/workflow/runtime/workflow.go:3717 +0x2b2
+	
+	coroutine 4 [blocked on signal.pause.Receive]:
+	github.com/reliant-labs/reliant/internal/workflow/runtime.newPauseCoordinator.func1({0x570cca0, 0x257db104a480})
+		github.com/reliant-labs/reliant/internal/workflow/runtime/pause_coordinator.go:220 +0x6b
+	
+	coroutine 5 [blocked on signal.resume.Receive]:
+	github.com/reliant-labs/reliant/internal/workflow/runtime.newPauseCoordinator.func2({0x570cca0, 0x257db104a4e0})
+		github.com/reliant-labs/reliant/internal/workflow/runtime/pause_coordinator.go:243 +0x9d
+	
+	coroutine 6 [blocked on signal.usage_limit.retry.Receive]:
+	github.com/reliant-labs/reliant/internal/workflow/runtime.(*usageLimitWaiter).listen.func1({0x570cca0, 0x257db104a6c0})
+		github.com/reliant-labs/reliant/internal/workflow/runtime/usage_limit_wait.go:387 +0xb8
+	
+	coroutine 7 [blocked on cancel_thread.Receive]:
+	github.com/reliant-labs/reliant/internal/workflow/runtime.setupCancelThreadHandler.func1({0x570cca0, 0x257db104a7b0})
+		github.com/reliant-labs/reliant/internal/workflow/runtime/workflow.go:3496 +0x125
+	
+	coroutine 8 [blocked on interrupt_thread.Receive]:
+	github.com/reliant-labs/reliant/internal/workflow/runtime.NewThreadInterruptCoordinator.func1({0x570cca0, 0x257db104a840})
+		github.com/reliant-labs/reliant/internal/workflow/runtime/thread_interrupt_coordinator.go:47 +0x108
+	
+	coroutine 9 [blocked on thread_wake.Receive]:
+	github.com/reliant-labs/reliant/internal/workflow/runtime.setupThreadWakeHandler.func1({0x570cca0, 0x257db104a8a0})
+		github.com/reliant-labs/reliant/internal/workflow/runtime/workflow.go:3552 +0x111 [recovered, repanicked]
+
+goroutine 226763 [running]:
+testing.tRunner.func1.2({0x5243c80, 0x257dae987650})
+	testing/testing.go:2125 +0x232
+testing.tRunner.func1()
+	testing/testing.go:2128 +0x329
+panic({0x5243c80?, 0x257dae987650?})
+	runtime/panic.go:859 +0x125
+go.temporal.io/sdk/internal.(*testWorkflowEnvironmentImpl).startMainLoop(0x257dafcdca88)
+	go.temporal.io/sdk@v1.53.0/internal/internal_workflow_testsuite.go:1137 +0x425
+go.temporal.io/sdk/internal.(*testWorkflowEnvironmentImpl).executeWorkflowInternal(0x257dafcdca88, 0x0, {0x3731961, 0xf}, 0x257db061c700)
+	go.temporal.io/sdk@v1.53.0/internal/internal_workflow_testsuite.go:836 +0x61e
+go.temporal.io/sdk/internal.(*testWorkflowEnvironmentImpl).executeWorkflow(0x257dafcdca88, {0x50c89a8, 0x572b4a0}, {0x257dafb96660, 0x1, 0x1})
+	go.temporal.io/sdk@v1.53.0/internal/internal_workflow_testsuite.go:764 +0x350
+go.temporal.io/sdk/internal.(*TestWorkflowEnvironment).ExecuteWorkflow(0x55de3e8?, {0x50c89a8?, 0x572b4a0?}, {0x257dafb96660?, 0x56d93f8?, 0x79d0e473d4c8?})
+	go.temporal.io/sdk@v1.53.0/internal/workflow_testsuite.go:917 +0xb3
+github.com/reliant-labs/reliant/internal/workflow/runtime.runInflightInterrupt(0x257dac90d208, {0x2722d64, 0xd})
+	github.com/reliant-labs/reliant/internal/workflow/runtime/interrupt_inflight_e2e_test.go:129 +0x2e5
+github.com/reliant-labs/reliant/internal/workflow/runtime.TestInterrupt_LongToolCallInFlight_NextCallLLMRunsPromptly(0x257dac90d208)
+	github.com/reliant-labs/reliant/internal/workflow/runtime/interrupt_inflight_e2e_test.go:153 +0x2e
+testing.tRunner(0x257dac90d208, 0x5729fe0)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+FAIL	github.com/reliant-labs/reliant/internal/workflow/runtime	133.145s
+coverage: 67.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/memory	167.024s	coverage: 67.6% of statements
+coverage: 56.6% of statements
+=== FAIL go package github.com/reliant-labs/reliant/internal/handlers/inbox (test-go.log)
+FAIL	github.com/reliant-labs/reliant/internal/handlers/inbox	300.679s
+=== FAIL go panic (test-go.log)
+panic: test timed out after 5m0s
+	running tests:
+		TestListInbox_ScopedToCallerAcrossEveryKind (12s)
+
+goroutine 12255 [running]:
+testing.(*M).startAlarm.func1()
+	testing/testing.go:2961 +0x34a
+created by time.goFunc
+	time/sleep.go:182 +0x2d
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0x383bf0bcc908, {0x3f23009?, 0x383bf09ffaa0?}, 0x94816c8)
+	testing/testing.go:2268 +0x4f2
+testing.runTests.func1(0x383bf0bcc908)
+	testing/testing.go:2744 +0x37
+testing.tRunner(0x383bf0bcc908, 0x383bf09ffbc8)
+	testing/testing.go:2195 +0xea
+testing.runTests({0x3ee2de6, 0x1f}, {0x3f52afb, 0x37}, 0x383bf1209710, {0x966ec80, 0x9b, 0x9b}, {0xc2c3584be70d9eae, 0x45ded56992, ...})
+	testing/testing.go:2742 +0x510
+testing.(*M).Run(0x383bf11d66e0)
+	testing/testing.go:2602 +0x6af
+main.main()
+	_testmain.go:366 +0x9b
+
+goroutine 189 [chan receive, 5 minutes]:
+testing.(*T).Parallel(0x383bf0fd1688)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/inbox.TestInboxStoreErrorCodes(0x383bf0fd1688)
+	github.com/reliant-labs/reliant/internal/handlers/inbox/error_codes_test.go:22 +0x2a
+testing.tRunner(0x383bf0fd1688, 0x9481438)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 190 [chan receive, 5 minutes]:
+testing.(*T).Parallel(0x383bf0fd18c8)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/inbox.TestInboxErrorsOnTheWire(0x383bf0fd18c8)
+	github.com/reliant-labs/reliant/internal/handlers/inbox/error_codes_test.go:62 +0x2a
+testing.tRunner(0x383bf0fd18c8, 0x9481408)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 115 [select, 5 minutes]:
+database/sql.(*DB).connectionOpener(0x383bf1210410, {0x945ec28, 0x383bf04b4190})
+	database/sql/sql.go:1266 +0x89
+created by database/sql.OpenDB in goroutine 68
+	database/sql/sql.go:846 +0x135
+
+goroutine 600 [chan receive, 5 minutes]:
+testing.(*T).Parallel(0x383bf135cd88)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/inbox.TestInboxAsyncQuestionIsNotBlocking(0x383bf135cd88)
+	github.com/reliant-labs/reliant/internal/handlers/inbox/inbox_async_question_test.go:17 +0x2a
+testing.tRunner(0x383bf135cd88, 0x94813a0)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 9212 [chan receive, 3 minutes]:
+testing.(*T).Parallel(0x383bf18578c8)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/inbox.TestInboxPersonalFundingQuestionBlocks(0x383bf18578c8)
+	github.com/reliant-labs/reliant/internal/handlers/inbox/inbox_personal_funding_test.go:17 +0x2a
+testing.tRunner(0x383bf18578c8, 0x9481410)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 12450 [IO wait]:
+internal/poll.runtime_pollWait(0x72d387045000, 0x72)
+	runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0x383bf1242280?, 0x383bf0068000?, 0x0)
+	internal/poll/fd_poll_runtime.go:84 +0x27
+internal/poll.(*pollDesc).waitRead(...)
+	internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Read(0x383bf1242280, {0x383bf0068000, 0x2000, 0x2000})
+	internal/poll/fd_unix.go:170 +0x2a8
+net.(*netFD).Read(0x383bf1242280, {0x383bf0068000?, 0x383bf0068000?, 0x383bf2114f90?})
+	net/fd_posix.go:68 +0x25
+=== FAIL go panic (test-go.log)
+panic: test timed out after 5m0s
+	running tests:
+		TestListProjectsWithApps_HostedAppsUnreadable (4s)
+
+goroutine 2787 [running]:
+testing.(*M).startAlarm.func1()
+	testing/testing.go:2961 +0x34a
+created by time.goFunc
+	time/sleep.go:182 +0x2d
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0x1dac1ea21208, {0x3375c46?, 0x1dac1ebffaa0?}, 0x76f7ba0)
+	testing/testing.go:2268 +0x4f2
+testing.runTests.func1(0x1dac1ea21208)
+	testing/testing.go:2744 +0x37
+testing.tRunner(0x1dac1ea21208, 0x1dac1ebffbc8)
+	testing/testing.go:2195 +0xea
+testing.runTests({0x33316c1, 0x1f}, {0x33a1489, 0x39}, 0x1dac1d94ca50, {0x78f4ae0, 0xb9, 0xb9}, {0xc2c3584c61f1370c, 0x45f08961ff, ...})
+	testing/testing.go:2742 +0x510
+testing.(*M).Run(0x1dac1eb1f860)
+	testing/testing.go:2602 +0x6af
+main.main()
+	_testmain.go:426 +0x9b
+
+goroutine 1113 [chan receive, 4 minutes]:
+testing.(*T).Parallel(0x1dac1f416d88)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/project.TestLinkProjectApps(0x1dac1f416d88)
+	github.com/reliant-labs/reliant/internal/handlers/project/project_app_link_test.go:14 +0x2a
+testing.tRunner(0x1dac1f416d88, 0x76f7b70)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 102 [select, 5 minutes]:
+database/sql.(*DB).connectionOpener(0x1dac1ef0da00, {0x76d2cd0, 0x1dac1ecb11d0})
+	database/sql/sql.go:1266 +0x89
+created by database/sql.OpenDB in goroutine 39
+	database/sql/sql.go:846 +0x135
+
+goroutine 1114 [chan receive, 4 minutes]:
+testing.(*T).Parallel(0x1dac1f416fc8)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/project.TestLinkProjectApps_Unlinked(0x1dac1f416fc8)
+	github.com/reliant-labs/reliant/internal/handlers/project/project_app_link_test.go:55 +0x27
+testing.tRunner(0x1dac1f416fc8, 0x76f7b80)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 1115 [chan receive, 4 minutes]:
+testing.(*T).Parallel(0x1dac1f417208)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/project.TestLinkProjectApps_AppsUnknown(0x1dac1f417208)
+	github.com/reliant-labs/reliant/internal/handlers/project/project_app_link_test.go:70 +0x27
+testing.tRunner(0x1dac1f417208, 0x76f7b78)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 1116 [chan receive, 4 minutes]:
+testing.(*T).Parallel(0x1dac1f417448)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/project.TestForgeRemote(0x1dac1f417448)
+	github.com/reliant-labs/reliant/internal/handlers/project/project_app_link_test.go:79 +0x2a
+testing.tRunner(0x1dac1f417448, 0x76f7b50)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 1117 [chan receive, 4 minutes]:
+testing.(*T).Parallel(0x1dac1f417688)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/project.TestProjectAppRefs(0x1dac1f417688)
+	github.com/reliant-labs/reliant/internal/handlers/project/project_app_link_test.go:99 +0x2a
+testing.tRunner(0x1dac1f417688, 0x76f7c20)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 2744 [IO wait]:
+=== FAIL go panic (test-go.log)
+panic: test timed out after 5m0s
+	running tests:
+		TestApplyDaemonLifecycle_PreservesSizeAndOOMOnPhaseChange (3m14s)
+		TestApplyDaemonLifecycle_RejectsStaleEvents (3m13s)
+		TestApplyDaemonLifecycle_StoresAndRoundTrips (3m13s)
+		TestApplyDaemonLifecycle_UnregisteredDaemonIsNoOp (3m14s)
+		TestApplyDaemonLifecycle_WritesWhenPhaseNullRegardlessOfTimestamp (3m14s)
+		TestApplyDaemonRegistrySnapshot_ReleasesWhatWasBoundToARemovedRow (3m16s)
+		TestArchivedChatsPageReadsItsIndex (19s)
+		TestBackfillIncompleteChatUpdateHeads (12s)
+		TestChatListReadsLiveChatsFromTheirIndex (14s)
+		TestChatListReadsProbePerChat (3m28s)
+		TestChatReadsCarryRootWorkflowStatus (7s)
+		TestChatRootStatusIgnoresNonRootWorkflows (7s)
+		TestChatSelection_ConcurrentEditsOfDifferentKeysBothLand (11s)
+		TestChatSelection_CopyForABranch (11s)
+		TestChatSelection_RoundTripAndCascade (11s)
+		TestChatSelection_StaleVersionIsRefusedAndWritesNothing (11s)
+		TestConnectorGrantKindChecksAreValidatedAndEnforced (41s)
+		TestCrudTableOwnersDeclared (1m29s)
+		TestDaemonAttachmentBuildLifecycle (1m33s)
+		TestDaemonAttachmentDetectedPorts (3m12s)
+		TestDaemonAttachmentHealth (3m6s)
+		TestDaemonAttachmentMemoryTelemetry (3m11s)
+		TestDaemonAttachmentResourceStats (3m12s)
+		TestDaemonAttachmentUpgrade (3m13s)
+		TestDaemonAttachmentWithoutBuildColumnsReadsAsUnknown (2m32s)
+		TestDeleteStaleDaemonAttachments (3m12s)
+		TestGetChatRowWithUserCheck_ReadsTheRowAndHidesOthersChats (11s)
+		TestIsDaemonIDAttached (3m12s)
+		TestListChatOrgs (17s)
+		TestMigrate_ChatsByProjectGroupIndex (14s)
+		TestMigrate_ConcurrentRunsTakeTurns (3m28s)
+		TestMigrate_ConnectionEventsRetentionBRINIndex (31s)
+		TestMigrate_CurrentDatabaseIsANoOp (3m28s)
+		TestPhoneChatListReadsItsIndex (16s)
+		TestPinChatDaemonIfUnset_MissingChat (4s)
+		TestPlanMigration_Verdicts (3m28s)
+		TestPlanMigration_Verdicts/pending (14s)
+		TestReleaseDaemonAttachmentKeepsANewerSessionsLease (3m9s)
+		TestReleaseDaemonAttachmentRecordsWhenTheDaemonWasLastSeen (3m10s)
+		TestRemoveDaemon_DeletesRowAndLease (3m15s)
+		TestRemoveDaemon_ReleasesWhatWasBoundToIt (3m15s)
+		TestRenewDaemonAttachmentAdoptsTheNewerSession (3m10s)
+		TestRenewDaemonAttachmentDoesNotCreateAForeignOrRemovedLease (3m8s)
+		TestRenewDaemonAttachmentOnlyAdvancesTheLease (3m8s)
+		TestRenewDaemonAttachmentRecreatesAReapedLease (3m7s)
+		TestUpsertDaemonIdentity_CreatesNamedRowReadByBothReaders (3m14s)
+		TestUpsertDaemonIdentity_NamesARowTheGatewayRegistered (3m15s)
+		TestUpsertDaemonIdentity_NeverRecordsTheIdAsTheName (3m14s)
+		TestWarmIdle_DialsIdleConnectionsAheadOfUse (22s)
+
+goroutine 36752 [running]:
+testing.(*M).startAlarm.func1()
+	testing/testing.go:2961 +0x34a
+created by time.goFunc
+	time/sleep.go:182 +0x2d
+
+goroutine 1 [chan receive, 3 minutes]:
+testing.tRunner.func1()
+	testing/testing.go:2144 +0x425
+testing.tRunner(0x1c6685d62248, 0x1c66862bfb50)
+	testing/testing.go:2201 +0x123
+testing.runTests({0x1e44734, 0x1f}, {0x1e6f779, 0x2b}, 0x1c6685f1e330, {0x40a9988, 0x204, 0x204}, {0xc2c3584c3aab6857, 0x469ed50d4b, ...})
+	testing/testing.go:2742 +0x510
+testing.(*M).Run(0x1c6685fd8b40)
+	testing/testing.go:2602 +0x6af
+github.com/reliant-labs/reliant/internal/db.TestMain(0x1c6685fd8b40)
+	github.com/reliant-labs/reliant/internal/db/main_test.go:24 +0x7c
+main.main()
+	_testmain.go:1090 +0xa5
+
+goroutine 3500 [IO wait]:
+internal/poll.runtime_pollWait(0x760c1c7c6600, 0x72)
+	runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0x1c6686621100?, 0x1c6687e32000?, 0x0)
+	internal/poll/fd_poll_runtime.go:84 +0x27
+internal/poll.(*pollDesc).waitRead(...)
+	internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Read(0x1c6686621100, {0x1c6687e32000, 0x2000, 0x2000})
+	internal/poll/fd_unix.go:170 +0x2a8
+=== FAIL go panic (test-go.log)
+panic: test timed out after 5m0s
+	running tests:
+		TestSendDaemonCommandCancelsInFlightCommandWhenCallerContextEnds (0s)
+
+goroutine 5294 [running]:
+testing.(*M).startAlarm.func1()
+	testing/testing.go:2961 +0x34a
+created by time.goFunc
+	time/sleep.go:182 +0x2d
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0x21dd9d456488, {0x369ec1d?, 0x21dd9d8bfaa0?}, 0x79797b8)
+	testing/testing.go:2268 +0x4f2
+testing.runTests.func1(0x21dd9d456488)
+	testing/testing.go:2744 +0x37
+testing.tRunner(0x21dd9d456488, 0x21dd9d8bfbc8)
+	testing/testing.go:2195 +0xea
+testing.runTests({0x3609223, 0x1f}, {0x36987b2, 0x3e}, 0x21dd9ca00978, {0x7b787c8, 0x127, 0x127}, {0xc2c3584e0c3246c0, 0x45e064e8fb, ...})
+	testing/testing.go:2742 +0x510
+testing.(*M).Run(0x21dd9d0f26e0)
+	testing/testing.go:2602 +0x6af
+main.main()
+	_testmain.go:646 +0x9b
+
+goroutine 5259 [select, 1 minutes]:
+net/http/internal/http2.(*serverConn).serve(0x21dd9ef53680, {0xfa, 0x0, 0x1000, 0x1000, 0x100000, 0x100000, 0x100000, 0x0, 0x37e11d600, ...})
+	net/http/internal/http2/server.go:824 +0x917
+net/http/internal/http2.(*Server).serveConn(0x21dda0876d80, {0x79636c8, 0x21dd9ef7cc90}, 0x21dd9de49710, 0x0)
+	net/http/internal/http2/server.go:390 +0xd1b
+net/http/internal/http2.(*Server).ServeConn(0x73cf1c8?, {0x79636c8?, 0x21dd9ef7cc90?}, 0x0?)
+	net/http/internal/http2/server.go:246 +0xcf
+net/http.(*Server).serveHTTP2Conn(0x21dda0823900, {0x7953398, 0x21dda0836600}, {0x79636c8, 0x21dd9ef7cc90}, {0x791c350, 0x21dda087a640}, 0x1, 0x0, {0x0, ...})
+	net/http/http2.go:102 +0x425
+golang.org/x/net/http2.(*Server).serveConn(0x21dda081a720, {0x79636c8, 0x21dd9ef7cc90}, 0x21dd9e2f59a0, 0x58c8?)
+	golang.org/x/net@v0.65.0/http2/server_wrap.go:166 +0x332
+golang.org/x/net/http2.(*Server).ServeConn(...)
+	golang.org/x/net@v0.65.0/http2/server_common.go:232
+golang.org/x/net/http2/h2c.h2cHandler.ServeHTTP({{0x791c350?, 0x21dda087a640?}, 0x21dda081a720?}, {0x794d158, 0x21dd9e96b590}, 0x21dda08237c0)
+	golang.org/x/net@v0.65.0/http2/h2c/h2c.go:124 +0x365
+net/http.serverHandler.ServeHTTP({0x21dda0876cc0?}, {0x794d158?, 0x21dd9e96b590?}, 0x1?)
+	net/http/server.go:3440 +0x8e
+net/http.(*conn).serve(0x21dda0825b90, {0x7953398, 0x21dda0736e40})
+	net/http/server.go:2161 +0x6dc
+created by net/http.(*Server).Serve in goroutine 5253
+	net/http/server.go:3608 +0x4fd
+
+goroutine 551 [chan receive, 4 minutes]:
+testing.(*T).Parallel(0x21dd9d457b08)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/tools_daemon.TestDaemonStreamStatus(0x21dd9d457b08)
+	github.com/reliant-labs/reliant/internal/handlers/tools_daemon/daemon_stream_status_test.go:15 +0x2a
+testing.tRunner(0x21dd9d457b08, 0x7979160)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 68 [select, 5 minutes]:
+database/sql.(*DB).connectionOpener(0x21dd9c535040, {0x79533d0, 0x21dd9d445680})
+	database/sql/sql.go:1266 +0x89
+created by database/sql.OpenDB in goroutine 66
+	database/sql/sql.go:846 +0x135
+
+goroutine 3029 [IO wait, 2 minutes]:
+internal/poll.runtime_pollWait(0x7c6088486200, 0x72)
+	runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0x21dd9e0c4000?, 0x21dd9d039000?, 0x0)
+	internal/poll/fd_poll_runtime.go:84 +0x27
+internal/poll.(*pollDesc).waitRead(...)
+	internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Read(0x21dd9e0c4000, {0x21dd9d039000, 0x1000, 0x1000})
+	internal/poll/fd_unix.go:170 +0x2a8
+net.(*netFD).Read(0x21dd9e0c4000, {0x21dd9d039000?, 0x7c6070749640?, 0x21dd9cc7ecb0?})
+	net/fd_posix.go:68 +0x25
+net.(*conn).Read(0x21dd9c98a760, {0x21dd9d039000?, 0x21dd9d2ae000?, 0x21dd9e3e0d38?})
+	net/net.go:196 +0x45
+bufio.(*Reader).Read(0x21dd9ec958c0, {0x21dd9e513304, 0x9, 0xa3?})
+	bufio/bufio.go:245 +0x193
+io.ReadAtLeast({0x791d070, 0x21dd9ec958c0}, {0x21dd9e513304, 0x9, 0x9}, 0x9)
+	io/io.go:335 +0x83
+io.ReadFull(...)
+	io/io.go:354
+=== FAIL go package github.com/reliant-labs/reliant/internal/llm/tools (test-go.log)
+FAIL	github.com/reliant-labs/reliant/internal/llm/tools	301.993s
+=== FAIL go package github.com/reliant-labs/reliant/internal/handlers/trigger (test-go.log)
+FAIL	github.com/reliant-labs/reliant/internal/handlers/trigger	331.388s
+=== FAIL go panic (test-go.log)
+panic: test timed out after 5m0s
+	running tests:
+		TestSlackEventsLaunchRunsEndToEnd (7s)
+
+goroutine 8098 [running]:
+testing.(*M).startAlarm.func1()
+	testing/testing.go:2961 +0x34a
+created by time.goFunc
+	time/sleep.go:182 +0x2d
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0x11b716620488, {0x461f32d?, 0x11b7164ffa70?}, 0xa3ad858)
+	testing/testing.go:2268 +0x4f2
+testing.runTests.func1(0x11b716620488)
+	testing/testing.go:2744 +0x37
+testing.tRunner(0x11b716620488, 0x11b7164ffb98)
+	testing/testing.go:2195 +0xea
+testing.runTests({0x461230e, 0x1f}, {0x469c00a, 0x39}, 0x11b716e781e0, {0xa5b0cb8, 0x144, 0x144}, {0xc2c3584e29b8962f, 0x45e13932ef, ...})
+	testing/testing.go:2742 +0x510
+testing.(*M).Run(0x11b71694b2c0)
+	testing/testing.go:2602 +0x6af
+github.com/reliant-labs/reliant/internal/handlers/trigger.TestMain(0xa5fcf00?)
+	github.com/reliant-labs/reliant/internal/handlers/trigger/trigger_devserver_test.go:30 +0x13
+main.main()
+	_testmain.go:706 +0xa5
+
+goroutine 98 [chan receive, 5 minutes]:
+testing.(*T).Parallel(0x11b7162f6008)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/trigger.TestRefreshTriggerAccessRunsOncePerOwnerUnderTheMemo(0x11b7162f6008)
+	github.com/reliant-labs/reliant/internal/handlers/trigger/access_refresh_memo_test.go:29 +0x2a
+testing.tRunner(0x11b7162f6008, 0xa3ad7a0)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 99 [chan receive, 5 minutes]:
+testing.(*T).Parallel(0x11b7162f6248)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/trigger.TestRefreshTriggerAccessMemoKeepsTheFailure(0x11b7162f6248)
+	github.com/reliant-labs/reliant/internal/handlers/trigger/access_refresh_memo_test.go:51 +0x2a
+testing.tRunner(0x11b7162f6248, 0xa3ad790)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 4480 [chan receive, 3 minutes]:
+testing.(*T).Parallel(0x11b718f93208)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/trigger.TestListTriggerEventsPagesWithTiedOccurredAt(0x11b718f93208)
+	github.com/reliant-labs/reliant/internal/handlers/trigger/trigger_feed_test.go:72 +0x2a
+testing.tRunner(0x11b718f93208, 0xa3ad6a0)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 7986 [select]:
+net/http.(*persistConn).writeLoop(0x11b716a64dc0)
+	net/http/transport.go:2838 +0xe6
+created by net/http.(*Transport).dialConn in goroutine 6443
+	net/http/transport.go:2129 +0x1fee
+
+goroutine 3100 [chan receive, 4 minutes]:
+testing.(*T).Parallel(0x11b717327d48)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/handlers/trigger.TestServerActionCapabilityAndDisclosure(0x11b717327d48)
+	github.com/reliant-labs/reliant/internal/handlers/trigger/activation_server_action_test.go:15 +0x2a
+testing.tRunner(0x11b717327d48, 0xa3ad820)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 104 [select, 5 minutes]:
+database/sql.(*DB).connectionOpener(0x11b7162e9110, {0xa386b50, 0x11b7168753b0})
+	database/sql/sql.go:1266 +0x89
+created by database/sql.OpenDB in goroutine 100
+	database/sql/sql.go:846 +0x135
+
+goroutine 4477 [chan receive, 3 minutes]:
+testing.(*T).Parallel(0x11b718f92b48)
+	testing/testing.go:1959 +0x230
+=== FAIL go package github.com/reliant-labs/reliant/internal/triggers (test-go.log)
+FAIL	github.com/reliant-labs/reliant/internal/triggers	330.510s
+=== FAIL go panic (test-go.log)
+panic: test timed out after 5m0s
+	running tests:
+		TestLinearIssueUpdateEchoesAreJudgedOneByOne (0s)
+
+goroutine 5580 [running]:
+testing.(*M).startAlarm.func1()
+	testing/testing.go:2961 +0x34a
+created by time.goFunc
+	time/sleep.go:182 +0x2d
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0x34b6b3e37448, {0x445b298?, 0x34b6b44ffa70?}, 0x9e1e958)
+	testing/testing.go:2268 +0x4f2
+testing.runTests.func1(0x34b6b3e37448)
+	testing/testing.go:2744 +0x37
+testing.tRunner(0x34b6b3e37448, 0x34b6b44ffb98)
+	testing/testing.go:2195 +0xea
+testing.runTests({0x440ef90, 0x1f}, {0x44736c3, 0x31}, 0x34b6b36abda0, {0xa01f418, 0x184, 0x184}, {0xc2c358574e405805, 0x45e18866b2, ...})
+	testing/testing.go:2742 +0x510
+testing.(*M).Run(0x34b6b45054a0)
+	testing/testing.go:2602 +0x6af
+github.com/reliant-labs/reliant/internal/triggers.TestMain(0xa065f60?)
+	github.com/reliant-labs/reliant/internal/triggers/main_test.go:15 +0x13
+main.main()
+	_testmain.go:832 +0xa5
+
+goroutine 31 [chan receive, 5 minutes]:
+testing.(*T).Parallel(0x34b6b4ab9688)
+	testing/testing.go:1959 +0x230
+github.com/reliant-labs/reliant/internal/triggers.TestWorkflowRunsAgent(0x34b6b4ab9688)
+	github.com/reliant-labs/reliant/internal/triggers/agentless_test.go:13 +0x2a
+testing.tRunner(0x34b6b4ab9688, 0x9e1ee58)
+	testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	testing/testing.go:2260 +0x4d4
+
+goroutine 151 [select, 5 minutes]:
+database/sql.(*DB).connectionOpener(0x34b6b4771040, {0x9df83e0, 0x34b6b42ad360})
+	database/sql/sql.go:1266 +0x89
+created by database/sql.OpenDB in goroutine 147
+	database/sql/sql.go:846 +0x135
+
+goroutine 3028 [chan receive, 2 minutes]:
+google.golang.org/grpc/internal/grpcsync.(*CallbackSerializer).run(0x34b6b4ddcb00, {0x9df83e0, 0x34b6b71d5bd0})
+	google.golang.org/grpc@v1.86.0/internal/grpcsync/callback_serializer.go:114 +0x10d
+created by google.golang.org/grpc/internal/grpcsync.NewCallbackSerializer in goroutine 3020
+	google.golang.org/grpc@v1.86.0/internal/grpcsync/callback_serializer.go:57 +0x13d
+
+goroutine 3029 [chan receive, 2 minutes]:
+google.golang.org/grpc/internal/grpcsync.(*CallbackSerializer).run(0x34b6b4ddcb20, {0x9df83e0, 0x34b6b71d5c20})
+	google.golang.org/grpc@v1.86.0/internal/grpcsync/callback_serializer.go:114 +0x10d
+created by google.golang.org/grpc/internal/grpcsync.NewCallbackSerializer in goroutine 3020
+	google.golang.org/grpc@v1.86.0/internal/grpcsync/callback_serializer.go:57 +0x13d
+
+goroutine 3032 [select]:
+google.golang.org/grpc/internal/transport.(*http2Client).keepalive(0x34b6b61526c8)
+	google.golang.org/grpc@v1.86.0/internal/transport/http2_client.go:1831 +0x18f
+created by google.golang.org/grpc/internal/transport.NewHTTP2Client in goroutine 3030
+	google.golang.org/grpc@v1.86.0/internal/transport/http2_client.go:424 +0x1d59
+
+goroutine 3027 [chan receive, 2 minutes]:
+google.golang.org/grpc/internal/grpcsync.(*CallbackSerializer).run(0x34b6b4ddcad0, {0x9df83e0, 0x34b6b71d5b30})
+	google.golang.org/grpc@v1.86.0/internal/grpcsync/callback_serializer.go:114 +0x10d
+created by google.golang.org/grpc/internal/grpcsync.NewCallbackSerializer in goroutine 3020
+	google.golang.org/grpc@v1.86.0/internal/grpcsync/callback_serializer.go:57 +0x13d
+
+goroutine 3033 [IO wait]:
+internal/poll.runtime_pollWait(0x732f42023c00, 0x72)
+	runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0xa?, 0x34b6b56f0100?, 0x0)
+	internal/poll/fd_poll_runtime.go:84 +0x27
+internal/poll.(*pollDesc).waitRead(...)
+	internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).RawRead(0x34b6b5330b00, 0x34b6b4ddd250)
+	internal/poll/fd_unix.go:715 +0x127
+net.(*rawConn).Read(0x34b6b7027b38, 0x34b6b719e1e0?)
+	net/rawconn.go:44 +0x36
+google.golang.org/grpc/internal/transport/readyreader.(*nonBlockingReader).ReadOnReady(0x34b6b60f01e0, 0x8000?, {0x9defb00, 0x34b6b6e91dd0})
+	google.golang.org/grpc@v1.86.0/internal/transport/readyreader/ready_reader.go:114 +0xa7
+google.golang.org/grpc/internal/transport/readyreader.(*bufReadyReader).Read(0x34b6b433d0a0, {0x34b6b6132e44, 0x9, 0x34b6b5431d30?})
+	google.golang.org/grpc@v1.86.0/internal/transport/readyreader/ready_reader.go:221 +0x173
