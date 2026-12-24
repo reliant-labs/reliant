@@ -346,7 +346,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     latestInputRef.current = input;
 
     const submitRef = useRef(() => {});
-    const { dictation, hasWords: hasDictatedWords, submitAfter: submitAfterDictation, waiting: sendWaits } = useDictation({
+    const { dictation, dictating, hasWords: hasDictatedWords, submitAfter: submitAfterDictation, waiting: sendWaits } = useDictation({
       textarea: textareaRef,
       value: input,
       setValue: setInput,
@@ -2264,7 +2264,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                     </>}
                     action={
                       <div className="flex items-center gap-1">
-                        <VoiceMicButton chatId={chatId} projectId={voiceProjectId} projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined} />
+                        {!dictating && <VoiceMicButton chatId={chatId} projectId={voiceProjectId} projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined} />}
                         <DictateButton dictation={dictation} disabled={disabled || (mobile && sending)} />
                         <ComposerActionSlot
                           onSend={handleSend}
@@ -2275,6 +2275,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                           hasText={hasText || attachments.length > 0 || machineUploadsDone}
                           disabled={sendDisabled}
                           waiting={sendWaits}
+                          dictating={dictating}
                           sendKeyHint={sendKeyHint}
                         />
                       </div>
