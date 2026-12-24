@@ -193,6 +193,10 @@ shown during a call or when the server has no dictation.
   still being recognised change in place; words the person has edited are theirs.
 - **Cancel** (or Escape) takes out only the dictated words. Undo and redo do the
   same after a stop, until the text is changed by hand.
+- **The row under the text has two controls** while a dictation is on: Done, the
+  mic's own button with a check mark, which keeps the words, and Send (Queue
+  while the agent runs). The agent's Stop and a phone chat's Call again come
+  back when it is over.
 - **Send while recording** stops, waits for the last words (3 s at most, usually
   well under one) and sends. A second press sends at once.
 - **It stops** when the person leaves the chat or page, starts a call, or
@@ -329,7 +333,10 @@ first, in order, on `ready`.
   answer a second later. What could be speech goes whole, with a third of a
   second around it; longer silences are cut, and audio with no speech is not
   sent. Silence is judged against the room. Noise that comes and goes is kept,
-  because it might be speech. Someone who talks at once still waits for their
+  because it might be speech. Under two seconds it may be all speech, and only
+  what follows tells: a steady start of 0.64 s or more is left out once something
+  three times as loud comes. Until then the call holds it, for two seconds of sound in all, and
+  then sends it whole. Someone who talks at once still waits for their
   own words to be worked through.
 - **At most 30 seconds.** Then the call says "Connecting…" again and keeps no
   more, so it never says it listens to what it will not send. The server gives

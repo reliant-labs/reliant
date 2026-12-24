@@ -1,7 +1,11 @@
+import { useLayoutEffect, useRef } from "react";
 import { ArrowUp, LoaderCircle } from "lucide-react";
 import { cn } from "../../lib/utils";
 import Tooltip from "../forge-ui/tooltip";
 import { COMPOSER_ROUND_BUTTON } from "./composerControl";
+
+/** Stop comes up where Done was, so for this long after a dictation a second tap on Done does not stop the agent. */
+const AFTER_DICTATION_MS = 500;
 
 interface ComposerActionSlotProps {
   onSend: () => void;
@@ -17,6 +21,8 @@ interface ComposerActionSlotProps {
   disabled: boolean;
   /** A send or queue waits for the last dictated words; another press does it at once. */
   waiting?: boolean;
+  /** Speech is becoming text in the box: Stop is not there, so the one way to end anything is the mic's Done. */
+  dictating?: boolean;
   /** Label of the key that sends, for the tooltip ("Enter", "⌘↵"). */
   sendKeyHint: string;
 }
@@ -28,6 +34,9 @@ interface ComposerActionSlotProps {
  *   idle, with content     → Send (filled)
  *   running, empty         → Stop
  *   running, with text     → ghost Stop, then Queue (filled)
+ *
+ * While a dictation is on there is no Stop: running is then Send, disabled,
+ * when empty, and Queue alone with text.
  *
  * Running-with-text is the only state with two controls, and only while it
  * applies: queueing is a Reliant feature with its own visible state rather
@@ -42,15 +51,25 @@ export function ComposerActionSlot({
   hasText,
   disabled,
   waiting = false,
+  dictating = false,
   sendKeyHint,
 }: ComposerActionSlotProps) {
+  const dictatedUntil = useRef(-Infinity);
+  useLayoutEffect(() => {
+    if (!dictating) return;
+    return () => {
+      dictatedUntil.current = performance.now();
+    };
+  }, [dictating]);
   const icon = waiting ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <ArrowUp className="h-4 w-4" aria-hidden />;
   const WAITING = "Waiting for your last words. Press again to send now";
   const stop = (ghost: boolean) => (
     <Tooltip content="Stop the agent (Esc)" side="top" delay={300} triggerClassName="inline-flex">
       <button
         type="button"
-        onClick={() => onStop?.()}
+        onClick={() => {
+          if (performance.now() - dictatedUntil.current > AFTER_DICTATION_MS) onStop?.();
+        }}
         aria-label="Stop the agent"
         data-testid="stop-button"
         className={cn(
@@ -65,11 +84,12 @@ export function ComposerActionSlot({
     </Tooltip>
   );
 
-  if (isStreaming) {
-    if (!hasText || !onQueue) return stop(false);
+  const canQueue = hasText && !!onQueue;
+  if (isStreaming && !canQueue && !dictating) return stop(false);
+  if (isStreaming && canQueue) {
     return (
       <div className="flex items-center gap-1">
-        {stop(true)}
+        {!dictating && stop(true)}
         <Tooltip content={waiting ? WAITING : `Queue for the agent's next turn (${sendKeyHint})`} side="top" delay={300} triggerClassName="inline-flex">
           <button
             type="button"
@@ -86,7 +106,7 @@ export function ComposerActionSlot({
     );
   }
 
-  const canSend = hasContent && !disabled;
+  const canSend = hasContent && !disabled && !isStreaming;
   return (
     <Tooltip content={waiting ? WAITING : `Send message (${sendKeyHint})`} side="top" delay={300} triggerClassName="inline-flex">
       <button
