@@ -87,9 +87,10 @@ function open(url: string) {
   const root = createRootRoute({ component: () => <Outlet />, ...routeOrgScopeHooks })
   const layout = createOrgLayoutRoute(() => root, { Guard: PassThrough, deps })
   const inbox = createRoute({ getParentRoute: () => layout, path: '/inbox', component: Page })
+  const other = createRoute({ getParentRoute: () => layout, path: '/other', component: () => <div data-testid="other" /> })
   const settings = createRoute({ getParentRoute: () => root, path: '/settings', component: () => <div data-testid="settings" /> })
   const router = createRouter({
-    routeTree: root.addChildren([settings, layout.addChildren([inbox])]),
+    routeTree: root.addChildren([settings, layout.addChildren([inbox, other])]),
     history: createMemoryHistory({ initialEntries: [url] }),
     defaultPendingMs: 5,
     defaultPendingMinMs: 0,
@@ -197,7 +198,7 @@ describe('an org page whose org resolves slowly', () => {
     const retry = await screen.findByTestId('org-load-retry')
     await act(async () => retry.click())
     const second = await read(1)
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20))) // past the pending time
+    await waitFor(() => expect(router.state.isLoading).toBe(false)) // committed early again
     second.answer()
     await screen.findByTestId('page')
     expect(await startChat()).toBe('sent')
@@ -221,8 +222,11 @@ describe('an org page whose org resolves slowly', () => {
     expect(sent).toEqual(['org-b'])
   })
 
-  it("does not send a held request in the tab's org after leaving the org tree", async () => {
-    useActiveOrgStore.setState({ chosenId: 'org-b', effectiveId: 'org-b', segments: { 'org-b': 'side' } })
+  it.each([
+    ['another org', 'org-b', 'side'],
+    ['the same org', 'org-a', 'acme'],
+  ])('does not send a held request after leaving the org tree, with the tab in %s', async (_, id, slug) => {
+    useActiveOrgStore.setState({ chosenId: id, effectiveId: id, segments: { [id]: slug } })
     const router = open('/o/acme/inbox')
     await committedEarly(router, '/o/acme/inbox')
     const request = startChat()
@@ -232,6 +236,18 @@ describe('an org page whose org resolves slowly', () => {
     ;(await read(0)).answer()
     expect(getRouteOrgScope()).toEqual({ kind: 'legacy' })
     expect(sent).toEqual([])
+  })
+
+  it('sends a held request once, in its org, when the person goes to another page of the same org', async () => {
+    const router = open('/o/acme/inbox')
+    await committedEarly(router, '/o/acme/inbox')
+    const request = startChat()
+    await go(router, '/o/acme/other')
+    ;(await read(0)).answer()
+    ;(await read(1)).answer()
+    await screen.findByTestId('other')
+    expect(await request).toBe('sent')
+    expect(sent).toEqual(['org-a'])
   })
 
   it('does not send a request held for one account as the next, and the page still settles', async () => {
