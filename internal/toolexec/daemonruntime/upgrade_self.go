@@ -48,30 +48,34 @@ import (
 //     run (they are stopped, as at any restart) and without waiting out the
 //     idle time. A RestartRequested of any other urgency changes nothing:
 //     the daemon was going to install anyway.
-//  3. Or, when no quiet moment came within Host.AutoUpdateWithin (30 minutes
+//  3. Or install while busy, as soon as everything running crosses the swap
+//     (ready): every tool call and background process goes on in the new
+//     image, and the terminals have been idle for quietIdle. Not before the
+//     gateway accepted this daemon.
+//  4. Or, when neither moment came within Host.AutoUpdateWithin (30 minutes
 //     by default) of the release becoming installable (staged, and past its
-//     soak), install while busy: an overdue install. It needs only that no
-//     background process the swap would stop is running and that the
-//     terminals have been idle for quietIdle (an open terminal session does
-//     not survive the swap); running tool calls do not hold it back. It
-//     drains for up to selfOverdueDrain instead. 0 turns the bound off.
-//  4. Drain (UPDATING): new tool calls and daemon commands are refused with
+//     soak), drain with work running that does not cross: an overdue install.
+//     It needs only that no background process the swap would stop is running
+//     and that the terminals have been idle for quietIdle. It drains for up to
+//     selfOverdueDrain instead. 0 turns this and step 3 off.
+//  5. Drain (UPDATING): new tool calls and daemon commands are refused with
 //     the code their senders re-send on after the restart, and running ones
-//     that cannot cross the swap (blockingWork) may finish: until selfQuietDrain after a quiet moment (only a request
-//     that arrived as it was seen can be running), selfOverdueDrain for an
-//     overdue install. If work is still running then, the update is
-//     declined, nothing is swapped, and the daemon goes back to STAGED and
-//     serves. Terminals are still served during the drain, and typing in one
-//     declines the update at once, since the swap would end that session. An
-//     overdue install drains again no sooner than selfOverdueRetry later,
-//     twice that after the next decline, and so on up to selfOverdueRetryMax.
-//     Only a forced one interrupts work. Just before
-//     the drain the daemon stages again, so it installs the channel's newest
-//     release, not the one it staged hours ago.
-//  5. DRAINED, then the runtime stops (an upgrade exit) and `daemon start`
-//     performs the swap and execs the new binary in this same process
-//     (cliupdate.Daemon.ExecPending). The new binary confirms itself once the
-//     gateway accepts it, or forge puts the previous one back.
+//     that cannot cross the swap (blockingWork) may finish: until
+//     selfQuietDrain (only a request that arrived as the moment was seen can
+//     be running), selfOverdueDrain for an overdue install. If work is still
+//     running then, the update is declined, nothing is swapped, and the daemon
+//     goes back to STAGED and serves. Typing in a terminal declines it at
+//     once, since the swap would end that session. After a declined drain on a
+//     busy machine the next comes no sooner than selfOverdueRetry later, twice
+//     that after the next decline, and so on up to selfOverdueRetryMax. Only a
+//     forced one interrupts work. Just before the drain the daemon stages
+//     again, so it installs the channel's newest release, not the one it
+//     staged hours ago.
+//  6. DRAINED: the new binary is copied into place while the daemon stays
+//     connected and serves what a drain admits, then the runtime stops (an
+//     upgrade exit) and `daemon start` lets the exec happen in this same
+//     process (cliupdate.Daemon.ExecPending). The new binary confirms itself
+//     once the gateway accepts it, or forge puts the previous one back.
 //
 // Every wait reads the clock through upgradeDrain.now, so tests drive the
 // idle time without waiting it out.

@@ -101,8 +101,8 @@ const (
 	DaemonUpgradeState_DAEMON_UPGRADE_STATE_FAILED DaemonUpgradeState = 5
 	// A daemon that updates itself (`reliant daemon start --auto-update`, on a
 	// person's machine) has downloaded and verified a newer release and keeps
-	// serving until a quiet moment (no tool call or background process
-	// running, no recent activity), when it drains and installs it. A gateway
+	// serving until nothing running would be interrupted, when it drains and
+	// installs it. A gateway
 	// keeps routing tool requests to it.
 	DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED DaemonUpgradeState = 6
 )

@@ -732,7 +732,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=3dc2fbd835da98692b53962748ae837b2276be0a8ec24e69fae56cbe9ae19bb5
+# forge:hash=991dbc45efdfc43827e03b1002e81042d0fbeadf1611474b2cbb30646a03ae72
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -790,7 +790,7 @@ schema DaemonConfig:
     egress_host_max_concurrent: int = 0
     # Comma-separated key=value durable labels this machine declares (merged into its labels on every connect)
     labels: str = ""
-    # Install new signed releases of reliant at quiet moments, restarting in place (a self-owned install only; off by default)
+    # Install new signed releases of reliant by itself, restarting in place without interrupting running commands (a self-owned install only; off by default)
     auto_update: bool = False
     # Image merge-queue gates run in on this machine (empty: refuse gates)
     gate_image: str = ""
@@ -808,11 +808,11 @@ schema DaemonConfig:
     cpu_tiers: str = ""
     # Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)
     gate_trusted_go_cache: str = ""
-    # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
+    # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: no delay)
     auto_update_soak: str = "4h"
     # Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)
     go_tree_cache: str = ""
-    # How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)
+    # How long an auto-updating daemon waits for a moment that interrupts nothing before it holds new tool calls to install a staged release, letting the running ones finish (0: install only at a quiet moment, with nothing running)
     auto_update_within: str = "30m"
     # Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)
     no_trace_relay: bool = False

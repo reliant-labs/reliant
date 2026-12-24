@@ -18,7 +18,7 @@ import (
 
 // The daemon's half: a daemon on a person's machine started with
 // --auto-update (owner decision D7: opt-in) stages each newer release in the
-// background and installs it at a quiet moment daemonruntime chooses
+// background and installs it at a moment daemonruntime chooses
 // (upgrade_self.go); a RestartRequested can only make that sooner. The
 // swap itself is forge's: the runtime drains, the new binary is put in place
 // while the daemon stays connected, and only then does the runtime tear down

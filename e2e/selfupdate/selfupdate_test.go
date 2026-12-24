@@ -381,6 +381,13 @@ func TestABusyDaemonUpdatesWithoutWaiting(t *testing.T) {
 			}
 		}
 		d.requireImage(2, newVersion)
+		refused := d.gateway.all(func(r received) bool {
+			return r.msg.GetToolResponse().GetErrorCode() == toolexec.ErrorCodeDaemonUpdating
+		})
+		served := d.gateway.all(func(r received) bool { return r.stream == 2 && r.msg.GetToolResponse() != nil })
+		if len(refused) > 0 {
+			d.t.Logf("new calls were held for %s", served[0].at.Sub(refused[0].at).Round(time.Millisecond))
+		}
 		d.t.Log("gap:", d.gapBefore(2), "calls:", len(want))
 		got, err := os.ReadFile(ran)
 		if err != nil {

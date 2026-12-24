@@ -112,7 +112,7 @@ func (d *daemonClient) planSoak(version string) time.Time {
 	u.soakLogged = version
 	u.mu.Unlock()
 	if first && !until.IsZero() {
-		logging.Info(logPrefix+" Auto-update soak: this machine installs the release no earlier than the time shown, at a quiet moment",
+		logging.Info(logPrefix+" Auto-update soak: this machine installs the release no earlier than the time shown",
 			"version", version, "install_after", until.Format(time.RFC3339), "window", d.host.AutoUpdateSoak.String())
 	}
 	return until

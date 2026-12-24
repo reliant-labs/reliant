@@ -983,11 +983,11 @@ joins the pool "pipeline" as soon as it connects, with no one labelling it.
 RELIANT_DAEMON_LABELS (comma-separated) declares the same without the flag.
 
 --auto-update (RELIANT_DAEMON_AUTO_UPDATE) has the daemon install new signed
-releases by itself: it stages each one in the background and installs it at a
-quiet moment (no tool call running and no activity for ten minutes),
-restarting in place. Background processes keep running across the restart,
-and the new daemon goes on tracking them; it waits only for a credentials-none
-one, which cannot outlive the old daemon. Only a reliant nothing else owns does: one
+releases by itself: it stages each one in the background and installs it as
+soon as nothing running would notice, restarting in place. Running shell
+commands and background processes go on across the restart. It waits for what
+cannot: other tool calls, credentials-none commands, and a terminal used in the
+last ten minutes. Only a reliant nothing else owns does: one
 unpacked from a release archive into a directory you can write. The desktop
 app's, Homebrew's or a system package's is left to them, and the log says so.
 Off by default; 'reliant update' updates by hand.

@@ -341,7 +341,7 @@ func upgradeAdvice(req *reliantv1.RestartRequested) string {
 
 // selfUpdateHint is what a person's daemon adds to its upgrade advice when
 // its install can replace itself (cliupdate: a self-owned install).
-const selfUpdateHint = "This reliant can update itself: run `reliant update`, or start the daemon with --auto-update to have it install new releases at quiet moments."
+const selfUpdateHint = "This reliant can update itself: run `reliant update`, or start the daemon with --auto-update to have it install new releases itself."
 
 // awaitingOwnerNotice is the console notice a person's daemon prints when the
 // platform asks it to upgrade.
