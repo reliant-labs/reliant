@@ -18,8 +18,8 @@ import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport
 
 import { ApprovalService, ApprovalStatus, ApprovalType } from "@/gen/reliant/v1/approval_pb";
 import {
-  ChatActivity, ChatService, ContentBlockType, DisplayStyle, MessageRole, MessageSchema, StreamingState, VoiceSpeaker, WorkflowState, WorkflowStopReason,
-  type ContentBlockSchema, type GetChatResponse, type Message,
+  ChatActivity, ChatKindFilter, ChatService, ContentBlockType, DisplayStyle, MessageRole, MessageSchema, StreamingState, VoiceSpeaker, WorkflowState, WorkflowStopReason,
+  type ContentBlockSchema, type GetChatResponse, type ListChatsRequest, type Message,
 } from "@/gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import { LightToolClass, LightToolRunner, LightToolService } from "@/gen/reliant/v1/light_tool_pb";
@@ -85,7 +85,14 @@ export function voiceChatPack() {
   const text = (content: string): Block => ({ type: ContentBlockType.TEXT, content });
 
   const voiceChat = () =>
-    chat({ id: VOICE_CHAT_ID, title: "Voice call · Nov 18, 3:30 PM", activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: MINUTE });
+    chat({ id: VOICE_CHAT_ID, title: "Voice call · Nov 18, 3:30 PM", phoneChat: true, activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: MINUTE });
+  /** The calls before this one: ListChats' kind PHONE, and no other list. */
+  const earlierCalls = () => [
+    chat({ id: "shop-call-rate-limits", title: "Rate limits on checkout", phoneChat: true, activity: ChatActivity.RUNNING, workflowState: WorkflowState.ACTIVE, workingThreads: 1, ago: 4 * 60 * MINUTE }),
+    chat({ id: "shop-call-expired-codes", title: "Test for expired discount codes", phoneChat: true, activity: ChatActivity.AWAITING_INPUT, workflowState: WorkflowState.ACTIVE, ago: 26 * 60 * MINUTE }),
+    chat({ id: "shop-call-stripe-fees", title: "Questions about Stripe fees", phoneChat: true, generalChat: true, projectId: "", activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: 3 * 24 * 60 * MINUTE }),
+    chat({ id: "shop-call-old", title: "Voice call · Nov 2, 9:14 AM", phoneChat: true, activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: 16 * 24 * 60 * MINUTE }),
+  ];
   const approval = () => ({
     // As the builtin agent's manual mode raises it: the command is in the sub-agent's thread, not here.
     id: "appr-voice", chatId: VOICE_CHAT_ID, approvalType: ApprovalType.WORKFLOW_STEP, entityId: "evt-voice", status: ApprovalStatus.PENDING, title: "Approve tool execution?",
@@ -113,6 +120,11 @@ export function voiceChatPack() {
 
   const scenario: MockHandlers = {
     ...serve(ChatService, {
+      listChats: (req: ListChatsRequest) => {
+        if (req.kind !== ChatKindFilter.PHONE) return other(chatRpc("ListChats"), req);
+        const calls = [...(messages.length > 0 ? [voiceChat()] : []), ...earlierCalls()];
+        return { chats: calls, total: calls.length, lastUserUpdateSequence: 10n, mainWorktrees: [] };
+      },
       startChat: (req) => {
         if (messages.length === 0) {
           add(MessageRole.USER, [text(req.messages[0]?.content ?? "")]);
@@ -160,6 +172,8 @@ export function voiceChatPack() {
       },
       getChat: async (req) => {
         if (mine(req)) return { chat: voiceChat() };
+        const earlier = earlierCalls().find((c) => c.id === req.chatId);
+        if (earlier) return { chat: earlier };
         const res = (await other(chatRpc("GetChat"), req)) as GetChatResponse;
         return req.chatId === CHAT_IDS.taxRates && res.chat ? { chat: { ...res.chat, visibility: ResourceVisibility.ORG } } : res;
       },

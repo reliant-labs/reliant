@@ -74,7 +74,7 @@ export interface StartCallOptions {
   projectName: string | null;
   /** Hold the call in this chat instead of creating one. */
   continueChatId?: string | null;
-  /** That chat is an ordinary one of the person's, not a voice chat (isVoiceChat). */
+  /** That chat is an ordinary one of the person's, not a phone chat. */
   ordinary?: boolean;
   /** The chat whose composer started the call; none for a new chat's. */
   originChatId?: string | null;

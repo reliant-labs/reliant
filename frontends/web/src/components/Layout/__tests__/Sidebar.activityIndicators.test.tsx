@@ -81,6 +81,8 @@ const listState = vi.hoisted(() => ({
   mode: "loaded" as "loaded" | "pending" | "failed",
   refetch: vi.fn(),
 }));
+vi.mock("../../Phone/PhoneNavItem", () => ({ PhoneNavItem: () => null }));
+vi.mock("../../../hooks/phone-queries", () => ({ usePhoneNeedsYou: () => 0 }));
 vi.mock("../../../hooks/chat-queries", () => ({
   useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () =>

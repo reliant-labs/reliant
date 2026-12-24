@@ -19,11 +19,13 @@ import {
   mobileChatsPath,
   mobileChatWorkflowPath,
   mobileInboxPath,
+  mobilePhonePath,
   mobileRunsPath,
   mobileSearchPath,
   mobileSettingsPath,
   mobileWorkflowPath,
   mobileWorkflowsPath,
+  phonePath,
   runPath,
   runsPath,
   settingsPath,
@@ -31,6 +33,7 @@ import {
   workflowLibraryPath,
 } from "@/lib/paths";
 
+import { isAtOrBelow } from "../navLocation";
 import { consolePath, obsOverviewPath } from "../../../Forge/Console/paths";
 
 vi.mock("../shellProject", async (importOriginal) => ({
@@ -41,6 +44,11 @@ vi.mock("../shellProject", async (importOriginal) => ({
 }));
 vi.mock("../../../Forge/Console/useConsoleNavModel", () => ({
   useConsoleNavModel: () => ({ project: "shopfront", page: { kind: "overview" }, env: "prod", envs: [], alertsFiring: 0, starred: [], customDashboards: [] }),
+}));
+vi.mock("../../../Phone/PhoneNavItem", () => ({
+  PhoneNavItem: ({ pathname, onCall }: { pathname: string; onCall: () => void }) => (
+    <button data-testid="nav-phone" data-lit={isAtOrBelow(pathname, phonePath())} onClick={onCall} />
+  ),
 }));
 vi.mock("../../../inbox/InboxNavItem", () => ({
   InboxNavItem: ({ href, current, onOpen }: { href: string; current?: boolean; onOpen?: () => void }) => (
@@ -108,6 +116,15 @@ describe("the phone's nav", () => {
       expect(column!.contains(order[i])).toBe(true);
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+  });
+
+  it("drills into Agents on the phone's Phone screen; a call from the row closes the drawer", () => {
+    const onClose = vi.fn();
+    renderAt(mobilePhonePath(), vi.fn(), onClose);
+    expect(screen.queryByTestId("nav-top")).toBeNull();
+    expect(screen.getByTestId("nav-phone")).toHaveAttribute("data-lit", "true");
+    fireEvent.click(screen.getByTestId("nav-phone"));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("opens the phone's Search screen from Find (there is no command palette on /m/*)", () => {

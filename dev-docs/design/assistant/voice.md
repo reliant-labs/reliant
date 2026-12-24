@@ -1,10 +1,10 @@
 # Voice
 
-Voice lets a person talk to Reliant out loud. They press the mic in the chat
-composer, a fast front agent answers in a sentence or two, and anything that
+Voice lets a person talk to Reliant out loud. They call from
+**Phone**, a fast front agent answers in a sentence or two, and anything that
 takes more than a moment goes to Reliant's own sub-agents, which report back
-by voice. Every call is held in a real chat: the one it was started from, or a
-new **voice chat**. That chat's timeline is the call screen: what is said appears there as it is said,
+by voice. Every call is held in a real chat of its own, a **phone chat** (the code
+also says voice chat), or goes on in the one it is called again from. That chat's timeline is the call screen: what is said appears there as it is said,
 and the sub-agents the call starts live under it. Voice is on for everyone, with no beta gate or flag, and bills through the
 user's normal billing.
 
@@ -32,23 +32,26 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
 
 ## How to use it
 
-1. **Start a call.** Press the mic beside the send button in a project chat's
-   composer, or in a new chat. The browser (or macOS, in the desktop app) asks
-   for the microphone the first time. A chat begun by typing never becomes a
-   call, and a call never moves into one:
-   - From a new chat, from any chat that is not a voice chat, or from a voice
-     chat whose agent has not run yet, the mic ("Start a voice call in a new
-     chat") starts a new voice chat in that project, titled `Voice call ·
-     <date, time>`. It appears in the sidebar like any chat; the chat the mic
-     was pressed in is left as it was.
-   - From a voice chat, the mic ("Call in this voice chat") **continues** it:
-     the same chat, the same sub-agents, and the front agent is told the last
-     ~40 spoken turns ("Earlier in this call").
-   - A voice chat other people can read asks first: who can read the call, and
-     **Start here**, **Start a private call** (a new voice chat) or Cancel.
-     Nothing listens before that. It asks too when it cannot find out who can
-     read the chat within 3 seconds.
-   - A general conversation (no project) has no mic.
+1. **Start a call.** Under Agents, **Phone** opens a page with a large call
+   button and every chat a call began; the row's own **Call** button calls at
+   once. Opening the page calls nobody. The browser (or macOS, in the desktop
+   app) asks for the microphone the first time.
+   - The page shows the project the call is for: the last one picked, or until
+     then the one being worked in. It can be changed, or set to **No project**;
+     that call can't see files or use a sandbox, and the page says so.
+   - A new call makes a new chat, titled `Voice call · <date, time>`, listed
+     under Phone and in no other list. A phone chat that needs the person puts
+     a dot on the Phone row.
+   - In a phone chat, the composer's **Call again** continues it: the same
+     chat, the same sub-agents, and the front agent is told the last ~40 spoken
+     turns ("Earlier in this call"). A chat begun by typing has no call button,
+     and a call never moves into one.
+   - A phone chat other people can read asks first: who can read the call, and
+     **Start here**, **Start a private call** (a new chat) or Cancel. Nothing
+     listens before that. It asks too when it cannot find out who can read the
+     chat within 3 seconds.
+   - A new call can start while the last one's words are still being saved;
+     each one's go to its own chat.
 2. **Talk.** Ask a question, or ask for work: "start a sub-agent to fix the
    flaky test in the billing package". Talk over the agent to interrupt it.
    Ask "how's it going?" for a digest.
@@ -88,6 +91,11 @@ A dropped connection (a deploy, a network change) comes back by itself in the
 same chat, for up to a minute. A machine that is asleep or offline does not
 hold the call up: the call talks while its chat waits for the machine.
 
+The Phone page and the row need no machine and no finished onboarding, so
+`/phone` is not one of the onboarding gate's prefixes
+(`onboardingGatePolicy.ts`): a call without a project never uses a machine, and
+one with a project talks while its chat waits.
+
 The composer's mic on mobile reverses the mobile redesign's "no microphone
 button" rule, with the owner's approval
 ([mobile-chat-redesign.md](../mobile-chat-redesign.md)).
@@ -110,8 +118,8 @@ metering lost. It speaks a short notice first; the notice is saved in the
 transcript and the composer shows the message with the same hints. A call
 whose connection could not be brought back says so and offers to call again.
 
-With no control plane (a self-hosted app without Reliant's cloud), the mic is
-not shown: there is no voice service to call.
+With no control plane (a self-hosted app without Reliant's cloud), the Phone
+row and the mic are not shown: there is no voice service to call.
 
 ## Dictation
 
@@ -142,9 +150,6 @@ shown during a call or when the server has no dictation.
 The mic opens before the socket. Audio from before the socket opens is kept and
 sent first. A dropped connection ends the dictation and keeps the text.
 
-Beside it, in a project's composers, a small phone button starts a call until
-calls have their own tab.
-
 ### After a deploy
 
 Run by the release operator once control-plane serves dictation. Before that,
@@ -161,11 +166,12 @@ no mic. In Chrome with a real microphone, then in the packaged macOS app:
 4. Dictate and cancel, then dictate and open another chat. The indicator must
    go off each time, and the other chat's box must stay as it was.
 
-**If a step fails, turn dictation off** by going back to the control-plane
-release before it served that path. The mic is then gone on the next page
-load, an open page says dictation isn't available on the next tap, and typing
-and calls go on. No app release is needed. If the microphone stays open, close
-the page.
+**If a step fails, turn dictation off:** set control-plane's
+`voice.dictation_enabled` to false (`VOICE_DICTATION_ENABLED`) and deploy it.
+Its path then answers 404, as on a server that never had it: the mic is gone on
+the next page load, an open page says dictation isn't available on the next tap,
+and typing and calls go on. No app release is needed. If the microphone stays
+open, close the page.
 
 ## How it works
 
@@ -213,7 +219,8 @@ model finishes.
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
 | `liveTranscript.ts` | The call's turns as chat messages, until their saved rows arrive |
 | `callTimeline.ts` | What the timeline leaves out (the call's own requests to its chat's agent) and where a call begins |
-| `VoiceMicButton.tsx`, `ComposerCallBar.tsx`, `AwayCallBar.tsx`, `callParts.tsx`, `SpokenMarker.tsx` | The UI |
+| `../Phone/` | The Phone row, its page, and the project a call is for |
+| `VoiceMicButton.tsx` (Call again), `ComposerCallBar.tsx`, `AwayCallBar.tsx`, `callParts.tsx`, `SpokenMarker.tsx` | The UI |
 
 The mic opens before anything else: a refused permission ends the attempt
 before the server mints a key or a voice chat is created.
@@ -287,11 +294,9 @@ The chat is created when the call starts, not on the first spawn. The
 transcript needs a home from the first second, and starting the chat wakes the
 project's machine, so the first spawn no longer waits for it (the prototype
 measured that wait). Its first message is a fixed bootstrap ("A voice call
-started in this chat…") that the delegate answers with one word. A chat counts
-as a voice chat when its title starts with `Voice call` or, once renamed, when
-its loaded history holds the bootstrap or a relayed request (`isVoiceChat`, the
-one test the app uses). Spoken lines alone do not make one: a call in an
-ordinary chat leaves those too.
+started in this chat…") that the delegate answers with one word. The app sends
+`phone_chat` with the start and reads it from the chat; its title and its
+messages say nothing.
 
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
@@ -314,19 +319,21 @@ text chats.
   Every deploy repeats it, which is how calls that a server of the previous
   release creates during a rollout, or after a rollback, get their mark.
 - **Lists** take a `kind`: text, phone, or both when it is not set
-  (`ListChats`, `SearchChats`, `ListArchivedChats`).
+  (`ListChats`, `SearchChats`, `ListArchivedChats`). The app's chat lists ask
+  for text and the Phone page for phone (`hooks/phone-queries.ts`); search finds
+  both. A server from before `kind` answers the Phone page with every chat: the
+  page then says it can't list calls, and still calls.
 - **`ListChats` pages** with `page_token`: from the most recently active chat to
   the least, then the chats active since the first page was read, oldest activity
   first. A chat that moves while the list is read is therefore never missed, and
   can come twice: keep the later copy. There is no total count.
 
-### A call in an ordinary chat
+### A call without a project
 
-**Not offered for now.** Nothing in the app starts one: the mic in an ordinary
-chat starts a new voice chat instead, and general conversations have no mic
-(owner's decision, 2026-12-23). The store still holds such a call
-(`StartCallOptions.ordinary`, `handOff.ts`) until calls get their own place,
-when this section and that code go. What follows is how it behaves.
+**Not offered.** Nothing in the app starts one in a chat begun by typing (owner's
+decision, 2026-12-23). A phone chat without a project runs this way: its own
+agent, `builtin://conversation`, does the work (`StartCallOptions.ordinary`,
+`handOff.ts`).
 
 The chat's own agent, on its own model, is not the voice's delegate and is
 never told to make one call. While the call is on:
@@ -386,7 +393,7 @@ conversation though not tool results. So while anyone else can read the chat
 - Memory follows its own rule, on the server: personal memory is never read in
   a chat anyone else can read (`internal/memory/scope.go`).
 
-This holds in voice chats too.
+This holds in every phone chat.
 
 ### Light tools: `LightToolService`
 
@@ -601,7 +608,7 @@ file), and a user with a funded wallet, a machine and a project.
    `-D litellm_url=http://localhost:<port> -D voice_stt=flux` (control-plane's
    `deploy/kcl/dev`).
 2. Sign in to the web app (`reliant forge env config dev --workload reliant-web`
-   names its port), open a project's chat and press the mic. Vite proxies
+   names its port), open Phone and press Call. Vite proxies
    `/v1/voice/session` to platform-api (`vite.config.ts`, `ws: true`); forge
    sign-in's `/_api/@cp` route upgrades too.
 

@@ -173,6 +173,7 @@ export function MobileShell() {
   if (isUserLoading || needsOnboarding || checkingChat) {
     return (
       <MobileLayout>
+        <AwayCallBar />
         <div className="flex flex-1 items-center justify-center">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>

@@ -26,6 +26,7 @@ import {
   CalendarClock,
   Activity,
   Inbox,
+  Phone,
   Compass,
   ArrowLeftRight,
   Server,
@@ -43,7 +44,7 @@ import type { SettingsSection } from "../../routeSchemas";
 import { showDeveloperSettings } from "../../lib/developerSettings";
 import { useTourNavigation } from "../Onboarding/useTourNavigation";
 import { availableJourneys } from "../Onboarding/journeys/registry";
-import { inboxPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, workflowsPath } from "@/lib/paths";
+import { inboxPath, phonePath, runsPath, sandboxesPath, settingsPath, usageBillingPath, workflowsPath } from "@/lib/paths";
 import { orgFreePath } from "@/lib/paths/org";
 import { openProjectSwitcher } from "@/lib/projectSwitcher";
 
@@ -202,6 +203,16 @@ export function CommandPalette({ isOpen, onClose, inWorkspace, disabledCommands 
         keywords: ["approval", "question", "waiting", "needs you", "notifications"],
         available: !isAt("/inbox"),
         action: () => navigate({ to: inboxPath() }),
+      },
+      {
+        id: "phone",
+        title: "Phone",
+        description: "Call Reliant, and your phone chats",
+        icon: <Phone className="w-4 h-4" />,
+        category: "navigation",
+        keywords: ["call", "voice", "talk"],
+        available: !isAt("/phone"),
+        action: () => navigate({ to: phonePath() }),
       },
       {
         id: "runs",

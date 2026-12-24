@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The call UI end to end inside the page: the composer's mic starts a call,
+ * The call UI end to end inside the page: a call starts,
  * the composer becomes its call bar, what is said shows as chat messages, the
  * away bar stands in when the call's chat is not on screen, and every spoken
  * turn is saved with AppendVoiceTranscript, never SendMessage. Only the
@@ -48,8 +48,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("../voiceCallRuntime", () => ({}));
 const approvals: { pending: unknown[] } = { pending: [] };
 vi.mock("../../../hooks/approval-queries", () => ({ usePendingApprovals: () => ({ data: { approvals: approvals.pending } }) }));
-const chatCache: Record<string, { title: string; orgId?: string; visibility?: ResourceVisibility; workflowState?: WorkflowState }> = {};
-const messageCache: Record<string, unknown[]> = {};
+const chatCache: Record<string, { title: string; orgId?: string; phoneChat?: boolean; visibility?: ResourceVisibility; workflowState?: WorkflowState }> = {};
 const resolveChat = vi.fn(async (id: string) => chatCache[id]);
 vi.mock("../../../hooks/chat-queries", () => ({
   getChatFromCache: (id: string) => chatCache[id],
@@ -57,7 +56,6 @@ vi.mock("../../../hooks/chat-queries", () => ({
   useChat: (id?: string) => ({ data: id ? chatCache[id] : undefined }),
 }));
 vi.mock("../../../hooks/useOrgs", () => ({ useActiveOrg: () => ({ orgs: [{ id: "o1", name: "Acme" }] }) }));
-vi.mock("../../../hooks/message-queries", () => ({ getMessagesFromCache: (id: string) => messageCache[id] ?? [] }));
 const openChat = vi.fn();
 vi.mock("../../../store/openChat", () => ({ openChat }));
 
@@ -163,7 +161,17 @@ function renderCall(props: Parameters<typeof screenFor>[0] = {}) {
 
 const rows = () => screen.queryAllByRole("listitem").map((li) => li.textContent);
 
-async function goLive(h: ReturnType<typeof harness>, begin: () => void = () => fireEvent.click(screen.getByTestId("voice-mic-button"))) {
+/** As the Phone row and page start one (components/Phone/usePhoneCall). */
+function callFromPhone(): void {
+  act(() => void useVoiceCallStore.getState().start({ projectId: "p1", projectName: "landing" }));
+}
+
+/** A phone chat's own button. */
+function callAgain(): void {
+  fireEvent.click(screen.getByTestId("voice-mic-button"));
+}
+
+async function goLive(h: ReturnType<typeof harness>, begin: () => void = callFromPhone) {
   begin();
   await act(flush);
   const ws = h.sockets[0];
@@ -182,7 +190,6 @@ beforeEach(() => {
   resolveChat.mockReset();
   resolveChat.mockImplementation(async (id) => chatCache[id]);
   for (const k of Object.keys(chatCache)) delete chatCache[k];
-  for (const k of Object.keys(messageCache)) delete messageCache[k];
   navigate.mockReset();
   openChat.mockReset();
   page.pathname = "/";
@@ -195,7 +202,7 @@ afterEach(() => {
   configureVoiceCall(null);
 });
 
-/** Starts a call the way only the store can now: the mic starts none in an ordinary or a general chat (VoiceMicButton.tsx). */
+/** Starts a call the way only the store can now: nothing in the app starts one in an ordinary chat. */
 function startInStore(opts: { projectId?: string; chatId?: string; ordinary?: boolean }) {
   act(() => {
     void useVoiceCallStore.getState().start({
@@ -208,7 +215,6 @@ function startInStore(opts: { projectId?: string; chatId?: string; ordinary?: bo
   });
 }
 
-// General calls are kept in the store until calls get their own place; no mic starts one.
 describe("general voice calls", () => {
   it("creates a projectless general conversation in the captured organization", async () => {
     const h = harness();
@@ -342,17 +348,18 @@ describe("general voice calls", () => {
 });
 
 describe("the call UI", () => {
-  it("the mic is hidden when this app has no control plane", () => {
+  it("a phone chat has no Call again when this app has no control plane", () => {
     harness({ url: null });
-    renderCall();
+    chatCache[CHAT] = { title: "Fix the deploy", phoneChat: true };
+    renderCall({ chatId: CHAT });
     expect(screen.queryByTestId("voice-mic-button")).toBeNull();
   });
 
-  it("starts from the composer's mic: the composer is the call bar at once, a new voice chat is made in the project and opened; Hang up ends it", async () => {
+  it("a new call: a new chat's composer is the call bar at once, the call's chat is made in the project and opened; Hang up ends it", async () => {
     const h = harness();
-    chatCache[CHAT] = { title: "Voice call" };
+    chatCache[CHAT] = { title: "Voice call", phoneChat: true };
     const view = renderCall();
-    fireEvent.click(screen.getByTestId("voice-mic-button"));
+    callFromPhone();
     // On the tap, before anything has answered.
     expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Connecting…");
     expect(screen.queryByTestId("voice-mic-button")).toBeNull();
@@ -360,7 +367,7 @@ describe("the call UI", () => {
     expect(h.chat.startChat).toHaveBeenCalledTimes(1);
     expect((h.chat.startChat.mock.calls[0] as unknown as [{ projectId: string }])[0].projectId).toBe("p1");
     expect(h.watched).toEqual([CHAT]);
-    await waitFor(() => expect(openChat).toHaveBeenCalledWith({ title: "Voice call" }));
+    await waitFor(() => expect(openChat).toHaveBeenCalledWith({ title: "Voice call", phoneChat: true }));
 
     view.show({ chatId: CHAT });
     act(() => {
@@ -382,97 +389,45 @@ describe("the call UI", () => {
     expect(screen.getByTestId("voice-mic-button")).toBeEnabled();
   });
 
-  it("from a voice chat, the mic continues it: no new chat, and the front agent hears the earlier turns", async () => {
+  it("from a phone chat, Call again continues it: no new chat, and the front agent hears the earlier turns", async () => {
     const h = harness();
-    chatCache[CHAT] = { title: "Voice call · Dec 21, 9:05 AM" };
+    chatCache[CHAT] = { title: "Fix the deploy", phoneChat: true };
     h.chat.listMessages.mockImplementation(async () =>
       create(ListMessagesResponseSchema, {
         messages: [create(MessageSchema, { seq: 1n, thread: CHAT, role: 1, displayStyle: DisplayStyle.TRANSCRIPT, contentBlocks: [{ type: 1, content: "Start the deploy" }] })],
       }),
     );
     renderCall({ chatId: CHAT });
-    const ws = await goLive(h);
+    const ws = await goLive(h, callAgain);
     expect(h.chat.startChat).not.toHaveBeenCalled();
     const settings = ws.json().find((m) => m.type === "settings");
     expect(settings?.prompt).toContain("You: Start the deploy");
   });
 
-  describe("from a chat begun by typing", () => {
-    const own = "chat-9";
-    beforeEach(() => {
-      chatCache[own] = { title: "Fix the build", orgId: "o1" };
-    });
-
-    it("the mic says it starts a new chat, and does: a new voice chat in the project, the typed chat left alone", async () => {
-      const h = harness();
-      chatCache[CHAT] = { title: "Voice call" };
-      renderCall({ chatId: own });
-      expect(screen.getByRole("button", { name: "Start a voice call in a new chat" })).toBeEnabled();
-      const ws = await goLive(h);
-      expect(h.chat.startChat).toHaveBeenCalledTimes(1);
-      expect((h.chat.startChat.mock.calls[0] as unknown as [{ projectId: string }])[0].projectId).toBe("p1");
-      expect(h.watched).toEqual([CHAT]);
-      expect(h.chat.getChat).not.toHaveBeenCalled();
-      expect(useVoiceCallStore.getState()).toMatchObject({ chatId: CHAT, ordinary: false, originChatId: own });
-      expect(String(ws.json().find((m) => m.type === "settings")?.prompt)).not.toContain("the chat's agent does the work");
-      act(() => ws.server({ type: "user_turn", turn_id: 1, text: "Which tests fail?" }));
-      await act(async () => { await useVoiceCallStore.getState().hangUp(); });
-      expect(h.appended.map((a) => a.chatId)).toEqual([CHAT]);
-    });
-
-    it("shared with the organization or with people, it asks nothing: the new voice chat is the person's own", async () => {
-      const h = harness();
-      chatCache[own].visibility = ResourceVisibility.ORG;
-      h.audience.mockResolvedValue("people");
-      renderCall({ chatId: own });
-      await goLive(h);
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(h.chat.startChat).toHaveBeenCalledTimes(1);
-      expect(h.audience).not.toHaveBeenCalledWith(own);
-    });
-
-    it("Try again after a refused microphone still starts a new voice chat, never one in the typed chat", async () => {
-      const h = harness();
-      h.audio.refuse = deniedError();
-      renderCall({ chatId: own });
-      fireEvent.click(screen.getByTestId("voice-mic-button"));
-      await act(flush);
-      expect(screen.getByTestId("voice-problem")).toBeInTheDocument();
-      h.audio.refuse = null;
-      fireEvent.click(screen.getByTestId("voice-problem-action"));
-      await act(flush);
-      expect(h.chat.startChat).toHaveBeenCalledTimes(1);
-      expect(h.chat.getChat).not.toHaveBeenCalled();
-      expect(useVoiceCallStore.getState()).toMatchObject({ ordinary: false, originChatId: own });
-    });
-
-    it("a dropped call that comes back stays in its voice chat", async () => {
-      const h = harness();
-      renderCall({ chatId: own });
-      const ws = await goLive(h);
-      act(() => ws.serverClose(1012));
-      await waitFor(() => expect(h.sockets).toHaveLength(2));
-      expect(h.chat.startChat).toHaveBeenCalledTimes(1);
-      expect(useVoiceCallStore.getState()).toMatchObject({ chatId: CHAT, ordinary: false });
-    });
-  });
-
-  it("in a new chat the mic says it starts a new chat", () => {
+  it.each([
+    ["a chat begun by typing", { chatId: "chat-9" }],
+    ["one titled like a call", { chatId: "chat-10" }],
+    ["a new chat", {}],
+  ])("%s has no call button: calls start under Phone", (_what, at) => {
     harness();
-    renderCall();
-    expect(screen.getByRole("button", { name: "Start a voice call in a new chat" })).toBeEnabled();
+    chatCache["chat-9"] = { title: "Fix the build" };
+    chatCache["chat-10"] = { title: "Voice call · Dec 21, 9:05 AM" };
+    renderCall(at);
+    expect(screen.queryByTestId("voice-mic-button")).toBeNull();
   });
 
-  it("with no project the mic says to open one, and starts nothing", () => {
+  it("a general phone chat is called again as one, with no project", async () => {
     const h = harness();
-    render(<VoiceMicButton chatId="chat-9" />);
-    const mic = screen.getByRole("button", { name: "Open a project to start a voice call" });
-    expect(mic).toBeDisabled();
-    fireEvent.click(mic);
-    expect(h.sockets).toHaveLength(0);
+    chatCache[CHAT] = { title: "Stripe fees", phoneChat: true };
+    render(<VoiceMicButton chatId={CHAT} />);
+    callAgain();
+    await act(flush);
+    expect(h.sockets).toHaveLength(1);
+    expect(h.chat.startChat).not.toHaveBeenCalled();
+    expect(useVoiceCallStore.getState()).toMatchObject({ projectId: null, chatId: CHAT });
   });
 
-  // The store still holds a call in an ordinary chat (handOff.ts) until calls get their own place; the mic starts none.
+  // The store still holds a call in an ordinary chat (handOff.ts); nothing in the app starts one.
   describe("a call held in an ordinary chat (the store's)", () => {
     const own = "chat-9";
     const promptOf = (ws: { json(): Array<Record<string, unknown>> }) => String(ws.json().find((m) => m.type === "settings")?.prompt);
@@ -523,30 +478,30 @@ describe("the call UI", () => {
     });
   });
 
-  describe("from a voice chat", () => {
+  describe("from a phone chat", () => {
     const vc = "voice-chat-9";
     const promptOf = (ws: { json(): Array<Record<string, unknown>> }) => String(ws.json().find((m) => m.type === "settings")?.prompt);
     beforeEach(() => {
-      chatCache[vc] = { title: "Voice call · Dec 21, 9:05 AM", orgId: "o1" };
+      chatCache[vc] = { title: "Fix the deploy", orgId: "o1", phoneChat: true };
     });
 
-    it("the mic says it calls in this voice chat; one that is not shared starts at once, in it", async () => {
+    it("one that is not shared starts at once, in it", async () => {
       const h = harness();
       renderCall({ chatId: vc });
-      expect(screen.getByRole("button", { name: "Call in this voice chat" })).toBeEnabled();
-      await goLive(h);
+      expect(screen.getByRole("button", { name: "Call again" })).toBeEnabled();
+      await goLive(h, callAgain);
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(h.chat.startChat).not.toHaveBeenCalled();
       expect(h.watched).toEqual([vc]);
       expect(useVoiceCallStore.getState()).toMatchObject({ chatId: vc, ordinary: false });
     });
 
-    it("one whose agent has not run yet has nowhere to save it: a new voice chat", async () => {
+    it("one whose agent has not run yet has nowhere to save it: a new one", async () => {
       const h = harness();
       chatCache[vc].workflowState = WorkflowState.PENDING;
       renderCall({ chatId: vc });
-      expect(screen.getByRole("button", { name: "Start a voice call in a new chat" })).toBeInTheDocument();
-      await goLive(h);
+      expect(screen.getByRole("button", { name: "Start a call in a new chat" })).toBeInTheDocument();
+      await goLive(h, callAgain);
       expect(h.chat.startChat).toHaveBeenCalledTimes(1);
     });
 
@@ -576,7 +531,7 @@ describe("the call UI", () => {
       expect(promptOf(h.sockets[0])).toContain("Other people can read this chat");
     });
 
-    it("shared with people, or from another device: the server's answer asks too, and a private call is a new voice chat", async () => {
+    it("shared with people, or from another device: the server's answer asks too, and a private call is a new one", async () => {
       const h = harness();
       h.audience.mockResolvedValue("people");
       renderCall({ chatId: vc });
@@ -632,7 +587,7 @@ describe("the call UI", () => {
     it("shared during the call: the bar says so, and still does once it is private again", async () => {
       const h = harness();
       const view = renderCall({ chatId: vc });
-      await goLive(h);
+      await goLive(h, callAgain);
       expect(screen.queryByTestId("voice-call-shared")).toBeNull();
       act(() => useVoiceCallStore.setState({ audience: "org" }));
       expect(screen.getByTestId("voice-call-shared")).toBeInTheDocument();
@@ -700,7 +655,7 @@ describe("the call UI", () => {
     const h = harness();
     chatCache[CHAT] = { title: "Voice call" };
     renderCall({ chatId: CHAT });
-    fireEvent.click(screen.getByTestId("voice-mic-button"));
+    callFromPhone();
     await act(flush);
     const ws = h.sockets[0];
     ws.server({ ...SESSION_EVENT, resumed: false });
@@ -797,7 +752,7 @@ describe("the call UI", () => {
       const made = slowChat(harness());
       // The tap lands on the desktop page a phone loads first, before the hand-off.
       const view = renderCall({ surface: "desktop" });
-      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      callFromPhone();
       await act(flush);
       appMovesTo("/m/chats?general=1");
       page.pathname = "/m/chats";
@@ -824,7 +779,7 @@ describe("the call UI", () => {
     it.each(["desktop", "mobile"] as const)("a person who goes elsewhere before the call's chat exists stays there (%s), with the bar", async (surface) => {
       const made = slowChat(harness());
       const view = renderCall({ surface });
-      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      callFromPhone();
       await act(flush);
       page.pathname = surface === "mobile" ? "/m/chats" : "/inbox";
       view.show({ page: "other" });
@@ -1025,7 +980,7 @@ describe("the call UI", () => {
       expect(h.sockets.every((s) => s.readyState === 3)).toBe(true);
     };
     const tap = async () => {
-      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      callFromPhone();
       await act(flush);
     };
 
@@ -1096,7 +1051,7 @@ describe("the call UI", () => {
     const h = harness();
     h.audio.refuse = deniedError();
     renderCall();
-    fireEvent.click(screen.getByTestId("voice-mic-button"));
+    callFromPhone();
     await act(flush);
     expect(screen.getByTestId("voice-problem")).toHaveTextContent("Reliant can't use your microphone.");
     expect(screen.getByTestId("voice-problem")).toHaveTextContent(/Allow the microphone for this site/);
@@ -1117,7 +1072,7 @@ describe("the call UI", () => {
   ])("a start refused with %s shows its message and what to do", async (code, expected) => {
     const h = harness();
     renderCall();
-    fireEvent.click(screen.getByTestId("voice-mic-button"));
+    callFromPhone();
     await act(flush);
     act(() => h.sockets[0].server({ type: "error", message: `Refused: ${code}`, code }));
     await act(flush);
