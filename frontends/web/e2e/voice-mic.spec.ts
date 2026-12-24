@@ -210,7 +210,7 @@ test('a call from the Phone row takes the microphone from a dictation', async ({
   await server(page, { type: 'final', text: 'Half a thought.' });
   await expect(page.getByTestId('voice-mic-button')).toHaveCount(0);
   await page.getByTestId('nav-phone-call').click();
-  await expect(page.getByTestId('voice-call-bar')).toBeVisible();
+  await expect(page.getByTestId('call-screen')).toBeVisible();
   await expect(page.getByTestId('dictation-bar')).toHaveCount(0);
   await expect(page.getByTestId('dictate-button')).toHaveCount(0);
   await page.getByTestId('voice-hang-up').click();
@@ -234,7 +234,7 @@ test('Phone lists the calls, calls only when asked, with every machine offline, 
   await page.getByTestId('phone-call').click();
   await page.waitForFunction(() => (window as unknown as VoiceWindow).__voice);
   await expect(page).toHaveURL(/shop-chat-voice/);
-  await expect(page.getByTestId('voice-call-bar')).toBeVisible();
+  await expect(page.getByTestId('call-screen')).toBeVisible();
   await expect(page.getByTestId('nav-phone-on-call')).toBeVisible();
   await page.getByTestId('voice-hang-up').click();
   await expect(page.getByTestId('nav-phone-call')).toBeVisible();

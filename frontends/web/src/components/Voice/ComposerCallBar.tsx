@@ -9,14 +9,17 @@
  * A call started from a chat it does not belong to (a new voice chat) shows
  * in the composer it was started from until its own chat is on screen
  * (AwayCallBar opens it).
+ *
+ * On the call's own page the call screen shows all this (CallScreen.tsx): the
+ * bar draws nothing there, but stays, as what says that the call is on screen.
  */
 
 import { useEffect, useLayoutEffect } from "react";
 import { create } from "zustand";
-import { useChat } from "../../hooks/chat-queries";
-import { ResourceVisibility } from "../../gen/reliant/v1/common_pb";
+import { SHARED_TITLE, useCallFacts } from "./callFacts";
 import { CallControls, CallProblemNotice, CallStatus, DismissCall, LevelMeter, RetrySaving, problemOf } from "./callParts";
 import { callActive, useVoiceCallStore, type VoiceCallState } from "./voiceCallStore";
+import { useOnCallScreen } from "./callScreenContext";
 import "./voiceCallRuntime";
 
 /** How many composers show the call now: the away bar shows it when none does. */
@@ -53,12 +56,12 @@ function CallBar({ chatId }: { chatId?: string | null }) {
   }, [here, arrived, setArrived]);
 
   const active = callActive(s.phase);
-  // The app knows at once when the person shares it here; the call learns of the rest from the server.
-  const shared = useChat(s.chatId ?? undefined).data?.visibility === ResourceVisibility.ORG || s.audience !== null;
+  const { shared, notes } = useCallFacts(s);
+  const onScreen = useOnCallScreen();
   const problem = active ? null : problemOf(s);
-  const notes = [s.chatError, s.saveError].filter((n): n is string => !!n);
   const last = s.voice.partial || s.voice.transcript.at(-1)?.text;
 
+  if (onScreen) return <div hidden data-testid="voice-call-marker" data-on-call={active} />;
   return (
     <div className="mb-1 border-b border-border-subtle px-1 pb-2 pt-0.5" data-testid="voice-call-bar" role="region" aria-label="Voice call">
       <div className="flex min-h-[32px] items-center gap-2 touch:min-h-[44px]">
@@ -69,7 +72,7 @@ function CallBar({ chatId }: { chatId?: string | null }) {
             {active && <LevelMeter phase={s.phase} muted={s.voice.muted} />}
             <CallStatus s={s} />
             {active && shared && (
-              <span className="shrink-0 rounded-md bg-foreground/5 px-1.5 py-0.5 text-meta text-muted-foreground" title="Other people can read this chat and what is said on the call" data-testid="voice-call-shared">
+              <span className="shrink-0 rounded-md bg-foreground/5 px-1.5 py-0.5 text-meta text-muted-foreground" title={SHARED_TITLE} data-testid="voice-call-shared">
                 Shared
               </span>
             )}

@@ -11,7 +11,8 @@
  * shared with the organization.
  *
  * The voice agent's `spawn` starts a sub-agent that keeps running; its
- * `spawn_send` makes that sub-agent ask for approval of a push.
+ * `spawn_send` makes that sub-agent ask for approval of a push, or, told to
+ * ask, a question. Both can be answered.
  */
 import { create, toJson, type MessageInitShape } from "@bufbuild/protobuf";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
@@ -23,6 +24,7 @@ import {
 } from "@/gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import { LightToolClass, LightToolRunner, LightToolService } from "@/gen/reliant/v1/light_tool_pb";
+import { QuestionService } from "@/gen/reliant/v1/question_pb";
 import { SharingService } from "@/gen/reliant/v1/sharing_pb";
 import { ChatStreamEventSchema, ChatUpdateType, type ChatStreamEvent, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
 
@@ -44,6 +46,7 @@ export function voiceChatPack() {
   const open = new Map<(e: ChatStreamEvent) => void, string>();
   let spawned = false;
   let approving = false;
+  let asking = false;
   let sequence = 0;
 
   /** How many messages calls added to the shop's other chats. */
@@ -98,6 +101,10 @@ export function voiceChatPack() {
     id: "appr-voice", chatId: VOICE_CHAT_ID, approvalType: ApprovalType.WORKFLOW_STEP, entityId: "evt-voice", status: ApprovalStatus.PENDING, title: "Approve tool execution?",
     createdAt: new Date(demoNow()).toISOString(), workflowId: AGENT, threadId: AGENT,
   });
+  const question = () => ({
+    questionId: "q-voice", chatId: VOICE_CHAT_ID, workflowId: AGENT, threadId: AGENT, stepId: "agent", status: "pending", createdAt: new Date(demoNow()).toISOString(), async: false, toolCallId: "vo-ask",
+    metadata: JSON.stringify({ type: "ask_user", questions: [{ question: "When does a code stop working?", options: [{ label: "At the end of its last day" }, { label: "At the start of its last day" }] }] }),
+  });
   /** The sub-agent's own thread: it stopped before a push. */
   const agentMessages = () => [
     create(MessageSchema, {
@@ -147,6 +154,14 @@ export function voiceChatPack() {
             { type: ContentBlockType.TOOL_CALL, toolCallId: "vo1", toolName: "spawn", input: JSON.stringify({ title: AGENT_TITLE, preset: "general", prompt: "Write a test for expired discount codes." }), childWorkflowId: AGENT },
             { type: ContentBlockType.TOOL_RESULT, toolCallId: "vo1", toolName: "spawn", content: `Spawned "${AGENT_TITLE}" as agent_id: ${AGENT} (status: running)`, isError: false },
           ]);
+        } else if (content.includes("`spawn_send`") && content.includes("Ask me")) {
+          asking = true;
+          add(MessageRole.ASSISTANT, [
+            { type: ContentBlockType.TOOL_CALL, toolCallId: "vo3", toolName: "spawn_send", input: "{}" },
+            { type: ContentBlockType.TOOL_RESULT, toolCallId: "vo3", toolName: "spawn_send", content: "Sent.", isError: false },
+          ]);
+          const q = question();
+          emit(ChatUpdateType.QUESTION, q.questionId, { question_id: q.questionId, chat_id: q.chatId, workflow_id: q.workflowId, thread_id: q.threadId, step_id: q.stepId, status: q.status, metadata: q.metadata, async: false, tool_call_id: q.toolCallId });
         } else if (content.includes("`spawn_send`")) {
           approving = true;
           emit(ChatUpdateType.REFETCH, VOICE_CHAT_ID, {});
@@ -199,7 +214,22 @@ export function voiceChatPack() {
       }),
       runLightTool: () => ({ content: "One message.", class: LightToolClass.UNTRUSTED_READ }),
     }),
+    ...serve(QuestionService, {
+      listPendingQuestions: (req) => (req.chatId === VOICE_CHAT_ID ? { questions: asking ? [question()] : [] } : other(`${QuestionService.typeName}/ListPendingQuestions`, req)),
+      resolveQuestion: () => {
+        asking = false;
+        return {};
+      },
+    }),
     ...serve(ApprovalService, {
+      approve: () => {
+        approving = false;
+        return {};
+      },
+      deny: () => {
+        approving = false;
+        return {};
+      },
       listApprovalsByChat: (req) =>
         mine(req) ? { approvals: approving ? [approval()] : [], total: approving ? 1 : 0 } : other(`${ApprovalService.typeName}/ListApprovalsByChat`, req),
     }),
