@@ -34,7 +34,7 @@ import { TranscriptWriter, type TranscriptTurnInput } from "../transcriptWriter"
 import { configureVoiceCall, resetVoiceCallForTests, typeOnCall, useVoiceCallStore, type VoiceCallDeps } from "../voiceCallStore";
 import type { VoiceChatClients } from "../voiceChat";
 import { initialVoiceState } from "../voiceSession";
-import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory } from "./fakes";
+import { FakeAudio, SESSION_EVENT, deniedError, flush, socketFactory, type FakeSocket } from "./fakes";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
 import { resetSessionOwnerForTests, setSessionOwner } from "../../../lib/auth/sessionOwner";
 import type { Message } from "../../../types/chat";
@@ -910,7 +910,7 @@ describe("the call UI", () => {
     expect(h.chat.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("retains a failed hang-up write across dismissal and call replacement, then retries the same turns", async () => {
+  it("retains a failed hang-up write across dismissal, then retries the same turns", async () => {
     const h = harness();
     const attempts: TranscriptTurnInput[][] = [];
     let failing = true;
@@ -925,11 +925,6 @@ describe("the call UI", () => {
     expect(useVoiceCallStore.getState().saveError).toContain("offline");
     act(() => useVoiceCallStore.getState().dismiss());
     expect(useVoiceCallStore.getState().phase).toBe("ended");
-    await act(async () => {
-      await useVoiceCallStore.getState().start({ projectId: "other", projectName: "other" });
-      await useVoiceCallStore.getState().retry();
-    });
-    expect(h.sockets).toHaveLength(1);
     failing = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry saving" }));
     await act(flush);
@@ -940,6 +935,161 @@ describe("the call UI", () => {
     expect(useVoiceCallStore.getState().saveError).toBeNull();
     act(() => useVoiceCallStore.getState().dismiss());
     expect(useVoiceCallStore.getState().phase).toBe("idle");
+  });
+
+  describe("a call right after another whose words are not saved yet", () => {
+    const say = (ws: FakeSocket, text: string) => act(() => ws.server({ type: "user_turn", turn_id: 2, text, eager: false }));
+    const hangUp = async () => {
+      fireEvent.click(screen.getByTestId("voice-hang-up"));
+      await act(flush);
+    };
+    const saved = (h: ReturnType<typeof harness>) => h.appended.map((a) => [a.chatId, a.turns.map((t) => t.text).join(" ")]);
+    const start = async (h: ReturnType<typeof harness>, n: number, opts: { continueChatId?: string } = {}) => {
+      act(() => void useVoiceCallStore.getState().start({ projectId: "p1", projectName: "landing", ...opts }));
+      await act(flush);
+      expect(h.sockets).toHaveLength(n);
+      act(() => {
+        h.sockets[n - 1].server(SESSION_EVENT);
+        h.sockets[n - 1].server({ type: "ready" });
+      });
+      await act(flush);
+      return h.sockets[n - 1];
+    };
+
+    it("starts at once while the first call's chat is still being made; each one's words go to its own chat", async () => {
+      const h = harness();
+      let made!: (res: StartChatResponse) => void;
+      h.chat.startChat.mockImplementationOnce(() => new Promise((resolve) => { made = resolve; }));
+      h.chat.startChat.mockImplementationOnce(async () => create(StartChatResponseSchema, { chat: create(ChatSchema, { id: "second" }) }));
+      renderCall();
+      say(await goLive(h), "First call.");
+      await hangUp();
+      expect(useVoiceCallStore.getState().saving).toBe(true);
+
+      const second = await start(h, 2);
+      expect(useVoiceCallStore.getState()).toMatchObject({ phase: "live", chatId: "second", earlierUnsaved: 1 });
+      say(second, "Second call.");
+      await act(async () => made(create(StartChatResponseSchema, { chat: create(ChatSchema, { id: "first" }) })));
+      await act(flush);
+      expect(useVoiceCallStore.getState()).toMatchObject({ chatId: "second", earlierUnsaved: 0 });
+      await hangUp();
+      await act(flush);
+      expect(saved(h)).toEqual([["first", "First call."], ["second", "Second call."]]);
+    });
+
+    it("goes on trying to save the first call, and makes its chat again when that had failed", async () => {
+      const h = harness();
+      h.chat.startChat.mockRejectedValueOnce(new Error("no machine"));
+      renderCall();
+      say(await goLive(h), "First call.");
+      await hangUp();
+      h.chat.startChat.mockImplementationOnce(async () => create(StartChatResponseSchema, { chat: create(ChatSchema, { id: "second" }) }));
+      h.chat.startChat.mockImplementationOnce(async () => create(StartChatResponseSchema, { chat: create(ChatSchema, { id: "first" }) }));
+      await start(h, 2);
+      await act(flush);
+      expect(saved(h).flat()).toContain("First call.");
+      expect(useVoiceCallStore.getState().earlierUnsaved).toBe(0);
+    });
+
+    it("called again in the same chat, the first call's words are saved before the second's", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const h = harness();
+        const append = h.deps.transcriptSink.append;
+        let failing = true;
+        h.deps.transcriptSink.append = (chat, turns) => (failing ? Promise.reject(new Error("offline")) : append(chat, turns));
+        renderCall();
+        say(await goLive(h), "First call.");
+        await hangUp();
+        say(await start(h, 2, { continueChatId: CHAT }), "Second call.");
+        await act(() => vi.advanceTimersByTimeAsync(2_000));
+        failing = false;
+        await act(() => vi.advanceTimersByTimeAsync(60_000));
+        expect(saved(h)).toEqual([[CHAT, "First call."], [CHAT, "Second call."]]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("Hang up ends the call at once, whatever else is still going on", () => {
+    const never = () => new Promise<never>(() => undefined);
+    const hangsUp = async (h: ReturnType<typeof harness>) => {
+      const button = screen.getByTestId("voice-hang-up");
+      expect(button).toBeEnabled();
+      fireEvent.click(button);
+      expect(useVoiceCallStore.getState().phase).toBe("ended");
+      expect(h.audio.onFrame).toBeNull();
+      await act(flush);
+      expect(h.audio.onFrame).toBeNull();
+      expect(h.sockets.every((s) => s.readyState === 3)).toBe(true);
+    };
+    const tap = async () => {
+      fireEvent.click(screen.getByTestId("voice-mic-button"));
+      await act(flush);
+    };
+
+    it("the browser asks for the microphone", async () => {
+      const h = harness();
+      let allow = () => {};
+      const capture = h.audio.startCapture.bind(h.audio);
+      h.audio.startCapture = async (onFrame) => {
+        await new Promise<void>((resolve) => { allow = resolve; });
+        await capture(onFrame);
+      };
+      renderCall();
+      await tap();
+      fireEvent.click(screen.getByTestId("voice-hang-up"));
+      expect(useVoiceCallStore.getState().phase).toBe("ended");
+      await act(async () => allow());
+      await act(flush);
+      expect(h.audio.onFrame).toBeNull();
+      expect(h.sockets).toHaveLength(0);
+    });
+
+    it("the sign-in is being read, or the server has not answered", async () => {
+      const h = harness();
+      h.deps.protocols = never;
+      renderCall();
+      await tap();
+      await hangsUp(h);
+      act(() => useVoiceCallStore.getState().dismiss());
+      h.deps.protocols = async () => ["bearer", "t"];
+      await tap();
+      expect(useVoiceCallStore.getState().phase).toBe("starting");
+      await hangsUp(h);
+    });
+
+    it("the machine is offline: the chat is not made, no tool list comes", async () => {
+      const h = harness();
+      h.chat.startChat.mockImplementation(never);
+      renderCall();
+      await tap();
+      await hangsUp(h);
+    });
+
+    it("an approval waits, and a request to the chat hangs", async () => {
+      const h = harness();
+      renderCall();
+      await goLive(h);
+      h.chat.sendMessage.mockImplementation(never);
+      h.deps.transcriptSink.append = never;
+      act(() => {
+        h.sockets[0].server({ type: "user_turn", turn_id: 2, text: "Push it.", eager: false });
+        h.sockets[0].server({ type: "tool_call", turn_id: 2, id: "t1", name: "spawn", arguments: "{}" });
+      });
+      await act(flush);
+      await hangsUp(h);
+    });
+
+    it("it reconnects", async () => {
+      const h = harness();
+      renderCall();
+      await goLive(h);
+      act(() => h.sockets[0].serverClose(1006));
+      expect(useVoiceCallStore.getState().phase).toBe("reconnecting");
+      await hangsUp(h);
+    });
   });
 
   it("a refused microphone says how to allow it, creates nothing, and offers to try again", async () => {
