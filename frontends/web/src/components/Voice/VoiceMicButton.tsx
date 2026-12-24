@@ -29,6 +29,7 @@ import { cn } from "../../lib/utils";
 import { useOpenCallChat } from "./callParts";
 import { useComposerOnCall } from "./ComposerCallBar";
 import { SharedCallNotice, type NoticeAudience } from "./SharedCallNotice";
+import { fetchMicrophone, prepareMicrophone } from "./microphone";
 import { isVoiceChat } from "./voiceChat";
 import { callActive, chatAudience, useVoiceCallStore, voiceAvailable } from "./voiceCallStore";
 import "./voiceCallRuntime";
@@ -60,7 +61,11 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
       composerOf.current = null;
     };
   }, [chatId]);
-  if (here || !voiceAvailable()) return null;
+  const canCall = voiceAvailable();
+  useEffect(() => {
+    if (canCall && !onCall) fetchMicrophone();
+  }, [canCall, onCall]);
+  if (here || !canCall) return null;
 
   const chat = chatId ? getChatFromCache(chatId) : undefined;
   /** The call continues this chat: a voice chat whose agent has run (one that has not has nowhere to save what is said). */
@@ -101,12 +106,19 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
     else startCall({ inChat: true });
   };
 
+  const aboutToCall = () => {
+    if (!onCall && projectId) prepareMicrophone();
+  };
+
   return (
     <>
       <Tooltip content={label} side="top" delay={300} triggerClassName="inline-flex">
         <button
           type="button"
           onClick={() => void onClick()}
+          onPointerEnter={aboutToCall}
+          onPointerDown={aboutToCall}
+          onFocus={aboutToCall}
           aria-busy={asking}
           disabled={!onCall && !projectId}
           aria-label={label}

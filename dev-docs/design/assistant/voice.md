@@ -148,6 +148,7 @@ model finishes.
 |---|---|
 | `voiceProtocol.ts` | The wire: events, `settings`, the session URL, error codes and end reasons |
 | `audio.ts` | Mic capture (echo cancellation on: barge-in depends on it) and gapless playback |
+| `microphone.ts`, `micProcessor.ts` | Reads the mic's samples off the page's own thread, so a busy page loses none |
 | `voiceSession.ts` | One call: opens the mic first, then the socket; plays audio and reveals each reply as it is spoken; mute; runs tool calls; barge-in; reconnects a dropped socket; hands each finished spoken turn, in spoken order, to the transcript |
 | `voiceChat.ts` | The voice chat: created or continued at call start; relays the spawn tools; turns reports, questions and approvals into spoken updates |
 | `lightTools.ts` | The server's tool list: who runs each tool, and what is withheld after untrusted text |
@@ -611,8 +612,13 @@ still open (#5436).
   delegate per project.)
 - **One call per user** (`concurrent_limit`), and one per app: the mic in
   another chat during a call returns to the call instead of starting one.
-- **Mic capture uses `ScriptProcessorNode`** (deprecated; 64 ms buffers). An
-  AudioWorklet needs a module URL the CSP's worker rules do not cover yet.
+- **In Safari and Firefox a busy page loses words**, and so does a call in Chrome
+  or the desktop app whose microphone module was not loaded a tenth of a second
+  after the mic opened.
+  The mic is then read with a `ScriptProcessorNode`, on the page's own thread
+  (`microphone.ts`), for the whole call: loading the module into a running call
+  can stop its sound. Loading starts when the pointer or the focus comes to the
+  mic button, and on a touch screen when a finger presses it.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.
