@@ -1,0 +1,43 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/d2ccedbe2351.20261224T111048Z/playwright.log
+=== FAIL playwright 1) [chromium] › e2e/call-screen.spec.ts:120:5 › desktop › a call from connecting to hanging up, all of it on one screen  (playwright.log)
+  1) [chromium] › e2e/call-screen.spec.ts:120:5 › desktop › a call from connecting to hanging up, all of it on one screen 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('button', { name: /scroll to bottom/i })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByRole('button', { name: /scroll to bottom/i })
+
+
+      181 |       await transcript.evaluate((el) => el.scrollTo(0, 0));
+      182 |       await expect(page.getByTestId('call-line').filter({ hasText: 'Does checkout handle' })).toBeVisible();
+    > 183 |       await expect(down).toBeVisible();
+          |                          ^
+      184 |       const reading = await transcript.evaluate((el) => el.scrollTop);
+      185 |       await says(page, 20, 'Then fix checkout.');
+      186 |       await page.waitForTimeout(600);
+        at /home/workspace/.cache/main-gate/reliant/rl-gate/playwright/snap/frontends/web/e2e/call-screen.spec.ts:183:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/call-screen-desktop-a-call-b8669--up-all-of-it-on-one-screen-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/call-screen-desktop-a-call-b8669--up-all-of-it-on-one-screen-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/call-screen-desktop-a-call-b8669--up-all-of-it-on-one-screen-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/call-screen-desktop-a-call-b8669--up-all-of-it-on-one-screen-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/call-screen-desktop-a-call-b8669--up-all-of-it-on-one-screen-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
