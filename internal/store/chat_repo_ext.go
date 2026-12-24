@@ -214,12 +214,18 @@ WITH batch AS MATERIALIZED (
       AND EXISTS (
           SELECT 1 FROM trigger_events te
           WHERE te.chat_id = b.id AND te.kind = 'chat.start' AND te.payload->'start'->>'prompt' = ?2
+            AND te.payload->>'message_count' = '1'
+            AND te.payload->>'attachment_count' = '0'
       )
       AND EXISTS (
           SELECT 1
           FROM (SELECT m.id, m.role FROM messages m WHERE m.thread_id = b.workflow_id ORDER BY m.seq LIMIT 1) first
           JOIN message_content_blocks mb ON mb.message_id = first.id
           WHERE first.role = 1 AND mb.block_type = 1 AND mb.content = ?2
+            AND NOT EXISTS (
+                SELECT 1 FROM message_content_blocks extra
+                WHERE extra.message_id = first.id AND extra.id <> mb.id
+            )
       )
     RETURNING c.id
 )

@@ -84,20 +84,32 @@ func (s *Service) ListChats(
 
 	filters.Before, filters.Since = page.before, page.since
 
-	chats, err := s.chatLists().ListChats(ctx, filters)
-	if err != nil {
-		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list chats"))
+	// Fill the page with visible rows, keeping denied rows' scan positions
+	// server-side. Neither the cursor nor the first page's high-water mark
+	// may disclose a chat of an org the caller has left.
+	var chats []*db.Chat
+	for {
+		rows, err := s.chatLists().ListChats(ctx, filters)
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list chats"))
+		}
+		chats = append(chats, authz.Visible(ctx, userID, rows, authz.CanReadChat[*db.Chat])...)
+		if len(chats) > limit || len(rows) < filters.Limit {
+			break
+		}
+		last := rows[len(rows)-1]
+		cursor := &core.ChatCursor{LastActive: last.LastActive, ChatID: last.ID}
+		if page.since != nil {
+			filters.Since = cursor
+		} else {
+			filters.Before = cursor
+		}
 	}
 	more := len(chats) > limit
 	if more {
 		chats = chats[:limit]
 	}
-	// Cut from the rows as read, before the visibility filter: a page whose
-	// rows are all denied is short, never the end of the list.
 	next := page.next(chats, more)
-	// The store lists what the caller owns; a chat of an org they have left
-	// is not theirs to see, named org or not (GetChat refuses it too).
-	chats = authz.Visible(ctx, userID, chats, authz.CanReadChat[*db.Chat])
 
 	// The background reconciler repairs stale DB status against Temporal.
 	protoChats := make([]*reliantv1.Chat, len(chats))

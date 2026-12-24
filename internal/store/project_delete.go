@@ -8,6 +8,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/uptrace/bun/dialect/pgdialect"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // Deleting a project, a bounded piece at a time.
@@ -25,7 +27,8 @@ import (
 //
 // So the project's contents go first, in batches that are each their own short
 // transaction and never touch the project's row, and the project row goes
-// last, when the cascade left to it is small.
+// last, when the cascade left to it is small. (Between batches a purge stamps
+// its claim on the row, in a transaction of its own: ProjectPurgeHold.)
 //
 // # Batches are bounded by rows, not only by chats
 //
@@ -261,7 +264,7 @@ const deleteChatsSQL = `DELETE FROM chats WHERE id = ANY(?0)`
 // batch into it. A failure leaves the project with whatever was not yet
 // removed; calling it again resumes.
 func DeleteUserProject(ctx context.Context, db orm.Context, id, userID string) error {
-	return deleteUserProject(ctx, db, id, userID, defaultProjectDeleteSizes)
+	return deleteUserProject(ctx, db, id, userID, nil, defaultProjectDeleteSizes)
 }
 
 // projectDeleteSizes is how much each kind of batch removes: the defaults
@@ -281,12 +284,17 @@ var defaultProjectDeleteSizes = projectDeleteSizes{
 	rows:      projectThinRowSlice,
 }
 
-func deleteUserProject(ctx context.Context, db orm.Context, id, userID string, sizes projectDeleteSizes) error {
+// deleteUserProject deletes the project for DeleteUserProject, or, with a hold,
+// for the purge that claimed it.
+func deleteUserProject(ctx context.Context, db orm.Context, id, userID string, hold *ProjectPurgeHold, sizes projectDeleteSizes) error {
 	var owned bool
 	if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM projects WHERE id = ?0 AND user_id = ?1)`, id, userID).Scan(ctx, &owned); err != nil {
 		return fmt.Errorf("delete project: read the project: %w", err)
 	}
 	if !owned {
+		if hold != nil {
+			return fmt.Errorf("delete project: %w", core.ErrProjectPurgeClaimLost)
+		}
 		return nil
 	}
 	for round := 1; ; round++ {
@@ -296,7 +304,7 @@ func deleteUserProject(ctx context.Context, db orm.Context, id, userID string, s
 		if hook := projectDeleteBeforeFinal.Load(); hook != nil {
 			(*hook)(ctx, id)
 		}
-		deleted, err := deleteProjectRow(ctx, db, id, userID)
+		deleted, err := deleteProjectRow(ctx, db, id, userID, hold)
 		if err != nil {
 			return fmt.Errorf("delete project: %w", err)
 		}
@@ -563,9 +571,17 @@ func thinChats(ctx context.Context, db orm.Context, id string, chats []string, s
 // insert of a chat or worktree takes a key share on it, which conflicts, so
 // one in flight is waited for (and then seen) and one that starts later waits
 // for this transaction and then fails its foreign key.
-func deleteProjectRow(ctx context.Context, db orm.Context, id, userID string) (bool, error) {
+//
+// With a hold, the row is deleted only while the claim is still the purge's: of
+// two purges of one project, one deletes it and the other learns it lost.
+func deleteProjectRow(ctx context.Context, db orm.Context, id, userID string, hold *ProjectPurgeHold) (bool, error) {
 	deleted := false
 	err := projectDeleteBatch(ctx, db, func(ctx context.Context) error {
+		if hold != nil {
+			if err := hold.lockHeld(ctx, db); err != nil {
+				return err
+			}
+		}
 		var locked []string
 		if err := db.Bun().NewRaw(`SELECT id FROM projects WHERE id = ?0 AND user_id = ?1 FOR UPDATE`, id, userID).Scan(ctx, &locked); err != nil {
 			return fmt.Errorf("lock the project: %w", err)

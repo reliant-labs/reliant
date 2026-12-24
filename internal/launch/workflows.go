@@ -943,47 +943,28 @@ func validateResolvedWorkflowTree(ctx context.Context, repo WorkflowResolver, sc
 		}
 	}
 
-	key, keyed := treeVerdictKey(scope, workflowName, wf)
-	if keyed {
-		if cached, ok := treeVerdicts.get(key); ok && cached.holds(loadChild, loadPreset) {
-			return cached.err()
-		}
-	}
-
-	var lookupErr *WorkflowLookupError
-	verdict := newTreeVerdict()
-	validationOpts := &validation.ValidationOptions{
-		WorkflowLoader: func(ref string) (*reliantv1.Workflow, error) {
-			child, err := loadChild(ref)
-			var lookup *WorkflowLookupError
-			if errors.As(err, &lookup) {
-				lookupErr = lookup
-			}
-			verdict.recordChild(ref, child, err)
-			return child, err
-		},
+	opts := validation.ValidationOptions{
+		WorkflowLoader:       loadChild,
+		PresetLoader:         loadPreset,
 		CanonicalWorkflowRef: workflowName,
 	}
-	if loadPreset != nil {
-		validationOpts.PresetLoader = func(name string) (map[string]interface{}, error) {
-			params, err := loadPreset(name)
-			verdict.recordPreset(name, params, err)
-			return params, err
+	var verdict *treeVerdict
+	if key, keyed := runVerdictKey(scope, workflowName, wf); keyed {
+		var err error
+		if verdict, err = treeVerdicts.analyze(ctx, key, wf, opts); err != nil {
+			// The call ended before there was a verdict, which says nothing
+			// about the definition.
+			return &WorkflowLookupError{Err: fmt.Errorf("validate workflow '%s': %w", workflowName, err)}
 		}
+	} else {
+		verdict = analyzeRecorded(wf, opts)
 	}
-
-	result := analyzeTree(wf, validationOpts)
-	if lookupErr != nil {
+	var lookupErr *WorkflowLookupError
+	if errors.As(verdict.lookupErr, &lookupErr) {
 		// A child store outage is not a permanent verdict on the definition.
 		return lookupErr
 	}
-	if result != nil && result.HasErrors() {
-		verdict.reason = fmt.Sprintf("workflow tree validation failed for '%s': %s", workflowName, result.Error())
-	}
-	if keyed && verdict.consistent {
-		treeVerdicts.add(key, verdict)
-	}
-	return verdict.err()
+	return verdict.err(workflowName)
 }
 
 // refuseChatStart refuses a chat start of a workflow whose Chat trigger is

@@ -37,6 +37,7 @@ const HREFS: StatusPageHrefs = {
   maintenance: (id) => `/forge/p/shop/observability/status-page?env=prod&maintenance=${id}`,
   list: "/forge/p/shop/observability/status-page?env=prod",
   dashboards: "/forge/p/shop/observability/dashboards?env=prod",
+  domains: "/forge/p/shop/domains?env=prod",
 };
 
 function Harness({ initialIncident, onOpened = () => {} }: { initialIncident?: string; onOpened?: (id: string) => void }) {
@@ -95,7 +96,11 @@ describe("the page", () => {
     });
     mount(statusFake({ incidents: [published] }));
     const checkout = await screen.findByTestId("status-component-checkout");
-    expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Checkout", "Degraded", "OutageOverridden"]);
+    // The first cell also holds the phone's stacked Measured line (sm:hidden); the Measured column is hidden below sm.
+    expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["CheckoutMeasured: Degraded", "Degraded", "OutageOverridden"]);
+    expect(within(checkout).getByTestId("status-component-measured-stacked")).toHaveClass("sm:hidden", "flex-wrap");
+    expect(within(checkout).getAllByRole("cell")[1]).toHaveClass("hidden", "sm:table-cell");
+    expect(screen.getByRole("columnheader", { name: "Measured" })).toHaveClass("hidden", "sm:table-cell");
     expect(screen.getByTestId("status-overridden-checkout")).toHaveAttribute("href", HREFS.incident("si-1"));
     expect(within(screen.getByTestId("status-component-storefront")).queryByText("Overridden")).toBeNull();
   });
@@ -109,6 +114,11 @@ describe("the page", () => {
     expect(row).toHaveTextContent("Checkout is failing");
     expect(row).toHaveTextContent("Draft");
     expect(row).toHaveTextContent("1 draft to publish");
+    // On a phone the Impact and Started columns are hidden and stack under the name instead.
+    expect(within(row).getByTestId("status-incident-stacked")).toHaveClass("sm:hidden");
+    expect(within(row).getByTestId("status-incident-stacked").textContent).toMatch(/^(Unknown impact|Minor|Major|Critical) · \S/);
+    expect(screen.getByRole("columnheader", { name: "Impact" })).toHaveClass("hidden", "sm:table-cell");
+    expect(screen.getByRole("columnheader", { name: "Started" })).toHaveClass("hidden", "sm:table-cell");
     expect(screen.queryByTestId("status-incident-si-old")).toBeNull();
     await user.click(screen.getByTestId("status-include-resolved"));
     expect(await screen.findByTestId("status-incident-si-old")).toHaveTextContent("Resolved");

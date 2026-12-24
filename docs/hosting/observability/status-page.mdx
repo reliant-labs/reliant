@@ -1,18 +1,18 @@
 ---
 title: "Declare a status page for your app's users"
 sidebarTitle: "Status page"
-description: "forge.StatusPage turns an environment's uptime checks into public components, and forge/pkg/statuspage renders the forge.status/v1 document to HTML, an Atom feed and JSON. Opt-in; what is declared, what is never public, and what is not built yet."
+description: "forge.StatusPage turns an environment's uptime checks into public components, and forge/pkg/statuspage renders the forge.status/v1 document to HTML, an Atom feed and JSON. Opt-in; what is declared, how a person makes it public from the console, and what is never public."
 keywords: ["forge status page", "forge.StatusPage", "uptime checks", "statuspage render", "forge.status/v1"]
 ---
 
-{/* verified: 2026-11-27 · sources: forge v1.12.0 kcl/schema.k (StatusPage), pkg/statuspage (doc.go, document.go, render.go, state.go), skills observability/status-page and observability/uptime; control-plane docs/observability/status-page.md (the platform's own page, cp main after v1.33.0); rendered on forge main */}
+{/* verified: 2026-12-23 · sources: forge v1.12.0 kcl/schema.k (StatusPage), pkg/statuspage (doc.go, document.go, render.go, state.go), skills observability/status-page and observability/uptime; control-plane docs/observability/status-page.md (the platform's own page, cp main after v1.33.0); control-plane services/status/v1/status.proto (PUBLISHING, StatusPagePublication) and services/domain/v1/domain.proto (the @status target); reliant frontends/web StatusPage/VisibilityCard.tsx; rendered on forge main */}
 
 A status page tells your app's users whether it works: one row per component, its current state, 90 days of daily availability, and the incidents and maintenance you have announced. Forge builds it from the [uptime checks](#where-the-checks-come-from) the platform already runs against your environment, so there is no second monitor to set up.
 
 A status page is **opt-in**. An environment that does not declare `forge.StatusPage` gets no page: nothing is rendered, recorded or published, and no scaffold adds one. It needs forge v1.12.0 or later.
 
 <Warning>
-**What exists today.** The declaration, the validation and the renderer are in forge v1.12.0. Hosting a public page for your own app on Reliant is not built yet: publishing a page, publishing incidents and maintenance, and serving it from a hostname of yours are control-plane work that has not shipped. Reliant's own page, [status.reliantlabs.io](https://status.reliantlabs.io), runs on the same document format. What you can do now is declare the components, read them from `forge env shape`, and render the page yourself from a document you fill in.
+**Publishing is rolling out.** Every environment that declares a page has a private one in the console today, with its incidents and maintenance. Making it public is turned on per control plane: until it is on for yours, the console's **Uptime & Status page** says "Publishing isn't available on this control plane yet" and the page stays private. Reliant's own page, [status.reliantlabs.io](https://status.reliantlabs.io), runs on the same document format.
 </Warning>
 
 ## Where the checks come from
@@ -61,9 +61,34 @@ The other rules are limits: 1 to 50 components with unique names of up to 64 cha
 
 Check the result with `forge env shape prod --json`. The resolved page is recorded in the release shape as `status_page`, with each component's checks sorted and the components in the order you wrote them.
 
-## Declaring a page does not publish it
+## Declaring a page does not make it public
 
-The declaration holds what the page says. It does not hold whether the page is public. Going public is a separate, audited step taken by a person in the control plane, like binding a domain, so rolling back a release can neither publish nor unpublish a page. Incidents, maintenance windows and their updates are live control-plane state too, written by people, which an agent may draft but not publish.
+The declaration holds what the page says. It does not hold whether the page is public. Going public is a separate, audited step taken by a person in the control plane, like binding a domain, so rolling back a release can neither make a page public nor make it private. Incidents, maintenance windows and their updates are live control-plane state too, written by people, which an agent may draft but not publish.
+
+## Publish the page
+
+Open **Observability › Uptime & Status page** in the console with the environment selected. The card at the top says who can see the page:
+
+| The card says | What it means |
+|---|---|
+| **Private** | Only people in your organization can see it. Nothing is written anywhere. |
+| **Publishing, not live yet** | Someone made it public, and Reliant is writing it. Nobody outside your organization can open it until the card says Public, usually within a minute. |
+| **Public** | Anyone can open it, at the address shown, and at the others under "Also at". |
+| **Being taken offline** | Someone made it private (Unpublish…). It may still open for about a minute, until Reliant removes it. |
+
+If the card says **Publishing isn't available on this control plane yet**, the page stays private and can't be made public or served from a custom domain until publishing is switched on; Preview still shows exactly what it would say.
+
+**Preview** shows exactly the page Reliant would write now, private or not. **Publish…** lists what becomes public (the page's title and links, each component's name, description, current state and up to 90 days of daily uptime, and every incident and maintenance update already published) and what never does (drafts, hidden updates, who wrote anything, your checks and the addresses they test, errors, response times and alerts). Making the page public needs the `status:publish` permission and a person signed in to the console in a browser: a CLI login, a token, or an agent acting for you cannot.
+
+Your organization gets one public status page free. Publishing a second needs Reliant Cloud billing, and the console links to where you set it up.
+
+**Unpublish…** (in the card's ⋯ menu) takes the page offline within about a minute. Its addresses are kept, so making it public again brings it back at the same place, with no new domain setup. If the environment's current release no longer declares a page, a public page stays public, built from the last declaration; once you unpublish it, it can't be made public again until a release declares one.
+
+A public page is rewritten every few minutes. If Reliant can't update it, the card says so, and 12 minutes after its last update the page tells visitors "Status unavailable" instead of showing words that may be stale.
+
+### Serve it from your own domain
+
+In **Configure › Domains**, add or edit a domain and choose **Status page** as its target in the environment. The option appears for an environment whose release declares a page, once publishing is on for your control plane. The domain starts serving the page once the page is public. A domain that is already live keeps serving its current site until then.
 
 ## States a component can be in
 
@@ -110,7 +135,7 @@ The document is an allowlist, and a test pins its fields so none can become publ
 
 ## Limits to plan around
 
-Probes run from one region, the platform's own cluster, so a check cannot tell a regional network problem from an outage. A page served by the same platform as your hosted app goes down with it if the platform's static hosting is down. Both are properties of the first version, and the second is a reason to host the page somewhere independent once publishing ships.
+Probes run from one region, the platform's own cluster, so a check cannot tell a regional network problem from an outage. A page served by the same platform as your hosted app goes down with it if the platform's static hosting is down. Both are properties of the first version.
 
 ## Related topics
 
