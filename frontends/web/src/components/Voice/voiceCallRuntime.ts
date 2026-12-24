@@ -29,6 +29,7 @@ import { trackEvent } from "../../lib/analytics";
 import { applyApprovalUpdate } from "../../hooks/approval-queries";
 import { connectClient, controlPlaneBaseUrl } from "../../lib/connect";
 import { logger } from "../../lib/logger";
+import { getOrgScope } from "../../lib/orgScope";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { pageActivity, streamPageEnvironment } from "../../lib/pageActivity";
 import { TRANSCRIPT_TOOL_BODIES } from "../../lib/toolBodies";
@@ -131,6 +132,11 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     keepAwake,
     orgId: requestOrgId,
     thinkTag: "fast",
+    generalOrg: () => {
+      const scope = getOrgScope();
+      if (!scope.ready || !scope.orgId) throw scope.error ?? new Error("Your organization is not available yet. Try again.");
+      return scope.orgId;
+    },
   };
 }
 

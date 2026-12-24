@@ -32,21 +32,6 @@ func (s *Service) DaemonStatus(daemonID string) (lastActive time.Time, daemonTyp
 	return conn.lastActivity, conn.daemonType, true
 }
 
-// TouchDaemonsForUser bumps lastActivity on every daemon connection currently
-// held for the given user. Used by the cross-process activity ping (the
-// control-plane LLM proxy publishes a NATS message when it forwards a call so
-// the daemon's status query reflects real usage, not just heartbeat cadence).
-func (s *Service) TouchDaemonsForUser(userID string) {
-	now := time.Now().UTC()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, daemonID := range s.userDaemons[userID] {
-		if conn, ok := s.connections[daemonID]; ok {
-			conn.lastActivity = now
-		}
-	}
-}
-
 // publishDaemonHeartbeat publishes an ephemeral daemon heartbeat event
 // through the UserUpdateHub so the frontend knows the daemon is alive.
 // This is NOT persisted to the database — it's a fire-and-forget notification.

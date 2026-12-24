@@ -69,7 +69,11 @@ func (f *fakeStore) ListWorktreesForReclaim(context.Context) ([]*core.ReclaimCan
 	defer f.mu.Unlock()
 	var out []*core.ReclaimCandidate
 	for _, id := range f.order {
-		out = append(out, f.rows[id])
+		// A read, as the database gives: a row asked of two machines is
+		// written by one's answer while the other's is still described.
+		c, wt := *f.rows[id], *f.rows[id].Worktree
+		c.Worktree = &wt
+		out = append(out, &c)
 	}
 	return out, nil
 }

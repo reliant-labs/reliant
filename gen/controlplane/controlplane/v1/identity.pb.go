@@ -422,10 +422,17 @@ type IdentitySocialStatus struct {
 	// applied: the provider exists with the current client secret and is in
 	// the login policy. pending: not applied yet. secret_missing: the
 	// environment's managed secret holding its client id or secret is unset.
+	// secret_denied: that secret is named where the identity reconciler may
+	// not read it (hosted identity inputs are RELIANT_IDENTITY_INPUT_<NAME>);
+	// the provider stays off and the rest of the identity converges. More
+	// states may be added; treat an unknown one as not applied.
 	State string `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
 	// When the provider was last written (created, or updated with a rotated
 	// secret), or first found current by the running reconciler.
-	AppliedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=applied_at,json=appliedAt,proto3" json:"applied_at,omitempty"`
+	AppliedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=applied_at,json=appliedAt,proto3" json:"applied_at,omitempty"`
+	// Why the provider is not applied, when the state alone does not say: for
+	// secret_denied, the secret and the naming rule. Never a secret value.
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -481,6 +488,13 @@ func (x *IdentitySocialStatus) GetAppliedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *IdentitySocialStatus) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 // IdentitySocialCheck is one declared social provider's sign-in check
 // (CheckSocialSignIn): the authorize URL the issuer built for a sign-in it
 // started, or why none was started. It carries no secret: a client id is
@@ -496,7 +510,8 @@ type IdentitySocialCheck struct {
 	// refused. Empty when one was.
 	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
 	// The provider's state as IdentitySocialStatus reports it (applied |
-	// pending | secret_missing). Only an applied provider is started.
+	// pending | secret_missing | secret_denied). Only an applied provider is
+	// started.
 	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
 	// What the authorize URL carries.
 	RedirectUri string   `protobuf:"bytes,5,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`
@@ -736,6 +751,82 @@ func (x *IdentityApp) GetBrokerExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// IdentityClientApp is one mobile app a hosted identity's broker signs in, as
+// recorded from the environment's declaration (forge.ClientApp). Nothing is
+// registered at the identity provider for it: the broker's own allowlist of
+// hand-off redirects is what admits it.
+type IdentityClientApp struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The private-use redirects, as recorded.
+	Redirects []string `protobuf:"bytes,2,rep,name=redirects,proto3" json:"redirects,omitempty"`
+	// The https universal-link redirects, as recorded.
+	NativeRedirects []string `protobuf:"bytes,3,rep,name=native_redirects,json=nativeRedirects,proto3" json:"native_redirects,omitempty"`
+	// Why the control plane cannot honour this app, as one sentence a CLI can
+	// print as it stands. Empty when it can.
+	Problem       string `protobuf:"bytes,4,opt,name=problem,proto3" json:"problem,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IdentityClientApp) Reset() {
+	*x = IdentityClientApp{}
+	mi := &file_controlplane_v1_identity_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IdentityClientApp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IdentityClientApp) ProtoMessage() {}
+
+func (x *IdentityClientApp) ProtoReflect() protoreflect.Message {
+	mi := &file_controlplane_v1_identity_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IdentityClientApp.ProtoReflect.Descriptor instead.
+func (*IdentityClientApp) Descriptor() ([]byte, []int) {
+	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *IdentityClientApp) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *IdentityClientApp) GetRedirects() []string {
+	if x != nil {
+		return x.Redirects
+	}
+	return nil
+}
+
+func (x *IdentityClientApp) GetNativeRedirects() []string {
+	if x != nil {
+		return x.NativeRedirects
+	}
+	return nil
+}
+
+func (x *IdentityClientApp) GetProblem() string {
+	if x != nil {
+		return x.Problem
+	}
+	return ""
+}
+
 // IdentityDelivery is one destination the instance's outputs are delivered to.
 type IdentityDelivery struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -756,7 +847,7 @@ type IdentityDelivery struct {
 
 func (x *IdentityDelivery) Reset() {
 	*x = IdentityDelivery{}
-	mi := &file_controlplane_v1_identity_proto_msgTypes[5]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -768,7 +859,7 @@ func (x *IdentityDelivery) String() string {
 func (*IdentityDelivery) ProtoMessage() {}
 
 func (x *IdentityDelivery) ProtoReflect() protoreflect.Message {
-	mi := &file_controlplane_v1_identity_proto_msgTypes[5]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -781,7 +872,7 @@ func (x *IdentityDelivery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentityDelivery.ProtoReflect.Descriptor instead.
 func (*IdentityDelivery) Descriptor() ([]byte, []int) {
-	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{5}
+	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *IdentityDelivery) GetKind() string {
@@ -855,7 +946,7 @@ type IdentityRole struct {
 
 func (x *IdentityRole) Reset() {
 	*x = IdentityRole{}
-	mi := &file_controlplane_v1_identity_proto_msgTypes[6]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -867,7 +958,7 @@ func (x *IdentityRole) String() string {
 func (*IdentityRole) ProtoMessage() {}
 
 func (x *IdentityRole) ProtoReflect() protoreflect.Message {
-	mi := &file_controlplane_v1_identity_proto_msgTypes[6]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -880,7 +971,7 @@ func (x *IdentityRole) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentityRole.ProtoReflect.Descriptor instead.
 func (*IdentityRole) Descriptor() ([]byte, []int) {
-	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{6}
+	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *IdentityRole) GetKey() string {
@@ -934,7 +1025,7 @@ type IdentityUser struct {
 
 func (x *IdentityUser) Reset() {
 	*x = IdentityUser{}
-	mi := &file_controlplane_v1_identity_proto_msgTypes[7]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -946,7 +1037,7 @@ func (x *IdentityUser) String() string {
 func (*IdentityUser) ProtoMessage() {}
 
 func (x *IdentityUser) ProtoReflect() protoreflect.Message {
-	mi := &file_controlplane_v1_identity_proto_msgTypes[7]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -959,7 +1050,7 @@ func (x *IdentityUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentityUser.ProtoReflect.Descriptor instead.
 func (*IdentityUser) Descriptor() ([]byte, []int) {
-	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{7}
+	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *IdentityUser) GetUserId() string {
@@ -1037,7 +1128,7 @@ type IdentitySummary struct {
 
 func (x *IdentitySummary) Reset() {
 	*x = IdentitySummary{}
-	mi := &file_controlplane_v1_identity_proto_msgTypes[8]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1049,7 +1140,7 @@ func (x *IdentitySummary) String() string {
 func (*IdentitySummary) ProtoMessage() {}
 
 func (x *IdentitySummary) ProtoReflect() protoreflect.Message {
-	mi := &file_controlplane_v1_identity_proto_msgTypes[8]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1062,7 +1153,7 @@ func (x *IdentitySummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentitySummary.ProtoReflect.Descriptor instead.
 func (*IdentitySummary) Descriptor() ([]byte, []int) {
-	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{8}
+	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *IdentitySummary) GetName() string {
@@ -1129,7 +1220,7 @@ type ImportIdentityUser struct {
 
 func (x *ImportIdentityUser) Reset() {
 	*x = ImportIdentityUser{}
-	mi := &file_controlplane_v1_identity_proto_msgTypes[9]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1141,7 +1232,7 @@ func (x *ImportIdentityUser) String() string {
 func (*ImportIdentityUser) ProtoMessage() {}
 
 func (x *ImportIdentityUser) ProtoReflect() protoreflect.Message {
-	mi := &file_controlplane_v1_identity_proto_msgTypes[9]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1154,7 +1245,7 @@ func (x *ImportIdentityUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportIdentityUser.ProtoReflect.Descriptor instead.
 func (*ImportIdentityUser) Descriptor() ([]byte, []int) {
-	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{9}
+	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ImportIdentityUser) GetId() string {
@@ -1243,7 +1334,7 @@ type ImportIdentityLink struct {
 
 func (x *ImportIdentityLink) Reset() {
 	*x = ImportIdentityLink{}
-	mi := &file_controlplane_v1_identity_proto_msgTypes[10]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1255,7 +1346,7 @@ func (x *ImportIdentityLink) String() string {
 func (*ImportIdentityLink) ProtoMessage() {}
 
 func (x *ImportIdentityLink) ProtoReflect() protoreflect.Message {
-	mi := &file_controlplane_v1_identity_proto_msgTypes[10]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1268,7 +1359,7 @@ func (x *ImportIdentityLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportIdentityLink.ProtoReflect.Descriptor instead.
 func (*ImportIdentityLink) Descriptor() ([]byte, []int) {
-	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{10}
+	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ImportIdentityLink) GetProvider() string {
@@ -1309,7 +1400,7 @@ type ImportIdentityResult struct {
 
 func (x *ImportIdentityResult) Reset() {
 	*x = ImportIdentityResult{}
-	mi := &file_controlplane_v1_identity_proto_msgTypes[11]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1321,7 +1412,7 @@ func (x *ImportIdentityResult) String() string {
 func (*ImportIdentityResult) ProtoMessage() {}
 
 func (x *ImportIdentityResult) ProtoReflect() protoreflect.Message {
-	mi := &file_controlplane_v1_identity_proto_msgTypes[11]
+	mi := &file_controlplane_v1_identity_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1334,7 +1425,7 @@ func (x *ImportIdentityResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportIdentityResult.ProtoReflect.Descriptor instead.
 func (*ImportIdentityResult) Descriptor() ([]byte, []int) {
-	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{11}
+	return file_controlplane_v1_identity_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ImportIdentityResult) GetId() string {
@@ -1366,12 +1457,13 @@ const file_controlplane_v1_identity_proto_rawDesc = "" +
 	"\x13IdentityEnvironment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
-	"\aproject\x18\x03 \x01(\tR\aproject\"{\n" +
+	"\aproject\x18\x03 \x01(\tR\aproject\"\x93\x01\n" +
 	"\x14IdentitySocialStatus\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x129\n" +
 	"\n" +
-	"applied_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tappliedAt\"\xae\x02\n" +
+	"applied_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tappliedAt\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xae\x02\n" +
 	"\x13IdentitySocialCheck\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x19\n" +
 	"\bauth_url\x18\x02 \x01(\tR\aauthUrl\x12\x14\n" +
@@ -1390,7 +1482,12 @@ const file_controlplane_v1_identity_proto_rawDesc = "" +
 	"\vIdentityApp\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1b\n" +
 	"\tclient_id\x18\x02 \x01(\tR\bclientId\x12F\n" +
-	"\x11broker_expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x0fbrokerExpiresAt\"\xd9\x02\n" +
+	"\x11broker_expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x0fbrokerExpiresAt\"\x8a\x01\n" +
+	"\x11IdentityClientApp\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
+	"\tredirects\x18\x02 \x03(\tR\tredirects\x12)\n" +
+	"\x10native_redirects\x18\x03 \x03(\tR\x0fnativeRedirects\x12\x18\n" +
+	"\aproblem\x18\x04 \x01(\tR\aproblem\"\xd9\x02\n" +
 	"\x10IdentityDelivery\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x18\n" +
 	"\acluster\x18\x02 \x01(\tR\acluster\x12\x1c\n" +
@@ -1500,7 +1597,7 @@ func file_controlplane_v1_identity_proto_rawDescGZIP() []byte {
 }
 
 var file_controlplane_v1_identity_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_controlplane_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_controlplane_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_controlplane_v1_identity_proto_goTypes = []any{
 	(IdentityState)(0),            // 0: controlplane.v1.IdentityState
 	(IdentityNotEnabledReason)(0), // 1: controlplane.v1.IdentityNotEnabledReason
@@ -1512,29 +1609,30 @@ var file_controlplane_v1_identity_proto_goTypes = []any{
 	(*IdentitySocialCheck)(nil),   // 7: controlplane.v1.IdentitySocialCheck
 	(*IdentityPasswordCode)(nil),  // 8: controlplane.v1.IdentityPasswordCode
 	(*IdentityApp)(nil),           // 9: controlplane.v1.IdentityApp
-	(*IdentityDelivery)(nil),      // 10: controlplane.v1.IdentityDelivery
-	(*IdentityRole)(nil),          // 11: controlplane.v1.IdentityRole
-	(*IdentityUser)(nil),          // 12: controlplane.v1.IdentityUser
-	(*IdentitySummary)(nil),       // 13: controlplane.v1.IdentitySummary
-	(*ImportIdentityUser)(nil),    // 14: controlplane.v1.ImportIdentityUser
-	(*ImportIdentityLink)(nil),    // 15: controlplane.v1.ImportIdentityLink
-	(*ImportIdentityResult)(nil),  // 16: controlplane.v1.ImportIdentityResult
-	nil,                           // 17: controlplane.v1.ImportIdentityUser.MetadataEntry
-	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
+	(*IdentityClientApp)(nil),     // 10: controlplane.v1.IdentityClientApp
+	(*IdentityDelivery)(nil),      // 11: controlplane.v1.IdentityDelivery
+	(*IdentityRole)(nil),          // 12: controlplane.v1.IdentityRole
+	(*IdentityUser)(nil),          // 13: controlplane.v1.IdentityUser
+	(*IdentitySummary)(nil),       // 14: controlplane.v1.IdentitySummary
+	(*ImportIdentityUser)(nil),    // 15: controlplane.v1.ImportIdentityUser
+	(*ImportIdentityLink)(nil),    // 16: controlplane.v1.ImportIdentityLink
+	(*ImportIdentityResult)(nil),  // 17: controlplane.v1.ImportIdentityResult
+	nil,                           // 18: controlplane.v1.ImportIdentityUser.MetadataEntry
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
 }
 var file_controlplane_v1_identity_proto_depIdxs = []int32{
-	18, // 0: controlplane.v1.IdentitySocialStatus.applied_at:type_name -> google.protobuf.Timestamp
-	18, // 1: controlplane.v1.IdentityPasswordCode.expires_at:type_name -> google.protobuf.Timestamp
-	18, // 2: controlplane.v1.IdentityApp.broker_expires_at:type_name -> google.protobuf.Timestamp
+	19, // 0: controlplane.v1.IdentitySocialStatus.applied_at:type_name -> google.protobuf.Timestamp
+	19, // 1: controlplane.v1.IdentityPasswordCode.expires_at:type_name -> google.protobuf.Timestamp
+	19, // 2: controlplane.v1.IdentityApp.broker_expires_at:type_name -> google.protobuf.Timestamp
 	2,  // 3: controlplane.v1.IdentityDelivery.state:type_name -> controlplane.v1.IdentityDeliveryState
-	18, // 4: controlplane.v1.IdentityDelivery.last_verified_at:type_name -> google.protobuf.Timestamp
-	18, // 5: controlplane.v1.IdentityDelivery.last_written_at:type_name -> google.protobuf.Timestamp
+	19, // 4: controlplane.v1.IdentityDelivery.last_verified_at:type_name -> google.protobuf.Timestamp
+	19, // 5: controlplane.v1.IdentityDelivery.last_written_at:type_name -> google.protobuf.Timestamp
 	4,  // 6: controlplane.v1.IdentityUser.state:type_name -> controlplane.v1.IdentityUserState
-	18, // 7: controlplane.v1.IdentityUser.created_at:type_name -> google.protobuf.Timestamp
-	18, // 8: controlplane.v1.IdentityUser.last_sign_in_at:type_name -> google.protobuf.Timestamp
+	19, // 7: controlplane.v1.IdentityUser.created_at:type_name -> google.protobuf.Timestamp
+	19, // 8: controlplane.v1.IdentityUser.last_sign_in_at:type_name -> google.protobuf.Timestamp
 	0,  // 9: controlplane.v1.IdentitySummary.state:type_name -> controlplane.v1.IdentityState
-	15, // 10: controlplane.v1.ImportIdentityUser.links:type_name -> controlplane.v1.ImportIdentityLink
-	17, // 11: controlplane.v1.ImportIdentityUser.metadata:type_name -> controlplane.v1.ImportIdentityUser.MetadataEntry
+	16, // 10: controlplane.v1.ImportIdentityUser.links:type_name -> controlplane.v1.ImportIdentityLink
+	18, // 11: controlplane.v1.ImportIdentityUser.metadata:type_name -> controlplane.v1.ImportIdentityUser.MetadataEntry
 	12, // [12:12] is the sub-list for method output_type
 	12, // [12:12] is the sub-list for method input_type
 	12, // [12:12] is the sub-list for extension type_name
@@ -1553,7 +1651,7 @@ func file_controlplane_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_controlplane_v1_identity_proto_rawDesc), len(file_controlplane_v1_identity_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -89,14 +89,14 @@ export interface VoiceToolsOptions {
   light?: LightToolClient;
   /** The app's clients for the tools it serves itself; none leaves only the voice chat's. */
   clients?: ClientToolClients;
-  projectId: string;
+  projectId: string | null;
   beforeSend?: () => Promise<void>;
   /** Whether anyone else can read the call's chat, asked now. */
   shared: () => Promise<boolean>;
   /** The call is in one of the person's ordinary chats, not in a voice chat. */
   ordinary?: boolean;
-  /** The call creates its chat, in this organization (null: not known now). */
-  newChat?: { orgId: string | null };
+  /** The call creates its chat, in this project and organization (null: not known now). */
+  newChat?: { projectId: string; orgId: string | null };
   listTimeoutMs?: number;
 }
 
@@ -130,7 +130,7 @@ export function createVoiceTools(voiceChat: VoiceChat, opts: VoiceToolsOptions):
     fallback: VOICE_TOOL_DEFINITIONS.filter((d) => Object.hasOwn(own, d.name)),
     shared: opts.shared,
     readsChat: opts.ordinary,
-    newChat: opts.newChat && { projectId: opts.projectId, orgId: opts.newChat.orgId, exists: () => voiceChat.chatId() !== null },
+    newChat: opts.newChat && { ...opts.newChat, exists: () => voiceChat.chatId() !== null },
     // Work asked for waits in relay(); a pull request is the project's.
     withoutChat: new Set([...Object.keys(own), "pr_status"]),
     listTimeoutMs: opts.listTimeoutMs,

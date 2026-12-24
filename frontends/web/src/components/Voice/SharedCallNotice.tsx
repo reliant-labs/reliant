@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * Before a call starts in a chat other people can read, or one where that
- * could not be checked: what is said on it is saved there, so the person is
- * told who reads it, and may call privately instead (a new voice chat).
+ * Before a call starts in a voice chat other people can read, or one where
+ * that could not be checked: what is said on it is saved there, so the person
+ * is told who reads it, and may call privately instead (a new voice chat).
  * Nothing has listened yet.
  */
 

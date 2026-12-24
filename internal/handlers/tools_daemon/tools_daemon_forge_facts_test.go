@@ -248,6 +248,63 @@ func TestLegacyForgeFactsRefreshWithoutConfigChanges(t *testing.T) {
 	await(stopped)
 }
 
+// queueClone puts the fixture's checkout back to a clone still landing.
+func (f *forgeFactsFixture) queueClone(t *testing.T) {
+	t.Helper()
+	require.NoError(t, rowreads.Of(f.repo).UpsertQueuedProjectDaemon(context.Background(), f.project.ID, f.conn.daemonID,
+		f.project.Path, nil, "clone:"+uuid.NewString(), nil))
+}
+
+// change announces a file change in the checkout.
+func (f *forgeFactsFixture) change(t *testing.T) {
+	t.Helper()
+	require.NoError(t, f.svc.handleFileSystemChanged(context.Background(), f.conn, &reliantv1.FileSystemChanged{ProjectPath: f.project.Path}))
+}
+
+// installed waits for the forge facts read when a clone lands to be stored.
+func (f *forgeFactsFixture) installed(t *testing.T) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		return f.forgeName(t) == "from-command" && len(f.appNames(t)) == 1
+	}, forgeNameTestWait, forgeNameTestTick, "a clone that lands must still bring in its forge facts")
+}
+
+// The daemon announces every burst of file changes in an installed checkout.
+// On 2026-12-22 each one asked it for the forge name: 26,335 times in a day.
+// Only the announcement that installs the checkout asks. The read runs off the
+// caller's path, so the changes come first and the clone's own read, which is
+// awaited, comes after them.
+func TestFileChange_AsksForTheForgeNameOnlyWhenTheCloneLands(t *testing.T) {
+	f := newForgeFactsFixture(t)
+
+	for range 20 {
+		f.change(t)
+	}
+	f.queueClone(t)
+	f.change(t)
+	f.installed(t)
+	require.Equal(t, []string{"forge.project_name", "repo.discover"}, f.sent(),
+		"one read, for the clone that landed; none for a change in an installed checkout")
+}
+
+// A name changed after the install arrives with the config sync, which the
+// daemon pushes when forge.yaml changes, with nothing asked of the daemon.
+func TestFileChange_ANameChangedAfterInstallArrivesWithTheConfigSync(t *testing.T) {
+	f := newForgeFactsFixture(t)
+	f.queueClone(t)
+	f.change(t)
+	f.installed(t)
+	atInstall := f.sent()
+
+	f.change(t)
+	f.push(t, 1000, &reliantv1.ProjectConfigSnapshot{
+		ForgeProjectName: testStringPtr("barksocial"),
+		ForgeApps:        &reliantv1.SyncedForgeApps{},
+	})
+	require.Equal(t, "barksocial", f.forgeName(t))
+	require.Equal(t, atInstall, f.sent())
+}
+
 func TestForgeFactsLimiter(t *testing.T) {
 	var l forgeFactsLimiter
 	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
