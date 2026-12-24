@@ -16,6 +16,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/linearissue"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 )
 
@@ -100,8 +101,22 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 			params = resolved
 		}
 	}
+	// A Linear issue's id is chosen before it is created, so the intent row
+	// names the issue its echo will be about. The id is the plan's only: the
+	// executor derives the same one from the same key.
+	planned := params
+	if m.GetId() == "linear" && a.GetId() == "issue.create" {
+		if site.ExecutionKey == "" {
+			site.ExecutionKey = uuid.NewString()
+		}
+		planned = make(map[string]any, len(params)+1)
+		for k, v := range params {
+			planned[k] = v
+		}
+		planned["id"] = linearissue.ID(site.ExecutionKey)
+	}
 	r := d.rec
-	p := planFor(m.GetId(), a.GetId(), params)
+	p := planFor(m.GetId(), a.GetId(), planned)
 	actor := core.IntegrationActorOwner
 	if site.ActingIdentity == httpaction.IdentityApp {
 		actor = core.IntegrationActorApp
