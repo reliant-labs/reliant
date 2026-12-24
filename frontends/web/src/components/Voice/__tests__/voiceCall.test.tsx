@@ -1029,6 +1029,7 @@ describe("callProblem", () => {
     expect(ended("spend_cap_reached")?.detail).toContain("org admin");
     expect(ended("max_duration")?.detail).toContain("new call");
     expect(ended("metering_lost")?.action).toMatchObject({ kind: "retry" });
+    expect(ended("recognition_lost")?.action).toMatchObject({ kind: "retry" });
     expect(callProblem({ ...initialVoiceState(), status: "ended" }, ctx)).toBeNull();
     expect(callProblem({ ...initialVoiceState(), status: "ended", lost: true }, ctx)).toMatchObject({ title: "The call dropped.", action: { kind: "retry" } });
   });

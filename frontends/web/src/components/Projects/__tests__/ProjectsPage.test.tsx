@@ -17,6 +17,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
+import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { HostedAppsState, ProjectAppLink, ProjectInstallState, ProjectSchema } from "@/gen/reliant/v1/project_pb";
 import { catalogFromResponse, type ProjectCatalog, type WireHostedApp, type WireProjectWithApps } from "@/services/projects/catalog";
 
@@ -31,6 +32,8 @@ const state = vi.hoisted(() => ({
   setHidden: vi.fn(),
   openAddProject: vi.fn(),
   daemons: [] as { daemonType: string }[],
+  /** The registry's machine list (useDaemonList): any row, whatever its status. */
+  machineRows: [] as { status: number }[],
   search: {} as Record<string, unknown>,
   navigate: vi.fn(),
   setup: "ready" as string,
@@ -85,7 +88,7 @@ vi.mock("../../Apps/startBuilding", () => ({ useStartBuildingApp: () => state.st
 vi.mock("@/hooks/useGoToBilling", () => ({ useGoToBilling: (from: string) => () => state.goToBilling(from) }));
 // The first-visit tour offer: a signed-in person, no machine.
 vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => state.user }));
-vi.mock("@/hooks/useOnboardingQueries", () => ({ useDaemonList: () => ({ data: [] }) }));
+vi.mock("@/hooks/useOnboardingQueries", () => ({ useDaemonList: () => ({ data: state.machineRows }) }));
 // The Overview of several projects is the blended Overview (Workloads/blend, tested on its own):
 // here a stand-in drawing the header slots this page hands it, as the blended page places them.
 vi.mock("../../Forge/Console/ProjectsOverview", () => ({
@@ -184,6 +187,7 @@ beforeEach(() => {
   state.pinned = new Set();
   state.hidden = new Set();
   state.daemons = [];
+  state.machineRows = [];
   state.search = {};
   state.user = null;
   vi.clearAllMocks();
@@ -446,6 +450,29 @@ describe("ProjectsBody's Set up chats card", () => {
     expect(link).toHaveAttribute("href", href);
     fireEvent.click(link);
     expect(state.navigate).toHaveBeenCalledWith({ href });
+  });
+
+  it("never asks a person who has a machine that cannot run chats to connect one", () => {
+    state.setup = "connect-machine";
+    state.machineRows = [{ status: DaemonStatus.FAILED }];
+    render(<ProjectsBody />);
+    const card = screen.getByTestId("set-up-chats-card");
+    expect(card).toHaveTextContent("Yours can't run chats right now");
+    expect(card).not.toHaveTextContent(/connect/i);
+    expect(within(card).getByRole("link", { name: "Check machine" })).toHaveAttribute("href", "/settings/machines");
+    expect(screen.queryByRole("link", { name: "Connect a machine" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Check your machine" })).toHaveAttribute("href", "/settings/machines");
+  });
+
+  it("an empty list says check the machine, not connect one, to a person who has one", () => {
+    state.setup = "connect-machine";
+    state.machineRows = [{ status: DaemonStatus.DISCONNECTED }];
+    state.catalog = catalogFromResponse({ orgId: "org-1", hostedAppsState: HostedAppsState.OK, projects: [], unlinkedApps: [] });
+    render(<ProjectsBody />);
+    const empty = screen.getByTestId("projects-empty");
+    expect(within(empty).getByRole("link", { name: "Check your machine" })).toHaveAttribute("href", "/settings/machines");
+    expect(empty).toHaveTextContent("yours can't take one right now");
+    expect(screen.queryByText(/Connect one/)).toBeNull();
   });
 
   it.each(["ready", "checking", "unknown"])("is not there for %s", (setup) => {
