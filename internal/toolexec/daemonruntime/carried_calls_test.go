@@ -9,6 +9,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -71,7 +74,16 @@ func heldResponse(t *testing.T, d *daemonClient, id string) *reliantv1.ToolRespo
 
 func gatedCommand(dir, name string) (command, started, gate string) {
 	started, gate = filepath.Join(dir, name+".started"), filepath.Join(dir, name+".gate")
-	return fmt.Sprintf(`echo run >> %[1]s.runs; echo before; touch %[1]s; until [ -e %[2]s ]; do sleep 0.02; done; echo after; exit 7`, started, gate), started, gate
+	return fmt.Sprintf(`echo run >> %[1]s.runs; echo $$ > %[1]s.pid; echo before; touch %[1]s; until [ -e %[2]s ]; do sleep 0.02; done; echo after; exit 7`, started, gate), started, gate
+}
+
+func commandPID(t *testing.T, started string) int {
+	t.Helper()
+	raw, err := os.ReadFile(started + ".pid")
+	require.NoError(t, err)
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	require.NoError(t, err)
+	return pid
 }
 
 // A running call holds no update back, is "running" in the next image from its
@@ -95,6 +107,7 @@ func TestCallsCrossToTheNextImage(t *testing.T) {
 			hotswap.Return(procs)
 			next := carryingDaemon(t, data)
 			require.Equal(t, toolexec.ToolRequestRunning, next.results.state("req-1"))
+			require.Empty(t, next.results.matching(func(*heldResult) bool { return true }), "nothing to tell the gateway but that it runs")
 			require.Nil(t, next.prepareToolRequest(nil, shellCall(t, "req-1", dir, command, runStep)), "the worker's resend must not start it again")
 			require.Zero(t, next.blockingWork(), "it can cross again")
 
@@ -146,8 +159,10 @@ func TestARevertToABinaryThatTakesNoCallsStopsThem(t *testing.T) {
 	d := carryingDaemon(t, data)
 	command, started, _ := gatedCommand(dir, "call")
 	startCall(t, d, shellCall(t, "req-1", dir, command, false), started)
+	pid := commandPID(t, started)
 	procs, _ := d.HandOff(false)
 	require.Empty(t, procs)
+	testkit.Eventually(t, "the command is gone", func() bool { return syscall.Kill(pid, 0) != nil })
 	assert.Equal(t, toolexec.ErrorCodeDaemonRestarted, heldResponse(t, carryingDaemon(t, data), "req-1").GetErrorCode())
 }
 

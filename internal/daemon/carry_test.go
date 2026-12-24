@@ -6,6 +6,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -100,10 +101,15 @@ func TestResumedCommandKeepsItsDeadline(t *testing.T) {
 	p, ok := c.HandOff()
 	require.True(t, ok)
 	testkit.Receive(t, "the first image's RunCommand", out)
-	next := ResumeCarry(c.Started(), p)
-	t.Cleanup(func() { next.Close() })
 	// As if the command had started an hour less a second ago.
-	req.TimeoutMs = int((time.Since(c.Started()) + time.Second).Milliseconds())
+	var meta carriedCommand
+	require.NoError(t, json.Unmarshal(p.Meta, &meta))
+	meta.Start = meta.Start.Add(time.Second - time.Hour)
+	var err error
+	p.Meta, err = json.Marshal(meta)
+	require.NoError(t, err)
+	next := ResumeCarry(meta.Start, p)
+	t.Cleanup(func() { next.Close() })
 	got := testkit.Receive(t, "the timeout", carriedCall(context.Background(), next, req))
 	require.NoError(t, got.err)
 	assert.True(t, got.res.TimedOut)
@@ -137,6 +143,18 @@ func TestACancelledCallIsNotHandedOver(t *testing.T) {
 	got := testkit.Receive(t, "the cancelled command", out)
 	require.NoError(t, got.err)
 	require.True(t, c.Settle())
+}
+
+// The same for a call that only waits.
+func TestACancelledWaitIsNotHandedOver(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	c := NewCarry()
+	MarkWaiting(WithCarry(ctx, c))
+	require.True(t, c.CanCross())
+	cancel()
+	require.False(t, c.CanCross())
+	_, ok := c.HandOff()
+	require.False(t, ok)
 }
 
 // One image answers: a call that settled is not handed over.
