@@ -48564,6 +48564,11 @@
               "Name": "habitual_count",
               "ProtoType": "int32",
               "IsOptional": false
+            },
+            {
+              "Name": "other_projects_blocking_count",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "ReclaimMarkedWorktreeNowRequest": [
@@ -49582,6 +49587,10 @@
             },
             {
               "name": "habitual_count",
+              "kind": "int32"
+            },
+            {
+              "name": "other_projects_blocking_count",
               "kind": "int32"
             }
           ],
