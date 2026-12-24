@@ -12,7 +12,7 @@ The [Gmail integration](/integrations/gmail) delivers each new inbox message as 
 ## Before you begin
 
 - The `reliant` CLI, v1.21 or later, signed in ([Sign in and tokens](/cli/sign-in)), and a Reliant project for the repository the workflow lives in.
-- The Gmail integration connected under **Settings → Integrations**.
+- The Gmail integration connected under **Connectors**.
 - In an organization with other members: an organization AI account that can run the `fast` model. See [What this does not do](#what-this-does-not-do).
 
 <Steps>
@@ -282,7 +282,7 @@ The [Gmail integration](/integrations/gmail) delivers each new inbox message as 
     The message was deleted, or belongs to another mailbox, before the run read it. The run ends at `read_failed` and sends nothing.
   </Accordion>
   <Accordion title="The connection needs to be reconnected">
-    Google stopped accepting the stored sign-in, and sends fail at `send_failed`. Reconnect Gmail under **Settings → Integrations**.
+    Google stopped accepting the stored sign-in, and sends fail at `send_failed`. Reconnect Gmail under **Connectors**.
   </Accordion>
 </AccordionGroup>
 

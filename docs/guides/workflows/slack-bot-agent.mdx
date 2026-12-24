@@ -10,7 +10,7 @@ By the end of this guide, mentioning the Reliant bot in a Slack channel starts a
 ## Before you begin
 
 - The `reliant` CLI, v1.21 or later, signed in ([Sign in and tokens](/cli/sign-in)), and a Reliant project for the repository the workflow lives in.
-- The [Slack integration](/integrations/slack) connected to the workspace under **Settings → Integrations**.
+- The [Slack integration](/integrations/slack) connected to the workspace under **Connectors**.
 - In an organization with other members: an organization AI account for the agent. See [What this does not do](#what-this-does-not-do).
 
 <Steps>
@@ -236,7 +236,7 @@ By the end of this guide, mentioning the Reliant bot in a Slack channel starts a
     The bot must be a member of the channel, the channel's ID must match `match: channel`, and the automation must listen through a connection to that workspace. `reliant trigger events` lists nothing for a mention that never reached the trigger.
   </Accordion>
   <Accordion title="Slack rejected the credential (token_revoked): reconnect Slack in Settings.">
-    A workspace admin removed or reinstalled the app. Reconnect Slack under **Settings → Integrations**. The run ends at `failed` with this text.
+    A workspace admin removed or reinstalled the app. Reconnect Slack under **Connectors**. The run ends at `failed` with this text.
   </Accordion>
   <Accordion title="needs a machine (…), so it cannot run with no machine">
     Something in the workflow needs a machine, such as an agent given the default tools. Keep `tools: ["tag:web"]`, or enable it on a machine.
