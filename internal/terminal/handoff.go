@@ -52,6 +52,7 @@ func (s *Session) SurvivesSelfUpdate() bool {
 // image and closes the others. New sessions are refused from here on
 // (ErrRestartingForUpdate).
 func (m *Manager) HandOff(canTake bool) (procs []hotswap.Process, takeBack func()) {
+	m.adoptMu.Lock()
 	m.createMu.Lock()
 	m.handingOff = true
 	m.createMu.Unlock()
@@ -81,6 +82,7 @@ func (m *Manager) HandOff(canTake bool) (procs []hotswap.Process, takeBack func(
 		m.createMu.Lock()
 		m.handingOff = false
 		m.createMu.Unlock()
+		m.adoptMu.Unlock()
 	}
 }
 
@@ -118,12 +120,14 @@ func (s *Session) thaw() {
 	s.frozen, s.unclaimed = false, true
 }
 
-// Adopt takes over the sessions the previous image handed over. One that
-// cannot be taken over is ended, and a subscribe finds no such session.
-func (m *Manager) Adopt(procs []hotswap.Process) {
-	m.createMu.Lock()
-	defer m.createMu.Unlock()
-	for _, p := range procs {
+// AdoptInherited takes over the sessions the previous image handed over. One
+// that cannot be taken over is ended, and a subscribe finds no such session.
+// Make m the owner first (hotswap.SetOwner): a revert that comes meanwhile
+// finds every session, here or not yet taken.
+func (m *Manager) AdoptInherited() {
+	m.adoptMu.Lock()
+	defer m.adoptMu.Unlock()
+	for _, p := range hotswap.Take(hotswap.KindTerminal) {
 		s, err := adopt(p)
 		if err != nil {
 			logging.Warn("[Terminal] Session of the previous daemon image not taken over; its shell is ended", "sessionID", p.ID, "pid", p.PID, "error", err)

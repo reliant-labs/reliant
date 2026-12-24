@@ -892,10 +892,6 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// LocalClient so filesystem tools (glob, view, etc.) can operate.
 	localExec.SetDaemonClient(daemon.NewLocalClient().WithHeavyGate(heavyGate))
 
-	// Initialize the terminal manager so terminal.* daemon commands can
-	// create and manage PTY sessions on the user's machine, with the sessions
-	// a self-update left running (terminal_survive.go).
-	installTerminals(bootCfg.ServerMode)
 	SetMCPManager(mcpManager)
 
 	// daemonID is seeded from this instance's own data directory so a returning
@@ -930,6 +926,12 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	if err != nil {
 		return nil, fmt.Errorf("creating daemon HTTP client: %w", err)
 	}
+
+	// Initialize the terminal manager so terminal.* daemon commands can
+	// create and manage PTY sessions on the user's machine, with the sessions
+	// a self-update left running (terminal_survive.go). After the last step
+	// that can fail.
+	installTerminals(bootCfg.ServerMode)
 
 	client := &daemonClient{
 		daemonID:   bootCfg.DaemonID,

@@ -48,6 +48,10 @@ type Manager struct {
 	// handingOff: the sessions are going to the next daemon image, and no
 	// new one starts (HandOff). Guarded by createMu.
 	handingOff bool
+	// adoptMu is held from HandOff to its takeBack, and by AdoptInherited:
+	// a session of the previous image is either still to be taken, and
+	// passed on as it is, or one of sessions, never in between.
+	adoptMu sync.Mutex
 	// inputStopped refuses input (StopInput).
 	inputStopped atomic.Bool
 }

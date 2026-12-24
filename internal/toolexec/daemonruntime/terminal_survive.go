@@ -29,7 +29,9 @@ const terminalClaimWait = 3 * time.Minute
 // running, for the next runtime of this process if the exec fails.
 var keptTerminals atomic.Pointer[terminal.Manager]
 
-// installTerminals makes the runtime's terminal manager.
+// installTerminals makes the runtime's terminal manager, with the sessions of
+// the previous image or runtime. Nothing between it and run may fail: until it
+// runs, a start that fails leaves them for a revert to pass on.
 func installTerminals(serverMode bool) {
 	if serverMode {
 		SetTerminalManager(terminal.NewManager())
@@ -40,9 +42,8 @@ func installTerminals(serverMode bool) {
 		tm = terminal.NewManager()
 	}
 	tm.Resume()
-	// The owner first: a revert that comes meanwhile waits for Adopt.
-	hotswap.SetOwner(hotswap.KindTerminal, tm)
-	tm.Adopt(hotswap.Take(hotswap.KindTerminal))
+	hotswap.SetOwner(hotswap.KindTerminal, tm) // before it takes any
+	tm.AdoptInherited()
 	SetTerminalManager(tm)
 }
 

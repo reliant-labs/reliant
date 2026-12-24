@@ -62,7 +62,8 @@ func RevertExec(path string, argv, env []string) error {
 }
 
 func swap(path string, argv, env []string, version int, takes []string) error {
-	h := &Handoff{Version: version, Kinds: kinds, Processes: Remaining()}
+	h := &Handoff{Version: version, Kinds: kinds}
+	remaining := Remaining()
 	owners.mu.Lock()
 	defer owners.mu.Unlock()
 	for _, kind := range kinds {
@@ -76,9 +77,24 @@ func swap(path string, argv, env []string, version int, takes []string) error {
 		}
 		h.Processes = append(h.Processes, procs...)
 	}
+	h.Processes = append(h.Processes, untaken(remaining, h.Processes)...)
 	logging.Info("Replacing the daemon's image", "path", path, "processes_handed_over", len(h.Processes))
 	if version == 0 {
 		return execPlain(path, argv, env)
 	}
 	return Exec(path, argv, env, h)
+}
+
+// untaken is remaining, read before the owners were asked, without what one
+// took meanwhile: handed is what they hand over, and what one ended has its
+// files closed, which would fail the exec for all of them.
+func untaken(remaining, handed []Process) []Process {
+	return slices.DeleteFunc(remaining, func(p Process) bool {
+		for _, f := range p.Files {
+			if _, err := rawFD(f); err != nil {
+				return true
+			}
+		}
+		return slices.ContainsFunc(handed, func(o Process) bool { return o.Kind == p.Kind && o.ID == p.ID })
+	})
 }

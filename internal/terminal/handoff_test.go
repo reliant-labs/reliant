@@ -178,7 +178,7 @@ func middleImage() {
 	must(json.Unmarshal([]byte(os.Getenv(reportEnv)), &r))
 	m := NewManager()
 	hotswap.SetOwner(hotswap.KindTerminal, m)
-	m.Adopt(hotswap.Take(hotswap.KindTerminal))
+	m.AdoptInherited()
 	execNext("last", r, hotswap.RevertExec)
 }
 
@@ -192,7 +192,7 @@ func lastImage() {
 	must(json.Unmarshal([]byte(os.Getenv(reportEnv)), &r))
 	r.LastPID = os.Getpid()
 	m := NewManager()
-	m.Adopt(hotswap.Take(hotswap.KindTerminal))
+	m.AdoptInherited()
 
 	// What a command of this image inherits, and what this image holds.
 	out, err := exec.Command("ls", "-l", "/proc/self/fd").Output()
@@ -419,4 +419,20 @@ func TestAShellInheritsNoMaster(t *testing.T) {
 	testkit.Eventually(t, "the listing", func() bool { return strings.Contains(on.String(), "listed-2") })
 	require.Contains(t, on.String(), "/dev/pts/")
 	require.Empty(t, ptmx(on.String()))
+}
+
+// A revert that starts while the previous image's sessions are not taken yet
+// passes them on: they are not taken into an image that is going away.
+func TestAdoptionWaitsForAHandoff(t *testing.T) {
+	m := NewManager()
+	_, takeBack := m.HandOff(true)
+	adopted := make(chan struct{})
+	go func() { m.AdoptInherited(); close(adopted) }()
+	select {
+	case <-adopted:
+		t.Fatal("sessions were taken during a handoff")
+	case <-time.After(100 * time.Millisecond):
+	}
+	takeBack()
+	testkit.Receive(t, "the adoption after a failed exec", adopted)
 }
