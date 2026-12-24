@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm"
@@ -137,10 +138,18 @@ func TestCallLLM_TurnsWithinMinutesAskTheMachineForItsMCPToolsOnce(t *testing.T)
 
 	router := newMCPMachineRouter(map[string][]string{"docs": {"search"}, "tickets": {"create", "list"}})
 	driver := &toolsRecordingDriver{}
+	threadService := threads.New(threads.Deps{
+		Repo:         rowreads.WithRepo(h.Repo()),
+		Chats:        &chataccess.MockService{},
+		Messages:     store.NewMessageExtStore(h.Repo().ORM()),
+		Senders:      store.NewThreadExtStore(h.Repo().ORM()),
+		Signaler:     &threads.MockTemporalSignaler{},
+		ToolCanceler: &threads.MockToolCanceler{},
+	})
 	activity := NewCallLLMActivity(CallLLMDeps{
 		Store:        catalogpintest.Repo(t, h.Repo()),
 		Mailbox:      store.NewAgentMessageExtStore(h.Repo().ORM()),
-		Threads:      threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}),
+		Threads:      threadService,
 		Spawns:       store.NewToolCallExtStore(h.Repo().ORM()),
 		ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}),
 		ConfigProvider: &mcpConfigProvider{cfg: &config.Config{MCPServers: map[string]config.MCPServer{

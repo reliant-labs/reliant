@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -14,6 +15,7 @@ import (
 	mcp "github.com/reliant-labs/reliant/internal/handlers/mcp"
 	mcpclient "github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Agents reuse a machine's list of MCP tools for some minutes. A restart can
@@ -30,8 +32,8 @@ func TestRestartServer_TellsAgentsToListTheToolsAgain(t *testing.T) {
 			t.Parallel()
 			var events []string
 			repo := ownedProjectRepo(t, stored)
-			svc := mcp.NewTestMCP(t, withDeps(mcp.Deps{
-				Repo: repo, Projects: projectaccesstest.For(repo), ProjectConfigs: repo,
+			svc := mcp.NewTestMCP(t, mcp.WithMCPDeps(mcp.Deps{
+				Logger: testkit.Logger(t), Config: config.Defaults(), Repo: repo, ProjectRows: &mcp.MockProjectReader{}, Projects: projectaccesstest.For(repo), ProjectConfigs: repo,
 				Refetch: &mcp.MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }},
 				Router: daemonFunc(func(_ string, payload []byte) ([]byte, error) {
 					var req struct {
