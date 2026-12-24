@@ -23,7 +23,6 @@ import { Mic, GitBranch, ArrowRightLeft, Plus, ArrowUp, Route, Loader2 } from "l
 import { callStarts } from "../../Voice/callTimeline";
 import { isToolUse } from "../../Voice/liveTranscript";
 import { ToolUseLine } from "../../Voice/SpokenMarker";
-import { CallLine, isSpoken, lineAges } from "../../Voice/CallLine";
 import Tooltip from "../../forge-ui/tooltip";
 import { createPortal } from "react-dom";
 import { ChatMessage } from "../ChatMessage";
@@ -83,8 +82,6 @@ interface InterleavedTimelineProps {
   isStreaming?: boolean;
   /** A voice call is on in this chat: no row keeps its actions on screen while people talk (hover still shows them). */
   onCall?: boolean;
-  /** The page is the call screen (Voice/CallScreen): spoken lines are drawn as CallLine, from the bottom up, and no prompt is pinned. */
-  callScreen?: boolean;
   /** Callback when the transcript arrives at, or leaves, the bottom */
   onAtBottomStateChange?: (atBottom: boolean) => void;
   /** Footer element rendered at the bottom of the transcript (e.g. thinking indicator) */
@@ -804,7 +801,6 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
   selectedThreads,
   isStreaming = false,
   onCall = false,
-  callScreen = false,
   onAtBottomStateChange,
   footer,
   onSelectThread,
@@ -1212,7 +1208,6 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
     paddingStart: chromeInsets.top + TIMELINE_HEADER_PX,
     scrollPaddingStart: chromeInsets.top + pinnedHeaderLine,
     endInset: chromeInsets.bottom,
-    holdEnd: callScreen,
   });
   const { virtualizer, scrollToBottom, atBottom, scroller: scrollerEl } = timeline;
   const scrollerElRef = useRef<HTMLElement | null>(null);
@@ -1382,7 +1377,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
 
   // Get the pinned user message data
   const pinnedMessage = pinnedUserMessageIdx !== null ? timelineItems[pinnedUserMessageIdx] : null;
-  const pinnedUserMsg = !callScreen && pinnedMessage?.type === "message" ? pinnedMessage.message : null;
+  const pinnedUserMsg = pinnedMessage?.type === "message" ? pinnedMessage.message : null;
 
   // Jump to a specific message, e.g. from a chat-search hit. The target is
   // usually not rendered, so the jump is by index through the virtualizer.
@@ -1513,11 +1508,6 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
     // own (a row streamed in while scrolled up, the composer grew).
   }, [reportScrollEdges, scrollerEl, pinnedHeaderShown, atBottom, chromeInsets.top, chromeInsets.bottom]);
 
-  const callLines = useMemo(
-    () => (callScreen ? lineAges(timelineItems.map((item) => item.type === "message" && isSpoken(item.message))) : null),
-    [callScreen, timelineItems],
-  );
-
   // `index` is a plain index into timelineItems.
   const renderItem = useCallback((index: number, item: TimelineItem) => {
     if (item.type === "thread-start") {
@@ -1605,9 +1595,6 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
     const msg = item.message;
     const isLastItem = index === lastItemIndex;
 
-    const lineAge = callLines?.get(index);
-    if (lineAge) return <CallLine message={msg} age={lineAge} readingBack={!atBottom} />;
-
     // Checked before the USER branch: an inter-agent message is role USER for
     // the model, but it is not the human's and must not look like it.
     if (isAgentMessage(msg)) {
@@ -1651,7 +1638,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
         )}
       </>,
     );
-  }, [approvals, atBottom, callLines, chatId, isStreaming, lastItemIndex, latestEndIndex, liveWorkIndex, onSelectThread, turnEndByRow]);
+  }, [approvals, chatId, isStreaming, lastItemIndex, latestEndIndex, liveWorkIndex, onSelectThread, turnEndByRow]);
 
   // Wrap each row in the column, with the turn rhythm above it.
   // One virtual row: absolutely positioned at its measured offset, and handed
@@ -1675,8 +1662,8 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
     const rowKey = timelineItemKey(item);
     const isHighlighted = highlightedRowKey !== null && rowKey === highlightedRowKey;
     // A message's later prose rows (keyed) never repeat its date.
-    const dateLabel = item.type === "message" && !item.key && !(callScreen && index === 0) ? dateLabels.get(item.message.id) : undefined;
-    const callStart = item.type === "message" && !item.key && !(callScreen && index === 0) && spokenStarts.has(item.message.id);
+    const dateLabel = item.type === "message" && !item.key ? dateLabels.get(item.message.id) : undefined;
+    const callStart = item.type === "message" && !item.key && spokenStarts.has(item.message.id);
 
     return (
       <div
@@ -1718,7 +1705,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
         </div>
       </div>
     );
-  }, [callScreen, dateLabels, highlightedRowKey, measureRow, renderItem, rhythmByRow, spokenStarts]);
+  }, [dateLabels, highlightedRowKey, measureRow, renderItem, rhythmByRow, spokenStarts]);
 
   if (timelineItems.length === 0) {
     return (
@@ -1875,8 +1862,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
       )}
       <div
         ref={setScrollerEl}
-        // On a call few lines sit at the bottom, where the newest one always is.
-        className={cn("h-full overflow-y-auto overflow-x-hidden", callScreen && "flex flex-col")}
+        className="h-full overflow-y-auto overflow-x-hidden"
         // overflow-x-hidden alone does not stop sideways scrolling: a hidden
         // axis is still scrollable by everything but the wheel — scrollIntoView,
         // focus, a drag-select, find-in-page, a touch pan on iOS. So a row too
@@ -1912,7 +1898,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
             y axis stays visible and the rows' sticky toolbars still stick to
             the scroller, while nothing a row pushes past the column edge can
             give the scroller a horizontal range (see the scroller above). */}
-        <div ref={virtualizer.containerRef} className={cn("relative w-full overflow-x-clip", callScreen && "mt-auto shrink-0")}>
+        <div ref={virtualizer.containerRef} className="relative w-full overflow-x-clip">
           {/* The space paddingStart reserves above row 0: the manual
               "load more" affordance, or the start-of-history marker. Fixed
               height in every state, so it never moves the rows below it.
@@ -1931,7 +1917,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
                 Load earlier messages
               </button>
             )}
-            {onLoadOlderMessages && !hasOlderMessages && !isLoadingOlderMessages && !callScreen && timelineItems.length > 0 && (
+            {onLoadOlderMessages && !hasOlderMessages && !isLoadingOlderMessages && timelineItems.length > 0 && (
               <span data-testid="start-of-conversation">Start of conversation</span>
             )}
           </div>

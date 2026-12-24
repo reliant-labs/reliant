@@ -12,9 +12,6 @@ import { RELAY_PREFIX, VOICE_CHAT_BOOTSTRAP } from "./voiceChat";
 /** Spoken turns further apart than this are two calls. */
 const NEW_CALL_AFTER_MS = 10 * 60_000;
 
-/** Calls that only pass something on to a sub-agent already running. */
-const PASSED_ON = new Set(["spawn_send", "spawn_status", "spawn_stop"]);
-
 type Row = Pick<Message, "role" | "displayStyle" | "contentBlocks" | "createdAt" | "thread" | "chatId">;
 
 const text = (m: Row) => m.contentBlocks?.find((b) => b.type === ContentBlockType.TEXT)?.content ?? "";
@@ -33,15 +30,11 @@ function isRelay(m: Row): boolean {
  * card), and so does everything a sub-agent reports. The same array when
  * there is nothing to leave out.
  *
- * `onScreen`: the call screen shows it. There the voice's messages to a
- * sub-agent and its questions about one go too: they would push the words out
- * of sight, and what becomes of them is said. A sub-agent it starts stays.
- *
  * Only the chat's own thread is read this way. Its HIDDEN rows (notes for the
  * model) go too: the live stream delivers them and a history read does not, so
  * one between a request and its acknowledgement must not end the exchange.
  */
-export function withoutCallPlumbing<T extends Row>(messages: T[], onScreen = false): T[] {
+export function withoutCallPlumbing<T extends Row>(messages: T[]): T[] {
   const first = messages.find(isRelay);
   if (!first) return messages;
   const main = first.thread || first.chatId;
@@ -62,7 +55,7 @@ export function withoutCallPlumbing<T extends Row>(messages: T[], onScreen = fal
       return true;
     }
     starting = false;
-    return !relaying || !!m.contentBlocks?.some((b) => b.type === ContentBlockType.TOOL_CALL && !(onScreen && PASSED_ON.has(b.toolName ?? "")));
+    return !relaying || !!m.contentBlocks?.some((b) => b.type === ContentBlockType.TOOL_CALL);
   });
 }
 
