@@ -455,6 +455,7 @@ ci:
                 - ./internal/architecture
                 - ./internal/authz
                 - ./internal/buildmode
+                - ./internal/credsandbox
                 - ./internal/db
                 - ./internal/grpc/interceptors
                 - ./internal/handlers/chat
