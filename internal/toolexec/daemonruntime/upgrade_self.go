@@ -40,12 +40,13 @@ import (
 //     alive that the swap would stop, and no tool or terminal activity for
 //     quietIdle (10 minutes). A background process survives the swap: it is
 //     handed to the new image, which takes it over (R5,
-//     shell/background_survive.go), so it never holds an update back. One that cannot survive it — on Windows, where there
-//     is no exec in place, every one; a credentials-none command; a
-//     foreground command moved to the background — is never killed by an
-//     update, with one exception: a RestartRequested of security or
-//     emergency urgency whose deadline has passed installs even while such
-//     processes run (they are stopped, as at any restart) and without
+//     shell/background_survive.go), so it never holds an update back. One
+//     that cannot survive it — on Windows, where there is no exec in place,
+//     every one; a credentials-none command; a foreground command moved to
+//     the background — is never killed by an update, with one exception: a
+//     RestartRequested of security or emergency urgency whose deadline has
+//     passed installs even while such processes run (they are stopped, as at
+//     any restart) and without
 //     waiting out the idle time. A RestartRequested of any other urgency
 //     changes nothing: the daemon was going to install anyway.
 //  3. Or, when no quiet moment came within Host.AutoUpdateWithin (30 minutes
