@@ -623,9 +623,30 @@ func AccountInit(cmd *exec.Cmd) (forget func()) {
 	if !ok {
 		return none
 	}
-	p := record(cmd.Process.Pid, paths)
+	return ReaccountInit(cmd.Process.Pid, paths)
+}
+
+// InitFootprint is what a credsandbox init that cmd started outside a Tree
+// holds, for the image a self-update execs into to account it again
+// (ReaccountInit); nil for any other command. Call it when AccountInit is.
+func InitFootprint(cmd *exec.Cmd) []string {
+	if cmd == nil || !credsandbox.IsInit(cmd) {
+		return nil
+	}
+	paths, _ := accountedFootprint(cmd)
+	return paths
+}
+
+// ReaccountInit is AccountInit for an init the image before a self-update's
+// exec started, with the footprint that image had for it. An empty one is
+// entered nowhere: the init stays unaccounted, and holds a retirement.
+func ReaccountInit(pid int, footprint []string) (forget func()) {
+	if len(footprint) == 0 {
+		return func() {}
+	}
+	p := record(pid, footprint)
 	if p == nil {
-		return none
+		return func() {}
 	}
 	var once sync.Once
 	return func() { once.Do(func() { procledger.Forget(p.Pid, p.Start) }) }

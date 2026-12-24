@@ -12,7 +12,7 @@ import type { ProjectSelectorProps } from "../../Projects/ProjectSelector";
 const world = vi.hoisted(() => ({
   available: true,
   projects: { projects: [] as { id: string; name: string }[], isLoading: false, error: null as Error | null },
-  chats: {} as { data?: unknown; isPending?: boolean; isError?: boolean },
+  chats: {} as { data?: unknown; isPending?: boolean; isFetching?: boolean; errorUpdateCount?: number },
   needsYou: 0,
   openChat: undefined as { phoneChat: boolean } | undefined,
   refetch: vi.fn(),
@@ -38,7 +38,7 @@ vi.mock("../../../hooks/project-queries", async (importOriginal) => ({
 }));
 vi.mock("../../Layout/sidebar/useShellCurrentProject", () => ({ useShellCurrentProject: () => ({ id: "shop", name: "shop" }) }));
 vi.mock("../../../hooks/phone-queries", () => ({
-  usePhoneChats: () => ({ isPending: false, isError: false, refetch: world.refetch, ...world.chats }),
+  usePhoneChats: () => ({ isPending: false, isFetching: false, errorUpdateCount: 0, refetch: world.refetch, ...world.chats }),
   usePhoneNeedsYou: () => world.needsYou,
 }));
 vi.mock("../../../hooks/chat-queries", async (importOriginal) => ({
@@ -156,7 +156,8 @@ describe("the page", () => {
 
   it.each([
     ["loading", { data: undefined, isPending: true }, null],
-    ["failed", { data: undefined, isError: true }, /Couldn't load your phone chats/],
+    ["failed", { data: undefined, errorUpdateCount: 1 }, /Couldn't load your phone chats/],
+    ["failed and asked for again", { data: undefined, errorUpdateCount: 1, isPending: true, isFetching: true }, /Couldn't load your phone chats/],
     ["of an older server", { data: { known: false, chats: [] } }, /doesn't list phone chats on their own yet/],
   ])("a list that is %s never reads as no calls, and calling still works", (_what, chats, says) => {
     world.chats = chats;
@@ -174,7 +175,7 @@ describe("the page", () => {
   });
 
   it("a list that is there stays when reading it again fails", () => {
-    world.chats = { data: { known: true, complete: true, chats: [chat("fees")] }, isError: true };
+    world.chats = { data: { known: true, complete: true, chats: [chat("fees")] }, errorUpdateCount: 1 };
     page();
     expect(screen.getByTestId("phone-chats")).toHaveTextContent("fees");
     expect(screen.queryByRole("alert")).toBeNull();

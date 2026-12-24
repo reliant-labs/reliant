@@ -66,6 +66,17 @@ func Take(kind string) []Process {
 	return taken
 }
 
+// Return puts processes back for their owner to Take again: the exec they were
+// handed off for failed, and the owner starts over in this image.
+func Return(procs []Process) {
+	inherited.mu.Lock()
+	defer inherited.mu.Unlock()
+	if inherited.handoff == nil {
+		inherited.handoff = &Handoff{}
+	}
+	inherited.handoff.Processes = append(inherited.handoff.Processes, procs...)
+}
+
 // Remaining returns what nobody has taken, which a further handoff must
 // include: an image that is reverted before it got as far as adopting anything
 // passes it all on.

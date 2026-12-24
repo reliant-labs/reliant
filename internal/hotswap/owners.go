@@ -10,8 +10,15 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
-// KindBackground is a background process (internal/llm/tools/shell).
-const KindBackground = "background"
+const (
+	// KindCall is a tool call in flight, with the command it runs if it runs
+	// one (internal/toolexec/daemonruntime).
+	KindCall = "call"
+	// KindBackground is a background process (internal/llm/tools/shell).
+	KindBackground = "background"
+	// KindTerminal is a terminal session's shell (internal/terminal).
+	KindTerminal = "terminal"
+)
 
 // Owner is a part of the daemon whose processes cross a swap.
 type Owner interface {
@@ -30,8 +37,9 @@ var owners struct {
 }
 
 // kinds are the kinds of process this image takes over, in the order their
-// owners hand them off.
-var kinds = []string{KindBackground}
+// owners hand them off. Calls first: one that is just ending is waited for,
+// and nothing should be frozen meanwhile.
+var kinds = []string{KindCall, KindBackground, KindTerminal}
 
 // SetOwner makes o the owner of kind's processes.
 func SetOwner(kind string, o Owner) {
@@ -64,12 +72,13 @@ func RevertExec(path string, argv, env []string) error {
 func takes() []string { return append(slices.Clone(kinds), kindSandboxInit) }
 
 func swap(path string, argv, env []string, version int, next []string) error {
+	remaining := Remaining()
 	owners.mu.Lock()
 	defer owners.mu.Unlock()
 	keepInits := version != 0 && slices.Contains(next, kindSandboxInit) && startThreadFree()
 	setInitsStay(!keepInits)
 	defer setInitsStay(false)
-	h := &Handoff{Version: version, Kinds: takes(), Processes: Remaining()}
+	h := &Handoff{Version: version, Kinds: takes()}
 	for _, kind := range kinds {
 		o := owners.byKind[kind]
 		if o == nil {
@@ -81,6 +90,7 @@ func swap(path string, argv, env []string, version int, next []string) error {
 		}
 		h.Processes = append(h.Processes, procs...)
 	}
+	h.Processes = append(h.Processes, untaken(remaining, h.Processes)...)
 	logging.Info("Replacing the daemon's image", "path", path, "processes_handed_over", len(h.Processes), "credentials_none_cross", keepInits)
 	if version == 0 {
 		return execPlain(path, argv, env)
@@ -93,4 +103,18 @@ func swap(path string, argv, env []string, version int, next []string) error {
 		logging.Warn("A command start is stuck: the credentials-none commands handed over end with this image")
 	}
 	return Exec(path, argv, env, h)
+}
+
+// untaken is remaining, read before the owners were asked, without what one
+// took meanwhile: handed is what they hand over, and what one ended has its
+// files closed, which would fail the exec for all of them.
+func untaken(remaining, handed []Process) []Process {
+	return slices.DeleteFunc(remaining, func(p Process) bool {
+		for _, f := range p.Files {
+			if _, err := rawFD(f); err != nil {
+				return true
+			}
+		}
+		return slices.ContainsFunc(handed, func(o Process) bool { return o.Kind == p.Kind && o.ID == p.ID })
+	})
 }

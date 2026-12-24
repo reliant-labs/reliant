@@ -7,8 +7,10 @@ import Card from "@/components/forge-ui/card";
 import Status from "@/components/forge-ui/status";
 import Button from "@/components/forge-ui/button";
 import Tooltip from "@/components/forge-ui/tooltip";
+import { ChatListFailed } from "@/components/Layout/ChatListFailed";
 import { useProjectGitInfo, type ProjectGitInfo } from "@/hooks/project-queries";
 import { useChatList } from "@/hooks/chat-queries";
+import { chatListFailed } from "@/lib/chatListRecovery";
 import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import { collapseHomePath } from "@/lib/pathUtils";
@@ -60,7 +62,8 @@ export function CurrentProjectDetails({
   const switchWorktreeContext = useWorktreeStore((state) => state.switchWorktreeContext);
   const selectChat = useChatStore((state) => state.selectChat);
   const navigateToChat = useChatNavigationStore((state) => state.navigateToChat);
-  const { data: chats = [] } = useChatList(project.id);
+  const chatsRead = useChatList(project.id);
+  const { data: chats = [] } = chatsRead;
 
   useEffect(() => {
     void refreshCurrentProject();
@@ -194,7 +197,9 @@ export function CurrentProjectDetails({
           <h3 id={`chats-${project.id}`} className={SECTION_LABEL}>
             Recent chats
           </h3>
-          {recentChats.length === 0 ? (
+          {chatListFailed(chatsRead) ? (
+            <ChatListFailed onRetry={() => void chatsRead.refetch()} retrying={chatsRead.isFetching} />
+          ) : recentChats.length === 0 ? (
             <p className="text-sm text-muted-foreground">No chats in this project yet.</p>
           ) : (
             <ul className="-mx-2 flex flex-col">
