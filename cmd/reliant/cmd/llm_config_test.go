@@ -96,7 +96,6 @@ func TestLLMMisconfigurationFailsBoot(t *testing.T) {
 		"RELIANT_LLM_STREAM_PROGRESS_TIMEOUT":        "-1m",
 		"RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT": "soon",
 		"RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS":          "yes",
-		"RELIANT_LLM_IDLE_CACHE_UPGRADE":             "false",
 	} {
 		t.Run(name+"="+value, func(t *testing.T) {
 			isolateLLMEnv(t)
@@ -106,4 +105,13 @@ func TestLLMMisconfigurationFailsBoot(t *testing.T) {
 			assert.Contains(t, err.Error(), name)
 		})
 	}
+}
+
+// The prompt-cache kill switch takes only on and off: any other spelling
+// stops the server rather than leaving the upgrade on.
+func TestIdleCacheUpgradeRefusesATypo(t *testing.T) {
+	isolateLLMEnv(t)
+	t.Setenv("RELIANT_LLM_IDLE_CACHE_UPGRADE", "false")
+	_, _, err := llmOf(t)
+	require.ErrorContains(t, err, "idle_cache_upgrade")
 }
