@@ -2,11 +2,15 @@
 package tools
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/rundiagnostics"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -27,6 +31,11 @@ Only runs the user owns can be inspected. To check on a sub-agent you spawned, u
 	// getRunExcerptLimit bounds the assistant excerpt in runes. It is a
 	// glance, not a transcript: the human opens the chat for the rest.
 	getRunExcerptLimit = 1500
+
+	// getRunNodesTimeout bounds the read of the run's node attempts. On a run
+	// with very many it can take minutes, and the answer without them (state,
+	// failure, outcome, last message) is worth more than that wait.
+	getRunNodesTimeout = 10 * time.Second
 )
 
 type getRunTool struct {
@@ -83,6 +92,10 @@ type RunDetail struct {
 	LastMessage    string                 `json:"last_message,omitempty"`
 	Nodes          []*pb.RunNodeExecution `json:"nodes"`
 	NodesTruncated bool                   `json:"nodes_truncated,omitempty"`
+	// NodesOmitted is set when reading the attempts took longer than
+	// getRunNodesTimeout: Nodes is then empty whatever the run did, and says
+	// nothing about whether a node ran or failed.
+	NodesOmitted bool `json:"nodes_omitted,omitempty"`
 }
 
 func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolResponse, error) {
@@ -145,8 +158,15 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 				detail.Outcome = *root.RunOutcome
 			}
 		}
-		rows, err := g.repo.ListRunNodeExecutions(rctx.Context, *chat.WorkflowID, rundiagnostics.RecordLimit+1)
-		if err != nil {
+		nodesCtx, cancel := context.WithTimeout(rctx.Context, getRunNodesTimeout)
+		defer cancel()
+		rows, err := g.repo.ListRunNodeExecutions(nodesCtx, *chat.WorkflowID, rundiagnostics.RecordLimit+1)
+		// Only this read's own limit leaves the nodes out: a cancelled or
+		// expired call, or any other database error, is still an error.
+		if errors.Is(err, context.DeadlineExceeded) && nodesCtx.Err() != nil && rctx.Err() == nil {
+			logging.WarnContext(rctx.Context, "get_run: node attempts left out, reading them took too long", "chat_id", chat.ID)
+			detail.NodesOmitted = true
+		} else if err != nil {
 			return NewTextErrorResponse("Could not read the run's nodes: " + err.Error()), nil
 		}
 		detail.NodesTruncated = len(rows) > rundiagnostics.RecordLimit
@@ -173,7 +193,11 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	switch detail.Outcome {
 	case "":
 	case core.RunOutcomeFailureHandled:
-		sb.WriteString("Outcome: failure_handled: the run completed, but a node in it failed and its failure path ran. Look for the failed node below.\n")
+		sb.WriteString("Outcome: failure_handled: the run completed, but a node in it failed and its failure path ran.")
+		if !detail.NodesOmitted {
+			sb.WriteString(" Look for the failed node below.")
+		}
+		sb.WriteString("\n")
 	case core.RunOutcomeSkipped:
 		sb.WriteString("Outcome: skipped: the run completed into a node that declares outcome: skipped. It chose not to do its work this time and will be asked again; it is not a failure.\n")
 	default:
@@ -199,7 +223,11 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	} else {
 		sb.WriteString("\nNo assistant message yet.\n")
 	}
-	writeRunNodes(&sb, detail.Nodes, detail.NodesTruncated, detail.State == "failed", runIsLive(detail.State))
+	if detail.NodesOmitted {
+		fmt.Fprintf(&sb, "\nNodes: left out, because reading them took longer than %s. This does not say whether any node ran or failed.\n", getRunNodesTimeout)
+	} else {
+		writeRunNodes(&sb, detail.Nodes, detail.NodesTruncated, detail.State == "failed", runIsLive(detail.State))
+	}
 	return WithResponseMetadata(NewTextResponse(sb.String()), detail), nil
 }
 
