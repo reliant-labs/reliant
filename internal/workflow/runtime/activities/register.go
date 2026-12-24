@@ -392,7 +392,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(repoRows, launchEvents, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewMachinePreflightActivity(repoRows, launchEvents, workspaceRows, deps.DaemonRouter))
 	v2.RegisterActivity(registry, handlers.NewGreenfieldProbeActivity(repoRows, deps.DaemonRouter, deps.GreenfieldMessages))
-	v2.RegisterLifecycleActivity(registry, handlers.NewWorkflowStatusActivity(handlers.WorkflowStatusDeps{Repo: repoRows, Messages: deps.TransitionMessages, FailureMessages: deps.FailureMessages, MachinePause: machinePause, Triggers: statusTriggers, Updates: chatRefetcher(updates), Runs: runRecords, Workflows: workflowRuns, Attention: attention, RunEvents: runEvents, Pauser: pauser, Sources: runSources}))
+	v2.RegisterLifecycleActivity(registry, handlers.NewWorkflowStatusActivity(handlers.WorkflowStatusDeps{Repo: repoRows, Messages: deps.TransitionMessages, FailureMessages: deps.FailureMessages, MachinePause: machinePause, Triggers: statusTriggers, Updates: chatRefetcher(updates), Inbox: userRefetcher(updates), Runs: runRecords, Workflows: workflowRuns, Attention: attention, RunEvents: runEvents, Pauser: pauser, Sources: runSources}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewThreadStatusActivity(handlers.ThreadStatusDeps{Store: repoRows, Mailbox: mailboxStore.resolver}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewUsageLimitWaitActivity(handlers.UsageLimitWaitDeps{Store: repoRows, Waits: deps.ProviderBackoff, Threads: deps.Threads}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewTriggerCapacitySlotActivity(handlers.TriggerCapacitySlotDeps{Slots: capacitySlots}))
