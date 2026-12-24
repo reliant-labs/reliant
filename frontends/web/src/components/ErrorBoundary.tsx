@@ -99,10 +99,14 @@ export function ErrorFallbackUI(props: {
   onReload: () => void;
   layout?: FallbackLayout;
 }) {
+  // The error itself stays in the report below: a person can only act on the
+  // connection.
+  const notDownloaded = props.error instanceof StaleBuildError;
   const {
-    title = 'Something went wrong',
-    description =
-      'An unexpected error occurred. Reload the app. If it keeps happening, report the problem so we can investigate.',
+    title = notDownloaded ? 'This screen could not load' : 'Something went wrong',
+    description = notDownloaded
+      ? 'A file it needs did not download. Check your connection, then reload. If it keeps happening, copy the details and send them to us.'
+      : 'An unexpected error occurred. Reload the app. If it keeps happening, report the problem so we can investigate.',
     error,
     componentStack,
     errorId,
@@ -156,23 +160,27 @@ export function ErrorFallbackUI(props: {
               </Button>
             </div>
 
-            <div className="mt-4 rounded-lg border border-border/60 bg-muted/30 p-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                {errorId ? (
-                  <span>
-                    <span className="font-medium text-foreground">Error ID:</span> {errorId}
-                  </span>
-                ) : null}
-                {occurredAt ? (
-                  <span>
-                    <span className="font-medium text-foreground">Time:</span> {occurredAt}
-                  </span>
-                ) : null}
+            {(errorId || !notDownloaded) && (
+              <div className="mt-4 rounded-lg border border-border/60 bg-muted/30 p-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  {errorId ? (
+                    <span>
+                      <span className="font-medium text-foreground">Error ID:</span> {errorId}
+                    </span>
+                  ) : null}
+                  {occurredAt ? (
+                    <span>
+                      <span className="font-medium text-foreground">Time:</span> {occurredAt}
+                    </span>
+                  ) : null}
+                </div>
+                {!notDownloaded && (
+                  <div className="mt-2 font-mono text-xs text-destructive-ink break-words">
+                    {err.name}: {redactImportUrls(err.message)}
+                  </div>
+                )}
               </div>
-              <div className="mt-2 font-mono text-xs text-destructive-ink break-words">
-                {err.name}: {redactImportUrls(err.message)}
-              </div>
-            </div>
+            )}
 
             <details className="mt-4" open={isDev}>
               <summary className="cursor-pointer select-none text-sm text-muted-foreground hover:text-foreground">
@@ -218,18 +226,7 @@ export function reportCaughtError(error: unknown, componentStack?: string | null
  * renders beside the outlet) keep running.
  */
 export function RouteErrorFallback({ error }: { error: unknown }) {
-  const staleBuild = error instanceof StaleBuildError;
-  return (
-    <ErrorFallbackUI
-      error={error}
-      onReload={() => window.location.reload()}
-      {...(staleBuild && {
-        title: 'This screen could not load',
-        description:
-          'A required file could not be loaded after retrying. Check your connection or try again; technical details include the original import error.',
-      })}
-    />
-  );
+  return <ErrorFallbackUI error={error} onReload={() => window.location.reload()} />;
 }
 
 class ErrorBoundary extends Component<Props, State> {

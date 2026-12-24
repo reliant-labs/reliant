@@ -24,6 +24,7 @@
 
 import { demoLayerRequested } from "./demoLayer";
 import { runtimeFixtures } from "./fixturesConfig";
+import { importWithRetry } from "./lazyRoute";
 
 let booting: Promise<void> | null = null;
 
@@ -34,12 +35,12 @@ export function bootFixtures(): Promise<void> {
   if (!config) {
     booting = Promise.resolve();
   } else if (demoLayerRequested()) {
-    booting = Promise.all([import("@/fixtures/install"), import("@/demoLayer/install")]).then(([fixtures, demo]) => {
+    booting = Promise.all([importWithRetry(() => import("@/fixtures/install")), importWithRetry(() => import("@/demoLayer/install"))]).then(([fixtures, demo]) => {
       const layer = demo.installPublicDemoLayer();
       return fixtures.installFixtures(config, { passTelemetryIngest: true, onRefused: layer.onWriteRefused });
     });
   } else {
-    booting = import("@/fixtures/install").then(({ installFixtures }) => installFixtures(config));
+    booting = importWithRetry(() => import("@/fixtures/install")).then(({ installFixtures }) => installFixtures(config));
   }
   return booting;
 }
