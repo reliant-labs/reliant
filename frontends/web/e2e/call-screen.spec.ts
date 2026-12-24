@@ -78,6 +78,9 @@ async function call(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.waitForFunction(() => (window as unknown as CallWindow).__call.sockets.length > 0);
 }
 
+const saveFails = (page: Page, voiceSaveFails: boolean) =>
+  page.evaluate((fails) => Object.assign((window as unknown as { __forgeFixtures: object }).__forgeFixtures, { voiceSaveFails: fails }), voiceSaveFails);
+
 /** Nothing of the call is out of sight, covers another part, or has the page scroll sideways. */
 async function fits(page: Page): Promise<void> {
   const wrong = await page.evaluate(() => {
@@ -261,6 +264,56 @@ for (const [name, theme, use] of [
       await expect(page.getByTestId('call-screen')).toHaveCount(0);
       await expect(box).toBeVisible();
       await expect(page.getByRole('button', { name: 'Call again' })).toBeVisible();
+    });
+
+    test('an earlier call that is not saved has its row, and the call still fits', async ({ page }) => {
+      test.setTimeout(120_000);
+      const shot = async (state: string) => {
+        await fits(page);
+        if (!SHOTS) return;
+        await page.waitForTimeout(450);
+        await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-${state}.png` });
+      };
+      await call(page, theme);
+      await session(page);
+      await server(page, { type: 'ready' });
+      await expect(status(page)).toHaveText('Listening');
+      await saveFails(page, true);
+      await says(page, 2, 'Does checkout handle an expired discount code?');
+      await answers(page, 2, 'Yes. It rejects the code and keeps the cart total as it was.');
+      await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
+      await hangUp(page).click();
+      const stage = page.getByTestId('call-screen');
+      await expect(stage.getByRole('button', { name: 'Retry saving' })).toBeVisible();
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-16-not-saved.png` });
+
+      await stage.getByRole('button', { name: 'Call again' }).click();
+      await expect(hangUp(page)).toBeVisible();
+      await expect.poll(() => page.evaluate(() => (window as unknown as CallWindow).__call.sockets.length)).toBeGreaterThan(1);
+      await session(page);
+      await server(page, { type: 'ready' });
+      const row = page.getByTestId('voice-earlier-unsaved');
+      await expect(row).toContainText("Couldn't save an earlier call yet.");
+      await expect(status(page)).toHaveText('Listening');
+      await shot('17-earlier-not-saved');
+
+      // With as little room as there is: a card, and on a phone the keyboard too.
+      await server(page, { type: 'tool_call', turn_id: 3, id: 'c1', name: 'spawn', arguments: JSON.stringify({ preset: 'general', title: 'Discount codes test', prompt: 'Write a test for expired discount codes.' }) });
+      await expect(page.getByText('Discount codes test').first()).toBeVisible();
+      await says(page, 4, 'Push it when it passes.');
+      await server(page, { type: 'tool_call', turn_id: 4, id: 'c2', name: 'spawn_send', arguments: JSON.stringify({ agent_id: 'th-voice-agent', message: 'Push it when it passes.' }) });
+      await expect(page.getByRole('button', { name: /^Approve/ }).first()).toBeInViewport({ ratio: 1 });
+      await shot('18-earlier-with-approval');
+      if (phone) {
+        await page.getByTestId('call-keyboard').click();
+        await expect(page.getByTestId('chat-input')).toBeInViewport({ ratio: 1 });
+        await shot('19-earlier-typing');
+      }
+
+      await saveFails(page, false);
+      await row.getByRole('button', { name: 'Retry' }).click();
+      await expect(row).toHaveCount(0);
+      await fits(page);
     });
   });
 }

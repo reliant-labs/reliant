@@ -15,6 +15,7 @@
  * ask, a question. Both can be answered.
  */
 import { create, toJson, type MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
 import { ApprovalService, ApprovalStatus, ApprovalType } from "@/gen/reliant/v1/approval_pb";
@@ -175,6 +176,7 @@ export function voiceChatPack() {
         return { chatId: VOICE_CHAT_ID };
       },
       appendVoiceTranscript: (req) => {
+        if (window.__forgeFixtures?.voiceSaveFails) throw new ConnectError("the server is not reachable", Code.Unavailable);
         for (const t of req.turns) {
           const person = t.speaker === VoiceSpeaker.PERSON;
           if (!mine(req)) {
