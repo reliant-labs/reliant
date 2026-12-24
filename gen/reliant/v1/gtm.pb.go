@@ -1573,8 +1573,9 @@ type GtmUnfinishedMarkerKind int32
 
 const (
 	GtmUnfinishedMarkerKind_GTM_UNFINISHED_MARKER_KIND_UNSPECIFIED GtmUnfinishedMarkerKind = 0
-	// A "Review notes (delete this … )" heading: which model wrote,
-	// critiqued and edited the draft.
+	// A note to the reviewer: a template's "Review notes (delete this … )"
+	// heading, or a line in an agent's own words that names the reviewer or
+	// says to delete it before the item goes out.
 	GtmUnfinishedMarkerKind_GTM_UNFINISHED_MARKER_KIND_REVIEW_NOTES GtmUnfinishedMarkerKind = 1
 	// The investor update's "Sources (delete this section before sending)"
 	// heading.
@@ -3742,8 +3743,9 @@ type GtmItem struct {
 	// goes out (review notes, the investor update's Sources section, an
 	// unfilled [FOUNDER] placeholder), in field and line order. While any is
 	// left, approving or scheduling the item, sending it (card or auto-send),
-	// activating a share link of it, recording a compose publication and
-	// publishing it to the blog are refused (FailedPrecondition, naming each).
+	// activating a share link of it, recording a compose publication,
+	// publishing it to the blog and creating its ad are refused
+	// (FailedPrecondition, naming each).
 	UnfinishedMarkers []*GtmUnfinishedMarker `protobuf:"bytes,45,rep,name=unfinished_markers,json=unfinishedMarkers,proto3" json:"unfinished_markers,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
