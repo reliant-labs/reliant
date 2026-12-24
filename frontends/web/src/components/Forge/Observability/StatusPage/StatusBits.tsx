@@ -16,6 +16,7 @@ import Tag from "@/components/forge-ui/tag";
 import type { StatusComponentState, StatusIncident, StatusMaintenance, StatusUpdate } from "@/gen/controlplane/services/status/v1/status_pb";
 
 import { formatWhen } from "../format";
+import { IF_MADE_PUBLIC, usePageSeenOutside } from "./pageAudience";
 import {
   authorLabel,
   COMPONENT_STATES,
@@ -92,15 +93,23 @@ export function When({ ms, label }: { ms: number | null; label?: string }) {
 /**
  * Exactly what publishing puts on the public page, drawn plainly (the public
  * page's own look is the status site's): the incident's title, impact and
- * components when this publish makes it public, then the update.
+ * components when this publish makes it public, then the update. While the
+ * page itself is private (pageAudience.ts) it says nobody outside sees it,
+ * and never "within about a minute".
  */
 export function PublicPreviewBox({ preview }: { preview: PublicPreview }) {
+  const outside = usePageSeenOutside();
+  const noun = preview.kind === "maintenance" ? "maintenance window" : "incident";
   return (
-    <section aria-label="What goes public" className="space-y-2 rounded-xl border border-border/60 bg-surface-sunken p-3" data-testid="status-public-preview">
+    <section aria-label={outside ? "What goes public" : "What the status page will show"} className="space-y-2 rounded-xl border border-border/60 bg-surface-sunken p-3" data-testid="status-public-preview">
       <p className="text-meta text-ink-muted">
-        {preview.firstPublish
-          ? `Publishing makes this ${preview.kind === "maintenance" ? "maintenance window" : "incident"} public: the status page shows it ${PUBLIC_DELAY}, exactly as below.`
-          : `Publishing adds this update to the public status page ${PUBLIC_DELAY}, exactly as below. A published update can't be edited, only hidden.`}
+        {outside
+          ? preview.firstPublish
+            ? `Publishing makes this ${noun} public: the status page shows it ${PUBLIC_DELAY}, exactly as below.`
+            : `Publishing adds this update to the public status page ${PUBLIC_DELAY}, exactly as below. A published update can't be edited, only hidden.`
+          : preview.firstPublish
+            ? `Publishing puts this ${noun} on the status page, exactly as below. The page is private, so only your organization sees it. ${IF_MADE_PUBLIC}`
+            : `Publishing adds this update to the status page, exactly as below. The page is private, so only your organization sees it. ${IF_MADE_PUBLIC} A published update can't be edited, only hidden.`}
       </p>
       {preview.firstPublish && (
         <div className="space-y-0.5">
