@@ -41,6 +41,8 @@ type device interface {
 	SetWriteDeadline(time.Time) error
 	// shellExited lets reads reach the end of the output.
 	shellExited()
+	// file is the master, for a handoff; nil where there is none.
+	file() *os.File
 }
 
 // reader is one subscriber's goroutine.
@@ -80,7 +82,7 @@ func (m *Manager) Subscribe(sessionID string, send func([]byte) error, ended fun
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.frozen {
+	if s.frozen || s.closed() {
 		return nil, notFound(sessionID)
 	}
 	previous := s.reader

@@ -51,6 +51,17 @@ func newDevice(p pty.Pty) (device, error) {
 	return &master{os.NewFile(uintptr(fd), "/dev/ptmx")}, nil
 }
 
+func (d *master) file() *os.File { return d.File }
+
+// inheritedDevice is a session's terminal from the previous daemon image,
+// which hotswap.Restore made non-blocking and close-on-exec again.
+func inheritedDevice(f *os.File) (device, error) {
+	if f == nil {
+		return nil, errors.New("it was handed over without its terminal")
+	}
+	return &master{f}, nil
+}
+
 // Resize sets the window size, which signals the foreground program when it
 // changes.
 func (d *master) Resize(cols, rows int) error {

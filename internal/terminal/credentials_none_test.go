@@ -21,6 +21,7 @@ import (
 // allow it, where a credentials-none terminal keeps the environment half.
 func TestMain(m *testing.M) {
 	credsandbox.DispatchForTest()
+	runImage()
 	os.Exit(m.Run())
 }
 

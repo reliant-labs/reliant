@@ -38,6 +38,12 @@ func (d *blockingDevice) Close() error {
 	return d.closed
 }
 
+func (*blockingDevice) file() *os.File { return nil }
+
+func inheritedDevice(*os.File) (device, error) {
+	return nil, errors.New("terminals do not cross a self-update on this platform")
+}
+
 // shellExited closes what keeps a read of the terminal waiting once its shell
 // is gone: on macOS the daemon's own slave, after which the master still gives
 // the output left in it, and on Windows the console.

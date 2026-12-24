@@ -12,6 +12,9 @@ import (
 // KindBackground is a background process (internal/llm/tools/shell).
 const KindBackground = "background"
 
+// KindTerminal is a terminal session's shell (internal/terminal).
+const KindTerminal = "terminal"
+
 // Owner is a part of the daemon whose processes cross a swap.
 type Owner interface {
 	// HandOff stops reading and waiting for the owner's processes and
@@ -29,7 +32,7 @@ var owners struct {
 
 // kinds are the kinds of process this image takes over, in the order their
 // owners hand them off.
-var kinds = []string{KindBackground}
+var kinds = []string{KindBackground, KindTerminal}
 
 // SetOwner makes o the owner of kind's processes.
 func SetOwner(kind string, o Owner) {

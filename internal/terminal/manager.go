@@ -44,6 +44,9 @@ type Manager struct {
 	// and adding it are one step, and maxSessions is a hard bound.
 	createMu    sync.Mutex
 	maxSessions int
+	// handingOff: the sessions are going to the next daemon image, and no
+	// new one starts (HandOff). Guarded by createMu.
+	handingOff bool
 }
 
 // NewManager creates a new terminal manager
@@ -91,6 +94,9 @@ func (m *Manager) CreateSessionWith(workingDir string, userID string, opts Sessi
 
 	m.createMu.Lock()
 	defer m.createMu.Unlock()
+	if m.handingOff {
+		return nil, ErrRestartingForUpdate
+	}
 
 	// Free PTYs before opening one: at the cap, the pool may be what is
 	// exhausted.
@@ -241,6 +247,13 @@ func (m *Manager) CloseSession(sessionID string) error {
 		m.mu.Unlock()
 		return notFound(sessionID)
 	}
+	session.mu.Lock()
+	frozen := session.frozen
+	session.mu.Unlock()
+	if frozen {
+		m.mu.Unlock()
+		return ErrRestartingForUpdate
+	}
 	delete(m.sessions, sessionID)
 	m.mu.Unlock()
 
@@ -251,27 +264,37 @@ func (m *Manager) CloseSession(sessionID string) error {
 func (m *Manager) cleanupSession(session *Session) error {
 	session.mu.Lock()
 	defer session.mu.Unlock()
+	return session.cleanup()
+}
 
-	// Signal done
+// closed reports whether the session was cleaned up. s.mu is held.
+func (s *Session) closed() bool {
 	select {
-	case <-session.done:
-		// Already closed
-		return nil
+	case <-s.done:
+		return true
 	default:
-		close(session.done)
+		return false
 	}
+}
+
+// cleanup is cleanupSession with session.mu held.
+func (s *Session) cleanup() error {
+	if s.closed() {
+		return nil
+	}
+	close(s.done)
 
 	var errs []error
 
 	// Close PTY
-	if session.dev != nil {
-		if err := session.dev.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
+	if s.dev != nil {
+		if err := s.dev.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
 			errs = append(errs, fmt.Errorf("close PTY: %w", err))
 		}
 	}
 
 	// Kill process if still running
-	if p := session.Process(); p != nil {
+	if p := s.Process(); p != nil {
 		if err := p.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 			errs = append(errs, fmt.Errorf("kill process: %w", err))
 		}
