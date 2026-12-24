@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gitpublish"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
@@ -566,9 +567,14 @@ func recoveryLifecycleCommand(name string) bool {
 // and held until the process or session it starts is in its registry.
 // Admitting them here as well would add an unknown-scope admission that vetoes
 // every finalization on the machine for as long as the command runs.
+//
+// exec.prepare only reads: the files the command names, and git in the first
+// one's checkout. With unknown scope it was refused while ANY worktree on the
+// machine finalized a recovery, so a run_with_secrets the person had just
+// approved failed (prod 2026-12-24).
 func selfAdmittedCommand(name string) bool {
 	switch name {
-	case "exec.run", "exec.bg_start", "terminal.create":
+	case "exec.run", "exec.bg_start", "terminal.create", secretexec.CommandPrepare:
 		return true
 	default:
 		return false
