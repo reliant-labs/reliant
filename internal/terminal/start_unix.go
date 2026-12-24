@@ -46,7 +46,7 @@ func startShell(session *Session, shell string, args []string, dir string, env [
 	if refusal := credsandbox.WrapTerminal(cmd); refusal != "" {
 		return fmt.Errorf("credentials-none terminal not started: %s", refusal)
 	}
-	err := cmd.Start()
+	err := credsandbox.Start(cmd)
 	if err == nil {
 		// The init is undumpable: enter what it holds in the daemon's
 		// ledger, or it holds every worktree reclaim on the machine for as

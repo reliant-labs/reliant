@@ -483,13 +483,13 @@ func (l *Limiter) Reattach(pid int, cgroup string, owner Owner) *Tree {
 // once, in a new cgroup. A missing program or working directory still fails:
 // the retry is made only when the cgroup itself is gone, and only once.
 func (t *Tree) Start(ctx context.Context, cmd *exec.Cmd) error {
-	err := cmd.Start()
+	err := credsandbox.Start(cmd)
 	switch {
 	case err == nil:
 	case t.cgroupVanished(err):
 		t.recreateCgroup(cmd, err)
 		renew(ctx, cmd)
-		err = cmd.Start()
+		err = credsandbox.Start(cmd)
 	case ctx.Err() == nil && t.cloneIntoCgroupFailed(cmd, err):
 		// A command entering namespaces that the kernel would not clone
 		// into its cgroup starts without one, bounded as it was before
@@ -497,7 +497,7 @@ func (t *Tree) Start(ctx context.Context, cmd *exec.Cmd) error {
 		cloneErr := err
 		t.dropCgroup(cmd)
 		renew(ctx, cmd)
-		err = cmd.Start()
+		err = credsandbox.Start(cmd)
 		if err == nil {
 			t.rememberCgroupRefusal(cloneErr)
 		}
@@ -677,8 +677,9 @@ func accountedFootprint(cmd *exec.Cmd) (paths []string, ok bool) {
 			continue
 		}
 		// Nor is any other anonymous pipe or socket, whatever its *os.File
-		// is called: credsandbox's liveness pipe, which every init gets, is
-		// "reliant-cred-sandbox-liveness". Read as a relative path, it left
+		// is called: credsandbox's liveness pipe, which every init gets, was
+		// "reliant-cred-sandbox-liveness", and takes another name in the image
+		// a self-update execs into. Read as a relative path, it left
 		// every sandboxed command's init unaccounted, so each one, while it
 		// ran, held every worktree reclaim on the machine as an undumpable
 		// process (2026-11-25: the "pid N (reliant, up 0s-3m)" blockers).

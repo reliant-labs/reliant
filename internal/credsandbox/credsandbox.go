@@ -80,6 +80,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/credentials"
 
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -95,6 +96,18 @@ const HelperArg = "__cred-sandbox"
 // what it holds is exactly what cmd hands it (internal/procledger).
 func IsInit(cmd *exec.Cmd) bool {
 	return cmd != nil && len(cmd.Args) == 2 && cmd.Args[0] == cmd.Path && cmd.Args[1] == HelperArg
+}
+
+// Start is cmd.Start for a command that Wrap, WrapSecret or WrapTerminal may
+// have rewritten. Every start of one goes through it (proctree's Tree.Start
+// does): it is what lets the sandbox's init live on when the daemon replaces
+// its own image in a self-update, for an owner that hands it over
+// (hotswap.CanHandOver). For any other command it is cmd.Start.
+func Start(cmd *exec.Cmd) error {
+	if IsInit(cmd) {
+		return hotswap.StartInit(cmd)
+	}
+	return cmd.Start()
 }
 
 // RefusedExitCode is the exit status of a command the sandbox could not start:
