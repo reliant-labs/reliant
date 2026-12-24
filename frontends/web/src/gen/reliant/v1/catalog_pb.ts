@@ -141,7 +141,7 @@ export type ModelInfo = Message<"reliant.v1.ModelInfo"> & {
   /**
    * Token count at which an unpinned chat on this model+driver compacts: 85% of
    * the prompt ceiling (context_window − max output, lowered to the limit the
-   * provider advertises for the account).
+   * provider advertises for the account), at most 500,000.
    *
    * @generated from field: int64 default_compaction_threshold = 18;
    */
