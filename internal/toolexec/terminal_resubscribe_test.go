@@ -367,13 +367,13 @@ func TestResumableTerminal_FollowsTheNewestOfTwoStreams(t *testing.T) {
 	second.goLive()
 	third := d.register()
 	d.announce(second, daemonwire.EventConnected)
+	require.Never(t, func() bool { return second.subscribeCount() != 0 }, 150*time.Millisecond, 5*time.Millisecond)
 	second.end()
 	third.goLive()
 	d.announce(third, daemonwire.EventConnected)
 
 	w.expectChange(TerminalStreamResumed)
 	d.waitSubscribed(third)
-	require.Equal(t, 0, second.subscribeCount())
 	third.emit(&TerminalOutputEvent{SessionID: terminalTestSession, Data: []byte("third;")})
 	require.Equal(t, "third;", w.readTo(";"))
 }
@@ -415,7 +415,7 @@ func TestResumableTerminal_SessionGoneErrorArrives(t *testing.T) {
 	}
 }
 
-// A machine that is suspended or deleted does not bring its shells back, so
+// A machine that is suspended or failed does not bring its shells back, so
 // the terminal is not said to be paused.
 func TestResumableTerminal_NoPauseForAMachineThatWillNotReturn(t *testing.T) {
 	suspended, failed := string(daemonwire.LifecyclePhaseSuspended), string(daemonwire.LifecyclePhaseFailed)
