@@ -233,8 +233,8 @@ that their output went through pipes whose read ends are close-on-exec.
 ### Terminals across the exec
 
 **A terminal does not survive a self-update yet.** The daemon still closes
-every PTY at the exec, so the waits above still hold an install back while a
-terminal is in use.
+every PTY at the exec, so typing in a terminal still holds an install back as
+described above.
 
 **2026-12-24**: the server and web half is in place. An open terminal is no
 longer tied to one gateway stream of its daemon: when the stream drops and the
