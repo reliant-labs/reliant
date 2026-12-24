@@ -75,7 +75,7 @@ export function MobilePhoneScreen() {
 }
 
 function PhoneView() {
-  const { data, isPending, isError, refetch } = usePhoneChats();
+  const { data, isPending, isError, refetch } = usePhoneChats({ fresh: true });
   const chats = useMemo(() => (data?.chats ?? []).filter((c) => c.state !== ChatState.ARCHIVED), [data?.chats]);
   return (
     <>

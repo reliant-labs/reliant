@@ -2,7 +2,7 @@
 
 /**
  * Starting a call from the Phone row or page: in the project of the last one,
- * or in none. Until one was picked, the project the person is working in.
+ * or in none. Until one was picked, the project the nav shows.
  * Neither needs a machine: a call talks while its chat waits for one, and a
  * call without a project never uses one.
  */
@@ -12,8 +12,7 @@ import { create } from "zustand";
 
 import { useProjects } from "../../hooks/project-queries";
 import { phoneProjectDefault } from "../../lib/urlState/shellScope";
-import { useProjectStore } from "../../store/projectStore";
-import { lastProjectOfTab } from "../../store/workspaceStateStore";
+import { useShellCurrentProject } from "../Layout/sidebar/useShellCurrentProject";
 import { useOpenCallChat } from "../Voice/callParts";
 import { prepareMicrophone } from "../Voice/microphone";
 import { callActive, useVoiceCallStore, voiceAvailable } from "../Voice/voiceCallStore";
@@ -28,13 +27,13 @@ const useChoiceVersion = create<{ version: number }>(() => ({ version: 0 }));
 /** The project the next call is for (null: none), once the projects are read. */
 export function usePhoneProject() {
   const { projects, isLoading, error } = useProjects();
-  const current = useProjectStore((s) => s.currentProject?.id);
+  const current = useShellCurrentProject()?.id;
   useChoiceVersion((s) => s.version);
   const choice = phoneProjectDefault.get();
   const project = useMemo(() => {
     if (choice === NO_PROJECT) return null;
     const byId = (id: string | null | undefined) => projects.find((p) => p.id === id);
-    return byId(choice) ?? byId(current) ?? byId(lastProjectOfTab()) ?? (projects.length === 1 ? projects[0] : null);
+    return byId(choice) ?? byId(current) ?? (projects.length === 1 ? projects[0] : null);
   }, [choice, projects, current]);
   return {
     project,

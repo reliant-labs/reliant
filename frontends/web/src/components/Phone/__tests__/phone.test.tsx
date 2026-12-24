@@ -36,6 +36,7 @@ vi.mock("../../../hooks/project-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../hooks/project-queries")>()),
   useProjects: () => world.projects,
 }));
+vi.mock("../../Layout/sidebar/useShellCurrentProject", () => ({ useShellCurrentProject: () => ({ id: "shop", name: "shop" }) }));
 vi.mock("../../../hooks/phone-queries", () => ({
   usePhoneChats: () => ({ isPending: false, isError: false, refetch: world.refetch, ...world.chats }),
   usePhoneNeedsYou: () => world.needsYou,
@@ -62,7 +63,6 @@ const { PhoneNavItem } = await import("../PhoneNavItem");
 const { phoneTime } = await import("../phoneTime");
 const { useVoiceCallStore } = await import("../../Voice/voiceCallStore");
 const { initialVoiceState } = await import("../../Voice/voiceSession");
-const { useProjectStore } = await import("../../../store/projectStore");
 const { useActivityStore } = await import("../../../store/activityStore");
 const { resetSessionOwnerForTests, setSessionOwner } = await import("../../../lib/auth/sessionOwner");
 const { useActiveOrgStore } = await import("../../../store/activeOrgStore");
@@ -86,11 +86,10 @@ beforeEach(() => {
   world.openCallChat.mockClear();
   Object.assign(world, { available: true, projects: { projects: [SHOP, DOCS], isLoading: false, error: null }, chats: { data: { known: true, chats: [] } }, needsYou: 0, openChat: undefined });
   useVoiceCallStore.setState({ phase: "idle", voice: initialVoiceState(), chatId: null, start });
-  useProjectStore.setState({ currentProject: SHOP as never });
 });
 
 describe("which project a call is for", () => {
-  it("the project being worked in until one is picked; then the last one picked, for the row too, and in a new tab", () => {
+  it("the project the nav shows until one is picked; then the last one picked, for the row too, and in a new tab", () => {
     page();
     expect(screen.getByTestId("phone-project")).toHaveTextContent("shop");
     fireEvent.click(screen.getByText("pick docs"));

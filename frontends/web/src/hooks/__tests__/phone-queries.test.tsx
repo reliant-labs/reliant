@@ -87,6 +87,15 @@ describe("the open list", () => {
     await waitFor(() => expect(result.current.data?.chats.map((c) => c.id)).toEqual(["new", "a"]));
   });
 
+  it("opened again right after a call, the page reads it again", async () => {
+    listChats.mockResolvedValue(page([phone("a", 30)]));
+    const nav = renderHook(() => usePhoneChats(), { wrapper });
+    await waitFor(() => expect(nav.result.current.data?.chats).toHaveLength(1));
+    listChats.mockResolvedValue(page([phone("new", 50), phone("a", 30)]));
+    renderHook(() => usePhoneChats({ fresh: true }), { wrapper });
+    await waitFor(() => expect(nav.result.current.data?.chats).toHaveLength(2));
+  });
+
   it("counts the phone chats that need the person", async () => {
     listChats.mockResolvedValue(page([phone("a", 30, { activity: ChatActivity.AWAITING_INPUT }), phone("b", 20, { unread: true }), phone("c", 10)]));
     const { result } = renderHook(() => usePhoneNeedsYou(), { wrapper });

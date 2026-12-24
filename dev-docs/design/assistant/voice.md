@@ -37,7 +37,7 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    once. Opening the page calls nobody. The browser (or macOS, in the desktop
    app) asks for the microphone the first time.
    - The page shows the project the call is for: the last one picked, or until
-     then the one being worked in. It can be changed, or set to **No project**;
+     then the one the sidebar shows. It can be changed, or set to **No project**;
      that call can't see files or use a sandbox, and the page says so.
    - A new call makes a new chat, titled `Voice call · <date, time>`, listed
      under Phone and in no other list. A phone chat that needs the person puts

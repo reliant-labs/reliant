@@ -22,7 +22,8 @@ export interface PhoneChatsEnvelope extends ChatListEnvelope {
   known: boolean;
 }
 
-export function usePhoneChats() {
+/** `fresh`: read again on mount, however new the list is (the page, after a call). */
+export function usePhoneChats({ fresh = false }: { fresh?: boolean } = {}) {
   const org = useOrgScope();
   return useQuery(
     withOrgFailure(
@@ -39,6 +40,7 @@ export function usePhoneChats() {
           return { ...list, mainWorktrees: [] };
         },
         enabled: orgQueryEnabled(org),
+        refetchOnMount: fresh ? ("always" as const) : true,
       },
       org,
     ),
