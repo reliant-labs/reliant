@@ -19,15 +19,11 @@ The URL is built on the machine from an address Reliant gives it when the machin
 
 ## Decide who can open it
 
-By default a preview opens only for you, signed in to Reliant. To share a port, make it public:
+By default a preview opens only for you, signed in to Reliant. To share a port, open the **Detected ports** menu in the app header, which appears as soon as the machine reports a listening port, and switch the port to **Public**. Anyone with the link can then open it, until you switch it back. A token rule, for a caller that can't sign in, is added under **Settings → Machines → Port Access**. [Share a dev server](/guides/machines/share-dev-server-preview-url) walks through both.
 
-```bash
-reliant preview access set <machine> 5173 public
-```
-
-Anyone with the link can then open it, until you run `reliant preview access remove <machine> 5173`. `list` shows a machine's rules, and `default` sets what ports without a rule do. The commands need a signed-in CLI, and an agent's shell can only list.
-
-In the app, open the **Detected ports** menu in the header, which appears as soon as the machine reports a listening port, and switch the port to **Public**. A token rule, for a caller that can't sign in, is made only in the app, under **Settings → Machines → Port Access**. [Share a dev server](/guides/machines/share-dev-server-preview-url) walks through all of it.
+<Note>
+  `reliant preview-url` suggests `reliant preview access set`. That command doesn't work yet: it fails with `unauthenticated: missing owner`, even after `reliant auth login`. Change access in the app.
+</Note>
 
 ## On your own computer
 
@@ -76,7 +72,6 @@ $ reliant preview-url 5173 --json --built "Vite dev server" --run "npm run dev"
 ## Related topics
 
 - [Share a dev server](/guides/machines/share-dev-server-preview-url)
-- [`reliant preview access`](/reference/cli#reliant-preview-access)
 - [Cloud machines](/machines/cloud)
 - [Scripting and CI](/cli/scripting)
 - [CLI reference: `reliant preview-url`](/reference/cli#reliant-preview-url)

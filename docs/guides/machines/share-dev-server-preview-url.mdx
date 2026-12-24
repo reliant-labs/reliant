@@ -66,24 +66,7 @@ What works today depends on what you want to share:
   </Step>
 
   <Step title="Share the port">
-    From a terminal, name the machine by its name or id (`reliant machine list` shows both):
-
-    ```bash terminal
-    reliant preview access set <machine> 18517 public
-    ```
-
-    `reliant preview access` manages the same rules as the app:
-
-    | Command | What it does |
-    |---|---|
-    | `reliant preview access list <machine>` | Show the default and every port that has a rule |
-    | `reliant preview access set <machine> <port> public` or `authenticated` | Set one port's rule |
-    | `reliant preview access remove <machine> <port>` | Remove the rule, so the port follows the default |
-    | `reliant preview access default <machine> authenticated` or `public` | Set what ports without a rule do |
-
-    It needs a CLI signed in with `reliant auth login`. An agent's shell can list rules but can't change them: who may reach your machine is your call.
-
-    You can also do it in the app. In the app header, open the **Detected ports** menu, which appears once the machine reports a listening port. Click the lock next to the port to switch it to **Public**. Anyone with the link can then open it, without signing in.
+    In the app header, open the **Detected ports** menu, which appears once the machine reports a listening port. Click the lock next to the port to switch it to **Public**. Anyone with the link can then open it, without signing in.
 
     For more control, open the machine in **Settings → Machines**. Under **Port Access**, enter the port, choose an **Access mode** and click **Add**:
 
@@ -93,8 +76,6 @@ What works today depends on what you want to share:
     | Authenticated | Only you, signed in to Reliant |
     | Token | Anyone who presents the token Reliant shows you once, when you add the rule |
 
-    Token rules can only be made in the app.
-
     A Token caller sends the token as `Authorization: Bearer <token>` or adds `?rlnt_access_token=<token>` to the URL. Copy it right away, because the app does not show it again.
   </Step>
 
@@ -103,7 +84,7 @@ What works today depends on what you want to share:
   </Step>
 
   <Step title="Make it private again">
-    Run `reliant preview access remove <machine> 18517`, click **Public** in the **Detected ports** menu to switch the port back, or remove its rule under **Port Access**. A port without a rule returns to the machine's default. Then stop the dev server when you no longer need it.
+    Click **Public** in the **Detected ports** menu to switch the port back, or remove its rule under **Port Access**. A port without a rule returns to the machine's default. Then stop the dev server when you no longer need it.
   </Step>
 </Steps>
 
@@ -114,6 +95,7 @@ What works today depends on what you want to share:
 ## What this does not do
 
 - **It is not hosting.** The link works only while the machine is awake and the server is running. A suspended machine keeps its files but not its processes ([Waking and suspending](/machines/cloud#waking-and-suspending)). To publish an app that stays up, deploy it ([App hosting](/hosting/overview)).
+- **You can't change access from a terminal yet.** `reliant preview-url` suggests `reliant preview access set`, and the [CLI reference](/reference/cli#reliant-preview-access) lists it. Today that command fails with `unauthenticated: missing owner`, even after `reliant auth login`. Use the app.
 - **It does not reach a computer you connected yourself, yet.** Only cloud machines have a working preview link. See [what to do instead](#from-a-computer-you-connected-yourself).
 
 How the machine reaches Reliant without opening inbound ports is explained in [how a tool call reaches your machine](/deep-dives/how-tool-calls-reach-your-machine). What runs on the machine and what leaves it is in the [daemon security model](/deep-dives/daemon-security-model).
