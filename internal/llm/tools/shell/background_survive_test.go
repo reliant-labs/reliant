@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/hotswap"
@@ -362,18 +363,80 @@ func TestBackgroundProcessThatCannotCrossIsStopped(t *testing.T) {
 	}
 }
 
-// A process handed over whose record is gone cannot be shown or stopped by
-// anyone, so it is not left running.
-func TestBackgroundHandedOverWithoutARecordIsStopped(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "journal")
-	m := survivingManager(t, dir)
-	proc, err := m.StartProcess(context.Background(), StartProcessOptions{Command: "sleep 600", WorkingDir: t.TempDir()})
+// A process is taken over from its handoff, whatever the journal has of it:
+// nothing at all, or a record older than the journal's bound of newer ones (a
+// server among a day's short commands).
+func TestBackgroundTakeOverDoesNotDependOnTheRecord(t *testing.T) {
+	for name, spoil := range map[string]func(t *testing.T, dir, id string){
+		"the record is gone": func(t *testing.T, dir, id string) {
+			require.NoError(t, os.Remove(filepath.Join(dir, id+".json")))
+		},
+		"the journal is full of newer records": func(t *testing.T, dir, _ string) {
+			j, code := newTestJournal(dir), 0
+			for i := range journalMaxRecords + 5 {
+				at := time.Now().Add(time.Duration(i+1) * time.Second)
+				require.NoError(t, j.writeRecordLocked(journalRecord{
+					ID: uuid.NewString(), Command: "true", Status: "completed", StartTime: at, EndTime: &at, ExitCode: &code,
+				}))
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "journal")
+			before := survivingManager(t, dir)
+			ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
+			proc, err := before.StartProcess(context.Background(), StartProcessOptions{
+				Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 5`, ready, gate),
+				WorkingDir: t.TempDir(),
+			})
+			require.NoError(t, err)
+			ready.awaitSignal(t)
+			procs, _ := before.HandOff(true)
+			require.Len(t, procs, 1)
+			spoil(t, dir, proc.ID)
+
+			after := imageWith(t, dir, procs)
+			require.Equal(t, "running", readJournalRecord(t, dir, proc.ID).Status)
+			requireTakenOver(t, after, proc.ID, gate)
+			require.Equal(t, 5, *readJournalRecord(t, dir, proc.ID).ExitCode)
+		})
+	}
+}
+
+// requireTakenOver checks m runs the process that printed "one" to its end.
+func requireTakenOver(t *testing.T, m *BackgroundManager, id string, gate fifo) {
+	t.Helper()
+	adopted, err := m.GetProcess(id)
 	require.NoError(t, err)
-	procs, _ := m.HandOff(true)
-	require.Len(t, procs, 1)
-	require.NoError(t, os.Remove(filepath.Join(dir, proc.ID+".json")))
-	imageWith(t, dir, procs)
-	require.Eventually(t, func() bool { return !alive(proc.GetPID()) }, 20*time.Second, 5*time.Millisecond)
+	require.Equal(t, "running", adopted.StatusSafe())
+	gate.open(t)
+	status, exitCode := waitDone(t, adopted)
+	require.Equal(t, "failed", status)
+	require.Equal(t, 5, *exitCode)
+	require.Equal(t, []string{"one", "two"}, texts(t, m, id, 0))
+}
+
+// A journal the new image cannot use costs the history, not the commands: they
+// run on in it, and a revert hands them back.
+func TestBackgroundTakeOverWithoutAJournal(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "journal")
+	before := survivingManager(t, dir)
+	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
+	proc, err := before.StartProcess(context.Background(), StartProcessOptions{
+		Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 5`, ready, gate),
+		WorkingDir: t.TempDir(),
+	})
+	require.NoError(t, err)
+	ready.awaitSignal(t)
+	procs, _ := before.HandOff(true)
+
+	notADir := filepath.Join(t.TempDir(), "journal")
+	require.NoError(t, os.WriteFile(notADir, nil, 0o600))
+	updated := newTestBGManager()
+	_, err = newTestJournal(notADir).install(updated, testEpoch, procs)
+	require.Error(t, err)
+	reverted := nextImage(t, updated, dir)
+	requireTakenOver(t, reverted, proc.ID, gate)
 }
 
 // A normal stop is unchanged: KillAllRunning kills a process that

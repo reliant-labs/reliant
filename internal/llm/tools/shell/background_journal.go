@@ -185,12 +185,12 @@ func (j *BackgroundJournal) Install(m *BackgroundManager, restartedAt time.Time)
 
 func (j *BackgroundJournal) install(m *BackgroundManager, restartedAt time.Time, handed []hotswap.Process) (int, error) {
 	restored, err := j.restore(m, restartedAt, handed)
-	if err != nil {
-		return restored, err
+	if err == nil {
+		m.SetPersistenceCallback(j.Callback())
 	}
-	m.SetPersistenceCallback(j.Callback())
+	// Whatever became of the journal, the processes taken over run on.
 	m.resumeAdopted()
-	return restored, nil
+	return restored, err
 }
 
 func (j *BackgroundJournal) recordPath(id string) string { return filepath.Join(j.dir, id+".json") }
@@ -326,10 +326,9 @@ func (j *BackgroundJournal) removeLocked(id string) {
 
 // loadRecordsLocked reads every record in the journal, deleting what is past
 // retention, over the record bound, unreadable, or a leftover temp file. The
-// survivors come back newest first. protectRunning keeps every "running"
-// record outside the bound; Restore passes false, since no process this
-// daemon could still be tracking has been journaled yet.
-func (j *BackgroundJournal) loadRecordsLocked(protectRunning bool) ([]journalRecord, error) {
+// survivors come back newest first. A record live says is a running process's
+// is outside the bound.
+func (j *BackgroundJournal) loadRecordsLocked(live func(journalRecord) bool) ([]journalRecord, error) {
 	entries, err := os.ReadDir(j.dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -377,32 +376,24 @@ func (j *BackgroundJournal) loadRecordsLocked(protectRunning bool) ([]journalRec
 			_ = os.Remove(filepath.Join(j.dir, name))
 		}
 	}
-	// The bound: with protectRunning, every running record is kept (a live
-	// process's record is never dropped for count alone) and the newest ended
-	// records fill what is left of journalMaxRecords; otherwise the newest
-	// journalMaxRecords are kept, whatever their status. Either way an ended
-	// record is never kept over a newer ended one.
+	// The bound: a live process's record is never dropped for count alone, and
+	// the newest others fill what is left of journalMaxRecords.
 	sort.SliceStable(records, func(a, b int) bool {
 		if !records[a].StartTime.Equal(records[b].StartTime) {
 			return records[a].StartTime.After(records[b].StartTime)
 		}
 		return records[a].ID < records[b].ID
 	})
-	// A handed-off record is always protected: its process is alive, handed
-	// to this very image to adopt (background_legacy.go).
-	protected := func(rec journalRecord) bool {
-		return rec.Status == "running" && (protectRunning || rec.HandedOff)
-	}
 	room := journalMaxRecords
 	for _, rec := range records {
-		if protected(rec) {
+		if live(rec) {
 			room--
 		}
 	}
 	kept := records[:0]
 	for _, rec := range records {
 		switch {
-		case protected(rec):
+		case live(rec):
 		case room > 0:
 			room--
 		default:
@@ -417,7 +408,7 @@ func (j *BackgroundJournal) loadRecordsLocked(protectRunning bool) ([]journalRec
 // pruneLocked applies retention and the bound while the daemon runs: a
 // "running" record there may be a live process, so it is kept.
 func (j *BackgroundJournal) pruneLocked() error {
-	_, err := j.loadRecordsLocked(true)
+	_, err := j.loadRecordsLocked(func(rec journalRecord) bool { return rec.Status == "running" })
 	return err
 }
 
@@ -449,45 +440,48 @@ func (j *BackgroundJournal) Restore(m *BackgroundManager, restartedAt time.Time)
 func (j *BackgroundJournal) restore(m *BackgroundManager, restartedAt time.Time, handed []hotswap.Process) (int, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if err := os.MkdirAll(j.dir, 0o700); err != nil {
-		return 0, err
+	// The processes handed over first, from the handoff alone: nothing the
+	// journal lacks, or fails to do, may lose a running command.
+	restored := 0
+	var taken []journalRecord
+	for _, p := range handed {
+		lines, _ := j.readOutputLocked(p.ID)
+		process, err := m.takeOver(p, lines)
+		if err != nil {
+			logging.Warn("Background journal: a process handed over cannot be taken over", "id", p.ID, "pid", p.PID, "error", err)
+			continue
+		}
+		restored++
+		taken = append(taken, recordOf(process))
 	}
-	// Restore runs before this daemon journals anything (installBackgroundJournal
-	// sets the callback after it), so every "running" record here is one the
-	// restart lost — about to become stale — and the bound applies to it.
-	records, err := j.loadRecordsLocked(false)
+	if err := os.MkdirAll(j.dir, 0o700); err != nil {
+		return restored, err
+	}
+	for _, rec := range taken {
+		if err := j.writeRecordLocked(rec); err != nil {
+			logging.Warn("Background journal: could not record a process taken over", "id", rec.ID, "error", err)
+		}
+	}
+	// Restore runs before this daemon journals anything else
+	// (installBackgroundJournal sets the callback after it), so a "running"
+	// record is one the restart lost — about to become stale, and the bound
+	// applies to it — unless m runs its process, or it was handed off to this
+	// very image to adopt (background_legacy.go).
+	records, err := j.loadRecordsLocked(func(rec journalRecord) bool {
+		return rec.Status == "running" && (rec.HandedOff || m.holds(rec.ID))
+	})
 	if err != nil {
-		return 0, err
+		return restored, err
 	}
 	j.lastPrune = j.now()
 
-	restored := 0
-	byID := make(map[string]hotswap.Process, len(handed))
-	for _, p := range handed {
-		byID[p.ID] = p
-	}
-	defer func() {
-		for id, p := range byID {
-			logging.Warn("Background journal: a process handed over has no record; it is stopped", "id", id, "pid", p.PID)
-			hotswap.Abandon(p)
-		}
-	}()
 	for _, rec := range records {
 		if m.holds(rec.ID) {
-			// This process's runtime started again (a self-update whose
-			// exec failed): the process is live in m, not lost.
+			// Live in m, not lost: just taken over, or this process's
+			// runtime started again (a self-update whose exec failed).
 			continue
 		}
 		lines, rotated := j.readOutputLocked(rec.ID)
-		if p, ok := byID[rec.ID]; ok {
-			delete(byID, rec.ID)
-			err := m.takeOver(p, lines)
-			if err == nil {
-				restored++
-				continue
-			}
-			logging.Warn("Background journal: a process handed over cannot be taken over", "id", rec.ID, "pid", rec.PID, "error", err)
-		}
 		// A record the previous image handed off across its exec, whose
 		// process is still here and still this process's own, is adopted
 		// as it is: running, same id, output read on where it was.
