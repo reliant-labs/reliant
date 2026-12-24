@@ -11,7 +11,7 @@ keywords: ["postgres migration safety", "zero downtime schema migration", "migra
 - Each migration says whether the release still serving survives it: `forge:backward-compatible` or `forge:breaks-rollback`. The declaration is your claim. Lint checks the SQL for known hazards; nothing checks the claim against your code.
 - `forge lint --migration-safety` reads the SQL text. `forge db analyze` runs the migration on a disposable Postgres and reports the locks, rewrites and scans it actually caused.
 - In a deploy, migrations run before any new pod serves, under a 5-second `lock_timeout` by default. A failed migration leaves the old pods serving.
-- There are no down migrations. Forge rolls forward. A `breaks-rollback` migration raises a rollback floor, so nobody can redeploy a release that can't run on the new schema.
+- There are no down migrations: the schema only moves forward. Rolling back means deploying an earlier release, and a `breaks-rollback` migration raises a rollback floor, so nobody can redeploy a release that can't run on the new schema.
 
 ## The problem this solves
 
@@ -138,7 +138,7 @@ A column is withheld when it is marked `forge:secret`, either as a SQL `COMMENT 
 
 **Fail fast on locks instead of waiting.** A 5-second lock wait with retries can fail a deploy that would have succeeded after a minute's wait. Forge accepts that, because a migration queued behind a long reader blocks every query on the table while it waits. A file that needs a longer wait raises its own limit.
 
-**Roll forward only.** Without down migrations, a bad migration is fixed with another migration. In exchange, there is never an untested reverse path, and floors keep "deploy an earlier release" from reaching a release the data no longer fits.
+**The schema only moves forward.** Without down migrations, a bad migration is fixed with another migration, and rolling back the code leaves the schema where it is. In exchange, there is never an untested reverse path, and floors keep "deploy an earlier release" from reaching a release the data no longer fits.
 
 **Convergent grants, not deltas.** Revoking everything and granting the declared columns on every run means a column that became secret loses its grant on the next migration run. A delta would keep it readable until someone noticed.
 
