@@ -62,7 +62,7 @@ export function ReviewView() {
           <span className="block truncate text-xs text-ink-muted">{detail(i)}</span>
         </span>
         <span className="flex shrink-0 flex-wrap items-center gap-2">
-          {i.createdAt && <time className="whitespace-nowrap text-xs tabular-nums text-ink-muted">{formatWhen(i.createdAt)}</time>}
+          {i.createdAt && <time className="whitespace-nowrap text-xs tabular-nums text-ink-muted">Added {formatWhen(i.createdAt)}</time>}
           {i.status === GtmItemStatus.REVIEW ? <ItemStatusBadge status={i.status} /> : <Badge label="Send in doubt" variant="warning" size="sm" dot />}
         </span>
       </button>
