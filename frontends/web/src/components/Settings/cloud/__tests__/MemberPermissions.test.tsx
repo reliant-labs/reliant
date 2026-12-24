@@ -162,6 +162,10 @@ describe("MemberPermissions", () => {
     fireEvent.click(box("dev@example.test secret:read"));
     await waitFor(() => expect(updateMemberPermissions).toHaveBeenCalledTimes(2));
     expect(updateMemberPermissions.mock.calls[1][2]).toBe("org-a");
+    // Both accepted is read back from the list (MemberPermissions.refusal.test.tsx).
+    const held = roster();
+    held.members[1].scopes = ["deploy:read", "deploy:write", "secret:read"];
+    listMemberPermissions.mockResolvedValue(held);
     await act(async () => {
       if (outcome === "resolve") finish({ scopes: ["deploy:read", "deploy:write"] });
       else fail(new Error("old edit refused"));

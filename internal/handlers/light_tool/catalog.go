@@ -50,7 +50,10 @@ type tool struct {
 	// allChats marks Reliant's own tools that reach across the person's
 	// chats: they find one, or need the id only finding one gives.
 	allChats bool
-	params   []param
+	// ofProject marks the tools over a project's files and repository, which a
+	// general conversation does not have.
+	ofProject bool
+	params    []param
 	// describe is the model's description, fitted to the chat.
 	describe func(sc scope) string
 	// run answers a tool the server runs; nil is a tool the client runs with
@@ -94,6 +97,16 @@ func (t *tool) proto(sc scope) *pb.LightTool {
 // says is a description that is the same in every chat.
 func says(text string) func(scope) string { return func(scope) string { return text } }
 
+// saysIn is a description that differs in a general conversation.
+func saysIn(project, general string) func(scope) string {
+	return func(sc scope) string {
+		if sc.general {
+			return general
+		}
+		return project
+	}
+}
+
 // instructionsFor is how a model is to use the list offered in sc. The client
 // puts it in the voice agent's prompt; the tool-choice evaluation
 // (tool_choice_eval_test.go) measures the list together with these words.
@@ -101,7 +114,8 @@ func says(text string) func(scope) string { return func(scope) string { return t
 // It opens with what the user may want, in the order to consider it: a small
 // model asked for work or for something it cannot do otherwise looks around
 // first, and the reading tools it finds then answer the wrong question.
-func instructionsFor(offered map[string]bool, shared bool) string {
+func instructionsFor(offered map[string]bool, sc scope) string {
+	shared := sc.shared
 	var missing []string
 	for _, app := range connectedApps {
 		if !offered[app] && (!shared || !personalApps[app]) {
@@ -122,7 +136,11 @@ func instructionsFor(offered map[string]bool, shared bool) string {
 	if shared {
 		relay = ""
 	}
-	return instructionsWants + unseen + instructionsWork + relay + instructionsHow
+	work := instructionsWork
+	if sc.general {
+		work = instructionsGeneralWork
+	}
+	return instructionsWants + unseen + work + relay + instructionsHow
 }
 
 // spokenApps names a connected app as a person asks about it.
@@ -140,6 +158,11 @@ const (
 
 	instructionsWork = `
 - Work: something is broken, failing or messy and they want it dealt with, or they want something made, changed, built, run, checked, investigated, looked over or reviewed. "Sort it out", "have someone look at it", "build it", "can you run the linter?", "is anything uncommitted?": what only a command can answer is work too. Call spawn in this very reply with what they said, however vague it is: the sub-agent knows the project, its branch and its checks and finds out the rest. Look nothing up and ask nothing first.`
+
+	// instructionsGeneralWork is instructionsWork for a general conversation.
+	instructionsGeneralWork = `
+- Project work: to run a command, the tests or a build, install something, fix, change or review code or files, or read a project's file. This is a general conversation, with no project and no machine, and nobody here can do it. Call no tool, look nowhere and ask nothing about it: say so, and that a call started in their project can.
+- Something this chat's agent can do and you cannot: make an image or a logo, look at something they say they attached or uploaded (a PDF, a picture, a screenshot), or a longer piece of research or writing. Call spawn in this very reply with what they said. Never say you can't, and ask nothing first.`
 
 	instructionsRelay = `
 - To pass something on to one of their chats, whatever it says: find_chats, then send_to_chat once they agree. Never spawn for it.`
@@ -162,6 +185,18 @@ Saying and doing:
 // the answer "right" and leave the tools off.
 const untrustedNotice = "The tools that act are now switched off until the user speaks, so nothing has been saved, sent or started. If the user's request had a second part (remember, note, save, tell, fix, start), do not leave it out, do not say it is done or that you will do it, and do not say you cannot: end with one short question that offers it, starting \"Shall I\" (\"Shall I save that?\", \"Shall I tell them?\", \"Shall I get someone on it?\"), without the words yes, no, right, okay (say \"fine\") or correct. If they only asked a question, just answer it."
 
+const (
+	spawnInProject = "Hand work to an agent, which has a shell and the files: the only way to run or change anything here. \"Run the tests\", \"build it\", \"check git status\", \"can you run the linter?\", \"fix the typo in the readme\", \"make a file called…\": each is new work however small, even if the same was done before, so call this first and look nothing up. Also to sort out, debug, research or review something: this is the \"someone\" in \"I want someone to look at my changes\", and the answer to \"… is broken, sort it out\". Not for passing a message to an existing chat. You are told when it finishes."
+
+	// spawnInGeneral hands over to the conversation's own agent. It names what
+	// that agent has (generalChatTools in the workflow runtime).
+	spawnInGeneral = "Hand a request to this chat's own agent, which can do what you cannot: make images, see what the user attached to this chat (a PDF, a document, a picture, a screenshot), and do longer research or writing. For \"make me an image of…\", \"draw a logo\", \"what does the PDF I attached say?\" or \"look at my screenshot\", call this first. It has no machine, no shell and no project files: never for running, building, testing, installing, fixing or reviewing anything, nor for a readme, config or source file the user did not say they attached: that is in a project. You are told when it finishes."
+
+	statusInProject = "Progress of work already started in this conversation, with its latest reports. Only when the user asks how that work is going: \"how's it going?\", \"how's that thing I asked for?\", \"is it done yet?\", \"did the tests pass?\". Look even when you remember starting nothing: it may be from earlier. It runs nothing and does not know the state of the build, tests, git or code. So for \"run the tests\", \"build it\", \"can you run the linter?\", \"check git status\", \"is anything uncommitted?\" or \"it's broken\", do not call this, not even first: call spawn."
+
+	statusInGeneral = "Progress of what was already handed to this chat's agent, with its latest answer. Only when the user asks how that is going: \"how's it going?\", \"is it done yet?\". Look even when you remember starting nothing: it may be from earlier. It runs nothing and knows nothing about builds, tests, git or code."
+)
+
 // catalog is the allow-list, in the order tools are offered.
 var catalog = []*tool{
 	// Reliant's own, served by the client over existing RPCs. spawn is first:
@@ -174,7 +209,7 @@ var catalog = []*tool{
 			{name: "prompt", desc: "The task as a clear, complete instruction with every detail the user gave.", required: true, max: 8000},
 			{name: "title", desc: "A few words naming the task."},
 		},
-		describe: says("Hand work to an agent, which has a shell and the files: the only way to run or change anything here. \"Run the tests\", \"build it\", \"check git status\", \"can you run the linter?\", \"fix the typo in the readme\", \"make a file called…\": each is new work however small, even if the same was done before, so call this first and look nothing up. Also to sort out, debug, research or review something: this is the \"someone\" in \"I want someone to look at my changes\", and the answer to \"… is broken, sort it out\". Not for passing a message to an existing chat. You are told when it finishes."),
+		describe: saysIn(spawnInProject, spawnInGeneral),
 	},
 	{
 		name: "whats_waiting", display: "Check your Inbox", class: classUntrusted, allChats: true,
@@ -209,17 +244,17 @@ var catalog = []*tool{
 		describe: says("Save one fact, decision or preference when the user asks you to remember it, or says how you should do things from now on (\"in future, …\")."),
 	},
 	{
-		name: "pr_status", display: "Check a pull request", class: classUntrusted,
+		name: "pr_status", display: "Check a pull request", class: classUntrusted, ofProject: true,
 		params:   []param{{name: "number", kind: kindInteger, desc: "The pull request's number. Omit for all the open ones."}},
 		describe: prStatusDescription,
 	},
 	{
-		name: "search_files", display: "Search the code", class: classUntrusted,
+		name: "search_files", display: "Search the code", class: classUntrusted, ofProject: true,
 		params:   []param{{name: "query", desc: "The exact text or regular expression to find.", required: true}},
 		describe: says("Search the text of this project's files for a word, name or pattern. For \"where is X defined?\" or \"do we use X?\"."),
 	},
 	{
-		name: "read_file", display: "Read a file", class: classUntrusted,
+		name: "read_file", display: "Read a file", class: classUntrusted, ofProject: true,
 		params:   []param{{name: "path", desc: "The file's path in the project.", required: true}},
 		describe: says("Read one file of this project whose path you know, to answer a question about it. Told to fix or change something in a file (\"fix the typo in the readme\"), do not read it: spawn."),
 	},
@@ -243,7 +278,7 @@ var catalog = []*tool{
 	},
 	{
 		name: "call_status", display: "Check this conversation's work", class: classUntrusted,
-		describe: says("Progress of work already started in this conversation, with its latest reports. Only when the user asks how that work is going: \"how's it going?\", \"how's that thing I asked for?\", \"is it done yet?\", \"did the tests pass?\". Look even when you remember starting nothing: it may be from earlier. It runs nothing and does not know the state of the build, tests, git or code. So for \"run the tests\", \"build it\", \"can you run the linter?\", \"check git status\", \"is anything uncommitted?\" or \"it's broken\", do not call this, not even first: call spawn."),
+		describe: saysIn(statusInProject, statusInGeneral),
 	},
 
 	// Run by the server.
