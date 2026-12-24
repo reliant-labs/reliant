@@ -167,6 +167,9 @@ func runStateChatsSQL(userID string, states []core.RunDisplayState) (string, []a
 
 var runRowColumns = columnsOf[runRow]("r")
 
+// runPageColumns are runRow's columns of a cut page (listRunsQuery).
+var runPageColumns = columnsOf[runRow]("p")
+
 // selectRuns selects runRow's columns over the runs of userID, narrowed to
 // the children of parentChatID when it is set.
 func selectRuns(db orm.Context, userID string, parentChatID *string, distinctOn string) *bun.SelectQuery {
@@ -287,7 +290,7 @@ func runListOrder(q *bun.SelectQuery, alias string, byLastActive bool) *bun.Sele
 // with its last activity (runPageSQL).
 func listRunsQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQuery {
 	page := listRunsPageQuery(db, filters)
-	q := db.Bun().NewSelect().TableExpr("(?) AS p", page).ColumnExpr("p.*").ColumnExpr(runPageSQL)
+	q := db.Bun().NewSelect().TableExpr("(?) AS p", page).ColumnExpr(runPageColumns).ColumnExpr(runPageSQL)
 	return runListOrder(q, "p", filters.ByLastActive)
 }
 
