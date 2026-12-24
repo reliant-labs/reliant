@@ -25,6 +25,7 @@ export function MobileMenuButton() {
     <button
       type="button"
       onClick={open}
+      data-testid="mobile-menu-button"
       aria-label={announcement ? `Open menu, ${announcement}` : "Open menu"}
       // Explicit px, not `h-10 w-10`: the root font-size is 14px, so
       // rem-based sizing renders at 87.5% and `h-10` measures 35px — under

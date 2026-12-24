@@ -9,7 +9,7 @@
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   chatPath,
@@ -73,7 +73,24 @@ vi.mock("../../../Mobile/MobileNavChatList", () => ({
   ),
 }));
 
+// Send feedback: offered where a control plane takes it and someone is signed in.
+const feedback = vi.hoisted(() => ({ available: true, identity: { id: "user-1" } as { id: string } | null }));
+vi.mock("@/services/controlPlane/feedback", () => ({
+  feedbackService: {
+    get available() {
+      return feedback.available;
+    },
+    sendFeedback: vi.fn(),
+  },
+}));
+vi.mock("@/lib/auth/use-auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/use-auth")>()),
+  useAuthIdentity: () => feedback.identity,
+}));
+
 const { MobileHybridNav, desktopPathOfMobile } = await import("../MobileHybridNav");
+const { useFeedbackStore } = await import("../../../Feedback/feedbackStore");
+const { resetAccountScopedStateSync } = await import("@/lib/auth/accountScopedState");
 
 const renderAt = (pathname: string, onNavigate = vi.fn(), onClose = vi.fn()) => {
   render(<MobileHybridNav pathname={pathname} search={{}} onNavigate={onNavigate} onClose={onClose} />);
@@ -220,5 +237,40 @@ describe("the phone's nav", () => {
     const security = screen.getByTestId("nav-security-group");
     expect(security).toContainElement(screen.getByTestId("nav-secrets"));
     expect(security).toContainElement(screen.getByRole("link", { name: "Activity (audit log)" }));
+  });
+
+  describe("Send feedback, the phone's row where Help sits on a computer", () => {
+    beforeEach(() => {
+      feedback.available = true;
+      feedback.identity = { id: "user-1" };
+      resetAccountScopedStateSync();
+    });
+
+    it("sits between Usage & billing and Settings, closes the drawer and opens the window", () => {
+      const onClose = vi.fn();
+      renderAt(mobileChatsPath(), vi.fn(), onClose);
+      fireEvent.click(screen.getByTestId("nav-back"));
+      const row = screen.getByTestId("mobile-nav-feedback");
+      expect(row).toHaveTextContent("Send feedback");
+      const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(follows(screen.getByTestId("nav-usage-billing"), row)).toBe(true);
+      expect(follows(row, screen.getByTestId("sidebar-settings-button"))).toBe(true);
+      fireEvent.click(row);
+      expect(onClose).toHaveBeenCalled();
+      expect(useFeedbackStore.getState().open).toBe(true);
+    });
+
+    it("is not there without a control plane (self-hosted)", () => {
+      feedback.available = false;
+      renderAt(mobileInboxPath());
+      expect(screen.getByTestId("nav-usage-billing")).toBeInTheDocument();
+      expect(screen.queryByTestId("mobile-nav-feedback")).toBeNull();
+    });
+
+    it("is not there while nobody is signed in", () => {
+      feedback.identity = null;
+      renderAt(mobileInboxPath());
+      expect(screen.queryByTestId("mobile-nav-feedback")).toBeNull();
+    });
   });
 });

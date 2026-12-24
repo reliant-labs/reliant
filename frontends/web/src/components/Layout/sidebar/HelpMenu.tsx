@@ -8,14 +8,18 @@
  * services/controlPlane/systemStatus.ts); Keyboard shortcuts opens
  * Settings › Keyboard shortcuts. While the Setup Guide is dismissed and
  * still has work left, "Show setup guide" brings it back into the footer.
+ * Send feedback, last, opens the feedback window (Feedback/FeedbackDialog)
+ * wherever there is a control plane to receive it and someone is signed in.
  *
  * Before it, the picker's only entries were the command palette, Settings ›
  * About, the Setup Guide itself and a link on the chat home's first visit:
  * nothing in the shell's own chrome.
  */
 
-import { Activity, BookOpen, CircleHelp, Compass, Keyboard, ListChecks } from "lucide-react";
+import { Activity, BookOpen, CircleHelp, Compass, Keyboard, ListChecks, MessageSquareText } from "lucide-react";
 
+import { useFeedbackAvailable } from "@/components/Feedback/feedbackAvailable";
+import { openFeedback } from "@/components/Feedback/feedbackStore";
 import DropdownMenu, { type MenuGroup } from "@/components/forge-ui/dropdown_menu";
 import { useSetupGuideRevivable } from "@/components/Onboarding/OnboardingChecklist";
 import { DOCS_ORIGIN } from "@/lib/learnLinks";
@@ -37,6 +41,7 @@ export function HelpMenu({
 }) {
   const revivable = useSetupGuideRevivable();
   const statusPageUrl = systemStatusLinks()?.pageUrl;
+  const feedback = useFeedbackAvailable();
 
   const groups: MenuGroup[] = [
     {
@@ -77,6 +82,21 @@ export function HelpMenu({
                 icon: <ListChecks className="size-4" />,
                 onClick: () => void useOnboardingChecklistStore.getState().revive(),
                 testId: "help-menu-setup-guide",
+              },
+            ],
+          },
+        ]
+      : []),
+    // The menu returns focus to its trigger before an item's onClick runs, so the window gives it back on close.
+    ...(feedback
+      ? [
+          {
+            items: [
+              {
+                label: "Send feedback",
+                icon: <MessageSquareText className="size-4" />,
+                onClick: () => openFeedback(),
+                testId: "help-menu-feedback",
               },
             ],
           },

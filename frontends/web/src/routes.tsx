@@ -56,6 +56,7 @@ import { ModalLayer } from './components/Modals/ModalLayer'
 import { AddProjectDialogHost } from './components/Projects/AddProjectDialog'
 import { AutomationDialogHost } from './components/Automations/dialog/AutomationDialogHost'
 import { AnonSignInNudge } from './components/AnonSignInNudge'
+import { FeedbackDialog } from './components/Feedback/FeedbackDialog'
 import { Toaster } from './lib/toast'
 import { NewBuildPrompt } from './components/NewBuildPrompt'
 import { ClientMinimumWatch } from './components/ClientMinimumWatch'
@@ -418,6 +419,8 @@ function RootShell() {
       <AddProjectDialogHost />
       {/* openAutomationDialog: one automation dialog for every page, chat card and builder panel. */}
       <AutomationDialogHost />
+      {/* Help › Send feedback: one window, its text kept between openings (Feedback/feedbackStore). */}
+      <FeedbackDialog />
       <AnonSignInNudge />
       <Toaster />
       {/* A URL that moved this tab into another org says so, once

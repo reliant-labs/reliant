@@ -18,11 +18,13 @@
  * What the phone adds is only what `/m/*` lacks: no keyboard host (Find opens
  * the phone's Search screen), its own drawer to close (`onClose`), Back
  * from a drill-in shown in place (reliant #3264), and a last footer row, Add
- * to Home Screen (Mobile/MobileInstallMenuItem).
+ * to Home Screen (Mobile/MobileInstallMenuItem). The phone has no Help menu:
+ * Help's place in the footer, between Usage & billing and Settings, is a Send
+ * feedback row of its own (Feedback/FeedbackDialog), where feedback is taken.
  */
 
 import { useCallback, useMemo, useState } from "react";
-import { SquarePen } from "lucide-react";
+import { MessageSquareText, SquarePen } from "lucide-react";
 
 import {
   chatPath,
@@ -51,6 +53,8 @@ import {
 } from "@/lib/paths";
 import { orgFreePath } from "@/lib/paths/org";
 
+import { useFeedbackAvailable } from "../../Feedback/feedbackAvailable";
+import { openFeedback } from "../../Feedback/feedbackStore";
 import { InboxNavItem, SandboxesHousekeepingDot } from "../../inbox/InboxNavItem";
 import { MobileInstallMenuItem } from "../../Mobile/MobileInstallMenuItem";
 import { MobileNavChatList } from "../../Mobile/MobileNavChatList";
@@ -60,7 +64,7 @@ import { isAtOrBelow } from "./navLocation";
 import { slot } from "./navConfig/items";
 import type { NavConfig } from "./navConfig/types";
 import type { NavigateOptions, NavSlots } from "./NavRenderer";
-import { SidebarSubRow } from "./primitives";
+import { SidebarRow, SidebarSubRow } from "./primitives";
 import { ShellNavColumn } from "./ShellNavColumn";
 import { useShellProject } from "./shellProject";
 
@@ -138,6 +142,14 @@ export function MobileHybridNav({
   const leaveForOrg = useCallback(() => navigate(mobileChatsPath()), [navigate]);
   const openSearch = useCallback(() => navigate(mobileSearchPath()), [navigate]);
   const shell = useShellProject(pathname, search);
+  const feedback = useFeedbackAvailable();
+  // The drawer closes first, so the window opens over the screen; the row is
+  // gone by the time it closes, so focus goes back to the menu button.
+  const sendFeedback = useCallback(() => {
+    releaseNavDrawerHold();
+    onClose();
+    openFeedback({ returnFocus: () => document.querySelector<HTMLElement>('[data-testid="mobile-menu-button"]')?.focus() });
+  }, [onClose]);
   const slots = useMemo<NavSlots>(
     () => ({
       "new-chat": ({ depth }) => (
@@ -154,9 +166,11 @@ export function MobileHybridNav({
       "chat-list": (layout) => <MobileNavChatList {...layout} onOpen={(href) => navigate(href)} />,
       inbox: () => <InboxNavItem href={inboxPath()} onOpen={() => navigate(inboxPath())} current={isAtOrBelow(pathname, inboxPath())} />,
       "sandboxes-housekeeping": () => <SandboxesHousekeepingDot />,
+      help: () =>
+        feedback ? <SidebarRow icon={<MessageSquareText className="size-4" />} label="Send feedback" onClick={sendFeedback} testId="mobile-nav-feedback" /> : null,
       "host-actions": () => <MobileInstallMenuItem />,
     }),
-    [navigate, pathname],
+    [navigate, pathname, feedback, sendFeedback],
   );
   return (
     <ShellNavColumn

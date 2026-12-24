@@ -147,6 +147,7 @@ class ToastManager {
     }
   ) {
     sonnerToast(message, {
+      id: options?.id,
       duration: options?.duration || defaultOptions.duration,
       dismissible: true,
       description: options?.description,
