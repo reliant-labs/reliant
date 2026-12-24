@@ -8,6 +8,14 @@
  * from the fake's clock, who may change it, cancelling only before it
  * starts), checks expected_revision and bumps it, and records every call.
  * `refuse` makes the next call of an rpc fail.
+ *
+ * The page's publication (status.proto PUBLISHING) is held as given and
+ * moved as the control plane moves it: Publish makes it public and NOT yet
+ * written (`publisherPass` writes it), Unpublish makes it private with its
+ * files still there (`publisherPass` removes them); both check
+ * expected_revision, can_publish, the browser session and
+ * publishing_available. `publicationServed: false` is a control plane
+ * without these rpcs (Unimplemented), and no publication in the page.
  */
 
 import { create, clone } from "@bufbuild/protobuf";
@@ -23,6 +31,9 @@ import {
   StatusIncidentComponentSchema,
   StatusMaintenanceSchema,
   StatusMaintenanceStatus,
+  StatusPagePublicationSchema,
+  StatusPageRevisionAction,
+  StatusPageVisibility,
   StatusUpdateSchema,
   StatusUpdateState,
   type CancelMaintenanceRequest,
@@ -34,6 +45,11 @@ import {
   type HideStatusUpdateRequest,
   type ListStatusIncidentsRequest,
   type ListStatusMaintenanceRequest,
+  type ListStatusRevisionsRequest,
+  type PreviewStatusPageRequest,
+  type PublishStatusPageRequest,
+  type StatusPagePublication,
+  type UnpublishStatusPageRequest,
   type PublishStatusUpdateRequest,
   type ScheduleMaintenanceRequest,
   type SetComponentOverrideRequest,
@@ -83,6 +99,31 @@ export function fakeIncident(overrides: Partial<Omit<StatusIncident, "$typeName"
 export const HOUR = 3_600_000;
 
 const MAINTENANCE_RPCS = new Set(["ListStatusMaintenance", "ScheduleMaintenance", "UpdateMaintenance", "CancelMaintenance"]);
+const PUBLICATION_RPCS = new Set(["PreviewStatusPage", "PublishStatusPage", "UnpublishStatusPage", "ListStatusRevisions"]);
+
+/** PreviewStatusPage's index.html in the tests: a whole document with an inline style, as forge writes one. */
+export const PREVIEW_HTML =
+  '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'sha256-x\'"><title>Shop status</title><style>body{margin:0}</style></head><body><h1>Shop status</h1><p class="asof">As of Dec 17, 2:00 PM UTC · <a href="">Reload</a> for the latest</p></body></html>\n';
+
+/** A private page never published, on a control plane that publishes pages. */
+export function fakePublication(overrides: Partial<Omit<StatusPagePublication, "$typeName">> = {}): StatusPagePublication {
+  return create(StatusPagePublicationSchema, { visibility: StatusPageVisibility.PRIVATE, revision: 0n, publishingAvailable: true, ...overrides });
+}
+
+/** A public, live page: written a minute ago, at a custom domain and its platform address, published by ada. */
+export function livePublication(overrides: Partial<Omit<StatusPagePublication, "$typeName">> = {}): StatusPagePublication {
+  return fakePublication({
+    visibility: StatusPageVisibility.PUBLIC,
+    url: "https://shop-status-7f3k2q.sites.reliantlabs.dev/",
+    hostname: "shop-status-7f3k2q.sites.reliantlabs.dev",
+    customHostnames: ["status.shop.example.com"],
+    publishedAt: ts(NOW - 2 * 86_400_000),
+    publishedBy: "user-ada",
+    revision: 3n,
+    lastWrittenAt: ts(NOW - 60_000),
+    ...overrides,
+  });
+}
 
 /** A window scheduled by an agent, two hours ahead, its first update a draft: nothing public yet. */
 export function fakeMaintenance(overrides: Partial<Omit<StatusMaintenance, "$typeName">> = {}): StatusMaintenance {
@@ -129,15 +170,21 @@ export interface StatusFakeOptions {
   consoleSession?: boolean;
   /** false: a control plane from before maintenance windows (control-plane#5698): their rpcs are Unimplemented. */
   maintenanceServed?: boolean;
+  /** GetStatusPage's publication; undefined: absent (a control plane before publishing). */
+  publication?: StatusPagePublication;
+  /** false: PreviewStatusPage, Publish, Unpublish and ListStatusRevisions answer Unimplemented. Defaults to whether `publication` is given. */
+  publicationServed?: boolean;
 }
 
-export function statusFake({ declared = true, canDraft = true, canPublish = true, incidents = [fakeIncident()], pageSize = 50, maintenance = [], consoleSession = true, maintenanceServed = true }: StatusFakeOptions = {}) {
+export function statusFake({ declared = true, canDraft = true, canPublish = true, incidents = [fakeIncident()], pageSize = 50, maintenance = [], consoleSession = true, maintenanceServed = true, publication, publicationServed = !!publication }: StatusFakeOptions = {}) {
   const calls: { rpc: string; req: Record<string, unknown> }[] = [];
   const refusals = new Map<string, Error>();
   // ListStatusIncidents pages that fail every time they are asked for, by page token.
   const pageRefusals = new Map<string, Error>();
   let store = incidents.map((incident) => clone(StatusIncidentSchema, incident));
   let windows = maintenance.map((win) => clone(StatusMaintenanceSchema, win));
+  let pub = publication ? clone(StatusPagePublicationSchema, publication) : undefined;
+  const ledger: { id: string; revision: bigint; action: StatusPageRevisionAction; actorKind: string; actorId: string; at: number }[] = [];
   let clock = NOW;
   let seq = 0;
 
@@ -165,6 +212,7 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
       openIncidents: store.filter((incident) => incident.status !== StatusIncidentStatus.RESOLVED).map((incident) => clone(StatusIncidentSchema, incident)),
       canDraft,
       canPublish,
+      publication: pub ? clone(StatusPagePublicationSchema, pub) : undefined,
       maintenance: envWindows.filter((win) => statusOf(win) !== StatusMaintenanceStatus.CANCELLED && (statusOf(win) !== StatusMaintenanceStatus.COMPLETED || clock - timestampMs(win.endsAt!) <= 7 * 24 * HOUR)).map(read),
     });
   };
@@ -273,6 +321,7 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
       throw refusal;
     }
     if (!maintenanceServed && MAINTENANCE_RPCS.has(name)) throw new ConnectError("unimplemented", Code.Unimplemented);
+    if (!publicationServed && PUBLICATION_RPCS.has(name)) throw new ConnectError("unimplemented", Code.Unimplemented);
     const pageRefusal = name === "ListStatusIncidents" ? pageRefusals.get(String((input as ListStatusIncidentsRequest).pageToken)) : undefined;
     if (pageRefusal) throw pageRefusal;
     if (!declared) throw reasonError(Code.NotFound, "status_page_not_declared");
@@ -359,6 +408,34 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
       published.hiddenBy = "ada@example.com";
       return bump(incident);
     }),
+    [`${SVC}/PreviewStatusPage`]: handle<PreviewStatusPageRequest>("PreviewStatusPage", () => ({ indexHtml: PREVIEW_HTML, statusJson: "{}", digest: "sha256:00" })),
+    [`${SVC}/PublishStatusPage`]: handle<PublishStatusPageRequest>("PublishStatusPage", (req) => {
+      const current = pub!;
+      if (BigInt(current.revision) !== BigInt(req.expectedRevision)) throw reasonError(Code.FailedPrecondition, "status_revision_conflict", "the page moved");
+      publishGate();
+      if (!current.publishingAvailable) throw reasonError(Code.FailedPrecondition, "status_publishing_unavailable");
+      current.visibility = StatusPageVisibility.PUBLIC;
+      current.revision = BigInt(current.revision) + 1n;
+      current.publishedAt = ts(clock);
+      current.publishedBy = "user-ada";
+      ledger.unshift({ id: `spr-${++seq}`, revision: current.revision, action: StatusPageRevisionAction.PUBLISH, actorKind: "person", actorId: "user-ada", at: clock });
+      return { publication: clone(StatusPagePublicationSchema, current) };
+    }),
+    [`${SVC}/UnpublishStatusPage`]: handle<UnpublishStatusPageRequest>("UnpublishStatusPage", (req) => {
+      const current = pub!;
+      if (BigInt(current.revision) !== BigInt(req.expectedRevision)) throw reasonError(Code.FailedPrecondition, "status_revision_conflict", "the page moved");
+      publishGate();
+      current.visibility = StatusPageVisibility.PRIVATE;
+      current.revision = BigInt(current.revision) + 1n;
+      current.publishedAt = undefined;
+      current.publishedBy = "";
+      ledger.unshift({ id: `spr-${++seq}`, revision: current.revision, action: StatusPageRevisionAction.UNPUBLISH, actorKind: "person", actorId: "user-ada", at: clock });
+      return { publication: clone(StatusPagePublicationSchema, current) };
+    }),
+    [`${SVC}/ListStatusRevisions`]: handle<ListStatusRevisionsRequest>("ListStatusRevisions", () => ({
+      revisions: ledger.map((entry) => ({ id: entry.id, revision: entry.revision, action: entry.action, actorKind: entry.actorKind, actorId: entry.actorId, createdAt: ts(entry.at) })),
+      nextPageToken: "",
+    })),
     [`${SVC}/ListStatusMaintenance`]: handle<ListStatusMaintenanceRequest>("ListStatusMaintenance", (req) => {
       const all = windows
         .filter((win) => win.environmentId === req.environmentId)
@@ -455,5 +532,17 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
       clock += ms;
     },
     now: () => clock,
+    /** The page's publication as the server holds it. */
+    publication: () => pub,
+    /** The publisher's pass: writes a public page (last_written_at now), removes a private one's files. */
+    publisherPass: () => {
+      if (!pub) return;
+      if (pub.visibility === StatusPageVisibility.PUBLIC) pub.lastWrittenAt = ts(clock);
+      else pub.lastWrittenAt = undefined;
+    },
+    /** Another person changes the publication (publishes or unpublishes it elsewhere): its revision moves on. */
+    changePublication: (change: Partial<Omit<StatusPagePublication, "$typeName">>) => {
+      pub = create(StatusPagePublicationSchema, { ...(pub ? { ...pub, $typeName: undefined } : {}), ...change, revision: BigInt(pub?.revision ?? 0n) + 1n });
+    },
   };
 }

@@ -35,12 +35,15 @@ import { ConsolePageHeader } from "./severalSectionContext";
  */
 export function Header({
   title,
+  titleAccessory,
   subtitle,
   meta,
   attention,
   actions,
 }: {
   title: string;
+  /** Beside the title, outside the h1: a tag that describes the page but is not its name (PageHeaderProps). */
+  titleAccessory?: ReactNode;
   subtitle?: ReactNode;
   /** The facts; a fragment's children are each one fact. */
   meta?: ReactNode;
@@ -49,7 +52,7 @@ export function Header({
   actions?: PageHeaderAction[];
 }) {
   // One project's section of a page across several (severalProjectSections.tsx) keeps only its facts and actions.
-  return <ConsolePageHeader density="compact" title={title} subtitle={subtitle} meta={meta} attention={attention} actions={actions} />;
+  return <ConsolePageHeader density="compact" title={title} titleAccessory={titleAccessory} subtitle={subtitle} meta={meta} attention={attention} actions={actions} />;
 }
 
 export function Page({ testId, children }: { testId: string; children: ReactNode }) {

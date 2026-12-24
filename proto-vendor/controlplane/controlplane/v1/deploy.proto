@@ -1236,6 +1236,22 @@ message DeployRelease {
   // ships no other product's release). Evidence, not identity: a re-cut is
   // still a retry whatever it carries here.
   map<string, string> component_versions = 17;
+
+  // Which committed CPU profile each Go binary of the release's images was
+  // compiled with, as forge recorded it at the cut (forge's
+  // release.Release.PGO), keyed by the image's artifact name. forge's deploy
+  // reads it to warn when an environment that opts in to profile-guided
+  // builds is about to run a release built without them. Empty means NOT
+  // RECORDED (an older forge cut it, or no binary has a profile), never
+  // "built without". Evidence, not identity, as with component_versions.
+  map<string, DeployImagePGO> pgo = 18;
+}
+
+// DeployImagePGO is forge's release.ImagePGO: one image's Go binaries.
+message DeployImagePGO {
+  // Main package ("./cmd/app") -> the sha256 digest of the default.pgo it was
+  // compiled with, or "off" when it has one and was compiled without it.
+  map<string, string> binaries = 1;
 }
 
 // DeployMigrationManifest is forge's release.MigrationManifest: one set per

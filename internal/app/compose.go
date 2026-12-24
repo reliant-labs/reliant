@@ -2496,7 +2496,8 @@ func (g *Graph) newProjectappdelete() (projectappdelete.Service, error) {
 // newProjectpurge constructs the projectpurge package (internal/projectpurge).
 func (g *Graph) newProjectpurge() (projectpurge.Service, error) {
 	return projectpurge.NewServiceWithForgeMiddleware(projectpurge.New(projectpurge.Deps{
-		DB: g.ORM(), // the project's ORM client
+		DB:  g.ORM(), // the project's ORM client
+		Now: nil,     // optional — no provider
 	})), nil
 }
 

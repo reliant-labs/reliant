@@ -15,7 +15,8 @@ import (
 )
 
 type service struct {
-	db orm.Context
+	db  orm.Context
+	now func() time.Time
 }
 
 func (s *service) ScheduleProjectDeletion(ctx context.Context, id, by string, deleteAfter time.Time, decided core.ProjectDecision) (core.ProjectDeletion, error) {
@@ -44,28 +45,40 @@ func (s *service) RestoreProject(ctx context.Context, id string, decided core.Pr
 	return resumed, err
 }
 
-func (s *service) ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) error {
+func (s *service) ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) (core.ProjectPurgeClaim, error) {
 	if id == "" {
-		return fmt.Errorf("project ID cannot be empty")
+		return core.ProjectPurgeClaim{}, fmt.Errorf("project ID cannot be empty")
 	}
+	var claim core.ProjectPurgeClaim
 	var claimed bool
 	err := s.db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		var err error
-		claimed, err = store.ClaimProjectPurgeNow(ctx, s.db, id, decided, time.Now())
+		claim, claimed, err = store.ClaimProjectPurgeNow(ctx, s.db, id, decided, s.now())
 		return err
 	})
 	if err != nil {
-		return err
+		return core.ProjectPurgeClaim{}, err
 	}
 	if !claimed {
-		return core.ErrProjectNotFound
+		return core.ProjectPurgeClaim{}, core.ErrProjectNotFound
 	}
-	return nil
+	return claim, nil
 }
 
-func (s *service) PurgeClaimedProject(ctx context.Context, id, owner string) ([]string, error) {
-	return s.purge(ctx, id, owner)
+func (s *service) PurgeClaimedProject(ctx context.Context, claim core.ProjectPurgeClaim) ([]string, error) {
+	hold := store.HoldProjectPurge(claim, Lease/renewals, s.now)
+	triggers, err := s.purge(ctx, claim.ProjectID, hold)
+	if err == nil || errors.Is(err, core.ErrProjectPurgeClaimLost) {
+		return triggers, err
+	}
+	// ctx may be what ended it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
+	defer cancel()
+	return nil, errors.Join(err, hold.Release(ctx, s.db, Lease))
 }
+
+// releaseTimeout bounds giving up the claim of a purge that stopped.
+const releaseTimeout = 15 * time.Second
 
 func (s *service) ListDeletedProjects(ctx context.Context, userID string, org *core.OrgScope, includePurging bool) ([]*core.Project, error) {
 	if userID == "" {
@@ -76,23 +89,23 @@ func (s *service) ListDeletedProjects(ctx context.Context, userID string, org *c
 
 // purgeDue purges the project if its scheduled deletion is due and no other
 // purge holds it within lease: it reports whether it purged it.
-func (s *service) purgeDue(ctx context.Context, id string, now time.Time, lease time.Duration) (bool, error) {
-	owner, claimed, err := store.ClaimProjectPurge(ctx, s.db, id, now, lease)
+func (s *service) purgeDue(ctx context.Context, id string, now func() time.Time, lease time.Duration) (bool, error) {
+	claim, claimed, err := store.ClaimProjectPurge(ctx, s.db, id, now(), lease)
 	if err != nil || !claimed {
 		return false, err
 	}
-	if _, err := s.purge(ctx, id, owner); err != nil {
+	if _, err := s.purge(ctx, id, store.HoldProjectPurge(claim, lease/renewals, now)); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-func (s *service) purge(ctx context.Context, id, owner string) ([]string, error) {
+func (s *service) purge(ctx context.Context, id string, hold *store.ProjectPurgeHold) ([]string, error) {
 	triggers, err := store.ListProjectTriggerIDs(ctx, s.db, id)
 	if err != nil {
 		return nil, err
 	}
-	if err := store.DeleteUserProject(ctx, s.db, id, owner); err != nil {
+	if err := store.DeleteClaimedProject(ctx, s.db, hold); err != nil {
 		return nil, err
 	}
 	return triggers, nil
@@ -124,6 +137,10 @@ func (s *service) logFailure(ctx context.Context, id string, now time.Time, leas
 
 func (s *service) PurgeDueProjects(ctx context.Context, now time.Time, lease time.Duration, limit int) (Result, error) {
 	var res Result
+	// The pass's clock goes on from now: a purge can take hours, and the claim
+	// of the project after it must not be stamped as old as the pass.
+	begun := s.now()
+	clock := func() time.Time { return now.Add(s.now().Sub(begun)) }
 	ids, err := store.ListDueProjectPurges(ctx, s.db, now, lease, limit)
 	if err != nil {
 		return res, err
@@ -132,11 +149,14 @@ func (s *service) PurgeDueProjects(ctx context.Context, now time.Time, lease tim
 		if ctx.Err() != nil {
 			return res, ctx.Err()
 		}
-		purged, err := s.purgeDue(ctx, id, now, lease)
+		purged, err := s.purgeDue(ctx, id, clock, lease)
 		switch {
+		case errors.Is(err, core.ErrProjectPurgeClaimLost):
+			logging.WarnContext(ctx, "project purge: stopped a purge that lost its claim; whoever holds the project now decides it",
+				"project_id", id, "error", err)
 		case err != nil:
 			res.Failed++
-			s.logFailure(ctx, id, now, lease, err)
+			s.logFailure(ctx, id, clock(), lease, err)
 		case purged:
 			res.Purged++
 			logging.InfoContext(ctx, "project purge: purged a project whose restore window ended", "project_id", id)

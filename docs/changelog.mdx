@@ -13,6 +13,40 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.84.0" description="December 23, 2026">
+### 7 new features, 9 fixes and 2 other changes
+
+Every pull request merged since v1.83.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **integrations: Linear connection and actions** [#5019](https://github.com/reliant-labs/reliant/pull/5019)
+- **voice: the voice looks things up itself, and answers what you type** [#5007](https://github.com/reliant-labs/reliant/pull/5007)
+- **integrations: team-gated Linear routing and access refresh** [#5030](https://github.com/reliant-labs/reliant/pull/5030)
+- **web: the Reliant logo in the macOS title strip, or before the org (REL-46)** [#5027](https://github.com/reliant-labs/reliant/pull/5027)
+- **voice: call from any of your chats; its own agent does the work** [#5010](https://github.com/reliant-labs/reliant/pull/5010)
+- **mcp: refresh the recommended MCP servers; fix dirScoped on install and uvx on uv 0.14** [#5020](https://github.com/reliant-labs/reliant/pull/5020)
+- **voice: a call's tools can be listed while its chat is still being created** [#5029](https://github.com/reliant-labs/reliant/pull/5029)
+
+#### Changed
+
+- **web: browser and sign-in guard tests wait for the page's code, not a fixed time** [#4998](https://github.com/reliant-labs/reliant/pull/4998)
+- **machines: count a pool member's live runs from the runs that are live** [#4976](https://github.com/reliant-labs/reliant/pull/4976)
+
+#### Fixed
+
+- **machines: a pool places no run on a machine draining for a restart** [#4973](https://github.com/reliant-labs/reliant/pull/4973)
+- **daemon: command replies do not wait behind project config snapshots after a reconnect** [#4965](https://github.com/reliant-labs/reliant/pull/4965)
+- **mcp: Settings reports a running server another checkout started, and an unknown status as unknown** [#5028](https://github.com/reliant-labs/reliant/pull/5028)
+- **daemon: the folder picker opens while a workspace is being cleaned up, and says busy, not offline** [#5026](https://github.com/reliant-labs/reliant/pull/5026)
+- **voice: a quick lookup's answer keeps to its length limit; the evaluation covers memory requests** [#4996](https://github.com/reliant-labs/reliant/pull/4996)
+- **chats: deleting an archived chat that had an approval no longer fails on approvals_thread_id_fkey** [#5023](https://github.com/reliant-labs/reliant/pull/5023)
+- **voice: the voice reports what a text it read asks for, and no longer offers to do it** [#5032](https://github.com/reliant-labs/reliant/pull/5032)
+- **gmail: a trigger takes its baseline at once, re-baselines on a mailbox move, bounds bursts, and resumes from the present** [#5024](https://github.com/reliant-labs/reliant/pull/5024)
+- **catalog: an action ranks before its dotted variants on a tie; onboarding finish e2e waits for the home page** [#5035](https://github.com/reliant-labs/reliant/pull/5035)
+
+</Update>
+
 <Update label="v1.83.0" description="December 23, 2026">
 ### 3 new features, 9 fixes and 8 other changes
 
