@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
-import { Users, ChevronDown, Check, Workflow } from "lucide-react";
+import { Users, ChevronDown, Check } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { cn } from "../../lib/utils";
 import Tooltip from "../forge-ui/tooltip";
 import { useWorkflows } from "../../hooks/workflow-queries";
@@ -100,7 +101,7 @@ export function AgentSelector({
         ) : (
           <>
             {selectedWorkflow ? (
-              <Workflow className={compact ? "w-3 h-3 flex-shrink-0" : "w-3 h-3 flex-shrink-0"} />
+              <WorkflowsIcon className={compact ? "w-3 h-3 flex-shrink-0" : "w-3 h-3 flex-shrink-0"} />
             ) : (
               <Users className={compact ? "w-3 h-3 flex-shrink-0" : "w-3 h-3 flex-shrink-0"} />
             )}
@@ -164,7 +165,7 @@ export function AgentSelector({
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex-1">
                             <div className="flex items-center gap-2 mb-0.5">
-                              <Workflow className="w-3 h-3 opacity-50 flex-shrink-0" />
+                              <WorkflowsIcon className="w-3 h-3 opacity-50 flex-shrink-0" />
                               <span className="font-semibold">{workflow.name}</span>
                             </div>
                             {workflow.description && typeof workflow.description === 'string' && (

@@ -55,8 +55,8 @@ import {
   PresentationIcon,
   Route,
   Search,
-  Workflow as WorkflowIcon,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import type { LucideIcon } from "lucide-react";
 import { useWorkflows, type WorkflowDef } from "../../hooks/workflow-queries";
 import { useHiddenItems } from "../../hooks/settings-queries";
@@ -78,7 +78,7 @@ type OriginId = "user" | "project" | "builtin";
 const ORIGINS: { id: OriginId; label: string; icon: LucideIcon }[] = [
   { id: "user", label: "Your workflows", icon: PenLine },
   { id: "project", label: "Project", icon: FolderGit2 },
-  { id: "builtin", label: "Built in", icon: WorkflowIcon },
+  { id: "builtin", label: "Built in", icon: WorkflowsIcon },
 ];
 
 // Keyword → icon, checked in order against the normalized workflow name.
@@ -142,7 +142,7 @@ export function MobileWorkflowCatalog() {
         </div>
       ) : visibleWorkflows.length === 0 ? (
         <MobileEmptyState
-          icon={WorkflowIcon}
+          icon={WorkflowsIcon}
           title="No workflows"
           description="Workflows you create on desktop, and the ones that ship with Reliant, appear here."
         />
