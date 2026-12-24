@@ -102,7 +102,8 @@ describe("ComputeStep on a phone, on a build without hosted sandboxes", () => {
     expect(screen.getByRole("button", { name: /Continue on your computer: copy link/ })).toBeInTheDocument();
     expect(screen.queryByTestId("self-hosted-connect")).toBeNull();
     expect(screen.queryByText(/Download for/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /download|install/i })).toBeNull();
+    // "Nothing to install" is the cloud answer's own words, so match a button that installs.
+    expect(screen.queryByRole("button", { name: /download|install reliant/i })).toBeNull();
   });
 
   it("waits for the laptop with phone words", () => {

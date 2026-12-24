@@ -37,6 +37,7 @@ import {
 // TODO: Remove this store import once the ApiKeySetupModal is converted to event-driven
 import { useApiKeySetupStore } from "@/store/apiKeySetupStore";
 import { trackEvent } from "@/lib/analytics";
+import { trackAiConnected, trackAiConnectStarted, trackAiKeyFailed } from "@/lib/aiConnectEvents";
 import { getEventBus } from "@/lib/events";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
@@ -464,6 +465,8 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
     if (!apiKey.trim() || provider.usesOAuth) return;
     setError(null);
     setValidationResult(null);
+    trackAiConnectStarted(selectedProvider, "key");
+    let saved = false;
 
     try {
       const validation = await validateKeyMutation.mutateAsync({
@@ -471,6 +474,7 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
         apiKey: apiKey.trim(),
       });
       if (!validation.valid) {
+        trackAiKeyFailed(selectedProvider, validation.message || "Invalid API key");
         showFailure(
           describeKeyError(
             validation.message || "Invalid API key",
@@ -484,6 +488,8 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
         provider: selectedProvider,
         apiKey: apiKey.trim(),
       });
+      saved = true;
+      trackAiConnected(selectedProvider, "key");
 
       // TODO: Remove once ApiKeySetupModal is event-driven
       useApiKeySetupStore.setState({
@@ -500,6 +506,7 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
       await finishOnboarding(provider.modelProvider);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      if (!saved) trackAiKeyFailed(selectedProvider, message);
       showFailure(describeKeyError(message, selectedProvider));
     }
   }, [

@@ -14,6 +14,7 @@ import { applyBriefChoice } from "../applyBriefChoice";
 import { ensureProject, finalizeOnboardingSideEffects } from "../useOnboardingComplete";
 import { leaveOnboarding } from "../leaveOnboarding";
 import { markOnboardingFinalized } from "../analytics";
+import { HOME_UNREADABLE_MESSAGE } from "../defaultProject";
 import { describeOnboardingFailure } from "../onboardingErrors";
 import { ProvisioningGate } from "../ProvisioningGate";
 import { useCommitLaunchPlan } from "../useCommitLaunchPlan";
@@ -71,7 +72,9 @@ export function ProjectChoiceStep({ plan, updatePlan, returnTo }: StepProps) {
         logger.warn("[ProjectChoiceStep] ensureProject failed; aborting", projectErr);
         trackEvent("onboarding_ensure_project_failed", { error: String(projectErr) });
         setError(
-          "Couldn't set up your project. Please try again, or contact support if the problem persists.",
+          projectErr instanceof Error && projectErr.message === HOME_UNREADABLE_MESSAGE
+            ? HOME_UNREADABLE_MESSAGE
+            : "Couldn't set up your project. Please try again, or contact support if the problem persists.",
         );
         setBusy(false);
         return;

@@ -7,7 +7,9 @@ import type { LucideIcon } from "lucide-react";
  * action is called, whether it is available, or why not.
  */
 export interface AddProjectAction {
-  kind: "clone" | "open" | "new";
+  kind: "create" | "clone" | "open" | "new";
+  /** Offered as a text link under the tiles rather than a tile. */
+  quiet?: boolean;
   label: string;
   /** What it does — or, when disabled, why it can't be used right now. */
   description: string;

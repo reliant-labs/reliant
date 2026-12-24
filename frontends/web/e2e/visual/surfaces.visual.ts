@@ -54,7 +54,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
   'reliant.v1.ProjectService/TouchProject': {
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
-      'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
+      'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'hosting-billing-off', 'first-run-welcome', 'first-run-connect-computer', 'projects-waiting-on-billing', 'shell-usage-billing', 'shell-settings (desktop)',
       'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
@@ -1194,6 +1194,53 @@ const SURFACES: Surface[] = [
     path: '/settings/billing?tab=hosting',
     on: ['desktop'],
     ready: (page) => page.getByTestId('billing-hosting-tab'),
+  },
+  {
+    // The same tab before billing is on: what an owner agrees to, with the launch credit.
+    name: 'hosting-billing-off',
+    path: '/settings/billing?tab=hosting',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('hosting-credit'),
+    harness: { overlays: ['hosting-billing-off'] },
+  },
+  {
+    // Day one, nothing made and no computer: the welcome on Projects.
+    name: 'first-run-welcome',
+    path: '/projects',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('welcome-build-app'),
+    harness: { overlays: ['first-run'] },
+  },
+  {
+    // Where Build an app leads without a computer: connecting one's own comes first.
+    name: 'first-run-connect-computer',
+    path: '/settings/machines',
+    on: ['desktop'],
+    ready: (page) => page.getByRole('heading', { name: 'Or use a cloud sandbox' }),
+    harness: { overlays: ['first-run'] },
+  },
+  {
+    // The app's Overview a finished claim lands on, with what to do next.
+    name: 'claimed-app',
+    path: '/forge/p/shop?claimed=shop',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('claimed-open'),
+  },
+  {
+    // A deploy waiting on billing, said on Projects.
+    name: 'projects-waiting-on-billing',
+    path: '/projects?browse=1',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('waiting-on-billing'),
+    harness: { overlays: ['deploy-waiting'] },
+  },
+  {
+    // A new chat with no AI connected.
+    name: 'chat-new-no-ai',
+    path: `/new?project=${PROJECT_ID}`,
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('connect-ai-prompt'),
+    harness: { overlays: ['no-ai'] },
   },
   {
     // Tests › Overview on the shop fixture report (src/fixtures/shop/handlers/tests.ts, answered over

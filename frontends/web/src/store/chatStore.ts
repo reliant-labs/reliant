@@ -34,6 +34,7 @@ import {
 } from "@reliantlabs/sdk/client";
 
 import { reportError } from "@/lib/errorReporting";
+import { trackRefusedSend } from "@/lib/sendBlocked";
 
 // Chat streaming is handled by the per-chat stream globalUpdatesStore owns
 import type {
@@ -1408,26 +1409,32 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
       about?.appName || "",
       ...(projectGroupId ? [{ group: projectGroupId }] : []),
     ]);
-    const chat = await chatActions.startChat({
-      project_id: projectId,
-      general_chat: about?.generalChat || undefined,
-      messages: firstMessage
-        ? [{ role: MessageRole.USER, content: firstMessage }]
-        : [],
-      attachments: attachmentIds,
-      worktree_id: worktreeId,
-      daemon_id: machine?.daemonId,
-      no_machine: machine?.noMachine,
-      workflow: effectiveWorkflow,
-      workflow_params:
-        Object.keys(effectiveWorkflowParams).length > 0
-          ? effectiveWorkflowParams
-          : undefined,
-      selectedPresets: selectedPresets,
-      client_message_id: attemptIdFor(attemptKey),
-      app_name: about?.appName || undefined,
-      ...(projectGroupId ? { project_group_id: projectGroupId } : {}),
-    });
+    let chat: Chat;
+    try {
+      chat = await chatActions.startChat({
+        project_id: projectId,
+        general_chat: about?.generalChat || undefined,
+        messages: firstMessage
+          ? [{ role: MessageRole.USER, content: firstMessage }]
+          : [],
+        attachments: attachmentIds,
+        worktree_id: worktreeId,
+        daemon_id: machine?.daemonId,
+        no_machine: machine?.noMachine,
+        workflow: effectiveWorkflow,
+        workflow_params:
+          Object.keys(effectiveWorkflowParams).length > 0
+            ? effectiveWorkflowParams
+            : undefined,
+        selectedPresets: selectedPresets,
+        client_message_id: attemptIdFor(attemptKey),
+        app_name: about?.appName || undefined,
+        ...(projectGroupId ? { project_group_id: projectGroupId } : {}),
+      });
+    } catch (error) {
+      trackRefusedSend(error);
+      throw error;
+    }
     endAttempt(attemptKey);
 
     applyFirstSend(chat, projectId ?? chat.projectId, orgId);
@@ -1499,6 +1506,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
         client_message_id: clientMessageId,
       });
     } catch (error) {
+      trackRefusedSend(error);
       // Same as sendMessage: a machine coming up is the caller's to retry.
       if (!isDaemonConnectingError(error)) {
         get().markSendFailed(chatId, clientMessageId);
@@ -1896,6 +1904,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
           rpcOptions,
         );
       } catch (error) {
+        trackRefusedSend(error);
         // A machine still coming up is retried by the caller with this same
         // id (ChatContainer, sendWithDaemonWait), so the message stays as it
         // is, pending. Anything else is final: the message did not go, and

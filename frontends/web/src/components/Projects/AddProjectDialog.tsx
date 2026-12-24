@@ -7,15 +7,16 @@
  * the full-page project picker: adding a project never takes the chat window
  * away.
  *
- * Two methods: Clone a repository (choose the machine, then the repository)
+ * New project leads (NewProjectForm: a name, optional, and Reliant makes the
+ * folder). Then Clone a repository (choose the machine, then the repository)
  * and Open a folder (the native dialog in Electron; the in-app folder browser,
- * which also takes a typed path, in the browser). With no machine at all,
- * neither can run, so the dialog leads with the step that fixes it: Connect a
+ * which also takes a typed path, in the browser). With no machine at all, none
+ * of them can run, so the dialog leads with the step that fixes it: Connect a
  * machine (chatSetupPath: Settings › Machines, which creates a cloud machine
  * or pairs the person's computer; the wizard for one not yet onboarded).
- * The third, Start without a repo, needs no machine (a project with no
- * checkout), so it is offered always — beside Connect a machine, never
- * instead of it.
+ * Start without a repo (a project with no checkout) is a quiet link under the
+ * choices; with no machine it is offered inside New project, which says that
+ * such a project can never hold files.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -29,12 +30,14 @@ import { useAddProjectDialogStore } from "../../store/addProjectDialogStore";
 import { AddProjectOptions } from "./AddProjectOptions";
 import { CloneTargetPicker } from "./CloneTargetPicker";
 import { DirectoryPicker } from "./DirectoryPicker";
+import { NewProject } from "./NewProjectForm";
 import { RepoSelector } from "./RepoSelector";
 import { pickerButton } from "./picker/buttonStyles";
 import {
   ADD_PROJECT_LABEL,
   CLONE_REPOSITORY_LABEL,
   CONNECT_MACHINE_LABEL,
+  NEW_PROJECT_LABEL,
   NO_CHECKOUT_PROJECT_COPY,
   NO_CHECKOUT_PROJECT_LABEL,
   PROJECT_DEFINITION,
@@ -45,7 +48,7 @@ import { chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import { demoAccountDialog } from "@/lib/demoLayer";
 
-type Step = "choose" | "clone" | "new";
+type Step = "choose" | "create" | "clone" | "new";
 
 export function AddProjectDialog() {
   const isOpen = useAddProjectDialogStore((state) => state.isOpen);
@@ -53,8 +56,12 @@ export function AddProjectDialog() {
   const repoUrl = useAddProjectDialogStore((state) => state.repoUrl);
   const fallbackFocus = useAddProjectDialogStore((state) => state.fallbackFocus);
   const close = useAddProjectDialogStore((state) => state.closeAddProject);
+  const draftName = useAddProjectDialogStore((state) => state.draftName);
+  const setDraftName = useAddProjectDialogStore((state) => state.setDraftName);
   const [step, setStep] = useState<Step>("choose");
   const [isBrowsingFolders, setIsBrowsingFolders] = useState(false);
+  // A name carried into Start without a repo from New project.
+  const [chatOnlyName, setChatOnlyName] = useState("");
 
   const handleClose = useCallback(() => {
     setStep("choose");
@@ -70,6 +77,7 @@ export function AddProjectDialog() {
 
   const {
     actions,
+    daemons,
     machineReachable,
     daemonLoading,
     cloudDaemons,
@@ -78,12 +86,17 @@ export function AddProjectDialog() {
     setChosenCloneDaemonId,
     cloneRepo,
     openFolderPath,
+    createNewProject,
     createNoCheckoutProject,
     cloneStatus,
   } = useAddProject({
     onAdded: handleClose,
+    onChooseCreate: () => setStep("create"),
     onChooseClone: () => setStep("clone"),
-    onChooseNew: () => setStep("new"),
+    onChooseNew: () => {
+      setChatOnlyName("");
+      setStep("new");
+    },
     onChooseFolderInBrowser: () => {
       // The folder browser is its own dialog; this one steps aside for it.
       close();
@@ -105,7 +118,7 @@ export function AddProjectDialog() {
   }, [isOpen, method, daemonLoading, needsMachine]);
 
   useEffect(() => {
-    if (isOpen && method === "new") setStep("new");
+    if (isOpen && (method === "new" || method === "create")) setStep(method);
   }, [isOpen, method]);
 
   const openAction = actions.find((a) => a.kind === "open");
@@ -126,7 +139,15 @@ export function AddProjectDialog() {
       <Modal
         open={isOpen}
         onClose={handleClose}
-        title={step === "clone" ? CLONE_REPOSITORY_LABEL : step === "new" ? NO_CHECKOUT_PROJECT_LABEL : ADD_PROJECT_LABEL}
+        title={
+          step === "create"
+            ? NEW_PROJECT_LABEL
+            : step === "clone"
+              ? CLONE_REPOSITORY_LABEL
+              : step === "new"
+                ? NO_CHECKOUT_PROJECT_LABEL
+                : ADD_PROJECT_LABEL
+        }
         description={step === "choose" ? PROJECT_DEFINITION : undefined}
         size={step === "clone" ? "lg" : "md"}
         headerActions={
@@ -149,8 +170,28 @@ export function AddProjectDialog() {
               {needsMachine && <ConnectMachineFirst href={connectHref} onGo={handleClose} />}
               <AddProjectOptions actions={actions} />
             </div>
+          ) : step === "create" ? (
+            <NewProject
+              daemons={daemons}
+              loading={daemonLoading}
+              initialName={draftName}
+              connectHref={connectHref}
+              onCreate={async (request) => {
+                await createNewProject(request);
+                setDraftName("");
+              }}
+              onConnect={(name) => {
+                setDraftName(name);
+                handleClose();
+              }}
+              onChat={handleClose}
+              onChatOnlyProject={(name) => {
+                setChatOnlyName(name);
+                setStep("new");
+              }}
+            />
           ) : step === "new" ? (
-            <NoCheckoutProjectForm onCreate={createNoCheckoutProject} />
+            <NoCheckoutProjectForm initialName={chatOnlyName} onCreate={createNoCheckoutProject} />
           ) : (
             <>
               {/* The target comes FIRST: which machine the checkout lands on
@@ -198,7 +239,7 @@ export function AddProjectDialog() {
   );
 }
 
-/** Clone and Open need a machine and there is none: the one step that unblocks them. */
+/** A project's files need a machine and there is none: the one step that unblocks them. */
 function ConnectMachineFirst({ href, onGo }: { href: string; onGo: () => void }) {
   return (
     <section
@@ -209,7 +250,7 @@ function ConnectMachineFirst({ href, onGo }: { href: string; onGo: () => void })
       <Laptop className="h-4 w-4 shrink-0 text-ink-muted max-sm:hidden" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <h3 id="add-project-needs-machine" className="text-ui font-medium text-ink">
-          A repository or folder needs a machine
+          A project&apos;s files need a machine
         </h3>
         <p className="text-ui text-ink-muted">{PROJECT_NEEDS_MACHINE_COPY}</p>
       </div>
@@ -221,8 +262,8 @@ function ConnectMachineFirst({ href, onGo }: { href: string; onGo: () => void })
 }
 
 /** Start without a repo: a name is all a project with no checkout needs. */
-function NoCheckoutProjectForm({ onCreate }: { onCreate: (name: string) => Promise<void> }) {
-  const [name, setName] = useState("");
+function NoCheckoutProjectForm({ initialName, onCreate }: { initialName: string; onCreate: (name: string) => Promise<void> }) {
+  const [name, setName] = useState(initialName);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     if (!name.trim() || busy) return;

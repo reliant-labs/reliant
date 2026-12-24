@@ -62,9 +62,9 @@ Such an app reads its credentials from environment variables, so deliver each on
 
 ## Billing
 
-Paid Reliant Cloud hosting requires an independent, organization-wide **pay-as-you-go usage billing agreement**, authorized explicitly by an owner or admin under **Settings → Billing → Reliant Cloud**. There is no base fee and no machine purchase is required. CPU, memory and storage are billed from first use at the displayed usage rates; machine subscriptions include no separately spendable app hosting allowance.
+Paid Reliant Cloud hosting requires an independent, organization-wide **pay-as-you-go usage billing agreement**, authorized explicitly by an owner or admin under **Settings → Billing → Reliant Cloud**. No machine purchase is required. CPU, memory and storage are billed from first use at the displayed usage rates. A monthly minimum, shown with the rates, applies only in a month with hosting usage and covers that much of it, so a month with no usage costs nothing. If you're offered a one-time launch credit, the page says how much before you check out. Machine subscriptions include no separately spendable app hosting allowance.
 
-Choose a positive **monthly admission budget** and accept the displayed policy before continuing to checkout. A saved card, AI wallet credit, machine subscription or checkout return alone does not activate hosting: the server must verify the agreement's funding. The budget controls admission and suspension against measured usage, not a guaranteed maximum invoice. Enforcement can lag and in-flight workloads can keep accruing charges; storage is not deleted. Changing the consented budget is not currently supported in the app.
+Choose a **monthly hosting budget** and agree to the displayed rates before continuing to checkout. A saved card, AI wallet credit, machine subscription or checkout return alone does not activate hosting: the server must verify the agreement's funding. When the month's measured usage reaches the budget, new deploys pause and apps already running keep running. It is not a hard limit on your bill: running apps can keep adding charges. Stored data is never deleted. An owner or admin can change the budget later on the same page.
 
 Hosting authorization does not add an observability allowance or unlock longer product-event retention; [observability billing](/hosting/observability-billing) remains separate.
 
@@ -87,7 +87,7 @@ You do not have to set up billing before your first deploy. If required Reliant 
 - The environment's page in **Apps** (**Environments → \<env\>**) shows a "Waiting on billing" banner. Someone who can manage billing gets a **Set up billing** button that returns them to the environment afterwards; anyone else is told that only an admin can set it up, with a **Copy link** button to send along. The environment is marked queued in the Apps navigation, and a desktop notification tells you once when the deploy goes live or fails.
 - A newer deploy to the same environment replaces a queued one.
 
-Some deploys are refused rather than queued, with the reason printed: when a resource limit is exceeded, funding cannot be determined, or the admission budget has been reached. Follow the reported action; a budget refusal must not be treated as authorization to retry unattended.
+Some deploys are refused rather than queued, with the reason printed: when a resource limit is exceeded, funding cannot be determined, or the monthly hosting budget has been reached. Follow the reported action; a budget refusal must not be treated as authorization to retry unattended.
 
 ## Stopping and deleting an environment
 

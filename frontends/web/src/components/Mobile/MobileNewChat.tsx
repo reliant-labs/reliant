@@ -69,6 +69,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChatInput } from "../Chat/ChatInput";
 import { GeneralChatComposer } from "../Chat/GeneralChatComposer";
+import { isMissingProviderKeyError, trackSendBlocked } from "@/lib/sendBlocked";
+import { useModalStore } from "@/store/modalStore";
 import { isGeneralChatIntent } from "@/lib/chatRoute";
 import { NewChatDraftBoundary, newChatAttachmentDraftId } from "../Chat/NewChatDraftBoundary";
 import { useChatParamsStore } from "../../store/chatParamsStore";
@@ -508,7 +510,10 @@ function MobileNewChatDraft({
     // ChatInput keeps the draft when this throws, so a blocked or duplicate
     // send never loses the prompt.
     if (creatingRef.current || !currentProject) throw new Error("Chat creation is unavailable");
-    if (placementBlock) throw new Error(placementBlock);
+    if (placementBlock) {
+      trackSendBlocked("project_not_on_machine");
+      throw new Error(placementBlock);
+    }
     creatingRef.current = true;
     setIsCreating(true);
     setError("");
@@ -554,6 +559,9 @@ function MobileNewChatDraft({
       setError(
         err instanceof Error ? err.message : "Could not start the chat",
       );
+      if (err instanceof Error && isMissingProviderKeyError(err.message)) {
+        useModalStore.getState().openModal("api-key-setup");
+      }
       setIsCreating(false);
       creatingRef.current = false;
       throw err;

@@ -23,7 +23,7 @@ in its own change.
 | `useTourNavigation.ts` | Moving between steps, finishing, skipping, analytics. |
 | `JourneyTour.tsx` | The engine UI (picker and step). Shell-neutral. |
 | `OnboardingWizard.tsx` | Reliant's wrapper: auth gates, the version re-offer, the checklist's state. |
-| `OnboardingChecklist.tsx`, `checklistItems.ts` | The Setup Guide: a floating "Get started · 3/8" pill on every shell page, and its items with their completion signals. |
+| `OnboardingChecklist.tsx`, `checklistItems.ts` | The Setup Guide: a floating "Get started · 3/8" pill on every shell page, open once for a new account, and its items in two groups ("Get set up", "Ship it on Reliant Cloud") with their completion signals. |
 | `tourShell.ts` | Which shell (`reliant` / `forge`) and where progress is stored. |
 
 ## The URL
@@ -214,7 +214,7 @@ the app).
 | `{ kind: "click", selector? }` | edge | The element (default: the step's `target`) is clicked. Capture phase, deferred one tick, so the click's own navigation runs first. |
 | `{ kind: "event", event, where? }` | edge | A tour signal is emitted, optionally narrowed by `where(payload)`. |
 | `{ kind: "route", path }` | level | The pathname matches: a prefix string or a RegExp. |
-| `{ kind: "checklist", item }` | level | An onboarding-checklist item is complete. Reliant only; the checklist's own detectors (`onboardingChecklistStore.subscribeToStoreChanges`) set it, e.g. `run-workflow` when a user-source workflow exists. |
+| `{ kind: "checklist", item }` | level | An onboarding-checklist item is complete. Reliant only; the checklist's own detectors (`onboardingChecklistStore.subscribeToStoreChanges`) set it, e.g. `add-domain` when a domain of the org's own is live. |
 | `{ kind: "store", test, subscribe }` | level | Any store state. Build it with `whenStore(useSomeStore, (s) => …)`. |
 | `{ kind: "element", selector }` | level | An element matching `selector` is in the DOM. |
 | `{ kind: "when", test(ctx) }` | level | Anything else. `ctx = { location: {pathname, search}, signals, context }`. It is re-checked on every location change, signal and context write. |
@@ -505,7 +505,7 @@ the visitor stays on the console.
 | `journey_step_completed` | `journey, step, version, via: action\|next\|skip, duration_ms, signal?` |
 | `journey_completed` | `journey, version, duration_ms` |
 | `journey_skipped` | `journey, step, version` (`journey: "none", step: "picker"` when the picker is dismissed; `step: "offer"` when the first-visit offer is) |
-| `onboarding_tour_chosen` | `from: starter_heading\|first_visit_offer` (the chat home's link; the first-visit offer's Start the tour) |
+| `onboarding_tour_chosen` | `from: starter_heading\|first_visit_offer\|welcome` (the chat home's link; the first-visit offer's Start the tour; the Projects welcome's sample app) |
 | `journey_offered` | `journey, version, reason: version_bump` |
 | `onboarding_completed` | Also carries `journey`. The tour sends it at Finish; the setup flow sends the landing journey. |
 | `tour_deferred_mobile` | — |

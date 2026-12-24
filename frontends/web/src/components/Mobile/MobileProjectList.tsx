@@ -80,7 +80,7 @@ export function MobileProjectList() {
         <MobileEmptyState
           icon={FolderGit2}
           title="No projects yet"
-          description="Add a codebase on desktop — clone a repository or open a folder — and Reliant will start working in it."
+          description="On a computer, start a new project, clone a repository or open a folder. It then shows up here."
         />
       ) : (
         <MobileScreenBody>

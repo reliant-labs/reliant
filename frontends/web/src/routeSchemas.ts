@@ -1072,6 +1072,8 @@ export const forgeConsoleOverviewSearchSchema = z.object({
   q: textParam,
   status: z.enum(OVERVIEW_STATUS_FILTERS).optional().catch(undefined),
   kind: z.enum(OVERVIEW_KIND_FILTERS).optional().catch(undefined),
+  /** The app a claim just made the person's (Claim/useClaimFlow.ts, in the forge shell): shown once, then dropped. */
+  claimed: textParam,
 });
 
 /** Services and one service: the scope, the window, and (on a service) the custom metric charted. */

@@ -52,6 +52,7 @@ import { capabilities } from "@/services/controlPlane/capabilities";
 import Button from "@/components/forge-ui/button";
 import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
 import { SettingsPageHeader } from "../SettingsPageHeader";
+import { SectionIntro } from "@/components/Onboarding/SectionIntro";
 import {
   Badge,
   Card,
@@ -305,7 +306,7 @@ const SIZE_TIERS = [
 
 // ── Copy for the un-funded state ────────────────────────────────────────────
 //
-// Both strings name the COUPON first, then the plan, because the server's own
+// NO_FUNDING_DESCRIPTION names the COUPON first, then the plan, because the server's own
 // denial does — checkDaemonSizeAllowed returns "redeem a coupon code or
 // subscribe to a compute plan to start a machine", and that ordering is
 // deliberate: since the signup auto-grant was removed every brand-new account
@@ -314,8 +315,9 @@ const SIZE_TIERS = [
 //
 // This replaced a `<Badge variant="neutral">` — a bordered pill that looked
 // like a button, did nothing on click, and named no way forward at all.
-const NO_FUNDING_DESCRIPTION =
-  "Redeem a coupon code or subscribe to a compute plan to start an agent sandbox. Sandboxes run on the compute sizes your plan allows.";
+const CLOUD_DESCRIPTION =
+  "A cloud sandbox runs on Reliant's servers, so agents keep working when your computer is off.";
+const NO_FUNDING_DESCRIPTION = `${CLOUD_DESCRIPTION} It needs a coupon code or a compute plan.`;
 
 
 /**
@@ -425,9 +427,10 @@ function ErrorNote({ message }: { message?: string }) {
  * and onboarding render, so the download links, the `reliant daemon start`
  * command (which varies by deployment — see lib/cli-commands) and the pairing
  * approval have one source of truth. mode="reference" drops the waiting
- * affordances; pairing a machine from here still works.
+ * affordances; pairing a machine from here still works. With no machine yet
+ * (`first`) it leads the page and waits for the one being set up.
  */
-function SelfHostedSetupCard() {
+function SelfHostedSetupCard({ first }: { first: boolean }) {
   return (
     <Card>
       <CardHeader>
@@ -436,12 +439,13 @@ function SelfHostedSetupCard() {
           Run Reliant on your own computer
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Install the desktop app or CLI on a laptop or server and start it. It
-          prints a code; approve it here and the machine shows up in the list.
+          {first
+            ? "Free. Agents work on a computer: connect a laptop or server to give them one."
+            : "Connect a laptop or server. It shows up in the list once it's running."}
         </p>
       </CardHeader>
       <CardContent>
-        <PairMachinePanel mode="reference" />
+        <PairMachinePanel mode={first ? "add" : "reference"} />
       </CardContent>
     </Card>
   );
@@ -465,6 +469,11 @@ export function MachinesSection() {
   // still exist, so the list and detail render in a registry-only mode rather
   // than a dead end. The self-hosted setup instructions matter MORE here.
   const cloud = capabilities.cloudDaemons;
+  // Known only once the list has answered: until then the setup card stays
+  // out, so it never jumps from one end of the page to the other.
+  const machinesQ = useQuery(daemonListQuery({ staleTime: 10_000 }));
+  const machineOrgs = useMachineOrgs();
+  const noMachines = !!machinesQ.data && machineOrgs.inActiveOrg(machinesQ.data).length === 0;
 
   return (
     <div>
@@ -473,6 +482,7 @@ export function MachinesSection() {
       ) : (
         <div className="space-y-6">
           <div>
+            <SectionIntro section="sandboxes" />
             <SettingsPageHeader
               title="Agent sandboxes"
               learn="sandboxes"
@@ -496,11 +506,16 @@ export function MachinesSection() {
                 </span>
               </p>
             )}
-            <EnvironmentsList cloud={cloud} onOpenDetail={openMachine} />
+            {noMachines && (
+              <div className="mb-6">
+                <SelfHostedSetupCard first />
+              </div>
+            )}
+            <EnvironmentsList cloud={cloud} noMachines={noMachines} onOpenDetail={openMachine} />
           </div>
           {/* Archived workspaces whose machine was removed: no machine's page lists them. */}
           <MachineHousekeepingCard daemonId="" title="Workspaces with no machine" />
-          <SelfHostedSetupCard />
+          {!noMachines && !machinesQ.isLoading && <SelfHostedSetupCard first={false} />}
         </div>
       )}
     </div>
@@ -508,7 +523,16 @@ export function MachinesSection() {
 }
 
 // ── Machines list + create ──────────────────────────────────────────────────
-function EnvironmentsList({ cloud, onOpenDetail }: { cloud: boolean; onOpenDetail: (id: string) => void }) {
+function EnvironmentsList({
+  cloud,
+  noMachines,
+  onOpenDetail,
+}: {
+  cloud: boolean;
+  /** The org has no machine at all, whatever the status filter says. */
+  noMachines: boolean;
+  onOpenDetail: (id: string) => void;
+}) {
   const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<number>(DaemonStatus.UNSPECIFIED);
   const [createOpen, setCreateOpen] = useState(false);
@@ -565,7 +589,7 @@ function EnvironmentsList({ cloud, onOpenDetail }: { cloud: boolean; onOpenDetai
 
   return (
     <div className="space-y-4" data-tour="machines-list">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {!noMachines && <div className="flex flex-wrap items-center justify-between gap-3">
         <select
           value={String(statusFilter)}
           onChange={(e) => setStatusFilter(Number(e.target.value))}
@@ -583,7 +607,7 @@ function EnvironmentsList({ cloud, onOpenDetail }: { cloud: boolean; onOpenDetai
             Add sandbox
           </Button>
         )}
-      </div>
+      </div>}
 
       {actionError && <ErrorNote message={actionError} />}
 
@@ -601,23 +625,20 @@ function EnvironmentsList({ cloud, onOpenDetail }: { cloud: boolean; onOpenDetai
             </Button>
           </CardContent>
         </Card>
-      ) : daemons.length === 0 && !cloud ? (
+      ) : daemons.length === 0 && !noMachines ? (
         <EmptyState
           icon={Server}
-          title="No sandboxes"
-          description="Connect a self-hosted sandbox with the steps below."
+          title="No sandboxes with this status"
+          description="Choose another status to see the rest."
         />
       ) : daemons.length === 0 ? (
-        <EmptyState
+        // The setup card above is the way to connect one; the cloud is the other.
+        cloud && <EmptyState
           icon={Server}
-          title="No sandboxes yet"
-          description={
-            eligibilityQ.data?.eligible
-              ? "Add a cloud sandbox, or connect your own computer."
-              : NO_FUNDING_DESCRIPTION
-          }
+          title="Or use a cloud sandbox"
+          description={eligibilityQ.data?.eligible ? CLOUD_DESCRIPTION : NO_FUNDING_DESCRIPTION}
           action={
-            <Button onClick={() => setCreateOpen(true)} size="xl" leftIcon={<Plus />}>
+            <Button onClick={() => setCreateOpen(true)} size="xl" variant="outline" leftIcon={<Plus />}>
               Add sandbox
             </Button>
           }

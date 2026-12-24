@@ -24,6 +24,10 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | Overlay | What changes |
 |---|---|
 | `no-daemons` | Alex has no machine (the daemonless home, Agents with no sandbox) |
+| `first-run`, `first-run-computer` | Alex on day one: past the wizard with no project, app or chat, the Setup Guide open, without and with a computer connected (the welcome) |
+| `deploy-waiting` | shop's prod deploy accepted and waiting for billing (the prompt on Projects) |
+| `hosting-billing-off` | Reliant Cloud billing not turned on, with its rates and launch credit on offer (Billing › Reliant Cloud) |
+| `no-ai` | no AI connected and no model to pick (the prompt above a new chat's composer) |
 | `daemons-offline` | Alex's machines are there, but none has a working connection |
 | `tests-unimplemented` | the control plane does not serve TestsService |
 | `tests-cost` | the control plane ranks CI cost (GetTestCost answered, `test-cost` advertised) for Tests › Cost |
