@@ -362,6 +362,9 @@ type ExecuteToolsActivity struct {
 	// preemptionPoll is how often a preemptable call checks for mail; zero
 	// means preemptionPollInterval. Only tests set it.
 	preemptionPoll time.Duration
+	// folderClock times the waits for a group chat's folder
+	// (awaitAdvertisedFolder); zero is the real clock. Only tests set it.
+	folderClock folderClock
 	// chatProjects reads the projects attached to a chat, which a call's
 	// `project` can route it to (routeCallProject). Set by WithChatProjects;
 	// nil makes every chat its primary project alone.

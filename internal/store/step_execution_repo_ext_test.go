@@ -611,9 +611,9 @@ func TestInsertStepExecutionStoresEscapedNUL(t *testing.T) {
 	}
 }
 
-// What a chat's turns stated about its group folder is read back newest first,
-// the asking workflow's own ahead of every other's. A turn that failed, one
-// that stated nothing, another activity and another chat are not read.
+// What the turns recorded under a workflow stated about the group folder is read
+// back newest first. A turn that failed, one that stated nothing, another
+// activity and another workflow are not read.
 func TestRecentGroupFolderStatements(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
@@ -630,7 +630,6 @@ func TestRecentGroupFolderStatements(t *testing.T) {
 		{workflow: "wf-s1", activity: "CallLLM", output: `{"group_folder":{"path":"/failed"}}`, failed: true},
 		{workflow: "wf-s1", activity: "RunAgent", output: `{"group_folder":{"path":"/activity"}}`},
 		{workflow: "wf-s2", activity: "CallLLM", output: `{"group_folder":{"path":"/sub"}}`},
-		{workflow: "wf-other", activity: "CallLLM", output: `{"group_folder":{"path":"/other"}}`},
 	} {
 		if err := store.InsertStepExecution(ctx, env.ORM, &core.StepExecution{
 			ID: fmt.Sprintf("gf-%d", i), WorkflowID: s.workflow, StepID: "call_llm", ActivityName: s.activity,
@@ -639,12 +638,8 @@ func TestRecentGroupFolderStatements(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for workflow, want := range map[string]string{
-		"wf-s1": "/two /one /sub",
-		"wf-s2": "/sub /two /one",
-		"":      "/sub /two /one",
-	} {
-		rows, err := store.RecentGroupFolderStatements(ctx, env.ORM, "chat-steps", workflow)
+	for workflow, want := range map[string]string{"wf-s1": "/two /one", "wf-s2": "/sub", "wf-other": ""} {
+		rows, err := store.RecentGroupFolderStatements(ctx, env.ORM, workflow)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -657,7 +652,52 @@ func TestRecentGroupFolderStatements(t *testing.T) {
 			got = append(got, st.Path)
 		}
 		if strings.Join(got, " ") != want {
-			t.Fatalf("workflow %q read %v, want %s", workflow, got, want)
+			t.Fatalf("workflow %q read %v, want %q", workflow, got, want)
 		}
 	}
+}
+
+// The statements are read on the largest chats with nothing cached, so the
+// rows read must not grow with the chat's workflows, with its history, or with
+// a history that holds no CallLLM step at all (a sub-agent's own workflow).
+func TestRecentGroupFolderStatementsReadsABoundedNumberOfRows(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	seedSteps(t, env)
+	ctx := context.Background()
+	steps := func(workflow, activity string, from, to int) {
+		mustExec(t, env, `INSERT INTO step_executions (id, workflow_id, step_id, activity_name, output_json, success, created_at)
+			SELECT $1 || '-' || $2 || '-' || n, $1, 'step', $2, '{"group_folder":{"path":"/f"}}', 1, now() + n * interval '1 second' FROM generate_series($3::int, $4::int) n`,
+			workflow, activity, from, to)
+	}
+	const most = 400 + 60 // the index entries walked and the outputs read
+	measure := func(what string) {
+		t.Helper()
+		mustExec(t, env, `ANALYZE workflows, step_executions`)
+		for _, workflow := range []string{"wf-s1", "wf-s2"} {
+			var lines []string
+			if err := env.ORM.Bun().NewRaw(`EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) `+store.GroupFolderStatementsSQL, workflow).Scan(ctx, &lines); err != nil {
+				t.Fatal(err)
+			}
+			plan := strings.Join(lines, "\n")
+			var out []struct{ Plan planNode }
+			if err := json.Unmarshal([]byte(plan), &out); err != nil {
+				t.Fatal(err)
+			}
+			if read := out[0].Plan.read(); read > most {
+				t.Errorf("%s: %s read %.0f rows, want at most %d\n%s", what, workflow, read, most, plan)
+			}
+		}
+	}
+
+	steps("wf-s1", "CallLLM", 1, 3000)
+	steps("wf-s2", "SaveMessage", 1, 3000)
+	measure("two workflows")
+	mustExec(t, env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, created_at, state)
+		SELECT 'sub-' || n, 'chat-steps', 'wf', 'sub-' || n, now(), 2 FROM generate_series(1, 300) n`)
+	mustExec(t, env, `INSERT INTO step_executions (id, workflow_id, step_id, activity_name, output_json, success, created_at)
+		SELECT 'sub-' || w || '-' || n, 'sub-' || w, 'step', 'SaveMessage', '{}', 1, now() + n * interval '1 second' FROM generate_series(1, 300) w, generate_series(1, 30) n`)
+	measure("300 more workflows")
+	steps("wf-s1", "CallLLM", 3001, 12000)
+	measure("four times the history")
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,9 +31,30 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
-// No test waits out a real refusal or a machine that is away.
-func init() {
-	groupFolderRefusalWait, groupFolderBatchWait, groupFolderRetryEvery = 40*time.Millisecond, 200*time.Millisecond, 10*time.Millisecond
+// fakeFolderClock is a folderClock that moves only when the code under test
+// waits on it or a test advances it, so no scheduling pause ends a wait.
+type fakeFolderClock struct {
+	mu      sync.Mutex
+	elapsed time.Duration
+}
+
+func (c *fakeFolderClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.elapsed += d
+}
+
+func (c *fakeFolderClock) since() time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.elapsed
+}
+
+func (c *fakeFolderClock) clock() folderClock {
+	return folderClock{
+		now:   func() time.Time { return time.Unix(0, 0).Add(c.since()) },
+		sleep: func(ctx context.Context, d time.Duration) error { c.advance(d); return ctx.Err() },
+	}
 }
 
 // transientFolderErrors are the failures that say nothing about the folder.
@@ -53,14 +75,16 @@ func failingEnsure(err error) func(groupworkspace.EnsureRequest) (*groupworkspac
 
 // groupTurns runs call_llm turns of one group chat, each on a new activity (a
 // worker that remembers nothing), recording each turn's output in
-// step_executions as the activity wrapper does.
+// step_executions as the activity wrapper does: under the Temporal
+// execution's workflow id, a sub-agent's turn included.
 type groupTurns struct {
-	h                 *IdempotencyTestHelper
-	chat              *db.Chat
-	primaryDir        string
-	api               *db.Project
-	workflow, machine string
-	router            *groupFolderRouter
+	h                  *IdempotencyTestHelper
+	chat               *db.Chat
+	primaryDir         string
+	api                *db.Project
+	execution, machine string
+	router             *groupFolderRouter
+	time               fakeFolderClock
 }
 
 func newGroupTurns(t *testing.T) *groupTurns {
@@ -69,11 +93,12 @@ func newGroupTurns(t *testing.T) *groupTurns {
 	t.Cleanup(h.Cleanup)
 	ctx := context.Background()
 	user := uuid.NewString()
-	g := &groupTurns{h: h, primaryDir: t.TempDir(), workflow: uuid.NewString(), machine: testMachine}
+	g := &groupTurns{h: h, primaryDir: t.TempDir(), machine: testMachine}
+	require.NoError(t, h.ExecuteActivity(func(ctx context.Context, _ string) (string, error) { return recordedWorkflowID(ctx), nil }, "", &g.execution))
 	project := h.CreateTestProjectWithPath(ctx, uuid.NewString(), user, g.primaryDir)
 	chat := h.CreateTestChat(ctx, uuid.NewString(), project.ID, user)
 	h.CreateTestUserMessage(ctx, chat.ID, chat.ID)
-	h.CreateTestWorkflow(ctx, g.workflow, chat.ID)
+	h.CreateTestWorkflow(ctx, g.execution, chat.ID)
 	require.NoError(t, store.UpdateChatActiveDaemon(ctx, h.Repo().ORM(), chat.ID, &g.machine))
 	apiDir := t.TempDir()
 	g.api = &db.Project{ID: uuid.NewString(), UserID: user, Name: "api", Path: apiDir}
@@ -89,6 +114,12 @@ func newGroupTurns(t *testing.T) *groupTurns {
 
 func (g *groupTurns) turn(t *testing.T) (*requestShapeDriver, *reliantv1.GroupFolderStatement) {
 	t.Helper()
+	return g.turnOf(t, g.chat.ID, g.execution)
+}
+
+// turnOf is one turn of thread, whose own workflow is workflowID.
+func (g *groupTurns) turnOf(t *testing.T, thread, workflowID string) (*requestShapeDriver, *reliantv1.GroupFolderStatement) {
+	t.Helper()
 	repo := g.h.Repo()
 	driver := &requestShapeDriver{}
 	act := NewCallLLMActivity(CallLLMDeps{Mailbox: store.NewAgentMessageExtStore(repo.ORM()), ToolResults: toolCallsOf(repo), Store: catalogpintest.Repo(t, repo),
@@ -100,8 +131,9 @@ func (g *groupTurns) turn(t *testing.T) (*requestShapeDriver, *reliantv1.GroupFo
 			return driver, nil
 		},
 	}).WithChatProjects(store.NewChatProjectExtStore(repo.ORM())).WithDaemonRouter(g.router)
+	act.folderClock = g.time.clock()
 	input := ActivityInput{
-		Runtime: RuntimeContext{ChatID: g.chat.ID, Thread: g.chat.ID, WorkflowID: g.workflow},
+		Runtime: RuntimeContext{ChatID: g.chat.ID, Thread: thread, WorkflowID: workflowID},
 		Node: &reliantv1.Node{Type: "call_llm", Args: &reliantv1.Node_CallLlm{CallLlm: &reliantv1.CallLLMArgs{
 			Model:       &reliantv1.CelModelSelector{Value: &reliantv1.CelModelSelector_Literal{Literal: &reliantv1.ModelSelector{Id: "mock-model"}}},
 			ToolsConfig: &reliantv1.ToolsConfig{PreloadedTools: celStringListLiteral([]string{tools.ToolView, tools.ShellToolName, tools.ToolCreatePlan})},
@@ -113,7 +145,7 @@ func (g *groupTurns) turn(t *testing.T) (*requestShapeDriver, *reliantv1.GroupFo
 	require.NoError(t, err)
 	recorded, ok := string(raw), true
 	require.NoError(t, store.InsertStepExecution(context.Background(), repo.ORM(), &core.StepExecution{
-		ID: uuid.NewString(), WorkflowID: g.workflow, StepID: "call_llm", ActivityName: "CallLLM", OutputJSON: &recorded, Success: &ok, CreatedAt: time.Now(),
+		ID: uuid.NewString(), WorkflowID: g.execution, StepID: "call_llm", ActivityName: "CallLLM", OutputJSON: &recorded, Success: &ok, CreatedAt: time.Now(),
 	}))
 	return driver, output.GetGroupFolder()
 }
@@ -153,6 +185,77 @@ func TestCallLLM_AMachineWithNoAnswerKeepsTheGroupChatsPrompt(t *testing.T) {
 	}
 }
 
+// A sub-agent runs in its chat's Temporal execution under a workflow id of its
+// own, and its steps are recorded under the execution's. Its turns find what
+// it stated there, and on its first turn what the chat did.
+func TestCallLLM_ASubAgentsTurnFindsTheStatement(t *testing.T) {
+	t.Parallel()
+	silent := failingEnsure(toolexec.ErrDaemonTimeout)
+	for name, answered := range map[string]bool{"its own last turn": true, "its first turn": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := newGroupTurns(t)
+			thread := uuid.NewString()
+			g.h.CreateTestThreadAndContextWindow(context.Background(), g.chat.ID, thread)
+			g.h.CreateTestUserMessage(context.Background(), g.chat.ID, thread)
+			want, _ := g.turn(t)
+			if answered {
+				want, _ = g.turnOf(t, thread, thread)
+			}
+			g.router.respond = silent
+			got, stated := g.turnOf(t, thread, thread)
+			require.Equal(t, g.router.folder, stated.GetPath())
+			assert.Contains(t, got.prompts[0], "Your working directory is: "+g.router.folder)
+			if answered {
+				assertSamePrompt(t, want, got)
+			}
+		})
+	}
+}
+
+// A read of the statements that fails once is made again. One that keeps
+// failing costs the prompt cache, never the turn, and is bounded.
+func TestLastGroupFolderStatement_AFailedReadIsMadeOnceMore(t *testing.T) {
+	t.Parallel()
+	ask := &groupFolderAsk{names: []string{"a"}, req: groupworkspace.EnsureRequest{Links: []groupworkspace.Link{{Name: "a", Target: "/a"}}}}
+	raw, err := json.Marshal(ask.statement(&groupFolder{path: "/f", names: ask.names, ready: []bool{true}}, "m"))
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		failures, reads int
+		path            string
+	}{{0, 1, "/f"}, {1, 2, "/f"}, {5, 2, ""}} {
+		src := &failingStatements{failures: tc.failures, then: string(raw)}
+		a := &CallLLMActivity{groupFolders: src}
+		assert.Equal(t, tc.path, a.lastGroupFolderStatement(context.Background(), "c", "w", "m", ask).GetPath())
+		assert.Equal(t, tc.reads, src.reads)
+		assert.LessOrEqual(t, src.longest, groupFolderReadTimeout, "every read has a deadline")
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	src := &failingStatements{failures: 5}
+	assert.Nil(t, (&CallLLMActivity{groupFolders: src}).lastGroupFolderStatement(cancelled, "c", "w", "m", ask))
+	assert.Equal(t, 1, src.reads, "a cancelled turn does not read again")
+}
+
+type failingStatements struct {
+	failures, reads int
+	longest         time.Duration
+	then            string
+}
+
+func (f *failingStatements) RecentGroupFolderStatements(ctx context.Context, _ string) ([]string, error) {
+	f.reads++
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return nil, errors.New("no deadline")
+	}
+	f.longest = max(f.longest, time.Until(deadline))
+	if f.reads <= f.failures {
+		return nil, context.DeadlineExceeded
+	}
+	return []string{f.then}, nil
+}
+
 // A daemon that finishes its recovery within the wait answers the same turn.
 func TestCallLLM_ABriefRecoveryRefusalIsAskedAgain(t *testing.T) {
 	t.Parallel()
@@ -168,6 +271,34 @@ func TestCallLLM_ABriefRecoveryRefusalIsAskedAgain(t *testing.T) {
 	turn, _ := g.turn(t)
 	assert.Contains(t, turn.prompts[0], "Your working directory is: "+g.router.folder)
 	assert.Len(t, g.router.sent(), 2)
+	assert.Equal(t, groupFolderRetryEvery, g.time.since())
+}
+
+// One ensure asks a refusing daemon again until just before
+// groupFolderRefusalWait, asks nothing again after any other failure, and
+// stops waiting when its caller goes away.
+func TestSendGroupFolderEnsure_WaitsOutARefusalForItsLimitOnly(t *testing.T) {
+	t.Parallel()
+	refusal := transientFolderErrors()["finalizing a recovery"]
+	send := func(ctx context.Context, failure error) (int, time.Duration) {
+		var clock fakeFolderClock
+		router := &groupFolderRouter{respond: failingEnsure(failure)}
+		_, err := sendGroupFolderEnsure(ctx, clock.clock(), router, "u", &toolexec.DaemonSelector{ID: "m"}, groupworkspace.EnsureRequest{ChatID: "c"})
+		require.Error(t, err)
+		return len(router.sent()), clock.since()
+	}
+	requests, waited := send(context.Background(), refusal)
+	assert.Equal(t, int(groupFolderRefusalWait/groupFolderRetryEvery), requests)
+	assert.Equal(t, groupFolderRefusalWait-groupFolderRetryEvery, waited)
+	for name, failure := range map[string]error{"timeout": toolexec.ErrDaemonTimeout, "older daemon": errOlderDaemon} {
+		requests, waited = send(context.Background(), failure)
+		assert.Equal(t, 1, requests, name)
+		assert.Zero(t, waited, name)
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	requests, _ = send(cancelled, refusal)
+	assert.Equal(t, 1, requests, "a caller that went away is not waited for")
 }
 
 // An answer changes the prompt, and is then the one a later turn without an
@@ -230,14 +361,15 @@ func TestLastGroupFolderStatement_MatchesMachineAndLinks(t *testing.T) {
 
 type fixedStatements []string
 
-func (f fixedStatements) RecentGroupFolderStatements(context.Context, string, string) ([]string, error) {
+func (f fixedStatements) RecentGroupFolderStatements(context.Context, string) ([]string, error) {
 	return f, nil
 }
 
 // folderBatch runs calls made for router's folder.
-func folderBatch(t *testing.T, f *multiProjectChat, router *groupFolderRouter, executor *daemonLikeExecutor, calls ...message.ToolCall) *ExecuteToolsOutput {
+func folderBatch(t *testing.T, f *multiProjectChat, router *groupFolderRouter, clock *fakeFolderClock, executor *daemonLikeExecutor, calls ...message.ToolCall) *ExecuteToolsOutput {
 	t.Helper()
 	act := NewExecuteToolsActivity(catalogpintest.Repo(t, f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
+	act.folderClock = clock.clock()
 	input := (ExecuteToolsInput{ChatID: f.chat, Thread: f.chat, ProjectPath: f.primaryDir, ToolCalls: calls}).V3()
 	for _, call := range input.Node.GetExecuteTools().ResolvedToolCalls {
 		call.AdvertisedGroupFolder = router.folder
@@ -272,10 +404,13 @@ func TestGroupFolder_ABatchWaitsForTheMachinesAnswer(t *testing.T) {
 				return allReady(router.folder, req), nil
 			}
 			executor := &daemonLikeExecutor{}
-			out := folderBatch(t, f, router, executor, shellCall())
+			var clock fakeFolderClock
+			out := folderBatch(t, f, router, &clock, executor, shellCall())
 			require.False(t, out.ToolResults[0].GetIsError(), out.ToolResults[0].GetContent())
 			require.Len(t, executor.requests, 1)
 			assert.Equal(t, router.folder, executor.requests[0].GroupFolder)
+			assert.Len(t, router.sent(), 3, "two without an answer, then the answer")
+			assert.Equal(t, 2*groupFolderRetryEvery, clock.since())
 		})
 	}
 }
@@ -290,13 +425,25 @@ func TestGroupFolder_ABatchWithoutAnAnswerNeverRunsInThePrimarysCheckout(t *test
 			t.Run(fmt.Sprintf("%s, workspace check too: %t", name, workspaceToo), func(t *testing.T) {
 				t.Parallel()
 				f, router := groupChat(t)
-				router.respond = failingEnsure(failure)
+				// Each request takes the whole bound of one, as a timeout does.
+				var clock fakeFolderClock
+				router.respond = func(groupworkspace.EnsureRequest) (*groupworkspace.EnsureResponse, error) {
+					clock.advance(groupFolderTimeout)
+					return nil, failure
+				}
 				executor := &daemonLikeExecutor{}
 				if workspaceToo {
 					executor.ensure = func(toolexec.WorkspaceEnsureRequest) (*toolexec.WorkspaceEnsureResponse, error) { return nil, failure }
 				}
 				wait := message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: tools.ToolWaitForMachine, Input: `{"timeout_seconds":60}`}
-				out := folderBatch(t, f, router, executor, shellCall(), wait)
+				out := folderBatch(t, f, router, &clock, executor, shellCall(), wait)
+				if errors.Is(failure, toolexec.ErrDaemonPending) {
+					assert.Len(t, router.sent(), 1, "a machine that is away is not waited for")
+				} else {
+					assert.Greater(t, len(router.sent()), 1, "it was asked again")
+					assert.GreaterOrEqual(t, clock.since(), groupFolderBatchWait-groupFolderRetryEvery)
+					assert.Less(t, clock.since(), groupFolderBatchWait+groupFolderTimeout, "and the wait ended")
+				}
 				refusal := out.ToolResults[0].GetContent()
 				assert.True(t, out.ToolResults[0].GetIsError())
 				assert.Contains(t, refusal, "no machine tools ran")

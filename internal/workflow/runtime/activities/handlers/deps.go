@@ -261,11 +261,11 @@ type ThreadMemoryRepos interface {
 	RecordThreadMemoryRepos(ctx context.Context, chatID, threadID string, repos []string) ([]string, error)
 }
 
-// GroupFolderStatements reads what a chat's recent turns stated about its group
-// folder (CallLLMOutput.group_folder, as JSON), workflowID's own first, newest
-// first. store.StepExecutionExtStore satisfies it.
+// GroupFolderStatements reads what the recent turns recorded under workflowID
+// stated about their chat's group folder (CallLLMOutput.group_folder, as
+// JSON), newest first. store.StepExecutionExtStore satisfies it.
 type GroupFolderStatements interface {
-	RecentGroupFolderStatements(ctx context.Context, chatID, workflowID string) ([]string, error)
+	RecentGroupFolderStatements(ctx context.Context, workflowID string) ([]string, error)
 }
 
 // CallLLMStore is what CallLLMActivity reads and writes. It forwards the store

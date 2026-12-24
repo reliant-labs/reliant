@@ -139,7 +139,7 @@ func TestGroupFolder_AdvertisedFolderCannotSilentlyFallBack(t *testing.T) {
 	checkouts := []callCheckout{{main: projectcheckout.Target{Path: f.primaryDir}}, {main: projectcheckout.Target{Path: f.apiDir}}}
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chat)
 	require.NoError(t, err)
-	folder, err := ensureGroupFolder(ctx, router, chat, "u", &toolexec.DaemonSelector{ID: "cloud-box"}, projects, checkouts)
+	folder, err := ensureGroupFolder(ctx, folderClock{}, router, chat, "u", &toolexec.DaemonSelector{ID: "cloud-box"}, projects, checkouts)
 	require.NoError(t, err)
 	require.NotNil(t, folder, "turn ensure succeeded")
 	for _, dir := range []string{f.primaryDir, folder.path} {
@@ -296,13 +296,13 @@ func TestEnsureGroupFolder_NilWithoutAGroupChat(t *testing.T) {
 	checkouts := []callCheckout{{main: projectcheckout.Target{Path: "/a"}}, {main: projectcheckout.Target{Path: "/b"}}}
 	sel := &toolexec.DaemonSelector{ID: "m"}
 
-	none, err := ensureGroupFolder(context.Background(), router, &db.Chat{ID: "c"}, "u", sel, projects, checkouts)
+	none, err := ensureGroupFolder(context.Background(), folderClock{}, router, &db.Chat{ID: "c"}, "u", sel, projects, checkouts)
 	require.NoError(t, err)
 	assert.Nil(t, none)
 	assert.Empty(t, router.sent())
 
 	group := "g"
-	folder, err := ensureGroupFolder(context.Background(), router, &db.Chat{ID: "c", ProjectGroupID: &group}, "u", sel, projects, checkouts)
+	folder, err := ensureGroupFolder(context.Background(), folderClock{}, router, &db.Chat{ID: "c", ProjectGroupID: &group}, "u", sel, projects, checkouts)
 	require.NoError(t, err)
 	require.NotNil(t, folder)
 	assert.Equal(t, "/f", folder.path)

@@ -3056,7 +3056,7 @@ func (m *MockThreadMemoryRepos) RecordThreadMemoryReposCalls() []MockThreadMemor
 var _ ThreadMemoryRepos = (*MockThreadMemoryRepos)(nil)
 
 // forge:section MockGroupFolderStatements
-// forge:hash=469b7f8bf21994a9dacb0143f482e56aec8b2b9d4792e0f5dcfe007c4ffa3eb3
+// forge:hash=27ce900328c0c351db78bdeb3e540d571aaf96053efae3226d27e4ceaa79d12f
 
 // MockGroupFolderStatements is a test mock for the GroupFolderStatements interface.
 //
@@ -3067,14 +3067,14 @@ var _ ThreadMemoryRepos = (*MockThreadMemoryRepos)(nil)
 // canonical "MockGroupFolderStatements.<Method>Func not set" error.
 type MockGroupFolderStatements struct {
 	contractkit.Recorder
-	RecentGroupFolderStatementsFunc func(context.Context, string, string) ([]string, error)
+	RecentGroupFolderStatementsFunc func(context.Context, string) ([]string, error)
 }
 
 // RecentGroupFolderStatements records the call and delegates to RecentGroupFolderStatementsFunc when set.
-func (m *MockGroupFolderStatements) RecentGroupFolderStatements(ctx context.Context, chatID string, workflowID string) ([]string, error) {
-	m.Recorder.Record("RecentGroupFolderStatements", ctx, chatID, workflowID)
+func (m *MockGroupFolderStatements) RecentGroupFolderStatements(ctx context.Context, workflowID string) ([]string, error) {
+	m.Recorder.Record("RecentGroupFolderStatements", ctx, workflowID)
 	if m.RecentGroupFolderStatementsFunc != nil {
-		return m.RecentGroupFolderStatementsFunc(ctx, chatID, workflowID)
+		return m.RecentGroupFolderStatementsFunc(ctx, workflowID)
 	}
 	return nil, contractkit.MockNotSet("MockGroupFolderStatements", "RecentGroupFolderStatements")
 }
@@ -3083,7 +3083,6 @@ func (m *MockGroupFolderStatements) RecentGroupFolderStatements(ctx context.Cont
 // field per parameter.
 type MockGroupFolderStatementsRecentGroupFolderStatementsCall struct {
 	Ctx        context.Context
-	ChatID     string
 	WorkflowID string
 }
 
@@ -3094,8 +3093,7 @@ func (m *MockGroupFolderStatements) RecentGroupFolderStatementsCalls() []MockGro
 	for _, c := range m.Recorder.Calls("RecentGroupFolderStatements") {
 		var r MockGroupFolderStatementsRecentGroupFolderStatementsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.WorkflowID, _ = c.Args[2].(string)
+		r.WorkflowID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

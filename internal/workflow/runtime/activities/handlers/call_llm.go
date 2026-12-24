@@ -201,7 +201,10 @@ type CallLLMActivity struct {
 	mcpBinder      toolexec.MCPContextBinder
 	memoryRepos    ThreadMemoryRepos
 	groupFolders   GroupFolderStatements
-	waits          WaitResults
+	// folderClock times the waits for a group chat's folder
+	// (sendGroupFolderEnsure); zero is the real clock. Only tests set it.
+	folderClock folderClock
+	waits       WaitResults
 	// localRelay carries local-model HTTP to the daemon that serves it; nil
 	// where no daemon router exists, in which case local models are unavailable.
 	localRelay toolexec.LocalModelRelay
@@ -1862,7 +1865,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		inChatWorkspace := !worktreeThreadBound && !threadBoundToMain && (chatRoot == "" || samePath(turnCheckout.path(runPath, worktreePath), chatRoot))
 		inPrimaryMain := inChatWorkspace && worktreePath == ""
 		if inChatWorkspace && chatRoot != "" {
-			folder, folderStatement = a.turnGroupFolder(ctx, chat, project.UserID, rtx.WorkflowID, turnCheckout.pin(turnSelector), turnCheckout.daemonID, projects, projectCheckouts)
+			folder, folderStatement = a.turnGroupFolder(ctx, chat, project.UserID, turnCheckout.pin(turnSelector), turnCheckout.daemonID, projects, projectCheckouts)
 		}
 		if folder != nil {
 			promptWorktreePath = folder.path
