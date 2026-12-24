@@ -26,7 +26,7 @@ flowchart LR
     S --> L[.forge/logs<br/>local files, grep]
 ```
 
-The app exports standard OpenTelemetry to whatever endpoint its environment provides, so the same build runs against the local ClickStack in development and your organization's store on hosting. Read the diagram from the left: two producers, one store, and three ways to read it. Locally the third arm, plain files you can `grep`, is the one agents reach for first.
+The app exports standard OpenTelemetry to whatever endpoint its environment provides, so the same build runs against the local ClickStack in development and Reliant Cloud once deployed. Read the diagram from the left: two producers, one store, and three ways to read it. Locally the third arm, plain files you can `grep`, is the one agents reach for first.
 
 ## Related topics
 
