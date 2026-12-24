@@ -69,7 +69,11 @@ func (s *service) EmitUserRefetch(ctx context.Context, userID string, refetchTyp
 	if userID == "" {
 		return fmt.Errorf("user ID cannot be empty")
 	}
-	data, err := json.Marshal(core.RefetchData{Type: refetchType})
+	payload := core.RefetchData{Type: refetchType}
+	if refetchType == core.RefetchWorktreeChanges {
+		payload.FilesOnly = &opts.FilesOnly
+	}
+	data, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("failed to marshal refetch data: %w", err)
 	}

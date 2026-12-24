@@ -97,6 +97,7 @@ func (s *Service) DeleteWorktree(
 		if err := s.deps.Rows.RemoveWorktree(ctx, req.Msg.WorktreeId); err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to permanently delete worktree"))
 		}
+		s.emitWorktreeRemoved(ctx, userID, worktree.ProjectID, worktree.ID)
 
 		return connect.NewResponse(&reliantv1.DeleteWorktreeResponse{
 			Message:           "Worktree permanently deleted",
@@ -114,6 +115,7 @@ func (s *Service) DeleteWorktree(
 
 	// Archive associated chats
 	s.archiveWorktreeChats(ctx, userID, worktree)
+	s.emitWorktreeChanged(ctx, userID, worktree.ProjectID, worktree.ID)
 	s.settleArchived(ctx, userID, worktree, s.ownerCheckout(ctx, userID, project, worktree))
 
 	return connect.NewResponse(&reliantv1.DeleteWorktreeResponse{
