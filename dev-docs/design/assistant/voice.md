@@ -58,12 +58,16 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    heard is saved). The composer becomes the call bar: the call's state
    (Listening, Thinking, Speaking, Muted, Reconnecting), the time so far (in
    the last two minutes before the server's limit, the time left), **Mute**
-   and **Hang up**. A short sound says when the call is listening.
+   and **Hang up**. "Go ahead, connecting…" means it hears you
+   already; "Listening", with a short sound, that it can answer too. Talk from
+   the first of them on; the answer may take a moment more
+   ([below](#the-first-words)).
 4. **Go anywhere.** While the call's chat is not on screen, one slim row shows
    the call's state, says when something needs your approval, has Mute and
    Hang up, and goes back to the chat. It has a row of its own in the page
    (the bottom edge on desktop, the top edge on a phone), so it covers no
-   header.
+   header. It stays in sight on a page that shows only an error or a loading
+   screen (`CallRow.tsx`); an open dialog lies over it.
    A person who leaves before a new call's chat exists stays where they went,
    with this row. Only the app's own move while a phone's page loads (to the
    Chats list) is overridden, and the call's chat opens (`callPage.ts`).
@@ -103,6 +107,9 @@ When the call cannot start, the composer says why and offers one action:
 | `no_billing_org` | the server's message | Set up billing |
 | `concurrent_limit` | A call is already live (one live call per user; this app never starts a second, so it is in another tab or device) | Try again |
 | `unavailable` | the server's message | Retry |
+
+When the call had already said it was listening, the notice adds that it did not
+start and nothing said was heard.
 
 The server may also end a live call (`ended`): out of credit, spend cap
 reached, the time limit (`max_session_seconds`, 30 minutes by default), or
@@ -210,6 +217,7 @@ model finishes.
 | `voiceTools.ts` | Puts the two together with the voice chat's; the app's own five for a server with no list |
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
+| `heldAudio.ts` | Leaves long silences out of the audio kept before the server is ready |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
 | `liveTranscript.ts` | The call's turns as chat messages, until their saved rows arrive |
 | `callTimeline.ts` | What the timeline leaves out (the call's own requests to its chat's agent) and where a call begins |
@@ -217,6 +225,59 @@ model finishes.
 
 The mic opens before anything else: a refused permission ends the attempt
 before the server mints a key or a voice chat is created.
+
+### A new chat does not hold the call up
+
+Creating a chat takes seconds, and nothing the voice is told at the start is
+about it. So a call that makes its chat lists the tools by project and
+organization (`ListLightToolsRequest.project_id`) while `StartChat` runs, and
+sends `settings` when it has them. The organization is read once, when the call
+starts, and named in both requests. A new chat is its owner's alone, so who can
+read it is not asked first; every private lookup still asks. A call in an
+existing chat keeps its order and all its checks.
+
+- **Any error, or no answer in 4 seconds,** and the tools are listed by the chat
+  once it exists, as before. A server older than `project_id` refuses it so.
+- **A tool called before the chat exists** waits for it for 5 seconds, then
+  answers that nothing was done. Work asked for (`spawn`) waits in the app and
+  goes in when the chat exists; `call_status` says nothing has begun.
+- **Every tool is answered within 18 seconds** (the voice server gives up at 20):
+  a lookup as failed, an action as not confirmed.
+- **What is said meanwhile** is saved, in order, once the chat exists.
+- **If the chat cannot be created** the voice says so: nothing is saved and no
+  work can start. "Retry saving" after the call makes a chat for what was said.
+
+### The first words
+
+The voice server takes no audio before it has the call's `settings`, and those
+need the tools (`ListLightTools`), and on a call in an existing chat that chat.
+Audio that reached it earlier would be dropped, so the app keeps it and sends it
+first, in order, on `ready`.
+
+- **Kept from the moment the mic opens.** The call says "Go ahead, connecting…" when the server has taken the call (`session`): by then sign-in,
+  credit and the call limit have been checked. It says "Listening", and sounds,
+  only on `ready`, because the answer waits for the tools.
+- **Silence is not sent** (`heldAudio.ts`). Kept audio is worked through at
+  about the speed it was said, so each second of silence in it made the first
+  answer a second later. What could be speech goes whole, with a third of a
+  second around it; longer silences are cut, and audio with no speech is not
+  sent. Silence is judged against the room. Noise that comes and goes is kept,
+  because it might be speech. Someone who talks at once still waits for their
+  own words to be worked through.
+- **At most 30 seconds.** Then the call says "Connecting…" again and keeps no
+  more, so it never says it listens to what it will not send. The server gives
+  up on `settings` after 15 seconds, so this is a backstop.
+- **In memory only.** Mute and Hang up throw it away at once, and nothing said
+  while muted is kept. It goes to one connection, once.
+- **If the call then fails,** the notice says nothing was heard.
+- **After a drop** the call says "Reconnecting…" and keeps nothing until the
+  server has taken it again ("Go ahead, reconnecting…"); from then on the same
+  rules hold.
+- **Billing:** the server counts the audio bytes it passes on, so kept audio is
+  billed once, like any other. It has no limit on how fast audio may arrive.
+
+What the prompt says of the chat (its view, or a voice chat's earlier turns) is
+read beside the tool list, not after it.
 
 ### Live turns become saved rows
 
@@ -296,6 +357,78 @@ ordinary chat leaves those too.
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
 
+#### Phone chats
+
+The server keeps which chats are calls: `chats.phone_chat`, `phone_chat` on the
+`Chat` and `StartChatRequest` messages. It is set when the chat is created and
+never changes. A branch of a phone chat, and a copy of one into a project, are
+text chats.
+
+- **Apps from before the field** are known by the bootstrap: a new chat whose
+  only message is exactly that text is a phone chat
+  (`core.PhoneChatOpening`, which must stay the app's text). The same sentence
+  said later, or beside anything else, marks nothing.
+- **Chats from before the column** are marked by the api-server
+  (`PhoneChatMarking`): one pass when a server starts and one an hour later,
+  500 chats a statement, one replica at a time. It takes a chat the person
+  started whose start and whose first message are both exactly the bootstrap.
+  Every deploy repeats it, which is how calls that a server of the previous
+  release creates during a rollout, or after a rollback, get their mark.
+- **Lists** take a `kind`: text, phone, or both when it is not set
+  (`ListChats`, `SearchChats`, `ListArchivedChats`).
+- **`ListChats` pages** with `page_token`: from the most recently active chat to
+  the least, then the chats active since the first page was read, oldest activity
+  first. A chat that moves while the list is read is therefore never missed, and
+  can come twice: keep the later copy. There is no total count. A token names
+  only chats the caller may read. When the membership of an organization cannot be
+  checked, the page fails as unavailable: ask for the same page again.
+
+#### Marking rollout check and recovery
+
+Before promoting the first release with marking, record the currently applied
+release/digest and rollout start time. After applying the additive migration,
+but before rolling API replicas, export `SELECT id FROM chats WHERE phone_chat
+ORDER BY id` to a restricted operator audit file (the initial migration's default
+is false, so the first baseline is empty). Retain that baseline until both passes
+have been checked; it prevents recovery from clearing existing marks. Do not put
+chat identifiers or transcripts in public rollout notes.
+
+After startup and again after one hour, check the api-server logs for
+`phone chat marking pass` (including its `marked` count), and for
+`phone chat marking pass failed` or `phone chat marking: taking the lock failed`.
+Compare the marked set with the baseline: inspect newly marked pre-rollout chats'
+`chat.start` payloads and first root-thread messages. They must have exactly one
+start message, zero start attachments, the exact `core.PhoneChatOpening` prompt,
+and exactly one text block containing that bootstrap in the first user message.
+Check known bootstrap-plus-attachment and multi-message starts remain text, and
+check phone/text ListChats results as their owner. Explicit `phone_chat` starts
+are valid independently of the legacy detector; do not clear those marks.
+
+Measure database CPU, read/write I/O, statement duration and lock waits alongside
+API latency/error rates against the ten minutes before rollout, for both passes.
+Use `pg_stat_activity` to inspect active `WITH batch AS MATERIALIZED` marking
+statements and their `query_start`, `wait_event_type` and `wait_event`. Stop the
+rollout on any false positive, marking error, a marking statement blocked for
+30 seconds, or database CPU/API p95 sustained above twice baseline for five
+minutes. Record both pass counts and the measured impact, not just that the
+server started. Missing completion is not a successful check.
+
+**Disable and recover:** there is no runtime marking switch. Roll back all API
+replicas to the recorded pre-marking release/digest, and verify no marking
+statement remains active before repairing rows. This disables both the startup
+and hour-later passes; restarting a marking-enabled binary does not. Leave the
+additive column/index/view migrations applied. With an authorized database
+operator, assemble a reviewed list of false-positive IDs from the newly marked
+set, excluding baseline IDs and genuine explicit phone starts (including starts
+during rollout). In a transaction, lock and inspect just those chats with
+`SELECT id, phone_chat FROM chats WHERE id IN (<confirmed IDs>) FOR UPDATE`,
+then `UPDATE chats SET phone_chat = false WHERE id IN (<confirmed IDs>) AND
+phone_chat RETURNING id`; verify the returned IDs match the approved list before
+COMMIT (otherwise ROLLBACK). Never clear every mark or derive the repair list
+from titles. Recheck phone/text lists and database load. Keep marking disabled
+until its predicate is fixed and the reviewed cases pass; a binary rollback by
+itself does not undo persisted marks.
+
 ### A call in an ordinary chat
 
 **Not offered for now.** Nothing in the app starts one: the mic in an ordinary
@@ -367,7 +500,8 @@ This holds in voice chats too.
 ### Light tools: `LightToolService`
 
 A question one or two lookups can answer should not wait for an agent.
-`ListLightTools(chat_id)` returns the tools a chat's call can use now, with
+`ListLightTools` returns the tools a call can use now, in a chat (`chat_id`) or
+in one about to be started in a project (`project_id`, `org_id`), with
 each one's name, words for the model, JSON Schema, class and runner, plus the
 instructions that go with the list; `RunLightTool(chat_id, name,
 arguments_json)` runs one. The allow-list is `internal/handlers/light_tool/catalog.go`
@@ -666,13 +800,17 @@ still open (#5436).
   delegate per project.)
 - **One call per user** (`concurrent_limit`), and one per app: the mic in
   another chat during a call returns to the call instead of starting one.
-- **In Safari and Firefox a busy page loses words**, and so does a call in Chrome
-  or the desktop app whose microphone module was not loaded a tenth of a second
-  after the mic opened.
+- **In Safari and Firefox a busy page loses words**, in calls and in dictation, and
+  so it does in Chrome or the desktop app when the microphone module was not
+  loaded a second after the mic opened.
   The mic is then read with a `ScriptProcessorNode`, on the page's own thread
-  (`microphone.ts`), for the whole call: loading the module into a running call
-  can stop its sound. Loading starts when the pointer or the focus comes to the
-  mic button, and on a touch screen when a finger presses it.
+  (`microphone.ts`), for the whole recording: loading the module into a running
+  one can stop its sound. The module is loaded ahead, once a page that offers
+  the mic is idle. `voice_call_mic` and `dictation_mic` record which way was used
+  (`dev-docs/product-events.md`).
+- **A computer that has no time left for the browser's audio thread loses words**
+  in any browser. The page cannot prevent it; `behind_ms` in the same events
+  shows it.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.
@@ -690,6 +828,11 @@ still open (#5436).
   the call reconnects. A tool no longer offered is refused when called.
 - **A renamed voice chat is told by its loaded messages.** One long enough that
   no relayed request is loaded is treated as an ordinary chat.
+- **A call in which nothing was said leaves its empty chat in the sidebar.** The
+  chat is made when the mic opens. Archiving an empty one afterwards is not safe
+  from here: archiving stops what runs in a chat, and another tab or device may
+  have started a call in it since the app looked. The plan is to make the chat
+  only once something is said, typed or asked for.
 - **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`
