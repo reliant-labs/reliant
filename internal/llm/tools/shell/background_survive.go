@@ -7,8 +7,8 @@ import (
 	"errors"
 	"os/exec"
 	"sync"
+	"time"
 
-	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/osutil"
@@ -25,8 +25,9 @@ import (
 //  1. Hand off (HandOff, inside the exec itself): this image stops reading
 //     and waiting for it, and journals the lines it read. Its pipes, pid and
 //     unterminated last lines go into the handoff. What cannot cross is
-//     stopped, as at any restart: a credentials-none command and a foreground
-//     command moved to the background.
+//     stopped, as at any restart: a foreground command moved to the
+//     background, and a credentials-none command when the next image cannot
+//     keep its sandbox alive (hotswap.CanHandOver).
 //  2. Take over (BackgroundJournal.Install, in the next image): it keeps its
 //     id, output and sequence numbers, is read on from the same pipes, reaped
 //     for its real exit status, and can be killed.
@@ -57,9 +58,7 @@ func (m *BackgroundManager) attachOutput(process *BackgroundProcess, cmd *exec.C
 	m.mu.RLock()
 	handsOver := m.handsOver
 	m.mu.RUnlock()
-	// A credentials-none command dies with the daemon image whatever its
-	// output is (credsandbox's init watches a pipe the exec closes).
-	if handsOver && !credsandbox.IsInit(cmd) {
+	if handsOver {
 		pipes, err := hotswap.Attach(cmd)
 		if err == nil {
 			return pipes
@@ -138,7 +137,13 @@ func (g *startGate) done() {
 	}
 }
 
-// close refuses new starts and waits for the admitted ones to finish.
+// startGateWait bounds how long close waits: a start stuck in the kernel must
+// not hold an update back for good. A variable for the tests.
+var startGateWait = 30 * time.Second
+
+// close refuses new starts and waits for the admitted ones to finish. One that
+// does not within startGateWait is left behind, as a crash would leave it: if
+// the exec comes first, its caller is gone and its output has no reader.
 func (g *startGate) close() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -147,8 +152,18 @@ func (g *startGate) close() {
 		g.closed = true
 		close(g.closedC)
 	}
-	for g.inFlight > 0 {
+	expired := false
+	defer time.AfterFunc(startGateWait, func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		expired = true
+		g.cond.Broadcast()
+	}).Stop()
+	for g.inFlight > 0 && !expired {
 		g.cond.Wait()
+	}
+	if g.inFlight > 0 {
+		logging.Warn("A background process start did not finish; the update does not wait for it", "starts", g.inFlight)
 	}
 }
 
@@ -212,7 +227,7 @@ func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, take
 	for _, process := range candidates {
 		switch {
 		case process.StatusSafe() != "running":
-		case process.child != nil && canTake:
+		case process.child != nil && canTake && hotswap.CanHandOver(process.GetPID()):
 			cross = append(cross, process)
 		case process.fileOut != nil && cb != nil && cb.OnHandOff != nil:
 			legacy = append(legacy, process)
@@ -320,7 +335,7 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 	if err != nil {
 		return err
 	}
-	process.child, process.crosses = child, true
+	process.child, process.crosses = child, hotswap.CanHandOver(p.PID)
 	process.cmd = &exec.Cmd{Process: child.Process()}
 	process.cancelFunc = func() { _ = child.Process().Kill() }
 	process.identity = osutil.ProcessIdentity{PGID: meta.Record.PGID, Start: p.Start}
