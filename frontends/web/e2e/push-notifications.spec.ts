@@ -1,0 +1,180 @@
+import { expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
+
+import { mockAppsBackend } from './appsMocks';
+import { PHONE } from './mobileMocks';
+
+// Push notifications with the real worker (public/push-notifications/sw.js) in
+// a real browser: turned on from settings, a push delivered to the worker, its
+// notification clicked. Two ends are stood in for, because they are outside the
+// browser: the vendor's push service (PushManager.subscribe answers with a made
+// up address, and DevTools delivers the push), and the person's click, which
+// is dispatched in the worker. A browser lets only a real click focus or open
+// a window, so those two calls are recorded; which window is chosen, and where
+// it navigates, is the real thing.
+
+// The whole browser, headless: Playwright's default headless shell denies
+// every notification permission. `playwright install chromium` brings both.
+test.use({ channel: 'chromium' });
+
+const ACME = { id: 'org_acme', name: 'Acme', slug: 'acme', role: 'owner', isOwner: true, isDefault: true };
+const SIDE = { id: 'org_side', name: 'Side Project', slug: 'side', role: 'member', isOwner: false, isDefault: false };
+const LOADED = { timeout: 20_000 };
+const WORKER = '/push-notifications/sw.js';
+
+interface Recorded {
+  recorded: { opened: string[]; focused: string[] };
+}
+
+async function signedIn(page: Page): Promise<void> {
+  await mockAppsBackend(page, {
+    person: true,
+    orgRoutes: true,
+    orgs: [ACME, SIDE],
+    environmentsByOrg: { org_acme: [], org_side: [] },
+    projectsByOrg: { org_acme: [], org_side: [] },
+  });
+}
+
+/** Install the worker as the app does, and record what a click may do only for a person. */
+async function installWorker(page: Page): Promise<Worker> {
+  const context = page.context();
+  const started = context.serviceWorkers().find((w) => w.url().endsWith(WORKER)) ?? context.waitForEvent('serviceworker');
+  await page.evaluate((url) => navigator.serviceWorker.register(url, { scope: '/push-notifications/', updateViaCache: 'none' }).then(() => {}), WORKER);
+  const worker = await started;
+  await worker.evaluate(() => {
+    const scope = self as unknown as Recorded & { clients: { openWindow: unknown }; WindowClient: { prototype: { focus: unknown } } };
+    scope.recorded = { opened: [], focused: [] };
+    scope.clients.openWindow = async (url: string) => void scope.recorded.opened.push(url);
+    scope.WindowClient.prototype.focus = async function (this: { url: string }) {
+      scope.recorded.focused.push(this.url);
+    };
+  });
+  return worker;
+}
+
+const recorded = (worker: Worker) => worker.evaluate(() => (self as unknown as Recorded).recorded);
+
+/** Deliver a push as the browser would on receiving one from its push service. */
+async function deliver(context: BrowserContext, page: Page, data: string): Promise<void> {
+  const cdp = await context.newCDPSession(page);
+  const registration = new Promise<string>((resolve) => {
+    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+      const ours = registrations.find((r) => r.scopeURL.endsWith('/push-notifications/') && !r.isDeleted);
+      if (ours) resolve(ours.registrationId);
+    });
+  });
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(page.url()).origin, registrationId: await registration, data });
+}
+
+/** Push `path`, wait for its notification, and click it. */
+async function pushAndClick(page: Page, worker: Worker, path: string): Promise<void> {
+  await deliver(page.context(), page, JSON.stringify({ id: `msg:${path}`, title: 'An agent is waiting for your answer', path }));
+  await expect
+    .poll(() => worker.evaluate(async () => {
+      const scope = self as unknown as { registration: ServiceWorkerRegistration };
+      return (await scope.registration.getNotifications()).map((n) => n.title);
+    }), LOADED)
+    .toEqual(['An agent is waiting for your answer']);
+  await worker.evaluate(async () => {
+    const scope = self as unknown as {
+      registration: ServiceWorkerRegistration;
+      NotificationEvent: new (type: string, init: { notification: Notification }) => Event;
+      dispatchEvent: (event: Event) => boolean;
+    };
+    const [notification] = await scope.registration.getNotifications();
+    scope.dispatchEvent(new scope.NotificationEvent('notificationclick', { notification }));
+  });
+}
+
+test.beforeEach(async ({ context }) => {
+  await context.grantPermissions(['notifications']);
+});
+
+test.describe('on a computer', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('a click opens the page in its own org, in the window that is open', async ({ page }) => {
+    await signedIn(page);
+    await page.goto('/o/acme/projects');
+    await expect(page.getByTestId('org-switcher-name')).toHaveText('Acme', LOADED);
+    const worker = await installWorker(page);
+    // The worker controls no page, so it cannot affect how one loads.
+    expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+
+    await pushAndClick(page, worker, '/o/org_side/projects');
+    await expect(page).toHaveURL(/\/o\/side\/projects$/, LOADED);
+    await expect(page.getByTestId('org-switcher-name')).toHaveText('Side Project', LOADED);
+    expect((await recorded(worker)).opened).toEqual([]);
+    expect((await recorded(worker)).focused).toHaveLength(1);
+  });
+
+  test('a window with something typed stays where it is, in its org', async ({ page }) => {
+    await signedIn(page);
+    await page.goto('/o/acme/projects');
+    await expect(page.getByTestId('org-switcher-name')).toHaveText('Acme', LOADED);
+    const worker = await installWorker(page);
+    // Any field of the page: what counts is that the person typed in it.
+    await page.evaluate(() => {
+      const field = document.createElement('textarea');
+      field.setAttribute('data-testid', 'draft');
+      document.body.append(field);
+    });
+    await page.getByTestId('draft').fill('half a message');
+
+    await pushAndClick(page, worker, '/o/org_side/projects');
+    await expect.poll(async () => (await recorded(worker)).opened, LOADED).toEqual(['/o/org_side/projects']);
+    await expect(page).toHaveURL(/\/o\/acme\/projects$/);
+    await expect(page.getByTestId('org-switcher-name')).toHaveText('Acme');
+  });
+
+  test('turning it on in settings asks, subscribes and registers this browser', async ({ page }) => {
+    await signedIn(page);
+    const registered: Record<string, unknown>[] = [];
+    await page.route('**/reliant.v1.PushService/**', (route) => {
+      const body = (route.request().postDataJSON() ?? {}) as Record<string, unknown>;
+      const device = { id: 'dev_1', label: String(registered[0]?.label ?? body.label), createdAt: new Date().toISOString() };
+      if (route.request().url().endsWith('/RegisterPushDevice')) registered.push(body);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          route.request().url().includes('/ListPushDevices')
+            ? { available: true, vapidPublicKey: 'BAQE', devices: registered.length > 0 ? [device] : [] }
+            : { device },
+        ),
+      });
+    });
+    await page.addInitScript(() => {
+      const key = new Uint8Array([4, 5]).buffer;
+      PushManager.prototype.subscribe = async () =>
+        ({ endpoint: 'https://push.example/made-up', options: {}, getKey: () => key, unsubscribe: async () => true }) as unknown as PushSubscription;
+    });
+    await page.goto('/settings/notifications');
+    const section = page.getByTestId('push-devices');
+    await section.getByRole('button', { name: 'Turn on for this device' }).click(LOADED);
+    await expect(section.getByText('(this device)')).toBeVisible(LOADED);
+    expect(registered).toEqual([expect.objectContaining({ endpoint: 'https://push.example/made-up', p256dh: 'BAU', auth: 'BAU', vapidPublicKey: 'BAQE' })]);
+    expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname))).toEqual(['/push-notifications/']);
+  });
+});
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('a click opens the page\'s phone twin, and a GTM page as it is, in its org', async ({ page }) => {
+    await signedIn(page);
+    await page.goto('/m');
+    await expect(page).toHaveURL(/\/m(\/|$)/, LOADED);
+    const worker = await installWorker(page);
+
+    await pushAndClick(page, worker, '/o/org_side/inbox');
+    await expect(page).toHaveURL(/\/m\/inbox$/, LOADED);
+    // The phone's pages name no org in their URL; the tab's org is what they show.
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('reliant.activeOrg.user_apps')), LOADED).toBe('org_side');
+
+    await pushAndClick(page, worker, '/o/org_acme/gtm/strategy');
+    await expect(page).toHaveURL(/\/o\/acme\/gtm\/strategy$/, LOADED);
+    expect((await recorded(worker)).opened).toEqual([]);
+  });
+});
