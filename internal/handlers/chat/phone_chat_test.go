@@ -14,8 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -97,6 +99,32 @@ func TestMarkPhoneChats_FindsAStartedCall(t *testing.T) {
 		assert.Equal(t, want, stored.PhoneChat)
 	}
 	assert.Zero(t, markPhoneChats(t, e.repo))
+}
+
+func TestMarkPhoneChats_OpeningBesideOtherMaterial(t *testing.T) {
+	e := newStartDaemonEnv(t)
+	attachment := uuid.NewString()
+	require.NoError(t, rowreads.Of(e.repo).CreateAttachment(e.ctx, &db.Attachment{
+		ID: attachment, UserID: "test-user", Filename: "note.png", MimeType: "image/png", AttachmentType: "image", Content: []byte("note"),
+	}))
+	var ids []string
+	for _, mutate := range []func(*pb.StartChatRequest){
+		func(r *pb.StartChatRequest) { r.Attachments = []string{attachment} },
+		func(r *pb.StartChatRequest) {
+			r.Messages = append(r.Messages, &pb.InputMessage{Role: pb.MessageRole_MESSAGE_ROLE_USER, Content: "hello"})
+		},
+	} {
+		resp, err := e.start(t, func(r *pb.StartChatRequest) { opening(r); mutate(r) })
+		require.NoError(t, err)
+		require.False(t, resp.Msg.GetChat().GetPhoneChat())
+		ids = append(ids, resp.Msg.GetChat().GetId())
+	}
+	assert.Zero(t, markPhoneChats(t, e.repo))
+	for _, id := range ids {
+		stored, err := store.GetChat(e.ctx, e.repo.ORM(), id)
+		require.NoError(t, err)
+		assert.False(t, stored.PhoneChat)
+	}
 }
 
 // Nothing changes the mark: not a rename, nor the sentence typed later.
@@ -231,6 +259,56 @@ func TestListChats_Pages(t *testing.T) {
 		_, err := e.svc.ListChats(e.ctx, connect.NewRequest(&pb.ListChatsRequest{PageToken: &token}))
 		assert.True(t, svcerr.IsInvalidArgument(err), "%q: %v", token, err)
 	}
+}
+
+func TestListChats_PagesDoNotDiscloseDeniedChats(t *testing.T) {
+	e := newPhoneListEnv(t)
+	// The caller has left every org; their unassigned chats remain visible.
+	e.ctx = authz.WithMembership(e.ctx, orgs.New(orgSource{}))
+	for i := range 9 {
+		id := fmt.Sprintf("denied-%d", i)
+		e.add(t, id, true, i*10, db.ChatStateIdle)
+		_, err := e.repo.ORM().Bun().NewRaw(`UPDATE chats SET org_id = 'left-org' WHERE id = ?`, id).Exec(e.ctx)
+		require.NoError(t, err)
+	}
+	for _, minute := range []int{5, 25, 45, 65} {
+		e.add(t, fmt.Sprintf("visible-%d", minute), true, minute, db.ChatStateIdle)
+	}
+	seen := map[string]bool{}
+	token := ""
+	for pages := 0; ; pages++ {
+		require.Less(t, pages, 12)
+		ids, next := e.page(t, core.ChatKindPhone, 1, token)
+		for _, id := range ids {
+			require.Contains(t, id, "visible-")
+			seen[id] = true
+		}
+		if next == "" {
+			break
+		}
+		decoded, err := decodeChatPage(next)
+		require.NoError(t, err)
+		cursor := decoded.before
+		if cursor == nil {
+			cursor = decoded.since
+		}
+		require.NotNil(t, cursor)
+		require.NotContains(t, cursor.ChatID, "denied-")
+		for i := range 9 {
+			deniedAt := e.base.Add(time.Duration(i*10) * time.Minute)
+			require.False(t, deniedAt.Equal(cursor.LastActive), "denied cursor activity")
+			require.False(t, deniedAt.Equal(decoded.top), "denied newest activity")
+		}
+		token = next
+	}
+	require.Len(t, seen, 4)
+
+	// An entirely denied list returns neither rows nor a cursor.
+	_, err := e.repo.ORM().Bun().NewRaw(`UPDATE chats SET org_id = 'left-org'`).Exec(e.ctx)
+	require.NoError(t, err)
+	ids, next := e.page(t, core.ChatKindPhone, 1, "")
+	require.Empty(t, ids)
+	require.Empty(t, next)
 }
 
 // A chat that becomes active while the list is read leaves the pages still to
