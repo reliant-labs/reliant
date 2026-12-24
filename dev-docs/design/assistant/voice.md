@@ -200,6 +200,10 @@ shown during a call or when the server has no dictation.
   spoken into.
 - **English only.** Another language gives no words; after five seconds of sound
   without one the composer says so.
+- **Lost sound is told.** When more than half a second went missing while it
+  recorded (`behindMs` without the microphone's start), the composer says "Some
+  words may be missing" once the last words are in. A Send that was waiting is
+  held back, so the person can check the text and send it again.
 
 | File | What it does |
 |---|---|
@@ -325,7 +329,10 @@ first, in order, on `ready`.
   answer a second later. What could be speech goes whole, with a third of a
   second around it; longer silences are cut, and audio with no speech is not
   sent. Silence is judged against the room. Noise that comes and goes is kept,
-  because it might be speech. Someone who talks at once still waits for their
+  because it might be speech. Under two seconds it may be all speech, and only
+  what follows tells: a steady start of 0.64 s or more is left out once something
+  three times as loud comes. Until then the call holds it, for two seconds of sound in all, and
+  then sends it whole. Someone who talks at once still waits for their
   own words to be worked through.
 - **At most 30 seconds.** Then the call says "Connecting…" again and keeps no
   more, so it never says it listens to what it will not send. The server gives
@@ -873,7 +880,7 @@ still open (#5436).
   (`dev-docs/product-events.md`).
 - **A computer that has no time left for the browser's audio thread loses words**
   in any browser. The page cannot prevent it; `behind_ms` in the same events
-  shows it.
+  shows it, and a dictation tells the person. A call does not.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.

@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { CHAT_LISTS_KEY, unavailableListInterval } from "./chatListRecovery";
 import { shouldRetryQuery } from "./queryRetry";
 
 /**
@@ -9,7 +10,7 @@ import { shouldRetryQuery } from "./queryRetry";
  * (lib/transportScope.tsx).
  */
 export function createAppQueryClient(): QueryClient {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       queries: {
         // Data is fresh for 30 seconds — prevents unnecessary refetches on remount
@@ -25,6 +26,9 @@ export function createAppQueryClient(): QueryClient {
       },
     },
   });
+  // A chat list the server could not answer is asked for again until it is.
+  client.setQueryDefaults(CHAT_LISTS_KEY, { refetchInterval: unavailableListInterval });
+  return client;
 }
 
 export const queryClient = createAppQueryClient();

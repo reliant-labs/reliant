@@ -60,6 +60,8 @@ import { useProjects } from "../../hooks/project-queries";
 import { cn } from "../../lib/utils";
 import { isChatBusy, needsUserAttention } from "../../lib/chatSendState";
 import { chatListIndicators, stillRunningPhrase } from "../../lib/runStatus";
+import { chatListFailed } from "../../lib/chatListRecovery";
+import { ChatListFailed } from "../Layout/ChatListFailed";
 import { relativeTime } from "./relativeTime";
 import { MobileMenuButton } from "./MobileMenuButton";
 import {
@@ -457,7 +459,9 @@ export function MobileChatList() {
   const scope = useMobileChatScope();
   const { projects } = useProjects();
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
-  const { data: chatList, isLoading } = useChatListWithWorkspaces(scope);
+  const listRead = useChatListWithWorkspaces(scope);
+  const { data: chatList, isLoading } = listRead;
+  const failed = chatListFailed(listRead);
   const { data: allChatList } = useChatListWithWorkspaces(null);
   const sortOrder = useSortOrder();
   const queryClient = useQueryClient();
@@ -575,7 +579,10 @@ export function MobileChatList() {
         }
       />
 
-      {isLoading ? (
+      {/* Above any general chats, which come from another list. */}
+      {failed && <ChatListFailed className="mx-4 my-3 shrink-0" onRetry={() => void listRead.refetch()} retrying={listRead.isFetching} />}
+
+      {failed && groups.length === 0 ? null : isLoading && !failed ? (
         <div className="flex flex-1 items-center justify-center">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
