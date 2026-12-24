@@ -373,13 +373,24 @@ func TestLowerBounds_OnARealCommandCgroup(t *testing.T) {
 			t.Errorf("memory.high %q, want %s", got, want)
 		}
 	}
-	c.release()
-	if got := readTrim(t, filepath.Join(dir, "cpu.weight")); got != strings.TrimSpace(string(weight)) {
-		t.Errorf("cpu.weight %q after release, want %q back", got, weight)
+	// Other test binaries share this cgroup and run the real wrapper
+	// (internal/daemon, internal/toolexec/daemonruntime), so what this test
+	// read may already be another holder's lowered value. Release puts back
+	// either that, while the other still holds, or, when this test is the
+	// last holder, the original the holders' ledger kept.
+	state, _, err := readBoundsState(dir)
+	if err != nil {
+		t.Fatalf("reading the holders' ledger: %v", err)
 	}
-	if highErr == nil {
-		if got := readTrim(t, filepath.Join(dir, "memory.high")); got != strings.TrimSpace(string(high)) {
-			t.Errorf("memory.high %q after release, want %q back", got, high)
+	c.release()
+	for name, value := range map[string][]byte{"cpu.weight": weight, "memory.high": high} {
+		if name == "memory.high" && highErr != nil {
+			continue
+		}
+		read := strings.TrimSpace(string(value))
+		got := readTrim(t, filepath.Join(dir, name))
+		if original, ok := state.Files[name]; got != read && (!ok || got != original[0]) {
+			t.Errorf("%s %q after release, want %q back (ledger %v)", name, got, read, state.Files[name])
 		}
 	}
 }
