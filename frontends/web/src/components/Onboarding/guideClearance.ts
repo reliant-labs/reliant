@@ -2,10 +2,11 @@
 
 /**
  * Where a card floating in the shell's bottom-right corner sits: 16px in,
- * lifted above whatever must stay clickable under it (the chat composer, a
- * page's sticky action bar marked `data-guide-clear`). The app's Setup Guide
- * (OnboardingChecklist.tsx) and the public demo's card (src/demoLayer) share it,
- * so they sit in the same place.
+ * lifted above whatever must stay clickable under it: the chat composer, and
+ * what is marked `data-guide-clear` (a page's sticky action bar, the shell's
+ * footer with the call's rows). The app's Setup Guide (OnboardingChecklist.tsx)
+ * and the public demo's card (src/demoLayer) share it, so they sit in the same
+ * place.
  */
 
 import { useLayoutEffect, useState } from "react";

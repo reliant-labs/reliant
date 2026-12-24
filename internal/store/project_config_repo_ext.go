@@ -279,6 +279,26 @@ func GetProjectMCPConfigsJSON(ctx context.Context, db orm.Context, projectID str
 	return projectConfigColumn(ctx, db, projectID, ProjectConfigFieldMCPConfigs)
 }
 
+// GetProjectMachineMCPConfigsJSON reads the scoped MCP configs one machine
+// itself last synced for a project (project_machine_catalogs), not the
+// project's record, which is the last pusher's. nil with no error when that
+// machine has synced none.
+func GetProjectMachineMCPConfigsJSON(ctx context.Context, db orm.Context, projectID, daemonID string) (*string, error) {
+	if projectID == "" || daemonID == "" {
+		return nil, fmt.Errorf("project ID and daemon ID are required")
+	}
+	var value *string
+	err := db.Bun().NewRaw(`SELECT mcp_configs FROM project_machine_catalogs WHERE project_id = ? AND daemon_id = ? AND config_synced`,
+		projectID, daemonID).Scan(ctx, &value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to read machine %s's MCP config of project %s: %w", daemonID, projectID, err)
+	}
+	return value, nil
+}
+
 // GetProjectCatalogJSON reads the project's synced workflows and presets in
 // one statement, so the pair comes from one committed sync: two reads could
 // straddle a push and pair one sync's workflows with the next one's presets.

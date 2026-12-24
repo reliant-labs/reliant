@@ -18,7 +18,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=5a0019eaccbd4bae357e9726b8a784ee463928aa9792ffbf25a8f3efbcf1631e
+// forge:hash=a94892e3647f59dd5a9ee09560eca00e0199c292e0371738bb15607a2987d1be
 
 // MockService is a test mock for the Service interface.
 //
@@ -31,7 +31,8 @@ type MockService struct {
 	contractkit.Recorder
 	CredentialFunc             func(context.Context, httpaction.CredentialRequest) (httpaction.Credential, error)
 	UsableIntegrationsFunc     func(context.Context, string, map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
-	UsableIntegrationsByFunc   func(context.Context, string, string, map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
+	IntegrationAccessFunc      func(context.Context, string, map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error)
+	IntegrationAccessByFunc    func(context.Context, string, string, map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error)
 	UsableConnectionsFunc      func(context.Context, string, map[string]string) (map[string]bool, error)
 	ForTriggerFunc             func(context.Context, string) (httpaction.Credential, error)
 	BrokerFunc                 func(string) (DelegatedBroker, bool)
@@ -59,13 +60,22 @@ func (m *MockService) UsableIntegrations(ctx context.Context, runID string, inte
 	return nil, contractkit.MockNotSet("MockService", "UsableIntegrations")
 }
 
-// UsableIntegrationsBy records the call and delegates to UsableIntegrationsByFunc when set.
-func (m *MockService) UsableIntegrationsBy(ctx context.Context, userID string, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
-	m.Recorder.Record("UsableIntegrationsBy", ctx, userID, orgID, integrations)
-	if m.UsableIntegrationsByFunc != nil {
-		return m.UsableIntegrationsByFunc(ctx, userID, orgID, integrations)
+// IntegrationAccess records the call and delegates to IntegrationAccessFunc when set.
+func (m *MockService) IntegrationAccess(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error) {
+	m.Recorder.Record("IntegrationAccess", ctx, runID, integrations)
+	if m.IntegrationAccessFunc != nil {
+		return m.IntegrationAccessFunc(ctx, runID, integrations)
 	}
-	return nil, contractkit.MockNotSet("MockService", "UsableIntegrationsBy")
+	return nil, contractkit.MockNotSet("MockService", "IntegrationAccess")
+}
+
+// IntegrationAccessBy records the call and delegates to IntegrationAccessByFunc when set.
+func (m *MockService) IntegrationAccessBy(ctx context.Context, userID string, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error) {
+	m.Recorder.Record("IntegrationAccessBy", ctx, userID, orgID, integrations)
+	if m.IntegrationAccessByFunc != nil {
+		return m.IntegrationAccessByFunc(ctx, userID, orgID, integrations)
+	}
+	return nil, contractkit.MockNotSet("MockService", "IntegrationAccessBy")
 }
 
 // UsableConnections records the call and delegates to UsableConnectionsFunc when set.
@@ -173,21 +183,43 @@ func (m *MockService) UsableIntegrationsCalls() []MockServiceUsableIntegrationsC
 	return out
 }
 
-// MockServiceUsableIntegrationsByCall is one recorded call of MockService.UsableIntegrationsBy, one
+// MockServiceIntegrationAccessCall is one recorded call of MockService.IntegrationAccess, one
 // field per parameter.
-type MockServiceUsableIntegrationsByCall struct {
+type MockServiceIntegrationAccessCall struct {
+	Ctx          context.Context
+	RunID        string
+	Integrations map[string]*reliantv1.ConnectionSpec
+}
+
+// IntegrationAccessCalls returns every recorded IntegrationAccess call, oldest first, with
+// its arguments typed. It reads the same log as Calls("IntegrationAccess").
+func (m *MockService) IntegrationAccessCalls() []MockServiceIntegrationAccessCall {
+	var out []MockServiceIntegrationAccessCall
+	for _, c := range m.Recorder.Calls("IntegrationAccess") {
+		var r MockServiceIntegrationAccessCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.RunID, _ = c.Args[1].(string)
+		r.Integrations, _ = c.Args[2].(map[string]*reliantv1.ConnectionSpec)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceIntegrationAccessByCall is one recorded call of MockService.IntegrationAccessBy, one
+// field per parameter.
+type MockServiceIntegrationAccessByCall struct {
 	Ctx          context.Context
 	UserID       string
 	OrgID        string
 	Integrations map[string]*reliantv1.ConnectionSpec
 }
 
-// UsableIntegrationsByCalls returns every recorded UsableIntegrationsBy call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UsableIntegrationsBy").
-func (m *MockService) UsableIntegrationsByCalls() []MockServiceUsableIntegrationsByCall {
-	var out []MockServiceUsableIntegrationsByCall
-	for _, c := range m.Recorder.Calls("UsableIntegrationsBy") {
-		var r MockServiceUsableIntegrationsByCall
+// IntegrationAccessByCalls returns every recorded IntegrationAccessBy call, oldest first, with
+// its arguments typed. It reads the same log as Calls("IntegrationAccessBy").
+func (m *MockService) IntegrationAccessByCalls() []MockServiceIntegrationAccessByCall {
+	var out []MockServiceIntegrationAccessByCall
+	for _, c := range m.Recorder.Calls("IntegrationAccessBy") {
+		var r MockServiceIntegrationAccessByCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
 		r.OrgID, _ = c.Args[2].(string)

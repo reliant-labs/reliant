@@ -14,14 +14,17 @@
 #     space-separates them ("read issues:create"), which the broker reads
 #     either way. Each action relies on one documented scope, and the list
 #     below is exactly their union (linear_test.go pins both):
-#       issue.get, state.list   read
-#       issue.update            issues:create: "Allows creating and updating
-#                               issues, creating their attachments, ..."
+#       issue.get, state.list,  read
+#       team.list, user.list
+#       issue.create,           issues:create: "Allows creating and updating
+#       issue.update            issues, creating their attachments, ..."
 #       comment.create          comments:create: "Allows creating new issue
 #                               comments and uploading files and images."
 #     (https://linear.app/developers/oauth-2-0-authentication, read
 #     2026-12-23.) `write` is Linear's general write access, which no action
 #     needs, so it is not requested.
+#   - issue.create chooses the issue's id (IssueCreateInput.id), so a retried
+#     step finds the issue it already made (internal/integrations/linearissue).
 #   - Access tokens last 24 hours; refresh tokens last 30 days and rotate on
 #     every refresh.
 #   - Revoke posts the access token as the form field `token`.
@@ -51,7 +54,7 @@
 id: linear
 version: 1
 display_name: Linear
-description: Read Linear issues and workflow states, update issues and comment on them, as the person who connected.
+description: Create, read and update Linear issues and comment on them, as the person who connected.
 icon: linear
 category: project_management
 keywords: [linear, issues, tickets, bugs, project management, triage]
@@ -155,7 +158,7 @@ actions:
   - id: state.list
     display_name: List workflow states
     summary: List a team's workflow states, optionally by name.
-    description: A team's workflow states and their ids, which Update issue takes. Give name to get one state. State names are set by workspace users.
+    description: A team's workflow states and their ids, which Create issue and Update issue take. Give name to get one state. State names are set by workspace users.
     keywords: [state, status, workflow]
     placement: server
     mutates: false
@@ -180,6 +183,96 @@ actions:
         type: object
         properties:
           states: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string, x-untrusted: true }, type: { type: string } } } }
+
+  - id: team.list
+    display_name: List teams
+    summary: List the teams you can see, with their ids.
+    description: The teams you can see and their ids, which Create issue takes. Give key to get one team. At most 100. Team names are set by workspace users.
+    keywords: [team, id, key]
+    placement: server
+    mutates: false
+    params:
+      type: object
+      additionalProperties: false
+      properties:
+        key: { type: string, title: Team key, description: "Only the team with this key, the prefix of its issue identifiers (case-insensitive).", examples: [ENG] }
+        connection: *connection
+    request:
+      method: POST
+      path: /graphql
+      body_expr: >-
+        {"query": "query($f: TeamFilter) { teams(first: 100, filter: $f) { nodes { id key name } } }",
+         "variables": {"f": {?"key": has(params.key) ? optional.of({"eqIgnoreCase": params.key}) : optional.none()}}}
+      errors: *linear_errors
+    output:
+      select: "{'teams': response.data.teams.nodes}"
+      schema:
+        type: object
+        properties:
+          teams: { type: array, items: { type: object, properties: { id: { type: string }, key: { type: string }, name: { type: string, x-untrusted: true } } } }
+
+  - id: user.list
+    display_name: List users
+    summary: Find people in the workspace and their ids, by email or name.
+    description: The workspace's active users and their ids, which Create issue and Update issue take as the assignee. Give email or name to find one person. At most 100. Names are set by workspace users.
+    keywords: [user, member, person, assignee, id]
+    placement: server
+    mutates: false
+    params:
+      type: object
+      additionalProperties: false
+      properties:
+        email: { type: string, title: Email, description: "Only the user with this email address (case-insensitive).", examples: [sam@example.com] }
+        name: { type: string, title: Name, description: "Only users whose full name contains this (case-insensitive).", examples: [Sam] }
+        connection: *connection
+    request:
+      method: POST
+      path: /graphql
+      body_expr: >-
+        {"query": "query($f: UserFilter) { users(first: 100, filter: $f) { nodes { id name displayName } } }",
+         "variables": {"f": {?"email": has(params.email) ? optional.of({"eqIgnoreCase": params.email}) : optional.none(), ?"name": has(params.name) ? optional.of({"containsIgnoreCase": params.name}) : optional.none()}}}
+      errors: *linear_errors
+    output:
+      select: "{'users': response.data.users.nodes}"
+      schema:
+        type: object
+        properties:
+          users: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string, x-untrusted: true }, displayName: { type: string, x-untrusted: true } } } }
+
+  - id: issue.create
+    display_name: Create issue
+    summary: Create a Linear issue in a team.
+    description: >-
+      Create an issue in a team, as the person who connected Linear, with a Markdown description and optionally
+      an assignee, state, labels, priority, project, parent and due date. A retry of the same step finds the
+      issue it already made instead of creating another.
+    keywords: [create, new, open, file, ticket, bug, task]
+    placement: server
+    mutates: true
+    params:
+      type: object
+      additionalProperties: false
+      required: [team_id, title]
+      properties:
+        team_id: { type: string, title: Team ID, minLength: 1, maxLength: 64, description: "The team's id (UUID), from List teams.", examples: [9cfb482a-81e3-4154-b5b9-2c805e70a02d] }
+        title: { type: string, title: Title, minLength: 1, description: "The issue's title.", examples: [Checkout returns an error] }
+        description: { type: string, title: Description, maxLength: 60000, description: "The description, in Markdown.", examples: ["Steps to reproduce: ..."] }
+        assignee_id: { type: string, title: Assignee, description: "The user id to assign, from List users.", examples: [9cfb482a-81e3-4154-b5b9-2c805e70a02d] }
+        state_id: { type: string, title: State ID, description: "The state's id, from List workflow states. Linear picks the team's first state when omitted.", examples: [9cfb482a-81e3-4154-b5b9-2c805e70a02d] }
+        label_ids: { type: array, title: Labels, maxItems: 20, items: { type: string }, description: Label ids to add., examples: [[9cfb482a-81e3-4154-b5b9-2c805e70a02d]] }
+        priority: { type: integer, title: Priority, minimum: 0, maximum: 4, description: "0 none, 1 urgent, 2 high, 3 medium, 4 low.", examples: [2] }
+        project_id: { type: string, title: Project ID, description: "The project's id (UUID).", examples: [9cfb482a-81e3-4154-b5b9-2c805e70a02d] }
+        parent_id: { type: string, title: Parent issue, description: "The parent issue's id or identifier, to create a sub-issue.", examples: [ENG-123] }
+        due_date: { type: string, title: Due date, pattern: "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$", description: "YYYY-MM-DD.", examples: ["2027-01-31"] }
+        connection: *connection
+    executor: go:linear.issue_create
+    output:
+      schema:
+        type: object
+        properties:
+          id: { type: string }
+          identifier: { type: string }
+          url: { type: string }
 
   - id: comment.create
     display_name: Comment on issue
@@ -224,7 +317,7 @@ actions:
         state_id: { type: string, title: State ID, description: "The new state's id, from List workflow states.", examples: [9cfb482a-81e3-4154-b5b9-2c805e70a02d] }
         add_label_ids: { type: array, title: Labels to add, maxItems: 20, items: { type: string }, description: Label ids to add., examples: [[9cfb482a-81e3-4154-b5b9-2c805e70a02d]] }
         remove_label_ids: { type: array, title: Labels to remove, maxItems: 20, items: { type: string }, description: Label ids to remove., examples: [[9cfb482a-81e3-4154-b5b9-2c805e70a02d]] }
-        assignee_id: { type: string, title: Assignee, description: The user id to assign., examples: [9cfb482a-81e3-4154-b5b9-2c805e70a02d] }
+        assignee_id: { type: string, title: Assignee, description: "The user id to assign, from List users.", examples: [9cfb482a-81e3-4154-b5b9-2c805e70a02d] }
         connection: *connection
     request:
       method: POST

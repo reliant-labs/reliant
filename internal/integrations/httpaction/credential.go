@@ -136,6 +136,22 @@ const (
 	CodeInternal           = "internal"
 )
 
+// Access is whether a person's calls to an integration could authenticate now,
+// and if not, why. The zero value is that it could not be told, so an answer
+// that is missing is never read as usable.
+type Access string
+
+const (
+	AccessUnknown      Access = ""
+	AccessUsable       Access = "usable"
+	AccessNotConnected Access = "not_connected"
+	// AccessNeedsReconnect is a connection that is there and that only its
+	// owner can make work again: its grant expired or lacks a scope.
+	AccessNeedsReconnect Access = "needs_reconnect"
+	// AccessNotAllowed is refused by the organization's integrations policy.
+	AccessNotAllowed Access = "not_allowed"
+)
+
 // CredentialError is a typed failure to obtain a credential. Message is safe to
 // show a user.
 type CredentialError struct {
@@ -172,6 +188,12 @@ type CallSite struct {
 	RunID      string
 	NodeID     string
 	ToolCallID string
+	// ExecutionKey names one scheduled execution of a workflow step: the
+	// same on every retry of it, different for every other execution
+	// (serveraction.Invocation.ExecutionKey). An executor that creates
+	// something keys it on this so a retry creates nothing more. "" for a
+	// call nothing retries.
+	ExecutionKey string
 	// ActingIdentity and Automation: see CredentialRequest.
 	ActingIdentity string
 	Automation     string

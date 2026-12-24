@@ -409,7 +409,7 @@ function MonacoEditorSettings() {
           on: the panel here wrote to editorStore.languageServers, which had no
           consumer anywhere outside the panel itself — no client ever launched
           a language server from it. Reliant's real language-server support is
-          an MCP server (Settings -> MCP, or `.reliant/mcp.json` with
+          an MCP server (Connectors, or `.reliant/mcp.json` with
           `dirScoped` + `requiresFiles`), so the honest pointer is below rather
           than a second, fake control surface. */}
       <div className="space-y-4">
