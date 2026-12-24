@@ -129,6 +129,20 @@ test.describe('on a computer', () => {
     await expect(page.getByTestId('org-switcher-name')).toHaveText('Side Project', LOADED);
     expect((await recorded(worker)).opened).toEqual([]);
     expect((await recorded(worker)).focused).toHaveLength(1);
+
+    // A link with a query keeps it through the org switch, and clicked again
+    // finds the window it opened: typing there no longer matters.
+    await pushAndClick(page, worker, '/o/org_acme/inbox?projects=all');
+    await expect(page).toHaveURL(/\/o\/acme\/inbox\?projects=all$/, LOADED);
+    await page.evaluate(() => {
+      const field = document.createElement('textarea');
+      field.setAttribute('data-testid', 'draft');
+      document.body.append(field);
+    });
+    await page.getByTestId('draft').fill('half a message');
+    await pushAndClick(page, worker, '/o/org_acme/inbox?projects=all');
+    await expect.poll(async () => (await recorded(worker)).focused.length, LOADED).toBe(3);
+    expect((await recorded(worker)).opened).toEqual([]);
   });
 
   test('a window with something typed stays where it is, in its org', async ({ page }) => {
@@ -190,8 +204,8 @@ test.describe('on a phone', () => {
     await expect(page).toHaveURL(/\/m(\/|$)/, LOADED);
     const worker = await installWorker(page);
 
-    await pushAndClick(page, worker, '/o/org_side/inbox');
-    await expect(page).toHaveURL(/\/m\/inbox$/, LOADED);
+    await pushAndClick(page, worker, '/o/org_side/inbox?projects=all');
+    await expect(page).toHaveURL(/\/m\/inbox\?projects=all$/, LOADED);
     // The phone's pages name no org in their URL; the tab's org is what they show.
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem('reliant.activeOrg.user_apps')), LOADED).toBe('org_side');
 

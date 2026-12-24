@@ -19,7 +19,7 @@ vi.mock("../unsavedWork", () => ({ hasUnsavedWork: () => env.unsaved, watchEdite
 vi.mock("../mobileRedirect", () => ({
   // As the real one: GTM stays on its own page on a phone.
   shouldRedirectToMobileNow: ({ pathname }: { pathname: string }) => env.phone && !pathname.startsWith("/gtm"),
-  mobilePathFor: (pathname: string) => (pathname === "/inbox" ? "/m/inbox" : "/m"),
+  mobilePathFor: (pathname: string, search = "") => (pathname === "/inbox" ? `/m/inbox${search}` : "/m"),
 }));
 
 import { answerPushLink, listenForPushLinks } from "../pushLinks";
@@ -66,6 +66,18 @@ describe("answerPushLink", () => {
     expect(answerPushLink("/o/org-1/inbox?item=1", at("/o/acme/inbox"))).toBe("free");
   });
 
+  it("matches a link with a query, however the window's URL writes it", () => {
+    const link = "/o/org-1/inbox?projects=all";
+    expect(answerPushLink(link, at("/o/acme/inbox", "?projects=all"))).toBe("showing");
+    expect(answerPushLink(link, at("/o/acme/inbox"))).toBe("free");
+    expect(answerPushLink(link, at("/o/acme/inbox", "?projects=p1"))).toBe("free");
+    expect(answerPushLink("/o/org-1/inbox?projects=a,b&focus=a", at("/o/acme/inbox", "?focus=a&projects=a%2Cb"))).toBe("showing");
+    env.phone = true;
+    env.org = null;
+    expect(answerPushLink(link, at("/m/inbox", "?projects=all"))).toBe("showing");
+    expect(answerPushLink(link, at("/m/inbox"))).toBe("free");
+  });
+
   it("is busy with unsaved work, in a call and in a sign-in or setup flow", () => {
     env.unsaved = true;
     expect(answerPushLink("/o/org-1/inbox", at("/o/acme/c/1"))).toBe("busy");
@@ -100,8 +112,8 @@ describe("listenForPushLinks", () => {
     expect(port.postMessage).toHaveBeenCalledWith("free");
     expect(navigate).not.toHaveBeenCalled();
 
-    send({ type: "reliant:push-open", path: "/o/org-2/inbox" });
-    expect(navigate).toHaveBeenCalledExactlyOnceWith({ href: "/o/org-2/inbox" });
+    send({ type: "reliant:push-open", path: "/o/org-2/inbox?projects=all" });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith({ href: "/o/org-2/inbox?projects=all" });
 
     for (const path of ["//evil.example", "https://evil.example", 1]) send({ type: "reliant:push-open", path });
     for (const data of [null, "text", { type: "other", path: "/x" }]) send(data);

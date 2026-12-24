@@ -74,11 +74,15 @@ describe("the push worker", () => {
     expect(w.showNotification.mock.calls[0][1].data.path).toBe("/inbox");
   });
 
-  it("opens the link unchanged in a new window when none is open", async () => {
-    const w = worker();
-    await w.click("/o/org-1/c/1?thread=2#end");
-    expect(w.openWindow).toHaveBeenCalledExactlyOnceWith("/o/org-1/c/1?thread=2#end");
-  });
+  it.each(["/o/org-1/inbox?projects=all", "/o/org-1/c/1?thread=2#end"])(
+    "opens %s unchanged, from the push to a new window when none is open",
+    async (path) => {
+      const w = worker();
+      await w.push(JSON.stringify({ id: "m-1", title: "t", path }));
+      await w.click(w.showNotification.mock.calls[0][1].data.path);
+      expect(w.openWindow).toHaveBeenCalledExactlyOnceWith(path);
+    },
+  );
 
   it.each(["https://evil.example/x", "//evil.example/x", "/\\evil.example/x", "javascript:alert(1)", undefined])(
     "opens the Inbox, never another site, for %s",
@@ -100,8 +104,8 @@ describe("the push worker", () => {
 
   it("uses a free window past a busy one", async () => {
     const [busy, free] = [fakeWindow("busy"), fakeWindow("free")];
-    await worker([busy, free]).click("/o/org-2/inbox");
-    expect(free.opened).toEqual(["/o/org-2/inbox"]);
+    await worker([busy, free]).click("/o/org-2/inbox?projects=all");
+    expect(free.opened).toEqual(["/o/org-2/inbox?projects=all"]);
     expect(free.focus).toHaveBeenCalled();
     expect(busy.focus).not.toHaveBeenCalled();
   });

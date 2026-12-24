@@ -13,6 +13,8 @@
  * Everything org-related about a notification's click is here and there.
  */
 
+import { defaultParseSearch } from "@tanstack/react-router";
+
 import { callActive, useVoiceCallStore } from "@/components/Voice/voiceCallStore";
 import { getActiveOrgId } from "@/store/activeOrgStore";
 import { isElectron } from "./constants";
@@ -27,15 +29,20 @@ export type PushLinkAnswer = "showing" | "free" | "busy";
 /** Steps of a flow whose state is in the page: never navigated away from. */
 const FLOWS = /^\/(auth|oauth|connections\/oauth|onboarding|reset-password|verify-email|upgrade|claim|accept-invite)(\/|$)/;
 
+/** A page as text to compare: the same query in another order or encoding is the same page. */
+function pageKey(pathname: string, search: string): string {
+  return JSON.stringify([pathname, Object.entries(defaultParseSearch(search)).sort(([a], [b]) => (a < b ? -1 : 1))]);
+}
+
 /** Whether the page at `pathname` + `search` is what `path` opens, in the org it names. */
 function isShowing(path: string, pathname: string, search: string): boolean {
   const target = new URL(path, "https://app.invalid");
   const page = orgFreePath(target.pathname);
-  const here = `${orgFreePath(pathname)}${search}`;
   // On a phone the page is its mobile twin, but only where there is one:
   // mobilePathFor answers the chat list for a page (GTM) that has none.
   const onPhone = shouldRedirectToMobileNow({ pathname: page, search: target.search });
-  if (here !== (onPhone ? mobilePathFor(page, target.search) : `${page}${target.search}`)) return false;
+  const shown = onPhone ? new URL(mobilePathFor(page, target.search), target) : { pathname: page, search: target.search };
+  if (pageKey(orgFreePath(pathname), search) !== pageKey(shown.pathname, shown.search)) return false;
   const org = orgOfPath(target.pathname);
   if (org === null) return true;
   const current = currentRouteOrg();

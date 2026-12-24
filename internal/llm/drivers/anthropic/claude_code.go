@@ -160,6 +160,7 @@ func NewClaudeCodeClient(opts llm.DriverOptions) *ClaudeCodeClient {
 		option.WithMiddleware(ratelimit.Middleware("claude-code", ratelimit.ParseAnthropic)))
 	base := newBase(opts, clientOptions)
 	base.wireToolPrefix = mcpToolPrefix
+	base.extendedCache = opts.ExtendedCache
 	return &ClaudeCodeClient{baseClient: base}
 }
 

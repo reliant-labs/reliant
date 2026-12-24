@@ -111,10 +111,14 @@ func TestSend_LeavesTheLinesOut(t *testing.T) {
 	require.Equal(t, webpush.UrgencyHigh, sent.Urgency)
 	require.Equal(t, ttl, sent.TTL)
 
+	// A path's query arrives as it was.
 	digest := message
-	digest.Reason = notify.ReasonDigest
+	digest.Reason, digest.Path = notify.ReasonDigest, "/o/org-1/inbox?projects=all&focus=a"
 	require.NoError(t, svc.Send(context.Background(), notify.Recipient{UserID: "user-1"}, digest))
-	require.Equal(t, webpush.UrgencyNormal, sender.SendCalls()[1].M.Urgency)
+	sent = sender.SendCalls()[1].M
+	require.Equal(t, webpush.UrgencyNormal, sent.Urgency)
+	require.NoError(t, json.Unmarshal(sent.Payload, &fields))
+	require.Equal(t, digest.Path, fields["path"])
 }
 
 // The longest title and path a message may hold fit one push.
