@@ -13,6 +13,31 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.87.0" description="December 24, 2026">
+### 3 new features, 1 fix and 5 other changes
+
+Every pull request merged since v1.86.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **voice: the message box's mic turns speech into text you can check before sending** [#5086](https://github.com/reliant-labs/reliant/pull/5086)
+- **llm: an unpinned chat compacts at 500k tokens at most** [#5091](https://github.com/reliant-labs/reliant/pull/5091)
+- **brief: the daily brief leads with your open questions and investigates before it writes** [#5082](https://github.com/reliant-labs/reliant/pull/5082)
+
+#### Changed
+
+- **mcp: agents reuse a machine's MCP tool list for five minutes instead of asking before every turn** [#5072](https://github.com/reliant-labs/reliant/pull/5072)
+- **web: a workspace change re-reads only the lists it can have changed** [#5078](https://github.com/reliant-labs/reliant/pull/5078)
+- **observability: say what customers can see, not how their telemetry is stored** [#5092](https://github.com/reliant-labs/reliant/pull/5092)
+- **heavyjob: real-cgroup bounds test accepts the ledgers original when another holder lowered first** [#5096](https://github.com/reliant-labs/reliant/pull/5096)
+- **pin: @reliantlabs/forge-web-runtime@0.14.10, as promoted in v1.77.0-rc.1** [#5095](https://github.com/reliant-labs/reliant/pull/5095)
+
+#### Fixed
+
+- **web: "not one of yours" is said only of an organization that is not yours** [#5080](https://github.com/reliant-labs/reliant/pull/5080)
+
+</Update>
+
 <Update label="v1.85.0" description="December 24, 2026">
 ### 6 new features, 15 fixes and 7 other changes
 
