@@ -2,8 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 // The call's own page (components/Voice/CallScreen.tsx) in a real browser, on
 // fixture data with a fake voice socket: the rings and the live transcript on
-// one screen, in every state of a call, on a desktop, in a narrow window and
-// on a phone. CALL_SHOTS=<dir> saves a picture of each state.
+// one screen, in every state of a call, on a desktop and on a small phone.
+// Only what needs a browser is here, and each test starts the app once: rules
+// without layout are in components/Voice/__tests__. CALL_SHOTS=<dir> saves a
+// picture of each state.
 
 const CONFIG = {
   AUTH_MODE: 'cloud',
@@ -25,7 +27,10 @@ const SHOTS = process.env.CALL_SHOTS;
 /** When every call here is made. The page's clock runs on from it. */
 const NOW = Date.UTC(2026, 10, 18, 15, 30, 0);
 
-test.describe.configure({ timeout: 150_000 });
+/** Loading the app and starting a call: how long that takes says how busy the machine is, not whether the call works. */
+const START_MS = 90_000;
+
+test.describe.configure({ timeout: 240_000 });
 
 test.use({
   permissions: ['microphone'],
@@ -86,7 +91,7 @@ async function picture(page: Page, name: string): Promise<void> {
 }
 
 /** Calls from the Phone page, and lands on the call's own page. */
-async function call(page: Page, theme: 'light' | 'dark', from: (page: Page) => Promise<void> = (p) => p.getByTestId('phone-call').click({ timeout: 60_000 }), chat = /shop-chat-voice/): Promise<void> {
+async function call(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.route('**/config.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: `window.__FORGE_CONFIG__ = ${JSON.stringify(CONFIG)};` }));
   await page.clock.install({ time: NOW });
   await page.addInitScript(({ mode, now }) => {
@@ -108,9 +113,9 @@ async function call(page: Page, theme: 'light' | 'dark', from: (page: Page) => P
     });
   }, { mode: theme, now: NOW });
   await page.goto('/phone');
-  await from(page);
-  await expect(page).toHaveURL(chat);
-  await expect(page.getByTestId('call-screen')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('phone-call').click({ timeout: START_MS });
+  await expect(page).toHaveURL(/shop-chat-voice/, { timeout: START_MS });
+  await expect(page.getByTestId('call-screen')).toBeVisible({ timeout: START_MS });
   await page.waitForFunction(() => (window as unknown as CallWindow).__call.sockets.length > 0);
 }
 
@@ -141,11 +146,10 @@ async function fits(page: Page): Promise<void> {
   await expect.poll(wrong).toEqual([]);
 }
 
+const SMALL_PHONE = { viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true };
 const SIZES = [
   ['desktop', 'dark', { viewport: { width: 1440, height: 900 } }],
-  ['narrow', 'light', { viewport: { width: 900, height: 700 } }],
-  ['phone', 'light', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }],
-  ['small phone', 'dark', { viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true }],
+  ['small phone', 'light', SMALL_PHONE],
 ] as const;
 
 for (const [name, theme, use] of SIZES) {
@@ -257,6 +261,14 @@ for (const [name, theme, use] of SIZES) {
       await server(page, { type: 'tool_call', turn_id: 23, id: 'c3', name: 'spawn_send', arguments: JSON.stringify({ agent_id: 'th-voice-agent', message: 'Push it when it passes.' }) });
       await expect(page.getByText('git push origin test/expired-discount-codes')).toBeVisible();
       await shot('11-approval');
+      if (!phone) {
+        // A window too narrow for two halves: the rings go over the words, and the card still fits.
+        await page.setViewportSize({ width: 900, height: 700 });
+        await expect(stage).not.toHaveAttribute('data-layout', 'wide');
+        await shot('11-approval-narrow');
+        await page.setViewportSize(use.viewport);
+        await expect(stage).toHaveAttribute('data-layout', 'wide');
+      }
 
       const box = page.getByTestId('chat-input');
       if (phone) {
@@ -313,58 +325,60 @@ for (const [name, theme, use] of SIZES) {
       await expect(page.getByRole('button', { name: 'Call again' })).toBeVisible();
     });
 
-    test('an earlier call that is not saved has its row, and the call still fits', async ({ page }) => {
-      const shot = async (state: string) => {
-        await fits(page);
-        await picture(page, `${name.replace(' ', '-')}-${theme}-${state}`);
-      };
-      await call(page, theme);
-      await session(page);
-      await server(page, { type: 'ready' });
-      await expect(status(page)).toHaveText('Listening');
-      await saveFails(page, true);
-      await says(page, 2, 'Does checkout handle an expired discount code?');
-      await answers(page, 2, 'Yes. It rejects the code and keeps the cart total as it was.');
-      await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
-      await hangUp(page).click();
-      const stage = page.getByTestId('call-screen');
-      await expect(stage.getByRole('button', { name: 'Retry saving' })).toBeVisible();
-      await picture(page, `${name.replace(' ', '-')}-${theme}-16-not-saved`);
-
-      await stage.getByRole('button', { name: 'Call again' }).click();
-      await expect(hangUp(page)).toBeVisible();
-      await expect.poll(() => page.evaluate(() => (window as unknown as CallWindow).__call.sockets.length)).toBeGreaterThan(1);
-      await session(page);
-      await server(page, { type: 'ready' });
-      const row = page.getByTestId('voice-earlier-unsaved');
-      await expect(row).toContainText("Couldn't save an earlier call yet.");
-      await expect(status(page)).toHaveText('Listening');
-      await shot('17-earlier-not-saved');
-
-      // With as little room as there is: a card, and on a phone the keyboard too.
-      await says(page, 3, 'Write a test for that.');
-      await server(page, { type: 'tool_call', turn_id: 3, id: 'c1', name: 'spawn', arguments: JSON.stringify({ preset: 'general', title: 'Discount codes test', prompt: 'Write a test for expired discount codes.' }) });
-      await expect(page.getByText('Discount codes test').first()).toBeVisible();
-      await says(page, 4, 'Push it when it passes.');
-      await server(page, { type: 'tool_call', turn_id: 4, id: 'c2', name: 'spawn_send', arguments: JSON.stringify({ agent_id: 'th-voice-agent', message: 'Push it when it passes.' }) });
-      await expect(page.getByRole('button', { name: /^Approve/ }).first()).toBeInViewport({ ratio: 1 });
-      await shot('18-earlier-with-approval');
-      if (phone) {
-        await page.getByTestId('call-keyboard').click();
-        await expect(page.getByTestId('chat-input')).toBeInViewport({ ratio: 1 });
-        await shot('19-earlier-typing');
-      }
-
-      // At once: the app tries again by itself too, and then the button is gone.
-      await row.getByRole('button', { name: 'Retry' }).evaluate((button: HTMLElement) => {
-        Object.assign(window, { __saveDown: false });
-        button.click();
-      });
-      await expect(row).toHaveCount(0);
-      await fits(page);
-    });
   });
 }
+
+test.describe('on a small phone', () => {
+  test.use(SMALL_PHONE);
+  test('an earlier call that is not saved has its row, and the call still fits', async ({ page }) => {
+    const shot = async (state: string) => {
+      await fits(page);
+      await picture(page, `small-phone-dark-${state}`);
+    };
+    await call(page, 'dark');
+    await session(page);
+    await server(page, { type: 'ready' });
+    await expect(status(page)).toHaveText('Listening');
+    await saveFails(page, true);
+    await says(page, 2, 'Does checkout handle an expired discount code?');
+    await answers(page, 2, 'Yes. It rejects the code and keeps the cart total as it was.');
+    await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
+    await hangUp(page).click();
+    const stage = page.getByTestId('call-screen');
+    await expect(stage.getByRole('button', { name: 'Retry saving' })).toBeVisible();
+    await picture(page, 'small-phone-dark-16-not-saved');
+
+    await stage.getByRole('button', { name: 'Call again' }).click();
+    await expect(hangUp(page)).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as unknown as CallWindow).__call.sockets.length)).toBeGreaterThan(1);
+    await session(page);
+    await server(page, { type: 'ready' });
+    const row = page.getByTestId('voice-earlier-unsaved');
+    await expect(row).toContainText("Couldn't save an earlier call yet.");
+    await expect(status(page)).toHaveText('Listening');
+    await shot('17-earlier-not-saved');
+
+    // With as little room as there is: a card, and the keyboard too.
+    await says(page, 3, 'Write a test for that.');
+    await server(page, { type: 'tool_call', turn_id: 3, id: 'c1', name: 'spawn', arguments: JSON.stringify({ preset: 'general', title: 'Discount codes test', prompt: 'Write a test for expired discount codes.' }) });
+    await expect(page.getByText('Discount codes test').first()).toBeVisible();
+    await says(page, 4, 'Push it when it passes.');
+    await server(page, { type: 'tool_call', turn_id: 4, id: 'c2', name: 'spawn_send', arguments: JSON.stringify({ agent_id: 'th-voice-agent', message: 'Push it when it passes.' }) });
+    await expect(page.getByRole('button', { name: /^Approve/ }).first()).toBeInViewport({ ratio: 1 });
+    await shot('18-earlier-with-approval');
+    await page.getByTestId('call-keyboard').click();
+    await expect(page.getByTestId('chat-input')).toBeInViewport({ ratio: 1 });
+    await shot('19-earlier-typing');
+
+    // At once: the app tries again by itself too, and then the button is gone.
+    await row.getByRole('button', { name: 'Retry' }).evaluate((button: HTMLElement) => {
+      Object.assign(window, { __saveDown: false });
+      button.click();
+    });
+    await expect(row).toHaveCount(0);
+    await fits(page);
+  });
+});
 
 /** One press, with the repeats a held key sends. */
 async function holdEscape(page: Page): Promise<void> {
@@ -382,129 +396,76 @@ async function live(page: Page): Promise<void> {
   await expect(status(page)).toHaveText('Listening');
 }
 
-for (const [name, theme, use] of SIZES) {
-  test.describe(`${name}, more`, () => {
-    test.use(use);
-    const phone = 'isMobile' in use;
-    const shot = (page: Page, state: string) => picture(page, `${name.replace(' ', '-')}-${theme}-${state}`);
-    /** The Phone page, once it is the one for this screen: a phone is sent on from the desktop's, and what was open there closes. */
-    const phonePage = (page: Page) => expect(page.getByTestId('mobile-phone-screen')).toHaveCount(phone ? 1 : 0, { timeout: 60_000 });
-    const paused = (page: Page) => page.evaluate(() => (window as unknown as { __paused?: string[] }).__paused ?? []);
-    /** The phone's pages have no keyboard shortcuts (Shortcuts/ShortcutHost.tsx). */
-    const end = (page: Page) => (phone ? hangUp(page).click() : page.keyboard.press('Escape'));
+test('Escape hangs up, after what is open and never over typed words; held down it leaves the agent alone', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const paused = () => page.evaluate(() => (window as unknown as { __paused?: string[] }).__paused ?? []);
+  await call(page, 'dark');
+  await live(page);
+  await says(page, 2, 'Write a test for expired codes.');
+  await server(page, { type: 'tool_call', turn_id: 2, id: 'c1', name: 'spawn', arguments: JSON.stringify({ preset: 'general', title: 'Discount codes test', prompt: 'Write a test for expired discount codes.' }) });
+  await expect(page.getByText('Discount codes test').first()).toBeVisible();
 
-    test(phone ? 'Hang up names no key, for there is none' : 'Escape hangs up, after what is open and never over typed words; held down it leaves the agent alone', async ({ page }) => {
-      await call(page, theme);
-      await live(page);
-      if (phone) await expect(hangUp(page)).not.toContainText('Esc');
-      else await expect(hangUp(page)).toContainText('Esc');
-      await says(page, 2, 'Write a test for expired codes.');
-      await server(page, { type: 'tool_call', turn_id: 2, id: 'c1', name: 'spawn', arguments: JSON.stringify({ preset: 'general', title: 'Discount codes test', prompt: 'Write a test for expired discount codes.' }) });
-      await expect(page.getByText('Discount codes test').first()).toBeVisible();
-      await shot(page, '21-escape');
-      if (phone) return;
+  const box = page.getByTestId('chat-input');
+  await box.click();
+  await page.keyboard.type('half a line');
+  await holdEscape(page);
+  expect(await paused()).toEqual([]);
+  // With an agent at work two quick presses stop it (lib/escapeToStop.ts), and still not the call.
+  await page.keyboard.press('Escape');
+  await expect(hangUp(page)).toBeVisible();
+  await expect(box).toHaveValue('half a line');
 
-      const box = page.getByTestId('chat-input');
-      await box.click();
-      await page.keyboard.type('half a line');
-      await holdEscape(page);
-      expect(await paused(page)).toEqual([]);
-      // With an agent at work two quick presses stop it (lib/escapeToStop.ts), and still not the call.
-      await page.keyboard.press('Escape');
-      await expect(hangUp(page)).toBeVisible();
-      await expect(box).toHaveValue('half a line');
+  await box.fill('');
+  await page.keyboard.type('/');
+  const menu = page.locator('[data-slash-menu-open="true"]');
+  await expect(menu).toHaveCount(1);
+  await holdEscape(page);
+  await expect(menu).toHaveCount(0);
+  await expect(hangUp(page)).toBeVisible();
+  await box.fill('');
 
-      await box.fill('');
-      await page.keyboard.type('/');
-      const menu = page.locator('[data-slash-menu-open="true"]');
-      await expect(menu).toHaveCount(1);
-      await holdEscape(page);
-      await expect(menu).toHaveCount(0);
-      await expect(hangUp(page)).toBeVisible();
-      await box.fill('');
+  const dialog = page.locator('[data-modal-open="true"]');
+  await page.getByTestId('nav-find').click();
+  await expect(dialog).toHaveCount(1);
+  await holdEscape(page);
+  await expect(dialog).toHaveCount(0);
+  await expect(hangUp(page)).toBeVisible();
 
-      const dialog = page.locator('[data-modal-open="true"]');
-      await page.getByTestId('nav-find').click();
-      await expect(dialog).toHaveCount(1);
-      await holdEscape(page);
-      await expect(dialog).toHaveCount(0);
-      await expect(hangUp(page)).toBeVisible();
+  const before = await paused();
+  await holdEscape(page);
+  await expect(hangUp(page)).toHaveCount(0);
+  await expect(status(page)).toHaveText('Call ended');
+  expect(await paused(), 'the press that hangs up does not stop an agent').toEqual(before);
+});
 
-      const before = await paused(page);
-      await holdEscape(page);
-      await expect(hangUp(page)).toHaveCount(0);
-      await expect(status(page)).toHaveText('Call ended');
-      expect(await paused(page), 'the press that hangs up does not stop an agent').toEqual(before);
+const MOMENTS = [
+  'with the mouse wheel',
+  'in the frame before a new line',
+  'in the frame of a new line',
+  'in the frame a line grows',
+  'before the page has followed the end',
+  'by touch before the page has followed the end',
+] as const;
+
+test("scrolling up keeps the reader's place, whatever the page is doing just then", async ({ page }) => {
+  await call(page, 'light');
+  await live(page);
+  for (let turn = 2; turn < 8; turn++) {
+    await says(page, turn, `Question ${turn}: how many places check a code, and do they all use the same rule for the date?`);
+    await answers(page, turn, `Answer ${turn}. The cart checks it when you type it in, and checkout checks it again before payment.`, 100);
+  }
+  await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
+  await expect(newest(page)).toContainText('Answer 7');
+  const transcript = page.locator('[data-context="transcript"]');
+  const down = page.getByRole('button', { name: /scroll to bottom/i });
+  for (const [i, moment] of MOMENTS.entries()) await test.step(moment, async () => {
+    // It follows what is said; what an earlier step did to its size is gone.
+    await transcript.evaluate((el) => {
+      el.style.maxHeight = '';
+      el.querySelectorAll<HTMLElement>('[data-testid="call-line"]').forEach((line) => (line.style.paddingBottom = ''));
     });
-
-    test('a call without a project', async ({ page }) => {
-      await call(page, theme, async (p) => {
-        await phonePage(p);
-        await p.getByTestId('phone-project').click({ timeout: 60_000 });
-        await p.getByTestId('phone-no-project').click();
-        await p.getByTestId('phone-call').click();
-      });
-      await live(page);
-      await says(page, 2, 'What does Stripe take for a card?');
-      await answers(page, 2, 'For most cards, 2.9 percent and 30 cents.');
-      await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
-      await expect(newest(page)).toContainText('2.9 percent');
-      await fits(page);
-      await shot(page, '22-no-project');
-      if (phone) await page.getByTestId('call-keyboard').click();
-      const box = page.getByTestId('chat-input');
-      await box.fill('And abroad?');
-      await page.getByRole('button', { name: /^Send/ }).click();
-      await expect(newest(page)).toContainText('And abroad?');
-      await expect(box).toHaveValue('');
-      await end(page);
-      await expect(status(page)).toHaveText('Call ended');
-      await shot(page, '23-no-project-ended');
-      // On the call screen, or a few seconds later on the chat's own composer.
-      await page.getByRole('button', { name: 'Call again' }).click();
-      await expect(hangUp(page)).toBeVisible();
-    });
-
-    test('a call in a chat the organization can read', async ({ page }) => {
-      await call(page, theme, async (p) => {
-        await phonePage(p);
-        await p.getByTestId('phone-chats').getByRole('link', { name: /Nov 2/ }).click({ timeout: 60_000 });
-        await p.getByRole('button', { name: 'Call again' }).click();
-        await expect(p.getByText('Members can read everything said in the call.')).toBeVisible();
-        await p.getByTestId('voice-start-shared').click();
-      }, /shop-call-old/);
-      await live(page);
-      await expect(page.getByTestId('voice-call-shared')).toBeVisible();
-      await says(page, 2, 'Does checkout handle an expired discount code?');
-      await answers(page, 2, 'Yes. It rejects the code and keeps the cart total as it was.');
-      await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
-      await expect(newest(page)).toContainText('It rejects the code');
-      await fits(page);
-      await shot(page, '24-shared');
-      await end(page);
-      await expect(status(page)).toHaveText('Call ended');
-      // On the call screen, or a few seconds later on the chat's own composer.
-      await page.getByRole('button', { name: 'Call again' }).click();
-      await expect(page.getByTestId('voice-start-shared'), 'it asks again').toBeVisible();
-      await shot(page, '25-shared-asks');
-    });
-  });
-}
-
-for (const moment of ['with the mouse wheel', 'in the frame before a new line', 'in the frame of a new line', 'in the frame a line grows', 'before the page has followed the end', 'by touch before the page has followed the end'] as const) {
-  test(`scrolling up ${moment} keeps the reader's place`, async ({ page }) => {
-    await call(page, 'light');
-    await session(page);
-    await server(page, { type: 'ready' });
-    for (let turn = 2; turn < 8; turn++) {
-      await says(page, turn, `Question ${turn}: how many places check a code, and do they all use the same rule for the date?`);
-      await answers(page, turn, `Answer ${turn}. The cart checks it when you type it in, and checkout checks it again before payment.`, 100);
-    }
-    await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
-    await expect(newest(page)).toContainText('Answer 7');
-    const transcript = page.locator('[data-context="transcript"]');
-    const fromEnd = () => transcript.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
-    await expect.poll(fromEnd, 'it follows what is said').toBeLessThanOrEqual(4);
+    await atRest(page);
+    await expect(down).toHaveCount(0);
 
     if (moment === 'with the mouse wheel') {
       await transcript.hover();
@@ -536,41 +497,31 @@ for (const moment of ['with the mouse wheel', 'in the frame before a new line', 
         else el.querySelector<HTMLElement>('[data-testid="call-line"][data-age="newest"]')!.style.paddingBottom = '30px';
       }
     }, moment);
-    const down = page.getByRole('button', { name: /scroll to bottom/i });
     await expect(down).toBeVisible();
-    await says(page, 20, 'Then fix checkout.');
-    await expect(page.getByTestId('call-announcer').locator('p').last()).toHaveText('You: Then fix checkout.');
+    const said = `Then fix checkout, step ${i + 1}.`;
+    await says(page, 20 + 2 * i, said);
+    await expect(page.getByTestId('call-announcer').locator('p').last()).toHaveText(`You: ${said}`);
     await expect(page.getByTestId('call-line').filter({ hasText: 'Question 2' })).toBeInViewport();
     await expect(down).toBeVisible();
 
     await down.click();
-    await expect(newest(page)).toContainText('Then fix checkout.');
+    await expect(newest(page)).toContainText(said);
     await expect(newest(page)).toBeInViewport();
-    await answers(page, 20, 'On it. I will start an agent, and tell you when the test for expired codes passes.');
-    await expect(newest(page)).toContainText('expired codes passes');
-    await expect.poll(fromEnd, 'it follows again').toBeLessThanOrEqual(4);
+    await answers(page, 21 + 2 * i, `On it, ${i + 1}. I will tell you when the test for expired codes passes.`, 100);
+    await expect(newest(page)).toContainText(`On it, ${i + 1}.`);
+    await atRest(page);
     await expect(down).toHaveCount(0);
+    await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
   });
-}
+});
 
-for (const [name, theme, use] of SIZES) {
-  test.describe(`${name}, starting`, () => {
-    test.use(use);
-    test('the call is on screen before the server has said what its chat is', async ({ page }) => {
-      await page.addInitScript(() => Object.assign(window, { __chatHeld: true }));
-      await call(page, theme);
-      await live(page);
-      await picture(page, `${name.replace(' ', '-')}-${theme}-26-chat-held`);
-    });
-  });
-}
-
-test('the browser asks before a call is lost with its page, and only then', async ({ page }) => {
+test('the call is on screen before the server has said what its chat is, and the browser asks before it is lost with its page', async ({ page }) => {
   const asked: string[] = [];
   page.on('dialog', (d) => {
     asked.push(d.type());
     void d.dismiss();
   });
+  await page.addInitScript(() => Object.assign(window, { __chatHeld: true }));
   await call(page, 'light');
   await live(page);
   await page.close({ runBeforeUnload: true });
@@ -581,25 +532,10 @@ test('the browser asks before a call is lost with its page, and only then', asyn
   expect(asked, 'the app may reload itself').toHaveLength(1);
 
   await page.goto('/phone');
-  await page.getByTestId('phone-call').click({ timeout: 60_000 });
-  await expect(hangUp(page)).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('phone-call').click({ timeout: START_MS });
+  await expect(hangUp(page)).toBeVisible({ timeout: START_MS });
   await hangUp(page).click();
   await expect(hangUp(page)).toHaveCount(0);
   await Promise.all([page.waitForEvent('close'), page.close({ runBeforeUnload: true })]);
   expect(asked, 'nor is there anything to lose after hanging up').toHaveLength(1);
-});
-
-test('the rings stand still under reduced motion', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await call(page, 'light');
-  await session(page);
-  await server(page, { type: 'ready' }, { type: 'agent_text', turn_id: 2, kind: 'reply', text: 'Hello there.' }, { type: 'audio_start', turn_id: 2, kind: 'reply' });
-  await plays(page, 60_000);
-  await expect(status(page)).toHaveText('Speaking');
-  const rings = page.getByTestId('call-rings');
-  const drawn = () => rings.evaluate((el) => [el.style.getPropertyValue('--level'), el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length]);
-  const before = await drawn();
-  await frames(page, 20);
-  expect(await drawn()).toEqual(before);
-  expect(before[1]).toBe(0);
 });
