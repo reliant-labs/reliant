@@ -343,6 +343,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
           {...box.composing}
           data-testid="chat-input"
           data-context="chat-input"
+          data-roomy={box.roomy || undefined}
           placeholder={placeholder || defaultPlaceholder}
           // text-base, not text-sm: this is the app's primary input, and it was
           // rendering a step below body text. It scales with the Appearance

@@ -103,6 +103,7 @@ export function useDictatedBox(dictation: Dictation | undefined, textarea: RefOb
   const store = (dictation ?? NONE).store;
   const dictated = useStore(store, (s) => s.dictated);
   const selection = useStore(store, (s) => s.selection);
+  const roomy = useStore(store, (s) => s.roomy);
   /** Puts the caret where it belongs among the words. Out of focus that waits: Safari would take the focus. */
   const placeCaret = useCallback(() => {
     const el = textarea.current;
@@ -146,5 +147,5 @@ export function useDictatedBox(dictation: Dictation | undefined, textarea: RefOb
     onCompositionStart: () => dictation?.composing(true),
     onCompositionEnd: () => dictation?.composing(false),
   };
-  return { shown: dictated?.text ?? value, change, onFocus, onPointerDown, onKey, composing };
+  return { shown: dictated?.text ?? value, roomy, change, onFocus, onPointerDown, onKey, composing };
 }

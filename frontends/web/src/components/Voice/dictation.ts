@@ -58,6 +58,8 @@ export interface DictationState {
   /** Why no words come, while none do. */
   hint: string | null;
   problem: CallProblem | null;
+  /** The box has held dictated text since it was last empty: a narrow composer gives it more room. */
+  roomy: boolean;
 }
 
 const IDLE = { phase: "idle", since: null, hint: null } as const;
@@ -75,7 +77,7 @@ function bothWays(d: Dictated) {
 let recording: Dictation | null = null;
 
 export class Dictation {
-  readonly store: StoreApi<DictationState> = createStore(() => ({ ...IDLE, dictated: null, selection: null, problem: null }));
+  readonly store: StoreApi<DictationState> = createStore(() => ({ ...IDLE, dictated: null, selection: null, problem: null, roomy: false }));
   private source: DictationSource | null = null;
   private finishing: Promise<boolean> | null = null;
   /** The composer's text as last seen or set, and what was set but not seen yet. */
@@ -112,7 +114,7 @@ export class Dictation {
     const { dictated, selection } = this.store.getState();
     const text = dictated?.text ?? this.value;
     const at = this.placed ? (selection?.[1] ?? this.box.element()?.selectionEnd ?? text.length) : text.length;
-    this.store.setState({ phase: "starting", since: null, problem: null, selection: null, dictated: beginDictation(text, Math.min(at, text.length)) });
+    this.store.setState({ phase: "starting", since: null, problem: null, roomy: true, selection: null, dictated: beginDictation(text, Math.min(at, text.length)) });
     const mine =
       <T extends unknown[]>(then: (...args: T) => void) =>
       (...args: T) => {
@@ -177,7 +179,7 @@ export class Dictation {
     this.set = [];
     this.last = null;
     this.placed = false;
-    this.store.setState({ dictated: null, selection: null, problem: null });
+    this.store.setState({ dictated: null, selection: null, problem: null, roomy: false });
     return text;
   }
 
@@ -262,6 +264,6 @@ export class Dictation {
 
   /** Once it is over and the composer has the text, the box shows the composer's again. */
   private letGo(): void {
-    if (!this.on && this.set.length === 0) this.store.setState({ dictated: null });
+    if (!this.on && this.set.length === 0) this.store.setState((s) => ({ dictated: null, roomy: s.roomy && this.value !== "" }));
   }
 }

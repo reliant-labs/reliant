@@ -103,6 +103,9 @@ describe("dictating", () => {
     expect(now().closed).toBe(true);
     expect(screen.queryByTestId("dictation-bar")).toBeNull();
     expect(sent).not.toHaveBeenCalled();
+    expect(box()).toHaveAttribute("data-roomy");
+    await type("");
+    expect(box()).not.toHaveAttribute("data-roomy");
   });
 
   it("words still being recognised do not draw the composer again", async () => {
