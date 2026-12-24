@@ -1864,7 +1864,7 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 		// process-output subscribe case below). The PTY buffered its initial
 		// shell prompt until now, so the prompt is delivered once the pump reads.
 		if sid := m.TerminalOutputSubscribe.GetSessionId(); sid != "" {
-			d.startTerminalOutputPump(streamContext(m.TerminalOutputSubscribe.GetTraceContext()), sid)
+			d.startTerminalOutputPump(streamContext(m.TerminalOutputSubscribe.GetTraceContext()), s, sid)
 		}
 		return nil
 

@@ -38,7 +38,7 @@ func runInShell(t *testing.T, opts SessionOptions, line, want string) string {
 	if err := m.Write(s.ID, []byte(line+"\n")); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	got, err := readUntil(s.PTY, want, 20*time.Second)
+	got, err := readUntil(s.dev, want, 20*time.Second)
 	if err != nil {
 		t.Fatalf("%v; output: %q", err, got)
 	}

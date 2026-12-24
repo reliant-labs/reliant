@@ -61,9 +61,13 @@ type gatewaySession struct {
 	// 2026-12-22 16:22:53-16:24:14). Unbuffered: the goroutine that built a
 	// snapshot holds it until the writer is free, so they do not pile up.
 	snapshotCh chan *reliantv1.DaemonMessage
-	done       chan struct{} // closed when the session is ending; send() stops queueing
-	endOnce    sync.Once
-	sendDone   chan struct{} // closed when runSender exits
+	// outputCh carries terminal output, unbuffered: what sat in a queue when
+	// the stream ended would be lost, and it was read from the terminal for
+	// good (sendOutput).
+	outputCh chan terminalChunk
+	done     chan struct{} // closed when the session is ending; send() stops queueing
+	endOnce  sync.Once
+	sendDone chan struct{} // closed when runSender exits
 
 	// draining is set when the gateway sent GatewayDrain on this stream.
 	draining atomic.Bool
@@ -89,6 +93,7 @@ func newGatewaySession() *gatewaySession {
 	return &gatewaySession{
 		sendCh:     make(chan *reliantv1.DaemonMessage, sessionSendBuffer),
 		snapshotCh: make(chan *reliantv1.DaemonMessage),
+		outputCh:   make(chan terminalChunk),
 		done:       make(chan struct{}),
 		sendDone:   make(chan struct{}),
 	}
@@ -125,23 +130,61 @@ func isConfigSnapshot(msg *reliantv1.DaemonMessage) bool {
 	return msg.GetLoadProjectConfigsResponse() != nil || msg.GetProjectConfigDelta() != nil
 }
 
-// next is the message the writer sends next: anything in sendCh before a
-// snapshot. It returns nil once the session is ending.
-func (s *gatewaySession) next() *reliantv1.DaemonMessage {
+// terminalChunk is terminal output for the writer, which answers on result
+// (buffered) with what stream.Send returned.
+type terminalChunk struct {
+	msg    *reliantv1.DaemonMessage
+	result chan error
+}
+
+// sendOutput sends msg and returns once the stream has taken it. On an error
+// it was not sent, as far as this side can tell, and the caller keeps it.
+func (s *gatewaySession) sendOutput(msg *reliantv1.DaemonMessage) error {
+	if !s.open() {
+		return errSessionEnded
+	}
+	chunk := terminalChunk{msg: msg, result: make(chan error, 1)}
+	select {
+	case s.outputCh <- chunk:
+	case <-s.done:
+		return errSessionEnded
+	}
+	select {
+	case err := <-chunk.result:
+		return err
+	case <-s.done:
+	}
+	// The writer may be in Send for good; teardown gives up on it too (drain).
+	select {
+	case err := <-chunk.result:
+		return err
+	case <-time.After(senderDrainTimeout):
+		return errSessionEnded
+	}
+}
+
+// next is the message the writer sends next, and who wants to know that it
+// was sent (nil for most): anything else before a snapshot. msg is nil once
+// the session is ending.
+func (s *gatewaySession) next() (msg *reliantv1.DaemonMessage, result chan<- error) {
 	select {
 	case msg := <-s.sendCh:
-		return msg
+		return msg, nil
+	case chunk := <-s.outputCh:
+		return chunk.msg, chunk.result
 	case <-s.done:
-		return nil
+		return nil, nil
 	default:
 	}
 	select {
 	case msg := <-s.sendCh:
-		return msg
+		return msg, nil
+	case chunk := <-s.outputCh:
+		return chunk.msg, chunk.result
 	case msg := <-s.snapshotCh:
-		return msg
+		return msg, nil
 	case <-s.done:
-		return nil
+		return nil, nil
 	}
 }
 
@@ -209,7 +252,7 @@ func (s *gatewaySession) backlog() int {
 func (s *gatewaySession) runSender(stream messageSender) {
 	defer close(s.sendDone)
 	for {
-		msg := s.next()
+		msg, result := s.next()
 		if msg == nil {
 			return
 		}
@@ -218,6 +261,9 @@ func (s *gatewaySession) runSender(stream messageSender) {
 			logging.Error(logPrefix+" runSender: a message carried invalid UTF-8; sending it repaired",
 				"message", fmt.Sprintf("%T", msg.GetMessage()), "error", err)
 			err = stream.Send(msg)
+		}
+		if result != nil {
+			result <- err
 		}
 		if err != nil {
 			logging.Warn(logPrefix+" runSender: stream.Send failed; ending the session to reconnect", "error", err)
@@ -370,6 +416,7 @@ func (d *daemonClient) retireIdleDrainingSessions() {
 // sessionEnded runs when s is gone for good. Results whose last send was on s
 // may never have reached a gateway, so they go again on the current stream.
 func (d *daemonClient) sessionEnded(s *gatewaySession) {
+	d.terminalPumps.stopStream(s)
 	d.drainingMu.Lock()
 	delete(d.drainingSessions, s)
 	d.drainingMu.Unlock()
