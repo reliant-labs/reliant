@@ -2006,6 +2006,87 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 	}
 }
 
+// Marking the phone chats that lack chats.phone_chat: how many chats one
+// statement looks at, how long it waits between them, and how long after the
+// first pass the second runs. By then a rolling deploy's last server of the
+// previous release, which creates phone chats without the mark, is gone.
+const (
+	phoneChatMarkingBatch = 500
+	phoneChatMarkingPause = 25 * time.Millisecond
+	phoneChatMarkingAgain = time.Hour
+)
+
+// PhoneChatMarking sets chats.phone_chat on the chats a voice call started
+// before the column existed, and on those the previous release creates during a
+// rollout or after a rollback (store.MarkPhoneChats). It goes through the chats
+// once when the server starts and once more an hour later, so every deploy
+// repeats it; with nothing to mark it only reads. One replica runs a pass at a
+// time; the others skip theirs. Until a chat is marked it lists as a text chat.
+type PhoneChatMarking struct {
+	db     orm.Context
+	locker dblock.Service
+}
+
+// PhoneChatMarkingDeps is the database the chats are in and the lock a pass
+// runs under.
+type PhoneChatMarkingDeps struct {
+	DB orm.Context
+	// Locks takes the lock a pass runs under.
+	Locks dblock.Service
+}
+
+// NewPhoneChatMarking is the marking of older phone chats.
+//
+//forge:root-only api
+func NewPhoneChatMarking(d PhoneChatMarkingDeps) (*PhoneChatMarking, error) {
+	return &PhoneChatMarking{db: d.DB, locker: d.Locks}, nil
+}
+
+// Run makes the two passes, then waits for ctx to end.
+func (p *PhoneChatMarking) Run(ctx context.Context) error {
+	p.pass(ctx)
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-time.After(phoneChatMarkingAgain):
+	}
+	p.pass(ctx)
+	<-ctx.Done()
+	return nil
+}
+
+func (p *PhoneChatMarking) pass(ctx context.Context) {
+	release, ok, err := p.locker.TryLock(ctx, dblock.PhoneChatMarking)
+	if err != nil {
+		logging.WarnContext(ctx, "phone chat marking: taking the lock failed", "error", err)
+		return
+	}
+	if !ok {
+		return
+	}
+	defer release()
+	after, marked := "", 0
+	for ctx.Err() == nil {
+		last, n, err := store.MarkPhoneChats(ctx, p.db, after, phoneChatMarkingBatch)
+		if err != nil {
+			if ctx.Err() == nil {
+				logging.WarnContext(ctx, "phone chat marking pass failed", "marked", marked, "after", after, "error", err)
+			}
+			return
+		}
+		marked += n
+		if last == "" {
+			logging.InfoContext(ctx, "phone chat marking pass", "marked", marked)
+			return
+		}
+		after = last
+		select {
+		case <-ctx.Done():
+		case <-time.After(phoneChatMarkingPause):
+		}
+	}
+}
+
 // llmUsageRetentionInterval is how often the retention job runs. Each pass
 // deletes only what has aged out, so an hour keeps the backlog small.
 const llmUsageRetentionInterval = time.Hour

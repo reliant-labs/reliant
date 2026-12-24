@@ -398,6 +398,8 @@ func TestBranchChat_CopiesTheSelectionAndPresets(t *testing.T) {
 	require.NoError(t, err)
 	source.SelectedPresets = map[string]string{"": "general"}
 	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, source))
+	_, err = repo.ORM().Bun().NewRaw(`UPDATE chats SET phone_chat = true WHERE id = ?`, sourceChatID).Exec(ctx)
+	require.NoError(t, err)
 	policy := chatselection.ProviderPolicy{OnLimit: chatselection.OnLimitWait}
 	svc := chatselection.New(chatselection.Deps{Store: store.NewChatSelectionExtStore(repo.ORM())})
 	_, err = svc.Merge(ctx, sourceChatID, "test-user", "builtin://agent", map[string]any{
@@ -412,6 +414,7 @@ func TestBranchChat_CopiesTheSelectionAndPresets(t *testing.T) {
 	require.NoError(t, err)
 
 	branch := resp.Msg.Chat
+	assert.False(t, branch.PhoneChat, "a branch of a phone chat is a text chat")
 	assert.Equal(t, map[string]string{"": "general"}, branch.SelectedPresets)
 	require.NotNil(t, branch.Selection, "the branch response carries the selection the composer seeds from")
 	assert.Equal(t, map[string]any{"id": "gpt-5.6-sol@codex", "thinking_level": "high"}, branch.Selection.Params.AsMap()["model"])
