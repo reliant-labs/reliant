@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The composer's mic. In a voice chat it calls in that chat (its transcript
+ * The composer's call button. In a voice chat it calls in that chat (its transcript
  * and its sub-agents); in any other chat of a project, and in a new chat, it
  * starts a new voice chat in that project: a chat begun by typing never
  * becomes a call. A voice chat other people can read, or may be able to, asks
- * first (SharedCallNotice). General conversations show no mic.
+ * first (SharedCallNotice). General conversations show none.
  *
  * The store can still hold a call in an ordinary chat or a general one
  * (`ordinary`, handOff.ts); nothing here starts one until calls get their own
@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Mic } from "lucide-react";
+import { Phone } from "lucide-react";
 import Tooltip from "../forge-ui/tooltip";
 import { COMPOSER_ROUND_BUTTON } from "../Chat/composerControl";
 import { getChatFromCache } from "../../hooks/chat-queries";
@@ -29,6 +29,7 @@ import { cn } from "../../lib/utils";
 import { useOpenCallChat } from "./callParts";
 import { useComposerOnCall } from "./ComposerCallBar";
 import { SharedCallNotice, type NoticeAudience } from "./SharedCallNotice";
+import { fetchMicrophone, prepareMicrophone } from "./microphone";
 import { isVoiceChat } from "./voiceChat";
 import { callActive, chatAudience, useVoiceCallStore, voiceAvailable } from "./voiceCallStore";
 import "./voiceCallRuntime";
@@ -60,7 +61,11 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
       composerOf.current = null;
     };
   }, [chatId]);
-  if (here || !voiceAvailable()) return null;
+  const canCall = voiceAvailable();
+  useEffect(() => {
+    if (canCall && !onCall) fetchMicrophone();
+  }, [canCall, onCall]);
+  if (here || !canCall) return null;
 
   const chat = chatId ? getChatFromCache(chatId) : undefined;
   /** The call continues this chat: a voice chat whose agent has run (one that has not has nowhere to save what is said). */
@@ -101,12 +106,19 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
     else startCall({ inChat: true });
   };
 
+  const aboutToCall = () => {
+    if (!onCall && projectId) prepareMicrophone();
+  };
+
   return (
     <>
       <Tooltip content={label} side="top" delay={300} triggerClassName="inline-flex">
         <button
           type="button"
           onClick={() => void onClick()}
+          onPointerEnter={aboutToCall}
+          onPointerDown={aboutToCall}
+          onFocus={aboutToCall}
           aria-busy={asking}
           disabled={!onCall && !projectId}
           aria-label={label}
@@ -118,7 +130,7 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
               : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
           )}
         >
-          <Mic className={cn("h-4 w-4", asking && "animate-pulse")} aria-hidden />
+          <Phone className={cn("h-4 w-4", asking && "animate-pulse")} aria-hidden />
           {onCall && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-info" aria-hidden />}
         </button>
       </Tooltip>

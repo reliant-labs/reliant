@@ -2,15 +2,18 @@
 
 import { describe, expect, it } from "vitest";
 
+import type { Connection, Integration } from "@/hooks/connection-queries";
 import type { Trigger } from "@/hooks/trigger-model";
 import {
   BRIEF_WORKFLOW,
   briefCron,
+  briefConnectionState,
   briefModelOf,
   briefSectionsOf,
   briefTimeOf,
   findBriefTrigger,
   withBriefModel,
+  withBriefSections,
   withBriefTime,
   newBriefDefinition,
 } from "../dailyBrief";
@@ -73,12 +76,37 @@ describe("findBriefTrigger", () => {
 describe("params", () => {
   it("reads the workflow's defaults when the trigger sets none", () => {
     expect(briefModelOf({})).toEqual({ tags: ["flagship"] });
-    expect(briefSectionsOf({})).toEqual(["work", "prs", "email", "calendar"]);
+    expect(briefSectionsOf({})).toEqual(["work", "cloud", "prs", "email", "calendar"]);
     expect(briefSectionsOf({ sections: ["email", "bogus"] })).toEqual(["email"]);
+  });
+
+  it("stores sections in the workflow's order, keeping any it does not know", () => {
+    expect(withBriefSections({}, ["calendar", "cloud", "work"])).toEqual({ sections: ["work", "cloud", "calendar"] });
+    expect(withBriefSections({ sections: ["prs", "later", 3] }, ["prs", "cloud"])).toEqual({ sections: ["cloud", "prs", "later"] });
   });
 
   it("stores a chosen model and drops the param for the default tier", () => {
     expect(withBriefModel({ a: 1 }, { id: "m" })).toEqual({ a: 1, model: { id: "m" } });
     expect(withBriefModel({ model: { id: "m" } }, { tags: ["flagship"] })).toEqual({});
+  });
+});
+
+describe("briefConnectionState", () => {
+  const conn = (integrationId: string, status: Connection["status"], ownerKind = "user") =>
+    ({ id: `c_${integrationId}_${status}`, integrationId, status, ownerKind }) as Connection;
+  const delegated = { methods: [{ kind: "delegated", available: true }] } as Pick<Integration, "methods">;
+  const offHere = { methods: [{ kind: "delegated", available: false }] } as Pick<Integration, "methods">;
+
+  it("reads the person's own connections first", () => {
+    expect(briefConnectionState([conn("github", "active")], "github", delegated)).toBe("connected");
+    expect(briefConnectionState([conn("github", "needs_reauth")], "github")).toBe("reauth");
+    expect(briefConnectionState([conn("github", "active", "org")], "github")).toBe("none");
+    expect(briefConnectionState([], "github")).toBe("none");
+  });
+
+  it("is delegated when the deployment provides the integration with no connection", () => {
+    expect(briefConnectionState([], "github", delegated)).toBe("delegated");
+    expect(briefConnectionState([conn("github", "needs_reauth")], "github", delegated)).toBe("delegated");
+    expect(briefConnectionState([], "github", offHere)).toBe("none");
   });
 });

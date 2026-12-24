@@ -1,6 +1,9 @@
 name: work_is_ranked_before_the_cap
-description: Fifteen machine waits precede a needs-input run in the list. The preliminary work cap must retain the urgent run.
+description: >-
+  Fifteen runs stuck waiting for a machine precede a needs-input run in the list, and one has only just started
+  waiting. The urgent run comes first, the stuck ones are one item, and the short wait is not mentioned.
 inputs:
+  investigate: false
   sections: [work]
   synthesis: false
   max_items: 3
@@ -10,27 +13,30 @@ trigger:
 events:
   - node: runs_failed
     output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
   - node: runs_live
     output:
       tool: list_runs
       is_error: false
       data:
         runs:
-          - {run_id: m1, waiting: machine}
-          - {run_id: m2, waiting: machine}
-          - {run_id: m3, waiting: machine}
-          - {run_id: m4, waiting: machine}
-          - {run_id: m5, waiting: machine}
-          - {run_id: m6, waiting: machine}
-          - {run_id: m7, waiting: machine}
-          - {run_id: m8, waiting: machine}
-          - {run_id: m9, waiting: machine}
-          - {run_id: m10, waiting: machine}
-          - {run_id: m11, waiting: machine}
-          - {run_id: m12, waiting: machine}
-          - {run_id: m13, waiting: machine}
-          - {run_id: m14, waiting: machine}
-          - {run_id: m15, waiting: machine}
+          - {run_id: m1, title: "Queued 1", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m2, title: "Queued 2", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m3, title: "Queued 3", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m4, title: "Queued 4", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m5, title: "Queued 5", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m6, title: "Queued 6", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m7, title: "Queued 7", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m8, title: "Queued 8", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m9, title: "Queued 9", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m10, title: "Queued 10", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m11, title: "Queued 11", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m12, title: "Queued 12", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m13, title: "Queued 13", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m14, title: "Queued 14", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: m15, title: "Queued 15", waiting: "waiting for machine", last_active_at: "2026-12-16T03:00:00Z"}
+          - {run_id: short, title: "Just queued", waiting: "waiting for machine", last_active_at: "2026-12-16T07:58:00Z"}
           - {run_id: urgent, title: Approve deployment, waiting: needs input}
   - node: notify
     output: {tool: notify, is_error: false, data: {created: true}}
@@ -38,9 +44,10 @@ expect:
   outcome: completed
   node_outputs:
     order:
-      keys: ["run:urgent", "run:m1", "run:m2"]
+      keys: ["run:urgent", "run:stuck"]
   messages:
     save_brief:
-      content_contains: ["1. ⏳ Approve deployment · waiting on you"]
+      content_contains: ["1. ⏳ Approve deployment · waiting on you", "2. ⏳ 15 runs have been stuck for over two hours"]
+      content_not_contains: ["Just queued", "Queued 1"]
     save_facts:
-      content_not_contains: ["run:m15"]
+      content_not_contains: ["run:m15", "Just queued"]

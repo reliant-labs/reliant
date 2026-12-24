@@ -321,8 +321,9 @@ async function holdCreateProject(page: Page, project: Record<string, unknown>) {
 
 /** Navigate straight to `/onboarding` and wait for the dialog to mount. */
 async function gotoOnboarding(page: Page) {
-  await page.goto('/onboarding');
-  await onceLoaded(page, (t) => expect(page.getByRole('dialog', { name: 'Onboarding setup' })).toBeVisible(t));
+  await onceLoaded(page,
+    (t) => expect(page.getByRole('dialog', { name: 'Onboarding setup' })).toBeVisible(t),
+    () => page.goto('/onboarding'));
 }
 
 /**
@@ -332,8 +333,9 @@ async function gotoOnboarding(page: Page) {
  */
 async function gotoOnboardingWithPlan(page: Page, plan: Record<string, unknown>) {
   const planParam = encodeURIComponent(JSON.stringify(plan));
-  await page.goto(`/onboarding?plan=${planParam}`);
-  await onceLoaded(page, (t) => expect(page.getByRole('dialog', { name: 'Onboarding setup' })).toBeVisible(t));
+  await onceLoaded(page,
+    (t) => expect(page.getByRole('dialog', { name: 'Onboarding setup' })).toBeVisible(t),
+    () => page.goto(`/onboarding?plan=${planParam}`));
 }
 
 // ---------------------------------------------------------------------------
@@ -374,12 +376,9 @@ test.describe('Onboarding Flow', () => {
   // not onboarded lands on their projects with a "Set up chats" card, and the
   // card is what walks them through onboarding.
   test('landing on / sends a not-yet-onboarded user to their projects, where Set up chats opens onboarding', async ({ page }) => {
-    await page.goto('/');
-    await page.waitForLoadState('domcontentloaded');
-
-    await expect(page).toHaveURL(/\/projects$/, { timeout: 15_000 });
+    await onceLoaded(page, (t) => expect(page).toHaveURL(/\/projects$/, t), () => page.goto('/'));
     const card = page.getByTestId('projects-page').getByTestId('set-up-chats-card');
-    await expect(card).toBeVisible({ timeout: 15_000 });
+    await onceLoaded(page, (t) => expect(card).toBeVisible(t));
     await card.getByTestId('set-up-chats-link').click();
 
     await expect(page).toHaveURL(/\/onboarding/, { timeout: 15_000 });
@@ -673,8 +672,9 @@ test.describe('Onboarding Flow', () => {
     // Old bookmarked links like `?step=goal` from the pre-plan-model UI:
     // `step` isn't part of onboardingSearchSchema, so tanstack-router strips
     // it silently and the app falls through to the default (no plan → compute).
-    await page.goto('/onboarding?step=goal');
-    await onceLoaded(page, (t) => expect(page.getByRole('dialog', { name: 'Onboarding setup' })).toBeVisible(t));
+    await onceLoaded(page,
+      (t) => expect(page.getByRole('dialog', { name: 'Onboarding setup' })).toBeVisible(t),
+      () => page.goto('/onboarding?step=goal'));
 
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible({
@@ -912,6 +912,11 @@ test.describe('Onboarding – Project-choice branch selection', () => {
       const createProject = await holdCreateProject(page, {
         id: 'proj_default', name: 'my-project', path: '~/Projects/my-project',
       });
+      // The seeded local plan represents an already connected machine. Without
+      // it the post-onboarding chat redirect correctly sends us to Machines.
+      await page.route('**/reliant.v1.DaemonRegistryService/ListDaemons', route =>
+        route.fulfill({ json: { daemons: [{ daemonId: 'local_1', hostname: 'laptop', status: 'DAEMON_STATUS_ACTIVE' }] } }),
+      );
 
       await gotoOnboardingWithPlan(page, { compute: 'local_daemon', modelProvider, brief: 'off' });
       const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });

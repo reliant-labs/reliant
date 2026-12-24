@@ -21,7 +21,7 @@
  * Kept pure so what the card sends is pinned by tests.
  */
 
-import type { Connection } from "@/hooks/connection-queries";
+import type { Connection, Integration } from "@/hooks/connection-queries";
 import type { Trigger, TriggerDefinitionInput, TriggerSchedule } from "@/hooks/trigger-model";
 
 export const BRIEF_WORKFLOW = "builtin://daily-brief";
@@ -41,7 +41,7 @@ export const DEFAULT_BRIEF_MODEL: BriefModel = { tags: ["flagship"] };
 /** The tier tags a person can pick for the brief, strongest first. */
 export const BRIEF_MODEL_TAGS = ["powerful", "flagship", "moderate", "fast", "cheap"] as const;
 
-export type BriefSectionId = "work" | "prs" | "email" | "calendar";
+export type BriefSectionId = "work" | "cloud" | "prs" | "email" | "calendar";
 
 export interface BriefSection {
   id: BriefSectionId;
@@ -53,22 +53,37 @@ export interface BriefSection {
 
 /** daily-brief.yaml `inputs.sections`, in its order. */
 export const BRIEF_SECTIONS: readonly BriefSection[] = [
-  { id: "work", label: "Your Reliant runs", description: "Runs that failed or wait on you" },
+  { id: "work", label: "Your Reliant runs", description: "Questions and approvals waiting on you, and runs that failed or are stuck" },
+  {
+    id: "cloud",
+    label: "Reliant Cloud",
+    description: "Errors, alerts and releases of your forge projects",
+    integration: "reliant_cloud",
+  },
   { id: "prs", label: "Pull requests", description: "Your open pull requests and reviews asked of you", integration: "github" },
   { id: "email", label: "Email", description: "Unread mail of the last day", integration: "gmail" },
   { id: "calendar", label: "Calendar", description: "The next 24 hours", integration: "google_calendar" },
 ];
 
 /** The workflow's default sources (daily-brief.yaml `inputs.sections.default`). */
-export const DEFAULT_BRIEF_SECTIONS: readonly BriefSectionId[] = ["work", "prs", "email", "calendar"];
+export const DEFAULT_BRIEF_SECTIONS: readonly BriefSectionId[] = ["work", "cloud", "prs", "email", "calendar"];
 
 /**
- * Whether the person has a connection of their own to an integration that a
- * brief can read through: "reauth" when every one needs signing in again.
+ * Whether a brief can read through an integration: "connected" when the
+ * person has a working connection of their own, "delegated" when this
+ * deployment provides it with no connection to make (hosted GitHub through the
+ * Reliant GitHub App, Reliant Cloud: an available `delegated` method, as
+ * ConnectionPicker's connectionPickerState reads it), "reauth" when every
+ * connection of their own needs signing in again, else "none".
  */
-export function briefConnectionState(connections: readonly Connection[], integrationId: string): "connected" | "reauth" | "none" {
+export function briefConnectionState(
+  connections: readonly Connection[],
+  integrationId: string,
+  integration?: Pick<Integration, "methods">,
+): "connected" | "delegated" | "reauth" | "none" {
   const mine = connections.filter((c) => c.ownerKind === "user" && c.integrationId === integrationId && c.status !== "revoked");
   if (mine.some((c) => c.status !== "needs_reauth")) return "connected";
+  if (integration?.methods.some((m) => m.kind === "delegated" && m.available)) return "delegated";
   return mine.length > 0 ? "reauth" : "none";
 }
 
@@ -171,10 +186,18 @@ export function withBriefModel(params: Record<string, unknown>, model: BriefMode
   return next;
 }
 
-/** A `sections` param, in the workflow's order. */
+/**
+ * A `sections` param, in the workflow's order. A stored section this card
+ * does not know (one a newer workflow added) is kept after them, never
+ * dropped by a save.
+ */
 export function withBriefSections(params: Record<string, unknown>, sections: readonly BriefSectionId[]): Record<string, unknown> {
   const chosen = new Set(sections);
-  return { ...params, sections: BRIEF_SECTIONS.map((s) => s.id).filter((id) => chosen.has(id)) };
+  const known = new Set<string>(BRIEF_SECTIONS.map((s) => s.id));
+  const unknown = Array.isArray(params.sections)
+    ? params.sections.filter((s): s is string => typeof s === "string" && !known.has(s))
+    : [];
+  return { ...params, sections: [...BRIEF_SECTIONS.map((s) => s.id).filter((id) => chosen.has(id)), ...unknown] };
 }
 
 /**
