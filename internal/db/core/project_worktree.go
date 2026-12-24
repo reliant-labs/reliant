@@ -78,8 +78,8 @@ type Project struct {
 	// DeleteAfter is set while the project is scheduled for deletion: when
 	// the purge may run. A scheduled project is hidden: internal/authz
 	// treats it as absent, and every list leaves it out. DeletedBy is who
-	// scheduled it; PurgeStartedAt when a purge claimed it, after which it
-	// cannot be restored.
+	// scheduled it; PurgeStartedAt when a purge claimed it, or last renewed
+	// its claim: once set, the project cannot be restored.
 	DeleteAfter    *time.Time `json:"delete_after,omitempty"`
 	DeletedBy      *string    `json:"deleted_by,omitempty"`
 	PurgeStartedAt *time.Time `json:"purge_started_at,omitempty"`
@@ -137,6 +137,19 @@ type ProjectDeletion struct {
 // a lock the deletion serializes with (migration
 // 20261118103211_project_delete_write_admission).
 var ErrProjectScheduledForDeletion = svcerr.FailedPrecondition("this project was deleted; restore it to work in it again")
+
+// ProjectPurgeClaim is one purge's hold on a project: At, the
+// purge_started_at it stamped, is what tells it from any other's.
+type ProjectPurgeClaim struct {
+	ProjectID string
+	// OwnerUserID is the owner the purge deletes as.
+	OwnerUserID string
+	At          time.Time
+}
+
+// ErrProjectPurgeClaimLost stops a purge whose claim is no longer its own:
+// another purge took the project, or it is gone, restored or another user's.
+var ErrProjectPurgeClaimLost = errors.New("the purge's claim on the project is no longer its own")
 
 // ErrProjectPurgeStarted refuses restoring a project whose purge has begun.
 var ErrProjectPurgeStarted = svcerr.FailedPrecondition("this project is already being deleted, so it can no longer be restored")

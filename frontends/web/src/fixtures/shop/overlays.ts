@@ -56,6 +56,7 @@ import { overviewPortfolioOverlay } from "./overlays/portfolio";
 import { appsCleanupMemberOverlay, appsCleanupOverlay } from "./overlays/appsCleanup";
 import { testsCostOverlays } from "./overlays/testsCost";
 import { chatScopeHandlers } from "./overlays/chatScope";
+import { statusPageOverlays } from "./overlays/statusPage";
 import { mcpAttentionOverlay } from "./overlays/mcpAttention";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
@@ -333,6 +334,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "ml-not-entitled": () => mlNotEntitled("ml-not-entitled", null),
   /** The same, with access requested 3 days ago: the access page says so. */
   "ml-requested": () => mlNotEntitled("ml-requested", 3 * DAY),
+  /** Observability › Uptime & Status page: prod's page private, its last update failed, or a publish refused by the free page limit (overlays/statusPage.ts). */
+  ...statusPageOverlays,
   /** A control plane that does not serve TestsService: every read answers Unimplemented. */
   "tests-unimplemented": () =>
     defineFixturePack({

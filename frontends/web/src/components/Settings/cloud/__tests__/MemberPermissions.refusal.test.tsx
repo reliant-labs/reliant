@@ -19,6 +19,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Code, ConnectError } from "@connectrpc/connect";
 
 import { useActiveOrgStore } from "@/store/activeOrgStore";
 
@@ -62,7 +63,8 @@ interface Pending {
 
 let pending: Pending[] = [];
 
-const refusal = () => new Error("your organization permissions do not include it");
+// A clear refusal: an answer lost on the way is not one (MemberPermissions.lostAnswer.test.tsx).
+const refusal = () => new ConnectError("your organization permissions do not include it", Code.PermissionDenied);
 
 function answered(scopes: string[]) {
   return { userId: "u-dev", email: "dev@example.test", role: "member", scopes, environmentGrants: [] };

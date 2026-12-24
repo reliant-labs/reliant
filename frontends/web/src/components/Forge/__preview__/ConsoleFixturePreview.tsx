@@ -46,6 +46,7 @@ import { ObservabilityViewPage } from "../Console/ConsolePages";
 import { SecretsPage } from "../Console/SecretsPage";
 import { DataPage } from "../Data/DataPage";
 import { ObsOverviewPage } from "../Observability/ObsOverview/ObsOverviewPage";
+import { StatusPagePage } from "../Observability/StatusPage/StatusPagePage";
 import { AuthPage } from "../Users/AuthPage";
 import { ExperimentPage, ExperimentsPage } from "../Experiments/ExperimentsPage";
 import { ReleasePage, ReleasesPage } from "../Releases/ReleasesPages";
@@ -102,6 +103,7 @@ function buildRouter(path: string, Frame: ComponentType<{ children: ReactNode }>
     release: ReleasePage,
     observabilityView: ObservabilityViewPage,
     obsOverview: ObsOverviewPage,
+    statusPage: StatusPagePage,
     dashboards: DashboardsPage,
     dashboard: DashboardPage,
     storage: StoragePage,

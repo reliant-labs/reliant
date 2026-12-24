@@ -228,6 +228,9 @@ export function buildCSP(scriptHashes: string[]): string {
 
     "worker-src": ["'self'", "blob:"],
     "child-src": ["'self'", "blob:"],
+    // Named origins only, never a wildcard or a bare scheme: frame-src is also
+    // what keeps an outside site from loading when a link is followed inside
+    // the status page preview's sandboxed frame (StatusPage/PublicationDialogs.tsx).
     "frame-src": ["'self'", ...STRIPE_FRAMES],
 
     // Hard denials. object-src kills the plugin vector outright; base-uri
