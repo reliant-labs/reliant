@@ -46,6 +46,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -86,8 +87,9 @@ func GetChatWithUserCheck(ctx context.Context, db orm.Context, id, userID string
 	return withProjectDeleted(ctx, db, chatFromView(row))
 }
 
-// ListChats lists a user's chats, most recently active first. The optional
-// filters are composed orm.QueryOptions, appended only when set, so each call
+// ListChats lists a user's chats, most recently active first (last_active,
+// then id), or the other way round from f.Since. The optional filters are
+// composed orm.QueryOptions, appended only when set, so each call
 // sends exactly the predicates it uses. Every caller passes a Limit; a zero
 // Limit lists up to the generated List's default cap.
 func ListChats(ctx context.Context, db orm.Context, f core.ChatFilters) ([]*core.Chat, error) {
@@ -116,7 +118,18 @@ func ListChats(ctx context.Context, db orm.Context, f core.ChatFilters) ([]*core
 		// The policy lives in ONE place, the view's list_in_sidebar column.
 		opts = append(opts, orm.WhereEq(ChatsWithActivityFieldListInSidebar, true))
 	}
-	opts = append(opts, orm.WithOrderBy(ChatsWithActivityFieldLastActive, orm.Desc))
+	if f.Kind != core.ChatKindAny {
+		opts = append(opts, whereChatKind(f.Kind))
+	}
+	order := orm.Desc
+	if f.Since != nil {
+		order = orm.Asc
+		opts = append(opts, whereChatCursor(">", f.Since))
+	}
+	if f.Before != nil {
+		opts = append(opts, whereChatCursor("<", f.Before))
+	}
+	opts = append(opts, orm.WithOrderBy(ChatsWithActivityFieldLastActive, order), orm.WithOrderBy(ChatsWithActivityFieldID, order))
 	if f.Limit > 0 {
 		opts = append(opts, orm.WithLimit(f.Limit))
 	}
@@ -128,6 +141,27 @@ func ListChats(ctx context.Context, db orm.Context, f core.ChatFilters) ([]*core
 		return nil, fmt.Errorf("failed to list chats: %w", err)
 	}
 	return chatsFromView(rows), nil
+}
+
+// whereChatKind narrows a list to phone or text chats. The column stands alone,
+// not compared with a bound value: idx_chats_user_phone is partial on it, and
+// the planner cannot prove that from a parameter.
+func whereChatKind(kind core.ChatKind) orm.QueryOption {
+	return func(q *bun.SelectQuery) {
+		if kind == core.ChatKindPhone {
+			q.Where("?", bun.Ident(ChatsWithActivityFieldPhoneChat))
+			return
+		}
+		q.Where("NOT ?", bun.Ident(ChatsWithActivityFieldPhoneChat))
+	}
+}
+
+// whereChatCursor keeps the chats on one side of a position in the chat list.
+func whereChatCursor(op string, c *core.ChatCursor) orm.QueryOption {
+	return func(q *bun.SelectQuery) {
+		q.Where("(?, ?) "+op+" (?, ?)", bun.Ident(ChatsWithActivityFieldLastActive), bun.Ident(ChatsWithActivityFieldID),
+			orm.Arg(c.LastActive), orm.Arg(c.ChatID))
+	}
 }
 
 // whereProjectIn narrows a list to the projects named (never empty): one
@@ -156,8 +190,9 @@ func whereProjectIn(column string, projects []string) orm.QueryOption {
 // ?1 narrows it to a set of projects (empty searches all of the user's), ?2
 // to one state (NULL: any), ?3/?4 to one org as listArchivedChatsSQL's ?1/?2
 // do, and ?8 to the chats started on one project group ("" any; a group chat
-// is searched by the group it records, whatever its primary project). ?6/?7
-// are LIMIT (NULL: no limit) and OFFSET.
+// is searched by the group it records, whatever its primary project), and ?9 to
+// text (1) or phone (2) chats (0: both). ?6/?7 are LIMIT (NULL: no limit) and
+// OFFSET.
 //
 // block_type 1 is CONTENT_BLOCK_TYPE_TEXT.
 var searchChatsSQL = `
@@ -172,6 +207,7 @@ FROM (
       AND s.list_in_sidebar
       AND (cardinality(?1::text[]) = 0 OR k.project_id = ANY(?1::text[]))
       AND (?8 = '' OR k.project_group_id = ?8)
+      AND (?9 = 0 OR k.phone_chat = (?9 = 2))
       AND (?2::integer IS NULL OR k.state = ?2::integer)
       AND (?3 = '' OR k.org_id = ?3 OR (?4 AND k.org_id IS NULL))
       AND NOT EXISTS (SELECT 1 FROM projects dp WHERE dp.id = k.project_id AND dp.delete_after IS NOT NULL)
@@ -225,7 +261,7 @@ func SearchChats(ctx context.Context, db orm.Context, f core.ChatSearchFilters) 
 		projects = []string{}
 	}
 	var rows []*ChatsWithActivity
-	if err := db.Bun().NewRaw(searchChatsSQL, f.UserID, pgdialect.Array(projects), state, orgID, unassigned, pattern, limit, max(f.Offset, 0), f.ProjectGroupID).Scan(ctx, &rows); err != nil {
+	if err := db.Bun().NewRaw(searchChatsSQL, f.UserID, pgdialect.Array(projects), state, orgID, unassigned, pattern, limit, max(f.Offset, 0), f.ProjectGroupID, int32(f.Kind)).Scan(ctx, &rows); err != nil {
 		return nil, fmt.Errorf("failed to search chats: %w", err)
 	}
 	return chatsFromView(rows), nil
@@ -244,6 +280,7 @@ func SearchChats(ctx context.Context, db orm.Context, f core.ChatSearchFilters) 
 //
 // ?1 narrows it to one org ("" lists every org), and ?2 also lists the chats
 // with no org yet, as core.OrgScope decides: one statement text either way.
+// ?6 narrows it to text (1) or phone (2) chats (0: both).
 //
 // Paged by keyset on (updated_at, id): ?3/?4 are the previous page's last
 // chat (NULL for the first page) and ?5 the row limit (NULL lists every
@@ -275,6 +312,7 @@ WHERE k.state = 3
   AND (k.origin IS NULL OR k.origin = 1 OR k.adopted_at IS NOT NULL)
   AND c.list_in_sidebar
   AND (?1 = '' OR c.org_id = ?1 OR (?2 AND c.org_id IS NULL))
+  AND (?6 = 0 OR k.phone_chat = (?6 = 2))
   AND (p.id IS NULL OR p.delete_after IS NULL)
   AND (?3::timestamptz IS NULL OR (k.updated_at, k.id) < (?3::timestamptz, ?4::text))
 ORDER BY k.updated_at DESC, k.id DESC
@@ -305,7 +343,7 @@ func ListArchivedChats(ctx context.Context, db orm.Context, userID string, org *
 		WorktreeName      *string    `bun:"worktree_name"`
 		WorktreeDeletedAt *time.Time `bun:"worktree_deleted_at"`
 	}
-	if err := db.Bun().NewRaw(listArchivedChatsSQL, userID, orgID, unassigned, afterAt, afterID, limit).Scan(ctx, &rows); err != nil {
+	if err := db.Bun().NewRaw(listArchivedChatsSQL, userID, orgID, unassigned, afterAt, afterID, limit, int32(page.Kind)).Scan(ctx, &rows); err != nil {
 		return nil, false, fmt.Errorf("failed to list archived chats: %w", err)
 	}
 	more := page.Limit > 0 && len(rows) > page.Limit
@@ -399,6 +437,7 @@ func chatFromView(row *ChatsWithActivity) *core.Chat {
 		ProjectGroupID:       row.ProjectGroupID,
 		SourceGeneralChatID:  row.SourceGeneralChatID,
 		GeneralChat:          row.GeneralChat != nil && *row.GeneralChat,
+		PhoneChat:            row.PhoneChat != nil && *row.PhoneChat,
 		EndUserID:            row.EndUserID,
 	}
 	if row.WorkingThreads != nil {

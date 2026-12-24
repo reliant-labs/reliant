@@ -239,6 +239,30 @@ ordinary chat leaves those too.
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
 
+#### Phone chats
+
+The server keeps which chats are calls: `chats.phone_chat`, `phone_chat` on the
+`Chat` and `StartChatRequest` messages. It is set when the chat is created and
+never changes. A branch of a phone chat, and a copy of one into a project, are
+text chats.
+
+- **Apps from before the field** are known by the bootstrap: a new chat whose
+  only message is exactly that text is a phone chat
+  (`core.PhoneChatOpening`, which must stay the app's text). The same sentence
+  said later, or beside anything else, marks nothing.
+- **Chats from before the column** are marked by the api-server
+  (`PhoneChatMarking`): one pass when a server starts and one an hour later,
+  500 chats a statement, one replica at a time. It takes a chat the person
+  started whose start and whose first message are both exactly the bootstrap.
+  Every deploy repeats it, which is how calls that a server of the previous
+  release creates during a rollout, or after a rollback, get their mark.
+- **Lists** take a `kind`: text, phone, or both when it is not set
+  (`ListChats`, `SearchChats`, `ListArchivedChats`).
+- **`ListChats` pages** with `page_token`: from the most recently active chat to
+  the least, then the chats active since the first page was read, oldest activity
+  first. A chat that moves while the list is read is therefore never missed, and
+  can come twice: keep the later copy. There is no total count.
+
 ### A call in an ordinary chat
 
 The chat's own agent, on its own model, is not the voice's delegate and is

@@ -2125,6 +2125,14 @@ func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 	})
 }
 
+// newPhoneChatMarking constructs the PhoneChatMarking provider (NewPhoneChatMarking, internal/app/providers_api.go).
+func (g *Graph) newPhoneChatMarking() (*PhoneChatMarking, error) {
+	return NewPhoneChatMarking(PhoneChatMarkingDeps{
+		DB:    g.ORM(),
+		Locks: g.DBLocks(),
+	})
+}
+
 // newSharing constructs the sharing handler (internal/handlers/sharing):
 // read-only sharing of chats, projects and saved workflows with their org's
 // live members.
