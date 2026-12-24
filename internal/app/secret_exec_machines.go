@@ -37,8 +37,8 @@ const secretExecPrepareTimeoutMs = 60_000
 // for any workspace on the machine. At execution the person has already
 // approved the card, so the command is sent again for a while before the call
 // is refused. The budget and one send fit in the preview activity's two
-// minutes. Tests shorten both.
-var (
+// minutes.
+const (
 	secretExecRefusedBudget = 45 * time.Second
 	secretExecRefusedWait   = 3 * time.Second
 )

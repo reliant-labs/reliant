@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -31,49 +32,46 @@ func (r *prepareRouter) SendDaemonCommandToDaemon(context.Context, string, strin
 	return []byte(`{"head":"abc123"}`), nil
 }
 
-func shortenSecretExecWaits(t *testing.T) {
-	t.Helper()
-	budget, wait := secretExecRefusedBudget, secretExecRefusedWait
-	secretExecRefusedBudget, secretExecRefusedWait = 50*time.Millisecond, time.Millisecond
-	t.Cleanup(func() { secretExecRefusedBudget, secretExecRefusedWait = budget, wait })
-}
-
 // A machine finalizing a workspace's recovery refuses exec.prepare for a
 // moment: the command is sent again, so an approved card is not wasted.
 func TestSecretExecPrepareWaitsOutARecoveryFinalization(t *testing.T) {
-	shortenSecretExecWaits(t)
-	secretExecRefusedBudget = time.Minute
 	refused := toolexec.DaemonReportedFailure(secretexec.CommandPrepare, toolexec.ErrRecoveryFinalizing.Error())
 	router := &prepareRouter{errs: []error{refused, refused, nil}}
-	resp, err := secretExecMachines{router: router}.Prepare(context.Background(), "owner", "daemon-1", secretexec.PrepareRequest{})
-	require.NoError(t, err)
-	require.Equal(t, "abc123", resp.Head)
-	require.Equal(t, 3, router.sends)
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		resp, err := secretExecMachines{router: router}.Prepare(context.Background(), "owner", "daemon-1", secretexec.PrepareRequest{})
+		require.NoError(t, err)
+		require.Equal(t, "abc123", resp.Head)
+		require.Equal(t, 3, router.sends)
+		require.Equal(t, 2*secretExecRefusedWait, time.Since(start))
+	})
 }
 
 // Each reason the machine did not inspect the command is named; only the
-// momentary refusal is sent again.
+// momentary refusal is sent again, until its budget is spent. The clock is
+// synctest's, so the count does not depend on the machine's load.
 func TestSecretExecPrepareSaysWhyItFailed(t *testing.T) {
-	shortenSecretExecWaits(t)
 	reported := func(text string) error { return toolexec.DaemonReportedFailure(secretexec.CommandPrepare, text) }
 	unknown := errors.New("nats: internal detail")
 	for _, tc := range []struct {
-		name    string
-		err     error
-		want    string
-		resends bool
+		name  string
+		err   error
+		want  string
+		sends int
 	}{
-		{"finalizing", reported(toolexec.ErrRecoveryFinalizing.Error()), "the machine is cleaning up a workspace", true},
-		{"timed out", toolexec.ErrDaemonTimeout, "the machine could not inspect the command: the machine did not answer in time; nothing ran", false},
-		{"daemon's words", reported("working directory does not exist: /gone"), "the machine could not inspect the command: working directory does not exist: /gone; nothing ran", false},
-		{"unknown", unknown, "run_with_secrets could not prepare the command (logged server-side); nothing ran", false},
+		{"finalizing", reported(toolexec.ErrRecoveryFinalizing.Error()), "the machine is cleaning up a workspace", int(secretExecRefusedBudget / secretExecRefusedWait)},
+		{"timed out", toolexec.ErrDaemonTimeout, "the machine could not inspect the command: the machine did not answer in time; nothing ran", 1},
+		{"daemon's words", reported("working directory does not exist: /gone"), "the machine could not inspect the command: working directory does not exist: /gone; nothing ran", 1},
+		{"unknown", unknown, "run_with_secrets could not prepare the command (logged server-side); nothing ran", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			router := &prepareRouter{errs: []error{tc.err}}
-			_, err := secretExecMachines{router: router}.Prepare(context.Background(), "owner", "daemon-1", secretexec.PrepareRequest{})
-			require.ErrorIs(t, err, tc.err)
-			require.Contains(t, tools.SecretUseRefusalLine(err), tc.want)
-			require.Equal(t, tc.resends, router.sends > 1)
+			synctest.Test(t, func(t *testing.T) {
+				router := &prepareRouter{errs: []error{tc.err}}
+				_, err := secretExecMachines{router: router}.Prepare(context.Background(), "owner", "daemon-1", secretexec.PrepareRequest{})
+				require.ErrorIs(t, err, tc.err)
+				require.Contains(t, tools.SecretUseRefusalLine(err), tc.want)
+				require.Equal(t, tc.sends, router.sends)
+			})
 		})
 	}
 }
