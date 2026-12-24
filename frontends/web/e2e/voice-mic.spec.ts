@@ -202,19 +202,18 @@ test('sound lost while recording: the person is told, and Send leaves the words 
   await dictate(page, { late: false });
   await expect.poll(() => sentFrames(page)).toBeGreaterThan(5);
   // The browser's audio thread stands still, as on a computer that has no time for it.
-  await page.evaluate(async () => {
-    const { __micContext: ctx } = window as unknown as { __micContext: AudioContext };
-    await ctx.suspend();
-    await new Promise((resolve) => setTimeout(resolve, 900));
-    await ctx.resume();
+  const stoodStillAt = await page.evaluate(async () => {
+    await (window as unknown as { __micContext: AudioContext }).__micContext.suspend();
+    return performance.now();
   });
+  await page.waitForFunction((from) => performance.now() - from > 900, stoodStillAt);
+  await page.evaluate(() => (window as unknown as { __micContext: AudioContext }).__micContext.resume());
   const whenBack = await sentFrames(page);
   await expect.poll(() => sentFrames(page)).toBeGreaterThan(whenBack + 40);
   const box = page.getByTestId('chat-input').first();
   await server(page, { type: 'partial', text: 'say to' });
   await page.getByTestId('send-button').first().click();
   await server(page, { type: 'final', text: 'Say to Priya.' });
-  await page.waitForTimeout(700); // the last sound is read and the stop is sent
   await server(page, { type: 'done', reason: 'stopped' });
   await expect(page.getByRole('alert').filter({ hasText: 'Some words may be missing.' })).toBeVisible();
   await expect(box).toHaveValue('Say to Priya.');

@@ -224,6 +224,21 @@ describe("what went wrong", () => {
     expect(events.onProblem.mock.calls.map(([p]) => p.title)).toEqual(told ? [told] : []);
   });
 
+  it.each(["idle", "max_duration", "stopped"])("sound was lost and the server is done (%s) before the last sound is read: told before the stop is over", async (reason) => {
+    const { source, events, sockets } = setUp();
+    await settle();
+    sockets[0].onopen?.({});
+    mic.report = { behindMs: 700, startLostMs: 0 };
+    const order: string[] = [];
+    events.onProblem.mockImplementation((p: { title: string }) => void order.push(p.title));
+    void source.finish().then(() => order.push("over"));
+    event(sockets[0], { type: "done", reason });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(order).toEqual(["Some words may be missing.", "over"]);
+    expect(mic.stopped).toBe(1);
+    expect(stops(sockets[0])).toBe(0);
+  });
+
   it("sound was lost and the server ends it by itself: both are told", async () => {
     const { events, sockets } = setUp();
     await settle();

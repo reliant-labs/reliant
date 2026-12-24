@@ -125,7 +125,11 @@ export function dictationSource(deps: DictationSourceDeps): OpenDictation {
     }
 
     /** The last words are in. Where some may be missing, the person looks at them before they are sent. */
-    const end = () => (missing ? fail(MISSING) : close());
+    function end(): void {
+      closeMic(); // it may still be open, and only then says what was lost
+      if (missing) fail(MISSING);
+      else close();
+    }
 
     const dropped = () => fail({ title: "Connection lost. Your text is kept.", detail: "The last words may be missing.", action: again });
 
