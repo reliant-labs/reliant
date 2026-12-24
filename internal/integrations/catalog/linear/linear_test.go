@@ -150,7 +150,10 @@ func TestLinearConnectionShape(t *testing.T) {
 		assert.Equal(t, manifest.PlacementServer, a.GetPlacement(), a.GetId())
 		assert.False(t, a.GetTool().GetExpose(), "%s: agent tools come from Linear's hosted MCP later", a.GetId())
 	}
-	assert.Equal(t, map[string]bool{"issue.get": false, "state.list": false, "comment.create": true, "issue.update": true}, writes,
+	assert.Equal(t, map[string]bool{
+		"issue.get": false, "state.list": false, "team.list": false, "user.list": false,
+		"issue.create": true, "comment.create": true, "issue.update": true,
+	}, writes,
 		"writes are marked, so they take the approval and write-ledger paths")
 }
 
@@ -162,6 +165,9 @@ func TestLinearConnectionShape(t *testing.T) {
 var documentedScope = map[string]string{
 	"issue.get":      "read",
 	"state.list":     "read",
+	"team.list":      "read",
+	"user.list":      "read",
+	"issue.create":   "issues:create",
 	"issue.update":   "issues:create",
 	"comment.create": "comments:create",
 }
@@ -203,6 +209,16 @@ func TestLinearOutputsMarkUserTextUntrusted(t *testing.T) {
 	for _, nested := range []string{"state", "team", "project", "assignee"} {
 		name := props[nested].(map[string]any)["properties"].(map[string]any)["name"].(map[string]any)
 		assert.Equal(t, true, name["x-untrusted"], nested+".name")
+	}
+	for id, list := range map[string]struct {
+		field string
+		names []string
+	}{"team.list": {"teams", []string{"name"}}, "user.list": {"users", []string{"name", "displayName"}}} {
+		a, _ := manifest.Action(m, id)
+		items := a.GetOutput().GetSchema().AsMap()["properties"].(map[string]any)[list.field].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)
+		for _, name := range list.names {
+			assert.Equal(t, true, items[name].(map[string]any)["x-untrusted"], id+" "+name)
+		}
 	}
 	labels := props["labels"].(map[string]any)["properties"].(map[string]any)["nodes"].(map[string]any)["items"].(map[string]any)
 	assert.Equal(t, true, labels["properties"].(map[string]any)["name"].(map[string]any)["x-untrusted"])
@@ -326,6 +342,9 @@ func TestLinearAuthenticationErrorSaysReconnectAtAnyStatus(t *testing.T) {
 	params := map[string]map[string]any{
 		"issue.get":      {"issue_id": "ENG-1"},
 		"state.list":     {"team_id": someID},
+		"team.list":      {},
+		"user.list":      {},
+		"issue.create":   {"team_id": someID, "title": "t"},
 		"comment.create": {"issue_id": "ENG-1", "body": "b"},
 		"issue.update":   {"issue_id": "ENG-1", "state_id": someID},
 	}

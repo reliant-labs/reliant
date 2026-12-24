@@ -162,7 +162,17 @@ describe("useInboxCounts", () => {
     expect(listInbox.mock.calls[0]![0].projectId).toBeUndefined();
   });
 
-  it("scopes the counts to a project, under the project's list key", async () => {
+  it("counts what blocks an agent in every project, and the dot only in the scope", async () => {
+    listInbox.mockResolvedValue(
+      create(ListInboxResponseSchema, { blockingCount: 1, otherProjectsCount: 5, otherProjectsBlockingCount: 2, hasInformational: false }),
+    );
+    const { result } = renderHook(() => useInboxCounts("proj-1"), { wrapper: wrapperFor(newClient()) });
+    await waitFor(() => expect(result.current.data?.blockingCount).toBe(3));
+    expect(result.current.data?.hasInformational).toBe(false);
+    expect(listInbox).toHaveBeenCalledTimes(1);
+  });
+
+  it("scopes the read to a project, under the project's list key", async () => {
     listInbox.mockResolvedValue(create(ListInboxResponseSchema, { blockingCount: 1 }));
     const queryClient = newClient();
     const { result } = renderHook(() => useInboxCounts("proj-1"), { wrapper: wrapperFor(queryClient) });
