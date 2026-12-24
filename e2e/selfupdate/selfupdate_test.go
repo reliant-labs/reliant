@@ -234,20 +234,15 @@ func TestAFailedExecKeepsServing(t *testing.T) {
 }
 
 // A build the gateway never accepts is put back by the watchdog, in the same
-// process, and the previous build serves.
-//
-// The background process does not survive it today. The watchdog execs the
-// previous binary without a handoff (selfupdate.Pending.revert), so the old
-// build finds a running record nobody handed to it and stops the process as
-// an orphan. The checks at the end record that; a daemon that keeps the
-// process should replace them with c.requireFinishes(process).
+// process, and the previous build serves. It takes the background process back
+// with every line and its real exit code.
 func TestAHungBuildIsReverted(t *testing.T) {
 	slow(t)
 	d := startDaemon(t, daemonOpts{confirmWithin: 3 * time.Second})
 	c := d.counter("hang")
 	process := c.background()
 	d.waitOutput(process, 5)
-	child := d.journaled(process)
+	before, _ := d.output(process)
 
 	d.publish(hang)
 	d.requireImage(2, oldVersion)
@@ -258,18 +253,15 @@ func TestAHungBuildIsReverted(t *testing.T) {
 	if !strings.Contains(r.GetContent(), "served") {
 		t.Fatalf("the reverted daemon does not serve: %v", r)
 	}
-
-	testkit.Eventually(t, "the orphaned process is stopped", func() bool { return !child.running() })
-	if _, meta := d.output(process); meta.Status != "stale" || meta.ExitCode != nil {
-		t.Fatalf("the process is %+v, want a stale record with no exit code", meta)
-	}
+	d.waitOutput(process, lineCount(before)+20)
+	c.requireFinishes(process)
 }
 
-// What a build that crashes at its start does today. Nothing restarts an
-// unsupervised daemon, so it stays down. The process it was running outlives
-// it, untracked. Two starts later (a supervisor's, here the test's) the
-// boot-loop guard puts the previous build back, which stops the process and
-// has no exit code for it.
+// What a build that crashes at its start does. Nothing restarts an
+// unsupervised daemon, so it stays down, and the process it was handed ends at
+// its next line of output: a crash closes the pipes it writes to. Two starts
+// later (a supervisor's, here the test's) the boot-loop guard puts the
+// previous build back, which has no exit code for the process.
 func TestACrashingBuildTakesTheDaemonDown(t *testing.T) {
 	slow(t)
 	d := startDaemon(t, daemonOpts{})
@@ -281,20 +273,14 @@ func TestACrashingBuildTakesTheDaemonDown(t *testing.T) {
 	if code := d.waitExit(); code != 3 {
 		t.Fatalf("the daemon exited %d, want the crashing build's 3", code)
 	}
-	if !child.running() {
-		t.Fatal("the background process died with the daemon")
-	}
+	testkit.Eventually(t, "the process ends with its reader", func() bool { return !child.running() })
 
 	d.start()
 	if code := d.waitExit(); code != 3 {
 		t.Fatalf("the second start exited %d, want 3", code)
 	}
-	if !child.running() {
-		t.Fatal("the background process died at the second start")
-	}
 	d.start()
 	d.requireImage(2, oldVersion)
-	testkit.Eventually(t, "the orphaned process is stopped", func() bool { return !child.running() })
 	if _, meta := d.output(process); meta.Status != "stale" || meta.ExitCode != nil {
 		t.Fatalf("the process is %+v, want a stale record with no exit code", meta)
 	}
