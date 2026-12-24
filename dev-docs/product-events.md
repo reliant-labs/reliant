@@ -337,10 +337,11 @@ sends nothing; the choice is held for the page's lifetime only (no read of past
 ratings). Like every web event it is gated by the analytics toggle, dev mode
 and `OTEL_ENDPOINT`, so a rating from a user who opted out is not recorded.
 
-## Voice call microphone (`voice_call_mic`)
+## Microphone of calls and dictation (`voice_call_mic`, `dictation_mic`)
 
-Sent once per voice call, when its microphone closes
-(`frontends/web/src/components/Voice/voiceCallRuntime.ts`). Never any audio, text or chat id.
+Sent once per voice call (`frontends/web/src/components/Voice/voiceCallRuntime.ts`) and once
+per dictation (`dictationSource.ts` beside it), when its microphone closes. Never any audio,
+text or chat id. For a recording with missing words, `read` and `behind_ms` say why.
 All times are in milliseconds.
 
 | prop | value |
@@ -349,7 +350,7 @@ All times are in milliseconds.
 | `lost_ms` | what of that never reached the app, by the count of samples |
 | `start_lost_ms` | the part of it before the first sample |
 | `behind_ms` | how far the sound was behind the time of day at the end. It includes `lost_ms`, and also a pause in which the sample count stood still. Normally up to about 100; a sound card's clock can add some tens over a long call |
-| `read` | `worklet`: read on the audio thread. Otherwise the old way, which loses audio while the page is busy: `late` or `failed` (the module was not there when the microphone opened), or `unsupported` (Safari, Firefox) |
+| `read` | `worklet`: read on the audio thread. Otherwise the old way, which loses audio while the page is busy: `late` (the module was not there a second after the microphone opened) or `failed` (it could not be loaded), or `unsupported` (Safari, Firefox) |
 
 ## Claim funnel (the `/claim` page)
 

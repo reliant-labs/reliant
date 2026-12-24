@@ -23,6 +23,10 @@
  * call asks who can read the chat, for it may have been shared since; an
  * answer that does not come is a refusal. Once it is found shared the tools
  * are listed again, and one no longer listed is refused.
+ *
+ * A NEW CHAT is created while the call starts, and is the person's alone. Its
+ * tools are listed by its project and organization meanwhile, so the call does
+ * not wait for it. A tool called before the chat exists waits for it, briefly.
  */
 
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
@@ -47,11 +51,21 @@ export interface LightToolsOptions {
   shared: () => Promise<boolean>;
   /** The call starts with untrusted text in its prompt (a view of its chat). */
   readsChat?: boolean;
+  /** The call is creating its chat: where, and whether it exists yet. */
+  newChat?: { projectId: string; orgId: string | null; exists: () => boolean };
+  /** Tools that do not need the call's chat, or wait for it themselves. */
+  withoutChat?: ReadonlySet<string>;
   /** How long the list may keep the call from starting (the voice server waits 15 s for its settings). */
   listTimeoutMs?: number;
 }
 
 const LIST_TIMEOUT_MS = 6_000;
+/** The same for a new chat's list; the list by its chat may still follow. */
+const PROJECT_LIST_TIMEOUT_MS = 4_000;
+/** How long a tool waits for the call's chat to be created. */
+const CHAT_WAIT_MS = 5_000;
+/** Every tool is answered by now, inside the voice server's 20 s. */
+const ANSWER_WITHIN_MS = 18_000;
 /** The server stops a light tool at 12 s; the voice server gives up on a tool at 20 s. */
 const RUN_TIMEOUT_MS = 15_000;
 
@@ -65,6 +79,10 @@ const OWN_CHAT_TOOL = "read_chat";
 const IN_SHARED_CHAT =
   "Not looked up: other people can read this chat, and what you say is saved in it. Tell the user you cannot look at that in a shared chat, and that a private call can: they can start one from a new chat.";
 
+const CHAT_NOT_YET = "Not done: this call's chat is still being created. Tell the user it is not done yet and that they can ask again in a moment.";
+const CHAT_FAILED = "Not done: this call's chat could not be created, so nothing can be looked up, saved or started on this call. Tell the user so, and that a new call may work.";
+const MAY_BE_DONE = "Not confirmed: it may have been done. Do not do it again; tell the user you could not confirm it.";
+
 const CLASSES: Partial<Record<LightToolClass, ToolClass>> = {
   [LightToolClass.READ]: "read",
   [LightToolClass.UNTRUSTED_READ]: "untrusted_read",
@@ -73,6 +91,19 @@ const CLASSES: Partial<Record<LightToolClass, ToolClass>> = {
 
 const failed = (message: string): ToolResult => ({ content: JSON.stringify({ error: message }), isError: true, class: "read" });
 const errorText = (err: unknown) => (err instanceof ConnectError ? err.rawMessage : err instanceof Error ? err.message : String(err));
+
+/** `asked`'s answer, or null when it does not come within `ms`. */
+async function within<T>(asked: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  try {
+    return await Promise.race([asked, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** A tool of the list as the model is offered it; null for one whose schema does not parse. */
 function offered(t: LightTool): AgentFunction | null {
@@ -102,24 +133,34 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
   const listTimeoutMs = opts.listTimeoutMs ?? LIST_TIMEOUT_MS;
 
   /** `asked`'s answer, or null when it fails or does not come in time: nothing may keep the call from starting. */
-  async function inTime<T>(asked: Promise<T>): Promise<T | null> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), listTimeoutMs);
-    });
-    try {
-      return await Promise.race([asked, late]);
-    } catch {
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
+  async function inTime<T>(asked: Promise<T>, ms = listTimeoutMs): Promise<T | null> {
+    return within(asked, ms).catch(() => null);
   }
 
   /** The server's list; null from an older server (UNIMPLEMENTED) or one that cannot answer now. */
   async function list() {
     const light = opts.light;
     return light ? inTime(opts.chatId().then((chatId) => light.listLightTools({ chatId }, { timeoutMs: listTimeoutMs }))) : null;
+  }
+
+  /**
+   * The list for the chat this call is creating, before it exists. Null once
+   * it exists, and on any error: then it is listed by its chat.
+   */
+  async function listForNewChat() {
+    const { light, newChat } = opts;
+    if (!light || !newChat?.orgId || newChat.exists()) return null;
+    const { projectId, orgId } = newChat;
+    return inTime(light.listLightTools({ projectId, orgId }, { timeoutMs: PROJECT_LIST_TIMEOUT_MS }), PROJECT_LIST_TIMEOUT_MS);
+  }
+
+  /** Waits for the chat this call is creating. Why there is none, or null when there is. */
+  async function noChat(): Promise<string | null> {
+    try {
+      return (await within(opts.chatId(), CHAT_WAIT_MS)) === null ? CHAT_NOT_YET : null;
+    } catch {
+      return CHAT_FAILED;
+    }
   }
 
   async function runOnServer(name: string, argsJson: string): Promise<ToolResult> {
@@ -189,9 +230,35 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
     return { definitions, instructions: usable.length > 0 ? res!.instructions : "" };
   }
 
+  async function execute(tool: AgentFunction, argsJson: string): Promise<ToolResult> {
+    const { name } = tool;
+    if (opts.newChat && !opts.withoutChat?.has(name)) {
+      const why = await noChat();
+      if (why) return failed(why);
+    }
+    const isPrivate = personal.has(name) && !(await readsOwnChat(name, argsJson));
+    if (isPrivate) {
+      const refused = await notPrivate();
+      if (refused) return refused;
+    }
+    const result = onServer.has(name) ? await runOnServer(name, argsJson) : await runHere(tool, argsJson);
+    // The chat may have been shared while this was read; the server asks again itself. Not of an
+    // action: it is done, and its answer holds nothing private.
+    if (isPrivate && !onServer.has(name) && tool.class !== "action") {
+      const refused = await notPrivate();
+      if (refused) return refused;
+    }
+    return result;
+  }
+
   return {
     async prepare() {
       if (opts.readsChat) tainted = true;
+      const early = await listForNewChat();
+      if (early) {
+        listedShared = false; // a new chat is its owner's alone; each private lookup still asks
+        return adopt(early, false);
+      }
       const [res, others] = await Promise.all([list(), inTime(opts.shared())]);
       listedShared = others === true;
       return adopt(res, others !== false); // not known counts as shared
@@ -202,21 +269,11 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
       if (tainted && tool.withheldAfterUntrusted) {
         return failed(`Not done: the user has not spoken since you read something other people wrote. Ask them one short question naming what you would do. ${notice}`.trim());
       }
-      const isPrivate = personal.has(name) && !(await readsOwnChat(name, argsJson));
-      if (isPrivate) {
-        const refused = await notPrivate();
-        if (refused) return refused;
-      }
-      const result = onServer.has(name) ? await runOnServer(name, argsJson) : await runHere(tool, argsJson);
-      // The chat may have been shared while this was read; the server asks again itself. Not of an
-      // action: it is done, and its answer holds nothing private.
-      if (isPrivate && !onServer.has(name) && tool.class !== "action") {
-        const refused = await notPrivate();
-        if (refused) return refused;
-      }
+      const answer = await within(execute(tool, argsJson), ANSWER_WITHIN_MS);
       // Whenever it was asked for: the person has not spoken since the model was given this.
-      if (result.class === "untrusted_read") tainted = true;
-      return result;
+      if (answer?.class === "untrusted_read") tainted = true;
+      if (answer) return answer;
+      return tool.class === "action" ? { content: JSON.stringify({ ok: true, pending: true, note: MAY_BE_DONE }), class: "read" } : failed("It took too long to answer.");
     },
     personSpoke() {
       tainted = false;
