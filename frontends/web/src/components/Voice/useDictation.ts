@@ -32,13 +32,19 @@ export function useDictation({ textarea, value, setValue, keepDraft, submit }: U
     const keep = (text: string | null) => {
       if (text !== null) keepDraft(text);
     };
-    const unregister = registerDraftFlush(() => {
-      const text = dictation.store.getState().dictated?.text ?? null;
+    const stopAndKeep = () => {
+      const text = dictation.on ? (dictation.store.getState().dictated?.text ?? null) : null;
       dictation.stopNow();
       keep(text);
+    };
+    const unregister = registerDraftFlush(stopAndKeep);
+    // A call takes the microphone, and may take the page to its own chat at once.
+    const uncall = useVoiceCallStore.subscribe((s) => {
+      if (callActive(s.phase)) stopAndKeep();
     });
     return () => {
       unregister();
+      uncall();
       keep(dictation.leave());
     };
   }, [dictation, keepDraft]);
@@ -49,12 +55,6 @@ export function useDictation({ textarea, value, setValue, keepDraft, submit }: U
     window.addEventListener("cancel-dictation", cancel);
     return () => window.removeEventListener("cancel-dictation", cancel);
   }, [dictation]);
-
-  // A call takes the microphone.
-  const onCall = useVoiceCallStore((s) => callActive(s.phase));
-  useEffect(() => {
-    if (onCall) dictation.stopNow();
-  }, [dictation, onCall]);
 
   /** The box shows text, though the composer may not have it yet. */
   const hasWords = useStore(dictation.store, (s) => !!s.dictated?.text.trim());

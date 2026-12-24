@@ -199,3 +199,18 @@ test('in a chat whose machine is offline: dictation needs none', async ({ page }
   await server(page, { type: 'final', text: 'Try the tests again.' });
   await expect(box).toHaveValue('Try the tests again.');
 });
+
+test('a call can still be started beside it, and takes the microphone from a dictation', async ({ page }) => {
+  test.setTimeout(60_000);
+  await dictate(page, { late: false });
+  await server(page, { type: 'final', text: 'Half a thought.' });
+  await page.getByRole('button', { name: /start a voice call/i }).first().click();
+  await expect(page.getByTestId('voice-call-bar')).toBeVisible();
+  await expect(page.getByTestId('dictation-bar')).toHaveCount(0);
+  await expect(page.getByTestId('dictate-button')).toHaveCount(0);
+  await page.getByTestId('voice-hang-up').click();
+  await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+  // The call has a chat of its own; the words wait in the draft they were spoken into.
+  await page.getByRole('link', { name: /new chat/i }).or(page.getByRole('button', { name: /new chat/i })).first().click();
+  await expect(page.getByTestId('chat-input').first()).toHaveValue('Half a thought.');
+});

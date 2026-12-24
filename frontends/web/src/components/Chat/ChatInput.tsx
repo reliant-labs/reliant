@@ -50,6 +50,7 @@ import { getMessagesFromCache } from "../../hooks/message-queries";
 import { formatTranscript } from "../../lib/transcript";
 import { toast } from "../../lib/toast-manager";
 import { ComposerActionSlot } from "./ChatActionButtons";
+import { VoiceMicButton } from "../Voice/VoiceMicButton";
 import { DictateButton } from "../Voice/DictateButton";
 import { DictationBar } from "../Voice/DictationBar";
 import { useDictation } from "../Voice/useDictation";
@@ -1185,6 +1186,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
 
     const chatForStatusQuery = useChat(chatId || undefined);
     const chatForStatus = chatForStatusQuery.data;
+    // A voice call started here works in the chat's project.
+    const voiceProjectId = chatForStatus?.projectId ?? currentProjectFromStore?.id;
     const onCall = useComposerOnCall(chatId);
     // On a call that takes typing, a line goes to the voice agent, whatever the chat's own agent is doing.
     const typesToCall = useVoiceCallStore((s) => takesTyping(s, chatId));
@@ -2261,6 +2264,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                     </>}
                     action={
                       <div className="flex items-center gap-1">
+                        <VoiceMicButton chatId={chatId} projectId={voiceProjectId} projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined} />
                         <DictateButton dictation={dictation} disabled={disabled || (mobile && sending)} />
                         <ComposerActionSlot
                           onSend={handleSend}

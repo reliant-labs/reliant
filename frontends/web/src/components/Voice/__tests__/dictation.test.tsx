@@ -279,6 +279,7 @@ describe("it stops", () => {
     act(() => useVoiceCallStore.setState({ phase: "starting" }));
     expect(now().closed).toBe(true);
     expect(box().value).toBe("before the call");
+    expect(drafts.get("a")).toBe("before the call");
     expect(screen.queryByTestId("dictate-button")).toBeNull();
   });
 

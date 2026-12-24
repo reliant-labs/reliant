@@ -9,7 +9,7 @@ vi.mock("../../../store/globalDataStore", () => ({ useModels: () => ({ models: [
 vi.mock("../../../hooks/attachment-queries", () => ({ uploadAttachment: state.uploadAttachment, deleteAttachment: state.deleteAttachment }));
 vi.mock("../../Voice/DictateButton", () => ({ DictateButton: () => <button data-testid="dictate">Mic</button> }));
 vi.mock("../../Voice/ComposerCallBar", () => ({ ComposerCallBar: ({ chatId }: { chatId?: string }) => <div data-testid="call-bar" data-chat={chatId} />, useComposerOnCall: () => state.typing }));
-vi.mock("../../Voice/voiceCallStore", () => ({ useVoiceCallStore: (select: (s: unknown) => unknown) => select({}), callActive: () => state.typing, takesTyping: () => state.typing, typeOnCall: state.typeOnCall }));
+vi.mock("../../Voice/voiceCallStore", () => ({ useVoiceCallStore: Object.assign((select: (s: unknown) => unknown) => select({}), { subscribe: () => () => undefined }), callActive: () => state.typing, takesTyping: () => state.typing, typeOnCall: state.typeOnCall }));
 vi.mock("../ChatTextArea", () => ({ ChatTextArea: () => <textarea aria-label="Message" /> }));
 vi.mock("../ChatActionButtons", () => ({ ComposerActionSlot: ({ onSend }: { onSend: () => void }) => <button onClick={onSend}>Send</button> }));
 vi.mock("../ComposerModelName", () => ({ ComposerModelName: () => <>Auto</> }));
