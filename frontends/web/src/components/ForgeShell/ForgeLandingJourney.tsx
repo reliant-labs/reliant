@@ -68,7 +68,7 @@ export function ForgeLandingJourney() {
 function WorkflowsOffer({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const href = workflowLibraryPath();
-  const bottom = useGuideClearance(true, { edge: 24, width: Infinity });
+  const bottom = useGuideClearance(true, { edge: 24, width: 384 });
   return createPortal(
     <section
       aria-labelledby="forge-workflows-offer-title"

@@ -446,7 +446,7 @@ test.describe('Escape during a call', () => {
 
 test.describe('what floats over a page leaves the call\'s buttons free', () => {
   /** A click is refused while anything lies over the button. */
-  const press = (page: Page, testId: string) => page.getByTestId(testId).click({ timeout: 5_000 });
+  const press = (page: Page, testId: string, position?: { x: number; y: number }) => page.getByTestId(testId).click({ timeout: 5_000, position });
   const muted = (page: Page) => expect(page.getByTestId('voice-mute')).toHaveAttribute('aria-pressed', 'true');
 
   test.describe('on a desktop', () => {
@@ -501,13 +501,9 @@ test.describe('what floats over a page leaves the call\'s buttons free', () => {
       await offered(page);
       await onCall(page);
       await goTo(page, '/phone');
-      // It lay over the buttons' upper half, which leaves their middle free.
-      const gap = async () => {
-        const [offer, bar] = [await page.getByTestId('forge-workflows-offer').boundingBox(), await page.getByTestId('voice-away-bar').boundingBox()];
-        return offer && bar ? bar.y - (offer.y + offer.height) : -1;
-      };
-      await expect.poll(gap).toBeGreaterThan(0);
-      await press(page, 'voice-hang-up');
+      await expect(page.getByTestId('voice-away-bar')).toBeVisible();
+      await expect(page.getByTestId('forge-workflows-offer')).toBeVisible();
+      await press(page, 'voice-hang-up', { x: 8, y: 8 }); // the part it lay over
       await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
     });
 
@@ -534,11 +530,15 @@ test.describe('what floats over a page leaves the call\'s buttons free', () => {
       test.setTimeout(90_000);
       await page.route('**/version.json*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: '99.0.0', commit: 'feedface' }) }));
       await onCall(page);
-      await goTo(page, '/m/phone');
-      await expect(page.getByTestId('voice-away-bar')).toBeVisible();
       await expect(page.getByText('A new version of Reliant is available')).toBeVisible();
+      await page.getByTestId('call-keyboard').click();
+      await expect(page.getByTestId('call-screen')).toHaveAttribute('data-layout', 'slim'); // the buttons are at the top
       await press(page, 'voice-mute');
       await muted(page);
+      await goTo(page, '/m/phone');
+      await expect(page.getByTestId('voice-away-bar')).toBeVisible();
+      await press(page, 'voice-mute');
+      await expect(page.getByTestId('voice-mute')).toHaveAttribute('aria-pressed', 'false');
       await press(page, 'voice-hang-up');
       await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
     });
