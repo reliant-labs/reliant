@@ -115,8 +115,8 @@ Windows), the runtime:
    On a shared build box 25 of 26 installs declined for "a terminal was used"
    were such a connect. Background processes survive the exec
    (R5, below), so they do not hold an install back; the ones that cannot
-   (`SurvivesSelfUpdate` false: credentials-none commands, foreground commands
-   moved to the background) do, and the wait never kills one.
+   (`SurvivesSelfUpdate` false: foreground commands moved to the background)
+   do, and the wait never kills one.
 3. **Or installs while busy, once overdue.** A machine that is never quiet
    (a shared build box running dozens of agents and pipeline commands) would
    otherwise lag releases for good. So when no quiet moment came within
@@ -182,6 +182,7 @@ daemon hands those pipes to the next image inside the exec itself.
 | The handoff: format, descriptors, exec, restore | `internal/hotswap/hotswap.go` |
 | `Child`: a command whose output and exit status can move to the next image | `internal/hotswap/child.go` |
 | Who hands over what, at an update and at a revert | `internal/hotswap/owners.go`, `inherited.go` |
+| Credential sandboxes across the exec: the start thread, the liveness pipe | `internal/hotswap/inits.go` |
 | Background processes: hand off, take over | `internal/llm/tools/shell/background_survive.go` |
 | Processes an older release started (file-backed) | `internal/llm/tools/shell/background_legacy.go` |
 | Journal: pid, start time, pgid, cgroup | `internal/llm/tools/shell/background_journal.go` |
@@ -214,17 +215,70 @@ daemon hands those pipes to the next image inside the exec itself.
   its id, whole output and sequence numbers. One that cannot be taken over is
   stopped, and its record says so.
 - **Failed exec**: the owners take everything back (`Child.Thaw`).
-- **Still stopped by the swap**: credentials-none commands and foreground
-  commands moved to the background. PTY terminals die too.
+- **Still stopped by the swap**: foreground commands moved to the background.
+  PTY terminals die too.
 - **Normal stop and crash are unchanged**: `KillAllRunning` runs on every other
   exit, and after a crash the pipes break under what was left.
+
+### Credentials-none commands across the exec
+
+**Owner decision, 2026-12-24**: a `credentials: none` command survives the
+swap, still sandboxed and still without credentials. The rule of 2026-11-10,
+that such a command dies with the daemon, now holds for a stop and a crash
+only: the swap is the same process going on.
+
+The command runs under an init (`internal/credsandbox`) that ends itself, and
+everything in its sandbox, in two independent ways. Both took the exec for the
+daemon's death; both now cross it and still work in every image:
+
+- **The parent-death signal** is sent by the kernel when the *thread* that
+  forked the init ends, and execve ends every thread but the one calling it,
+  which becomes the main thread. So inits are forked, and the exec is made, on
+  the process's main thread. `main` keeps that thread for this and runs the
+  program on other ones (`hotswap.Main`). Another fixed thread would work for
+  one exec only: at the next one, or a revert, the inits' parent is the main
+  thread.
+- **The liveness pipe** hangs up when the process holding its write end is gone.
+  Both ends cross in the handoff, so the inits of every image watch one pipe.
+  An init used to look at it only while starting; it now watches it for as long
+  as its command runs, so the pipe alone is enough too.
+
+What follows:
+
+- **Starting one**: every command that `credsandbox.Wrap`, `WrapSecret` or
+  `WrapTerminal` may have rewritten is started with `credsandbox.Start(cmd)`, or
+  `proctree`'s `Tree.Start`, which calls it. The main thread is held only for
+  the fork and exec.
+- **Handing one over**: an owner asks `hotswap.CanHandOver(pid)` in its
+  `HandOff`, and stops the command when the answer is no. An init nobody hands
+  over is ended by the next image (`hotswap.Receive`): neither mechanism fired,
+  so it would otherwise run on.
+- **A stuck start** (a program on a file system that hangs) does not hold the
+  swap back: after 10 seconds the exec is made without the main thread and
+  without the pipe, and the credentials-none commands are stopped, as they all
+  were before. A start that finds the main thread busy that long runs on
+  another one, and its command does not cross.
+- **No leak**: a command inherits neither end. An init inherits the read end
+  only, and its command nothing above stderr.
+- macOS and Windows have no such sandbox. A credentials-none command there is
+  an ordinary child with a reduced environment, and crosses as one on macOS.
+
+| From | To | A credentials-none background process |
+| --- | --- | --- |
+| a release without this | any | is stopped by the old release, as before |
+| one with it | an update | crosses |
+| an update | a revert to one with it | crosses back |
+| an update | a revert to one without it | is stopped |
+| any | an exec that fails | goes on |
 
 ### Revert
 
 The watchdog's exec (forge `BootOptions.Exec`) is `hotswap.RevertExec`, so a
 revert hands the commands back too. The handoff is versioned: a revert writes
 the version the previous binary wrote, and offers only the kinds it said it
-takes. A previous binary that wrote no handoff reads none: it gets back the
+takes. Whether it keeps credential sandboxes alive is one more entry of that
+list (`sandbox-init`), so a binary that does not is handed none. A previous
+binary that wrote no handoff reads none: it gets back the
 file-backed processes it started itself, through the journal, and commands the
 updated binary started are stopped.
 
