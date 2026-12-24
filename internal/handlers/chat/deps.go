@@ -307,6 +307,7 @@ type QuestionResolver interface {
 // store.ChatsWithActivityExtStore satisfies it.
 type ChatLists interface {
 	ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error)
+	ListChatOrgs(ctx context.Context, userID string, limit int) ([]string, error)
 	SearchChats(ctx context.Context, filters db.ChatSearchFilters) ([]*db.Chat, error)
 	ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error)
 }

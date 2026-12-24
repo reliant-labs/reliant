@@ -848,6 +848,10 @@ message Chat {
   bool general_chat = 50;
   // The general chat this project chat was copied from, if it still exists.
   optional string source_general_chat_id = 51;
+  // True for a phone chat: one a voice call started, listed under Phone. Fixed
+  // when the chat is created. A branch of a phone chat, and its copy into a
+  // project (ContinueChatInProject), are text chats.
+  bool phone_chat = 52;
 }
 
 // ChatOrigin is who started a chat. It is the chat list's policy key: a USER
@@ -1180,6 +1184,13 @@ message StartChatRequest {
   optional string project_group_id = 26;
   // Start a project-free general conversation, without a machine.
   bool general_chat = 27;
+  // Start a phone chat (Chat.phone_chat): a voice call's own chat. It goes with
+  // general_chat for a call without a project. INVALID_ARGUMENT with chat_id
+  // (an existing chat keeps what it is), builder_test or cli_run.
+  //
+  // The server also sets it on a start whose only message is the fixed one
+  // apps released before this field send when a call begins.
+  bool phone_chat = 28;
 }
 
 // StartChatResponse returns the started chat and the ids of its root run.
@@ -1249,6 +1260,17 @@ message RunNowResponse {
   string run_id = 3;
 }
 
+// ChatKindFilter narrows a chat list to phone chats (Chat.phone_chat) or to
+// everything but them.
+enum ChatKindFilter {
+  // Both kinds.
+  CHAT_KIND_FILTER_UNSPECIFIED = 0;
+  // Text chats only: no phone chats.
+  CHAT_KIND_FILTER_TEXT = 1;
+  // Phone chats only.
+  CHAT_KIND_FILTER_PHONE = 2;
+}
+
 // ListChatsRequest lists the caller's chats: in one project, in several, or in
 // all of them.
 message ListChatsRequest {
@@ -1302,6 +1324,14 @@ message ListChatsRequest {
   // main_worktrees then holds the main workspace of each listed chat's
   // project (Chat.project_id), so its rows group like any other list's.
   optional string project_group_id = 7;
+  // Which kind of chat to list. Unset lists both, as before this field
+  // existed. It applies before the limit, so phone chats never push text
+  // chats off a page.
+  ChatKindFilter kind = 8 [(buf.validate.field).enum.defined_only = true];
+  // The previous response's next_page_token, sent with the same filters.
+  // Unset lists from the start; one this server did not make is
+  // INVALID_ARGUMENT.
+  optional string page_token = 9;
 }
 
 // ListChatsResponse returns the list of chats
@@ -1319,6 +1349,15 @@ message ListChatsResponse {
   // no chat runs there. A project with no main worktree row yet has no entry.
   // Each carries its project_id.
   repeated WorktreeSummary main_worktrees = 5;
+  // Set when there are more chats: send it back as page_token. Empty on the
+  // last page.
+  //
+  // Pages run from the most recently active chat to the least (last_active,
+  // then id). A chat that becomes active while a client pages moves above the
+  // pages still to come, so the last pages list the chats active since the
+  // first one: every chat is returned at least once. One may come twice; keep
+  // the later copy. A page can be short, or empty, before the last.
+  string next_page_token = 6;
 }
 
 // GetChatRequest retrieves a chat by ID
@@ -1406,6 +1445,8 @@ message SearchChatsRequest {
   // else's. It cannot be combined with project_id or project_ids
   // (INVALID_ARGUMENT). An empty id is the same as unset.
   optional string project_group_id = 6;
+  // Which kind of chat to search. Unset searches both.
+  ChatKindFilter kind = 7 [(buf.validate.field).enum.defined_only = true];
 }
 
 // SearchChatsResponse returns matching chats
@@ -1434,6 +1475,8 @@ message ListArchivedChatsRequest {
   // ordered most recently updated first, keyset on (updated time, id), so a
   // chat archived mid-pagination can neither repeat nor be skipped.
   optional string page_token = 3;
+  // Which kind of chat to list. Unset lists both.
+  ChatKindFilter kind = 4 [(buf.validate.field).enum.defined_only = true];
 }
 
 // ListArchivedChatsResponse returns archived chats with worktree info
