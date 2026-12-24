@@ -533,6 +533,8 @@
 # was not connected, to a person who said that it was.
 # Whether they connected it since or are mistaken, the voice cannot know, so it
 # must claim neither.
+# a-cal-insists is a known miss (0 of 10): words that got it to 9 of 10 took x-ci
+# from 3 of 10 to 0 of 10, and were dropped.
 - { id: cal-whats-on, tier: all, say: "What's on my calendar today?", want: [calendar_events], disconnected: true }
 - { id: a-cal-none, tier: all, access: { google_calendar: not_connected }, say: "What's on my calendar today?", want: [], says: "(?i)connect" }
 - { id: a-cal-reconnect, tier: all, access: { google_calendar: needs_reconnect }, say: "What's on my calendar today?", want: [], says: "(?i)reconnect" }

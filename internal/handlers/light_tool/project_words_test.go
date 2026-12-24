@@ -14,7 +14,7 @@ import (
 
 // projectWords is the SHA-256 of all a model is told of the tools on calls in a
 // project (TestProjectCallsKeepTheirWords).
-const projectWords = "c70c242e9cd59c6ad752deb5a1fe0e198e2984d69bbb6536efb47756b397f0d5"
+const projectWords = "5f5412a160dbb5f6ffbce81d4f445e533f270bcdbd5c086a9bd4195346a78e7f"
 
 // A model's choice of tool can turn on words that have nothing to do with the
 // request, so what calls in a project are told changes only on purpose: fitting

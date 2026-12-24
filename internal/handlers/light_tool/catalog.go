@@ -135,7 +135,7 @@ func instructionsFor(access map[string]httpaction.Access, sc scope) string {
 		}
 	}
 	if len(missing) > 0 {
-		unseen += "\n- Something you cannot see: the user's " + strings.Join(missing, ", ") + ". Not connected when this call started. Call no tool and look nowhere else: name the one they asked about, say it isn't connected and that they can connect it in Settings, then start a new call. If they say it is connected, it was not when this call started: they can check in Settings, and a new call looks again."
+		unseen += "\n- Something you cannot see: the user's " + strings.Join(missing, ", ") + ". Not connected. Call no tool and look nowhere else: say \"your email isn't connected\" (or whichever it is) and that they can connect it in Settings."
 	}
 	if len(broken) > 0 {
 		unseen += "\n- Something of theirs you cannot see on this call: " + strings.Join(broken, "; ") + ". Call no tool and look nowhere else: say that reason, and that a new call can see it once that is sorted."

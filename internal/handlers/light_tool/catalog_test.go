@@ -224,8 +224,7 @@ func TestInstructionsSayWhyAnAppCannotBeUsed(t *testing.T) {
 	assert.NotContains(t, connected, "cannot see")
 	for _, app := range connectedApps {
 		none := instructionsFor(with(app, httpaction.AccessNotConnected), scope{})
-		assert.Contains(t, none, "cannot see: the user's "+spokenApps[app]+". Not connected when this call started.")
-		assert.Contains(t, none, "start a new call")
+		assert.Contains(t, none, "cannot see: the user's "+spokenApps[app]+". Not connected.")
 		assert.Equal(t, app == appGmail, strings.Contains(none, wrote), app)
 		for why, words := range map[httpaction.Access]string{
 			httpaction.AccessNeedsReconnect: "reconnect it in Settings",
