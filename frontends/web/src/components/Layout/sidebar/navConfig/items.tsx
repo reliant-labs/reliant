@@ -74,9 +74,9 @@ import {
   Table2,
   Tag,
   UserRound,
-  Workflow,
   Wrench,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import type { ReactNode } from "react";
 
 import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
@@ -566,7 +566,7 @@ export const workflowsGroup: NavGroup = {
   kind: "group",
   id: "workflows",
   label: "Workflows",
-  icon: icon(Workflow),
+  icon: icon(WorkflowsIcon),
   trail: "workflows-pill",
   children: [
     { kind: "row", id: "workflows-runs", label: "Runs", flatIcon: icon(History), href: () => runsPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "runs" },

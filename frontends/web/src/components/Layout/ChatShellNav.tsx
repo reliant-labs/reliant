@@ -60,8 +60,8 @@ import {
   EyeOff,
   MoreHorizontal,
   Users,
-  Workflow as WorkflowIcon,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { useChatStore } from "../../store/chatStore";
 import { useProjectGroups } from "../../hooks/project-group-queries";
 import { useChat, useChatListWithWorkspaces, useGroupChatList, useArchivedChats, useArchiveChat, usePermanentlyDeleteChat, useRenameChat, useUnarchiveChat } from "../../hooks/chat-queries";
@@ -1468,7 +1468,7 @@ export function ChatShellNav({
     if (chatWorkflow) {
       menuItems.push({
         label: chatWorkflow.shared ? "Stop sharing workflow…" : "Share workflow…",
-        icon: <WorkflowIcon className="w-4 h-4" />,
+        icon: <WorkflowsIcon className="w-4 h-4" />,
         onClick: () => setSharingWorkflow(chatWorkflow),
       });
     }

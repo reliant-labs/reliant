@@ -17,7 +17,8 @@
 
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, Download, FileText, Trash2, Upload, UserRound, Workflow } from "lucide-react";
+import { Bot, Download, FileText, Trash2, Upload, UserRound } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { useEffect, useRef, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
@@ -30,7 +31,7 @@ import { toast } from "@/lib/toast-manager";
 import { useGtmOrgId } from "./GtmShell";
 import { reportGtmWriteError } from "./writes";
 
-const SOURCE_ICON = { [GtmAssetSource.CHAT]: Bot, [GtmAssetSource.WORKFLOW]: Workflow, [GtmAssetSource.PERSON]: UserRound } as const;
+const SOURCE_ICON = { [GtmAssetSource.CHAT]: Bot, [GtmAssetSource.WORKFLOW]: WorkflowsIcon, [GtmAssetSource.PERSON]: UserRound } as const;
 
 export const UPLOADS_UNAVAILABLE = "Uploads are unavailable here until asset storage is set up.";
 
