@@ -263,3 +263,65 @@ test.describe('on a phone', () => {
     await page.getByTestId('voice-hang-up').click();
   });
 });
+
+/** A call from the Phone page, on its own chat's page. */
+async function onCall(page: Page): Promise<void> {
+  await open(page, { at: '/phone' });
+  await page.getByTestId('phone-call').click({ timeout: 30_000 });
+  await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
+  await expect(page.getByTestId('voice-hang-up')).toBeVisible();
+}
+
+/** Whether the person sees it: nothing lies over its middle. */
+const onTop = (page: Page, testId: string) =>
+  page.getByTestId(testId).evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  });
+
+/** Goes to a page of the app without a load, which would end the call. */
+const goTo = (page: Page, path: string) =>
+  page.evaluate((to) => {
+    history.pushState({}, '', to);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+
+for (const [where, size] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test.describe(`a page that is one card in place of everything (${where})`, () => {
+    test.use({ viewport: size, ...(where === 'phone' ? { hasTouch: true, isMobile: true } : {}) });
+
+    test('leaves the call to be seen and hung up', async ({ page }) => {
+      test.setTimeout(90_000);
+      await onCall(page);
+      await goTo(page, '/o/not-theirs/inbox');
+      await expect(page.getByTestId('org-access-denied')).toBeVisible({ timeout: 30_000 });
+      await expect.poll(() => onTop(page, 'voice-call-status')).toBe(true);
+      await page.getByTestId('voice-hang-up').click({ timeout: 5_000 }); // refused if anything lies over it
+      await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+      await expect(page.getByTestId('org-access-denied')).toBeVisible();
+    });
+
+    test('shows the call and, beside it, that an earlier one is not saved', async ({ page }) => {
+      test.setTimeout(90_000);
+      await onCall(page);
+      await server(page, { type: 'session', session_id: 's1', input_sample_rate: 16_000, output_sample_rate: 24_000, max_session_seconds: 1_800, resumed: false });
+      await server(page, { type: 'ready' });
+      await page.evaluate(() => Object.assign(window, { __saveDown: true }));
+      await server(page, { type: 'user_turn', turn_id: 1, text: 'Remember this.', eager: false });
+      await page.getByTestId('voice-hang-up').click();
+      await goTo(page, where === 'phone' ? '/m/phone' : '/phone');
+      await page.getByTestId('phone-call').click();
+      await expect(page.getByTestId('voice-hang-up')).toBeVisible({ timeout: 30_000 });
+      await goTo(page, '/o/not-theirs/inbox');
+      await expect(page.getByTestId('org-access-denied')).toBeVisible({ timeout: 30_000 });
+      const unsaved = page.getByTestId('voice-earlier-unsaved');
+      await expect(unsaved).toContainText('Keep this page open, or what was said is lost.', { timeout: 30_000 });
+      expect(await onTop(page, 'voice-earlier-unsaved')).toBe(true);
+      expect(await onTop(page, 'voice-hang-up')).toBe(true);
+      await page.getByTestId('voice-hang-up').click({ timeout: 5_000 });
+      await page.evaluate(() => Object.assign(window, { __saveDown: false }));
+      await unsaved.getByRole('button', { name: 'Retry' }).click({ timeout: 5_000 });
+      await expect(unsaved).toHaveCount(0);
+    });
+  });
+}

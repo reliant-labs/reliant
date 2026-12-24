@@ -55,8 +55,6 @@ export interface ForgeFixturesInput {
   now?: number;
   /** Overlay names, applied before `?fixtures=`'s. */
   overlays?: string[];
-  /** While true, saving what a call said fails (overlays/voice.ts). Read at each save, so it can be turned off again. */
-  voiceSaveFails?: boolean;
 }
 
 /** `window.__forgeFixtures` once fixture mode is installed. */

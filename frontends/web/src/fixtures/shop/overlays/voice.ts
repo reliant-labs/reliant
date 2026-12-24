@@ -176,7 +176,8 @@ export function voiceChatPack() {
         return { chatId: VOICE_CHAT_ID };
       },
       appendVoiceTranscript: (req) => {
-        if (window.__forgeFixtures?.voiceSaveFails) throw new ConnectError("the server is not reachable", Code.Unavailable);
+        // A page that sets this plays a server that cannot save.
+        if ((window as { __saveDown?: boolean }).__saveDown) throw new ConnectError("the server is unreachable", Code.Unavailable);
         for (const t of req.turns) {
           const person = t.speaker === VoiceSpeaker.PERSON;
           if (!mine(req)) {

@@ -78,8 +78,8 @@ async function call(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.waitForFunction(() => (window as unknown as CallWindow).__call.sockets.length > 0);
 }
 
-const saveFails = (page: Page, voiceSaveFails: boolean) =>
-  page.evaluate((fails) => Object.assign((window as unknown as { __forgeFixtures: object }).__forgeFixtures, { voiceSaveFails: fails }), voiceSaveFails);
+/** The chat's server takes nothing of what is said, or does again (fixtures/shop/overlays/voice.ts). */
+const saveFails = (page: Page, down: boolean) => page.evaluate((on) => Object.assign(window, { __saveDown: on }), down);
 
 /** Nothing of the call is out of sight, covers another part, or has the page scroll sideways. */
 async function fits(page: Page): Promise<void> {
