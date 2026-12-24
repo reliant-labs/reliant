@@ -168,7 +168,7 @@ The environment declares the database, and the platform fills `DATABASE_URL` in 
     Deleted env prod; the platform is tearing it down, its databases included.
     ```
 
-    A minute later `curl https://maple-tern.reliantlabs.dev/healthz` returned `404 Not found`. The hosted project and its release images stay; no command deletes them.
+    A minute later `curl https://maple-tern.reliantlabs.dev/healthz` returned `404 Not found`. The hosted project and its release images stay until you delete the app (`reliant forge app delete`).
   </Step>
 </Steps>
 

@@ -157,7 +157,7 @@ export function DeleteAccountDialog({ isOpen, onClose, onDeleted }: DeleteAccoun
             <AlertTriangle className="w-5 h-5 text-destructive-ink" />
           </div>
           <p className="text-sm text-muted-foreground">
-            This permanently deletes everything Reliant stores for your account.
+            This permanently deletes your Reliant account and content.
             It cannot be undone.
           </p>
         </div>

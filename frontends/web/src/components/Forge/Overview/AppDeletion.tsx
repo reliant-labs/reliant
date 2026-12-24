@@ -351,6 +351,7 @@ function DeleteOutcome({ project }: { project: string }) {
         <p className="font-medium">Kept</p>
         <ul className="list-disc space-y-1 pl-5 text-ink-muted">
           <li>Activity, audit and spend history</li>
+          <li>Logs and other telemetry, until they expire</li>
         </ul>
       </div>
       <p className="text-xs text-ink-muted">

@@ -203,7 +203,7 @@ export function SecretVersionHistory({
         open={confirmDestroy !== null}
         variant="danger"
         title={`Destroy version ${confirmDestroy ?? ""} of ${name}?`}
-        description="This permanently destroys the stored bytes for this version. It cannot be undone, and Undelete cannot bring it back — that only works on soft-deleted versions. The version's metadata row stays so the history remains accurate."
+        description="This permanently destroys the stored bytes for this version. It cannot be undone, and Undelete cannot bring it back — that only works on soft-deleted versions. Encrypted backups can hold a copy for a few more weeks. The version's metadata row stays so the history remains accurate."
         confirmLabel="Destroy permanently"
         cancelLabel="Cancel"
         onConfirm={() => {

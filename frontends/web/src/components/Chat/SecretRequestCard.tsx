@@ -184,7 +184,7 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
           <p id={`${valueId}-help`} className={tooLarge ? "text-meta text-destructive-ink" : "text-meta text-muted-foreground"}>
             {tooLarge
               ? "The value is larger than 64 KiB; control-plane refuses it."
-              : "Sent only to the control plane's secret store; Reliant never stores it. Leave empty to grant the secret's current value."}
+              : "Sent only to the control plane's secret store; it is never saved in this chat. Leave empty to grant the secret's current value."}
           </p>
         </div>
       )}

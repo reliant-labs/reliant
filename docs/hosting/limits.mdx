@@ -88,7 +88,7 @@ Hosted telemetry is retained for these defaults. They are the platform's, and th
 | Metrics | 30 days; the one-minute query rollups behind long charts: 395 days |
 | Profiles | 24 hours raw; 30 days aggregated |
 | Browser errors | 30 days |
-| Session replay | 14 days by default; 1 to 30 with `forge.ObservabilityRetention {replay_days = N}` |
+| Session replay | 14 days |
 | Product events | 90 days by default; up to 400 with `product_events_days`, bounded by the plan (90 without a paid compute subscription) |
 
 Expiry is handled by database TTL processing, so data can outlive its boundary briefly. There is **no telemetry for a claimable deploy**: monitoring requires signing in, so claim the deploy first. [Where the telemetry goes](/hosting/observability/where-it-goes) and [Observability billing](/hosting/observability-billing) have the rest.

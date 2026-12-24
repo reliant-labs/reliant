@@ -76,7 +76,7 @@ describe("SecretRequestCard", () => {
     const input = screen.getByLabelText(/Value for/) as HTMLInputElement;
     expect(input.type).toBe("password");
     expect(input.getAttribute("name")).toBeNull();
-    expect(screen.getByText(/Reliant never stores it/)).toBeTruthy();
+    expect(screen.getByText(/it is never saved in this chat/)).toBeTruthy();
     fireEvent.change(input, { target: { value: "s3cr3t-value" } });
     fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
     await waitFor(() => expect(decide).toHaveBeenCalledWith("approve", { quiet: false, value: "s3cr3t-value" }));

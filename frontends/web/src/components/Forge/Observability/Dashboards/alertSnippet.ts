@@ -707,7 +707,7 @@ export function buildAlertSnippet(panel: Panel, choices: AlertChoices, scope: Al
   const windowSeconds = durationSeconds(choices.window.trim());
   if (windowSeconds === null) fieldProblems.window = 'Like "5m" or "1h": a number and s, m or h.';
   else if (windowSeconds < MIN_WINDOW_SECONDS) fieldProblems.window = "At least 1m: rules are evaluated once a minute.";
-  else if (windowSeconds > MAX_WINDOW_SECONDS) fieldProblems.window = "At most 7 days: telemetry is not kept longer.";
+  else if (windowSeconds > MAX_WINDOW_SECONDS) fieldProblems.window = "At most 7 days: an alert window can't be longer.";
 
   if (durationSeconds(choices.hold.trim()) === null) fieldProblems.hold = 'Like "5m" or "1h30m".';
   if (!SEVERITIES.includes(choices.severity)) fieldProblems.severity = "critical, warning or info.";
