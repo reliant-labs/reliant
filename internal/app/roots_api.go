@@ -80,6 +80,8 @@ type API struct {
 	// ChatUpdateHeadsBackfill brings chats' materialized snapshot heads up to
 	// their logs.
 	ChatUpdateHeadsBackfill *ChatUpdateHeadsBackfill
+	// PhoneChatMarking marks the phone chats that lack chats.phone_chat.
+	PhoneChatMarking *PhoneChatMarking
 	// GtmAssetSweep deletes GTM assets left PENDING; nil with assets off.
 	GtmAssetSweep *GtmAssetSweep
 	Router        *APIDaemonRouter

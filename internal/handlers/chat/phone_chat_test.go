@@ -1,0 +1,272 @@
+package chat
+
+import (
+	"fmt"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
+)
+
+func opening(r *pb.StartChatRequest) { r.Messages[0].Content = core.PhoneChatOpening }
+
+// A phone chat is one its start says is, or one an older app starts with its
+// fixed message alone. That sentence anywhere else marks nothing.
+func TestStartChat_PhoneChat(t *testing.T) {
+	e := newStartDaemonEnv(t)
+	for name, tc := range map[string]struct {
+		mutate func(*pb.StartChatRequest)
+		phone  bool
+	}{
+		"a typed chat":              {func(*pb.StartChatRequest) {}, false},
+		"marked":                    {func(r *pb.StartChatRequest) { r.PhoneChat = true }, true},
+		"marked, without a project": {func(r *pb.StartChatRequest) { r.PhoneChat, r.GeneralChat, r.ProjectId, r.Workflow = true, true, "", "" }, true},
+		"an older app's":            {opening, true},
+		"an older app's, without a project": {func(r *pb.StartChatRequest) {
+			opening(r)
+			r.GeneralChat, r.ProjectId, r.Workflow = true, "", ""
+		}, true},
+		"titled like one":        {func(r *pb.StartChatRequest) { r.Title = ptr.Of("Voice call · Dec 23, 9:05 AM") }, false},
+		"more than the sentence": {func(r *pb.StartChatRequest) { r.Messages[0].Content = core.PhoneChatOpening + " Why?" }, false},
+		"beside another message": {func(r *pb.StartChatRequest) {
+			opening(r)
+			r.Messages = append(r.Messages, &pb.InputMessage{Role: pb.MessageRole_MESSAGE_ROLE_USER, Content: "hello"})
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp, err := e.start(t, tc.mutate)
+			require.NoError(t, err)
+			assert.Equal(t, tc.phone, resp.Msg.GetChat().GetPhoneChat())
+			stored, err := store.GetChat(e.ctx, e.repo.ORM(), resp.Msg.GetChat().GetId())
+			require.NoError(t, err)
+			assert.Equal(t, tc.phone, stored.PhoneChat)
+		})
+	}
+	for name, mutate := range map[string]func(*pb.StartChatRequest){
+		"an existing chat":   func(r *pb.StartChatRequest) { r.ChatId = ptr.Of(uuid.NewString()) },
+		"a builder test":     func(r *pb.StartChatRequest) { r.BuilderTest = ptr.Of(true) },
+		"a command-line run": func(r *pb.StartChatRequest) { r.CliRun = ptr.Of(true) },
+	} {
+		_, err := e.start(t, func(r *pb.StartChatRequest) { r.PhoneChat = true; mutate(r) })
+		assert.True(t, svcerr.IsInvalidArgument(err), "%s: %v", name, err)
+	}
+}
+
+// markPhoneChats runs the marking of older chats to its end.
+func markPhoneChats(t *testing.T, repo *db.TestDB) (marked int) {
+	t.Helper()
+	for after := ""; ; {
+		last, n, err := store.MarkPhoneChats(t.Context(), repo.ORM(), after, 100)
+		require.NoError(t, err)
+		marked += n
+		if last == "" {
+			return marked
+		}
+		after = last
+	}
+}
+
+// What the marking looks for is what a start leaves: a call an older server
+// created is found, and a typed chat beside it is not.
+func TestMarkPhoneChats_FindsAStartedCall(t *testing.T) {
+	e := newStartDaemonEnv(t)
+	call, err := e.start(t, opening)
+	require.NoError(t, err)
+	typed, err := e.start(t, nil)
+	require.NoError(t, err)
+	_, err = e.repo.ORM().Bun().NewRaw(`UPDATE chats SET phone_chat = false`).Exec(e.ctx)
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, markPhoneChats(t, e.repo))
+	for id, want := range map[string]bool{call.Msg.GetChat().GetId(): true, typed.Msg.GetChat().GetId(): false} {
+		stored, err := store.GetChat(e.ctx, e.repo.ORM(), id)
+		require.NoError(t, err)
+		assert.Equal(t, want, stored.PhoneChat)
+	}
+	assert.Zero(t, markPhoneChats(t, e.repo))
+}
+
+// Nothing changes the mark: not a rename, nor the sentence typed later.
+func TestPhoneChatMarkIsFixed(t *testing.T) {
+	e := newStartDaemonEnv(t)
+	resp, err := e.start(t, func(r *pb.StartChatRequest) { r.PhoneChat = true })
+	require.NoError(t, err)
+	id := resp.Msg.GetChat().GetId()
+	chat, err := store.GetChat(e.ctx, e.repo.ORM(), id)
+	require.NoError(t, err)
+	chat.Title, chat.PhoneChat = "Renamed", false
+	require.NoError(t, store.SaveChat(e.ctx, e.repo.ORM(), chat))
+	chat, err = store.GetChat(e.ctx, e.repo.ORM(), id)
+	require.NoError(t, err)
+	assert.Equal(t, "Renamed", chat.Title)
+	assert.True(t, chat.PhoneChat)
+}
+
+// The server knows an older app's phone chat by the app's own sentence.
+func TestPhoneChatOpeningIsTheApps(t *testing.T) {
+	source, err := os.ReadFile("../../../frontends/web/src/components/Voice/voiceChat.ts")
+	require.NoError(t, err)
+	assert.Contains(t, string(source), fmt.Sprintf("export const VOICE_CHAT_BOOTSTRAP = %q;", core.PhoneChatOpening))
+}
+
+type phoneListEnv struct {
+	*startDaemonEnv
+	base time.Time
+}
+
+func newPhoneListEnv(t *testing.T) *phoneListEnv {
+	return &phoneListEnv{startDaemonEnv: newStartDaemonEnv(t), base: time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)}
+}
+
+func (e *phoneListEnv) add(t *testing.T, id string, phone bool, minute int, state db.ChatState) {
+	t.Helper()
+	at := e.base.Add(time.Duration(minute) * time.Minute)
+	require.NoError(t, rowreads.Of(e.repo).CreateChat(e.ctx, &db.Chat{
+		ID: id, Title: "needle " + id, ProjectID: e.projectID, UserID: "test-user", PhoneChat: phone, Origin: db.ChatOriginUser,
+		State: state, CreatedAt: at, UpdatedAt: at, LastActive: at,
+	}))
+}
+
+func (e *phoneListEnv) touch(t *testing.T, id string, minute int) {
+	t.Helper()
+	_, err := e.repo.ORM().Bun().NewRaw(`UPDATE chats SET last_active = ? WHERE id = ?`, e.base.Add(time.Duration(minute)*time.Minute), id).Exec(e.ctx)
+	require.NoError(t, err)
+}
+
+func (e *phoneListEnv) page(t *testing.T, kind core.ChatKind, limit int32, token string) ([]string, string) {
+	t.Helper()
+	req := &pb.ListChatsRequest{Kind: kind, Limit: &limit}
+	if token != "" {
+		req.PageToken = &token
+	}
+	resp, err := e.svc.ListChats(e.ctx, connect.NewRequest(req))
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(resp.Msg.GetChats()), int(limit))
+	return chatIDs(resp.Msg.GetChats()), resp.Msg.GetNextPageToken()
+}
+
+func chatIDs(chats []*pb.Chat) []string {
+	ids := make([]string, len(chats))
+	for i, c := range chats {
+		ids[i] = c.GetId()
+	}
+	return ids
+}
+
+// Text and phone chats list apart, in every list, and together without a kind.
+// The kind applies before the limit.
+func TestChatLists_ByKind(t *testing.T) {
+	e := newPhoneListEnv(t)
+	for i := range 6 {
+		e.add(t, fmt.Sprintf("phone-%d", i), true, 100+i, db.ChatStateIdle)
+	}
+	e.add(t, "text-0", false, 1, db.ChatStateIdle)
+	e.add(t, "text-1", false, 2, db.ChatStateIdle)
+	e.add(t, "phone-old", true, 3, db.ChatStateArchived)
+	e.add(t, "text-old", false, 4, db.ChatStateArchived)
+
+	text, _ := e.page(t, core.ChatKindText, 2, "")
+	assert.Equal(t, []string{"text-1", "text-0"}, text)
+	phone, _ := e.page(t, core.ChatKindPhone, 10, "")
+	assert.Equal(t, []string{"phone-5", "phone-4", "phone-3", "phone-2", "phone-1", "phone-0"}, phone)
+	both, _ := e.page(t, core.ChatKindAny, 10, "")
+	assert.Equal(t, append(slices.Clone(phone), text...), both)
+
+	for kind, want := range map[core.ChatKind][2]int{core.ChatKindAny: {10, 2}, core.ChatKindText: {3, 1}, core.ChatKindPhone: {7, 1}} {
+		found, err := e.svc.SearchChats(e.ctx, connect.NewRequest(&pb.SearchChatsRequest{Query: "needle", Kind: kind}))
+		require.NoError(t, err)
+		assert.Len(t, found.Msg.GetChats(), want[0], "search %s", kind)
+		archived, err := e.svc.ListArchivedChats(e.ctx, connect.NewRequest(&pb.ListArchivedChatsRequest{Kind: kind}))
+		require.NoError(t, err)
+		assert.Len(t, archived.Msg.GetChats(), want[1], "archive %s", kind)
+		for _, c := range archived.Msg.GetChats() {
+			assert.True(t, kind == core.ChatKindAny || c.GetChat().GetPhoneChat() == (kind == core.ChatKindPhone))
+		}
+	}
+
+	unknown := core.ChatKind(9)
+	_, err := e.svc.ListChats(e.ctx, connect.NewRequest(&pb.ListChatsRequest{Kind: unknown}))
+	assert.True(t, svcerr.IsInvalidArgument(err), "%v", err)
+	_, err = e.svc.SearchChats(e.ctx, connect.NewRequest(&pb.SearchChatsRequest{Query: "needle", Kind: unknown}))
+	assert.True(t, svcerr.IsInvalidArgument(err), "%v", err)
+	_, err = e.svc.ListArchivedChats(e.ctx, connect.NewRequest(&pb.ListArchivedChatsRequest{Kind: unknown}))
+	assert.True(t, svcerr.IsInvalidArgument(err), "%v", err)
+}
+
+// Read page by page, the list holds every chat in its order, chats active at
+// the same moment included. One page that holds them all is the last.
+func TestListChats_Pages(t *testing.T) {
+	e := newPhoneListEnv(t)
+	for i := range 7 {
+		e.add(t, fmt.Sprintf("p-%d", i), true, 10*(i/2), db.ChatStateIdle) // pairs share a moment
+	}
+	all, next := e.page(t, core.ChatKindPhone, 7, "")
+	assert.Equal(t, []string{"p-6", "p-5", "p-4", "p-3", "p-2", "p-1", "p-0"}, all)
+	assert.Empty(t, next, "a page that holds them all is the last")
+
+	seen, token := e.page(t, core.ChatKindPhone, 3, "")
+	for pages := 1; token != ""; pages++ {
+		require.Less(t, pages, 10, "paging did not end")
+		var ids []string
+		ids, token = e.page(t, core.ChatKindPhone, 3, token)
+		seen = append(seen, ids...)
+	}
+	assert.Equal(t, all, seen[:7], "down to the least recently active")
+	assert.Equal(t, []string{"p-6"}, seen[7:], "then what may have moved since the first page")
+
+	for _, token := range []string{"nonsense", "ZG93bg", "c2lkZXdheXN8MHwwfHg"} {
+		_, err := e.svc.ListChats(e.ctx, connect.NewRequest(&pb.ListChatsRequest{PageToken: &token}))
+		assert.True(t, svcerr.IsInvalidArgument(err), "%q: %v", token, err)
+	}
+}
+
+// A chat that becomes active while the list is read leaves the pages still to
+// come. It is listed all the same, however often it moves, and so is a chat
+// started meanwhile.
+func TestListChats_PagesMissNoChatThatMoves(t *testing.T) {
+	e := newPhoneListEnv(t)
+	var want []string
+	for i := range 9 {
+		id := fmt.Sprintf("p-%d", i)
+		e.add(t, id, true, i, db.ChatStateIdle)
+		want = append(want, id)
+	}
+	seen := map[string]bool{}
+	read := func(token string) string {
+		ids, next := e.page(t, core.ChatKindPhone, 2, token)
+		for _, id := range ids {
+			seen[id] = true
+		}
+		return next
+	}
+	token := read("") // p-8, p-7
+	e.touch(t, "p-0", 60)
+	token = read(token) // p-6, p-5
+	e.touch(t, "p-1", 61)
+	e.add(t, "p-new", true, 62, db.ChatStateIdle)
+	want = append(want, "p-new")
+	for pages := 0; token != ""; pages++ {
+		require.Less(t, pages, 20, "paging did not end")
+		token = read(token)
+		if pages < 3 {
+			e.touch(t, "p-0", 63+pages) // and again
+		}
+	}
+	for _, id := range want {
+		assert.True(t, seen[id], "%s was missed", id)
+	}
+	assert.Len(t, seen, len(want))
+}

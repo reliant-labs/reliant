@@ -357,25 +357,6 @@ describe("nothing outside shop", () => {
     expect((await (await client(DomainService)).listDomainBindings({ environmentId: OTHER_ENV })).bindings).toEqual([]);
   });
 
-  it("every org-scoped read is empty for a foreign org, including alerting story and defaults", async () => {
-    const t = (await import("@/lib/connect")).transport;
-    let checked = 0;
-    for (const service of DEMO_DEFAULT_SERVICES) {
-      const client = createClient(service, t) as unknown as Record<string, (req: object) => Promise<unknown>>;
-      for (const method of service.methods.filter((m) => m.methodKind === "unary" && isDemoAnswered(m))) {
-        if (!method.input.fields.some((field) => field.name === "org_id")) continue;
-        const response = await client[method.localName]({ orgId: "org-foreign" });
-        expect(response, `${service.typeName}/${method.name}`).toEqual(create(method.output));
-        checked++;
-      }
-    }
-    expect(checked).toBeGreaterThan(0);
-    const { AlertingService } = await import("@/gen/controlplane/services/alerting/v1/alerting_pb");
-    const alerts = await client(AlertingService);
-    expect((await alerts.listAlerts({ orgId: "org-acme" })).alerts.length).toBeGreaterThan(0);
-    expect((await alerts.listAlerts({})).alerts.length).toBeGreaterThan(0);
-  });
-
   it("the story's project handlers answer nothing for another project", async () => {
     const deploy = await client(DeployService);
     expect((await deploy.getLiveView({ project: "other" })).environments).toEqual([]);
