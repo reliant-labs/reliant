@@ -24,6 +24,7 @@ import {
   type StartChatResponse,
   WorkflowState,
 } from "../../../gen/reliant/v1/chat_pb";
+import { LightToolClass, LightToolRunner, LightToolSchema, ListLightToolsResponseSchema } from "../../../gen/reliant/v1/light_tool_pb";
 import { ListApprovalsByChatResponseSchema } from "../../../gen/reliant/v1/approval_pb";
 import { ListPendingQuestionsResponseSchema } from "../../../gen/reliant/v1/question_pb";
 import { ResourceVisibility } from "../../../gen/reliant/v1/common_pb";
@@ -66,8 +67,9 @@ const { SpokenText } = await import("../SpokenMarker");
 const { VoiceMicButton } = await import("../VoiceMicButton");
 
 const CHAT = "voice-chat-1";
+const chatMade = () => create(StartChatResponseSchema, { chat: create(ChatSchema, { id: CHAT, title: "Voice call" }) });
 
-function harness(opts: { url?: string | null } = {}) {
+function harness(opts: { url?: string | null; light?: VoiceCallDeps["light"]; startChat?: () => Promise<StartChatResponse> } = {}) {
   const clock = { now: 0 };
   const audio = new FakeAudio(clock);
   const heard = { cues: 0 };
@@ -78,7 +80,7 @@ function harness(opts: { url?: string | null } = {}) {
   const appended: Array<{ chatId: string; turns: TranscriptTurnInput[] }> = [];
   const watched: string[] = [];
   const chat = {
-    startChat: vi.fn(async () => create(StartChatResponseSchema, { chat: create(ChatSchema, { id: CHAT, title: "Voice call" }) })),
+    startChat: vi.fn(async (_req: { projectId: string; orgId?: string }) => (opts.startChat ? opts.startChat() : chatMade())),
     sendMessage: vi.fn(async () => create(SendMessageResponseSchema, { chatId: CHAT })),
     listMessages: vi.fn(async () => create(ListMessagesResponseSchema, { messages: [] })),
     getToolResult: vi.fn(),
@@ -106,6 +108,8 @@ function harness(opts: { url?: string | null } = {}) {
       watched.push(chatId);
       return () => undefined;
     }),
+    orgId: () => "o1",
+    light: opts.light,
     thinkTag: "fast",
     generalOrg: () => "org-1",
     now: () => clock.now,
@@ -370,13 +374,16 @@ describe("the call UI", () => {
     await waitFor(() => expect(openChat).toHaveBeenCalledWith({ title: "Voice call", phoneChat: true }));
 
     view.show({ chatId: CHAT });
-    act(() => {
-      h.sockets[0].server(SESSION_EVENT);
-      h.sockets[0].server({ type: "ready" });
-    });
+    act(() => h.sockets[0].server(SESSION_EVENT));
+    // What is said from here on is kept, so it says so, but not that it listens: the answer still waits.
+    const status = screen.getByRole("status"); // one live region, so a screen reader is told of each change
+    expect(status).toHaveTextContent("Go ahead, connecting…");
+    expect(h.cues).toBe(0);
     await act(flush);
-    expect(screen.getByTestId("voice-call-status")).toHaveTextContent("Listening");
-    expect(h.cues).toBe(1); // and it sounds
+    act(() => h.sockets[0].server({ type: "ready" }));
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("Listening");
+    expect(h.cues).toBe(1); // once
     expect(screen.getByTestId("voice-elapsed")).toHaveTextContent("0:00");
     expect(screen.queryByTestId("voice-away-bar")).toBeNull();
 
@@ -387,6 +394,157 @@ describe("the call UI", () => {
     fireEvent.click(screen.getByTestId("voice-dismiss"));
     expect(screen.queryByTestId("voice-call-bar")).toBeNull();
     expect(screen.getByTestId("voice-mic-button")).toBeEnabled();
+  });
+
+  describe("a new chat that is still being created", () => {
+    const LIST = create(ListLightToolsResponseSchema, {
+      instructions: "<how>",
+      tools: [create(LightToolSchema, { name: "spawn", parametersJson: '{"type":"object"}', class: LightToolClass.ACTION, runner: LightToolRunner.CLIENT, withheldAfterUntrusted: true })],
+    });
+
+    async function calling() {
+      const waiting: Array<{ resolve: (r: StartChatResponse) => void; reject: (e: Error) => void }> = [];
+      const listLightTools = vi.fn(async (_req: unknown) => LIST);
+      const h = harness({ light: { listLightTools, runLightTool: vi.fn() } as unknown as VoiceCallDeps["light"], startChat: () => new Promise((resolve, reject) => waiting.push({ resolve, reject })) });
+      renderCall();
+      callFromPhone();
+      await act(flush);
+      const ws = h.sockets[0];
+      act(() => ws.server(SESSION_EVENT));
+      await act(flush);
+      await act(flush);
+      return { h, ws, waiting, listLightTools };
+    }
+    const settings = (ws: { json(): Array<Record<string, unknown>> }) => ws.json().filter((m) => m.type === "settings");
+    const say = (ws: { server(m: Record<string, unknown>): void }, turn: number, text: string) => act(() => ws.server({ type: "user_turn", turn_id: turn, text, eager: false }));
+
+    it("does not hold the call up: settings go with the tools of its project and organization, and what is said is saved in order, once, when it exists", async () => {
+      const { h, ws, waiting, listLightTools } = await calling();
+      expect(settings(ws)).toHaveLength(1);
+      expect(JSON.stringify(settings(ws)[0])).toContain("<how>");
+      expect(listLightTools.mock.calls).toEqual([[{ projectId: "p1", orgId: "o1" }, expect.anything()]]);
+      expect(h.chat.startChat.mock.calls[0][0]).toMatchObject({ projectId: "p1", orgId: "o1" });
+      expect(h.audience).not.toHaveBeenCalled();
+      act(() => ws.server({ type: "ready" }));
+      say(ws, 1, "First.");
+      say(ws, 2, "Second.");
+      await act(flush);
+      expect(h.appended).toEqual([]);
+      await act(async () => {
+        waiting[0].resolve(chatMade());
+        await flush();
+      });
+      await waitFor(() => expect(h.appended.flatMap((a) => a.turns.map((x) => x.text))).toEqual(["First.", "Second."]));
+      expect(h.appended.every((a) => a.chatId === CHAT)).toBe(true);
+      await act(() => useVoiceCallStore.getState().hangUp());
+      expect(h.appended.flatMap((a) => a.turns)).toHaveLength(2);
+      expect(settings(ws)).toHaveLength(1);
+    });
+
+    // Every order in which the chat, its tools and the voice server can answer; the chat may fail too.
+    const orders = [
+      ["chat", "tools", "session"], ["chat", "session", "tools"], ["tools", "chat", "session"],
+      ["tools", "session", "chat"], ["session", "chat", "tools"], ["session", "tools", "chat"],
+    ].flatMap((order) => [true, false].map((made) => ({ order, made, name: `${order.join(", ")}${made ? "" : " (the chat fails)"}` })));
+    it.each(orders)("whichever comes first, the server gets one settings with the tools: $name", async ({ order, made }) => {
+      let chat!: { resolve: (r: StartChatResponse) => void; reject: (e: Error) => void };
+      let tools!: (r: typeof LIST) => void;
+      const listLightTools = vi.fn((_req: unknown) => new Promise<typeof LIST>((resolve) => (tools = resolve)));
+      const h = harness({ light: { listLightTools, runLightTool: vi.fn() } as unknown as VoiceCallDeps["light"], startChat: () => new Promise((resolve, reject) => (chat = { resolve, reject })) });
+      renderCall();
+      callFromPhone();
+      await act(flush);
+      const ws = h.sockets[0];
+      const steps: Record<string, () => void> = {
+        chat: () => (made ? chat.resolve(chatMade()) : chat.reject(new Error("no machine"))),
+        tools: () => tools(LIST),
+        session: () => ws.server(SESSION_EVENT),
+      };
+      for (const step of order) {
+        await act(async () => {
+          steps[step]();
+          await flush();
+          await flush();
+        });
+      }
+      expect(settings(ws)).toHaveLength(1);
+      expect(JSON.stringify(settings(ws)[0])).toContain("<how>");
+      expect(listLightTools).toHaveBeenCalledTimes(1);
+      act(() => ws.server({ type: "ready" }));
+      say(ws, 1, "Hello.");
+      await act(() => useVoiceCallStore.getState().hangUp());
+      expect(h.appended.flatMap((x) => x.turns.map((t) => t.text))).toEqual(made ? ["Hello."] : []);
+      expect(!!useVoiceCallStore.getState().saveError).toBe(!made);
+    });
+
+    it("work asked for first is sent once, when the chat exists", async () => {
+      const { h, ws, waiting } = await calling();
+      act(() => ws.server({ type: "ready" }));
+      say(ws, 1, "Fix the build.");
+      act(() => ws.server({ type: "tool_call", turn_id: 1, id: "c1", name: "spawn", arguments: '{"prompt":"Fix the build"}' }));
+      await act(flush);
+      expect(h.chat.sendMessage).not.toHaveBeenCalled();
+      await act(async () => {
+        waiting[0].resolve(chatMade());
+        await flush();
+      });
+      await waitFor(() => expect(h.chat.sendMessage).toHaveBeenCalledTimes(1));
+      expect(h.appended.flatMap((a) => a.turns.map((x) => x.text))).toEqual(["Fix the build."]);
+    });
+
+    it("one that could not be created is said, starts no work, and Retry saving keeps what was said", async () => {
+      const { h, ws, waiting } = await calling();
+      act(() => ws.server({ type: "ready" }));
+      say(ws, 1, "Fix the build.");
+      act(() => ws.server({ type: "agent_done", turn_id: 1 }));
+      await act(async () => {
+        waiting[0].reject(new Error("no machine"));
+        await flush();
+      });
+      const told = () => ws.json().filter((m) => m.type === "narrate").map((m) => String(m.text));
+      expect(told()).toEqual([expect.stringContaining("could not create this call's chat")]);
+      expect(useVoiceCallStore.getState().chatError).toContain("no machine");
+      say(ws, 2, "Start it anyway.");
+      act(() => ws.server({ type: "tool_call", turn_id: 2, id: "c1", name: "spawn", arguments: '{"prompt":"Fix the build"}' }));
+      await act(flush);
+      await waitFor(() => expect(ws.json().find((m) => m.type === "tool_result")?.content).toContain("error"));
+      expect(h.chat.sendMessage).not.toHaveBeenCalled();
+      expect(told()).toHaveLength(1);
+      await act(() => useVoiceCallStore.getState().hangUp());
+      expect(useVoiceCallStore.getState().saveError).toBeTruthy();
+      const saving = useVoiceCallStore.getState().retrySave();
+      await act(flush);
+      await act(async () => {
+        waiting[1].resolve(chatMade());
+        await saving;
+      });
+      expect(h.appended.flatMap((a) => a.turns.map((x) => x.text))).toEqual(["Fix the build.", "Start it anyway."]);
+    });
+
+    it("one that fails before the server is ready is said once it is", async () => {
+      const { ws, waiting } = await calling();
+      await act(async () => {
+        waiting[0].reject(new Error("no machine"));
+        await flush();
+      });
+      expect(ws.json().some((m) => m.type === "narrate")).toBe(false);
+      act(() => ws.server({ type: "ready" }));
+      expect(ws.json().filter((m) => m.type === "narrate")).toHaveLength(1);
+    });
+
+    it.each([["Note this."], []])("hanging up first: what was said is saved once it exists (%s)", async (...said: string[]) => {
+      const { h, ws, waiting } = await calling();
+      act(() => ws.server({ type: "ready" }));
+      said.forEach((text, i) => say(ws, i + 1, text));
+      const over = useVoiceCallStore.getState().hangUp();
+      await act(flush);
+      await act(async () => {
+        waiting[0].resolve(chatMade());
+        await over;
+      });
+      expect(h.appended.flatMap((a) => a.turns.map((x) => x.text))).toEqual(said);
+      expect(useVoiceCallStore.getState()).toMatchObject({ phase: "ended", chatId: CHAT, saveError: null });
+    });
   });
 
   it("from a phone chat, Call again continues it: no new chat, and the front agent hears the earlier turns", async () => {

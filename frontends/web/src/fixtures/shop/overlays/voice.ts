@@ -25,10 +25,10 @@ import {
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import { LightToolClass, LightToolRunner, LightToolService } from "@/gen/reliant/v1/light_tool_pb";
 import { SharingService } from "@/gen/reliant/v1/sharing_pb";
-import { ChatStreamEventSchema, ChatUpdateType, type ChatStreamEvent, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
+import { ChatStreamEventSchema, ChatUpdateType, UserStreamEventSchema, UserUpdateType, type ChatStreamEvent, type StreamChatUpdatesRequest, type UserStreamEvent } from "@/gen/reliant/v1/streaming_pb";
 
 import { chatHandlers } from "../handlers/reliant/chats";
-import { chatStreamEvents } from "../handlers/reliant/streaming";
+import { chatStreamEvents, untilAborted, userStreamEvents } from "../handlers/reliant/streaming";
 import { serve } from "../handlers/serve";
 import { MINUTE, demoNow } from "../shopStory";
 import { CHAT_IDS, chat, workflowIdOf } from "../workspace";
@@ -44,6 +44,8 @@ export function voiceChatPack() {
   const messages: Message[] = [];
   const open = new Map<(e: ChatStreamEvent) => void, string>();
   let spawned = false;
+  let startedWork = () => {};
+  const working = new Promise<void>((resolve) => (startedWork = resolve));
   let approving = false;
   let sequence = 0;
 
@@ -86,7 +88,7 @@ export function voiceChatPack() {
   const text = (content: string): Block => ({ type: ContentBlockType.TEXT, content });
 
   const voiceChat = () =>
-    chat({ id: VOICE_CHAT_ID, title: "Voice call · Nov 18, 3:30 PM", phoneChat: true, activity: ChatActivity.IDLE, workflowState: WorkflowState.STOPPED, ago: MINUTE });
+    chat({ id: VOICE_CHAT_ID, title: "Voice call · Nov 18, 3:30 PM", phoneChat: true, activity: spawned ? ChatActivity.RUNNING : ChatActivity.IDLE, workflowState: spawned ? WorkflowState.ACTIVE : WorkflowState.STOPPED, ago: MINUTE });
   /** The calls before this one: ListChats' kind PHONE, and no other list. */
   const earlierCalls = () => [
     chat({ id: "shop-call-rate-limits", title: "Rate limits on checkout", phoneChat: true, activity: ChatActivity.RUNNING, workflowState: WorkflowState.ACTIVE, workingThreads: 1, ago: 4 * 60 * MINUTE }),
@@ -144,6 +146,7 @@ export function voiceChatPack() {
         add(MessageRole.USER, [text(content)]);
         if (content.includes("`spawn`")) {
           spawned = true;
+          startedWork();
           add(MessageRole.ASSISTANT, [
             { type: ContentBlockType.TOOL_CALL, toolCallId: "vo1", toolName: "spawn", input: JSON.stringify({ title: AGENT_TITLE, preset: "general", prompt: "Write a test for expired discount codes." }), childWorkflowId: AGENT },
             { type: ContentBlockType.TOOL_RESULT, toolCallId: "vo1", toolName: "spawn", content: `Spawned "${AGENT_TITLE}" as agent_id: ${AGENT} (status: running)`, isError: false },
@@ -159,6 +162,11 @@ export function voiceChatPack() {
           emit(ChatUpdateType.APPROVAL, a.id, { id: a.id, chat_id: a.chatId, approval_type: "workflow_step", entity_id: a.entityId, workflow_id: a.workflowId, thread_id: a.threadId, title: a.title, status: "pending", created_at: a.createdAt });
         }
         return { chatId: VOICE_CHAT_ID };
+      },
+      pauseChat: (req) => {
+        const page = window as { __paused?: string[] };
+        page.__paused = [...(page.__paused ?? []), req.chatId];
+        return {};
       },
       appendVoiceTranscript: (req) => {
         // A page that sets this plays a server that cannot save.
@@ -234,5 +242,14 @@ export function voiceChatPack() {
       open.delete(push);
     }
   }
-  return { scenario, stream };
+
+  /** The user's own stream: once the call starts a sub-agent, that its chat is at work. */
+  async function* userStream(ctx: { signal?: AbortSignal } | undefined): AsyncGenerator<UserStreamEvent> {
+    yield* userStreamEvents();
+    await Promise.race([working, untilAborted(ctx?.signal)]);
+    const update = { id: "sc-vo-u1", sequenceNumber: 11n, chatId: VOICE_CHAT_ID, updateType: UserUpdateType.CHAT_ACTIVITY_CHANGED, entityId: VOICE_CHAT_ID, dataJson: JSON.stringify({ chat_id: VOICE_CHAT_ID, activity: ChatActivity.RUNNING, working_threads: 1 }), createdAt: new Date(demoNow()).toISOString() };
+    yield create(UserStreamEventSchema, { event: { case: "updates", value: { updates: [update], latestSequence: 11n } } });
+    await untilAborted(ctx?.signal);
+  }
+  return { scenario, stream, userStream };
 }
