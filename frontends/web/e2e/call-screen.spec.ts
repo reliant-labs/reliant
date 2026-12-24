@@ -62,6 +62,17 @@ const hangUp = (page: Page) => page.getByTestId('voice-hang-up');
 const settled = (page: Page) =>
   page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))).then(() => undefined));
 
+/** The transcript is at its end and has stopped growing: its rows are measured, and the page has followed them. */
+const atRest = (page: Page) =>
+  page.waitForFunction(() => {
+    const w = window as unknown as { __rest?: { size: string; since: number } };
+    const el = document.querySelector('[data-context="transcript"]')!;
+    const size = `${el.scrollHeight}/${el.clientHeight}`;
+    const end = el.scrollHeight - el.clientHeight - el.scrollTop <= 4;
+    if (!end || w.__rest?.size !== size) w.__rest = { size: end ? size : '', since: 0 };
+    return w.__rest!.since++ >= 10;
+  }, undefined, { polling: 'raf', timeout: 10_000 });
+
 /** The page has drawn itself `count` more times. */
 const frames = (page: Page, count: number) =>
   page.evaluate(async (n) => {
@@ -201,9 +212,9 @@ for (const [name, theme, use] of SIZES) {
       await shot('07-long');
       const transcript = page.locator('[data-context="transcript"]');
       const down = page.getByRole('button', { name: /scroll to bottom/i });
-      // The page has followed the last line to the end; before that no one could be reading it.
+      // A script's scroll says nothing of a reader, and is taken back while the rows are still being measured. "scrolling up" below has the reader's own.
       await settled(page);
-      await expect.poll(() => transcript.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(4);
+      await atRest(page);
       await transcript.evaluate((el) => el.scrollTo(0, 0));
       await expect(page.getByTestId('call-line').filter({ hasText: 'Does checkout handle' })).toBeVisible();
       await expect(down).toBeVisible();
@@ -480,7 +491,7 @@ for (const [name, theme, use] of SIZES) {
   });
 }
 
-for (const moment of ['with the mouse wheel', 'in the frame before a new line', 'in the frame of a new line', 'in the frame a line grows'] as const) {
+for (const moment of ['with the mouse wheel', 'in the frame before a new line', 'in the frame of a new line', 'in the frame a line grows', 'before the page has followed the end', 'by touch before the page has followed the end'] as const) {
   test(`scrolling up ${moment} keeps the reader's place`, async ({ page }) => {
     await call(page, 'light');
     await session(page);
@@ -500,7 +511,9 @@ for (const moment of ['with the mouse wheel', 'in the frame before a new line', 
       await page.mouse.wheel(0, -5000);
     } else await transcript.evaluate((el, when) => {
       const up = () => {
-        el.dispatchEvent(new WheelEvent('wheel', { deltaY: -5000, bubbles: true }));
+        if (when.startsWith('by touch')) {
+          for (const [type, clientY] of [['touchstart', 100], ['touchmove', 400]] as const) el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: [new Touch({ identifier: 1, target: el, clientX: 50, clientY })] }));
+        } else el.dispatchEvent(new WheelEvent('wheel', { deltaY: -5000, bubbles: true }));
         el.scrollTo(0, 0);
       };
       const grown = new MutationObserver(() => {
@@ -511,6 +524,11 @@ for (const moment of ['with the mouse wheel', 'in the frame before a new line', 
       if (when === 'in the frame before a new line') {
         up();
         says();
+      } else if (when.endsWith('before the page has followed the end')) {
+        // The words get less room, as when the rings or a card take it: the end is further down at once.
+        el.style.maxHeight = `${el.clientHeight - 150}px`;
+        if (el.scrollHeight - el.clientHeight - el.scrollTop < 100) throw new Error('the page is not behind');
+        up();
       } else {
         // The transcript's new height is written, and nothing has been drawn yet.
         grown.observe(el.firstElementChild!, { attributes: true, attributeFilter: ['style'] });
