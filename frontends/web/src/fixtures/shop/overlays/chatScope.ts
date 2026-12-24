@@ -19,7 +19,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 
-import { ChatService } from "@/gen/reliant/v1/chat_pb";
+import { ChatKindFilter, ChatService } from "@/gen/reliant/v1/chat_pb";
 import { ProjectGroupMembership, ProjectGroupService } from "@/gen/reliant/v1/project_group_pb";
 import { ProjectInstallState, ProjectSchema, ProjectService, ProjectWithAppsSchema, type Project } from "@/gen/reliant/v1/project_pb";
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
@@ -110,6 +110,7 @@ export function chatScopeHandlers() {
       // heading's `+` starts a chat on the group. A group's lens reads its
       // chats by group (ListChatsRequest.project_group_id).
       listChats: (req) => {
+        if (req.kind === ChatKindFilter.PHONE) return { chats: [], total: 0, lastUserUpdateSequence: 10n, mainWorktrees: [] };
         const wanted = new Set([req.projectId, ...req.projectIds].filter(Boolean));
         const list = scopedChats().filter((c) =>
           req.projectGroupId ? c.projectGroupId === req.projectGroupId : !wanted.size || wanted.has(c.projectId),

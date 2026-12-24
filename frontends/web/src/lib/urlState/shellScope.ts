@@ -337,3 +337,12 @@ export const contextProjectDefault = createTabDefault<string>({
   },
   ...stringCodec,
 });
+
+/** This tab's last choice of project for a call, else the last in any tab (components/Phone/usePhoneCall). */
+export const phoneProjectDefault = createTabDefault<string>({
+  key: () => {
+    const user = userKey();
+    return user ? `${user}.phoneProject` : null;
+  },
+  ...stringCodec,
+});

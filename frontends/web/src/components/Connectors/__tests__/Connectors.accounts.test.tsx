@@ -176,6 +176,27 @@ describe("Connectors: adding an account", () => {
     }
   });
 
+  it.each([
+    ["github", "GitHub"],
+    ["linear", "Linear"],
+  ])("can connect %s with only its recommended MCP server installed", async (id, displayName) => {
+    const bridge = desktopBridge();
+    serve({
+      integrations: [{ id, displayName, methods: [oauth], connectionParams: [] }],
+      servers: [{ name: `work-${id}`, recommendedName: id, enabled: true, connected: true, healthy: true }],
+      handlers,
+    });
+    renderPage();
+    expect(await row(id)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: `Connect ${displayName}` }));
+    await userEvent.click(await screen.findByRole("button", { name: `Continue to ${displayName}` }));
+
+    await waitFor(() =>
+      expect(rpc.startOAuth).toHaveBeenCalledWith(expect.objectContaining({ integrationId: id, redirectAfter: "/connectors" })),
+    );
+    expect(bridge.openExternal).toHaveBeenCalledWith("https://slack.com/oauth/v2/authorize?state=s");
+  });
+
   it("offers no accounts when the deployment lists no integrations", async () => {
     serve({ handlers });
     renderPage();

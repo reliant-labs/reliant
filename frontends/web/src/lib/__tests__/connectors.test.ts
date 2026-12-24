@@ -203,7 +203,7 @@ describe("one entry per service", () => {
 
     const set = buildConnectors(input({ integrations: live, servers: [server("linear", { recommendedName: "linear" })] }));
     expect(keys(set.connectors)).toEqual(["linear"]);
-    expect(keys(set.add.accounts)).not.toContain("account:linear");
+    expect(keys(set.add.accounts)).toContain("account:linear");
   });
 
   it("keeps a connection's row when its integration is no longer available", () => {

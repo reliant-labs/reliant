@@ -528,8 +528,9 @@ export function buildConnectors(input: ConnectorsInput): ConnectorsModel {
     }
   }
 
+  // Installing a service's MCP server does not connect its account.
   const accounts: AddEntry[] = connectable
-    .filter((i) => offered.has(i.id) && !isConnected(i.id) && !serversOfService.has(i.id))
+    .filter((i) => offered.has(i.id) && !isConnected(i.id))
     .sort(byAccountOrder)
     .map((integration) => {
       const mcpEntry = otherWayOf.get(integration.id);

@@ -414,11 +414,11 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
     }),
   /** A voice call to place with writes on: its chat, made by StartChat and streamed as it grows (overlays/voice.ts). */
   "chat-voice": () => {
-    const { scenario, stream } = voiceChatPack();
+    const { scenario, stream, userStream } = voiceChatPack();
     return defineFixturePack({
       name: "chat-voice",
       scenario,
-      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(req, ctx) }),
+      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(req, ctx), streamUserUpdates: (_req, ctx) => userStream(ctx) }),
     });
   },
   /** The same chat, its open wait degraded: GitHub needs reconnecting to keep checking. */

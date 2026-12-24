@@ -147,6 +147,11 @@ export function inboxPath(ctx?: PathContext): string {
   return withOrg("/inbox", ctx);
 }
 
+/** Voice calls: start one, and every chat a call began. */
+export function phonePath(ctx?: PathContext): string {
+  return withOrg("/phone", ctx);
+}
+
 /** A GTM page (components/Gtm): Needs response, Strategies (with the strategy library), Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. */
 export type GtmPage = "inbox" | "strategy" | "campaigns" | "calendar" | "events" | "channels" | "positioning" | "signals" | "settings";
 
@@ -453,6 +458,10 @@ export function mobileWorkflowPath(workflowName: Segment): string {
 
 export function mobileInboxPath(): string {
   return "/m/inbox";
+}
+
+export function mobilePhonePath(): string {
+  return "/m/phone";
 }
 
 export function mobileRunsPath(): string {

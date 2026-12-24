@@ -67,6 +67,8 @@ const chats: Array<Record<string, unknown>> = ["chat-1", "chat-2", "chat-3"].map
 // sidebar's effects on every render.
 const NO_MAIN_WORKTREES: never[] = [];
 
+vi.mock("../../Phone/PhoneNavItem", () => ({ PhoneNavItem: () => null }));
+vi.mock("../../../hooks/phone-queries", () => ({ usePhoneNeedsYou: () => 0 }));
 vi.mock("../../../hooks/chat-queries", () => ({
   useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
