@@ -79,6 +79,9 @@ const OWN_CHAT_TOOL = "read_chat";
 const IN_SHARED_CHAT =
   "Not looked up: other people can read this chat, and what you say is saved in it. Tell the user you cannot look at that in a shared chat, and that a private call can: they can start one from a new chat.";
 
+/** Added to the server's words when only this app could not tell who reads the chat: the server's know nothing of tools it dropped. */
+const AUDIENCE_UNKNOWN =
+  "Reliant could not check who else can read this chat, so on this call you cannot look at the user's email, calendar, Slack, Inbox or other chats. Asked for one, say that, and that a new call checks again.";
 const CHAT_NOT_YET = "Not done: this call's chat is still being created. Tell the user it is not done yet and that they can ask again in a moment.";
 const CHAT_FAILED = "Not done: this call's chat could not be created, so nothing can be looked up, saved or started on this call. Tell the user so, and that a new call may work.";
 const MAY_BE_DONE = "Not confirmed: it may have been done. Do not do it again; tell the user you could not confirm it.";
@@ -261,7 +264,9 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
       }
       const [res, others] = await Promise.all([list(), inTime(opts.shared())]);
       listedShared = others === true;
-      return adopt(res, others !== false); // not known counts as shared
+      const offer = adopt(res, others !== false); // not known counts as shared
+      const unsaid = others === null && offer.instructions && !res!.seenByOthers;
+      return unsaid ? { ...offer, instructions: `${offer.instructions}\n\n${AUDIENCE_UNKNOWN}` } : offer;
     },
     async run(name, argsJson) {
       const tool = tools.get(name);
