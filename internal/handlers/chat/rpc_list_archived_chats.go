@@ -35,7 +35,10 @@ func (s *Service) ListArchivedChats(
 ) (*connect.Response[reliantv1.ListArchivedChatsResponse], error) {
 	userID := auth.MustGetUserID(ctx)
 
-	var page db.ArchivedChatPage
+	if err := validChatKind(req.Msg.GetKind()); err != nil {
+		return nil, err
+	}
+	page := db.ArchivedChatPage{Kind: req.Msg.GetKind()}
 	if size, token := req.Msg.GetPageSize(), req.Msg.GetPageToken(); size > 0 || token != "" {
 		page.Limit = min(int(size), maxArchivedChatsPageSize)
 		if page.Limit <= 0 {

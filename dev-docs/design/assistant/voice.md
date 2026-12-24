@@ -357,6 +357,78 @@ ordinary chat leaves those too.
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
 
+#### Phone chats
+
+The server keeps which chats are calls: `chats.phone_chat`, `phone_chat` on the
+`Chat` and `StartChatRequest` messages. It is set when the chat is created and
+never changes. A branch of a phone chat, and a copy of one into a project, are
+text chats.
+
+- **Apps from before the field** are known by the bootstrap: a new chat whose
+  only message is exactly that text is a phone chat
+  (`core.PhoneChatOpening`, which must stay the app's text). The same sentence
+  said later, or beside anything else, marks nothing.
+- **Chats from before the column** are marked by the api-server
+  (`PhoneChatMarking`): one pass when a server starts and one an hour later,
+  500 chats a statement, one replica at a time. It takes a chat the person
+  started whose start and whose first message are both exactly the bootstrap.
+  Every deploy repeats it, which is how calls that a server of the previous
+  release creates during a rollout, or after a rollback, get their mark.
+- **Lists** take a `kind`: text, phone, or both when it is not set
+  (`ListChats`, `SearchChats`, `ListArchivedChats`).
+- **`ListChats` pages** with `page_token`: from the most recently active chat to
+  the least, then the chats active since the first page was read, oldest activity
+  first. A chat that moves while the list is read is therefore never missed, and
+  can come twice: keep the later copy. There is no total count. A token names
+  only chats the caller may read. When the membership of an organization cannot be
+  checked, the page fails as unavailable: ask for the same page again.
+
+#### Marking rollout check and recovery
+
+Before promoting the first release with marking, record the currently applied
+release/digest and rollout start time. After applying the additive migration,
+but before rolling API replicas, export `SELECT id FROM chats WHERE phone_chat
+ORDER BY id` to a restricted operator audit file (the initial migration's default
+is false, so the first baseline is empty). Retain that baseline until both passes
+have been checked; it prevents recovery from clearing existing marks. Do not put
+chat identifiers or transcripts in public rollout notes.
+
+After startup and again after one hour, check the api-server logs for
+`phone chat marking pass` (including its `marked` count), and for
+`phone chat marking pass failed` or `phone chat marking: taking the lock failed`.
+Compare the marked set with the baseline: inspect newly marked pre-rollout chats'
+`chat.start` payloads and first root-thread messages. They must have exactly one
+start message, zero start attachments, the exact `core.PhoneChatOpening` prompt,
+and exactly one text block containing that bootstrap in the first user message.
+Check known bootstrap-plus-attachment and multi-message starts remain text, and
+check phone/text ListChats results as their owner. Explicit `phone_chat` starts
+are valid independently of the legacy detector; do not clear those marks.
+
+Measure database CPU, read/write I/O, statement duration and lock waits alongside
+API latency/error rates against the ten minutes before rollout, for both passes.
+Use `pg_stat_activity` to inspect active `WITH batch AS MATERIALIZED` marking
+statements and their `query_start`, `wait_event_type` and `wait_event`. Stop the
+rollout on any false positive, marking error, a marking statement blocked for
+30 seconds, or database CPU/API p95 sustained above twice baseline for five
+minutes. Record both pass counts and the measured impact, not just that the
+server started. Missing completion is not a successful check.
+
+**Disable and recover:** there is no runtime marking switch. Roll back all API
+replicas to the recorded pre-marking release/digest, and verify no marking
+statement remains active before repairing rows. This disables both the startup
+and hour-later passes; restarting a marking-enabled binary does not. Leave the
+additive column/index/view migrations applied. With an authorized database
+operator, assemble a reviewed list of false-positive IDs from the newly marked
+set, excluding baseline IDs and genuine explicit phone starts (including starts
+during rollout). In a transaction, lock and inspect just those chats with
+`SELECT id, phone_chat FROM chats WHERE id IN (<confirmed IDs>) FOR UPDATE`,
+then `UPDATE chats SET phone_chat = false WHERE id IN (<confirmed IDs>) AND
+phone_chat RETURNING id`; verify the returned IDs match the approved list before
+COMMIT (otherwise ROLLBACK). Never clear every mark or derive the repair list
+from titles. Recheck phone/text lists and database load. Keep marking disabled
+until its predicate is fixed and the reviewed cases pass; a binary rollback by
+itself does not undo persisted marks.
+
 ### A call in an ordinary chat
 
 **Not offered for now.** Nothing in the app starts one: the mic in an ordinary

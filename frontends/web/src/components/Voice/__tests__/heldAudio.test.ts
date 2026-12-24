@@ -29,6 +29,18 @@ describe("withoutLongSilence", () => {
     expect(withoutLongSilence(held)).toEqual([]);
   });
 
+  it.each([
+    ["one quiet speech frame", [frame(0.01)]],
+    ["a short quiet utterance without room samples", frames(640, (i) => 0.01 + 0.0005 * Math.sin(i))],
+    ["a longer ambiguous utterance", frames(1_920, () => 0.008)],
+  ])("keeps %s rather than learning its noise floor from speech", (_what, held) => {
+    expect(withoutLongSilence(held)).toEqual(held);
+  });
+
+  it.each([0, 0.0008])("still discards short unambiguous silence at RMS %s", (rms) => {
+    expect(withoutLongSilence([frame(rms)])).toEqual([]);
+  });
+
   it("silence, then speech: the speech whole, with a third of a second before it", () => {
     const words = speech(2_000);
     const held = [...room(5_500), ...words];

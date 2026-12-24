@@ -161,6 +161,19 @@ describe("VoiceSession", () => {
       expect(heard(ws)).toEqual([1, 2, 3, 4]);
     });
 
+    it.each([1, 8])("delivers %s quiet speech frames without room samples across ready, once and in order", async (count) => {
+      const t = setup();
+      const ws = await taken(t);
+      const quietWord = (n: number) => t.audio.onFrame?.({ pcm: new Int16Array(1024).fill(n).buffer, rms: 0.01 + 0.0005 * Math.sin(n), at: n * 64 });
+      for (let n = 1; n <= count; n++) quietWord(n);
+      expect(heard(ws)).toEqual([]);
+      ws.server({ type: "ready" });
+      quietWord(count + 1);
+      expect(heard(ws)).toEqual(Array.from({ length: count + 1 }, (_, i) => i + 1));
+      ws.server({ type: "ready" });
+      expect(heard(ws)).toEqual(Array.from({ length: count + 1 }, (_, i) => i + 1));
+    });
+
     it("the first words, said while it still says Connecting, are kept too", async () => {
       const t = setup();
       await t.session.start();
