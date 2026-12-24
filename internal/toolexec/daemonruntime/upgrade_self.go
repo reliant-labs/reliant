@@ -794,18 +794,15 @@ func (d *daemonClient) exitForSwap(ctx context.Context) {
 	_, _, poll, _ := u.durations()
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
-	limit := time.NewTimer(swapCommandWait)
-	defer limit.Stop()
-	for !u.seal(false) {
+	for limit := u.clock().Add(swapCommandWait); !u.seal(!u.clock().Before(limit)); {
+		if u.onPoll != nil {
+			u.onPoll()
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-limit.C:
-			u.seal(true)
 		case <-ticker.C:
-			continue
 		}
-		break
 	}
 	if ctx.Err() != nil {
 		return
