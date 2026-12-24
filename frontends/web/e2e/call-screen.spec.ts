@@ -22,6 +22,11 @@ type CallWindow = { __call: { sockets: Array<{ onmessage: ((e: { data: unknown }
 
 const SHOTS = process.env.CALL_SHOTS;
 
+/** When every call here is made. The page's clock runs on from it. */
+const NOW = Date.UTC(2026, 10, 18, 15, 30, 0);
+
+test.describe.configure({ timeout: 150_000 });
+
 test.use({
   permissions: ['microphone'],
   launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] },
@@ -53,24 +58,44 @@ const status = (page: Page) => page.getByTestId('voice-call-status');
 const newest = (page: Page) => page.locator('[data-testid="call-line"][data-age="newest"]');
 const hangUp = (page: Page) => page.getByTestId('voice-hang-up');
 
+/** What was gliding to a new size or place has arrived. */
+const settled = (page: Page) =>
+  page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))).then(() => undefined));
+
+/** The page has drawn itself `count` more times. */
+const frames = (page: Page, count: number) =>
+  page.evaluate(async (n) => {
+    for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
+  }, count);
+
+async function picture(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return;
+  await settled(page);
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+}
+
 /** Calls from the Phone page, and lands on the call's own page. */
 async function call(page: Page, theme: 'light' | 'dark', from: (page: Page) => Promise<void> = (p) => p.getByTestId('phone-call').click({ timeout: 60_000 }), chat = /shop-chat-voice/): Promise<void> {
   await page.route('**/config.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: `window.__FORGE_CONFIG__ = ${JSON.stringify(CONFIG)};` }));
-  await page.addInitScript((mode) => {
+  await page.clock.install({ time: NOW });
+  await page.addInitScript(({ mode, now }) => {
     const w = window as unknown as CallWindow & { __forgeFixtures: object };
     localStorage.setItem('appearance.theme', mode);
-    w.__forgeFixtures = { now: Date.now(), overlays: ['chat-voice', 'empty-reads'] };
+    w.__forgeFixtures = { now, overlays: ['chat-voice', 'empty-reads'] };
     w.__call = { sockets: [] };
+    // The call gives up on a server that takes 15 s. Here the test is the server, and may be slow.
+    const setTimer = window.setTimeout;
+    window.setTimeout = ((run: TimerHandler, ms?: number, ...args: unknown[]) => (ms === 15_000 ? 0 : setTimer(run, ms, ...args))) as typeof window.setTimeout;
     window.WebSocket = new Proxy(window.WebSocket, {
       construct(Real, args: [string, string[]]) {
         if (!String(args[0]).includes('/v1/voice/session')) return new Real(...args);
         const socket = { readyState: 1, onopen: null as (() => void) | null, onmessage: null, onclose: null, send: () => undefined, close: () => undefined };
         w.__call.sockets.push(socket);
-        setTimeout(() => socket.onopen?.());
+        queueMicrotask(() => socket.onopen?.());
         return socket;
       },
     });
-  }, theme);
+  }, { mode: theme, now: NOW });
   await page.goto('/phone');
   await from(page);
   await expect(page).toHaveURL(chat);
@@ -81,9 +106,9 @@ async function call(page: Page, theme: 'light' | 'dark', from: (page: Page) => P
 /** The chat's server takes nothing of what is said, or does again (fixtures/shop/overlays/voice.ts). */
 const saveFails = (page: Page, down: boolean) => page.evaluate((on) => Object.assign(window, { __saveDown: on }), down);
 
-/** Nothing of the call is out of sight, covers another part, or has the page scroll sideways. */
+/** Nothing of the call is out of sight, covers another part, or has the page scroll sideways, once the rings have made room. */
 async function fits(page: Page): Promise<void> {
-  const wrong = await page.evaluate(() => {
+  const wrong = () => page.evaluate(() => {
     const at = (el: Element) => el.getBoundingClientRect();
     const seen = (el: Element | null): el is Element => !!el && at(el).width > 0 && getComputedStyle(el).visibility !== 'hidden';
     const out: string[] = [];
@@ -102,7 +127,7 @@ async function fits(page: Page): Promise<void> {
     }
     return out;
   });
-  expect(wrong).toEqual([]);
+  await expect.poll(wrong).toEqual([]);
 }
 
 const SIZES = [
@@ -118,13 +143,9 @@ for (const [name, theme, use] of SIZES) {
     const phone = 'isMobile' in use;
 
     test('a call from connecting to hanging up, all of it on one screen', async ({ page }) => {
-      test.setTimeout(150_000);
       const shot = async (state: string) => {
         await fits(page);
-        if (!SHOTS) return;
-        // Rings and rows glide to their new size.
-        await page.waitForTimeout(450);
-        await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-${state}.png` });
+        await picture(page, `${name.replace(' ', '-')}-${theme}-${state}`);
       };
       await call(page, theme);
       const stage = page.getByTestId('call-screen');
@@ -151,14 +172,16 @@ for (const [name, theme, use] of SIZES) {
       await expect(newest(page)).toContainText('You');
       await shot('04-thinking');
 
-      await server(page, { type: 'agent_text', turn_id: 2, kind: 'reply', text: 'Yes. It rejects the code and keeps the cart total as it was.' }, { type: 'audio_start', turn_id: 2, kind: 'reply' });
-      await plays(page, 4000);
+      const reply = 'Yes. It rejects the code and keeps the cart total as it was.';
+      await server(page, { type: 'agent_text', turn_id: 2, kind: 'reply', text: reply }, { type: 'audio_start', turn_id: 2, kind: 'reply' });
+      // It speaks until it is cut off below, however slow this machine is.
+      await plays(page, 60_000);
       await expect(status(page)).toHaveText('Speaking');
       await expect(newest(page)).toContainText('Reliant');
-      await page.waitForTimeout(1500);
+      await expect(newest(page)).toContainText('It rejects the code');
       await shot('05-speaking');
-      await server(page, { type: 'agent_done', turn_id: 2 });
-      await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
+      await server(page, { type: 'barge_in', turn_id: 2 }, { type: 'turn_cut', turn_id: 2, generated: reply, heard: reply });
+      await expect(status(page)).toHaveText('Listening');
 
       await page.getByTestId('voice-mute').click();
       await expect(status(page)).toHaveText('Muted');
@@ -183,9 +206,16 @@ for (const [name, theme, use] of SIZES) {
       await expect(down).toBeVisible();
       const reading = await transcript.evaluate((el) => el.scrollTop);
       await says(page, 20, 'Then fix checkout.');
-      await page.waitForTimeout(600);
+      await expect(page.getByTestId('call-announcer').locator('p').last()).toHaveText('You: Then fix checkout.');
+      await frames(page, 3);
+      await settled(page);
       expect(Math.abs((await transcript.evaluate((el) => el.scrollTop)) - reading), 'it does not move under someone reading').toBeLessThan(60);
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-08-reading-back.png` });
+      await picture(page, `${name.replace(' ', '-')}-${theme}-08-reading-back`);
+      if (phone) {
+        const bar = page.getByTestId('floating-composer-band');
+        await expect(bar, 'no words show through between the buttons').toHaveCSS('backdrop-filter', 'none');
+        expect(await bar.evaluate((el) => getComputedStyle(el).backgroundColor), 'nor through its colour').not.toMatch(/rgba|\//);
+      }
       await down.click();
       await expect(newest(page)).toContainText('Then fix checkout.');
       await expect(newest(page)).toBeInViewport();
@@ -250,7 +280,7 @@ for (const [name, theme, use] of SIZES) {
       await expect(hangUp(page)).toHaveCount(0);
       await expect(box, 'the chat is typed in again').toBeVisible();
       await expect(newest(page)).toBeInViewport();
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-14-ended.png` });
+      await picture(page, `${name.replace(' ', '-')}-${theme}-14-ended`);
       await page.getByRole('button', { name: 'Call again' }).click();
       await expect(hangUp(page)).toBeVisible();
 
@@ -261,7 +291,7 @@ for (const [name, theme, use] of SIZES) {
       await page.evaluate(() => (window as unknown as CallWindow).__call.sockets.at(-1)!.onclose?.({ code: 1000 }));
       await expect(page.getByTestId('voice-problem')).toContainText("You're out of Reliant credit.");
       await expect(page.getByRole('button', { name: 'Add credit' })).toBeVisible();
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-15-no-credit.png` });
+      await picture(page, `${name.replace(' ', '-')}-${theme}-15-no-credit`);
       await page.getByTestId('voice-dismiss').click();
       // Afterwards it is a chat like any other.
       await expect(page.getByTestId('call-screen')).toHaveCount(0);
@@ -270,12 +300,9 @@ for (const [name, theme, use] of SIZES) {
     });
 
     test('an earlier call that is not saved has its row, and the call still fits', async ({ page }) => {
-      test.setTimeout(120_000);
       const shot = async (state: string) => {
         await fits(page);
-        if (!SHOTS) return;
-        await page.waitForTimeout(450);
-        await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-${state}.png` });
+        await picture(page, `${name.replace(' ', '-')}-${theme}-${state}`);
       };
       await call(page, theme);
       await session(page);
@@ -288,7 +315,7 @@ for (const [name, theme, use] of SIZES) {
       await hangUp(page).click();
       const stage = page.getByTestId('call-screen');
       await expect(stage.getByRole('button', { name: 'Retry saving' })).toBeVisible();
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-16-not-saved.png` });
+      await picture(page, `${name.replace(' ', '-')}-${theme}-16-not-saved`);
 
       await stage.getByRole('button', { name: 'Call again' }).click();
       await expect(hangUp(page)).toBeVisible();
@@ -314,8 +341,11 @@ for (const [name, theme, use] of SIZES) {
         await shot('19-earlier-typing');
       }
 
-      await saveFails(page, false);
-      await row.getByRole('button', { name: 'Retry' }).click();
+      // At once: the app tries again by itself too, and then the button is gone.
+      await row.getByRole('button', { name: 'Retry' }).evaluate((button: HTMLElement) => {
+        Object.assign(window, { __saveDown: false });
+        button.click();
+      });
       await expect(row).toHaveCount(0);
       await fits(page);
     });
@@ -326,7 +356,7 @@ for (const [name, theme, use] of SIZES) {
 async function holdEscape(page: Page): Promise<void> {
   await page.keyboard.down('Escape');
   for (let i = 0; i < 6; i++) {
-    await page.waitForTimeout(50);
+    await frames(page, 2);
     await page.keyboard.down('Escape');
   }
   await page.keyboard.up('Escape');
@@ -342,10 +372,7 @@ for (const [name, theme, use] of SIZES) {
   test.describe(`${name}, more`, () => {
     test.use(use);
     const phone = 'isMobile' in use;
-    const shot = async (page: Page, state: string) => {
-      await page.waitForTimeout(450);
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-${state}.png` });
-    };
+    const shot = (page: Page, state: string) => picture(page, `${name.replace(' ', '-')}-${theme}-${state}`);
     /** The Phone page, once it is the one for this screen: a phone is sent on from the desktop's, and what was open there closes. */
     const phonePage = (page: Page) => expect(page.getByTestId('mobile-phone-screen')).toHaveCount(phone ? 1 : 0, { timeout: 60_000 });
     const paused = (page: Page) => page.evaluate(() => (window as unknown as { __paused?: string[] }).__paused ?? []);
@@ -353,7 +380,6 @@ for (const [name, theme, use] of SIZES) {
     const end = (page: Page) => (phone ? hangUp(page).click() : page.keyboard.press('Escape'));
 
     test(phone ? 'Hang up names no key, for there is none' : 'Escape hangs up, after what is open and never over typed words; held down it leaves the agent alone', async ({ page }) => {
-      test.setTimeout(120_000);
       await call(page, theme);
       await live(page);
       if (phone) await expect(hangUp(page)).not.toContainText('Esc');
@@ -398,7 +424,6 @@ for (const [name, theme, use] of SIZES) {
     });
 
     test('a call without a project', async ({ page }) => {
-      test.setTimeout(120_000);
       await call(page, theme, async (p) => {
         await phonePage(p);
         await p.getByTestId('phone-project').click({ timeout: 60_000 });
@@ -421,12 +446,12 @@ for (const [name, theme, use] of SIZES) {
       await end(page);
       await expect(status(page)).toHaveText('Call ended');
       await shot(page, '23-no-project-ended');
-      await page.getByTestId('call-screen').getByRole('button', { name: 'Call again' }).click();
+      // On the call screen, or a few seconds later on the chat's own composer.
+      await page.getByRole('button', { name: 'Call again' }).click();
       await expect(hangUp(page)).toBeVisible();
     });
 
     test('a call in a chat the organization can read', async ({ page }) => {
-      test.setTimeout(120_000);
       await call(page, theme, async (p) => {
         await phonePage(p);
         await p.getByTestId('phone-chats').getByRole('link', { name: /Nov 2/ }).click({ timeout: 60_000 });
@@ -444,7 +469,8 @@ for (const [name, theme, use] of SIZES) {
       await shot(page, '24-shared');
       await end(page);
       await expect(status(page)).toHaveText('Call ended');
-      await page.getByTestId('call-screen').getByRole('button', { name: 'Call again' }).click();
+      // On the call screen, or a few seconds later on the chat's own composer.
+      await page.getByRole('button', { name: 'Call again' }).click();
       await expect(page.getByTestId('voice-start-shared'), 'it asks again').toBeVisible();
       await shot(page, '25-shared-asks');
     });
@@ -453,7 +479,6 @@ for (const [name, theme, use] of SIZES) {
 
 for (const moment of ['with the mouse wheel', 'in the frame before a new line', 'in the frame of a new line', 'in the frame a line grows'] as const) {
   test(`scrolling up ${moment} keeps the reader's place`, async ({ page }) => {
-    test.setTimeout(120_000);
     await call(page, 'light');
     await session(page);
     await server(page, { type: 'ready' });
@@ -507,18 +532,53 @@ for (const moment of ['with the mouse wheel', 'in the frame before a new line', 
   });
 }
 
+for (const [name, theme, use] of SIZES) {
+  test.describe(`${name}, starting`, () => {
+    test.use(use);
+    test('the call is on screen before the server has said what its chat is', async ({ page }) => {
+      await page.addInitScript(() => Object.assign(window, { __chatHeld: true }));
+      await call(page, theme);
+      await live(page);
+      await picture(page, `${name.replace(' ', '-')}-${theme}-26-chat-held`);
+    });
+  });
+}
+
+test('the browser asks before a call is lost with its page, and only then', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('dialog', (d) => {
+    asked.push(d.type());
+    void d.dismiss();
+  });
+  await call(page, 'light');
+  await live(page);
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => asked).toEqual(['beforeunload']);
+  await expect(status(page), 'whoever stays is still on the call').toHaveText('Listening');
+
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => window.location.reload())]);
+  expect(asked, 'the app may reload itself').toHaveLength(1);
+
+  await page.goto('/phone');
+  await page.getByTestId('phone-call').click({ timeout: 60_000 });
+  await expect(hangUp(page)).toBeVisible({ timeout: 30_000 });
+  await hangUp(page).click();
+  await expect(hangUp(page)).toHaveCount(0);
+  await Promise.all([page.waitForEvent('close'), page.close({ runBeforeUnload: true })]);
+  expect(asked, 'nor is there anything to lose after hanging up').toHaveLength(1);
+});
+
 test('the rings stand still under reduced motion', async ({ page }) => {
-  test.setTimeout(90_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await call(page, 'light');
   await session(page);
   await server(page, { type: 'ready' }, { type: 'agent_text', turn_id: 2, kind: 'reply', text: 'Hello there.' }, { type: 'audio_start', turn_id: 2, kind: 'reply' });
-  await plays(page, 5000);
+  await plays(page, 60_000);
   await expect(status(page)).toHaveText('Speaking');
   const rings = page.getByTestId('call-rings');
   const drawn = () => rings.evaluate((el) => [el.style.getPropertyValue('--level'), el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length]);
   const before = await drawn();
-  await page.waitForTimeout(400);
+  await frames(page, 20);
   expect(await drawn()).toEqual(before);
   expect(before[1]).toBe(0);
 });

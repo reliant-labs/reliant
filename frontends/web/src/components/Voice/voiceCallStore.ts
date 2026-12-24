@@ -65,6 +65,8 @@ export interface VoiceCallDeps {
   onConnectionDoubt?(cb: () => void): () => void;
   /** Keeps the screen on for the call (a phone that sleeps drops it). Returns the release. */
   keepAwake?(): () => void;
+  /** Has the browser ask before a reload or a closed tab ends the call. Returns the release. */
+  askBeforeLeaving?(): () => void;
   /** Overrides for tests. */
   now?: () => number;
   wallNow?: () => number;
@@ -488,6 +490,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       current = call;
       if (d.onConnectionDoubt) call.release.push(d.onConnectionDoubt(() => session?.reconnect()));
       if (d.keepAwake) call.release.push(d.keepAwake());
+      if (d.askBeforeLeaving) call.release.push(d.askBeforeLeaving());
       publishLiveTranscript(initialVoiceState(), opts.continueChatId ?? null);
       set({
         phase: "starting",

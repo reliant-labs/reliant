@@ -201,7 +201,11 @@ export function voiceChatPack() {
         return { messageIds: req.turns.map((t) => t.clientTurnId) };
       },
       getChat: async (req) => {
-        if (mine(req)) return { chat: voiceChat() };
+        if (mine(req)) {
+          // A server slow to say what the call's chat is.
+          if ((window as { __chatHeld?: boolean }).__chatHeld) await new Promise(() => undefined);
+          return { chat: voiceChat() };
+        }
         const earlier = earlierCalls().find((c) => c.id === req.chatId);
         if (earlier) return { chat: earlier };
         const res = (await other(chatRpc("GetChat"), req)) as GetChatResponse;

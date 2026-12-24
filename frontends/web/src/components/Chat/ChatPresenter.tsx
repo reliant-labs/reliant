@@ -910,7 +910,13 @@ export const ChatPresenter = memo(function ChatPresenter({
           data-testid={floatingChrome ? "floating-composer-band" : undefined}
           className={
             floatingChrome
-              ? cn("absolute inset-x-0 bottom-0 z-20 flex flex-col", FLOATING_BAR_SURFACE, FLOATING_BOTTOM_EDGE)
+              ? cn(
+                  "absolute inset-x-0 bottom-0 z-20 flex flex-col",
+                  FLOATING_BAR_SURFACE,
+                  FLOATING_BOTTOM_EDGE,
+                  // The call's buttons stand apart in it: words would show between them.
+                  call.on && "bg-background backdrop-blur-none",
+                )
               : "contents"
           }
           style={
@@ -1000,7 +1006,7 @@ export const ChatPresenter = memo(function ChatPresenter({
                 {/* Disk banner — a volume on the chat's machine is (nearly) full */}
                 {!noMachine && (
                   <StatusSlotItem id="disk">
-                    <DiskPressureBanner daemonId={currentChat?.activeDaemonId} />
+                    <DiskPressureBanner daemonId={currentChat?.activeDaemonId} onlyIfStopped={call.on} />
                   </StatusSlotItem>
                 )}
                 {/* The chat is in another org than the app acts in (its project moved) */}
