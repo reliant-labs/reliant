@@ -165,19 +165,30 @@ func TestAutoUpdateInstallsAtAQuietMoment(t *testing.T) {
 	assert.EqualValues(t, 1, s.su.applies.Load())
 }
 
-// What counts as activity: tool calls and terminal use, not the platform's
-// own housekeeping.
+func terminalInputMessage(data string) *reliantv1.ServerMessage {
+	return &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_TerminalInput{
+		TerminalInput: &reliantv1.TerminalInputMessage{SessionId: "s", Data: []byte(data)},
+	}}
+}
+
+// What counts as activity: tool calls and typing in a terminal, not the
+// platform's own housekeeping, nor what an open tab sends by itself.
 func TestActivityIsToolAndTerminalUse(t *testing.T) {
 	cmd := func(name string) *reliantv1.ServerMessage {
 		return &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_DaemonCommand{DaemonCommand: &reliantv1.DaemonCommandRequest{CommandType: name}}}
 	}
 	for msg, want := range map[*reliantv1.ServerMessage]bool{
-		toolRequestMessage("r-1"): true,
-		{Message: &reliantv1.ServerMessage_TerminalInput{TerminalInput: &reliantv1.TerminalInputMessage{}}}: true,
-		cmd("terminal.create"): true,
-		cmd("exec.run"):        true,
-		cmd("mcp.call_tool"):   true,
-		cmd("git.status"):      false,
+		toolRequestMessage("r-1"):          true,
+		terminalInputMessage("ls\r"):       true,
+		terminalInputMessage("\x1b[A"):     true,  // arrow up: a person
+		terminalInputMessage("\x1b[?1;2c"): false, // xterm answering the shell's query
+		cmd("terminal.create"):             false,
+		cmd("terminal.resize"):             false,
+		{Message: &reliantv1.ServerMessage_TerminalResize{TerminalResize: &reliantv1.TerminalResizeMessage{}}}:                            false,
+		{Message: &reliantv1.ServerMessage_TerminalOutputSubscribe{TerminalOutputSubscribe: &reliantv1.TerminalOutputSubscribeMessage{}}}: false,
+		cmd("exec.run"):      true,
+		cmd("mcp.call_tool"): true,
+		cmd("git.status"):    false,
 		{Message: &reliantv1.ServerMessage_Heartbeat{}}: false,
 		restartRequest(time.Time{}):                     false,
 	} {
