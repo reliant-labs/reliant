@@ -45,7 +45,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useVirtualizer, type ReactVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
+import { elementScroll, useVirtualizer, type ReactVirtualizer, type VirtualItem, type Virtualizer } from "@tanstack/react-virtual";
 
 /** Within this many px of the end counts as "at the bottom" (following). */
 export const END_THRESHOLD_PX = 4;
@@ -80,6 +80,21 @@ const ESTIMATED_ROW_PX = 96;
  */
 const OVERSCAN_ROWS = 3;
 
+/**
+ * What the virtualizer still means to do to the scroll position: a scroll it
+ * goes on correcting over the next frames, and an adjustment it could not make
+ * yet. Private in its types; it has no call to give them up.
+ */
+interface PendingScroll {
+  scrollState: { align: string } | null;
+  _clampedAdjustment: unknown;
+}
+
+/** How long after the reader's wheel, touch or key a move up is still theirs. */
+const READER_MS = 1000;
+
+const KEYS_UP = new Set(["ArrowUp", "PageUp", "Home"]);
+
 export interface TimelineVirtualizer {
   /** The React adapter's virtualizer: its containerRef sizes the virtual space. */
   virtualizer: ReactVirtualizer<HTMLDivElement, HTMLDivElement>;
@@ -101,6 +116,10 @@ export interface TimelineVirtualizer {
 
 function distanceFromEnd(element: HTMLElement): number {
   return element.scrollHeight - element.clientHeight - element.scrollTop;
+}
+
+function sizeOf(element: HTMLElement): string {
+  return `${element.scrollHeight}/${element.clientHeight}`;
 }
 
 /**
@@ -175,6 +194,52 @@ export function useTimelineVirtualizer(params: {
   pressHeldRef.current = pressHeld;
   // holdEnd: the reader is at the end, or would be were it not for a change of size.
   const holdingRef = useRef(false);
+  // The scrollTop a reader who left is measured from: where the end was.
+  const heldTopRef = useRef(0);
+  const instanceRef = useRef<Virtualizer<HTMLDivElement, HTMLDivElement> | null>(null);
+  // Until when a move up is the reader's: they turned the wheel, say.
+  const readerUntilRef = useRef(-Infinity);
+  // The size as last read in the ResizeObserver callback.
+  const sizeRef = useRef("");
+  /**
+   * holdEnd: reads from the scroller itself whether the reader has left the
+   * end, and whether they did so just now. The browser moves scrollTop up too,
+   * when the rows or the viewport shrink, so a move counts as theirs after
+   * their own input, or while the size is as last read. The virtualizer goes by
+   * the last scroll event, which may be yet to come, and would take them back
+   * to the end; so it is told, and gives up what it meant to do.
+   */
+  const readerLeaves = (instance: Virtualizer<HTMLDivElement, HTMLDivElement>): boolean => {
+    const element = instance.scrollElement;
+    if (!element) return false;
+    if (distanceFromEnd(element) <= END_THRESHOLD_PX) holdingRef.current = true;
+    else if (
+      holdingRef.current &&
+      element.scrollTop < heldTopRef.current - 1 &&
+      (performance.now() < readerUntilRef.current || sizeOf(element) === sizeRef.current)
+    ) {
+      holdingRef.current = false;
+      instance.scrollOffset = element.scrollTop;
+      instance.scrollAdjustments = 0;
+      Object.assign<object, PendingScroll>(instance, { scrollState: null, _clampedAdjustment: null });
+      return true;
+    } else return false;
+    heldTopRef.current = element.scrollTop;
+    return false;
+  };
+  const readerLeavesRef = useRef(readerLeaves);
+  readerLeavesRef.current = readerLeaves;
+  // setState only on a CHANGE: this runs on every scroll event, and an
+  // unconditional setState would re-render the transcript on each one, undoing
+  // directDomUpdates.
+  const tellAtBottom = useCallback((next: boolean) => {
+    if (next) openingSinceRef.current = null;
+    if (next === atBottomRef.current) return;
+    atBottomRef.current = next;
+    setAtBottom(next);
+  }, []);
+  // Before the virtualizer takes the new rows, and decides whether to follow them.
+  if (holdEnd && instanceRef.current) readerLeaves(instanceRef.current);
 
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count,
@@ -196,6 +261,15 @@ export function useTimelineVirtualizer(params: {
     // smooth: a smooth scroll is retargeted by every streamed delta and reads
     // as rubber-banding.
     followOnAppend: "auto",
+    scrollToFn: (offset, options, instance) => {
+      if (holdEnd) {
+        const align = (instance as unknown as PendingScroll).scrollState?.align;
+        if (align && align !== "end") holdingRef.current = false; // a jump to a message
+        else if (readerLeaves(instance)) return;
+      }
+      elementScroll(offset, options, instance);
+      heldTopRef.current = instance.scrollElement?.scrollTop ?? 0;
+    },
     scrollEndThreshold: pressHeld ? SUSPENDED_THRESHOLD_PX : END_THRESHOLD_PX,
     // Corrections in the ResizeObserver callback itself (pre-paint), not a
     // frame later. This is the library default; stated because it IS the fix.
@@ -220,17 +294,12 @@ export function useTimelineVirtualizer(params: {
     onChange: (instance) => {
       const element = instance.scrollElement;
       if (!element) return;
-      // setState only on a CHANGE: onChange fires on every scroll event, and
-      // an unconditional setState would re-render the transcript on each one,
-      // undoing directDomUpdates.
-      const next = holdingRef.current || distanceFromEnd(element) <= END_THRESHOLD_PX;
-      if (next) openingSinceRef.current = null;
-      if (next !== atBottomRef.current) {
-        atBottomRef.current = next;
-        setAtBottom(next);
-      }
+      if (holdEnd) readerLeaves(instance);
+      tellAtBottom((holdEnd && holdingRef.current) || distanceFromEnd(element) <= END_THRESHOLD_PX);
     },
   });
+
+  instanceRef.current = virtualizer;
 
   // An instance field, not an option: set once, on the instance the adapter
   // keeps for the component's life.
@@ -340,39 +409,85 @@ export function useTimelineVirtualizer(params: {
   }, [paddingStart, scroller, count, virtualizer]);
 
   // Layout is read in the ResizeObserver callback, before paint, so a change of
-  // size never shows. A scroll event with the size as last read is the reader's
-  // own (or a jump to a message): that is what ends the holding.
+  // size never shows.
   useLayoutEffect(() => {
     if (!holdEnd || !scroller || count === 0 || typeof ResizeObserver === "undefined") return;
     const space = scroller.firstElementChild;
-    let size = "";
-    const sizeNow = () => `${scroller.scrollHeight}/${scroller.clientHeight}`;
     holdingRef.current = atBottomRef.current;
-    const hold = () => {
-      size = sizeNow();
-      if (holdingRef.current && !pressHeldRef.current && distanceFromEnd(scroller) > END_THRESHOLD_PX) virtualizer.scrollToEnd({ behavior: "auto" });
-    };
+    heldTopRef.current = scroller.scrollTop;
     const onScroll = () => {
-      if (distanceFromEnd(scroller) <= END_THRESHOLD_PX) holdingRef.current = true;
-      else if (sizeNow() === size) holdingRef.current = false;
+      readerLeavesRef.current(virtualizer);
+      // Told here: the virtualizer says nothing of a position it was given already.
+      tellAtBottom(holdingRef.current);
     };
-    const observer = new ResizeObserver(hold);
+    const theirs = () => void (readerUntilRef.current = performance.now() + READER_MS);
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY < 0) theirs();
+    };
+    let fingerY = 0;
+    const onTouchStart = (event: TouchEvent) => void (fingerY = event.touches[0]?.clientY ?? 0);
+    const onTouchMove = (event: TouchEvent) => {
+      const y = event.touches[0]?.clientY ?? 0;
+      if (y > fingerY) theirs(); // the finger goes down, the page up
+      fingerY = y;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (KEYS_UP.has(event.key) || (event.key === " " && event.shiftKey)) theirs();
+    };
+    // The scroller itself is its scrollbar.
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target === scroller) readerUntilRef.current = Infinity;
+    };
+    const onPointerUp = () => {
+      if (readerUntilRef.current === Infinity) theirs();
+    };
+    // Not every browser says that a scrollbar was let go.
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.buttons === 0) onPointerUp();
+    };
+    const observer = new ResizeObserver(() => {
+      readerLeavesRef.current(virtualizer);
+      // Not the reader: from here on this is where the end is held from.
+      if (holdingRef.current) heldTopRef.current = scroller.scrollTop;
+      sizeRef.current = sizeOf(scroller);
+      if (holdingRef.current && !pressHeldRef.current && distanceFromEnd(scroller) > END_THRESHOLD_PX) virtualizer.scrollToEnd({ behavior: "auto" });
+    });
     observer.observe(scroller);
     if (space) observer.observe(space);
     // Capture: before the virtualizer's own listener, whose onChange reads the answer.
     scroller.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    scroller.addEventListener("wheel", onWheel, { passive: true });
+    scroller.addEventListener("touchstart", onTouchStart, { passive: true });
+    scroller.addEventListener("touchmove", onTouchMove, { passive: true });
+    scroller.addEventListener("keydown", onKeyDown);
+    scroller.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
     return () => {
       holdingRef.current = false;
       observer.disconnect();
       scroller.removeEventListener("scroll", onScroll, { capture: true });
+      scroller.removeEventListener("wheel", onWheel);
+      scroller.removeEventListener("touchstart", onTouchStart);
+      scroller.removeEventListener("touchmove", onTouchMove);
+      scroller.removeEventListener("keydown", onKeyDown);
+      scroller.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("pointermove", onPointerMove);
     };
     // The number of rows does not matter, only whether there are any.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holdEnd, scroller, count === 0, virtualizer]);
+  }, [holdEnd, scroller, count === 0, virtualizer, tellAtBottom]);
 
   const scrollToBottom = useCallback(() => {
+    // From here on the end is held again, whatever the reader did before.
+    readerUntilRef.current = -Infinity;
+    if (scroller) heldTopRef.current = scroller.scrollTop;
+    holdingRef.current = true;
     if (count > 0) virtualizer.scrollToEnd({ behavior: "auto" });
-  }, [count, virtualizer]);
+  }, [count, scroller, virtualizer]);
 
   return {
     virtualizer,

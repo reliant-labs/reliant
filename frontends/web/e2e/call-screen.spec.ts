@@ -451,6 +451,62 @@ for (const [name, theme, use] of SIZES) {
   });
 }
 
+for (const moment of ['with the mouse wheel', 'in the frame before a new line', 'in the frame of a new line', 'in the frame a line grows'] as const) {
+  test(`scrolling up ${moment} keeps the reader's place`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await call(page, 'light');
+    await session(page);
+    await server(page, { type: 'ready' });
+    for (let turn = 2; turn < 8; turn++) {
+      await says(page, turn, `Question ${turn}: how many places check a code, and do they all use the same rule for the date?`);
+      await answers(page, turn, `Answer ${turn}. The cart checks it when you type it in, and checkout checks it again before payment.`, 100);
+    }
+    await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
+    await expect(newest(page)).toContainText('Answer 7');
+    const transcript = page.locator('[data-context="transcript"]');
+    const fromEnd = () => transcript.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+    await expect.poll(fromEnd, 'it follows what is said').toBeLessThanOrEqual(4);
+
+    if (moment === 'with the mouse wheel') {
+      await transcript.hover();
+      await page.mouse.wheel(0, -5000);
+    } else await transcript.evaluate((el, when) => {
+      const up = () => {
+        el.dispatchEvent(new WheelEvent('wheel', { deltaY: -5000, bubbles: true }));
+        el.scrollTo(0, 0);
+      };
+      const grown = new MutationObserver(() => {
+        grown.disconnect();
+        up();
+      });
+      const says = () => (window as unknown as CallWindow).__call.sockets.at(-1)!.onmessage?.({ data: JSON.stringify({ type: 'user_partial', text: 'And one more thing' }) });
+      if (when === 'in the frame before a new line') {
+        up();
+        says();
+      } else {
+        // The transcript's new height is written, and nothing has been drawn yet.
+        grown.observe(el.firstElementChild!, { attributes: true, attributeFilter: ['style'] });
+        if (when === 'in the frame of a new line') says();
+        else el.querySelector<HTMLElement>('[data-testid="call-line"][data-age="newest"]')!.style.paddingBottom = '30px';
+      }
+    }, moment);
+    const down = page.getByRole('button', { name: /scroll to bottom/i });
+    await expect(down).toBeVisible();
+    await says(page, 20, 'Then fix checkout.');
+    await expect(page.getByTestId('call-announcer').locator('p').last()).toHaveText('You: Then fix checkout.');
+    await expect(page.getByTestId('call-line').filter({ hasText: 'Question 2' })).toBeInViewport();
+    await expect(down).toBeVisible();
+
+    await down.click();
+    await expect(newest(page)).toContainText('Then fix checkout.');
+    await expect(newest(page)).toBeInViewport();
+    await answers(page, 20, 'On it. I will start an agent, and tell you when the test for expired codes passes.');
+    await expect(newest(page)).toContainText('expired codes passes');
+    await expect.poll(fromEnd, 'it follows again').toBeLessThanOrEqual(4);
+    await expect(down).toHaveCount(0);
+  });
+}
+
 test('the rings stand still under reduced motion', async ({ page }) => {
   test.setTimeout(90_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
