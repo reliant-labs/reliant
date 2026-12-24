@@ -699,6 +699,7 @@ func workerOptions(cfg *Config, onFatalError func(error), gomaxprocs int) worker
 			temporalobs.NewMetricsWorkerInterceptor(),
 			temporalobs.NewRunScopeWorkerInterceptor(chatOwners(cfg)),
 			newActivityRelease(),
+			&inboxBudgets{},
 		}, cfg.WorkflowInterceptors...),
 	}
 }

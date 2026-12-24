@@ -66,6 +66,7 @@ func (s Stores) ExpirePendingTriggerCapacityEvents(ctx context.Context, recorded
 	if err != nil {
 		return expired, err
 	}
+	ctx = chatupdates.WithInboxBudget(ctx)
 	told := map[string]bool{}
 	for _, ev := range expired {
 		if ev.TriggerID != nil && !told[ev.UserID] {
