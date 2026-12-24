@@ -11581,7 +11581,7 @@ func (m *MockWorkflowCheckpointStore) SaveWorkflowCheckpointCalls() []MockWorkfl
 var _ WorkflowCheckpointStore = (*MockWorkflowCheckpointStore)(nil)
 
 // forge:section MockRunRecords
-// forge:hash=cdeadbc53e817e2aa9eccd99d2e0f6241d4d9897c282a46d10de5bee8bdcf309
+// forge:hash=4cd1ee8ec5b33334b58018488da69dca82323188490aeea0f9538f935f3935c8
 
 // MockRunRecords is a test mock for the RunRecords interface.
 //
@@ -11600,6 +11600,7 @@ type MockRunRecords struct {
 	SetLaunchEventRunStatusFunc        func(context.Context, string, string) error
 	SetLaunchEventRunOutcomeFunc       func(context.Context, string, string) error
 	SetLaunchEventRunFailureDetailFunc func(context.Context, string, string) error
+	LaunchRunMovesInboxFunc            func(context.Context, string) (string, bool, error)
 	SetChatRunIDFunc                   func(context.Context, string, string, string) (bool, error)
 }
 
@@ -11673,6 +11674,15 @@ func (m *MockRunRecords) SetLaunchEventRunFailureDetail(ctx context.Context, cha
 		return m.SetLaunchEventRunFailureDetailFunc(ctx, chatID, detail)
 	}
 	return contractkit.MockNotSet("MockRunRecords", "SetLaunchEventRunFailureDetail")
+}
+
+// LaunchRunMovesInbox records the call and delegates to LaunchRunMovesInboxFunc when set.
+func (m *MockRunRecords) LaunchRunMovesInbox(ctx context.Context, chatID string) (string, bool, error) {
+	m.Recorder.Record("LaunchRunMovesInbox", ctx, chatID)
+	if m.LaunchRunMovesInboxFunc != nil {
+		return m.LaunchRunMovesInboxFunc(ctx, chatID)
+	}
+	return "", false, contractkit.MockNotSet("MockRunRecords", "LaunchRunMovesInbox")
 }
 
 // SetChatRunID records the call and delegates to SetChatRunIDFunc when set.
@@ -11857,6 +11867,26 @@ func (m *MockRunRecords) SetLaunchEventRunFailureDetailCalls() []MockRunRecordsS
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Detail, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRunRecordsLaunchRunMovesInboxCall is one recorded call of MockRunRecords.LaunchRunMovesInbox, one
+// field per parameter.
+type MockRunRecordsLaunchRunMovesInboxCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LaunchRunMovesInboxCalls returns every recorded LaunchRunMovesInbox call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LaunchRunMovesInbox").
+func (m *MockRunRecords) LaunchRunMovesInboxCalls() []MockRunRecordsLaunchRunMovesInboxCall {
+	var out []MockRunRecordsLaunchRunMovesInboxCall
+	for _, c := range m.Recorder.Calls("LaunchRunMovesInbox") {
+		var r MockRunRecordsLaunchRunMovesInboxCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

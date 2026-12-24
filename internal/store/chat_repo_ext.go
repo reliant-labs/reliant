@@ -164,7 +164,7 @@ func InsertChat(ctx context.Context, db orm.Context, chat *core.Chat) error {
 		if err := CreateChat(ctx, db, chatToRow(chat)); err != nil {
 			return fmt.Errorf("failed to create chat: %w", recoveryAdmissionError(err))
 		}
-		return nil
+		return StartChatInboxNote(ctx, db, chat.ID)
 	})
 }
 
