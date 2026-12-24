@@ -14,6 +14,7 @@ import type { Chat } from "../../api/client";
 import { ChatState } from "../../gen/reliant/v1/chat_pb";
 import { seedChatDetail } from "../../hooks/chat-queries";
 import { usePhoneChats } from "../../hooks/phone-queries";
+import { chatListFailed } from "../../lib/chatListRecovery";
 import { useProjects } from "../../hooks/project-queries";
 import { useUpdateStreamConnection } from "../../hooks/useUpdateStreamConnection";
 import { chatPath, mobileChatPath, phonePath } from "../../lib/paths";
@@ -75,20 +76,21 @@ export function MobilePhoneScreen() {
 }
 
 function PhoneView() {
-  const { data, isPending, isError, refetch } = usePhoneChats({ fresh: true });
+  const list = usePhoneChats({ fresh: true });
+  const { data, isFetching, refetch } = list;
   const chats = useMemo(() => (data?.chats ?? []).filter((c) => c.state !== ChatState.ARCHIVED), [data?.chats]);
   return (
     <>
       <StartCall />
-      {isPending ? (
-        <SkeletonLoader variant="list-item" count={3} />
-      ) : isError && !data ? (
+      {chatListFailed(list) ? (
         <div role="alert" className="flex flex-col items-center gap-3 text-center text-ui">
           <p className="text-foreground">Couldn't load your phone chats. You can still call.</p>
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+          <Button variant="outline" size="sm" loading={isFetching} onClick={() => void refetch()}>
             Try again
           </Button>
         </div>
+      ) : !data ? (
+        <SkeletonLoader variant="list-item" count={3} />
       ) : !data.known ? (
         <Note>This server doesn't list phone chats on their own yet. They are with your other chats.</Note>
       ) : chats.length === 0 ? (
