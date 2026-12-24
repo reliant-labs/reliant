@@ -82,6 +82,35 @@ function mount(fake: ReturnType<typeof statusFake>, ui: ReactNode = <Harness />,
 }
 
 const card = () => screen.findByTestId("status-visibility");
+
+/**
+ * Every load event a preview frame fires, recorded from the document's
+ * capture phase (load does not bubble, but it is captured), so a test can
+ * wait for a frame's own load instead of sleeping. Start it before the frame
+ * mounts: a load that fired earlier can't be waited for.
+ */
+const frameLoadListeners = new Set<(event: Event) => void>();
+
+function frameLoads() {
+  const loaded: EventTarget[] = [];
+  const record = (event: Event) => {
+    if ((event.target as Element | null)?.getAttribute?.("data-testid") === "status-preview-frame") loaded.push(event.target!);
+  };
+  document.addEventListener("load", record, true);
+  frameLoadListeners.add(record);
+  return {
+    /** Resolves once `frame` has fired its `n`th load, and React has handled it. */
+    async seen(frame: Element, n = 1) {
+      await waitFor(() => expect(loaded.filter((target) => target === frame)).toHaveLength(n));
+      await act(async () => {});
+    },
+    stop: () => {
+      document.removeEventListener("load", record, true);
+      frameLoadListeners.delete(record);
+    },
+  };
+}
+
 const chip = () => screen.getByTestId("status-visibility-chip");
 
 beforeEach(() => {
@@ -92,6 +121,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  // A test that failed before its loads.stop() leaves no listener behind.
+  for (const record of frameLoadListeners) document.removeEventListener("load", record, true);
+  frameLoadListeners.clear();
 });
 
 /** A private page never shows an address, an Open page or a green globe. */
@@ -443,11 +475,14 @@ describe("the preview", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const fake = statusFake({ incidents: [], publication: fakePublication() });
     mount(fake);
+    const loads = frameLoads();
     await user.click(within(await card()).getByTestId("status-visibility-preview"));
     const first = await screen.findByTestId("status-preview-frame");
-    // The frame's own first load (jsdom loads a srcdoc frame, as a browser does) re-reads nothing.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The frame's own first load (jsdom loads a srcdoc frame, as a browser does) re-reads nothing,
+    // and keeps the frame: a re-read would ask again and mount a new one.
+    await loads.seen(first);
     expect(fake.callsOf("PreviewStatusPage")).toHaveLength(1);
+    expect(screen.getByTestId("status-preview-frame")).toBe(first);
     // The page's own Reload (or any link) navigates the frame: its second load.
     fireEvent.load(first);
     await waitFor(() => expect(fake.callsOf("PreviewStatusPage")).toHaveLength(2));
@@ -455,18 +490,23 @@ describe("the preview", () => {
     expect(second).not.toBe(first);
     expect(second.getAttribute("srcdoc")).toBe(PREVIEW_HTML);
     // The new frame's own first load is not a click: no loop.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await loads.seen(second);
     expect(fake.callsOf("PreviewStatusPage")).toHaveLength(2);
+    expect(screen.getByTestId("status-preview-frame")).toBe(second);
+    loads.stop();
   });
 
   it("says so plainly when the re-read after a click inside the frame fails, never a blank frame", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const fake = statusFake({ incidents: [], publication: fakePublication() });
     mount(fake);
+    const loads = frameLoads();
     await user.click(within(await card()).getByTestId("status-visibility-preview"));
     const frame = await screen.findByTestId("status-preview-frame");
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await loads.seen(frame);
+    loads.stop();
     expect(fake.callsOf("PreviewStatusPage")).toHaveLength(1);
+    expect(screen.getByTestId("status-preview-frame")).toBe(frame);
     fake.refuse("PreviewStatusPage", new ConnectError("storage returned 503 Service Unavailable", Code.Unavailable));
     fireEvent.load(frame);
     const error = await screen.findByTestId("status-preview-error");
