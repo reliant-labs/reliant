@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -341,6 +342,7 @@ func (e *EventsReceiver) route(ctx context.Context, providerID string, events []
 	if len(events) == 0 {
 		return nil
 	}
+	ctx = chatupdates.WithInboxBudget(ctx)
 	var (
 		routes       = verified
 		routesLoaded = verified != nil
