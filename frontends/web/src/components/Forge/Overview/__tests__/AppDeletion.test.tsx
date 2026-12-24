@@ -162,7 +162,7 @@ describe("Delete app (danger zone)", () => {
     expect(now).toContain("stops");
     expect(now).toContain("Deploys, promotions and new environments for it are refused");
     // True for an app that never had a public page: it says what happens to one, never that there was one.
-    expect(now).not.toContain("status page");
+    expect(now).toContain("Any public status page of its environments becomes private");
     expect(now).not.toMatch(/your (public )?status page (is|was)/i);
     const purged = within(dialog).getByTestId("delete-app-purged").textContent ?? "";
     for (const part of ["After 7 days", "Every environment and its data", "retained", "Release history", "images", "Custom domains", "certificates", "Secrets", "frees the name"]) {
@@ -324,8 +324,10 @@ describe("a scheduled deletion", () => {
     await userEvent.click(await screen.findByTestId("app-deletion-cancel-open"));
     const outcome = await screen.findByTestId("cancel-app-deletion-outcome");
     expect(outcome.textContent).toContain("does not restart");
-    // Do not promise status-page changes before the server dependency ships.
-    expect(outcome.textContent).not.toContain("status page");
+    // Cancelling never makes a page public again; and it doesn't claim one was public.
+    expect(screen.getByTestId("cancel-app-deletion-status-page")).toHaveTextContent(
+      "A status page the deletion made private stays private until someone makes it public again."
+    );
     await userEvent.click(screen.getByTestId("cancel-app-deletion-proceed"));
     await sendAndType();
     await userEvent.click(screen.getByTestId("app-step-up-confirm"));
