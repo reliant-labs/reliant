@@ -232,6 +232,13 @@ that their output went through pipes whose read ends are close-on-exec.
 Every self-update wait reads `upgradeDrain.now`, so the tests
 (`upgrade_self_test.go`) drive the idle time and deadlines on a fake clock.
 
+`e2e/selfupdate` runs the whole path with real binaries: a daemon against a
+stub gateway swaps to a second build that works, hangs, crashes or cannot be
+exec'd (`go test ./e2e/selfupdate/ -v`; `SELFUPDATE_E2E_ALL=1` also runs the
+scenarios the daemon does not pass yet). Its daemon is built with the
+`selfupdate_e2e` tag, the only build whose channel, verifier and waits can be
+changed (`selfupdate_e2e.go` in `internal/cliupdate` and in `daemonruntime`).
+
 Without auto-update, a person's daemon behaves as it did before: on a
 RestartRequested it reports `AWAITING_OWNER` and keeps serving. When its
 install is self-owned, its log and console notice add "run `reliant update`, or
