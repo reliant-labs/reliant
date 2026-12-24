@@ -1,0 +1,138 @@
+{
+  "output": {
+    "applier": null,
+    "clusters": [],
+    "config_maps": [],
+    "connected_clusters": null,
+    "control_plane": {
+      "endpoint": "https://api.example.com",
+      "registry_host": "registry.reliantapi.com",
+      "token_env": "FORGE_CONTROL_PLANE_TOKEN",
+      "type": "control_plane"
+    },
+    "control_plane_secrets": [],
+    "databases": [],
+    "emails": [
+      {
+        "name": "mail",
+        "runtime": "hosted",
+        "spec": {
+          "domain": "mail.acme.com",
+          "fromLocal": "hello",
+          "fromName": "Acme",
+          "replyTo": "support@acme.com"
+        }
+      }
+    ],
+    "env": "prod",
+    "external_secrets_operators": [],
+    "frontends": [],
+    "gateways": [],
+    "grpc_routes": [],
+    "helm_charts": [],
+    "http_routes": [],
+    "image_tag": "stable",
+    "infra": [],
+    "kubeconfig_secrets": [],
+    "lifecycle": null,
+    "manifest_owners": [],
+    "manifests": [],
+    "network_policy": null,
+    "overrides": {},
+    "project": "acme",
+    "release_manifest_consumers": [],
+    "rendered_secrets": [],
+    "required_dns": [],
+    "required_secrets": [],
+    "runtime_classes": [],
+    "workloads": [
+      {
+        "build": null,
+        "build_image": null,
+        "image": "",
+        "kind": "service",
+        "name": "api",
+        "release_inputs": {},
+        "runtime": {
+          "platform": "amd64",
+          "type": "hosted"
+        },
+        "spec": {
+          "env": [
+            {
+              "emailRef": {
+                "key": "smtp_host",
+                "name": "mail"
+              },
+              "name": "MAIL_SMTP_HOST"
+            },
+            {
+              "emailRef": {
+                "key": "smtp_port",
+                "name": "mail"
+              },
+              "name": "MAIL_SMTP_PORT"
+            },
+            {
+              "emailRef": {
+                "key": "smtp_tls",
+                "name": "mail"
+              },
+              "name": "MAIL_SMTP_TLS"
+            },
+            {
+              "emailRef": {
+                "key": "smtp_username",
+                "name": "mail"
+              },
+              "name": "MAIL_SMTP_USERNAME"
+            },
+            {
+              "emailRef": {
+                "key": "smtp_password",
+                "name": "mail"
+              },
+              "name": "MAIL_SMTP_PASSWORD"
+            },
+            {
+              "emailRef": {
+                "key": "from",
+                "name": "mail"
+              },
+              "name": "MAIL_FROM"
+            },
+            {
+              "emailRef": {
+                "key": "from_domain",
+                "name": "mail"
+              },
+              "name": "MAIL_FROM_DOMAIN"
+            },
+            {
+              "emailRef": {
+                "key": "api_url",
+                "name": "mail"
+              },
+              "name": "MAIL_API_URL"
+            },
+            {
+              "name": "OTEL_SERVICE_NAME",
+              "value": "api"
+            },
+            {
+              "name": "OTEL_RESOURCE_ATTRIBUTES",
+              "value": "deployment.environment.name=prod,service.namespace=acme"
+            }
+          ],
+          "image": "ghcr.io/acme/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "service",
+          "replicas": 1,
+          "resources": {
+            "cpuRequestMillicores": 250,
+            "memoryRequestBytes": 1073741824
+          }
+        }
+      }
+    ]
+  }
+}
