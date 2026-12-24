@@ -9,12 +9,15 @@
  * call's chat alone cost 100 to 400 ms of speech.
  *
  * READY BEFORE THE MIC, OR NOT USED. A worklet module belongs to one
- * AudioContext, so the context of the next call is made ahead, suspended, and
- * the module loaded into it (prepareMicrophone). That asks for no permission.
- * A call waits a tenth of a second for it at most, because the first words
- * would be lost, and never takes it up later: loading a module into a running context can stop its
+ * AudioContext, so the context of the next recording is made ahead, suspended,
+ * and the module loaded into it: once the page is idle (fetchMicrophone), or
+ * when someone reaches for the button (prepareMicrophone). That asks for no
+ * permission and opens nothing. An open mic waits for a module that is still
+ * loading, a second at most, and does not say it records before it does; the
+ * old node would lose far more, all through the recording. The module is never
+ * taken up later: loading one into a running context can stop its
  * sound (4 of 60 times in Chrome for 128 to 368 ms, in WebKit always for
- * longer). Such a call reads the old node, in a context of its own.
+ * longer). Such a recording reads the old node, in a context of its own.
  *
  * ONLY IN CHROMIUM (Chrome, Edge, the desktop app). A context made before the
  * mic opens is not tried on an iPhone, where opening one sets the sound up anew.
@@ -53,8 +56,10 @@ const CLOCK = 2 ** 20;
 const LAST_FRAMES = 16;
 /** What the audio clock may be behind even at its best. So much after unmuting is still silence, rather than anything said before. */
 const CLOCK_BEHIND_MS = 32;
-/** How long an open mic waits for a module that is nearly there: a tap that follows the pointer at once beats it by 10 to 30 ms. */
-const WORKLET_WITHIN_MS = 100;
+/** How long an open mic waits for a module that is still loading: 0.1 s as a rule, 0.9 s at worst on four busy cores. */
+const WORKLET_WITHIN_MS = 1_000;
+/** A page that is never idle gets the next microphone ready after this long all the same. */
+const IDLE_WITHIN_MS = 5_000;
 
 const msOf = (samples: number) => (samples / INPUT_SAMPLE_RATE) * 1000;
 const newContext = () => new AudioContext({ sampleRate: INPUT_SAMPLE_RATE });
@@ -63,16 +68,23 @@ const hasWorklet = () => typeof AudioWorkletNode !== "undefined" && "userAgentDa
 
 /** The next call's. */
 let next: Prepared | null = null;
-let fetched = false;
+/** It is to be made ready once the page is idle. */
+let waiting = false;
 
-/** Gets the module's file, so that loading it later needs no network. */
+/** Gets the next recording's microphone ready once the page is idle: for a page that offers one. */
 export function fetchMicrophone(): void {
-  if (fetched || !hasWorklet()) return;
-  fetched = true;
-  void fetch(micProcessorUrl).catch(() => (fetched = false));
+  if (!hasWorklet() || waiting) return;
+  waiting = true;
+  requestIdleCallback(
+    () => {
+      waiting = false;
+      prepareMicrophone();
+    },
+    { timeout: IDLE_WITHIN_MS },
+  );
 }
 
-/** Gets the next call's microphone ready, short of opening it: for someone about to call, since it makes an AudioContext. */
+/** Gets the next recording's microphone ready now, short of opening it: for someone about to speak. */
 export function prepareMicrophone(): void {
   if (!hasWorklet() || (next && next.loaded !== false)) return;
   if (next) close(next.ctx);
@@ -109,7 +121,7 @@ async function takeContext(): Promise<{ ctx: AudioContext; read: MicReport["read
 /** Tests: forget the prepared one. */
 export function resetMicrophoneForTests(): void {
   next = null;
-  fetched = false;
+  waiting = false;
 }
 
 /** The parts of an old node's frame that were read in one go, by the clock: a busy page can leave it half written over. */
@@ -235,6 +247,7 @@ export function openMicrophone(stream: MediaStream, onSamples: (samples: Float32
     stop() {
       stopped = true;
       release();
+      fetchMicrophone(); // the next recording's
       const open = performance.now() - opened;
       if (first === null) startLostMs = open; // it never gave a sample
       return {
