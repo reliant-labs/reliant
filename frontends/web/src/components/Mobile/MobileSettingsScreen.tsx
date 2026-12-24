@@ -15,7 +15,7 @@
  * section pushes a history entry so the browser's Back returns to the list.
  * Each sub-screen's own "back" button goes to the list too.
  *
- * Sections not listed here (MCP, Prompts, Keyboard shortcuts, Developer,
+ * Sections not listed here (Prompts, Keyboard shortcuts, Developer,
  * per-machine app access and port access rules) are desktop-only by design — see the
  * "Manage on desktop" note at the bottom of the list.
  */
@@ -301,7 +301,7 @@ export function MobileSettingsScreen() {
         <div className="flex gap-3 rounded-lg border border-border bg-muted/40 p-4">
           <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <p className="text-meta leading-relaxed text-muted-foreground">
-            Agent sandboxes are in the main menu. MCP servers, prompts, keyboard
+            Agent sandboxes and Connectors are in the main menu. Prompts, keyboard
             shortcuts, developer tools, app access, and port access rules
             aren&apos;t available here. Manage those on desktop.
           </p>
