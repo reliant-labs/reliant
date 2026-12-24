@@ -1,4 +1,4 @@
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, LoaderCircle } from "lucide-react";
 import { cn } from "../../lib/utils";
 import Tooltip from "../forge-ui/tooltip";
 import { COMPOSER_ROUND_BUTTON } from "./composerControl";
@@ -15,6 +15,8 @@ interface ComposerActionSlotProps {
   hasText: boolean;
   /** Blocks send and queue (uploads pending, a send in flight). Stop is never blocked. */
   disabled: boolean;
+  /** A send or queue waits for the last dictated words; another press does it at once. */
+  waiting?: boolean;
   /** Label of the key that sends, for the tooltip ("Enter", "⌘↵"). */
   sendKeyHint: string;
 }
@@ -39,8 +41,11 @@ export function ComposerActionSlot({
   hasContent,
   hasText,
   disabled,
+  waiting = false,
   sendKeyHint,
 }: ComposerActionSlotProps) {
+  const icon = waiting ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <ArrowUp className="h-4 w-4" aria-hidden />;
+  const WAITING = "Waiting for your last words. Press again to send now";
   const stop = (ghost: boolean) => (
     <Tooltip content="Stop the agent (Esc)" side="top" delay={300} triggerClassName="inline-flex">
       <button
@@ -65,16 +70,16 @@ export function ComposerActionSlot({
     return (
       <div className="flex items-center gap-1">
         {stop(true)}
-        <Tooltip content={`Queue for the agent's next turn (${sendKeyHint})`} side="top" delay={300} triggerClassName="inline-flex">
+        <Tooltip content={waiting ? WAITING : `Queue for the agent's next turn (${sendKeyHint})`} side="top" delay={300} triggerClassName="inline-flex">
           <button
             type="button"
             onClick={onQueue}
             disabled={disabled}
-            aria-label="Queue message for the agent's next turn"
+            aria-label={waiting ? WAITING : "Queue message for the agent's next turn"}
             data-testid="queue-send-button"
             className={cn(COMPOSER_ROUND_BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50")}
           >
-            <ArrowUp className="h-4 w-4" aria-hidden />
+            {icon}
           </button>
         </Tooltip>
       </div>
@@ -83,12 +88,12 @@ export function ComposerActionSlot({
 
   const canSend = hasContent && !disabled;
   return (
-    <Tooltip content={`Send message (${sendKeyHint})`} side="top" delay={300} triggerClassName="inline-flex">
+    <Tooltip content={waiting ? WAITING : `Send message (${sendKeyHint})`} side="top" delay={300} triggerClassName="inline-flex">
       <button
         type="button"
         onClick={onSend}
         disabled={!canSend}
-        aria-label="Send message"
+        aria-label={waiting ? WAITING : "Send message"}
         data-testid="send-button"
         className={cn(
           COMPOSER_ROUND_BUTTON,
@@ -97,7 +102,7 @@ export function ComposerActionSlot({
             : "cursor-not-allowed bg-foreground/10 text-muted-foreground",
         )}
       >
-        <ArrowUp className="h-4 w-4" aria-hidden />
+        {icon}
       </button>
     </Tooltip>
   );

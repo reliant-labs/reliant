@@ -122,6 +122,58 @@ func TestSeenLooksOncePerSettledAnswerAndRetriesFailuresLater(t *testing.T) {
 	}
 }
 
+// A look that knew no time zone settles the person for calls that know none
+// either, so a CLI-only person costs no database read per call, while the
+// first call carrying a zone looks once more (EnsureDefaultBrief then moves a
+// brief it turned on in UTC) and settles them for good.
+func TestSeenLooksOnceMoreWhenAZoneArrivesAfterAZonelessAnswer(t *testing.T) {
+	for _, outcome := range []trigger.DefaultBriefOutcome{trigger.DefaultBriefCreated, trigger.DefaultBriefDecided} {
+		t.Run(string(outcome), func(t *testing.T) {
+			b := &fakeBrief{outcome: outcome}
+			e, _ := newEnsurer(b)
+			for i := 0; i < 3; i++ {
+				e.Seen(personCtx(), user, "", onboarded)
+				e.Wait()
+			}
+			if b.count() != 1 {
+				t.Fatalf("zoneless calls looked %d times, want once", b.count())
+			}
+			b.outcome = trigger.DefaultBriefDecided
+			for i := 0; i < 3; i++ {
+				e.Seen(personCtx(), user, "America/New_York", onboarded)
+				e.Wait()
+				e.Seen(personCtx(), user, "", onboarded)
+				e.Wait()
+			}
+			if b.count() != 2 || b.calls[1] != "America/New_York" {
+				t.Fatalf("calls = %v, want one more look, in the zone that arrived", b.calls)
+			}
+		})
+	}
+
+	// Kept (a brief the person set up) cannot move with a zone: no second look.
+	b := &fakeBrief{outcome: trigger.DefaultBriefKept}
+	e, _ := newEnsurer(b)
+	e.Seen(personCtx(), user, "", onboarded)
+	e.Wait()
+	e.Seen(personCtx(), user, "America/New_York", onboarded)
+	e.Wait()
+	if b.count() != 1 {
+		t.Fatalf("a kept brief was looked at again (%d)", b.count())
+	}
+
+	// A look that knew the zone is final for every later call.
+	z := &fakeBrief{outcome: trigger.DefaultBriefCreated}
+	e, _ = newEnsurer(z)
+	e.Seen(personCtx(), user, "Europe/Berlin", onboarded)
+	e.Wait()
+	e.Seen(personCtx(), user, "America/New_York", onboarded)
+	e.Wait()
+	if z.count() != 1 {
+		t.Fatalf("a brief settled in a known zone was looked at again (%d)", z.count())
+	}
+}
+
 // Only a person who onboarded more than a day ago, per their own account, is
 // turned on: a new person's answer is onboarding's brief step.
 func TestSeenTurnsOnOnlyForPeopleWhoOnboardedBefore(t *testing.T) {

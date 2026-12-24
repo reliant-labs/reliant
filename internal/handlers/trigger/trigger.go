@@ -250,10 +250,17 @@ func (s *Service) triggerFromDefinition(
 
 // actingIdentityFor decides who a trigger's integration writes speak as.
 //
-// Unspecified means app (the Reliant GitHub bot) for every new activation,
-// whatever its source: an automation's GitHub writes are the bot's unless its
+// Unspecified means app (the Reliant GitHub bot) for every new activation
+// but the daily brief's, whatever its source: an automation's GitHub writes are the bot's unless its
 // owner explicitly chooses owner. On update it means "unchanged": never
 // reinterpret a stored identity using the creation default.
+//
+// The exception is the daily brief (BriefWorkflow): a new one defaults to
+// the owner, however it is created (onboarding, the server's one-time
+// default, Settings, or activating the workflow's declared trigger). It makes
+// no GitHub writes, so the bot buys it nothing, and its memory step
+// (internal/memory) consolidates only in an owner-private run, which a run
+// acting as the app is not. An explicit choice of app is still honoured.
 //
 // A deployment with no control plane has no bot. There a new GitHub
 // integration trigger is refused (its source says it acts on GitHub, so the
@@ -264,6 +271,9 @@ func (s *Service) actingIdentityFor(def *reliantv1.TriggerDefinition, existing *
 	if !chosen {
 		if existing != nil {
 			return existing.ActingIdentity.OrOwner(), nil
+		}
+		if def.GetWorkflow() == BriefWorkflow {
+			return core.ActingIdentityOwner, nil
 		}
 		identity = core.ActingIdentityApp
 		if s.deps.ControlPlane == nil && (src.Kind != core.TriggerKindIntegration || src.Integration != "github") {

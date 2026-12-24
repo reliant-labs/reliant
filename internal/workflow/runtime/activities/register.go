@@ -367,7 +367,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 
 	v2.RegisterActivity(registry, handlers.NewCreateWorktreeActivity(repoRows, workspaceRows, deps.DaemonRouter).WithUpdates(userRefetcher(updates)))
 	v2.RegisterActivity(registry, handlers.NewGitPublishActivity(tools.ChatsPublishing(deps.Repo, deps.Publisher), workspaceRows, deps.DaemonRouter, deps.Connections).WithLedger(deps.WriteLedger))
-	v2.RegisterActivity(registry, handlers.NewDeleteWorktreeActivity(repoRows, workspaceRows, deps.DaemonRouter))
+	v2.RegisterActivity(registry, handlers.NewDeleteWorktreeActivity(repoRows, workspaceRows, deps.DaemonRouter).WithUpdates(userRefetcher(updates)))
 
 	// ========================================================================
 	// WORKFLOW MANAGEMENT ACTIVITIES

@@ -7,8 +7,9 @@ const state = vi.hoisted(() => ({ coarse: false, uploadAttachment: vi.fn(), dele
 vi.mock("../useCoarsePointer", () => ({ useCoarsePointer: () => state.coarse }));
 vi.mock("../../../store/globalDataStore", () => ({ useModels: () => ({ models: [], tiers: {}, loading: false, error: null }) }));
 vi.mock("../../../hooks/attachment-queries", () => ({ uploadAttachment: state.uploadAttachment, deleteAttachment: state.deleteAttachment }));
+vi.mock("../../Voice/DictateButton", () => ({ DictateButton: () => <button data-testid="dictate">Mic</button> }));
 vi.mock("../../Voice/ComposerCallBar", () => ({ ComposerCallBar: ({ chatId }: { chatId?: string }) => <div data-testid="call-bar" data-chat={chatId} />, useComposerOnCall: () => state.typing }));
-vi.mock("../../Voice/voiceCallStore", () => ({ useVoiceCallStore: (select: (s: unknown) => unknown) => select({}), takesTyping: () => state.typing, typeOnCall: state.typeOnCall }));
+vi.mock("../../Voice/voiceCallStore", () => ({ useVoiceCallStore: Object.assign((select: (s: unknown) => unknown) => select({}), { subscribe: () => () => undefined }), callActive: () => state.typing, takesTyping: () => state.typing, typeOnCall: state.typeOnCall }));
 vi.mock("../ChatTextArea", () => ({ ChatTextArea: () => <textarea aria-label="Message" /> }));
 vi.mock("../ChatActionButtons", () => ({ ComposerActionSlot: ({ onSend }: { onSend: () => void }) => <button onClick={onSend}>Send</button> }));
 vi.mock("../ComposerModelName", () => ({ ComposerModelName: () => <>Auto</> }));
@@ -68,9 +69,9 @@ describe("general conversation composer", () => {
     expect(state.deleteAttachment).not.toHaveBeenCalled();
   });
 
-  it("offers no mic: a conversation begun by typing never becomes a call", () => {
+  it("offers no call: a conversation begun by typing never becomes a call", () => {
     render(<GeneralConversationInput draft="" onDraftChange={vi.fn()} onSend={vi.fn()} sessionId="session" orgId="org" chatId="chat-1" />);
-    expect(screen.queryByTestId("voice-mic-button")).toBeNull();
+    expect(screen.getByTestId("dictate")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /voice call/i })).toBeNull();
   });
 

@@ -57,6 +57,30 @@ describe("refetchStore", () => {
     vi.useRealTimers();
   });
 
+  it("joins a burst for one workspace as files only when every event was", () => {
+    vi.useFakeTimers();
+    const events: RefetchEvent[] = [];
+    const unsubscribe = subscribeToRefetch("worktree_changes", (event) => {
+      events.push(event);
+    });
+    const burst = (...said: (boolean | undefined)[]) => {
+      for (const filesOnly of said) triggerRefetch("worktree_changes", "wt-1", { projectId: "p-1", filesOnly });
+      vi.advanceTimersByTime(300);
+      return events.pop();
+    };
+
+    expect(burst(true, true)).toEqual({ type: "worktree_changes", entityId: "wt-1", projectId: "p-1", filesOnly: true });
+    expect(burst(false, true, true)?.filesOnly).toBe(false);
+    expect(burst(true, false)?.filesOnly).toBe(false);
+    expect(burst(undefined, true)?.filesOnly).toBeUndefined();
+    expect(burst(undefined, false)?.filesOnly).toBe(false);
+    // A burst that is over says nothing about the next one.
+    expect(burst(true)?.filesOnly).toBe(true);
+
+    unsubscribe();
+    vi.useRealTimers();
+  });
+
   it("matches worktree-scoped refetches only for the active worktree", () => {
     expect(
       matchesRefetchScope(
