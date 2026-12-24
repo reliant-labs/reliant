@@ -12,12 +12,13 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 func newQuestionAsyncActivity(h *IdempotencyTestHelper) *QuestionAsyncActivity {
 	return NewQuestionAsyncActivity(QuestionAsyncDeps{
-		Store:     h.Repo(),
+		Store:     rowreads.WithRepo(h.Repo()),
 		Writer:    questions.NewFromRepo(h.Repo()),
 		Questions: store.NewQuestionExtStore(h.Repo().ORM()),
 	})
@@ -43,7 +44,7 @@ func TestQuestionAsync_KeyDedupesAcrossChatsOfOneOwner(t *testing.T) {
 	f := newRunEventFixture(t, true)
 	ctx := context.Background()
 	laterChat := uuid.NewString()
-	require.NoError(t, f.h.Repo().CreateChat(ctx, &db.Chat{ID: laterChat, ProjectID: f.project, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateChat(ctx, &db.Chat{ID: laterChat, ProjectID: f.project, UserID: f.userID}))
 	a := newQuestionAsyncActivity(f.h)
 	const key = "pr:reliant-labs/forge#123@abc:review"
 	metadata := `{"type":"ask_user","questions":[{"question":"Merge it?","options":[{"label":"Approve"},{"label":"Fix"},{"label":"Close"}]}]}`
@@ -171,7 +172,7 @@ func TestQuestionAsync_ConcurrentAsksWithOneKeyYieldOneQuestion(t *testing.T) {
 	winner := runQuestionAsync(t, f, newQuestionAsyncActivity(f.h), f.chatID, QuestionAsyncInput{Key: key})
 
 	loser := NewQuestionAsyncActivity(QuestionAsyncDeps{
-		Store:     f.h.Repo(),
+		Store:     rowreads.WithRepo(f.h.Repo()),
 		Writer:    questions.NewFromRepo(f.h.Repo()),
 		Questions: &blindFirstLookup{AsyncQuestionReader: store.NewQuestionExtStore(f.h.Repo().ORM())},
 	})

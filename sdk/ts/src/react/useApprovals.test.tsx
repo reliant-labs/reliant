@@ -159,12 +159,46 @@ describe("useApprovals", () => {
     await waitFor(() => expect(result.current.pending).toHaveLength(1));
     expect(result.current.pending[0]).toMatchObject({ id: "appr-1", title: "Run the migration", entityId: "tc-1" });
 
-    // A resolution carries the new status, not what the approval asked.
+    // A resolution carries the new status and who decided it, not what the
+    // approval asked.
+    const decided = { id: "appr-1", chat_id: CHAT, status: "approved", sequence_number: 11, decided_by: { kind: "user", user_id: "u-2" } };
     act(() => {
-      conn.push(updatesFrame([{ ...approvalData(11, "approved"), dataJson: JSON.stringify({ id: "appr-1", chat_id: CHAT, status: "approved", sequence_number: 11 }) }], 11));
+      conn.push(updatesFrame([{ ...approvalData(11, "approved"), dataJson: JSON.stringify(decided) }], 11));
     });
     await waitFor(() => expect(result.current.pending).toEqual([]));
-    expect(result.current.approvals[0]).toMatchObject({ status: ApprovalStatus.APPROVED, title: "Run the migration" });
+    expect(result.current.approvals[0]).toMatchObject({ status: ApprovalStatus.APPROVED, title: "Run the migration", decidedBy: "u-2" });
+  });
+
+  it("names a person as the decider, never an end user deciding through an app", async () => {
+    const h = harness({ ...approvalServer().handlers, ListApprovalsByChat: () => ({ approvals: [], total: 0 }) });
+    const { result } = h.render(() => useApprovals(CHAT));
+    await settle();
+
+    const conn = h.server.chatStreams()[0]!;
+    const byEndUser = { id: "appr-1", chat_id: CHAT, status: "denied", sequence_number: 11, decided_by: { kind: "end_user", end_user_id: "eu-1", via_app_user_id: "app-1" } };
+    act(() => {
+      conn.push(snapshotFrame(10, [textMessage("m-1", 1, 1, "go")], [approvalData(10, "pending")]));
+      conn.push(caughtUpFrame(10));
+      conn.push(updatesFrame([{ ...approvalData(11, "denied"), dataJson: JSON.stringify(byEndUser) }], 11));
+    });
+    await waitFor(() => expect(result.current.approvals[0]?.status).toBe(ApprovalStatus.DENIED));
+    expect(result.current.approvals[0]?.decidedBy).toBeUndefined();
+  });
+
+  it("takes a confirmation card's full arguments from the stream", async () => {
+    const h = harness({ ...approvalServer().handlers, ListApprovalsByChat: () => ({ approvals: [], total: 0 }) });
+    const { result } = h.render(() => useApprovals(CHAT));
+    await settle();
+
+    const conn = h.server.chatStreams()[0]!;
+    const full = '{\n  "name": "Launch"\n}';
+    const created = { ...JSON.parse(approvalData(10, "pending").dataJson), body_markdown: "cut … (truncated)", call_arguments: full };
+    act(() => {
+      conn.push(snapshotFrame(10, [textMessage("m-1", 1, 1, "go")], [{ ...approvalData(10, "pending"), dataJson: JSON.stringify(created) }]));
+      conn.push(caughtUpFrame(10));
+    });
+    await waitFor(() => expect(result.current.pending).toHaveLength(1));
+    expect(result.current.pending[0]).toMatchObject({ bodyMarkdown: "cut … (truncated)", callArguments: full });
   });
 
   it("shares the chat's stream with the other hooks on it under the same project scope", async () => {

@@ -16,11 +16,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // userStreamRaceRepo commits another write to the user's update stream from
@@ -29,7 +31,7 @@ import (
 // all the time.
 type userStreamRaceRepo struct {
 	Repository
-	real     *db.Repo
+	real     *db.TestDB
 	attempts atomic.Int32
 }
 
@@ -45,7 +47,7 @@ func (r *userStreamRaceRepo) CreateUserUpdate(ctx context.Context, update *db.Us
 			EntityID:   uuid.NewString(),
 			Data:       json.RawMessage(`{}`),
 		}
-		if err := r.real.CreateUserUpdate(context.Background(), other); err != nil {
+		if err := chatupdates.Over(r.real).CreateUserUpdate(context.Background(), other); err != nil {
 			return err
 		}
 	}
@@ -55,7 +57,7 @@ func (r *userStreamRaceRepo) CreateUserUpdate(ctx context.Context, update *db.Us
 // branchTestTime is a fixed instant for the rows these tests seed.
 var branchTestTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-func newBranchTestService(repo *db.Repo, role Repository) *Service {
+func newBranchTestService(repo *db.TestDB, role Repository) *Service {
 	return &Service{
 		deps: Deps{
 			Writer: testMessageWriter(repo), Repo: role, Chats: chataccesstest.For(repo),
@@ -63,18 +65,18 @@ func newBranchTestService(repo *db.Repo, role Repository) *Service {
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: &MockQuestions{}, Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
 		threads: threads.New(threads.Deps{Repo: role, Chats: chataccesstest.For(role), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), AmbientMemory: store.NewThreadExtStore(repo.ORM()), Signaler: nil, ToolCanceler: nil}),
 	}
 }
 
-func setupBranchProject(t *testing.T, repo *db.Repo, ctx context.Context) string {
+func setupBranchProject(t *testing.T, repo *db.TestDB, ctx context.Context) string {
 	t.Helper()
 	projectID := "test-project-branch-" + uuid.NewString()
 	now := branchTestTime
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Branch Project", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -98,7 +100,7 @@ func TestBranchChat_ConcurrentUserStreamWriteDoesNotAbortTheBranch(t *testing.T)
 	projectID := setupBranchProject(t, repo, ctx)
 	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
 
-	racing := &userStreamRaceRepo{Repository: rowreads.WithRepo(repo), real: repo}
+	racing := &userStreamRaceRepo{Repository: catalogpintest.Repo(t, repo), real: repo}
 	service := newBranchTestService(repo, racing)
 
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
@@ -136,7 +138,7 @@ func TestBranchChat_CopiesPlansAndTasksPending(t *testing.T) {
 	require.NoError(t, planningtest.New(t, repo).CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: newer.ID, ParentTaskID: &parent.ID, Title: "child", Description: &desc, Status: int32(db.TaskStatusInProgress), Position: 1}))
 	require.NoError(t, planningtest.New(t, repo).CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: older.ID, Title: "lone", Status: int32(db.TaskStatusCompleted), Position: 0}))
 
-	service := newBranchTestService(repo, rowreads.WithRepo(repo))
+	service := newBranchTestService(repo, catalogpintest.Repo(t, repo))
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
 		ChatId:    sourceChatID,
 		MessageId: msgID,

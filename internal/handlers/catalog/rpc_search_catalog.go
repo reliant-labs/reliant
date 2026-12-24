@@ -34,6 +34,7 @@ func (s *Service) SearchCatalog(ctx context.Context, req *connect.Request[relian
 		}
 		q.Kinds = append(q.Kinds, kind)
 	}
+	q.Entitled = s.entitledFeature(ctx)
 	res, err := s.deps.Search.Search(ctx, userID, q)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("catalog search failed"))

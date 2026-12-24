@@ -263,7 +263,7 @@ func TestAccessRefreshRenewsUnderActivationConnectionLock(t *testing.T) {
 		return s.refreshTriggerAccess(txCtx, memoTestTrigger(t, env.userID))
 	})
 	require.NoError(t, err)
-	fresh, err := env.repo.GetConnection(env.ctx, env.userID, conn.ID)
+	fresh, err := store.GetUserConnection(env.ctx, env.repo.ORM(), env.userID, conn.ID)
 	require.NoError(t, err)
 	require.NotNil(t, fresh.AccessExpiresAt)
 	assert.True(t, fresh.AccessExpiresAt.After(time.Now()), "renewal committed without waiting on its own activation lock")
@@ -288,4 +288,86 @@ func TestNonAccessGatedIntegrationStillRequiresAConnection(t *testing.T) {
 	}))
 	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 	assert.Empty(t, access.users())
+}
+
+// scopedCatalog is a catalog whose "lin" integration routes access-gated
+// events only through the trigger's own connection (Linear's rule).
+type scopedCatalog struct{ fakeCatalog }
+
+func (scopedCatalog) TriggerConnectionRequired(integration string) bool { return integration == "lin" }
+
+// nounAccess is an access refresher that names what its access covers.
+type nounAccess struct {
+	*fakeAccess
+	noun string
+}
+
+func (n nounAccess) AccessNoun() string { return n.noun }
+
+func setupScopedAccessTriggerTest(t *testing.T) (*triggerTestEnv, *fakeAccess, *fakeAccess) {
+	t.Helper()
+	env, _ := setupInboundTriggerTest(t)
+	gh, lin := &fakeAccess{}, &fakeAccess{}
+	env.configure(t, func(d *Deps) {
+		d.Integrations = &configv1.IntegrationsConfig{PublicUrl: "https://api.example.com/"}
+		d.Sealer = fakeSealer{}
+		d.Catalog = scopedCatalog{fakeCatalog{"gh": true, "lin": true}}
+		d.Intake = &fakeIntake{}
+		d.Access = map[string]IntegrationAccess{"gh": nounAccess{gh, "repositories"}, "lin": nounAccess{lin, "teams"}}
+	})
+	return env, gh, lin
+}
+
+func linDefinition(env *triggerTestEnv, mutate func(*reliantv1.TriggerDefinition)) *reliantv1.TriggerDefinition {
+	return env.definition(func(d *reliantv1.TriggerDefinition) {
+		d.Name = "on linear issue " + uuid.NewString()[:6]
+		d.Source = &reliantv1.TriggerDefinition_Integration{Integration: &reliantv1.IntegrationSource{
+			Integration: "lin", Events: []string{"issue.created"},
+		}}
+		if mutate != nil {
+			mutate(d)
+		}
+	})
+}
+
+// An integration whose access-gated events also need the trigger's own
+// connection (Linear) cannot be activated without one: it would never fire.
+// GitHub, in the same deployment, still needs none.
+func TestConnectionScopedTriggerNeedsAConnection(t *testing.T) {
+	t.Parallel()
+
+	env, gh, lin := setupScopedAccessTriggerTest(t)
+	_, err := env.svc.CreateTrigger(env.ctx, connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: linDefinition(env, nil)}))
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+	assert.Contains(t, err.Error(), "connect lin first")
+	assert.Empty(t, lin.users(), "refused before any access is read")
+
+	created := env.create(t, ghDefinition(env, nil))
+	assert.Empty(t, created.GetConnectionId(), "GitHub: no connection row, as before")
+	assert.Equal(t, []string{env.userID}, gh.users())
+
+	list, err := env.svc.ListTriggers(env.ctx, connect.NewRequest(&reliantv1.ListTriggersRequest{}))
+	require.NoError(t, err)
+	assert.Len(t, list.Msg.GetTriggers(), 1, "only the GitHub trigger was stored")
+}
+
+// With a connection it binds it and refreshes the owner's access; a
+// permanent refresh failure names the integration's own resources, never
+// "repositories".
+func TestConnectionScopedTriggerBindsItsConnection(t *testing.T) {
+	t.Parallel()
+
+	env, _, lin := setupScopedAccessTriggerTest(t)
+	mine := env.createConnection(t, env.userID, "lin", "workspace-a", core.ConnectionStatusActive)
+	created := env.create(t, linDefinition(env, nil))
+	assert.Equal(t, mine.ID, created.GetConnectionId())
+	assert.Equal(t, []string{env.userID}, lin.users())
+
+	lin.err, lin.permanent = errors.New("Linear needs to be reconnected"), true
+	_, err := env.svc.CreateTrigger(env.ctx, connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: linDefinition(env, nil)}))
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+	assert.Contains(t, err.Error(), "access to your lin teams")
+	assert.NotContains(t, err.Error(), "repositories")
 }

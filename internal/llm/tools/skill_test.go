@@ -374,6 +374,75 @@ func TestSkillTool_ListAndSearch_RenderNormalizedStoredSkillPaths(t *testing.T) 
 	assert.NotContains(t, searchResp.Content, "- :")
 }
 
+// searchOrder is the skill paths a search lists, in order.
+func searchOrder(content string) []string {
+	var out []string
+	for _, line := range strings.Split(content, "\n") {
+		if rest, ok := strings.CutPrefix(line, "- "); ok {
+			path, _, _ := strings.Cut(rest, ":")
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
+// Search ranks as `reliant forge skill search` does (forgeskills.Search):
+// a skill's keywords answer a phrase its path and description never say, and
+// stop words decide nothing.
+func TestSkillTool_Search_ScoresKeywordsLikeForge(t *testing.T) {
+	t.Parallel()
+	tool := &skillTool{skills: []config.StoredSkill{
+		{SkillPath: "forge/observability/uptime", Name: "observability/uptime", Scope: "forge",
+			Description: "Probe a URL from outside.", Body: "# Uptime", Keywords: []string{"pingdom", "is my site down"}},
+		{SkillPath: "forge/deploy/static-site", Name: "deploy/static-site", Scope: "forge",
+			Description: "Ship a static site.", Body: "# Static site\n\nA site that is never down."},
+	}}
+	env := &skillTestEnv{tool: tool}
+
+	resp := env.execute(t, SkillParams{Action: "search", Query: "is my site down"})
+	require.False(t, resp.IsError, resp.Content)
+	assert.Equal(t, []string{"forge/observability/uptime", "forge/deploy/static-site"}, searchOrder(resp.Content))
+
+	resp = env.execute(t, SkillParams{Action: "search", Query: "Pingdom"})
+	require.False(t, resp.IsError, resp.Content)
+	assert.Equal(t, []string{"forge/observability/uptime"}, searchOrder(resp.Content),
+		"a keyword alone finds the skill")
+}
+
+// A catalog synced by a daemon older than keywords, or from a forge that
+// declares none, has none; search still finds skills by path, description
+// and body.
+func TestSkillTool_Search_WithoutKeywords(t *testing.T) {
+	t.Parallel()
+	env := newSkillTestEnv(t)
+
+	resp := env.execute(t, SkillParams{Action: "search", Query: "how do I wrap an error"})
+	require.False(t, resp.IsError, resp.Content)
+	order := searchOrder(resp.Content)
+	require.NotEmpty(t, order)
+	assert.Equal(t, "go/error-handling/wrap-errors", order[0])
+}
+
+// forge's migration notes rank after every live skill unless the query asks
+// about an upgrade; a project's own migrations/ skill is live.
+func TestSkillTool_Search_ForgeMigrationNotesRankLast(t *testing.T) {
+	t.Parallel()
+	tool := &skillTool{skills: []config.StoredSkill{
+		{SkillPath: "forge/migrations/v1.12.0/tests-capture", Scope: "forge", Description: "record flaky tests, flaky lanes"},
+		{SkillPath: "forge/testing/flakes", Scope: "forge", Description: "flaky tests"},
+		{SkillPath: "migrations/flaky-tests", Scope: "project", Description: "flaky tests, flaky lanes"},
+	}}
+	env := &skillTestEnv{tool: tool}
+
+	resp := env.execute(t, SkillParams{Action: "search", Query: "flaky tests"})
+	assert.Equal(t, []string{"migrations/flaky-tests", "forge/testing/flakes", "forge/migrations/v1.12.0/tests-capture"},
+		searchOrder(resp.Content))
+
+	resp = env.execute(t, SkillParams{Action: "search", Query: "upgrade flaky tests"})
+	assert.Equal(t, []string{"migrations/flaky-tests", "forge/migrations/v1.12.0/tests-capture", "forge/testing/flakes"},
+		searchOrder(resp.Content), "an upgrade query ranks the note by its score")
+}
+
 func TestSkillTool_Search_EmptyQuery_ReturnsError(t *testing.T) {
 	t.Parallel()
 	env := newSkillTestEnv(t)

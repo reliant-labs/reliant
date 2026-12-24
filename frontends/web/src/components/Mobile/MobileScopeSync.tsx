@@ -22,7 +22,7 @@
  */
 
 import { useEffect, useMemo, useRef } from "react";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 
 import { useProjects } from "@/hooks/project-queries";
 import { logger } from "@/lib/logger";
@@ -43,6 +43,7 @@ const SCOPED_SCREENS = new Set([mobileChatsPath(), mobileSearchPath()]);
 
 export function MobileScopeSync() {
   const navigate = useNavigate();
+  const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const search = useRouterState({ select: (s) => s.location.search }) as SearchRecord;
   const path = orgFreePath(pathname).replace(/\/+$/, "") || "/";
@@ -69,7 +70,11 @@ export function MobileScopeSync() {
   // frame can be the desktop shell's, whose nav publishes its one project
   // there before the hand-off to `/m/*`; how long that frame lasts depends
   // on the reads the hand-off waits for, so reading it raced them.
+  // Only while this page is where the tab is going: a fill is a navigation
+  // to this page, and would undo one to another that has already begun (a chat
+  // tapped as the list appears, a voice call's chat opening).
   useEffect(() => {
+    if (router.latestLocation.pathname !== pathname) return;
     if (SCOPED_SCREENS.has(path) && scopeKey === null) {
       const tabDefault = shown.current ?? seededScope().scope;
       const filled = fillScope({ tabDefault, setting: [], listed, contextProjectId: null });
@@ -85,7 +90,7 @@ export function MobileScopeSync() {
     }
     // urlScope is rebuilt every render; scopeKey is what changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, pathname, scopeKey, onNewChat, projectParam, listed, contextProjectId, navigate]);
+  }, [path, pathname, scopeKey, onNewChat, projectParam, listed, contextProjectId, navigate, router]);
 
   // The URL's scope is the shell's, and this tab's default for an empty URL.
   useEffect(() => {

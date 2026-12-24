@@ -14,8 +14,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 func sharingFixture(t *testing.T) (*Service, *viewertest.Fixture) {
@@ -143,7 +145,7 @@ func TestSetChatVisibility(t *testing.T) {
 func TestSetChatVisibilityNeedsAnOrg(t *testing.T) {
 	svc, f := sharingFixture(t)
 	now := viewertest.SeededAt
-	require.NoError(t, f.Repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(t, rowreads.Of(f.Repo).CreateChat(context.Background(), &db.Chat{
 		ID: "orgless-" + f.OwnerID, UserID: f.OwnerID, ProjectID: f.ProjectID, Title: "no org",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -307,7 +309,7 @@ func TestListSharedChatsByApp(t *testing.T) {
 // seedDraft writes a saved workflow of userID in org (nil: none), private.
 func seedDraft(t *testing.T, f *viewertest.Fixture, id, userID string, org *string) {
 	t.Helper()
-	require.NoError(t, f.Repo.CreateWorkflowDraft(context.Background(), &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, f.Repo).CreateWorkflowDraft(context.Background(), &db.WorkflowDraft{
 		ID: id, UserID: userID, OrgID: org, Name: "Deploy " + id, Slug: "deploy-" + id,
 		Definition: "name: deploy-" + id + "\nentry: run\n", Status: core.WorkflowDraftStatusComplete,
 		SourcePath: ptrTo("/home/owner/.reliant/workflows/deploy.yaml"),
@@ -414,7 +416,7 @@ func TestSetWorkflowDraftSharing(t *testing.T) {
 	// decides with CanReadWorkflow, which stays the owner's.
 	_, err = setDraft(svc, f.Owner, wf, org)
 	require.NoError(t, err)
-	shared, err := f.Repo.GetWorkflowDraft(context.Background(), wf)
+	shared, err := workflowdraftstest.New(t, f.Repo).GetWorkflowDraft(context.Background(), wf)
 	require.NoError(t, err)
 	assert.Equal(t, core.VisibilityOrg, shared.Visibility)
 	assert.False(t, authz.CanReadWorkflow(authz.WithViewerReads(f.Viewer), f.ViewerID, shared))

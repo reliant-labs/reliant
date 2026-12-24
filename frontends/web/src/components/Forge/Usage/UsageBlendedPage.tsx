@@ -26,8 +26,9 @@ import type { GetProjectCostResponse, ProjectCostDriver } from "@/gen/controlpla
 import { useObservabilityOrg } from "@/hooks/observability-queries";
 import { useProjectCost } from "@/hooks/organization-usage-queries";
 import { settingsPath } from "@/lib/paths";
+import { cn } from "@/lib/utils";
 
-import { AppTag, BlendHeader, useBlendScope, useFanOut, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, useBlendScope, useFanOut, type BlendedPageProps } from "../Console/blend";
 import { consolePath } from "../Console/paths";
 import type { SeveralApp } from "../Console/severalProjects";
 import { UPlotChart } from "../Observability/charts/UPlotChart";
@@ -59,6 +60,7 @@ const dollarsOf = (nanos: bigint | undefined) => (nanos === undefined ? null : N
 
 export function UsageBlendedPage(props: BlendedPageProps) {
   const scope = useBlendScope(props);
+  const tagged = blendTagged(scope);
   const fan = useFanOut(scope.shown, useAppCost, { page: props.page });
   const answered = scope.shown.flatMap((app) => {
     const data = fan.results.get(app.app)?.data;
@@ -155,13 +157,16 @@ export function UsageBlendedPage(props: BlendedPageProps) {
             </div>
           </Card>
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Breakdown
-              title="By app"
-              rows={byApp.map(([app, value]) => ({ key: app.app, label: <AppTag app={app} href={consolePath(app.app, props.page)} />, value }))}
-              total={total}
-              testId="usage-by-app"
-            />
+          {/* One app is all of the total: no "By app" split, the categories take the row. */}
+          <div className={cn("grid gap-4", tagged && "lg:grid-cols-2")}>
+            {tagged && (
+              <Breakdown
+                title="By app"
+                rows={byApp.map(([app, value]) => ({ key: app.app, label: <AppTag app={app} href={consolePath(app.app, props.page)} />, value }))}
+                total={total}
+                testId="usage-by-app"
+              />
+            )}
             <Breakdown title="By category" rows={daily.byCategory.map(([c, v]) => ({ key: c, label: categoryLabel(c), value: v }))} total={total} testId="usage-by-category" />
           </div>
 
@@ -169,10 +174,14 @@ export function UsageBlendedPage(props: BlendedPageProps) {
             <DriversTable
               drivers={drivers.map(({ driver }) => driver)}
               envName={envName}
-              appOf={(driver) => {
-                const app = appOfDriver.get(driver);
-                return app ? <AppTag app={app} /> : null;
-              }}
+              appOf={
+                tagged
+                  ? (driver) => {
+                      const app = appOfDriver.get(driver);
+                      return app ? <AppTag app={app} /> : null;
+                    }
+                  : undefined
+              }
               shareOf={(driver) => (total && driver.list?.usdNanos !== undefined ? Number(driver.list.usdNanos) / Number(total) : 0)}
             />
           )}

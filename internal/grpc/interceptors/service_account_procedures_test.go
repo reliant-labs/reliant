@@ -25,7 +25,7 @@ import (
 	_ "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/pkg/middleware"
+	"github.com/reliant-labs/reliant/internal/middleware"
 )
 
 // serviceAccountKeyScopes are the only scopes a service-account key can hold

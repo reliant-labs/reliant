@@ -70,7 +70,7 @@ func TestFactoryTools_AnnounceThroughTheInjectedRefetcher(t *testing.T) {
 	ctx := createTestContext(t, chatID)
 	rec := &recordingRefetcher{}
 	factory := NewToolsFactory(&ToolsOptions{
-		Repo:     repo,
+		Repo:     repo.ORM(),
 		Planning: planningtest.New(t, repo),
 		Refetch:  rec,
 	})
@@ -109,7 +109,7 @@ func TestFactoryWorktreeTool_AnnouncesToTheUserThroughTheInjectedRefetcher(t *te
 	f := newWorktreeToolFixture(t)
 	rec := &recordingRefetcher{}
 	factory := NewToolsFactory(&ToolsOptions{
-		Repo:            f.repo,
+		Repo:            f.repo.ORM(),
 		Placement:       rowreads.WithRepo(f.repo),
 		WorktreeChats:   store.NewChatExtStore(f.repo.ORM()),
 		RunMachine:      f.machine,
@@ -143,7 +143,7 @@ func TestFactoryTools_WithoutARefetcherStillWrite(t *testing.T) {
 	chatID := uuid.NewString()
 	createTestChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
-	factory := NewToolsFactory(&ToolsOptions{Repo: repo, Planning: planningtest.New(t, repo)})
+	factory := NewToolsFactory(&ToolsOptions{Repo: repo.ORM(), Planning: planningtest.New(t, repo)})
 
 	resp := callRunTool(t, factory.CreatePlan(), ctx, "create_plan", CreatePlanParams{
 		Title: "Quiet", Description: "no refetcher", Complexity: "simple", Tasks: []TaskInput{{Title: "A"}},

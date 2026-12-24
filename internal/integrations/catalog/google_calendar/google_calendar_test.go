@@ -28,6 +28,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/netguard/netguardtest"
 )
 
@@ -180,8 +181,16 @@ func TestManifestDeclaration(t *testing.T) {
 		"calendar.list": false, "event.list": false, "event.get": false,
 		"event.create": true, "event.update": true, "event.delete": true,
 	}
-	require.Len(t, m.GetActions(), len(mutates))
+	// The agent tools from the mcp block are pinned in the catalog package
+	// (google_mcp_test.go); these are the REST actions.
+	var rest []*reliantv1.ActionSpec
 	for _, a := range m.GetActions() {
+		if !manifest.AgentOnly(m, a) {
+			rest = append(rest, a)
+		}
+	}
+	require.Len(t, rest, len(mutates))
+	for _, a := range rest {
 		want, known := mutates[a.GetId()]
 		require.True(t, known, "unexpected action %s", a.GetId())
 		assert.Equal(t, want, a.GetMutates(), a.GetId())

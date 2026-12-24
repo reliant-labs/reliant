@@ -245,6 +245,14 @@ type Expectation struct {
 	//	  ran: true
 	//	  status: failed
 	Finally *FinallyExpectation `json:"finally,omitempty" yaml:"finally,omitempty"`
+
+	// Carry asserts on what the run saved with the workflow's carry: each
+	// key's value, compared as outputs are. A run that saved no carry fails
+	// any key named here.
+	//
+	//	carry:
+	//	  weeks_in_exit: 2
+	Carry map[string]interface{} `json:"carry,omitempty" yaml:"carry,omitempty"`
 }
 
 // FinallyExpectation asserts on a finally handler's run.
@@ -411,6 +419,17 @@ type Scenario struct {
 	// Key is node ID, value is the node's output map.
 	// Use with StartAt to test from a specific point with known state.
 	State map[string]map[string]interface{} `json:"state,omitempty" yaml:"state,omitempty"`
+
+	// Previous is what the activation's previous run saved, for a workflow
+	// that declares carry: the run reads it as `previous` (carry, run_id,
+	// status, finished_at, revision). Optional; without it the run reads
+	// nothing, as an activation's first run does. Only a run a trigger
+	// starts (Trigger) reads it.
+	//
+	//	previous:
+	//	  carry: {decision_key: 'gtm-growth-review:c1:2026-12-07', weeks_in_exit: 1}
+	//	  status: completed
+	Previous map[string]interface{} `json:"previous,omitempty" yaml:"previous,omitempty"`
 }
 
 // TriggerFiring is the event a scenario's run is started by.
@@ -465,6 +484,11 @@ type ExecutionDetails struct {
 	// Finally is what the run's finally handler did; nil when the workflow
 	// declares none.
 	Finally *FinallyObserved `json:"finally,omitempty"`
+
+	// Carry is what the run saved with the workflow's carry; nil when it
+	// saved none. CarryError is why its templates did not evaluate.
+	Carry      map[string]interface{} `json:"carry,omitempty"`
+	CarryError string                 `json:"carry_error,omitempty"`
 }
 
 // ErrorDetails contains information about an error that occurred

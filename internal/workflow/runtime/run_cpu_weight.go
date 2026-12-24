@@ -5,6 +5,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/cputier"
 )
 
 // runCPUWeightKey keeps the run's CPU weight in the workflow context: every
@@ -47,4 +48,48 @@ func runCPUWeightFrom(ctx workflow.Context) int {
 	}
 	w, _ := ctx.Value(runCPUWeightKey{}).(int)
 	return w
+}
+
+// runCPUTierKey keeps the run's CPU tier in the workflow context, beside its
+// weight (runCPUWeightKey) and for the same reason.
+type runCPUTierKey struct{}
+
+// interactiveChatWorkflow is the workflow an interactive agent chat runs.
+const interactiveChatWorkflow = "builtin://agent"
+
+// withRunCPUTier records the run's CPU tier (cputier.ForRun): for the root,
+// its workflow's placement.tier, else "chat" when it is an interactive chat
+// (builtin://agent that no trigger launched), else "automation"; for an
+// execution with a parent, the tier the parent's context carried in
+// (ExecutionContext.CPUTier). Like the weight it belongs to the run: a
+// sub-agent of a `pr` run is `pr` work, and one of a chat is the chat's.
+//
+// Deterministic: the definition is a recorded activity's result, the input
+// is the workflow's own, and a context value is no command.
+func withRunCPUTier(ctx workflow.Context, wf *reliantv1.Workflow, input WorkflowInput, execCtx *ExecutionContext, root bool) workflow.Context {
+	tier := ""
+	if root {
+		tier = rootCPUTier(wf, input)
+	} else if execCtx != nil {
+		tier = execCtx.CPUTier
+	}
+	if execCtx != nil {
+		execCtx.CPUTier = tier
+	}
+	return workflow.WithValue(ctx, runCPUTierKey{}, tier)
+}
+
+// rootCPUTier is the CPU tier of a root run of wf started with input.
+func rootCPUTier(wf *reliantv1.Workflow, input WorkflowInput) string {
+	interactive := (input.WorkflowName == interactiveChatWorkflow || input.WorkflowName == "agent") && input.Trigger == nil
+	return cputier.ForRun(wf.GetPlacement().GetTier(), interactive)
+}
+
+// runCPUTierFrom is the run's CPU tier (withRunCPUTier); "" for none.
+func runCPUTierFrom(ctx workflow.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	tier, _ := ctx.Value(runCPUTierKey{}).(string)
+	return tier
 }

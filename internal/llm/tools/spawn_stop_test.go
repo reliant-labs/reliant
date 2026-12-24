@@ -82,14 +82,14 @@ func TestSpawnStop_DirectChild_RequestsStopWithBothIDs(t *testing.T) {
 // executing workflows row is a fresh id derived from the new tool call, so the
 // workflow row id differs from the thread id.
 func seedResumption(
-	t *testing.T, repo *db.Repo, ctx context.Context,
+	t *testing.T, repo *db.TestDB, ctx context.Context,
 	chatID, parentThreadID, childThreadID string, requestedAt time.Time,
 ) (toolCallID, workflowID string) {
 	t.Helper()
 	toolCallID = "toolu_" + uuid.New().String()
 	workflowID = "wf-" + uuid.New().String()
 
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: workflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThreadID, Status: db.Active(), CreatedAt: requestedAt,
 	}))
@@ -201,7 +201,7 @@ func TestSpawnStop_UnrelatedThread_Rejected(t *testing.T) {
 	parentID, _, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
 	// A second thread in the same chat that parentID did not spawn.
 	otherID := uuid.New().String()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: otherID, ChatID: chatID, Origin: db.ThreadOriginMain,
 		Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
 	})

@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/store"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // inheritanceFixture builds conversations and spawns row by row, the way the
@@ -19,7 +19,7 @@ import (
 // against the real schema rather than a stub of it.
 type inheritanceFixture struct {
 	t    *testing.T
-	repo *Repo
+	repo *TestDB
 	ctx  context.Context
 	now  time.Time
 }
@@ -27,7 +27,7 @@ type inheritanceFixture struct {
 func (f *inheritanceFixture) chat(title string) string {
 	f.t.Helper()
 	id := uuid.New().String()
-	require.NoError(f.t, f.repo.CreateChat(f.ctx, &Chat{
+	require.NoError(f.t, store.InsertChat(f.ctx, f.repo.ORM(), &Chat{
 		ID: id, Title: title, ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now,
 	}))
@@ -38,9 +38,9 @@ func (f *inheritanceFixture) thread(thread *Thread) {
 	f.t.Helper()
 	thread.CreatedAt = f.now
 	thread.Status = ThreadStatusRunning
-	_, err := f.repo.CreateThread(f.ctx, thread)
+	_, err := store.InsertThread(f.ctx, f.repo.ORM(), thread)
 	require.NoError(f.t, err)
-	_, err = f.repo.CreateContextWindow(f.ctx, &ContextWindow{
+	_, err = store.InsertContextWindow(f.ctx, f.repo.ORM(), &ContextWindow{
 		ID: thread.ChatID + ":" + thread.ID + ":0", ThreadID: thread.ID, CreatedAt: f.now,
 	})
 	require.NoError(f.t, err)
@@ -51,7 +51,7 @@ func (f *inheritanceFixture) thread(thread *Thread) {
 func (f *inheritanceFixture) message(chatID, threadID string, ordinal int64) string {
 	f.t.Helper()
 	id := uuid.New().String()
-	require.NoError(f.t, f.repo.CreateMessage(f.ctx, &Message{
+	require.NoError(f.t, messagewrite.Over(f.repo).CreateMessage(f.ctx, &Message{
 		ID: id, ChatID: chatID, ThreadID: threadID, ContextWindowID: chatID + ":" + threadID + ":0",
 		Ordinal: ordinal, Seq: ordinal, Role: 2, CreatedAt: f.now, UpdatedAt: f.now,
 	}))
@@ -63,7 +63,7 @@ func (f *inheritanceFixture) spawn(chatID, parentThreadID, issuingMessageID stri
 	f.t.Helper()
 	child := uuid.New().String()
 	f.thread(&Thread{ID: child, ChatID: chatID, ParentThreadID: &parentThreadID, Origin: core.ThreadOriginSpawn})
-	require.NoError(f.t, f.repo.CreateWorkflow(f.ctx, &Workflow{
+	require.NoError(f.t, workflowWrites(f.repo).CreateWorkflow(f.ctx, &Workflow{
 		ID: child, ChatID: chatID, WorkflowName: "builtin://agent", Thread: child, Status: Active(), CreatedAt: f.now,
 	}))
 	require.NoError(f.t, store.UpsertToolCall(f.ctx, f.repo.ORM(), &ToolCall{

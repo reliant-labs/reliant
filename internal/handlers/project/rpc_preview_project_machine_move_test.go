@@ -43,7 +43,7 @@ func (r *unmovedRouter) SendDaemonCommandToDaemon(ctx context.Context, userID, d
 
 type previewFixture struct {
 	svc     *Service
-	repo    *db.Repo
+	repo    *db.TestDB
 	router  *unmovedRouter
 	ctx     context.Context
 	userID  string
@@ -59,11 +59,11 @@ func newPreviewFixture(t *testing.T) *previewFixture {
 	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Router: router})))
 	ctx, userID := fromRepoCtx()
 	machine := "laptop-" + uuid.NewString()[:8]
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: machine, UserID: userID, Hostname: ptrStr("laptop")}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: machine, UserID: userID, Hostname: ptrStr("laptop")}))
 	p := seedMultiRepoProject(t, ctx, repo, userID, "git@github.com:reliant-labs/"+uuid.NewString()+".git")
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, p.ID, machine, "/Users/me/src/reliant-labs", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, p.ID, machine, "/Users/me/src/reliant-labs", nil))
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "fix-login", Path: "/Users/me/.reliant/worktrees/reliant-labs/fix-login", Branch: "fix-login",
 		BaseBranch: "main", ProjectID: p.ID, DaemonID: &machine,
 		Status:    int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
@@ -74,7 +74,7 @@ func newPreviewFixture(t *testing.T) *previewFixture {
 
 func (f *previewFixture) connect(t *testing.T) {
 	t.Helper()
-	require.NoError(t, f.repo.UpsertDaemonAttachment(f.ctx, &db.DaemonAttachment{DaemonID: f.machine, UserID: f.userID, Source: db.DaemonAttachmentSourceInbound}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemonAttachment(f.ctx, &db.DaemonAttachment{DaemonID: f.machine, UserID: f.userID, Source: db.DaemonAttachmentSourceInbound}))
 }
 
 func (f *previewFixture) preview(t *testing.T) *reliantv1.PreviewProjectMachineMoveResponse {
@@ -150,7 +150,7 @@ func TestPreviewProjectMachineMove_AnOlderMachineSaysSo(t *testing.T) {
 func TestPreviewProjectMachineMove_NotOnTheMachine(t *testing.T) {
 	f := newPreviewFixture(t)
 	other := "other-" + uuid.NewString()[:8]
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: other, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: other, UserID: f.userID}))
 	resp, err := f.svc.PreviewProjectMachineMove(f.ctx, connect.NewRequest(&reliantv1.PreviewProjectMachineMoveRequest{
 		ProjectId: f.project.ID, DaemonId: other,
 	}))
@@ -161,7 +161,7 @@ func TestPreviewProjectMachineMove_NotOnTheMachine(t *testing.T) {
 func TestPreviewProjectMachineMove_RefusesAnotherUsersMachine(t *testing.T) {
 	f := newPreviewFixture(t)
 	foreign := "foreign-" + uuid.NewString()[:8]
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: foreign, UserID: "someone-else"}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: foreign, UserID: "someone-else"}))
 	_, err := f.svc.PreviewProjectMachineMove(f.ctx, connect.NewRequest(&reliantv1.PreviewProjectMachineMoveRequest{
 		ProjectId: f.project.ID, DaemonId: foreign,
 	}))

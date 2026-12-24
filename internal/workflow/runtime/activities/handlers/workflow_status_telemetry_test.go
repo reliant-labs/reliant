@@ -4,6 +4,7 @@ package handlers
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -119,4 +120,44 @@ func TestRecordRunEnd_NonTerminalStatusRecordsNothing(t *testing.T) {
 		assert.Empty(t, span.Attributes())
 	}
 	assert.Empty(t, runs)
+}
+
+// A root run's terminal status records how long it took from the start the
+// workflow sent, whatever way it ended; a child run, and a status without a
+// start, record none.
+func TestRecordRunEnd_RecordsARootRunsDurationFromItsStart(t *testing.T) {
+	t.Parallel()
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+	a := &WorkflowStatusActivity{runMetrics: wfobserve.NewRecorder(mp.Meter(telemetry.ObserveMeterName))}
+	started := time.Now().Add(-2 * time.Hour).UnixMilli()
+	for _, in := range []WorkflowStatusInput{
+		{WorkflowName: ".reliant/workflows/pr.yaml", Status: "completed", RunStartedAtMs: started},
+		{WorkflowName: ".reliant/workflows/pr.yaml", Status: "failed", RunStartedAtMs: started},
+		{WorkflowName: ".reliant/workflows/pr.yaml", Status: "cancelled", RunStartedAtMs: started, ParentWorkflowID: "parent"},
+		{WorkflowName: ".reliant/workflows/pr.yaml", Status: "completed"},
+	} {
+		a.recordRunEnd(context.Background(), in)
+	}
+
+	var rm metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(context.Background(), &rm))
+	got := map[string]metricdata.HistogramDataPoint[float64]{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != telemetry.MetricWorkflowRunDuration {
+				continue
+			}
+			for _, p := range m.Data.(metricdata.Histogram[float64]).DataPoints {
+				got[p.Attributes.Encoded(attribute.DefaultEncoder())] = p
+			}
+		}
+	}
+	require.Len(t, got, 2)
+	for _, key := range []string{"outcome=completed,workflow=pr", "outcome=failed,workflow=pr"} {
+		p := got[key]
+		assert.Equal(t, uint64(1), p.Count, key)
+		assert.InDelta(t, 2*60*60, p.Sum, 60, key)
+	}
 }

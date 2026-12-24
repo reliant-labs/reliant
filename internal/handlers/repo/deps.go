@@ -11,7 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// Repository is the slice of *db.Repo the repo handlers use.
+// Repository is the slice of rowreads.Repo the repo handlers use.
 type Repository interface {
 	UpdateProject(ctx context.Context, project *db.Project, userID string) error
 

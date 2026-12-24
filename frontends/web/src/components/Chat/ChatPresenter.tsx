@@ -15,10 +15,12 @@ import { ChatThinkingIndicator } from "./ChatThinkingIndicator";
 import { ChatMachineNoticeLine } from "./ChatMachineNotice";
 import { QueuedForMachineNote } from "./QueuedForMachineNote";
 import { UsageLimitWaitNote } from "./UsageLimitWaitNote";
+import { WaitingNote } from "./WaitingNote";
 import { PersonalFundingPrompt } from "./PersonalFundingPrompt";
 import { usageLimitWaitOf } from "@/lib/usageLimitWait";
 import { ChatMessagesContainer } from "./ChatMessagesContainer";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
+import { ThreadLoadError } from "./ThreadLoadError";
 import { TimelineCatchUpOverlay, TimelineCatchUpStatus } from "./TimelineCatchUpOverlay";
 import { useDelayedVisibility } from "../../hooks/useDelayedVisibility";
 import {
@@ -39,6 +41,7 @@ import { MachineHealthBanner } from "./MachineHealthBanner";
 import { OrgMovedBanner } from "./OrgMovedBanner";
 import { ComposerWakeStatus } from "./ComposerWakeStatus";
 import { ContinueWithoutMachineButton, NoMachineComposerHint } from "./NoMachine";
+import { MoveChatToMachineButton } from "./MoveChatToMachineButton";
 import { continueBranchPoint } from "../../lib/chatMachine";
 import { BackgroundWorkPill } from "./BackgroundWorkPill";
 import { QueuedMessages } from "./QueuedMessages";
@@ -73,8 +76,14 @@ import { useWakingMachines } from "../../lib/machineWake";
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
 import { useChatActivity } from "../../store/activityStore";
 import { TakeOverRunBar, useAdoptOnSend } from "./TakeOverRunBar";
-import { FLOATING_BAR_SURFACE, FLOATING_BOTTOM_EDGE, useFloatingChrome } from "./floatingChrome";
+import { FLOATING_BAR_SURFACE, FLOATING_BOTTOM_EDGE, TranscriptInsets, useFloatingChrome } from "./floatingChrome";
 import { cn } from "../../lib/utils";
+import { useLiveTurns, useToolUses, withLiveTurns, withToolUses } from "../Voice/liveTranscript";
+import { withoutCallPlumbing } from "../Voice/callTimeline";
+import { useComposerOnCall } from "../Voice/ComposerCallBar";
+import { CallButtons, CallCardsAway, CallEmpty, CallQuestions, CallStage, useCallScreen } from "../Voice/CallScreen";
+import { useVoiceCallStore } from "../Voice/voiceCallStore";
+import { CallScreenContext } from "../Voice/callScreenContext";
 
 interface ChatPresenterProps {
   // Message data
@@ -232,12 +241,13 @@ export const ChatPresenter = memo(function ChatPresenter({
   // stop the main thread from working, and its question surfaces in the
   // background-work pill instead.
   const { data: pendingQuestions } = usePendingQuestions(chatId || undefined);
-  const hasPendingQuestion = !!questionForThread(
+  const pendingQuestion = questionForThread(
     pendingQuestions?.questions,
     chatId || undefined,
     selectedThreadId,
     chatForQueue?.workflowId,
   );
+  const hasPendingQuestion = !!pendingQuestion;
   const isAgentWorking = isChatBusy && !hasPendingQuestion;
 
   // The run is held until its machine comes up (research/QUEUE_UNTIL_DAEMON.md).
@@ -445,10 +455,12 @@ export const ChatPresenter = memo(function ChatPresenter({
   // chatId is `string | null` on this component's props, while the hook takes
   // `string | undefined` — both mean "no chat selected", so normalize at the
   // boundary rather than widening the hook.
-  const { data: selectedThreadMessages } = useThreadMessages(
-    chatId ?? undefined,
-    selectedSideThreadId,
-  );
+  const {
+    data: selectedThreadMessages,
+    loadFailed: threadLoadFailed,
+    isRetrying: isRetryingThread,
+    retry: retryThread,
+  } = useThreadMessages(chatId ?? undefined, selectedSideThreadId);
 
   // Wrapper to inject selectedThreadId into onSendMessage
   const handleSendWithThread = useCallback(
@@ -653,10 +665,17 @@ export const ChatPresenter = memo(function ChatPresenter({
     handleShowRunStatus,
     handleStopRun,
   ]);
+  // A voice call in this chat: its turns, as they are said, until their saved
+  // rows arrive (Voice/liveTranscript.ts).
+  const liveTurns = useLiveTurns(chatId);
+  const toolUses = useToolUses(chatId);
+  const onCall = useComposerOnCall(chatId);
+  const callOf = useVoiceCallStore((s) => (s.phase === "idle" ? null : s.chatId));
   // The transcript, and with it that footer, is only drawn once there is
   // something in it.
   const showsTimeline =
-    messages.length > 0 || runOutputs.length > 0 || errorEvents.length > 0 || infoEvents.length > 0;
+    // A call nobody has spoken on yet holds only its own bootstrap: an empty page, not "No messages yet".
+    (messages.length > 0 && !(onCall && withoutCallPlumbing(messages).length === 0)) || liveTurns.length > 0 || runOutputs.length > 0 || errorEvents.length > 0 || infoEvents.length > 0;
 
   // With a thread selected, render THAT THREAD's own messages rather than the
   // chat-wide list narrowed down to it. Filtering only showed whatever part of
@@ -671,11 +690,25 @@ export const ChatPresenter = memo(function ChatPresenter({
   // memo()'d — filtering on every render would hand it a fresh array each
   // pass and defeat that memo entirely.
   const timelineMessages = useMemo(() => {
-    if (!selectedThreadMessages) return messages;
+    if (!selectedThreadMessages) return withToolUses(withoutCallPlumbing(withLiveTurns(messages, liveTurns), callOf !== null && callOf === chatId), toolUses);
     return selectedThreadMessages.filter(
       (message: Message) => message.role !== MessageRole.TOOL
     );
-  }, [selectedThreadMessages, messages]);
+  }, [selectedThreadMessages, messages, liveTurns, toolUses, callOf, chatId]);
+
+  // The call's own page (Voice/CallScreen.tsx): the call beside the chat's own
+  // thread. Not where the composer is not on screen: the away bar shows there.
+  const call = useCallScreen({
+    chatId,
+    possible: !selectedSideThreadId && isFocused && !isViewer && !showTakeOverBar && !(isWorkflowViewerExpanded && workflowViewerMode === 'inline'),
+    lines: showsTimeline ? timelineMessages.length : 0,
+    composerAsks: hasPendingQuestion,
+    questionOf: pendingQuestion?.questionId,
+  });
+  // On a call "Thinking" is the call's own word, and a sub-agent's row says
+  // that it works. With no project there is no such row: the chat's agent does
+  // the work itself, and its line stays. So does what the run waits for.
+  const footerSaysTwice = call.on && !currentChat?.generalChat && hasThinkingFooter && !waitingOnMachine && !machineNotice && !usageLimitWait;
 
   // Catch-up overlay, for the timeline in view: the chat's (main thread) or
   // the selected side thread's (lib/timelineCatchUp). Delayed so a quick
@@ -728,9 +761,11 @@ export const ChatPresenter = memo(function ChatPresenter({
       // Parked on the person (a blocking question or an approval), nothing is
       // being written: the latest answer is finished and keeps its actions.
       isStreaming={isChatBusy && chatActivity !== ChatActivity.AWAITING_INPUT}
+      onCall={onCall}
+      callScreen={call.shown}
       onAtBottomStateChange={setTimelineAtBottom}
       onResumeFollow={handleResumeFollow}
-      footer={thinkingFooter}
+      footer={footerSaysTwice ? undefined : thinkingFooter}
       onSelectThread={setSelectedThreadId}
       onLoadOlderMessages={onLoadOlderMessages}
       isLoadingOlderMessages={isLoadingOlderMessages}
@@ -740,9 +775,11 @@ export const ChatPresenter = memo(function ChatPresenter({
   );
 
   return (
+    <CallScreenContext.Provider value={call.shown}>
     <div className="flex h-full layout-stable relative flex-1 min-w-0 min-h-0">
       {/* Main chat area */}
       <div
+        ref={call.areaRef}
         className={isWorkflowViewerExpanded && workflowViewerMode === 'side' ? "hidden" : "flex flex-col flex-1 min-w-0 min-h-0 relative"}
         data-testid="chat-interface"
       >
@@ -826,13 +863,24 @@ export const ChatPresenter = memo(function ChatPresenter({
           </div>
         )}
 
+        {/* On the call screen the call takes a side (or the top) and the chat the
+            rest. Off it these two boxes are not there for the layout; they stay
+            in the tree, so a call that starts or ends keeps the composer's
+            draft, focus and uploads. */}
+        <div className={call.shown ? cn("flex min-h-0 flex-1", call.wide ? "flex-row" : "flex-col") : "contents"}>
+        {call.shown && <CallStage layout={call} projectId={currentChat?.generalChat ? null : projectId} />}
+        <div className={call.wide ? "flex min-h-0 min-w-0 flex-1 flex-col pb-4" : "contents"}>
         {/* Messages Area - hidden when workflow viewer is expanded in inline mode */}
         {!(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && (
-        <ChatMessagesContainer chatId={chatId ?? undefined} busy={catchUpOverlayVisible}>
+        <ChatMessagesContainer chatId={chatId ?? undefined} busy={catchUpOverlayVisible} className={call.shown ? "[--chat-top-inset:0px]" : undefined}>
           {/* display:contents, so this wrapper is invisible to layout; it
               exists to make the content under the catch-up overlay inert. */}
           <div className="contents" inert={catchUpOverlayVisible || undefined}>
-            {showsTimeline && renderTimeline()}
+            {threadLoadFailed ? (
+              <ThreadLoadError retrying={isRetryingThread} onRetry={retryThread} />
+            ) : (
+              <TranscriptInsets active={call.shown} under={call.under}>{showsTimeline ? renderTimeline() : call.shown && <CallEmpty layout={call} />}</TranscriptInsets>
+            )}
           </div>
           {/* Overlaid rather than inserted, so the transcript never shifts
               when it appears or lifts. */}
@@ -843,7 +891,7 @@ export const ChatPresenter = memo(function ChatPresenter({
               band between the transcript and the composer (queued strip,
               background-work pill, permissions) can never sit on top of it. */}
           <ScrollToBottomButton
-            visible={!timelineAtBottom}
+            visible={!timelineAtBottom && !threadLoadFailed}
             onClick={scrollToBottom}
           />
         </ChatMessagesContainer>
@@ -901,7 +949,8 @@ export const ChatPresenter = memo(function ChatPresenter({
                 {/* Background work (async spawns + running commands) — the spawn
                     tool call that started them scrolls away, so this is the
                     fixed surface that keeps them reachable. */}
-                <StatusSlotItem id="background">
+                {/* Not where a question's own card has only just room: it says the same. */}
+                {!(call.buttonsInRow && call.questions.length > 0) && <StatusSlotItem id="background">
                   <BackgroundWorkPill
                     chatId={chatId || undefined}
                     worktreeId={worktreeId ?? undefined}
@@ -910,13 +959,22 @@ export const ChatPresenter = memo(function ChatPresenter({
                     onSelectThread={setSelectedThreadId}
                     onSelectCommand={handleSelectBackgroundCommand}
                   />
-                </StatusSlotItem>
+                </StatusSlotItem>}
+                {/* The chat is parked on a condition its agent set
+                    (wait_for): what on, until when, and Cancel. */}
+                {chatId && (
+                  <StatusSlotItem id="waiting">
+                    <WaitingNote chatId={chatId} />
+                  </StatusSlotItem>
+                )}
               </>
             }
             approvals={
+              call.cardsAway ? <CallCardsAway layout={call} /> : (
               <PermissionsPanelWrapper>
                 <PermissionsPanel chatId={chatId || undefined} />
               </PermissionsPanelWrapper>
+              )
             }
             lower={
               <>
@@ -968,7 +1026,19 @@ export const ChatPresenter = memo(function ChatPresenter({
                       waitingOnMachine={heldForMachine}
                       machineStatusInTranscript={!!machineNotice && showsTimeline}
                       continueWithoutMachine={
-                        chatId ? <ContinueWithoutMachineButton chatId={chatId} messageId={continueFromMessageId} /> : undefined
+                        chatId ? (
+                          <>
+                            {/* Only while the chat's machine is offline and another with the project is up. */}
+                            <MoveChatToMachineButton
+                              chatId={chatId}
+                              projectId={projectId ?? undefined}
+                              worktreeId={currentChat?.worktreeId}
+                              fromDaemonId={currentChat?.activeDaemonId}
+                              variant="link"
+                            />
+                            <ContinueWithoutMachineButton chatId={chatId} messageId={continueFromMessageId} />
+                          </>
+                        ) : undefined
                       }
                     />
                   </StatusSlotItem>
@@ -984,6 +1054,8 @@ export const ChatPresenter = memo(function ChatPresenter({
           />
 
 
+          {call.on && chatId && <CallQuestions layout={call} chatId={chatId} />}
+
           {/* Input Area - Collapsible when not focused, hidden when workflow viewer is expanded in inline mode */}
           {!(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && isFocused && showTakeOverBar && chatForQueue ? (
             <TakeOverRunBar
@@ -995,8 +1067,8 @@ export const ChatPresenter = memo(function ChatPresenter({
               }}
             />
           ) : !(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && isFocused ? (
-            <div className="flex-shrink-0">
-              {currentChat?.generalChat ? <GeneralChatComposer key={chatId} draftKey={`chat:${currentChat.orgId}:${chatId}`} onReply={async (message, attachments, params) => { await handleSend(message, attachments, undefined, params); }} onStop={onStopStreaming} busy={isChatBusy} /> : <ChatInputWrapper
+            <div {...call.composerProps}>
+              {currentChat?.generalChat ? <GeneralChatComposer key={chatId} chatId={chatId ?? undefined} chatOrgId={currentChat.orgId ?? null} draftKey={`chat:${currentChat.orgId}:${chatId}`} onReply={async (message, attachments, params) => { await handleSend(message, attachments, undefined, params); }} onStop={onStopStreaming} busy={isChatBusy} /> : <ChatInputWrapper
                 ref={chatInputRef}
                 onScrollToBottom={scrollToBottom}
                 onSend={handleSend}
@@ -1023,8 +1095,11 @@ export const ChatPresenter = memo(function ChatPresenter({
               Click to focus and type a message
             </div>
           ) : null}
+          {call.on && !call.wide && !call.buttonsInRow && <CallButtons layout={call} />}
           </>
           )}
+        </div>
+        </div>
         </div>
       </div>
       
@@ -1093,5 +1168,6 @@ export const ChatPresenter = memo(function ChatPresenter({
         </div>
       )}
     </div>
+    </CallScreenContext.Provider>
   );
 });

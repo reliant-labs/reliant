@@ -6,8 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -32,7 +35,7 @@ type liveSpawnFixture struct {
 	toolCallID   string
 }
 
-func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projectID string) liveSpawnFixture {
+func setupLiveSpawnChat(t *testing.T, repo *db.TestDB, ctx context.Context, projectID string) liveSpawnFixture {
 	t.Helper()
 	now := time.Now().UTC()
 
@@ -40,7 +43,7 @@ func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projec
 	threadID := chatID
 	cwID := chatID + ":" + threadID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Chat with live spawn",
@@ -66,7 +69,7 @@ func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projec
 	require.NoError(t, err)
 
 	userMsgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              userMsgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -79,7 +82,7 @@ func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projec
 
 	// The assistant message that requested the spawn.
 	assistantMsgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              assistantMsgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -92,7 +95,7 @@ func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projec
 
 	toolCallID := "toolu_" + uuid.NewString()
 	toolName := "spawn"
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.NewString(),
 		MessageID:  assistantMsgID,
 		Position:   0,
@@ -131,11 +134,11 @@ func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projec
 	}
 }
 
-func newBranchTestProject(t *testing.T, repo *db.Repo, ctx context.Context) string {
+func newBranchTestProject(t *testing.T, repo *db.TestDB, ctx context.Context) string {
 	t.Helper()
 	now := time.Now().UTC()
 	projectID := "test-project-live-spawn-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Live Spawn Branch Project",
@@ -164,7 +167,7 @@ func TestBranchChat_LiveSpawn_DoesNotRepairSourceThread(t *testing.T) {
 	projectID := newBranchTestProject(t, repo, ctx)
 	f := setupLiveSpawnChat(t, repo, ctx, projectID)
 
-	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
+	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
 
 	_, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
 		ChatId:    f.chatID,
@@ -185,7 +188,7 @@ func TestBranchChat_LiveSpawn_DoesNotRepairSourceThread(t *testing.T) {
 		"branching must not move a running spawn out of EXECUTING")
 
 	// And no extra tool-role message may have been appended to the source thread.
-	msgs, err := repo.ListMessages(ctx, f.chatID, db.MessageListOptions{Limit: 100})
+	msgs, err := rowreads.Of(repo).ListMessages(ctx, f.chatID, db.MessageListOptions{Limit: 100})
 	require.NoError(t, err)
 	for _, m := range msgs {
 		require.NotEqual(t, reliantv1.MessageRole_MESSAGE_ROLE_TOOL, m.Role,
@@ -207,7 +210,7 @@ func TestBranchChat_LiveSpawn_BranchDoesNotShowSpawnAsRunning(t *testing.T) {
 	projectID := newBranchTestProject(t, repo, ctx)
 	f := setupLiveSpawnChat(t, repo, ctx, projectID)
 
-	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
+	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
 
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
 		ChatId:    f.chatID,
@@ -246,7 +249,7 @@ func TestBranchChat_LiveSpawn_SourceStillShowsSpawnRunning(t *testing.T) {
 	projectID := newBranchTestProject(t, repo, ctx)
 	f := setupLiveSpawnChat(t, repo, ctx, projectID)
 
-	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
+	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
 
 	_, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
 		ChatId:    f.chatID,
@@ -292,7 +295,7 @@ func TestBranchChat_DeadToolCall_StillRepaired(t *testing.T) {
 	threadID := chatID
 	cwID := chatID + ":" + threadID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Chat with dead tool call",
@@ -317,7 +320,7 @@ func TestBranchChat_DeadToolCall_StillRepaired(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.NewString(),
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -329,7 +332,7 @@ func TestBranchChat_DeadToolCall_StillRepaired(t *testing.T) {
 	}))
 
 	assistantMsgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              assistantMsgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -344,7 +347,7 @@ func TestBranchChat_DeadToolCall_StillRepaired(t *testing.T) {
 	// before recording anything. Nothing will ever answer it.
 	toolCallID := "toolu_" + uuid.NewString()
 	toolName := "bash"
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.NewString(),
 		MessageID:  assistantMsgID,
 		Position:   0,
@@ -356,7 +359,7 @@ func TestBranchChat_DeadToolCall_StillRepaired(t *testing.T) {
 		UpdatedAt:  now,
 	}))
 
-	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threadsSvc}
+	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threadsSvc}
 
 	_, err = service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
 		ChatId:    chatID,

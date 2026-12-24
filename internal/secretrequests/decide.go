@@ -19,10 +19,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/secretasks"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// txOptions is the isolation a card's write and close run at.
-var txOptions = orm.ReadCommitted
+// txOptions is the isolation a card's write and close run at. It names
+// store.RetryTxAborted as every repository transaction does; with one
+// attempt nothing is re-run.
+var txOptions = orm.ReadCommitted.WithRetryOn(store.RetryTxAborted)
 
 // pendingCardLimit bounds how many pending cards one Inbox read lists.
 const pendingCardLimit = 100
@@ -121,7 +124,7 @@ func (s *Service) closeCard(ctx context.Context, card *core.Approval, meta *core
 	if reason != "" {
 		denial = &reason
 	}
-	if err := s.deps.Cards.UpdateApprovalStatus(ctx, card.ID, int32(status), denial, nil, &metadata); err != nil {
+	if err := s.deps.ApprovalWrites.UpdateApprovalStatus(ctx, card.ID, int32(status), denial, nil, &metadata); err != nil {
 		return fmt.Errorf("close the secret request card: %w", err)
 	}
 	card.Metadata, card.Status = &metadata, int32(status)

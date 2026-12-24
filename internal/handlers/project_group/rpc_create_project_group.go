@@ -5,16 +5,20 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
 // CreateProjectGroup creates a group in the org the request acts in. An org
-// group is an owner's or admin's to create; a private one any member's.
+// group is an owner's or admin's to create; a private one any member's. An
+// org group can share the caller's own members with the org as it is created
+// (share.go), in the transaction that creates it.
 func (s *Service) CreateProjectGroup(
 	ctx context.Context,
 	req *connect.Request[pb.CreateProjectGroupRequest],
@@ -72,12 +76,31 @@ func (s *Service) CreateProjectGroup(
 			return nil, err
 		}
 	}
-	if err := s.deps.Groups.InsertProjectGroup(ctx, g); err != nil {
-		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to create the project group"))
+	if err := shareAddedFlag(g, ptr.Of(msg.GetShareAddedProjects())); err != nil {
+		return nil, err
 	}
-	members, err := s.resolveOne(ctx, userID, g)
+	var shared []string
+	// One transaction: the group and the shares it asks for land together.
+	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if err := s.deps.Groups.InsertProjectGroup(ctx, g); err != nil {
+			return svcerr.WrapOr(err, svcerr.Internal("failed to create the project group"))
+		}
+		projects, err := s.requestedShares(ctx, userID, g, msg.GetShareProjectIds())
+		if err != nil {
+			return err
+		}
+		shared, err = s.shareProjects(ctx, userID, projects)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&pb.CreateProjectGroupResponse{Group: groupProto(ctx, userID, g, members)}), nil
+	resolved, err := s.resolveOne(ctx, userID, g)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&pb.CreateProjectGroupResponse{
+		Group:            groupProto(ctx, userID, g, resolved),
+		SharedProjectIds: nonNil(shared),
+	}), nil
 }

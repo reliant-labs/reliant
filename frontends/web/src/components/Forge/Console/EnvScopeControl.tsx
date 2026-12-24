@@ -11,14 +11,20 @@
  * Below `md` (a phone) the segments do not fit beside the breadcrumb — four
  * environments, All and a previews menu measured 346px of a 390px bar — so it
  * is a native select instead: one control, the OS picker, a 44px target.
+ *
+ * Every caller's environments are shown in the console's one environment
+ * order (envOrder.ts), whatever order they arrive in; the selection is the
+ * caller's `value`, so reordering never moves it.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { useEscapeLayer } from "@/hooks/useEscapeLayer";
 import { cn } from "@/lib/utils";
 
+import { useConsoleNavExtras } from "./consoleNavExtras";
+import { orderEnvsBy } from "./envOrder";
 import { ENV_ALL, PLATFORM_SCOPE_LABEL, type ScopeOption } from "./envScope";
 import { segmentTone } from "../controlStyles";
 
@@ -39,7 +45,11 @@ const MAX_SEGMENTS = 5;
 const segment =
   "inline-flex h-6 items-center gap-1 whitespace-nowrap rounded px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-export function EnvScopeControl({ value, long, previews, onChange, pinnedEnv, platformWide }: EnvScopeControlProps) {
+export function EnvScopeControl({ value, long: given, previews: givenPreviews, onChange, pinnedEnv, platformWide }: EnvScopeControlProps) {
+  // A host's explicit order (consoleNavExtras.ts) leads; the console's order places the rest.
+  const { envOrder } = useConsoleNavExtras();
+  const long = useMemo(() => orderEnvsBy(given, (option) => option, { lead: envOrder }), [given, envOrder]);
+  const previews = useMemo(() => orderEnvsBy(givenPreviews, (option) => option), [givenPreviews]);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const escapeLayer = useEscapeLayer(menuOpen, () => setMenuOpen(false));

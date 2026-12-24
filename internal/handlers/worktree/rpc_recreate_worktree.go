@@ -158,6 +158,7 @@ func (s *Service) RecreateWorktree(
 
 	// Unarchive all chats associated with this worktree
 	s.unarchiveWorktreeChats(ctx, userID, worktree)
+	s.emitWorktreeChanged(ctx, userID, worktree.ProjectID, worktree.ID)
 
 	out := &reliantv1.RecreateWorktreeResponse{
 		Message: "Worktree recreated successfully from branch",
@@ -226,6 +227,7 @@ func (s *Service) repairActiveWorktree(ctx context.Context, userID string, workt
 	default:
 		return nil, svcerr.FailedPrecondition(fmt.Sprintf("could not recreate the workspace: %s", resp.Detail))
 	}
+	s.forgetAbsentAnswers(ctx, worktree.ID)
 	s.emitWorktreeChanged(ctx, userID, project.ID, worktree.ID)
 	return connect.NewResponse(out), nil
 }

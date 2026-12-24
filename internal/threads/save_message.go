@@ -14,6 +14,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/ptr"
@@ -358,7 +360,8 @@ func validateSaveMessageOpts(opts SaveMessageOpts) error {
 		case reliantv1.DisplayStyle_DISPLAY_STYLE_INFO,
 			reliantv1.DisplayStyle_DISPLAY_STYLE_WARNING,
 			reliantv1.DisplayStyle_DISPLAY_STYLE_SUCCESS,
-			reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN:
+			reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN,
+			reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT:
 			// valid
 		default:
 			return fmt.Errorf("invalid display_style value: %d", opts.DisplayStyle)
@@ -562,14 +565,41 @@ func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, 
 		position++
 	}
 
-	// Create attachment blocks
+	// Create attachment blocks. Each id must name an attachment the chat may
+	// use (chatattach.UsableInChat): ids arrive from requests and from model
+	// output, and an id is not a capability. One that is missing or not
+	// usable here becomes a note in its place, the same for both so the
+	// message never says which, rather than failing the save: a mailbox
+	// drain or a workflow's save step that failed on it would retry the same
+	// ids forever and wedge the thread.
+	var chat *db.Chat
+	if len(opts.Attachments) > 0 {
+		var err error
+		if chat, err = s.repo.GetChat(ctx, opts.ChatID); err != nil {
+			return nil, fmt.Errorf("failed to read chat %s for its message's attachments: %w", opts.ChatID, err)
+		}
+	}
 	for _, attachmentID := range opts.Attachments {
 		att, err := s.repo.GetAttachment(ctx, attachmentID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get attachment metadata for %s: %w", attachmentID, err)
 		}
-		if att == nil {
-			return nil, fmt.Errorf("failed to get attachment metadata for %s: attachment not found", attachmentID)
+		if !chatattach.UsableInChat(ctx, chat, att) {
+			slog.WarnContext(ctx, "SaveMessage: attachment withheld from the message: missing, or not usable in this chat",
+				"attachment_id", attachmentID, "chat_id", opts.ChatID)
+			note := unavailableAttachmentNote(attachmentID)
+			blocks = append(blocks, db.MessageContentBlock{
+				ID:        uuid.New().String(),
+				MessageID: messageID,
+				Position:  position,
+				BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
+				Content:   &note,
+				Version:   ptr.Of(1),
+				CreatedAt: timestamp,
+				UpdatedAt: timestamp,
+			})
+			position++
+			continue
 		}
 
 		var blockType reliantv1.ContentBlockType
@@ -599,6 +629,13 @@ func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, 
 	}
 
 	return blocks, nil
+}
+
+// unavailableAttachmentNote stands in a user message for an attachment id the
+// chat cannot use. It reads the same whether the id is missing or someone
+// else's.
+func unavailableAttachmentNote(attachmentID string) string {
+	return fmt.Sprintf("[Attachment %s is not available in this chat and was not attached.]", attachmentID)
 }
 
 // createAssistantContentBlocks creates content blocks for assistant messages.
@@ -861,7 +898,7 @@ func (s *Service) buildChatUpdateData(ctx context.Context, opts SaveMessageOpts,
 	}
 
 	// One serializer for a block's wire shape, shared with every other path
-	// that emits a live message update (db.ContentBlockPayloadsWithToolCalls). This is the
+	// that emits a live message update (core.ContentBlockPayloadsWithToolCalls). This is the
 	// PRIMARY live path: when it open-coded its own copy of the loop, a spawn's
 	// tool-call block shipped without the child_workflow_id that names the
 	// thread it owns, and the spawn's preview had nothing to render for the
@@ -874,8 +911,8 @@ func (s *Service) buildChatUpdateData(ctx context.Context, opts SaveMessageOpts,
 			toolCallsByID[call.ID] = call
 		}
 	}
-	contentBlocks := db.ContentBlockPayloadsWithToolCalls(blockPtrs, toolCallsByID)
-	attachmentIDs := db.AttachmentIDsFromBlocks(blockPtrs)
+	contentBlocks := core.ContentBlockPayloadsWithToolCalls(blockPtrs, toolCallsByID)
+	attachmentIDs := core.AttachmentIDsFromBlocks(blockPtrs)
 
 	// Fetch attachment metadata
 	attachments := []map[string]interface{}{}

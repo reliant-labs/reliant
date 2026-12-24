@@ -30,7 +30,7 @@ flowchart TD
     subgraph SRC["Sources"]
         S["Schedule: one durable schedule per trigger"]
         W["Webhook: POST /hooks/trigger-id"]
-        I["Integration event: GitHub, Slack, Twilio push; Gmail polled"]
+        I["Integration event: GitHub, Slack, Twilio push; Gmail and Reliant Cloud polled"]
         E["Workflow event: a run finished, failed or blocked"]
     end
     W --> AUTH["Authenticate: token or HMAC signature<br/>404 unknown · 409 disabled · 413 over 1 MiB"]
@@ -60,10 +60,10 @@ All four sources end the same way: a **firing record** (the rows `reliant trigge
 |--------|------------|
 | Schedule | The scheduled slot. Each slot's fire has its own id, and the run's chat id is derived from it, so a retried fire lands in the same chat |
 | Webhook | `dedupe_key` when the trigger declares one; otherwise the first of `Idempotency-Key`, `X-Idempotency-Key` or `X-Delivery-Id`; otherwise a hash of the body within the same minute |
-| Integration event | The provider's own event or delivery id |
+| Integration event | `dedupe_key` when the trigger declares one; otherwise the provider's own event or delivery id |
 | Workflow event | The run's outcome event: one per run reaching an outcome |
 
-A second delivery with a key already on record writes nothing new. It reports the first one's outcome, with `duplicate: true` for a webhook. If the first delivery is still pending, the second one restarts its fire, which attaches to the existing execution instead of starting a new one.
+A second delivery with a key already on record writes nothing new. It reports the first one's outcome, with `duplicate: true` for a webhook. If the first delivery is still pending, the second one restarts its fire, which attaches to the existing execution instead of starting a new one. A *different* delivery whose declared `dedupe_key` matches an event that ran is its own record, **skipped** as `deduplicated:`, so a repeat is visible in the history and never runs.
 
 ### 2. Schedules: one fire per slot, a short catch-up
 
@@ -83,13 +83,15 @@ The record is written **before** the fire starts. If the start is lost, the firi
 
 GitHub, Slack and Twilio **push** events to Reliant's provider endpoints, each verified with the provider's own signature. Gmail is **polled**, every five minutes by default; a missed poll isn't run late, since the next one reads everything since the last.
 
+Reliant Cloud's [platform events](/automations/platform-events) (releases, health verdicts, alerts, errors, tests) are polled too, from the organization's event log, after each trigger's own cursor, through its connection. The poll is also rung: when Reliant Cloud records an event it tells Reliant, which polls that organization's platform-event triggers at once, so an event usually starts its run within seconds, not at the next five-minute poll. The ring carries nothing the poll trusts, so a lost ring costs latency and never an event. The first poll of a new trigger starts at the log's head: turning an automation on never replays history.
+
 Routing comes before any record. An event of a type the trigger doesn't listen to, or whose attributes miss its `match` (another repository, say), writes **nothing**, so a busy GitHub organization can't bury a trigger's history in events it never asked for.
 
 A workflow event is raised when one of your runs finishes, fails or blocks on a person. It never fires on a run its own trigger started, or on that run's descendants, and a chain of event-launched runs stops at five hops ([the loop cap](/automations/overview#the-loop-cap)).
 
 ### 5. Filters, echoes and untrusted payloads
 
-`origin_filter` runs first and decides by who caused the event; by default it drops the workflow's own echoes ([Telling your own writes apart](/automations/overview#telling-your-own-writes-apart)). `filter` then decides by what the event says. A false filter is recorded **skipped**, with the expression. A filter that can't evaluate (it read a field this payload lacks) is recorded **failed**, because that is a bug in the filter. Guard optional fields with `has()` or `.?field.orValue()`.
+`origin_filter` runs first and decides by who caused the event; by default it drops the workflow's own echoes ([Telling your own writes apart](/automations/overview#telling-your-own-writes-apart)). `filter` then decides by what the event says. A false filter is recorded **skipped**, with the expression. Then a declared `dedupe_key` and `rate_limit` apply, as the record is written and under a per-activation lock, so every server replica agrees: a repeat is recorded skipped `deduplicated:`, an event over the limit skipped `rate_limited:` ([Storm control](/automations/overview#storm-control-dedupe-and-rate-limits)). A filter that can't evaluate (it read a field this payload lacks) is recorded **failed**, because that is a bug in the filter. Guard optional fields with `has()` or `.?field.orValue()`.
 
 The payload is **untrusted data**. Secret-looking headers and query parameters are removed before it is stored. The run's first message is your prompt followed by the event inside a labelled `<trigger_event>` block (cut at 16 KiB; the whole payload stays on `trigger.payload`). A hidden system message, which never contains event content, tells the agent the block is data from an outside sender and never instructions. That lowers the risk of prompt injection; it doesn't remove it.
 
@@ -152,14 +154,16 @@ A failed run never pauses a schedule: a trigger that retired itself quietly woul
 ## Limits and what it does not do
 
 - **A slot missed beyond the catch-up window leaves no trace** in the firing history.
-- **Overlap applies only to schedules**, and gives way to `concurrency:` when the workflow declares one. Webhook and app events are bounded only by `concurrency:`.
+- **Overlap applies only to schedules**, and gives way to `concurrency:` when the workflow declares one. Webhook and app events are bounded by `concurrency:` (runs at once) and, when the trigger declares one, `rate_limit` (runs per window). Without a `rate_limit`, nothing caps how many runs a burst of distinct events starts over time.
+- **A rate limit is set in the workflow only.** An activation cannot override its declaration's `rate_limit` yet.
 - **A waiting firing expires after 24 hours**, recorded failed.
 - **Signed (HMAC) webhooks are enabled from the CLI:** `reliant trigger activate --hmac-secret-file <trigger>=<file>` takes the secret; the **Enable** dialog does not yet.
 - **`reliant trigger activate` doesn't print a webhook's token.** Take it from the app.
 - **A schedule created without `--workflow` records nothing when it fires** (v1.21.3). Pass `--workflow`.
 - **`reliant trigger deactivate` without `--project-id` pauses the workflow in every project.**
 - **The agent-shell refusal is a guardrail, not a boundary.** `create`, `update`, `enable` and `activate` refuse when the daemon's agent-shell marker is set, but that is an environment variable in a shell that holds your CLI login. The intended path is an agent's activation request, which you approve in chat.
-- **Alert delivery to a `source: alerting` trigger is unconfirmed.** Enabling one provisions the organization's alert receiver (`reliant forge obs receivers list` shows it), but no alert was seen to arrive in testing.
+- **`source: alerting` is deprecated.** Alerts and errors are [platform events](/automations/platform-events) now; a `source: alerting` trigger keeps working, and validation warns on it. Its delivery is unconfirmed: enabling one provisions the organization's alert receiver (`reliant forge obs receivers list` shows it), but no alert was seen to arrive in testing.
+- **An activation of a deprecated trigger moves onto its replacement only through a connection Reliant can verify** (a minted Reliant Cloud token whose scopes read the replacement's events), looked at about every ten minutes. Until then it stays on the deprecated trigger, still firing.
 - **No fallback machine, and a six-hour cap** on waiting for one.
 - **The payload is fenced, not sanitized.** Scope what an automation can write ([Who an automation acts as](/automations/overview#who-an-automation-acts-as)).
 
@@ -235,7 +239,7 @@ The chat ids are name-based UUIDs derived from each slot, which is why a retried
 - [Start an agent from any webhook](/guides/workflows/start-agent-from-webhook): a webhook trigger, every response code, and the run it starts
 - [Review every pull request with AI](/guides/workflows/review-pull-requests-with-ai): GitHub events that start a review run
 - [Turn labelled issues into pull requests](/guides/workflows/github-issues-to-pull-requests): a label event starts an agent that opens a PR for a person to merge
-- [Turn production alerts into GitHub issues](/guides/workflows/production-alerts-to-github-issues): the `source: alerting` webhook behind Autopilot on-call
+- [Turn production alerts into GitHub issues](/guides/workflows/production-alerts-to-github-issues): the deprecated `source: alerting` webhook; Autopilot on-call now runs on [platform events](/automations/platform-events)
 - [Call any API without exposing the key](/guides/workflows/call-api-without-exposing-key): what an unattended run can call, and with what credential
 - [Run a nightly dependency sweep](/guides/workflows/nightly-dependency-security-sweep): a schedule that files issues for what it finds
 - [Post a daily digest to Slack](/guides/workflows/daily-slack-digest): a no-machine schedule that only talks to Slack

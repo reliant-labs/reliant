@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 func withLease(node *reliantv1.Node, sha string) *reliantv1.Node {
@@ -28,7 +29,7 @@ func (f *publishFixture) registerDaemon(t *testing.T, caps ...string) {
 	raw, err := json.Marshal(caps)
 	require.NoError(t, err)
 	js := string(raw)
-	require.NoError(t, f.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: activityDefaultDaemon, UserID: f.userID, Capabilities: &js}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: activityDefaultDaemon, UserID: f.userID, Capabilities: &js}))
 }
 
 // newLeaseDaemon is the capability list of a daemon that enforces a lease.
@@ -144,7 +145,7 @@ func TestGitPublishActivity_ForceWithLeaseNeedsADaemonThatEnforcesIt(t *testing.
 		{name: "a registration whose capabilities cannot be read: refused", lease: expected,
 			register: func(t *testing.T, f *publishFixture) {
 				bad := "not json"
-				require.NoError(t, f.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: activityDefaultDaemon, UserID: f.userID, Capabilities: &bad}))
+				require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: activityDefaultDaemon, UserID: f.userID, Capabilities: &bad}))
 			}},
 		{name: "a new daemon: the lease is sent", lease: expected, wantPush: true,
 			register: func(t *testing.T, f *publishFixture) { f.registerDaemon(t, newLeaseDaemon...) }},

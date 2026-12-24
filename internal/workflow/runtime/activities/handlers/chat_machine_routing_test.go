@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
@@ -33,14 +34,14 @@ func TestExecuteTools_LiveRunFollowsTheChatsMachineMove(t *testing.T) {
 	h.CreateTestChat(ctx, chat, project, user)
 	launchedOn, movedTo := "cicd", "ovh-build-1"
 	for _, id := range []string{launchedOn, movedTo} {
-		require.NoError(t, h.Repo().UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user}))
-		require.NoError(t, h.Repo().UpsertProjectDaemon(ctx, project, id, dir, nil))
+		require.NoError(t, rowreads.Of(h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user}))
+		require.NoError(t, rowreads.Of(h.Repo()).UpsertProjectDaemon(ctx, project, id, dir, nil))
 	}
 	run := func() (workspace, tool string) {
 		t.Helper()
 		executor := &daemonLikeExecutor{}
 		var output ExecuteToolsOutput
-		err := h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
+		err := h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
 			ChatID: chat, Thread: chat, ProjectPath: dir,
 			ToolCalls: []message.ToolCall{bashCall("hostname")},
 			// The run's session_daemon_id, snapshotted when it launched.
@@ -86,26 +87,26 @@ func TestExecuteTools_LiveChatStaysOnMachineWhenSecondCloudRegisters(t *testing.
 	register := func(id string, updated time.Time) {
 		t.Helper()
 		managed := "managed"
-		require.NoError(t, h.Repo().UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user, DaemonType: &managed}))
+		require.NoError(t, rowreads.Of(h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user, DaemonType: &managed}))
 		// Fix the ordering without a sleep; real registration refreshes updated_at.
 		_, err := h.sqlDB.ExecContext(ctx, `UPDATE daemons SET updated_at = $1 WHERE id = $2`, updated, id)
 		require.NoError(t, err)
 		now := time.Now()
-		require.NoError(t, h.Repo().UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
+		require.NoError(t, rowreads.Of(h.Repo()).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
 			DaemonID: id, UserID: user, Source: db.DaemonAttachmentSourceInbound,
 			AttachedAt: now, LastStreamActivity: now,
 		}))
 	}
 	register(original, time.Now().Add(-time.Minute))
 	// The project is checked out on the chat's machine only.
-	require.NoError(t, h.Repo().UpsertProjectDaemon(ctx, project, original, dir, nil))
-	router := toolexec.NewNATSDaemonRouter(nil, toolexec.WithDatabase(h.Repo()))
+	require.NoError(t, rowreads.Of(h.Repo()).UpsertProjectDaemon(ctx, project, original, dir, nil))
+	router := toolexec.NewNATSDaemonRouter(nil, toolexec.WithDatabase(rowreads.Of(h.Repo())))
 	executor := &daemonLikeExecutor{}
 	run := func() {
 		t.Helper()
 		executor.requests, executor.selectors = nil, nil
 		var output ExecuteToolsOutput
-		err := h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
+		err := h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
 			ChatID: chat, Thread: chat, ProjectPath: dir,
 			ToolCalls: []message.ToolCall{bashCall("pwd")},
 			// Deliberately no DaemonSelector: this is an already-running workflow.

@@ -253,22 +253,49 @@ func usedAfterArchive(last, archivedAt time.Time) string {
 // plus one scan, which is the same window a back-to-back scan already had.
 const DefaultDisposalCheckEvery = 250 * time.Millisecond
 
+// maxDisposalCheckGap bounds how far a slow check stretches a scaled
+// pacedCheck's interval.
+const maxDisposalCheckGap = 5 * time.Second
+
 // pacedCheck runs check on its first call and then at most once per every.
 type pacedCheck struct {
 	check func() error
 	every time.Duration
-	last  time.Time
-	ran   bool
+	// scaled waits at least as long between checks as the last one took (up
+	// to maxDisposalCheckGap), so checking never takes more than about half
+	// of the time. A fixed interval shorter than the check ran it before
+	// every entry again: ~2s a check on a machine with 2,200 processes.
+	scaled bool
+	cost   time.Duration
+	last   time.Time
+	ran    bool
+}
+
+// newDisposalCheck paces check for a disposal: every, or by default
+// DefaultDisposalCheckEvery scaled by what the check costs.
+func newDisposalCheck(every time.Duration, check func() error) *pacedCheck {
+	if every <= 0 {
+		return &pacedCheck{every: DefaultDisposalCheckEvery, scaled: true, check: check}
+	}
+	return &pacedCheck{every: every, check: check}
+}
+
+func (p *pacedCheck) interval() time.Duration {
+	if !p.scaled {
+		return p.every
+	}
+	return max(p.every, min(p.cost, maxDisposalCheckGap))
 }
 
 func (p *pacedCheck) run() error {
-	if p.ran && time.Since(p.last) < p.every {
+	if p.ran && time.Since(p.last) < p.interval() {
 		return nil
 	}
+	start := time.Now()
 	if err := p.check(); err != nil {
 		return err
 	}
-	p.ran, p.last = true, time.Now()
+	p.ran, p.last, p.cost = true, time.Now(), time.Since(start)
 	return nil
 }
 
@@ -277,6 +304,9 @@ type parkedCheckout struct {
 	original, path, common string
 	tree                   *retirementTree
 	gitState               retirementGitState
+	// refs is sharedRefs as of the last proof of its history: when they
+	// move, disposeParked proves it again rather than stopping.
+	refs [32]byte
 }
 
 // admissionRefused is the hold detail for a refused admission lease: what was
@@ -470,14 +500,17 @@ func (r *Reclaimer) retireWorkspace(ctx context.Context, w Worktree, checkouts [
 		}
 		// Bind BEFORE the first clean/index/history predicate. Snapshotting
 		// after classification would legitimize mutations in its late seams.
-		before, err := inspectRetirementGitState(ctx, p.path, "")
+		before, err := inspectRetirementGitState(ctx, p.path)
 		if err != nil {
+			return rollback(ReasonUnverified, err.Error())
+		}
+		if p.refs, err = sharedRefs(ctx, p.path); err != nil {
 			return rollback(ReasonUnverified, err.Error())
 		}
 		if v := classifyCheckout(ctx, p.path, baseFor(w, p.original), nil, w.ID, r.probe()); !v.safe() {
 			return rollback(v.Reason, v.Detail)
 		}
-		after, err := inspectRetirementGitState(ctx, p.path, "")
+		after, err := inspectRetirementGitState(ctx, p.path)
 		if err != nil || before != after {
 			return rollback(ReasonUnverified, "Git state changed during classification")
 		}
@@ -513,12 +546,9 @@ func (r *Reclaimer) retireWorkspace(ctx context.Context, w Worktree, checkouts [
 // a partially removed tree is never presented as restored. A later pass resumes
 // it (resumeRetirement).
 func (r *Reclaimer) disposeParked(ctx context.Context, w Worktree, parked []parkedCheckout, check func() error) *Result {
-	every := r.DisposalCheckEvery
-	if every <= 0 {
-		every = DefaultDisposalCheckEvery
-	}
-	paced := &pacedCheck{every: every}
-	for _, p := range parked {
+	paced := newDisposalCheck(r.DisposalCheckEvery, nil)
+	for i := range parked {
+		p := &parked[i]
 		if err := persistRetirementState(p.path+".disposing", []byte(w.Fence)); err != nil && !disposingUnder(p.path, w.Fence) {
 			res := r.heldQuarantined(w, []string{p.path}, "could not persist disposal state: "+err.Error())
 			return &res
@@ -536,12 +566,22 @@ func (r *Reclaimer) disposeParked(ctx context.Context, w Worktree, parked []park
 			if err != nil || !info.Locked || info.Reason != ArchivedLockReason(w.ID, w.Fence) {
 				return errors.New("archive lock changed during retirement")
 			}
-			state, err := inspectRetirementGitState(ctx, p.path, "")
+			state, err := inspectRetirementGitState(ctx, p.path)
 			if err != nil {
 				return err
 			}
 			if state != p.gitState {
-				return errors.New("authorized Git index/history/ref state changed during retirement")
+				return errors.New("authorized Git index/history state changed during retirement")
+			}
+			refs, err := sharedRefs(ctx, p.path)
+			if err != nil {
+				return err
+			}
+			if refs != p.refs {
+				if v := classifyHistory(ctx, p.path, baseFor(w, p.original), w.ID, r.probe()); !v.safe() {
+					return fmt.Errorf("the repository's refs moved and its history is no longer preserved: %s", v.Detail)
+				}
+				p.refs = refs
 			}
 			return nil
 		}
@@ -675,7 +715,11 @@ func (r *Reclaimer) resumeRetirement(ctx context.Context, w Worktree, parked []s
 		}
 		cos = append(cos, parkedCheckout{path: q, common: info.CommonDir, tree: tree})
 		pin(tree.inspectionFiles()...)
-		before, err := inspectRetirementGitState(ctx, q, "")
+		before, err := inspectRetirementGitState(ctx, q)
+		if err != nil {
+			return r.heldQuarantined(w, parked, err.Error())
+		}
+		refs, err := sharedRefs(ctx, q)
 		if err != nil {
 			return r.heldQuarantined(w, parked, err.Error())
 		}
@@ -683,7 +727,7 @@ func (r *Reclaimer) resumeRetirement(ctx context.Context, w Worktree, parked []s
 		if !v.safe() {
 			return r.heldQuarantined(w, parked, fmt.Sprintf("its interrupted retirement cannot resume: %s: %s", v.Reason, v.Detail))
 		}
-		after, err := inspectRetirementGitState(ctx, q, "")
+		after, err := inspectRetirementGitState(ctx, q)
 		if err != nil || before != after {
 			return r.heldQuarantined(w, parked, "Git state changed during verification")
 		}
@@ -698,7 +742,7 @@ func (r *Reclaimer) resumeRetirement(ctx context.Context, w Worktree, parked []s
 		if err := tree.validate(ctx); err != nil {
 			return r.heldQuarantined(w, parked, err.Error())
 		}
-		cos[len(cos)-1].original, cos[len(cos)-1].gitState = origin, before
+		cos[len(cos)-1].original, cos[len(cos)-1].gitState, cos[len(cos)-1].refs = origin, before, refs
 	}
 	if res := r.disposeParked(ctx, w, cos, check); res != nil {
 		return *res

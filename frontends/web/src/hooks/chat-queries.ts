@@ -2,8 +2,10 @@ import { useInfiniteQuery, useQuery, useMutation, useQueryClient, type InfiniteD
 import type { Chat } from "../api/client";
 import type { Chat as ProtoChat, ChatSelection, ListArchivedChatsResponse } from "../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
+import { currentSessionOwner, isCurrentSessionOwner, type SessionOwner } from "../lib/auth/sessionOwner";
 import { getOrgScope, orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
-import { chatListScope, EMPTY_CHAT_SCOPE, projectIdsOfScope, scopeListsProject } from "../lib/chatProjectFilter";
+import { chatListScope, EMPTY_CHAT_SCOPE, groupChatListScope, projectIdsOfScope, scopeListsProject } from "../lib/chatProjectFilter";
+import { CHAT_LISTS_KEY, unavailableListInterval } from "../lib/chatListRecovery";
 import { queryClient } from "../lib/query-client";
 import { chatServiceKeys, chatServiceQueries } from "./chat-service-hooks_gen";
 import type { StartChatRequest, UpdateChatRequest } from "../types/api";
@@ -23,7 +25,7 @@ export const NO_ORG_SCOPE = "*no-org*";
 
 export const chatKeys = {
   all: ["chats"] as const,
-  lists: () => [...chatKeys.all, "list"] as const,
+  lists: () => CHAT_LISTS_KEY,
   /**
    * One project's list, or every project's when `projectId` is null/undefined,
    * in `orgId` (by default the tab's org, lib/orgScope). The org is part of
@@ -186,6 +188,7 @@ export function upsertChatInListCache(
   const resolvedProjectId = projectId ?? chat.projectId;
   if (!resolvedProjectId) return;
   if (!chatInOrg(chat, orgId)) return;
+  if (chat.phoneChat) return; // no project's list has it: hooks/phone-queries
 
   queryClient.setQueryData(
     chatKeys.list(null, orgId),
@@ -196,6 +199,13 @@ export function upsertChatInListCache(
     const scope = scopeOfListKey(key);
     if (!envelope || key[3] !== chatKeys.list(null, orgId)[3] || projectIdsOfScope(scope).length < 2) continue;
     if (scopeHolds(scope, resolvedProjectId)) queryClient.setQueryData(key, upsertInto(envelope, chat));
+  }
+  // A group chat's own group's list, where loaded (useGroupChatList).
+  if (chat.projectGroupId) {
+    queryClient.setQueryData(
+      chatKeys.list(groupChatListScope(chat.projectGroupId), orgId),
+      (prev: ChatListEnvelope | undefined) => (prev ? upsertInto(prev, chat) : prev),
+    );
   }
   queryClient.setQueryData(
     chatKeys.list(resolvedProjectId, orgId),
@@ -295,6 +305,14 @@ export function getCachedListMainWorktrees(scope: string | null): WorktreeSummar
 }
 
 /**
+ * The cached list of one project group's chats (imperative, non-reactive):
+ * undefined until useGroupChatList has loaded it.
+ */
+export function getCachedGroupChatList(groupId: string): ChatListEnvelope | undefined {
+  return queryClient.getQueryData<ChatListEnvelope>(chatKeys.list(groupChatListScope(groupId)));
+}
+
+/**
  * Remove a chat from every list cache envelope and drop its detail cache.
  */
 export function removeChatFromListCache(
@@ -319,6 +337,48 @@ export function removeChatFromListCache(
   queryClient.removeQueries({ queryKey: chatKeys.detail(chatId) });
 }
 
+// ── The app's first chat list ───────────────────────────────────────────────
+
+/** How long a list read may answer the app's first load (takeListRead). */
+const FIRST_LOAD_READ_MAX_AGE_MS = 10_000;
+
+let lastListRead: {
+  projectId: string | undefined;
+  orgId: string | null;
+  owner: SessionOwner;
+  startedAt: number;
+  response: Promise<ChatListEnvelope>;
+} | null = null;
+
+/** listChats for a list query, kept for takeListRead. */
+function readChatList(
+  projectId: string | undefined,
+  options: { signal: AbortSignal; orgId: string | null },
+): Promise<ChatListEnvelope> {
+  const response = chatActions.listChats(projectId, options);
+  lastListRead = { projectId, orgId: options.orgId, owner: currentSessionOwner(), startedAt: Date.now(), response };
+  return response;
+}
+
+/**
+ * The list a mounted query has just read, or is reading, for the store's first
+ * load (chatStore.loadChats), which needs the same answer moments later. Null
+ * when there is none for this scope, org and account. Handed out once.
+ *
+ * Only for the first load: the update stream starts at the answer's own
+ * sequence, so whatever happened since is replayed. A later load (a reconnect)
+ * needs a read that starts after it was asked for.
+ *
+ * Rejects when that query's read failed or was cancelled.
+ */
+export function takeListRead(projectId: string | undefined, orgId: string | null): Promise<ChatListEnvelope> | null {
+  const read = lastListRead;
+  if (!read || read.projectId !== projectId || read.orgId !== orgId) return null;
+  lastListRead = null;
+  if (!isCurrentSessionOwner(read.owner) || Date.now() - read.startedAt > FIRST_LOAD_READ_MAX_AGE_MS) return null;
+  return read.response;
+}
+
 // ── Query hooks ─────────────────────────────────────────────────────────────
 
 export function useChatList(projectId?: string) {
@@ -329,7 +389,7 @@ export function useChatList(projectId?: string) {
         queryKey: chatKeys.list(projectId, org.orgId),
         queryFn: ({ signal }: { signal: AbortSignal }) => projectId === EMPTY_CHAT_SCOPE
           ? Promise.resolve({ chats: [], mainWorktrees: [], total: 0, lastUserUpdateSequence: 0 })
-          : chatActions.listChats(projectId, { signal, orgId: org.orgId }),
+          : readChatList(projectId, { signal, orgId: org.orgId }),
         enabled: !!projectId && orgQueryEnabled(org),
         select: (data: ChatListEnvelope) => data.chats,
       },
@@ -366,10 +426,34 @@ export function useChatListWithWorkspaces(
           const ids = projectIdsOfScope(listScope);
           return ids.length > 1
             ? chatActions.listChatsOfProjects(ids, { signal, orgId: org.orgId })
-            : chatActions.listChats(ids[0], { signal, orgId: org.orgId });
+            : readChatList(ids[0], { signal, orgId: org.orgId });
         },
         initialData: empty ? emptyEnvelope : undefined,
         enabled: !empty && (options.enabled ?? true) && orgQueryEnabled(org),
+      },
+      org,
+    ),
+  );
+}
+
+/**
+ * The chats started on one project group (ListChats' project_group_id), with
+ * the main workspaces of their projects: the sidebar's section of the group a
+ * lens shows. A group chat lives under its group whichever member is its
+ * primary, so this is read beside the lens's project list rather than
+ * derived from it. Its cache entry is a list like any other (chatKeys.list,
+ * scope groupChatListScope), so every patch, removal and invalidation of the
+ * chat lists reaches it. Null reads nothing.
+ */
+export function useGroupChatList(groupId: string | null, options: { enabled?: boolean } = {}) {
+  const org = useOrgScope();
+  return useQuery(
+    withOrgFailure(
+      {
+        queryKey: chatKeys.list(groupChatListScope(groupId ?? ""), org.orgId),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<ChatListEnvelope> =>
+          chatActions.listChatsOfGroup(groupId!, { signal, orgId: org.orgId }),
+        enabled: !!groupId && (options.enabled ?? true) && orgQueryEnabled(org),
       },
       org,
     ),
@@ -498,6 +582,8 @@ export function useArchivedChats({ enabled = true }: { enabled?: boolean } = {})
       chatServiceQueries.listArchivedChatsInfinite(orgRequest({ pageSize: ARCHIVED_CHATS_PAGE_SIZE }, org.orgId), {
         enabled: enabled && orgQueryEnabled(org),
         select: toArchivedChats,
+        // Its key is a generated one, which the chat lists' defaults do not cover.
+        refetchInterval: unavailableListInterval,
       }),
       org,
     ),

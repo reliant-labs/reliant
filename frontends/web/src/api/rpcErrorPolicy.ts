@@ -29,6 +29,10 @@
  *    Unavailable and the worktree_recovering reason. Nothing ran, and the
  *    poll that asked asks again; one finalization reported every poll.
  *
+ *  - CONNECTION DROPPED (reliant-web b1cb3d3b, e92e95f3, 2026-12-22). The
+ *    machine's connection closed with the request in flight (it slept, or it or
+ *    its gateway restarted): Unavailable and the daemon_interrupted reason.
+ *
  *  - DEADLINE (2026-10-10, the "[gRPC] Request error" page). The server ran
  *    out of time — most often a daemon command a busy machine did not answer
  *    before the rpc's deadline — and said so with DeadlineExceeded. The server
@@ -54,6 +58,10 @@
  *    and the SDK's own fetch span already records the failed request. Matched
  *    by the browsers' fetch-rejection messages, not by TypeError alone: a
  *    TypeError an interceptor's own bug throws is still a report.
+ *
+ *  - OPTIONAL READ (reliant-web 974daf96, 538c6a04, 2026-12-17..22). The call
+ *    site marked the read as one it can do without (api/optionalRead.ts), and
+ *    the server does not implement it. Only that call, and only Unimplemented.
  *
  * Classification is by code AND reason, never by message alone, so a real
  * Unavailable (server down) or a real Unimplemented sent by a handler still
@@ -165,6 +173,8 @@ export interface RpcFailureContext {
   methodName?: string;
   /** Whether the request's own abort signal had fired when it failed. */
   signalAborted: boolean;
+  /** Whether the call site marked the read optional (api/optionalRead.ts). */
+  optionalRead?: boolean;
 }
 
 /**
@@ -223,6 +233,7 @@ export function classifyRpcFailure(error: unknown, ctx: RpcFailureContext): RpcF
     return "already-absent";
   }
   if (EXPECTED_CODES.has(error.code)) return "expected";
+  if (error.code === Code.Unimplemented && ctx.optionalRead) return "expected";
   if (error.code === Code.Unimplemented && PROBED_SERVICES.has(ctx.serviceTypeName)) {
     return "expected";
   }
@@ -232,7 +243,10 @@ export function classifyRpcFailure(error: unknown, ctx: RpcFailureContext): RpcF
   ) {
     return "expected";
   }
-  if (error.code === Code.Unavailable && isDaemonConnectingError(error)) {
+  if (
+    error.code === Code.Unavailable &&
+    (isDaemonConnectingError(error) || hasErrorReason(error, "daemon_interrupted"))
+  ) {
     return "machine-wait";
   }
   if (error.code === Code.Unavailable && hasErrorReason(error, "worktree_recovering")) {

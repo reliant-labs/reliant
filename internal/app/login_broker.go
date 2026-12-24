@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/session"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/briefdefault"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/runenv"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -279,7 +280,10 @@ type loginBroker struct {
 	sessions *session.Manager
 	// accounts reads the person's control-plane account for /auth/session
 	// (WithAccounts); nil reports none.
-	accounts     AccountReader
+	accounts AccountReader
+	// sessionSeen is told of each session whose account was read
+	// (WithSessionSeen); nil tells nothing.
+	sessionSeen  SessionSeen
 	logger       *slog.Logger
 	devMode      bool
 	secureCookie bool
@@ -523,9 +527,30 @@ func WithAccounts(read AccountReader) BrokerOption {
 	return func(b *loginBroker) { b.accounts = read }
 }
 
+// SessionSeen is told of each /auth/session whose control-plane account was
+// read, with ctx bound to the session's person (their user id and a browser
+// session credential), the browser's time zone (the `tz` query parameter,
+// as the app sends it) and the account. It must return at once:
+// briefdefault.Ensurer.Seen, which turns the daily brief on for a person who
+// never decided about it.
+type SessionSeen func(ctx context.Context, userID, timezone string, account briefdefault.AccountFunc)
+
+// WithSessionSeen makes /auth/session tell seen of each session it reads an
+// account for. Only with server-side sessions (WithSessions): then the token
+// is the session store's, and the account the control plane verified it for.
+func WithSessionSeen(seen SessionSeen) BrokerOption {
+	return func(b *loginBroker) { b.sessionSeen = seen }
+}
+
 // account is the person's control-plane account, or nil when there is no
 // reader or it cannot be read: the session itself is unaffected.
 func (b *loginBroker) account(ctx context.Context, token, subject string) *sessionAccount {
+	return presentAccount(b.readAccount(ctx, token, subject))
+}
+
+// readAccount is the person's control-plane account as the control plane
+// answered it, or nil (see account).
+func (b *loginBroker) readAccount(ctx context.Context, token, subject string) *controlplane.Account {
 	if b.accounts == nil {
 		return nil
 	}
@@ -544,11 +569,28 @@ func (b *loginBroker) account(ctx context.Context, token, subject string) *sessi
 		b.logger.WarnContext(ctx, "the control plane answered for another account; the session reports none")
 		return nil
 	}
+	return a
+}
+
+// presentAccount is what /auth/session reports of a: nil for nil.
+func presentAccount(a *controlplane.Account) *sessionAccount {
+	if a == nil {
+		return nil
+	}
 	out := &sessionAccount{ID: a.ID, Email: a.Email, Name: a.Name, OnboardingCompleted: a.OnboardingCompleted}
 	if !a.CreatedAt.IsZero() {
 		out.CreatedAt = a.CreatedAt.UTC().Format(time.RFC3339)
 	}
 	return out
+}
+
+// noteSessionSeen tells sessionSeen of a session whose account was read.
+func (b *loginBroker) noteSessionSeen(r *http.Request, id identity, a *controlplane.Account) {
+	if b.sessionSeen == nil || b.sessions == nil || a == nil || id.Subject == "" || a.ExternalID != id.Subject {
+		return
+	}
+	ctx := auth.WithCredential(auth.WithUser(r.Context(), id.Subject, "", id.Email), auth.CredentialBrowserSession)
+	b.sessionSeen(ctx, id.Subject, r.URL.Query().Get("tz"), func(context.Context) (*controlplane.Account, error) { return a, nil })
 }
 
 func (b *loginBroker) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -718,7 +760,9 @@ func (b *loginBroker) handleSession(w http.ResponseWriter, r *http.Request) {
 	}
 	id := b.sessionIdentity(r.Context(), token)
 	if id.Authenticated {
-		id.Account = b.account(r.Context(), token, id.Subject)
+		a := b.readAccount(r.Context(), token, id.Subject)
+		id.Account = presentAccount(a)
+		b.noteSessionSeen(r, id, a)
 	}
 	writeAuthJSON(w, http.StatusOK, id)
 }

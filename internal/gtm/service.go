@@ -54,6 +54,10 @@ type service struct {
 	// evidence checks an agent's evidence for a fact (nil: an agent cannot
 	// verify one).
 	evidence EvidenceChecker
+	// ads makes ads' platform calls (nil: none); admins decides org
+	// owners and admins (nil: refuses).
+	ads    AdCalls
+	admins OrgAdmins
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -95,6 +99,8 @@ func New(deps Deps) Service {
 		tools:        deps.Tools,
 		blogHost:     deps.BlogHost,
 		evidence:     deps.Evidence,
+		ads:          deps.Ads,
+		admins:       deps.Admins,
 		log:          slog.Default(),
 		sendTimeout:  EmailSendTimeout,
 	}

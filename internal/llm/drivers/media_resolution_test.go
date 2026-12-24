@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/modelprefs"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 func TestMediaUnavailableMessage_DerivedFromCatalog(t *testing.T) {
@@ -34,7 +35,7 @@ func TestMediaUnavailableMessage_DerivedFromCatalog(t *testing.T) {
 func TestCheckMediaAvailable_NoProviderYieldsSharedError(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	ctx := context.Background()
 
 	// Only an anthropic key: serves neither image nor video.
@@ -61,7 +62,7 @@ func TestCheckMediaAvailable_NoProviderYieldsSharedError(t *testing.T) {
 func TestCheckMediaAvailable_ProvidersThatServeTheModality(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	ctx := context.Background()
 
 	db.SeedProviderAccount(t, repo, "media-gem", "gemini", "AIza-test")
@@ -77,7 +78,7 @@ func TestCheckMediaAvailable_ProvidersThatServeTheModality(t *testing.T) {
 func TestResolveVideo_TierSelectsModelAndPreferenceOnlyAppliesToDefault(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	ctx := context.Background()
 	userID := "media-prefs"
 	db.SeedProviderAccount(t, repo, userID, "gemini", "AIza-test")
@@ -117,7 +118,7 @@ func TestResolveVideo_TierSelectsModelAndPreferenceOnlyAppliesToDefault(t *testi
 func TestResolveImage_FastTierAndPreference(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	ctx := context.Background()
 	userID := "media-img-prefs"
 	db.SeedProviderAccount(t, repo, userID, "gemini", "AIza-test")
@@ -134,9 +135,9 @@ func TestResolveImage_FastTierAndPreference(t *testing.T) {
 	assert.Equal(t, "gemini-3.1-flash-lite-image", resolve("image-gen", "fast"), "preference does not override an explicit fast tier")
 }
 
-func setTagPref(ctx context.Context, repo *db.Repo, userID, tag, value string) error {
+func setTagPref(ctx context.Context, repo *db.TestDB, userID, tag, value string) error {
 	now := time.Now().UTC()
-	return repo.CreateSetting(ctx, &db.Setting{
+	return rowreads.Of(repo).CreateSetting(ctx, &db.Setting{
 		ID: uuid.NewString(), UserID: userID, Key: modelprefs.KeyPrefix + tag, Value: value, ValueType: "json", CreatedAt: now, UpdatedAt: now,
 	})
 }

@@ -37,7 +37,7 @@ func TestListLiveBackgroundSpawns(t *testing.T) {
 
 	// Nested spawn issued BY child-1 (parent_id is the issuing spawn's workflow),
 	// from child-1's own thread.
-	if _, err := repo.CreateThread(ctx, &Thread{ID: child1, ChatID: chatID, CreatedAt: time.Now()}); err != nil {
+	if _, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: child1, ChatID: chatID, CreatedAt: time.Now()}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
 	child2 := "wf-child-2"
@@ -50,7 +50,7 @@ func TestListLiveBackgroundSpawns(t *testing.T) {
 	insertTestWorkflowWithParent(t, repo, child3, chatID, &root, Completed())
 	insertTestSpawnToolCall(t, repo, "tc-3", chatID, root, &child3, core.ToolCallStatusBackgrounded)
 	tc3 := "tc-3"
-	if _, err := repo.CreateThread(ctx, &Thread{ID: child3, ChatID: chatID, CreatedAt: time.Now()}); err != nil {
+	if _, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: child3, ChatID: chatID, CreatedAt: time.Now()}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
 	if err := store.EnqueueAgentMessage(ctx, repo.ORM(), &AgentMessage{
@@ -94,7 +94,7 @@ func TestListLiveBackgroundSpawns(t *testing.T) {
 	}
 }
 
-func setToolInput(t *testing.T, repo *Repo, toolCallID, input string) {
+func setToolInput(t *testing.T, repo *TestDB, toolCallID, input string) {
 	t.Helper()
 	call, err := store.FindToolCall(context.Background(), repo.ORM(), toolCallID)
 	if err != nil {

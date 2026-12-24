@@ -24,7 +24,7 @@ What the target rests on, and its limits:
 
 ## Status page and history
 
-[status.reliantlabs.io](https://status.reliantlabs.io) shows whether Reliant's own services work: the API, hosted deploys, static hosting, identity (sign-in), the LLM gateway, and the docs. Each row has its current state and 90 days of daily availability bars.
+[status.reliantlabs.io](https://status.reliantlabs.io) shows whether Reliant's own services work: the API, hosted deploys, static hosting, cloud machines, identity (sign-in), the LLM gateway, the docs, and workflows (runs, schedules and triggers). Each row has its current state and 90 days of daily availability bars.
 
 - **How it is measured.** Uptime probes send a real request to each component every minute. A component is an outage after 3 failed probes in a row, degraded when some of its checks are failing, and "unknown" (never shown as up) when no probe has reported for 15 minutes.
 - **History since 2026-11-25.** That is when the probes behind the page were switched on, so days before it show no data rather than a guess. The 90-day window fills in from there.

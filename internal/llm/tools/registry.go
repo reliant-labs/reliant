@@ -76,6 +76,7 @@ const (
 	// Run-management tools: start and manage OTHER top-level runs the user owns
 	ToolStartRun   = "start_run"
 	ToolListRuns   = "list_runs"
+	ToolListInbox  = "list_inbox"
 	ToolGetRun     = "get_run"
 	ToolControlRun = "control_run"
 	ToolSendToRun  = "send_to_run"
@@ -287,6 +288,10 @@ const (
 	// feature-gated: to a caller not entitled to GTM it is not a tag at all
 	// (Capabilities.HidesTag), so it is never listed among the known tags.
 	TagGTM ToolTag = "gtm"
+	// TagMemory marks the memory tools (memory_tools.go): recall, remember
+	// and revise_memory over internal/memory. A thread that excludes ambient
+	// memory is not handed them (Capabilities.ExcludeAmbientMemory).
+	TagMemory ToolTag = "memory"
 	// TagIntegration (integration_tools.go) marks tools generated from integration manifests.
 
 	// Curated — a product's editorial bundles. Namespaced so no bundle can
@@ -327,6 +332,7 @@ var TagDescriptions = map[ToolTag]string{
 	TagRuns:        "Start, inspect, control and message other top-level runs the user owns",
 	TagGTM:         "The go-to-market workspace: ideas, strategies, campaigns, calendar, channels, positioning, claims, analytics and email",
 	TagIntegration: "Actions from integration manifests, exposed as agent tools",
+	TagMemory:      "Reliant's memory: recall facts and past chats, remember new facts, revise them",
 
 	TagCodingDefault: "The coding agent's starting bundle — one product's editorial grouping, granted only when named",
 	TagCodingPlan:    "Tools the coding agent's plan mode starts with",
@@ -764,6 +770,9 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolGetChange, (*ToolsFactory).GetChange, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolManageChange, (*ToolsFactory).ManageChange, nil, PlacementServer, false},
 		{ToolChangeResults, (*ToolsFactory).ChangeResults, []ToolTag{TagReadOnly}, PlacementServer, false},
+		// stop_change_arm only stops, and only a change opted in to Autopilot
+		// stopping it (change_arm_stop.go): autopilot-oncall's arm_stop node.
+		{ToolStopChangeArm, (*ToolsFactory).StopChangeArm, nil, PlacementServer, false},
 		// The hosted secrets the user may use, by name, never by value,
 		// through the control plane's ListUsableSecrets as the user
 		// (list_secrets.go). Loaded on demand; orchestrator tier; offered
@@ -834,6 +843,11 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolListGtmSignals, (*ToolsFactory).ListGtmSignals, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmSignalMonitor, (*ToolsFactory).SaveGtmSignalMonitor, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolMarkGtmSignalsDigested, (*ToolsFactory).MarkGtmSignalsDigested, []ToolTag{TagGTM}, PlacementServer, false},
+		// The work ledger and prospect keys (gtm_work_tools.go): a run
+		// claims and closes its subjects; unblocking is a person's.
+		{ToolClaimGtmWork, (*ToolsFactory).ClaimGtmWork, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolFinishGtmWork, (*ToolsFactory).FinishGtmWork, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolFilterNewGtmProspects, (*ToolsFactory).FilterNewGtmProspects, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		// Events (gtm_event_tools.go): an agent records SUGGESTED events and
 		// people met; every status past that is a person's.
 		{ToolListGtmEvents, (*ToolsFactory).ListGtmEvents, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
@@ -842,6 +856,9 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolGetGtmEventFinderConfig, (*ToolsFactory).GetGtmEventFinderConfig, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmEvents, (*ToolsFactory).SaveGtmEvents, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolRunGtmBlogPublisher, (*ToolsFactory).RunGtmBlogPublisher, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolSaveGtmAdDraft, (*ToolsFactory).SaveGtmAdDraft, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmAds, (*ToolsFactory).ListGtmAds, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSyncGtmAdResults, (*ToolsFactory).SyncGtmAdResults, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolParseGtmEventFeed, (*ToolsFactory).ParseGtmEventFeed, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
@@ -931,6 +948,7 @@ func GetToolRegistry() []ToolDefinition {
 		// are further gated in MinimumPermissionForTool.
 		{ToolStartRun, (*ToolsFactory).StartRun, []ToolTag{TagRuns}, PlacementServer, false},
 		{ToolListRuns, (*ToolsFactory).ListRuns, []ToolTag{TagRuns, TagReadOnly}, PlacementServer, false},
+		{ToolListInbox, (*ToolsFactory).ListInbox, []ToolTag{TagRuns, TagReadOnly}, PlacementServer, false},
 		{ToolGetRun, (*ToolsFactory).GetRun, []ToolTag{TagRuns, TagReadOnly}, PlacementServer, false},
 		{ToolControlRun, (*ToolsFactory).ControlRun, []ToolTag{TagRuns}, PlacementServer, false},
 		{ToolSendToRun, (*ToolsFactory).SendToRun, []ToolTag{TagRuns}, PlacementServer, false},
@@ -965,6 +983,17 @@ func GetToolRegistry() []ToolDefinition {
 		// node, or an agent's tools: list). Server-placed: it writes one row
 		// for the run's owner.
 		{ToolNotify, (*ToolsFactory).Notify, []ToolTag{}, PlacementServer, false},
+
+		// Memory (memory_tools.go): Reliant's scoped memory store, as an
+		// agent for the chat's owner. Server-placed, so they work in
+		// no-machine runs, and not feature-gated: memory is on for everyone.
+		// recall and remember are in the coding bundle (an agent that must
+		// first discover memory does not use it); revise_memory is loaded
+		// when a recalled fact needs it. A thread that excludes ambient
+		// memory is handed none of them (Capabilities.ExcludeAmbientMemory).
+		{ToolRecall, (*ToolsFactory).Recall, []ToolTag{TagMemory, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
+		{ToolRemember, (*ToolsFactory).Remember, []ToolTag{TagMemory, TagCodingDefault}, PlacementServer, false},
+		{ToolReviseMemory, (*ToolsFactory).ReviseMemory, []ToolTag{TagMemory}, PlacementServer, false},
 
 		// Component tools
 		{ToolComponentLibrary, (*ToolsFactory).ComponentLibrary, []ToolTag{TagReadOnly, TagCodingPlan}, PlacementAny, false},

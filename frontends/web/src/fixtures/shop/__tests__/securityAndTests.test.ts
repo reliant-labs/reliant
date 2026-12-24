@@ -443,8 +443,12 @@ describe("the demo transport's Security and Tests RPCs", () => {
     // Every Security read has one (paged variants are the same rpcs).
     const generatedReads = Object.keys(vulnerabilityServiceQueries).filter((name) => !name.endsWith("Infinite"));
     expect(generatedReads.sort()).toEqual(Object.keys(SECURITY_RPCS).sort());
-    // Every generated TestsService read is a page's, but the ingest's HasCoverageBlob (CI asks it); the paged reads are their lists'.
-    const pageReads = Object.keys(testsServiceQueries).filter((method) => !method.endsWith("Infinite") && method !== "hasCoverageBlob");
+    // Every generated TestsService read is a page's, but the ingest's HasCoverageBlob (CI asks it) and GetTestCost
+    // (the cost page reads it through services/controlPlane/tests/costService.ts, served by overlays/testsCost.ts);
+    // the paged reads are their lists'.
+    const pageReads = Object.keys(testsServiceQueries).filter(
+      (method) => !method.endsWith("Infinite") && method !== "hasCoverageBlob" && method !== "getTestCost"
+    );
     expect(pageReads.sort()).toEqual(Object.keys(TESTS_RPCS).sort());
     expect(Object.keys(testsApi).sort()).toEqual(Object.keys(TESTS_RPCS).sort());
     expect(Object.keys(calls).sort()).toEqual([...Object.keys(SECURITY_RPCS), ...Object.keys(TESTS_RPCS), "fetchCoverageSource"].sort());

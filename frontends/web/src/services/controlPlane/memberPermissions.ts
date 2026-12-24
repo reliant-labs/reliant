@@ -20,6 +20,7 @@
 
 import { Code, ConnectError } from "@connectrpc/connect";
 
+import { DeployEnvironmentKind } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import { AccessTokenService } from "@/gen/controlplane/services/access_token/v1/access_token_pb";
 import { errorScopes, hasErrorReason } from "@/lib/errorReasons";
 import { getControlPlaneClient } from "./client";
@@ -42,14 +43,43 @@ export interface MemberPermissions {
   environmentGrants: EnvironmentGrant[];
 }
 
-/** An environment a permission can be bound to: a column of the grid. */
+/**
+ * What sort of environment it is. "unknown" is a kind this client does not
+ * know, and what a server older than GrantEnvironment.kind sends.
+ */
+export type GrantEnvironmentKind = "persistent" | "preview" | "local" | "self_managed" | "unknown";
+
+/** An environment a permission can be bound to. */
 export interface GrantEnvironment {
   id: string;
   name: string;
+  /**
+   * The app it belongs to (its forge.yaml `name`): several apps each have a
+   * `dev`, so the name alone does not say which. "" for an environment
+   * recorded before environments carried their app, and from a server older
+   * than GrantEnvironment.project.
+   */
+  project: string;
+  kind: GrantEnvironmentKind;
   /** Secret writes there need a step-up. Display only. */
   protected: boolean;
   /** What the CALLER may grant on this environment. */
   grantable: string[];
+}
+
+function kindFromWire(kind: DeployEnvironmentKind | undefined): GrantEnvironmentKind {
+  switch (kind) {
+    case DeployEnvironmentKind.PERSISTENT:
+      return "persistent";
+    case DeployEnvironmentKind.PREVIEW:
+      return "preview";
+    case DeployEnvironmentKind.LOCAL:
+      return "local";
+    case DeployEnvironmentKind.SELF_MANAGED:
+      return "self_managed";
+    default:
+      return "unknown";
+  }
 }
 
 export interface MemberPermissionsList {
@@ -91,6 +121,10 @@ export async function listMemberPermissions(orgId: string): Promise<MemberPermis
     environments: res.environments.map((e) => ({
       id: e.id,
       name: e.name,
+      // A server older than control-plane #5889 sends neither: the defaults
+      // read as no app recorded, and a kind this client cannot place.
+      project: e.project,
+      kind: kindFromWire(e.kind),
       protected: e.protected,
       grantable: [...e.grantable],
     })),
@@ -165,6 +199,51 @@ export function memberPermissionErrorMessage(err: unknown, email: string): strin
     case Code.NotFound:
       return ce.rawMessage ? `${prefix}: ${ce.rawMessage}` : `${prefix}.`;
     default:
-      return `${prefix}. Nothing was changed; try again.`;
+      // Not "nothing was changed": only a refusal says that (editOutcome).
+      return editOutcome(err) === "refused"
+        ? `${prefix}.`
+        : `${prefix}: the answer was lost, so it is not known whether the change was saved.`;
+  }
+}
+
+/**
+ * Whether a failed UpdateOrgMemberGrants is a REFUSAL (the server decided no,
+ * so nothing was written) or an UNKNOWN outcome (the server may have committed
+ * the edit and lost only the answer).
+ *
+ * Refusals are the codes a server returns about the request itself, before it
+ * writes: the caller's authority (PermissionDenied, Unauthenticated), the
+ * request (InvalidArgument, OutOfRange, AlreadyExists, FailedPrecondition,
+ * NotFound), or a method it does not serve (Unimplemented). Everything else
+ * is unknown: a dropped connection (a fetch TypeError, normalized to
+ * Unavailable), a timeout (DeadlineExceeded) or a cancelled fetch (Canceled)
+ * may have reached a server that went on to commit; Internal, Unknown and
+ * DataLoss can be raised after the commit, reading the answer back; and
+ * Aborted or ResourceExhausted, though usually a rollback or a refusal at the
+ * door, also come from proxies and the database. An unknown outcome costs only
+ * a re-read, so a code in doubt is unknown.
+ *
+ * Nothing retries this call behind the caller's back, so one failure is one
+ * attempt: it is a mutation with no declared idempotency, which the deadline
+ * interceptor never replaces (api/rpcDeadline.ts isReplaceableRead) and forge's
+ * retryInterceptor, not in the chain anyway, never retries. The one replay is
+ * the 401 recovery (api/transport.ts unauthInterceptor), and a 401 is refused
+ * at authentication, before any handler runs; the replay's own failure is read
+ * by its own code here.
+ */
+export function editOutcome(err: unknown): "refused" | "unknown" {
+  if (!(err instanceof ConnectError)) return "unknown";
+  switch (err.code) {
+    case Code.PermissionDenied:
+    case Code.Unauthenticated:
+    case Code.InvalidArgument:
+    case Code.OutOfRange:
+    case Code.AlreadyExists:
+    case Code.FailedPrecondition:
+    case Code.NotFound:
+    case Code.Unimplemented:
+      return "refused";
+    default:
+      return "unknown";
   }
 }

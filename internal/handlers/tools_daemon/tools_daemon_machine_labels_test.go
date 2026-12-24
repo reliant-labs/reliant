@@ -22,7 +22,7 @@ import (
 // the real ConnectDaemon / RegisterOutboundConnection paths against the real
 // SQL.
 
-func machineLabels(t *testing.T, repo *db.Repo, daemonID string) map[string]string {
+func machineLabels(t *testing.T, repo *db.TestDB, daemonID string) map[string]string {
 	t.Helper()
 	d, err := store.GetDaemon(context.Background(), repo.ORM(), daemonID)
 	require.NoError(t, err)

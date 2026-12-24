@@ -74,6 +74,9 @@ func (s *Service) SendAgentMessage(
 	if chat == nil {
 		return nil, svcerr.NotFound("chat")
 	}
+	if err := s.requireUsableAttachments(ctx, chat, req.Msg.Attachments); err != nil {
+		return nil, err
+	}
 
 	target, err := s.deps.Repo.GetThread(ctx, req.Msg.ThreadId)
 	if err != nil {

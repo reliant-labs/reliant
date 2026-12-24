@@ -90,7 +90,7 @@ func (p *listPrices) GetModelListPrices(_ context.Context, refs []controlplane.M
 
 type env struct {
 	t      *testing.T
-	repo   *db.Repo
+	repo   *db.TestDB
 	dir    *directory
 	prices *listPrices
 	svc    *org_usage.Service
@@ -401,7 +401,7 @@ func (negativePrices) GetModelListPrices(_ context.Context, refs []controlplane.
 }
 
 // accountNames is the real provider-account store over repo's database, as composition wires it.
-func accountNames(t *testing.T, repo *db.Repo) provideraccounts.Service {
+func accountNames(t *testing.T, repo *db.TestDB) provideraccounts.Service {
 	t.Helper()
 	svc, err := provideraccounts.New(provideraccounts.Deps{DB: repo.ORM(), Sealer: db.NewTestVault(t, repo)})
 	require.NoError(t, err)

@@ -51,8 +51,8 @@ func InsertWait(ctx context.Context, db orm.Context, w *core.Wait, watches []cor
 		INSERT INTO waits (id, org_id, user_id, chat_id, thread_id, tool_call_id, title, mode,
 			conditions, leaf_state, resume_note, deadline, state, outcome, outcome_detail,
 			next_check_at, acting_identity, automation, unattended, resolved_at, delivered_at,
-			delivered_message_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?)
+			delivered_message_id, last_error, degraded)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (chat_id, tool_call_id) DO NOTHING
 		RETURNING id
 	), watched AS (
@@ -67,6 +67,7 @@ func InsertWait(ctx context.Context, db orm.Context, w *core.Wait, watches []cor
 		waitNullText(string(w.Outcome)), waitNullJSON(w.OutcomeDetail),
 		waitNullTime(w.NextCheckAt), w.ActingIdentity, w.Automation, w.Unattended,
 		waitNullTime(w.ResolvedAt), waitNullTime(w.DeliveredAt), waitNullText(w.DeliveredMessageID),
+		waitNullText(w.LastError), waitNullText(w.Degraded),
 		orm.Arg(providers), orm.Arg(resources), orm.Arg(families),
 	).Scan(ctx, &ids)
 	if err != nil {
@@ -202,6 +203,65 @@ func ClaimDueWaits(ctx context.Context, db orm.Context, limit int) ([]*core.Wait
 		return nil, err
 	}
 	return waitsToCore(rows), nil
+}
+
+// WithDueWaits claims up to limit due open waits (ClaimDueWaits) in one READ
+// COMMITTED transaction and calls fn with them, the database's now() and a
+// context carrying the transaction, so fn's RecordWaitCheck and ResolveWait
+// commit with the claim, or roll back with it: a scan that fails leaves its
+// rows due for the next. fn is not called when nothing is due. Rows stay
+// locked while fn runs, so an event's nudge of one of them waits for the
+// scan to finish, and is never lost to it.
+func WithDueWaits(ctx context.Context, db orm.Context, limit int, fn func(ctx context.Context, now time.Time, due []*core.Wait) error) error {
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		due, err := ClaimDueWaits(ctx, db, limit)
+		if err != nil || len(due) == 0 {
+			return err
+		}
+		var now time.Time
+		if err := db.Bun().NewRaw(`SELECT now()`).Scan(ctx, &now); err != nil {
+			return err
+		}
+		return fn(ctx, now, due)
+	})
+}
+
+// DeferOwnerWaits pushes every open wait of one owner that would be checked
+// before until to until (or its deadline, if sooner): GitHub rate-limited
+// the owner, and no read of theirs can succeed before then. Waits another
+// scan holds are skipped (SKIP LOCKED); that scan reschedules them. It
+// returns how many it moved.
+func DeferOwnerWaits(ctx context.Context, db orm.Context, userID string, until time.Time) (int64, error) {
+	res, err := db.Bun().NewRaw(`UPDATE waits SET next_check_at = least(?, deadline)
+		WHERE id IN (SELECT id FROM waits
+			WHERE user_id = ? AND state = ? AND next_check_at < least(?, deadline)
+			FOR UPDATE SKIP LOCKED)`,
+		until.UTC(), userID, string(core.WaitOpen), until.UTC()).Exec(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// CountOpenWaitsByKind counts the open waits' conditions by kind: the
+// stored protojson field of each condition's kind ("githubPullRequest",
+// "timeAt", …), so a wait on two kinds counts once under each.
+func CountOpenWaitsByKind(ctx context.Context, db orm.Context) (map[string]int, error) {
+	var rows []struct {
+		Kind  string `bun:"kind"`
+		Count int    `bun:"count"`
+	}
+	if err := db.Bun().NewRaw(`SELECT k.kind, count(DISTINCT w.id) AS count
+		FROM waits w, jsonb_array_elements(w.conditions) c, jsonb_object_keys(c) AS k(kind)
+		WHERE w.state = ?
+		GROUP BY k.kind`, string(core.WaitOpen)).Scan(ctx, &rows); err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(rows))
+	for _, r := range rows {
+		out[r.Kind] = r.Count
+	}
+	return out, nil
 }
 
 // RecordWaitCheck records an evaluation of an open wait that did not decide

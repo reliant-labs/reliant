@@ -44,19 +44,18 @@ func TestPromptCeiling_TerraOnCodexIs872k(t *testing.T) {
 	require.EqualValues(t, codexAdvertisedLimit, promptCeiling(def, "codex", def.ToModel()))
 }
 
-// TestResolveCompactionThreshold_TerraOnCodexResolvesAgainst872k: both an
-// unpinned chat and a 1M pin compact at 85% of the 872k ceiling. Before, both
-// resolved to 231,200 (85% of 272k).
+// TestResolveCompactionThreshold_TerraOnCodexResolvesAgainst872k: a 1M pin
+// compacts at 85% of the 872k ceiling, and an unpinned chat at the 500k default
+// cap below it. Before, both resolved to 231,200 (85% of 272k).
 func TestResolveCompactionThreshold_TerraOnCodexResolvesAgainst872k(t *testing.T) {
 	t.Parallel()
 
 	def := terraOnCodex(t)
 	ceiling := promptCeiling(def, "codex", def.ToModel())
-	const want = 741_200 // 0.85 × 872,000
-
-	if got := resolveCompactionThreshold(&reliantv1.CallLLMArgs{}, 0, def, "codex", ceiling); got != want {
-		t.Errorf("unpinned threshold = %d, want %d", got, want)
+	if got := resolveCompactionThreshold(&reliantv1.CallLLMArgs{}, 0, def, "codex", ceiling); got != models.DefaultCompactionThresholdCap {
+		t.Errorf("unpinned threshold = %d, want %d", got, models.DefaultCompactionThresholdCap)
 	}
+	const want = 741_200 // 0.85 × 872,000
 	pinned := &reliantv1.CallLLMArgs{Model: selectorWithThreshold(1_000_000)}
 	if got := resolveCompactionThreshold(pinned, 0, def, "codex", ceiling); got != want {
 		t.Errorf("1M pin capped to %d, want %d", got, want)

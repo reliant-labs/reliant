@@ -19,12 +19,13 @@ import (
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // setupTestPresetService creates a database and preset service for testing.
 // Returns the service, repo, userID, and projectID.
-func setupTestPresetService(t *testing.T) (*Service, *db.Repo, string, string) {
+func setupTestPresetService(t *testing.T) (*Service, *db.TestDB, string, string) {
 	t.Helper()
 
 	repo := db.NewTestRepo(t)
@@ -33,7 +34,7 @@ func setupTestPresetService(t *testing.T) (*Service, *db.Repo, string, string) {
 	projectID := uuid.New().String()
 	now := time.Now().UTC()
 
-	err := repo.CreateProject(context.Background(), &db.Project{
+	err := rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -46,12 +47,12 @@ func setupTestPresetService(t *testing.T) (*Service, *db.Repo, string, string) {
 		t.Fatalf("failed to create test project: %v", err)
 	}
 
-	service := NewTestPreset(t, WithPresetDeps(Deps{Repo: repo, Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))
+	service := NewTestPreset(t, WithPresetDeps(Deps{Repo: rowreads.WithRepo(repo), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))
 	return service, repo, userID, projectID
 }
 
 // insertStoredPresets inserts project presets into the project_configs table.
-func insertStoredPresets(t *testing.T, repo *db.Repo, projectID string, presets []cfg.StoredPreset) {
+func insertStoredPresets(t *testing.T, repo *db.TestDB, projectID string, presets []cfg.StoredPreset) {
 	t.Helper()
 	presetsJSON, err := json.Marshal(presets)
 	if err != nil {
@@ -144,7 +145,7 @@ params:
 				"temperature": 0.9,
 			},
 		}
-		_, err := repo.CreatePreset(ctx, userPreset)
+		_, err := rowreads.Of(repo).CreatePreset(ctx, userPreset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
@@ -229,7 +230,7 @@ params:
 				"model": map[string]interface{}{"id": "claude-4.6-opus"},
 			},
 		}
-		_, err := repo.CreatePreset(ctx, userPreset)
+		_, err := rowreads.Of(repo).CreatePreset(ctx, userPreset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
@@ -299,7 +300,7 @@ nodes:
         - role: user
           content: test
 `
-	err := repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	err := workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     userID,
 		Name:       "Custom Agent Draft",

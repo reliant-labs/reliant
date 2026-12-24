@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // Tenant isolation through the real loader: whatever org or attendance a
@@ -21,7 +22,7 @@ import (
 func TestScopedLoader_CandidatesAreOnlyTheScopesPersonsAccounts(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	previous := AccountAvailabilityClient
 	AccountAvailabilityClient = noReportClients
 	t.Cleanup(func() { AccountAvailabilityClient = previous })
@@ -91,7 +92,7 @@ func otherOf(user, a, b string) string {
 	return a
 }
 
-func mustBuild(t *testing.T, repo *db.Repo, scope Scope) models.AvailableDrivers {
+func mustBuild(t *testing.T, repo *db.TestDB, scope Scope) models.AvailableDrivers {
 	t.Helper()
 	avail, err := buildAvailableDrivers(context.Background(), db.TestAccounts(t, repo), scope, noReportClients)
 	require.NoError(t, err)

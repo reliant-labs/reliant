@@ -14,9 +14,12 @@ package machinepool
 
 import (
 	"fmt"
+	"hash/fnv"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/machinepreflight"
 )
 
 // Phase is a member's state as placement sees it: the same vocabulary a
@@ -38,8 +41,8 @@ type Pool struct {
 	UserID   string
 	Name     string
 	Selector map[string]string
-	// MaxRunsPerMember bounds the live runs the pool places on one member;
-	// 0 is no bound.
+	// MaxRunsPerMember uniformly bounds this pool's live placements on each
+	// member (Member.PoolRuns); 0 is no bound.
 	MaxRunsPerMember int
 	MinMembers       int
 	MaxMembers       int
@@ -57,8 +60,21 @@ type Member struct {
 	Name     string
 	Size     string
 	Phase    Phase
-	// LiveRuns is how many live runs the pool has placed on this member.
+	// LiveRuns is every live run on this member however it got there:
+	// pinned to the machine by id, placed by this pool or another, or by
+	// labels. It is the member's load: what the pool's run limit bounds and
+	// placement balances, so a member busy with runs the pool did not place
+	// is never taken for idle.
 	LiveRuns int
+	// PoolRuns is how many of LiveRuns this pool placed: the second
+	// tie-break between equally loaded members.
+	PoolRuns int
+	// CPUs is the CPU count the member's daemon last reported, and PoolCPUs
+	// the largest any member of the pool reported (WithPoolCPUs); 0 when
+	// unknown. A member with fewer CPUs than the pool's largest gets a
+	// proportionally smaller share of the run limit (Pool.MemberCap).
+	CPUs     float64
+	PoolCPUs float64
 	// Installed: the project is installed on this machine.
 	Installed bool
 	// Verified: the checkout was seen on the machine's disk since its current
@@ -67,10 +83,17 @@ type Member struct {
 	// while Installed still holds, so a connected member takes runs only once
 	// this is true.
 	Verified bool
+	// Restarting: the member is connected but draining for a restart (an
+	// update), so it refuses new work until it is back, or until its daemon
+	// gives the update up and serves again.
+	Restarting bool
 	// CatalogDigest is CatalogDigest of the project catalog this machine last
 	// synced; "" when it has synced none.
 	CatalogDigest   string
 	CatalogPushedAt time.Time
+	// Disk is the member's disk, read only when a run being placed, or one
+	// ahead of it, asks for free disk (Placer.withDisk); unknown otherwise.
+	Disk MemberDisk
 }
 
 func (m Member) label() string {
@@ -92,6 +115,9 @@ const (
 	// later placement puts it on the member once the member is connected and
 	// its checkout verified (wake, then place).
 	Wake
+	// Never: every member's whole disk is smaller than the free disk the run
+	// asks for, so waiting cannot help. The caller fails the run with Reason.
+	Never
 )
 
 func (k Kind) String() string {
@@ -100,6 +126,8 @@ func (k Kind) String() string {
 		return "run"
 	case Wake:
 		return "wake"
+	case Never:
+		return "never"
 	default:
 		return "queue"
 	}
@@ -131,6 +159,8 @@ type Decision struct {
 	Gated bool
 	// Free is the free slots this run could use when it was Gated.
 	Free int
+	// Disk is the disk the run asked for.
+	Disk DiskNeed
 }
 
 // Reason explains a Queue decision in one line, naming why each member was
@@ -141,6 +171,8 @@ func (d Decision) Reason(poolName string) string {
 		return fmt.Sprintf("placed on %s of pool %s", d.Member.label(), poolName)
 	case Wake:
 		return fmt.Sprintf("%s%s (waking %s; the run is placed once it is up and its checkout is verified)", WaitingPrefix, poolName, d.Member.label())
+	case Never:
+		return d.neverReason(poolName)
 	}
 	if len(d.Skipped) == 0 && !d.Gated {
 		return fmt.Sprintf("%s%s: it has no members (label machines to match its selector)", WaitingPrefix, poolName)
@@ -187,6 +219,9 @@ const (
 	ReasonDisconnected   = "disconnected"
 	ReasonStarting       = "starting"
 	ReasonVerifying      = "connected; checking its checkout"
+	ReasonRestarting     = "restarting for an update; takes no new runs until it is back"
+	ReasonDisk           = "not enough disk"
+	ReasonDiskTooSmall   = "its whole disk is"
 )
 
 // WaitingPrefix starts every reason a run waits for a pool with.
@@ -207,10 +242,13 @@ func Decide(pool Pool, members []Member) Decision {
 //     failed or been removed, and its catalog equals the pool's expected
 //     catalog (ExpectedCatalog: majority, not newest).
 //  2. A connected eligible member with a slot free for the run's priority
-//     (Pool.Cap: reserved slots are only for high priority) whose checkout
-//     was verified since it connected: Run, fewest live runs first — unless
+//     (Pool.MemberCap: the run limit scaled by the member's CPUs; reserved
+//     slots are only for high priority) whose checkout was verified since it
+//     connected: Run, least loaded first (leastLoaded) — unless
 //     the runs queued ahead of it are owed every slot it could use (Admits):
-//     then it waits its turn (Queue, Gated).
+//     then it waits its turn (Queue, Gated). A member draining for a restart
+//     is passed over: it refuses the run's first command. It is not waited
+//     for like a starting one, since a drain can outlast waking another.
 //  3. Else, if a member is on its way (starting, or connected and still
 //     verifying its checkout): Queue. The run waits for that member rather
 //     than waking another machine.
@@ -219,14 +257,25 @@ func Decide(pool Pool, members []Member) Decision {
 //     comes up empty (wake, then place).
 //  5. Else Queue.
 //
+// A run that asks for free disk (Turn.Disk) is never given, and never wakes, a
+// member without the room; when it or a run ahead asks for some, it is given
+// only a member the runs ahead leave it (leftFor); and one no member's whole disk could satisfy is
+// Never. A run that asks for none is placed by the rules above alone.
+//
 // With no run ahead and no reserved slots this is placement as it was before
-// the queue. Ties break on name then id, so the same inputs always give the
-// same answer.
+// the queue. Members are listed (Skipped) in name order; who wins a tie is
+// leastLoaded's, never the name.
 func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 	ordered := sortedByName(members)
 	expected := ExpectedCatalog(ordered)
-	d := Decision{Kind: Queue, ExpectedCatalog: expected, Ahead: len(turn.Ahead), Priority: turn.Effective}
-	limit := pool.Cap(turn.Priority)
+	d := Decision{Kind: Queue, ExpectedCatalog: expected, Ahead: len(turn.Ahead), Priority: turn.Effective, Disk: turn.Disk}
+	if neverFits(ordered, turn.Disk) {
+		d.Kind = Never
+		for _, m := range ordered {
+			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonDiskTooSmall + " " + machinepreflight.FormatBytes(m.Disk.TotalBytes)})
+		}
+		return d
+	}
 
 	var connected, suspended []Member
 	coming := false
@@ -241,8 +290,16 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonDisconnected})
 			continue
 		}
-		if limit > 0 && m.LiveRuns >= limit {
+		if m.Restarting {
+			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonRestarting})
+			continue
+		}
+		if limit := pool.MemberCap(m, turn.Priority); limit > 0 && m.PoolRuns >= limit {
 			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: pool.fullReason(m, turn.Priority)})
+			continue
+		}
+		if !m.hasRoom(turn.Disk) {
+			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: m.diskReason(turn.Disk)})
 			continue
 		}
 		switch m.Phase {
@@ -265,16 +322,20 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 
 	switch {
 	case len(connected) > 0:
-		if len(turn.Ahead) > 0 && !Admits(pool, members, turn) {
-			// A slot is free, but the runs ahead are owed it: wait.
-			d.Gated, d.Free = true, FreeFor(pool, members, turn.Priority)
-			break
+		if len(turn.Ahead) > 0 {
+			left, ok := leftFor(pool, members, turn)
+			if !ok {
+				// A slot is free, but the runs ahead are owed it: wait.
+				d.Gated, d.Free = true, FreeFor(pool, withRoom(members, turn.Disk), turn.Priority)
+				break
+			}
+			connected = among(connected, left)
 		}
-		d.Kind, d.Member = Run, leastLoaded(connected)
+		d.Kind, d.Member = Run, leastLoaded(pool, connected, turn.Key)
 	case coming:
 		// A member is on its way up: wait for it rather than wake another.
 	case len(suspended) > 0:
-		d.Kind, d.Member = Wake, leastLoaded(suspended)
+		d.Kind, d.Member = Wake, leastLoaded(pool, suspended, turn.Key)
 	}
 	return d
 }
@@ -284,13 +345,13 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 // many and for which priority.
 func (p Pool) fullReason(m Member, priority int) string {
 	if p.reservesFrom(priority) {
-		return fmt.Sprintf("%s (%d/%d runs, %d reserved for priority ≥ %d)", ReasonFull, m.LiveRuns, p.Cap(priority), p.ReservedSlots, p.ReservedMinPriority)
+		return fmt.Sprintf("%s (%d/%d runs, %d reserved for priority ≥ %d)", ReasonFull, m.PoolRuns, p.MemberCap(m, priority), p.ReservedSlots, p.ReservedMinPriority)
 	}
-	return fmt.Sprintf("%s (%d/%d runs)", ReasonFull, m.LiveRuns, p.MaxRunsPerMember)
+	return fmt.Sprintf("%s (%d/%d runs)", ReasonFull, m.PoolRuns, p.MaxRunsPerMember)
 }
 
-// sortedByName is a copy of members ordered by name, then id: the order every
-// tie in placement breaks on.
+// sortedByName is a copy of members ordered by name, then id: the order
+// members are listed in, and the agreed catalog's member is picked by.
 func sortedByName(members []Member) []Member {
 	ordered := append([]Member(nil), members...)
 	sort.SliceStable(ordered, func(i, j int) bool {
@@ -322,16 +383,81 @@ func ineligible(m Member, expected string) string {
 	return ""
 }
 
-// leastLoaded is the member with the fewest live runs; members arrive in name
-// order, so a tie keeps the first.
-func leastLoaded(ms []Member) Member {
+// takesRunsNow reports whether m can take a run now, load aside: eligible,
+// connected, not draining for a restart, and with its checkout verified.
+func takesRunsNow(m Member, expected string) bool {
+	return ineligible(m, expected) == "" && m.Phase == PhaseConnected && !m.Restarting && m.Verified
+}
+
+// leastLoaded is the member with the lowest load (live runs over its share
+// of the run limit, loadOf), so a smaller machine fills in proportion to its
+// size rather than to the same count as a large one. Equal loads go to the
+// member with fewer runs this pool placed, and remaining ties to the member
+// ranked first for this run by tieRank: spread across runs, the same answer
+// for the same run, and never by name (name order sent every tie to the
+// same machine).
+func leastLoaded(pool Pool, ms []Member, key string) Member {
 	best := ms[0]
 	for _, m := range ms[1:] {
-		if m.LiveRuns < best.LiveRuns {
+		lm, lb := pool.loadOf(m), pool.loadOf(best)
+		switch {
+		case lm != lb:
+			if lm < lb {
+				best = m
+			}
+		case m.PoolRuns != best.PoolRuns:
+			if m.PoolRuns < best.PoolRuns {
+				best = m
+			}
+		case tieRank(key, m) < tieRank(key, best):
 			best = m
 		}
 	}
 	return best
+}
+
+// loadOf weights machine-wide load by CPU share, independently of pool capacity.
+func (p Pool) loadOf(m Member) float64 {
+	return float64(m.LiveRuns) / m.cpuShare()
+}
+
+// tieRank orders equally loaded members for the run asking as key
+// (rendezvous hashing): each run ranks the members its own way, so ties
+// spread across runs, while asking again for the same run ranks them the
+// same. A keyless ask (no queue key) ranks by member id alone.
+func tieRank(key string, m Member) uint64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(key))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(m.DaemonID))
+	return h.Sum64()
+}
+
+// cpuShare is m's size relative to the pool's largest member, in (0, 1]: 1
+// when either is unknown, or m is the largest.
+func (m Member) cpuShare() float64 {
+	if m.CPUs <= 0 || m.PoolCPUs <= 0 || m.CPUs >= m.PoolCPUs {
+		return 1
+	}
+	return m.CPUs / m.PoolCPUs
+}
+
+// MemberCap preserves the uniform pool-placement limit regardless of CPU size.
+func (p Pool) MemberCap(_ Member, priority int) int {
+	return p.Cap(priority)
+}
+
+// WithPoolCPUs sets every member's PoolCPUs to the most CPUs any of them
+// reports: what MemberCap scales each member's share by.
+func WithPoolCPUs(members []Member) []Member {
+	most := 0.0
+	for _, m := range members {
+		most = max(most, m.CPUs)
+	}
+	for i := range members {
+		members[i].PoolCPUs = most
+	}
+	return members
 }
 
 // ExpectedCatalog is the catalog digest a member must have to take work: the

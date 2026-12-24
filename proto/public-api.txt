@@ -85,6 +85,7 @@ withhold DaemonRegistryService    # daemon-facing wiring
 withhold FileSystemService        # daemon-facing wiring
 withhold ForgeService             # not part of the first public surface
 withhold GtmService               # internal GTM, allowlisted orgs only; never public
+withhold LightToolService         # the voice call's quick lookups; an SDK client has the tools themselves
 withhold MCPService               # not part of the first public surface
 withhold MessageService           # not part of the first public surface
 withhold ModelEndpointService     # not part of the first public surface
@@ -112,6 +113,10 @@ withhold ToolCallService          # not part of the first public surface
 withhold ToolsDaemonService       # daemon-facing wiring
 withhold UsageService             # not part of the first public surface
 withhold WaitService              # waits are created by agents; an SDK client comes with a CreateWait
+<<<<<<< HEAD
+=======
+withhold MemoryService            # the Memory page's and voice's (a person's memory); agents use their tools
+>>>>>>> refs/remotes/origin/main
 withhold WorkflowService          # authoring; read-only workflow verbs come later
 withhold WorktreeService          # not part of the first public surface
 withhold WorktreeReclaimService   # manages the caller's own machine (like CleanupStorage)

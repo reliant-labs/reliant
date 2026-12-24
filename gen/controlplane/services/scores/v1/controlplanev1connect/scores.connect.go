@@ -45,6 +45,33 @@ const (
 	// ScoresServiceSetEvaluatorStateProcedure is the fully-qualified name of the ScoresService's
 	// SetEvaluatorState RPC.
 	ScoresServiceSetEvaluatorStateProcedure = "/controlplane.v1.ScoresService/SetEvaluatorState"
+	// ScoresServiceCreateAnnotationQueueProcedure is the fully-qualified name of the ScoresService's
+	// CreateAnnotationQueue RPC.
+	ScoresServiceCreateAnnotationQueueProcedure = "/controlplane.v1.ScoresService/CreateAnnotationQueue"
+	// ScoresServiceUpdateAnnotationQueueProcedure is the fully-qualified name of the ScoresService's
+	// UpdateAnnotationQueue RPC.
+	ScoresServiceUpdateAnnotationQueueProcedure = "/controlplane.v1.ScoresService/UpdateAnnotationQueue"
+	// ScoresServiceListAnnotationQueuesProcedure is the fully-qualified name of the ScoresService's
+	// ListAnnotationQueues RPC.
+	ScoresServiceListAnnotationQueuesProcedure = "/controlplane.v1.ScoresService/ListAnnotationQueues"
+	// ScoresServiceGetAnnotationQueueProcedure is the fully-qualified name of the ScoresService's
+	// GetAnnotationQueue RPC.
+	ScoresServiceGetAnnotationQueueProcedure = "/controlplane.v1.ScoresService/GetAnnotationQueue"
+	// ScoresServiceAddAnnotationItemsProcedure is the fully-qualified name of the ScoresService's
+	// AddAnnotationItems RPC.
+	ScoresServiceAddAnnotationItemsProcedure = "/controlplane.v1.ScoresService/AddAnnotationItems"
+	// ScoresServiceFillAnnotationQueueProcedure is the fully-qualified name of the ScoresService's
+	// FillAnnotationQueue RPC.
+	ScoresServiceFillAnnotationQueueProcedure = "/controlplane.v1.ScoresService/FillAnnotationQueue"
+	// ScoresServiceListAnnotationItemsProcedure is the fully-qualified name of the ScoresService's
+	// ListAnnotationItems RPC.
+	ScoresServiceListAnnotationItemsProcedure = "/controlplane.v1.ScoresService/ListAnnotationItems"
+	// ScoresServiceNextAnnotationItemProcedure is the fully-qualified name of the ScoresService's
+	// NextAnnotationItem RPC.
+	ScoresServiceNextAnnotationItemProcedure = "/controlplane.v1.ScoresService/NextAnnotationItem"
+	// ScoresServiceDecideAnnotationItemProcedure is the fully-qualified name of the ScoresService's
+	// DecideAnnotationItem RPC.
+	ScoresServiceDecideAnnotationItemProcedure = "/controlplane.v1.ScoresService/DecideAnnotationItem"
 )
 
 // ScoresServiceClient is a client for the controlplane.v1.ScoresService service.
@@ -85,6 +112,65 @@ type ScoresServiceClient interface {
 	//
 	// forge:custom — see ListEvaluators.
 	SetEvaluatorState(context.Context, *connect.Request[v1.SetEvaluatorStateRequest]) (*connect.Response[v1.SetEvaluatorStateResponse], error)
+	// CreateAnnotationQueue creates a queue in environment_id, a live
+	// environment of org_id, with its rubric and reviewers (members of the org).
+	//
+	// forge:custom — a queue is control-plane bookkeeping over telemetry in the
+	// org's tenant (annotation_queues), with its own authorization; not an
+	// entity of the generic CRUD kit.
+	CreateAnnotationQueue(context.Context, *connect.Request[v1.CreateAnnotationQueueRequest]) (*connect.Response[v1.CreateAnnotationQueueResponse], error)
+	// UpdateAnnotationQueue changes a queue: each field set replaces the
+	// queue's (criteria and reviewer_ids when non-empty), and archived hides it
+	// from reviewers' inboxes and stops new items.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	UpdateAnnotationQueue(context.Context, *connect.Request[v1.UpdateAnnotationQueueRequest]) (*connect.Response[v1.UpdateAnnotationQueueResponse], error)
+	// ListAnnotationQueues lists an org's queues with their counts, by name;
+	// reviewing narrows to the queues the caller reviews (the review inbox).
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	ListAnnotationQueues(context.Context, *connect.Request[v1.ListAnnotationQueuesRequest]) (*connect.Response[v1.ListAnnotationQueuesResponse], error)
+	// GetAnnotationQueue reads one queue with its counts.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	GetAnnotationQueue(context.Context, *connect.Request[v1.GetAnnotationQueueRequest]) (*connect.Response[v1.GetAnnotationQueueResponse], error)
+	// AddAnnotationItems adds targets to a queue by hand. A target the queue
+	// already holds is counted as a duplicate and left as it is.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	AddAnnotationItems(context.Context, *connect.Request[v1.AddAnnotationItemsRequest]) (*connect.Response[v1.AddAnnotationItemsResponse], error)
+	// FillAnnotationQueue adds, once, the targets the queue's environment
+	// recorded in time_range that match a source: GenAI spans matching a filter,
+	// or the targets of low scores. It reads the org's tenant through the same
+	// gate as ListScores.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	FillAnnotationQueue(context.Context, *connect.Request[v1.FillAnnotationQueueRequest]) (*connect.Response[v1.FillAnnotationQueueResponse], error)
+	// ListAnnotationItems lists a queue's items, oldest first, each with its
+	// decisions.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	ListAnnotationItems(context.Context, *connect.Request[v1.ListAnnotationItemsRequest]) (*connect.Response[v1.ListAnnotationItemsResponse], error)
+	// NextAnnotationItem hands the calling reviewer an item to review and holds
+	// it for them for the queue's lease: the item they already hold, else the
+	// oldest pending item nobody holds and they have not decided. No item means
+	// the queue has nothing left for them.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	NextAnnotationItem(context.Context, *connect.Request[v1.NextAnnotationItemRequest]) (*connect.Response[v1.NextAnnotationItemResponse], error)
+	// DecideAnnotationItem records the calling reviewer's decision on an item:
+	// scored, writing one human score per criterion valued (a reviewer deciding
+	// again revises their scores), or skipped, which leaves the item to the
+	// other reviewers. An item another reviewer holds or has scored is refused.
+	//
+	// A scored decision is recorded first, with its scores, and its scores are
+	// then published to the org's tenant; a publication that fails is retried
+	// in the background until it succeeds, and the decision stands meanwhile
+	// (scores_pending). A revision waits until the reviewer's earlier scores of
+	// the item are published (FailedPrecondition scores_pending).
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	DecideAnnotationItem(context.Context, *connect.Request[v1.DecideAnnotationItemRequest]) (*connect.Response[v1.DecideAnnotationItemResponse], error)
 }
 
 // NewScoresServiceClient constructs a client for the controlplane.v1.ScoresService service. By
@@ -124,15 +210,81 @@ func NewScoresServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(scoresServiceMethods.ByName("SetEvaluatorState")),
 			connect.WithClientOptions(opts...),
 		),
+		createAnnotationQueue: connect.NewClient[v1.CreateAnnotationQueueRequest, v1.CreateAnnotationQueueResponse](
+			httpClient,
+			baseURL+ScoresServiceCreateAnnotationQueueProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("CreateAnnotationQueue")),
+			connect.WithClientOptions(opts...),
+		),
+		updateAnnotationQueue: connect.NewClient[v1.UpdateAnnotationQueueRequest, v1.UpdateAnnotationQueueResponse](
+			httpClient,
+			baseURL+ScoresServiceUpdateAnnotationQueueProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("UpdateAnnotationQueue")),
+			connect.WithClientOptions(opts...),
+		),
+		listAnnotationQueues: connect.NewClient[v1.ListAnnotationQueuesRequest, v1.ListAnnotationQueuesResponse](
+			httpClient,
+			baseURL+ScoresServiceListAnnotationQueuesProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("ListAnnotationQueues")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getAnnotationQueue: connect.NewClient[v1.GetAnnotationQueueRequest, v1.GetAnnotationQueueResponse](
+			httpClient,
+			baseURL+ScoresServiceGetAnnotationQueueProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("GetAnnotationQueue")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		addAnnotationItems: connect.NewClient[v1.AddAnnotationItemsRequest, v1.AddAnnotationItemsResponse](
+			httpClient,
+			baseURL+ScoresServiceAddAnnotationItemsProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("AddAnnotationItems")),
+			connect.WithClientOptions(opts...),
+		),
+		fillAnnotationQueue: connect.NewClient[v1.FillAnnotationQueueRequest, v1.FillAnnotationQueueResponse](
+			httpClient,
+			baseURL+ScoresServiceFillAnnotationQueueProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("FillAnnotationQueue")),
+			connect.WithClientOptions(opts...),
+		),
+		listAnnotationItems: connect.NewClient[v1.ListAnnotationItemsRequest, v1.ListAnnotationItemsResponse](
+			httpClient,
+			baseURL+ScoresServiceListAnnotationItemsProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("ListAnnotationItems")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		nextAnnotationItem: connect.NewClient[v1.NextAnnotationItemRequest, v1.NextAnnotationItemResponse](
+			httpClient,
+			baseURL+ScoresServiceNextAnnotationItemProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("NextAnnotationItem")),
+			connect.WithClientOptions(opts...),
+		),
+		decideAnnotationItem: connect.NewClient[v1.DecideAnnotationItemRequest, v1.DecideAnnotationItemResponse](
+			httpClient,
+			baseURL+ScoresServiceDecideAnnotationItemProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("DecideAnnotationItem")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // scoresServiceClient implements ScoresServiceClient.
 type scoresServiceClient struct {
-	createScore       *connect.Client[v1.CreateScoreRequest, v1.CreateScoreResponse]
-	listScores        *connect.Client[v1.ListScoresRequest, v1.ListScoresResponse]
-	listEvaluators    *connect.Client[v1.ListEvaluatorsRequest, v1.ListEvaluatorsResponse]
-	setEvaluatorState *connect.Client[v1.SetEvaluatorStateRequest, v1.SetEvaluatorStateResponse]
+	createScore           *connect.Client[v1.CreateScoreRequest, v1.CreateScoreResponse]
+	listScores            *connect.Client[v1.ListScoresRequest, v1.ListScoresResponse]
+	listEvaluators        *connect.Client[v1.ListEvaluatorsRequest, v1.ListEvaluatorsResponse]
+	setEvaluatorState     *connect.Client[v1.SetEvaluatorStateRequest, v1.SetEvaluatorStateResponse]
+	createAnnotationQueue *connect.Client[v1.CreateAnnotationQueueRequest, v1.CreateAnnotationQueueResponse]
+	updateAnnotationQueue *connect.Client[v1.UpdateAnnotationQueueRequest, v1.UpdateAnnotationQueueResponse]
+	listAnnotationQueues  *connect.Client[v1.ListAnnotationQueuesRequest, v1.ListAnnotationQueuesResponse]
+	getAnnotationQueue    *connect.Client[v1.GetAnnotationQueueRequest, v1.GetAnnotationQueueResponse]
+	addAnnotationItems    *connect.Client[v1.AddAnnotationItemsRequest, v1.AddAnnotationItemsResponse]
+	fillAnnotationQueue   *connect.Client[v1.FillAnnotationQueueRequest, v1.FillAnnotationQueueResponse]
+	listAnnotationItems   *connect.Client[v1.ListAnnotationItemsRequest, v1.ListAnnotationItemsResponse]
+	nextAnnotationItem    *connect.Client[v1.NextAnnotationItemRequest, v1.NextAnnotationItemResponse]
+	decideAnnotationItem  *connect.Client[v1.DecideAnnotationItemRequest, v1.DecideAnnotationItemResponse]
 }
 
 // CreateScore calls controlplane.v1.ScoresService.CreateScore.
@@ -153,6 +305,51 @@ func (c *scoresServiceClient) ListEvaluators(ctx context.Context, req *connect.R
 // SetEvaluatorState calls controlplane.v1.ScoresService.SetEvaluatorState.
 func (c *scoresServiceClient) SetEvaluatorState(ctx context.Context, req *connect.Request[v1.SetEvaluatorStateRequest]) (*connect.Response[v1.SetEvaluatorStateResponse], error) {
 	return c.setEvaluatorState.CallUnary(ctx, req)
+}
+
+// CreateAnnotationQueue calls controlplane.v1.ScoresService.CreateAnnotationQueue.
+func (c *scoresServiceClient) CreateAnnotationQueue(ctx context.Context, req *connect.Request[v1.CreateAnnotationQueueRequest]) (*connect.Response[v1.CreateAnnotationQueueResponse], error) {
+	return c.createAnnotationQueue.CallUnary(ctx, req)
+}
+
+// UpdateAnnotationQueue calls controlplane.v1.ScoresService.UpdateAnnotationQueue.
+func (c *scoresServiceClient) UpdateAnnotationQueue(ctx context.Context, req *connect.Request[v1.UpdateAnnotationQueueRequest]) (*connect.Response[v1.UpdateAnnotationQueueResponse], error) {
+	return c.updateAnnotationQueue.CallUnary(ctx, req)
+}
+
+// ListAnnotationQueues calls controlplane.v1.ScoresService.ListAnnotationQueues.
+func (c *scoresServiceClient) ListAnnotationQueues(ctx context.Context, req *connect.Request[v1.ListAnnotationQueuesRequest]) (*connect.Response[v1.ListAnnotationQueuesResponse], error) {
+	return c.listAnnotationQueues.CallUnary(ctx, req)
+}
+
+// GetAnnotationQueue calls controlplane.v1.ScoresService.GetAnnotationQueue.
+func (c *scoresServiceClient) GetAnnotationQueue(ctx context.Context, req *connect.Request[v1.GetAnnotationQueueRequest]) (*connect.Response[v1.GetAnnotationQueueResponse], error) {
+	return c.getAnnotationQueue.CallUnary(ctx, req)
+}
+
+// AddAnnotationItems calls controlplane.v1.ScoresService.AddAnnotationItems.
+func (c *scoresServiceClient) AddAnnotationItems(ctx context.Context, req *connect.Request[v1.AddAnnotationItemsRequest]) (*connect.Response[v1.AddAnnotationItemsResponse], error) {
+	return c.addAnnotationItems.CallUnary(ctx, req)
+}
+
+// FillAnnotationQueue calls controlplane.v1.ScoresService.FillAnnotationQueue.
+func (c *scoresServiceClient) FillAnnotationQueue(ctx context.Context, req *connect.Request[v1.FillAnnotationQueueRequest]) (*connect.Response[v1.FillAnnotationQueueResponse], error) {
+	return c.fillAnnotationQueue.CallUnary(ctx, req)
+}
+
+// ListAnnotationItems calls controlplane.v1.ScoresService.ListAnnotationItems.
+func (c *scoresServiceClient) ListAnnotationItems(ctx context.Context, req *connect.Request[v1.ListAnnotationItemsRequest]) (*connect.Response[v1.ListAnnotationItemsResponse], error) {
+	return c.listAnnotationItems.CallUnary(ctx, req)
+}
+
+// NextAnnotationItem calls controlplane.v1.ScoresService.NextAnnotationItem.
+func (c *scoresServiceClient) NextAnnotationItem(ctx context.Context, req *connect.Request[v1.NextAnnotationItemRequest]) (*connect.Response[v1.NextAnnotationItemResponse], error) {
+	return c.nextAnnotationItem.CallUnary(ctx, req)
+}
+
+// DecideAnnotationItem calls controlplane.v1.ScoresService.DecideAnnotationItem.
+func (c *scoresServiceClient) DecideAnnotationItem(ctx context.Context, req *connect.Request[v1.DecideAnnotationItemRequest]) (*connect.Response[v1.DecideAnnotationItemResponse], error) {
+	return c.decideAnnotationItem.CallUnary(ctx, req)
 }
 
 // ScoresServiceHandler is an implementation of the controlplane.v1.ScoresService service.
@@ -193,6 +390,65 @@ type ScoresServiceHandler interface {
 	//
 	// forge:custom — see ListEvaluators.
 	SetEvaluatorState(context.Context, *connect.Request[v1.SetEvaluatorStateRequest]) (*connect.Response[v1.SetEvaluatorStateResponse], error)
+	// CreateAnnotationQueue creates a queue in environment_id, a live
+	// environment of org_id, with its rubric and reviewers (members of the org).
+	//
+	// forge:custom — a queue is control-plane bookkeeping over telemetry in the
+	// org's tenant (annotation_queues), with its own authorization; not an
+	// entity of the generic CRUD kit.
+	CreateAnnotationQueue(context.Context, *connect.Request[v1.CreateAnnotationQueueRequest]) (*connect.Response[v1.CreateAnnotationQueueResponse], error)
+	// UpdateAnnotationQueue changes a queue: each field set replaces the
+	// queue's (criteria and reviewer_ids when non-empty), and archived hides it
+	// from reviewers' inboxes and stops new items.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	UpdateAnnotationQueue(context.Context, *connect.Request[v1.UpdateAnnotationQueueRequest]) (*connect.Response[v1.UpdateAnnotationQueueResponse], error)
+	// ListAnnotationQueues lists an org's queues with their counts, by name;
+	// reviewing narrows to the queues the caller reviews (the review inbox).
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	ListAnnotationQueues(context.Context, *connect.Request[v1.ListAnnotationQueuesRequest]) (*connect.Response[v1.ListAnnotationQueuesResponse], error)
+	// GetAnnotationQueue reads one queue with its counts.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	GetAnnotationQueue(context.Context, *connect.Request[v1.GetAnnotationQueueRequest]) (*connect.Response[v1.GetAnnotationQueueResponse], error)
+	// AddAnnotationItems adds targets to a queue by hand. A target the queue
+	// already holds is counted as a duplicate and left as it is.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	AddAnnotationItems(context.Context, *connect.Request[v1.AddAnnotationItemsRequest]) (*connect.Response[v1.AddAnnotationItemsResponse], error)
+	// FillAnnotationQueue adds, once, the targets the queue's environment
+	// recorded in time_range that match a source: GenAI spans matching a filter,
+	// or the targets of low scores. It reads the org's tenant through the same
+	// gate as ListScores.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	FillAnnotationQueue(context.Context, *connect.Request[v1.FillAnnotationQueueRequest]) (*connect.Response[v1.FillAnnotationQueueResponse], error)
+	// ListAnnotationItems lists a queue's items, oldest first, each with its
+	// decisions.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	ListAnnotationItems(context.Context, *connect.Request[v1.ListAnnotationItemsRequest]) (*connect.Response[v1.ListAnnotationItemsResponse], error)
+	// NextAnnotationItem hands the calling reviewer an item to review and holds
+	// it for them for the queue's lease: the item they already hold, else the
+	// oldest pending item nobody holds and they have not decided. No item means
+	// the queue has nothing left for them.
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	NextAnnotationItem(context.Context, *connect.Request[v1.NextAnnotationItemRequest]) (*connect.Response[v1.NextAnnotationItemResponse], error)
+	// DecideAnnotationItem records the calling reviewer's decision on an item:
+	// scored, writing one human score per criterion valued (a reviewer deciding
+	// again revises their scores), or skipped, which leaves the item to the
+	// other reviewers. An item another reviewer holds or has scored is refused.
+	//
+	// A scored decision is recorded first, with its scores, and its scores are
+	// then published to the org's tenant; a publication that fails is retried
+	// in the background until it succeeds, and the decision stands meanwhile
+	// (scores_pending). A revision waits until the reviewer's earlier scores of
+	// the item are published (FailedPrecondition scores_pending).
+	//
+	// forge:custom — see CreateAnnotationQueue.
+	DecideAnnotationItem(context.Context, *connect.Request[v1.DecideAnnotationItemRequest]) (*connect.Response[v1.DecideAnnotationItemResponse], error)
 }
 
 // NewScoresServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -228,6 +484,63 @@ func NewScoresServiceHandler(svc ScoresServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(scoresServiceMethods.ByName("SetEvaluatorState")),
 		connect.WithHandlerOptions(opts...),
 	)
+	scoresServiceCreateAnnotationQueueHandler := connect.NewUnaryHandler(
+		ScoresServiceCreateAnnotationQueueProcedure,
+		svc.CreateAnnotationQueue,
+		connect.WithSchema(scoresServiceMethods.ByName("CreateAnnotationQueue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	scoresServiceUpdateAnnotationQueueHandler := connect.NewUnaryHandler(
+		ScoresServiceUpdateAnnotationQueueProcedure,
+		svc.UpdateAnnotationQueue,
+		connect.WithSchema(scoresServiceMethods.ByName("UpdateAnnotationQueue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	scoresServiceListAnnotationQueuesHandler := connect.NewUnaryHandler(
+		ScoresServiceListAnnotationQueuesProcedure,
+		svc.ListAnnotationQueues,
+		connect.WithSchema(scoresServiceMethods.ByName("ListAnnotationQueues")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	scoresServiceGetAnnotationQueueHandler := connect.NewUnaryHandler(
+		ScoresServiceGetAnnotationQueueProcedure,
+		svc.GetAnnotationQueue,
+		connect.WithSchema(scoresServiceMethods.ByName("GetAnnotationQueue")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	scoresServiceAddAnnotationItemsHandler := connect.NewUnaryHandler(
+		ScoresServiceAddAnnotationItemsProcedure,
+		svc.AddAnnotationItems,
+		connect.WithSchema(scoresServiceMethods.ByName("AddAnnotationItems")),
+		connect.WithHandlerOptions(opts...),
+	)
+	scoresServiceFillAnnotationQueueHandler := connect.NewUnaryHandler(
+		ScoresServiceFillAnnotationQueueProcedure,
+		svc.FillAnnotationQueue,
+		connect.WithSchema(scoresServiceMethods.ByName("FillAnnotationQueue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	scoresServiceListAnnotationItemsHandler := connect.NewUnaryHandler(
+		ScoresServiceListAnnotationItemsProcedure,
+		svc.ListAnnotationItems,
+		connect.WithSchema(scoresServiceMethods.ByName("ListAnnotationItems")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	scoresServiceNextAnnotationItemHandler := connect.NewUnaryHandler(
+		ScoresServiceNextAnnotationItemProcedure,
+		svc.NextAnnotationItem,
+		connect.WithSchema(scoresServiceMethods.ByName("NextAnnotationItem")),
+		connect.WithHandlerOptions(opts...),
+	)
+	scoresServiceDecideAnnotationItemHandler := connect.NewUnaryHandler(
+		ScoresServiceDecideAnnotationItemProcedure,
+		svc.DecideAnnotationItem,
+		connect.WithSchema(scoresServiceMethods.ByName("DecideAnnotationItem")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.ScoresService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ScoresServiceCreateScoreProcedure:
@@ -238,6 +551,24 @@ func NewScoresServiceHandler(svc ScoresServiceHandler, opts ...connect.HandlerOp
 			scoresServiceListEvaluatorsHandler.ServeHTTP(w, r)
 		case ScoresServiceSetEvaluatorStateProcedure:
 			scoresServiceSetEvaluatorStateHandler.ServeHTTP(w, r)
+		case ScoresServiceCreateAnnotationQueueProcedure:
+			scoresServiceCreateAnnotationQueueHandler.ServeHTTP(w, r)
+		case ScoresServiceUpdateAnnotationQueueProcedure:
+			scoresServiceUpdateAnnotationQueueHandler.ServeHTTP(w, r)
+		case ScoresServiceListAnnotationQueuesProcedure:
+			scoresServiceListAnnotationQueuesHandler.ServeHTTP(w, r)
+		case ScoresServiceGetAnnotationQueueProcedure:
+			scoresServiceGetAnnotationQueueHandler.ServeHTTP(w, r)
+		case ScoresServiceAddAnnotationItemsProcedure:
+			scoresServiceAddAnnotationItemsHandler.ServeHTTP(w, r)
+		case ScoresServiceFillAnnotationQueueProcedure:
+			scoresServiceFillAnnotationQueueHandler.ServeHTTP(w, r)
+		case ScoresServiceListAnnotationItemsProcedure:
+			scoresServiceListAnnotationItemsHandler.ServeHTTP(w, r)
+		case ScoresServiceNextAnnotationItemProcedure:
+			scoresServiceNextAnnotationItemHandler.ServeHTTP(w, r)
+		case ScoresServiceDecideAnnotationItemProcedure:
+			scoresServiceDecideAnnotationItemHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -261,4 +592,40 @@ func (UnimplementedScoresServiceHandler) ListEvaluators(context.Context, *connec
 
 func (UnimplementedScoresServiceHandler) SetEvaluatorState(context.Context, *connect.Request[v1.SetEvaluatorStateRequest]) (*connect.Response[v1.SetEvaluatorStateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.SetEvaluatorState is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) CreateAnnotationQueue(context.Context, *connect.Request[v1.CreateAnnotationQueueRequest]) (*connect.Response[v1.CreateAnnotationQueueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.CreateAnnotationQueue is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) UpdateAnnotationQueue(context.Context, *connect.Request[v1.UpdateAnnotationQueueRequest]) (*connect.Response[v1.UpdateAnnotationQueueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.UpdateAnnotationQueue is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) ListAnnotationQueues(context.Context, *connect.Request[v1.ListAnnotationQueuesRequest]) (*connect.Response[v1.ListAnnotationQueuesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.ListAnnotationQueues is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) GetAnnotationQueue(context.Context, *connect.Request[v1.GetAnnotationQueueRequest]) (*connect.Response[v1.GetAnnotationQueueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.GetAnnotationQueue is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) AddAnnotationItems(context.Context, *connect.Request[v1.AddAnnotationItemsRequest]) (*connect.Response[v1.AddAnnotationItemsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.AddAnnotationItems is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) FillAnnotationQueue(context.Context, *connect.Request[v1.FillAnnotationQueueRequest]) (*connect.Response[v1.FillAnnotationQueueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.FillAnnotationQueue is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) ListAnnotationItems(context.Context, *connect.Request[v1.ListAnnotationItemsRequest]) (*connect.Response[v1.ListAnnotationItemsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.ListAnnotationItems is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) NextAnnotationItem(context.Context, *connect.Request[v1.NextAnnotationItemRequest]) (*connect.Response[v1.NextAnnotationItemResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.NextAnnotationItem is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) DecideAnnotationItem(context.Context, *connect.Request[v1.DecideAnnotationItemRequest]) (*connect.Response[v1.DecideAnnotationItemResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.DecideAnnotationItem is not implemented"))
 }

@@ -4,6 +4,9 @@ import { create, toBinary, type MessageInitShape } from '@bufbuild/protobuf';
 import type { MessageSchema } from '../src/gen/reliant/v1/chat_pb';
 import { ChatStreamEventSchema } from '../src/gen/reliant/v1/streaming_pb';
 import { DEPLOY_CHAT, mockAppsBackend } from './appsMocks';
+import { LOADING_TEST_TIMEOUT_MS, onceLoaded } from './helpers/onceLoaded';
+
+test.setTimeout(LOADING_TEST_TIMEOUT_MS);
 
 // A long unbreakable token, a wide table or a long code line in a message must
 // wrap, or scroll inside its own block. None of them may push the message past
@@ -38,6 +41,13 @@ function frame(bytes: Uint8Array): Buffer {
 const endStream = Buffer.from([2, 0, 0, 0, 2, 123, 125]);
 
 type SnapshotMessage = MessageInitShape<typeof MessageSchema>;
+
+/** Opens the deploy chat from the chat list. */
+async function openDeployChat(page: Page) {
+  const title = page.getByText(DEPLOY_CHAT.title, { exact: true });
+  await onceLoaded(page, (t) => expect(title).toBeVisible(t));
+  await title.click();
+}
 
 /** Serves the deploy chat with `messages` as its stream snapshot. */
 async function mockChatSnapshot(page: Page, messages: SnapshotMessage[]) {
@@ -123,8 +133,8 @@ for (const mode of ['simplified', 'detailed'] as const) {
     await page.addInitScript((m) => localStorage.setItem('appearance.chatThreadMode', m), mode);
     await mockAgentAndToolChat(page);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await page.getByText(DEPLOY_CHAT.title, { exact: true }).click();
-    await expect(page.getByTestId('agent-message-subject')).toContainText('Auth refactor done', { timeout: 15_000 });
+    await openDeployChat(page);
+    await onceLoaded(page, (t) => expect(page.getByTestId('agent-message-subject')).toContainText('Auth refactor done', t));
 
     const geometry = await sidewaysGeometry(page);
     expect(geometry.transcriptOverflow, 'the transcript must not scroll sideways').toBeLessThanOrEqual(0);
@@ -136,7 +146,7 @@ for (const mode of ['simplified', 'detailed'] as const) {
     await page.addInitScript((m) => localStorage.setItem('appearance.chatThreadMode', m), mode);
     await mockAgentAndToolChat(page);
     await page.goto(`/m/chats/${DEPLOY_CHAT.id}`, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('agent-message-subject')).toContainText('Auth refactor done', { timeout: 15_000 });
+    await onceLoaded(page, (t) => expect(page.getByTestId('agent-message-subject')).toContainText('Auth refactor done', t));
 
     const geometry = await sidewaysGeometry(page);
     expect(geometry.transcriptOverflow, 'the transcript must not scroll sideways').toBeLessThanOrEqual(0);
@@ -158,8 +168,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await mockAgentAndToolChat(page);
     const path = viewport.width < 768 ? `/m/chats/${DEPLOY_CHAT.id}` : '/';
     await page.goto(path, { waitUntil: 'domcontentloaded' });
-    if (path === '/') await page.getByText(DEPLOY_CHAT.title, { exact: true }).click();
-    await expect(page.getByTestId('agent-message-subject')).toBeVisible({ timeout: 15_000 });
+    if (path === '/') await openDeployChat(page);
+    await onceLoaded(page, (t) => expect(page.getByTestId('agent-message-subject')).toBeVisible(t));
 
     const result = await page.evaluate(() => {
       const transcript = document.querySelector<HTMLElement>('[data-context="transcript"]')!;
@@ -306,8 +316,8 @@ for (const mode of ['simplified', 'detailed'] as const) {
       await mockEveryRowKind(page);
       const path = viewport.width < 768 ? `/m/chats/${DEPLOY_CHAT.id}` : '/';
       await page.goto(path, { waitUntil: 'domcontentloaded' });
-      if (path === '/') await page.getByText(DEPLOY_CHAT.title, { exact: true }).click();
-      await expect(page.locator('[data-context="transcript"] [data-index]').first()).toBeVisible({ timeout: 15_000 });
+      if (path === '/') await openDeployChat(page);
+      await onceLoaded(page, (t) => expect(page.locator('[data-context="transcript"] [data-index]').first()).toBeVisible(t));
 
       expect(await rowsPastTheEdge(page)).toEqual([]);
     });

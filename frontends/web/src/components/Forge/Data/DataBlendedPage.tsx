@@ -12,21 +12,34 @@
  * Each app's databases come from its live state (useAppLiveState, the read
  * the one-app card list makes), one probe per shown app; each card then
  * reads its own database (GetManagedDatabase), as on the one-app page.
+ *
+ * With no managed database in any shown app, the page is the empty state
+ * with the agent action ("Add a database with an agent"), then one line per
+ * app saying what it has (its key-value stores, from the same read) and
+ * linking to its own Data page, where its tables and saved views are.
  */
 
 import { useMemo } from "react";
+import { Database } from "lucide-react";
 
 import type { StatusTone } from "@/components/forge-ui/status";
+import { learnUrl } from "@/lib/learnLinks";
 
-import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps } from "../Console/blend";
+import { AddWithAgent } from "../Console/blend/AddWithAgent";
+import { BlendAppLines } from "../Console/blend/AppLines";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath, withSearch } from "../Console/paths";
 import type { SeveralApp } from "../Console/severalProjects";
+import { GettingStarted } from "../GettingStarted";
 import { useAppLiveState } from "../LiveState/useAppLiveState";
 import { DATABASE_RANGE, DatabaseCard, databaseEntries, type DatabaseEntry } from "./DatabaseHome";
+import { keyValueStoreEntries } from "./KeyValueStoreHome";
 
 interface AppDatabases {
   entries: DatabaseEntry[];
+  /** The app's managed key-value stores in scope: what its line says it has when it has no database. */
+  keyValueStores: number;
   loading: boolean;
   orgId: string | null;
 }
@@ -34,8 +47,17 @@ interface AppDatabases {
 function useAppDatabases(app: string, env: string): AppDatabases {
   const live = useAppLiveState(app, env, DATABASE_RANGE);
   const entries = useMemo(() => databaseEntries(live.hosted, live.listed.data?.workloads ?? [], live.envs, env), [live.hosted, live.listed.data, live.envs, env]);
+  const keyValueStores = useMemo(() => keyValueStoreEntries(live.hosted, env).length, [live.hosted, env]);
   const loading = live.envsLoading || live.hostedLoading;
-  return useMemo(() => ({ entries, loading, orgId: live.orgId }), [entries, loading, live.orgId]);
+  return useMemo(() => ({ entries, keyValueStores, loading, orgId: live.orgId }), [entries, keyValueStores, loading, live.orgId]);
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** What an app with no managed database has on its Data page, in a few words. */
+export function dataFacts(keyValueStores: number, env: string): string {
+  const where = env === ENV_ALL ? "" : ` in ${env}`;
+  return keyValueStores > 0 ? `${plural(keyValueStores, "key-value store", "key-value stores")}${where}, no managed database` : `No managed database or key-value store${where}`;
 }
 
 const TONE_RANK: Partial<Record<StatusTone, number>> = { danger: 0, warning: 1 };
@@ -57,6 +79,7 @@ export function DataBlendedPage({ page, apps, mode }: BlendedPageProps) {
     const result = fan.results.get(candidate.app);
     return result !== undefined && !result.loading && result.entries.length === 0;
   });
+  const tagged = blendTagged(scope);
   return (
     <div className="min-w-0 space-y-4" data-testid="data-blended">
       {fan.probes}
@@ -68,10 +91,29 @@ export function DataBlendedPage({ page, apps, mode }: BlendedPageProps) {
       {loading ? (
         <div className="h-28 animate-pulse rounded-xl border border-border bg-surface motion-reduce:animate-none" aria-label="Loading the databases" />
       ) : databases.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border px-4 py-4 text-ui text-ink-muted" data-testid="data-blended-none">
-          No managed Postgres {env === ENV_ALL ? "in these apps" : `in ${env}`}. A <code className="font-mono text-ink">forge.Postgres</code> in an app&apos;s deploy config gets one per
-          environment.
-        </p>
+        <>
+          <GettingStarted
+            icon={<Database />}
+            title={`No managed database ${env === ENV_ALL ? "in these apps" : `in ${env}`}`}
+            about={
+              <>
+                Each app&apos;s managed Postgres shows here, with its deploy, live status, backups, CPU and memory. A{" "}
+                <code className="font-mono text-ink">forge.ManagedDatabase</code> in an app&apos;s deploy config gets one per environment.
+              </>
+            }
+            agent={scope.shown.length > 0 ? <AddWithAgent resource="database" env={env === ENV_ALL ? null : env} apps={scope.shown} /> : undefined}
+            projectCta={false}
+            docs={{ href: learnUrl("data"), label: "How managed databases work" }}
+            testId="data-blended-none"
+          />
+          <BlendAppLines
+            title="In each app"
+            lines={none.map((app) => ({ app, facts: dataFacts(fan.results.get(app.app)?.keyValueStores ?? 0, env) }))}
+            href={(app) => consolePath(app.app, { kind: "data" })}
+            linkLabel="Data page"
+            testId="data-blended-apps"
+          />
+        </>
       ) : (
         <section className="space-y-3" data-testid="data-database-home">
           {databases.map(({ app, item: entry }) => {
@@ -84,7 +126,7 @@ export function DataBlendedPage({ page, apps, mode }: BlendedPageProps) {
                 siblings={siblings}
                 orgId={orgId}
                 app={app.app}
-                lead={<AppTag app={app} href={consolePath(app.app, { kind: "data" })} />}
+                lead={tagged ? <AppTag app={app} href={consolePath(app.app, { kind: "data" })} /> : undefined}
                 testId={`data-database-${app.app}-${entry.envName}-${entry.name}`}
                 tablesHref={withSearch(consolePath(app.app, { kind: "data" }), { env: entry.envName, db: entry.name })}
               />
@@ -97,7 +139,9 @@ export function DataBlendedPage({ page, apps, mode }: BlendedPageProps) {
           No managed Postgres {env === ENV_ALL ? "" : `in ${env} `}in {none.map((candidate) => candidate.name).join(", ")}.
         </p>
       )}
-      <p className="text-meta text-ink-muted">Each app&apos;s tables, key-value stores and saved views are on its own Data page: open a database&apos;s tables from its card.</p>
+      {databases.length > 0 && (
+        <p className="text-meta text-ink-muted">Each app&apos;s tables, key-value stores and saved views are on its own Data page: open a database&apos;s tables from its card.</p>
+      )}
     </div>
   );
 }

@@ -15,7 +15,8 @@ package dashspeccontract
 // production. The seeds carry a second environment whose rows must never reach
 // the first's figures.
 //
-// It starts its own ClickHouse container (the image forge's gate pins), or uses
+// The tests share one ClickHouse container (the image forge's gate pins),
+// started by the first and removed by TestMain, or use
 // FORGE_ALERT_CLICKHOUSE=<running container> (password "pw") when set.
 
 import (
@@ -24,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,6 +34,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/gatetest"
+	"github.com/reliant-labs/reliant/internal/testdocker"
 )
 
 // clickhouseImage is the ClickHouse forge's own dashboard SQL tests run on.
@@ -40,44 +43,94 @@ const clickhouseImage = "clickhouse/clickhouse-server:26.8.24-alpine@sha256:b200
 // releasesDashboardID is forge's generated Releases dashboard.
 const releasesDashboardID = "releases"
 
-// clickhouse returns a runner over a ClickHouse container seeded with seed:
-// run(database, sql, args...) executes sql in database and returns its TSV.
-func clickhouse(t *testing.T, seed string) func(db, sql string, args ...string) string {
+// sharedClickHouse is the ClickHouse container this package's tests share,
+// each in a database of its own: the first test that needs it starts it, and
+// TestMain removes it. A container takes ~15s to become ready, and each test
+// used to start its own.
+var sharedClickHouse struct {
+	sync.Mutex
+	name, ours string // the ready container; the one this process started
+}
+
+// dashsqlSuite is the forge.test label on the shared container.
+const dashsqlSuite = "reliant-dashsql"
+
+func TestMain(m *testing.M) {
+	// The removal below does not run when the binary is killed: an interrupt
+	// removes the container here, and its owner labels (testdocker.Labels)
+	// let the host's reaper remove it after a SIGKILL or a timeout panic.
+	testdocker.RemoveOwnOnSignal(dashsqlSuite)
+	code := m.Run()
+	if sharedClickHouse.ours != "" {
+		_ = exec.Command("docker", "rm", "-fv", sharedClickHouse.ours).Run()
+	}
+	os.Exit(code)
+}
+
+// clickhouseContainer returns the shared container, starting it on first
+// use, or FORGE_ALERT_CLICKHOUSE when set.
+func clickhouseContainer(t *testing.T) string {
 	t.Helper()
-	testkit.Slow(t, "starts a ClickHouse container and runs every shipped dashboard statement in it")
+	c := &sharedClickHouse
+	c.Lock()
+	defer c.Unlock()
+	if c.name == "" {
+		c.name = os.Getenv("FORGE_ALERT_CLICKHOUSE")
+	}
+	if c.name != "" {
+		return c.name
+	}
 	if _, err := exec.LookPath("docker"); err != nil {
 		gatetest.DockerUnavailable(t, "no docker on this host: the shipped dashboard SQL needs a ClickHouse container")
 	}
-	container := os.Getenv("FORGE_ALERT_CLICKHOUSE")
-	if container == "" {
-		container = fmt.Sprintf("reliant-dashsql-%d", time.Now().UnixNano())
-		if out, err := exec.Command("docker", "run", "-d", "--name", container, "-e", "CLICKHOUSE_PASSWORD=pw", clickhouseImage).CombinedOutput(); err != nil {
-			gatetest.DockerUnavailable(t, "cannot start a ClickHouse container (docker run: %v): %s", err, out)
-		}
-		t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", container).Run() })
-		deadline := time.Now().Add(2 * time.Minute)
-		for exec.Command("docker", "exec", container, "clickhouse-client", "--password", "pw", "-q", "SELECT 1").Run() != nil {
-			if time.Now().After(deadline) {
-				t.Fatalf("ClickHouse container %s did not become ready in 2m", container)
-			}
-			time.Sleep(time.Second)
-		}
+	container := fmt.Sprintf("reliant-dashsql-%d", time.Now().UnixNano())
+	args := append([]string{"run", "-d", "--name", container}, testdocker.Labels(dashsqlSuite)...)
+	args = append(args, "-e", "CLICKHOUSE_PASSWORD=pw", clickhouseImage)
+	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
+		gatetest.DockerUnavailable(t, "cannot start a ClickHouse container (docker run: %v): %s", err, out)
 	}
-	cmd := exec.Command("docker", "exec", "-i", container, "clickhouse-client", "--password", "pw", "--multiquery")
-	cmd.Stdin = strings.NewReader(seed)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	c.ours = container
+	deadline := time.Now().Add(2 * time.Minute)
+	for exec.Command("docker", "exec", container, "clickhouse-client", "--password", "pw", "-q", "SELECT 1").Run() != nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("ClickHouse container %s did not become ready in 2m", container)
+		}
+		time.Sleep(time.Second)
+	}
+	c.name = container
+	return container
+}
+
+// clickhouseRun runs sql through clickhouse-client in container, in database
+// db with TSV output when db is set, and returns its output.
+func clickhouseRun(container, db, sql string, args ...string) (string, error) {
+	flags := []string{"exec", "-i", container, "clickhouse-client", "--password", "pw", "--multiquery"}
+	if db != "" {
+		flags = append(flags, "--database", db, "--joined_subquery_requires_alias=0", "--format", "TSV")
+	}
+	cmd := exec.Command("docker", append(flags, args...)...)
+	cmd.Stdin = strings.NewReader(sql)
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// clickhouse returns a runner over the shared ClickHouse container seeded
+// with seed: run(database, sql, args...) executes sql in database and
+// returns its TSV.
+func clickhouse(t *testing.T, seed string) func(db, sql string, args ...string) string {
+	t.Helper()
+	testkit.Slow(t, "starts a ClickHouse container and runs every shipped dashboard statement in it")
+	container := clickhouseContainer(t)
+	if out, err := clickhouseRun(container, "", seed); err != nil {
 		t.Fatalf("seed: %v\n%s", err, out)
 	}
 	return func(db, sql string, args ...string) string {
 		t.Helper()
-		cmd := exec.Command("docker", append([]string{"exec", "-i", container, "clickhouse-client", "--password", "pw",
-			"--database", db, "--joined_subquery_requires_alias=0", "--multiquery", "--format", "TSV"}, args...)...)
-		cmd.Stdin = strings.NewReader(sql)
-		out, err := cmd.CombinedOutput()
+		out, err := clickhouseRun(container, db, sql, args...)
 		if err != nil {
 			t.Fatalf("clickhouse: %v\n%s\n--- sql ---\n%s", err, out, sql)
 		}
-		return strings.TrimSpace(string(out))
+		return out
 	}
 }
 
@@ -198,7 +251,7 @@ func TestShippedAnalyticsSQLOnClickHouse(t *testing.T) {
 	ch := clickhouse(t, analyticsSeed)
 
 	end := time.Date(2026, 3, 16, 12, 0, 0, 0, time.UTC)
-	run := func(sql string, envs ...string) string {
+	compile := func(sql string, envs ...string) obsquery.Stmt {
 		t.Helper()
 		sc := obsquery.Scope{Database: "t_org_a", Start: end.Add(-30 * 24 * time.Hour), End: end}
 		if len(envs) > 0 {
@@ -211,17 +264,47 @@ func TestShippedAnalyticsSQLOnClickHouse(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		return st
+	}
+	paramArgs := func(params map[string]string) []string {
 		var args []string
-		for k, v := range st.Params {
+		for k, v := range params {
 			args = append(args, "--param_"+k+"="+v)
 		}
-		return ch("forge_analytics_test", st.SQL, args...)
+		return args
+	}
+	run := func(sql string, envs ...string) string {
+		t.Helper()
+		st := compile(sql, envs...)
+		return ch("forge_analytics_test", st.SQL, paramArgs(st.Params)...)
 	}
 
-	for _, st := range analyticsStatements(t) {
-		run(st.sql, "e1")
-		run(st.sql)
+	// Every statement in one clickhouse-client call per scope: a call costs
+	// ClickHouse about half a CPU-second, and one per statement made this
+	// test take a minute (2026-12-16). The statements share the scope's
+	// parameters (a filter param one reads is '' for all), and a failure's
+	// output quotes the statement, its panel named in its comment.
+	statements := analyticsStatements(t)
+	runAll := func(envs ...string) {
+		t.Helper()
+		params := map[string]string{}
+		var batch []string
+		for _, st := range statements {
+			compiled := compile(st.sql, envs...)
+			for k, v := range compiled.Params {
+				if old, ok := params[k]; ok && old != v {
+					t.Fatalf("%s binds {%s} to %q, another statement of the scope to %q: they cannot run in one call", st.name, k, v, old)
+				}
+				params[k] = v
+			}
+			batch = append(batch, "/* "+st.name+" */ "+strings.TrimRight(strings.TrimSpace(compiled.SQL), ";"))
+		}
+		if out, err := clickhouseRun(clickhouseContainer(t), "forge_analytics_test", strings.Join(batch, "\n;\n"), paramArgs(params)...); err != nil {
+			t.Fatalf("the analytics statements in scope %q: clickhouse: %v\n%s", envs, err, out)
+		}
 	}
+	runAll("e1")
+	runAll()
 
 	events := shippedSQL(t, "product", "events", false)
 	for env, want := range map[string]string{"e1": "5", "e2": "1"} {

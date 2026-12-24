@@ -195,6 +195,15 @@ type CreateResult struct {
 // ResourceExhausted (a cap), NotFound (the chat or thread), Unavailable
 // (GitHub could not be read to resolve a repository).
 func (s *service) Create(ctx context.Context, in CreateInput) (*CreateResult, error) {
+<<<<<<< HEAD
+=======
+	res, err := s.create(ctx, in)
+	recordRegistration(in.Request, res, err)
+	return res, err
+}
+
+func (s *service) create(ctx context.Context, in CreateInput) (*CreateResult, error) {
+>>>>>>> refs/remotes/origin/main
 	if in.ChatID == "" || in.ThreadID == "" || in.ToolCallID == "" {
 		return nil, svcerr.InvalidArgument("waits: chat, thread and tool call are required")
 	}
@@ -237,6 +246,7 @@ func (s *service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	if res.Met {
 		return &CreateResult{Met: true, Mode: p.mode, Conditions: p.leaves, States: res.States, Deadline: p.deadline}, nil
 	}
+<<<<<<< HEAD
 	if err := refusal(res.Err, p.leaves, res.ErrIndex); err != nil {
 		return nil, err
 	}
@@ -245,6 +255,17 @@ func (s *service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	var rl *ghport.RateLimitError
 	if errors.As(res.Err, &rl) {
 		plan.NotBefore = rl.Reset
+=======
+	plan := CheckPlan{Now: now, Deadline: p.deadline, Conditions: p.leaves, States: res.States, Rand: s.deps.Rand}
+	for i, evalErr := range res.Errors {
+		if err := refusal(evalErr, p.leaves, i); err != nil {
+			return nil, err
+		}
+		var rl *ghport.RateLimitError
+		if errors.As(evalErr, &rl) && rl.Reset.After(plan.NotBefore) {
+			plan.NotBefore = rl.Reset
+		}
+>>>>>>> refs/remotes/origin/main
 	}
 	next := s.schedule.NextCheck(plan)
 	condJSON, err := conditions.MarshalConditions(p.leaves)

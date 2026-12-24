@@ -79,7 +79,19 @@ type wsMessage struct {
 	SessionID   string `json:"session_id,omitempty"`
 	DaemonID    string `json:"daemon_id,omitempty"`
 	MachineName string `json:"machine_name,omitempty"`
+	// Resumable, on "init": when the machine's stream drops, this server says
+	// "paused", keeps the shell's session, and says "resumed" once it is
+	// subscribed to it again. A browser that knows this waits for the same
+	// shell; one that does not replaces it, as before.
+	Resumable bool `json:"resumable,omitempty"`
 }
+
+// Messages of a resumable terminal (wsMessage.Resumable). Browsers that
+// predate them ignore a type they do not know.
+const (
+	wsPaused  = "paused"
+	wsResumed = "resumed"
+)
 
 // Codes of an "error" sent when the daemon refused the requested working
 // directory. Neither is a server fault, so neither is logged as an error.
@@ -120,6 +132,10 @@ const (
 	// project. Retrying cannot create one; the message names the machine and
 	// the way out (switch to a machine that has it, or clone it there).
 	wsErrorCheckoutMissing = "checkout_missing"
+	// wsErrorSessionGone: the machine no longer has the shell, most often
+	// because its daemon restarted while it was away. The browser opens a new
+	// one; that is not worth an error in the user's scrollback.
+	wsErrorSessionGone = "session_gone"
 )
 
 // terminalCreateTimeout bounds terminal.create, the part of the browser's
@@ -784,18 +800,20 @@ func TerminalWSHandler(router toolexec.DaemonRouter, validator auth.TokenValidat
 				"reconnect", reconnect,
 			}, logFields...)...)
 
-		// Send init message to browser, carrying the daemon's session id so the
-		// browser can address this session on close. See wsMessage.SessionID.
-		writeWSJSON(conn, wsMessage{Type: "init", PID: createResp.PID, SessionID: sessionID, DaemonID: daemonID, MachineName: machineName})
-
 		// --- Subscribe to terminal output ---
-		outputCh, unsub, err := router.SubscribeTerminalOutput(ctx, userID, sessionID)
+		// Before "init", which says whether the terminal survives its
+		// machine's reconnects.
+		outputCh, unsub, resumable, err := subscribeTerminal(ctx, router, userID, sessionID)
 		if err != nil {
 			sess.end(outcomeSubscribeFailed, err)
 			writeWSError(ctx, conn, fmt.Sprintf("subscribe terminal output: %v", err), logFields...)
 			return
 		}
 		defer unsub()
+
+		// Send init message to browser, carrying the daemon's session id so the
+		// browser can address this session on close. See wsMessage.SessionID.
+		writeWSJSON(conn, wsMessage{Type: "init", PID: createResp.PID, SessionID: sessionID, DaemonID: daemonID, MachineName: machineName, Resumable: resumable})
 
 		// --- WebSocket keepalive ---
 		// Set initial pong deadline; each pong resets it.
@@ -820,6 +838,10 @@ func TerminalWSHandler(router toolexec.DaemonRouter, validator auth.TokenValidat
 			sess.end(outcome, err)
 			cancel()
 		}
+
+		size := &terminalSize{send: func(cols, rows uint32) error {
+			return router.SendTerminalResize(ctx, userID, sessionID, cols, rows)
+		}}
 
 		// Ping pump: sends periodic pings to keep the connection alive
 		// through proxies and to detect dead clients.
@@ -910,6 +932,27 @@ func TerminalWSHandler(router toolexec.DaemonRouter, validator auth.TokenValidat
 						}
 					}
 				}
+				switch evt.Stream {
+				case toolexec.TerminalStreamPaused:
+					// carry stays: the rest of its character may still come.
+					if !write(wsMessage{Type: wsPaused}) {
+						return
+					}
+					continue
+				case toolexec.TerminalStreamResumed:
+					if !write(wsMessage{Type: wsResumed}) {
+						return
+					}
+					wg.Add(1) // within a pump, so never after wg.Wait returned
+					go func() {
+						defer wg.Done()
+						if err := size.repaint(ctx); err != nil {
+							logging.WarnContext(ctx, "[TerminalWS] Could not restore the terminal's size after a reconnect",
+								append([]any{"error", err}, logFields...)...)
+						}
+					}()
+					continue
+				}
 				if evt.Overflow {
 					flushCarry()
 					// No code: the browser prints it and reconnects.
@@ -920,8 +963,12 @@ func TerminalWSHandler(router toolexec.DaemonRouter, validator auth.TokenValidat
 				}
 				if evt.Error != "" {
 					flushCarry()
-					write(wsMessage{Type: "error", Data: evt.Error})
-					endSession(outcomeDaemonError, nil)
+					msg, outcome := wsMessage{Type: "error", Data: evt.Error}, outcomeDaemonError
+					if strings.Contains(evt.Error, terminalSessionNotFound) {
+						msg.Code, outcome = wsErrorSessionGone, outcomeSessionGone
+					}
+					write(msg)
+					endSession(outcome, nil)
 					closeFromServer(websocket.CloseInternalServerErr, "terminal session error")
 					return
 				}
@@ -985,7 +1032,7 @@ func TerminalWSHandler(router toolexec.DaemonRouter, validator auth.TokenValidat
 					continue
 				}
 				if ctlOK && ctl.Type == "resize" {
-					if err := router.SendTerminalResize(ctx, userID, sessionID, ctl.Cols, ctl.Rows); err != nil {
+					if err := size.set(ctl.Cols, ctl.Rows); err != nil {
 						logging.ErrorContext(ctx, "[TerminalWS] Send resize failed", append([]any{"error", err}, logFields...)...)
 						endSession(outcomeInputFailed, err)
 						return

@@ -1,6 +1,7 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from the database; mock_gen.go mocks them. *db.Repo satisfies them.
+// needs from the database; mock_gen.go mocks them.
+// store.BackgroundProcessExtStore satisfies them.
 package shell
 
 import (
@@ -15,5 +16,5 @@ import (
 // no handle for), set with SetRepository.
 type ProcessStore interface {
 	GetBackgroundProcess(ctx context.Context, id string) (*db.BackgroundProcess, error)
-	UpdateBackgroundProcessStatus(ctx context.Context, id string, status db.BackgroundProcessStatus, exitCode *int, endedAt *time.Time) error
+	SetBackgroundProcessStatus(ctx context.Context, id string, status db.BackgroundProcessStatus, exitCode *int, endedAt *time.Time) error
 }

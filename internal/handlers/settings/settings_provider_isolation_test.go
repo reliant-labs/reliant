@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/claude"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,7 +35,7 @@ func isolationContext(userID string) context.Context {
 
 // seedProviders connects every named provider for userID, each with a
 // credential unique to it, so a cross-provider write shows up as a changed value.
-func seedProviders(t *testing.T, ctx context.Context, repo *db.Repo, userID string, providers ...string) {
+func seedProviders(t *testing.T, ctx context.Context, repo *db.TestDB, userID string, providers ...string) {
 	t.Helper()
 	for _, provider := range providers {
 		secret := "key-for-" + provider
@@ -54,7 +55,7 @@ func seedProviders(t *testing.T, ctx context.Context, repo *db.Repo, userID stri
 
 // providerCredentials reports, per provider, exactly what is stored for userID: each account's
 // access token or key. A provider with nothing stored is absent.
-func providerCredentials(t *testing.T, ctx context.Context, repo *db.Repo, userID string) map[string]string {
+func providerCredentials(t *testing.T, ctx context.Context, repo *db.TestDB, userID string) map[string]string {
 	t.Helper()
 	accounts, err := db.TestAccounts(t, repo).ListProviderAccountsWithSecrets(ctx, userID)
 	require.NoError(t, err)
@@ -80,7 +81,7 @@ func TestSettingsService_CompleteClaudeOAuth_LeavesCodexConnected(t *testing.T) 
 	defer cleanup()
 
 	svc := newTestService(t, Deps{
-		Repo: repo,
+		Repo: rowreads.WithRepo(repo),
 		ExchangeClaudeCode: func(code, codeVerifier, redirectURI, state string) (*claude.ClaudeTokens, error) {
 			return &claude.ClaudeTokens{
 				AccessToken:  "sk-ant-oat01-new-claude-access",

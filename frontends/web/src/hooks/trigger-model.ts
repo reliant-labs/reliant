@@ -155,7 +155,7 @@ export interface TriggerEvent {
 
 /** trigger.sender, as a firing recorded it. */
 export interface TriggerSender {
-  /** "slack", "github", "email", "sms", "webhook", "workflow", "schedule" or "user". */
+  /** "slack", "github", "linear", "email", "sms", "webhook", "workflow", "schedule" or "user". */
   kind: string;
   /** The provider's stable id: a Slack user id, a GitHub user id (digits), an email address. What "Only from" stores. */
   id: string;

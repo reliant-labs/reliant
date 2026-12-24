@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { logger } from "@/lib/logger";
 import { useCompleteOnboarding } from "@/hooks/useOnboardingQueries";
 import Button from "@/components/forge-ui/button";
+import { applyBriefChoice } from "../applyBriefChoice";
 import { ensureProject, finalizeOnboardingSideEffects } from "../useOnboardingComplete";
 import { leaveOnboarding } from "../leaveOnboarding";
 import { markOnboardingFinalized } from "../analytics";
@@ -37,13 +38,15 @@ export function FinishStep({ plan, updatePlan, onBack, returnTo }: StepProps) {
     }
     setError(null);
     try {
-      await ensureProject(plan);
+      const projectId = await ensureProject(plan);
       await completeOnboardingMutation.mutateAsync({
         compute: plan.compute,
         modelProvider: plan.modelProvider,
       });
       markOnboardingFinalized(plan, "new");
       await finalizeOnboardingSideEffects();
+      // The brief offer's answer, now that onboarding is complete. Never fails the flow.
+      await applyBriefChoice(plan, projectId);
       await runCommit(plan);
     } catch (err) {
       logger.warn("[FinishStep] finalize failed", err);

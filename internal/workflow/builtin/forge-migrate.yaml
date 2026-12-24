@@ -11,7 +11,7 @@ description: |
     checkpoint, the per-component porting loop, thread forking, and fail-loud
     terminal states.
   - All migration domain knowledge (scaffold shape, porting recipe, gotchas,
-    contracts floor) lives in the forge-shipped skills (`migration`,
+    contracts floor) lives in the forge-shipped skills (`migration/port-go`,
     `migration-service`, `migration-cli`, `forge-libraries`, ...), which
     version-lock with the pinned forge binary. Prompts here LOAD those skills;
     they never restate them. Restated knowledge rots when the forge pin moves.
@@ -175,7 +175,7 @@ nodes:
 
           **Load the source of truth FIRST — do not work from memory:**
           ```bash
-          cd {{inputs.working_directory}} && reliant forge agent skill load migration
+          cd {{inputs.working_directory}} && reliant forge agent skill load migration/port-go
           ```
           Then load the shape-specific sibling skill it points you to
           (`migration-service` or `migration-cli`) plus `architecture` and
@@ -310,7 +310,7 @@ nodes:
           Read `{{inputs.working_directory}}/MIGRATION_PLAN.md`, then load the
           skills before doing anything:
           ```bash
-          cd {{inputs.working_directory}} && reliant forge agent skill load migration
+          cd {{inputs.working_directory}} && reliant forge agent skill load migration/port-go
           ```
           plus the shape-specific skill (`migration-service` / `migration-cli`)
           and `forge/services`, `contracts`. Follow the skill's recommended
@@ -399,7 +399,7 @@ nodes:
 
                 Load the source of truth first:
                 ```bash
-                cd {{inputs.working_directory}} && reliant forge agent skill load migration
+                cd {{inputs.working_directory}} && reliant forge agent skill load migration/port-go
                 ```
                 Follow its per-package porting recipe and gotchas exactly
                 (import rewrites, dependency pins, embeds, generated
@@ -462,7 +462,7 @@ nodes:
           one coherent app, per the migration skill's wiring guidance:
 
           1. Complete the composition/wiring the skill describes (load
-             `migration` and `architecture` for the current conventions).
+             `migration/port-go` and `architecture` for the current conventions).
           2. Run the full gate: generate, lint --contract, build, tests.
           3. Sweep MIGRATION_PLAN.md: every component ported or explicitly
              deferred with a reason; every source entrypoint accounted for.

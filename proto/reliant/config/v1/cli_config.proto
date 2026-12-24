@@ -59,6 +59,9 @@ message CLIConfig {
         path: ["providers"]
       },
       {
+        path: ["secret"]
+      },
+      {
         path: ["trigger"]
       },
       {

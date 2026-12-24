@@ -14,6 +14,7 @@ import { MlEarlyAccessService, MlCollection, MlSubjectKind, type GetMlInferenceS
 import { mlObs } from "@/fixtures/shop/model/ml/__tests__/mlObs";
 import { answerMl } from "@/fixtures/shop/handlers/ml";
 import { INFERENCE_REPLICAS, PREV_FP8_REVISION, replicaId } from "@/fixtures/shop/model/ml/inference";
+import { RAY_SERVE_IDS } from "@/fixtures/shop/model/ml/rayServe";
 import { CLUSTERS, gpuUuid, POOLS, REVISIONS, SERVICES, TRACES, VERSIONS } from "@/fixtures/shop/model/ml/world";
 
 const NOW = Date.UTC(2026, 10, 26, 15, 30);
@@ -24,10 +25,10 @@ const svc = (id: string) => ask<GetMlInferenceServiceResponse>("getMlInferenceSe
 const obs = mlObs(NOW);
 
 describe("inference fixtures", () => {
-  it("lists three services, every one with an rps sparkline and a verdict", () => {
+  it("lists three ledger services, every one with an rps sparkline and a verdict, then the two Ray Serve services", () => {
     const { services } = ask<{ services: { id: string; rpsSeries?: { y: number[] }; replicas: number; accelerators: number }[] }>("listMlInferenceServices", {});
-    expect(services.map((s) => s.id)).toEqual([SERVICES.prod.id, SERVICES.staging.id, SERVICES.reranker.id]);
-    for (const s of services) expect(s.rpsSeries?.y.length).toBeGreaterThan(50);
+    expect(services.map((s) => s.id)).toEqual([SERVICES.prod.id, SERVICES.staging.id, SERVICES.reranker.id, RAY_SERVE_IDS.router, RAY_SERVE_IDS.embed]);
+    for (const s of services.slice(0, 3)) expect(s.rpsSeries?.y.length).toBeGreaterThan(50);
     expect(services[0]).toMatchObject({ replicas: 4, accelerators: 8 });
   });
 

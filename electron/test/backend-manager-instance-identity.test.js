@@ -9,7 +9,7 @@
 //
 // And because `readDaemonState()` returned whatever JSON sat at that path,
 // every caller trusted a pid it had no claim on: checkHealth read a
-// neighbour's daemon as its own health, and cleanupFromLockFile treated the
+// neighbour's daemon as its own health, and cleanupLeftoverDaemon treated the
 // same record as a process it was entitled to signal.
 //
 // The fix has two halves and both are pinned here:
@@ -326,38 +326,23 @@ test('our OWN stamped record is still read normally', () => {
   assert.equal(state.stream, 'connected');
 });
 
-test('cleanupFromLockFile will not signal a pid named by a foreign record', async (t) => {
-  // The dangerous half of trusting the path. This function SIGTERMs the pid it
-  // reads, so a record belonging to another instance is a live process we have
-  // no claim on. A real orphan sweep must never reach it.
-  const childProcess = require('node:child_process');
+test('cleanupLeftoverDaemon will not even look at a pid named by a foreign record', async () => {
+  // The dangerous half of trusting the path: this function stops the daemon it
+  // reads about, and a record belonging to another instance names a live
+  // process we have no claim on.
   const { manager, dataDir, writeRecord } = harness();
-
-  // A pid that is certainly alive and certainly not ours to kill: this very
-  // test process. classifyDaemonProcess would refuse it anyway; the point is
-  // that we must not even ASK about a pid from a foreign record.
   writeRecord({
     [DAEMON_STATE_INSTANCE_FIELD]: 'http-localhost-9999-deadbeef/_default/other-12345678',
     pid: process.pid,
     stream: 'connected',
   });
-
-  const real = childProcess.execSync;
-  const kills = [];
-  childProcess.execSync = (command, options) => {
-    if (/^(kill -TERM|kill -9|taskkill)/.test(command)) {
-      kills.push(command);
-      return '';
-    }
-    return real(command, options);
+  manager.processes = {
+    probe: (pid) => assert.fail(`looked at pid ${pid}`),
+    terminate: (pid) => assert.fail(`stopped pid ${pid}`),
   };
-  t.after(() => {
-    childProcess.execSync = real;
-  });
 
-  await manager.cleanupFromLockFile();
+  await manager.cleanupLeftoverDaemon();
 
-  assert.deepEqual(kills, [], `signalled a pid from another instance's record: ${kills.join(', ')}`);
   assert.equal(
     fs.existsSync(path.join(dataDir, 'daemon-state.json')),
     false,

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -19,7 +20,7 @@ import (
 // and "cicd", as in the incident: default has control-plane's workflows,
 // cicd was set up without the checkouts.
 type twoMachineProject struct {
-	repo                  *Repo
+	repo                  *TestDB
 	projectID             string
 	defaultID, cicdID     string
 	releasePath, cpPreset string
@@ -38,9 +39,9 @@ func newTwoMachineProject(t *testing.T) *twoMachineProject {
 	for id, name := range map[string]string{p.defaultID: "default", p.cicdID: "cicd"} {
 		// The hostname, as a machine's registration reports it; the
 		// diagnostic names a machine by name, else hostname.
-		require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "test-user", Hostname: testStringPtr(name)}))
+		require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: id, UserID: "test-user", Hostname: testStringPtr(name)}))
 	}
-	require.NoError(t, repo.CreateProject(ctx, &Project{
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 		ID: p.projectID, UserID: "test-user", Name: "labs", Path: "/home/workspace/projects/reliant-labs-" + p.projectID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -67,7 +68,7 @@ func (p *twoMachineProject) push(t *testing.T, daemonID string, at int64, workfl
 
 func (p *twoMachineProject) unionWorkflows(t *testing.T) []config.StoredWorkflow {
 	t.Helper()
-	v, err := p.repo.GetProjectWorkflowsJSON(context.Background(), p.projectID)
+	v, err := catalogreads.Over(p.repo.ORM()).GetProjectWorkflowsJSON(context.Background(), p.projectID)
 	require.NoError(t, err)
 	w, err := config.ParseStoredWorkflows(v)
 	require.NoError(t, err)
@@ -93,7 +94,7 @@ func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseWorkflows(t *testing
 	union := p.unionWorkflows(t)
 	require.Len(t, union, 1, "the union keeps what default provides")
 	assert.Equal(t, p.releasePath, union[0].RelativePath)
-	presetsJSON, err := p.repo.GetProjectPresetsJSON(ctx, p.projectID)
+	presetsJSON, err := catalogreads.Over(p.repo.ORM()).GetProjectPresetsJSON(ctx, p.projectID)
 	require.NoError(t, err)
 	presets, err := config.ParseStoredPresets(presetsJSON)
 	require.NoError(t, err)
@@ -103,19 +104,19 @@ func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseWorkflows(t *testing
 	require.NoError(t, err)
 	assert.Equal(t, "from "+p.cicdID, *record.UserConfigYAML, "the rest of the record is still the last pusher's")
 
-	cicd, synced, err := p.repo.GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.cicdID)
+	cicd, synced, err := catalogreads.Over(p.repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.cicdID)
 	require.NoError(t, err)
 	assert.True(t, synced)
 	assert.Nil(t, cicd, "cicd's own catalog has nothing")
-	def, synced, err := p.repo.GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
+	def, synced, err := catalogreads.Over(p.repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
 	require.NoError(t, err)
 	require.True(t, synced)
 	require.NotNil(t, def)
-	_, synced, err = p.repo.GetProjectMachineWorkflowsJSON(ctx, p.projectID, uuid.NewString())
+	_, synced, err = catalogreads.Over(p.repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, p.projectID, uuid.NewString())
 	require.NoError(t, err)
 	assert.False(t, synced, "a machine that never synced the project")
 
-	hint, err := p.repo.WorkflowSourceDiagnostic(ctx, p.projectID, p.cicdID, "release")
+	hint, err := catalogreads.Over(p.repo.ORM()).WorkflowSourceDiagnostic(ctx, p.projectID, p.cicdID, "release")
 	require.NoError(t, err)
 	assert.Equal(t, `machine "cicd" has no workflow "release"; it is defined on machine "default" at `+p.releasePath+
 		`; check that repository out on this machine, or point the trigger at a machine that has it`, hint)
@@ -124,10 +125,10 @@ func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseWorkflows(t *testing
 	// where it last lived.
 	require.True(t, p.push(t, p.defaultID, 3000, nil, nil))
 	assert.Empty(t, p.unionWorkflows(t))
-	hint, err = p.repo.WorkflowSourceDiagnostic(ctx, p.projectID, p.cicdID, "release")
+	hint, err = catalogreads.Over(p.repo.ORM()).WorkflowSourceDiagnostic(ctx, p.projectID, p.cicdID, "release")
 	require.NoError(t, err)
 	assert.Contains(t, hint, `machine "cicd" has no workflow "release"; it was last synced from `+p.releasePath+` on machine "default" (removed `)
-	hint, err = p.repo.WorkflowSourceDiagnostic(ctx, p.projectID, "", "release")
+	hint, err = catalogreads.Over(p.repo.ORM()).WorkflowSourceDiagnostic(ctx, p.projectID, "", "release")
 	require.NoError(t, err)
 	assert.Contains(t, hint, `no machine provides a workflow "release"; it was last synced from `+p.releasePath)
 

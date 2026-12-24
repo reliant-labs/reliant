@@ -445,6 +445,59 @@ func TestEncodeDecodeBindings_RoundTrip(t *testing.T) {
 	}
 }
 
+func TestEncodeDecodeBindings_Constraints(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		binding tools.BoundValue
+		want    string
+	}{
+		{"nil list", tools.OneOfBinding(nil), `{"endpoint":{"one_of":[]}}`},
+		{"empty list", tools.OneOfBinding([]any{}), `{"endpoint":{"one_of":[]}}`},
+		{"nonempty list", tools.OneOfBinding([]any{"staging"}), `{"endpoint":{"one_of":["staging"]}}`},
+		{"absent", tools.LiteralBinding("prod"), `{"endpoint":{"literal":"prod"}}`},
+		{"expression", tools.ExprBinding("inputs.endpoint"), `{"endpoint":{"expr":"inputs.endpoint"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			encoded, err := EncodeBindings(tools.Bindings{"endpoint": tc.binding})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if encoded != tc.want {
+				t.Fatalf("encoded = %s, want %s", encoded, tc.want)
+			}
+			decoded, err := DecodeBindings(encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bound, present := decoded["endpoint"]
+			if !present || bound.IsConstraint() != tc.binding.IsConstraint() {
+				t.Fatalf("round trip changed constraint: %v", decoded)
+			}
+			if !bound.IsConstraint() {
+				return
+			}
+			for _, value := range []string{`"staging"`, `"prod"`, `null`, `0`, `false`, `[]`, `{}`} {
+				_, err := tools.ApplyBindings("test_tool", `{"endpoint":`+value+`}`, decoded)
+				if len(bound.OneOf) > 0 && value == `"staging"` {
+					if err != nil {
+						t.Fatalf("allowed value refused: %v", err)
+					}
+					continue
+				}
+				var refused *tools.ConstrainedParamError
+				if !errors.As(err, &refused) {
+					t.Errorf("value %s was not refused by constraint: %v", value, err)
+				}
+			}
+			_, err = tools.ApplyBindings("test_tool", `{}`, decoded)
+			var refused *tools.ConstrainedParamError
+			if !errors.As(err, &refused) {
+				t.Errorf("missing value was not refused: %v", err)
+			}
+		})
+	}
+}
+
 // TestDecodeBindings_EmptyValueClearsRatherThanErrors is how the UI removes a
 // preference without deleting the row.
 func TestDecodeBindings_EmptyValueClearsRatherThanErrors(t *testing.T) {

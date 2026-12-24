@@ -7,8 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 
@@ -22,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
@@ -31,7 +35,7 @@ import (
 // KB in prod, and an UPDATE … RETURNING that bumps last_used_at) and the
 // owner's preset lookups.
 type fireReadCountingRepo struct {
-	*db.Repo
+	catalogpin.Repo
 	mu      sync.Mutex
 	pinned  map[string]int
 	presets int
@@ -133,11 +137,11 @@ func TestFireReadsItsPinnedCatalogOncePerSide(t *testing.T) {
 			// the worktree's timestamps, the event's occurrence and the fire's
 			// scheduled time read no clock, so no boundary can move them.
 			now := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
-			require.NoError(t, p.repo.CreateWorktree(p.ctx, &db.Worktree{ID: uuid.NewString(), Name: "main", Path: t.TempDir(), Branch: "main", BaseBranch: "main", ProjectID: p.projectID, Status: int32(pb.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-			repo := &fireReadCountingRepo{Repo: p.repo, pinned: map[string]int{}}
+			require.NoError(t, rowreads.Of(p.repo).CreateWorktree(p.ctx, &db.Worktree{ID: uuid.NewString(), Name: "main", Path: t.TempDir(), Branch: "main", BaseBranch: "main", ProjectID: p.projectID, Status: int32(pb.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+			repo := &fireReadCountingRepo{Repo: catalogpintest.Repo(t, p.repo), pinned: map[string]int{}}
 			starter := &pinRecordingStarter{}
-			launcher := launch.New(launch.Deps{Store: repo, Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(p.repo), Messages: store.NewMessageExtStore(p.repo.ORM()), Senders: store.NewThreadExtStore(p.repo.ORM())}), Temporal: starter, Runs: noopRunRecorder{}, TaskQueue: "test-q"})
-			workflows := LaunchWorkflows{Repo: repo}
+			launcher := launch.New(launch.Deps{Store: repo, Locks: locks.NewFromORM(p.repo), Messages: messagewrite.Over(p.repo), Chats: store.NewChatsWithActivityExtStore(repo), Workflows: store.NewWorkflowExtStore(repo), Worktrees: store.NewWorktreeExtStore(repo), Installs: daemonplacement.NewRecords(repo), ProjectRows: store.NewProjectExtStore(repo), TriggerEvents: store.NewTriggerEventExtStore(repo), Projects: projectaccess.NewFromORM(repo), Selections: store.NewChatSelectionExtStore(repo), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(p.repo), Messages: store.NewMessageExtStore(p.repo.ORM()), Senders: store.NewThreadExtStore(p.repo.ORM())}), Temporal: starter, Runs: noopRunRecorder{}, TaskQueue: "test-q"})
+			workflows := LaunchWorkflows{Repo: repo, Pinner: repo}
 			key := "reads-" + uuid.NewString()
 			kind := core.TriggerEventKindSchedule
 			var (
@@ -146,17 +150,17 @@ func TestFireReadsItsPinnedCatalogOncePerSide(t *testing.T) {
 			)
 			if inbound {
 				kind = core.TriggerEventKindWebhook
-				created, cerr := p.repo.CreateTriggerEvent(p.ctx, &core.TriggerEvent{ID: uuid.NewString(), UserID: p.userID, TriggerID: &p.webhook.ID, Kind: kind, DedupeKey: key, OccurredAt: now, CreatedAt: now, Payload: map[string]any{}, Outcome: core.TriggerEventPending})
+				created, cerr := rowreads.Of(p.repo).CreateTriggerEvent(p.ctx, &core.TriggerEvent{ID: uuid.NewString(), UserID: p.userID, TriggerID: &p.webhook.ID, Kind: kind, DedupeKey: key, OccurredAt: now, CreatedAt: now, Payload: map[string]any{}, Outcome: core.TriggerEventPending})
 				require.NoError(t, cerr)
 				require.True(t, created)
-				out, err = NewEventFirer(NewStores(repo.Repo), launcher).WithWorkflows(workflows).Fire(p.ctx, EventFireInput{TriggerID: p.webhook.ID, Kind: kind, DedupeKey: key, Manual: true})
+				out, err = NewEventFirer(NewStores(p.repo), launcher).WithWorkflows(workflows).Fire(p.ctx, EventFireInput{TriggerID: p.webhook.ID, Kind: kind, DedupeKey: key, Manual: true})
 			} else {
-				out, err = NewFirer(NewStores(repo.Repo), launcher).WithWorkflows(workflows).Fire(p.ctx, FireRequest{TriggerID: p.schedule.ID, FireWorkflowID: key, ScheduledAt: now})
+				out, err = NewFirer(NewStores(p.repo), launcher).WithWorkflows(workflows).Fire(p.ctx, FireRequest{TriggerID: p.schedule.ID, FireWorkflowID: key, ScheduledAt: now})
 			}
 			require.NoError(t, err)
 			require.Equal(t, string(core.TriggerEventLaunched), out.Outcome, out.Reason)
 
-			recorded, err := p.repo.GetTriggerEventByDedupe(p.ctx, kind, key)
+			recorded, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, kind, key)
 			require.NoError(t, err)
 			require.NotEmpty(t, recorded.Definition.CatalogPin, "the fire pinned the catalog it resolved")
 			require.Len(t, starter.inputs, 1)

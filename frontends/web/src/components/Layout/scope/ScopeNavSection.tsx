@@ -15,7 +15,8 @@
 
 import { Pencil, Server } from "lucide-react";
 
-import { resolveLens } from "@/lib/projectGroups";
+import { useActiveOrg } from "@/hooks/useOrgs";
+import { groupNotSharedWithViewer, resolveLens } from "@/lib/projectGroups";
 import { cn } from "@/lib/utils";
 import type { ProjectCatalogRow } from "@/services/projects/catalog";
 
@@ -51,8 +52,10 @@ export function ScopeNavSection({ shell, pathname, onNavigate }: { shell: ShellP
   if (shell.lens) {
     const resolved = resolveLens(shell.lens, groups, scopeProjectsOf(shell.catalog));
     const rows = resolved.ids.flatMap((id) => shell.catalog?.rows.find((row): row is ProjectCatalogRow => row.kind === "project" && row.project.id === id) ?? []);
-    if (rows.length === 0) return null;
     const group = resolved.group;
+    // An org group whose projects are private to their owners: say why it is empty, never how many.
+    if (rows.length === 0 && group && groupNotSharedWithViewer(group)) return <NotSharedSection name={group.name} />;
+    if (rows.length === 0) return null;
     const zoomed = shell.mode === "one" ? shell.projectId : null;
     return (
       <section data-testid="scope-nav-section" aria-label={`In ${resolved.name ?? "this group"}`}>
@@ -81,13 +84,26 @@ export function ScopeNavSection({ shell, pathname, onNavigate }: { shell: ShellP
   return <ServicesSection app={shell.app} name={shell.name ?? shell.app} current={service} onNavigate={onNavigate} />;
 }
 
+/** The lens of an org group none of whose projects is shared with the viewer. */
+function NotSharedSection({ name }: { name: string }) {
+  const { active } = useActiveOrg();
+  return (
+    <section data-testid="scope-nav-not-shared" aria-label={`In ${name}`}>
+      <SidebarHeading testId="scope-nav-heading">In {name}</SidebarHeading>
+      <p className="px-4 py-1 text-meta text-muted-foreground">
+        Its projects aren’t shared with you yet. Ask the people who own them to share them with {active?.name ?? "your organization"}.
+      </p>
+    </section>
+  );
+}
+
 /** A project of the lens: its mark, its name, and a dot when one of its services is not healthy. */
 function ScopeProjectRow({ row, current, onOpen }: { row: ProjectCatalogRow; current: boolean; onOpen: () => void }) {
   const { services } = useAppServices(sectionsAppOf(row));
   const worst = services?.find((s) => s.health !== "healthy" && HEALTH_DOT[s.health])?.health ?? (services?.length ? "healthy" : undefined);
   return (
     <SidebarRow
-      icon={<ProjectMark name={row.name} className="size-4" />}
+      icon={<ProjectMark name={row.name} id={row.key} className="size-4" />}
       label={row.name}
       onClick={onOpen}
       current={current}

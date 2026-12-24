@@ -463,7 +463,7 @@ func TestGetGrantByIDReturnsLiveGrantsOnly(t *testing.T) {
 		"a revoked grant must not re-resolve for an open session")
 }
 
-// A forge grant (the Reliant Forge connector's) names an org and projects,
+// A forge grant (the Reliant Cloud connector's) names an org and projects,
 // no daemon and no path, and round-trips through the store.
 func TestForgeGrantRoundTrip(t *testing.T) {
 	store, _, daemonID := setupStore(t)

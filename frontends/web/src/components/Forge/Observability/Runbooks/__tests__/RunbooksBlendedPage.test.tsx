@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Runbook } from "@/services/controlPlane/observability/runbooksApi";
 
-const state = vi.hoisted(() => ({ search: {} as Record<string, unknown>, read: [] as string[] }));
+const state = vi.hoisted(() => ({ search: {} as Record<string, unknown>, read: [] as string[], failing: false }));
 
 vi.mock("@tanstack/react-router", async (orig) => ({
   ...(await orig<typeof import("@tanstack/react-router")>()),
@@ -59,6 +59,7 @@ const PAGES: Record<string, { pages: Runbook[] }> = {
 vi.mock("@/hooks/runbook-queries", () => ({
   useRunbookIndex: (scope: { projectId: string }, _filters: unknown, enabled: boolean) => {
     if (enabled) state.read.push(scope.projectId);
+    if (state.failing) return { data: undefined, isLoading: false, error: new Error("unavailable"), hasNextPage: false };
     return { data: enabled ? PAGES[scope.projectId] : undefined, isLoading: false, error: null, hasNextPage: false };
   },
   useResolvedRunbooks: () => ({ data: undefined, isLoading: false, error: null }),
@@ -75,6 +76,7 @@ const APPS = [
 beforeEach(() => {
   state.search = {};
   state.read = [];
+  state.failing = false;
 });
 afterEach(cleanup);
 
@@ -92,9 +94,11 @@ describe("RunbooksBlendedPage", () => {
     expect(new Set(state.read)).toEqual(new Set(["shop", "blog"]));
   });
 
-  it("names the undeployed app and never asks to select one project", async () => {
+  it("names the undeployed app on its pill and never asks to select one project", async () => {
     render(<RunbooksBlendedPage page={{ kind: "runbooks" }} apps={APPS} mode="many" />);
-    expect(await screen.findByTestId("blend-notes")).toHaveTextContent("Not deployed: Docs");
+    // A muted pill that says so (Console/severalProjects.tsx ProjectFilter), not a notes line repeating it.
+    expect(await screen.findByTestId("project-filter-docs")).toHaveAccessibleDescription("Not deployed");
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(screen.queryByText(/select one project/i)).toBeNull();
   });
 
@@ -104,6 +108,15 @@ describe("RunbooksBlendedPage", () => {
     await screen.findByTestId("runbooks-group-alert");
     expect(screen.queryByTestId("runbook-row-blog-alerts/error-rate")).toBeNull();
     expect(screen.getByTestId("runbook-row-shop-alerts/error-rate")).toBeInTheDocument();
+    // One app shown: its rows carry no app tag.
+    expect(screen.queryByTestId(/^app-tag-/)).toBeNull();
     expect(new Set(state.read)).toEqual(new Set(["shop"]));
+  });
+
+  it("says every app's runbooks could not be read, never that there are none", async () => {
+    state.failing = true;
+    render(<RunbooksBlendedPage page={{ kind: "runbooks" }} apps={APPS} mode="many" />);
+    expect(await screen.findByTestId("runbooks-blend-failed")).toHaveTextContent("Shop, Blog could not be read");
+    expect(screen.queryByTestId("runbooks-blend-empty")).toBeNull();
   });
 });

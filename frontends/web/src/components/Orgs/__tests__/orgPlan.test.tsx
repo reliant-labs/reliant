@@ -123,4 +123,21 @@ describe("the sidebar header's org row", () => {
     await waitFor(() => expect(getCurrentUserComputeSubscription).toHaveBeenCalledTimes(3));
     expect(screen.queryByTestId("org-plan-badge")).toBeNull();
   });
+
+  it("in the scope chip, names the plan without a badge and gives way to the scope", async () => {
+    getCurrentUserComputeSubscription.mockResolvedValue({ subscription: sub({ tier: PlanTier.PRO }) });
+    renderWithQuery(
+      <>
+        <ActiveOrgBinding />
+        <OrgSwitcher variant="sidebar-scope" />
+      </>,
+    );
+    const trigger = await screen.findByTestId("org-switcher");
+    await waitFor(() => expect(trigger).toHaveAccessibleName("Organization: Acme Robotics International, Pro plan. Switch organization"));
+    expect(screen.queryByTestId("org-plan-badge")).toBeNull();
+    // Capped and shrinkable on the button itself: Popover drops triggerClassName for a function trigger.
+    expect(trigger.className).toContain("max-w-[45%]");
+    expect(trigger.className).toContain("flex-initial");
+    expect(trigger.className).not.toContain("flex-none");
+  });
 });

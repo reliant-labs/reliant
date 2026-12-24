@@ -336,14 +336,14 @@ a step that rings the nav names the same anchor wherever it runs:
 | Anchor | Where |
 |---|---|
 | `forge-console-nav` | the nav's top level (`nav-top`): the app's rows |
-| `nav-drill-in` | an area's header ("‹ Observability") while the nav is drilled into it |
-| `nav-overview`, `nav-observability`, `nav-deployments`, `nav-tests`, `nav-security`, `nav-configure` | one row or group each |
+| `nav-drill-in` | an area's header ("‹ ML") while the nav is drilled into it |
+| `nav-overview`, `nav-services`, `nav-observability`, `nav-tests`, `nav-data`, `nav-analytics`, `nav-security`, `nav-configure` | one row or group each (`nav-analytics` is Insights' Product analytics row) |
 
 A nav item names its anchor with `tour: "<name>"` (`navConfig/types.ts`), and
 `NavRenderer` renders it as `data-tour` (on a group, the whole block). Set it
 only on an item a journey points at.
 
-On an area's routes (Observability is a drill-in) the nav draws no `nav-top`
+On an area's routes (ML is a drill-in) the nav draws no `nav-top`
 and no area row: a step that rings the nav there targets `nav-drill-in`, never
 `forge-console-nav` alone. `tourAnchors.test.ts` pins every anchor in this
 table, and `e2e/journey-forge.spec.ts` walks the demo's journey in the shell.
@@ -456,7 +456,7 @@ as they are and no "shop (sample)" row. `FIXTURE_APP` is the one name the pack
 | fg-console (the console's sections in the nav) | | ✓ | | ✓ |
 | fg-nav (the shell's nav, the app's sections) | ✓ | | | |
 | fg-instrumented | ✓ | ✓ | ✓ | ✓ |
-| fg-deployments (Deployments ▾, on Releases) | ✓ | | | |
+| fg-deployments (Services ▾, on Releases) | ✓ | | | |
 | fg-trace | ✓ | ✓ | ✓ | ✓ |
 | fg-hops (between services) | ✓ | ✓ | ✓ | ✓ |
 | fg-inside (inside a service) | | | | ✓ |
@@ -467,11 +467,11 @@ as they are and no "shop (sample)" row. `FIXTURE_APP` is the one name the pack
 | fg-oncall | ✓ | ✓ | | ✓ |
 | fg-agent (what a coding agent reads) | | | | ✓ |
 | fg-ask | ✓ | ✓ | ✓ | ✓ |
-| fg-analytics (Analytics ▾, on Product overview) | ✓ | | ✓ | ✓ |
-| fg-data (Data, on staging: prod's reads ask a reason) | ✓ | | | ✓ |
+| fg-analytics (Insights ▾ › Product analytics, on Product overview) | ✓ | | ✓ | ✓ |
+| fg-data (Data ▾, on staging: prod's reads ask a reason) | ✓ | | | ✓ |
 | fg-tests (Tests ▾) | ✓ | | | |
-| fg-security (Security ▾) | ✓ | | | |
-| fg-configure (Configure ▾, on Secrets) | ✓ | | | |
+| fg-security (Security ▾: Vulnerabilities, SBOMs, Secrets, Activity) | ✓ | | | |
+| fg-configure (Configure ▾, on Domains) | ✓ | | | |
 | fg-built (the recorded forge run, a wide modal card, `card: { wide, modal }`) | | | ✓ | ✓ |
 | fg-done | ✓ | ✓ | ✓ | ✓ |
 | **steps** | 16 | 11 | 10 | 17 |

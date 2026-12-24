@@ -246,6 +246,19 @@ enum InboxItemKind {
   // The item's chat_id, run_id, project and workflow are the run that sent
   // it. Informational: nothing waits on it.
   INBOX_ITEM_KIND_NOTICE = 20;
+  // An admin action run (or a batch's runs) waits for the person's approval:
+  // an operator asked to run one of an app's declared admin actions in an
+  // environment whose forge.AdminActions approvals require someone else to
+  // agree. Read live from the control plane
+  // (AdminActionsService.ListAdminActionApprovals), as the caller, for each
+  // org they are a member of: only the approvals they may decide now (they
+  // hold admin:invoke on the environment, the rule admits them, they are not
+  // its requester unless the rule counts the requester, and they have not
+  // decided it). A person decides it with AdminActionsService
+  // .DecideAdminActionRun on the control plane, naming run_id. It leaves the
+  // list once decided, withdrawn or expired. Category NEEDS_YOU; it blocks
+  // no run of the person's, so the badge shows a dot, not a count.
+  INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL = 22;
 }
 
 // InboxCategory is what an item is about, and so whether the Inbox lists it
@@ -413,6 +426,7 @@ message InboxItem {
     InboxMlRemediation ml_remediation = 37;
     InboxNotice notice = 38;
     InboxSecretRequest secret_request = 39;
+    InboxAdminActionApproval admin_action_approval = 40;
   }
   // 25 was run_finished (InboxRunFinished); see INBOX_ITEM_KIND 6.
   reserved 25;
@@ -555,6 +569,56 @@ message InboxMlRemediation {
   // The org's URL slug, for a link into that org (its ML Recommendations)
   // whatever org the Inbox is showing. Empty when the control plane gave none.
   string org_slug = 17;
+}
+
+// InboxAdminActionApproval is one admin action approval request waiting on
+// the person (INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL), as the control plane's
+// AdminActionsService lists it (controlplane.v1.PendingAdminActionApproval).
+// The item's waiting_since is when the run was asked for; it names no chat
+// or project. It carries neither the request body nor the requester's
+// reason: the client reads the run (GetAdminActionRun) to show the reason,
+// and decides it with DecideAdminActionRun naming run_id.
+message InboxAdminActionApproval {
+  // The org whose environment it runs in.
+  string org_id = 1;
+  // The approval request.
+  string approval_id = 2;
+  // The run a decision names: for a batch, its first waiting run (the
+  // decision covers the batch).
+  string run_id = 3;
+  // The control-plane environment (deploy_environments.id) and its name.
+  string environment_id = 4;
+  string environment_name = 5;
+  // The action's procedure, "/pkg.Service/Method", and its label.
+  string procedure = 6;
+  string label = 7;
+  // Who asked: "user" or "machine", their id, and their name (a person's
+  // email).
+  string requester_kind = 8;
+  string requester_id = 9;
+  string requester_name = 10;
+  // Whether the requester gave a reason (read it from the run).
+  bool reason_present = 11;
+  // Approvals so far, and the approvals needed.
+  int32 approvals_received = 12;
+  int32 approvals_required = 13;
+  // Whether the requester's own approval counts.
+  bool requester_counts = 14;
+  // RFC 3339. Until when it can be decided.
+  string expires_at = 15;
+  // The batch it belongs to, "" for a single run, and the runs it covers.
+  string batch_id = 16;
+  int32 run_count = 17;
+  bool dry_run = 18;
+  // "console", "cli", "workflow" or "agent".
+  string via = 19;
+  // The app user it would run as, "" for none.
+  string act_as_user_id = 20;
+  string workload = 21;
+  string release_id = 22;
+  // The org's URL slug, for a link into that org whatever org the Inbox is
+  // showing. Empty when the control plane gave none.
+  string org_slug = 23;
 }
 
 // InboxAutomationRunPaused is a paused run of an automation. The item's

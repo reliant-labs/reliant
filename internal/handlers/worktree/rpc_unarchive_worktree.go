@@ -71,8 +71,12 @@ func (s *Service) UnarchiveWorktree(
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to unarchive worktree"))
 	}
 
+	// An answer from before the archive says nothing about the folder now.
+	s.forgetAbsentAnswers(ctx, req.Msg.WorktreeId)
+
 	// Unarchive associated chats
 	s.unarchiveWorktreeChats(ctx, userID, worktree)
+	s.emitWorktreeChanged(ctx, userID, worktree.ProjectID, worktree.ID)
 
 	msg := "Worktree and associated chats unarchived successfully"
 	if m := worktree.CleanupMetadata; m != nil && m.StrippedBytes > 0 {

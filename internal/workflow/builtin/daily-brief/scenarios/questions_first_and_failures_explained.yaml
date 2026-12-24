@@ -1,0 +1,66 @@
+name: questions_first_and_failures_explained
+description: >-
+  What the brief is for. A question asked overnight in a chat that kept working comes first, with the suggested
+  answer; an old backlog is one line. Five failures of one automation are one item carrying the stored reason,
+  and the investigation found that automation has succeeded since, so it is one "Already resolved" line instead of
+  five items. A second failure stays open with its cause. The investigation also calls the question resolved,
+  which cannot hide it, and names a key it was never given, which is dropped. A failed run created before the
+  window that ended inside it is new.
+inputs:
+  sections: [work]
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: w5, title: "worker 05:00", trigger_name: "Fix-forward worker", trigger_id: t1, state: failed, created_at: "2026-12-16T05:00:00Z", ended_at: "2026-12-16T05:33:00Z", last_active_at: "2026-12-16T05:33:00Z", failure: "git worktree creation failed in agent-plugins"}
+          - {run_id: w4, title: "worker 04:00", trigger_name: "Fix-forward worker", trigger_id: t1, state: failed, ended_at: "2026-12-16T04:33:00Z", last_active_at: "2026-12-16T04:33:00Z", failure: "git worktree creation failed in agent-plugins"}
+          - {run_id: w3, title: "worker 03:00", trigger_name: "Fix-forward worker", trigger_id: t1, state: failed, ended_at: "2026-12-16T03:33:00Z", last_active_at: "2026-12-16T03:33:00Z", failure: "git worktree creation failed in agent-plugins"}
+          - {run_id: imp, title: "Nightly import", state: failed, created_at: "2026-12-14T22:00:00Z", ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-14T22:00:00Z", failure: "disk full on host-1"}
+  - node: inbox
+    output:
+      tool: list_inbox
+      is_error: false
+      data:
+        total: 3
+        items:
+          - {item_id: "question:q1", kind: question, chat_id: c1, chat_title: "ClickHouse timeouts", waiting_since: "2026-12-16T07:21:00Z", title: "How long may deleted data stay on disk?", options: ["14 days (Recommended)", "30 days"], recommended: "14 days (Recommended)", task: false, blocking: false}
+          - {item_id: "question:q2", kind: question, chat_id: c2, chat_title: "Old redesign", waiting_since: "2026-10-29T17:02:00Z", title: "Which palette?", options: [], task: false, blocking: false}
+          - {item_id: "question:q3", kind: question, chat_id: c3, chat_title: "Old review", waiting_since: "2026-10-30T17:02:00Z", title: "Merge these?", options: [], task: false, blocking: false}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: probe
+    black_box: true
+    output:
+      completed: true
+      response:
+        findings:
+          - {item_key: "ask:question-q1", status: resolved, cause: "Claims to be answered."}
+          - {item_key: "auto:628b49d96dcde97a", status: resolved, cause: "The worktree was repaired; the 06:00 run succeeded."}
+          - {item_key: "run:imp", status: open, cause: "The import host ran out of disk.", next_step: "Free space on host-1, then run it again."}
+          - {item_key: "run:invented", status: open, cause: "Not an item."}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [inbox, work, probe_input, probe, findings, facts, render, save_brief]
+  node_outputs:
+    order:
+      keys: ["ask:question-q1", "run:imp", "ask:older"]
+  messages:
+    save_brief:
+      count: 1
+      content_contains:
+        - "1. ❓ How long may deleted data stay on disk?"
+        - "in ClickHouse timeouts · suggested: 14 days (Recommended)"
+        - "2. ❌ Nightly import — The import host ran out of disk."
+        - "2 more item(s) are waiting in your Inbox"
+        - "**Already resolved**"
+        - "- Fix-forward worker — The worktree was repaired; the 06:00 run succeeded."
+      content_not_contains: ["Which palette", "Not an item", "worker 04:00"]

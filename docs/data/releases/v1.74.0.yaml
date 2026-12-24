@@ -1,0 +1,13 @@
+version: "v1.74.0"
+date: "2026-12-21"
+title: "1 new feature and 1 fix"
+summary: "Every pull request merged since v1.73.6, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "chat: AppendVoiceTranscript — a voice call's transcript in its chat, never model input"
+        description: "[#4915](https://github.com/reliant-labs/reliant/pull/4915)"
+  - title: "Fixed"
+    items:
+      - title: "web: halve the ML fleet fixtures pool busy series cost"
+        description: "[#4918](https://github.com/reliant-labs/reliant/pull/4918)"

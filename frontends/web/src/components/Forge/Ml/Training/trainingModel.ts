@@ -12,6 +12,7 @@ import {
   MlCheckpointStatus,
   MlCostCategory,
   MlPhaseState,
+  MlRunBadge,
   MlRunState,
   type GetMlRunResponse,
   type MlAttempt,
@@ -27,6 +28,128 @@ import {
 
 import { num, tsMs } from "../kit/format";
 import { costCategoryOf, endReasonOf, type MlTone } from "../kit/labels";
+
+// ── Orchestrators ─────────────────────────────────────────────────────────────
+
+/** The KubeRay kinds a run comes from: control-plane derives one run per RayJob and one per RayCluster no RayJob owns. */
+export const RAY_ORCHESTRATORS: readonly string[] = ["RayJob", "RayCluster"];
+
+/** What ran the run: its phases' orchestrators ("TrainJob", "JobSet", "RayJob"), else the deprecated run-level one. */
+export function runOrchestrators(run: MlRun): string[] {
+  const kinds = [...new Set(run.phases.map((p) => p.orchestrator).filter(Boolean))];
+  // An older control plane set only the run's (deprecated) field.
+  return kinds.length ? kinds : run.orchestrator ? [run.orchestrator] : [];
+}
+
+/** The run's orchestrators as one label: "TrainJob", "JobSet · Job". */
+export const runOrchestrator = (run: MlRun): string => runOrchestrators(run).join(" · ");
+
+/**
+ * A KubeRay run. control-plane reads the RayJob and its RayClusters, not their
+ * pods: it has no nodes, ranks or pod-start breakdown, and its attempts are the
+ * Ray clusters it ran on. Its steps, loss and checkpoints come only from forge's
+ * SDK inside Ray Train (rayTracked).
+ */
+export const isRayRun = (run: MlRun): boolean => runOrchestrators(run).some((o) => RAY_ORCHESTRATORS.includes(o));
+
+/**
+ * A Ray run whose Ray Train workers report through forge's SDK
+ * (reliant_forge.train.ray): control-plane puts each Ray cluster's rows on its
+ * attempt and does not badge the run UNTRACKED, so its steps, loss and
+ * checkpoints read as a TrainJob's.
+ */
+export const rayTracked = (run: MlRun): boolean => isRayRun(run) && !run.badges.includes(MlRunBadge.UNTRACKED);
+
+/** A Ray run nothing inside Ray reports for: its steps, loss and step timers are RAY_NOT_COLLECTED. */
+export const rayUntracked = (run: MlRun): boolean => isRayRun(run) && !rayTracked(run);
+
+/**
+ * The latest step's loss from the run's summary (the scalars of its newest
+ * `ml.train.step` record), under the first key control-plane's loss read takes:
+ * `ml.train.loss`, `loss`, `train/loss`. Null when it logs none.
+ */
+export function latestLoss(run: MlRun): { key: string; value: number } | null {
+  return latestLossOf(run.summary);
+}
+
+/** The newest loss a summary (a run's or a phase's) holds, or null. */
+export function latestLossOf(summary: { [key: string]: number }): { key: string; value: number } | null {
+  for (const key of ["ml.train.loss", "loss", "train/loss"]) {
+    const value = summary[key];
+    if (typeof value === "number" && Number.isFinite(value)) return { key, value };
+  }
+  return null;
+}
+
+/** What one attempt of the run is called: a Ray run's are its Ray clusters. */
+export const attemptNoun = (run: MlRun): string => (isRayRun(run) ? "Ray cluster" : "attempt");
+
+/** The words for a figure a Ray run does not report (always: nodes, ranks, pod start; with no SDK: steps, loss, step timers). */
+export const RAY_NOT_COLLECTED = "not collected for Ray runs";
+
+/** A Ray cluster's pods from its world size (control-plane counts the head and the workers): "1 head + 2 workers". */
+export const rayPods = (worldSize: number): string => (worldSize <= 1 ? "1 head" : `1 head + ${worldSize - 1} worker${worldSize === 2 ? "" : "s"}`);
+
+/** The Ray version the run's clusters ran (the `ray.version` param, from the RayCluster's spec.rayVersion), or "". */
+export const rayVersionOf = (run: MlRun): string => run.params["ray.version"] ?? "";
+
+/**
+ * Ray's own metrics on a Ray run: the summary keys control-plane fills from
+ * the scrape of the run's Ray nodes (internal/mltraining/raymetrics.go; forge's
+ * deploy/ray skill declares the scrape). A figure not collected is absent.
+ */
+export const RAY_SUMMARY = {
+  cpuUtilization: "ray.cpu_utilization",
+  objectStoreUsed: "ray.object_store_used_bytes",
+  objectStore: "ray.object_store_bytes",
+  memoryUsed: "ray.memory_used_bytes",
+  nodes: "ray.nodes",
+  cpus: "ray.cpus",
+} as const;
+
+export type RayMetrics = { [K in keyof typeof RAY_SUMMARY]: number | null };
+
+/** The run's Ray metrics, each null when not collected; null when none is. */
+export function rayMetricsOf(run: MlRun): RayMetrics | null {
+  const read = (key: string): number | null => {
+    const v = run.summary[key];
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
+  const out: RayMetrics = {
+    cpuUtilization: read(RAY_SUMMARY.cpuUtilization),
+    objectStoreUsed: read(RAY_SUMMARY.objectStoreUsed),
+    objectStore: read(RAY_SUMMARY.objectStore),
+    memoryUsed: read(RAY_SUMMARY.memoryUsed),
+    nodes: read(RAY_SUMMARY.nodes),
+    cpus: read(RAY_SUMMARY.cpus),
+  };
+  return Object.values(out).some((v) => v !== null) ? out : null;
+}
+
+/**
+ * The id of forge's built-in Ray dashboard (pkg/obsbuiltin.RayID): a project
+ * that declares Ray's telemetry ships it in its release, and the console
+ * lists it among the project's dashboards.
+ */
+export const RAY_DASHBOARD_ID = "ray";
+
+/**
+ * The listed dashboard to open for a Ray run: the Ray dashboard a project
+ * ships (a release one first), preferring the project the run's namespace
+ * names, else the newest-listed. Null when no project ships it.
+ */
+export function rayDashboardOf<T extends { ref: { kind: string; projectId: string; key: string } }>(dashboards: readonly T[], project?: string): T | null {
+  const ray = dashboards.filter((d) => d.ref.key === RAY_DASHBOARD_ID && d.ref.projectId !== "" && d.ref.kind !== "template");
+  const rank = (d: T) => (project && d.ref.projectId === project ? 0 : 2) + (d.ref.kind === "release" ? 0 : 1);
+  return [...ray].sort((a, b) => rank(a) - rank(b))[0] ?? null;
+}
+
+/**
+ * The accelerators an attempt holds. A training attempt's world size is its
+ * GPUs; a Ray attempt's is its pods (one head and the workers), and its GPUs
+ * are the cluster's desired GPUs, which the phase carries.
+ */
+export const attemptGpus = (run: MlRun, phase: MlPhase, a: MlAttempt): number => (isRayRun(run) ? phase.accelerators || run.accelerators : a.worldSize);
 
 // ── Attempts and phases ───────────────────────────────────────────────────────
 
@@ -70,7 +193,7 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
   let missingPrice = false;
   let failures = 0;
   let restarts = 0;
-  let gpus = 0;
+  let gpusHeld = 0;
   let productive = 0;
   let allocated = 0;
   for (const run of runs) {
@@ -84,7 +207,8 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
           if (start === null) continue;
           ms += overlapMs(start, tsMs(s.end) ?? now, dayAgo, now);
         }
-        const h = (ms / 3600_000) * a.worldSize;
+        const gpus = attemptGpus(run, phase, a);
+        const h = (ms / 3600_000) * gpus;
         gpuHours += h;
         usd += h * price;
         if (h > 0) {
@@ -97,7 +221,7 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
         if (a.n > 1 && queued !== null && queued >= weekAgo) restarts++;
         // An attempt with no spans (an observed run's list row may omit them) holds its GPUs while it has not ended.
         const holding = a.spans.length ? a.spans.some((s) => !s.end && s.state !== "queued") : tsMs(a.runningAt) !== null && tsMs(a.endedAt) === null;
-        if (isRunning(a) && activeRun(run) && holding) gpus += a.worldSize;
+        if (isRunning(a) && activeRun(run) && holding) gpusHeld += gpus;
       }
     }
     if (activeRun(run) && run.cost) {
@@ -108,7 +232,7 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
   return {
     activeRuns: runs.filter(activeRun).length,
     queuedRuns: runs.filter((r) => r.state === MlRunState.QUEUED).length,
-    gpusInUse: gpus,
+    gpusInUse: gpusHeld,
     goodput: allocated > 0 ? productive / allocated : Number.NaN,
     gpuHours24h: gpuHours,
     usd24h: priced && !missingPrice ? usd : Number.NaN,
@@ -117,13 +241,18 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
   };
 }
 
-/** Runs matching the list's filters: an experiment (`filter`) and a free-text search over name, owner, tags, params and sweep. */
-export function filterRuns(runs: readonly MlRun[], filter: string | undefined, q: string | undefined): MlRun[] {
+/**
+ * Runs matching the list's filters: an experiment (`filter`), an orchestrator
+ * ("RayJob") and a free-text search over name, owner, tags, params, sweep and
+ * orchestrator.
+ */
+export function filterRuns(runs: readonly MlRun[], filter: string | undefined, q: string | undefined, orchestrator?: string): MlRun[] {
   const needle = (q ?? "").trim().toLowerCase();
   return runs.filter((r) => {
     if (filter && r.experimentId !== filter) return false;
+    if (orchestrator && !runOrchestrators(r).includes(orchestrator)) return false;
     if (!needle) return true;
-    const hay = [r.name, r.owner, r.sweepId, r.template, ...r.tags, ...Object.entries(r.params).map(([k, v]) => `${k}=${v}`)].join(" ").toLowerCase();
+    const hay = [r.name, r.owner, r.sweepId, r.template, ...runOrchestrators(r), ...r.tags, ...Object.entries(r.params).map(([k, v]) => `${k}=${v}`)].join(" ").toLowerCase();
     return needle.split(/\s+/).every((t) => hay.includes(t));
   });
 }
@@ -204,6 +333,27 @@ export function failureCards(run: MlRun): FailureCard[] {
       if (!next?.recovery || !isFailure(a)) return;
       const r = next.recovery;
       out.push({ phaseKey: p.key, failed: a, next, stepsLost: num(a.stepsLost), stages: r.stages.map((s) => ({ stage: s.stage, seconds: s.seconds, detail: s.detail })), totalSeconds: r.totalSeconds, gpuHoursLost: r.gpuHoursLost, usdLost: r.usdLost });
+    });
+  }
+  return out;
+}
+
+/**
+ * Every failed attempt with no recovery record, oldest first: one the run
+ * retried whose next attempt carries no recovery stages, and one no attempt
+ * followed (the run's terminal failure: a RayJob that exhausted its retries,
+ * or failed on its first Ray cluster). A RayJob retries by creating a new
+ * RayCluster, and control-plane reads no Ray pods, so its retries carry no
+ * recovery stages: they are failures all the same, never "no attempt has
+ * failed". `next` is absent for a terminal failure.
+ */
+export function unrecordedFailures(run: MlRun): { phaseKey: string; failed: MlAttempt; next?: MlAttempt }[] {
+  const out: { phaseKey: string; failed: MlAttempt; next?: MlAttempt }[] = [];
+  for (const p of run.phases) {
+    const sorted = [...p.attempts].sort((a, b) => a.n - b.n);
+    sorted.forEach((a, i) => {
+      const next = sorted[i + 1];
+      if (isFailure(a) && !next?.recovery) out.push({ phaseKey: p.key, failed: a, next });
     });
   }
   return out;
@@ -474,12 +624,12 @@ export function scopedNumbers(run: MlRun, phase: MlPhase | null, attempt: MlAtte
     const productive = attempt.cost?.byCategory.find((c) => c.category === MlCostCategory.PRODUCTIVE)?.gpuHours ?? Number.NaN;
     const live = end === null;
     return {
-      scopeLabel: `${phase.key} attempt ${attempt.n}`,
+      scopeLabel: `${phase.key} ${attemptNoun(run)} ${attempt.n}`,
       step: num(attempt.endStep),
       totalSteps: num(phase.totalSteps),
       ranSeconds: start ? ((end ?? now) - start) / 1000 : null,
       etaSeconds: live && run.currentPhaseKey === phase.key && run.etaSeconds !== undefined ? run.etaSeconds : null,
-      accelerators: attempt.worldSize || phase.accelerators,
+      accelerators: isRayRun(run) ? attemptGpus(run, phase, attempt) : attempt.worldSize || phase.accelerators,
       goodput: attempt.cost && attempt.cost.gpuHours > 0 ? productive / attempt.cost.gpuHours : Number.NaN,
       gpuHours: attempt.cost?.gpuHours ?? Number.NaN,
       usd: attempt.cost?.usd ?? Number.NaN,
@@ -490,7 +640,7 @@ export function scopedNumbers(run: MlRun, phase: MlPhase | null, attempt: MlAtte
     const start = tsMs(phase.startedAt);
     const end = tsMs(phase.endedAt);
     return {
-      scopeLabel: `${phase.key} (${phase.attempts.length} attempt${phase.attempts.length === 1 ? "" : "s"})`,
+      scopeLabel: `${phase.key} (${phase.attempts.length} ${attemptNoun(run)}${phase.attempts.length === 1 ? "" : "s"})`,
       step: num(phase.step),
       totalSteps: num(phase.totalSteps),
       ranSeconds: start && end ? (end - start) / 1000 : null,

@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalkind"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -52,7 +53,7 @@ func TestApprovalCreateActivity_StampsMinRole(t *testing.T) {
 			input := tc.input
 			input.ChatID, input.WorkflowID, input.TemporalWorkflowID, input.StepID = chatID, workflowID, workflowID, "agent_loop"
 			var out ApprovalCreateOutput
-			require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(h.Repo())).Execute, input, &out))
+			require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, input, &out))
 
 			stored, err := store.GetApproval(ctx, h.Repo().ORM(), out.ApprovalID)
 			require.NoError(t, err)

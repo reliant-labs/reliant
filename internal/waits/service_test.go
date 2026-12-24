@@ -519,6 +519,53 @@ func TestCreateStoresAWaitWhoseFirstCheckFailedTransiently(t *testing.T) {
 	}
 }
 
+<<<<<<< HEAD
+=======
+func TestCreateKeepsLaterEvaluationFailures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		errs   []error
+		refuse bool
+	}{
+		{"no access", []error{errors.New("temporary"), conditions.ErrNoAccess}, true},
+		{"reconnect", []error{errors.New("temporary"), conditions.ErrNeedsReconnect}, true},
+		{"rate limit", []error{errors.New("temporary"), &ghport.RateLimitError{Reset: now.Add(time.Hour)}}, false},
+		{"latest reset", []error{&ghport.RateLimitError{Reset: now.Add(40 * time.Minute)}, &ghport.RateLimitError{Reset: now.Add(time.Hour)}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, waits.Limits{})
+			gh := &pullFailures{fakeGitHub: h.gh, errs: tc.errs}
+			svc, err := waits.New(waits.Deps{Store: h.store, Chats: h.chats,
+				Threads: fakeThreads{"main-1": {ID: "main-1", ChatID: "chat-1", Origin: core.ThreadOriginMain}},
+				GitHub:  gh, Now: func() time.Time { return now }, Rand: func() float64 { return 0.5 }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := input("failures", prMerged(1), prMerged(2))
+			in.Request.Mode = "all"
+			res, err := svc.Create(context.Background(), in)
+			if tc.refuse {
+				if err == nil || !strings.Contains(err.Error(), "conditions[1]") && !svcerr.IsFailedPrecondition(err) || h.store.count() != 0 {
+					t.Fatalf("admitted invalid wait: result=%+v err=%v", res, err)
+				}
+			} else if err != nil || res.Wait.LastError == "" || !res.Wait.NextCheckAt.Equal(now.Add(time.Hour)) {
+				t.Fatalf("lost error/reset: result=%+v err=%v", res, err)
+			}
+		})
+	}
+}
+
+type pullFailures struct {
+	*fakeGitHub
+	errs []error
+}
+
+func (r *pullFailures) GetPull(_ context.Context, _ string, _ int64, n int, _ string) (conditions.Pull, conditions.Meta, error) {
+	return conditions.Pull{}, conditions.Meta{}, r.errs[n-1]
+}
+
+>>>>>>> refs/remotes/origin/main
 type rateLimitAfterRepo struct {
 	*fakeGitHub
 	reset time.Time

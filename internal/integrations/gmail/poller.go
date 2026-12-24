@@ -34,10 +34,11 @@ import (
 //     full sync; a trigger has no use for replaying a week of mail, so the
 //     poll re-baselines from getProfile, fires NOTHING for the gap, and
 //     reports it (PollResult.Gap), which trigger health shows.
-//   - A poll delivers at most MaxItemsPerPoll messages. Past that it stops
-//     at a page boundary with the cursor at the last history record it fully
-//     delivered, and the next poll carries on from there: a burst is
-//     delivered over several polls, never dropped.
+//   - A poll reads and delivers at most MaxItemsPerPoll messages. Past that
+//     it stops at the next message, even inside a history record that adds
+//     several, and the cursor says where (parseCursor): the next poll carries
+//     on from that message, so a burst is delivered over several polls and
+//     never dropped.
 
 // ID is the integration id.
 const ID = "gmail"
@@ -49,8 +50,11 @@ const EventMessageReceived = "message.received"
 // MaxItemsPerPoll bounds one poll's messages.get calls (5 quota units each).
 const MaxItemsPerPoll = 100
 
-// historyPageSize is history.list's maxResults (its maximum).
-const historyPageSize = 500
+// historyPageSize is history.list's maxResults: history records, not
+// messages (a record can add several). The cap on messages read is
+// MaxItemsPerPoll, enforced per message; a page this size is about one
+// poll's worth when records add one message each.
+const historyPageSize = MaxItemsPerPoll
 
 // maxHistoryPages bounds one poll's history.list pages.
 const maxHistoryPages = 20
@@ -91,6 +95,13 @@ type historyList struct {
 	HistoryID     string `json:"historyId"`
 }
 
+// CursorPerConnection implements Service: a history id is one mailbox's.
+func (p *poller) CursorPerConnection() bool { return true }
+
+// ResumesFromPresent implements Service: a resumed trigger skips the mail of
+// its pause (the owner's decision, 2026-12-23).
+func (p *poller) ResumesFromPresent() bool { return true }
+
 // Poll implements Service.
 func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.PollResult, error) {
 	c, err := newAPI(p.baseURL, p.runner.Client(), req.Credential)
@@ -104,7 +115,8 @@ func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.
 		}
 		return &triggers.PollResult{Cursor: pos}, nil
 	}
-	if _, err := strconv.ParseUint(req.Cursor, 10, 64); err != nil {
+	from, after, ok := parseCursor(req.Cursor)
+	if !ok {
 		// Not a history id (a corrupted or foreign cursor): start over from
 		// now rather than fail every poll forever.
 		return p.rebaseline(ctx, c, "the stored cursor "+strconv.Quote(truncate(req.Cursor, 40))+" is not a Gmail history id")
@@ -114,17 +126,21 @@ func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.
 		pending []pendingMessage
 		seen    = map[string]bool{}
 		token   string
-		cursor  = req.Cursor
-		latest  string // the last record id fully read, for a capped stop
+		// done is the last history record every message of which is
+		// delivered (from, until one is), and resume where the next poll
+		// starts: done, or a message inside the record after it.
+		done   = from
+		resume = req.Cursor
+		first  = true // the next record is the first after from
+		full   bool
 	)
-	for page := 0; ; page++ {
+	for page := 0; !full; page++ {
 		if page >= maxHistoryPages {
 			// More history than one poll reads: resume after what was read.
-			cursor = latest
 			break
 		}
 		q := url.Values{
-			"startHistoryId": {req.Cursor},
+			"startHistoryId": {from},
 			"historyTypes":   {"messageAdded"},
 			"labelId":        {"INBOX"},
 			"maxResults":     {strconv.Itoa(historyPageSize)},
@@ -136,41 +152,63 @@ func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.
 		if err := c.do(ctx, http.MethodGet, "/history", q, nil, &h); err != nil {
 			var ae *apiError
 			if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
-				return p.rebaseline(ctx, c, "Gmail no longer had history from "+req.Cursor+
+				return p.rebaseline(ctx, c, "Gmail no longer had history from "+from+
 					" (history ids expire after about a week, sometimes sooner); mail that arrived in the gap did not fire")
 			}
 			return nil, err
 		}
 		for _, rec := range h.History {
-			for _, added := range rec.MessagesAdded {
-				m := added.Message
+			i := 0
+			if first {
+				// Resuming inside this record: its messages up to after
+				// were delivered by an earlier poll. Not there (deleted
+				// since, with or without its record), nothing is skipped:
+				// what is read again dedupes.
+				for j := range rec.MessagesAdded {
+					if after != "" && rec.MessagesAdded[j].Message.ID == after {
+						i = j + 1
+						break
+					}
+				}
+				first = false
+			}
+			last := "" // the last message of this record this poll reads
+			for ; i < len(rec.MessagesAdded); i++ {
+				m := rec.MessagesAdded[i].Message
 				if m.ID == "" || seen[m.ID] || hasLabel(m.LabelIDs, "SENT", "DRAFT") {
 					continue
 				}
-				seen[m.ID] = true
+				if len(pending) >= MaxItemsPerPoll {
+					// Full: the next poll starts after the last message
+					// read of this record, if any.
+					resume, full = formatCursor(done, last), true
+					break
+				}
+				seen[m.ID], last = true, m.ID
 				pending = append(pending, pendingMessage{id: m.ID, threadID: m.ThreadID, labels: m.LabelIDs})
 			}
-			if rec.ID != "" {
-				latest = rec.ID
+			if full {
+				break
 			}
+			if rec.ID != "" {
+				done, resume = rec.ID, rec.ID
+			}
+		}
+		if full {
+			break
 		}
 		if h.NextPageToken == "" {
 			// Every page read: the mailbox's position now. An empty answer
 			// (no `history` key) still carries it.
 			if h.HistoryID != "" {
-				cursor = h.HistoryID
+				resume = h.HistoryID
 			}
-			break
-		}
-		if len(pending) >= MaxItemsPerPoll && latest != "" {
-			cursor = latest
 			break
 		}
 		token = h.NextPageToken
 	}
-	// The cap is checked at page boundaries only, so a poll can deliver up to
-	// one page past it: a cursor cannot point into the middle of a page, and
-	// dropping the rest of one would lose mail.
+	// At most MaxItemsPerPoll messages are read, however the history groups
+	// them into records and pages; the rest is the next poll's.
 	items := make([]triggers.PollItem, 0, len(pending))
 	for _, pm := range pending {
 		item, ok, err := p.item(ctx, c, pm)
@@ -183,7 +221,7 @@ func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.
 			items = append(items, item)
 		}
 	}
-	return &triggers.PollResult{Cursor: cursor, Items: items}, nil
+	return &triggers.PollResult{Cursor: resume, Items: items}, nil
 }
 
 type pendingMessage struct {
@@ -267,6 +305,27 @@ func (p *poller) rebaseline(ctx context.Context, c *api, why string) (*triggers.
 		return nil, err
 	}
 	return &triggers.PollResult{Cursor: pos, Gap: why}, nil
+}
+
+// A cursor is a history id, after which the next poll reads. A poll that
+// fills up inside a history record (one record can add many messages) stores
+// "<history id>:<message id>": read after that history id, and in the first
+// record there after that message, which was delivered. It names the message,
+// not a count, because a delivered message can leave the record before the
+// next poll. Every release before this one stored a bare history id.
+func parseCursor(cursor string) (from, after string, ok bool) {
+	from, after, inside := strings.Cut(cursor, ":")
+	if _, err := strconv.ParseUint(from, 10, 64); err != nil || (inside && after == "") {
+		return "", "", false
+	}
+	return from, after, true
+}
+
+func formatCursor(from, after string) string {
+	if after == "" {
+		return from
+	}
+	return from + ":" + after
 }
 
 func hasLabel(labels []string, any ...string) bool {

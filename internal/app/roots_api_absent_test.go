@@ -86,13 +86,13 @@ func TestAPIOmitsAbsentLoops(t *testing.T) {
 				g.GitHubAccessLoop()
 				g.OrgCredentialSweep()
 			}))
-			t.Cleanup(func() { _ = g.Database().Close() })
+			t.Cleanup(func() { _ = g.DBPools().Close(context.Background()) })
 
 			var supervised []string
 			for _, n := range g.b.Nodes() {
 				supervised = append(supervised, n.Name)
 			}
-			require.Contains(t, supervised, "db_repo")
+			require.Contains(t, supervised, "db_pools")
 			if tc.want {
 				require.Contains(t, supervised, "reliant_key_sweep")
 				require.Contains(t, supervised, "github_access_loop")

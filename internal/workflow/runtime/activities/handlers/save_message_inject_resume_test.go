@@ -67,7 +67,7 @@ func newInjectFixture(t *testing.T) *injectFixture {
 		h:        h,
 		chatID:   chatID,
 		threadID: threadID,
-		activity: NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})}),
+		activity: NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})}),
 	}
 }
 
@@ -113,7 +113,7 @@ func (f *injectFixture) runInjectRunScoped(t *testing.T, workflowID, runID strin
 func (f *injectFixture) seedCount(t *testing.T) int {
 	t.Helper()
 	ctx := context.Background()
-	messages, err := f.h.Repo().ListMessages(ctx, f.chatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(f.h.Repo()).ListMessages(ctx, f.chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 
 	count := 0
@@ -121,7 +121,7 @@ func (f *injectFixture) seedCount(t *testing.T) int {
 		if msg.ThreadID != f.threadID {
 			continue
 		}
-		blocks, err := f.h.Repo().ListContentBlocks(ctx, msg.ID)
+		blocks, err := rowreads.Of(f.h.Repo()).ListContentBlocks(ctx, msg.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.BlockType == reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT &&
@@ -221,7 +221,7 @@ func TestInject_NonInjectCallersKeepRunScopedKey(t *testing.T) {
 	require.NoError(t, f.h.ExecuteActivity(f.activity.Execute, input, &out))
 
 	ctx := context.Background()
-	msg, err := f.h.Repo().GetMessage(ctx, out.MessageId)
+	msg, err := rowreads.Of(f.h.Repo()).GetMessage(ctx, out.MessageId)
 	require.NoError(t, err)
 	require.NotNil(t, msg.ActivityID)
 	assert.Contains(t, *msg.ActivityID, "wf-root",

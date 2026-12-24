@@ -21,11 +21,12 @@
  *   });
  *
  * With `group`, the row renders INSIDE that group, so the group opens by
- * itself while the page is current. Two groups take rows: Product analytics
- * (Analytics ▾ in the shell's nav; every app's nav draws it), and Security,
- * which the shell's nav declares but draws only once a row has joined it, so
- * it never shows an empty group or links to a page that is not mounted.
- * Without `group`, the shell's nav lists it in Analytics (navConfig/items.tsx
+ * itself while the page is current. Three groups take rows: Product analytics
+ * (Insights ▾ in the shell's nav, after Experiments; every app's nav draws
+ * it), Observability (Observability ▾, before its "More views" fold: the
+ * Uptime & Status page), and Security, first, before Secrets and Activity
+ * (U17).
+ * Without `group`, the shell's nav lists it in Insights (navConfig/items.tsx
  * registeredRows). `after` placed a row in the console's own nav, which the
  * shell's replaced (demo DI P3.4); the shell's nav does not read it.
  *
@@ -63,7 +64,7 @@ export const CONSOLE_NAV_ANCHORS = [
 ] as const;
 export type ConsoleNavAnchor = (typeof CONSOLE_NAV_ANCHORS)[number];
 /** The built-in groups a registered row can join. */
-export type ConsoleNavGroup = Extract<ConsoleNavAnchor, "product-analytics"> | "security";
+export type ConsoleNavGroup = Extract<ConsoleNavAnchor, "product-analytics"> | "observability" | "security";
 
 export interface ConsoleNavEntry {
   /** Unique; the page's id in its ConsolePage (`{ kind: "extension", id }`). */
@@ -81,8 +82,9 @@ export interface ConsoleNavEntry {
   /**
    * The group the row joins as its last child, when the nav draws that group:
    * Product analytics (Insights · Events & metrics · Experiments; the
-   * Experiments page registers with `group: "product-analytics"`), or
-   * Security, which shows once a row joins it.
+   * Experiments page registers with `group: "product-analytics"`),
+   * Observability (the Uptime & Status page registers with `group:
+   * "observability"`), or Security, which shows once a row joins it.
    */
   group?: ConsoleNavGroup;
   /**

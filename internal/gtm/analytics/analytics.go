@@ -118,6 +118,12 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
+// CheckControlPlaneURL is the rule every bearer token reliant sends to its
+// control plane is held to: the base URL (ControlPlaneConfig.url) must be
+// https, or http to localhost, a loopback IP or an in-cluster service name.
+// Its error is ErrInsecureControlPlaneURL.
+func CheckControlPlaneURL(base string) error { return checkControlPlaneURL(base) }
+
 // checkControlPlaneURL refuses a base URL that is not https, except http to
 // localhost, a loopback IP or an in-cluster service name.
 func checkControlPlaneURL(base string) error {

@@ -6,13 +6,15 @@
  * answers how far each run is, which is unhealthy and which is best on its
  * experiment's objective; the leaderboard ranks experiments. Rows open the
  * run; a mini-Gantt segment opens that phase attempt; checked rows compare.
+ * Each row names what ran it (TrainJob, JobSet, RayJob, RayCluster), and
+ * the list filters by it; a Ray run's steps read "not collected".
  */
 
 import { useMemo, useState } from "react";
 
 import Link from "@/components/forge-ui/link";
 import { FilterBar, FilterChip, FilterMenu, FilterSearch } from "@/components/forge-ui/filter_bar";
-import { MlSubjectKind, type MlExperiment, type MlRun } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { MlRunState, MlSubjectKind, type MlExperiment, type MlRun } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
 import { MlFrame, MlRead } from "../MlParts";
 import {
@@ -40,7 +42,7 @@ import {
   type MlColumn,
 } from "../kit";
 import { CostPair, RunState } from "./parts";
-import { filterRuns, runGoodput, groupRuns, leaderboard, listKpis, miniGantt } from "./trainingModel";
+import { attemptNoun, filterRuns, isRayRun, runGoodput, groupRuns, leaderboard, listKpis, miniGantt, RAY_NOT_COLLECTED, rayUntracked, rayVersionOf, runOrchestrator, runOrchestrators } from "./trainingModel";
 
 /** A run's URL segment: its name. */
 export const runHref = (run: Pick<MlRun, "name" | "id">, search?: Parameters<typeof mlHref>[2]) => mlHref("runs", [run.name || run.id], search);
@@ -64,7 +66,8 @@ function RunsListBody({ runs, experiments }: { runs: readonly MlRun[]; experimen
   const tray = useCompareTray();
   const picked = tray.runs.map((r) => r.id);
   const kpis = useMemo(() => listKpis(runs, now), [runs, now]);
-  const shown = useMemo(() => filterRuns(runs, search.filter, search.q), [runs, search.filter, search.q]);
+  const shown = useMemo(() => filterRuns(runs, search.filter, search.q, search.orchestrator), [runs, search.filter, search.q, search.orchestrator]);
+  const orchestrators = useMemo(() => orchestratorOptions(runs), [runs]);
   const groups = useMemo(() => groupRuns(shown, experiments, search.group), [shown, experiments, search.group]);
   const toggle = (id: string) => {
     const run = runs.find((r) => r.id === id);
@@ -88,8 +91,8 @@ function RunsListBody({ runs, experiments }: { runs: readonly MlRun[]; experimen
 
       <FilterBar
         label="Filter training runs"
-        active={(search.filter ? 1 : 0) + (search.q ? 1 : 0)}
-        onClear={() => setSearch({ filter: undefined, q: undefined })}
+        active={(search.filter ? 1 : 0) + (search.q ? 1 : 0) + (search.orchestrator ? 1 : 0)}
+        onClear={() => setSearch({ filter: undefined, q: undefined, orchestrator: undefined })}
         testId="ml-runs-filters"
         trailing={
           <>
@@ -106,6 +109,9 @@ function RunsListBody({ runs, experiments }: { runs: readonly MlRun[]; experimen
           onChange={(v) => setSearch({ filter: v })}
           testId="ml-runs-experiment"
         />
+        {(orchestrators.length > 1 || search.orchestrator) && (
+          <FilterMenu label="Orchestrator" value={search.orchestrator} options={orchestrators} onChange={(v) => setSearch({ orchestrator: v })} testId="ml-runs-orchestrator" />
+        )}
         <FilterSearch value={search.q ?? ""} onChange={(v) => setSearch({ q: v || undefined })} placeholder="Search name, owner, tag, lr=2e-5" testId="ml-runs-search" />
       </FilterBar>
 
@@ -189,6 +195,17 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
       ),
     },
     {
+      key: "orchestrator",
+      header: "Orchestrator",
+      sort: (r) => runOrchestrator(r),
+      render: (r) => (
+        <div className="flex flex-col leading-tight" data-testid={`ml-runs-orchestrator-${r.name}`}>
+          <span className="text-ink">{runOrchestrator(r) || <span className="text-ink-muted">—</span>}</span>
+          {rayVersionOf(r) && <span className="text-meta text-ink-muted">Ray {rayVersionOf(r)}</span>}
+        </div>
+      ),
+    },
+    {
       key: "state",
       header: "State",
       sort: (r) => r.state,
@@ -222,6 +239,10 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
               {num(r.tokensSeen) > 0 ? ` · ${fmtCompact(r.tokensSeen)} tok` : ""}
             </span>
           </div>
+        ) : rayUntracked(r) ? (
+          <span className="text-ink-muted" title={`Steps: ${RAY_NOT_COLLECTED}`}>
+            not collected
+          </span>
         ) : (
           <span className="text-ink-muted" title="Observed job: no step reported">
             —
@@ -229,7 +250,28 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
         ),
     },
     { key: "eta", header: "ETA", numeric: true, sort: (r) => r.etaSeconds ?? Infinity, render: (r) => (r.etaSeconds !== undefined ? fmtDuration(r.etaSeconds) : <span className="text-ink-muted">—</span>) },
-    { key: "gpus", header: "GPUs", numeric: true, sort: (r) => r.accelerators, render: (r) => <span title={r.acceleratorProduct}>{r.accelerators}×{shortProduct(r.acceleratorProduct)}</span> },
+    {
+      key: "gpus",
+      header: "GPUs",
+      numeric: true,
+      sort: (r) => r.accelerators,
+      render: (r) =>
+        isRayRun(r) && !r.accelerators ? (
+          r.state === MlRunState.QUEUED ? (
+            <span className="text-ink-muted" title="Known once a Ray cluster starts">
+              —
+            </span>
+          ) : (
+            <span className="text-ink-muted" title="The Ray cluster requests no GPUs">
+              none
+            </span>
+          )
+        ) : (
+          <span title={r.acceleratorProduct}>
+            {r.accelerators}×{shortProduct(r.acceleratorProduct)}
+          </span>
+        ),
+    },
     { key: "goodput", header: "Goodput", numeric: true, sort: (r) => (has(runGoodput(r)) ? r.goodput : -1), render: (r) => (has(runGoodput(r)) ? fmtPct(r.goodput) : <NotCollected />) },
     {
       key: "cost",
@@ -264,6 +306,13 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
   ];
 }
 
+/** The list's orchestrator filter: every orchestrator a run came from, with its run count, most runs first. */
+function orchestratorOptions(runs: readonly MlRun[]): { value: string; label: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const r of runs) for (const o of runOrchestrators(r)) counts.set(o, (counts.get(o) ?? 0) + 1);
+  return [...counts.entries()].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).map(([value, count]) => ({ value, label: value, count }));
+}
+
 const shortProduct = (p: string) => (p.includes("H100") ? "H100" : p.includes("A100") ? "A100" : p.includes("L4") ? "L4" : p === "nvidia.com/gpu" || !p ? "GPU" : p);
 
 /** A figure the cluster does not report (an observed run has no cost or goodput). */
@@ -272,6 +321,7 @@ const NotCollected = () => <span className="text-ink-muted">not collected</span>
 /** Phases as a strip over the run's lifetime, one segment per attempt (each a link to it), a ✕ where one failed. */
 function MiniGantt({ run, now }: { run: MlRun; now: number }) {
   const segs = miniGantt(run, now);
+  const noun = attemptNoun(run);
   if (!segs.length) return <span className="text-meta text-ink-muted">not started</span>;
   return (
     <div className="relative h-4 w-32" data-testid={`ml-mini-gantt-${run.name}`}>
@@ -288,7 +338,7 @@ function MiniGantt({ run, now }: { run: MlRun; now: number }) {
               ? "repeating-linear-gradient(135deg, transparent 0 3px, hsl(var(--card) / 0.6) 3px 5px), hsl(var(--muted-foreground) / 0.35)"
               : `hsl(var(--chart-${(s.phaseIndex % 6) + 1}) / ${s.running ? 1 : 0.7})`,
           }}
-          title={`${s.phaseKey} attempt ${s.n}: ${s.queued ? "queued" : s.endLabel}`}
+          title={`${s.phaseKey} ${noun} ${s.n}: ${s.queued ? "queued" : s.endLabel}`}
           onClick={(e) => e.stopPropagation()}
         >
           {s.failed && (

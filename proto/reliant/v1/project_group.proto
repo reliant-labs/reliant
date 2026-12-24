@@ -59,6 +59,8 @@ service ProjectGroupService {
   // be created only by an owner or admin of the organization (acting as a
   // person); a PRIVATE one by any live member. Every listed member must be a
   // project of the organization the caller may read (NOT_FOUND otherwise).
+  // An ORG group can share the caller's own members with the organization
+  // as it is created (share_project_ids).
   // forge:custom — validates the members against what the caller may read and decides who may create an org group
   rpc CreateProjectGroup(CreateProjectGroupRequest) returns (CreateProjectGroupResponse) {
     option (forge.v1.method) = {
@@ -80,6 +82,10 @@ service ProjectGroupService {
   // cannot read are kept, after the caller's list, so an editor never drops
   // what they cannot see. Making an ORG group PRIVATE is its creator's alone
   // (it becomes theirs); making a PRIVATE group ORG needs an owner or admin.
+  // An ORG group's change can share the caller's own member projects with
+  // the organization in the same transaction (share_project_ids), and while
+  // the group's share_added_projects is set each member the caller adds that
+  // they own is shared too; only a project's owner ever shares it.
   // forge:custom — replaces lists while keeping members the editor cannot see; decides who may edit
   rpc UpdateProjectGroup(UpdateProjectGroupRequest) returns (UpdateProjectGroupResponse) {
     option (forge.v1.method) = {
@@ -147,6 +153,18 @@ message ProjectGroup {
   // RFC 3339.
   string created_at = 11;
   string updated_at = 12;
+  // "Share projects added to this group later": while set, an EXPLICIT ORG
+  // group shares with the organization each project an editor adds to it
+  // that the editor owns, as it is added (the share SetProjectVisibility
+  // makes, recorded the same way). It never shares a project the editor
+  // does not own, and clearing it makes nothing private. False for a group
+  // that never set it.
+  bool share_added_projects = 13;
+  // True when an EXPLICIT group lists projects of its organization the
+  // caller may not read (private projects of other people): a teammate's
+  // empty org group, or an editor's members only their owners can share.
+  // Never says which projects, or how many.
+  bool has_unreadable_members = 14;
 }
 
 message ListProjectGroupsRequest {
@@ -220,10 +238,24 @@ message CreateProjectGroupRequest {
     max_items: 20
     unique: true
   }];
+  // Projects to share with the organization in the same transaction that
+  // creates the group (an ORG group only): each must be one of its members
+  // that the caller owns, and is shared as SetProjectVisibility shares it.
+  // One the caller may not share refuses the whole request, so the group
+  // and its shares land together or not at all. Already shared: no change.
+  repeated string share_project_ids = 7 [(buf.validate.field).repeated = {
+    max_items: 200
+    unique: true
+  }];
+  // Sets ProjectGroup.share_added_projects (an EXPLICIT ORG group only).
+  bool share_added_projects = 8;
 }
 
 message CreateProjectGroupResponse {
   ProjectGroup group = 1;
+  // The projects this request shared with the organization (each was
+  // private before it).
+  repeated string shared_project_ids = 2;
 }
 
 message UpdateProjectGroupRequest {
@@ -251,10 +283,36 @@ message UpdateProjectGroupRequest {
   ProjectGroupMembers members = 5;
   // Set: replaces a TAG_RULE group's rule.
   ProjectGroupTagRule tag_rule = 6;
+  // Projects to share with the organization in the same transaction as the
+  // change, once the group is (or becomes) ORG: each must be one of its
+  // members after the change that the caller owns, and is shared as
+  // SetProjectVisibility shares it. One the caller may not share refuses
+  // the whole request. Already shared: no change.
+  repeated string share_project_ids = 7 [(buf.validate.field).repeated = {
+    max_items: 200
+    unique: true
+  }];
+  // Set: sets or clears ProjectGroup.share_added_projects. Setting it needs
+  // an EXPLICIT ORG group (after the change); making the group PRIVATE or
+  // TAG_RULE clears it. Clearing it makes nothing private.
+  optional bool share_added_projects = 8;
+  // Projects this change adds that it must NOT share, even while the group
+  // shares what is added (share_added_projects): the ones the person chose
+  // to keep private. An id also in share_project_ids is INVALID_ARGUMENT.
+  // Naming a project that stays private anyway changes nothing.
+  repeated string keep_private_project_ids = 9 [(buf.validate.field).repeated = {
+    max_items: 200
+    unique: true
+  }];
 }
 
 message UpdateProjectGroupResponse {
   ProjectGroup group = 1;
+  // The projects this request shared with the organization: those listed in
+  // share_project_ids, and the caller's own projects it added while
+  // share_added_projects is set, less keep_private_project_ids (each was
+  // private before it).
+  repeated string shared_project_ids = 2;
 }
 
 message DeleteProjectGroupRequest {

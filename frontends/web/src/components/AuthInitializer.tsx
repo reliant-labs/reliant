@@ -8,6 +8,7 @@ import { loadPrivacySettings } from "@/hooks/privacy-queries";
 import { fetchProjects } from "@/hooks/project-queries";
 import { logger } from "@/lib/logger";
 import { supabase } from "@/lib/supabase";
+import { getAuthTokenProvider } from "@/api/authProvider";
 import { initTelemetry } from "@/lib/telemetry";
 import { settingsSync } from "@/services/settingsSync";
 import { isForgeShell } from "@/lib/shell";
@@ -36,6 +37,10 @@ import { isForgeShell } from "@/lib/shell";
  */
 async function waitForCredential(timeoutMs = 10_000): Promise<boolean> {
   if (isForgeAuth()) return true;
+  // API-key sign-in has no Supabase session. Use the same credential source
+  // as outbound RPCs instead of waiting for a session that will never exist.
+  const provider = getAuthTokenProvider();
+  if (provider.isApiKey?.()) return !!(await provider.getToken());
   return (await waitForAccessToken(timeoutMs)) !== null;
 }
 

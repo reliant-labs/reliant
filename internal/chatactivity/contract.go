@@ -9,10 +9,9 @@
 // A chat's activity is derived (the view joins workflows, threads, approvals
 // and questions), so whatever changes one of those announces the chat's
 // activity after it commits, or clients show the old state until their next
-// snapshot. The repository's own writers announce through it
-// (internal/db's emitChatActivityIfChanged), and so do the packages that
-// change what the view reads from outside the repository (questions,
-// approvalclose, providerbackoff).
+// snapshot. The packages that change what the view reads announce through it
+// (questions, approvalclose, providerbackoff, the status and workflow
+// writers), built over a repository with db.ChatActivity.
 //
 //forge:provided
 package chatactivity
@@ -33,6 +32,11 @@ type Service interface {
 	// skips no-op updates, and an event's sequence number decides precedence
 	// over list/get snapshots), so it always emits.
 	//
+	// When what the chat has in its owner's Inbox changed since its last
+	// announcement (a second approval of a chat that already waits, say,
+	// which moves no activity), a refetch of type "inbox" follows in the same
+	// transaction.
+	//
 	// Inside a transaction it is deferred until the OUTERMOST commit and
 	// written in a short transaction of its own (orm.AfterCommit), and
 	// returns nil once queued: the emit cannot fail the write it describes.
@@ -52,14 +56,23 @@ type Chats interface {
 	GetChatActivityState(ctx context.Context, chatID string) (core.ChatActivityState, error)
 }
 
-// Updates appends a user update built under the user's sequence lock.
-// store.UserUpdateExtStore satisfies it.
+// Updates appends a user update, alone or built under the user's sequence
+// lock. store.UserUpdateExtStore satisfies it.
 type Updates interface {
+	AppendUserUpdate(ctx context.Context, update *core.UserUpdate, callerChoseID bool) error
 	AppendUserUpdateBuiltUnderLock(ctx context.Context, userID string, build func(ctx context.Context) (*core.UserUpdate, error)) (*core.UserUpdate, error)
 }
 
-// Tx opens the transaction an announcement runs in. *db.Repo satisfies it,
-// and is what production hands over: its RunTx is the retry ladder.
+// InboxNotes keeps what each chat put in its owner's Inbox at its last
+// announcement. store.ChatInboxNoteExtStore satisfies it.
+type InboxNotes interface {
+	RefreshChatInboxNote(ctx context.Context, chatID string) (moved bool, err error)
+	ForgetChatInboxNote(ctx context.Context, chatID string) error
+}
+
+// Tx opens the transaction an announcement runs in. orm.Context satisfies
+// it, and is what production hands over: its RunTx is forge's
+// orm.Client.RunTx.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }
@@ -74,6 +87,7 @@ type Publisher interface {
 type Deps struct {
 	Chats     Chats
 	Updates   Updates
+	Notes     InboxNotes
 	Tx        Tx
 	Publisher Publisher
 }
@@ -84,6 +98,7 @@ func NewFromORM(db orm.Context, tx Tx, publisher Publisher) Service {
 	return New(Deps{
 		Chats:     store.NewChatsWithActivityExtStore(db),
 		Updates:   store.NewUserUpdateExtStore(db),
+		Notes:     store.NewChatInboxNoteExtStore(db),
 		Tx:        tx,
 		Publisher: publisher,
 	})

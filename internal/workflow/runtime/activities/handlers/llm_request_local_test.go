@@ -235,7 +235,7 @@ func TestResolveLLMCall_PinnedLocalTagPref(t *testing.T) {
 			Local: localSpecFor(t, daemons, "", &calls, server), providers: providers,
 		})
 		require.NoError(t, err)
-		assert.Equal(t, "claude-5.5-sonnet@anthropic", res.ModelID)
+		assert.Equal(t, "claude-5.6-sonnet@anthropic", res.ModelID)
 		assert.Empty(t, calls)
 	})
 }
@@ -325,7 +325,7 @@ func TestResolveLLMCall_PinnedCustomEndpointTagPref(t *testing.T) {
 		providers.getDriver = captureDriverOptionsResolver(captured)
 		res, err := resolveLLMCall(ctx, nil, llmCallSpec{UserID: userID, SessionID: "s", Selector: moderate, TagPrefsReader: reader, Local: ls, providers: providers})
 		require.NoError(t, err)
-		assert.Equal(t, "claude-5.5-sonnet@anthropic", res.ModelID, "the tier runs instead")
+		assert.Equal(t, "claude-5.6-sonnet@anthropic", res.ModelID, "the tier runs instead")
 	}
 
 	t.Run("a deleted endpoint falls back to the tier", func(t *testing.T) {

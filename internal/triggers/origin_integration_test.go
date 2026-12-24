@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 
@@ -26,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/webhook/github"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -42,7 +45,7 @@ import (
 // skipped, and the Automations history says so.
 
 type scenario struct {
-	repo     *db.Repo
+	repo     *db.TestDB
 	starter  *flakyStarter
 	intake   *Intake
 	firer    *EventFirer
@@ -68,7 +71,7 @@ func newScenario(t *testing.T, workflow string) *scenario {
 	})
 	ctx := context.Background()
 
-	launcher := launch.New(launch.Deps{Store: f.repo, Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Worktrees: store.NewWorktreeExtStore(f.repo.ORM()), Installs: daemonplacement.NewRecords(f.repo.ORM()), ProjectRows: store.NewProjectExtStore(f.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(f.repo.ORM()), Projects: projectaccess.NewFromORM(f.repo.ORM()), Selections: store.NewChatSelectionExtStore(f.repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.repo), Messages: store.NewMessageExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM())}), Temporal: f.starter, Runs: noopRunRecorder{}, TaskQueue: "test-queue"})
+	launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, f.repo), Locks: locks.NewFromORM(f.repo.ORM()), Messages: messagewrite.Over(f.repo), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Worktrees: store.NewWorktreeExtStore(f.repo.ORM()), Installs: daemonplacement.NewRecords(f.repo.ORM()), ProjectRows: store.NewProjectExtStore(f.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(f.repo.ORM()), Projects: projectaccess.NewFromORM(f.repo.ORM()), Selections: store.NewChatSelectionExtStore(f.repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.repo), Messages: store.NewMessageExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM())}), Temporal: f.starter, Runs: noopRunRecorder{}, TaskQueue: "test-queue"})
 	workflows := launchableDeclarations{fakeWorkflows: fakeWorkflows{yaml: map[string]string{scenarioWorkflow: workflow}}}
 	enricher := NewOriginEnricher(writeledger.NewLedger(store.NewIntegrationWriteExtStore(f.repo.ORM())), store.NewTriggerEventExtStore(f.repo.ORM()), "reliant-labs")
 	starter := &recordingStarter{}
@@ -95,7 +98,7 @@ func (s *scenario) writeAsRun(t *testing.T, workflow, action string, params map[
 		wfID := uuid.NewString()
 		now := time.Now().UTC()
 		name := workflow
-		require.NoError(t, s.repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(s.repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, Title: workflow, ProjectID: s.trigger.ProjectID, UserID: s.userID, WorkflowName: &name, WorkflowID: &wfID,
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -181,7 +184,7 @@ func TestPRReviewResponderPushSynchronizeIsSkippedWhenItsOwnAndRecordedWhy(t *te
 
 	// The reason and the evidence are on the stored row, which is what the
 	// Automations history reads.
-	row, err := s.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-comment")
+	row, err := rowreads.Of(s.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-comment")
 	require.NoError(t, err)
 	assert.Equal(t, core.TriggerEventSkipped, row.Outcome)
 	assert.Equal(t, echo.Detail, row.OutcomeDetail)
@@ -201,7 +204,7 @@ func TestPRReviewResponderPushSynchronizeIsSkippedWhenItsOwnAndRecordedWhy(t *te
 	// so by default it is NOT pr-review's own echo and it fires.
 	sync := s.deliver(t, "pull_request", "pull_request.synchronize", "d-sync", nil)
 	assert.Equal(t, core.TriggerEventPending, sync.Outcome, "another workflow's push is something pr-review wants: %s", sync.Detail)
-	syncRow, err := s.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-sync")
+	syncRow, err := rowreads.Of(s.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-sync")
 	require.NoError(t, err)
 	require.NotNil(t, syncRow.Origin)
 	assert.Equal(t, core.OriginIntent, syncRow.Origin.Confidence, "the push had no object id yet: matched by target, branch and head sha")
@@ -211,7 +214,7 @@ func TestPRReviewResponderPushSynchronizeIsSkippedWhenItsOwnAndRecordedWhy(t *te
 	fired, err := s.firer.Fire(ctx, EventFireInput{TriggerID: s.trigger.ID, Kind: core.TriggerEventKindIntegration, DedupeKey: s.trigger.ID + ":d-sync"})
 	require.NoError(t, err)
 	require.Equal(t, string(core.TriggerEventLaunched), fired.Outcome, fired.Reason)
-	launchedRow, err := s.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-sync")
+	launchedRow, err := rowreads.Of(s.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-sync")
 	require.NoError(t, err)
 	require.NotNil(t, launchedRow.Origin, "the origin survives the launcher adopting the pending row")
 	assert.Equal(t, respRun, launchedRow.Origin.RunID)
@@ -260,23 +263,23 @@ func TestTheOriginIsReadBackFromTheDatabaseIntact(t *testing.T) {
 		Lineage: []core.OriginLink{{TriggerID: "t1", SourceRunID: "r1"}, {TriggerID: "t2", SourceRunID: "r2"}},
 	}
 	key := "round-trip"
-	created, err := s.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(s.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: &s.trigger.ID, UserID: s.userID, Kind: core.TriggerEventKindIntegration, DedupeKey: key,
 		OccurredAt: time.Now().UTC(), Payload: map[string]any{}, Outcome: core.TriggerEventPending, CreatedAt: time.Now().UTC(), Origin: want,
 	})
 	require.NoError(t, err)
 	require.True(t, created)
-	got, err := s.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, key)
+	got, err := rowreads.Of(s.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, key)
 	require.NoError(t, err)
 	assert.Equal(t, want, got.Origin)
 
 	// An event with no origin reads back as no origin, not a zero one.
-	_, err = s.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	_, err = rowreads.Of(s.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: &s.trigger.ID, UserID: s.userID, Kind: core.TriggerEventKindIntegration, DedupeKey: "none",
 		OccurredAt: time.Now().UTC(), Payload: map[string]any{}, Outcome: core.TriggerEventPending, CreatedAt: time.Now().UTC(),
 	})
 	require.NoError(t, err)
-	got, err = s.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, "none")
+	got, err = rowreads.Of(s.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, "none")
 	require.NoError(t, err)
 	assert.Nil(t, got.Origin)
 }
@@ -357,7 +360,7 @@ func (s *scenario) recordPush(t *testing.T, workflow, triggerName, branch, headS
 	chatID, wfID := uuid.NewString(), uuid.NewString()
 	now := time.Now().UTC()
 	name := workflow
-	require.NoError(t, s.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(s.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: workflow, ProjectID: s.trigger.ProjectID, UserID: s.userID, WorkflowName: &name, WorkflowID: &wfID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

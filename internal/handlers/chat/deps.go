@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // Repository is this package's own declaration of what the chat handlers read
-// and write; mock_gen.go mocks it. *db.Repo satisfies it, and the composition
+// and write; mock_gen.go mocks it. catalogpin.Repo satisfies it, and the composition
 // root hands it to New.
 //
 // It lists the methods the handlers call directly, then embeds the role of
@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
@@ -142,6 +143,14 @@ type Plans interface {
 	CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error)
 }
 
+// Locks are the named database locks the chat's runs and launches take:
+// a chat's run-control lock (runs.Service.LockRunControl) and the owner's
+// org lock a launch holds. locks.Service satisfies it.
+type Locks interface {
+	runs.RunControlLocks
+	launch.OrgLocks
+}
+
 // Repository is everything the chat handlers read and write.
 type Repository interface {
 	EnsureGeneralChatProject(ctx context.Context, userID, orgID string) (string, error)
@@ -207,14 +216,18 @@ type Repository interface {
 	// branch repair), numbered from the counters.
 	CreateNumberedMessage(ctx context.Context, msg *db.Message) error
 
+	// What was said in the chat's voice calls since its agent's last turn,
+	// written before the message a send contributes.
+	spokencontext.Transcripts
+
 	// GetChat, CreateChat, UpdateChat, GetThread, SaveMessageToThread,
 	// GetWorkflow, RunTx and the rest of the 74 methods the handlers call
 	// directly are declared by the roles below.
 	threads.Repository
 	runs.Repository
 	launch.Store
-	// GetChat is the chat read launch.Store and runs.Repository no longer
-	// carry; the handlers read it through ChatViews.
+	// threads.Repository carries GetChat for the attachment check a saved
+	// user message makes; the handlers read chats through ChatViews.
 	// GetProject reads a project the handler already authorized (the
 	// workspace-machine and move-to-project paths).
 	GetProject(ctx context.Context, id string) (*db.Project, error)
@@ -249,6 +262,27 @@ type AgentMessages interface {
 	ListQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) ([]*db.AgentMessage, error)
 }
 
+// WaitDeliveries reads the waits whose results DeliverWaitResult brings into
+// their chats, and records each delivery. store.WaitExtStore satisfies it.
+type WaitDeliveries interface {
+	GetWait(ctx context.Context, id string) (*core.Wait, error)
+	// GetWaitByToolCall reads the wait a chat's wait_for call registered:
+	// what a WAIT_RESULT mailbox row names (its tool_call_id).
+	GetWaitByToolCall(ctx context.Context, chatID, toolCallID string) (*core.Wait, error)
+	// MarkWaitDelivered is the resolved → delivered compare-and-set.
+	MarkWaitDelivered(ctx context.Context, id, messageID string) (bool, error)
+	// CancelChatWaits cancels every open or resolved wait of an archived chat.
+	CancelChatWaits(ctx context.Context, chatID, by, reason string) (int64, error)
+}
+
+// PersonTurns reads when a person last took a turn in a chat: a wait's
+// result resumes the run that registered it as that run was, unless a person
+// has spoken in the chat since (waitResumeIdentity). store.ChatExtStore
+// satisfies it.
+type PersonTurns interface {
+	ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error)
+}
+
 // ChatRows reads a chat's own row from the chats table alone: its ownership
 // and plain columns. store.ChatExtStore satisfies it.
 type ChatRows interface {
@@ -273,6 +307,7 @@ type QuestionResolver interface {
 // store.ChatsWithActivityExtStore satisfies it.
 type ChatLists interface {
 	ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error)
+	ListChatOrgs(ctx context.Context, userID string, limit int) ([]string, error)
 	SearchChats(ctx context.Context, filters db.ChatSearchFilters) ([]*db.Chat, error)
 	ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error)
 }

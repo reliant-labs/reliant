@@ -18,8 +18,8 @@ import (
 // sends the machine nothing: its folder stays exactly as it is. The
 // project_daemons row and the machine's synced config of the project go, and
 // a detachment is recorded so the machine's next connect does not record the
-// folder again (db.Repo.DetachProjectFromDaemon). Contrast
-// RemoveProjectFromDaemon, which deletes the folder.
+// folder again (store.ProjectDaemonDetachmentExtStore.DetachProjectFromDaemon).
+// Contrast RemoveProjectFromDaemon, which deletes the folder.
 //
 // What it refuses, each with FailedPrecondition and the way out:
 //   - leaving the project on no machine. With no checkout recorded anywhere,
@@ -63,7 +63,7 @@ func (s *Service) DetachProjectFromDaemon(
 	}
 	machine := s.machineName(ctx, daemonID)
 	// The preconditions are judged inside the detach's transaction, under the
-	// project's catalog lock (db.Repo.DetachProjectFromDaemon): judged before
+	// project's catalog lock (Detachments.DetachProjectFromDaemon): judged before
 	// it, two concurrent detaches of the project's last two checkouts each saw
 	// the other's and both went through, leaving none.
 	guard := func(txCtx context.Context) error {

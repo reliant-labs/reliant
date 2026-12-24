@@ -17,6 +17,8 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // nestedQuestionYAML: a top-level `type: workflow` node ("phase") whose inline
@@ -92,7 +94,7 @@ func TestStory11_TerminateQuestionParkedResumesViaMarkedAnswer(t *testing.T) {
 	h := newHarness(t, script)
 
 	now := time.Now().UTC()
-	require.NoError(t, h.Stack.Repo.CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, h.Stack.Repo).CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
 		ID:         uuid.New().String(),
 		UserID:     h.UserID,
 		Name:       "resume-question-nested",
@@ -112,7 +114,7 @@ func TestStory11_TerminateQuestionParkedResumesViaMarkedAnswer(t *testing.T) {
 
 	// The FLAT checkpoint can only name the TOP-LEVEL node — it holds {phase, 0}
 	// and has no field for the inner ask-loop iteration.
-	cp, err := h.Stack.Repo.GetWorkflowCheckpoint(h.Ctx, workflowID)
+	cp, err := rowreads.WorkflowsOf(h.Stack.Repo).GetWorkflowCheckpoint(h.Ctx, workflowID)
 	require.NoError(t, err)
 	require.NotNil(t, cp)
 	assert.Equal(t, "phase", cp.NodeID, "only the top-level sub-workflow node is flat-checkpointed")

@@ -7,6 +7,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+<<<<<<< HEAD
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -103,4 +104,16 @@ func (s *Service) ownedWaits(ctx context.Context, userID string, list []*core.Wa
 		}
 		return ok
 	})
+=======
+)
+
+// ListWaits implements the ListWaits RPC. It refuses until the waits
+// service lands: serving waits needs its chat-access checks (a wait is read
+// as its chat is), which a generated CRUD read would not make.
+func (s *Service) ListWaits(
+	_ context.Context,
+	_ *connect.Request[pb.ListWaitsRequest],
+) (*connect.Response[pb.ListWaitsResponse], error) {
+	return nil, svcerr.Unimplemented("ListWaits is not available yet")
+>>>>>>> refs/remotes/origin/main
 }

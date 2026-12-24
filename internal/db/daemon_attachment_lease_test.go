@@ -42,9 +42,9 @@ func readLease(t *testing.T, rawDB *sql.DB, daemonID string) (leaseState, bool) 
 	return s, true
 }
 
-func seedLeaseDaemon(t *testing.T, repo *Repo, daemonID, userID string) {
+func seedLeaseDaemon(t *testing.T, repo *TestDB, daemonID, userID string) {
 	t.Helper()
-	if err := repo.UpsertDaemon(context.Background(), &Daemon{ID: daemonID, UserID: userID}); err != nil {
+	if err := upsertDaemon(context.Background(), repo, &Daemon{ID: daemonID, UserID: userID}); err != nil {
 		t.Fatalf("seed daemon %s: %v", daemonID, err)
 	}
 }
@@ -70,7 +70,7 @@ func TestRenewDaemonAttachmentRecreatesAReapedLease(t *testing.T) {
 	)
 	seedLeaseDaemon(t, repo, daemonID, userID)
 	attachedAt := time.Now().UTC().Add(-9 * time.Hour).Truncate(time.Microsecond)
-	if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+	if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 		DaemonID: daemonID, UserID: userID, Source: DaemonAttachmentSourceInbound,
 		AttachedAt: attachedAt, LastStreamActivity: attachedAt,
 	}); err != nil {
@@ -78,10 +78,10 @@ func TestRenewDaemonAttachmentRecreatesAReapedLease(t *testing.T) {
 	}
 
 	// The reaper runs while the stream is stalled.
-	if n, err := repo.DeleteStaleDaemonAttachments(ctx, 15*time.Minute); err != nil || n != 1 {
+	if n, err := deleteStaleDaemonAttachments(ctx, repo, 15*time.Minute); err != nil || n != 1 {
 		t.Fatalf("reap = (%d, %v), want (1, nil)", n, err)
 	}
-	if attached, _ := repo.IsDaemonIDAttached(ctx, daemonID, 90*time.Second); attached {
+	if attached, _ := isDaemonIDAttached(ctx, repo, daemonID, 90*time.Second); attached {
 		t.Fatal("precondition: the lease should be gone after the reap")
 	}
 
@@ -96,7 +96,7 @@ func TestRenewDaemonAttachmentRecreatesAReapedLease(t *testing.T) {
 	if !created {
 		t.Error("a renewal that re-created the lease must say so: the gateway announces it to the owner's clients")
 	}
-	attached, err := repo.IsDaemonIDAttached(ctx, daemonID, 90*time.Second)
+	attached, err := isDaemonIDAttached(ctx, repo, daemonID, 90*time.Second)
 	if err != nil {
 		t.Fatalf("IsDaemonIDAttached: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestRenewDaemonAttachmentOnlyAdvancesTheLease(t *testing.T) {
 	seedLeaseDaemon(t, repo, daemonID, userID)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	session := now.Add(-time.Hour)
-	if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+	if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 		DaemonID: daemonID, UserID: userID, Source: DaemonAttachmentSourceInbound,
 		AttachedAt: session, LastStreamActivity: now,
 	}); err != nil {
@@ -198,7 +198,7 @@ func TestRenewDaemonAttachmentDoesNotCreateAForeignOrRemovedLease(t *testing.T) 
 		t.Error("a renewal resurrected a lease for a daemon with no registry row")
 	}
 
-	if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+	if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 		DaemonID: "renew-owned", UserID: "renew-owner", Source: DaemonAttachmentSourceInbound,
 		AttachedAt: at, LastStreamActivity: at,
 	}); err != nil {
@@ -225,7 +225,7 @@ func TestReleaseDaemonAttachmentKeepsANewerSessionsLease(t *testing.T) {
 	newer := time.Date(2026, 10, 11, 2, 56, 37, 864000000, time.UTC)
 	upsert := func(attachedAt time.Time) {
 		t.Helper()
-		if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+		if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 			DaemonID: "lease-fence", UserID: "lease-user", Source: DaemonAttachmentSourceInbound,
 			AttachedAt: attachedAt, LastStreamActivity: attachedAt,
 		}); err != nil {
@@ -282,7 +282,7 @@ func TestReleaseDaemonAttachmentRecordsWhenTheDaemonWasLastSeen(t *testing.T) {
 	seedLeaseDaemon(t, repo, daemonID, userID)
 	lastSeen := func(user string) time.Time {
 		t.Helper()
-		seen, err := repo.DaemonLastSeenAt(ctx, user, daemonID)
+		seen, err := daemonLastSeenAt(ctx, repo, user, daemonID)
 		if err != nil {
 			t.Fatalf("DaemonLastSeenAt: %v", err)
 		}
@@ -290,7 +290,7 @@ func TestReleaseDaemonAttachmentRecordsWhenTheDaemonWasLastSeen(t *testing.T) {
 	}
 	lease := func(attachedAt, activity time.Time) {
 		t.Helper()
-		if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+		if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 			DaemonID: daemonID, UserID: userID, Source: DaemonAttachmentSourceInbound,
 			AttachedAt: attachedAt, LastStreamActivity: activity,
 		}); err != nil {
@@ -319,7 +319,7 @@ func TestReleaseDaemonAttachmentRecordsWhenTheDaemonWasLastSeen(t *testing.T) {
 	}
 
 	release(session)
-	if attached, _ := repo.IsDaemonIDAttached(ctx, daemonID, 90*time.Second); attached {
+	if attached, _ := isDaemonIDAttached(ctx, repo, daemonID, 90*time.Second); attached {
 		t.Fatal("precondition: the release must delete the lease")
 	}
 	if seen := lastSeen(userID); !seen.Equal(heartbeat) {
@@ -357,7 +357,7 @@ func TestRenewDaemonAttachmentAdoptsTheNewerSession(t *testing.T) {
 	seedLeaseDaemon(t, repo, "lease-adopt", "lease-user")
 	old := time.Date(2026, 10, 11, 1, 0, 0, 0, time.UTC)
 	newer := time.Date(2026, 10, 11, 2, 56, 37, 0, time.UTC)
-	if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+	if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 		DaemonID: "lease-adopt", UserID: "lease-user", Source: DaemonAttachmentSourceInbound,
 		AttachedAt: old, LastStreamActivity: old,
 	}); err != nil {

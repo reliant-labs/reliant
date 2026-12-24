@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { ActivityFeed } from "../../Activity/ActivityFeed";
 import { consolePath, withSearch } from "../../Console/paths";
 import { AskReliantActions } from "../AskReliant/AskReliant";
+import { RunInvestigation } from "../AskReliant/RunInvestigation";
 import { AttributeTable } from "../AttributeTable";
 import { shortCommit } from "../deliveryScope";
 import { formatAgo, formatCount, formatTimestamp, formatWhen } from "../format";
@@ -36,7 +37,7 @@ import { Place } from "../Place";
 import { SessionName } from "../Sessions/SessionName";
 import { rumScopeOf, sessionLink } from "../Sessions/sessionModel";
 import { StatusBadge, Trend } from "./IssueBits";
-import { affectedNoun, frameText, issueAskSubject, PLATFORM_LABEL, STATUS_LABEL } from "./issueModel";
+import { affectedNoun, frameText, issueAskSubject, issueInvestigation, PLATFORM_LABEL, STATUS_LABEL } from "./issueModel";
 import { IssueNotFound, IssuesNotConfigured } from "./IssueStates";
 import { IssueAssignee } from "./IssueAssignee";
 import { IssueTimeline, useOpenChat } from "./IssueTimeline";
@@ -162,6 +163,7 @@ function IssueBody({
   const queryClient = useQueryClient();
   const onChatCreated = useMemo(() => linkChatToIssue(queryClient, issue.id), [queryClient, issue.id]);
   const askSubject = useMemo(() => issueAskSubject(issue, detail), [issue, detail]);
+  const investigation = useMemo(() => issueInvestigation(issue, detail), [issue, detail]);
   // The timeline the Discussion reads (one query): a chat already started from this issue leads.
   const timeline = useIssueTimeline(issue.id);
   const linked = useMemo(() => latestChatLink(mergeTimelinePages(timeline.data?.pages ?? [])), [timeline.data]);
@@ -175,7 +177,8 @@ function IssueBody({
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={issue.status} />
           <h3 className="min-w-0 break-words text-base font-semibold text-ink">{issue.title || issue.exceptionType || issue.fingerprint}</h3>
-          <span className="ml-auto">
+          <span className="ml-auto inline-flex flex-wrap items-center gap-2">
+            <RunInvestigation target={investigation} forgeProject={scope.projectId} testId="obs-issue-run-investigation" />
             <AskReliantActions
               subject={askSubject}
               onChatCreated={onChatCreated}

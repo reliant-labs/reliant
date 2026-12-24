@@ -32,6 +32,8 @@ syntax = "proto3";
 //     must carry it).
 //   - CreateChange, UpdateChangeDraft, SetChangePreview, StopChange,
 //     RequestChangeApproval: changes:write (org-wide or bound to the env).
+//     That includes setting autopilot_may_stop, which lets Reliant
+//     Autopilot call StopChange for the change on its own.
 //   - LaunchChange, RampChange, RollOutChange, EndChangeRun: changes:launch
 //     (which implies changes:write).
 //   - GrantChangeApproval: changes:launch, and only from a person's browser
@@ -132,6 +134,8 @@ service ChangesService {
   // audience, split and success metric. A running experiment keeps the run's
   // frozen copy; the edit takes effect at the next LaunchChange, which starts
   // a new run.
+  // autopilot_may_stop is the exception: it is not draft state and applies
+  // at once, whatever the mode.
   rpc UpdateChangeDraft(UpdateChangeDraftRequest) returns (UpdateChangeDraftResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -300,7 +304,8 @@ service ChangesService {
 
   // StopChange is the kill switch: mode off for everyone, previews included,
   // and the open run ends ("stopped"). changes:write, never an approval, and
-  // expected_revision may be omitted.
+  // expected_revision may be omitted. reason, when given, is recorded in the
+  // stop's audit event and its activity event.
   rpc StopChange(StopChangeRequest) returns (StopChangeResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -315,7 +320,8 @@ service ChangesService {
         scope: "response.change.org_id"
         detail: [
           "response.change.revision",
-          "response.change.mode"
+          "response.change.mode",
+          "reason"
         ]
       }
     };
@@ -498,6 +504,13 @@ message Change {
   // The forge project (forge.yaml name) of the change's environment; "" for a
   // project-less environment.
   string project = 23;
+  // Whether Reliant Autopilot may stop this change on its own when an AI
+  // alert attributes a regression to one of its arms (forge
+  // docs/proposals/llm-agent-observability.md, decision 14: opt-in per
+  // change). Off by default; set with UpdateChangeDraft (changes:write).
+  // Stopping is all it allows: the stop is a StopChange (changes:write),
+  // recorded like any other, with the automation's reason in its event.
+  bool autopilot_may_stop = 24;
 }
 
 // ChangeAudience: who is eligible. The context attribute must be one of in.
@@ -724,6 +737,16 @@ message GetChangeRequest {
 
 message GetChangeResponse {
   Change change = 1;
+  // What this control plane enforces, by name: a client gates on a feature
+  // here, never on the server's version, and reads its absence (a server that
+  // predates it) as "not enforced". Values (never withdrawn):
+  //   - "acting-for-user-approval": a request carrying
+  //     `Reliant-Acting-For-User` is never by itself a person's approval, and
+  //     a widening it makes in a protected environment needs step_up_code or
+  //     the person's GrantChangeApproval grant of exactly that call (A PERSON
+  //     APPROVES PRODUCTION). Reliant's server lets an agent widen a
+  //     protected change only when the GetChange it reads first says so.
+  repeated string server_features = 2;
 }
 
 message CreateChangeRequest {
@@ -756,6 +779,12 @@ message UpdateChangeDraftRequest {
   ChangeSplit split = 7;
   ChangeMetric metric = 8;
   bool clear_metric = 9;
+  // Change.autopilot_may_stop. Not a draft field: it applies at once, in
+  // any mode, because it decides who may hit the kill switch, not what is
+  // delivered. Audited like every edit (revision+1, one event diffing
+  // autopilot_may_stop); never needs approval, since it widens nobody's
+  // exposure.
+  optional bool autopilot_may_stop = 10;
 }
 
 message UpdateChangeDraftResponse {
@@ -890,6 +919,10 @@ message StopChangeRequest {
   }];
   // Unset stops whatever revision is current.
   optional int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
+  // Why the change was stopped (an automation names the alert that fired),
+  // recorded in the stop's audit event: ChangeEvent.diff_json "reason".
+  // Free text, shown as data and never interpreted; blank records none.
+  optional string reason = 3 [(buf.validate.field).string.max_len = 500];
 }
 
 message StopChangeResponse {

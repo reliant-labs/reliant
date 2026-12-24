@@ -1,0 +1,17 @@
+version: "v1.73.2"
+date: "2026-12-21"
+title: "2 fixes and 2 other changes"
+summary: "Every pull request merged since v1.73.1, grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "quarantine flaky TestListMessages_ThreadScoped_Bounded (internal/handlers/chat)"
+        description: "[#4895](https://github.com/reliant-labs/reliant/pull/4895)"
+      - title: "quarantine flaky TestToolPairing_CrashBetweenAssistantAndResults (internal/workflow/runtime/activities/handlers)"
+        description: "[#4897](https://github.com/reliant-labs/reliant/pull/4897)"
+  - title: "Fixed"
+    items:
+      - title: "release-gate: rerun a Go package whose failures all trace to the lost shared test Postgres"
+        description: "[#4890](https://github.com/reliant-labs/reliant/pull/4890)"
+      - title: "rc: re-apply the v1.73.1-rc.1 Go SDK pin onto main"
+        description: "[#4891](https://github.com/reliant-labs/reliant/pull/4891)"

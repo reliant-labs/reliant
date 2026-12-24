@@ -87,8 +87,9 @@ Migration `20261030222234_machine_pools`:
   member_size, max_runs_per_member, scale_up CHECK IN ('never'), …)`,
   `UNIQUE (user_id, name)`
 - `chats.machine_pool_id` → pool (`ON DELETE SET NULL`), indexed with
-  `active_daemon_id`. Together they record which member ran what, and they are
-  how a member's live runs are counted.
+  `active_daemon_id`. Together they record which member the pool placed
+  what on (a member's pool-placed runs). A member's load counts more: every
+  live run on the machine however it got there (see "Placement").
 - `triggers.machine_pool_id` → pool (`ON DELETE RESTRICT`) plus
   `CHECK (machine_pool_id IS NULL OR (daemon_id IS NULL AND NOT no_machine))`.
   A trigger runs on one machine, on none, or on a pool.
@@ -126,8 +127,29 @@ below.
 `internal/machinepool`: `DecideTurn(pool, members, turn)` is the whole policy,
 as a pure function (`Decide` is it for a run outside the queue). `Placer`
 reads its inputs (`store.ListMachinePoolMembers`: phase, install, synced
-catalog, live runs, all in one query; the pool's queue, below) and owns the
-in-transaction slot guard.
+catalog, live runs, reported CPUs, all in one query; the pool's queue,
+below) and owns the in-transaction slot guard.
+
+A member's **live runs** are every live run on the machine, however it got
+there: chats on it (`active_daemon_id`) whose newest root run is live,
+whether a trigger pinned them to the machine by id, this pool or another
+placed them, or they were opened there, plus live run placements on it (any
+pool's, or a labels placement's), counted once per chat
+(`store.machineLiveRunsSQL`). Counting only the pool's own runs made a
+machine busy with pinned runs look idle: on 2026-12-16 cicd, added to the PR
+`pipeline` pool while it ran pinned release and main gates, took 7 PR runs at
+once and went from load 30 to 192 on 48 CPUs. The read starts from the live
+root workflows (`idx_workflows_state`, literal states) and probes `chats` by
+key, so it costs the runs live now, not the chats the machine ever ran. The
+pool's own count (`MachinePoolMember.live_runs`, `pool_live_runs`) is still
+shown, and breaks ties.
+
+A member's **cap** is the uniform `max_runs_per_member` bound on this
+pool's own placements, with the existing priority reservations. Pinned runs,
+other pools and labels-only placements do not consume it. Its **load** for
+ranking is machine-wide live runs divided by CPU share relative to the
+largest member. Unknown CPU size uses a share of one. Ranking does not
+change capacity enforcement.
 
 Rules, in order:
 
@@ -135,10 +157,16 @@ Rules, in order:
    been removed, and its catalog digest equals the pool's **expected catalog**.
    Each member passed over is reported with its reason.
 2. Among eligible **connected** members with a slot free for the run's
-   priority (`live_runs < cap(p)`, or no limit; see "Priority and reserved
-   slots"), pick the one with the fewest live runs, unless the runs ahead of
-   it in the pool's queue are owed every slot it could use: then it waits its
-   turn. Ties break on name, then id, so placement is deterministic.
+   priority (`pool_live_runs < cap(p)`, uniform per member; or no limit; see
+   "Priority and reserved slots"), pick the least loaded, unless the runs
+   ahead of it in the pool's queue are owed every slot it could use: then it
+   waits its turn. Equal loads go to the member with fewer pool-placed runs,
+   then to the one ranked first by a hash of the run's queue key and the
+   member's id (rendezvous hashing): spread across runs, the same answer for
+   the same run, and never by name (name order sent every tie to cicd).
+   A member **draining for a restart** (its daemon is installing an update) is
+   connected but refuses new work, so it is passed over like a full one until
+   it is back, or until its daemon gives the update up and serves again.
 3. Otherwise a **starting** member, in the same order. The run's preflight
    waits for it.
 4. Otherwise a **suspended** member: the run is pinned to it, and the run's
@@ -206,6 +234,45 @@ never the other way round, or a mixed-version fleet could deadlock.
 A resumed fire (its event already launched) is **never re-placed**. The chat
 exists and is pinned to its member, and moving it would split the run from its
 checkout.
+
+## Disk
+
+A run may ask for free disk on its member: its workflow's
+`placement.min_free_disk` and `placement.disk_per_run` (owner, 2026-12-22;
+`internal/machinepool/disk.go`). It came from the `pr` workflow: its own
+100 GiB floor refused every run on a full build box, which left that box idle,
+so least-loaded placement kept choosing it while another member had room.
+
+- **Room** is the free space of the volume holding the machine's home and
+  worktrees, as its daemon last reported it (`daemons.storage_state`), less the
+  `disk_per_run` of the live runs any pool placed there. A member takes the run
+  when that is at least `min_free_disk`. The machine-wide pressure bit is not
+  used: it asserts at 75% used, which on a large disk is still room for many
+  runs.
+- **Unknown is not full.** A report older than `DiskReportMaxAge` (15 minutes),
+  or none, passes no member over. So a long-suspended member is woken, and
+  judged once it has reported.
+- **`disk_per_run` is recorded, not computed**: on the launch event
+  (`trigger_events.placement_disk_per_run`) or the run's placement
+  (`run_machine_placements.disk_per_run`), in the transaction that takes the
+  slot. The slot guard reads the room again under a lock of the machine's own
+  (`LockMachineDisk`, taken after the pool's row lock): a machine can be in
+  several pools, whose row locks do not exclude each other. So concurrent
+  launches cannot count on the same space. A run's whole share is
+  kept until it ends, on top of what it has written: conservative on purpose.
+- **The queue** (below) carries each waiter's need
+  (`machine_pool_waiters.min_free_disk`, `disk_per_run`), so a run waiting for
+  disk is owed no slot on a member that lacks it and holds nobody back. When
+  any of them asks for disk the slots are no longer alike, so a run is placed
+  only on a member the runs ahead leave it (`leftFor`), not on the least
+  loaded one if that is the only one a run ahead can use. The guard checks
+  that too.
+- **Never.** When every member's disk is known and smaller than
+  `min_free_disk`, the firing fails with that reason instead of waiting out its
+  24 hours.
+- A run that asks for none is placed exactly as before, and no disk is read.
+- The merge queue's gate and build jobs choose their member through
+  `MembersOf`, and ask for no disk.
 
 ## Priority and reserved slots
 
@@ -352,7 +419,7 @@ Two limits apply, and they do different jobs:
 | Limit | Scope | Role |
 |---|---|---|
 | `concurrency.per_member` (workflow) | one workflow, across the pool | how many reviews the pipeline runs at once |
-| `max_runs_per_member` (pool) | every pool-placed run on one member | protects one machine from all workflows together |
+| `max_runs_per_member` (pool) | every live run on one member, however placed, scaled by its CPUs | protects one machine from all workflows together |
 
 ### Recommended values for a 2xl member (30 vCPU / 64 GiB)
 

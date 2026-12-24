@@ -70,6 +70,15 @@
  * shared with the SVG charts (HeadlineBars, HeatmapChart). A word-sized line
  * in a table row or beside a figure is this chart too (`compact`, a fixed
  * width from `className`): there is no second sparkline.
+ *
+ * ── LEGEND: A KEY, NOT A READOUT ────────────────────────────────────────────
+ *
+ * uPlot's live legend writes the value under the cursor beside each series,
+ * so at rest it read "Time: -- Combined: — unit: —": a row of empty values
+ * as chrome, and a row that changed width under the pointer. Values belong to
+ * the tooltip, which every chart shows on hover. The legend is uPlot's static
+ * key (`live: false`): a swatch and a name per series, no time column, no
+ * values. A chart of one series has none by default: its panel names it.
  */
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -194,7 +203,7 @@ export interface UPlotChartProps {
   /**
    * How a value reads, where `unit` is not precise enough (coverage to one
    * decimal: "74.2%"). It replaces the unit's formatter everywhere the chart
-   * writes a value: the axis, the legend, the tooltip and the caption.
+   * writes a value: the axis, the tooltip and the caption.
    */
   format?: (value: number) => string;
   height: number;
@@ -210,7 +219,11 @@ export interface UPlotChartProps {
   markers?: readonly ChartMarker[];
   /** Stretches to shade (alerts firing). Sparklines draw them too, without labels. */
   bands?: readonly ChartBand[];
-  /** uPlot's own legend (series and the value under the cursor). Default: every chart but a sparkline. */
+  /**
+   * uPlot's own legend: a static key (each series' swatch and name, a click
+   * hides it), never values (LEGEND, above). Default: a chart of two or more
+   * series; a lone series is named by its panel, and a sparkline has none.
+   */
   legend?: boolean;
   /** Fill under the series, or stack them. Absent: today's look (a fill only under a lone series). */
   area?: "fill" | "stacked";
@@ -481,7 +494,7 @@ export function UPlotChart({
         },
       },
       focus: { alpha: 0.2 },
-      legend: { show: legend ?? !compact },
+      legend: { show: legend ?? (!compact && series.length > 1), live: false },
       // The x axis reaches a marker in the last (or first) bucket's span: a
       // promotion 10 minutes ago is in the window even when the newest
       // bucket starts 20 minutes ago.
@@ -560,7 +573,7 @@ export function UPlotChart({
             },
           ],
       series: [
-        calendar ? { value: "{YYYY}-{MM}-{DD}" } : {},
+        {},
         ...series.map((s, index) => {
           const stroke = strokes[index];
           const solid = solidIndexes.length;
@@ -588,10 +601,6 @@ export function UPlotChart({
                   filter: (u: uPlot, seriesIdx: number) => isolatedIndexes(u.data[seriesIdx]),
                 },
             spanGaps: false,
-            // A stacked column holds the running total; the cursor reads the series' own value.
-            value: stacked
-              ? (_u: uPlot, _value: number | null, _seriesIdx: number, idx: number | null) => valueText(idx === null ? null : (s.values[idx] ?? null), unit)
-              : (_u: uPlot, value: number | null) => valueText(value, unit),
           };
         }),
       ],

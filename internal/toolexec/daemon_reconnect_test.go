@@ -626,3 +626,12 @@ func TestConnectionInterrupted_IsRecognizableWithoutThisPackage(t *testing.T) {
 		require.ErrorIs(t, err, ErrDaemonConnectionInterrupted, name)
 	}
 }
+
+// The in-flight grace outlasts a reconnect and the freezes seen in prod, and
+// stays inside the time a daemon holds an unacknowledged result (30m), so a
+// call never waits for a result its daemon has already dropped.
+func TestInFlightReconnectGraceBounds(t *testing.T) {
+	assert.Greater(t, InFlightReconnectGrace, DaemonReconnectGrace)
+	assert.GreaterOrEqual(t, InFlightReconnectGrace, 8*time.Minute, "a 5.5 minute freeze plus 2 minutes to notice it")
+	assert.Less(t, InFlightReconnectGrace, 30*time.Minute)
+}

@@ -122,18 +122,26 @@ func fakeSeal(userID, triggerID, secret string) []byte {
 	return []byte(userID + "|" + string(triggers.WebhookSecretAAD(triggerID)) + "|" + secret)
 }
 
-// accessGrant is one (user, account, resource) the fake store treats as a
-// fresh grant.
-type accessGrant struct{ user, account, resource, subject string }
+// accessGrant is one (user, account, resource) the fake store holds. A zero
+// refreshed is always fresh.
+type accessGrant struct {
+	user, account, resource, subject string
+	refreshed                        time.Time
+}
 
 // grantAccess records that user can see resource in account.
 func (s *fakeStore) grantAccess(user, account, resource, subject string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.access = append(s.access, accessGrant{user, account, resource, subject})
+	s.grantAccessAt(user, account, resource, subject, time.Time{})
 }
 
-func (s *fakeStore) ListAccessRoutedTriggers(_ context.Context, integration, account, resource string, _ time.Time) ([]*core.Trigger, error) {
+// grantAccessAt records a grant last confirmed at refreshed.
+func (s *fakeStore) grantAccessAt(user, account, resource, subject string, refreshed time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.access = append(s.access, accessGrant{user, account, resource, subject, refreshed})
+}
+
+func (s *fakeStore) ListAccessRoutedTriggers(_ context.Context, integration, account, resource string, freshAfter time.Time) ([]*core.Trigger, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.accessQueries++
@@ -143,7 +151,8 @@ func (s *fakeStore) ListAccessRoutedTriggers(_ context.Context, integration, acc
 			continue
 		}
 		for _, g := range s.access {
-			if g.user == r.Trigger.UserID && g.account == account && g.resource == resource {
+			fresh := g.refreshed.IsZero() || !g.refreshed.Before(freshAfter)
+			if g.user == r.Trigger.UserID && g.account == account && g.resource == resource && fresh {
 				out = append(out, r.Trigger)
 				break
 			}

@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // An automation runs the project's workflow of its name, not the owner's own
@@ -63,7 +64,7 @@ func TestActivationRunsTheProjectWorkflowAndShowsWhere(t *testing.T) {
 	// hold the project: since #2861 a project with a checkout record runs only
 	// on a machine that has one (daemonchoice.Validate).
 	fresh := uuid.NewString()
-	require.NoError(t, env.repo.UpsertDaemon(ctx, &db.Daemon{ID: fresh, UserID: env.userID}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(ctx, &db.Daemon{ID: fresh, UserID: env.userID}))
 	db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, fresh)
 	other := env.create(t, env.activation("nightly", func(d *reliantv1.TriggerDefinition) {
 		d.Name = "nightly on the new machine"

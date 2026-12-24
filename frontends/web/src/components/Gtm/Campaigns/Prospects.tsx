@@ -61,6 +61,8 @@ import { ItemDialog } from "../shared/ItemDialog";
 import { ProspectStatusBadge, prospectStatusLabel } from "../shared/ui";
 import { isRevisionConflict, refusalMessage, useGtmWriteError } from "../shared/writes";
 
+import { WorkAttemptBadges } from "./WorkAttempts";
+
 type Row = GtmContact & Record<string, unknown>;
 
 /** The statuses a person sets; DRAFTED, SENT and REPLIED follow the items. */
@@ -153,6 +155,7 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
           <span className="flex flex-wrap items-center gap-1.5">
             <span className="truncate font-medium text-ink">{c.name || c.email}</span>
             {c.suppressed && <Badge label="Suppressed" variant="error" size="sm" />}
+            <WorkAttemptBadges contact={c} />
           </span>
           <span className="truncate text-xs text-ink-muted">{[c.title, c.email].filter(Boolean).join(" · ")}</span>
         </span>

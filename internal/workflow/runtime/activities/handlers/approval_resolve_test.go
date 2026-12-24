@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -40,7 +41,7 @@ func TestApprovalResolveActivity_Timeout(t *testing.T) {
 	// Pre-create a pending approval directly in the DB
 	approvalID := uuid.New().String()
 	entityID := workflowID + ":test-activity"
-	err := h.Repo().CreateApproval(ctx, &db.Approval{
+	err := approvalwrite.NewFromRepo(h.Repo(), db.ChatActivity(h.Repo())).CreateApproval(ctx, &db.Approval{
 		ID:                 approvalID,
 		ChatID:             chatID,
 		ApprovalType:       int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
@@ -75,7 +76,7 @@ func TestApprovalResolveActivity_Timeout(t *testing.T) {
 	require.NotNil(t, approval.ResolvedAt,
 		"ResolvedAt should be set after resolving")
 
-	updates, err := h.Repo().GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, h.Repo().ORM(), chatID)
 	require.NoError(t, err)
 	announced := false
 	for _, u := range updates {

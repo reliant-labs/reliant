@@ -36,7 +36,7 @@ export function OnLimitDefault({ provider, displayName, variant }: OnLimitDefaul
   );
   if (suggestions.length === 0) {
     return (
-      <span className="text-xs text-muted-foreground" data-testid="on-limit-unavailable">
+      <span className="min-w-0 text-ui text-muted-foreground" data-testid="on-limit-unavailable">
         Connect another provider to fall back when {displayName} is limited
       </span>
     );
@@ -56,7 +56,7 @@ export function OnLimitDefault({ provider, displayName, variant }: OnLimitDefaul
 
   return (
     <label
-      className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+      className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-ui text-muted-foreground"
       data-testid="on-limit-default"
       title={explanation}
     >
@@ -71,8 +71,8 @@ export function OnLimitDefault({ provider, displayName, variant }: OnLimitDefaul
           ).catch(() => {})
         }
         className={cn(
-          "rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring",
-          variant === "mobile" ? "min-h-[44px] text-sm" : "py-0.5",
+          "min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-ui text-foreground focus:outline-none focus:ring-2 focus:ring-ring",
+          variant === "mobile" ? "min-h-[44px]" : "py-1",
         )}
       >
         <option value={WAIT}>Wait for the reset</option>

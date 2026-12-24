@@ -24,7 +24,7 @@
  * canonical one.
  */
 
-import { useId, useMemo, useState } from "react";
+import { useId, useState } from "react";
 import { AlertTriangle, Plus, Webhook, Zap } from "lucide-react";
 
 import { ConfigurationPanel } from "../ConfigurationPanel";
@@ -33,7 +33,7 @@ import ToggleSwitch from "../../forge-ui/toggle_switch";
 import { useSetTriggerEnabled } from "../../../hooks/trigger-queries";
 import { CELInput } from "../CELInput";
 import { OnlyFromControl } from "./OnlyFromControl";
-import { CELCompletionProvider, useCELCompletionContext } from "../CELCompletionContext";
+import { TriggerPayloadCompletion } from "../CELCompletionContext";
 import { useWorkflowMutations } from "../WorkflowMutationContext";
 import { IntegrationLogo } from "../../icons/IntegrationLogo";
 import { Section, SectionFields, SectionLabel } from "./primitives";
@@ -61,7 +61,9 @@ import {
 } from "../../../lib/declaredTriggers";
 import type { Trigger } from "@/hooks/trigger-model";
 import type { JsonSchema } from "../../../lib/jsonSchema";
-import { useCatalogEntry, useDeclaredTriggerRef } from "../../../hooks/catalog-queries";
+import { useCatalogEntry, useDeclaredTriggerRef, useEventsPayloadSchema } from "../../../hooks/catalog-queries";
+import { PLATFORM_EVENTS_INTEGRATION } from "../../../lib/platformEvents";
+import { PlatformEventPicker } from "./PlatformEventPicker";
 import type { Workflow } from "../../../types/workflow";
 import { getInputDefault, getInputDescription, isInternalInput, type InputDef } from "../../../lib/inputHelpers";
 import { formatInputDefault } from "../../../lib/inputDefaultDisplay";
@@ -123,7 +125,12 @@ export function DeclaredTriggerPanel(props: DeclaredTriggerPanelProps) {
   // the integration's first trigger matching its events.
   const catalogRef = useDeclaredTriggerRef(integration?.integration, integration?.events ?? [], props.catalogRef);
   const entryQuery = useCatalogEntry(catalogRef);
-  const payloadSchema = entryQuery.data?.payloadSchema;
+  // A Reliant Cloud trigger on several platform events reads their union.
+  const platformSchema = useEventsPayloadSchema(
+    integration?.integration === PLATFORM_EVENTS_INTEGRATION ? integration.integration : undefined,
+    integration?.events ?? [],
+  ).schema;
+  const payloadSchema = platformSchema ?? entryQuery.data?.payloadSchema;
 
   // A built-in's definition is read-only; what its viewer can change is
   // their own activations, so that tab opens first there.
@@ -316,16 +323,6 @@ export function TriggerSourceFields({ trigger, onChange, catalogRef }: { trigger
   );
 }
 
-/** Adds the trigger's payload schema to the surrounding CEL completion. */
-function TriggerPayloadCompletion({ schema, children }: { schema?: JsonSchema; children: React.ReactNode }) {
-  const outer = useCELCompletionContext();
-  const value = useMemo(
-    () => ({ ...(outer ?? { nodeIds: [], nodeTypeMap: {}, inputParams: {} }), triggerPayloadSchema: schema ?? outer?.triggerPayloadSchema }),
-    [outer, schema],
-  );
-  return <CELCompletionProvider value={value}>{children}</CELCompletionProvider>;
-}
-
 function ScheduleSection({ trigger, onChange, disabled, findings }: { trigger: DeclaredTrigger; onChange: (t: DeclaredTrigger) => void; disabled: boolean; findings: TriggerFinding[] }) {
   const ids = useId();
   const schedule = scheduleOf(trigger)!;
@@ -383,17 +380,35 @@ function IntegrationSection({
 }) {
   const ids = useId();
   const entry = useCatalogEntry(catalogRef).data;
+  // Reliant Cloud's platform events are one trigger type each: the picker
+  // offers them all, grouped, and the attributes are their union's.
+  const platform = source.integration === PLATFORM_EVENTS_INTEGRATION;
+  const platformSchema = useEventsPayloadSchema(platform ? source.integration : undefined, source.events).schema;
+  const payloadSchema = platform ? platformSchema : entry?.payloadSchema;
   const eventOptions = (entry?.payloadSchema?.properties?.event?.enum ?? []) as string[];
-  const attributeProps = entry?.payloadSchema?.properties?.attributes?.properties ?? {};
+  const attributeProps = payloadSchema?.properties?.attributes?.properties ?? {};
   const attributes = Object.entries(attributeProps);
   const matchKeys = [...new Set([...attributes.map(([name]) => name), ...Object.keys(source.match)])];
   const [eventsText, setEventsText] = useState(source.events.join(", "));
 
   return (
     <Section>
-      <SectionLabel>{entry ? `${entry.summary.integration.displayName}: ${entry.summary.displayName}` : `Integration: ${source.integration}`}</SectionLabel>
+      <SectionLabel>
+        {platform
+          ? "Reliant Cloud: platform events"
+          : entry
+            ? `${entry.summary.integration.displayName}: ${entry.summary.displayName}`
+            : `Integration: ${source.integration}`}
+      </SectionLabel>
       <SectionFields>
-        {eventOptions.length > 0 ? (
+        {platform ? (
+          <PlatformEventPicker
+            integration={source.integration}
+            selected={source.events}
+            disabled={disabled}
+            onChange={(events) => onChange(withIntegration(trigger, { ...source, events }))}
+          />
+        ) : eventOptions.length > 0 ? (
           <fieldset disabled={disabled}>
             <legend className="cpv2-field-label">Events</legend>
             <div className="flex flex-wrap gap-1.5">

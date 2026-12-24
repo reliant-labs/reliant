@@ -19,10 +19,17 @@ import (
 // every thinking / redacted_thinking block removed. Removing all of them is
 // valid: removal from the start, the end, or everywhere keeps the prefix rules.
 //
+// Models that bind a thinking block to the prefix it was produced under
+// (such as Claude Opus/Sonnet 5.6) refuse a block whose system prompt, tools or
+// earlier turns changed since with a different 400, "bound to a different
+// conversation". Their requests ask the API to drop such blocks instead
+// (thinking.block_binding, see baseClient.thinkingBlockBinding); this retry is
+// the backstop for a request that did not, and recovers the same way.
+//
 // Only the request is rewritten. Stored history is never touched.
 
 // isInvalidSignatureError reports whether err is the API refusing a replayed
-// thinking block it cannot verify.
+// thinking block it cannot verify, or one bound to a prefix that changed.
 func isInvalidSignatureError(err error) bool {
 	var apiErr *anthropic.Error
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest {
@@ -30,7 +37,8 @@ func isInvalidSignatureError(err error) bool {
 	}
 	text := strings.ToLower(apiErr.RawJSON())
 	return strings.Contains(text, "invalid `signature` in `thinking` block") ||
-		(strings.Contains(text, "invalid `data` in `redacted_thinking` block"))
+		strings.Contains(text, "invalid `data` in `redacted_thinking` block") ||
+		strings.Contains(text, "bound to a different conversation")
 }
 
 // withoutThinkingBlocks returns params with every thinking and

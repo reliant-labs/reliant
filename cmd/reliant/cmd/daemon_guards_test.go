@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/diskguard"
 	"github.com/reliant-labs/reliant/internal/heavyjob"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
@@ -24,7 +25,7 @@ import (
 // guard policy it hands the daemon runtime.
 func guardsFor(t *testing.T, env map[string]string) daemonruntime.Guards {
 	t.Helper()
-	for _, k := range []string{"RELIANT_DISK_RECLAIM_AT", "RELIANT_DISK_REFUSE_AT", "RELIANT_HEAVY_COMMANDS", "RELIANT_HEAVY_SHARE", "RELIANT_HEAVY_CPU_WEIGHT", "RELIANT_HEAVY_MEMORY_HIGH", "RELIANT_COMMAND_THREADS", "RELIANT_BACKGROUND_IDLE_REAP", "RELIANT_GO_TREE_CACHE"} {
+	for _, k := range []string{"RELIANT_DISK_RECLAIM_AT", "RELIANT_DISK_REFUSE_AT", "RELIANT_HEAVY_COMMANDS", "RELIANT_HEAVY_SHARE", "RELIANT_HEAVY_CPU_WEIGHT", "RELIANT_HEAVY_MEMORY_HIGH", "RELIANT_COMMAND_THREADS", "RELIANT_BACKGROUND_IDLE_REAP", "RELIANT_GO_TREE_CACHE", "RELIANT_COMMANDS_MEMORY_HIGH", "RELIANT_DAEMON_MEMORY_MIN", "RELIANT_CPU_TIERS"} {
 		t.Setenv(k, "")
 	}
 	for k, v := range env {
@@ -68,6 +69,39 @@ func TestDaemonGuards_HeavyCPUWeightAndMemoryHigh(t *testing.T) {
 
 	assert.Equal(t, int64(heavyjob.MemoryHighOff), guardsFor(t, map[string]string{"RELIANT_HEAVY_MEMORY_HIGH": "off"}).HeavyMemoryHigh)
 	assert.Zero(t, guardsFor(t, map[string]string{"RELIANT_HEAVY_MEMORY_HIGH": "lots"}).HeavyMemoryHigh)
+}
+
+// cpu_tiers reaches the limiter: unset or off is no tiers (the behaviour
+// before them), "on" the recommended weights, a list its weights, and one
+// that does not parse is no tiers rather than a daemon that will not start.
+func TestDaemonGuards_CPUTiers(t *testing.T) {
+	assert.Nil(t, guardsFor(t, nil).CPUTiers)
+	assert.Nil(t, guardsFor(t, map[string]string{"RELIANT_CPU_TIERS": "off"}).CPUTiers)
+	assert.Equal(t, cputier.Recommended, guardsFor(t, map[string]string{"RELIANT_CPU_TIERS": "on"}).CPUTiers)
+	assert.Equal(t, cputier.Weights{"gate": 2500, "pr": 600, "default": 100},
+		guardsFor(t, map[string]string{"RELIANT_CPU_TIERS": "gate=2500,pr=600"}).CPUTiers)
+	assert.Nil(t, guardsFor(t, map[string]string{"RELIANT_CPU_TIERS": "gate=lots"}).CPUTiers)
+}
+
+func TestDaemonGuards_MemoryBounds(t *testing.T) {
+	for _, tt := range []struct {
+		name, high, min string
+		want            proctree.MemoryBounds
+	}{
+		{name: "defaults"},
+		{name: "explicit", high: "24GiB", min: "512MiB", want: proctree.MemoryBounds{CommandsHigh: 24 << 30, DaemonMin: 512 << 20}},
+		{name: "off", high: "off", min: "off", want: proctree.MemoryBounds{CommandsHigh: -1, DaemonMin: -1}},
+		{name: "invalid high", high: "lots", min: "1GiB", want: proctree.MemoryBounds{DaemonMin: 1 << 30}},
+		{name: "invalid min", high: "8GiB", min: "lots", want: proctree.MemoryBounds{CommandsHigh: 8 << 30}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			g := guardsFor(t, map[string]string{
+				"RELIANT_COMMANDS_MEMORY_HIGH": tt.high,
+				"RELIANT_DAEMON_MEMORY_MIN":    tt.min,
+			})
+			assert.Equal(t, tt.want, g.Memory)
+		})
+	}
 }
 
 // go_tree_cache reaches the runtime as set: unset leaves the per-tree Go

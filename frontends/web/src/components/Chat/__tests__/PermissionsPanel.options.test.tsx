@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   batchDeny: vi.fn(),
 }));
 
+// What an approval would run is read from the server (ApprovalCalls.test.tsx).
+vi.mock("../ApprovalCalls", () => ({ ApprovalCalls: ({ chatId, approval }: { chatId: string; approval: { id: string } }) => <p>{`calls of ${approval.id} in ${chatId}`}</p> }));
+
 vi.mock("../../../store/chatStoreHooks", () => ({
   useActiveChatId: () => "chat-1",
 }));

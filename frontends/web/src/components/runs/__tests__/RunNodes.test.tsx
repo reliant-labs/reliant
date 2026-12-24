@@ -43,6 +43,23 @@ describe("run node diagnostics", () => {
   expect(screen.getByText("No node ran: the run failed before its first node.")).toBeInTheDocument();
   query.data = undefined;
  });
+ it("shows what the run read from its activation's carry and what it saved", () => {
+  query.data = { run: { state: 3 }, nodes: [], nodesTruncated: false, carry: { triggerId: "t1", outcome: "saved", revisionIn: 3n, revisionOut: 4n, carryIn: { weeks_in_exit: 1 }, carryOut: { weeks_in_exit: 2 }, note: "" } };
+  render(<RunNodes workflowId="root" />);
+  const carry = screen.getByTestId("run-carry");
+  expect(carry).toHaveTextContent("Saved for the next run (revision 4)");
+  expect(carry).toHaveTextContent("Read (revision 3)");
+  expect(carry).toHaveTextContent('"weeks_in_exit": 1');
+  expect(carry).toHaveTextContent('"weeks_in_exit": 2');
+  query.data = undefined;
+ });
+ it("says why a run's carry was not saved", () => {
+  query.data = { run: { state: 3 }, nodes: [], nodesTruncated: false, carry: { triggerId: "t1", outcome: "conflict", revisionIn: 3n, revisionOut: 0n, note: "not saved: another run of this activation saved its carry first" } };
+  render(<RunNodes workflowId="root" />);
+  expect(screen.getByTestId("run-carry")).toHaveTextContent("Not saved: another run saved first");
+  expect(screen.getByTestId("run-carry")).toHaveTextContent("Nothing: the activation's first run, or after a reset");
+  query.data = undefined;
+ });
  it("surfaces a read failure instead of calling it an empty run", () => {
   query.isError = true;
   render(<RunNodes workflowId="root" />);

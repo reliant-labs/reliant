@@ -38,7 +38,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/controlplane"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -78,10 +77,16 @@ type ControlPlane interface {
 	NotifyOrgCredentialRequested(ctx context.Context, n controlplane.OrgCredentialRequestedNotice) (bool, error)
 }
 
-// Cards writes and closes a request's card. *db.Repo satisfies it.
-type Cards interface {
+// ApprovalWriter raises and resolves the card, announcing the chat activity
+// it changes. approvalwrite.Service satisfies it.
+type ApprovalWriter interface {
 	CreateApproval(ctx context.Context, approval *core.Approval) error
 	UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string) error
+}
+
+// Cards marks a card's chat unread and announces the card on its feed.
+// rowreads.Repo satisfies it.
+type Cards interface {
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }
@@ -93,7 +98,8 @@ type Approvals interface {
 	ListPendingSecretRequestCards(ctx context.Context, orgIDs []string, limit int) ([]*core.Approval, error)
 }
 
-// Tx runs a function in a transaction the stores join. *db.Repo satisfies it.
+// Tx runs a function in a transaction the stores join. *orm.Client satisfies
+// it.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 }
@@ -108,9 +114,11 @@ type Chats interface {
 	GetChat(ctx context.Context, id string) (*core.Chat, error)
 }
 
-// Sources reads where a run's definitions came from. *db.Repo satisfies it.
+// Sources reads where a run's definitions came from: the db.RunWorkflowSource
+// JSON on its workflows row (db.DecodeRunWorkflowSource).
+// store.WorkflowExtStore satisfies it.
 type Sources interface {
-	GetRunWorkflowSource(ctx context.Context, workflowID string) (*db.RunWorkflowSource, error)
+	GetWorkflowSourceJSON(ctx context.Context, id string) (*string, error)
 }
 
 // Drafts reads saved workflows. store.WorkflowDraftExtStore satisfies it.
@@ -130,10 +138,12 @@ type Deps struct {
 	Minter       Minter
 	ControlPlane ControlPlane
 	Cards        Cards
-	Approvals    Approvals
-	Tx           Tx
-	Runs         Runs
-	Chats        Chats
+	// ApprovalWrites raises and closes the cards (approvalwrite.Service).
+	ApprovalWrites ApprovalWriter
+	Approvals      Approvals
+	Tx             Tx
+	Runs           Runs
+	Chats          Chats
 	// Sources and Drafts name the workflow of a refused run (FileRefusal).
 	// forge:optional-dep
 	Sources Sources
@@ -161,9 +171,9 @@ type Service struct {
 // New returns the service over deps.
 func New(deps Deps) (*Service, error) {
 	switch {
-	case deps.Minter == nil, deps.ControlPlane == nil, deps.Cards == nil, deps.Approvals == nil, deps.Tx == nil,
+	case deps.Minter == nil, deps.ControlPlane == nil, deps.Cards == nil, deps.ApprovalWrites == nil, deps.Approvals == nil, deps.Tx == nil,
 		deps.Runs == nil, deps.Chats == nil, deps.OrgAdmin == nil:
-		return nil, errors.New("secretrequests: Minter, ControlPlane, Cards, Approvals, Tx, Runs, Chats and OrgAdmin are required")
+		return nil, errors.New("secretrequests: Minter, ControlPlane, Cards, ApprovalWrites, Approvals, Tx, Runs, Chats and OrgAdmin are required")
 	}
 	log := deps.Logger
 	if log == nil {

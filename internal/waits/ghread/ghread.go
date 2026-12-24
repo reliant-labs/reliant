@@ -60,6 +60,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/mergequeue/ghport"
 	"github.com/reliant-labs/reliant/internal/netguard"
+	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/waits/conditions"
 )
 
@@ -238,10 +239,11 @@ func (r *Reader) ListCheckSuites(ctx context.Context, ownerUserID string, repoID
 		return nil, conditions.Meta{}, errors.New("ghread: a commit sha is required")
 	}
 	a, err := r.get(ctx, ownerUserID, request{
-		segments: []string{"repositories", id(repoID), "commits", sha, "check-suites"},
-		etag:     etag,
-		paged:    true,
-		what:     "check suites of " + sha,
+		segments:  []string{"repositories", id(repoID), "commits", sha, "check-suites"},
+		etag:      etag,
+		paged:     true,
+		listField: "check_suites",
+		what:      "check suites of " + sha,
 	})
 	if err != nil || a.notModified {
 		return nil, a.meta(), err
@@ -353,8 +355,44 @@ type request struct {
 	query    url.Values
 	etag     string
 	paged    bool
+	// listField is the field of a paged listing's body that holds its
+	// items; empty when the body is the array itself.
+	listField string
 	// what names the object in an error.
 	what string
+}
+
+// kind names the read for the polls metric: a fixed vocabulary, never an
+// id or a name from the path.
+func (req request) kind() string {
+	seg := req.segments
+	switch {
+	case len(seg) > 0 && seg[0] == "repos":
+		return "repo"
+	case len(seg) >= 5 && seg[2] == "pulls" && seg[4] == "reviews":
+		return "reviews"
+	case len(seg) >= 4 && seg[2] == "pulls":
+		return "pull"
+	case len(seg) >= 5 && seg[2] == "commits":
+		return "check_suites"
+	case len(seg) >= 4 && seg[2] == "git":
+		return "refs"
+	case len(seg) >= 3 && seg[2] == "compare":
+		return "compare"
+	}
+	return "other"
+}
+
+// statusClass is a failed answer's status for the polls metric.
+func statusClass(status int, err error) string {
+	switch {
+	case errors.Is(err, ghport.ErrRateLimited):
+		return "ratelimited"
+	case status >= 500:
+		return "5xx"
+	default:
+		return "4xx"
+	}
 }
 
 // answer is a read's outcome: the body of every page, or a 304.
@@ -425,14 +463,19 @@ func (r *Reader) fetch(ctx context.Context, token string, req request) (answer, 
 		}
 		resp, body, err := r.do(ctx, token, next, etag)
 		if err != nil {
+			observability.WaitPolls.WithLabelValues(req.kind(), "error").Inc()
 			return answer{}, err
 		}
 		if page == 1 && resp.StatusCode == http.StatusNotModified && etag != "" {
+			observability.WaitPolls.WithLabelValues(req.kind(), "304").Inc()
 			return answer{etag: etag, notModified: true, path: out.path}, nil
 		}
 		if resp.StatusCode < 200 || resp.StatusCode > 299 {
-			return answer{}, r.mapStatus(resp, body, req.what)
+			err := r.mapStatus(resp, body, req.what)
+			observability.WaitPolls.WithLabelValues(req.kind(), statusClass(resp.StatusCode, err)).Inc()
+			return answer{}, err
 		}
+		observability.WaitPolls.WithLabelValues(req.kind(), "200").Inc()
 		if page == 1 {
 			out.etag = resp.Header.Get("ETag")
 		}
@@ -444,13 +487,32 @@ func (r *Reader) fetch(ctx context.Context, token string, req request) (answer, 
 			}
 		}
 	}
-	if len(out.pages) > 1 {
+	if req.paged && (len(out.pages) > 1 || fullPage(out.pages[0], req.listField)) {
 		// Page 1's ETag does not change when a later page does (a new
 		// review lands on the last), so a listing of several pages is never
-		// revalidated: it is read whole every time.
+		// revalidated: it is read whole every time. Nor is a listing that
+		// fills page 1 exactly: its next item lands on a page 2 that does
+		// not exist yet, and page 1 would answer 304 without it.
 		out.etag = ""
 	}
 	return out, nil
+}
+
+// fullPage reports whether a listing's page holds perPage items or more. A
+// page it cannot count is treated as full: never revalidated, always read.
+func fullPage(raw []byte, field string) bool {
+	if field != "" {
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			return true
+		}
+		raw = obj[field]
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return true
+	}
+	return len(items) >= perPage
 }
 
 // do sends one GET. Errors never carry the token.

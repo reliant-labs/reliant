@@ -151,6 +151,11 @@ func (s *Service) handleIncoming(ctx context.Context, conn *daemonConnection) er
 			s.routeToolResponse(conn, tr)
 			continue
 		}
+		if spans := msg.GetTraceSpans(); spans != nil {
+			// Queued for a forwarder or dropped, never waited on.
+			s.relayDaemonSpans(conn, spans)
+			continue
+		}
 		if conn.routeInboundReply(msg) {
 			continue
 		}

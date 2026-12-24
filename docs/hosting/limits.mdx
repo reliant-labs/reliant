@@ -10,7 +10,7 @@ This page gathers the limits of [Reliant Cloud](/hosting/overview) and of a no-a
 Nothing here is a promise of capacity beyond what is stated. Reliant is young, and where a limit has no declared value the page says so instead of guessing.
 
 <Tip>
-Live availability of Reliant's services (the API, hosted deploys, static hosting, identity, the LLM gateway and these docs) and the history of past incidents are on the public status page, [status.reliantlabs.io](https://status.reliantlabs.io).
+Live availability of Reliant's services (the API, hosted deploys, static hosting, cloud machines, identity, the LLM gateway, these docs and workflows) and the history of past incidents are on the public status page, [status.reliantlabs.io](https://status.reliantlabs.io).
 </Tip>
 
 ## Deploy with no account: `--claimable`
@@ -64,6 +64,7 @@ Observability has its own allowance: 10 GiB of ingestion per organization per mo
 | **Sidecars, volumes and pod-level overrides.** The platform builds the pod itself | Same |
 | **Outbound traffic other than TCP 80 and 443** to public addresses. SMTP, an external Postgres or Redis and any other port are unreachable from a hosted workload | Use a provider's HTTPS API, or run that workload on your own cluster |
 | **Connecting to the managed database from your laptop.** It is reachable only from inside its environment | `forge db query` reads it with audit |
+| **A sign-in or password in front of a deployment.** Every hosted URL, previews and staging included, is served to anyone who has it. Access protection is coming, and a protection setting you declare is not yet enforced. The sign-in gate that exists today covers workspace ports, not deployments | Sign people in inside your app (the route guard and `auth_required`, which protect what RPCs return, not a static site's files), or bind that environment to a cluster you run behind your own access proxy. See [Who can open a preview](/hosting/preview-environments#who-can-open-a-preview) |
 | **A separate origin for each service.** Every service and worker runs in the one `api` workload, reached at `/_api` on the site's host | Split a service out only when no browser calls it |
 
 Hosted cron jobs do run, within bounds. A `kind = "cron"` workload runs as a scheduled job in your environment, each run billed per second it runs and nothing between runs. Its schedule is read in UTC unless it sets `timeZone`, it fires at most once a minute, a tick is skipped while the previous run is still going, and a run is stopped after 1 hour by default (24 hours at most). A no-account `--claimable` deploy runs no cron job. See [Background workers and cron jobs](/guides/forge/background-worker-cron-job).

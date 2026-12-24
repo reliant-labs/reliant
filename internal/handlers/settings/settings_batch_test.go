@@ -8,6 +8,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,7 +20,7 @@ func TestSettingsService_BatchUpsertSettings_WritesAllKeysInOneCall(t *testing.T
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	resp, err := svc.BatchUpsertSettings(ctx, connect.NewRequest(&reliantv1.BatchUpsertSettingsRequest{
@@ -37,7 +38,7 @@ func TestSettingsService_BatchUpsertSettings_WritesAllKeysInOneCall(t *testing.T
 		"tour.completedSteps": `["a","b"]`,
 		"tour.skippedSteps":   "[]",
 	} {
-		got, err := repo.GetSetting(ctx, "test-user", nil, key)
+		got, err := rowreads.Of(repo).GetSetting(ctx, "test-user", nil, key)
 		require.NoError(t, err, "key %q should have been persisted", key)
 		assert.Equal(t, want, got.Value, "key %q", key)
 	}
@@ -47,7 +48,7 @@ func TestSettingsService_BatchUpsertSettings_ReplacesExistingValues(t *testing.T
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	write := func(value string) {
@@ -60,13 +61,13 @@ func TestSettingsService_BatchUpsertSettings_ReplacesExistingValues(t *testing.T
 	write("14")
 	write("16")
 
-	got, err := repo.GetSetting(ctx, "test-user", nil, "appearance.fontSize")
+	got, err := rowreads.Of(repo).GetSetting(ctx, "test-user", nil, "appearance.fontSize")
 	require.NoError(t, err)
 	// Upsert, not insert: a second write replaces rather than duplicating. A
 	// duplicate row could win the next ListSettings and revert the value.
 	assert.Equal(t, "16", got.Value)
 
-	all, err := repo.ListSettingsByKey(ctx, "test-user", "appearance.fontSize")
+	all, err := rowreads.Of(repo).ListSettingsByKey(ctx, "test-user", "appearance.fontSize")
 	require.NoError(t, err)
 	assert.Len(t, all, 1, "second write must not append a duplicate row")
 }
@@ -75,7 +76,7 @@ func TestSettingsService_BatchUpsertSettings_DefaultsValueTypeToString(t *testin
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	_, err := svc.BatchUpsertSettings(ctx, connect.NewRequest(&reliantv1.BatchUpsertSettingsRequest{
@@ -86,11 +87,11 @@ func TestSettingsService_BatchUpsertSettings_DefaultsValueTypeToString(t *testin
 	}))
 	require.NoError(t, err)
 
-	a, err := repo.GetSetting(ctx, "test-user", nil, "a")
+	a, err := rowreads.Of(repo).GetSetting(ctx, "test-user", nil, "a")
 	require.NoError(t, err)
 	assert.Equal(t, "string", a.ValueType)
 
-	b, err := repo.GetSetting(ctx, "test-user", nil, "b")
+	b, err := rowreads.Of(repo).GetSetting(ctx, "test-user", nil, "b")
 	require.NoError(t, err)
 	assert.Equal(t, "json", b.ValueType)
 }
@@ -99,7 +100,7 @@ func TestSettingsService_BatchUpsertSettings_RejectsEmptyKey(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	_, err := svc.BatchUpsertSettings(ctx, connect.NewRequest(&reliantv1.BatchUpsertSettingsRequest{
@@ -113,7 +114,7 @@ func TestSettingsService_BatchUpsertSettings_RejectsEmptyKey(t *testing.T) {
 
 	// Validation happens before any write, so the valid key in the same batch
 	// must not have been persisted either.
-	_, getErr := repo.GetSetting(ctx, "test-user", nil, "good")
+	_, getErr := rowreads.Of(repo).GetSetting(ctx, "test-user", nil, "good")
 	assert.Error(t, getErr, "no key should be written when the batch is invalid")
 }
 
@@ -121,7 +122,7 @@ func TestSettingsService_BatchUpsertSettings_EmptyBatchIsANoOp(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	resp, err := svc.BatchUpsertSettings(ctx, connect.NewRequest(&reliantv1.BatchUpsertSettingsRequest{}))

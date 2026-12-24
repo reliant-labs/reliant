@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Every message and context-window number comes from message_order_counters
@@ -31,7 +33,7 @@ const (
 // counterPerWrite numbers in turn, every allocation in a SERIALIZABLE
 // transaction of its own (as a launch or a send runs), and returns each
 // writer's numbers in the order it got them.
-func allocateConcurrently(t *testing.T, repo *Repo, allocate func(ctx context.Context) (int64, error)) [][]int64 {
+func allocateConcurrently(t *testing.T, repo *TestDB, allocate func(ctx context.Context) (int64, error)) [][]int64 {
 	t.Helper()
 	got := make([][]int64, counterWriters)
 	errs := make([]error, counterWriters)
@@ -88,10 +90,10 @@ func assertUniqueAndMonotonic(t *testing.T, got [][]int64, floor int64) {
 
 // createCounterTestWindow opens the chat's root thread's first context window
 // at windowSequence (createActivityTestChat created the thread).
-func createCounterTestWindow(t *testing.T, repo *Repo, chatID string, windowSequence int) string {
+func createCounterTestWindow(t *testing.T, repo *TestDB, chatID string, windowSequence int) string {
 	t.Helper()
 	cwID := fmt.Sprintf("%s:%s:%d", chatID, chatID, windowSequence)
-	_, err := repo.CreateContextWindow(context.Background(), &ContextWindow{ID: cwID, ThreadID: chatID, Sequence: windowSequence, CreatedAt: time.Now().UTC()})
+	_, err := store.InsertContextWindow(context.Background(), repo.ORM(), &ContextWindow{ID: cwID, ThreadID: chatID, Sequence: windowSequence, CreatedAt: time.Now().UTC()})
 	require.NoError(t, err)
 	return cwID
 }
@@ -108,7 +110,7 @@ func TestAllocateMessageOrder_ConcurrentWritersGetUniqueIncreasingNumbers(t *tes
 	var mu sync.Mutex
 	ordinals := map[int64]int64{}
 	seqs := allocateConcurrently(t, repo, func(ctx context.Context) (int64, error) {
-		ordinal, seq, err := repo.AllocateMessageOrder(ctx, chatID, chatID)
+		ordinal, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, chatID, chatID)
 		mu.Lock()
 		ordinals[seq] = ordinal
 		mu.Unlock()
@@ -139,12 +141,12 @@ func TestCreateMessage_RaisesTheCountersToTheRowsNumbers(t *testing.T) {
 	cwID := createCounterTestWindow(t, repo, chatID, 0)
 
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID: uuid.NewString(), ChatID: chatID, ThreadID: chatID, ContextWindowID: cwID, Ordinal: 6, Seq: 9,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	msg, err := repo.SaveMessageToThread(ctx, chatID, chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "next", nil, nil, nil)
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "next", nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(7), msg.Ordinal)
 	assert.Equal(t, int64(10), msg.Seq)
@@ -153,7 +155,7 @@ func TestCreateMessage_RaisesTheCountersToTheRowsNumbers(t *testing.T) {
 		ID: uuid.NewString(), ChatID: chatID, ThreadID: chatID, ContextWindowID: cwID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_TOOL, CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateNumberedMessage(ctx, numbered))
+	require.NoError(t, messagewrite.Over(repo).CreateNumberedMessage(ctx, numbered))
 	assert.Equal(t, int64(8), numbered.Ordinal)
 	assert.Equal(t, int64(11), numbered.Seq)
 }
@@ -172,11 +174,11 @@ func TestAllocateContextWindowSequence_ConcurrentWritersGetUniqueIncreasingNumbe
 	createCounterTestWindow(t, repo, chatID, forkedAt)
 
 	got := allocateConcurrently(t, repo, func(ctx context.Context) (int64, error) {
-		n, err := repo.AllocateContextWindowSequence(ctx, chatID)
+		n, err := store.AllocateContextWindowSequence(ctx, repo.ORM(), chatID)
 		return int64(n), err
 	})
 	assertUniqueAndMonotonic(t, got, forkedAt+1)
 
-	_, err := repo.AllocateContextWindowSequence(context.Background(), "thread-without-a-window")
+	_, err := store.AllocateContextWindowSequence(context.Background(), repo.ORM(), "thread-without-a-window")
 	require.Error(t, err, "a thread with no window has no sequence to follow")
 }

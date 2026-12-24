@@ -171,7 +171,7 @@ func TestEngineSlice1EndToEnd(t *testing.T) {
 	t.Cleanup(func() {
 		_ = g.TemporalClient().Close(context.Background())
 		_ = g.NATSConn().Close(context.Background())
-		_ = g.Database().Close()
+		_ = g.DBPools().Close(context.Background())
 	})
 
 	// The api-server.

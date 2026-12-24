@@ -1335,7 +1335,7 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 // activityErrorEventID is the DEDUP KEY for one activity's whole retry series.
 //
 // chat_updates are collapsed per entity_id by
-// GetLatestNonMessageUpdatesPerEntity ("last write per entity wins"), and the
+// store.SnapshotUpdateHeads ("last write per entity wins"), and the
 // frontend's error log dedups by id too (applyErrorUpdates replaces in place).
 // A freshly generated uuid per call — which is what this used to be — opted out
 // of both: every attempt landed under its own id, so ONE failing activity
@@ -1368,7 +1368,7 @@ func activityErrorEventID(workflowID, activityID string) string {
 // WorkflowError activity, describing the same failure the wrapper already
 // recorded under activityErrorEventID. Minting a fresh uuid there opted out of
 // every dedup path — the frontend's dedup-by-id and the server's
-// GetLatestNonMessageUpdatesPerEntity both collapse per entity id — so the
+// store.SnapshotUpdateHeads both collapse per entity id — so the
 // final attempt rendered TWICE, 19ms apart, as two stacked banners for one
 // failure. Reusing the series id makes the exhaustion row the last write to
 // that entity, which is exactly what "last write per entity wins" should
@@ -1577,7 +1577,7 @@ func (w *ActivityWrapper[I, O]) writeErrorEvent(
 	// Infrastructure failures had no summary before: every producer of this
 	// field was an LLM path, so a storage-layer error fell through to the raw
 	// string by default.
-	if summary := extractActivityErrorSummary(activityType, err.Error()); summary != "" {
+	if summary := extractActivityFailureSummary(activityType, err); summary != "" {
 		errorData["error_summary"] = summary
 	}
 	// Scope the error to the thread that produced it. Omitted entirely when

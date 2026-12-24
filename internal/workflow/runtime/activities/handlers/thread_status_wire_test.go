@@ -10,9 +10,11 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // The UI treats a thread as active only when its record says "running" or
@@ -38,7 +40,7 @@ func TestThreadStatus_StartedEmitsRunningForTheUI(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestThread(ctx, chatID, threadID)
 
-	activityInstance := NewThreadStatusActivity(ThreadStatusDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewThreadStatusActivity(ThreadStatusDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM())})
 	var out ThreadStatusOutput
 	require.NoError(t, h.ExecuteActivity(activityInstance.Execute, ThreadStatusInput{
 		ChatID:      chatID,
@@ -79,7 +81,7 @@ func TestThreadStatus_TerminalVerbsPassThrough(t *testing.T) {
 			h.CreateTestChat(ctx, chatID, projectID, userID)
 			h.CreateTestThread(ctx, chatID, threadID)
 
-			activityInstance := NewThreadStatusActivity(ThreadStatusDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM())})
+			activityInstance := NewThreadStatusActivity(ThreadStatusDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM())})
 			var out ThreadStatusOutput
 			require.NoError(t, h.ExecuteActivity(activityInstance.Execute, ThreadStatusInput{
 				ChatID:     chatID,
@@ -122,13 +124,13 @@ func TestThreadStatus_UpdateCarriesPersistedMetadata(t *testing.T) {
 	threadTitle := "spawned sub-agent"
 	workflowID := uuid.New().String()
 	originNodeID := "spawn-toolu_123"
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 		ID: threadID, ChatID: chatID, WorkflowID: &workflowID,
 		Title: &threadTitle, Origin: db.ThreadOriginSpawn, OriginNodeID: &originNodeID,
 	})
 	require.NoError(t, err)
 
-	activityInstance := NewThreadStatusActivity(ThreadStatusDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewThreadStatusActivity(ThreadStatusDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM())})
 	var out ThreadStatusOutput
 	// Identity fields deliberately left empty: this is what the inline executor
 	// sends for many spawned sub-agent lifecycle updates.
@@ -168,14 +170,14 @@ func TestThreadStatus_ExplicitOriginWins(t *testing.T) {
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 		ID:     threadID,
 		ChatID: chatID,
 		Origin: db.ThreadOriginNode,
 	})
 	require.NoError(t, err)
 
-	activityInstance := NewThreadStatusActivity(ThreadStatusDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activityInstance := NewThreadStatusActivity(ThreadStatusDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM())})
 	var out ThreadStatusOutput
 	require.NoError(t, h.ExecuteActivity(activityInstance.Execute, ThreadStatusInput{
 		ChatID:     chatID,
@@ -201,7 +203,7 @@ func latestThreadUpdateStatus(t *testing.T, h *IdempotencyTestHelper, chatID, th
 func latestThreadUpdateField(t *testing.T, h *IdempotencyTestHelper, chatID, threadID, field string) string {
 	t.Helper()
 
-	updates, err := h.Repo().GetUpdatesSince(context.Background(), chatID, 0, 100)
+	updates, err := chatupdates.Over(h.Repo()).GetUpdatesSince(context.Background(), chatID, 0, 100)
 	require.NoError(t, err)
 
 	value := ""

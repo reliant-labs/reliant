@@ -132,6 +132,32 @@ type connectionAvailability interface {
 // connection (it is never gated). An error is returned for the caller to log,
 // alongside whatever the source did establish.
 func (f *ToolsFactory) UsableIntegrations(ctx context.Context, chatID, thread string, integrationIDs []string) (map[string]bool, error) {
+	return f.usableIntegrations(integrationIDs, func(c connectionAvailability, specs map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
+		return c.UsableIntegrations(ctx, integrationRunID(chatID, thread), specs)
+	})
+}
+
+// UsableIntegrationsBy is UsableIntegrations for a chat userID has yet to
+// start in orgID ("" for none), which the caller has verified they may.
+func (f *ToolsFactory) UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrationIDs []string) (map[string]bool, error) {
+	return f.usableIntegrations(integrationIDs, func(c connectionAvailability, specs map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
+		by, ok := c.(ownerAvailability)
+		if !ok {
+			return nil, nil
+		}
+		return by.UsableIntegrationsBy(ctx, userID, orgID, specs)
+	})
+}
+
+// ownerAvailability is connectionAvailability asked before a run exists.
+// connauth.Service implements it.
+type ownerAvailability interface {
+	UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
+}
+
+// usableIntegrations asks the credential source about the integrations that
+// need a connection.
+func (f *ToolsFactory) usableIntegrations(integrationIDs []string, ask func(connectionAvailability, map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)) (map[string]bool, error) {
 	usable := map[string]bool{}
 	checker, ok := f.integrationCredentials().(connectionAvailability)
 	if !ok || len(integrationIDs) == 0 {
@@ -152,7 +178,7 @@ func (f *ToolsFactory) UsableIntegrations(ctx context.Context, chatID, thread st
 	if len(specs) == 0 {
 		return usable, nil
 	}
-	answer, err := checker.UsableIntegrations(ctx, integrationRunID(chatID, thread), specs)
+	answer, err := ask(checker, specs)
 	for id := range specs {
 		if answer[id] {
 			usable[id] = true
@@ -264,7 +290,6 @@ func integrationToolDefinitions() []ToolDefinition {
 			if !a.GetTool().GetExpose() {
 				continue
 			}
-			m, a := m, a
 			defs = append(defs, ToolDefinition{
 				Name: manifest.ToolName(m, a),
 				Factory: func(f *ToolsFactory) Tool {
@@ -323,12 +348,12 @@ func newIntegrationTool(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpe
 
 // integrationAttachments is the store integration tools move chat
 // attachments through, or nil without a database (no attachments, rather
-// than a nil *db.Repo that would pass for a store).
+// than a nil *orm.Client that would pass for a store).
 func (f *ToolsFactory) integrationAttachments() chatattach.Store {
 	if f == nil || f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 func (f *ToolsFactory) integrationLedger() writeledger.Service {
@@ -376,9 +401,38 @@ func (t *integrationTool) ParamSchema() *jsonschema.Schema {
 // RequiresPermission asks for approval exactly when the manifest says the
 // action changes external state, unless the confirm policy applies: its
 // approval card is that action's permission prompt, so the user is not asked
-// twice (integration_confirm.go).
-func (t *integrationTool) RequiresPermission(_ *rctx.ToolContext, _ ToolCall) (bool, error) {
-	return t.action.GetMutates() && !confirmsEveryCall(t.action), nil
+// twice (integration_confirm.go). A call that sets one of the tool's
+// file_write_params writes to the user's disk, so it is asked too, whatever
+// the action does elsewhere (save_attachment's rule).
+func (t *integrationTool) RequiresPermission(_ *rctx.ToolContext, call ToolCall) (bool, error) {
+	if t.action.GetMutates() && !confirmsEveryCall(t.action) {
+		return true, nil
+	}
+	return t.writesFile(call.Input), nil
+}
+
+// writesFile reports whether input sets one of the tool's file_write_params
+// to a non-blank string, after the same repair Run applies (including aliases).
+// If repair fails, ask for approval rather than assume the call cannot write.
+func (t *integrationTool) writesFile(input string) bool {
+	names := t.action.GetTool().GetFileWriteParams()
+	if len(names) == 0 || strings.TrimSpace(input) == "" {
+		return false
+	}
+	input, err := t.repairModelInput(input)
+	if err != nil {
+		return true
+	}
+	var params map[string]any
+	if json.Unmarshal([]byte(input), &params) != nil {
+		return true
+	}
+	for _, n := range names {
+		if s, ok := params[n].(string); ok && strings.TrimSpace(s) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // repairModelInput gives integration tools the same input repair every
@@ -419,6 +473,9 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 	if input, err = t.repairModelInput(input); err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}
+	if err := checkConstraints(t.Name(), input, t.bindings); err != nil {
+		return NewTextErrorResponse(err.Error()), nil
+	}
 	if input, err = applyBindingsToInput(input, resolved); err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}
@@ -431,6 +488,16 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 	ctx := rc.Context
 	if ctx == nil {
 		return NewTextErrorResponse("no execution context"), nil
+	}
+	// MCP defaults must be explicit on the approval card as well as on the
+	// wire. Do not replace a caller's explicit notification choice.
+	for key, value := range t.manifest.GetMcp().GetTools()[t.action.GetMcpTool()].GetParamDefaults().GetFields() {
+		if params == nil {
+			params = map[string]any{}
+		}
+		if _, set := params[key]; !set {
+			params[key] = value.AsInterface()
+		}
 	}
 	params = stampOwningChat(t.manifest.GetId(), t.action.GetId(), params, rc.ChatID)
 	// The confirm policy runs before the ledger: a call that pauses or is
@@ -446,6 +513,8 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 		// The chat's owner's attachments, never the request identity's:
 		// ForChat reads the owner from the chat at call time.
 		Attachments: chatattach.ForChat(t.attachments, rc.ChatID),
+		// The chat's machine, for a param that names a file by path.
+		Files: integrationFiles(rc),
 	}
 	var runner writeledger.Runner = sharedIntegrationRunner()
 	if t.ledger != nil {

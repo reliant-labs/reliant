@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	typedconfig "github.com/reliant-labs/reliant/pkg/config"
@@ -48,11 +49,11 @@ func (c *agentLoopTemporal) QueryWorkflowWithOptions(ctx context.Context, req *c
 
 // graphRunFixture is an absorb fixture whose run is a graph with agent node
 // threads (pr-fix's `implement`, a parallel `review`).
-func addNodeThread(t *testing.T, ctx context.Context, repo *db.Repo, chatID, title string) string {
+func addNodeThread(t *testing.T, ctx context.Context, repo *db.TestDB, chatID, title string) string {
 	t.Helper()
 	id := chatID + "-" + title
 	titled := title
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: id, ChatID: chatID, Origin: db.ThreadOriginNode, Title: &titled,
 		Status: db.ThreadStatusRunning, CreatedAt: time.Now().UTC(),
 	})
@@ -60,7 +61,7 @@ func addNodeThread(t *testing.T, ctx context.Context, repo *db.Repo, chatID, tit
 	return id
 }
 
-func routedService(repo *db.Repo, temporal *agentLoopTemporal) *Service {
+func routedService(repo *db.TestDB, temporal *agentLoopTemporal) *Service {
 	return lateMessageService(repo, &temporal.closingRunTemporalClient).withTemporal(temporal)
 }
 
@@ -69,7 +70,7 @@ func (s *Service) withTemporal(t Temporal) *Service {
 	return s
 }
 
-func queuedBodies(t *testing.T, ctx context.Context, repo *db.Repo, thread string) []string {
+func queuedBodies(t *testing.T, ctx context.Context, repo *db.TestDB, thread string) []string {
 	t.Helper()
 	rows, err := store.ListQueuedAgentMessagesForThread(ctx, repo.ORM(), thread)
 	require.NoError(t, err)
@@ -229,7 +230,7 @@ func TestSignalRun_RoutesToTheRunsRunningAgent(t *testing.T) {
 	runs, err := run.New(run.Deps{
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
-		Repo:      repo,
+		Repo:      rowreads.WithRepo(repo),
 		RunLists:  store.NewRunListExtStore(repo.ORM()),
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),
 		ChatRows:  store.NewChatExtStore(repo.ORM()),
@@ -310,11 +311,11 @@ func TestSendAgentMessage_MainThreadOfAGraphRunRoutesToItsAgent(t *testing.T) {
 
 // addSpawnedThread is a sub-agent's thread and its run, spawned by the run
 // parentWorkflowID; status is the thread's (and so the sub-agent's) state.
-func addSpawnedThread(t *testing.T, ctx context.Context, repo *db.Repo, chatID, name, parentWorkflowID string, status db.ThreadStatus) string {
+func addSpawnedThread(t *testing.T, ctx context.Context, repo *db.TestDB, chatID, name, parentWorkflowID string, status db.ThreadStatus) string {
 	t.Helper()
 	id := chatID + "-" + name
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: id, ChatID: chatID, Origin: db.ThreadOriginSpawn, Status: status, CreatedAt: at,
 	})
 	require.NoError(t, err)
@@ -322,7 +323,7 @@ func addSpawnedThread(t *testing.T, ctx context.Context, repo *db.Repo, chatID, 
 	if core.ThreadStatusIsTerminal(status) {
 		wfStatus = db.Completed()
 	}
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: id + "-wf", ParentID: &parentWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: id, Status: wfStatus, CreatedAt: at,
 	}))

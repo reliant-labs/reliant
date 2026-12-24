@@ -21,8 +21,10 @@ type Deps struct {
 	Logger *slog.Logger
 	Config *config.Config
 
-	// Repo stores the caller's scenarios and reads the workflows they run against.
+	// Repo reads the workflows the caller's scenarios run against.
 	Repo Repository
+	// Scenarios stores the caller's scenarios.
+	Scenarios Scenarios
 	// ProjectRows reads a project by id; the handler decides access on it.
 	ProjectRows ProjectReader
 	// Projects reads a project the caller may write (owner and org decided
@@ -50,6 +52,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Repo == nil {
 		return fmt.Errorf("scenario: Deps.Repo is required")
+	}
+	if d.Scenarios == nil {
+		return fmt.Errorf("scenario: Deps.Scenarios is required")
 	}
 	if d.ProjectConfigs == nil {
 		return fmt.Errorf("scenario: Deps.ProjectConfigs is required")

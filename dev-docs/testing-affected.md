@@ -164,7 +164,7 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 
 | Changed path | Effect |
 |---|---|
-| a `.go` file | its package + reverse dependencies (test binary imports it); packages that walk every Go file (`architecture`, `features`, ...: a test file that walks the tree, lists it with `git ls-files`, or follows imports from the root with `os.ReadDir` and `parser.ParseFile`, filtering on a Go suffix such as `".go"` or `"_test.go"`; one that walks a tree of its own opts out with `test-affected:not-a-tree-walker` in a comment). `go run ./tools/test-affected walkers` lists them with their walking tests, which control-plane's PR check runs on any Go change (`guards-walkers`) |
+| a `.go` file | its package + reverse dependencies (test binary imports it); packages that walk every Go file (`architecture`, `features`, ...: a test file that walks the tree, lists it with `git ls-files`, or follows imports from the root with `os.ReadDir` and `parser.ParseFile`, filtering on a Go suffix such as `".go"` or `"_test.go"`; one that walks a tree of its own opts out with `test-affected:not-a-tree-walker` in a comment). `go run ./tools/test-affected walkers` lists them with their walking tests, which control-plane's PR check runs on any Go change (`guards-walkers`); a walker selected only for walking runs just those tests (`go.run`) |
 | a `_test.go` file | only its own package |
 | a Go file behind a build tag (`e2e`, `live`, ...) | nothing: `go test -short` does not build it |
 | a file a package `go:embed`s | its package + reverse dependencies, like code |
@@ -177,6 +177,7 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 | `frontends/web/e2e/**` | nothing (Playwright is separate) |
 | `electron/**` | the electron lane |
 | `docs/**`, `**/*.md`, `.github/**`, `research/**`, lint config | nothing, unless a test names the file |
+| `ci/quarantine/**` (the flake quarantine) | nothing, unless a test names the file: an entry only adds to the `-skip` every gate's go test applies (`scripts/quarantine.sh`) |
 | `go.mod`, `go.sum`, `tools/tools.go` | **Go: full** (`go.mod`/`go.sum` also run forge-generate and docs-generate when a generator can see the change, above), unless the diff is a forge pin move alone (next row) |
 | a forge pin move alone: `go.mod`'s forge require, forge's `go.sum` lines, `forge.yaml`'s `forge_version`, and nothing else in those three files | Go: the packages that contain (or, under `-reach direct`, import) a forge package whose build changed between the two forge versions, and what names the files; forge-generate and docs-generate: full (below) |
 | `package.json`, lockfiles at the root | **web and electron: full** |
@@ -213,7 +214,7 @@ pinned forge regenerates, and its no-op check catches drift.
 What no selected test covers is still compiled. The merge gate's `build`
 phase compiles every package whose build contains a changed forge package
 (the plan's `go.build`), and its `testbuild` phase compiles every test
-package of the module whatever was selected (`scripts/test-build.sh`), so a
+package the change reaches that was not selected (`scripts/test-build.sh`), so a
 forge API change that breaks a package with no selected test fails the merge
 gate. The release gate on main runs the whole Go lane for every pin bump, as
 for every change.
@@ -320,11 +321,23 @@ release, the two gates run (`dev-docs/merge-and-release-gates.md`):
 
 | Gate | Go | Everything else |
 |---|---|---|
-| **merge** (`task ci:merge`) | this selector with `-reach direct -go-reach-cap 20`, `-short`, cached, no `-race`: the changed packages and their direct importers, and the whole closure when it adds at most 20 | the web and electron lanes this selector picks (a FULL web lane: the reached files), `go build ./...`, a compile of every test package (`scripts/test-build.sh`), `forge lint --scope <changed dirs>` (the merge queue too), `forge lint --graph --closed-sets --proto-format` on every diff, the renderer's release build on a web dependency or build-config change, and the forge-generate / docs-generate / migration checks when their inputs changed |
+| **merge** (`task ci:merge`) | this selector with `-reach direct -go-reach-cap 20`, `-short`, cached, no `-race`: the changed packages and their direct importers, and the whole closure when it adds at most 20 | the web and electron lanes this selector picks (a FULL web lane: the reached files), `go build ./...`, a compile of every test package it reaches (`scripts/test-build.sh`), `forge lint --scope <changed dirs>` (the merge queue too), `forge lint`'s fast whole-project lanes on every diff (`--graph --closed-sets --proto-format --secrets --runbooks --test-waits ...`: merge-gate.sh's `projectlint_lanes`), golangci-lint over the changed packages and again under their build tags (`scripts/golangci-changed.sh`), the renderer's release build on a web dependency or build-config change, and the forge-generate / docs-generate / migration checks when their inputs changed |
 | **release** (`task release:gate`) | `task test`: every package, `-race -count=1`, no `-short`, so every slow test runs; then `task test:integration` and `task test:e2e` | unscoped `forge lint` (golangci-lint, buf, the frontends), `go vet`, `task generate:check`, `task generate:docs:check` |
 
 Nothing the merge gate skips is deleted; it runs in the release gate, and a
 release can only be cut from a commit the release gate recorded green.
+
+`task ci` (`forge ci gate`, the local whole-project gate) picks its Go tests
+with forge's own affected mode, not this selector: forge.yaml's `ci.gate`
+(`affected_readers`, `affected_ignore_keeps_readers`, `affected_modules: auto`,
+and `affected_rules` mirroring `rules.go`: the tree walkers, a proto's
+`gen/<dir>` and its importers, a migration's DB-backed packages) selects the
+same Go packages this selector does. An SDK manifest change (`sdk/go/go.mod`)
+runs the SDK module's whole suite in a `test-mod-sdk-go` row and the root
+publishing guards that name it (`internal/buildmode`; forge#3837).
+`TestForgeGateListsEveryTreeWalker` keeps the walker list in step with
+`go run ./tools/test-affected walkers`. This selector still runs `task ci`'s
+web, electron and docs-generate rows.
 
 GitHub CI (`.github/workflows/ci.yml`) is a thin wrapper over the same tasks,
 so it cannot disagree with a local run:
@@ -391,6 +404,10 @@ so it cannot disagree with a local run:
 - **A red main is surfaced.** `gate-health.yml` audits main's newest CI run
   after every run on main, and keeps one issue labelled `ci:main-red` open while
   it is red. It also fails unless that run's `Release gate` job ran and passed.
+- **A red schedule is surfaced.** `scheduled-red.yml` (twice a day) keeps one issue labelled
+  `ci:scheduled-red` per workflow whose newest scheduled run is red, ci.yml's nightly
+  included; only that schedule's next green run closes it. A new scheduled workflow is
+  covered with nothing to add.
 - **license-gate and Pin Drift** (`task licenses`, `task pin:drift`,
   `task pin:ancestry`) run on a PR only when it touches a dependency manifest,
   a lockfile, the pin or their own scripts; on main, always.

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/stretchr/testify/require"
@@ -295,6 +296,98 @@ func TestCreateReliantToken_Refusals(t *testing.T) {
 		require.Equal(t, "alice", revoked[0].UserID)
 		require.Equal(t, "tok-clipped", revoked[0].TokenID)
 	})
+}
+
+// Optional scopes are asked for with the required ones; one the person does
+// not hold (the authority clipped it) is not a refusal, a missing required
+// one still is.
+func TestCreateReliantToken_OptionalScopesAreAskedForNotRequired(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	manifest := strings.Replace(rcloudManifest, "reliant_token: { scopes: [vuln:read] }",
+		"reliant_token: { scopes: [vuln:read], optional_scopes: [deploy:read, tests:read] }", 1)
+	providers, err := connections.ProvidersFromCatalog(testManifests(t, manifest), nil)
+	require.NoError(t, err)
+	mint := func(granted ...string) *connections.MockTokenMinter {
+		return &connections.MockTokenMinter{
+			MintForUserFunc: func(context.Context, accesstokenclient.MintRequest) (accesstokenclient.Minted, error) {
+				return accesstokenclient.Minted{TokenID: "tok-" + strings.Join(granted, "+"), Plaintext: "rlat_z", Scopes: granted}, nil
+			},
+			RevokeForUserFunc: func(context.Context, string, string) error { return nil },
+		}
+	}
+	svcWith := func(m *connections.MockTokenMinter) *connections.Service {
+		return connections.NewService(e.store, e.vault, providers, connections.NewTokenSource(e.store, e.vault, providers, nil), nil, nil).
+			WithTokenMinter(m, rcloudAuthority)
+	}
+
+	clipped := mint("vuln:read") // holds none of the optional ones
+	_, err = svcWith(clipped).CreateReliantToken(ctx, connections.CreateReliantTokenParams{UserID: "alice", IntegrationID: "rcloud", Name: "events"})
+	require.NoError(t, err)
+	calls := clipped.MintForUserCalls()
+	require.Len(t, calls, 1)
+	asked := make([]string, 0, len(calls[0].Req.Scopes))
+	for _, s := range calls[0].Req.Scopes {
+		asked = append(asked, string(s))
+	}
+	require.Equal(t, []string{"vuln:read", "deploy:read", "tests:read"}, asked)
+	require.Empty(t, clipped.RevokeForUserCalls())
+
+	missingRequired := mint("deploy:read", "tests:read")
+	_, err = svcWith(missingRequired).CreateReliantToken(ctx, connections.CreateReliantTokenParams{UserID: "bob", IntegrationID: "rcloud", Name: "events"})
+	require.Equal(t, connections.CodePermissionDenied, connections.CodeOf(err))
+	require.Contains(t, err.Error(), "vuln:read")
+	require.NotContains(t, err.Error(), "deploy:read")
+	require.Len(t, missingRequired.RevokeForUserCalls(), 1)
+}
+
+// Binding compatibility is checked before minting, not left to permission
+// clipping: a person may hold deploy:read, but it cannot ride an env token.
+func TestCreateReliantToken_OptionalScopesRespectTheEnvironmentBinding(t *testing.T) {
+	for _, missingRequired := range []bool{false, true} {
+		t.Run(map[bool]string{false: "required granted", true: "required clipped"}[missingRequired], func(t *testing.T) {
+			e := newEnv(t)
+			manifest := strings.Replace(rcloudManifest, "reliant_token: { scopes: [vuln:read] }",
+				"reliant_token: { scopes: [vuln:read], optional_scopes: [events:read, deploy:read, tests:read, billing:read, obs:read] }", 1)
+			providers, err := connections.ProvidersFromCatalog(testManifests(t, manifest), nil)
+			require.NoError(t, err)
+			minter := &connections.MockTokenMinter{
+				MintForUserFunc: func(_ context.Context, req accesstokenclient.MintRequest) (accesstokenclient.Minted, error) {
+					require.Equal(t, &fat.Resource{Kind: fat.ResourceEnvironment, ID: "env-prod"}, req.Resource)
+					// events:read may bind to one environment, so an env
+					// token reads that environment's platform events by it.
+					require.Equal(t, []fat.Scope{fat.ScopeVulnRead, fat.ScopeEventsRead, fat.ScopeTestsRead, fat.ScopeObsRead}, req.Scopes)
+					grant := fat.Grant{
+						OrgID: "org-alice", Name: req.Name, ActingUserID: req.UserID,
+						Scopes: fat.SetOf(req.Scopes...), Resource: req.Resource,
+					}
+					require.NoError(t, grant.Validate(time.Now()), "the requested grant must pass the pinned forge validator before clipping")
+					granted := grant.Scopes.Strings()
+					if missingRequired {
+						granted = []string{"tests:read", "obs:read"}
+					}
+					return accesstokenclient.Minted{TokenID: "tok-bound", Plaintext: "rlat_bound", Scopes: granted}, nil
+				},
+				RevokeForUserFunc: func(context.Context, string, string) error { return nil },
+			}
+			svc := connections.NewService(e.store, e.vault, providers, connections.NewTokenSource(e.store, e.vault, providers, nil), nil, nil).
+				WithTokenMinter(minter, rcloudAuthority)
+			conn, err := svc.CreateReliantToken(context.Background(), connections.CreateReliantTokenParams{
+				UserID: "alice", IntegrationID: "rcloud", Name: "prod findings", EnvironmentID: " env-prod ",
+			})
+			require.Len(t, minter.MintForUserCalls(), 1)
+			if missingRequired {
+				require.Equal(t, connections.CodePermissionDenied, connections.CodeOf(err))
+				require.Contains(t, err.Error(), "vuln:read")
+				require.Len(t, minter.RevokeForUserCalls(), 1)
+				require.Nil(t, conn)
+			} else {
+				require.NoError(t, err)
+				require.NotNil(t, conn.MintedTokenID)
+				require.Empty(t, minter.RevokeForUserCalls())
+			}
+		})
+	}
 }
 
 // A failed revoke never blocks the delete: a person can always remove a

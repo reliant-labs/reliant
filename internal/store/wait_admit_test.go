@@ -13,6 +13,36 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
+<<<<<<< HEAD
+=======
+func TestAdmitWaitPreservesInitialErrors(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	newWaitChat(t, env, "chat-error")
+	for i, degraded := range []string{"", "github_reconnect_needed"} {
+		call := fmt.Sprintf("error-%d", i)
+		w := openWait("w_"+call, "chat-error", "org-1", call, time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
+		w.LastError = "GitHub temporarily unavailable"
+		w.Degraded = degraded
+		adm, err := store.AdmitWait(ctx, env.ORM, w, nil, core.WaitCaps{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !adm.Created || adm.Wait.LastError != w.LastError || adm.Wait.Degraded != w.Degraded {
+			t.Fatalf("admission lost initial status: %+v", adm)
+		}
+		got, err := store.GetWaitByToolCall(ctx, env.ORM, w.ChatID, call)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got == nil || got.LastError != w.LastError || got.Degraded != w.Degraded {
+			t.Fatalf("readback lost initial status: %+v", got)
+		}
+	}
+}
+
+>>>>>>> refs/remotes/origin/main
 func TestAdmitWaitHoldsTheCaps(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)

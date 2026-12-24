@@ -36,6 +36,7 @@ func TestAPIStopsTakingCallsFirst(t *testing.T) {
 		// Temporal client they call closes.
 		"project",
 		"github_access_loop",
+		"linear_access_loop",
 		"workflow_reconciler",
 		"reliant_key_sweep",
 		"payload_gc",
@@ -44,6 +45,7 @@ func TestAPIStopsTakingCallsFirst(t *testing.T) {
 		"connection_event_retention",
 		"org_credential_sweep",
 		"chat_update_heads_backfill",
+		"phone_chat_marking",
 		"gtm_asset_sweep",
 		"api_daemon_router",
 		"chat_update_hub",
@@ -54,14 +56,14 @@ func TestAPIStopsTakingCallsFirst(t *testing.T) {
 		"temporal_client",
 		"nats_conn",
 		"api_debug_server",
-		"db_repo",
+		"db_pools",
 		"probe_listener",
 	}, plan.Stop())
 
 	loops := []string{
 		"trigger_redriver", "trigger_reconciler", "trigger_schedule_sync", "worktree_sweeper", "queued_delivery",
-		"daemon_events_consumer", "github_access_loop", "workflow_reconciler", "reliant_key_sweep", "payload_gc", "sign_in_sessions", "llm_usage_retention",
-		"chat_update_heads_backfill", "gtm_asset_sweep",
+		"daemon_events_consumer", "github_access_loop", "linear_access_loop", "workflow_reconciler", "reliant_key_sweep", "payload_gc", "sign_in_sessions", "llm_usage_retention",
+		"chat_update_heads_backfill", "phone_chat_marking", "gtm_asset_sweep",
 	}
 	for _, n := range plan {
 		switch {
@@ -96,18 +98,19 @@ func TestAPIReadiness(t *testing.T) {
 			ready = append(ready, n.Name)
 		}
 	}
-	require.Equal(t, []string{"probe_listener", "db_repo", "nats_conn", "temporal_client", "streaming_hub", "api_listener"}, ready)
+	require.Equal(t, []string{"probe_listener", "db_pools", "nats_conn", "temporal_client", "streaming_hub", "api_listener"}, ready)
 }
 
 // The process-wide state is installed before anything could read it: the
 // api-server's own config and the config-only settings before
 // every other node, the database-backed globals (the LLM key provider and
 // Reliant-key healer, analytics, the error reporter) right after the
-// database they read (the analytics consent is read through privacy, which
-// is built first for it).
+// database they read, its repository and its orm handle (the analytics
+// consent is read through privacy, and the healer locks through locks, which
+// are built first for it).
 func TestAPIInstallsProcessStateFirst(t *testing.T) {
 	names := PlanAPI().Names()
-	require.Equal(t, []string{"probe_listener", "api_settings", "integration_settings", "process_settings", "db_repo", "database", "vault", "credentials_provideraccounts", "privacy", "process_runtime"}, names[:10])
+	require.Equal(t, []string{"probe_listener", "api_settings", "integration_settings", "process_settings", "db_pools", "orm", "vault", "credentials_provideraccounts", "locks", "privacy", "process_runtime"}, names[:11])
 }
 
 // The api root reaches only the api's variants: never the worker's router —
@@ -127,10 +130,10 @@ func TestAPIVariantsStayInTheAPI(t *testing.T) {
 	for _, name := range []string{
 		"api_settings", "api_daemon_router", "api_tools_factory", "api_catalog_search", "api_connections",
 		"user_auth", "user_chain", "user_routes", "http_routes", "api_listener", "api_debug_server",
-		"reset_guard", "queued_deliverer", "github_access", "trigger_inbound", "trigger_senders",
+		"reset_guard", "queued_deliverer", "github_access", "linear_access", "trigger_inbound", "trigger_senders",
 		"trigger_redriver", "trigger_reconciler", "trigger_schedule_sync", "worktree_sweeper", "queued_delivery",
-		"daemon_events_consumer", "github_access_loop", "workflow_reconciler", "reliant_key_sweep", "payload_gc", "sign_in_sessions", "llm_usage_retention",
-		"chat_update_heads_backfill", "gtm_asset_sweep",
+		"daemon_events_consumer", "github_access_loop", "linear_access_loop", "workflow_reconciler", "reliant_key_sweep", "payload_gc", "sign_in_sessions", "llm_usage_retention",
+		"chat_update_heads_backfill", "phone_chat_marking", "gtm_asset_sweep",
 	} {
 		require.Contains(t, api, name)
 		require.False(t, slices.Contains(others, name), "another root builds the api's %s", name)

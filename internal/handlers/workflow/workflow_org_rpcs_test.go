@@ -56,7 +56,7 @@ func TestEveryWorkflowMutationActsInItsOrg(t *testing.T) {
 	memberCtx := authz.WithMembership(context.WithValue(context.Background(), auth.UserIDContextKey, userID), live)
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	projectID := "org-rpcs-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(memberCtx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(memberCtx, &db.Project{
 		ID: projectID, UserID: userID, Name: "P", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	acme := "acme"
@@ -65,7 +65,7 @@ func TestEveryWorkflowMutationActsInItsOrg(t *testing.T) {
 		ID: uuid.NewString(), UserID: userID, OrgID: &acme, Name: "acme-flow", Slug: "acme-flow",
 		Definition: definition, Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(memberCtx, draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(memberCtx, draft))
 	edited := "name: acme-flow\nentry: [echo]\nnodes:\n  - id: echo\n    type: run\n    command: \"echo hijacked\"\n"
 
 	var svc *Service

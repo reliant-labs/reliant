@@ -45,6 +45,8 @@ import {
   POOLS,
   PREEMPTOR_WORKLOAD,
   QUEUES,
+  RAY_DISTILL,
+  RAY_EMBED_PENDING,
   rng,
   RUNS,
   secAt,
@@ -133,7 +135,7 @@ function clusterQueues() {
       clusterId: QUEUES.research.clusterId,
       cohort: QUEUES.research.cohort,
       flavors: [{ flavor: QUEUES.research.flavor, resource: GPU, nominal: QUEUES.research.nominal, used: 64, borrowed: 16, lendable: 0, borrowingLimit: 16, ...collected }],
-      pending: 2,
+      pending: 3,
       admitted: 1,
       waitP50Seconds: 18 * 60,
       waitP95Seconds: 72 * 60,
@@ -256,6 +258,22 @@ export const PENDING: readonly PendingDef[] = [
     message: `couldn't assign flavors to pod set trainer: insufficient unused quota for ${GPU} in flavor h100, 8 more needed`,
     position: 2,
     subject: workload(QUEUE_WORKLOADS.sweepT5, "llama-8b-support-lr-sweep-t5"),
+    owner: "maya",
+  },
+  {
+    // A RayJob: Kueue keeps it suspended, so KubeRay has not created its Ray cluster.
+    name: RAY_EMBED_PENDING.workload,
+    queueId: QUEUES.research.id,
+    localQueue: QUEUES.research.localQueues[0],
+    priority: 100,
+    priorityClass: "research-normal",
+    gpus: RAY_EMBED_PENDING.gpus,
+    flavor: "h100",
+    waitingMs: RAY_EMBED_PENDING.waitingMs,
+    reason: MlPendingReason.INSUFFICIENT_QUOTA,
+    message: `couldn't assign flavors to pod set workers: insufficient unused quota for ${GPU} in flavor h100, ${RAY_EMBED_PENDING.gpus} more needed`,
+    position: 3,
+    subject: attempt(RUNS.rayEmbed.id, "train", 1, `${RUNS.rayEmbed.name} · Ray cluster 1`),
     owner: "maya",
   },
   {
@@ -414,12 +432,15 @@ function v3Pending(t: number): number {
   return V3_ATTEMPTS.some((a) => within(t, a.queuedAt, a.queuedAt + (a.runningAt - a.queuedAt) * 0.8)) ? 64 : 0;
 }
 
+/** Whether reranker-distill-ray's Workload held its A100s at t: admitted for both Ray clusters, the retry included. */
+const rayDistillAdmitted = (t: number) => within(t, RAY_DISTILL.attempts[0].admittedAt, RAY_DISTILL.attempts[RAY_DISTILL.attempts.length - 1].endedAt);
+
 function timeline(queueId: string): QueueTimeline | undefined {
   switch (queueId) {
     case QUEUES.research.id:
       return {
         admitted: v3Admitted,
-        pending: [{ reason: "insufficient quota", gpus: (t) => v3Pending(t) + (t >= -DPO_PENDING.waitingMs ? DPO_PENDING.gpus : 0) + (t >= -47 * MINUTE ? 8 : 0) }],
+        pending: [{ reason: "insufficient quota", gpus: (t) => v3Pending(t) + (t >= -DPO_PENDING.waitingMs ? DPO_PENDING.gpus : 0) + (t >= -47 * MINUTE ? 8 : 0) + (t >= -RAY_EMBED_PENDING.waitingMs ? RAY_EMBED_PENDING.gpus : 0) }],
         limit: QUEUES.research.nominal + 16,
         flavor: QUEUES.research.flavor,
         waitP95: (t) => (v3Pending(t) || t >= -DPO_PENDING.waitingMs ? 3600 + (t >= -DPO_PENDING.waitingMs ? -t / 1000 : 0) : 1080),
@@ -434,7 +455,7 @@ function timeline(queueId: string): QueueTimeline | undefined {
       };
     case QUEUES.eval.id:
       return {
-        admitted: (t) => 4 + (within(t, -3.3 * HOUR, -2.3 * HOUR) || within(t, -8.9 * HOUR, -7.9 * HOUR) ? 8 : 0) + (t >= -2 * HOUR ? 8 : 0) + (t < -8.9 * HOUR ? 2 : 0),
+        admitted: (t) => 4 + (within(t, -3.3 * HOUR, -2.3 * HOUR) || within(t, -8.9 * HOUR, -7.9 * HOUR) ? 8 : 0) + (t >= -2 * HOUR ? 8 : 0) + (t < -8.9 * HOUR ? 2 : 0) + (rayDistillAdmitted(t) ? RAY_DISTILL.gpus : 0),
         pending: [
           { reason: "waiting for preemption", gpus: (t) => (t >= -6 * MINUTE ? 8 : 0) },
           { reason: "untolerated taint", gpus: (t) => (t >= -8.9 * HOUR ? 2 : 0) },

@@ -23,7 +23,7 @@ import Tag from "@/components/forge-ui/tag";
 import { useReleaseSboms, useVulnerabilitySummary } from "@/hooks/vulnerability-queries";
 import type { ArtifactSbom, EnvVulnSummary, ScanState } from "@/services/controlPlane/vulnerabilities/types";
 
-import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath } from "../Console/paths";
 import type { SeveralApp } from "../Console/severalProjects";
@@ -101,6 +101,7 @@ type Row = SbomRow & { app: SeveralApp };
 
 export function SbomsBlendedPage(props: BlendedPageProps) {
   const scope = useBlendScope(props);
+  const tagged = blendTagged(scope);
   const fan = useFanOut(scope.shown, useAppSboms, { page: props.page });
   const merged = useMemo(() => mergeTagged(scope.shown, fan.results, (result) => result.rows, byState), [scope.shown, fan.results]);
   const rows = useMemo<Row[]>(() => merged.map(({ app, item }) => ({ ...item, app })), [merged]);
@@ -112,7 +113,7 @@ export function SbomsBlendedPage(props: BlendedPageProps) {
   const loading = fan.pending > 0 || entries.some(({ result }) => result.loading);
 
   const columns: DataTableColumn<Row>[] = [
-    { key: "app", header: "App", render: (_, row) => <AppTag app={row.app} href={consolePath(row.app.app, props.page)} /> },
+    ...(tagged ? [{ key: "app", header: "App", render: (_: unknown, row: Row) => <AppTag app={row.app} href={consolePath(row.app.app, props.page)} /> } satisfies DataTableColumn<Row>] : []),
     {
       key: "release",
       header: "Release",
@@ -141,7 +142,7 @@ export function SbomsBlendedPage(props: BlendedPageProps) {
       {entries.map(({ app, result }) =>
         result.error ? (
           <div key={app.app} className="space-y-1.5">
-            <AppTag app={app} />
+            {tagged && <AppTag app={app} />}
             <VulnError error={result.error} subject={`${app.name}'s SBOMs`} onRetry={() => void result.retry()} testId={`sboms-error-${app.app}`} />
           </div>
         ) : result.failedReleases.length > 0 ? (

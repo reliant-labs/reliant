@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -71,7 +72,7 @@ func TestChatSnapshot_UpdateHeadsDoNotHoldUpTheTranscript(t *testing.T) {
 	chat, err := store.GetChat(ctx, repo.ORM(), fixture.ChatID)
 	require.NoError(t, err)
 	chat.WorkflowID = &fixture.ThreadID
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 
 	gate := &headsGateRepo{Repository: rowreads.WithRepo(repo), blocksAsked: make(chan struct{})}
 	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: gate, ChatRows: store.NewChatExtStore(repo.ORM()), Heads: headsGate{Heads: store.NewChatUpdateExtStore(repo.ORM()), gate: gate}}))).buildChatSnapshotByID(ctx, fixture.ChatID)
@@ -90,9 +91,9 @@ func TestChatSnapshot_CarriesNoWorkflowState(t *testing.T) {
 
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	fixture := dbtest.SeedToolCall(t, ctx, repo, `{"command":"ls"}`)
-	require.NoError(t, repo.CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeNodeExecution, "run-1:call_llm", `{"node_id":"call_llm"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeWorkflowStatus, "run-1", `{"status":"completed"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeApproval, "approval-1", `{"id":"approval-1","status":"pending"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeNodeExecution, "run-1:call_llm", `{"node_id":"call_llm"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeWorkflowStatus, "run-1", `{"status":"completed"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeApproval, "approval-1", `{"id":"approval-1","status":"pending"}`))
 
 	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)}))).buildChatSnapshotByID(ctx, fixture.ChatID)
 	require.NoError(t, err)

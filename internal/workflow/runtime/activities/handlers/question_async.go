@@ -238,7 +238,7 @@ func (a *QuestionAsyncActivity) create(ctx context.Context, owner string, input 
 	// READ COMMITTED for QuestionCreateActivity.Execute's reason. An async
 	// question blocks nothing, so the chat is not marked unread and no
 	// blocked run event is recorded: the inbox is its notice.
-	err := a.deps.Store.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
+	err := a.deps.Store.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := a.deps.Writer.CreateQuestion(txCtx, question); err != nil {
 			return fmt.Errorf("failed to create question: %w", err)
 		}

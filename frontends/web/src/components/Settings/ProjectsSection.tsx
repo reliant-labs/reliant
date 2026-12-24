@@ -14,6 +14,8 @@ import { useActiveOrg } from "@/hooks/useOrgs";
 import { useProjectStore, type Project } from "@/store/projectStore";
 
 import { RemoveProjectModal } from "../Projects/RemoveProjectModal";
+import { useShareProjectDialog } from "../Sharing/ProjectShareState";
+import { sharingAvailable } from "../Sharing/shareTargets";
 import { ADD_PROJECT_LABEL, NO_PROJECTS_COPY, PROJECT_DEFINITION } from "../Projects/projectCopy";
 import { SettingsPageHeader } from "./SettingsPageHeader";
 import { CurrentProjectDetails } from "./projects/CurrentProjectDetails";
@@ -29,7 +31,8 @@ const FILTER_THRESHOLD = 8;
 
 /**
  * Settings → Projects: the one page for managing projects — every project
- * Reliant works in, to open, rename or remove, and Add project. It is about
+ * Reliant works in, to open, rename, share with its org or remove, and Add
+ * project. It is about
  * the user's PROJECTS — plural — with the current one summarised underneath.
  *
  * There is no other project page: switching is the sidebar's project menu,
@@ -58,6 +61,8 @@ export function ProjectsSection() {
   // before then would write over them.
   const { prefs: sidebarProjectPrefs, setHidden: setSidebarHidden, writable } = useSidebarProjectPrefs();
   const sidebarPrefs = { hidden: sidebarProjectPrefs.hidden, setHidden: writable ? setSidebarHidden : undefined };
+  // Sharing a project with its org, from the list (each row says whether it is).
+  const share = useShareProjectDialog();
 
   const sortedProjects = useMemo(
     () => sortProjectsForSettings(projects, currentProject?.id),
@@ -215,6 +220,8 @@ export function ProjectsSection() {
                 openingProjectId={openingProjectId}
                 hiddenProjectIds={sidebarPrefs.hidden}
                 onSetHidden={sidebarPrefs.setHidden}
+                onShare={sharingAvailable() ? share.openShare : undefined}
+                orgNameOf={share.orgName}
               />
             )}
             {visibleProjects.map((project) => <ProjectMachines key={project.id} project={project} />)}
@@ -242,6 +249,8 @@ export function ProjectsSection() {
           onClose={() => setMovingProject(null)}
         />
       )}
+
+      {share.dialog}
 
       <RemoveProjectModal
         isOpen={!!pendingRemoval}

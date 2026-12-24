@@ -14,7 +14,7 @@ export function ConnectorConsentPage() {
   const params = new URLSearchParams(window.location.search);
   const clientId = params.get("client_id") ?? "";
   const clientName = params.get("client_name") ?? undefined;
-  // kind=forge: the Reliant Forge connector (/forge/mcp) sends its users here
+  // kind=forge: the Reliant Cloud connector (/forge/mcp) sends its users here
   // to choose an organization and projects rather than a machine.
   const forge = params.get("kind") === "forge";
 

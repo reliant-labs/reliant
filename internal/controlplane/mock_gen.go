@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=47224a1d934593c82dd0c3cf6c96262942ca24d30230cbdf0bad83fd26ab75ea
+// forge:hash=6980cccb87aa8d1c5440f7fd5974a780282ae77f8947e09d8355d7e2bdc5857a
 
 // MockService is a test mock for the Service interface.
 //
@@ -32,6 +32,7 @@ type MockService struct {
 	ListMyOrganizationsFunc                 func(context.Context, string) ([]MyOrganization, error)
 	GetCurrentAccountFunc                   func(context.Context, string) (*Account, error)
 	ListPendingMlRemediationsFunc           func(context.Context, string, string, time.Time) ([]MlRemediation, error)
+	ListPendingAdminActionApprovalsFunc     func(context.Context, string, string, time.Time) ([]AdminActionApproval, error)
 	PreviewAccountDeletionWalletFunc        func(context.Context, string) (*AccountDeletionWalletQuote, error)
 	DeleteCurrentUserAccountFunc            func(context.Context, string) (*AccountDeletionResult, error)
 	CloneRepoOntoDaemonFunc                 func(context.Context, string, CloneRepoRequest) (CloneRepoResult, error)
@@ -43,7 +44,7 @@ type MockService struct {
 	ResumeDaemonForRunFunc                  func(context.Context, string, string) (bool, error)
 	UpsertAutopilotReceiverFunc             func(context.Context, AutopilotReceiver) error
 	DeleteAutopilotReceiverFunc             func(context.Context, string) error
-	ListAutopilotReceiversFunc              func(context.Context) ([]string, error)
+	ListAutopilotReceiversFunc              func(context.Context) ([]ListedAutopilotReceiver, error)
 	PrepareProjectOrgMoveFunc               func(context.Context, ProjectOrgMoveStep, string) (int, error)
 	AbortProjectOrgMoveFunc                 func(context.Context, ProjectOrgMoveStep) error
 	RecordProjectOrgMoveFunc                func(context.Context, ProjectOrgMoveStep, string, map[string]int64) error
@@ -120,6 +121,15 @@ func (m *MockService) ListPendingMlRemediations(ctx context.Context, jwt string,
 		return m.ListPendingMlRemediationsFunc(ctx, jwt, orgID, now)
 	}
 	return nil, contractkit.MockNotSet("MockService", "ListPendingMlRemediations")
+}
+
+// ListPendingAdminActionApprovals records the call and delegates to ListPendingAdminActionApprovalsFunc when set.
+func (m *MockService) ListPendingAdminActionApprovals(ctx context.Context, jwt string, orgID string, now time.Time) ([]AdminActionApproval, error) {
+	m.Recorder.Record("ListPendingAdminActionApprovals", ctx, jwt, orgID, now)
+	if m.ListPendingAdminActionApprovalsFunc != nil {
+		return m.ListPendingAdminActionApprovalsFunc(ctx, jwt, orgID, now)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListPendingAdminActionApprovals")
 }
 
 // PreviewAccountDeletionWallet records the call and delegates to PreviewAccountDeletionWalletFunc when set.
@@ -222,7 +232,7 @@ func (m *MockService) DeleteAutopilotReceiver(ctx context.Context, activationID 
 }
 
 // ListAutopilotReceivers records the call and delegates to ListAutopilotReceiversFunc when set.
-func (m *MockService) ListAutopilotReceivers(ctx context.Context) ([]string, error) {
+func (m *MockService) ListAutopilotReceivers(ctx context.Context) ([]ListedAutopilotReceiver, error) {
 	m.Recorder.Record("ListAutopilotReceivers", ctx)
 	if m.ListAutopilotReceiversFunc != nil {
 		return m.ListAutopilotReceiversFunc(ctx)
@@ -551,6 +561,30 @@ func (m *MockService) ListPendingMlRemediationsCalls() []MockServiceListPendingM
 	var out []MockServiceListPendingMlRemediationsCall
 	for _, c := range m.Recorder.Calls("ListPendingMlRemediations") {
 		var r MockServiceListPendingMlRemediationsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Jwt, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Now, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListPendingAdminActionApprovalsCall is one recorded call of MockService.ListPendingAdminActionApprovals, one
+// field per parameter.
+type MockServiceListPendingAdminActionApprovalsCall struct {
+	Ctx   context.Context
+	Jwt   string
+	OrgID string
+	Now   time.Time
+}
+
+// ListPendingAdminActionApprovalsCalls returns every recorded ListPendingAdminActionApprovals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingAdminActionApprovals").
+func (m *MockService) ListPendingAdminActionApprovalsCalls() []MockServiceListPendingAdminActionApprovalsCall {
+	var out []MockServiceListPendingAdminActionApprovalsCall
+	for _, c := range m.Recorder.Calls("ListPendingAdminActionApprovals") {
+		var r MockServiceListPendingAdminActionApprovalsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Jwt, _ = c.Args[1].(string)
 		r.OrgID, _ = c.Args[2].(string)

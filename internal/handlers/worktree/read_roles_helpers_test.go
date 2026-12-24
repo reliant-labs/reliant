@@ -6,20 +6,21 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // WithReadRoles fills the read roles a test left unset (Rows' GetWorktree,
-// Projects, ProjectRows, Repos, Daemons) from the test's Repo: the real stores
-// over a *db.Repo's ORM, or the same reads a mock repository is programmed
+// Projects, ProjectRows, Repos, Daemons, and Locks when unset or an
+// unprogrammed mock) from the test's Repo: the real stores
+// over a *db.TestDB's client, or the same reads a mock repository is programmed
 // with, so a fixture keeps programming one mock and the handler reads it
 // through the roles it declares. Each mock read is resolved at call time, so
 // a test that reprograms the repository after building the service still
 // reaches the handler.
 func WithReadRoles(d Deps) Deps {
-	if r, ok := d.Repo.(interface{ ORM() *orm.Client }); ok {
-		o := r.ORM()
+	if o, ok := d.Repo.(orm.Context); ok {
 		if d.Rows == nil {
 			d.Rows = store.NewWorktreeExtStore(o)
 		}
@@ -36,7 +37,10 @@ func WithReadRoles(d Deps) Deps {
 			d.Daemons = store.NewDaemonExtStore(o)
 		}
 		if d.Projects == nil {
-			d.Projects = projectaccesstest.For(r)
+			d.Projects = projectaccesstest.For(o)
+		}
+		if m, ok := d.Locks.(*MockRunControlLocks); d.Locks == nil || ok && m.LockChatRunControlFunc == nil {
+			d.Locks = locks.NewFromORM(o)
 		}
 		return d
 	}

@@ -87,6 +87,9 @@ type toolExecutionContext struct {
 	// cpuWeight is the cpu.weight the run declared (RuntimeContext.CPUWeight),
 	// for the cgroups of the commands the call starts; 0 for none.
 	cpuWeight int
+	// cpuTier is the run's CPU tier (RuntimeContext.CPUTier), for the
+	// cgroup those go under; "" for none.
+	cpuTier string
 
 	// projectPathOverride allows sub-workflows to specify a different working directory
 	// When set, this path is used (rebased onto the call machine's checkout)
@@ -106,6 +109,20 @@ type toolExecutionContext struct {
 	// that machine, where the call starts (toolexec.ToolRequest.GroupFolder);
 	// "" runs it in its checkout, as every call did before (callGroupFolder).
 	groupFolder string
+
+	// note goes in front of the call's result: a branch workspace its edit
+	// made (makeChatBranch).
+	note string
+	// branchTarget is the project a group chat's worktree call named, whose
+	// created worktree becomes the chat's (bindCreatedWorktree).
+	branchTarget *chatProject
+	// relinkFolder puts the group folder's links right again once a branch
+	// workspace is bound; nil when the batch has no folder.
+	relinkFolder func(ctx context.Context)
+	// chatPrimary is the chat's primary project when project is another of
+	// its projects: the one a call named (routeCallProject), or the one its
+	// thread is at home in (threadHome). Nil while project is the primary.
+	chatPrimary *db.Project
 }
 
 // loadToolExecutionContext loads all required context for tool execution
@@ -127,6 +144,7 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 		toolCallID:          toolCallID,
 		projectPathOverride: projectPathOverride,
 		cpuWeight:           runCPUWeightOf(ctx),
+		cpuTier:             runCPUTierOf(ctx),
 	}
 
 	// Load chat directly from chatID
@@ -166,6 +184,14 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 	}
 	tec.worktree = wt
 	tec.worktreeThreadBound = threadBound
+	if threadBound {
+		// A group chat's thread bound to a worktree of an attached project
+		// works as that project's: its checkout, repos and machine
+		// (threadHome). The chat's primary is still its primary.
+		if home := threadHome(ctx, a.rows, chat, project, wt.ID); home != nil {
+			tec.chatPrimary, tec.project, project = project, home, home
+		}
+	}
 
 	// Load nested repos. Failures degrade gracefully: tools fall back to
 	// single-repo behavior when repos is empty.
@@ -261,6 +287,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
 		CPUWeight:        tec.cpuWeight,
+		CPUTier:          tec.cpuTier,
 	}
 }
 
@@ -335,6 +362,9 @@ type ExecuteToolsActivity struct {
 	// preemptionPoll is how often a preemptable call checks for mail; zero
 	// means preemptionPollInterval. Only tests set it.
 	preemptionPoll time.Duration
+	// folderClock times the waits for a group chat's folder
+	// (awaitAdvertisedFolder); zero is the real clock. Only tests set it.
+	folderClock folderClock
 	// chatProjects reads the projects attached to a chat, which a call's
 	// `project` can route it to (routeCallProject). Set by WithChatProjects;
 	// nil makes every chat its primary project alone.
@@ -342,6 +372,9 @@ type ExecuteToolsActivity struct {
 	// usage records each call in the tool usage ledger. Set by
 	// WithToolUsage; nil records nothing.
 	usage ToolUsageRecorder
+	// branches makes a group chat's branch workspaces on demand. Set by
+	// WithChatBranches; nil makes none.
+	branches ChatBranchStore
 }
 
 // WithUpdates sets what tells the owner's clients a workspace changed; nil
@@ -491,6 +524,7 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	ctx = context.WithValue(ctx, runUserJWTKey{}, rtx.UserJWT)
 	// The run's CPU weight, for the cgroups of the commands its calls start.
 	ctx = context.WithValue(ctx, runCPUWeightKey{}, rtx.CPUWeight)
+	ctx = context.WithValue(ctx, runCPUTierKey{}, rtx.CPUTier)
 	protoArgs := model.GetExecuteToolsArgs(input.Node)
 	if protoArgs == nil {
 		return nil, fmt.Errorf("expected execute_tools node, got %s", model.NodeType(input.Node))
@@ -544,16 +578,23 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// gone missing — once, before any call runs. A retried attempt executes
 	// nothing (isActivityRetry), so it has nothing to check.
 	workspace := batchWorkspace{noteIndex: -1}
+	// A group chat's branch workspaces are checked once a batch, by its
+	// pre-flight or its first call to each (chat_branch_repair.go).
+	ctx = withBatchBranchRepairs(ctx, newBranchRepairs())
 	// An interrupted turn runs nothing either (settleInterruptedCall), so it
 	// must not wake or repair a machine.
 	if !isActivityRetry(attemptNumber) && !rtx.InterruptedTurn {
 		workspace = a.ensureBatchWorkspace(ctx, &rtx, resolvedToolCalls, func(call message.ToolCall) bool {
 			return responseToolSet[call.Name] || refusedByWorkflow[call.ID] != ""
-		})
+		}, advertisedFolder(protoArgs.GetResolvedToolCalls()))
 	}
 	// Never reinterpret calls generated for a group folder as primary-checkout
-	// calls, including when a pre-flight returned early or routing changed.
+	// calls, including when a pre-flight returned early or routing changed. A
+	// batch already blocked keeps its reason.
 	for _, call := range protoArgs.GetResolvedToolCalls() {
+		if workspace.blocked != "" {
+			break
+		}
 		if advertised := call.GetAdvertisedGroupFolder(); advertised != "" && !samePath(advertised, workspace.groupFolder) {
 			workspace.blocked = "The group folder advertised for this turn is unavailable. No machine tools ran. Obtain a fresh turn with the current working directory before trying again; do not replay these relative-path calls against the primary checkout."
 			break
@@ -1072,6 +1113,10 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 
 	// Execute tool with status tracking
 	result := a.executeToolWithStatus(ctx, tec)
+	if tec.note != "" {
+		result.Content = tec.note + result.Content
+	}
+	result = a.bindCreatedWorktree(ctx, tec, result)
 
 	// A shell call that made a git worktree by hand is told — after it ran,
 	// never instead of running — that the worktree tool makes one the UI
@@ -1214,6 +1259,16 @@ type runCPUWeightKey struct{}
 func runCPUWeightOf(ctx context.Context) int {
 	w, _ := ctx.Value(runCPUWeightKey{}).(int)
 	return w
+}
+
+// runCPUTierKey carries the batch's RuntimeContext.CPUTier to each call.
+type runCPUTierKey struct{}
+
+// runCPUTierOf is the run's CPU tier the batch carries (runCPUTierKey); ""
+// for none.
+func runCPUTierOf(ctx context.Context) string {
+	tier, _ := ctx.Value(runCPUTierKey{}).(string)
+	return tier
 }
 
 // runUserJWTKey carries the batch's RuntimeContext.UserJWT to each call.
@@ -1531,7 +1586,7 @@ func (a *ExecuteToolsActivity) upsertTerminalToolCall(
 	detached, cancel := detachedForTerminalWrite(ctx)
 	defer cancel()
 
-	if err := a.repo.RunTx(detached, orm.Serializable, func(txCtx context.Context) error {
+	if err := a.repo.RunTx(detached, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := a.upsertToolCallTx(txCtx, tec, status, opts); err != nil {
 			return err
 		}
@@ -2222,6 +2277,7 @@ func goMapToProtoStruct(data map[string]interface{}) *structpb.Struct {
 }
 
 // emitWorktreeRefetch emits a refetch signal for worktree changes after a file-mutating tool completes.
+// It says so (FilesOnly): no workspace was made, renamed or archived.
 func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *toolExecutionContext) {
 	if tec.chat == nil {
 		return
@@ -2248,6 +2304,7 @@ func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *too
 	err := a.updates.EmitUserRefetch(ctx, tec.chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{
 		ProjectID:  projectPtr,
 		WorktreeID: worktreePtr,
+		FilesOnly:  true,
 	})
 	if err != nil {
 		logging.WarnContext(ctx, "[ExecuteTools] Failed to emit worktree refetch", "error", err)
