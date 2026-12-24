@@ -87,7 +87,7 @@ func TestStoresAnnounceTheInbox(t *testing.T) {
 	step("launched after failures", 1, launch)
 	step("launched after a launch", 0, launch)
 
-	source := func(status core.TriggerRegistrationStatus) func() {
+	source := func(status string) func() {
 		return func() {
 			require.NoError(t, s.UpsertTriggerRegistration(ctx, &core.TriggerRegistration{TriggerID: trigger.ID, Provider: "github", Status: status}))
 		}
