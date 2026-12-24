@@ -16,6 +16,8 @@ import { useWorktreeStore } from "../../store/worktreeStore";
 import { WorktreeStatus } from "../../gen/reliant/v1/worktree_pb";
 import { useProjectStore } from "../../store/projectStore";
 import { useChatList } from "../../hooks/chat-queries";
+import { chatListFailed } from "../../lib/chatListRecovery";
+import { ChatListFailed } from "../Layout/ChatListFailed";
 import { useWindowContext } from "../../hooks/useWindowContext";
 import { GitStatus } from "../Git/GitStatus";
 import { CommitHistory } from "../Git/CommitHistory";
@@ -107,7 +109,8 @@ function WorkspaceDetail({
   const deletingId = useWorktreeStore((state) => state.deletingId);
   const currentWorktreeId = useWorktreeStore((state) => state.currentWorktreeId);
   const currentProject = useProjectStore((state) => state.currentProject);
-  const { data: chats = [] } = useChatList(currentProject?.id);
+  const chatsRead = useChatList(currentProject?.id);
+  const { data: chats = [] } = chatsRead;
   const { isElectron, openInNewWindow } = useWindowContext();
   const checkedOut = hasCheckout(worktree);
   const { data: gitStatus } = useWorkspaceGitStatus(worktree.id, checkedOut);
@@ -329,7 +332,9 @@ function WorkspaceDetail({
                       : `${linkedChats.length} chat${linkedChats.length === 1 ? "" : "s"} working in this workspace.`
                   }
                 />
-                {linkedChats.length === 0 ? (
+                {chatListFailed(chatsRead) ? (
+                  <ChatListFailed onRetry={() => void chatsRead.refetch()} retrying={chatsRead.isFetching} />
+                ) : linkedChats.length === 0 ? (
                   <p className="text-pretty text-xs text-muted-foreground">
                     No chats are using this workspace. Start a chat while it is open, or branch an
                     existing one into it.

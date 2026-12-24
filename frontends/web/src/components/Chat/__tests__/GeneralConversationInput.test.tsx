@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({ coarse: false, uploadAttachment: vi.fn(), dele
 vi.mock("../useCoarsePointer", () => ({ useCoarsePointer: () => state.coarse }));
 vi.mock("../../../store/globalDataStore", () => ({ useModels: () => ({ models: [], tiers: {}, loading: false, error: null }) }));
 vi.mock("../../../hooks/attachment-queries", () => ({ uploadAttachment: state.uploadAttachment, deleteAttachment: state.deleteAttachment }));
+vi.mock("../../Voice/VoiceMicButton", () => ({ VoiceMicButton: () => null }));
 vi.mock("../../Voice/DictateButton", () => ({ DictateButton: () => <button data-testid="dictate">Mic</button> }));
 vi.mock("../../Voice/ComposerCallBar", () => ({ ComposerCallBar: ({ chatId }: { chatId?: string }) => <div data-testid="call-bar" data-chat={chatId} />, useComposerOnCall: () => state.typing }));
 vi.mock("../../Voice/voiceCallStore", () => ({ useVoiceCallStore: Object.assign((select: (s: unknown) => unknown) => select({}), { subscribe: () => () => undefined }), callActive: () => state.typing, takesTyping: () => state.typing, typeOnCall: state.typeOnCall }));

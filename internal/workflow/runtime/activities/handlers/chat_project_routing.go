@@ -426,7 +426,8 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 	if isGroupChat(tec.chat) && tec.relinkFolder == nil && batchGroupFolderFrom(ctx) != "" {
 		chat, project, selector, mainPath := tec.chat, tec.project, primary.pin(tec.daemonSelector), primary.main.Path
 		tec.relinkFolder = func(ctx context.Context) {
-			a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath)
+			// Best effort: the next turn asks again.
+			_, _ = a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath)
 		}
 	}
 	if worktreeTool && isGroupChat(tec.chat) {

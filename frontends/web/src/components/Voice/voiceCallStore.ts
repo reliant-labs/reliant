@@ -34,7 +34,7 @@ import { VoiceSession, initialVoiceState, type SocketFactory, type VoiceState } 
 import { createVoiceTools } from "./voiceTools";
 import type { ClientToolClients } from "./clientTools";
 import type { LightToolClient } from "./lightTools";
-import { currentSessionOwner, isCurrentSessionOwner } from "../../lib/auth/sessionOwner";
+import { currentSessionOwner, isCurrentSessionOwner, type SessionOwner } from "../../lib/auth/sessionOwner";
 import { onBeforeChatSend } from "../../lib/beforeChatSend";
 import { toast } from "../../lib/toast-manager";
 import { HAND_OFF_PREFIX } from "./handOff";
@@ -76,7 +76,7 @@ export interface StartCallOptions {
   projectName: string | null;
   /** Hold the call in this chat instead of creating one. */
   continueChatId?: string | null;
-  /** That chat is an ordinary one of the person's, not a voice chat (isVoiceChat). */
+  /** That chat is an ordinary one of the person's, not a phone chat. */
   ordinary?: boolean;
   /** The chat whose composer started the call; none for a new chat's. */
   originChatId?: string | null;
@@ -106,6 +106,10 @@ export interface VoiceCallState {
   saveError: string | null;
   /** The transcript is being written after the call ended. */
   saving: boolean;
+  /** Earlier calls whose last words are still being saved, while the page stays open. */
+  earlierUnsaved: number;
+  /** Saving one of them has failed so far; it is tried again (AwayCallBar says so). */
+  earlierFailed: boolean;
   /** The chat whose composer started the call: it shows the call until the call's own chat is open. */
   originChatId: string | null;
   /** The call's chat has been on screen, or the person went elsewhere first: the origin composer is done with the call, and nothing opens the chat by itself. */
@@ -115,6 +119,8 @@ export interface VoiceCallState {
   hangUp(): Promise<void>;
   /** Retry saving retained turns without starting another call. */
   retrySave(): Promise<void>;
+  /** Try to save the earlier calls' words again now. */
+  retryEarlier(): void;
   /** Start the last call again (a retryable failure). */
   retry(): Promise<void>;
   /** Clear an ended or failed call. */
@@ -128,6 +134,10 @@ const AUDIENCE_EVERY_MS = 5_000;
 
 /** How long "Call ended" stays when there is nothing to act on. */
 const ENDED_NOTICE_MS = 6000;
+
+/** How long between tries to save an earlier call's words: twice as long each time, up to a minute. */
+const SAVE_AGAIN_MS = 5_000;
+const SAVE_AGAIN_AT_MOST_MS = 60_000;
 
 let configured: VoiceCallDeps | null = null;
 let resolveDefault: (() => VoiceCallDeps) | null = null;
@@ -180,6 +190,17 @@ interface Call {
   voiceChat: VoiceChat;
   writer: TranscriptWriter;
   chatReady: Promise<string> | null;
+  /** The chat it is in, once known. */
+  chatId: string | null;
+  /** Earlier calls in the same chat are saved: only then may this one's words go there, after theirs. */
+  after: Promise<unknown>;
+  /** Once another call follows: all of this one is saved. */
+  saved: Promise<void> | null;
+  /** The account that called. */
+  owner: SessionOwner;
+  /** Ends the wait before its words are saved again. */
+  saveNow: () => void;
+  saveFailed: boolean;
   unwatch: (() => void) | null;
   /** Undoes what the call holds on the page (listeners, the screen lock). */
   release: Array<() => void>;
@@ -190,6 +211,8 @@ interface Call {
 }
 
 let current: Call | null = null;
+/** Ended calls that another one has followed, until all they heard is saved. */
+const earlier = new Set<Call>();
 /** A failed preflight has no session yet, but Retry must start the same request. */
 let failedStart: StartCallOptions | null = null;
 
@@ -233,9 +256,10 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     if (current === call) set({ saving: true });
     // A chat still being created gets the turns when it exists.
     if (call.chatReady) await call.chatReady.catch(() => undefined);
+    await call.after;
     await call.writer.flush();
     if (current !== call) return;
-    set({ saving: false, saveError: call.writer.pending() ? get().saveError ?? "Some of the call is not saved. Retry saving before closing or starting another call." : null });
+    set({ saving: false, saveError: call.writer.pending() ? get().saveError ?? "Some of the call is not saved. Retry saving before you close this page." : null });
     const s = get();
     if (s.phase === "ended" && !s.voice.ended && !s.voice.lost && !s.saveError && !s.chatError) {
       setTimeout(() => {
@@ -249,6 +273,46 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     return call.finishing;
   }
 
+  /** The call's chat: the one it has, or was to have, made if that failed. */
+  async function chatOf(call: Call): Promise<string> {
+    const { opts, voiceChat } = call;
+    try {
+      if (call.chatReady) return await call.chatReady;
+    } catch {
+      // It is made again below.
+    }
+    call.chatReady = opts.continueChatId ? (!opts.projectId || opts.ordinary ? voiceChat.join : voiceChat.resume)(opts.continueChatId) : voiceChat.start(opts.projectId);
+    return call.chatReady;
+  }
+
+  /**
+   * Another call follows `call`: its words go on being saved, in its own chat,
+   * until they all are. Never for another account than the one that called.
+   */
+  async function saveBehind(call: Call): Promise<void> {
+    earlier.add(call);
+    tellEarlier();
+    await finishOnce(call);
+    for (let wait = SAVE_AGAIN_MS; call.writer.pending() && isCurrentSessionOwner(call.owner); wait = Math.min(wait * 2, SAVE_AGAIN_AT_MOST_MS)) {
+      try {
+        call.writer.setChat(await chatOf(call));
+        await call.writer.flush();
+      } catch {
+        // Tried again below.
+      }
+      if (!call.writer.pending()) break;
+      call.saveFailed = true;
+      tellEarlier();
+      await new Promise<void>((resolve) => {
+        call.saveNow = resolve;
+        setTimeout(resolve, wait);
+      });
+    }
+    if (earlier.delete(call)) tellEarlier();
+  }
+
+  const tellEarlier = () => set({ earlierUnsaved: earlier.size, earlierFailed: [...earlier].some((c) => c.saveFailed) });
+
   return {
     phase: "idle",
     voice: initialVoiceState(),
@@ -260,11 +324,16 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     chatError: null,
     saveError: null,
     saving: false,
+    earlierUnsaved: 0,
+    earlierFailed: false,
     originChatId: null,
     arrived: false,
 
     async start(opts) {
-      if (callActive(get().phase) || get().saving || current?.writer.pending()) return;
+      if (callActive(get().phase)) return;
+      const previous = current;
+      if (previous && (get().saving || previous.writer.pending())) previous.saved = saveBehind(previous);
+      const after = Promise.all([...earlier].filter((c) => c.chatId !== null && c.chatId === opts.continueChatId).map((c) => c.saved));
       const d = deps();
       // General chats always use their own conversation agent, including a new private call.
       const ordinary = !opts.projectId || (!!opts.continueChatId && !!opts.ordinary);
@@ -354,7 +423,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         if (!isCurrentSessionOwner(owner)) return false;
         try { return d.generalOrg() === generalOrgId; } catch { return false; }
       };
-      const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, unwatch: null, release: [], finishing: null, opts, canAutoOpen };
+      const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, chatId: opts.continueChatId ?? null, after, saved: null, owner, saveNow: () => {}, saveFailed: false, unwatch: null, release: [], finishing: null, opts, canAutoOpen };
       session = new VoiceSession({
         url,
         protocols: () => d.protocols(),
@@ -384,7 +453,8 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
           call.chatReady = ready;
           ready.then(
             (chatId) => {
-              writer.setChat(chatId);
+              call.chatId = chatId;
+              void after.then(() => writer.setChat(chatId));
               if (current !== call) return;
               set({ chatId, ...(!call.canAutoOpen() ? { arrived: true } : {}) });
               publishLiveTranscript(get().voice, chatId);
@@ -455,13 +525,16 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       }
     },
 
+    retryEarlier() {
+      earlier.forEach((call) => call.saveNow());
+    },
+
     async retry() {
       const call = current;
       if (!call) {
         if (failedStart) await get().start(failedStart);
         return;
       }
-      await finishOnce(call);
       // Retrying a call that never got its chat creates one; one that did continues it.
       const chatId = get().chatId;
       await get().start({ ...call.opts, continueChatId: chatId ?? call.opts.continueChatId ?? null });
@@ -488,6 +561,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
 /** Tests: forget the current call and reset the store. */
 export function resetVoiceCallForTests(): void {
   current = null;
+  earlier.clear();
   failedStart = null;
   publishLiveTranscript(initialVoiceState(), null);
   useVoiceCallStore.setState({
@@ -501,6 +575,8 @@ export function resetVoiceCallForTests(): void {
     chatError: null,
     saveError: null,
     saving: false,
+    earlierUnsaved: 0,
+    earlierFailed: false,
     originChatId: null,
     arrived: false,
   });

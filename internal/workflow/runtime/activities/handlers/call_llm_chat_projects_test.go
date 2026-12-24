@@ -33,14 +33,17 @@ type requestShapeDriver struct {
 	toolCaptureMockDriver
 	prompts []string
 	schemas map[string]string
+	// descriptions is what each tool tells the model it does.
+	descriptions map[string]string
 }
 
 func (d *requestShapeDriver) StreamResponse(ctx context.Context, prompts []string, messages []message.Message, available []tools.Tool) <-chan llm.DriverEvent {
 	d.prompts = append([]string(nil), prompts...)
-	d.schemas = map[string]string{}
+	d.schemas, d.descriptions = map[string]string{}, map[string]string{}
 	for _, tool := range available {
 		raw, _ := json.Marshal(tool.ParamSchema())
 		d.schemas[tool.Name()] = string(raw)
+		d.descriptions[tool.Name()] = tool.Description()
 	}
 	return d.toolCaptureMockDriver.StreamResponse(ctx, prompts, messages, available)
 }

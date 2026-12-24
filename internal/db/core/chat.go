@@ -466,6 +466,9 @@ type ArchivedChatPage struct {
 	After *ArchivedChatCursor
 	// Kind narrows the list to text or phone chats.
 	Kind ChatKind
+	// Orgs narrows the list, within its org, to the chats of these orgs; nil
+	// does not narrow it.
+	Orgs *ChatOrgs
 }
 
 // ChatCursor is a position in the chat list: a listed chat's last activity and
