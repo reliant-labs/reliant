@@ -10,9 +10,9 @@
  *
  * Pinned:
  *   - lost answer, server applied it: the re-read shows the grant, and says so;
- *   - lost answer, server did not: the re-read shows it absent, and says so;
+ *   - lost answer, server still executing: an old snapshot cannot settle it;
  *   - the re-read fails: the warning stays, through an edit to someone else,
- *     until a re-read succeeds;
+ *     and a successful re-read still only reports observed permissions;
  *   - a clear refusal behaves as before: reverted, the server's words, no read;
  *   - the member is gone from the re-read: the page says so;
  *   - which codes are refusals and which are unknown outcomes.
@@ -89,14 +89,25 @@ describe("MemberPermissions when an edit's answer is lost", () => {
     await waitFor(async () => expect((await box("dev@example.test", "deploy:write")).checked).toBe(true));
     const notice = await screen.findByTestId("permissions-notice-u-dev");
     expect(notice).toHaveTextContent(/answer .* was lost/);
-    expect(notice).toHaveTextContent(/your change was saved/);
+    expect(notice).toHaveTextContent(/outcome is still unknown/);
+    expect(notice).toHaveTextContent(/permissions observed in the latest read/);
+    expect(notice).toHaveAttribute("role", "alert");
+    expect(screen.getByRole("button", { name: /Check dev@example.test again/ })).toBeEnabled();
     expect(screen.queryByText(/Nothing was changed/)).toBeNull();
   });
 
-  it("re-reads and shows it absent when the server did not apply it", async () => {
+  it("keeps the outcome unknown when an old snapshot precedes the timed-out update's commit", async () => {
+    let server = roster();
+    let commit!: () => void;
+    const serverFinished = new Promise<void>((resolve) => { commit = resolve; });
+    listMemberPermissions.mockImplementation(async () => server);
     render(<MemberPermissions />);
     await box("dev@example.test", "deploy:write");
-    updateMemberPermissions.mockRejectedValueOnce(lost(Code.DeadlineExceeded));
+    updateMemberPermissions.mockImplementationOnce((_userId: string, scopes: string[]) => {
+      // The client times out independently of the remote operation finishing.
+      void serverFinished.then(() => { server = roster(scopes); });
+      return Promise.reject(lost(Code.DeadlineExceeded));
+    });
 
     fireEvent.click(await box("dev@example.test", "deploy:write"));
 
@@ -104,11 +115,24 @@ describe("MemberPermissions when an edit's answer is lost", () => {
     await waitFor(async () => expect((await box("dev@example.test", "deploy:write")).checked).toBe(false));
     const notice = await screen.findByTestId("permissions-notice-u-dev");
     expect(notice).toHaveTextContent(/answer .* was lost/);
-    expect(notice).toHaveTextContent(/your change was not saved/);
+    expect(notice).toHaveTextContent(/outcome is still unknown and it may still complete/);
+    expect(notice).not.toHaveTextContent(/your change was (not )?saved/);
+    expect(notice).toHaveAttribute("role", "alert");
     expect(screen.queryByText(/Nothing was changed/)).toBeNull();
+
+    // The server grants access AFTER the successful read of the old set.
+    commit();
+    await serverFinished;
+    fireEvent.click(screen.getByRole("button", { name: /Check dev@example.test again/ }));
+    await waitFor(() => expect(listMemberPermissions).toHaveBeenCalledTimes(3));
+    await waitFor(async () => expect((await box("dev@example.test", "deploy:write")).checked).toBe(true));
+    expect(notice).toHaveTextContent(/permissions observed in the latest read/);
+    expect(notice).toHaveTextContent(/outcome is still unknown/);
+    expect(notice).not.toHaveTextContent(/your change was (not )?saved/);
+    expect(notice).toHaveAttribute("role", "alert");
   });
 
-  it("keeps the warning when the re-read fails, through an edit to someone else, until a re-read succeeds", async () => {
+  it("keeps the warning through a failed read, an edit to someone else, and a successful read", async () => {
     render(<MemberPermissions />);
     await box("dev@example.test", "deploy:write");
     updateMemberPermissions.mockRejectedValueOnce(new TypeError("Failed to fetch"));
@@ -125,10 +149,12 @@ describe("MemberPermissions when an edit's answer is lost", () => {
     await waitFor(async () => expect((await box("ops@example.test", "secret:read")).checked).toBe(true));
     expect(screen.getByTestId("permissions-notice-u-dev")).toHaveTextContent(/reading them again failed/);
 
-    // A re-read that succeeds settles it.
+    // A successful read updates the observation, not the operation's outcome.
     listMemberPermissions.mockResolvedValue(roster(["deploy:read", "deploy:write"]));
     fireEvent.click(screen.getByRole("button", { name: /Check dev@example.test again/ }));
-    await waitFor(() => expect(screen.getByTestId("permissions-notice-u-dev")).toHaveTextContent(/your change was saved/));
+    await waitFor(() => expect(screen.getByTestId("permissions-notice-u-dev")).toHaveTextContent(/permissions observed in the latest read/));
+    expect(notice).toHaveTextContent(/outcome is still unknown/);
+    expect(notice).toHaveAttribute("role", "alert");
   });
 
   it("still reverts a clear refusal at once, in the server's words, without a re-read", async () => {
@@ -158,6 +184,9 @@ describe("MemberPermissions when an edit's answer is lost", () => {
 
     const notice = await screen.findByTestId("permissions-notice-u-dev");
     await waitFor(() => expect(notice).toHaveTextContent(/dev@example.test is no longer in this organization/));
+    expect(notice).toHaveTextContent(/outcome is still unknown/);
+    expect(notice).toHaveAttribute("role", "alert");
+    expect(screen.getByRole("button", { name: /Check dev@example.test again/ })).toBeEnabled();
     expect(screen.queryByTestId("permissions-row-u-dev")).toBeNull();
   });
 });

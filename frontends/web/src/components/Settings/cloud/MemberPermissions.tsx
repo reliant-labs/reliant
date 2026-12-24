@@ -96,25 +96,6 @@ interface Notice {
   unsettled: boolean;
 }
 
-function sameSet(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((s) => b.includes(s));
-}
-
-/** Whether two complete sets grant the same, in any order. */
-function sameEdit(a: Edit, b: Edit): boolean {
-  const bound = (e: Edit) => e.environmentGrants.filter((g) => g.scopes.length > 0);
-  const ab = bound(a);
-  const bb = bound(b);
-  return (
-    sameSet(a.scopes, b.scopes) &&
-    ab.length === bb.length &&
-    ab.every((g) => {
-      const other = bb.find((h) => h.environmentId === g.environmentId);
-      return other !== undefined && sameSet(g.scopes, other.scopes);
-    })
-  );
-}
-
 /** Whom to show with nothing chosen: the first member whose grants this page edits. */
 function defaultMember(members: Member[]): Member | undefined {
   return members.find((m) => !isPresetRole(m)) ?? members[0];
@@ -192,15 +173,12 @@ function OrgMemberPermissions({
   const confirmed = useRef(new Map<string, Edit>());
   // Per member, the updates in flight together and how many were accepted.
   const inFlight = useRef(new Map<string, { count: number; accepted: number }>());
-  // An ambiguous burst stays unresolved until an authoritative read completes,
-  // even if another edit starts (and is refused) while that read is pending.
+  // Overlapping accepted updates can be reconciled by a read, but a lost
+  // answer stays unresolved: the remote update may still be executing.
   const unresolved = useRef(new Set<string>());
-  // Members unresolved because an edit's answer was lost (editOutcome), and
-  // the last complete set sent for each: what a re-read is compared with.
   const lostAnswer = useRef(new Set<string>());
-  const attempted = useRef(new Map<string, Edit>());
-  // Per member, unlike `error`: an edit to someone else never clears it, and
-  // an unsettled one stays until a re-read succeeds.
+  // Per member, unlike `error`: an edit to someone else never clears it.
+  // A read without a completion fence cannot settle a lost answer.
   const [notices, setNotices] = useState<Record<string, Notice>>({});
   const notify = (userId: string, notice: Notice | null) =>
     setNotices((current) => {
@@ -221,13 +199,18 @@ function OrgMemberPermissions({
       const res = await listMemberPermissions(orgId);
       if (!isCurrent() || operations.current.get(userId) !== asOf) return;
       const lost = lostAnswer.current.has(userId);
-      unresolved.current.delete(userId);
-      lostAnswer.current.delete(userId);
+      // A snapshot is not a completion fence. Even a matching set does not
+      // prove this update finished, and a different set may precede its commit.
+      if (!lost) unresolved.current.delete(userId);
       const fresh = res.members.find((m) => m.userId === userId);
       if (!fresh) {
         confirmed.current.delete(userId);
         setMembers((current) => current.filter((m) => m.userId !== userId));
-        notify(userId, { email, unsettled: false, text: `${email} is no longer in this organization, so their permissions are not shown.` });
+        notify(userId, {
+          email,
+          unsettled: lost,
+          text: `${email} is no longer in this organization in the latest read, so their permissions are not shown.${lost ? " The answer to your change was lost; its outcome is still unknown and it may still complete." : ""}`,
+        });
         return;
       }
       const held: Edit = { scopes: fresh.scopes, environmentGrants: fresh.environmentGrants };
@@ -237,12 +220,10 @@ function OrgMemberPermissions({
         notify(userId, null);
         return;
       }
-      const sent = attempted.current.get(userId);
-      const saved = sent !== undefined && sameEdit(sent, held);
       notify(userId, {
         email,
-        unsettled: false,
-        text: `The answer to your change to ${email}'s permissions was lost. Reading them again shows ${saved ? "your change was saved" : "your change was not saved"}; what is shown is what they hold now.`,
+        unsettled: true,
+        text: `The answer to your change to ${email}'s permissions was lost; its outcome is still unknown and it may still complete. What is shown is only the permissions observed in the latest read, not confirmation that your change finished.`,
       });
     } catch (err) {
       if (!isCurrent() || operations.current.get(userId) !== asOf) return;
@@ -274,10 +255,11 @@ function OrgMemberPermissions({
     const apply = (edit: Edit) => applyTo(member.userId, edit);
     const bump = (by: number) =>
       setSaving((s) => ({ ...s, [member.userId]: Math.max(0, (s[member.userId] ?? 0) + by) }));
-    // Once nothing is in flight for this member, show what the server holds.
+    // Once all local requests settle, read the currently observed permissions.
     // Two overlapping updates both accepted: whichever the server applied last
     // is what it holds, and the order the answers arrived in does not say
-    // which. A lost answer says nothing either. Read it rather than guess.
+    // which. With a lost answer the server may still be working; a read can
+    // update the display but cannot establish completion.
     const settle = () => {
       burst.count -= 1;
       if (burst.count > 0) return;
@@ -298,10 +280,9 @@ function OrgMemberPermissions({
 
     // Optimistic, then reverted below if the server refuses.
     apply({ scopes: next.scopes, environmentGrants });
-    attempted.current.set(member.userId, { scopes: next.scopes, environmentGrants });
     setError(null);
     // A settled notice about this member is answered by this edit; an
-    // unsettled one stays until a re-read succeeds.
+    // unknown outcome stays unresolved even after another edit or read.
     if (!unresolved.current.has(member.userId)) notify(member.userId, null);
     bump(1);
     try {
