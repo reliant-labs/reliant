@@ -320,16 +320,6 @@ func TestTagContainsCondition(t *testing.T) {
 			}
 		}
 	})
-<<<<<<< HEAD
-	t.Run("only the newest five are compared", func(t *testing.T) {
-		t.Parallel()
-		f := newFake()
-		f.refs = refs
-		f.compare["c1...v1.8.0"] = conditions.CompareAhead
-		st := evalOnce(t, f, tagLeaf("c1", 0, "*"), conditions.LeafState{})
-		// Newest first: v1.10.1-rc.1, v1.10.0, v1.9.0, v1.8.0, then nightly.
-		if !st.Met || st.Evidence["tag"] != "v1.8.0" || f.calls["Compare"] != 4 {
-=======
 	t.Run("an older release line beyond the newest five", func(t *testing.T) {
 		t.Parallel()
 		f := newFake()
@@ -341,7 +331,6 @@ func TestTagContainsCondition(t *testing.T) {
 		f.compare["c1...v1.2.1"] = conditions.CompareAhead
 		st := evalOnce(t, f, tagLeaf("c1", 0, "v*"), conditions.LeafState{})
 		if !st.Met || st.Evidence["tag"] != "v1.2.1" || f.calls["Compare"] != 6 {
->>>>>>> refs/remotes/origin/main
 			t.Fatalf("%+v after %d compares", st, f.calls["Compare"])
 		}
 	})

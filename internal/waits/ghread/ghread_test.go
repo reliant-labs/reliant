@@ -9,10 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-<<<<<<< HEAD
-=======
 	"strings"
->>>>>>> refs/remotes/origin/main
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -180,12 +177,8 @@ func TestGetPullDecodesAndRevalidates(t *testing.T) {
 }
 
 func TestRateLimitIsTyped(t *testing.T) {
-<<<<<<< HEAD
-	reset := time.Now().Add(10 * time.Minute).Truncate(time.Second)
-=======
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
 	reset := now.Add(10 * time.Minute)
->>>>>>> refs/remotes/origin/main
 	f := newFake(t)
 	f.handle("/repositories/42/pulls/7", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("X-RateLimit-Remaining", "0")
@@ -198,10 +191,7 @@ func TestRateLimitIsTyped(t *testing.T) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	})
 	r := newReader(t, f, &fakeTokens{token: f.token})
-<<<<<<< HEAD
-=======
 	r.now = func() time.Time { return now }
->>>>>>> refs/remotes/origin/main
 
 	_, _, err := r.GetPull(context.Background(), "alice", 42, 7, "")
 	var rl *ghport.RateLimitError
@@ -213,11 +203,7 @@ func TestRateLimitIsTyped(t *testing.T) {
 	}
 
 	_, _, err = r.GetPull(context.Background(), "alice", 42, 8, "")
-<<<<<<< HEAD
-	if !errors.As(err, &rl) || !rl.Secondary || rl.Reset.IsZero() {
-=======
 	if !errors.As(err, &rl) || !rl.Secondary || !rl.Reset.Equal(now.Add(time.Minute)) {
->>>>>>> refs/remotes/origin/main
 		t.Fatalf("secondary limit: err = %v", err)
 	}
 }
@@ -470,8 +456,6 @@ func TestScanCoalescesReads(t *testing.T) {
 		t.Fatalf("calls = %d, want 5", n)
 	}
 }
-<<<<<<< HEAD
-=======
 
 // reviewsJSON is reviews from..to (inclusive) as GitHub lists them.
 func reviewsJSON(from, to int) string {
@@ -577,4 +561,3 @@ func TestEveryListingWithholdsAFullPageETag(t *testing.T) {
 		}
 	}
 }
->>>>>>> refs/remotes/origin/main

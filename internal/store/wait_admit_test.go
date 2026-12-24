@@ -13,8 +13,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
-<<<<<<< HEAD
-=======
 func TestAdmitWaitPreservesInitialErrors(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
@@ -42,7 +40,6 @@ func TestAdmitWaitPreservesInitialErrors(t *testing.T) {
 	}
 }
 
->>>>>>> refs/remotes/origin/main
 func TestAdmitWaitHoldsTheCaps(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)

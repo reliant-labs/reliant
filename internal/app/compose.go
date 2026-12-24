@@ -1326,11 +1326,8 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineWebhookEndpoint: g.EngineWebhookEndpoint(),
 		EngineUsage:           g.EngineUsage(),
 		Wait:                  g.Wait(),
-<<<<<<< HEAD
-=======
 		Memories:              g.Memories(),
 		LightTool:             g.LightTool(),
->>>>>>> refs/remotes/origin/main
 	})
 }
 
@@ -3094,6 +3091,5 @@ func (g *Graph) newLightTools() (*LightTools, error) {
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		Network:         g.ServerProcessConfig.GetNetwork(),
 		DB:              g.ORM(),
->>>>>>> refs/remotes/origin/main
 	})
 }

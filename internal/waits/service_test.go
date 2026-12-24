@@ -519,8 +519,6 @@ func TestCreateStoresAWaitWhoseFirstCheckFailedTransiently(t *testing.T) {
 	}
 }
 
-<<<<<<< HEAD
-=======
 func TestCreateKeepsLaterEvaluationFailures(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -565,7 +563,6 @@ func (r *pullFailures) GetPull(_ context.Context, _ string, _ int64, n int, _ st
 	return conditions.Pull{}, conditions.Meta{}, r.errs[n-1]
 }
 
->>>>>>> refs/remotes/origin/main
 type rateLimitAfterRepo struct {
 	*fakeGitHub
 	reset time.Time
