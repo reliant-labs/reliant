@@ -151,15 +151,8 @@ export function useTimelineVirtualizer(params: {
    * is what counts as following.
    */
   endInset?: number;
-  /**
-   * The viewport itself changes height as rows arrive (the call screen's rings
-   * make room for the words). Position alone then says "not at the end" for a
-   * reader who never scrolled, so following goes by what they did: it lasts
-   * until they scroll away, and starts again at the end.
-   */
-  holdEnd?: boolean;
 }): TimelineVirtualizer {
-  const { count, getItemKey, paddingStart, scrollPaddingStart, endInset = 0, holdEnd = false } = params;
+  const { count, getItemKey, paddingStart, scrollPaddingStart, endInset = 0 } = params;
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const [footerHeight, setFooterHeight] = useState(0);
@@ -173,8 +166,6 @@ export function useTimelineVirtualizer(params: {
   const [pressHeld, setPressHeld] = useState(false);
   const pressHeldRef = useRef(false);
   pressHeldRef.current = pressHeld;
-  // holdEnd: the reader is at the end, or would be were it not for a change of size.
-  const holdingRef = useRef(false);
 
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count,
@@ -223,7 +214,7 @@ export function useTimelineVirtualizer(params: {
       // setState only on a CHANGE: onChange fires on every scroll event, and
       // an unconditional setState would re-render the transcript on each one,
       // undoing directDomUpdates.
-      const next = holdingRef.current || distanceFromEnd(element) <= END_THRESHOLD_PX;
+      const next = distanceFromEnd(element) <= END_THRESHOLD_PX;
       if (next) openingSinceRef.current = null;
       if (next !== atBottomRef.current) {
         atBottomRef.current = next;
@@ -338,37 +329,6 @@ export function useTimelineVirtualizer(params: {
       virtualizer.scrollBy(delta, { behavior: "auto" });
     }
   }, [paddingStart, scroller, count, virtualizer]);
-
-  // Layout is read in the ResizeObserver callback, before paint, so a change of
-  // size never shows. A scroll event with the size as last read is the reader's
-  // own (or a jump to a message): that is what ends the holding.
-  useLayoutEffect(() => {
-    if (!holdEnd || !scroller || count === 0 || typeof ResizeObserver === "undefined") return;
-    const space = scroller.firstElementChild;
-    let size = "";
-    const sizeNow = () => `${scroller.scrollHeight}/${scroller.clientHeight}`;
-    holdingRef.current = atBottomRef.current;
-    const hold = () => {
-      size = sizeNow();
-      if (holdingRef.current && !pressHeldRef.current && distanceFromEnd(scroller) > END_THRESHOLD_PX) virtualizer.scrollToEnd({ behavior: "auto" });
-    };
-    const onScroll = () => {
-      if (distanceFromEnd(scroller) <= END_THRESHOLD_PX) holdingRef.current = true;
-      else if (sizeNow() === size) holdingRef.current = false;
-    };
-    const observer = new ResizeObserver(hold);
-    observer.observe(scroller);
-    if (space) observer.observe(space);
-    // Capture: before the virtualizer's own listener, whose onChange reads the answer.
-    scroller.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => {
-      holdingRef.current = false;
-      observer.disconnect();
-      scroller.removeEventListener("scroll", onScroll, { capture: true });
-    };
-    // The number of rows does not matter, only whether there are any.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holdEnd, scroller, count === 0, virtualizer]);
 
   const scrollToBottom = useCallback(() => {
     if (count > 0) virtualizer.scrollToEnd({ behavior: "auto" });

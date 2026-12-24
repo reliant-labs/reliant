@@ -155,14 +155,7 @@ describe("ChatPresenter floating chrome", () => {
     expect(frame?.style.getPropertyValue("--chat-bottom-inset")).toBe("132px");
     // The transcript frame is no longer what the band sits under in flow: it
     // is the column's only flex child taking height.
-    // Between them are only the call screen's boxes, which lay nothing out here.
-    const column = screen.getByTestId("chat-interface");
-    let box = band.parentElement;
-    while (box && box !== column) {
-      expect(box).toHaveClass("contents", { exact: true });
-      box = box.parentElement;
-    }
-    expect(box).toBe(column);
+    expect(band.parentElement).toBe(screen.getByTestId("chat-interface"));
   });
 
   it("docks the composer in the column outside a frame", () => {

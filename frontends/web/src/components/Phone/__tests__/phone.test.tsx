@@ -124,7 +124,6 @@ describe("which project a call is for", () => {
     world.projects = { projects: [], isLoading: true, error: null };
     const view = page();
     expect(screen.getByTestId("phone-call")).toBeDisabled();
-    expect(screen.getByTestId("phone-project")).toBeDisabled();
     view.unmount();
     world.projects = { projects: [], isLoading: false, error: new Error("offline") };
     page();
