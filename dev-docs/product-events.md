@@ -337,6 +337,20 @@ sends nothing; the choice is held for the page's lifetime only (no read of past
 ratings). Like every web event it is gated by the analytics toggle, dev mode
 and `OTEL_ENDPOINT`, so a rating from a user who opted out is not recorded.
 
+## Voice call microphone (`voice_call_mic`)
+
+Sent once per voice call, when its microphone closes
+(`frontends/web/src/components/Voice/voiceCallRuntime.ts`). Never any audio, text or chat id.
+All times are in milliseconds.
+
+| prop | value |
+| --- | --- |
+| `ms` | how long the microphone was open |
+| `lost_ms` | what of that never reached the app, by the count of samples |
+| `start_lost_ms` | the part of it before the first sample |
+| `behind_ms` | how far the sound was behind the time of day at the end. It includes `lost_ms`, and also a pause in which the sample count stood still. Normally up to about 100; a sound card's clock can add some tens over a long call |
+| `read` | `worklet`: read on the audio thread. Otherwise the old way, which loses audio while the page is busy: `late` or `failed` (the module was not there when the microphone opened), or `unsupported` (Safari, Firefox) |
+
 ## Claim funnel (the `/claim` page)
 
 A claimable deploy is handed to a human as `…/claim#rcl_<token>`
