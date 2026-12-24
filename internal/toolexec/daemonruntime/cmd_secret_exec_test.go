@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/secretexec/secretprepare"
 	"github.com/reliant-labs/reliant/internal/shellaudit"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
 const (
@@ -430,5 +432,36 @@ func TestBoundedBufferCutsAtACharacter(t *testing.T) {
 	_, _ = b.Write([]byte("abé"))
 	if s, tr := b.text(); s != "ab" || !tr {
 		t.Fatalf("got %q %v", s, tr)
+	}
+}
+
+// exec.prepare is admitted where the command will run, so a workspace being
+// removed elsewhere on the machine does not refuse it. Admitted with unknown
+// scope, a command the person had just approved was refused (prod 2026-12-24).
+// In the workspace being removed it still is.
+func TestExecPrepareIsRefusedOnlyInTheFinalizingWorkspace(t *testing.T) {
+	skipUnlessPOSIX(t)
+	leased, elsewhere := t.TempDir(), t.TempDir()
+	lease, err := recoveryAdmissions.acquireFor([]string{leased}, time.Time{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+
+	prepare := func(dir string) error {
+		payload, _ := json.Marshal(secretexec.PrepareRequest{Argv: []string{writeScript(t, dir, "use.sh", "true")}, WorkingDir: dir})
+		ctx, release, err := beginRecoveryCommand(context.Background(), secretexec.CommandPrepare, payload)
+		if err != nil {
+			return err
+		}
+		defer release()
+		_, err = handleExecPrepare(ctx, payload)
+		return err
+	}
+	if err := prepare(elsewhere); err != nil {
+		t.Fatalf("exec.prepare outside the finalizing workspace: %v", err)
+	}
+	if err := prepare(leased); !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+		t.Fatalf("exec.prepare in the finalizing workspace = %v, want the recovery refusal", err)
 	}
 }
