@@ -117,6 +117,7 @@ function browser({ addModule = async () => undefined as void, worklets = true, l
   }
 
   vi.stubGlobal("AudioContext", Context);
+  vi.stubGlobal("requestIdleCallback", (f: () => void) => setTimeout(f, 50));
   vi.stubGlobal(
     "AudioWorkletNode",
     class extends Node {
@@ -257,15 +258,22 @@ describe("the microphone", () => {
     expect(reports[0].startLostMs).toBeLessThanOrEqual(48);
   });
 
-  it("the file is fetched once, and again only when that failed; no context comes with it", async () => {
+  it("a page that offers a mic gets it ready once idle: once, and without opening it", async () => {
     const b = browser();
-    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
-    fetchMicrophone();
-    await vi.advanceTimersByTimeAsync(0);
     fetchMicrophone();
     fetchMicrophone();
-    expect(fetch).toHaveBeenCalledTimes(2);
     expect(b.contexts).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(50);
+    fetchMicrophone();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(b.contexts).toHaveLength(1);
+    expect(b.contexts[0].state).toBe("suspended");
+    expect(b.contexts[0].audioWorklet!.addModule).toHaveBeenCalledTimes(1);
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    const { audio, reports } = await capture();
+    await b.pass(320);
+    audio.stopCapture();
+    expect(reports[0]).toMatchObject({ read: "worklet", lostMs: 0 });
   });
 
   it("outside Chromium nothing is prepared or loaded", async () => {
@@ -273,7 +281,8 @@ describe("the microphone", () => {
     vi.stubGlobal("navigator", { mediaDevices: navigator.mediaDevices }); // Safari, Firefox
     fetchMicrophone();
     prepareMicrophone();
-    expect(fetch).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(b.contexts).toHaveLength(0);
     const { audio, frames, reports } = await capture();
     await b.pass(640);
     audio.stopCapture();
@@ -288,11 +297,11 @@ describe("the microphone", () => {
     ["comes 3 s late", "late", { addModule: () => new Promise((resolve) => setTimeout(resolve, 3_000)) }],
     ["never comes", "late", { addModule: () => new Promise(() => undefined) }],
     ["is refused", "failed", { addModule: async () => Promise.reject(new Error("blocked")) }],
-  ])("a module that %s is not waited for or taken up later: the old node is read at once and to the end, in a context nothing loads into", async (_what, read, opts) => {
+  ])("a module that %s is waited for a second at most and never taken up later: the old node is read to the end, in a context nothing loads into", async (_what, read, opts) => {
     const b = browser(opts);
     const { audio, frames, reports } = await capture();
-    await b.pass(168);
-    expect(frames.length).toBeGreaterThan(0); // at the latest a frame after a tenth of a second
+    await b.pass(1_072);
+    expect(frames.length).toBeGreaterThan(0); // at the latest a frame after that second
     await b.pass(2_496);
     await b.block(256);
     await b.pass(2_560);
@@ -301,7 +310,7 @@ describe("the microphone", () => {
     expect(lost).toHaveLength(1);
     expect(lost[0]).toBeGreaterThan(200 * MS);
     expect(reports[0].read).toBe(read);
-    expect(reports[0].startLostMs).toBeLessThanOrEqual(104);
+    expect(reports[0].startLostMs).toBeLessThanOrEqual(1_008);
     expect(Math.abs(reports[0].lostMs - reports[0].startLostMs - lost[0] / MS)).toBeLessThanOrEqual(1);
     expect(Math.abs(reports[0].behindMs - reports[0].lostMs)).toBeLessThan(64);
     expect(b.contexts.map((c) => c.state)).toEqual(["closed", "closed"]);
@@ -357,7 +366,7 @@ describe("the microphone", () => {
     two.audio.stopCapture();
     expect(one.frames).toHaveLength(before);
     expect(one.reports).toHaveLength(1);
-    expect(b.contexts.map((c) => c.state)).toEqual(["closed", "closed"]);
+    expect(b.contexts.map((c) => c.state)).toEqual(["closed", "closed", "suspended"]); // the last one is the next call's
     expect(gaps(numbers(two.frames))).toEqual([]);
     expect(two.reports[0]).toMatchObject({ lostMs: 0, read: "worklet" });
   });
