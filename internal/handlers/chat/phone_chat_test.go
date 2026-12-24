@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -309,6 +311,167 @@ func TestListChats_PagesDoNotDiscloseDeniedChats(t *testing.T) {
 	ids, next := e.page(t, core.ChatKindPhone, 1, "")
 	require.Empty(t, ids)
 	require.Empty(t, next)
+}
+
+// orgMembers is a membership that counts what it is asked.
+type orgMembers struct {
+	left map[string]bool
+	down bool
+	asks int
+}
+
+func (m *orgMembers) IsMember(_ context.Context, _, orgID string) (member, ok bool, err error) {
+	m.asks++
+	if m.down {
+		return false, true, errors.New("control plane is down")
+	}
+	return !m.left[orgID], true, nil
+}
+
+// countedLists counts the reads one list costs.
+type countedLists struct {
+	ChatLists
+	lists, orgs int
+}
+
+func (c *countedLists) ListChats(ctx context.Context, f db.ChatFilters) ([]*db.Chat, error) {
+	c.lists++
+	return c.ChatLists.ListChats(ctx, f)
+}
+
+func (c *countedLists) ListChatOrgs(ctx context.Context, userID string, limit int) ([]string, error) {
+	c.orgs++
+	return c.ChatLists.ListChatOrgs(ctx, userID, limit)
+}
+
+func (e *phoneListEnv) setOrg(t *testing.T, orgID, where string) {
+	t.Helper()
+	_, err := e.repo.ORM().Bun().NewRaw(`UPDATE chats SET org_id = ? WHERE `+where, orgID).Exec(e.ctx)
+	require.NoError(t, err)
+}
+
+// Someone who loses an org between two pages gets every chat still theirs, once
+// on the way down, and no page or token tells of the org's.
+func TestListChats_AccessLostBetweenPages(t *testing.T) {
+	e := newPhoneListEnv(t)
+	var mine []string
+	theirs := map[string]time.Time{}
+	for i := range 12 {
+		id := fmt.Sprintf("p-%02d", i)
+		e.add(t, id, true, 10*i, db.ChatStateIdle)
+		if i%3 == 0 {
+			mine = append(mine, id)
+		} else {
+			theirs[id] = e.base.Add(time.Duration(10*i) * time.Minute)
+		}
+	}
+	e.setOrg(t, "acme", `id NOT IN ('p-00','p-03','p-06','p-09')`)
+	base := e.ctx
+	for limit := int32(1); limit <= 4; limit++ {
+		for leaveAfter := 1; leaveAfter <= 4; leaveAfter++ {
+			t.Run(fmt.Sprintf("pages of %d, left after %d", limit, leaveAfter), func(t *testing.T) {
+				members := &orgMembers{left: map[string]bool{}}
+				e.ctx = authz.WithMembership(base, members)
+				down := map[string]int{}
+				token := ""
+				for page := 1; ; page++ {
+					require.Less(t, page, 40, "paging did not end")
+					up := false
+					if token != "" {
+						at, err := decodeChatPage(token)
+						require.NoError(t, err)
+						up = at.since != nil
+					}
+					ids, next := e.page(t, core.ChatKindPhone, limit, token)
+					for _, id := range ids {
+						if members.left["acme"] {
+							assert.NotContains(t, theirs, id)
+						}
+						if !up {
+							down[id]++
+						}
+					}
+					if next == "" {
+						break
+					}
+					if members.left["acme"] {
+						at, err := decodeChatPage(next)
+						require.NoError(t, err)
+						if at.before != nil {
+							assert.Contains(t, mine, at.before.ChatID)
+						} else if at.since.ChatID != "" {
+							assert.Contains(t, mine, at.since.ChatID)
+						}
+					}
+					token = next
+					if page == leaveAfter {
+						members.left["acme"] = true
+					}
+				}
+				for _, id := range mine {
+					assert.Equal(t, 1, down[id], "%s on the way down", id)
+				}
+				for id, n := range down {
+					assert.Equal(t, 1, n, "%s came twice on the way down", id)
+				}
+			})
+		}
+	}
+}
+
+// However many chats are denied, a page costs two reads of the list, one of the
+// orgs, and one membership question for each org.
+func TestListChats_ManyDeniedChatsCostNoMore(t *testing.T) {
+	e := newPhoneListEnv(t)
+	for i := range 300 {
+		e.add(t, fmt.Sprintf("theirs-%03d", i), true, 10+i, db.ChatStateIdle)
+	}
+	e.setOrg(t, "acme", `id < 'theirs-150'`)
+	e.setOrg(t, "globex", `id >= 'theirs-150'`)
+	for i := range 3 {
+		e.add(t, fmt.Sprintf("mine-%d", i), true, i, db.ChatStateIdle)
+	}
+	base, lists := e.ctx, e.svc.chatLists()
+	ask := func(members *orgMembers, limit int32, token string) (*countedLists, *pb.ListChatsResponse, error) {
+		counted := &countedLists{ChatLists: lists}
+		e.svc.deps.ChatLists = counted
+		req := &pb.ListChatsRequest{Kind: core.ChatKindPhone, Limit: &limit}
+		if token != "" {
+			req.PageToken = &token
+		}
+		resp, err := e.svc.ListChats(authz.WithMembership(base, members), connect.NewRequest(req))
+		if err != nil {
+			return counted, nil, err
+		}
+		return counted, resp.Msg, nil
+	}
+	for _, limit := range []int32{1, 2, 100} {
+		members := &orgMembers{left: map[string]bool{"acme": true, "globex": true}}
+		counted, page, err := ask(members, limit, "")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"mine-2", "mine-1", "mine-0"}[:min(limit, 3)], chatIDs(page.GetChats()))
+		assert.Equal(t, limit < 3, page.GetNextPageToken() != "", "a list that goes on says so")
+		assert.Equal(t, 2, counted.lists, "reads of the list, pages of %d", limit)
+		assert.Equal(t, 1, counted.orgs)
+		assert.Equal(t, 2, members.asks, "one question for each org")
+	}
+
+	// A list with nothing denied costs one read, as it always did.
+	members := &orgMembers{}
+	counted, first, err := ask(members, 100, "")
+	require.NoError(t, err)
+	assert.Equal(t, 1, counted.lists)
+	assert.Zero(t, counted.orgs)
+
+	// A membership nobody can check fails the page, first or later: left out,
+	// the org's chats would be missed and the list look whole.
+	for _, token := range []string{"", first.GetNextPageToken()} {
+		members := &orgMembers{down: true}
+		counted, _, err := ask(members, 100, token)
+		assert.True(t, svcerr.IsUnavailable(err), "%v", err)
+		assert.LessOrEqual(t, members.asks, 2, "a failure is not asked again")
+		assert.LessOrEqual(t, counted.lists, 2)
+	}
 }
 
 // A chat that becomes active while the list is read leaves the pages still to

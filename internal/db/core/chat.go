@@ -450,6 +450,12 @@ type ChatCursor struct {
 	ChatID     string
 }
 
+// ChatOrgs is a set of orgs, and whether the chats with no org are in it.
+type ChatOrgs struct {
+	IDs        []string
+	Unassigned bool
+}
+
 // ChatFilters contains options for filtering chats.
 type ChatFilters struct {
 	UserID    string
@@ -461,6 +467,9 @@ type ChatFilters struct {
 	// Org narrows the list to one organization; nil lists every chat UserID
 	// owns, in any org or none (every client before orgs).
 	Org *OrgScope
+	// Orgs narrows the list, within Org, to the chats of these orgs; nil does
+	// not narrow it.
+	Orgs *ChatOrgs
 	// AppName narrows the list to chats tagged with that app (chats.app_name).
 	AppName *string
 	// ProjectGroupID narrows the list to chats started on that project group

@@ -113,6 +113,60 @@ whose connection could not be brought back says so and offers to call again.
 With no control plane (a self-hosted app without Reliant's cloud), the mic is
 not shown: there is no voice service to call.
 
+## Dictation
+
+The composer's mic turns speech into text in the box; the person reviews it and
+sends it. It never sends by itself, and needs no chat, project or machine. The
+mic is in the new chat, project chat and general chat composers, and is not
+shown during a call or when the server has no dictation.
+
+- **Where words go:** at the cursor, after a selection and never over it. Words
+  still being recognised change in place; words the person has edited are theirs.
+- **Cancel** (or Escape) takes out only the dictated words. Undo and redo do the
+  same after a stop, until the text is changed by hand.
+- **Send while recording** stops, waits for the last words (3 s at most, usually
+  well under one) and sends. A second press sends at once.
+- **It stops** when the person leaves the chat or page, starts a call, or
+  dictates in another composer. The words so far stay in the draft they were
+  spoken into.
+- **English only.** Another language gives no words; after five seconds of sound
+  without one the composer says so.
+
+| File | What it does |
+|---|---|
+| `dictationText.ts` | The box as typed text and dictated stretches; pure |
+| `dictation.ts`, `useDictation.ts` | One composer's dictation. Words still being recognised draw only the text box, to keep the page free |
+| `dictationSource.ts` | The mic and the speech-to-text session, `/v1/voice/session/dictation` |
+| `DictateButton.tsx`, `DictationBar.tsx` | The UI |
+
+The mic opens before the socket. Audio from before the socket opens is kept and
+sent first. A dropped connection ends the dictation and keeps the text.
+
+Beside it, in a project's composers, a small phone button starts a call until
+calls have their own tab.
+
+### After a deploy
+
+Run by the release operator once control-plane serves dictation. Before that,
+`GET <control plane>/v1/voice/session/dictation` answers 404 and the app shows
+no mic. In Chrome with a real microphone, then in the packaged macOS app:
+
+1. With the cursor in the middle of typed text, dictate two sentences and type
+   elsewhere meanwhile. Words must appear at the cursor while you speak, and
+   what you typed must stay.
+2. Stop. The last words must arrive within 3 s, and the browser's microphone
+   indicator must go off. Undo must take out only the dictated words.
+3. Dictate and press Send while still recording. The message sent must hold
+   the last words.
+4. Dictate and cancel, then dictate and open another chat. The indicator must
+   go off each time, and the other chat's box must stay as it was.
+
+**If a step fails, turn dictation off** by going back to the control-plane
+release before it served that path. The mic is then gone on the next page
+load, an open page says dictation isn't available on the next tap, and typing
+and calls go on. No app release is needed. If the microphone stays open, close
+the page.
+
 ## How it works
 
 ### One WebSocket, the server runs the pipeline
@@ -148,6 +202,7 @@ model finishes.
 |---|---|
 | `voiceProtocol.ts` | The wire: events, `settings`, the session URL, error codes and end reasons |
 | `audio.ts` | Mic capture (echo cancellation on: barge-in depends on it) and gapless playback |
+| `microphone.ts`, `micProcessor.ts` | Reads the mic's samples off the page's own thread, so a busy page loses none |
 | `voiceSession.ts` | One call: opens the mic first, then the socket; plays audio and reveals each reply as it is spoken; mute; runs tool calls; barge-in; reconnects a dropped socket; hands each finished spoken turn, in spoken order, to the transcript |
 | `voiceChat.ts` | The voice chat: created or continued at call start; relays the spawn tools; turns reports, questions and approvals into spoken updates |
 | `lightTools.ts` | The server's tool list: who runs each tool, and what is withheld after untrusted text |
@@ -273,7 +328,9 @@ text chats.
 - **`ListChats` pages** with `page_token`: from the most recently active chat to
   the least, then the chats active since the first page was read, oldest activity
   first. A chat that moves while the list is read is therefore never missed, and
-  can come twice: keep the later copy. There is no total count.
+  can come twice: keep the later copy. There is no total count. A token names
+  only chats the caller may read. When the membership of an organization cannot be
+  checked, the page fails as unavailable: ask for the same page again.
 
 #### Marking rollout check and recovery
 
@@ -691,8 +748,13 @@ still open (#5436).
   delegate per project.)
 - **One call per user** (`concurrent_limit`), and one per app: the mic in
   another chat during a call returns to the call instead of starting one.
-- **Mic capture uses `ScriptProcessorNode`** (deprecated; 64 ms buffers). An
-  AudioWorklet needs a module URL the CSP's worker rules do not cover yet.
+- **In Safari and Firefox a busy page loses words**, and so does a call in Chrome
+  or the desktop app whose microphone module was not loaded a tenth of a second
+  after the mic opened.
+  The mic is then read with a `ScriptProcessorNode`, on the page's own thread
+  (`microphone.ts`), for the whole call: loading the module into a running call
+  can stop its sound. Loading starts when the pointer or the focus comes to the
+  mic button, and on a touch screen when a finger presses it.
 - **What was not heard is not saved.** The struck-through part of a cut reply
   is kept by the page, so it is gone after a reload. Where a call ends or
   drops mid-reply the cut is estimated from how long the audio played.

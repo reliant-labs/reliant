@@ -5171,7 +5171,7 @@ func (m *MockQuestionResolver) ResolveQuestionCalls() []MockQuestionResolverReso
 var _ QuestionResolver = (*MockQuestionResolver)(nil)
 
 // forge:section MockChatLists
-// forge:hash=d684bf0f91eb5a7155377ad3d487fbdfd42c576b8ae2ebbca12afd4f6a87d233
+// forge:hash=2b1b5b11f3634cbd10bd2a501ce4f653517ac5e777fc349749fdab32d922a55c
 
 // MockChatLists is a test mock for the ChatLists interface.
 //
@@ -5183,6 +5183,7 @@ var _ QuestionResolver = (*MockQuestionResolver)(nil)
 type MockChatLists struct {
 	contractkit.Recorder
 	ListChatsFunc         func(context.Context, db.ChatFilters) ([]*db.Chat, error)
+	ListChatOrgsFunc      func(context.Context, string, int) ([]string, error)
 	SearchChatsFunc       func(context.Context, db.ChatSearchFilters) ([]*db.Chat, error)
 	ListArchivedChatsFunc func(context.Context, string, *core.OrgScope, db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error)
 }
@@ -5194,6 +5195,15 @@ func (m *MockChatLists) ListChats(ctx context.Context, filters db.ChatFilters) (
 		return m.ListChatsFunc(ctx, filters)
 	}
 	return nil, contractkit.MockNotSet("MockChatLists", "ListChats")
+}
+
+// ListChatOrgs records the call and delegates to ListChatOrgsFunc when set.
+func (m *MockChatLists) ListChatOrgs(ctx context.Context, userID string, limit int) ([]string, error) {
+	m.Recorder.Record("ListChatOrgs", ctx, userID, limit)
+	if m.ListChatOrgsFunc != nil {
+		return m.ListChatOrgsFunc(ctx, userID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockChatLists", "ListChatOrgs")
 }
 
 // SearchChats records the call and delegates to SearchChatsFunc when set.
@@ -5229,6 +5239,28 @@ func (m *MockChatLists) ListChatsCalls() []MockChatListsListChatsCall {
 		var r MockChatListsListChatsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Filters, _ = c.Args[1].(db.ChatFilters)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatListsListChatOrgsCall is one recorded call of MockChatLists.ListChatOrgs, one
+// field per parameter.
+type MockChatListsListChatOrgsCall struct {
+	Ctx    context.Context
+	UserID string
+	Limit  int
+}
+
+// ListChatOrgsCalls returns every recorded ListChatOrgs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListChatOrgs").
+func (m *MockChatLists) ListChatOrgsCalls() []MockChatListsListChatOrgsCall {
+	var out []MockChatListsListChatOrgsCall
+	for _, c := range m.Recorder.Calls("ListChatOrgs") {
+		var r MockChatListsListChatOrgsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Limit, _ = c.Args[2].(int)
 		out = append(out, r)
 	}
 	return out

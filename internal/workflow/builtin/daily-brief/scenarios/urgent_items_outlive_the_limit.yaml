@@ -1,6 +1,7 @@
 name: urgent_items_outlive_the_limit
 description: The model fills max_items with reviews and omits all four needs-input runs. Tier A overflows the limit instead of disappearing.
 inputs:
+  investigate: false
   sections: [work, prs]
   max_items: 3
 trigger:
@@ -9,6 +10,8 @@ trigger:
 events:
   - node: runs_failed
     output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
   - node: runs_live
     output:
       tool: list_runs

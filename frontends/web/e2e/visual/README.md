@@ -24,6 +24,7 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | Overlay | What changes |
 |---|---|
 | `no-daemons` | Alex has no machine (the daemonless home, Agents with no sandbox) |
+| `daemons-offline` | Alex's machines are there, but none has a working connection |
 | `tests-unimplemented` | the control plane does not serve TestsService |
 | `tests-cost` | the control plane ranks CI cost (GetTestCost answered, `test-cost` advertised) for Tests › Cost |
 | `chat-no-failed-send` | the chat stream without the client-only failed send (the phone's chat screen) |

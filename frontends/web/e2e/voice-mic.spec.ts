@@ -1,0 +1,216 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Dictation in a composer, in a real browser. Its microphone (a call's is the
+// same) is read on the browser's audio thread
+// (components/Voice/microphone.ts, an AudioWorklet module). Read on the page's
+// own thread, 100 to 400 ms of what the person said was gone each time the
+// page was busy, and the voice misheard them. On fixture data with a fake voice
+// socket and a microphone whose samples are numbered, so that one that is
+// lost, sent twice or out of order shows.
+
+const CONFIG = {
+  AUTH_MODE: 'cloud',
+  API_URL: 'https://api.e2e.invalid',
+  CONTROL_PLANE_API_URL: 'https://cp.e2e.invalid',
+  APP_URL: 'https://app.e2e.invalid',
+  GATEWAY_URL: 'https://gw.e2e.invalid',
+  SUPABASE_URL: 'https://e2e.supabase.co',
+  SUPABASE_ANON_KEY: 'e2e-anon-key',
+  ENVIRONMENT: 'e2e',
+  FIXTURES_SCENARIO: 'shop',
+  FIXTURES_READ_ONLY: 'false',
+};
+
+type VoiceWindow = {
+  __voice: { sent: number[][]; server(event: object): void } | null;
+};
+
+/** The microphone's samples count from 0 to this and start again. */
+const NUMBERS = 32_000;
+
+test.use({
+  permissions: ['microphone'],
+  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] },
+});
+
+/** `late`: the microphone module is held back in the page until __letModuleIn(); Playwright does not route a worklet's request. */
+async function dictate(page: Page, { late, at = '/new', overlays = [] }: { late: boolean; at?: string; overlays?: string[] }): Promise<void> {
+  await page.route('**/config.js', (route) =>
+    route.fulfill({ status: 200, contentType: 'text/javascript', body: `window.__FORGE_CONFIG__ = ${JSON.stringify(CONFIG)};` }),
+  );
+  await page.route('**/v1/voice/session/dictation', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"type":"dictation_capabilities","protocol":1}' }),
+  );
+  await page.addInitScript(({ numbers, late, overlays }) => {
+    const w = window as unknown as VoiceWindow & { __forgeFixtures: object };
+    w.__forgeFixtures = { now: Date.now(), overlays: ['chat-voice', 'empty-reads', ...overlays] };
+    w.__voice = null;
+    const addModule = AudioWorklet.prototype.addModule;
+    AudioWorklet.prototype.addModule = async function (...args) {
+      if (late) await new Promise<void>((resolve) => Object.assign(window, { __letModuleIn: resolve }));
+      await addModule.apply(this, args);
+      Object.assign(window, { __moduleIn: true });
+    };
+    AudioContext.prototype.createMediaStreamSource = function () {
+      const source = this.createBufferSource();
+      source.buffer = this.createBuffer(1, numbers, this.sampleRate);
+      const samples = source.buffer.getChannelData(0);
+      for (let n = 0; n < numbers; n++) samples[n] = (n + 1.5) / 0x7fff;
+      source.loop = true;
+      source.start();
+      return source as unknown as MediaStreamAudioSourceNode;
+    };
+    window.WebSocket = new Proxy(window.WebSocket, {
+      construct(Real, args: [string, string[]]) {
+        if (!String(args[0]).includes('/v1/voice/session')) return new Real(...args);
+        const socket = {
+          readyState: 1,
+          onopen: null as (() => void) | null,
+          onmessage: null as ((ev: { data: string }) => void) | null,
+          send: (data: unknown) => {
+            if (data instanceof ArrayBuffer) w.__voice!.sent.push([...new Int16Array(data)]);
+          },
+          close: () => undefined,
+        };
+        w.__voice = { sent: [], server: (event) => socket.onmessage?.({ data: JSON.stringify(event) }) };
+        setTimeout(() => socket.onopen?.());
+        return socket;
+      },
+    });
+  }, { numbers: NUMBERS, late, overlays });
+  await page.goto(at);
+  const mic = page.getByTestId('dictate-button').first();
+  await mic.hover({ timeout: 30_000 });
+  if (!late) await page.waitForFunction(() => '__moduleIn' in window);
+  await mic.click();
+  await page.waitForFunction(() => (window as unknown as VoiceWindow).__voice);
+}
+
+const server = (page: Page, event: object) => page.evaluate((e) => (window as unknown as VoiceWindow).__voice!.server(e), event);
+
+const sentFrames = (page: Page) => page.evaluate(() => (window as unknown as VoiceWindow).__voice!.sent.length);
+
+/** How many samples are missing between one sent sample and the next, where any are; below 0 where some come again. */
+async function jumps(page: Page, fromFrame: number): Promise<number[]> {
+  const sent = await page.evaluate((from) => (window as unknown as VoiceWindow).__voice!.sent.slice(from).flat(), fromFrame);
+  return sent.slice(1).flatMap((v, i) => {
+    const jump = ((((v - sent[i] - 1 + NUMBERS / 2) % NUMBERS) + NUMBERS) % NUMBERS) - NUMBERS / 2;
+    return jump === 0 ? [] : [jump];
+  });
+}
+
+/** The page does nothing else for 400 ms, and then lives on until what was said meanwhile has been sent. */
+async function keepBusy(page: Page): Promise<void> {
+  const before = await page.evaluate(() => {
+    const until = performance.now() + 400;
+    while (performance.now() < until) {
+      // The page is busy.
+    }
+    return (window as unknown as VoiceWindow).__voice!.sent.length;
+  });
+  await expect.poll(() => sentFrames(page)).toBeGreaterThan(before + 10);
+}
+
+test('a busy page loses nothing the person says', async ({ page }) => {
+  test.setTimeout(60_000);
+  const cspViolations: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) cspViolations.push(message.text());
+  });
+  await dictate(page, { late: false });
+  await expect.poll(() => sentFrames(page), { message: 'the microphone is sent' }).toBeGreaterThan(5);
+  await keepBusy(page);
+  expect(await jumps(page, 0)).toEqual([]);
+  expect(cspViolations, 'no Content-Security-Policy violations').toEqual([]);
+});
+
+test('with the microphone module late it starts without it and goes on without it, repeating and reordering nothing', async ({ page }) => {
+  test.setTimeout(60_000);
+  await dictate(page, { late: true });
+  await expect.poll(() => sentFrames(page), { message: 'the microphone is sent before the module is there' }).toBeGreaterThan(5);
+  await page.evaluate(() => (window as unknown as { __letModuleIn(): void }).__letModuleIn());
+  const whenLetIn = await sentFrames(page);
+  await expect.poll(() => sentFrames(page)).toBeGreaterThan(whenLetIn + 20);
+  await keepBusy(page);
+  expect((await jumps(page, 0)).filter((missing) => missing < 0), 'samples sent again or out of order').toEqual([]);
+});
+
+test('words go in at the cursor while the person types, and undo takes them out again', async ({ page }) => {
+  test.setTimeout(60_000);
+  await dictate(page, { late: false });
+  const box = page.getByTestId('chat-input').first();
+  const caret = () => box.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]);
+
+  await box.click();
+  await page.keyboard.type('Plan:');
+  await server(page, { type: 'partial', text: 'call jon' });
+  await expect(box).toHaveValue('Plan: call jon');
+  expect(await caret()).toEqual([14, 14]);
+
+  // Typing before the words leaves the caret there while they change.
+  await page.keyboard.press('Home');
+  await page.keyboard.type('My ');
+  await server(page, { type: 'final', text: 'Call John.' });
+  await expect(box).toHaveValue('My Plan: Call John.');
+  expect(await caret()).toEqual([3, 3]);
+
+  await page.getByTestId('dictate-button').first().click();
+  await server(page, { type: 'done', reason: 'stopped' });
+  await expect(page.getByTestId('dictation-bar')).toHaveCount(0);
+  await expect(box).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(box).toHaveValue('My Plan:');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(box).toHaveValue('My Plan: Call John.');
+});
+
+test('Escape takes the words out and leaves what was selected and typed', async ({ page }) => {
+  test.setTimeout(60_000);
+  await dictate(page, { late: false });
+  const box = page.getByTestId('chat-input').first();
+  await box.click();
+  await page.keyboard.type('keep this');
+  await server(page, { type: 'final', text: 'And that.' });
+  await expect(box).toHaveValue('keep this And that.');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveValue('keep this');
+  await expect(page.getByTestId('dictation-bar')).toHaveCount(0);
+});
+
+test('Send while recording waits for the last words, then sends them', async ({ page }) => {
+  test.setTimeout(60_000);
+  await dictate(page, { late: false });
+  const box = page.getByTestId('chat-input').first();
+  await server(page, { type: 'partial', text: 'say hello to' });
+  await expect(box).toHaveValue('say hello to');
+  await page.getByTestId('send-button').first().click();
+  await expect(page.getByTestId('send-button').first()).toHaveAccessibleName(/Waiting for your last words/);
+  await expect(box).toHaveValue('say hello to');
+  await server(page, { type: 'final', text: 'Say hello to Priya.' });
+  await server(page, { type: 'done', reason: 'stopped' });
+  await expect(page.getByText('Say hello to Priya.').first()).toBeVisible();
+  await expect(page.getByTestId('dictation-bar')).toHaveCount(0);
+});
+
+test('in a chat whose machine is offline: dictation needs none', async ({ page }) => {
+  test.setTimeout(60_000);
+  await dictate(page, { late: false, at: '/c/shop-chat-tax-rates', overlays: ['daemons-offline'] });
+  const box = page.getByTestId('chat-input').first();
+  await server(page, { type: 'final', text: 'Try the tests again.' });
+  await expect(box).toHaveValue('Try the tests again.');
+});
+
+test('a call can still be started beside it, and takes the microphone from a dictation', async ({ page }) => {
+  test.setTimeout(60_000);
+  await dictate(page, { late: false });
+  await server(page, { type: 'final', text: 'Half a thought.' });
+  await page.getByRole('button', { name: /start a voice call/i }).first().click();
+  await expect(page.getByTestId('voice-call-bar')).toBeVisible();
+  await expect(page.getByTestId('dictation-bar')).toHaveCount(0);
+  await expect(page.getByTestId('dictate-button')).toHaveCount(0);
+  await page.getByTestId('voice-hang-up').click();
+  await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+  // The call has a chat of its own; the words wait in the draft they were spoken into.
+  await page.getByRole('link', { name: /new chat/i }).or(page.getByRole('button', { name: /new chat/i })).first().click();
+  await expect(page.getByTestId('chat-input').first()).toHaveValue('Half a thought.');
+});

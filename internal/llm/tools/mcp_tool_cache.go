@@ -36,6 +36,9 @@ type MCPToolsSource string
 const (
 	// MCPToolsLive: a listing succeeded for this request.
 	MCPToolsLive MCPToolsSource = "live"
+	// MCPToolsReused: an earlier turn's complete listing was served without
+	// asking the machine (mcp_tool_reuse.go).
+	MCPToolsReused MCPToolsSource = "reused"
 	// MCPToolsStale: the listing failed and the last successful one was served.
 	MCPToolsStale MCPToolsSource = "stale-last-known-good"
 	// MCPToolsNone: the listing failed and there was nothing to fall back on.
@@ -55,12 +58,20 @@ type MCPListIdentity interface {
 type mcpToolCacheKey struct {
 	scope    string
 	identity string
+	// machine and org are the turn's (MCPReuseKey), so a list never stands in
+	// for another machine's or another org's; "" where no machine is told
+	// apart (GetMCPToolSet).
+	machine string
+	org     string
 }
 
 type mcpToolCacheEntry struct {
 	key   mcpToolCacheKey
 	tools map[string][]mcp.Tool
 	at    time.Time
+	// reusable is what a complete listing was made under; nil for one that
+	// only stands in for a listing that failed.
+	reusable *MCPReuseKey
 }
 
 // MCPToolCache is safe for concurrent use. It stores the raw per-server
@@ -91,15 +102,25 @@ func newMCPToolCache(ttl time.Duration, limit int, now func() time.Time) *MCPToo
 
 // put records a successful listing, replacing whatever the key held.
 func (c *MCPToolCache) put(key mcpToolCacheKey, serverTools map[string][]mcp.Tool) {
+	c.store(key, serverTools, nil)
+}
+
+// keep records a complete listing made under k, to be served under k without
+// asking the machine (reuse).
+func (c *MCPToolCache) keep(key mcpToolCacheKey, serverTools map[string][]mcp.Tool, k MCPReuseKey) {
+	c.store(key, serverTools, &k)
+}
+
+func (c *MCPToolCache) store(key mcpToolCacheKey, serverTools map[string][]mcp.Tool, reusable *MCPReuseKey) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if el, ok := c.index[key]; ok {
 		entry := el.Value.(*mcpToolCacheEntry)
-		entry.tools, entry.at = serverTools, c.now()
+		entry.tools, entry.at, entry.reusable = serverTools, c.now(), reusable
 		c.lru.MoveToFront(el)
 		return
 	}
-	c.index[key] = c.lru.PushFront(&mcpToolCacheEntry{key: key, tools: serverTools, at: c.now()})
+	c.index[key] = c.lru.PushFront(&mcpToolCacheEntry{key: key, tools: serverTools, at: c.now(), reusable: reusable})
 	for c.lru.Len() > c.limit {
 		oldest := c.lru.Back()
 		c.lru.Remove(oldest)
@@ -125,6 +146,23 @@ func (c *MCPToolCache) get(key mcpToolCacheKey) (map[string][]mcp.Tool, time.Dur
 	}
 	c.lru.MoveToFront(el)
 	return entry.tools, age, true
+}
+
+// reuse returns the listing kept for key under k while it is younger than
+// mcpToolReuse.
+func (c *MCPToolCache) reuse(key mcpToolCacheKey, k MCPReuseKey) (map[string][]mcp.Tool, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	el, ok := c.index[key]
+	if !ok {
+		return nil, false
+	}
+	entry := el.Value.(*mcpToolCacheEntry)
+	if entry.reusable == nil || !entry.reusable.equal(k) || c.now().Sub(entry.at) >= mcpToolReuse {
+		return nil, false
+	}
+	c.lru.MoveToFront(el)
+	return entry.tools, true
 }
 
 func (c *MCPToolCache) len() int {

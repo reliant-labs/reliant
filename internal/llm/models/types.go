@@ -289,8 +289,8 @@ type ModelDefinition struct {
 	// DefaultCompactionThreshold is an OPTIONAL per-model override for the token
 	// count at which context compaction triggers. When unset (the norm), the
 	// threshold is DERIVED from max_context_window via
-	// CompactionThresholdFraction (0.85 × window) — see
-	// CompactionThresholdForDefinition. Set this only as an escape hatch for a
+	// CompactionThresholdFraction (0.85 × window), at most
+	// DefaultCompactionThresholdCap — see CompactionThresholdForDefinition. Set this only as an escape hatch for a
 	// specific model; the built-in models leave it unset and rely on the
 	// derivation. Pointer type so we can distinguish "not set" from zero.
 	//

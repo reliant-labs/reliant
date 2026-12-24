@@ -16,7 +16,7 @@ const attach = vi.fn();
 function Harness() {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [input, setInput] = useState("before after");
-  useLongPaste({ textarea: ref, input, setInput, attach, disabled: false });
+  useLongPaste({ textarea: ref, setInput, attach, disabled: false });
   return (
     <>
       <textarea aria-label="Composer" ref={ref} value={input} onChange={(e) => setInput(e.target.value)} />

@@ -20,3 +20,21 @@ type Runtime interface {
 	ProjectCallTool(session, projectPath, serverName, toolName string, arguments map[string]interface{}) (*ToolResult, error)
 	CallTool(session, serverName, toolName string, arguments map[string]interface{}) (*ToolResult, error)
 }
+
+// ListReport says which servers a listing asked, by how each answered. A
+// listing leaves out the tools of a server that could not list them, so the
+// tools alone do not say whether they are all there.
+type ListReport struct {
+	// Answered are the servers that listed their tools, however many.
+	Answered []string
+	// Failed are the servers that could not: still starting, or failed to
+	// start. A machine reports the ones other projects' servers failed on too.
+	Failed []string
+}
+
+// ToolsChangedSettingKey is the user-level setting stamped whenever one of the
+// user's MCP servers is started, stopped or restarted from Settings. A list of
+// their servers' tools made under an older stamp is not reused: a restart can
+// change what a server offers with its config unchanged. It is the user's, not
+// a project's, because projects share one process per server name.
+const ToolsChangedSettingKey = "mcp.tools_changed_at"

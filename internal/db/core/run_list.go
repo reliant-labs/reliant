@@ -76,8 +76,12 @@ type RunListFilters struct {
 	After         *RunCursor
 	// ParentChatID narrows to runs an agent started from this chat.
 	ParentChatID *string
-	// ByLastActive orders by most recent activity instead of start time. A
-	// keyset cursor only encodes start time, so it cannot be combined with After.
+	// ByLastActive orders by most recent activity instead of start time: the
+	// later of the chat's last_active and its root workflow's last start,
+	// stop or completion (store.runRowsSQL's activity_at), which is not
+	// RunListItem.LastActivityAt (that also counts the newest message, read
+	// for a page's rows only). A keyset cursor only encodes start time, so it
+	// cannot be combined with After.
 	ByLastActive    bool
 	IncludeArchived bool
 	Limit           int
@@ -92,9 +96,19 @@ type RunListItem struct {
 	ProjectID    string
 	WorkflowName string
 	CreatedAt    time.Time
-	LastActive   time.Time
-	CompletedAt  *time.Time
-	Outcome      string
+	// LastActive is chats.last_active, which only a rename or a state change
+	// (archive, restore) writes: for a chat in use it is often its creation.
+	// LastActivityAt is when the run was last active.
+	LastActive time.Time
+	// LastActivityAt is the latest of LastActive, the root workflow's last
+	// start, stop or completion, and the chat's newest message. Set by
+	// ListRuns only; zero from the other run reads.
+	LastActivityAt time.Time
+	CompletedAt    *time.Time
+	// FailureDetail is why the root workflow failed, as recorded on it
+	// (workflows.failure_detail); "" when none was.
+	FailureDetail string
+	Outcome       string
 	// RunOutcome is the root workflow's Workflow.RunOutcome, "" when unset.
 	RunOutcome string
 
