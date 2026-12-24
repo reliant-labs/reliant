@@ -41,7 +41,9 @@ import (
 // binary), or the main thread is stuck in a start, the exec is made as it was
 // before: from another thread, without the pipe. The pipe hangs up then, which
 // ends every init. The signal ends those the main thread forked as well; one
-// that a start forked on the very thread that makes the exec gets none.
+// that a start forked on the very thread that makes the exec gets none. An init
+// already handed over by then reaches the next image as an exited command: its
+// owner reads the rest of its output and that it was killed.
 
 // kindSandboxInit in Handoff.Kinds says the image that wrote it keeps the
 // inits it is handed alive. It is no kind of process: an init is handed over
@@ -147,6 +149,17 @@ func onStartThread(f func()) bool {
 		starter.stuck.Store(true)
 		return false
 	}
+}
+
+// startThreadFree waits for the main thread to come free, and reports false
+// when it does not.
+func startThreadFree() bool { return onStartThread(func() {}) }
+
+// setInitsStay says whether the swap under way ends the inits (CanHandOver).
+func setInitsStay(v bool) {
+	inits.mu.Lock()
+	defer inits.mu.Unlock()
+	inits.staying = v
 }
 
 // StartInit is cmd.Start for a sandbox init (credsandbox.Start calls it). When

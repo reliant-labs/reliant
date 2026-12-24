@@ -43,6 +43,8 @@ func init() {
 type oneInit struct {
 	child *Child
 	could []bool
+	// then runs once the init is handed off.
+	then func()
 }
 
 func (o *oneInit) HandOff(bool) ([]Process, func()) {
@@ -56,6 +58,9 @@ func (o *oneInit) HandOff(bool) ([]Process, func()) {
 	}
 	p, _ := o.child.Freeze()
 	p.Kind, p.ID = KindBackground, "init"
+	if o.then != nil {
+		o.then()
+	}
 	return []Process{p}, func() { o.child = o.child.Thaw(&buffer{}, &buffer{}) }
 }
 
@@ -80,11 +85,17 @@ func initsImage() {
 	owner.child = start()
 	stray := start()
 	pids := fmt.Sprintf("%d %d", owner.child.PID(), stray.PID())
-	if os.Getenv("HOTSWAP_TEST_STUCK") != "" {
+	stick := func() {
 		startWait = 50 * time.Millisecond
 		entered := make(chan struct{})
 		go onStartThread(func() { close(entered); select {} })
 		<-entered
+	}
+	switch os.Getenv("HOTSWAP_TEST_STUCK") {
+	case "late":
+		owner.then = stick
+	case "early":
+		stick()
 		late := start()
 		if CanHandOver(late.PID()) {
 			dieIf(fmt.Errorf("an init started off the main thread is said to cross"))
@@ -141,10 +152,19 @@ func TestAnInitNobodyHandsOverIsEnded(t *testing.T) {
 // A start that never returns does not hold the swap back: the exec is made
 // without the main thread, and every init ends, as before inits could cross.
 func TestAStuckStartDoesNotBlockTheSwap(t *testing.T) {
-	r := runInits(t, "HOTSWAP_TEST_STUCK=1")
+	r := runInits(t, "HOTSWAP_TEST_STUCK=early")
 	require.True(t, r.Swapped)
 	require.Zero(t, r.Taken)
 	require.Equal(t, map[string]bool{"owned": false, "stray": false, "late": false}, r.Alive)
+}
+
+// Nor does one that gets stuck once the owners have handed over: the next
+// image gets the init, ended.
+func TestAStartStuckDuringTheHandOffDoesNotBlockTheSwap(t *testing.T) {
+	r := runInits(t, "HOTSWAP_TEST_STUCK=late")
+	require.True(t, r.Swapped)
+	require.Equal(t, 1, r.Taken)
+	require.Equal(t, map[string]bool{"owned": false, "stray": false}, r.Alive)
 }
 
 // A revert to a binary that does not say it keeps inits is given none.

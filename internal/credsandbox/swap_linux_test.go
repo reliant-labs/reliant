@@ -60,9 +60,33 @@ func init() {
 
 // swapChild is one command of the stand-in daemon.
 type swapChild struct {
-	child *hotswap.Child
+	child *hotswap.Child // nil once it is known to be over
 	out   *swapOutput
+	code  int
 }
+
+// wait is the command's exit code.
+func (c *swapChild) wait() int {
+	if c.child != nil {
+		var ee *exec.ExitError
+		if err := c.child.Wait(); errors.As(err, &ee) {
+			c.code = ee.ExitCode()
+		} else if err != nil {
+			c.code = -100
+		}
+		c.child = nil
+	}
+	return c.code
+}
+
+// swapEnded is a command that was over before an exec: the stand-in keeps its
+// result in a file, as the daemon does in its journal.
+type swapEnded struct {
+	Out  string
+	Code int
+}
+
+const swapEndedEnv = "CREDSANDBOX_TEST_SWAP_ENDED"
 
 type swapOutput struct {
 	mu sync.Mutex
@@ -87,15 +111,25 @@ type swapOwner struct{ byID map[string]*swapChild }
 func (o *swapOwner) HandOff(canTake bool) (procs []hotswap.Process, takeBack func()) {
 	var frozen []*swapChild
 	for id, c := range o.byID {
-		if !canTake || !hotswap.CanHandOver(c.child.PID()) {
+		if c.child == nil || !canTake || !hotswap.CanHandOver(c.child.PID()) {
 			continue
 		}
-		if p, ok := c.child.Freeze(); ok {
+		if p, ok := c.child.Freeze(); !ok {
+			c.wait()
+		} else {
 			p.Kind, p.ID = hotswap.KindBackground, id
 			p.Meta, _ = json.Marshal(c.out.String())
 			procs, frozen = append(procs, p), append(frozen, c)
 		}
 	}
+	ended := map[string]swapEnded{}
+	for id, c := range o.byID {
+		if c.child == nil {
+			ended[id] = swapEnded{c.out.String(), c.code}
+		}
+	}
+	b, _ := json.Marshal(ended)
+	_ = os.WriteFile(os.Getenv(swapEndedEnv), b, 0o600)
 	return procs, func() {
 		for _, c := range frozen {
 			c.child = c.child.Thaw(c.out, c.out)
@@ -135,7 +169,32 @@ func swapImage() {
 		die(err)
 		o.byID[p.ID] = c
 	}
+	if b, err := os.ReadFile(os.Getenv(swapEndedEnv)); err == nil {
+		var ended map[string]swapEnded
+		die(json.Unmarshal(b, &ended))
+		for id, e := range ended {
+			c := &swapChild{out: &swapOutput{}, code: e.Code}
+			_, _ = c.out.Write([]byte(e.Out))
+			o.byID[id] = c
+		}
+	}
 	fmt.Println("image", os.Getenv(swapImageEnv))
+
+	sandboxed := func(script, without string) *exec.Cmd {
+		cmd := exec.Command("bash", "-c", script)
+		cmd.Dir = os.Getenv("CREDSANDBOX_TEST_DIR")
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), withoutEnv + "=" + without}
+		return cmd
+	}
+	begin := func(cmd *exec.Cmd) *swapChild {
+		pipes, err := hotswap.Attach(cmd)
+		die(err)
+		die(Start(cmd))
+		Release(cmd)
+		c := &swapChild{out: &swapOutput{}}
+		c.child = pipes.Watch(cmd, c.out, c.out, 10*time.Second)
+		return c
+	}
 
 	in := bufio.NewReader(os.Stdin)
 	for {
@@ -145,36 +204,42 @@ func swapImage() {
 		}
 		verb, rest, _ := strings.Cut(strings.TrimSpace(line), " ")
 		switch verb {
+		case "burst": // <n> <hidden file>: n sandboxed commands, started at once
+			f := strings.Fields(rest)
+			n, err := strconv.Atoi(f[0])
+			die(err)
+			ids, children := make([]string, n), make([]*swapChild, n)
+			var wg sync.WaitGroup
+			for i := range n {
+				ids[i] = "burst" + strconv.Itoa(i)
+				wg.Go(func() {
+					cmd := sandboxed(`while [ ! -e stop ]; do sleep 0.01; done; exit 9`, "-")
+					if refusal := Apply(cmd, self, Plan{Hide: []string{f[1]}}); refusal != "" {
+						die(errors.New(refusal))
+					}
+					children[i] = begin(cmd)
+				})
+			}
+			wg.Wait()
+			for i, id := range ids {
+				o.byID[id] = children[i]
+			}
+			fmt.Println(strings.Join(ids, " "))
 		case "start", "plain": // <id> <without> <hidden file> <script>
 			f := strings.SplitN(rest, " ", 4)
-			cmd := exec.Command("bash", "-c", f[3])
-			cmd.Dir = os.Getenv("CREDSANDBOX_TEST_DIR")
-			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), withoutEnv + "=" + f[1]}
+			cmd := sandboxed(f[3], f[1])
 			if verb == "start" {
 				if refusal := Apply(cmd, self, Plan{Hide: []string{f[2]}}); refusal != "" {
 					die(errors.New(refusal))
 				}
 			}
-			pipes, err := hotswap.Attach(cmd)
-			die(err)
-			die(Start(cmd))
-			Release(cmd)
-			c := &swapChild{out: &swapOutput{}}
-			c.child = pipes.Watch(cmd, c.out, c.out, 10*time.Second)
-			o.byID[f[0]] = c
+			o.byID[f[0]] = begin(cmd)
 			fmt.Println(cmd.Process.Pid)
 		case "output":
 			b, _ := json.Marshal(o.byID[rest].out.String())
 			fmt.Println(string(b))
 		case "wait":
-			code := 0
-			var ee *exec.ExitError
-			if err := o.byID[rest].child.Wait(); errors.As(err, &ee) {
-				code = ee.ExitCode()
-			} else if err != nil {
-				code = -100
-			}
-			fmt.Println(code)
+			fmt.Println(o.byID[rest].wait())
 		case "swap", "revert", "failed":
 			do, path := hotswap.SwapExec, self
 			if verb == "revert" {
@@ -216,7 +281,7 @@ func startStandIn(t *testing.T) *standIn {
 	require.NoError(t, os.MkdirAll(filepath.Dir(d.hidden), 0o700))
 	require.NoError(t, os.WriteFile(d.hidden, []byte("secret"), 0o600))
 	d.cmd = exec.Command(selfPath(t))
-	d.cmd.Env = []string{swapImageEnv + "=1", "CREDSANDBOX_TEST_DIR=" + d.dir, "PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")} //nolint:forbidigo // the test's own PATH for the command under test
+	d.cmd.Env = []string{swapImageEnv + "=1", swapEndedEnv + "=" + filepath.Join(t.TempDir(), "ended.json"), "CREDSANDBOX_TEST_DIR=" + d.dir, "PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")} //nolint:forbidigo // the test's own PATH for the command under test
 	d.cmd.Stderr = os.Stderr
 	in, err := d.cmd.StdinPipe()
 	require.NoError(t, err)
@@ -326,6 +391,47 @@ func TestSandbox_ACommandCrossesASwap(t *testing.T) {
 			}
 			assert.Equal(t, "end "+strconv.Itoa(n), lines[n+2])
 		})
+	}
+}
+
+// Many at once, started at once, cross the same execs: each keeps its process,
+// its own output and its own exit code, those that end right at the exec too.
+func TestSandbox_ManyCommandsCrossASwapTogether(t *testing.T) {
+	testkit.Slow(t, "execs a stand-in daemon several times")
+	d := startStandIn(t)
+	const n = 12
+	var started []swapInit
+	for i := range n {
+		id := "c" + strconv.Itoa(i)
+		// Every other one ends by itself, somewhere around the execs.
+		until := "[ ! -e stop ]"
+		if i%2 == 1 {
+			until = fmt.Sprintf("[ $i -lt %d ]", 5+3*i)
+		}
+		started = append(started, d.start("start", id, "-",
+			fmt.Sprintf(`i=0; while %s; do i=$((i+1)); echo "%s line $i"; sleep 0.01; done; echo "end $i"; exit %d`, until, id, 10+i)))
+	}
+	d.waitOutput("c0", "c0 line 5\n")
+	ids := strings.Fields(d.ask("burst 8 %s", d.hidden))
+	require.Len(t, ids, 8)
+	for _, how := range []string{"swap", "failed", "revert", "swap"} {
+		d.replace(how)
+		for i := 0; i < n; i += 2 {
+			require.True(t, procAlive(started[i].pid, started[i].ticks), "%s did not survive: %s", started[i].id, how)
+		}
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(d.dir, "stop"), nil, 0o600))
+	for i, c := range started {
+		require.Equal(t, strconv.Itoa(10+i), d.ask("wait %s", c.id), c.id)
+		lines := strings.Split(strings.TrimSpace(d.output(c.id)), "\n")
+		last := len(lines) - 1
+		for j, line := range lines[:last] {
+			require.Equal(t, fmt.Sprintf("%s line %d", c.id, j+1), line)
+		}
+		require.Equal(t, "end "+strconv.Itoa(last), lines[last])
+	}
+	for _, id := range ids {
+		require.Equal(t, "9", d.ask("wait %s", id), id)
 	}
 }
 

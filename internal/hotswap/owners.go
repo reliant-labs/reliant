@@ -20,7 +20,7 @@ type Owner interface {
 	// nothing more. With canTake false the next image does not take them: the
 	// owner returns none, and ends what cannot outlive the exec; so it does
 	// with a process CanHandOver refuses. takeBack undoes it when the exec
-	// failed and this image runs on, or before a second HandOff.
+	// failed and this image runs on.
 	HandOff(canTake bool) (procs []Process, takeBack func())
 }
 
@@ -66,27 +66,9 @@ func takes() []string { return append(slices.Clone(kinds), kindSandboxInit) }
 func swap(path string, argv, env []string, version int, next []string) error {
 	owners.mu.Lock()
 	defer owners.mu.Unlock()
-	if version != 0 && slices.Contains(next, kindSandboxInit) && starter.running.Load() {
-		err := handOver(path, argv, env, version, next, true)
-		if !errors.Is(err, errStartThreadBusy) {
-			return err
-		}
-		logging.Warn("A command start is stuck, so the credentials-none commands are stopped for the update")
-	}
-	return handOver(path, argv, env, version, next, false)
-}
-
-// handOver collects the owners' processes and execs path with them, keeping
-// the sandbox inits alive or not. When it returns, the exec failed, and every
-// owner has its processes back.
-func handOver(path string, argv, env []string, version int, next []string, keepInits bool) error {
-	setStaying := func(v bool) {
-		inits.mu.Lock()
-		inits.staying = v
-		inits.mu.Unlock()
-	}
-	setStaying(!keepInits)
-	defer setStaying(false)
+	keepInits := version != 0 && slices.Contains(next, kindSandboxInit) && startThreadFree()
+	setInitsStay(!keepInits)
+	defer setInitsStay(false)
 	h := &Handoff{Version: version, Kinds: takes(), Processes: Remaining()}
 	for _, kind := range kinds {
 		o := owners.byKind[kind]
@@ -99,12 +81,16 @@ func handOver(path string, argv, env []string, version int, next []string, keepI
 		}
 		h.Processes = append(h.Processes, procs...)
 	}
-	logging.Info("Replacing the daemon's image", "path", path, "processes_handed_over", len(h.Processes))
-	switch {
-	case version == 0:
+	logging.Info("Replacing the daemon's image", "path", path, "processes_handed_over", len(h.Processes), "credentials_none_cross", keepInits)
+	if version == 0 {
 		return execPlain(path, argv, env)
-	case keepInits:
-		return execKeepingInits(path, argv, env, h)
+	}
+	if keepInits {
+		err := execKeepingInits(path, argv, env, h)
+		if !errors.Is(err, errStartThreadBusy) {
+			return err
+		}
+		logging.Warn("A command start is stuck: the credentials-none commands handed over end with this image")
 	}
 	return Exec(path, argv, env, h)
 }
