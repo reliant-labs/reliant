@@ -286,6 +286,9 @@ func (d *Daemon) Apply(ctx context.Context, req ApplyRequest) error {
 	}); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err // told to stop as the drain ended: nothing is swapped
+	}
 	s := &swap{shutdown: req.Shutdown, placed: make(chan struct{}), tornDown: make(chan struct{}), done: make(chan struct{})}
 	d.mu.Lock()
 	d.swap = s

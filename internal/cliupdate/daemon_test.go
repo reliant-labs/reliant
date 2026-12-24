@@ -197,6 +197,42 @@ func TestDaemonApplyShutsDownWithTheNewBinaryInPlace(t *testing.T) {
 	require.NoError(t, d.ExecPending(), "nothing is armed any more")
 }
 
+// A daemon told to stop as its drain ends installs nothing.
+func TestDaemonApplyStoppedAtTheDrainsEnd(t *testing.T) {
+	plainHost(t)
+	d, _ := testDaemon(t, "v1.26.0", true, selfOwnedInstall)
+	_, err := d.Stage(context.Background())
+	require.NoError(t, err)
+	d.installPending = func() error { t.Error("installed"); return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	require.ErrorIs(t, d.Apply(ctx, ApplyRequest{
+		Drain: func(context.Context, time.Time) (int, error) { cancel(); return 0, nil },
+	}), context.Canceled)
+}
+
+// A stop while the binary is being put in place waits for that to end.
+func TestDaemonSettleWaitsForTheBinary(t *testing.T) {
+	plainHost(t)
+	d, _ := testDaemon(t, "v1.26.0", true, selfOwnedInstall)
+	d.Settle() // nothing under way
+	_, err := d.Stage(context.Background())
+	require.NoError(t, err)
+	placing, place := make(chan struct{}), make(chan struct{})
+	d.installPending = func() error { close(placing); <-place; return errors.New("disk full") }
+	applied, settled := make(chan error, 1), make(chan struct{})
+	go func() { applied <- d.Apply(context.Background(), ApplyRequest{}) }()
+	testkit.Receive(t, "the install", placing)
+	go func() { d.Settle(); close(settled) }()
+	select {
+	case <-settled:
+		t.Fatal("did not wait")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(place)
+	testkit.Receive(t, "Settle's end", settled)
+	require.Error(t, testkit.Receive(t, "Apply's end", applied))
+}
+
 // A binary that cannot be put in place never stops the runtime.
 func TestDaemonApplyKeepsServingWhenTheBinaryCannotBePlaced(t *testing.T) {
 	plainHost(t)
