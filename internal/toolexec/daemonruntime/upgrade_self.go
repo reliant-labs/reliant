@@ -598,13 +598,14 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 			continue
 		}
 		drainFor, detail := quietDrain, "installing "+version+": new tool calls are refused and sent again after the restart"
-		if kind == installOverdue {
+		switch kind {
+		case installOverdue:
 			drainFor = overdueDrain
 			detail = fmt.Sprintf("installing %s: no moment to install came within %s, so new tool calls are refused and sent again after the restart while the running ones finish (up to %s; none is interrupted)",
 				version, d.host.AutoUpdateWithin, drainFor)
 			logging.InfoContext(ctx, logPrefix+" Auto-update: no quiet moment within the bound; installing while busy, letting running tool calls finish",
 				"version", version, "within", d.host.AutoUpdateWithin.String(), "running", d.runningWork(), "drain", drainFor.String())
-		} else if kind == installReady {
+		case installReady:
 			logging.InfoContext(ctx, logPrefix+" Auto-update: installing now; everything running goes on across it",
 				"version", version, "running", d.runningWork())
 		}

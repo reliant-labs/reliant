@@ -538,7 +538,7 @@ func TestAStopDuringAnInstallIsKept(t *testing.T) {
 			code := d.waitExit()
 			replaced := strings.Contains(d.logs(), "Replacing the daemon's image")
 			t.Logf("exit code %d, image replaced: %t", code, replaced)
-			if code != 0 && !(code == -1 && replaced) {
+			if clean, killed := code == 0, code == -1 && replaced; !clean && !killed {
 				t.Fatalf("the daemon exited %d", code)
 			}
 			if code == 0 {
