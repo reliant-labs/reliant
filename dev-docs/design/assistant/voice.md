@@ -227,6 +227,10 @@ shown during a call or when the server has no dictation.
   still being recognised change in place; words the person has edited are theirs.
 - **Cancel** (or Escape) takes out only the dictated words. Undo and redo do the
   same after a stop, until the text is changed by hand.
+- **The row under the text has two controls** while a dictation is on: Done, the
+  mic's own button with a check mark, which keeps the words, and Send (Queue
+  while the agent runs). The agent's Stop and a phone chat's Call again come
+  back when it is over.
 - **Send while recording** stops, waits for the last words (3 s at most, usually
   well under one) and sends. A second press sends at once.
 - **It stops** when the person leaves the chat or page, starts a call, or
