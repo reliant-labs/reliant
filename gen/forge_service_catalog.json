@@ -51321,6 +51321,11 @@
               "kind": "message",
               "type_name": "reliant.v1.MCPServerAttention",
               "optional": true
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.MCPServerAttention": [

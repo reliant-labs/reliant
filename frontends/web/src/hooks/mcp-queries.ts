@@ -171,6 +171,7 @@ function serverFromProto(proto: ProtoMCPServer): MCPServer {
     promptsEnabled: proto.promptsEnabled,
     lastError: proto.lastError || undefined,
     recommendedName: proto.recommendedName || undefined,
+    daemonId: proto.daemonId || undefined,
     attention: proto.attention
       ? {
           severity: proto.attention.severity,
