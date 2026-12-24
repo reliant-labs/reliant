@@ -132,6 +132,7 @@ import { machineDisplayName, type NameableMachine } from "@/lib/machineName";
 import { MachineAccess, activeGrantCounts, appCountLabel, useConnectors } from "./machineAccess";
 import { useMakeDefaultMachine } from "@/hooks/useMakeDefaultMachine";
 import { useMachineOrgs } from "@/hooks/useMachineOrgs";
+import { DAEMON_PREVIEW_READ } from "@/hooks/useActiveDaemonPreviewTemplate";
 import { machineSettingsPath, settingsPath } from "@/lib/paths";
 // The overage formatter, shared with the billing purchase grid so the two
 // surfaces cannot disagree about how a rate is written.
@@ -1453,8 +1454,13 @@ function EnvironmentDetail({
       restartStage ? 2_000 : query.state.data?.daemon?.disk?.state === DaemonDiskState.EXPANDING ? 5_000 : 15_000,
     enabled: needsCloudSpec,
   });
-  const spec = daemonQ.data?.daemon;
-  const workspaceBaseDomain = daemonQ.data?.workspaceBaseDomain ?? "";
+  // Only a cloud machine's: the preview read below fills the same cache entry
+  // for a self-hosted one.
+  const spec = needsCloudSpec ? daemonQ.data?.daemon : undefined;
+  // A self-hosted machine's preview URLs, while its tunnel carries them.
+  const tunnelled = cloud && !!daemon && isExternalDaemon(daemon) && daemon.previewTunnelOpen;
+  const previewQ = useGetDaemon({ daemonId }, { ...DAEMON_PREVIEW_READ, enabled: tunnelled });
+  const workspaceBaseDomain = (needsCloudSpec ? daemonQ : tunnelled ? previewQ : undefined)?.data?.workspaceBaseDomain ?? "";
 
   // This machine's control-plane detail and the one daemon list.
   const refreshMachine = (client: QueryClient) => {

@@ -325,7 +325,7 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 // execChildEnv is exec.run's child environment: the daemon's, constructed for
 // the credentials mode, then the gh shim, then the stored secrets.
 func execChildEnv(ctx context.Context, reqEnv map[string]string, credentials string, secrets *openedSecrets) []string {
-	env := daemonpolicy.ChildEnv(ctx, reqEnv, credentials)
+	env := daemonpolicy.ChildEnv(ctx, machinePreviews.env(reqEnv), credentials)
 	// A chat's command finds the gh shim first on PATH, so a pull request it
 	// opens with `gh pr create` names the chat (internal/ghshim).
 	env = ghshim.Default().Env(env)
@@ -376,7 +376,7 @@ func handleExecBGStart(ctx context.Context, payload []byte) ([]byte, error) {
 		Command:     req.Command,
 		Argv:        req.Argv,
 		WorkingDir:  req.WorkingDir,
-		Env:         req.Env,
+		Env:         machinePreviews.env(req.Env),
 		Credentials: credentials,
 		Writable:    req.SandboxWritable(),
 		// Tag the process with the grant that started it, so a later
@@ -631,6 +631,7 @@ func handleExecBGList(_ context.Context, _ []byte) ([]byte, error) {
 	// Stamp the daemon's control-plane identity so the orchestrator can build
 	// the env-aware proxied preview URL for a detected dev-server port.
 	daemonID := DaemonIdentity()
+	noPreviewLinks := machinePreviews.Unreachable()
 
 	result := make([]*daemon.ProcessInfo, 0, len(processes))
 	for _, p := range processes {
@@ -644,6 +645,7 @@ func handleExecBGList(_ context.Context, _ []byte) ([]byte, error) {
 			EndTime:        live.EndTime,
 			Ports:          shellPortsToDaemon(live.Ports),
 			DaemonID:       daemonID,
+			NoPreviewLinks: noPreviewLinks,
 			WorkingDir:     p.WorkingDir,
 			WorktreeID:     p.WorktreeID,
 			PackageCommand: p.PackageCommand,

@@ -581,9 +581,14 @@ func (x *PreviewTunnelOpen) GetDaemonId() string {
 	return ""
 }
 
-// PreviewTunnelAck accepts a tunnel. Empty: its arrival is the answer.
+// PreviewTunnelAck accepts a tunnel: its arrival is the answer.
 type PreviewTunnelAck struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The machine's preview URL with a literal "{port}" placeholder, while this
+	// gateway can carry its previews. Empty when it cannot (it holds no preview
+	// grant keys, so it refuses every request) and from a gateway that predates
+	// the field: the daemon then advertises no preview links.
+	UrlTemplate   string `protobuf:"bytes,1,opt,name=url_template,json=urlTemplate,proto3" json:"url_template,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -616,6 +621,13 @@ func (x *PreviewTunnelAck) ProtoReflect() protoreflect.Message {
 // Deprecated: Use PreviewTunnelAck.ProtoReflect.Descriptor instead.
 func (*PreviewTunnelAck) Descriptor() ([]byte, []int) {
 	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PreviewTunnelAck) GetUrlTemplate() string {
+	if x != nil {
+		return x.UrlTemplate
+	}
+	return ""
 }
 
 type WhoAmIRequest struct {
@@ -2090,9 +2102,15 @@ type DaemonHeartbeat struct {
 	// The daemon's own cgroup v2: pressure stalls, CPU quota and throttling.
 	// Unset outside cgroup v2 (macOS, Windows, cgroup v1 hosts) and from a
 	// daemon that predates it.
-	CgroupStats   *DaemonCgroupStats `protobuf:"bytes,14,opt,name=cgroup_stats,json=cgroupStats,proto3" json:"cgroup_stats,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CgroupStats *DaemonCgroupStats `protobuf:"bytes,14,opt,name=cgroup_stats,json=cgroupStats,proto3" json:"cgroup_stats,omitempty"`
+	// Whether preview links reach this self-hosted machine now: its preview
+	// tunnel is open and the gateway holding it named a URL
+	// (PreviewTunnelAck.url_template). Only the fact: the URL is always built
+	// server-side, because the app signs in to it. False on a cloud machine,
+	// which needs no tunnel, and from a daemon that predates the field.
+	PreviewTunnelOpen bool `protobuf:"varint,15,opt,name=preview_tunnel_open,json=previewTunnelOpen,proto3" json:"preview_tunnel_open,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *DaemonHeartbeat) Reset() {
@@ -2221,6 +2239,13 @@ func (x *DaemonHeartbeat) GetCgroupStats() *DaemonCgroupStats {
 		return x.CgroupStats
 	}
 	return nil
+}
+
+func (x *DaemonHeartbeat) GetPreviewTunnelOpen() bool {
+	if x != nil {
+		return x.PreviewTunnelOpen
+	}
+	return false
 }
 
 // MachineStats is the whole host's load and memory at one moment: what the
@@ -7480,8 +7505,9 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x04data\x18\x03 \x01(\fH\x00R\x04dataB\a\n" +
 	"\x05frame\"0\n" +
 	"\x11PreviewTunnelOpen\x12\x1b\n" +
-	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\"\x12\n" +
-	"\x10PreviewTunnelAck\"\x0f\n" +
+	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\"5\n" +
+	"\x10PreviewTunnelAck\x12!\n" +
+	"\furl_template\x18\x01 \x01(\tR\vurlTemplate\"\x0f\n" +
 	"\rWhoAmIRequest\"N\n" +
 	"\x0eWhoAmIResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12#\n" +
@@ -7605,7 +7631,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x11ToolResponseMedia\x12\x1b\n" +
 	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x12\n" +
-	"\x04path\x18\x03 \x01(\tR\x04path\"\xb5\x05\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\"\xe5\x05\n" +
 	"\x0fDaemonHeartbeat\x12\x1c\n" +
 	"\ttimestamp\x18\x01 \x01(\x03R\ttimestamp\x12*\n" +
 	"\x11memory_used_bytes\x18\x02 \x01(\x04R\x0fmemoryUsedBytes\x12,\n" +
@@ -7621,7 +7647,8 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\aupgrade\x18\v \x01(\v2\x1f.reliant.v1.DaemonUpgradeStatusR\aupgrade\x12=\n" +
 	"\rmachine_stats\x18\f \x01(\v2\x18.reliant.v1.MachineStatsR\fmachineStats\x12C\n" +
 	"\rprocess_stats\x18\r \x01(\v2\x1e.reliant.v1.DaemonProcessStatsR\fprocessStats\x12@\n" +
-	"\fcgroup_stats\x18\x0e \x01(\v2\x1d.reliant.v1.DaemonCgroupStatsR\vcgroupStats\"\xcf\x05\n" +
+	"\fcgroup_stats\x18\x0e \x01(\v2\x1d.reliant.v1.DaemonCgroupStatsR\vcgroupStats\x12.\n" +
+	"\x13preview_tunnel_open\x18\x0f \x01(\bR\x11previewTunnelOpen\"\xcf\x05\n" +
 	"\fMachineStats\x12\x19\n" +
 	"\x05load1\x18\x01 \x01(\x01H\x00R\x05load1\x88\x01\x01\x12\x19\n" +
 	"\x05load5\x18\x02 \x01(\x01H\x01R\x05load5\x88\x01\x01\x12\x1b\n" +

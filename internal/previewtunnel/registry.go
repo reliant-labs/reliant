@@ -54,6 +54,9 @@ type Config struct {
 	// Grants verifies the preview grant every request carries (grant.go).
 	// No keys refuses every request.
 	Grants GrantConfig
+	// URLTemplate is a machine's preview URL with a literal "{port}"
+	// placeholder, named to its daemon when its tunnel opens. Nil names none.
+	URLTemplate func(daemonID string) string
 	// MaxConnectionAge ends a forwarded connection (an open WebSocket, an
 	// event stream, a slow request) this long after it opened; 0 is
 	// DefaultMaxConnectionAge. A grant is checked when the connection
@@ -186,6 +189,17 @@ func errRevoked(reason string) error {
 	}
 	return svcerr.Unauthenticated("daemon-gateway ended this preview tunnel: " + reason +
 		"; the credential it connected with no longer authenticates")
+}
+
+// URLTemplate is the preview URL to name to daemonID's daemon as it opens a
+// tunnel; "" while this replica could not serve a request through it (no
+// grant keys, or no endpoint for a lookup to find), so the daemon offers no
+// links that lead nowhere.
+func (r *Registry) URLTemplate(daemonID string) string {
+	if r.grants == nil || r.cfg.Endpoint == "" || r.cfg.URLTemplate == nil {
+		return ""
+	}
+	return r.cfg.URLTemplate(daemonID)
 }
 
 // Draining reports whether this replica has begun to drain its tunnels.

@@ -581,6 +581,11 @@ message DaemonInfo {
   // otherwise); tool_calls_running, rollout_id and target_version are not
   // stored and read empty.
   DaemonUpgradeStatus upgrade = 35;
+  // Whether preview links reach this self-hosted machine now, as its
+  // heartbeat last reported (DaemonHeartbeat.preview_tunnel_open). From the
+  // attachment lease like `health`, so it is false while the daemon is
+  // detached. Always false on a cloud machine, whose links need no tunnel.
+  bool preview_tunnel_open = 36;
 }
 
 // DaemonStatus is the SINGLE status vocabulary for a daemon in this registry.

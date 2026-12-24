@@ -26,8 +26,9 @@ export type PreviewURLConfig = Message<"reliant.config.v1.PreviewURLConfig"> & {
    * The fully resolved preview URL for this daemon with a literal "{port}"
    * placeholder, which the control-plane workspace operator injects into the
    * daemon container (built from the proxy's own URL builder, so it cannot
-   * drift from what the gateway serves). Unset — a daemon on the user's own
-   * machine — the URL is the loopback.
+   * drift from what the gateway serves). A self-hosted machine's daemon sets
+   * it in an agent's shell while its preview tunnel is open. Unset, the URL is
+   * the loopback.
    *
    * @generated from field: string url_template = 1;
    */

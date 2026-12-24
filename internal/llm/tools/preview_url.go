@@ -112,6 +112,16 @@ func PreviewURLTemplate(env runenv.Environment, daemonID string) string {
 	if p := previewSettings.Load(); p != nil {
 		cfg = *p
 	}
+	return cfg.URLTemplate(env, daemonID)
+}
+
+// URLTemplate is PreviewURLTemplate built from cfg rather than this process's
+// settings: the gateway, which runs no tools, names a self-hosted machine's
+// URL with it.
+func (cfg PreviewSettings) URLTemplate(env runenv.Environment, daemonID string) string {
+	if daemonID == "" {
+		return ""
+	}
 	// PROXY_HOST wins → path-based routing (local k3d without wildcard DNS).
 	if host := cfg.ProxyHost; host != "" {
 		return fmt.Sprintf("http://%s/proxy/%s/{port}/", host, daemonID)
@@ -172,7 +182,11 @@ func previewURLsForProcess(p *daemon.ProcessInfo) []string {
 			continue
 		}
 		seen[port.Port] = true
-		if url := proxyPreviewURL(env, p.DaemonID, port.Port); url != "" {
+		if url := proxyPreviewURL(env, p.DaemonID, port.Port); url != "" && p.NoPreviewLinks {
+			// A self-hosted machine with no preview tunnel: the proxied
+			// URL would lead nowhere.
+			lines = append(lines, fmt.Sprintf("Preview URL (port %d): http://localhost:%d/ (opens only on the machine it runs on)", port.Port, port.Port))
+		} else if url != "" {
 			lines = append(lines, fmt.Sprintf("Preview URL (port %d): %s", port.Port, url))
 		} else {
 			// Local/in-process daemon: the loopback is the user's own machine.

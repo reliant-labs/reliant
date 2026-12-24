@@ -152,6 +152,9 @@ type Attachments interface {
 	// newer session's.
 	ReleaseDaemonAttachment(ctx context.Context, daemonID string, attachedAt time.Time) error
 	SetDaemonAttachmentPorts(ctx context.Context, daemonID string, ports []uint32) error
+	// SetDaemonAttachmentPreviewTunnel records whether the machine's preview
+	// tunnel is open; a no-op without a lease.
+	SetDaemonAttachmentPreviewTunnel(ctx context.Context, daemonID string, open bool) error
 	SetDaemonAttachmentMemory(ctx context.Context, daemonID string, usedBytes, limitBytes int64, pressure bool) error
 	SetDaemonAttachmentHealth(ctx context.Context, daemonID string, health core.MachineHealth) error
 	// SetDaemonAttachmentUpgrade records the restart a heartbeat reported on
@@ -230,4 +233,7 @@ type PreviewTunnels interface {
 	Disconnect(daemonID, reason string) bool
 	// Draining reports whether the replica has begun to drain its tunnels.
 	Draining() bool
+	// URLTemplate is the preview URL to name to daemonID's daemon; "" when
+	// this replica cannot carry its previews.
+	URLTemplate(daemonID string) string
 }

@@ -2059,7 +2059,7 @@ func (m *MockProjectReconcileRepo) SetRepoForgeAppsCalls() []MockProjectReconcil
 var _ ProjectReconcileRepo = (*MockProjectReconcileRepo)(nil)
 
 // forge:section MockAttachments
-// forge:hash=cc5283f5580d6f01e37897f06c7b5870202b8e371aa67d03dd882a4a40c5e739
+// forge:hash=4a5dbc18fcb9e30d088812fa8ff881ebfe9a170143b24c69faba9a2460df5ec9
 
 // MockAttachments is a test mock for the Attachments interface.
 //
@@ -2070,13 +2070,14 @@ var _ ProjectReconcileRepo = (*MockProjectReconcileRepo)(nil)
 // canonical "MockAttachments.<Method>Func not set" error.
 type MockAttachments struct {
 	contractkit.Recorder
-	RenewDaemonAttachmentFunc        func(context.Context, *core.DaemonAttachment) (bool, error)
-	ReleaseDaemonAttachmentFunc      func(context.Context, string, time.Time) error
-	SetDaemonAttachmentPortsFunc     func(context.Context, string, []uint32) error
-	SetDaemonAttachmentMemoryFunc    func(context.Context, string, int64, int64, bool) error
-	SetDaemonAttachmentHealthFunc    func(context.Context, string, core.MachineHealth) error
-	SetDaemonAttachmentUpgradeFunc   func(context.Context, string, core.DaemonUpgrade) error
-	SetDaemonAttachmentResourcesFunc func(context.Context, string, string) error
+	RenewDaemonAttachmentFunc            func(context.Context, *core.DaemonAttachment) (bool, error)
+	ReleaseDaemonAttachmentFunc          func(context.Context, string, time.Time) error
+	SetDaemonAttachmentPortsFunc         func(context.Context, string, []uint32) error
+	SetDaemonAttachmentPreviewTunnelFunc func(context.Context, string, bool) error
+	SetDaemonAttachmentMemoryFunc        func(context.Context, string, int64, int64, bool) error
+	SetDaemonAttachmentHealthFunc        func(context.Context, string, core.MachineHealth) error
+	SetDaemonAttachmentUpgradeFunc       func(context.Context, string, core.DaemonUpgrade) error
+	SetDaemonAttachmentResourcesFunc     func(context.Context, string, string) error
 }
 
 // RenewDaemonAttachment records the call and delegates to RenewDaemonAttachmentFunc when set.
@@ -2104,6 +2105,15 @@ func (m *MockAttachments) SetDaemonAttachmentPorts(ctx context.Context, daemonID
 		return m.SetDaemonAttachmentPortsFunc(ctx, daemonID, ports)
 	}
 	return contractkit.MockNotSet("MockAttachments", "SetDaemonAttachmentPorts")
+}
+
+// SetDaemonAttachmentPreviewTunnel records the call and delegates to SetDaemonAttachmentPreviewTunnelFunc when set.
+func (m *MockAttachments) SetDaemonAttachmentPreviewTunnel(ctx context.Context, daemonID string, open bool) error {
+	m.Recorder.Record("SetDaemonAttachmentPreviewTunnel", ctx, daemonID, open)
+	if m.SetDaemonAttachmentPreviewTunnelFunc != nil {
+		return m.SetDaemonAttachmentPreviewTunnelFunc(ctx, daemonID, open)
+	}
+	return contractkit.MockNotSet("MockAttachments", "SetDaemonAttachmentPreviewTunnel")
 }
 
 // SetDaemonAttachmentMemory records the call and delegates to SetDaemonAttachmentMemoryFunc when set.
@@ -2201,6 +2211,28 @@ func (m *MockAttachments) SetDaemonAttachmentPortsCalls() []MockAttachmentsSetDa
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.DaemonID, _ = c.Args[1].(string)
 		r.Ports, _ = c.Args[2].([]uint32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAttachmentsSetDaemonAttachmentPreviewTunnelCall is one recorded call of MockAttachments.SetDaemonAttachmentPreviewTunnel, one
+// field per parameter.
+type MockAttachmentsSetDaemonAttachmentPreviewTunnelCall struct {
+	Ctx      context.Context
+	DaemonID string
+	Open     bool
+}
+
+// SetDaemonAttachmentPreviewTunnelCalls returns every recorded SetDaemonAttachmentPreviewTunnel call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetDaemonAttachmentPreviewTunnel").
+func (m *MockAttachments) SetDaemonAttachmentPreviewTunnelCalls() []MockAttachmentsSetDaemonAttachmentPreviewTunnelCall {
+	var out []MockAttachmentsSetDaemonAttachmentPreviewTunnelCall
+	for _, c := range m.Recorder.Calls("SetDaemonAttachmentPreviewTunnel") {
+		var r MockAttachmentsSetDaemonAttachmentPreviewTunnelCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DaemonID, _ = c.Args[1].(string)
+		r.Open, _ = c.Args[2].(bool)
 		out = append(out, r)
 	}
 	return out
@@ -2813,7 +2845,7 @@ func (m *MockFileMemoryImporter) ImportFilesCalls() []MockFileMemoryImporterImpo
 var _ FileMemoryImporter = (*MockFileMemoryImporter)(nil)
 
 // forge:section MockPreviewTunnels
-// forge:hash=93be9d4734b14469b1018cb8e85b637f900ff4179554346944a5a5371d4f184c
+// forge:hash=377f29b24fd89c9517b3bf211b6b58c1ab26dfe04003955ad9a176720ce35dc7
 
 // MockPreviewTunnels is a test mock for the PreviewTunnels interface.
 //
@@ -2824,9 +2856,10 @@ var _ FileMemoryImporter = (*MockFileMemoryImporter)(nil)
 // canonical "MockPreviewTunnels.<Method>Func not set" error.
 type MockPreviewTunnels struct {
 	contractkit.Recorder
-	AttachFunc     func(string, string, net.Conn) (*previewtunnel.Tunnel, error)
-	DisconnectFunc func(string, string) bool
-	DrainingFunc   func() bool
+	AttachFunc      func(string, string, net.Conn) (*previewtunnel.Tunnel, error)
+	DisconnectFunc  func(string, string) bool
+	DrainingFunc    func() bool
+	URLTemplateFunc func(string) string
 }
 
 // Attach records the call and delegates to AttachFunc when set.
@@ -2854,6 +2887,15 @@ func (m *MockPreviewTunnels) Draining() bool {
 		return m.DrainingFunc()
 	}
 	return false
+}
+
+// URLTemplate records the call and delegates to URLTemplateFunc when set.
+func (m *MockPreviewTunnels) URLTemplate(daemonID string) string {
+	m.Recorder.Record("URLTemplate", daemonID)
+	if m.URLTemplateFunc != nil {
+		return m.URLTemplateFunc(daemonID)
+	}
+	return ""
 }
 
 // MockPreviewTunnelsAttachCall is one recorded call of MockPreviewTunnels.Attach, one
@@ -2909,6 +2951,24 @@ func (m *MockPreviewTunnels) DrainingCalls() []MockPreviewTunnelsDrainingCall {
 	var out []MockPreviewTunnelsDrainingCall
 	for range m.Recorder.Calls("Draining") {
 		var r MockPreviewTunnelsDrainingCall
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPreviewTunnelsURLTemplateCall is one recorded call of MockPreviewTunnels.URLTemplate, one
+// field per parameter.
+type MockPreviewTunnelsURLTemplateCall struct {
+	DaemonID string
+}
+
+// URLTemplateCalls returns every recorded URLTemplate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("URLTemplate").
+func (m *MockPreviewTunnels) URLTemplateCalls() []MockPreviewTunnelsURLTemplateCall {
+	var out []MockPreviewTunnelsURLTemplateCall
+	for _, c := range m.Recorder.Calls("URLTemplate") {
+		var r MockPreviewTunnelsURLTemplateCall
+		r.DaemonID, _ = c.Args[0].(string)
 		out = append(out, r)
 	}
 	return out

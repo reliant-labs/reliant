@@ -22,8 +22,9 @@ import (
 //
 // See control-plane/internal/operators/workspace's buildWorkspacePod. The value
 // is built from the proxy's own URL builder, so it can't drift from what the
-// gateway serves. Absent on a local (non-managed) daemon — then the CLI falls
-// back to the loopback, since the port is on the user's own machine.
+// gateway serves. A self-hosted machine's daemon sets it in an agent's shell
+// while its preview tunnel is open. Absent otherwise — then the CLI falls back
+// to the loopback, since the port is on the user's own machine.
 const previewURLTemplateEnv = "RELIANT_PREVIEW_URL_TEMPLATE"
 
 const previewPortPlaceholder = "{port}"
@@ -55,10 +56,11 @@ func newPreviewURLCmd() *cobra.Command {
 		Short: "Print the shareable preview URL for a local port",
 		Long: `Deterministically construct the workspace preview URL for a listening port.
 
-It reads the ` + previewURLTemplateEnv + ` template the workspace-controller injects
-into the daemon container and substitutes the given port — no round-trip to the
-control plane. On a local (non-managed) daemon, where no template is present, it
-falls back to the loopback URL for the port.
+It substitutes the given port into the ` + previewURLTemplateEnv + ` template,
+with no round-trip to the control plane. A cloud machine always has one. On a
+computer you connected yourself, an agent's commands have one while the
+machine's preview tunnel is open. With no template it prints the loopback URL
+for the port, which opens only on that machine.
 
 The port is checked against the daemon's listening sockets; if it is not up yet
 the URL is still printed (a warning goes to stderr) unless --require-listening

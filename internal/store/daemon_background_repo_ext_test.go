@@ -228,6 +228,12 @@ func TestDaemonAttachmentQueries(t *testing.T) {
 	if err := store.SetDaemonAttachmentPorts(ctx, env.ORM, "a1", []uint32{3000, 8080}); err != nil {
 		t.Fatalf("SetDaemonAttachmentPorts: %v", err)
 	}
+	if err := store.SetDaemonAttachmentPreviewTunnel(ctx, env.ORM, "a1", true); err != nil {
+		t.Fatalf("SetDaemonAttachmentPreviewTunnel: %v", err)
+	}
+	if err := store.SetDaemonAttachmentPreviewTunnel(ctx, env.ORM, "none", true); err != nil {
+		t.Fatalf("SetDaemonAttachmentPreviewTunnel(missing): %v", err)
+	}
 	if err := store.SetDaemonAttachmentMemory(ctx, env.ORM, "none", 1, 2, false); err != nil {
 		t.Fatalf("SetDaemonAttachmentMemory(missing): %v", err)
 	}
@@ -235,7 +241,7 @@ func TestDaemonAttachmentQueries(t *testing.T) {
 		t.Fatalf("SetDaemonAttachmentPorts(missing): %v", err)
 	}
 	fresh, err := rowreads.Of(env.Repo).ListFreshDaemonAttachmentsForUser(ctx, "u1", time.Minute)
-	if err != nil || len(fresh) != 1 || fresh[0].MemoryUsedBytes != 100 || !fresh[0].MemoryPressure || len(fresh[0].DetectedPorts) != 2 || !fresh[0].LastStreamActivity.Equal(now) {
+	if err != nil || len(fresh) != 1 || fresh[0].MemoryUsedBytes != 100 || !fresh[0].MemoryPressure || len(fresh[0].DetectedPorts) != 2 || !fresh[0].PreviewTunnelOpen || !fresh[0].LastStreamActivity.Equal(now) {
 		t.Fatalf("Repo.ListFreshDaemonAttachmentsForUser = %+v, %v", fresh, err)
 	}
 

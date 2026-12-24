@@ -302,6 +302,7 @@ func daemonToProto(d *db.Daemon, att *db.DaemonAttachment) *reliantv1.DaemonInfo
 	}
 	if att != nil {
 		info.DetectedPorts = att.DetectedPorts
+		info.PreviewTunnelOpen = att.PreviewTunnelOpen
 		info.Version = att.Build.Version
 		info.Commit = att.Build.Commit
 		info.CommitTimeUnix = att.Build.CommitTimeUnix

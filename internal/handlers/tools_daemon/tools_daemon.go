@@ -250,6 +250,10 @@ type daemonConnection struct {
 	// every 15s but the port set rarely changes; caching the last write
 	// avoids a per-heartbeat UPDATE. Only the inbound state worker touches it.
 	lastDetectedPortsKey string
+	// previewTunnelOpen is what the lease row holds of the heartbeat's
+	// preview_tunnel_open (recordPreviewTunnel): a new row holds false. Only
+	// the inbound state worker touches it.
+	previewTunnelOpen bool
 
 	// Machine-health bookkeeping (see recordMachineHealth). lastHealth is
 	// the health last stored, with the Since it was stamped; healthWritten

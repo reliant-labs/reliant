@@ -343,6 +343,7 @@ func (s *Service) applyInboundState(ctx context.Context, conn *daemonConnection,
 				// The renewer re-created the row with the column defaults:
 				// whatever these caches say was written is gone.
 				conn.lastDetectedPortsKey = ""
+				conn.previewTunnelOpen = false
 				conn.healthWritten = false
 				conn.upgradeWritten = false
 				conn.resourcesWrittenAt = time.Time{}
@@ -360,6 +361,9 @@ func (s *Service) applyInboundState(ctx context.Context, conn *daemonConnection,
 			// call, and the app says so rather than "waiting for your
 			// machine".
 			s.recordUpgrade(ctx, conn, hb.GetUpgrade())
+			// Whether preview links reach this self-hosted machine, on the
+			// attachment record where the registry and the app read it.
+			s.recordPreviewTunnel(ctx, conn, hb.GetPreviewTunnelOpen())
 			portsKey := fmt.Sprint(hb.DetectedPorts)
 			if portsKey != conn.lastDetectedPortsKey && s.deps.Attachments != nil {
 				if err := s.deps.Attachments.SetDaemonAttachmentPorts(ctx, conn.daemonID, hb.DetectedPorts); err != nil {

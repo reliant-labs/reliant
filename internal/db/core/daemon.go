@@ -131,6 +131,10 @@ type DaemonAttachment struct {
 	// reach). JSON-encoded in the detected_ports column. Nil/empty when
 	// nothing is listening or the daemon doesn't report (local daemons).
 	DetectedPorts []uint32
+	// PreviewTunnelOpen is whether preview links reach this self-hosted
+	// machine, as its heartbeat last reported. False on a cloud machine,
+	// whose links need no tunnel.
+	PreviewTunnelOpen bool
 	// Build is the build the daemon reported when its stream registered.
 	// The zero value is "unknown build".
 	Build DaemonBuild

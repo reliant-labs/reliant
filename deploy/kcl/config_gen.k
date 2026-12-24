@@ -2880,6 +2880,13 @@ ROOTS: {str: Root} = {
             "PROMETHEUS_ENABLED",
             "ENVIRONMENT",
 
+            # forge:section root gateway env preview
+            # forge:hash=dd47989d4274467071f56e1685dd5013eace00c32893195215de64ab779f7c70
+            "PROXY_HOST",
+            "WORKSPACE_BASE_DOMAIN",
+            "WORKSPACE_URL_SCHEME",
+            "WORKSPACE_URL_PORT",
+
             # forge:section root gateway env org_policy_enforcement
             # forge:hash=3f5f34214adee39958d3ec991e57fa53579381046b689685744c9235543f6250
             "RELIANT_ORGS_POLICY_ENFORCEMENT_INTEGRATIONS",

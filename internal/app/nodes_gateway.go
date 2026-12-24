@@ -15,6 +15,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/daemonevents"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
@@ -29,6 +30,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/previewtunnel"
 	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/runenv"
 	"github.com/reliant-labs/reliant/internal/servergateway"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -114,6 +116,9 @@ func NewDaemonListener(d DaemonListenerDeps) (*grpcserver.DaemonListener, error)
 // and answers its lookups on.
 type PreviewTunnelsDeps struct {
 	Gateway *config.GatewayConfig
+	// Preview is how a machine's preview URL is built, as the API server and
+	// the worker build it.
+	Preview *configv1.PreviewConfig
 	NATS    *NATSConn
 }
 
@@ -126,8 +131,12 @@ func NewPreviewTunnels(d PreviewTunnelsDeps) (*previewtunnel.Registry, error) {
 	if err != nil {
 		return nil, err
 	}
+	preview := PreviewSettings(d.Preview)
 	return previewtunnel.NewRegistry(previewtunnel.Config{
 		Endpoint: endpoint,
+		URLTemplate: func(daemonID string) string {
+			return preview.URLTemplate(runenv.Get(), daemonID)
+		},
 		// Every request carries a preview grant for its machine and port,
 		// verified against these public keys; none refuses every request.
 		Grants: previewtunnel.GrantConfig{

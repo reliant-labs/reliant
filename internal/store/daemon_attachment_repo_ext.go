@@ -61,8 +61,8 @@ import (
 // reaper) stay bun-formatted.
 
 // UpsertDaemonAttachment writes the lease a new stream session holds. A
-// re-attachment resets memory telemetry, detected ports, health and the
-// restart in progress (the restart is what ended the last session): a new
+// re-attachment resets memory telemetry, detected ports, the preview tunnel,
+// health and the restart in progress (the restart is what ended the last session): a new
 // stream is a fresh daemon session. It reports whether it wrote: another user's lease
 // is replaceable only by the daemon row's owner (which heals a lease a past
 // hijack left behind), so a refusal writes nothing.
@@ -86,6 +86,7 @@ func UpsertDaemonAttachment(ctx context.Context, db orm.Context, att *core.Daemo
 			memory_limit_bytes = 0,
 			memory_pressure = FALSE,
 			detected_ports = '[]',
+			preview_tunnel_open = FALSE,
 			health_state = '',
 			health_code = '',
 			health_reason = '',
@@ -170,6 +171,17 @@ func SetDaemonAttachmentPorts(ctx context.Context, db orm.Context, daemonID stri
 	row := &DaemonAttachment{DaemonID: daemonID, DetectedPorts: &s}
 	return ignoreNoRows(UpdateDaemonAttachmentMasked(ctx, db, row,
 		[]string{DaemonAttachmentFieldDetectedPorts}, crud.NoReadBack()))
+}
+
+// SetDaemonAttachmentPreviewTunnel records whether a heartbeat reported the
+// machine's preview tunnel open. A no-op when there is no lease.
+func SetDaemonAttachmentPreviewTunnel(ctx context.Context, db orm.Context, daemonID string, open bool) error {
+	if daemonID == "" {
+		return fmt.Errorf("daemon ID cannot be empty")
+	}
+	row := &DaemonAttachment{DaemonID: daemonID, PreviewTunnelOpen: open}
+	return ignoreNoRows(UpdateDaemonAttachmentMasked(ctx, db, row,
+		[]string{DaemonAttachmentFieldPreviewTunnelOpen}, crud.NoReadBack()))
 }
 
 // SetDaemonAttachmentHealth records a heartbeat's machine health on the
@@ -368,6 +380,7 @@ func listDaemonAttachments(ctx context.Context, db orm.Context, filter func(*bun
 			core.DaemonBuild{Version: row.BuildVersion, Commit: row.BuildCommit, CommitTimeUnix: row.BuildCommitTimeUnix, ForgeVersion: row.BuildForgeVersion},
 			machineHealth(row.HealthState, row.HealthCode, row.HealthReason, row.HealthSince))
 		out[i].ResourceStats = row.ResourceStats
+		out[i].PreviewTunnelOpen = row.PreviewTunnelOpen
 		out[i].Upgrade = core.DaemonUpgrade{State: row.UpgradeState, Detail: row.UpgradeDetail}
 		if row.UpgradeDeadline != nil {
 			out[i].Upgrade.Deadline = *row.UpgradeDeadline
@@ -377,7 +390,7 @@ func listDaemonAttachments(ctx context.Context, db orm.Context, filter func(*bun
 }
 
 // daemonAttachmentColumns is the column list scanDaemonAttachments reads, in order.
-const daemonAttachmentColumns = `daemon_id, user_id, source, pod_ip, pod_port, attached_at, last_stream_activity, memory_used_bytes, memory_limit_bytes, memory_pressure, detected_ports, build_version, build_commit, build_commit_time_unix, build_forge_version, health_state, health_code, health_reason, health_since, resource_stats, upgrade_state, upgrade_deadline, upgrade_detail`
+const daemonAttachmentColumns = `daemon_id, user_id, source, pod_ip, pod_port, attached_at, last_stream_activity, memory_used_bytes, memory_limit_bytes, memory_pressure, detected_ports, build_version, build_commit, build_commit_time_unix, build_forge_version, health_state, health_code, health_reason, health_since, resource_stats, upgrade_state, upgrade_deadline, upgrade_detail, preview_tunnel_open`
 
 func scanDaemonAttachments(rows *sql.Rows) ([]*core.DaemonAttachment, error) {
 	defer rows.Close()
@@ -396,11 +409,12 @@ func scanDaemonAttachments(rows *sql.Rows) ([]*core.DaemonAttachment, error) {
 			resources                          string
 			upgrade                            core.DaemonUpgrade
 			upgradeDeadline                    sql.NullTime
+			previewTunnel                      bool
 		)
 		if err := rows.Scan(&daemonID, &userID, &source, &podIP, &podPort, &attachedAt, &lastActivity, &used, &limit, &pressure, &detected,
 			&build.Version, &build.Commit, &build.CommitTimeUnix, &build.ForgeVersion,
 			&healthState, &healthCode, &healthWhy, &healthSince, &resources,
-			&upgrade.State, &upgradeDeadline, &upgrade.Detail); err != nil {
+			&upgrade.State, &upgradeDeadline, &upgrade.Detail, &previewTunnel); err != nil {
 			return nil, fmt.Errorf("scanning attachment: %w", err)
 		}
 		var ip *string
@@ -419,6 +433,7 @@ func scanDaemonAttachments(rows *sql.Rows) ([]*core.DaemonAttachment, error) {
 		att := daemonAttachmentToCore(daemonID, userID, core.DaemonAttachmentSource(source), ip, port,
 			attachedAt, lastActivity, used, limit, pressure, detected, build, machineHealth(healthState, healthCode, healthWhy, since))
 		att.ResourceStats = resources
+		att.PreviewTunnelOpen = previewTunnel
 		if upgradeDeadline.Valid {
 			upgrade.Deadline = upgradeDeadline.Time
 		}

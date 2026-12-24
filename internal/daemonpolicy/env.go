@@ -136,6 +136,12 @@ var inheritableEnvPrefixes = []string{
 // own environment.
 const AgentShellEnv = "RELIANT_AGENT_SHELL"
 
+// PreviewURLTemplateEnv is the machine's preview URL with a literal "{port}"
+// placeholder, which `reliant preview-url` prints from (PreviewURLConfig). A
+// cloud machine's pod carries it; a self-hosted machine's daemon sets it in an
+// agent's shell while its preview tunnel is open.
+const PreviewURLTemplateEnv = "RELIANT_PREVIEW_URL_TEMPLATE"
+
 // ChildEnv returns the environment for a process spawned on behalf of the
 // caller in ctx.
 //

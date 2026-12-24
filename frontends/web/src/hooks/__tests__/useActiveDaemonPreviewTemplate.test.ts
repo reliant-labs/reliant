@@ -13,7 +13,7 @@ import { readActiveDaemonPreviewTemplate } from '../useActiveDaemonPreviewTempla
 
 const TEMPLATE = 'https://{port}-d1.workspaces.example.com';
 
-function seedDaemons(...daemons: { daemonId: string; daemonType: string; status: DaemonStatus }[]) {
+function seedDaemons(...daemons: { daemonId: string; daemonType: string; status: DaemonStatus; previewTunnelOpen?: boolean }[]) {
   queryClient.setQueryData(
     DAEMON_LIST_QUERY_KEY,
     create(ListDaemonsResponseSchema, { daemons: daemons.map((d) => create(DaemonInfoSchema, d)) }),
@@ -31,6 +31,7 @@ beforeEach(() => {
 afterEach(() => {
   setTransport(null);
   queryClient.clear();
+  Reflect.deleteProperty(window, 'electronAPI');
 });
 
 describe('readActiveDaemonPreviewTemplate', () => {
@@ -43,7 +44,20 @@ describe('readActiveDaemonPreviewTemplate', () => {
     expect(getDaemon).toHaveBeenCalledWith('d1');
   });
 
-  it('is undefined for a self-hosted daemon, whose localhost is this machine', async () => {
+  it("is a self-hosted daemon's while its preview tunnel is open", async () => {
+    seedDaemons({ daemonId: 'd1', daemonType: 'self_hosted', status: DaemonStatus.ACTIVE, previewTunnelOpen: true });
+    expect(await readActiveDaemonPreviewTemplate()).toBe(TEMPLATE);
+    expect(getDaemon).toHaveBeenCalledWith('d1');
+  });
+
+  it('is undefined for the daemon on this computer, tunnel or not', async () => {
+    Object.defineProperty(window, 'electronAPI', { configurable: true, value: { getLocalDaemonId: async () => 'd1' } });
+    seedDaemons({ daemonId: 'd1', daemonType: 'self_hosted', status: DaemonStatus.ACTIVE, previewTunnelOpen: true });
+    expect(await readActiveDaemonPreviewTemplate()).toBeUndefined();
+    expect(getDaemon).not.toHaveBeenCalled();
+  });
+
+  it('is undefined for a self-hosted daemon with no preview tunnel', async () => {
     seedDaemons({ daemonId: 'd1', daemonType: 'self_hosted', status: DaemonStatus.ACTIVE });
     expect(await readActiveDaemonPreviewTemplate()).toBeUndefined();
     expect(getDaemon).not.toHaveBeenCalled();

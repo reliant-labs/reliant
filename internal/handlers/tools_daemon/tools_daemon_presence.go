@@ -149,6 +149,21 @@ func (s *Service) recordUpgrade(ctx context.Context, conn *daemonConnection, st 
 	s.publishDaemonListChanged(conn.userID, conn.daemonID)
 }
 
+// recordPreviewTunnel stores on the lease whether a self-hosted machine's
+// preview tunnel is open, when it changed, and tells the user's clients to
+// re-read the daemon list: the app offers its preview links only while it is.
+func (s *Service) recordPreviewTunnel(ctx context.Context, conn *daemonConnection, open bool) {
+	if open == conn.previewTunnelOpen || s.deps.Attachments == nil {
+		return
+	}
+	if err := s.deps.Attachments.SetDaemonAttachmentPreviewTunnel(ctx, conn.daemonID, open); err != nil {
+		logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Failed to record the daemon's preview tunnel", "error", err, "daemonID", conn.daemonID)
+		return
+	}
+	conn.previewTunnelOpen = open
+	s.publishDaemonListChanged(conn.userID, conn.daemonID)
+}
+
 // upgradeFromHeartbeat is the stored form of a heartbeat's restart status;
 // the zero value for none (no status, CURRENT, or a state this gateway does
 // not know).

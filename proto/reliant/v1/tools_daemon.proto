@@ -111,8 +111,14 @@ message PreviewTunnelOpen {
   string daemon_id = 1;
 }
 
-// PreviewTunnelAck accepts a tunnel. Empty: its arrival is the answer.
-message PreviewTunnelAck {}
+// PreviewTunnelAck accepts a tunnel: its arrival is the answer.
+message PreviewTunnelAck {
+  // The machine's preview URL with a literal "{port}" placeholder, while this
+  // gateway can carry its previews. Empty when it cannot (it holds no preview
+  // grant keys, so it refuses every request) and from a gateway that predates
+  // the field: the daemon then advertises no preview links.
+  string url_template = 1;
+}
 
 message WhoAmIRequest {}
 
@@ -461,6 +467,12 @@ message DaemonHeartbeat {
   // Unset outside cgroup v2 (macOS, Windows, cgroup v1 hosts) and from a
   // daemon that predates it.
   DaemonCgroupStats cgroup_stats = 14;
+  // Whether preview links reach this self-hosted machine now: its preview
+  // tunnel is open and the gateway holding it named a URL
+  // (PreviewTunnelAck.url_template). Only the fact: the URL is always built
+  // server-side, because the app signs in to it. False on a cloud machine,
+  // which needs no tunnel, and from a daemon that predates the field.
+  bool preview_tunnel_open = 15;
 }
 
 // MachineStats is the whole host's load and memory at one moment: what the

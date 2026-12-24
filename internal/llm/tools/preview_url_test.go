@@ -102,6 +102,18 @@ func TestPreviewURLsForProcess(t *testing.T) {
 		[]string{"Preview URL (port 5173): http://localhost:5173/"},
 		previewURLsForProcess(local))
 
+	// A self-hosted machine with no preview tunnel: its proxied URL would
+	// lead nowhere, so the line names the loopback and who can open it.
+	noTunnel := &daemon.ProcessInfo{
+		Status:         "running",
+		DaemonID:       "daemon-abc",
+		NoPreviewLinks: true,
+		Ports:          []daemon.PortInfo{{Port: 5173, Address: "127.0.0.1", State: "LISTEN"}},
+	}
+	require.Equal(t,
+		[]string{"Preview URL (port 5173): http://localhost:5173/ (opens only on the machine it runs on)"},
+		previewURLsForProcess(noTunnel))
+
 	// Mixed ports: both loopback and wildcard binds surface, deduped by port.
 	mixed := &daemon.ProcessInfo{
 		Status:   "running",

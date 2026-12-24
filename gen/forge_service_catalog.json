@@ -20477,6 +20477,10 @@
               "name": "upgrade",
               "kind": "message",
               "type_name": "reliant.v1.DaemonUpgradeStatus"
+            },
+            {
+              "name": "preview_tunnel_open",
+              "kind": "bool"
             }
           ],
           "reliant.v1.DaemonProcessStats": [
@@ -80394,6 +80398,10 @@
               "name": "cgroup_stats",
               "kind": "message",
               "type_name": "reliant.v1.DaemonCgroupStats"
+            },
+            {
+              "name": "preview_tunnel_open",
+              "kind": "bool"
             }
           ],
           "reliant.v1.DaemonKillProcessRequest": [
@@ -81247,7 +81255,12 @@
               "optional": true
             }
           ],
-          "reliant.v1.PreviewTunnelAck": [],
+          "reliant.v1.PreviewTunnelAck": [
+            {
+              "name": "url_template",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.PreviewTunnelFrame": [
             {
               "name": "open",

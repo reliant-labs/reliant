@@ -416,6 +416,10 @@ type ProcessInfo struct {
 	// env-aware proxied preview URL (empty for a fully-local/in-process daemon,
 	// whose loopback is already reachable by the user).
 	DaemonID string `json:"daemon_id,omitempty"`
+	// NoPreviewLinks says the daemon knows no preview URL reaches it: a
+	// self-hosted machine with no open preview tunnel, whose servers are on
+	// its own localhost alone. False from a daemon that predates the field.
+	NoPreviewLinks bool `json:"no_preview_links,omitempty"`
 	// WorkingDir is the directory the process runs in.
 	WorkingDir string `json:"working_dir,omitempty"`
 	// WorktreeID is the workspace the process was started for

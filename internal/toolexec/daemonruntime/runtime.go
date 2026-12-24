@@ -655,6 +655,9 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// never when the owner turned it off. It binds no port, and nothing it
 	// does can end or slow the tool session: its own connection, its own
 	// stream, and its failures only delay its own retries.
+	if previewTunnelHost(opts) {
+		machinePreviews.needTunnel()
+	}
 	switch {
 	case !previewTunnelHost(opts):
 	case opts.NoPreviewTunnel:
@@ -2255,6 +2258,8 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 		if ports, ok := d.portWatcher.Latest(); ok {
 			hb.DetectedPorts = ports
 		}
+		// Whether preview links reach this self-hosted machine.
+		hb.PreviewTunnelOpen = machinePreviews.Open()
 		// Piggyback the disk report (every daemon that can statfs; ok stays
 		// false until the first sample).
 		if rep, ok := d.diskWatcher.Report(); ok {
@@ -2351,6 +2356,13 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 			// dev-server starts without a heartbeat-interval lag.
 			if err := sendHeartbeat(time.Now()); err != nil {
 				logSendFailure(logPrefix+" Failed to send port-change heartbeat", err)
+				return
+			}
+		case <-machinePreviews.Changed():
+			// The preview tunnel opened or closed: the app offers this
+			// machine's preview links, or stops, now.
+			if err := sendHeartbeat(time.Now()); err != nil {
+				logSendFailure(logPrefix+" Failed to send preview-tunnel heartbeat", err)
 				return
 			}
 		case <-upgradeChanged:

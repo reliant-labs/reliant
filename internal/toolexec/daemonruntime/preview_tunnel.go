@@ -77,6 +77,8 @@ type PreviewTunnelOptions struct {
 	Registered <-chan struct{}
 	// Reserved refuses a port as a target; nil is machineReservedPort.
 	Reserved func(port int) bool
+	// Links is told when the tunnel opens and ends; nil is this process's.
+	Links *previewLinks
 
 	// The waits; zero is the default. Tests shorten them.
 	MinDelay, MaxDelay, OldGatewayDelay, RefusedDelay time.Duration
@@ -102,6 +104,9 @@ func NewPreviewTunnelClient(httpClient connect.HTTPClient, gatewayURL string) re
 func NewPreviewTunnel(opts PreviewTunnelOptions) *PreviewTunnel {
 	if opts.Reserved == nil {
 		opts.Reserved = machineReservedPort
+	}
+	if opts.Links == nil {
+		opts.Links = machinePreviews
 	}
 	opts.MinDelay = cmpOr(opts.MinDelay, previewTunnelMinDelay)
 	opts.MaxDelay = cmpOr(opts.MaxDelay, previewTunnelMaxDelay)
@@ -187,10 +192,16 @@ func (p *PreviewTunnel) Run(ctx context.Context) {
 			continue
 		}
 		saidOld = false
-		logging.InfoContext(ctx, previewTunnelLogPrefix+" Preview tunnel open: preview links reach this machine's local servers", "daemonID", daemonID)
+		if s.urlTemplate == "" {
+			logging.InfoContext(ctx, previewTunnelLogPrefix+" Preview tunnel open, but the gateway named no preview URL: no preview links are offered for this machine", "daemonID", daemonID)
+		} else {
+			logging.InfoContext(ctx, previewTunnelLogPrefix+" Preview tunnel open: preview links reach this machine's local servers", "daemonID", daemonID)
+		}
+		p.opts.Links.opened(s, s.urlTemplate)
 		sessions.Add(1)
 		go func() {
 			defer sessions.Done()
+			defer p.opts.Links.ended(s)
 			s.serve(ctx, p.forwarder)
 		}()
 
@@ -221,6 +232,8 @@ type tunnelSession struct {
 	conn    *streamconn.Conn
 	session *yamux.Session
 	goAway  <-chan struct{}
+	// urlTemplate is the gateway's PreviewTunnelAck.url_template.
+	urlTemplate string
 	// done is closed when the session has ended.
 	done   chan struct{}
 	opened time.Time
@@ -270,7 +283,7 @@ func (p *PreviewTunnel) open(ctx context.Context, daemonID string) (*tunnelSessi
 		conn.Wait()
 		return nil, err
 	}
-	return &tunnelSession{conn: conn, session: session, goAway: goAway, done: make(chan struct{}), opened: time.Now()}, nil
+	return &tunnelSession{conn: conn, session: session, goAway: goAway, urlTemplate: msg.GetAck().GetUrlTemplate(), done: make(chan struct{}), opened: time.Now()}, nil
 }
 
 // serve serves the forwarder on the session until it ends (or ctx does),

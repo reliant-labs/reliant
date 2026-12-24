@@ -80,7 +80,9 @@ func (s *Service) ConnectPreviewTunnel(
 		return err
 	}
 
-	if err := stream.Send(&pb.PreviewTunnelFrame{Frame: &pb.PreviewTunnelFrame_Ack{Ack: &pb.PreviewTunnelAck{}}}); err != nil {
+	if err := stream.Send(&pb.PreviewTunnelFrame{Frame: &pb.PreviewTunnelFrame_Ack{Ack: &pb.PreviewTunnelAck{
+		UrlTemplate: tunnels.URLTemplate(daemonID),
+	}}}); err != nil {
 		return err
 	}
 

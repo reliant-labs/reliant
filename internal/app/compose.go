@@ -288,6 +288,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 func (g *Graph) newPreviewTunnels() (*previewtunnel.Registry, error) {
 	return NewPreviewTunnels(PreviewTunnelsDeps{
 		Gateway: g.GatewayConfig,
+		Preview: g.ServerProcessConfig.GetPreview(),
 		NATS:    g.NATSConn(),
 	})
 }

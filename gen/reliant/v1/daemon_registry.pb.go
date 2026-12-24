@@ -2077,9 +2077,14 @@ type DaemonInfo struct {
 	// while the daemon is attached and is going through a restart (unset
 	// otherwise); tool_calls_running, rollout_id and target_version are not
 	// stored and read empty.
-	Upgrade       *v1.DaemonUpgradeStatus `protobuf:"bytes,35,opt,name=upgrade,proto3" json:"upgrade,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Upgrade *v1.DaemonUpgradeStatus `protobuf:"bytes,35,opt,name=upgrade,proto3" json:"upgrade,omitempty"`
+	// Whether preview links reach this self-hosted machine now, as its
+	// heartbeat last reported (DaemonHeartbeat.preview_tunnel_open). From the
+	// attachment lease like `health`, so it is false while the daemon is
+	// detached. Always false on a cloud machine, whose links need no tunnel.
+	PreviewTunnelOpen bool `protobuf:"varint,36,opt,name=preview_tunnel_open,json=previewTunnelOpen,proto3" json:"preview_tunnel_open,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *DaemonInfo) Reset() {
@@ -2357,6 +2362,13 @@ func (x *DaemonInfo) GetUpgrade() *v1.DaemonUpgradeStatus {
 	return nil
 }
 
+func (x *DaemonInfo) GetPreviewTunnelOpen() bool {
+	if x != nil {
+		return x.PreviewTunnelOpen
+	}
+	return false
+}
+
 var File_reliant_v1_daemon_registry_proto protoreflect.FileDescriptor
 
 const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
@@ -2482,7 +2494,7 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x1b\n" +
 	"\tbase_urls\x18\x02 \x03(\tR\bbaseUrls\"d\n" +
 	"\x1eSetLocalModelEndpointsResponse\x12B\n" +
-	"\flocal_models\x18\x01 \x01(\v2\x1f.reliant.v1.LocalModelInventoryR\vlocalModels\"\xee\f\n" +
+	"\flocal_models\x18\x01 \x01(\v2\x1f.reliant.v1.LocalModelInventoryR\vlocalModels\"\x9e\r\n" +
 	"\n" +
 	"DaemonInfo\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x17\n" +
@@ -2523,7 +2535,8 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\tresources\x18  \x01(\v2\x1f.reliant.v1.DaemonResourceStatsR\tresources\x12%\n" +
 	"\x0elatest_version\x18! \x01(\tR\rlatestVersion\x12)\n" +
 	"\x10update_available\x18\" \x01(\bR\x0fupdateAvailable\x129\n" +
-	"\aupgrade\x18# \x01(\v2\x1f.reliant.v1.DaemonUpgradeStatusR\aupgrade\x1a9\n" +
+	"\aupgrade\x18# \x01(\v2\x1f.reliant.v1.DaemonUpgradeStatusR\aupgrade\x12.\n" +
+	"\x13preview_tunnel_open\x18$ \x01(\bR\x11previewTunnelOpen\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*\xd1\x01\n" +

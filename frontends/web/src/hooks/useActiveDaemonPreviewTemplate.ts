@@ -1,5 +1,6 @@
 import { DaemonStatus, type DaemonInfo } from "../gen/reliant/v1/daemon_registry_pb";
 import { isManagedDaemon } from "../lib/daemonType";
+import { fetchLocalDaemonId, useLocalDaemonId } from "../lib/localMachine";
 import { logger } from "../lib/logger";
 import { queryClient } from "../lib/query-client";
 import { daemonServiceQueries, useGetDaemon } from "./controlplane/daemon-service-hooks_gen";
@@ -17,24 +18,31 @@ export const DAEMON_PREVIEW_READ = {
 } as const;
 
 /**
- * Only a managed (cloud) daemon's dev servers need a preview URL: a dev server
- * on a self-hosted daemon (the desktop app's own) is on this machine's
- * localhost already, and the control plane would still return a template for
- * it that leads nowhere.
+ * The daemon whose dev servers need a preview URL, or "": a cloud machine, and
+ * a self-hosted one on another computer while its preview tunnel is open. On
+ * this computer (localDaemonId) localhost is the daemon's already, and without
+ * a tunnel the control plane would still return a template that leads nowhere.
+ * In the browser no machine is known to be this computer, so a tunnelled one
+ * gets its preview URL, which works from there too.
  */
-function previewDaemonId(daemon: DaemonInfo | undefined): string {
-  return daemon && isManagedDaemon(daemon.daemonType) ? daemon.daemonId : "";
+function previewDaemonId(daemon: DaemonInfo | undefined, localDaemonId: string | null): string {
+  if (!daemon) return "";
+  if (isManagedDaemon(daemon.daemonType)) return daemon.daemonId;
+  return daemon.previewTunnelOpen && daemon.daemonId !== localDaemonId ? daemon.daemonId : "";
 }
 
 /**
  * The active daemon's preview URL template (`https://{port}-<id>.<domain>`),
- * when the active daemon is a cloud machine; undefined otherwise.
+ * when its dev servers are reached through one (previewDaemonId); undefined
+ * otherwise.
  */
 export function useActiveDaemonPreviewTemplate(): string | undefined {
   const { activeDaemon } = useDaemonStatus();
-  const daemonId = previewDaemonId(activeDaemon);
+  const localDaemonId = useLocalDaemonId(activeDaemon?.daemonId);
+  const daemonId = previewDaemonId(activeDaemon, localDaemonId);
   const { data } = useGetDaemon({ daemonId }, { ...DAEMON_PREVIEW_READ, enabled: Boolean(daemonId) });
-  return data?.workspaceBaseDomain || undefined;
+  // A disabled query still returns what another reader cached for its key.
+  return (daemonId && data?.workspaceBaseDomain) || undefined;
 }
 
 /**
@@ -45,7 +53,9 @@ export function useActiveDaemonPreviewTemplate(): string | undefined {
  */
 export async function readActiveDaemonPreviewTemplate(): Promise<string | undefined> {
   const activeDaemon = cachedDaemonList(queryClient)?.find((d) => d.status === DaemonStatus.ACTIVE);
-  const daemonId = previewDaemonId(activeDaemon);
+  // Only a tunnelled machine can be this computer, so only it asks.
+  const localDaemonId = activeDaemon?.previewTunnelOpen ? await fetchLocalDaemonId() : null;
+  const daemonId = previewDaemonId(activeDaemon, localDaemonId);
   if (!daemonId) return undefined;
   try {
     // No retry: a click waits on this, and a miss only means localhost stays localhost.
