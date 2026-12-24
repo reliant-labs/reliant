@@ -32,8 +32,11 @@ describe("before the page goes", () => {
   });
   afterEach(() => release());
 
-  const navigates = (navigationType: string, sameDocument = false, downloadRequest: string | null = null) =>
-    navigation.dispatchEvent(Object.assign(new Event("navigate"), { navigationType, downloadRequest, destination: { sameDocument } }));
+  const navigates = (navigationType: string, sameDocument = false, downloadRequest: string | null = null) => {
+    const controller = new AbortController();
+    navigation.dispatchEvent(Object.assign(new Event("navigate"), { navigationType, downloadRequest, destination: { sameDocument }, signal: controller.signal }));
+    return controller;
+  };
   /** Whether the browser asks. */
   const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
   const hold = () => (release = browserVoiceCallDeps().askBeforeLeaving!());
@@ -51,6 +54,29 @@ describe("before the page goes", () => {
   it("does not ask when the app itself loads a page, and asks again after", () => {
     hold();
     navigates("reload");
+    expect(asks()).toBe(false);
+    expect(asks()).toBe(true);
+  });
+
+  it("asks again after a navigation is stopped before unloading", () => {
+    hold();
+    const pending = navigates("push");
+    pending.abort();
+    expect(asks()).toBe(true);
+  });
+
+  it.each(["navigateerror", "navigatesuccess"])("asks again after %s without unloading", (event) => {
+    hold();
+    navigates("push");
+    navigation.dispatchEvent(new Event(event));
+    expect(asks()).toBe(true);
+  });
+
+  it("does not let an old navigation's cancellation clear a new exemption", () => {
+    hold();
+    const previous = navigates("push");
+    navigates("reload");
+    previous.abort();
     expect(asks()).toBe(false);
     expect(asks()).toBe(true);
   });

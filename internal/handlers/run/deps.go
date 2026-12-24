@@ -41,7 +41,7 @@ type Repository interface {
 }
 
 // RunLists reads the run log's other halves: the trigger events that started
-// no run, and each workflow's newest run. store.RunListExtStore satisfies it.
+// no run, each workflow's newest run, and the orgs of the log's rows. store.RunListExtStore satisfies it.
 // CarryRuns reads one run's activation carry record (Workflow.carry).
 type CarryRuns interface {
 	GetCarryRun(ctx context.Context, runID string) (store.CarryRun, bool, error)
@@ -50,6 +50,7 @@ type CarryRuns interface {
 type RunLists interface {
 	ListUnlaunchedTriggerEvents(ctx context.Context, f db.RunListFilters) ([]*db.UnlaunchedTriggerEvent, bool, error)
 	LastRunPerWorkflowAndOrg(ctx context.Context, f db.RunListFilters) ([]*db.RunListItem, error)
+	ListRunLogOrgs(ctx context.Context, userID string, limit int) ([]string, error)
 }
 
 // WorkflowLoader reads one workflow row by id. store.WorkflowExtStore

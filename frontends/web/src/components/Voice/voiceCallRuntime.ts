@@ -102,6 +102,7 @@ interface NavigateEventLike extends Event {
   navigationType: string;
   downloadRequest: string | null;
   destination: { sameDocument: boolean };
+  signal: AbortSignal;
 }
 
 /**
@@ -115,22 +116,39 @@ function askBeforeLeaving(): () => void {
   const { navigation } = window as { navigation?: EventTarget };
   if (!navigation || isElectron()) return () => undefined;
   let ours = false;
+  let stopWatching = () => {};
+  const clear = () => {
+    ours = false;
+    stopWatching();
+    stopWatching = () => {};
+  };
   const onNavigate = (e: Event) => {
-    const { destination, downloadRequest, navigationType } = e as NavigateEventLike;
+    clear();
+    const { destination, downloadRequest, navigationType, signal } = e as NavigateEventLike;
     // Going back is the person's, also when it leaves the app.
-    ours = !destination.sameDocument && downloadRequest === null && navigationType !== "traverse";
+    ours = !destination.sameDocument && downloadRequest === null && navigationType !== "traverse" && !signal.aborted;
+    if (ours) {
+      // A stopped request or a response that becomes a download need not unload.
+      signal.addEventListener("abort", clear, { once: true });
+      stopWatching = () => signal.removeEventListener("abort", clear);
+    }
   };
   const onLeave = (e: BeforeUnloadEvent) => {
     if (!ours) {
       e.preventDefault();
       e.returnValue = true; // Chrome before 119
     }
-    ours = false;
+    clear();
   };
   navigation.addEventListener("navigate", onNavigate);
+  navigation.addEventListener("navigatesuccess", clear);
+  navigation.addEventListener("navigateerror", clear);
   window.addEventListener("beforeunload", onLeave);
   return () => {
+    clear();
     navigation.removeEventListener("navigate", onNavigate);
+    navigation.removeEventListener("navigatesuccess", clear);
+    navigation.removeEventListener("navigateerror", clear);
     window.removeEventListener("beforeunload", onLeave);
   };
 }
