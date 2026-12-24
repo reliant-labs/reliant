@@ -271,8 +271,10 @@ export type CreateDomainBindingRequest = Message<"controlplane.v1.CreateDomainBi
   environmentId: string;
 
   /**
-   * The workload or static-site name within the environment. Required
-   * unless redirect_to is set.
+   * The workload or static-site name within the environment, or "@status",
+   * the environment's public status page (served once the page is public
+   * and written; until then a domain already live keeps serving what it
+   * served). Required unless redirect_to is set.
    *
    * @generated from field: string target = 3;
    */

@@ -170,8 +170,8 @@ type ProjectAppDeletions interface {
 type ProjectPurges interface {
 	ScheduleProjectDeletion(ctx context.Context, id, by string, deleteAfter time.Time, decided core.ProjectDecision) (core.ProjectDeletion, error)
 	RestoreProject(ctx context.Context, id string, decided core.ProjectDecision) ([]string, error)
-	ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) error
-	PurgeClaimedProject(ctx context.Context, id, owner string) ([]string, error)
+	ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) (core.ProjectPurgeClaim, error)
+	PurgeClaimedProject(ctx context.Context, claim core.ProjectPurgeClaim) ([]string, error)
 	ListDeletedProjects(ctx context.Context, userID string, org *core.OrgScope, includePurging bool) ([]*core.Project, error)
 }
 

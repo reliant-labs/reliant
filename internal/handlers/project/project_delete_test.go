@@ -304,7 +304,7 @@ type heldPurge struct {
 	fail             error
 }
 
-func (h heldPurge) PurgeClaimedProject(ctx context.Context, id, owner string) ([]string, error) {
+func (h heldPurge) PurgeClaimedProject(ctx context.Context, claim core.ProjectPurgeClaim) ([]string, error) {
 	close(h.started)
 	select {
 	case <-h.release:
@@ -314,7 +314,7 @@ func (h heldPurge) PurgeClaimedProject(ctx context.Context, id, owner string) ([
 	if h.fail != nil {
 		return nil, h.fail
 	}
-	return h.Service.PurgeClaimedProject(ctx, id, owner)
+	return h.Service.PurgeClaimedProject(ctx, claim)
 }
 
 // PurgeProjectNow answers once the project is claimed, before its batches

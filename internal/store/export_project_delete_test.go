@@ -13,7 +13,26 @@ import (
 func DeleteUserProjectInSlices(ctx context.Context, db orm.Context, id, userID string, messages, rows int) error {
 	sizes := defaultProjectDeleteSizes
 	sizes.messages, sizes.rows = messages, rows
-	return deleteUserProject(ctx, db, id, userID, sizes)
+	return deleteUserProject(ctx, db, id, userID, nil, sizes)
+}
+
+// DeleteClaimedProjectInSlices is DeleteClaimedProject with slices of rows.
+// before runs ahead of each of the purge's transactions and of the renewal in
+// front of it, once the transaction before it is committed.
+func DeleteClaimedProjectInSlices(ctx context.Context, db orm.Context, hold *ProjectPurgeHold, rows int, before func()) error {
+	sizes := defaultProjectDeleteSizes
+	sizes.rows = rows
+	return deleteUserProject(ctx, beforeTxDB{heldDB{db, hold}, before}, hold.claim.ProjectID, hold.claim.OwnerUserID, hold, sizes)
+}
+
+type beforeTxDB struct {
+	orm.Context
+	before func()
+}
+
+func (d beforeTxDB) RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error {
+	d.before()
+	return d.Context.RunTx(ctx, policy, f)
 }
 
 // WorktreeUpdateSliceSQL removes a slice of the updates that name a project's

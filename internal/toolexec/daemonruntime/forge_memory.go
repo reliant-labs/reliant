@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	forgecli "github.com/reliant-labs/forge/cli"
 	fpin "github.com/reliant-labs/forge/pkg/forgepin"
 	"github.com/reliant-labs/reliant/internal/forgepin"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -64,7 +63,8 @@ func forgeFrameworkMemory(projectPath string) ([]byte, bool) {
 // rules and layout. In a project that pins another forge than the one
 // compiled into reliant, it is asked of THAT forge (`forge project memory
 // --json`, cached per pinned forge by forgepin); the embedded forge renders
-// it only for a project with no pin, or one pinned to the embedded forge.
+// it only for a project with no pin, or one pinned to the embedded forge
+// (cached per project by embeddedGuides).
 // When the pinned forge cannot be obtained, or cannot print its guide (a pin
 // that predates the command), the block is an explicit note saying so —
 // never the embedded forge's guide, which would be the wrong version's rules
@@ -89,13 +89,13 @@ func forgeFrameworkMemoryFrom(projectPath string) ([]byte, string, bool) {
 		}
 		return memory, pf.Key, true
 	}
-	framework, err := forgecli.RenderProjectMemory(projectPath)
+	framework, err := embeddedGuides.guide(projectPath)
 	if err != nil {
 		// Best-effort: a forge.yaml that can't be rendered (parse
 		// error, missing name, etc.) shouldn't break the snapshot.
 		// WARN, not DEBUG: every LLM session for this project starts without
 		// the framework memory, and nothing else says so. Throttled per
-		// project, because it is re-rendered for every snapshot.
+		// project, because a failure is retried for every snapshot.
 		warnForgeMemory(projectPath, "forge framework memory render failed; sessions start without it", err)
 		return nil, "", false
 	}

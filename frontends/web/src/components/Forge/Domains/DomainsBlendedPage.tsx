@@ -22,7 +22,7 @@ import ConfirmationDialog from "@/components/forge-ui/confirmation_dialog";
 import Tag from "@/components/forge-ui/tag";
 import { useApps } from "@/hooks/apps-queries";
 import { useForgeDomains, useRemoveDomain, useUnbindDomain, useVerifyDomain } from "@/hooks/forge-domain-queries";
-import { DOMAIN_AVAILABILITY_EXPLANATIONS, domainIsStuck, type ForgeDomain } from "@/services/forge/domains";
+import { DOMAIN_AVAILABILITY_EXPLANATIONS, boundTo, domainIsStuck, type ForgeDomain } from "@/services/forge/domains";
 
 import { AppTag, BlendHeader, blendApps, blendTagged, useBlendScope, useOpenOneApp, type BlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
 import { AddWithAgent } from "../Console/blend/AddWithAgent";
@@ -160,7 +160,7 @@ export function DomainsBlendedPage({ apps, mode }: BlendedPageProps) {
                   ) : undefined
                 }
                 testId={`domain-row-${app.app}-${domain.hostname}`}
-                binding={binding.redirectTo ? `Redirects to ${binding.redirectTo}` : `${binding.target} in ${envName}`}
+                binding={binding.redirectTo ? `Redirects to ${binding.redirectTo}` : boundTo(binding, envName)}
               >
                 <DomainDetail
                   domain={domain}

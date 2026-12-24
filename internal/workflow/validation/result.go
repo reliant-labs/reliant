@@ -3,6 +3,7 @@ package validation
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -154,6 +155,20 @@ func (r *Result) Merge(other *Result) {
 		return
 	}
 	r.errors = append(r.errors, other.errors...)
+}
+
+// Clone returns a copy that shares nothing with r.
+func (r *Result) Clone() *Result {
+	if r == nil {
+		return nil
+	}
+	out := &Result{errors: make([]*Error, len(r.errors))}
+	for i, e := range r.errors {
+		c := *e
+		c.Path = slices.Clone(e.Path)
+		out.errors[i] = &c
+	}
+	return out
 }
 
 // HasErrors returns true if there are any errors (not warnings).

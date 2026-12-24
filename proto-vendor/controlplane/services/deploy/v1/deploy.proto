@@ -3652,6 +3652,16 @@ message CutReleaseRequest {
   // with no whitespace or control characters; at most 16 entries. Anything
   // else is InvalidArgument.
   map<string, string> component_versions = 15;
+
+  // Which committed CPU profile each Go binary of the release's images was
+  // compiled with (DeployRelease.pgo), keyed by the image's artifact name.
+  // Allowed beside snapshot_release, which forge sends without it, as with
+  // migrations. Evidence, not identity: a retry with another record is still
+  // a retry, one that carries it for a release recorded without it fills it,
+  // and a recorded one is never replaced. A name is 1 to 512 bytes, a value
+  // is "off" or a canonical sha256 digest, an image names at least one
+  // binary, and a release at most 256. Anything else is InvalidArgument.
+  map<string, controlplane.v1.DeployImagePGO> pgo = 16;
 }
 
 // RecordReleaseMigrationsRequest records the migration manifest of a release

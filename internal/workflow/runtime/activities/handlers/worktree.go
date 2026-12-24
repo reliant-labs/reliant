@@ -314,6 +314,7 @@ func (m daemonMachine) Send(ctx context.Context, commandType string, payload, re
 // by routing git operations through the user's daemon via DaemonRouter.
 type DeleteWorktreeActivity struct {
 	repo         DeleteWorktreeStore
+	updates      UserRefetcher
 	rows         WorkspaceRows
 	daemonRouter toolexec.DaemonRouter
 }
@@ -325,6 +326,13 @@ func NewDeleteWorktreeActivity(repo DeleteWorktreeStore, rows WorkspaceRows, dae
 		rows:         rows,
 		daemonRouter: daemonRouter,
 	}
+}
+
+// WithUpdates sets what tells the owner's clients the workspace is gone; nil
+// announces nothing.
+func (a *DeleteWorktreeActivity) WithUpdates(u UserRefetcher) *DeleteWorktreeActivity {
+	a.updates = u
+	return a
 }
 
 // Name returns the activity name for registration
@@ -433,7 +441,7 @@ func (a *DeleteWorktreeActivity) Execute(ctx context.Context, input DeleteWorktr
 		if err != nil {
 			return DeleteWorktreeOutput{}, fmt.Errorf("failed to delete worktree via daemon: %w", err)
 		}
-		if err := a.softDeleteWorktree(ctx, worktree.ID); err != nil {
+		if err := a.softDeleteWorktree(ctx, chat.UserID, worktree); err != nil {
 			return DeleteWorktreeOutput{}, err
 		}
 		return DeleteWorktreeOutput{Deleted: deleteResp.Deleted}, nil
@@ -476,16 +484,23 @@ func (a *DeleteWorktreeActivity) Execute(ctx context.Context, input DeleteWorktr
 			"workspace", worktree.Path, "error", wsResp.Error)
 	}
 
-	if err := a.softDeleteWorktree(ctx, worktree.ID); err != nil {
+	if err := a.softDeleteWorktree(ctx, chat.UserID, worktree); err != nil {
 		return DeleteWorktreeOutput{}, err
 	}
 	return DeleteWorktreeOutput{Deleted: true}, nil
 }
 
-// softDeleteWorktree marks the Worktree row as archived (DeletedAt set).
-func (a *DeleteWorktreeActivity) softDeleteWorktree(ctx context.Context, worktreeID string) error {
-	if err := a.repo.ArchiveWorktree(ctx, worktreeID); err != nil {
+// softDeleteWorktree marks the Worktree row as archived (DeletedAt set) and
+// tells its owner's clients.
+func (a *DeleteWorktreeActivity) softDeleteWorktree(ctx context.Context, userID string, worktree *db.Worktree) error {
+	if err := a.repo.ArchiveWorktree(ctx, worktree.ID); err != nil {
 		return fmt.Errorf("failed to soft-delete worktree row: %w", err)
+	}
+	if a.updates == nil {
+		return nil
+	}
+	if err := a.updates.EmitUserRefetch(ctx, userID, db.RefetchWorktreeChanges, db.RefetchOpts{ProjectID: &worktree.ProjectID, WorktreeID: &worktree.ID}); err != nil {
+		logging.WarnContext(ctx, "Failed to emit worktree refetch", "error", err, "worktreeID", worktree.ID)
 	}
 	return nil
 }
