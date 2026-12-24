@@ -150,6 +150,8 @@ export function FeedbackDialog() {
       hideCloseButton
       headerActions={close}
       fallbackFocus={returnFocus ?? undefined}
+      // On a phone the card sits at the bottom, by the thumb and just above the keyboard.
+      overlayClassName="max-sm:items-end"
       className="border border-border"
       footer={
         sent ? (
@@ -164,7 +166,9 @@ export function FeedbackDialog() {
               onClick={send}
               disabled={!canSendFeedback(text) || sending}
               loading={sending}
-              className="max-sm:w-full"
+              // A slot for the spinner, so "Sending…" stays beside it (the mockup's).
+              leftIcon={sending ? <span /> : undefined}
+              className="max-sm:w-full aria-busy:opacity-75"
               data-testid="feedback-send"
             >
               {sending ? (
@@ -175,7 +179,7 @@ export function FeedbackDialog() {
                 <>
                   Send
                   {/* The shortcut is for a keyboard; a phone has none. */}
-                  <span className="text-meta font-normal opacity-80 max-sm:hidden" aria-hidden="true">
+                  <span className="ml-1.5 text-meta font-normal opacity-80 max-sm:hidden" aria-hidden="true">
                     {shortcut}
                   </span>
                 </>
@@ -228,7 +232,9 @@ export function FeedbackDialog() {
               rows={4}
               className={cn(
                 "block min-h-[104px] w-full resize-y rounded-md border bg-background px-3 py-2 text-ui text-foreground transition-colors",
-                "focus:border-transparent focus:outline-none focus:ring-2 focus:ring-ring read-only:opacity-60",
+                "focus:border-transparent focus:outline-none focus:ring-2 focus:ring-ring",
+                // Sending: dimmed and quiet, the text still in view.
+                "read-only:border-border read-only:opacity-60 read-only:focus:ring-0",
                 tooLong ? "border-destructive" : "border-border",
               )}
               data-testid="feedback-message"
