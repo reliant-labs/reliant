@@ -10,9 +10,10 @@ import (
 
 // Anthropic-dialect breakpoints carry no ttl (the API's 5m default) until
 // their thread first resumes after a gap the 5m cache does not survive and the
-// 1h one does (UpgradesAfter). From that request on, the claude and anthropic
-// drivers send ttl "1h" on every breakpoint of the thread; the other drivers
-// stay on 5m.
+// 1h one does (UpgradesAfter). From that request on, the claude (subscription)
+// driver sends ttl "1h" on every breakpoint of the thread. Every other driver
+// stays on 5m, the anthropic API-key one until the usage ledger, its rollups
+// and the cost estimate can price a 1h write.
 //
 // A 1h write costs 2x base input against 1.25x for 5m, so the TTL pays only
 // where gaps happen. 1h everywhere was reverted in October (#654): under 2% of

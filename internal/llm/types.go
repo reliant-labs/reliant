@@ -216,7 +216,8 @@ type DriverOptions struct {
 	// Shared Options -- these are not common on ALL models, but are used by multiple providers
 	DisableCache bool
 	// ExtendedCache sends every cache breakpoint with Anthropic's 1h TTL. Only
-	// the claude and anthropic drivers read it (cache.UpgradesAfter).
+	// the claude (subscription) driver reads it (cache.UpgradesAfter); every
+	// other one, the anthropic API-key driver included, ignores it.
 	ExtendedCache    bool
 	ReasoningEffort  string
 	ExtraHeaders     map[string]string

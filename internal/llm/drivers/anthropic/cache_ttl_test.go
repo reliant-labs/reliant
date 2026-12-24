@@ -97,12 +97,13 @@ func requireTTLOrdering(t *testing.T, ccs []wireCacheControl) {
 
 // TestCacheControlTTL_AnthropicAPI pins every breakpoint the direct Anthropic
 // client emits (last tool, cached system prompts, last message) at a bare
-// {type:"ephemeral"}: the API's 5m default, no ttl, until the thread moves to
-// the 1h cache.
+// {type:"ephemeral"}: the API's 5m default, no ttl. Asked for the 1h cache it
+// is still bare: a 1h write on an API key would be priced at the 5m rate.
 func TestCacheControlTTL_AnthropicAPI(t *testing.T) {
 	client := NewAnthropicClient(llm.DriverOptions{
-		Model:     models.Model{ID: models.Claude45Sonnet, APIModel: "claude-sonnet-4-5"},
-		MaxTokens: 1024,
+		Model:         models.Model{ID: models.Claude45Sonnet, APIModel: "claude-sonnet-4-5"},
+		MaxTokens:     1024,
+		ExtendedCache: true,
 	})
 	prompts, msgs, tools := ttlTestConversation()
 
@@ -192,57 +193,40 @@ func wireBody(t *testing.T, params anthropic.MessageNewParams) string {
 	return perRequestHash.ReplaceAllString(string(raw), "cch=;")
 }
 
-// TestCacheControlTTL_ExtendedCache pins a request of a thread on the 1h cache:
-// every breakpoint carries ttl "1h", and nothing else about the request
-// differs from the 5m one.
+// TestCacheControlTTL_ExtendedCache pins a subscription request of a thread on
+// the 1h cache: every breakpoint carries ttl "1h", and nothing else about the
+// request differs from the 5m one.
 func TestCacheControlTTL_ExtendedCache(t *testing.T) {
-	type preparer func(llm.DriverOptions) anthropic.MessageNewParams
 	prompts, msgs, tools := ttlTestConversation()
-	for _, tc := range []struct {
-		name    string
-		prepare preparer
-		model   models.Model
-		// moved is how many breakpoints the 1h cache changes; the claude
-		// driver's two base system blocks are 1h either way.
-		moved int
-	}{
-		{"anthropic", func(o llm.DriverOptions) anthropic.MessageNewParams {
-			c := NewAnthropicClient(o)
-			return c.preparedMessages(prompts, c.convertMessages(msgs), c.convertTools(tools))
-		}, models.Model{ID: models.Claude45Sonnet, APIModel: "claude-sonnet-4-5"}, 4},
-		{"claude", func(o llm.DriverOptions) anthropic.MessageNewParams {
-			c := NewClaudeCodeClient(o)
-			return c.preparedMessages(prompts, c.convertMessages(msgs), c.convertTools(tools))
-		}, models.Model{ID: models.Claude45Haiku, APIModel: "claude-haiku-4-5-20251001"}, 2},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			session := "session"
-			opts := llm.DriverOptions{ApiKey: "sk-ant-test", Model: tc.model, MaxTokens: 1024, SessionID: &session}
-			bare := tc.prepare(opts)
-			opts.ExtendedCache = true
-			extended := tc.prepare(opts)
-
-			ccs := collectCacheControls(t, extended)
-			require.Len(t, ccs, 4, "breakpoints: %+v", ccs)
-			for i, cc := range ccs {
-				require.Equal(t, wireCacheControl{Type: "ephemeral", TTL: "1h"}, cc, "breakpoint %d", i)
-			}
-			requireTTLOrdering(t, ccs)
-
-			bareBody, extendedBody := wireBody(t, bare), wireBody(t, extended)
-			require.Equal(t, tc.moved, strings.Count(bareBody, bareCacheControl))
-			require.Zero(t, strings.Count(extendedBody, bareCacheControl))
-			require.True(t, strings.ReplaceAll(bareBody, bareCacheControl, extendedCacheControl) == extendedBody,
-				"only the breakpoints' ttl may differ")
+	session := "session"
+	prepare := func(extended bool) anthropic.MessageNewParams {
+		c := NewClaudeCodeClient(llm.DriverOptions{
+			ApiKey: "sk-ant-oat01-test", SessionID: &session, MaxTokens: 1024, ExtendedCache: extended,
+			Model: models.Model{ID: models.Claude45Haiku, APIModel: "claude-haiku-4-5-20251001"},
 		})
+		return c.preparedMessages(prompts, c.convertMessages(msgs), c.convertTools(tools))
 	}
+	bare, extended := prepare(false), prepare(true)
+
+	ccs := collectCacheControls(t, extended)
+	require.Len(t, ccs, 4, "breakpoints: %+v", ccs)
+	for i, cc := range ccs {
+		require.Equal(t, wireCacheControl{Type: "ephemeral", TTL: "1h"}, cc, "breakpoint %d", i)
+	}
+	requireTTLOrdering(t, ccs)
+
+	bareBody, extendedBody := wireBody(t, bare), wireBody(t, extended)
+	require.Equal(t, 2, strings.Count(bareBody, bareCacheControl), "the caller's; the two base blocks are 1h either way")
+	require.Zero(t, strings.Count(extendedBody, bareCacheControl))
+	require.True(t, strings.ReplaceAll(bareBody, bareCacheControl, extendedCacheControl) == extendedBody,
+		"only the breakpoints' ttl may differ")
 }
 
-// TestCacheControlTTL_DisableCacheWinsOverExtended pins that a request with
-// caching off carries no breakpoint, whichever cache its thread is on.
+// TestCacheControlTTL_DisableCacheWinsOverExtended pins that caching off
+// leaves no breakpoint, whichever cache the thread is on.
 func TestCacheControlTTL_DisableCacheWinsOverExtended(t *testing.T) {
-	client := NewAnthropicClient(llm.DriverOptions{
-		Model:     models.Model{ID: models.Claude45Sonnet, APIModel: "claude-sonnet-4-5"},
+	client := NewClaudeCodeClient(llm.DriverOptions{
+		Model:     models.Model{ID: models.Claude45Haiku, APIModel: "claude-haiku-4-5-20251001"},
 		MaxTokens: 1024, DisableCache: true, ExtendedCache: true,
 	})
 	prompts, msgs, tools := ttlTestConversation()

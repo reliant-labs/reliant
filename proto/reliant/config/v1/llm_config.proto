@@ -78,8 +78,8 @@ message LLMConfig {
     description: "Log each OpenAI function tool schema as sent"
   }];
 
-  // The kill switch for moving a thread to Anthropic's 1-hour prompt cache
-  // after its first 5 to 60 minute gap: off sends every request on the
+  // The kill switch for moving a Claude subscription's thread to Anthropic's
+  // 1-hour prompt cache after its first 5 to 60 minute gap: off sends every request on the
   // 5-minute cache, threads already moved included, and moves no more. Only
   // on and off: a kill switch must not fail open on a typo.
   string idle_cache_upgrade = 10 [(forge.v1.config) = {
@@ -89,6 +89,6 @@ message LLMConfig {
       "on",
       "off"
     ]
-    description: "A thread that resumes after 5 to 60 minutes moves to Anthropic's 1-hour prompt cache (on), or every thread stays on the 5-minute one (off)"
+    description: "A Claude subscription's thread that resumes after 5 to 60 minutes moves to Anthropic's 1-hour prompt cache (on), or every thread stays on the 5-minute one (off)"
   }];
 }

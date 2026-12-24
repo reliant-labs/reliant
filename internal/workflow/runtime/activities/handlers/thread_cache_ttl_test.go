@@ -6,7 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/cache"
+	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llmusage/llmusagetest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -112,8 +118,9 @@ func TestThreadCacheTTL_StaysOnceMoved(t *testing.T) {
 	// Every ttl call is a new activity, so each of these is a restart too.
 	c.requested(at, time.Second, "claude", "claude-5.5-opus")
 	require.Equal(t, cache.TTL1h, c.ttl("claude", at.Add(time.Minute)), "a short gap")
-	c.requested(at.Add(time.Minute), time.Second, "anthropic", "claude-5.6-sonnet")
-	require.Equal(t, cache.TTL1h, c.ttl("anthropic", at.Add(2*time.Minute)), "another model and driver")
+	c.requested(at.Add(time.Minute), time.Second, "claude", "claude-5.6-sonnet")
+	require.Equal(t, cache.TTL1h, c.ttl("claude", at.Add(2*time.Minute)), "another model")
+	require.Empty(t, c.ttl("anthropic", at.Add(2*time.Minute)), "an API key's request never uses it, even on a moved thread")
 	require.Equal(t, cache.TTL1h, c.ttl("claude", at.Add(5*time.Hour)), "a gap over an hour does not move it back")
 
 	ctx := context.Background()
@@ -128,10 +135,24 @@ func TestThreadCacheTTL_OtherProvidersAreNotDecided(t *testing.T) {
 	t.Parallel()
 	c := newCacheThread(t, "providers")
 	c.requested(cacheTestNow.Add(-20*time.Minute), time.Second, "claude", "claude-5.5-opus")
-	for _, provider := range []string{"copilot", "vertexai", "openrouter", "reliant", "codex", ""} {
+	for _, provider := range []string{"anthropic", "copilot", "vertexai", "openrouter", "reliant", "codex", ""} {
 		require.Empty(t, c.ttl(provider, cacheTestNow), provider)
 	}
 	require.Equal(t, cache.TTL1h, c.ttl("claude", cacheTestNow), "asking for another provider moved nothing")
+}
+
+// An API key's requests neither write nor refresh an entry the subscription can
+// read, so they are not the thread's previous request.
+func TestThreadCacheTTL_OnlySubscriptionRequestsCount(t *testing.T) {
+	t.Parallel()
+	c := newCacheThread(t, "api-key-before")
+	c.requested(cacheTestNow.Add(-20*time.Minute), time.Second, "anthropic", "claude-5.5-opus")
+	require.Equal(t, cache.TTL5m, c.ttl("claude", cacheTestNow), "the subscription has no entry yet")
+
+	c = newCacheThread(t, "api-key-between")
+	c.requested(cacheTestNow.Add(-20*time.Minute), time.Second, "claude", "claude-5.5-opus")
+	c.requested(cacheTestNow.Add(-time.Minute), time.Second, "anthropic", "claude-5.5-opus")
+	require.Equal(t, cache.TTL1h, c.ttl("claude", cacheTestNow), "the subscription's own entry has expired")
 }
 
 // fakeThreadCache fails its reads or its writes.
@@ -188,23 +209,33 @@ func TestThreadCacheTTL_KillSwitch(t *testing.T) {
 // its driver was built with.
 func (c *cacheThread) runTurn(threadCache ThreadCacheStore) llm.DriverOptions {
 	c.t.Helper()
-	repo := c.h.Repo()
 	driver := &ledgerUsageDriver{name: "claude"}
 	var sent llm.DriverOptions
+	c.runTurnOn(threadCache, func(_ context.Context, _ string, _ models.Preferences, opts ...llm.DriverOption) (llm.Driver, error) {
+		sent = llm.DriverOptions{}
+		for _, opt := range opts {
+			opt(&sent)
+		}
+		return driver, nil
+	})
+	require.Equal(c.t, 1, driver.streams, "the turn ran, once")
+	return sent
+}
+
+// runTurnOn runs one CallLLM activity at cacheTestNow over threadCache and
+// resolver's driver.
+func (c *cacheThread) runTurnOn(threadCache ThreadCacheStore, resolver drivers.DriverResolver) {
+	c.t.Helper()
+	repo := c.h.Repo()
 	callLLM := NewCallLLMActivity(CallLLMDeps{
 		Store: catalogpintest.Repo(c.t, repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()),
 		Threads:        c.threads(),
 		Spawns:         store.NewToolCallExtStore(repo.ORM()),
 		ConfigProvider: &staticConfigProvider{},
 		ThreadCache:    threadCache,
-		DriverResolver: func(_ context.Context, _ string, _ models.Preferences, opts ...llm.DriverOption) (llm.Driver, error) {
-			sent = llm.DriverOptions{}
-			for _, opt := range opts {
-				opt(&sent)
-			}
-			return driver, nil
-		},
+		DriverResolver: resolver,
 	}).WithUsageRecorder(llmusagetest.New(c.t, repo))
+	callLLM.cacheNow = func() time.Time { return cacheTestNow }
 
 	var suite temporaltest.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
@@ -213,8 +244,86 @@ func (c *cacheThread) runTurn(threadCache ThreadCacheStore) llm.DriverOptions {
 	env.ExecuteWorkflow(callLLMWithRetries, buildPlainCallLLMInput(c.chat.ID))
 	require.True(c.t, env.IsWorkflowCompleted())
 	require.NoError(c.t, env.GetWorkflowError())
-	require.Equal(c.t, 1, driver.streams, "the turn ran, once")
-	return sent
+}
+
+// apiKeyWireTTLs runs one turn on the real API-key driver, against a server
+// standing in for Anthropic, and returns the ttl of each cache breakpoint that
+// reached it.
+func (c *cacheThread) apiKeyWireTTLs() []string {
+	c.t.Helper()
+	var mu sync.Mutex
+	var bodies [][]byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, body)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, event := range []string{
+			`{"type":"message_start","message":{"id":"m","type":"message","role":"assistant","content":[],"model":"x","usage":{"input_tokens":1,"output_tokens":1}}}`,
+			`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+			`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ok"}}`,
+			`{"type":"content_block_stop","index":0}`,
+			`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}`,
+			`{"type":"message_stop"}`,
+		} {
+			var kind struct{ Type string }
+			_ = json.Unmarshal([]byte(event), &kind)
+			_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", kind.Type, event)
+		}
+	}))
+	defer srv.Close()
+	def, ok := models.MustGetRegistry().GetDefinition(string(models.Claude45Haiku))
+	require.True(c.t, ok)
+	model := def.ToModel()
+	c.runTurnOn(store.NewThreadExtStore(c.h.Repo().ORM()), func(_ context.Context, _ string, _ models.Preferences, opts ...llm.DriverOption) (llm.Driver, error) {
+		opts = append([]llm.DriverOption{llm.WithMaxTokens(4096)}, opts...)
+		return drivers.GetDriverForModel(model, "anthropic", append(opts, llm.WithAPIKey("sk-ant-test"), llm.WithBaseURL(srv.URL))...)
+	})
+	require.Len(c.t, bodies, 1, "the turn is one request")
+
+	var ttls []string
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if cc, ok := x["cache_control"].(map[string]any); ok {
+				ttl, _ := cc["ttl"].(string)
+				ttls = append(ttls, ttl)
+			}
+			for _, child := range x {
+				walk(child)
+			}
+		case []any:
+			for _, child := range x {
+				walk(child)
+			}
+		}
+	}
+	var body any
+	require.NoError(c.t, json.Unmarshal(bodies[0], &body))
+	walk(body)
+	require.NotEmpty(c.t, ttls, "the request caches its prompt")
+	return ttls
+}
+
+// The usage ledger does not tell a 1-hour cache write from a 5-minute one, and
+// an organization's API-key usage is priced at the 5-minute rate
+// (org_usage.listCost). So an API-key thread that resumes after a gap sends no
+// 1-hour breakpoint, where a subscription's would.
+func TestCallLLM_AResumedAPIKeyThreadWritesNoExtendedCache(t *testing.T) {
+	t.Parallel()
+	c := newCacheThread(t, "api-key-wire")
+	for _, provider := range []string{"anthropic", "claude"} {
+		c.requested(cacheTestNow.Add(-20*time.Minute), time.Second, provider, "claude-4.5-haiku")
+	}
+	for i, ttl := range c.apiKeyWireTTLs() {
+		require.Empty(t, ttl, "breakpoint %d", i)
+	}
+	require.Equal(t, cache.TTL1h, c.ttl("claude", cacheTestNow), "the same gap moves a subscription's thread")
+	for i, ttl := range c.apiKeyWireTTLs() {
+		require.Empty(t, ttl, "breakpoint %d of a thread its subscription moved", i)
+	}
 }
 
 // The whole turn: the resumed request itself is sent on the 1-hour cache and
@@ -250,7 +359,7 @@ func TestCallLLM_ThreadCacheReachesTheDriverAndTheUsageLog(t *testing.T) {
 	// The test environment has no run-scope interceptor to name the thread.
 	idle := func() {
 		t.Helper()
-		_, err := c.h.DB().Exec(`UPDATE llm_call_usage SET thread_id = $1, created_at = now() - interval '20 minutes'`, c.chat.ID)
+		_, err := c.h.DB().Exec(`UPDATE llm_call_usage SET thread_id = $1, created_at = $2`, c.chat.ID, cacheTestNow.Add(-20*time.Minute))
 		require.NoError(t, err)
 	}
 	idle()

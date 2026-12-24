@@ -64,11 +64,7 @@ func NewAnthropicClient(opts llm.DriverOptions) *AnthropicClient {
 // driver speaks the Anthropic Messages dialect against api.individual.githubcopilot.com,
 // where auth is `authorization: Bearer <gho_>` (supplied via a WithHeader option)
 // rather than x-api-key.
-//
-// Its breakpoints are always bare: a foreign host is not known to accept a
-// ttl, and an unaccepted field 400s every request.
 func NewAnthropicClientWithOptions(opts llm.DriverOptions, extra ...option.RequestOption) *AnthropicClient {
-	opts.ExtendedCache = false
 	clientOptions := []option.RequestOption{}
 	if opts.ApiKey != "" {
 		clientOptions = append(clientOptions, option.WithAPIKey(opts.ApiKey))

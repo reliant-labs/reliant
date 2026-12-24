@@ -1652,7 +1652,7 @@ schema ServerProcessConfigAnalytics:
     disabled: bool = False
 
 # forge:section schema ServerProcessConfigLLM
-# forge:hash=a8fef080da22692ef07f8a4d97f138e722cd9a4f1a7dc05b6af1920c75c13689
+# forge:hash=1bb046ec447afaada450960b695d7e5626b3a8c08b1628543b8debee04957973
 # ServerProcessConfigLLM is the llm block (LLMConfig) — author its values in config.k as `llm.<field> = ...`.
 schema ServerProcessConfigLLM:
     # Reliant LLM gateway base URL
@@ -1673,7 +1673,7 @@ schema ServerProcessConfigLLM:
     debug_openai_responses_input: bool = False
     # Log each OpenAI function tool schema as sent
     debug_openai_tool_schemas: bool = False
-    # A thread that resumes after 5 to 60 minutes moves to Anthropic's 1-hour prompt cache (on), or every thread stays on the 5-minute one (off)
+    # A Claude subscription's thread that resumes after 5 to 60 minutes moves to Anthropic's 1-hour prompt cache (on), or every thread stays on the 5-minute one (off)
     idle_cache_upgrade: str = "on"
 
     check:

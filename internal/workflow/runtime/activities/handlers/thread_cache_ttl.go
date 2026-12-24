@@ -16,10 +16,17 @@ import (
 // variable so tests on a busy machine can wait longer.
 var threadCacheTimeout = time.Second
 
-// extendedCacheProviders are the drivers that can send the 1-hour TTL. Only
-// their requests count as a thread's previous one: another provider's neither
-// writes nor refreshes an Anthropic cache entry.
-var extendedCacheProviders = []string{string(anthropic.ClaudeFamily), string(anthropic.Family)}
+// extendedCacheProviders are the providers whose threads may move to the
+// 1-hour cache: Claude subscriptions, which have no per-call price. An
+// Anthropic API key is left out until a 1-hour write can be priced: the ledger
+// does not tell it from a 5-minute one, and it costs 1.6 times as much
+// (org_usage.listCost).
+//
+// Only their requests count as a thread's previous one: no other provider's
+// writes or refreshes an entry the subscription can read. The model and the
+// account are not compared: a change of either writes the prefix again
+// whatever the gap, and the gap still says that the thread idles.
+var extendedCacheProviders = []string{string(anthropic.ClaudeFamily)}
 
 // threadCacheTTL is the prompt-cache TTL the thread's request to provider at
 // now is sent with: cache.TTL1h from the first request that resumes the thread

@@ -223,6 +223,9 @@ type CallLLMActivity struct {
 	// firstTokenNow is the first-token guard's clock; nil is time.Now. Tests
 	// set it to decide exactly when the deadline passes.
 	firstTokenNow func() time.Time
+	// cacheNow is threadCacheTTL's clock; nil is time.Now. Tests set it to
+	// decide a thread's gap.
+	cacheNow func() time.Time
 	// usage records each model request in the usage ledger; nil records
 	// nothing.
 	usage LLMUsageRecorder
@@ -1616,7 +1619,11 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		TagPrefsReader:      a.repo,
 		Local:               a.localModelSpec(worktreeDaemonID, chat.NoMachine),
 		CacheTTL: func(ctx context.Context, provider string) string {
-			return a.threadCacheTTL(ctx, chat.ID, thread, provider, time.Now())
+			now := time.Now
+			if a.cacheNow != nil {
+				now = a.cacheNow
+			}
+			return a.threadCacheTTL(ctx, chat.ID, thread, provider, now())
 		},
 	})
 	if err != nil {
@@ -3886,8 +3893,8 @@ func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver
 		"cacheReadPct", cacheReadPct,
 		"totalTokens", usage.TokenCount,
 	}
-	// The TTL the request's cache breakpoints were sent with, on the drivers
-	// that choose one (threadCacheTTL).
+	// The TTL the request's cache breakpoints were sent with, on the providers
+	// that choose one (extendedCacheProviders).
 	if cacheTTL != "" {
 		usageFields = append(usageFields, "cacheTTL", cacheTTL)
 	}
