@@ -303,6 +303,7 @@ type toolStore interface {
 	getPlanStore
 	getRunStore
 	getWorkflowStore
+	listInboxStore
 	listReadyTasksStore
 	listRunsStore
 	listScenariosStore
@@ -699,6 +700,10 @@ func (f *ToolsFactory) StartRun() Tool {
 
 func (f *ToolsFactory) ListRuns() Tool {
 	return NewListRunsTool(f.store())
+}
+
+func (f *ToolsFactory) ListInbox() Tool {
+	return NewListInboxTool(f.store())
 }
 
 // ReportBug files a Reliant or forge defect with engineering via Sentry.

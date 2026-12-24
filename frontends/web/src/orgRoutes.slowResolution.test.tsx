@@ -21,6 +21,8 @@ import { createOrgLayoutRoute } from './orgRoutes'
 import type { MyOrgs } from './services/controlPlane/orgs'
 import { bindActiveOrgUser, useActiveOrgStore } from './store/activeOrgStore'
 
+const reportTypedFailure = vi.hoisted(() => vi.fn())
+vi.mock('./lib/errorReporting', async (original) => ({ ...(await original<typeof import('./lib/errorReporting')>()), reportTypedFailure }))
 vi.mock('./services/controlPlane/config', () => ({ CONTROL_PLANE_API_URL: 'https://cp.test', hasControlPlane: true }))
 
 const org = (id: string, slug: string, name: string) => ({ id, slug, name, role: 'owner', isOwner: true, isDefault: false })
@@ -120,6 +122,7 @@ beforeEach(() => {
   sent = []
   user = 'alice'
   onMount = null
+  reportTypedFailure.mockClear()
   resetSessionOwnerForTests()
   setSessionOwner(user)
   resetOrgArrivalNoticeForTests()
@@ -184,12 +187,12 @@ describe('an org page whose org resolves slowly', () => {
     expect(sent).toEqual([])
   })
 
-  it('sends nothing when the check fails, and recovers on a slow Try again', async () => {
+  it('says the organizations could not be loaded when the check fails, and recovers on a slow Try again', async () => {
     const router = open('/o/acme/inbox')
     await committedEarly(router, '/o/acme/inbox')
     const request = startChat()
     ;(await read(0)).fail()
-    expect(await request).not.toBe('sent')
+    expect(await request).toContain('Your organizations could not be loaded')
     expect(sent).toEqual([])
 
     const retry = await screen.findByTestId('org-load-retry')
@@ -212,7 +215,7 @@ describe('an org page whose org resolves slowly', () => {
     await committedEarly(router, '/o/side/inbox')
     ;(await read(1)).answer()
     ;(await read(0)).answer()
-    expect(await request).toContain('page or your account changed')
+    expect(await request).toContain('You went to another page')
     expect(sent).toEqual([])
     await screen.findByTestId('page')
     expect(await startChat()).toBe('sent')
@@ -229,7 +232,7 @@ describe('an org page whose org resolves slowly', () => {
     const request = startChat()
     await go(router, '/settings')
     await screen.findByTestId('settings')
-    expect(await request).toContain('page or your account changed')
+    expect(await request).toContain('You went to another page')
     ;(await read(0)).answer()
     expect(getRouteOrgScope()).toEqual({ kind: 'legacy' })
     expect(sent).toEqual([])
@@ -263,23 +266,27 @@ describe('an org page whose org resolves slowly', () => {
     })
     ;(await read(0)).answer()
     ;(await read(1)).answer()
-    expect(await request).toContain('page or your account changed')
-    expect(await during).toContain('page or your account changed')
+    expect(await request).toContain('Your account changed')
+    expect(await during).toContain('Your account changed')
     expect(sent).toEqual([])
     await screen.findByTestId('page')
     expect(await startChat()).toBe('sent')
     expect(sent).toEqual(['org-a'])
   })
 
-  it('sends nothing when the wait runs out, and still recovers', async () => {
+  it('says the check is not done yet when the wait runs out, records it once, and still recovers', async () => {
     const router = open('/o/acme/inbox')
     await committedEarly(router, '/o/acme/inbox')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const request = startChat()
+    const requests = [startChat(), startChat()]
     await vi.advanceTimersByTimeAsync(PENDING_ORG_WAIT_MS)
     vi.useRealTimers()
-    expect(await request).not.toBe('sent')
+    for (const message of await Promise.all(requests)) {
+      expect(message).toContain('could not check yet')
+      expect(message).not.toContain('not one of yours')
+    }
     expect(sent).toEqual([])
+    expect(reportTypedFailure.mock.calls).toEqual([['OrgScopeRefused', 'request not sent: page organization timeout', { rpc: 'StartChat' }]])
     ;(await read(0)).answer()
     await screen.findByTestId('page')
     expect(await startChat()).toBe('sent')

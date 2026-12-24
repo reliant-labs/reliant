@@ -17,7 +17,10 @@
 // answer); what it does is trigger.Service.EnsureDefaultBrief, which is
 // idempotent and never touches a person who turned the brief off or already
 // has one. Each person is looked at once a process per final answer, and at
-// most once an hour until then.
+// most once an hour until then. A final answer reached without the person's
+// time zone (a CLI call, or a sign-in that sends none) settles them only for
+// calls that send none either: the first call that carries a zone looks once
+// more, so EnsureDefaultBrief can move a brief it turned on in UTC to it.
 //
 //forge:exclude-contract: a concrete hook built by hand with a plain Deps; its collaborators (Brief, Accounts) are consumer-declared interfaces here, and its callers hold the concrete *Ensurer
 package briefdefault
@@ -90,10 +93,12 @@ type Ensurer struct {
 
 	mu sync.Mutex
 	// next is when each person may be looked at again; running marks a
-	// look in flight.
-	next    map[string]time.Time
-	running map[string]bool
-	wg      sync.WaitGroup
+	// look in flight. zoneless marks a person settled by a look that knew
+	// no time zone: a call carrying one is looked at once more.
+	next     map[string]time.Time
+	running  map[string]bool
+	zoneless map[string]bool
+	wg       sync.WaitGroup
 }
 
 // New is an Ensurer, or nil (which does nothing) without a Brief.
@@ -107,7 +112,7 @@ func New(d Deps) *Ensurer {
 	}
 	return &Ensurer{
 		brief: d.Brief, accounts: d.Accounts, logger: logger, now: time.Now,
-		next: map[string]time.Time{}, running: map[string]bool{},
+		next: map[string]time.Time{}, running: map[string]bool{}, zoneless: map[string]bool{},
 	}
 }
 
@@ -117,23 +122,27 @@ func New(d Deps) *Ensurer {
 // ctx's cancellation but keeping its values (the user and credential that
 // EnsureDefaultBrief and the trigger it creates are written as).
 func (e *Ensurer) Seen(ctx context.Context, userID, timezone string, account AccountFunc) {
-	if e == nil || userID == "" || account == nil || !e.start(userID) {
+	if e == nil || userID == "" || account == nil || !e.start(userID, timezone) {
 		return
 	}
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
 		next := e.now().Add(retryAfter)
+		zoneless := false
 		defer func() {
 			if r := recover(); r != nil {
 				e.logger.ErrorContext(ctx, "daily brief default: a look panicked", "user_id", userID, "panic", r)
 			}
-			e.finish(userID, next)
+			e.finish(userID, next, zoneless)
 		}()
 		runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runTimeout)
 		defer cancel()
-		if e.run(runCtx, userID, timezone, account) {
+		if outcome, settled := e.run(runCtx, userID, timezone, account); settled {
 			next = time.Time{}
+			// Kept and unavailable cannot change with a zone: only a brief
+			// the server turned on can still move to the person's.
+			zoneless = timezone == "" && (outcome == trigger.DefaultBriefCreated || outcome == trigger.DefaultBriefDecided)
 		}
 	}()
 }
@@ -145,57 +154,70 @@ func (e *Ensurer) Wait() {
 	}
 }
 
-// start claims a look at userID when one is due and none is running.
-func (e *Ensurer) start(userID string) bool {
+// start claims a look at userID when one is due and none is running: a
+// person settled without a zone is due again when timezone names one.
+func (e *Ensurer) start(userID, timezone string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.running[userID] {
 		return false
 	}
-	if next, seen := e.next[userID]; seen && (next.IsZero() || e.now().Before(next)) {
-		return false
+	if next, seen := e.next[userID]; seen {
+		if next.IsZero() && (!e.zoneless[userID] || timezone == "") {
+			return false
+		}
+		if !next.IsZero() && e.now().Before(next) {
+			return false
+		}
 	}
 	e.running[userID] = true
 	return true
 }
 
 // finish records when userID may be looked at again: zero is never, in this
-// process (their brief is settled).
-func (e *Ensurer) finish(userID string, next time.Time) {
+// process (their brief is settled), except that a person settled zoneless
+// may be looked at once more by a call carrying a time zone.
+func (e *Ensurer) finish(userID string, next time.Time, zoneless bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	delete(e.running, userID)
 	e.next[userID] = next
+	if zoneless {
+		e.zoneless[userID] = true
+	} else {
+		delete(e.zoneless, userID)
+	}
 }
 
-// run is one look; true when the person's brief is settled for good.
-func (e *Ensurer) run(ctx context.Context, userID, timezone string, account AccountFunc) bool {
+// run is one look: what EnsureDefaultBrief did, and true when the person's
+// brief is settled for good.
+func (e *Ensurer) run(ctx context.Context, userID, timezone string, account AccountFunc) (trigger.DefaultBriefOutcome, bool) {
 	acct, err := account(ctx)
 	if err != nil || acct == nil {
 		e.logger.DebugContext(ctx, "daily brief default: the account could not be read; looking again later", "user_id", userID, "error", err)
-		return false
+		return "", false
 	}
 	// The control plane answers for its token's subject, which is reliant's
 	// user id: an account naming anyone else is not this person's.
 	if acct.ExternalID == "" || acct.ExternalID != userID {
 		e.logger.DebugContext(ctx, "daily brief default: the account is not the caller's", "user_id", userID)
-		return false
+		return "", false
 	}
 	if !acct.OnboardingCompleted {
-		return false
+		return "", false
 	}
 	if !acct.CreatedAt.IsZero() && e.now().Sub(acct.CreatedAt) < onboardingGrace {
-		return false
+		return "", false
 	}
 	outcome, err := e.brief.EnsureDefaultBrief(ctx, timezone)
 	if err != nil {
 		e.logger.WarnContext(ctx, "daily brief default: could not turn the brief on; looking again later", "user_id", userID, "error", err)
-		return false
+		return "", false
 	}
 	if outcome == trigger.DefaultBriefCreated {
 		e.logger.InfoContext(ctx, "daily brief default: turned the brief on", "user_id", userID)
 	}
-	return outcome.Final()
+	return outcome, outcome.Final()
 }
 
 // Interceptor looks at the person behind each authenticated call of the
