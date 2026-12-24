@@ -1377,7 +1377,13 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
           block selecting or scrolling the rest of the scrollback; each card
           opts back in. */}
       {connectionState !== "connected" && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-0 flex items-center justify-center p-4",
+            // The paused card fits itself to the terminal's height.
+            connectionState === "paused" && "[container-type:size]",
+          )}
+        >
           {connectionState === "connecting" && (
             <div
               className="pointer-events-auto flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 font-mono text-xs text-foreground shadow-lg"
@@ -1390,7 +1396,7 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
           )}
           {connectionState === "paused" && (
             <div
-              className="pointer-events-auto flex max-w-md flex-col items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-center text-foreground shadow-lg"
+              className="pointer-events-auto flex min-w-0 max-w-md flex-col items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-center text-foreground shadow-lg"
               role="status"
               aria-live="polite"
             >
@@ -1398,7 +1404,9 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden="true" />
                 Terminal paused
               </span>
-              <span className="text-ui text-muted-foreground">
+              {/* A short panel keeps its output in view and shows the title alone.
+                  Tailwind's container variants are width only. */}
+              <span className="break-words text-ui text-muted-foreground [@container(max-height:180px)]:sr-only">
                 {reachedMachine ?? "Your machine"} is reconnecting. Typing is off until it&rsquo;s back, and your shell
                 picks up where it left off.
               </span>
