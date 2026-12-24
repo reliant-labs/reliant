@@ -54,6 +54,11 @@ func (s *Service) ResolvePersonalFundingChoice(
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
+	// Waking the chats announces nothing when they go on waiting, so the
+	// person's other windows would keep the question.
+	if err := s.deps.Refetch.EmitUserRefetch(ctx, userID, core.RefetchInbox, core.RefetchOpts{ChatID: &chatID}); err != nil {
+		s.deps.Logger.WarnContext(ctx, "Could not tell the inbox the funding question was answered", "chatID", chatID, "error", err)
+	}
 	if req.Msg.GetRemember() {
 		current, _ := s.deps.Store.GetSettingValue(ctx, userID, orgfunding.SettingKey)
 		next := orgfunding.Parse(current).With(q.OrgID, orgfunding.Preference{OnOrgLimit: onLimit}, nil)
