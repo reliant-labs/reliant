@@ -29,6 +29,155 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// FeedbackApp is the app a feedback message was sent from.
+type FeedbackApp int32
+
+const (
+	FeedbackApp_FEEDBACK_APP_UNSPECIFIED FeedbackApp = 0
+	FeedbackApp_FEEDBACK_APP_WEB         FeedbackApp = 1
+	FeedbackApp_FEEDBACK_APP_DESKTOP     FeedbackApp = 2
+)
+
+// Enum value maps for FeedbackApp.
+var (
+	FeedbackApp_name = map[int32]string{
+		0: "FEEDBACK_APP_UNSPECIFIED",
+		1: "FEEDBACK_APP_WEB",
+		2: "FEEDBACK_APP_DESKTOP",
+	}
+	FeedbackApp_value = map[string]int32{
+		"FEEDBACK_APP_UNSPECIFIED": 0,
+		"FEEDBACK_APP_WEB":         1,
+		"FEEDBACK_APP_DESKTOP":     2,
+	}
+)
+
+func (x FeedbackApp) Enum() *FeedbackApp {
+	p := new(FeedbackApp)
+	*p = x
+	return p
+}
+
+func (x FeedbackApp) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FeedbackApp) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_user_v1_user_proto_enumTypes[0].Descriptor()
+}
+
+func (FeedbackApp) Type() protoreflect.EnumType {
+	return &file_services_user_v1_user_proto_enumTypes[0]
+}
+
+func (x FeedbackApp) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FeedbackApp.Descriptor instead.
+func (FeedbackApp) EnumDescriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{0}
+}
+
+// FeedbackPage is the kind of page a feedback message was sent from: a fixed
+// set, never a URL, title or id. The CRM sees it lower-case, without the
+// prefix (FEEDBACK_PAGE_CHAT is "chat"). A value this server does not know
+// is stored as "other".
+type FeedbackPage int32
+
+const (
+	FeedbackPage_FEEDBACK_PAGE_UNSPECIFIED FeedbackPage = 0
+	// Home, the start page.
+	FeedbackPage_FEEDBACK_PAGE_HOME FeedbackPage = 1
+	// A chat or one of its threads, and a new chat.
+	FeedbackPage_FEEDBACK_PAGE_CHAT FeedbackPage = 2
+	// The projects list and a project's pages.
+	FeedbackPage_FEEDBACK_PAGE_PROJECTS FeedbackPage = 3
+	// The inbox.
+	FeedbackPage_FEEDBACK_PAGE_INBOX FeedbackPage = 4
+	// Workflows: runs, the library, automations, the builder.
+	FeedbackPage_FEEDBACK_PAGE_WORKFLOWS FeedbackPage = 5
+	// Sandboxes (machines).
+	FeedbackPage_FEEDBACK_PAGE_SANDBOXES FeedbackPage = 6
+	// Connectors and MCP servers.
+	FeedbackPage_FEEDBACK_PAGE_CONNECTORS FeedbackPage = 7
+	// An app's console: overview, services, data, auth, releases, settings.
+	FeedbackPage_FEEDBACK_PAGE_APP FeedbackPage = 8
+	// Observability: an app's or the org's issues, alerts, dashboards, views.
+	FeedbackPage_FEEDBACK_PAGE_OBSERVABILITY FeedbackPage = 9
+	// GTM.
+	FeedbackPage_FEEDBACK_PAGE_GTM FeedbackPage = 10
+	// Usage and billing.
+	FeedbackPage_FEEDBACK_PAGE_BILLING FeedbackPage = 11
+	// Settings.
+	FeedbackPage_FEEDBACK_PAGE_SETTINGS FeedbackPage = 12
+	// Anywhere else.
+	FeedbackPage_FEEDBACK_PAGE_OTHER FeedbackPage = 13
+)
+
+// Enum value maps for FeedbackPage.
+var (
+	FeedbackPage_name = map[int32]string{
+		0:  "FEEDBACK_PAGE_UNSPECIFIED",
+		1:  "FEEDBACK_PAGE_HOME",
+		2:  "FEEDBACK_PAGE_CHAT",
+		3:  "FEEDBACK_PAGE_PROJECTS",
+		4:  "FEEDBACK_PAGE_INBOX",
+		5:  "FEEDBACK_PAGE_WORKFLOWS",
+		6:  "FEEDBACK_PAGE_SANDBOXES",
+		7:  "FEEDBACK_PAGE_CONNECTORS",
+		8:  "FEEDBACK_PAGE_APP",
+		9:  "FEEDBACK_PAGE_OBSERVABILITY",
+		10: "FEEDBACK_PAGE_GTM",
+		11: "FEEDBACK_PAGE_BILLING",
+		12: "FEEDBACK_PAGE_SETTINGS",
+		13: "FEEDBACK_PAGE_OTHER",
+	}
+	FeedbackPage_value = map[string]int32{
+		"FEEDBACK_PAGE_UNSPECIFIED":   0,
+		"FEEDBACK_PAGE_HOME":          1,
+		"FEEDBACK_PAGE_CHAT":          2,
+		"FEEDBACK_PAGE_PROJECTS":      3,
+		"FEEDBACK_PAGE_INBOX":         4,
+		"FEEDBACK_PAGE_WORKFLOWS":     5,
+		"FEEDBACK_PAGE_SANDBOXES":     6,
+		"FEEDBACK_PAGE_CONNECTORS":    7,
+		"FEEDBACK_PAGE_APP":           8,
+		"FEEDBACK_PAGE_OBSERVABILITY": 9,
+		"FEEDBACK_PAGE_GTM":           10,
+		"FEEDBACK_PAGE_BILLING":       11,
+		"FEEDBACK_PAGE_SETTINGS":      12,
+		"FEEDBACK_PAGE_OTHER":         13,
+	}
+)
+
+func (x FeedbackPage) Enum() *FeedbackPage {
+	p := new(FeedbackPage)
+	*p = x
+	return p
+}
+
+func (x FeedbackPage) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FeedbackPage) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_user_v1_user_proto_enumTypes[1].Descriptor()
+}
+
+func (FeedbackPage) Type() protoreflect.EnumType {
+	return &file_services_user_v1_user_proto_enumTypes[1]
+}
+
+func (x FeedbackPage) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FeedbackPage.Descriptor instead.
+func (FeedbackPage) EnumDescriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{1}
+}
+
 type GetCurrentUserRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -817,6 +966,125 @@ func (x *DeleteCurrentUserAccountResponse) GetRefundPending() bool {
 	return false
 }
 
+type SendFeedbackRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A UUID the app makes once per message and sends again on Try again.
+	ClientId string `protobuf:"bytes,1,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	// 1 to 5000 characters once leading and trailing space is trimmed.
+	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// Required.
+	App FeedbackApp `protobuf:"varint,3,opt,name=app,proto3,enum=controlplane.v1.FeedbackApp" json:"app,omitempty"`
+	// The app's version, e.g. "1.83.0": at most 64 characters of letters,
+	// digits and . - + _ (may be empty).
+	AppVersion string `protobuf:"bytes,4,opt,name=app_version,json=appVersion,proto3" json:"app_version,omitempty"`
+	// Required.
+	Page          FeedbackPage `protobuf:"varint,5,opt,name=page,proto3,enum=controlplane.v1.FeedbackPage" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendFeedbackRequest) Reset() {
+	*x = SendFeedbackRequest{}
+	mi := &file_services_user_v1_user_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendFeedbackRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendFeedbackRequest) ProtoMessage() {}
+
+func (x *SendFeedbackRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_user_v1_user_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendFeedbackRequest.ProtoReflect.Descriptor instead.
+func (*SendFeedbackRequest) Descriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *SendFeedbackRequest) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
+func (x *SendFeedbackRequest) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *SendFeedbackRequest) GetApp() FeedbackApp {
+	if x != nil {
+		return x.App
+	}
+	return FeedbackApp_FEEDBACK_APP_UNSPECIFIED
+}
+
+func (x *SendFeedbackRequest) GetAppVersion() string {
+	if x != nil {
+		return x.AppVersion
+	}
+	return ""
+}
+
+func (x *SendFeedbackRequest) GetPage() FeedbackPage {
+	if x != nil {
+		return x.Page
+	}
+	return FeedbackPage_FEEDBACK_PAGE_UNSPECIFIED
+}
+
+// SendFeedbackResponse is empty: success means the message is stored.
+type SendFeedbackResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendFeedbackResponse) Reset() {
+	*x = SendFeedbackResponse{}
+	mi := &file_services_user_v1_user_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendFeedbackResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendFeedbackResponse) ProtoMessage() {}
+
+func (x *SendFeedbackResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_user_v1_user_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendFeedbackResponse.ProtoReflect.Descriptor instead.
+func (*SendFeedbackResponse) Descriptor() ([]byte, []int) {
+	return file_services_user_v1_user_proto_rawDescGZIP(), []int{16}
+}
+
 var File_services_user_v1_user_proto protoreflect.FileDescriptor
 
 const file_services_user_v1_user_proto_rawDesc = "" +
@@ -864,13 +1132,42 @@ const file_services_user_v1_user_proto_rawDesc = "" +
 	" DeleteCurrentUserAccountResponse\x12C\n" +
 	"\bblockers\x18\x01 \x03(\v2'.controlplane.v1.AccountDeletionBlockerR\bblockers\x12H\n" +
 	"\x06wallet\x18\x02 \x01(\v20.controlplane.v1.AccountDeletionWalletSettlementR\x06wallet\x12%\n" +
-	"\x0erefund_pending\x18\x03 \x01(\bR\rrefundPending2\xc0\x04\n" +
+	"\x0erefund_pending\x18\x03 \x01(\bR\rrefundPending\"\xd0\x01\n" +
+	"\x13SendFeedbackRequest\x12\x1b\n" +
+	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12.\n" +
+	"\x03app\x18\x03 \x01(\x0e2\x1c.controlplane.v1.FeedbackAppR\x03app\x12\x1f\n" +
+	"\vapp_version\x18\x04 \x01(\tR\n" +
+	"appVersion\x121\n" +
+	"\x04page\x18\x05 \x01(\x0e2\x1d.controlplane.v1.FeedbackPageR\x04page\"\x16\n" +
+	"\x14SendFeedbackResponse*[\n" +
+	"\vFeedbackApp\x12\x1c\n" +
+	"\x18FEEDBACK_APP_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10FEEDBACK_APP_WEB\x10\x01\x12\x18\n" +
+	"\x14FEEDBACK_APP_DESKTOP\x10\x02*\x89\x03\n" +
+	"\fFeedbackPage\x12\x1d\n" +
+	"\x19FEEDBACK_PAGE_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12FEEDBACK_PAGE_HOME\x10\x01\x12\x16\n" +
+	"\x12FEEDBACK_PAGE_CHAT\x10\x02\x12\x1a\n" +
+	"\x16FEEDBACK_PAGE_PROJECTS\x10\x03\x12\x17\n" +
+	"\x13FEEDBACK_PAGE_INBOX\x10\x04\x12\x1b\n" +
+	"\x17FEEDBACK_PAGE_WORKFLOWS\x10\x05\x12\x1b\n" +
+	"\x17FEEDBACK_PAGE_SANDBOXES\x10\x06\x12\x1c\n" +
+	"\x18FEEDBACK_PAGE_CONNECTORS\x10\a\x12\x15\n" +
+	"\x11FEEDBACK_PAGE_APP\x10\b\x12\x1f\n" +
+	"\x1bFEEDBACK_PAGE_OBSERVABILITY\x10\t\x12\x15\n" +
+	"\x11FEEDBACK_PAGE_GTM\x10\n" +
+	"\x12\x19\n" +
+	"\x15FEEDBACK_PAGE_BILLING\x10\v\x12\x1a\n" +
+	"\x16FEEDBACK_PAGE_SETTINGS\x10\f\x12\x17\n" +
+	"\x13FEEDBACK_PAGE_OTHER\x10\r2\x9d\x05\n" +
 	"\vUserService\x12a\n" +
 	"\x0eGetCurrentUser\x12&.controlplane.v1.GetCurrentUserRequest\x1a'.controlplane.v1.GetCurrentUserResponse\x12^\n" +
 	"\rUpdateProfile\x12%.controlplane.v1.UpdateProfileRequest\x1a&.controlplane.v1.UpdateProfileResponse\x12m\n" +
 	"\x12CompleteOnboarding\x12*.controlplane.v1.CompleteOnboardingRequest\x1a+.controlplane.v1.CompleteOnboardingResponse\x12~\n" +
 	"\x16PreviewAccountDeletion\x12..controlplane.v1.PreviewAccountDeletionRequest\x1a/.controlplane.v1.PreviewAccountDeletionResponse\"\x03\x90\x02\x01\x12\x7f\n" +
-	"\x18DeleteCurrentUserAccount\x120.controlplane.v1.DeleteCurrentUserAccountRequest\x1a1.controlplane.v1.DeleteCurrentUserAccountResponseB\xcf\x01\n" +
+	"\x18DeleteCurrentUserAccount\x120.controlplane.v1.DeleteCurrentUserAccountRequest\x1a1.controlplane.v1.DeleteCurrentUserAccountResponse\x12[\n" +
+	"\fSendFeedback\x12$.controlplane.v1.SendFeedbackRequest\x1a%.controlplane.v1.SendFeedbackResponseB\xcf\x01\n" +
 	"\x13com.controlplane.v1B\tUserProtoP\x01ZPgithub.com/reliant-labs/reliant/gen/controlplane/services/user/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -885,51 +1182,60 @@ func file_services_user_v1_user_proto_rawDescGZIP() []byte {
 	return file_services_user_v1_user_proto_rawDescData
 }
 
-var file_services_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_services_user_v1_user_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_services_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_services_user_v1_user_proto_goTypes = []any{
-	(*GetCurrentUserRequest)(nil),            // 0: controlplane.v1.GetCurrentUserRequest
-	(*GetCurrentUserResponse)(nil),           // 1: controlplane.v1.GetCurrentUserResponse
-	(*UpdateProfileRequest)(nil),             // 2: controlplane.v1.UpdateProfileRequest
-	(*UpdateProfileResponse)(nil),            // 3: controlplane.v1.UpdateProfileResponse
-	(*CompleteOnboardingRequest)(nil),        // 4: controlplane.v1.CompleteOnboardingRequest
-	(*CompleteOnboardingResponse)(nil),       // 5: controlplane.v1.CompleteOnboardingResponse
-	(*AccountDeletionBlocker)(nil),           // 6: controlplane.v1.AccountDeletionBlocker
-	(*WalletRefundDestination)(nil),          // 7: controlplane.v1.WalletRefundDestination
-	(*AccountDeletionWalletQuote)(nil),       // 8: controlplane.v1.AccountDeletionWalletQuote
-	(*AccountDeletionWalletSettlement)(nil),  // 9: controlplane.v1.AccountDeletionWalletSettlement
-	(*PreviewAccountDeletionRequest)(nil),    // 10: controlplane.v1.PreviewAccountDeletionRequest
-	(*PreviewAccountDeletionResponse)(nil),   // 11: controlplane.v1.PreviewAccountDeletionResponse
-	(*AccountDeletionConfirmed)(nil),         // 12: controlplane.v1.AccountDeletionConfirmed
-	(*DeleteCurrentUserAccountRequest)(nil),  // 13: controlplane.v1.DeleteCurrentUserAccountRequest
-	(*DeleteCurrentUserAccountResponse)(nil), // 14: controlplane.v1.DeleteCurrentUserAccountResponse
-	(*v1.User)(nil),                          // 15: controlplane.v1.User
-	(*structpb.Struct)(nil),                  // 16: google.protobuf.Struct
+	(FeedbackApp)(0),                         // 0: controlplane.v1.FeedbackApp
+	(FeedbackPage)(0),                        // 1: controlplane.v1.FeedbackPage
+	(*GetCurrentUserRequest)(nil),            // 2: controlplane.v1.GetCurrentUserRequest
+	(*GetCurrentUserResponse)(nil),           // 3: controlplane.v1.GetCurrentUserResponse
+	(*UpdateProfileRequest)(nil),             // 4: controlplane.v1.UpdateProfileRequest
+	(*UpdateProfileResponse)(nil),            // 5: controlplane.v1.UpdateProfileResponse
+	(*CompleteOnboardingRequest)(nil),        // 6: controlplane.v1.CompleteOnboardingRequest
+	(*CompleteOnboardingResponse)(nil),       // 7: controlplane.v1.CompleteOnboardingResponse
+	(*AccountDeletionBlocker)(nil),           // 8: controlplane.v1.AccountDeletionBlocker
+	(*WalletRefundDestination)(nil),          // 9: controlplane.v1.WalletRefundDestination
+	(*AccountDeletionWalletQuote)(nil),       // 10: controlplane.v1.AccountDeletionWalletQuote
+	(*AccountDeletionWalletSettlement)(nil),  // 11: controlplane.v1.AccountDeletionWalletSettlement
+	(*PreviewAccountDeletionRequest)(nil),    // 12: controlplane.v1.PreviewAccountDeletionRequest
+	(*PreviewAccountDeletionResponse)(nil),   // 13: controlplane.v1.PreviewAccountDeletionResponse
+	(*AccountDeletionConfirmed)(nil),         // 14: controlplane.v1.AccountDeletionConfirmed
+	(*DeleteCurrentUserAccountRequest)(nil),  // 15: controlplane.v1.DeleteCurrentUserAccountRequest
+	(*DeleteCurrentUserAccountResponse)(nil), // 16: controlplane.v1.DeleteCurrentUserAccountResponse
+	(*SendFeedbackRequest)(nil),              // 17: controlplane.v1.SendFeedbackRequest
+	(*SendFeedbackResponse)(nil),             // 18: controlplane.v1.SendFeedbackResponse
+	(*v1.User)(nil),                          // 19: controlplane.v1.User
+	(*structpb.Struct)(nil),                  // 20: google.protobuf.Struct
 }
 var file_services_user_v1_user_proto_depIdxs = []int32{
-	15, // 0: controlplane.v1.GetCurrentUserResponse.user:type_name -> controlplane.v1.User
-	15, // 1: controlplane.v1.UpdateProfileResponse.user:type_name -> controlplane.v1.User
-	16, // 2: controlplane.v1.CompleteOnboardingRequest.onboarding_data:type_name -> google.protobuf.Struct
-	7,  // 3: controlplane.v1.AccountDeletionWalletQuote.destinations:type_name -> controlplane.v1.WalletRefundDestination
-	7,  // 4: controlplane.v1.AccountDeletionWalletSettlement.destinations:type_name -> controlplane.v1.WalletRefundDestination
-	6,  // 5: controlplane.v1.PreviewAccountDeletionResponse.blockers:type_name -> controlplane.v1.AccountDeletionBlocker
-	8,  // 6: controlplane.v1.PreviewAccountDeletionResponse.wallet:type_name -> controlplane.v1.AccountDeletionWalletQuote
-	6,  // 7: controlplane.v1.DeleteCurrentUserAccountResponse.blockers:type_name -> controlplane.v1.AccountDeletionBlocker
-	9,  // 8: controlplane.v1.DeleteCurrentUserAccountResponse.wallet:type_name -> controlplane.v1.AccountDeletionWalletSettlement
-	0,  // 9: controlplane.v1.UserService.GetCurrentUser:input_type -> controlplane.v1.GetCurrentUserRequest
-	2,  // 10: controlplane.v1.UserService.UpdateProfile:input_type -> controlplane.v1.UpdateProfileRequest
-	4,  // 11: controlplane.v1.UserService.CompleteOnboarding:input_type -> controlplane.v1.CompleteOnboardingRequest
-	10, // 12: controlplane.v1.UserService.PreviewAccountDeletion:input_type -> controlplane.v1.PreviewAccountDeletionRequest
-	13, // 13: controlplane.v1.UserService.DeleteCurrentUserAccount:input_type -> controlplane.v1.DeleteCurrentUserAccountRequest
-	1,  // 14: controlplane.v1.UserService.GetCurrentUser:output_type -> controlplane.v1.GetCurrentUserResponse
-	3,  // 15: controlplane.v1.UserService.UpdateProfile:output_type -> controlplane.v1.UpdateProfileResponse
-	5,  // 16: controlplane.v1.UserService.CompleteOnboarding:output_type -> controlplane.v1.CompleteOnboardingResponse
-	11, // 17: controlplane.v1.UserService.PreviewAccountDeletion:output_type -> controlplane.v1.PreviewAccountDeletionResponse
-	14, // 18: controlplane.v1.UserService.DeleteCurrentUserAccount:output_type -> controlplane.v1.DeleteCurrentUserAccountResponse
-	14, // [14:19] is the sub-list for method output_type
-	9,  // [9:14] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	19, // 0: controlplane.v1.GetCurrentUserResponse.user:type_name -> controlplane.v1.User
+	19, // 1: controlplane.v1.UpdateProfileResponse.user:type_name -> controlplane.v1.User
+	20, // 2: controlplane.v1.CompleteOnboardingRequest.onboarding_data:type_name -> google.protobuf.Struct
+	9,  // 3: controlplane.v1.AccountDeletionWalletQuote.destinations:type_name -> controlplane.v1.WalletRefundDestination
+	9,  // 4: controlplane.v1.AccountDeletionWalletSettlement.destinations:type_name -> controlplane.v1.WalletRefundDestination
+	8,  // 5: controlplane.v1.PreviewAccountDeletionResponse.blockers:type_name -> controlplane.v1.AccountDeletionBlocker
+	10, // 6: controlplane.v1.PreviewAccountDeletionResponse.wallet:type_name -> controlplane.v1.AccountDeletionWalletQuote
+	8,  // 7: controlplane.v1.DeleteCurrentUserAccountResponse.blockers:type_name -> controlplane.v1.AccountDeletionBlocker
+	11, // 8: controlplane.v1.DeleteCurrentUserAccountResponse.wallet:type_name -> controlplane.v1.AccountDeletionWalletSettlement
+	0,  // 9: controlplane.v1.SendFeedbackRequest.app:type_name -> controlplane.v1.FeedbackApp
+	1,  // 10: controlplane.v1.SendFeedbackRequest.page:type_name -> controlplane.v1.FeedbackPage
+	2,  // 11: controlplane.v1.UserService.GetCurrentUser:input_type -> controlplane.v1.GetCurrentUserRequest
+	4,  // 12: controlplane.v1.UserService.UpdateProfile:input_type -> controlplane.v1.UpdateProfileRequest
+	6,  // 13: controlplane.v1.UserService.CompleteOnboarding:input_type -> controlplane.v1.CompleteOnboardingRequest
+	12, // 14: controlplane.v1.UserService.PreviewAccountDeletion:input_type -> controlplane.v1.PreviewAccountDeletionRequest
+	15, // 15: controlplane.v1.UserService.DeleteCurrentUserAccount:input_type -> controlplane.v1.DeleteCurrentUserAccountRequest
+	17, // 16: controlplane.v1.UserService.SendFeedback:input_type -> controlplane.v1.SendFeedbackRequest
+	3,  // 17: controlplane.v1.UserService.GetCurrentUser:output_type -> controlplane.v1.GetCurrentUserResponse
+	5,  // 18: controlplane.v1.UserService.UpdateProfile:output_type -> controlplane.v1.UpdateProfileResponse
+	7,  // 19: controlplane.v1.UserService.CompleteOnboarding:output_type -> controlplane.v1.CompleteOnboardingResponse
+	13, // 20: controlplane.v1.UserService.PreviewAccountDeletion:output_type -> controlplane.v1.PreviewAccountDeletionResponse
+	16, // 21: controlplane.v1.UserService.DeleteCurrentUserAccount:output_type -> controlplane.v1.DeleteCurrentUserAccountResponse
+	18, // 22: controlplane.v1.UserService.SendFeedback:output_type -> controlplane.v1.SendFeedbackResponse
+	17, // [17:23] is the sub-list for method output_type
+	11, // [11:17] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_services_user_v1_user_proto_init() }
@@ -942,13 +1248,14 @@ func file_services_user_v1_user_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_user_v1_user_proto_rawDesc), len(file_services_user_v1_user_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   15,
+			NumEnums:      2,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_services_user_v1_user_proto_goTypes,
 		DependencyIndexes: file_services_user_v1_user_proto_depIdxs,
+		EnumInfos:         file_services_user_v1_user_proto_enumTypes,
 		MessageInfos:      file_services_user_v1_user_proto_msgTypes,
 	}.Build()
 	File_services_user_v1_user_proto = out.File

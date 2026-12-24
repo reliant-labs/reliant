@@ -67,6 +67,22 @@ service UserService {
       activity: {none: "personal account and billing self-service, not org activity; audit_log records it"}
     };
   }
+
+  // SendFeedback stores one message from the Help menu's "Send feedback" box
+  // (internal/feedback). Success means stored: it never waits on delivery,
+  // which a worker does later (to the CRM workflow at FEEDBACK_WEBHOOK_URL).
+  //
+  // The sender's email, name and id come from the caller's own account,
+  // never the request. A temporary (anonymous) account may send; it has no
+  // email. Sending the same client_id again (Try again) succeeds and stores
+  // nothing twice. RESOURCE_EXHAUSTED: more than 10 messages in an hour or 30
+  // in a day; a repeat of a stored client_id is never limited.
+  rpc SendFeedback(SendFeedbackRequest) returns (SendFeedbackResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "a person's own feedback to Reliant, not org activity; the message is personal and is never logged"}
+    };
+  }
 }
 
 message GetCurrentUserRequest {}
@@ -181,3 +197,61 @@ message DeleteCurrentUserAccountResponse {
   // then; the user needs to do nothing.
   bool refund_pending = 3;
 }
+
+// FeedbackApp is the app a feedback message was sent from.
+enum FeedbackApp {
+  FEEDBACK_APP_UNSPECIFIED = 0;
+  FEEDBACK_APP_WEB = 1;
+  FEEDBACK_APP_DESKTOP = 2;
+}
+
+// FeedbackPage is the kind of page a feedback message was sent from: a fixed
+// set, never a URL, title or id. The CRM sees it lower-case, without the
+// prefix (FEEDBACK_PAGE_CHAT is "chat"). A value this server does not know
+// is stored as "other".
+enum FeedbackPage {
+  FEEDBACK_PAGE_UNSPECIFIED = 0;
+  // Home, the start page.
+  FEEDBACK_PAGE_HOME = 1;
+  // A chat or one of its threads, and a new chat.
+  FEEDBACK_PAGE_CHAT = 2;
+  // The projects list and a project's pages.
+  FEEDBACK_PAGE_PROJECTS = 3;
+  // The inbox.
+  FEEDBACK_PAGE_INBOX = 4;
+  // Workflows: runs, the library, automations, the builder.
+  FEEDBACK_PAGE_WORKFLOWS = 5;
+  // Sandboxes (machines).
+  FEEDBACK_PAGE_SANDBOXES = 6;
+  // Connectors and MCP servers.
+  FEEDBACK_PAGE_CONNECTORS = 7;
+  // An app's console: overview, services, data, auth, releases, settings.
+  FEEDBACK_PAGE_APP = 8;
+  // Observability: an app's or the org's issues, alerts, dashboards, views.
+  FEEDBACK_PAGE_OBSERVABILITY = 9;
+  // GTM.
+  FEEDBACK_PAGE_GTM = 10;
+  // Usage and billing.
+  FEEDBACK_PAGE_BILLING = 11;
+  // Settings.
+  FEEDBACK_PAGE_SETTINGS = 12;
+  // Anywhere else.
+  FEEDBACK_PAGE_OTHER = 13;
+}
+
+message SendFeedbackRequest {
+  // A UUID the app makes once per message and sends again on Try again.
+  string client_id = 1;
+  // 1 to 5000 characters once leading and trailing space is trimmed.
+  string message = 2;
+  // Required.
+  FeedbackApp app = 3;
+  // The app's version, e.g. "1.83.0": at most 64 characters of letters,
+  // digits and . - + _ (may be empty).
+  string app_version = 4;
+  // Required.
+  FeedbackPage page = 5;
+}
+
+// SendFeedbackResponse is empty: success means the message is stored.
+message SendFeedbackResponse {}
