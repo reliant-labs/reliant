@@ -379,7 +379,7 @@ describe("the Inbox, at the top level and in Agents ›", () => {
 
   it("puts Agents' Inbox right under New chat, on the same slot as the top level's", () => {
     const ctx = ctxAt(projectChatsPath("p1"));
-    expect(childrenOf(agents(), ctx).map((item) => item.id)).toEqual(["slot-new-chat", "slot-agents-inbox", "workflows", "sandboxes", "connectors", "slot-chat-list"]);
+    expect(childrenOf(agents(), ctx).map((item) => item.id)).toEqual(["slot-new-chat", "slot-agents-inbox", "slot-phone", "workflows", "sandboxes", "connectors", "slot-chat-list"]);
     const agentsInbox = childrenOf(agents(), ctx).find((item) => item.id === "slot-agents-inbox")!;
     const topInbox = hybridNav.items.find((item) => item.id === "slot-inbox")!;
     expect(agentsInbox.kind === "slot" && agentsInbox.slot).toBe("inbox");

@@ -123,6 +123,7 @@ func TestKeys_AreTheOnesProductionAlreadyHolds(t *testing.T) {
 	assert.NotEqual(t, dblock.ChatUpdateHeads, dblock.GtmAssetSweep)
 	assert.EqualValues(t, int64(0x7265_6c69_616e_7405), dblock.ConnectionEventRetention)
 	assert.NotEqual(t, dblock.GtmAssetSweep, dblock.ConnectionEventRetention)
+	assert.EqualValues(t, int64(0x7265_6c69_616e_7406), dblock.PhoneChatMarking)
 }
 
 type failingSessions struct{ err error }

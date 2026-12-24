@@ -1,10 +1,10 @@
 # Voice
 
-Voice lets a person talk to Reliant out loud. They press the mic in the chat
-composer, a fast front agent answers in a sentence or two, and anything that
+Voice lets a person talk to Reliant out loud. They call from
+**Phone**, a fast front agent answers in a sentence or two, and anything that
 takes more than a moment goes to Reliant's own sub-agents, which report back
-by voice. Every call is held in a real chat: the one it was started from, or a
-new **voice chat**. That chat's timeline is the call screen: what is said appears there as it is said,
+by voice. Every call is held in a real chat of its own, a **phone chat** (the code
+also says voice chat), or goes on in the one it is called again from. That chat's timeline is the call screen: what is said appears there as it is said,
 and the sub-agents the call starts live under it. Voice is on for everyone, with no beta gate or flag, and bills through the
 user's normal billing.
 
@@ -32,23 +32,28 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
 
 ## How to use it
 
-1. **Start a call.** Press the mic beside the send button in a project chat's
-   composer, or in a new chat. The browser (or macOS, in the desktop app) asks
-   for the microphone the first time. A chat begun by typing never becomes a
-   call, and a call never moves into one:
-   - From a new chat, from any chat that is not a voice chat, or from a voice
-     chat whose agent has not run yet, the mic ("Start a voice call in a new
-     chat") starts a new voice chat in that project, titled `Voice call ·
-     <date, time>`. It appears in the sidebar like any chat; the chat the mic
-     was pressed in is left as it was.
-   - From a voice chat, the mic ("Call in this voice chat") **continues** it:
-     the same chat, the same sub-agents, and the front agent is told the last
-     ~40 spoken turns ("Earlier in this call").
-   - A voice chat other people can read asks first: who can read the call, and
-     **Start here**, **Start a private call** (a new voice chat) or Cancel.
-     Nothing listens before that. It asks too when it cannot find out who can
-     read the chat within 3 seconds.
-   - A general conversation (no project) has no mic.
+1. **Start a call.** Under Agents, **Phone** opens a page with a large call
+   button and every chat a call began; the row's own **Call** button calls at
+   once. Opening the page calls nobody. The browser (or macOS, in the desktop
+   app) asks for the microphone the first time.
+   - The page shows the project the call is for: the last one picked, or until
+     then the one the sidebar shows. It can be changed, or set to **No project**;
+     that call can't see files or use a sandbox, and the page says so.
+   - A new call makes a new chat, titled `Voice call · <date, time>`, listed
+     under Phone and in no other list. A phone chat that needs the person puts
+     a dot on the Phone row.
+   - In a phone chat, the composer's **Call again** continues it: the same
+     chat, the same sub-agents, and the front agent is told the last ~40 spoken
+     turns ("Earlier in this call"). A chat begun by typing has no call button,
+     and a call never moves into one.
+   - A phone chat other people can read asks first: who can read the call, and
+     **Start here**, **Start a private call** (a new chat) or Cancel. Nothing
+     listens before that. It asks too when it cannot find out who can read the
+     chat within 3 seconds.
+   - A new call can start while the last one's words are still being saved;
+     each one's go to its own chat. Until they are, a row on every page
+     (`AwayCallBar.tsx`) says so and to keep the page open; when saving fails
+     it offers Retry, and the app goes on trying by itself.
 2. **Talk.** Ask a question, or ask for work: "start a sub-agent to fix the
    flaky test in the billing package". Talk over the agent to interrupt it.
    Ask "how's it going?" for a digest.
@@ -58,7 +63,10 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    heard is saved). The composer becomes the call bar: the call's state
    (Listening, Thinking, Speaking, Muted, Reconnecting), the time so far (in
    the last two minutes before the server's limit, the time left), **Mute**
-   and **Hang up**. A short sound says when the call is listening.
+   and **Hang up**. "Go ahead, connecting…" means it hears you
+   already; "Listening", with a short sound, that it can answer too. Talk from
+   the first of them on; the answer may take a moment more
+   ([below](#the-first-words)).
 4. **Go anywhere.** While the call's chat is not on screen, one slim row shows
    the call's state, says when something needs your approval, has Mute and
    Hang up, and goes back to the chat. It has a row of its own in the page
@@ -89,6 +97,11 @@ A dropped connection (a deploy, a network change) comes back by itself in the
 same chat, for up to a minute. A machine that is asleep or offline does not
 hold the call up: the call talks while its chat waits for the machine.
 
+The Phone page and the row need no machine and no finished onboarding, so
+`/phone` is not one of the onboarding gate's prefixes
+(`onboardingGatePolicy.ts`): a call without a project never uses a machine, and
+one with a project talks while its chat waits.
+
 The composer's mic on mobile reverses the mobile redesign's "no microphone
 button" rule, with the owner's approval
 ([mobile-chat-redesign.md](../mobile-chat-redesign.md)).
@@ -105,14 +118,69 @@ When the call cannot start, the composer says why and offers one action:
 | `concurrent_limit` | A call is already live (one live call per user; this app never starts a second, so it is in another tab or device) | Try again |
 | `unavailable` | the server's message | Retry |
 
+When the call had already said it was listening, the notice adds that it did not
+start and nothing said was heard.
+
 The server may also end a live call (`ended`): out of credit, spend cap
 reached, the time limit (`max_session_seconds`, 30 minutes by default), or
 metering lost. It speaks a short notice first; the notice is saved in the
 transcript and the composer shows the message with the same hints. A call
 whose connection could not be brought back says so and offers to call again.
 
-With no control plane (a self-hosted app without Reliant's cloud), the mic is
-not shown: there is no voice service to call.
+With no control plane (a self-hosted app without Reliant's cloud), the Phone
+row and the mic are not shown: there is no voice service to call.
+
+## Dictation
+
+The composer's mic turns speech into text in the box; the person reviews it and
+sends it. It never sends by itself, and needs no chat, project or machine. The
+mic is in the new chat, project chat and general chat composers, and is not
+shown during a call or when the server has no dictation.
+
+- **Where words go:** at the cursor, after a selection and never over it. Words
+  still being recognised change in place; words the person has edited are theirs.
+- **Cancel** (or Escape) takes out only the dictated words. Undo and redo do the
+  same after a stop, until the text is changed by hand.
+- **Send while recording** stops, waits for the last words (3 s at most, usually
+  well under one) and sends. A second press sends at once.
+- **It stops** when the person leaves the chat or page, starts a call, or
+  dictates in another composer. The words so far stay in the draft they were
+  spoken into.
+- **English only.** Another language gives no words; after five seconds of sound
+  without one the composer says so.
+
+| File | What it does |
+|---|---|
+| `dictationText.ts` | The box as typed text and dictated stretches; pure |
+| `dictation.ts`, `useDictation.ts` | One composer's dictation. Words still being recognised draw only the text box, to keep the page free |
+| `dictationSource.ts` | The mic and the speech-to-text session, `/v1/voice/session/dictation` |
+| `DictateButton.tsx`, `DictationBar.tsx` | The UI |
+
+The mic opens before the socket. Audio from before the socket opens is kept and
+sent first. A dropped connection ends the dictation and keeps the text.
+
+### After a deploy
+
+Run by the release operator once control-plane serves dictation. Before that,
+`GET <control plane>/v1/voice/session/dictation` answers 404 and the app shows
+no mic. In Chrome with a real microphone, then in the packaged macOS app:
+
+1. With the cursor in the middle of typed text, dictate two sentences and type
+   elsewhere meanwhile. Words must appear at the cursor while you speak, and
+   what you typed must stay.
+2. Stop. The last words must arrive within 3 s, and the browser's microphone
+   indicator must go off. Undo must take out only the dictated words.
+3. Dictate and press Send while still recording. The message sent must hold
+   the last words.
+4. Dictate and cancel, then dictate and open another chat. The indicator must
+   go off each time, and the other chat's box must stay as it was.
+
+**If a step fails, turn dictation off:** set control-plane's
+`voice.dictation_enabled` to false (`VOICE_DICTATION_ENABLED`) and deploy it.
+Its path then answers 404, as on a server that never had it: the mic is gone on
+the next page load, an open page says dictation isn't available on the next tap,
+and typing and calls go on. No app release is needed. If the microphone stays
+open, close the page.
 
 ## Dictation
 
@@ -215,13 +283,68 @@ model finishes.
 | `voiceTools.ts` | Puts the two together with the voice chat's; the app's own five for a server with no list |
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
+| `heldAudio.ts` | Leaves long silences out of the audio kept before the server is ready |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
 | `liveTranscript.ts` | The call's turns as chat messages, until their saved rows arrive |
 | `callTimeline.ts` | What the timeline leaves out (the call's own requests to its chat's agent) and where a call begins |
-| `VoiceMicButton.tsx`, `ComposerCallBar.tsx`, `AwayCallBar.tsx`, `callParts.tsx`, `SpokenMarker.tsx` | The UI |
+| `../Phone/` | The Phone row, its page, and the project a call is for |
+| `VoiceMicButton.tsx` (Call again), `ComposerCallBar.tsx`, `AwayCallBar.tsx`, `callParts.tsx`, `SpokenMarker.tsx` | The UI |
 
 The mic opens before anything else: a refused permission ends the attempt
 before the server mints a key or a voice chat is created.
+
+### A new chat does not hold the call up
+
+Creating a chat takes seconds, and nothing the voice is told at the start is
+about it. So a call that makes its chat lists the tools by project and
+organization (`ListLightToolsRequest.project_id`) while `StartChat` runs, and
+sends `settings` when it has them. The organization is read once, when the call
+starts, and named in both requests. A new chat is its owner's alone, so who can
+read it is not asked first; every private lookup still asks. A call in an
+existing chat keeps its order and all its checks.
+
+- **Any error, or no answer in 4 seconds,** and the tools are listed by the chat
+  once it exists, as before. A server older than `project_id` refuses it so.
+- **A tool called before the chat exists** waits for it for 5 seconds, then
+  answers that nothing was done. Work asked for (`spawn`) waits in the app and
+  goes in when the chat exists; `call_status` says nothing has begun.
+- **Every tool is answered within 18 seconds** (the voice server gives up at 20):
+  a lookup as failed, an action as not confirmed.
+- **What is said meanwhile** is saved, in order, once the chat exists.
+- **If the chat cannot be created** the voice says so: nothing is saved and no
+  work can start. "Retry saving" after the call makes a chat for what was said.
+
+### The first words
+
+The voice server takes no audio before it has the call's `settings`, and those
+need the tools (`ListLightTools`), and on a call in an existing chat that chat.
+Audio that reached it earlier would be dropped, so the app keeps it and sends it
+first, in order, on `ready`.
+
+- **Kept from the moment the mic opens.** The call says "Go ahead, connecting…" when the server has taken the call (`session`): by then sign-in,
+  credit and the call limit have been checked. It says "Listening", and sounds,
+  only on `ready`, because the answer waits for the tools.
+- **Silence is not sent** (`heldAudio.ts`). Kept audio is worked through at
+  about the speed it was said, so each second of silence in it made the first
+  answer a second later. What could be speech goes whole, with a third of a
+  second around it; longer silences are cut, and audio with no speech is not
+  sent. Silence is judged against the room. Noise that comes and goes is kept,
+  because it might be speech. Someone who talks at once still waits for their
+  own words to be worked through.
+- **At most 30 seconds.** Then the call says "Connecting…" again and keeps no
+  more, so it never says it listens to what it will not send. The server gives
+  up on `settings` after 15 seconds, so this is a backstop.
+- **In memory only.** Mute and Hang up throw it away at once, and nothing said
+  while muted is kept. It goes to one connection, once.
+- **If the call then fails,** the notice says nothing was heard.
+- **After a drop** the call says "Reconnecting…" and keeps nothing until the
+  server has taken it again ("Go ahead, reconnecting…"); from then on the same
+  rules hold.
+- **Billing:** the server counts the audio bytes it passes on, so kept audio is
+  billed once, like any other. It has no limit on how fast audio may arrive.
+
+What the prompt says of the chat (its view, or a voice chat's earlier turns) is
+read beside the tool list, not after it.
 
 ### Live turns become saved rows
 
@@ -292,22 +415,94 @@ The chat is created when the call starts, not on the first spawn. The
 transcript needs a home from the first second, and starting the chat wakes the
 project's machine, so the first spawn no longer waits for it (the prototype
 measured that wait). Its first message is a fixed bootstrap ("A voice call
-started in this chat…") that the delegate answers with one word. A chat counts
-as a voice chat when its title starts with `Voice call` or, once renamed, when
-its loaded history holds the bootstrap or a relayed request (`isVoiceChat`, the
-one test the app uses). Spoken lines alone do not make one: a call in an
-ordinary chat leaves those too.
+started in this chat…") that the delegate answers with one word. The app sends
+`phone_chat` with the start and reads it from the chat; its title and its
+messages say nothing.
 
 `call_status` combines `GetChat`, `ListMessages`, `ListPendingQuestions` and
 `ListApprovalsByChat` with no model turn.
 
-### A call in an ordinary chat
+#### Phone chats
 
-**Not offered for now.** Nothing in the app starts one: the mic in an ordinary
-chat starts a new voice chat instead, and general conversations have no mic
-(owner's decision, 2026-12-23). The store still holds such a call
-(`StartCallOptions.ordinary`, `handOff.ts`) until calls get their own place,
-when this section and that code go. What follows is how it behaves.
+The server keeps which chats are calls: `chats.phone_chat`, `phone_chat` on the
+`Chat` and `StartChatRequest` messages. It is set when the chat is created and
+never changes. A branch of a phone chat, and a copy of one into a project, are
+text chats.
+
+- **Apps from before the field** are known by the bootstrap: a new chat whose
+  only message is exactly that text is a phone chat
+  (`core.PhoneChatOpening`, which must stay the app's text). The same sentence
+  said later, or beside anything else, marks nothing.
+- **Chats from before the column** are marked by the api-server
+  (`PhoneChatMarking`): one pass when a server starts and one an hour later,
+  500 chats a statement, one replica at a time. It takes a chat the person
+  started whose start and whose first message are both exactly the bootstrap.
+  Every deploy repeats it, which is how calls that a server of the previous
+  release creates during a rollout, or after a rollback, get their mark.
+- **Lists** take a `kind`: text, phone, or both when it is not set
+  (`ListChats`, `SearchChats`, `ListArchivedChats`). The app's chat lists ask
+  for text and the Phone page for phone (`hooks/phone-queries.ts`); search finds
+  both. A server from before `kind` answers the Phone page with every chat: the
+  page then says it can't list calls, and still calls.
+- **`ListChats` pages** with `page_token`: from the most recently active chat to
+  the least, then the chats active since the first page was read, oldest activity
+  first. A chat that moves while the list is read is therefore never missed, and
+  can come twice: keep the later copy. There is no total count. A token names
+  only chats the caller may read. When the membership of an organization cannot be
+  checked, the page fails as unavailable: ask for the same page again.
+
+#### Marking rollout check and recovery
+
+Before promoting the first release with marking, record the currently applied
+release/digest and rollout start time. After applying the additive migration,
+but before rolling API replicas, export `SELECT id FROM chats WHERE phone_chat
+ORDER BY id` to a restricted operator audit file (the initial migration's default
+is false, so the first baseline is empty). Retain that baseline until both passes
+have been checked; it prevents recovery from clearing existing marks. Do not put
+chat identifiers or transcripts in public rollout notes.
+
+After startup and again after one hour, check the api-server logs for
+`phone chat marking pass` (including its `marked` count), and for
+`phone chat marking pass failed` or `phone chat marking: taking the lock failed`.
+Compare the marked set with the baseline: inspect newly marked pre-rollout chats'
+`chat.start` payloads and first root-thread messages. They must have exactly one
+start message, zero start attachments, the exact `core.PhoneChatOpening` prompt,
+and exactly one text block containing that bootstrap in the first user message.
+Check known bootstrap-plus-attachment and multi-message starts remain text, and
+check phone/text ListChats results as their owner. Explicit `phone_chat` starts
+are valid independently of the legacy detector; do not clear those marks.
+
+Measure database CPU, read/write I/O, statement duration and lock waits alongside
+API latency/error rates against the ten minutes before rollout, for both passes.
+Use `pg_stat_activity` to inspect active `WITH batch AS MATERIALIZED` marking
+statements and their `query_start`, `wait_event_type` and `wait_event`. Stop the
+rollout on any false positive, marking error, a marking statement blocked for
+30 seconds, or database CPU/API p95 sustained above twice baseline for five
+minutes. Record both pass counts and the measured impact, not just that the
+server started. Missing completion is not a successful check.
+
+**Disable and recover:** there is no runtime marking switch. Roll back all API
+replicas to the recorded pre-marking release/digest, and verify no marking
+statement remains active before repairing rows. This disables both the startup
+and hour-later passes; restarting a marking-enabled binary does not. Leave the
+additive column/index/view migrations applied. With an authorized database
+operator, assemble a reviewed list of false-positive IDs from the newly marked
+set, excluding baseline IDs and genuine explicit phone starts (including starts
+during rollout). In a transaction, lock and inspect just those chats with
+`SELECT id, phone_chat FROM chats WHERE id IN (<confirmed IDs>) FOR UPDATE`,
+then `UPDATE chats SET phone_chat = false WHERE id IN (<confirmed IDs>) AND
+phone_chat RETURNING id`; verify the returned IDs match the approved list before
+COMMIT (otherwise ROLLBACK). Never clear every mark or derive the repair list
+from titles. Recheck phone/text lists and database load. Keep marking disabled
+until its predicate is fixed and the reviewed cases pass; a binary rollback by
+itself does not undo persisted marks.
+
+### A call without a project
+
+**Not offered.** Nothing in the app starts one in a chat begun by typing (owner's
+decision, 2026-12-23). A phone chat without a project runs this way: its own
+agent, `builtin://conversation`, does the work (`StartCallOptions.ordinary`,
+`handOff.ts`).
 
 The chat's own agent, on its own model, is not the voice's delegate and is
 never told to make one call. While the call is on:
@@ -367,12 +562,13 @@ conversation though not tool results. So while anyone else can read the chat
 - Memory follows its own rule, on the server: personal memory is never read in
   a chat anyone else can read (`internal/memory/scope.go`).
 
-This holds in voice chats too.
+This holds in every phone chat.
 
 ### Light tools: `LightToolService`
 
 A question one or two lookups can answer should not wait for an agent.
-`ListLightTools(chat_id)` returns the tools a chat's call can use now, with
+`ListLightTools` returns the tools a call can use now, in a chat (`chat_id`) or
+in one about to be started in a project (`project_id`, `org_id`), with
 each one's name, words for the model, JSON Schema, class and runner, plus the
 instructions that go with the list; `RunLightTool(chat_id, name,
 arguments_json)` runs one. The allow-list is `internal/handlers/light_tool/catalog.go`
@@ -582,7 +778,7 @@ file), and a user with a funded wallet, a machine and a project.
    `-D litellm_url=http://localhost:<port> -D voice_stt=flux` (control-plane's
    `deploy/kcl/dev`).
 2. Sign in to the web app (`reliant forge env config dev --workload reliant-web`
-   names its port), open a project's chat and press the mic. Vite proxies
+   names its port), open Phone and press Call. Vite proxies
    `/v1/voice/session` to platform-api (`vite.config.ts`, `ws: true`); forge
    sign-in's `/_api/@cp` route upgrades too.
 
@@ -699,6 +895,11 @@ still open (#5436).
   the call reconnects. A tool no longer offered is refused when called.
 - **A renamed voice chat is told by its loaded messages.** One long enough that
   no relayed request is loaded is treated as an ordinary chat.
+- **A call in which nothing was said leaves its empty chat in the sidebar.** The
+  chat is made when the mic opens. Archiving an empty one afterwards is not safe
+  from here: archiving stops what runs in a chat, and another tab or device may
+  have started a call in it since the app looked. The plan is to make the chat
+  only once something is said, typed or asked for.
 - **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`

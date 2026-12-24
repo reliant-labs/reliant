@@ -22,9 +22,9 @@ import {
   FilePlus2,
   Link2,
   RotateCcw,
-  Workflow,
   X,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { useState } from "react";
 
 import Button from "@/components/forge-ui/button";
@@ -235,7 +235,7 @@ function InboxEmpty({ onSetUpMonitor }: { onSetUpMonitor: () => void }) {
         <AskAgentButton
           slug="signal-watch"
           label="Set up Signal watch"
-          icon={<Workflow />}
+          icon={<WorkflowsIcon />}
           variant="outline"
           prompt={SIGNAL_WATCH_PROMPT}
           startedToast={WORKFLOW_CHAT_OPENED}

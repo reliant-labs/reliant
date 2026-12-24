@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/groupworkspace"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -97,6 +98,77 @@ func TestReadsAndSingleEntryWritesAreAdmittedAboveAFinalizingWorktree(t *testing
 			}
 		})
 	}
+}
+
+// A group chat's folder is links the daemon keeps under its home. Making or
+// removing it is refused only while a worktree it links to is finalized, not
+// while any worktree on the machine is: every refusal moved the chat's prompt
+// to another working directory and back, and rewrote its prompt cache twice.
+func TestGroupWorkspaceCommandsAreScopedToTheirFolderAndTargets(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	const chat = "0b5f8a52-7c1e-4f57-9a51-000000000001"
+	projects := t.TempDir()
+	primary, api := filepath.Join(projects, "primary"), filepath.Join(projects, "api")
+	nested := filepath.Join(primary, ".worktrees", "old")
+	for _, dir := range []string{nested, api} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ensure := func(chatID string, targets ...string) []byte {
+		req := groupworkspace.EnsureRequest{ChatID: chatID}
+		for _, target := range targets {
+			req.Links = append(req.Links, groupworkspace.Link{Name: filepath.Base(target), Target: target})
+		}
+		b, _ := json.Marshal(req)
+		return b
+	}
+	remove, _ := json.Marshal(groupworkspace.RemoveRequest{ChatID: chat})
+	folder := filepath.Join(groupworkspace.Root(home), chat)
+
+	for _, tc := range []struct {
+		name, leased, command string
+		payload               []byte
+		refused               bool
+	}{
+		{"ensure, an unrelated worktree", filepath.Join(home, ".reliant", "worktrees", "x"), groupworkspace.EnsureCommand, ensure(chat, primary, api), false},
+		{"ensure, a worktree nested in a target", nested, groupworkspace.EnsureCommand, ensure(chat, primary, api), false},
+		{"ensure, a target", api, groupworkspace.EnsureCommand, ensure(chat, primary, api), true},
+		{"ensure, above a target", projects, groupworkspace.EnsureCommand, ensure(chat, primary, api), true},
+		{"ensure, the folder itself", folder, groupworkspace.EnsureCommand, ensure(chat, primary, api), true},
+		{"ensure, a target nobody can link", filepath.Join(projects, "z"), groupworkspace.EnsureCommand, ensure(chat, primary, "relative"), false},
+		{"ensure, not a chat id", filepath.Join(projects, "z"), groupworkspace.EnsureCommand, ensure("../x", primary), true},
+		{"ensure, not JSON", filepath.Join(projects, "z"), groupworkspace.EnsureCommand, []byte("not json"), true},
+		{"remove, an unrelated worktree", api, groupworkspace.RemoveCommand, remove, false},
+		{"remove, the folder itself", folder, groupworkspace.RemoveCommand, remove, true},
+		{"remove, not JSON", api, groupworkspace.RemoveCommand, []byte("not json"), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate := newTestRecoveryGate()
+			lease, err := gate.acquire([]string{tc.leased})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer lease.Release()
+			release, err := beginCommand(gate, tc.command, tc.payload)
+			if tc.refused {
+				wantRefused(t, tc.name, release, err)
+				return
+			}
+			wantAdmitted(t, tc.name, release, err)
+		})
+	}
+
+	// A target whose path cannot be resolved stays unknown rather than
+	// failing the command: the handler answers for that one link.
+	file := filepath.Join(projects, "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	release, err := beginCommand(newTestRecoveryGate(), groupworkspace.EnsureCommand, ensure(chat, primary, filepath.Join(file, "x")))
+	wantAdmitted(t, "ensure of a target under a file", release, err)
 }
 
 // A deletion and a copy act on the whole tree under their path, so a worktree

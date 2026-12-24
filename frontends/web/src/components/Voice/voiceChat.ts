@@ -19,8 +19,8 @@
  * The chat is created when the call starts, not on the first spawn: the
  * transcript (transcriptWriter.ts) needs a home from the first second, and
  * starting it wakes the project's machine, so the first spawn does not wait
- * for it. Starting a call from a voice chat continues that chat instead
- * (isVoiceChat).
+ * for it. The server marks it as a phone chat (Chat.phone_chat), and calling
+ * again in it continues it instead.
  *
  * AN ORDINARY CHAT. A call started from any other of the person's chats is in
  * that chat (join): its own agent, on its own model, is not the delegate and
@@ -60,7 +60,7 @@ import type { QuestionService, QuestionInfo } from "../../gen/reliant/v1/questio
 import { buildWorkflowParamsPayload } from "../../hooks/chat-model";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { askUserQuestionItems, parseAskUserMetadata } from "../Chat/askUserUtils";
-import { activityOf, bySeq, chatView, textOf, type WithText } from "./chatView";
+import { activityOf, bySeq, chatView, textOf } from "./chatView";
 import { createHandOff } from "./handOff";
 import { RELAY_PREFIX, relayAnswer, relayMessage, type RelayedRequest } from "./relayAnswer";
 import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
@@ -85,10 +85,13 @@ export type RelayedTool = (typeof RELAYED_TOOLS)[number];
  */
 export const CHAT_AGENT_TOOLS = ["spawn_send", "spawn_status", "spawn_stop", "websearch", "view", "write", "recall", "remember"];
 
-/** A voice chat's title starts with this (isVoiceChat). */
+/** A phone chat's title starts with this until it has one of its own. */
 export const VOICE_CHAT_TITLE_PREFIX = "Voice call";
 
-/** The first message of a new voice chat. */
+/**
+ * The first message of a new voice chat. Fixed: a server also knows a call by
+ * exactly this text (core.PhoneChatOpening).
+ */
 export const VOICE_CHAT_BOOTSTRAP = "A voice call started in this chat. Wait for voice call requests.";
 
 /**
@@ -113,8 +116,8 @@ Requests from the voice call:
 export interface VoiceChatOptions {
   /** The voice think tag; the delegate runs on its model. */
   thinkTag: string;
-  /** Organization captured when a general call began. */
-  generalOrgId?: string | null;
+  /** The organization a new chat is started in; unset, the app's at that moment. */
+  orgId?: string | null;
   /** Called with each spoken update (sub-agent report, question, approval). */
   onNews?: (text: string, about?: string) => void;
   /** What an update was `about` (a question, an approval) no longer waits for the person. */
@@ -137,21 +140,6 @@ export interface VoiceChatOptions {
 export function voiceChatTitle(at: Date = new Date()): string {
   const when = at.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return `${VOICE_CHAT_TITLE_PREFIX} · ${when}`;
-}
-
-/**
- * Whether a chat was made by a call, so its agent is the call's delegate: by
- * its title, or, once renamed, by what only a call writes into it (its first
- * message, a relayed request). Spoken turns say nothing: a call in an
- * ordinary chat leaves those too. The one test the app uses.
- */
-export function isVoiceChat(chat: { title?: string | null; messages?: ReadonlyArray<WithText & Pick<Message, "role">> }): boolean {
-  if ((chat.title ?? "").startsWith(VOICE_CHAT_TITLE_PREFIX)) return true;
-  return (chat.messages ?? []).some((m) => {
-    if (m.role !== MessageRole.USER) return false;
-    const text = textOf(m);
-    return text === VOICE_CHAT_BOOTSTRAP || text.startsWith(RELAY_PREFIX);
-  });
 }
 
 function errorAnswer(message: string): string {
@@ -242,6 +230,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
 
   let chatId: string | null = null;
   let ready: Promise<string> | null = null;
+  let startFailed = false;
   /** The call is in an ordinary chat (join), not in one made for calls. */
   let ordinary = false;
   /** That chat's run was going at the last look. */
@@ -306,7 +295,9 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
             mode: "auto",
             system_prompt: CHAT_AGENT_PROMPT,
           }),
-        } : { generalChat: true, ...(opts.generalOrgId ? { orgId: opts.generalOrgId } : {}) }),
+        } : { generalChat: true }),
+        ...(opts.orgId ? { orgId: opts.orgId } : {}),
+        phoneChat: true,
         title,
         messages: [{ role: MessageRole.USER, content: VOICE_CHAT_BOOTSTRAP }],
         clientMessageId: newId(),
@@ -316,6 +307,8 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
         chatId = res.chat.id;
         return res.chat.id;
       });
+    startFailed = false;
+    ready.catch(() => (startFailed = true));
     return ready;
   }
 
@@ -419,19 +412,24 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
     };
     /** Whether a send that failed may have arrived all the same. */
     const mayHaveIt = (err: unknown) => chatId !== null && isUnsure(err);
-    const pending = JSON.stringify({ ok: true, pending: true, note: `Reliant has the ${tool} request; it has not confirmed it yet. Do not ask for it again: the user is told if it does not go through.` });
+    const pending = () =>
+      JSON.stringify({
+        ok: true,
+        pending: true,
+        note: `${chatId ? `Reliant has the ${tool} request; it has not confirmed it yet.` : `This call's chat is still being created, so the ${tool} request has not gone in; it goes in once the chat exists.`} Do not ask for it again: the user is told if it does not go through.`,
+      });
 
     const delivery = deliver(request);
     const sent = await within(delivery, deadline);
     if (!sent) {
       // The chat, or its machine, is still starting. The request goes in when it can.
       void delivery.then(lookLater, (err) => (mayHaveIt(err) ? lookLater() : notDone(request, errorText(err))));
-      return pending;
+      return pending();
     }
     if ("error" in sent) {
       if (!mayHaveIt(sent.error)) return errorAnswer(errorText(sent.error));
       lookLater();
-      return pending;
+      return pending();
     }
     const id = await chat();
     while (now() < deadline) {
@@ -441,7 +439,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
       if (answer) return JSON.stringify(answer);
     }
     lookLater();
-    return pending;
+    return pending();
   }
 
   /** Tells the person that a request the voice said was on its way was not carried out. */
@@ -477,7 +475,7 @@ export function createVoiceChat(clients: VoiceChatClients, opts: VoiceChatOption
 
   /** call_status: this call's delegated work, from existing RPCs only. */
   async function status(): Promise<string> {
-    if (!chatId) return JSON.stringify({ delegated: false, note: "The call's chat is still starting." });
+    if (!chatId) return JSON.stringify({ delegated: false, note: startFailed ? "The call's chat could not be created, so nothing was started." : "The call's chat is still starting: nothing asked for has begun yet." });
     const id = chatId;
     const [res, questions, approvals, msgs] = await Promise.all([
       clients.chat.getChat({ chatId: id }),
