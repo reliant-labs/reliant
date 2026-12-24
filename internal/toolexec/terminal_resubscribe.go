@@ -101,7 +101,7 @@ func (r *NATSDaemonRouter) SubscribeResumableTerminalOutput(ctx context.Context,
 		return nil, nil, false, err
 	}
 	t := &terminalResubscriber{
-		r: r, userID: userID, daemonID: daemonID, sessionID: sessionID,
+		r: r, userID: userID, daemonID: daemonID, sessionID: sessionID, opening: true,
 		connected: make(chan time.Time, 1), dropped: make(chan struct{}, 1),
 	}
 	// Listening first, then the stream identified, then the subscribe: a
@@ -153,6 +153,9 @@ type terminalResubscriber struct {
 	// stream identifies the stream the terminal is subscribed on: its
 	// lease's attached_at.
 	stream time.Time
+	// opening is set until the first resubscribe: stream was read as the
+	// terminal opened, and its subjects may not have been live yet.
+	opening bool
 	// unannounced is a newer stream a check found by itself, and since when;
 	// see terminalStreamSettle.
 	unannounced      time.Time
@@ -261,7 +264,10 @@ func (t *terminalResubscriber) announced(ctx context.Context, registered time.Ti
 	// reach the announced one and take the newer for done; its own
 	// announcement is coming.
 	superseded := !registered.IsZero() && stream.After(registered)
-	if stream.IsZero() || superseded || stream.Equal(t.stream) {
+	// Announced only now, the stream the terminal opened on may have been too
+	// new to take its subscribe.
+	subscribed := stream.Equal(t.stream) && !t.opening
+	if stream.IsZero() || superseded || subscribed {
 		t.checkSoon = true
 		return
 	}
@@ -301,7 +307,7 @@ func (t *terminalResubscriber) follow(ctx context.Context, stream time.Time) {
 		t.pause(ctx)
 		return
 	}
-	t.stream, t.unannounced = stream, time.Time{}
+	t.stream, t.opening, t.unannounced = stream, false, time.Time{}
 	logging.InfoContext(ctx, "[NATSDaemonRouter] Terminal subscribed again on its daemon's new stream",
 		"user_id", t.userID, "daemon_id", t.daemonID, "session_id", t.sessionID, "stream", stream)
 	t.resumed(ctx)
