@@ -281,7 +281,7 @@ export function ConnectorsView() {
             }
           }}
           aria-label="Search your connectors and ones you can add"
-          placeholder="Search connectors"
+          placeholder={phone ? "Search connectors" : "Search your connectors and ones you can add"}
           className="h-11 w-full rounded-lg border border-border bg-card px-10 text-ui text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (

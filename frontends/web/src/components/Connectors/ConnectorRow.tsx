@@ -62,7 +62,7 @@ export function ConnectorRow({
               <span className="block break-words text-meta text-muted-foreground">{connector.detail}</span>
             </span>
             {/* A line per half: where it works, then whether that needs a machine. */}
-            <span className="grid shrink-0 gap-x-4 gap-y-1 md:grid-cols-[14rem_13rem]">
+            <span className="grid shrink-0 gap-x-4 gap-y-1 md:grid-cols-[15rem_12.5rem]">
               {connector.reach.map((reach) => (
                 <span key={`${reach.kind}:${reach.label}`} className="contents max-md:flex max-md:flex-col max-md:gap-1">
                   <ReachLabel reach={reach} projectName={projectName} projectId={projectId} />

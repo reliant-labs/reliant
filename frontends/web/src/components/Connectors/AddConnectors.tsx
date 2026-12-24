@@ -78,7 +78,7 @@ function Card({ entry, handlers, hidden }: { entry: AddEntry; handlers: AddHandl
       <ConnectorMark icon={entry.icon} name={entry.name} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-ui font-medium text-foreground">{entry.name}</p>
-        <p className="truncate text-meta text-muted-foreground" title={entry.blurb}>
+        <p className="line-clamp-2 text-meta text-muted-foreground" title={entry.blurb}>
           {entry.blurb}
         </p>
         <OtherWaysLink entry={entry} handlers={handlers} />
