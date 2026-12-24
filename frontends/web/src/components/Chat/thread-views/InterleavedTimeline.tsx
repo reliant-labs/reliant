@@ -13,7 +13,7 @@
  */
 
 import React, { useMemo, useCallback, useRef, useState, useEffect, memo } from "react";
-import { ContentBlockType, MessageRole, DisplayStyle } from "../../../gen/reliant/v1/chat_pb";
+import { ContentBlockType, MessageRole, DisplayStyle, StreamingState } from "../../../gen/reliant/v1/chat_pb";
 import { acknowledgeScrollToMessage } from "../../../lib/scrollToMessage";
 import { END_THRESHOLD_PX, useTimelineVirtualizer } from "./useTimelineVirtualizer";
 import { FLOATING_BAR_SURFACE, useFloatingChrome, useFloatingChromeInsets } from "../floatingChrome";
@@ -1630,7 +1630,10 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
             approvals={approvals}
             isLatestMessage={index === latestEndIndex}
             chatId={chatId}
-            isStreaming={isStreaming && isLastItem}
+            // The run going on is not the message being written: while its
+            // tools or sub-agents work, the last message is finished and
+            // keeps its actions.
+            isStreaming={isStreaming && isLastItem && msg.streamingState === StreamingState.STREAMING}
             onSelectThread={onSelectThread}
             slice={item.slice}
             turnEnd={turnEndByRow[index]}

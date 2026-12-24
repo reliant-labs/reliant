@@ -109,6 +109,9 @@ func (s *Service) ListInbox(
 				scoped = append(scoped, it)
 			} else {
 				resp.OtherProjectsCount++
+				if inboxItemBlocks(it) {
+					resp.OtherProjectsBlockingCount++
+				}
 			}
 		}
 		items = scoped

@@ -261,6 +261,13 @@ type ThreadMemoryRepos interface {
 	RecordThreadMemoryRepos(ctx context.Context, chatID, threadID string, repos []string) ([]string, error)
 }
 
+// ThreadCacheStore holds which of Anthropic's prompt caches a thread is on
+// (threadCacheTTL). store.ThreadExtStore satisfies it.
+type ThreadCacheStore interface {
+	GetThreadCacheState(ctx context.Context, chatID, threadID string, providers []string, since time.Time) (store.ThreadCacheState, error)
+	MarkThreadExtendedCache(ctx context.Context, chatID, threadID string, at time.Time) error
+}
+
 // GroupFolderStatements reads what the recent turns recorded under workflowID
 // stated about their chat's group folder (CallLLMOutput.group_folder, as
 // JSON), newest first. store.StepExecutionExtStore satisfies it.

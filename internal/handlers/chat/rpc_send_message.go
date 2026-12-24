@@ -447,6 +447,9 @@ func (s *Service) SendMessage(
 		return replayResponse(chat, early), nil
 	}
 
+	if !strings.HasPrefix(userContent, core.PhoneChatRequestPrefix) {
+		s.titlePhoneChat(ctx, chat)
+	}
 	s.wakeDaemonForAttendedTurn(ctx, userID, chat)
 
 	if chat.Activity != nil && reliantv1.ChatActivity(*chat.Activity) == reliantv1.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_DAEMON {

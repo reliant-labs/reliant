@@ -196,6 +196,7 @@ var serverRoleSurfaceEnv = map[string]string{
 	"RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT": "3m",
 	"RELIANT_DEBUG_OPENAI_RESPONSES_INPUT":       "true",
 	"RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS":          "true",
+	"RELIANT_LLM_IDLE_CACHE_UPGRADE":             "off",
 
 	// preview
 	"PROXY_HOST":            "proxy.surface.test",
