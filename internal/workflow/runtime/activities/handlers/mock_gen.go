@@ -3055,6 +3055,93 @@ func (m *MockThreadMemoryRepos) RecordThreadMemoryReposCalls() []MockThreadMemor
 // Compile-time check.
 var _ ThreadMemoryRepos = (*MockThreadMemoryRepos)(nil)
 
+// forge:section MockThreadCacheStore
+// forge:hash=ff566589f978176c69330c16289e2ac1d4c5a7ae183f32d42faca21457e2c4f0
+
+// MockThreadCacheStore is a test mock for the ThreadCacheStore interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockThreadCacheStore.<Method>Func not set" error.
+type MockThreadCacheStore struct {
+	contractkit.Recorder
+	GetThreadCacheStateFunc     func(context.Context, string, string, []string, time.Time) (store.ThreadCacheState, error)
+	MarkThreadExtendedCacheFunc func(context.Context, string, string, time.Time) error
+}
+
+// GetThreadCacheState records the call and delegates to GetThreadCacheStateFunc when set.
+func (m *MockThreadCacheStore) GetThreadCacheState(ctx context.Context, chatID string, threadID string, providers []string, since time.Time) (store.ThreadCacheState, error) {
+	m.Recorder.Record("GetThreadCacheState", ctx, chatID, threadID, providers, since)
+	if m.GetThreadCacheStateFunc != nil {
+		return m.GetThreadCacheStateFunc(ctx, chatID, threadID, providers, since)
+	}
+	return *new(store.ThreadCacheState), contractkit.MockNotSet("MockThreadCacheStore", "GetThreadCacheState")
+}
+
+// MarkThreadExtendedCache records the call and delegates to MarkThreadExtendedCacheFunc when set.
+func (m *MockThreadCacheStore) MarkThreadExtendedCache(ctx context.Context, chatID string, threadID string, at time.Time) error {
+	m.Recorder.Record("MarkThreadExtendedCache", ctx, chatID, threadID, at)
+	if m.MarkThreadExtendedCacheFunc != nil {
+		return m.MarkThreadExtendedCacheFunc(ctx, chatID, threadID, at)
+	}
+	return contractkit.MockNotSet("MockThreadCacheStore", "MarkThreadExtendedCache")
+}
+
+// MockThreadCacheStoreGetThreadCacheStateCall is one recorded call of MockThreadCacheStore.GetThreadCacheState, one
+// field per parameter.
+type MockThreadCacheStoreGetThreadCacheStateCall struct {
+	Ctx       context.Context
+	ChatID    string
+	ThreadID  string
+	Providers []string
+	Since     time.Time
+}
+
+// GetThreadCacheStateCalls returns every recorded GetThreadCacheState call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetThreadCacheState").
+func (m *MockThreadCacheStore) GetThreadCacheStateCalls() []MockThreadCacheStoreGetThreadCacheStateCall {
+	var out []MockThreadCacheStoreGetThreadCacheStateCall
+	for _, c := range m.Recorder.Calls("GetThreadCacheState") {
+		var r MockThreadCacheStoreGetThreadCacheStateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		r.Providers, _ = c.Args[3].([]string)
+		r.Since, _ = c.Args[4].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockThreadCacheStoreMarkThreadExtendedCacheCall is one recorded call of MockThreadCacheStore.MarkThreadExtendedCache, one
+// field per parameter.
+type MockThreadCacheStoreMarkThreadExtendedCacheCall struct {
+	Ctx      context.Context
+	ChatID   string
+	ThreadID string
+	At       time.Time
+}
+
+// MarkThreadExtendedCacheCalls returns every recorded MarkThreadExtendedCache call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkThreadExtendedCache").
+func (m *MockThreadCacheStore) MarkThreadExtendedCacheCalls() []MockThreadCacheStoreMarkThreadExtendedCacheCall {
+	var out []MockThreadCacheStoreMarkThreadExtendedCacheCall
+	for _, c := range m.Recorder.Calls("MarkThreadExtendedCache") {
+		var r MockThreadCacheStoreMarkThreadExtendedCacheCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		r.At, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ThreadCacheStore = (*MockThreadCacheStore)(nil)
+
 // forge:section MockCallLLMStore
 // forge:hash=c2b912220a375e520b24719b3fe0eabfc2f8c8ef43c2b344f18af04cbd017f94
 

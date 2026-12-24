@@ -18,6 +18,7 @@ var llmEnv = []string{
 	"RELIANT_LLM_STREAM_IDLE_TIMEOUT", "RELIANT_LLM_STREAM_CONTENT_STALL_TIMEOUT",
 	"RELIANT_LLM_STREAM_PROGRESS_TIMEOUT", "RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT",
 	"RELIANT_DEBUG_OPENAI_RESPONSES_INPUT", "RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS",
+	"RELIANT_LLM_IDLE_CACHE_UPGRADE",
 }
 
 func isolateLLMEnv(t *testing.T) {
@@ -70,6 +71,7 @@ func TestLLMEnvContract(t *testing.T) {
 		"RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT": "45m",
 		"RELIANT_DEBUG_OPENAI_RESPONSES_INPUT":       "1",
 		"RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS":          "true",
+		"RELIANT_LLM_IDLE_CACHE_UPGRADE":             "off",
 	} {
 		t.Setenv(name, value)
 	}
@@ -79,7 +81,7 @@ func TestLLMEnvContract(t *testing.T) {
 		StreamTimeouts: llm.StreamTimeouts{Idle: 3 * time.Minute, ContentStall: 12 * time.Minute,
 			Progress: 20 * time.Minute, MidBlock: 45 * time.Minute},
 		ReliantBaseURL: "http://control-plane:8090/v1", VertexProject: "reliant-prod", VertexLocation: "europe-west4",
-		DebugOpenAIResponsesInput: true, DebugOpenAIToolSchemas: true,
+		DebugOpenAIResponsesInput: true, DebugOpenAIToolSchemas: true, IdleCacheUpgradeOff: true,
 	}
 	assert.Equal(t, want, api)
 	assert.Equal(t, want, worker)
@@ -94,6 +96,7 @@ func TestLLMMisconfigurationFailsBoot(t *testing.T) {
 		"RELIANT_LLM_STREAM_PROGRESS_TIMEOUT":        "-1m",
 		"RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT": "soon",
 		"RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS":          "yes",
+		"RELIANT_LLM_IDLE_CACHE_UPGRADE":             "false",
 	} {
 		t.Run(name+"="+value, func(t *testing.T) {
 			isolateLLMEnv(t)

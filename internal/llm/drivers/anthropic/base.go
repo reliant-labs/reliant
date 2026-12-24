@@ -96,9 +96,16 @@ func newBase(opts llm.DriverOptions, clientOptions []option.RequestOption) *base
 }
 
 // cacheControl is the single place a breakpoint's cache_control is built: a
-// bare {type:"ephemeral"} (the API's 5m default, no ttl).
+// bare {type:"ephemeral"} (the API's 5m default, no ttl), or ttl "1h" once the
+// thread has moved to the 1-hour cache (see cache.UpgradesAfter for when, and
+// why not always). One request never mixes the two here: Anthropic refuses a
+// 1h breakpoint after a 5m one.
 func (b *baseClient) cacheControl() anthropic.CacheControlEphemeralParam {
-	return anthropic.CacheControlEphemeralParam{Type: "ephemeral"}
+	cc := anthropic.CacheControlEphemeralParam{Type: "ephemeral"}
+	if b.options.ExtendedCache {
+		cc.TTL = anthropic.CacheControlEphemeralTTLTTL1h
+	}
+	return cc
 }
 
 func (b *baseClient) addCacheControl(block *anthropic.ContentBlockParamUnion) {

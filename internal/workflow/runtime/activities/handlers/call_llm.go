@@ -176,6 +176,9 @@ type CallLLMDeps struct {
 	// MemoryRepos records the repos whose memory a thread carries in full
 	// (fullMemoryRepos); nil reads them from the turn's history alone.
 	MemoryRepos ThreadMemoryRepos
+	// ThreadCache holds which prompt cache a thread is on (threadCacheTTL);
+	// nil leaves every thread on the 5-minute one.
+	ThreadCache ThreadCacheStore
 	// Waits reads the wait a drained WAIT_RESULT row reports on, for its
 	// envelope (DrainAgentMessagesDeps.Waits); nil attributes it without.
 	Waits WaitResults
@@ -196,6 +199,7 @@ type CallLLMActivity struct {
 	driverResolver drivers.DriverResolver
 	mcpBinder      toolexec.MCPContextBinder
 	memoryRepos    ThreadMemoryRepos
+	threadCache    ThreadCacheStore
 	waits          WaitResults
 	// localRelay carries local-model HTTP to the daemon that serves it; nil
 	// where no daemon router exists, in which case local models are unavailable.
@@ -336,6 +340,7 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 		driverResolver: deps.DriverResolver,
 		mcpBinder:      deps.MCPBinder,
 		memoryRepos:    deps.MemoryRepos,
+		threadCache:    deps.ThreadCache,
 		waits:          deps.Waits,
 		trackerFor:     analytics.ForUser,
 	}
@@ -1608,6 +1613,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		WorkingDir:          workingDir,
 		TagPrefsReader:      a.repo,
 		Local:               a.localModelSpec(worktreeDaemonID, chat.NoMachine),
+		CacheTTL: func(ctx context.Context, provider string) string {
+			return a.threadCacheTTL(ctx, chat.ID, thread, provider, time.Now())
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -2482,7 +2490,7 @@ streamLoop:
 		usageErr = nil
 	}
 	a.recordLLMCallUsage(ctx, chat, usageProvider(resolved, driver), resolvedModelID, resolved, llmLatencyMs, streamState.usage, streamState.upstreamRequestID, streamErr, streamInterrupted, streamState.retries)
-	a.logLLMUsage(ctx, chat, driver, llmLatencyMs, streamState.usage, usageErr, shape, shapeDiff)
+	a.logLLMUsage(ctx, chat, driver, llmLatencyMs, streamState.usage, usageErr, resolved.CacheTTL, shape, shapeDiff)
 	a.trackLLMCallCompleted(ctx, chat, driver, rtx.WorkflowID, rtx.StepID, llmLatencyMs, streamState.usage, usageErr)
 
 	if streamState.upstreamRequestID != "" || streamState.upstreamProxymanID != "" {
@@ -3839,7 +3847,7 @@ func (a *CallLLMActivity) handleComplete(ctx context.Context, event llm.DriverEv
 }
 
 // logLLMUsage logs per-call usage next to the latency that produced it.
-func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver llm.Driver, latencyMs int64, usage llm.TokenUsage, streamErr error, shape promptShape, diff shapeDiff) {
+func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver llm.Driver, latencyMs int64, usage llm.TokenUsage, streamErr error, cacheTTL string, shape promptShape, diff shapeDiff) {
 	model := driver.Model()
 
 	// Per-call usage, logged next to the latency that produced it. This is the
@@ -3877,6 +3885,11 @@ func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver
 		"cacheCreationTokens", usage.CacheCreationInputTokens,
 		"cacheReadPct", cacheReadPct,
 		"totalTokens", usage.TokenCount,
+	}
+	// The TTL the request's cache breakpoints were sent with, on the drivers
+	// that choose one (threadCacheTTL).
+	if cacheTTL != "" {
+		usageFields = append(usageFields, "cacheTTL", cacheTTL)
 	}
 	logging.InfoContext(ctx, "[CallLLM] Usage", append(usageFields, shape.logFields(diff)...)...)
 }

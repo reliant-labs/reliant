@@ -214,7 +214,10 @@ type DriverOptions struct {
 	Temperature *float64 // Optional temperature override (0.0-1.0)
 
 	// Shared Options -- these are not common on ALL models, but are used by multiple providers
-	DisableCache     bool
+	DisableCache bool
+	// ExtendedCache sends every cache breakpoint with Anthropic's 1h TTL. Only
+	// the claude and anthropic drivers read it (cache.UpgradesAfter).
+	ExtendedCache    bool
 	ReasoningEffort  string
 	ExtraHeaders     map[string]string
 	WorkingDirectory string // Project or worktree path where the agent is operating

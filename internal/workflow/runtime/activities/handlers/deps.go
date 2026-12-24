@@ -261,6 +261,13 @@ type ThreadMemoryRepos interface {
 	RecordThreadMemoryRepos(ctx context.Context, chatID, threadID string, repos []string) ([]string, error)
 }
 
+// ThreadCacheStore holds which of Anthropic's prompt caches a thread is on
+// (threadCacheTTL). store.ThreadExtStore satisfies it.
+type ThreadCacheStore interface {
+	GetThreadCacheState(ctx context.Context, chatID, threadID string, providers []string, since time.Time) (store.ThreadCacheState, error)
+	MarkThreadExtendedCache(ctx context.Context, chatID, threadID string, at time.Time) error
+}
+
 // CallLLMStore is what CallLLMActivity reads and writes. It forwards the store
 // to the local-model directory, threads.Service, the tool bindings, the mailbox
 // drain, history loading and the tool-call status writer.
