@@ -19,13 +19,13 @@ import (
 // state (the plan's N1). The send stores its own message (send.go); the
 // sender's refresh reads the rest from their Gmail. Every member GTM admits
 // reads the stored copy. Gmail is read only as the person who sent the
-// email, through their own connection (Threads, connauth's ForUser), on two
-// paths: the sender's refresh, for a Person actor only; and RecordReply
-// (replies.go, the record_gtm_reply tool), for any actor, as the actor and
-// only for a thread of the actor's own sent items. record_gtm_reply is the
+// email, through the connection it went out on, theirs or their org's
+// (Threads), on two paths: the sender's refresh, for a Person actor only;
+// and RecordReply (replies.go, the record_gtm_reply tool), for any actor, as
+// the actor and only for a thread of the actor's own sent items. record_gtm_reply is the
 // reply watcher's invoke_tool node, and a model may be given it too (a GTM
-// tool, gated like the rest); either way it reads only the acting user's own
-// mailbox, stores what Gmail holds there, and returns ids and the reply
+// tool, gated like the rest); either way it reads only a mailbox the acting
+// user sent from, stores what Gmail holds there, and returns ids and the reply
 // state, never the text. Every other agent path (the get_gtm_thread tool, a
 // CLI token) reads the stored copy and never reaches Gmail.
 
@@ -113,8 +113,8 @@ func (s *service) GetItemThread(ctx context.Context, actor Actor, in GetItemThre
 }
 
 // refreshesAsSender reports whether actor is the person who sent row: a
-// refresh reads the caller's OWN mailbox (Threads, through connauth's
-// ForUser), which holds the thread only for the sender. Every member may
+// refresh reads the mailbox as the caller (Threads), and only the sender's
+// connection is known to hold the thread. Every member may
 // already read the stored copy, so this decides whose Gmail is read, not
 // who may see the thread.
 func refreshesAsSender(row *store.GtmItem, actor Actor) bool {
@@ -124,8 +124,8 @@ func refreshesAsSender(row *store.GtmItem, actor Actor) bool {
 // threadConnection is the Gmail connection row's send went out on, as the
 // send recorded it; for an item sent before that was recorded, its
 // channel's connection as it is now, "" (the sender's default) for none.
-// Either way it is read as the sender's own (ForUser), which refuses a
-// connection that is no longer theirs.
+// Either way it is read as the sender (Threads), which refuses a connection
+// that is no longer theirs or their org's.
 func (s *service) threadConnection(ctx context.Context, orgID string, row *store.GtmItem) string {
 	if row.GmailConnectionID != "" {
 		return row.GmailConnectionID
@@ -144,7 +144,7 @@ func (s *service) threadConnection(ctx context.Context, orgID string, row *store
 // sender's Gmail and records it; a failure is logged and leaves it "".
 func (s *service) backfillThreadID(ctx context.Context, actor Actor, row *store.GtmItem, conn string) {
 	readCtx, cancel := context.WithTimeout(ctx, threadReadTimeout)
-	threadID, err := s.threads.MessageThreadID(readCtx, actor.UserID, conn, row.GmailMessageID)
+	threadID, err := s.threads.MessageThreadID(readCtx, actor, conn, row.GmailMessageID)
 	cancel()
 	attrs := []any{"item_id", row.ID, "gmail_message_id", row.GmailMessageID}
 	if err != nil || threadID == "" {
@@ -168,7 +168,7 @@ func (s *service) refreshThread(ctx context.Context, actor Actor, row *store.Gtm
 		return false, noteNoThreadID
 	}
 	readCtx, cancel := context.WithTimeout(ctx, threadReadTimeout)
-	thread, err := s.threads.GetThread(readCtx, actor.UserID, conn, row.GmailThreadID)
+	thread, err := s.threads.GetThread(readCtx, actor, conn, row.GmailThreadID)
 	cancel()
 	attrs := []any{"item_id", row.ID, "gmail_thread_id", row.GmailThreadID}
 	if err != nil {
