@@ -175,6 +175,9 @@ type TerminalOutputEvent struct {
 	// Overflow is set, with Error, on the event that ends a session whose
 	// output a hop could not deliver in time (TerminalOutputQueue).
 	Overflow bool
+	// Stream is set, alone, on an event that is about the daemon's stream
+	// (SubscribeResumableTerminalOutput). Never on the wire.
+	Stream TerminalStreamChange `json:"-"`
 }
 
 // ProcessOutputEvent represents a chunk of process output.

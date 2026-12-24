@@ -38,9 +38,10 @@ var (
 // TerminalOutputQueue carries one terminal session's output from ONE producer
 // goroutine to one consumer, in order and without loss. Send waits up to the
 // queue's timeout for room; past it the queue fails, which ends the session
-// loudly instead of losing bytes silently. Close may be called from any
-// goroutine, any number of times, and the consumer must call it when it stops
-// reading.
+// loudly instead of losing bytes silently. Another goroutine may Send events
+// that are not output (terminalResubscriber); only output's own order matters.
+// Close may be called from any goroutine, any number of times, and the
+// consumer must call it when it stops reading.
 type TerminalOutputQueue struct {
 	sessionID string
 	timeout   time.Duration
