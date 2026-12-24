@@ -1873,7 +1873,7 @@ func (r *NATSDaemonRouter) SubscribeTerminalOutput(ctx context.Context, userID s
 	if err != nil {
 		return nil, nil, err
 	}
-	queue, unsub, err := r.openTerminalOutput(ctx, userID, daemonID, sessionID)
+	queue, unsub, err := r.openTerminalOutput(ctx, userID, daemonID, sessionID, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1890,7 +1890,9 @@ func (r *NATSDaemonRouter) resolveTerminalDaemonID(ctx context.Context, userID s
 
 // openTerminalOutput subscribes to a session's output on daemonID and asks its
 // gateway to forward it. The caller reads the queue until it calls unsub.
-func (r *NATSDaemonRouter) openTerminalOutput(ctx context.Context, userID, daemonID, sessionID string) (_ *TerminalOutputQueue, unsub func(), _ error) {
+// Whether a gateway took the request is said on reply, when that is not empty
+// (terminalSubscribeRefusal); nothing here waits for it.
+func (r *NATSDaemonRouter) openTerminalOutput(ctx context.Context, userID, daemonID, sessionID, reply string) (_ *TerminalOutputQueue, unsub func(), _ error) {
 	queue := NewTerminalOutputQueue(sessionID, TerminalOutputQueueCapacity, terminalOutputSendTimeout)
 	subject := daemonSubject(terminalOutputSubject, userID, daemonID) + "." + sessionID
 
@@ -1945,6 +1947,7 @@ func (r *NATSDaemonRouter) openTerminalOutput(ctx context.Context, userID, daemo
 	}
 	subscribeSubject := daemonSubject(terminalSubscribeSubject, userID, daemonID) + "." + sessionID
 	subMsg := natsotel.NewMsg(ctx, subscribeSubject, reqPayload)
+	subMsg.Reply = reply
 	if err := r.nc.PublishMsg(subMsg); err != nil {
 		observability.NATSErrorsTotal.WithLabelValues("daemon.terminal.subscribe", "publish").Inc()
 		unsub()

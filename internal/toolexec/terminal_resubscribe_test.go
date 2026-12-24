@@ -378,21 +378,93 @@ func TestResumableTerminal_FollowsTheNewestOfTwoStreams(t *testing.T) {
 	require.Equal(t, "third;", w.readTo(";"))
 }
 
+// openEarly opens the terminal on a stream that is not live: its subscribe
+// reaches nobody.
+func (d *terminalDaemon) openEarly() *terminalWatch {
+	d.t.Helper()
+	ch, unsub, resumable, err := d.router.SubscribeResumableTerminalOutput(
+		WithDaemonSelector(context.Background(), &DaemonSelector{ID: reconnectDaemon}), reconnectUser, terminalTestSession)
+	require.NoError(d.t, err)
+	require.True(d.t, resumable)
+	d.t.Cleanup(unsub)
+	require.NoError(d.t, d.nc.Flush())
+	return &terminalWatch{t: d.t, ch: ch}
+}
+
 // A terminal opened between a new stream's lease and its subjects subscribes
 // into nothing; the stream's announcement repairs it.
 func TestResumableTerminal_OpenedWhileTheStreamRegisters(t *testing.T) {
+	eachGateway(t, func(t *testing.T, legacy bool) {
+		d := newTerminalDaemon(t, legacy)
+		stream := d.register()
+		w := d.openEarly()
+		stream.goLive()
+		d.announce(stream, daemonwire.EventConnected)
+		d.waitSubscribed(stream)
+		stream.emit(&TerminalOutputEvent{SessionID: terminalTestSession, Data: []byte("prompt;")})
+		require.Equal(t, "prompt;", w.readTo(";"))
+		require.Equal(t, 1, stream.subscribeCount())
+	})
+}
+
+// The same with the announcement lost: a check repairs it, once, whether or
+// not one found nobody there and paused the terminal first.
+func TestResumableTerminal_OpenedWhileTheStreamRegistersUnannounced(t *testing.T) {
+	for name, pausedFirst := range map[string]bool{"live at once": false, "paused first": true} {
+		t.Run(name, func(t *testing.T) {
+			eachGateway(t, func(t *testing.T, legacy bool) {
+				setForTest(t, &terminalIdleCheckInterval, 20*time.Millisecond)
+				setForTest(t, &terminalAwayCheckInterval, 20*time.Millisecond)
+				setForTest(t, &terminalStreamSettle, 60*time.Millisecond)
+				d := newTerminalDaemon(t, legacy)
+				stream := d.register()
+				w := d.openEarly()
+				if pausedFirst {
+					w.expectChange(TerminalStreamPaused)
+				}
+				stream.goLive()
+				d.waitSubscribed(stream)
+				stream.emit(&TerminalOutputEvent{SessionID: terminalTestSession, Data: []byte("prompt;")})
+				require.Equal(t, "prompt;", w.readTo(";"))
+				require.Never(t, func() bool { return stream.subscribeCount() != 1 }, 200*time.Millisecond, 10*time.Millisecond)
+			})
+		})
+	}
+}
+
+// The opening subscribe can also be taken by the stream before the one the
+// lease already names. A check finds that too with the announcement lost.
+func TestResumableTerminal_OpenedOnTheStreamBefore(t *testing.T) {
+	setForTest(t, &terminalIdleCheckInterval, 20*time.Millisecond)
+	// Longer than the streams take to change over below, on a busy machine too.
+	setForTest(t, &terminalStreamSettle, time.Second)
 	d := newTerminalDaemon(t, false)
+	before := d.connect()
 	stream := d.register()
-	ch, unsub, _, err := d.router.SubscribeResumableTerminalOutput(
-		WithDaemonSelector(context.Background(), &DaemonSelector{ID: reconnectDaemon}), reconnectUser, terminalTestSession)
-	require.NoError(t, err)
-	t.Cleanup(unsub)
-	require.NoError(t, d.nc.Flush())
+	w := d.open(before)
 	stream.goLive()
-	d.announce(stream, daemonwire.EventConnected)
+	before.end()
 	d.waitSubscribed(stream)
 	stream.emit(&TerminalOutputEvent{SessionID: terminalTestSession, Data: []byte("prompt;")})
-	require.Equal(t, "prompt;", (&terminalWatch{t: t, ch: ch}).readTo(";"))
+	require.Equal(t, "prompt;", w.readTo(";"))
+	require.Never(t, func() bool { return stream.subscribeCount() != 1 }, 200*time.Millisecond, 10*time.Millisecond)
+}
+
+// A terminal opened between a stream's subjects and its announcement is
+// subscribed already. The announcement must not subscribe it again: a gateway
+// that predates the acknowledgement would send everything twice.
+func TestResumableTerminal_OpenedJustBeforeTheAnnouncement(t *testing.T) {
+	eachGateway(t, func(t *testing.T, legacy bool) {
+		d := newTerminalDaemon(t, legacy)
+		stream := d.register()
+		stream.goLive()
+		w := d.open(stream)
+		d.announce(stream, daemonwire.EventConnected)
+		require.Never(t, func() bool { return stream.subscribeCount() != 1 }, 200*time.Millisecond, 10*time.Millisecond)
+		stream.emit(&TerminalOutputEvent{SessionID: terminalTestSession, Data: []byte("a")})
+		stream.emit(&TerminalOutputEvent{SessionID: terminalTestSession, Data: []byte("b;")})
+		require.Equal(t, "ab;", w.readTo(";"))
+	})
 }
 
 // A daemon without the session says so with an ERROR event; it reaches the
