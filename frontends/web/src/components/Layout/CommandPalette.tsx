@@ -11,11 +11,28 @@
  */
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { 
-  Search, Settings, Keyboard, Info, Palette, Shield, 
-  FolderOpen, GitBranch, Workflow, Bot, Terminal,
-  Code, CalendarClock, Activity, Inbox, Compass, ArrowLeftRight, Server, CreditCard
+import {
+  Search,
+  Settings,
+  Keyboard,
+  Info,
+  Palette,
+  Shield,
+  FolderOpen,
+  GitBranch,
+  Bot,
+  Terminal,
+  Code,
+  CalendarClock,
+  Activity,
+  Inbox,
+  Phone,
+  Compass,
+  ArrowLeftRight,
+  Server,
+  CreditCard,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { cn } from "../../lib/utils";
 import { onWorkflowsHref } from "../../lib/workflowsArea";
@@ -27,7 +44,7 @@ import type { SettingsSection } from "../../routeSchemas";
 import { showDeveloperSettings } from "../../lib/developerSettings";
 import { useTourNavigation } from "../Onboarding/useTourNavigation";
 import { availableJourneys } from "../Onboarding/journeys/registry";
-import { inboxPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, workflowsPath } from "@/lib/paths";
+import { inboxPath, phonePath, runsPath, sandboxesPath, settingsPath, usageBillingPath, workflowsPath } from "@/lib/paths";
 import { orgFreePath } from "@/lib/paths/org";
 import { openProjectSwitcher } from "@/lib/projectSwitcher";
 
@@ -161,7 +178,7 @@ export function CommandPalette({ isOpen, onClose, inWorkspace, disabledCommands 
         id: "workflows",
         title: "Workflow Builder",
         description: "Open workflow builder",
-        icon: <Workflow className="w-4 h-4" />,
+        icon: <WorkflowsIcon className="w-4 h-4" />,
         category: "navigation",
         keywords: ["workflow", "automation", "flow"],
         available: here !== "/workflows" && !isAt("/workflows/library"),
@@ -186,6 +203,16 @@ export function CommandPalette({ isOpen, onClose, inWorkspace, disabledCommands 
         keywords: ["approval", "question", "waiting", "needs you", "notifications"],
         available: !isAt("/inbox"),
         action: () => navigate({ to: inboxPath() }),
+      },
+      {
+        id: "phone",
+        title: "Phone",
+        description: "Call Reliant, and your phone chats",
+        icon: <Phone className="w-4 h-4" />,
+        category: "navigation",
+        keywords: ["call", "voice", "talk"],
+        available: !isAt("/phone"),
+        action: () => navigate({ to: phonePath() }),
       },
       {
         id: "runs",

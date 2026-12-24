@@ -3,7 +3,7 @@
 /**
  * The shell's nav column with the chats in it: the one column
  * (sidebar/ShellNavColumn.tsx) and the live slots only the chat shell can
- * draw (New chat, the chat list and its menus and dialogs, the Inbox count,
+ * draw (New chat, the chat list and its menus and dialogs, the Inbox count, Phone,
  * the Workflows pill, the Agents dot), for whichever config its host passes.
  *
  * Two hosts draw it. The app's nav (Layout/Sidebar.tsx) passes its config
@@ -60,8 +60,8 @@ import {
   EyeOff,
   MoreHorizontal,
   Users,
-  Workflow as WorkflowIcon,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { useChatStore } from "../../store/chatStore";
 import { useProjectGroups } from "../../hooks/project-group-queries";
 import { useChat, useChatListWithWorkspaces, useGroupChatList, useArchivedChats, useArchiveChat, usePermanentlyDeleteChat, useRenameChat, useUnarchiveChat } from "../../hooks/chat-queries";
@@ -72,6 +72,9 @@ import { useSidebarPinStore } from "../../store/sidebarPinStore";
 import { LaunchKindIcon } from "../runs/LaunchKindIcon";
 import { AutomationActivityPill } from "./AutomationActivityPill";
 import { InboxNavItem } from "../inbox/InboxNavItem";
+import { PhoneNavItem } from "../Phone/PhoneNavItem";
+import { usePhoneNeedsYou } from "../../hooks/phone-queries";
+import { useNavDrawer } from "./shell/shellFrame";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
 import { ShareChatDialog } from "../Sharing/ShareChatDialog";
 import { ShareWorkflowDialog } from "../Sharing/ShareWorkflowDialog";
@@ -176,7 +179,7 @@ export interface ChatShellNavProps {
   config: NavConfig;
   /**
    * The host's own slots, beside the chat slots this draws (new-chat,
-   * chat-list, inbox, workflows-pill, chats-need-you): the app's Help and
+   * chat-list, inbox, phone, workflows-pill, chats-need-you): the app's Help and
    * update button, the public demo's phone actions.
    */
   hostSlots?: NavSlots;
@@ -942,8 +945,9 @@ export function ChatShellNav({
   }, [activeChatId, forgetReleasedUnless]);
   // Another member's shared chat is never pinned into the person's own list:
   // its row is in "Shared with <org>" (SharedWithOrgSection), and pinned here
-  // it would sit under a project and workspace that are not theirs.
-  const pinnable = openedChat?.id === activeChatId && !openedChat?.viewerAccess ? openedChat : undefined;
+  // it would sit under a project and workspace that are not theirs. A phone
+  // chat's row is under Phone.
+  const pinnable = openedChat?.id === activeChatId && !openedChat?.viewerAccess && !openedChat?.phoneChat ? openedChat : undefined;
   const chats = useMemo(
     () =>
       withOpenChatPinned(listedChats, pinnable, {
@@ -1354,6 +1358,7 @@ export function ChatShellNav({
   // them (hooks/useNeedsYouCounts), so a filtered list never hides that
   // another scope needs you.
   const chatsNeedYou = useMemo(() => chatsWithActivity.filter(chatNeedsAttention).length, [chatsWithActivity]);
+  const phoneNeedsYou = usePhoneNeedsYou();
 
   // The same, per machine, so filtering to one never hides that another needs you.
   const needsYouByMachine = useMemo(
@@ -1468,7 +1473,7 @@ export function ChatShellNav({
     if (chatWorkflow) {
       menuItems.push({
         label: chatWorkflow.shared ? "Stop sharing workflow…" : "Share workflow…",
-        icon: <WorkflowIcon className="w-4 h-4" />,
+        icon: <WorkflowsIcon className="w-4 h-4" />,
         onClick: () => setSharingWorkflow(chatWorkflow),
       });
     }
@@ -2446,7 +2451,7 @@ export function ChatShellNav({
     ),
     "workflows-pill": () => <AutomationActivityPill listedChatIds={listedChatIds} onOpenRuns={onOpenRuns} scope={liveRunsScope} />,
     "chats-need-you": () =>
-      chatsNeedYou > 0 ? (
+      chatsNeedYou > 0 || phoneNeedsYou > 0 ? (
         <span role="img" aria-label="A chat needs you" title="A chat needs you" className="size-2 rounded-full bg-warning" />
       ) : null,
     inbox: () => (
@@ -2456,6 +2461,7 @@ export function ChatShellNav({
         current={isAtOrBelow(pathname, inboxHref)}
       />
     ),
+    phone: () => <PhoneNavItem pathname={pathname} onOpen={go} onCall={() => useNavDrawer.getState().setOpen(false)} />,
     // The host's own (the app's Help and update button, the demo's phone actions).
     ...hostSlots,
   };

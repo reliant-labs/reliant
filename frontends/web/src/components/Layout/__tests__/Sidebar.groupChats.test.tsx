@@ -94,6 +94,8 @@ const archived = (id: string, projectId: string, projectGroupId?: string) => ({
 });
 const ARCHIVED = [archived("api-old", "p-api"), archived("group-old", "p-api", "g-platform")];
 
+vi.mock("../../Phone/PhoneNavItem", () => ({ PhoneNavItem: () => null }));
+vi.mock("../../../hooks/phone-queries", () => ({ usePhoneNeedsYou: () => 0 }));
 vi.mock("../../../hooks/chat-queries", () => ({
   useGroupChatList: (groupId: string | null) => ({
     data: groupId === "g-platform" ? { chats: GROUP_CHATS, lastUserUpdateSequence: 0, mainWorktrees: [] } : undefined,
