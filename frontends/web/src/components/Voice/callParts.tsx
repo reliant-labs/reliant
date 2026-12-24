@@ -24,7 +24,7 @@ import { callActive, callLevel, useVoiceCallStore, type VoiceCallState } from ".
 const isMac = () => typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
 /** Not live yet, but the person can talk: what they say is kept until it is. */
-const keepsWhatIsSaid = (s: Pick<VoiceCallState, "phase" | "voice">) => (s.phase === "starting" || s.phase === "reconnecting") && s.voice.hearing;
+export const keepsWhatIsSaid = (s: Pick<VoiceCallState, "phase" | "voice">) => (s.phase === "starting" || s.phase === "reconnecting") && s.voice.hearing;
 
 /** Where the call is, in a word or a few. */
 export function callStatusLabel(s: Pick<VoiceCallState, "phase" | "voice" | "saving">): string {
