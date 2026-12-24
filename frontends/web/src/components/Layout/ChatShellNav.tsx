@@ -67,6 +67,7 @@ import { useProjectGroups } from "../../hooks/project-group-queries";
 import { useChat, useChatListWithWorkspaces, useGroupChatList, useArchivedChats, useArchiveChat, usePermanentlyDeleteChat, useRenameChat, useUnarchiveChat } from "../../hooks/chat-queries";
 import { useAdoptRun, useUnadoptRun, type LiveRunsScope } from "../../hooks/run-queries";
 import { useTriggerName } from "../../hooks/trigger-queries";
+import { chatListFailed } from "../../lib/chatListRecovery";
 import { isAdoptedAutomation, isRun, withOpenChatPinned } from "../../lib/sidebarChatList";
 import { useSidebarPinStore } from "../../store/sidebarPinStore";
 import { LaunchKindIcon } from "../runs/LaunchKindIcon";
@@ -86,6 +87,7 @@ import { useWorkspaceStateStore } from "../../store/workspaceStateStore";
 import { openChat, openNewChat, openNewGroupChat } from "../../store/openChat";
 import { openAddProject } from "../../store/addProjectDialogStore";
 import { useProjectDaemonInstalls, useProjects } from "../../hooks/project-queries";
+import { ChatListFailed } from "./ChatListFailed";
 import { ChatListMenu } from "./ChatListMenu";
 import { MachineFilterMenu, machineFilterLabel } from "./MachineFilterMenu";
 import { useDaemonList } from "../../hooks/useOnboardingQueries";
@@ -104,7 +106,6 @@ import { ProjectMark } from "./ProjectMark";
 import { useShortcutLabel } from "../../store/shortcutsStore";
 import { toast } from "../../lib/toast-manager";
 import Tooltip from "../forge-ui/tooltip";
-import Button from "@/components/forge-ui/button";
 import ConfirmationDialog from "@/components/forge-ui/confirmation_dialog";
 import { createPortal } from "react-dom";
 import ContextMenu from "../forge-ui/context_menu";
@@ -831,12 +832,8 @@ export function ChatShellNav({
   // One app with no code here has no chats to list.
   const noChatsHere = shell.mode === "one" && !shell.projectId && shell.key !== null;
   const { projects } = useProjects();
-  const {
-    data: chatList,
-    isPending: chatListPending,
-    isError: chatListFailed,
-    refetch: refetchChatList,
-  } = useChatListWithWorkspaces(severalProjects ?? projectFilterId, { enabled: !noChatsHere });
+  const chatListRead = useChatListWithWorkspaces(severalProjects ?? projectFilterId, { enabled: !noChatsHere });
+  const chatList = chatListRead.data;
   // General conversations belong to no visible project scope. Read the normal
   // all-projects cache alongside scoped history so changing projects cannot hide them.
   const { data: allChatList } = useChatListWithWorkspaces(null);
@@ -844,7 +841,8 @@ export function ChatShellNav({
   // lists the chats started on the group in their own section, read by group
   // (ListChats' project_group_id) since their primary may not be a member.
   const lensGroupId = shell.mode === "many" && shell.lens?.kind === "group" ? shell.lens.groupId : null;
-  const { data: groupChatList } = useGroupChatList(lensGroupId);
+  const groupChatListRead = useGroupChatList(lensGroupId);
+  const groupChatList = groupChatListRead.data;
   const { groups: projectGroupsSeen } = useProjectGroups();
   const newChatShortcut = useShortcutLabel("newChat");
   const listedChats = useMemo(() => {
@@ -2144,11 +2142,14 @@ export function ChatShellNav({
   const activeChatCount = generalChats.length + groupChatCount + activeGroups.reduce((total, group) => total + group.chats.length, 0);
   const visibleChatCount = chatListTab === "active" ? activeChatCount : filteredArchivedChats.length;
   const hasAnyVisibleChats = visibleChatCount > 0;
-  // "No active chats" is only true once the list has answered: while it loads
+  // "No chats yet" is only true once the list has answered: while it loads
   // the rows are skeletons, and a failure says so with a Retry, rather than
   // telling someone with 200 chats that they have none.
-  const listLoading = chatListTab === "active" && chatListPending && !chatList && !noChatsHere;
-  const listFailed = chatListTab === "active" && chatListFailed && !chatList;
+  const tabReads = chatListTab === "archived" ? [archivedQuery] : noChatsHere ? [] : [chatListRead, groupChatListRead];
+  const failedReads = tabReads.filter(chatListFailed);
+  const listFailed = failedReads.length > 0;
+  // The group's list is read only in a group's lens, and is pending elsewhere.
+  const listLoading = !listFailed && !!tabReads[0]?.isPending;
   // Chats the machine filter keeps out of the current tab.
   const hiddenByMachineCount = chatListTab === "active" ? hiddenByMachine.active : hiddenByMachine.archived;
   const machineFilterName = machineFilter ? machineFilterLabel(machineFilter, machines ?? []) : "";
@@ -2405,13 +2406,11 @@ export function ChatShellNav({
                     )}
 
                     {listFailed && (
-                      <div role="alert" className="my-2 ml-8 mr-1 rounded-md border border-border px-3 py-2.5 text-meta">
-                        <p className="text-ui font-medium text-destructive-ink">Couldn't load your chats</p>
-                        <p className="mt-0.5 text-muted-foreground">Your chats are safe; the list didn't arrive.</p>
-                        <Button className="mt-2" variant="outline" size="sm" onClick={() => void refetchChatList()}>
-                          Retry
-                        </Button>
-                      </div>
+                      <ChatListFailed
+                        className="my-2 ml-8 mr-1"
+                        onRetry={() => failedReads.forEach((read) => void read.refetch())}
+                        retrying={failedReads.some((read) => read.isFetching)}
+                      />
                     )}
 
                     {/* The machine filter hides some or all of them: say so, and undo it. */}

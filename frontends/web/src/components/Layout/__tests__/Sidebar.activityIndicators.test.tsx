@@ -7,7 +7,8 @@
  * question), with the running dot hidden whenever input was needed.
  */
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,6 +81,7 @@ const LIST = { data: { chats, lastUserUpdateSequence: 0, mainWorktrees: NO_MAIN_
 const listState = vi.hoisted(() => ({
   mode: "loaded" as "loaded" | "pending" | "failed",
   refetch: vi.fn(),
+  archived: { data: [], isPending: false } as Record<string, unknown>,
 }));
 vi.mock("../../../hooks/chat-queries", () => ({
   useGroupChatList: () => ({ data: undefined }),
@@ -89,10 +91,10 @@ vi.mock("../../../hooks/chat-queries", () => ({
       : {
           data: undefined,
           isPending: listState.mode === "pending",
-          isError: listState.mode === "failed",
+          errorUpdateCount: listState.mode === "failed" ? 1 : 0,
           refetch: listState.refetch,
         },
-  useArchivedChats: () => ({ data: [], isFetched: true }),
+  useArchivedChats: () => listState.archived,
   usePermanentlyDeleteChat: () => ({ mutateAsync: vi.fn() }),
   useArchiveChat: () => ({ mutateAsync: vi.fn(), mutate: vi.fn() }),
   useRenameChat: () => ({ mutateAsync: vi.fn() }),
@@ -159,6 +161,11 @@ describe("Sidebar activity indicators", () => {
         <Sidebar pathname="/" />
       </QueryClientProvider>,
     );
+  }
+
+  async function openArchivedTab() {
+    await userEvent.click(screen.getByTestId("project-filter-trigger"));
+    await userEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Archived chats" }));
   }
 
   it("draws needs-input with its own indicator and label, and keeps the running dot beside it", async () => {
@@ -256,5 +263,24 @@ describe("Sidebar activity indicators", () => {
     expect(screen.queryByText("No active chats")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(listState.refetch).toHaveBeenCalled();
+  });
+
+  it("says the same of the archived list, and shows it loading, on the Archived tab", async () => {
+    const refetch = vi.fn();
+    listState.archived = { data: undefined, isPending: true, errorUpdateCount: 0, refetch };
+    renderSidebar();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await openArchivedTab();
+    expect(screen.getByTestId("chat-list-loading")).toBeInTheDocument();
+    expect(screen.queryByText("No archived chats")).not.toBeInTheDocument();
+
+    cleanup();
+    listState.archived = { data: undefined, isPending: false, errorUpdateCount: 1, refetch };
+    renderSidebar();
+    await openArchivedTab();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your chats");
+    expect(screen.queryByText("No archived chats")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
   });
 });
