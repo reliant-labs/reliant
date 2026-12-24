@@ -19,6 +19,9 @@ func (t *Tree) prepareCgroup(*exec.Cmd, uint64) {}
 // reattachCgroup has nothing to take back outside Linux.
 func (t *Tree) reattachCgroup(string) {}
 
+// ReserveCgroup has no name to reserve outside Linux.
+func ReserveCgroup(string) bool { return false }
+
 // cgroupVanished is false outside Linux: a tree has no cgroup to lose.
 func (t *Tree) cgroupVanished(error) bool { return false }
 

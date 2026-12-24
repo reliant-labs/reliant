@@ -9,11 +9,15 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
-// KindBackground is a background process (internal/llm/tools/shell).
-const KindBackground = "background"
-
-// KindTerminal is a terminal session's shell (internal/terminal).
-const KindTerminal = "terminal"
+const (
+	// KindCall is a tool call in flight, with the command it runs if it runs
+	// one (internal/toolexec/daemonruntime).
+	KindCall = "call"
+	// KindBackground is a background process (internal/llm/tools/shell).
+	KindBackground = "background"
+	// KindTerminal is a terminal session's shell (internal/terminal).
+	KindTerminal = "terminal"
+)
 
 // Owner is a part of the daemon whose processes cross a swap.
 type Owner interface {
@@ -31,8 +35,9 @@ var owners struct {
 }
 
 // kinds are the kinds of process this image takes over, in the order their
-// owners hand them off.
-var kinds = []string{KindBackground, KindTerminal}
+// owners hand them off. Calls first: one that is just ending is waited for,
+// and nothing should be frozen meanwhile.
+var kinds = []string{KindCall, KindBackground, KindTerminal}
 
 // SetOwner makes o the owner of kind's processes.
 func SetOwner(kind string, o Owner) {

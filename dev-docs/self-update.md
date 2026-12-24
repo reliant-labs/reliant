@@ -115,8 +115,8 @@ Windows), the runtime:
    On a shared build box 25 of 26 installs declined for "a terminal was used"
    were such a connect. Background processes survive the exec
    (R5, below), so they do not hold an install back; the ones that cannot
-   (`SurvivesSelfUpdate` false: credentials-none commands, foreground commands
-   moved to the background) do, and the wait never kills one.
+   (`SurvivesSelfUpdate` false: credentials-none commands) do, and the wait
+   never kills one.
 3. **Or installs while busy, once overdue.** A machine that is never quiet
    (a shared build box running dozens of agents and pipeline commands) would
    otherwise lag releases for good. So when no quiet moment came within
@@ -128,9 +128,11 @@ Windows), the runtime:
    that the exec would end (`credentials: none`, or any on macOS), 10 minutes
    without typing in one. Its drain
    lasts up to `selfOverdueDrain` (10 minutes, the managed drain's cap D5)
-   and ends as soon as nothing runs. That covers an agent's foreground
-   command (the shell tool's 10-minute ceiling) but not a workflow `run`
-   step, which is bounded by its node's own timeout and may run for hours. If a call is still running then, the install is
+   and ends as soon as nothing is left that has to finish here
+   (`blockingWork`). Since 2026-12-24 a running shell command or `shell_wait`
+   is not such work, whatever its length: it crosses the exec (below). What is
+   left is every other tool call, daemon commands and credentials-none
+   commands. If one of those is still running then, the install is
    declined like any other and the daemon serves `selfOverdueRetry` (5
    minutes) before it drains again, doubling with each further decline up to
    `selfOverdueRetryMax` (30 minutes), so a machine whose commands outlast the
@@ -164,8 +166,8 @@ Windows), the runtime:
    swapped, nothing is stopped, and the daemon goes back to `STAGED`.
 7. **`DRAINED`**, then an upgrade exit stops the runtime. `daemon start`
    (`runSelfUpdating`) calls `ExecPending`: swap, then exec with the same
-   argv, environment and pid, handing the background processes and the
-   terminals over inside the exec (`hotswap.SwapExec`). If the swap fails, the old
+   argv, environment and pid, handing the running tool calls, background
+   processes and terminals over inside the exec (`hotswap.SwapExec`). If the swap fails, the old
    binary is still in place, so the handoff is undone and the runtime starts
    again on it with auto-update off for that process (`Disable`). An
    unsupervised daemon is never left down.
@@ -215,11 +217,49 @@ daemon hands those pipes to the next image inside the exec itself.
   journal that lost its record, or cannot be used at all, loses no command. One
   that cannot be taken over is stopped, and its record says so.
 - **Failed exec**: the owners take everything back (`Child.Thaw`).
-- **Still stopped by the swap**: credentials-none commands and foreground
-  commands moved to the background. Terminals: see "Terminals across the
-  exec".
+- **Still stopped by the swap**: credentials-none commands. A foreground
+  command moved to the background crosses like any other background process
+  (2026-12-24). Terminals: see "Terminals across the exec".
 - **Normal stop and crash are unchanged**: `KillAllRunning` runs on every other
   exit, and after a crash the pipes break under what was left.
+
+### Tool calls across the exec
+
+**2026-12-24.** Until then an update waited for every running tool call, so one
+long command per 10 minutes kept a busy machine outdated.
+
+A tool call is a goroutine, and none survives the exec. What does is the
+command it runs, and the worker's patience: it waits for a daemon that dropped
+its stream, asks what became of each request (`tool.status`) and goes on
+waiting while the answer is "running". So the next image runs the same request
+again, under the same request id, and takes the running command over where the
+first run started it.
+
+| Piece | Where |
+| --- | --- |
+| Which calls cross, the handoff, going on with them | `internal/toolexec/daemonruntime/carried_calls.go` |
+| One call's part (`Carry`): who answers it, its command | `internal/daemon/carry.go` |
+
+- **What crosses**: a foreground `shell` command (an agent's, or a workflow's
+  `run` step) and a `shell_wait`. The command keeps its pid, output, exit code,
+  cgroup and heavy slot, and the rest of its timeout; a wait keeps the rest of
+  its time. Cancel and "move to background" reach it in the new image.
+- **One answer**: `Carry`'s lock decides which image answers. A call that is
+  just ending is answered by the old one, which writes its result to the outbox
+  before the exec (`callEndWait`).
+- **"Running" from the first moment**: the new image registers the calls before
+  it loads the outbox, whose leftover markers otherwise read "interrupted by a
+  restart", and before it dials the gateway.
+- **Not started twice**: a request that arrives again under the same id is
+  recognised as running. A command that could not be taken over is stopped and
+  answered as interrupted, outcome unknown, never run again.
+- **What the drain still waits for** (`blockingWork`): every other tool call,
+  credentials-none commands, and daemon commands, `exec.run` among them. An
+  `exec.run` is not a tool call: its caller waits on one gateway connection, so
+  after a reconnect its answer has nowhere to go. Agents' `shell` calls do not
+  use it; `run_with_secrets` and the MCP connector's `run_command` do.
+- **Revert**: the calls go back the same way. A previous binary that takes no
+  calls answers them as interrupted, and their commands are stopped.
 
 ### Revert
 
