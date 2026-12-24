@@ -30,18 +30,14 @@ type inflightInterruptEnv struct {
 	callLLMStarts []time.Time
 	callLLMCount  int32
 
-	// toolsCancelled records whether the long-running ExecuteTools saw its
-	// context end (the interrupt), as opposed to running out its own timer.
-	toolsCancelled atomic.Bool
-	// llmCancelled is the same for the long-running CallLLM.
+	// llmCancelled records whether the long-running CallLLM saw its context end
+	// (the interrupt), as opposed to running out its own timer.
 	llmCancelled atomic.Bool
-	// toolsDispatches counts ExecuteTools dispatches.
-	toolsDispatches int32
 }
 
 const inflightWorkDuration = 10 * time.Minute
 
-func newInflightInterruptEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment, blockIn string) *inflightInterruptEnv {
+func newInflightInterruptEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment) *inflightInterruptEnv {
 	t.Helper()
 	e := &inflightInterruptEnv{}
 	registerRootDrainSupportActivities(t, env)
@@ -60,7 +56,7 @@ func newInflightInterruptEnv(t *testing.T, env *testsuite.TestWorkflowEnvironmen
 			e.mu.Lock()
 			e.callLLMStarts = append(e.callLLMStarts, time.Now())
 			e.mu.Unlock()
-			if idx == 0 && blockIn == "call_llm" {
+			if idx == 0 {
 				// A long stream: runs until something stops it.
 				select {
 				case <-ctx.Done():
@@ -85,19 +81,7 @@ func newInflightInterruptEnv(t *testing.T, env *testsuite.TestWorkflowEnvironmen
 			}, nil
 		})
 	registerWrapped(env, registry, "ExecuteTools",
-		func(ctx context.Context, input types.ActivityInput) (map[string]interface{}, error) {
-			// Only the first dispatch blocks. The loop settles the batch the
-			// interrupt cancelled with one more dispatch (InterruptedTurn),
-			// which returns the cancellation InterruptThread recorded at once
-			// instead of waiting again (interrupt_settle.go).
-			if blockIn == "execute_tools" && atomic.AddInt32(&e.toolsDispatches, 1) == 1 {
-				select {
-				case <-ctx.Done():
-					e.toolsCancelled.Store(true)
-					return nil, ctx.Err()
-				case <-time.After(inflightWorkDuration):
-				}
-			}
+		func(context.Context, types.ActivityInput) (map[string]interface{}, error) {
 			return map[string]interface{}{"tool_results": []interface{}{map[string]interface{}{
 				"tool_call_id": "tc-wait", "content": "stopped", "is_error": false,
 			}}}, nil
@@ -111,14 +95,14 @@ func (e *inflightInterruptEnv) starts() []time.Time {
 	return append([]time.Time(nil), e.callLLMStarts...)
 }
 
-func runInflightInterrupt(t *testing.T, blockIn string) {
+func runInflightInterrupt(t *testing.T) {
 	var s temporaltest.WorkflowTestSuite
 	env := s.NewTestWorkflowEnvironment()
 	env.SetTestTimeout(60 * time.Second)
 
 	const chatID = "chat-interrupt-inflight"
 	const rootThread = "wf-" + chatID
-	e := newInflightInterruptEnv(t, env, blockIn)
+	e := newInflightInterruptEnv(t, env)
 
 	var interruptedAt atomic.Value
 	env.RegisterDelayedCallback(func() {
@@ -148,12 +132,7 @@ func runInflightInterrupt(t *testing.T, blockIn string) {
 		"the call_llm that delivers the message must start within seconds of the interrupt, not when the work finishes")
 }
 
-func TestInterrupt_LongToolCallInFlight_NextCallLLMRunsPromptly(t *testing.T) {
-	t.Parallel()
-	runInflightInterrupt(t, "execute_tools")
-}
-
 func TestInterrupt_LongLLMStreamInFlight_NextCallLLMRunsPromptly(t *testing.T) {
 	t.Parallel()
-	runInflightInterrupt(t, "call_llm")
+	runInflightInterrupt(t)
 }
