@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
 
+	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/cache"
@@ -55,6 +56,15 @@ func (c *cacheThread) requested(start time.Time, latency time.Duration, provider
 		Outcome: store.LLMOutcomeSuccess, LatencyMs: latency.Milliseconds(), Attempt: 1, CreatedAt: start.Add(latency),
 	})
 	require.NoError(c.t, err)
+}
+
+func (c *cacheThread) threads() *threads.Service {
+	repo := c.h.Repo()
+	return threads.New(threads.Deps{
+		Repo: rowreads.WithRepo(repo), Chats: chataccess.NewFromORM(repo.ORM()),
+		Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
+		Signaler: nil, ToolCanceler: nil, // nothing here interrupts a thread
+	})
 }
 
 // ttl is what a new worker's activity decides for a request at now.
@@ -107,10 +117,9 @@ func TestThreadCacheTTL_StaysOnceMoved(t *testing.T) {
 	require.Equal(t, cache.TTL1h, c.ttl("claude", at.Add(5*time.Hour)), "a gap over an hour does not move it back")
 
 	ctx := context.Background()
-	svc := threads.New(threads.Deps{Repo: rowreads.WithRepo(c.h.Repo()), Messages: store.NewMessageExtStore(c.h.Repo().ORM()), Senders: store.NewThreadExtStore(c.h.Repo().ORM())})
 	var summary string
 	require.NoError(t, c.h.DB().QueryRow(`SELECT id FROM messages WHERE chat_id = $1 LIMIT 1`, c.chat.ID).Scan(&summary))
-	_, err := svc.Compact(ctx, c.chat.ID, summary)
+	_, err := c.threads().Compact(ctx, c.chat.ID, summary)
 	require.NoError(t, err)
 	require.Equal(t, cache.TTL1h, c.ttl("claude", at.Add(6*time.Hour)), "compaction")
 }
@@ -184,7 +193,7 @@ func (c *cacheThread) runTurn(threadCache ThreadCacheStore) llm.DriverOptions {
 	var sent llm.DriverOptions
 	callLLM := NewCallLLMActivity(CallLLMDeps{
 		Store: catalogpintest.Repo(c.t, repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()),
-		Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}),
+		Threads:        c.threads(),
 		Spawns:         store.NewToolCallExtStore(repo.ORM()),
 		ConfigProvider: &staticConfigProvider{},
 		ThreadCache:    threadCache,
