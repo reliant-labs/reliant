@@ -3,10 +3,13 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"time"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/groupworkspace"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -38,14 +41,28 @@ import (
 // Only the daemon can make the folder, and its path is the daemon's to say
 // (its home), so each turn asks it (call_llm, for the prompt) and so does each
 // batch before it runs (execute_tools, which also puts it back after a restart
-// or a re-clone). Both send the same links and get the same path. Anything
-// that fails — a daemon older than the command, one asleep, a file system
-// without symlinks, a primary that cannot be linked — logs why and leaves the
+// or a re-clone). Both send the same links and get the same path. An answer
+// that there is no folder — a daemon older than the command, a file system
+// without symlinks, a primary that cannot be linked — is logged and leaves the
 // chat exactly as it was before the folder existed: in its primary's checkout.
+// A machine that gives no answer for now changes nothing (turnGroupFolder).
 
 // groupFolderTimeout bounds one ensure from a turn or a batch: the chat goes
 // on without the folder rather than wait. A var so a test can shrink it.
 var groupFolderTimeout = time.Duration(toolexec.GroupWorkspaceTimeoutMs) * time.Millisecond
+
+// Vars so tests wait no real time.
+var (
+	// groupFolderRefusalWait is how long one ensure waits out a daemon that
+	// refuses it while it finalizes a recovery. Short: every turn of a chat
+	// on a daemon that refuses for minutes pays it.
+	groupFolderRefusalWait = 3 * time.Second
+	// groupFolderBatchWait is how long a batch made for the folder waits for
+	// the machine to answer before its calls are refused, which costs a turn.
+	// It outlasts a gateway rollout's reconnect (toolexec.DaemonReconnectGrace).
+	groupFolderBatchWait  = time.Minute
+	groupFolderRetryEvery = 500 * time.Millisecond
+)
 
 // groupFolder is a group chat's folder on one machine, as its daemon made it.
 type groupFolder struct {
@@ -78,71 +95,241 @@ func chatProjectCheckouts(ctx context.Context, r projectcheckout.Reader, router 
 	return out
 }
 
-// ensureGroupFolder asks the machine selector reaches to make chat's folder
-// hold a link to each project's checkout, and returns it — or nil, logged,
-// when the chat is not a group chat or the folder cannot be its working
-// directory, which leaves the chat in its primary's checkout.
-func ensureGroupFolder(ctx context.Context, router toolexec.DaemonRouter, chat *db.Chat, userID string, selector *toolexec.DaemonSelector, projects []chatProject, checkouts []callCheckout) *groupFolder {
-	if !isGroupChat(chat) || router == nil || len(projects) < 2 || len(checkouts) != len(projects) {
+// groupFolderAsk is the folder a turn or a batch needs: each project's entry
+// name, in the chat's order (the primary first), and the links to ask for.
+type groupFolderAsk struct {
+	names []string
+	req   groupworkspace.EnsureRequest
+}
+
+// groupFolderAskOf is chat's ask, nil when chat has no group folder.
+func groupFolderAskOf(chat *db.Chat, projects []chatProject, checkouts []callCheckout) *groupFolderAsk {
+	if !isGroupChat(chat) || len(projects) < 2 || len(checkouts) != len(projects) {
 		return nil
 	}
 	members := make([]groupworkspace.Member, len(projects))
 	for i, p := range projects {
 		members[i] = groupworkspace.Member{ProjectID: p.project.ID, Name: p.project.Name, Checkout: folderTarget(p, checkouts[i])}
 	}
-	names := groupworkspace.Names(members)
-	req := groupworkspace.EnsureRequest{ChatID: chat.ID, Links: groupworkspace.Links(members)}
+	return &groupFolderAsk{
+		names: groupworkspace.Names(members),
+		req:   groupworkspace.EnsureRequest{ChatID: chat.ID, Links: groupworkspace.Links(members)},
+	}
+}
 
-	resp, err := sendGroupFolderEnsure(ctx, router, userID, selector, req)
+// ensureGroupFolder asks the machine selector reaches to make chat's folder
+// hold a link to each project's checkout, and returns it — or nil, logged,
+// when the chat is not a group chat or the machine answered that the folder
+// cannot be its working directory, which leaves the chat in its primary's
+// checkout. An error means the machine gave no answer for now
+// (toolexec.GroupWorkspaceUnanswered): the folder is what it last was.
+func ensureGroupFolder(ctx context.Context, router toolexec.DaemonRouter, chat *db.Chat, userID string, selector *toolexec.DaemonSelector, projects []chatProject, checkouts []callCheckout) (*groupFolder, error) {
+	ask := groupFolderAskOf(chat, projects, checkouts)
+	if ask == nil || router == nil {
+		return nil, nil
+	}
+	resp, err := sendGroupFolderEnsure(ctx, router, userID, selector, ask.req)
 	switch {
+	case toolexec.GroupWorkspaceUnanswered(err):
+		return nil, err
 	case err != nil:
 		logging.InfoContext(ctx, "[GroupFolder] The machine did not set up the group chat's folder; the chat works in its primary's checkout",
 			"chatID", chat.ID, "error", err)
-		return nil
-	case resp.Path == "" || !resp.Ready(names[0]):
+		return nil, nil
+	case resp.Path == "" || !resp.Ready(ask.names[0]):
 		logging.WarnContext(ctx, "[GroupFolder] The group chat's folder has no link to its primary; the chat works in its primary's checkout",
 			"chatID", chat.ID, "path", resp.Path, "links", resp.Links)
-		return nil
+		return nil, nil
 	}
-	folder := &groupFolder{path: resp.Path, names: names, ready: make([]bool, len(names))}
-	for i, name := range names {
+	folder := &groupFolder{path: resp.Path, names: ask.names, ready: make([]bool, len(ask.names))}
+	for i, name := range ask.names {
 		folder.ready[i] = resp.Ready(name)
 	}
-	return folder
+	return folder, nil
 }
 
-// sendGroupFolderEnsure is one bounded ensure. The folder is something the
-// chat can do without, so even a panic in the transport is an error here.
+// sendGroupFolderEnsure is one bounded ensure, sent again for up to
+// groupFolderRefusalWait while the daemon finalizes a recovery. The folder is
+// something the chat can do without, so even a panic in the transport is an
+// error here.
 func sendGroupFolderEnsure(ctx context.Context, router toolexec.DaemonRouter, userID string, selector *toolexec.DaemonSelector, req groupworkspace.EnsureRequest) (resp *groupworkspace.EnsureResponse, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			logging.ErrorContext(ctx, "[GroupFolder] Group folder ensure panicked", "chatID", req.ChatID, "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
-			resp, err = nil, fmt.Errorf("group folder ensure panicked: %v", r)
+			// An answer, not a silence: a panic that repeats must not hold
+			// the chat up (toolexec.GroupWorkspaceUnanswered).
+			resp, err = nil, toolexec.DaemonReportedFailure(groupworkspace.EnsureCommand, fmt.Sprintf("panicked: %v", r))
 		}
 	}()
 	ensureCtx, cancel := context.WithTimeout(ctx, groupFolderTimeout)
 	defer cancel()
-	return toolexec.EnsureGroupWorkspace(ensureCtx, router, userID, selector, req)
+	giveUp := time.Now().Add(groupFolderRefusalWait)
+	for {
+		resp, err = toolexec.EnsureGroupWorkspace(ensureCtx, router, userID, selector, req)
+		if !toolexec.IsRecoveryFinalizing(err) || !time.Now().Add(groupFolderRetryEvery).Before(giveUp) ||
+			sleepCtx(ensureCtx, groupFolderRetryEvery) != nil {
+			return resp, err
+		}
+	}
+}
+
+// A TURN WHOSE MACHINE GIVES NO ANSWER STATES THE LAST ONE.
+//
+// The folder is in the working directory, the projects note and every tool's
+// `project` text, all in front of the conversation: a turn that dropped it
+// because the machine was busy for a moment rewrote the whole prompt cache,
+// and the next turn rewrote it back. So each turn records the answer it
+// stated in its output (CallLLMOutput.group_folder), which every worker can
+// read back from step_executions, and a turn without an answer states the
+// newest one for the same machine and links. An answer that the folder cannot
+// be made is recorded too, and stated the same way.
+//
+// Nothing runs on a remembered answer: the turn's calls carry the folder
+// (ToolCallMsg.advertised_group_folder), and execute_tools runs them only once
+// the machine confirms it (awaitAdvertisedFolder).
+
+// turnGroupFolder is the folder this turn's prompt states, nil for the
+// primary's checkout, and what to record about it (nil: nothing).
+func (a *CallLLMActivity) turnGroupFolder(ctx context.Context, chat *db.Chat, userID, workflowID string, selector *toolexec.DaemonSelector, daemonID string, projects []chatProject, checkouts []callCheckout) (*groupFolder, *reliantv1.GroupFolderStatement) {
+	ask := groupFolderAskOf(chat, projects, checkouts)
+	if ask == nil || a.machines == nil {
+		return nil, nil
+	}
+	folder, err := ensureGroupFolder(ctx, a.machines, chat, userID, selector, projects, checkouts)
+	if err == nil {
+		return folder, ask.statement(folder, daemonID)
+	}
+	last := a.lastGroupFolderStatement(ctx, chat.ID, workflowID, daemonID, ask)
+	logging.InfoContext(ctx, "[GroupFolder] The machine gave no answer about the group chat's folder; the turn states the last one",
+		"chatID", chat.ID, "remembered", last != nil, "path", last.GetPath(), "error", err)
+	return ask.folderOf(last), last
+}
+
+// groupFolderReadTimeout bounds the read of the earlier statements.
+const groupFolderReadTimeout = 5 * time.Second
+
+// lastGroupFolderStatement is the chat's newest recorded statement for ask on
+// daemonID, nil when there is none (or no way to tell).
+func (a *CallLLMActivity) lastGroupFolderStatement(ctx context.Context, chatID, workflowID, daemonID string, ask *groupFolderAsk) *reliantv1.GroupFolderStatement {
+	if a.groupFolders == nil || daemonID == "" {
+		return nil
+	}
+	readCtx, cancel := context.WithTimeout(ctx, groupFolderReadTimeout)
+	defer cancel()
+	recorded, err := a.groupFolders.RecentGroupFolderStatements(readCtx, chatID, workflowID)
+	if err != nil {
+		logging.WarnContext(ctx, "[GroupFolder] Could not read what earlier turns stated", "chatID", chatID, "error", err)
+		return nil
+	}
+	for _, raw := range recorded {
+		st := &reliantv1.GroupFolderStatement{}
+		if json.Unmarshal([]byte(raw), st) == nil && st.GetDaemonId() == daemonID && ask.matches(st) {
+			return st
+		}
+	}
+	return nil
+}
+
+// statement records the machine's answer: folder, or nil for none. nil when
+// the machine is not known, since no later turn could match it.
+func (k *groupFolderAsk) statement(folder *groupFolder, daemonID string) *reliantv1.GroupFolderStatement {
+	if daemonID == "" {
+		return nil
+	}
+	st := &reliantv1.GroupFolderStatement{DaemonId: daemonID}
+	ready := map[string]bool{}
+	if folder != nil {
+		st.Path = folder.path
+		for i, name := range folder.names {
+			ready[name] = folder.ready[i]
+		}
+	}
+	for _, l := range k.req.Links {
+		st.Links = append(st.Links, &reliantv1.GroupFolderLink{Name: l.Name, Target: l.Target, Ready: ready[l.Name]})
+	}
+	return st
+}
+
+// matches reports whether st answers the same links.
+func (k *groupFolderAsk) matches(st *reliantv1.GroupFolderStatement) bool {
+	return slices.EqualFunc(k.req.Links, st.GetLinks(), func(want groupworkspace.Link, got *reliantv1.GroupFolderLink) bool {
+		return want.Name == got.GetName() && want.Target == got.GetTarget()
+	})
+}
+
+// folderOf is the folder st states, nil for none.
+func (k *groupFolderAsk) folderOf(st *reliantv1.GroupFolderStatement) *groupFolder {
+	if st.GetPath() == "" {
+		return nil
+	}
+	ready := make(map[string]bool, len(st.GetLinks()))
+	for _, l := range st.GetLinks() {
+		ready[l.GetName()] = l.GetReady()
+	}
+	folder := &groupFolder{path: st.GetPath(), names: k.names, ready: make([]bool, len(k.names))}
+	for i, name := range k.names {
+		folder.ready[i] = ready[name]
+	}
+	return folder
 }
 
 // ensureChatGroupFolder is ensureGroupFolder for a batch whose calls run in
 // the chat's workspace of its primary (its branch workspace, or its main
 // checkout, mainPath) on the machine selector names.
-func (a *ExecuteToolsActivity) ensureChatGroupFolder(ctx context.Context, chat *db.Chat, project *db.Project, selector *toolexec.DaemonSelector, mainPath string) *groupFolder {
+func (a *ExecuteToolsActivity) ensureChatGroupFolder(ctx context.Context, chat *db.Chat, project *db.Project, selector *toolexec.DaemonSelector, mainPath string) (*groupFolder, error) {
 	if !isGroupChat(chat) || a.machines == nil {
-		return nil
+		return nil, nil
 	}
 	projects := chatProjects(ctx, a.chatProjects, a.rows, chat, project)
 	if len(projects) < 2 {
-		return nil
+		return nil, nil
 	}
 	daemonID, err := toolexec.ResolveDaemonIDForSelector(ctx, a.machines, project.UserID, selector)
 	if err != nil {
-		return nil
+		if toolexec.GroupWorkspaceUnanswered(err) {
+			return nil, err
+		}
+		return nil, nil
 	}
 	primary := callCheckout{main: projectcheckout.Target{Path: mainPath}, daemonID: daemonID}
 	checkouts := chatProjectCheckouts(ctx, a.repo, a.machines, projects, primary, selector)
 	return ensureGroupFolder(ctx, a.machines, chat, project.UserID, selector, projects, checkouts)
+}
+
+// awaitAdvertisedFolder is ensureChatGroupFolder for a batch whose calls were
+// made for the folder: they run nowhere else, so while the machine gives no
+// answer it is asked again, for up to groupFolderBatchWait. A machine that is
+// asleep or still starting is not waited for here: the refusal names its state,
+// which the run's own wait for a machine acts on.
+func (a *ExecuteToolsActivity) awaitAdvertisedFolder(ctx context.Context, chat *db.Chat, project *db.Project, selector *toolexec.DaemonSelector, mainPath string) (*groupFolder, error) {
+	giveUp := time.Now().Add(groupFolderBatchWait)
+	for {
+		folder, err := a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath)
+		if err == nil || toolexec.IsDaemonPending(err) || !time.Now().Add(groupFolderRetryEvery).Before(giveUp) ||
+			sleepCtx(ctx, groupFolderRetryEvery) != nil {
+			return folder, err
+		}
+	}
+}
+
+// groupFolderPendingRefusal refuses a batch made for the folder while the
+// machine gives no answer about it. It carries the machine's state as err
+// words it, which is how a run whose machine went away is paused
+// (daemonoffline).
+func groupFolderPendingRefusal(err error) string {
+	return fmt.Sprintf("The machine could not confirm this chat's group folder, your working directory, so no machine tools ran: %v. "+
+		"The folder has not moved. Call wait_for_machine, then retry these calls once it returns.", err)
+}
+
+// advertisedFolder is the group folder the batch's calls were made for, ""
+// when they were made for none.
+func advertisedFolder(calls []*reliantv1.ToolCallMsg) string {
+	for _, call := range calls {
+		if folder := call.GetAdvertisedGroupFolder(); folder != "" {
+			return folder
+		}
+	}
+	return ""
 }
 
 // batchGroupFolderKey carries the batch's group folder (batchWorkspace's

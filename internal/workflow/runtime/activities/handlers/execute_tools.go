@@ -583,11 +583,15 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	if !isActivityRetry(attemptNumber) && !rtx.InterruptedTurn {
 		workspace = a.ensureBatchWorkspace(ctx, &rtx, resolvedToolCalls, func(call message.ToolCall) bool {
 			return responseToolSet[call.Name] || refusedByWorkflow[call.ID] != ""
-		})
+		}, advertisedFolder(protoArgs.GetResolvedToolCalls()))
 	}
 	// Never reinterpret calls generated for a group folder as primary-checkout
-	// calls, including when a pre-flight returned early or routing changed.
+	// calls, including when a pre-flight returned early or routing changed. A
+	// batch already blocked keeps its reason.
 	for _, call := range protoArgs.GetResolvedToolCalls() {
+		if workspace.blocked != "" {
+			break
+		}
 		if advertised := call.GetAdvertisedGroupFolder(); advertised != "" && !samePath(advertised, workspace.groupFolder) {
 			workspace.blocked = "The group folder advertised for this turn is unavailable. No machine tools ran. Obtain a fresh turn with the current working directory before trying again; do not replay these relative-path calls against the primary checkout."
 			break

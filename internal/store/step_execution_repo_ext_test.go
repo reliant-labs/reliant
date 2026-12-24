@@ -610,3 +610,54 @@ func TestInsertStepExecutionStoresEscapedNUL(t *testing.T) {
 		t.Fatalf("an escaped backslash before u0000 was rewritten: output %q input %q saved %v", fromPtr(got.OutputJSON), fromPtr(got.InputJSON), got.SavedMessageID)
 	}
 }
+
+// What a chat's turns stated about its group folder is read back newest first,
+// the asking workflow's own ahead of every other's. A turn that failed, one
+// that stated nothing, another activity and another chat are not read.
+func TestRecentGroupFolderStatements(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	seedSteps(t, env)
+	ctx := context.Background()
+	for i, s := range []struct {
+		workflow, activity, output string
+		failed                     bool
+	}{
+		{workflow: "wf-s1", activity: "CallLLM", output: `{"group_folder":{"path":"/one"}}`},
+		{workflow: "wf-s1", activity: "CallLLM", output: `{"group_folder":{"path":"/two"}}`},
+		{workflow: "wf-s1", activity: "CallLLM", output: `{"response_text":"none"}`},
+		{workflow: "wf-s1", activity: "CallLLM", output: `not json`},
+		{workflow: "wf-s1", activity: "CallLLM", output: `{"group_folder":{"path":"/failed"}}`, failed: true},
+		{workflow: "wf-s1", activity: "RunAgent", output: `{"group_folder":{"path":"/activity"}}`},
+		{workflow: "wf-s2", activity: "CallLLM", output: `{"group_folder":{"path":"/sub"}}`},
+		{workflow: "wf-other", activity: "CallLLM", output: `{"group_folder":{"path":"/other"}}`},
+	} {
+		if err := store.InsertStepExecution(ctx, env.ORM, &core.StepExecution{
+			ID: fmt.Sprintf("gf-%d", i), WorkflowID: s.workflow, StepID: "call_llm", ActivityName: s.activity,
+			OutputJSON: nstr(s.output), Success: nbool(!s.failed), CreatedAt: l2Base.Add(time.Duration(i+20) * time.Second),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for workflow, want := range map[string]string{
+		"wf-s1": "/two /one /sub",
+		"wf-s2": "/sub /two /one",
+		"":      "/sub /two /one",
+	} {
+		rows, err := store.RecentGroupFolderStatements(ctx, env.ORM, "chat-steps", workflow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, row := range rows {
+			var st struct{ Path string }
+			if err := json.Unmarshal([]byte(row), &st); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, st.Path)
+		}
+		if strings.Join(got, " ") != want {
+			t.Fatalf("workflow %q read %v, want %s", workflow, got, want)
+		}
+	}
+}

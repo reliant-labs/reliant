@@ -200,6 +200,39 @@ ORDER BY se.created_at DESC, se.id DESC`, workflowID, limit).Scan(ctx, &rows)
 	return stepExecutionsToCore(rows), nil
 }
 
+// groupFolderStatementsSQL reads the group_folder of a chat's newest CallLLM
+// outputs. The candidates are picked from idx_step_executions_chat_read alone,
+// a few per workflow, so only those outputs are read out of line. The asking
+// workflow's own come first: its last statement is the prompt its thread has
+// cached.
+const groupFolderStatementsSQL = `WITH recent AS (
+ SELECT r.id, r.created_at, (w.id = ?1) AS own
+ FROM workflows w CROSS JOIN LATERAL (
+   SELECT se.id, se.created_at FROM step_executions se
+   WHERE se.workflow_id = w.id AND se.activity_name = 'CallLLM' AND se.success = 1
+   ORDER BY se.created_at DESC LIMIT 20
+ ) r
+ WHERE w.chat_id = ?0
+ ORDER BY own DESC, r.created_at DESC LIMIT 60
+)
+SELECT s.statement FROM (
+ SELECT recent.own, recent.created_at,
+        CASE WHEN se.output_json IS JSON OBJECT THEN (se.output_json::jsonb->'group_folder')::text END AS statement
+ FROM recent JOIN step_executions se ON se.id = recent.id
+) s WHERE s.statement IS NOT NULL
+ORDER BY s.own DESC, s.created_at DESC`
+
+// RecentGroupFolderStatements returns what the chat's recent turns stated
+// about its group folder (CallLLMOutput.group_folder, as JSON), workflowID's
+// own turns first, newest first.
+func RecentGroupFolderStatements(ctx context.Context, db orm.Context, chatID, workflowID string) ([]string, error) {
+	var out []string
+	if err := db.Bun().NewRaw(groupFolderStatementsSQL, chatID, workflowID).Scan(ctx, &out); err != nil {
+		return nil, fmt.Errorf("read the chat's group folder statements: %w", err)
+	}
+	return out, nil
+}
+
 // HandledNodeFailure is a node of a completed run whose last attempt failed:
 // the run went on past it, so its failure was handled (core.RunOutcomeFailureHandled).
 // A node failed when its activity did (an error recorded on the attempt), or

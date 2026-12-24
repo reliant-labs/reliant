@@ -284,7 +284,7 @@ func TestThreadBoundToTheMainRowRunsInTheMachinesOwnCheckout(t *testing.T) {
 	executor := &daemonLikeExecutor{}
 	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(f.repo), Rows: workspaceRowsOf(f.repo), ToolCalls: toolCallsOf(f.repo), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.repo.ORM())})
 	rtx := &types.RuntimeContext{ChatID: f.chatID, Thread: spawned.ThreadID, ProjectPath: inherited}
-	got := a.ensureBatchWorkspace(ctx, rtx, []message.ToolCall{bashCall("pwd")}, func(message.ToolCall) bool { return false })
+	got := a.ensureBatchWorkspace(ctx, rtx, []message.ToolCall{bashCall("pwd")}, func(message.ToolCall) bool { return false }, "")
 	require.Equal(t, 1, executor.ensureCount())
 	assert.Equal(t, cloudCheckout, executor.ensures[0].Path, "checked at the cloud machine's checkout")
 	assert.Equal(t, cloudCheckout, got.path, "and every call of the batch runs there")

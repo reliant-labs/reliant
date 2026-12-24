@@ -176,6 +176,9 @@ type CallLLMDeps struct {
 	// MemoryRepos records the repos whose memory a thread carries in full
 	// (fullMemoryRepos); nil reads them from the turn's history alone.
 	MemoryRepos ThreadMemoryRepos
+	// GroupFolders reads what the chat's earlier turns stated about its
+	// group folder (turnGroupFolder); nil remembers nothing.
+	GroupFolders GroupFolderStatements
 	// Waits reads the wait a drained WAIT_RESULT row reports on, for its
 	// envelope (DrainAgentMessagesDeps.Waits); nil attributes it without.
 	Waits WaitResults
@@ -196,6 +199,7 @@ type CallLLMActivity struct {
 	driverResolver drivers.DriverResolver
 	mcpBinder      toolexec.MCPContextBinder
 	memoryRepos    ThreadMemoryRepos
+	groupFolders   GroupFolderStatements
 	waits          WaitResults
 	// localRelay carries local-model HTTP to the daemon that serves it; nil
 	// where no daemon router exists, in which case local models are unavailable.
@@ -336,6 +340,7 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 		driverResolver: deps.DriverResolver,
 		mcpBinder:      deps.MCPBinder,
 		memoryRepos:    deps.MemoryRepos,
+		groupFolders:   deps.GroupFolders,
 		waits:          deps.Waits,
 		trackerFor:     analytics.ForUser,
 	}
@@ -1840,6 +1845,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	projects := homedAt(chatProjects(ctx, a.chatProjects, a.repo, chat, chatPrimary), project.ID)
 	var projectCheckouts []callCheckout
 	var folder *groupFolder
+	var folderStatement *reliantv1.GroupFolderStatement
 	var scope groupScope
 	promptWorktreePath := worktreePath
 	if !chat.GeneralChat && len(projects) > 1 {
@@ -1854,7 +1860,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		inChatWorkspace := !worktreeThreadBound && !threadBoundToMain && (chatRoot == "" || samePath(turnCheckout.path(runPath, worktreePath), chatRoot))
 		inPrimaryMain := inChatWorkspace && worktreePath == ""
 		if inChatWorkspace && chatRoot != "" {
-			folder = ensureGroupFolder(ctx, a.machines, chat, project.UserID, turnCheckout.pin(turnSelector), projects, projectCheckouts)
+			folder, folderStatement = a.turnGroupFolder(ctx, chat, project.UserID, rtx.WorkflowID, turnCheckout.pin(turnSelector), turnCheckout.daemonID, projects, projectCheckouts)
 		}
 		if folder != nil {
 			promptWorktreePath = folder.path
@@ -2765,6 +2771,7 @@ streamLoop:
 		ProviderAccountId:   accountID,
 		MessageId:           streamState.messageID,
 		LastStreamSeq:       streamState.streamSeq,
+		GroupFolder:         folderStatement,
 	}
 
 	// The explanation goes to ResponseText and NOT to Message.Text. That split

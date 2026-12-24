@@ -3055,6 +3055,55 @@ func (m *MockThreadMemoryRepos) RecordThreadMemoryReposCalls() []MockThreadMemor
 // Compile-time check.
 var _ ThreadMemoryRepos = (*MockThreadMemoryRepos)(nil)
 
+// forge:section MockGroupFolderStatements
+// forge:hash=469b7f8bf21994a9dacb0143f482e56aec8b2b9d4792e0f5dcfe007c4ffa3eb3
+
+// MockGroupFolderStatements is a test mock for the GroupFolderStatements interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockGroupFolderStatements.<Method>Func not set" error.
+type MockGroupFolderStatements struct {
+	contractkit.Recorder
+	RecentGroupFolderStatementsFunc func(context.Context, string, string) ([]string, error)
+}
+
+// RecentGroupFolderStatements records the call and delegates to RecentGroupFolderStatementsFunc when set.
+func (m *MockGroupFolderStatements) RecentGroupFolderStatements(ctx context.Context, chatID string, workflowID string) ([]string, error) {
+	m.Recorder.Record("RecentGroupFolderStatements", ctx, chatID, workflowID)
+	if m.RecentGroupFolderStatementsFunc != nil {
+		return m.RecentGroupFolderStatementsFunc(ctx, chatID, workflowID)
+	}
+	return nil, contractkit.MockNotSet("MockGroupFolderStatements", "RecentGroupFolderStatements")
+}
+
+// MockGroupFolderStatementsRecentGroupFolderStatementsCall is one recorded call of MockGroupFolderStatements.RecentGroupFolderStatements, one
+// field per parameter.
+type MockGroupFolderStatementsRecentGroupFolderStatementsCall struct {
+	Ctx        context.Context
+	ChatID     string
+	WorkflowID string
+}
+
+// RecentGroupFolderStatementsCalls returns every recorded RecentGroupFolderStatements call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecentGroupFolderStatements").
+func (m *MockGroupFolderStatements) RecentGroupFolderStatementsCalls() []MockGroupFolderStatementsRecentGroupFolderStatementsCall {
+	var out []MockGroupFolderStatementsRecentGroupFolderStatementsCall
+	for _, c := range m.Recorder.Calls("RecentGroupFolderStatements") {
+		var r MockGroupFolderStatementsRecentGroupFolderStatementsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.WorkflowID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ GroupFolderStatements = (*MockGroupFolderStatements)(nil)
+
 // forge:section MockCallLLMStore
 // forge:hash=c2b912220a375e520b24719b3fe0eabfc2f8c8ef43c2b344f18af04cbd017f94
 
