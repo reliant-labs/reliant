@@ -84,6 +84,9 @@ type SeedMessage struct {
 // Spec is what to launch.
 type Spec struct {
 	GeneralChat bool
+	// PhoneChat marks a new chat as one a voice call started
+	// (core.Chat.PhoneChat). Ignored for an existing chat.
+	PhoneChat   bool
 	OwnerUserID string
 	ProjectID   string
 	WorktreeID  *string // nil → the project's main worktree
