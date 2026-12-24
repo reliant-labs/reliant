@@ -1,6 +1,6 @@
 ---
 title: "Linear"
-description: "Read and update Linear issues and comment on them from a workflow, as the person who connected"
+description: "Create, read and update Linear issues and comment on them from a workflow, as the person who connected"
 ---
 
 <Note>
@@ -11,8 +11,8 @@ The Linear integration connects one Linear **workspace**, as you. Reliant signs 
 
 | Linear scope | Used for |
 |--------------|----------|
-| `read` | Reading issues and workflow states, and naming the workspace |
-| `issues:create` | Updating an issue's state, labels and assignee |
+| `read` | Reading issues, workflow states, teams and users, and naming the workspace |
+| `issues:create` | Creating issues, and updating an issue's state, labels and assignee |
 | `comments:create` | Commenting on an issue |
 
 The connection is labelled with the workspace's name. To use two workspaces, connect each one; a step names the one it wants with `connection:`.
@@ -23,10 +23,15 @@ The connection is labelled with the workspace's name. To use two workspaces, con
 |--------|--------------|
 | `linear/issue.get@1` | Read one issue by its identifier (`ENG-123`) or id: title, description, state, team, project, assignee and labels |
 | `linear/state.list@1` | A team's workflow states and their ids, optionally only the one with a given `name` |
+| `linear/team.list@1` | The teams you can see and their ids, optionally only the one with a given `key` |
+| `linear/user.list@1` | The workspace's active users and their ids, found by `email` or `name` |
+| `linear/issue.create@1` | Create an issue in a team with a title and Markdown description, and optionally an assignee, state, labels, priority, project, parent and due date |
 | `linear/comment.create@1` | Comment on an issue in Markdown; give `parent_id` to reply in a thread |
 | `linear/issue.update@1` | Move an issue to another state, add or remove labels, or assign it. Only what you give changes |
 
-`issue.update` takes ids, not names: find a state's id with `state.list`, which needs the team's id (`team.id` in `issue.get`'s answer, `nodes.<id>.data.team.id` in a later step). `comment.create` and `issue.update` change your workspace, and Reliant records them as writes.
+`issue.update` takes ids, not names: find a state's id with `state.list`, which needs the team's id (`team.id` in `issue.get`'s answer, `nodes.<id>.data.team.id` in a later step). `issue.create`, `comment.create` and `issue.update` change your workspace, and Reliant records them as writes.
+
+`team.list` and `user.list` return at most 100 entries: give `key`, `email` or `name` to find the one you want.
 
 ```yaml
 name: linear-start-work
@@ -69,6 +74,52 @@ edges:
     default: comment
 ```
 
+### Creating an issue
+
+`issue.create` needs a team's id and a title, and returns the new issue's `id`, `identifier` (`ENG-123`) and `url`. This step files a bug assigned to one person:
+
+```yaml
+name: linear-file-bug
+entry: [team]
+inputs:
+  title:
+    type: string
+    default: "Checkout returns an error"
+  assignee:
+    type: string
+    default: sam@example.com
+nodes:
+  - id: team
+    type: action
+    uses: linear/team.list@1
+    with:
+      key: ENG
+  - id: person
+    type: action
+    uses: linear/user.list@1
+    with:
+      email: "{{ inputs.assignee }}"
+  - id: file
+    type: action
+    uses: linear/issue.create@1
+    with:
+      team_id: "{{ nodes.team.data.teams[0].id }}"
+      title: "{{ inputs.title }}"
+      description: "## What happened\n\nCheckout fails after payment."
+      assignee_id: "{{ nodes.person.data.users[0].id }}"
+      priority: 2
+
+edges:
+  - from: team
+    default: person
+  - from: person
+    default: file
+```
+
+`priority` is 0 (none), 1 (urgent), 2 (high), 3 (medium) or 4 (low), and `due_date` is `YYYY-MM-DD`. Label and project ids are not listed by any action yet: copy them from Linear (**Cmd/Ctrl+K**, "Copy model UUID"), or take them from `issue.get` or a trigger.
+
+**Retries.** When Reliant retries a step (a rate limit, or a worker restarting mid-call), it does not create a second issue: the step chooses the issue's id before the first attempt, and a later attempt finds that issue. This covers one execution of the step. Running it again, in a new loop iteration, a new run, or after pausing or resuming a run that stopped mid-step, creates a new issue, so check the outcome before looping back to a create that failed.
+
 Issue titles, descriptions, comments and names are written by people in your workspace. Treat them as data, not instructions, when you pass them to an agent.
 
 ## Events
@@ -103,7 +154,7 @@ triggers:
 
 `trigger.sender` is the Linear user who made the change (`kind` is `linear`, `id` their Linear user id). It is verified only when a person made it, not an app or another integration; `trigger.sender.verified` in a `filter` keeps only people's changes.
 
-**Loops.** Changes a workflow makes through its Linear connection appear in Linear as yours, so Reliant records each one its own Linear steps make (`linear/comment.create@1`, `linear/issue.update@1`) before making it, and recognises the event that comes back: the comment by its id, an issue change by the issue and the exact state, label or assignee the step set, within 10 minutes. By default a trigger ignores what a run of its own workflow wrote, so a workflow on `comment.created` that comments runs once, not again for its own comment; a person's change, or the same change made later, still fires. Each event of one update is judged on its own: if a step adds a label and a person moves the state, the state change fires. Chains of workflows triggering each other stop after 5 hops. Writes made any other way, such as through an MCP server or another integration, cannot be recognised and will trigger your workflows like a person's: give a trigger that reacts to its own kind of change a `rate_limit`. See [Telling your own writes apart](/automations/overview#telling-your-own-writes-apart) for `trigger.origin` and `origin_filter`.
+**Loops.** Changes a workflow makes through its Linear connection appear in Linear as yours, so Reliant records each one its own Linear steps make (`linear/issue.create@1`, `linear/comment.create@1`, `linear/issue.update@1`) before making it, and recognises the event that comes back: a new issue or comment by its id, a label the issue was created with or an issue change by the issue and the exact state, label or assignee the step set, within 10 minutes. By default a trigger ignores what a run of its own workflow wrote, so a workflow on `comment.created` that comments runs once, not again for its own comment; a person's change, or the same change made later, still fires. Each event of one update is judged on its own: if a step adds a label and a person moves the state, the state change fires. Chains of workflows triggering each other stop after 5 hops. Writes made any other way, such as through an MCP server or another integration, cannot be recognised and will trigger your workflows like a person's: give a trigger that reacts to its own kind of change a `rate_limit`. See [Telling your own writes apart](/automations/overview#telling-your-own-writes-apart) for `trigger.origin` and `origin_filter`.
 
 ## Errors you can act on
 

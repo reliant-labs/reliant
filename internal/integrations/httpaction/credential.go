@@ -172,6 +172,12 @@ type CallSite struct {
 	RunID      string
 	NodeID     string
 	ToolCallID string
+	// ExecutionKey names one scheduled execution of a workflow step: the
+	// same on every retry of it, different for every other execution
+	// (serveraction.Invocation.ExecutionKey). An executor that creates
+	// something keys it on this so a retry creates nothing more. "" for a
+	// call nothing retries.
+	ExecutionKey string
 	// ActingIdentity and Automation: see CredentialRequest.
 	ActingIdentity string
 	Automation     string
