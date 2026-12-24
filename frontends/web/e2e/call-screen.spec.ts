@@ -201,6 +201,9 @@ for (const [name, theme, use] of SIZES) {
       await shot('07-long');
       const transcript = page.locator('[data-context="transcript"]');
       const down = page.getByRole('button', { name: /scroll to bottom/i });
+      // The page has followed the last line to the end; before that no one could be reading it.
+      await settled(page);
+      await expect.poll(() => transcript.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(4);
       await transcript.evaluate((el) => el.scrollTo(0, 0));
       await expect(page.getByTestId('call-line').filter({ hasText: 'Does checkout handle' })).toBeVisible();
       await expect(down).toBeVisible();
