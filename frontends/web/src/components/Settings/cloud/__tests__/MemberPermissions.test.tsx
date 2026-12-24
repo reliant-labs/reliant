@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
 
 // MEMBER PERMISSIONS. Who in the org may deploy, manage secrets, manage
@@ -144,7 +145,7 @@ describe("MemberPermissions", () => {
     await waitFor(() => expect(box("dev@example.test secret:read")).toBeChecked());
     await act(async () => {
       if (outcome === "resolve") finish({ scopes: ["deploy:write"] });
-      else fail(new Error("old org refused"));
+      else fail(new ConnectError("old org refused", Code.PermissionDenied));
     });
     expect(box("dev@example.test secret:read")).toBeChecked();
     expect(box("dev@example.test deploy:write")).not.toBeChecked();
@@ -168,7 +169,7 @@ describe("MemberPermissions", () => {
     listMemberPermissions.mockResolvedValue(held);
     await act(async () => {
       if (outcome === "resolve") finish({ scopes: ["deploy:read", "deploy:write"] });
-      else fail(new Error("old edit refused"));
+      else fail(new ConnectError("old edit refused", Code.PermissionDenied));
     });
     expect(box("dev@example.test secret:read")).toBeChecked();
     expect(box("dev@example.test deploy:write")).toBeChecked();
@@ -290,7 +291,7 @@ describe("MemberPermissions", () => {
   });
 
   it("surfaces a failed edit instead of showing the change as applied", async () => {
-    updateMemberPermissions.mockRejectedValue(new Error("permission denied"));
+    updateMemberPermissions.mockRejectedValue(new ConnectError("permission denied", Code.PermissionDenied));
     render(<MemberPermissions />);
     await screen.findAllByText("dev@example.test");
     showIndividual();

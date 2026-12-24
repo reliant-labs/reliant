@@ -604,8 +604,10 @@ type CreateDomainBindingRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	DomainId      string                 `protobuf:"bytes,1,opt,name=domain_id,json=domainId,proto3" json:"domain_id,omitempty"`
 	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	// The workload or static-site name within the environment. Required
-	// unless redirect_to is set.
+	// The workload or static-site name within the environment, or "@status",
+	// the environment's public status page (served once the page is public
+	// and written; until then a domain already live keeps serving what it
+	// served). Required unless redirect_to is set.
 	Target string `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
 	// Serve a 308 to this hostname instead of proxying to a target. Mutually
 	// exclusive with target.

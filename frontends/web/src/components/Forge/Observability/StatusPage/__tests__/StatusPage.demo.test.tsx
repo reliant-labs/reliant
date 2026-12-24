@@ -81,7 +81,7 @@ describe("the Uptime & Status page on the demo", () => {
   it("shows prod's page: Checkout overridden to Degraded by the story's incident, which is open", async () => {
     demo();
     const checkout = await screen.findByTestId("status-component-checkout");
-    expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["CheckoutPlacing orders and paying", "Operational", "DegradedOverridden"]);
+    expect(within(checkout).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["CheckoutPlacing orders and payingMeasured: Operational", "Operational", "DegradedOverridden"]);
     const incident = await screen.findByTestId("status-incident-si-checkout-failing");
     expect(incident).toHaveTextContent("Some checkouts are failing");
     expect(incident).toHaveTextContent("Identified");
@@ -110,7 +110,7 @@ describe("the Uptime & Status page on the demo", () => {
   it("shows the maintenance in progress over Order tracking, and the agent's draft window for tomorrow night", async () => {
     demo();
     const tracking = await screen.findByTestId("status-component-order-tracking");
-    expect(within(tracking).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Order tracking", "Operational", "MaintenanceUnder maintenance"]);
+    expect(within(tracking).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Order trackingMeasured: Operational", "Operational", "MaintenanceUnder maintenance"]);
     expect(screen.getByTestId("status-under-maintenance-order-tracking")).toHaveAttribute("href", "/forge/p/shop/observability/status-page?maintenance=sm-order-tracking-db");
     const running = within(screen.getByTestId("status-maintenance-group-in-progress")).getByTestId("status-maintenance-sm-order-tracking-db");
     expect(running).toHaveTextContent("Moving order tracking to a new database");
@@ -139,6 +139,18 @@ describe("the Uptime & Status page on the demo", () => {
     expect(within(draft).getByTestId("status-update-author")).toHaveTextContent("Agent");
     expect(within(draft).getByTestId("status-publish")).toBeDisabled();
     expect(screen.getByTestId("status-maintenance-detail")).toHaveTextContent("Not public");
+  });
+
+  it("shows prod's page public and live at status.shop.example.com, published by maya, with nothing that writes", async () => {
+    demo();
+    const card = await screen.findByTestId("status-visibility");
+    expect(card).toHaveAttribute("data-state", "public");
+    expect(within(card).getByTestId("status-visibility-address")).toHaveAttribute("href", "https://status.shop.example.com/");
+    expect(within(card).getByTestId("status-visibility-also-at")).toHaveTextContent(".sites.reliantlabs.dev");
+    expect(screen.getByTestId("status-visibility-chip")).toHaveTextContent("Public");
+    // The incident is open, so the incidents lead the page, above the card.
+    const incident = await screen.findByTestId("status-incident-si-checkout-failing");
+    expect(incident.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("says staging declares no page, with the declaration to add", async () => {

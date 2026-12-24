@@ -19,7 +19,9 @@ export type BillingOrigin =
   | "reliant-ai"
   | "credit"
   | "upgrade"
-  | "claim";
+  | "claim"
+  /** A status page refused publishing: the org's free public page is in use. */
+  | "status-page";
 
 /** Where on billing the trip lands, and for which org. Every field is optional. */
 export interface GoToBillingOptions {

@@ -285,6 +285,7 @@ describe('an org page whose org resolves slowly', () => {
       expect(message).toContain('could not check yet')
       expect(message).not.toContain('not one of yours')
     }
+    expect(sent).toEqual([])
     expect(reportTypedFailure.mock.calls).toEqual([['OrgScopeRefused', 'request not sent: page organization timeout', { rpc: 'StartChat' }]])
     ;(await read(0)).answer()
     await screen.findByTestId('page')
