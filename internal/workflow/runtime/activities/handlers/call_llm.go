@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/nomachine"
@@ -422,8 +423,9 @@ func compactionThresholdIsSet(args *reliantv1.CallLLMArgs) bool {
 // resolveCompactionThreshold returns the token count at which the agent loop
 // compacts this call's thread. Precedence: node arg > model value > the user's
 // tag preference > DERIVED from the resolved model's prompt ceiling for the
-// selected provider (CompactionThresholdFraction × ProviderPromptCeiling, with
-// a per-model explicit override honored if the definition declares one; see
+// selected provider (CompactionThresholdFraction × ProviderPromptCeiling, at
+// most DefaultCompactionThresholdCap, with a per-model explicit override
+// honored if the definition declares one; see
 // models.CompactionThresholdForProvider). With no registry definition (an
 // injected driver resolver, e.g. in tests) it derives from promptLimit, or
 // falls back to the global default when that is unknown.
@@ -455,7 +457,7 @@ func resolveCompactionThreshold(args *reliantv1.CallLLMArgs, tagThreshold int32,
 	if def != nil {
 		return int32(models.CompactionThresholdForProvider(def, providerDriver))
 	}
-	return int32(models.DeriveCompactionThreshold(int(promptLimit)))
+	return int32(models.DefaultCompactionThresholdForCeiling(int(promptLimit)))
 }
 
 // explicitSamplingOverrides applies precedence: node arg (author pinned) >
@@ -2942,7 +2944,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		}
 	}
 
-	// Ensure MCP servers for this project are loaded before getting MCP tools.
+	// MCP servers for this project are loaded before their tools are listed.
 	// Execution-time MCP binding for actual tool runs happens at the executor boundary.
 	var failedMCPServers []string
 	// Asking for MCP tools sends daemon commands, which wake a suspended
@@ -2955,24 +2957,22 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 	if projectScopedToolsFactory != nil && !noMachine && tools.FilterReachesMCP(req.Preloaded, req.Loadable) {
 		toolRuntime = a.mcpRuntimeFromContext(ctx)
 	}
-	if toolRuntime != nil {
-		result := toolRuntime.EnsureProjectServersLoaded(ctx, scopePath)
-		if result.HasFailures() {
-			failedMCPServers = result.FailedServers
-			logWarn("Some MCP servers failed to load (tools from these servers will be unavailable)",
-				"scopePath", scopePath,
-				"failedServers", result.FailedServers)
-		}
-	}
-
 	// A listing the machine cannot answer (suspended, still starting) yields
 	// the last good one rather than nothing: the tools array leads the
 	// provider's prompt-cache prefix, so an MCP tool that vanishes for one
 	// request and returns on the next re-writes the whole conversation twice.
-	// Only a successful listing changes the list.
+	// Only a successful listing changes the list. A complete one serves the
+	// turns of the next minutes without asking the machine (turnMCPTools).
 	var mcpToolSet tools.MCPToolSet
 	if projectScopedToolsFactory != nil {
-		mcpToolSet = projectScopedToolsFactory.GetMCPToolSet(toolRuntime)
+		var load *mcp.ProjectServerLoadResult
+		mcpToolSet, load = a.turnMCPTools(ctx, projectScopedToolsFactory, toolRuntime, chat, scopePath, projectCfg)
+		if load != nil && load.HasFailures() {
+			failedMCPServers = load.FailedServers
+			logWarn("Some MCP servers failed to load (tools from these servers will be unavailable)",
+				"scopePath", scopePath,
+				"failedServers", load.FailedServers)
+		}
 	}
 	// An org's agents are offered only the MCP servers its policy allows
 	// (org-policies §4.5), before access is resolved: a disallowed server's

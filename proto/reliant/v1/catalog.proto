@@ -120,7 +120,7 @@ message ModelInfo {
 
   // Token count at which an unpinned chat on this model+driver compacts: 85% of
   // the prompt ceiling (context_window − max output, lowered to the limit the
-  // provider advertises for the account).
+  // provider advertises for the account), at most 500,000.
   int64 default_compaction_threshold = 18;
   // The largest compaction_threshold a pin may use on this model+driver. A
   // larger pin is capped to it, since compaction must fire before the prompt
