@@ -42,76 +42,77 @@ import { ADMIN_RUN_STATUSES } from "./services/controlPlane/adminActions/adminAc
 // across navigations (routes.tsx).
 const tourParam = z.string().optional().catch(undefined);
 
-export const launchPlanSchema = z
-  .object({
-    // Keep in sync with OnboardingIntent in
-    // components/OnboardingFlow/types.ts — only the values the rendered
-    // wizard can set are accepted here.
-    intent: z.enum(["build_app", "existing_codebase", "chat"]).optional(),
-    compute: z
-      .enum(["cloud_free_trial", "cloud_paid", "local_daemon", "undecided"])
-      .optional(),
-    repo: z
-      .object({
-        provider: z.enum(["github", "gitlab", "bitbucket"]),
-        url: z.string(),
-        branch: z.string().optional(),
-      })
-      .optional(),
-    localPath: z.string().optional(),
-    projectName: z.string().optional(),
-    workflowId: z.string().optional(),
-    modelProvider: z
-      .enum([
-        "reliant_credits",
-        "openai",
-        "anthropic",
-        "openrouter",
-        "copilot",
-        "antigravity",
-        "other",
-        "not_configured",
-      ])
-      .optional(),
-    workflowParams: z.record(z.string(), z.unknown()).optional(),
-    // Idempotency key for the onboarding commit point. See LaunchPlan.commitKey
-    // — it is in the URL so a reload mid-provision resumes the same commit.
-    // (`daemonProvisioning` was removed with the speculative provisioning it
-    // recorded.)
-    commitKey: z.string().optional(),
-    // The checkout step's selections, and the server-confirmed results. All
-    // four are in the URL so a reload mid-payment resumes the same purchase
-    // rather than restarting it.
-    //
-    // Settlement is recorded PER LEG (see LaunchPlan.computeSettled): a single
-    // `paid` verdict recorded that the bills were settled without recording
-    // what was bought, so credit bought on a local plan silently satisfied a
-    // cloud subscription the user then chose via Back.
-    computePlanId: z.string().optional(),
-    aiCreditCents: z.number().optional(),
-    computeSettled: z.boolean().optional(),
-    creditSettled: z.boolean().optional(),
-    // The compute step resolved itself (the user already had a daemon), so it
-    // is hidden from the progress bar and Back is suppressed on the next step.
-    // See LaunchPlan.computeAutoSkipped.
-    //
-    // This schema is .strict(): the plan round-trips through the URL, so ANY
-    // field added to LaunchPlan must be declared here too or the router throws
-    // `unrecognized_keys` and the onboarding route fails to match.
-    computeAutoSkipped: z.boolean().optional(),
-    // The daily brief offer's answer (LaunchPlan.brief).
-    brief: z.enum(["on", "off"]).optional(),
-  })
-  .strict();
+/**
+ * The onboarding plan as `?plan=` carries it.
+ *
+ * A key this build does not know is DROPPED, never refused: the plan outlives
+ * a release (a bookmark, an open tab, an OAuth round-trip), so a field since
+ * removed from LaunchPlan must not fail the route. The other direction, a
+ * field on LaunchPlan missing here (which would be silently lost), is a type
+ * error below.
+ */
+export const launchPlanSchema = z.object({
+  // Keep in sync with OnboardingIntent in
+  // components/OnboardingFlow/types.ts — only the values the rendered
+  // wizard can set are accepted here.
+  intent: z.enum(["build_app", "existing_codebase", "chat"]).optional(),
+  compute: z
+    .enum(["cloud_free_trial", "cloud_paid", "local_daemon", "undecided"])
+    .optional(),
+  repo: z
+    .object({
+      provider: z.enum(["github", "gitlab", "bitbucket"]),
+      url: z.string(),
+      branch: z.string().optional(),
+    })
+    .optional(),
+  localPath: z.string().optional(),
+  projectName: z.string().optional(),
+  workflowId: z.string().optional(),
+  modelProvider: z
+    .enum([
+      "reliant_credits",
+      "openai",
+      "anthropic",
+      "openrouter",
+      "copilot",
+      "antigravity",
+      "other",
+      "not_configured",
+    ])
+    .optional(),
+  workflowParams: z.record(z.string(), z.unknown()).optional(),
+  // Idempotency key for the onboarding commit point. See LaunchPlan.commitKey
+  // — it is in the URL so a reload mid-provision resumes the same commit.
+  // (`daemonProvisioning` was removed with the speculative provisioning it
+  // recorded.)
+  commitKey: z.string().optional(),
+  // The checkout step's selections, and the server-confirmed results. All
+  // four are in the URL so a reload mid-payment resumes the same purchase
+  // rather than restarting it.
+  //
+  // Settlement is recorded PER LEG (see LaunchPlan.computeSettled): a single
+  // `paid` verdict recorded that the bills were settled without recording
+  // what was bought, so credit bought on a local plan silently satisfied a
+  // cloud subscription the user then chose via Back.
+  computePlanId: z.string().optional(),
+  aiCreditCents: z.number().optional(),
+  computeSettled: z.boolean().optional(),
+  creditSettled: z.boolean().optional(),
+  // The compute step resolved itself (the user already had a daemon), so it
+  // is hidden from the progress bar and Back is suppressed on the next step.
+  // See LaunchPlan.computeAutoSkipped.
+  computeAutoSkipped: z.boolean().optional(),
+});
 
 /* ---------------------------------------------------------------------------
  * Drift guard: launchPlanSchema vs LaunchPlan
  *
- * The plan round-trips through the URL and the schema above is `.strict()`, so
- * a field present on the LaunchPlan interface but absent here does not fail to
- * compile and does not fail any test — it throws `unrecognized_keys` at
- * runtime the first time it is written to the URL, taking down /onboarding.
- * That is exactly how `computeAutoSkipped` shipped.
+ * The plan round-trips through the URL and the schema above drops what it does
+ * not declare, so a field present on the LaunchPlan interface but absent here
+ * would not fail to compile and would not fail any test — it would vanish the
+ * first time it is written to the URL, and onboarding would never get past the
+ * step that set it.
  *
  * Everything below is types only: it erases completely and costs nothing at
  * runtime, but `tsc -b` (CI runs `npm run typecheck`) fails on drift. It lives
@@ -362,8 +363,9 @@ export const SETTINGS_SECTION_IDS = [
   // redirects here.
   "branches",
   "projects",
-  // When an agent's change to a trigger activation needs the owner's
-  // approval card (the automation.approvals setting).
+  // The person's time zone (the `timezone` setting, which a `timezone: owner`
+  // schedule runs in) and when an agent's change to a trigger activation needs
+  // their approval card (the automation.approvals setting).
   "automations",
   "browser",
   "appearance",
@@ -376,9 +378,6 @@ export const SETTINGS_SECTION_IDS = [
   // editor. Split out of Appearance, which keeps theme, scheme and fonts.
   "chat-editor",
   "notifications",
-  // The morning brief (builtin://daily-brief): on/off, time, model and
-  // sources, all one schedule trigger of the person's (lib/dailyBrief.ts).
-  "daily-brief",
   "privacy",
   // What Reliant knows about you (MemoryService, MEMORY_DESIGN.md §5.5): the
   // facts it remembers, by namespace and scope, the review queue, your

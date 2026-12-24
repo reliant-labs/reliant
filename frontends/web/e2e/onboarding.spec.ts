@@ -4,7 +4,7 @@ import { LOADING_TEST_TIMEOUT_MS, onceLoaded } from './helpers/onceLoaded';
 // ---------------------------------------------------------------------------
 // Current onboarding model (see web/src/components/OnboardingFlow/stepConfig.ts)
 //
-//   ONBOARDING_STEPS = ['compute', 'model', 'checkout', 'brief', 'project-choice', 'github-connect', 'finish']
+//   ONBOARDING_STEPS = ['compute', 'model', 'checkout', 'project-choice', 'github-connect', 'finish']
 //
 // There is no `?step=` URL param anymore — the current step is *derived* from
 // a `plan` search-param object on `/onboarding` (see deriveStep in
@@ -500,10 +500,7 @@ test.describe('Onboarding Flow', () => {
     await dialog.getByPlaceholder('sk-ant-...').fill('sk-ant-test-key');
     await dialog.getByRole('button', { name: 'Save key and start' }).click();
 
-    // Then the daily brief offer, skipped; the cloud path lands on
-    // project-choice ("What do you want to do first?").
-    await expect(dialog.getByText('Start each day with a brief')).toBeVisible({ timeout: 10_000 });
-    await dialog.getByTestId('onboarding-brief-skip').click();
+    // Cloud path lands on project-choice ("What do you want to do first?").
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible({ timeout: 10_000 });
     await expect(page).toHaveURL(/modelProvider.*anthropic|anthropic.*modelProvider/, {
       timeout: 10_000,
@@ -524,11 +521,8 @@ test.describe('Onboarding Flow', () => {
     await dialog.getByPlaceholder('sk-ant-...').fill('sk-ant-test-key');
     await dialog.getByRole('button', { name: 'Save key and start' }).click();
 
-    // Then the daily brief offer, skipped. The local path skips
-    // project-choice/github-connect and lands directly on finish ("Setting up
-    // your project") — see deriveStep in stepConfig.ts.
-    await expect(dialog.getByText('Start each day with a brief')).toBeVisible({ timeout: 10_000 });
-    await dialog.getByTestId('onboarding-brief-skip').click();
+    // Local path skips project-choice/github-connect and lands directly on
+    // finish ("Setting up your project") — see deriveStep in stepConfig.ts.
     await expect(dialog.getByText('Setting up your project')).toBeVisible({ timeout: 10_000 });
 
     // Own key + local compute: nothing to provision, so the step exits itself.
@@ -554,7 +548,6 @@ test.describe('Onboarding Flow', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible();
@@ -572,7 +565,6 @@ test.describe('Onboarding Flow', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible();
@@ -583,7 +575,6 @@ test.describe('Onboarding Flow', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
       intent: 'existing_codebase',
     });
     await expect(dialog.getByText('Choose a repository')).toBeVisible({ timeout: 10_000 });
@@ -615,7 +606,7 @@ test.describe('Onboarding Flow', () => {
       return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
     });
 
-    await gotoOnboardingWithPlan(page, { compute: 'local_daemon', modelProvider: 'anthropic', brief: 'off' });
+    await gotoOnboardingWithPlan(page, { compute: 'local_daemon', modelProvider: 'anthropic' });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('Setting up your project')).toBeVisible();
 
@@ -778,7 +769,6 @@ test.describe('Onboarding – Failure Scenarios', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible();
@@ -806,7 +796,6 @@ test.describe('Onboarding – Failure Scenarios', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible();
@@ -874,7 +863,6 @@ test.describe('Onboarding – Project-choice branch selection', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await dialog.getByRole('button', { name: /Build an app/i }).click();
@@ -888,7 +876,6 @@ test.describe('Onboarding – Project-choice branch selection', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
       intent: 'existing_codebase',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
@@ -909,7 +896,7 @@ test.describe('Onboarding – Project-choice branch selection', () => {
         id: 'proj_default', name: 'my-project', path: '~/Projects/my-project',
       });
 
-      await gotoOnboardingWithPlan(page, { compute: 'local_daemon', modelProvider, brief: 'off' });
+      await gotoOnboardingWithPlan(page, { compute: 'local_daemon', modelProvider });
       const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
       await expect(dialog.getByText('Setting up your project')).toBeVisible({ timeout: 10_000 });
       await expect

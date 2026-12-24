@@ -96,6 +96,16 @@ describe("settings section routes", () => {
     expect(await page()).toMatchObject({ section: to, search: { from: "connectors" } });
   });
 
+  // A section since removed (the daily brief became an ordinary workflow,
+  // managed in Automations): an old link or Inbox notice lands on Settings,
+  // which says the section is gone, never on an error.
+  it("lands a link to a removed section on Settings", async () => {
+    const router = renderAt("/settings/daily-brief");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
+    expect((await page()).search).toEqual({ notFound: "daily-brief" });
+    expect(screen.queryByTestId("route-error")).not.toBeInTheDocument();
+  });
+
   it("opens one machine at /settings/machines/$machineId", async () => {
     renderAt("/settings/machines/d-1");
     expect(await page()).toMatchObject({ machineId: "d-1" });

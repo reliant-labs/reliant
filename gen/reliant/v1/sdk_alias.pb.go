@@ -51,8 +51,6 @@ type (
 	ChatSelection                            = sdk.ChatSelection
 	ChatState                                = sdk.ChatState
 	ChatUpdate                               = sdk.ChatUpdate
-	ChooseDailyBriefRequest                  = sdk.ChooseDailyBriefRequest
-	ChooseDailyBriefResponse                 = sdk.ChooseDailyBriefResponse
 	CleanupMetadata                          = sdk.CleanupMetadata
 	CleanupStorageOutcome                    = sdk.CleanupStorageOutcome
 	CleanupStorageRequest                    = sdk.CleanupStorageRequest

@@ -72,30 +72,22 @@ func add(kind memory.Kind, subject, body, quote string) memory.CandidateDecision
 	return memory.CandidateDecision{Op: memory.OpAdd, Fact: memory.CandidateFact{Kind: kind, Subject: subject, Body: body, UserQuote: quote}}
 }
 
-func TestDailyNotesKeepPerDateIdentity(t *testing.T) {
+// A workflow's dated note is a routine fact with a key per date: a retry
+// writes it once, and two days with the same words are two notes.
+func TestDatedRoutineNotesKeepOnePerKey(t *testing.T) {
 	w := newWorld(t)
-	write := func(day memory.Date, body string) string {
-		return w.apply("ada", memory.ApplyConsolidationRequest{DailyNote: &memory.DailyNote{
-			LocalDate: day, Subject: "Daily brief", Body: body,
-		}}).DailyNoteID
+	write := func(day, body string) int {
+		exp := w.clock.now().Add(14 * 24 * time.Hour)
+		return w.apply("ada", memory.ApplyConsolidationRequest{RoutineFacts: []memory.RoutineFact{{
+			Kind: memory.KindNote, Subject: "Digest " + day, Body: body, ExpiresAt: &exp, IdempotencyKey: "digest:" + day,
+		}}}).RoutineWritten
 	}
-	first := write(briefDay, "Nothing new")
+	write("2026-12-17", "Nothing new")
 	w.clock.advance(24 * time.Hour)
-	secondDay := memory.Date{Year: 2026, Month: 12, Day: 18}
-	second := write(secondDay, "Nothing new")
-	require.NotEqual(t, first, second)
-	var expiry time.Time
-	require.NoError(t, w.env.SQL.QueryRow(`SELECT expires_at FROM memory_items WHERE id = $1`, second).Scan(&expiry))
-	require.WithinDuration(t, w.clock.now().Add(memory.DailyNoteTTL), expiry, time.Microsecond)
-	w.clock.advance(time.Hour)
-	require.Equal(t, second, write(secondDay, "Updated on retry"))
-	var body, key string
-	var retriedExpiry time.Time
-	require.NoError(t, w.env.SQL.QueryRow(`SELECT body, idempotency_key, expires_at FROM memory_items WHERE id = $1`, second).Scan(&body, &key, &retriedExpiry))
-	require.Equal(t, "Nothing new", body)
-	require.Equal(t, "brief:ada:2026-12-18", key)
-	require.True(t, expiry.Equal(retriedExpiry))
+	write("2026-12-18", "Nothing new")
+	write("2026-12-18", "Changed on retry")
 	require.Equal(t, 2, w.count(`SELECT count(*) FROM memory_items WHERE owner_user_id = 'ada'`))
+	require.Equal(t, 2, w.count(`SELECT count(*) FROM memory_items WHERE body = 'Nothing new'`))
 }
 
 func TestPrepareConsolidationSelectsTheOwnersThreads(t *testing.T) {
@@ -273,33 +265,33 @@ func TestApplyConsolidationWatermarkWaitsForUnlearnedThreads(t *testing.T) {
 	require.ElementsMatch(t, []string{"cw2-t", "cw3-t"}, threadIDs(w.prepare("ada")))
 }
 
-func TestApplyConsolidationBriefWrites(t *testing.T) {
+func TestApplyConsolidationRunWrites(t *testing.T) {
 	w := newWorld(t)
 	until := w.clock.now().Add(7 * 24 * time.Hour)
 	req := memory.ApplyConsolidationRequest{
 		ReviewShownOn: &briefDay,
-		DailyNote:     &memory.DailyNote{LocalDate: briefDay, Subject: "Brief 2026-12-17", Body: "top: pr:acme/api#12@abc"},
 		RoutineFacts: []memory.RoutineFact{{
+			Kind: memory.KindNote, Subject: "Digest 2026-12-17", Body: "top: pr:acme/api#12@abc", Tags: []string{"digest:daily"},
+			ExpiresAt: &until, IdempotencyKey: "digest:2026-12-17",
+		}, {
 			Kind: memory.KindPreference, Subject: "Snoozed pr:acme/api#12", Body: "until next week",
-			Tags: []string{memory.BriefSnoozeTag, memory.BriefItemTagPrefix + "pr:acme/api#12"}, ExpiresAt: &until,
+			Tags: []string{"digest:snooze", "digest-item:pr:acme/api#12"}, ExpiresAt: &until,
 			IdempotencyKey: "snooze:pr:acme/api#12:2026-12-17",
 		}},
 	}
 	rep := w.apply("ada", req)
 	require.True(t, rep.ReviewShown)
-	require.NotEmpty(t, rep.DailyNoteID)
-	require.Equal(t, 1, rep.RoutineWritten)
-	again := w.apply("ada", req)
-	require.Equal(t, rep.DailyNoteID, again.DailyNoteID, "one note per date")
+	require.Equal(t, 2, rep.RoutineWritten)
+	w.apply("ada", req)
 	require.Equal(t, 2, w.count(`SELECT count(*) FROM memory_items WHERE owner_user_id = 'ada' AND namespace = 'routine'`))
 
 	b := w.prepare("ada")
-	require.ElementsMatch(t, []string{"Brief 2026-12-17", "Snoozed pr:acme/api#12"}, subjects(b.Routine))
+	require.ElementsMatch(t, []string{"Digest 2026-12-17", "Snoozed pr:acme/api#12"}, subjects(b.Routine))
 	for _, m := range b.Routine {
 		require.Equal(t, memory.ScopeUser, m.Scope)
 		require.NotNil(t, m.ExpiresAt)
 		if m.Kind == memory.KindNote {
-			require.Contains(t, m.Tags, memory.BriefDailyNoteTag)
+			require.Contains(t, m.Tags, "digest:daily")
 		} else {
 			require.WithinDuration(t, until, *m.ExpiresAt, time.Second)
 		}
@@ -310,7 +302,7 @@ func TestApplyConsolidationBriefWrites(t *testing.T) {
 
 	// The snooze ends by itself: an expired fact is never served.
 	w.exec(`UPDATE memory_items SET expires_at = now() - interval '1 minute' WHERE subject = 'Snoozed pr:acme/api#12'`)
-	require.Equal(t, []string{"Brief 2026-12-17"}, subjects(w.prepare("ada").Routine))
+	require.Equal(t, []string{"Digest 2026-12-17"}, subjects(w.prepare("ada").Routine))
 
 	// A snooze that already ended is refused, not written invisibly.
 	past := w.clock.now().Add(-time.Hour)
@@ -320,20 +312,20 @@ func TestApplyConsolidationBriefWrites(t *testing.T) {
 
 	// "Don't learn": the review is still marked, nothing is written.
 	w.exec(`INSERT INTO memory_user_settings (user_id, mode) VALUES ('bob', 'no_learn')`)
-	rep = w.apply("bob", memory.ApplyConsolidationRequest{ReviewShownOn: &briefDay, DailyNote: &memory.DailyNote{LocalDate: briefDay, Subject: "s", Body: "b"}})
+	rep = w.apply("bob", memory.ApplyConsolidationRequest{ReviewShownOn: &briefDay, RoutineFacts: []memory.RoutineFact{{Kind: memory.KindNote, Subject: "s", Body: "b"}}})
 	require.Equal(t, memory.SkipNoLearn, rep.Skip)
 	require.True(t, rep.ReviewShown)
 	require.Zero(t, w.count(`SELECT count(*) FROM memory_items WHERE owner_user_id = 'bob'`))
 }
 
-func TestBriefLessPreferencePersistsBeyondAgentTTL(t *testing.T) {
+func TestNeverExpiringPreferencePersistsBeyondAgentTTL(t *testing.T) {
 	w := newWorld(t)
 	// Backdate the write so both the service clock and Postgres's read-time
 	// expiry predicate have passed the ordinary agent lifetime without waiting.
 	w.clock.t = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	rep := w.apply("ada", memory.ApplyConsolidationRequest{RoutineFacts: []memory.RoutineFact{
 		{Kind: memory.KindPreference, Subject: "Less email", Body: "Rank email lower",
-			Tags: []string{memory.BriefLessTag, "brief-section:email"}},
+			NeverExpires: true, Tags: []string{"digest:less"}},
 		{Kind: memory.KindNote, Subject: "Agent fact", Body: "Temporary observation"},
 	}})
 	require.Equal(t, 2, rep.RoutineWritten)
@@ -345,10 +337,10 @@ func TestBriefLessPreferencePersistsBeyondAgentTTL(t *testing.T) {
 	require.Nil(t, got[0].ExpiresAt)
 
 	// Confirmation and a namespace move must not reintroduce a default TTL.
-	m, err := w.svc.Revise(w.agent(), memory.ReviseRequest{ActorUserID: "ada", ID: got[0].ID, Source: memory.SourceBrief, Action: memory.ReviseConfirm})
+	m, err := w.svc.Revise(w.agent(), memory.ReviseRequest{ActorUserID: "ada", ID: got[0].ID, Source: memory.SourceWorkflow, Action: memory.ReviseConfirm})
 	require.NoError(t, err)
 	require.Nil(t, m.ExpiresAt)
-	m, err = w.svc.Revise(w.agent(), memory.ReviseRequest{ActorUserID: "ada", ID: m.ID, Source: memory.SourceBrief, Action: memory.ReviseMove, Namespace: memory.NamespaceGeneral})
+	m, err = w.svc.Revise(w.agent(), memory.ReviseRequest{ActorUserID: "ada", ID: m.ID, Source: memory.SourceWorkflow, Action: memory.ReviseMove, Namespace: memory.NamespaceGeneral})
 	require.NoError(t, err)
 	require.Nil(t, m.ExpiresAt)
 }

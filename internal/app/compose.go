@@ -169,6 +169,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/seatmatch"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/servergateway"
+	"github.com/reliant-labs/reliant/internal/signedin"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/claimcheck"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
@@ -975,15 +976,23 @@ func (g *Graph) newUserChain() (*grpcserver.UserChain, error) {
 		AllowedEmailDomains: g.ApiServerConfig.GetAllowedEmailDomains(),
 		Logger:              g.Log,
 		ClientVersions:      g.ServerProcessConfig.GetClientVersions(),
-		BriefDefaults:       g.BriefDefaults(),
+		SignedIn:            g.SignedIn(),
 	})
 }
 
-func (g *Graph) newBriefDefaults() (*BriefDefaults, error) {
-	return NewBriefDefaults(BriefDefaultsDeps{
-		Trigger:  g.Trigger(),
-		Accounts: g.ControlPlaneAccounts(),
-		Logger:   g.Log,
+func (g *Graph) newTimezones() (*triggers.Timezones, error) {
+	return NewTimezones(TimezonesDeps{
+		DB:     g.ORM(),
+		Syncer: g.ScheduleSyncer(),
+	})
+}
+
+func (g *Graph) newSignedIn() (*signedin.Observer, error) {
+	return NewSignedIn(SignedInDeps{
+		Timezones: g.Timezones(),
+		Trigger:   g.Trigger(),
+		Accounts:  g.ControlPlaneAccounts(),
+		Logger:    g.Log,
 	})
 }
 
@@ -1024,11 +1033,11 @@ func (g *Graph) newAPIListener() (*grpcserver.APIListener, error) {
 		Policies:       g.OrgPolicyResolver(),
 		ClientVersions: g.ServerProcessConfig.GetClientVersions(),
 		// Native sign-in (/auth/*), only with a configured identity.
-		SignIn:        g.SignInSessions(),
-		Accounts:      g.ControlPlaneAccounts(),
-		BriefDefaults: g.BriefDefaults(),
-		Auth:          g.UserAuth(),
-		ControlPlane:  g.ServerProcessConfig.GetControlPlane(),
+		SignIn:       g.SignInSessions(),
+		Accounts:     g.ControlPlaneAccounts(),
+		SignedIn:     g.SignedIn(),
+		Auth:         g.UserAuth(),
+		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 	})
 }
 
@@ -1595,17 +1604,16 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		// Binding is off until every replica and the rollback target honour it.
 		OrgRollout: TriggerOrgRollout(g.ApiServerConfig),
 		Gate:       g.FeatureGate(),
+		// The triggers built-in workflows have on by default.
+		DefaultDecisions: store.NewSettingExtStore(g.ORM()),
+		RecentProjects:   store.NewProjectExtStore(g.ORM()),
+		Notices:          store.NewInboxNoticeExtStore(g.ORM()),
 		// The connections a workflow names for its agents are checked on
 		// enable by the rule a run's call applies.
 		NamedConnections: connections.NewResolver(connections.ResolverDeps{
 			Owners: connections.NewOwners(g.ORM()), Runs: store.NewWorkflowExtStore(g.ORM()),
 			Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
 		}),
-		// The daily brief's choice, the project it turns on in, and the
-		// notice that says so (daily_brief.go).
-		BriefChoices:  store.NewSettingExtStore(g.ORM()),
-		BriefProjects: store.NewProjectExtStore(g.ORM()),
-		BriefNotices:  store.NewInboxNoticeExtStore(g.ORM()),
 	})
 }
 
@@ -1953,6 +1961,7 @@ func (g *Graph) newSettings() (*settings.Service, error) {
 		Repo:                    rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
 		Accounts:                g.CredentialsProvideraccounts(),
 		Privacy:                 g.Privacy(),
+		Timezones:               g.Timezones(),
 		ControlPlane:            controlPlaneClient(g.ServerProcessConfig.GetControlPlane()),
 		ExchangeClaudeCode:      claude.ExchangeClaudeAuthorizationCode,
 		ExchangeCodexCode:       codex.ExchangeCodexAuthorizationCode,
@@ -2958,7 +2967,7 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 
 // newMemory constructs the memory package (internal/memory): Reliant's
 // scoped memory store. The worker's call_llm reads its core memory block
-// from it and the worker binds its server actions (the daily brief's
+// from it and the worker binds its server actions (a workflow's
 // consolidation step); the memory RPC, agent tools and daemon gateway's
 // import of agents' memory files bind to it.
 func (g *Graph) newMemory() (memory.Service, error) {

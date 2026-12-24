@@ -399,8 +399,11 @@ func (s *Service) applyEnableStep(ctx context.Context, step *enableStep, result 
 	}
 	id := resp.Msg.GetTrigger().GetId()
 	*undo = append(*undo, func(ctx context.Context) error {
-		_, err := s.DeleteTrigger(ctx, connect.NewRequest(&reliantv1.DeleteTriggerRequest{Id: id}))
-		return err
+		created, err := s.ownedTrigger(ctx, id)
+		if err != nil {
+			return err
+		}
+		return s.deleteTrigger(ctx, created, false)
 	})
 	result.Outcome = reliantv1.WorkflowTriggerOutcome_WORKFLOW_TRIGGER_OUTCOME_ENABLED
 	result.Activation = resp.Msg.GetTrigger()

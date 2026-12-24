@@ -513,7 +513,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	})
 	require.NoError(t, err, "approval service")
 	triggerSyncer, triggerFires := trigger.TemporalBackend(s.Temporal, triggers.NewStores(s.Repo), taskQueue, nil, nil)
-	triggerSvc, err := trigger.New(trigger.Deps{
+	triggerSvc, err := trigger.New(trigger.Deps{DefaultDecisions: &StubDefaultDecisions{}, 
 		Logger:         slog.Default(),
 		Config:         &typedconfig.Config{},
 		Repo:           catalogpin.WithRepo(s.Repo, pins),

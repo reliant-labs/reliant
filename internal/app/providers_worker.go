@@ -635,6 +635,8 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		NamedConnections: named,
 		OrgGitHubApps:    apps,
 		Gate:             d.Gate,
+		// A delete from an agent's tools is remembered for default triggers.
+		DefaultDecisions: store.NewSettingExtStore(repo),
 		Logger:           d.Logger,
 		Config:           d.Config,
 		Repo:             catalogpin.Publishing(repo, d.CatalogPins, d.Publisher),
@@ -1023,7 +1025,7 @@ type TemporalWorkerDeps struct {
 	// (NewFeatureGate).
 	Gate featuregate.Gate
 	// Memory builds call_llm's core memory block (CallLLMActivity.WithCoreMemory)
-	// and implements the memory group's server actions (the daily brief's
+	// and implements the memory group's server actions (a workflow's
 	// consolidation step, memory.ServerActions); nil injects no block and
 	// leaves the actions unbound, so the dispatcher refuses them as
 	// unavailable on this worker.

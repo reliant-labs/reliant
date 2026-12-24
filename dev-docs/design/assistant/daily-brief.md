@@ -20,6 +20,25 @@ primitives plus a short list of small generic additions that the owner approved
 by name (see [public surfaces](#public-surfaces)), each of which is useful to any
 workflow author and none of which mentions the brief.
 
+That was not true for a while. By 2026-12-23 the brief had its own rpc
+(`ChooseDailyBrief`), settings page, onboarding step, sign-in hook, billing check,
+time zone repair and memory tags. On 2026-12-24 the owner had all of it removed: the
+brief exists to prove the workflow system, and code only it can use proves nothing.
+What it needed became features of every workflow:
+
+- `enabled_by_default` on a built-in's scheduled trigger: turned on once per person as
+  an ordinary activation. Pausing or deleting it is never undone.
+- `acting_identity` on a trigger: who a new activation acts as when nobody chooses.
+- `timezone: owner` on a schedule, with the person's time zone as a setting, and
+  `trigger.payload.timezone` for a run that needs the local date.
+- A scheduled run of any workflow whose model nobody can pay for is skipped with one
+  Inbox notice a week.
+- Its dated note and "less like this" are `routine_facts` like any workflow's state
+  (`never_expires` for a preference). Memory defines no tag of the brief's.
+
+`TestNoCodeKnowsTheDailyBrief` (`internal/architecture`) fails when server, proto or
+app code names it. If the brief needs something, add it for every workflow.
+
 That choice has consequences worth stating up front. A user can turn the brief
 off, change its model, edit it or fork it, because it is not marked
 `automation_only`; its inputs are listed under [The model](#the-model). The brief's
@@ -285,8 +304,8 @@ Twilio charge is theirs as well.
 
 - **Ops, code and quality sections (B5).** The data path exists (the fourteen
   `reliant_cloud` actions) but no brief node reads it.
-- **Settings UI (B8).** There is no brief settings page; a person edits the
-  workflow's inputs or forks it.
+- **No settings page, on purpose.** It is an activation in Automations; its inputs are
+  edited there.
 - **Slack, SMS and quiet hours** wait on #4758, including `quiet_days` and the
   calendar-busy rule for SMS.
 - **A cheap-model email triage step, and "draft reply" via Gmail drafts.** The

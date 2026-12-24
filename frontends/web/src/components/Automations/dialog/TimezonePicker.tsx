@@ -4,12 +4,16 @@
  * The schedule sentence's zone: "… at 09:00 Pacific Time ▾". A button showing
  * the zone as a person names it, opening a searchable list of friendly names
  * ("Pacific Time — Los Angeles"). The browser's zone is the default, so most
- * people never open it (report 03 §5).
+ * people never open it (report 03 §5). The list starts with "Your time zone",
+ * the schedule that follows the person's time zone setting (`owner`); the
+ * setting itself is chosen with the same list, without that entry.
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
 
+import { useOwnerTimeZone } from "@/hooks/useOwnerTimeZone";
+import { isOwnerTimeZone, OWNER_TIMEZONE, ownerTimeZoneLabel } from "@/lib/timeZone";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "../../workflow/run/runFormStyles";
 import { friendlyZoneName, zoneOptions } from "./schedulePreview";
@@ -21,23 +25,30 @@ export interface TimezonePickerProps {
   value: string;
   onChange: (zone: string) => void;
   invalid?: boolean;
+  disabled?: boolean;
+  /** Offer "Your time zone", for a schedule. Off where the zone chosen IS that one. */
+  offerOwner?: boolean;
+  /** Shown while `value` is empty, instead of UTC. */
+  placeholder?: string;
 }
 
-export function TimezonePicker({ id, value, onChange, invalid }: TimezonePickerProps) {
+export function TimezonePicker({ id, value, onChange, invalid, disabled, offerOwner = true, placeholder }: TimezonePickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const ownerZone = useOwnerTimeZone();
 
   const matches = useMemo(() => {
     if (!open) return [];
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const all = zoneOptions();
+    const owner = offerOwner ? [{ zone: OWNER_TIMEZONE, label: ownerTimeZoneLabel(ownerZone) }] : [];
+    const all = [...owner, ...zoneOptions()];
     const hits = words.length === 0 ? all : all.filter((o) => words.every((w) => `${o.label} ${o.zone}`.toLowerCase().includes(w)));
     return hits.slice(0, MAX_SHOWN);
-  }, [open, query]);
+  }, [open, query, ownerZone, offerOwner]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +84,11 @@ export function TimezonePicker({ id, value, onChange, invalid }: TimezonePickerP
     }
   };
 
-  const label = friendlyZoneName(value || "UTC");
+  const label = isOwnerTimeZone(value)
+    ? ownerTimeZoneLabel(ownerZone)
+    : !value && placeholder
+      ? placeholder
+      : friendlyZoneName(value || "UTC");
 
   return (
     <div ref={rootRef} className="relative inline-block">
@@ -85,6 +100,7 @@ export function TimezonePicker({ id, value, onChange, invalid }: TimezonePickerP
         aria-expanded={open}
         aria-label={`Time zone, ${label}`}
         aria-invalid={invalid}
+        disabled={disabled}
         onClick={() => {
           setActive(0);
           setOpen((o) => !o);
