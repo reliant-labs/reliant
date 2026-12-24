@@ -19,6 +19,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/osutil"
 )
 
@@ -514,7 +515,7 @@ func TestBackgroundFailedHandOffOfAProcessThatExitsInTheWindowIsReapedOnce(t *te
 	ready.awaitSignal(t)
 	failHandOff(m, dir, func() {
 		gate.open(t)
-		awaitReturn(t, "the child to exit", func() error { return waitExited(pid) })
+		awaitReturn(t, "the child to exit", func() error { return hotswap.WaitExited(pid) })
 		await(t, proc.handoff.parkedSignal(), "the waiter to decline to reap during the handoff")
 		require.Zero(t, proc.handoff.reapCount(), "not reaped while handing off")
 		requireFiles(t, dir, proc.ID, true, "files are kept until the reap")

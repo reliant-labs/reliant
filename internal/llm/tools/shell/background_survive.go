@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/proctree"
@@ -29,7 +30,7 @@ import (
 //     reads on from are journaled with it. Everything else is stopped, as at
 //     any restart: a piped process, a credentials-none one (it dies with the
 //     daemon, by decision of 2026-11-10), an adopted foreground command.
-//  2. The exit is watched without reaping (waitExited), and whether this
+//  2. The exit is watched without reaping (hotswap.WaitExited), and whether this
 //     image may reap is decided under the process's ownership lock
 //     (handoffState): one that exits between the handoff and the exec is
 //     left a zombie, exit status and output files intact, for the next image
@@ -50,7 +51,7 @@ import (
 // to files in dir (the journal's directory), so they can survive an in-place
 // restart. A no-op where that cannot work (Windows).
 func (m *BackgroundManager) EnableFileOutput(dir string) {
-	if !fileOutputSupported || dir == "" {
+	if !hotswap.Supported || dir == "" {
 		return
 	}
 	m.mu.Lock()
@@ -217,12 +218,12 @@ func (m *BackgroundManager) watchFileProcess(process *BackgroundProcess, reap fu
 }
 
 // waitForFileProcess waits for a file-backed process to exit without reaping
-// it (waitExited), then reaps it, finishes its output and removes its files
+// it (hotswap.WaitExited), then reaps it, finishes its output and removes its files
 // only if this image still owns it. A process handed off is the next image's:
 // the waiter parks and returns, and the zombie keeps its exit status.
 func (m *BackgroundManager) waitForFileProcess(process *BackgroundProcess, reap func() error) {
 	pid := process.GetPID()
-	if err := waitExited(pid); err != nil {
+	if err := hotswap.WaitExited(pid); err != nil {
 		// Its exit cannot be seen without reaping it. Owned, it is reaped
 		// (a blocking wait4); a handoff that finds it so stops it instead.
 		logging.Debug("Background process exit not observable without reaping it", "id", process.ID, "pid", pid, "error", err)
@@ -507,7 +508,7 @@ type adoption struct {
 // this process's child, and the process journaled for it (its start time),
 // not a later holder of a reused pid. It then reopens the output files.
 func adoptable(rec journalRecord, dir string) (*adoption, error) {
-	if !fileOutputSupported {
+	if !hotswap.Supported {
 		return nil, errors.ErrUnsupported
 	}
 	id, ok := osutil.IdentifyProcess(rec.PID)
