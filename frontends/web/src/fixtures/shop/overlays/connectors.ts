@@ -98,7 +98,8 @@ const connection = (
 
 const org = { ownerKind: ConnectionOwnerKind.ORG, orgId: DEMO_ORG };
 
-const connections = [
+/** Built when asked: isoAgo reads the demo clock, which a caller may pin first. */
+const connections = () => [
   connection("shop-conn-github", "github", "alex-example", 2 * HOUR, { isDefault: true }),
   connection("shop-conn-github-ci", "github", "acme-ci", DAY, org),
   connection("shop-conn-slack", "slack", "acme.slack.com", 3 * HOUR, { ...org, isDefault: true }),
@@ -122,7 +123,7 @@ const automation = (id: string, name: string, connectionId: string): MessageInit
   source: { case: "schedule", value: { cron: ["0 8 * * *"], timezone: "UTC", overlap: TriggerOverlapPolicy.SKIP } },
 });
 
-const automations = [
+const automations = () => [
   automation("shop-conn-digest", "Morning digest", "shop-conn-gmail"),
   automation("shop-conn-triage", "Nightly triage", "shop-conn-github"),
   automation("shop-conn-review", "PR review", "shop-conn-github"),
@@ -200,17 +201,16 @@ const recommended = [
 ];
 
 export function connectorsOverlay({ empty = false }: { empty?: boolean } = {}): FixturePack {
-  const listed = empty ? [] : connections;
   const installed = empty ? [] : servers;
   return defineFixturePack({
     name: empty ? "connectors-new" : "connectors",
     scenario: {
       ...serve(ConnectionService, {
         listIntegrations: () => ({ integrations }),
-        listConnections: (req) => ({ connections: listed.filter((c) => !req.integrationId || c.integrationId === req.integrationId) }),
+        listConnections: (req) => ({ connections: (empty ? [] : connections()).filter((c) => !req.integrationId || c.integrationId === req.integrationId) }),
       }),
       ...serve(TriggerService, {
-        listTriggers: () => ({ triggers: empty ? [] : automations }),
+        listTriggers: () => ({ triggers: empty ? [] : automations() }),
       }),
       ...serve(MCPService, {
         listServers: () => ({ servers: installed, total: installed.length }),
