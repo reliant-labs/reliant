@@ -241,6 +241,48 @@ func MarkPhoneChats(ctx context.Context, db orm.Context, after string, batch int
 	return row.Last, row.Marked, nil
 }
 
+// listPhoneChatLinesSQL reads the first ?1 things a person said or typed in
+// thread ?0, oldest first: their messages, without those another agent sent
+// under their role, those no one sees, and the two the app writes itself (?2 the
+// call's fixed first message, ?3 the start of a request the voice agent relays).
+//
+// role 1 is MESSAGE_ROLE_USER, block_type 1 CONTENT_BLOCK_TYPE_TEXT and
+// display_style 5 DISPLAY_STYLE_TRANSCRIPT, a spoken line.
+const listPhoneChatLinesSQL = `
+SELECT t.text
+FROM messages m
+CROSS JOIN LATERAL (
+    SELECT COALESCE(string_agg(b.content, ' ' ORDER BY b.position), '') AS text
+    FROM message_content_blocks b WHERE b.message_id = m.id AND b.block_type = 1
+) t
+WHERE m.thread_id = ?0 AND m.role = 1 AND m.sender_thread_id IS NULL
+  AND COALESCE(m.display_style, 0) IN (0, 5)
+  AND t.text <> '' AND t.text <> ?2 AND NOT starts_with(t.text, ?3)
+ORDER BY m.seq LIMIT ?1`
+
+// ListPhoneChatLines returns the first limit things the person said or typed in
+// a phone chat's thread, oldest first.
+func ListPhoneChatLines(ctx context.Context, db orm.Context, threadID string, limit int) ([]string, error) {
+	var lines []string
+	if err := db.Bun().NewRaw(listPhoneChatLinesSQL, threadID, limit, core.PhoneChatOpening, core.PhoneChatRequestPrefix).Scan(ctx, &lines); err != nil {
+		return nil, fmt.Errorf("failed to list what was said in a phone chat: %w", err)
+	}
+	return lines, nil
+}
+
+// ReplaceChatTitle gives a chat the title to if its title is still from, and
+// reports whether it was. The one statement compares and writes, so a title
+// somebody set in the meantime stays. last_active is left alone: a chat does
+// not move up the list for being named.
+func ReplaceChatTitle(ctx context.Context, db orm.Context, chatID, from, to string) (bool, error) {
+	res, err := db.Bun().NewRaw(`UPDATE chats SET title = ?0, updated_at = NOW() WHERE id = ?1 AND title = ?2`, to, chatID, from).Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to replace a chat's title: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // chatUpdateColumns are the columns SaveChat writes; updated_at is stamped
 // by the masked update itself.
 var chatUpdateColumns = []string{

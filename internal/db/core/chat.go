@@ -47,6 +47,26 @@ const (
 // such a start for a phone chat, so the two must stay the same text.
 const PhoneChatOpening = "A voice call started in this chat. Wait for voice call requests."
 
+// PhoneChatTitlePrefix starts the title every app gives a phone chat until it is
+// named (VOICE_CHAT_TITLE_PREFIX in the same file).
+const PhoneChatTitlePrefix = "Voice call"
+
+// PhoneChatRequestPrefix starts the messages a call's voice agent sends to the
+// chat's own agent (RELAY_PREFIX in frontends/web/src/components/Voice/relayAnswer.ts).
+// They are not the person's words.
+const PhoneChatRequestPrefix = "Voice call request:"
+
+// TitlePhoneChatWorkflowName is the workflow that names a phone chat; it takes a
+// PhoneChatTitleJob.
+const TitlePhoneChatWorkflowName = "TitlePhoneChatWorkflow"
+
+// PhoneChatTitleJob is the phone chat to name, and the title the app started it
+// with: the only one the job replaces.
+type PhoneChatTitleJob struct {
+	ChatID      string `json:"chat_id"`
+	Placeholder string `json:"placeholder"`
+}
+
 // ChatKind narrows a chat list by chats.phone_chat.
 type ChatKind = reliantv1.ChatKindFilter
 

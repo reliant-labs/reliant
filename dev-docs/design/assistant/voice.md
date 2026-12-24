@@ -260,6 +260,16 @@ text chats.
   release creates during a rollout, or after a rollback, get their mark.
 - **Lists** take a `kind`: text, phone, or both when it is not set
   (`ListChats`, `SearchChats`, `ListArchivedChats`).
+- **A phone chat is named by what is said in it** (`titlePhoneChat`,
+  `TitlePhoneChatWorkflow`), on the server, so also when the app is closed. The
+  person's first line, spoken or typed, starts one job for the chat. It names the
+  chat once there are two lines with 40 characters between them, and after three
+  minutes by whatever there is: no one tells the server that a call ended. Only
+  the person's own lines are used, with the model request and the billing of any
+  other chat's title. It replaces the exact title the app started the chat with
+  (recorded with the start) and no other, so a rename always stays, also one made
+  meanwhile. When the model cannot name it, "Voice call" and the date stay. Chats
+  started before this was recorded keep their titles.
 - **`ListChats` pages** with `page_token`: from the most recently active chat to
   the least, then the chats active since the first page was read, oldest activity
   first. A chat that moves while the list is read is therefore never missed, and

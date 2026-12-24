@@ -313,7 +313,13 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// ========================================================================
 
 	v2.RegisterActivity(registry, handlers.NewCompactActivity(handlers.CompactDeps{Store: tools.ChatsPublishing(deps.Repo, deps.Publisher), Triggers: attendanceTriggers, Threads: deps.Threads, ToolResults: toolCalls, DriverResolver: deps.DriverResolver}).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage))
-	v2.RegisterActivity(registry, handlers.NewGenerateTitleActivity(tools.ChatsPublishing(deps.Repo, deps.Publisher), attendanceTriggers, deps.DriverResolver).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderPreferences(repoRows))
+	titles := handlers.NewGenerateTitleActivity(tools.ChatsPublishing(deps.Repo, deps.Publisher), attendanceTriggers, deps.DriverResolver).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderPreferences(repoRows)
+	v2.RegisterActivity(registry, titles)
+	var phoneTitles handlers.PhoneTitleRows
+	if deps.Repo != nil {
+		phoneTitles = store.NewChatExtStore(deps.Repo)
+	}
+	v2.RegisterActivity(registry, handlers.NewTitlePhoneChatActivity(titles, phoneTitles))
 	v2.RegisterActivity(registry, handlers.NewDraftAutomationActivity(deps.DriverResolver).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderPreferences(repoRows))
 
 	// ========================================================================
