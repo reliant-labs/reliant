@@ -39,7 +39,7 @@ import { chatServiceKeys } from "../hooks/chat-service-hooks_gen";
 import { isNewerSelection, selectionFromPayload, type SelectionPayload } from "../lib/chatSelection";
 import { setMessagesMetaInCache } from "../hooks/message-queries";
 import { triggersInvalidatingUpdate } from "../hooks/trigger-queries";
-import { runsInvalidatingUpdate } from "../hooks/run-queries";
+import { childRunsListing, runsInvalidatingUpdate, runsMovedBy } from "../hooks/run-queries";
 import { inboxInvalidatingUpdate } from "../hooks/inbox-queries";
 import { STREAM_INVALIDATED_SCOPES } from "./streamInvalidatedScopes";
 import { showWorkflowCompletionNotification, showWorkflowFailedNotification, showApprovalRequiredNotification, getNotificationPermission } from "../lib/notifications";
@@ -669,7 +669,7 @@ function routeUserUpdates(
     // Coalesced: a busy run or a reconnect replay is one refetch, not one per
     // update (streamInvalidation).
     if (runsInvalidatingUpdate(update.update_type)) {
-      streamInvalidation.invalidate(STREAM_INVALIDATED_SCOPES.runs);
+      streamInvalidation.invalidate(STREAM_INVALIDATED_SCOPES.runs, runsMovedBy(update));
     }
     // A fire that launched a run moves its automation's last event, health
     // and next fire; the update names no trigger, so every mounted trigger
@@ -1169,6 +1169,7 @@ function handleChatTitleChanged(update: UserUpdate) {
   const projectId =
     update.project_id || useProjectStore.getState().currentProject?.id;
   applyChatPatch(projectId, chat_id, { title: data.title });
+  streamInvalidation.invalidate(STREAM_INVALIDATED_SCOPES.runs, childRunsListing(chat_id));
 }
 
 function handleChatDeleted(update: UserUpdate) {

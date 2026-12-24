@@ -1,8 +1,10 @@
 // Copyright (c) 2025 Reliant Labs
 
 import { Code, ConnectError, createContextKey, createContextValues, type ContextValues, type Interceptor } from "@connectrpc/connect";
-import { getRouteOrgScope, whenRouteOrgSettled } from "@/lib/routeOrg";
-import { getActiveOrgId } from "@/store/activeOrgStore";
+import { currentSessionOwner, isCurrentSessionOwner } from "@/lib/auth/sessionOwner";
+import { getRouteOrgScope, whenRouteOrgSettled, type RouteOrgScope } from "@/lib/routeOrg";
+import { hasControlPlane } from "@/services/controlPlane/config";
+import { getActiveOrgId, isMachineCredentialUser, useActiveOrgStore } from "@/store/activeOrgStore";
 
 /**
  * Set on a call that deliberately spans every org the caller is in, so the
@@ -38,20 +40,40 @@ export function requestOrgId(): string | null {
   return null;
 }
 
-/** How long a request on a freshly loaded org page waits for its org before it is refused. */
+/** How long a request on an org page still being resolved waits for its org before it is refused. */
 export const PENDING_ORG_WAIT_MS = 30_000;
 
-function refused(): ConnectError {
-  return new ConnectError(
-    "This page's organization is not one of yours, so the request was not sent (it would have acted in another org).",
-    Code.FailedPrecondition,
-  );
+const NOT_YOURS = "This page's organization is not one of yours, so the request was not sent (it would have acted in another org).";
+const MOVED_ON = "The page or your account changed before this page's organization was known, so the request was not sent.";
+
+function refused(message = NOT_YOURS): ConnectError {
+  return new ConnectError(message, Code.FailedPrecondition);
 }
 
-/** The org for an implicit request: waits out a pending org page, refuses a denied one. */
+/**
+ * Whether `scope`, where the page settled, confirms the org `segment` that was
+ * being resolved. A page outside the org tree confirms none, even when the
+ * tab's org has that name: the check the request waited for was abandoned.
+ */
+function confirms(scope: RouteOrgScope, segment: string): boolean {
+  const names = (org: string) => org.toLowerCase() === segment.toLowerCase();
+  if (scope.kind === "member") return names(scope.org.id) || names(scope.org.slug);
+  // Where there are no orgs, an org URL opens the org-less page (lib/orgRouting.ts).
+  return !hasControlPlane || isMachineCredentialUser(useActiveOrgStore.getState().userId);
+}
+
+/**
+ * The org for an implicit request: waits out a pending org page, refuses a
+ * denied one. A request that waited is sent only in the org and for the account
+ * it was made in: another org's page, a page outside the org tree or another
+ * account does not take it over. Another page of the same org does not lose it.
+ */
 async function implicitOrg(): Promise<string | null> {
   let scope = getRouteOrgScope();
   if (scope.kind === "pending") {
+    const { segment, accountChange } = scope;
+    const owner = currentSessionOwner();
+    if (accountChange && owner.userId === null) throw refused(MOVED_ON);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), PENDING_ORG_WAIT_MS);
@@ -59,7 +81,12 @@ async function implicitOrg(): Promise<string | null> {
     const settled = await Promise.race([whenRouteOrgSettled(), timeout]);
     clearTimeout(timer);
     if (!settled) throw refused();
-    scope = settled;
+    // Nobody (userId null) is a page load whose session was still being restored.
+    if (owner.userId !== null && !isCurrentSessionOwner(owner)) throw refused(MOVED_ON);
+    // The page may have moved on since it settled: judge where it is now.
+    scope = getRouteOrgScope();
+    if (scope.kind === "pending") throw refused(MOVED_ON);
+    if (scope.kind !== "denied" && segment && !confirms(scope, segment)) throw refused(MOVED_ON);
   }
   if (scope.kind === "denied") throw refused();
   return requestOrgId();
@@ -80,8 +107,8 @@ async function implicitOrg(): Promise<string | null> {
  *
  * On an org page that names no org of the person's (pending, denied) an
  * implicit request never goes out naming none, which the server would answer
- * in their default org: it waits for a pending page's first commit, and is
- * refused (FailedPrecondition) on a denied one. A request that names its org
+ * in their default org: it waits for a pending page to settle, and is refused
+ * (FailedPrecondition) on a denied one. A request that names its org
  * itself, or spans every org on purpose (acrossAllOrgs), is not held.
  *
  * Except on a pending page, this runs synchronously before timeout and

@@ -1,6 +1,10 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { LOADING_TEST_TIMEOUT_MS, onceLoaded } from './helpers/onceLoaded';
 
+// Initial navigation loads the renderer's chunks. Bound a stuck page by the
+// loading helper's quiet window, not by how busy the build host happens to be.
+test.setTimeout(LOADING_TEST_TIMEOUT_MS);
+
 // ---------------------------------------------------------------------------
 // Current onboarding model (see web/src/components/OnboardingFlow/stepConfig.ts)
 //
@@ -318,7 +322,7 @@ async function holdCreateProject(page: Page, project: Record<string, unknown>) {
 /** Navigate straight to `/onboarding` and wait for the dialog to mount. */
 async function gotoOnboarding(page: Page) {
   await page.goto('/onboarding');
-  await page.getByRole('dialog', { name: 'Onboarding setup' }).waitFor({ timeout: 10_000 });
+  await onceLoaded(page, (t) => expect(page.getByRole('dialog', { name: 'Onboarding setup' })).toBeVisible(t));
 }
 
 /**
@@ -329,7 +333,7 @@ async function gotoOnboarding(page: Page) {
 async function gotoOnboardingWithPlan(page: Page, plan: Record<string, unknown>) {
   const planParam = encodeURIComponent(JSON.stringify(plan));
   await page.goto(`/onboarding?plan=${planParam}`);
-  await page.getByRole('dialog', { name: 'Onboarding setup' }).waitFor({ timeout: 10_000 });
+  await onceLoaded(page, (t) => expect(page.getByRole('dialog', { name: 'Onboarding setup' })).toBeVisible(t));
 }
 
 // ---------------------------------------------------------------------------
@@ -670,7 +674,7 @@ test.describe('Onboarding Flow', () => {
     // `step` isn't part of onboardingSearchSchema, so tanstack-router strips
     // it silently and the app falls through to the default (no plan → compute).
     await page.goto('/onboarding?step=goal');
-    await page.getByRole('dialog', { name: 'Onboarding setup' }).waitFor({ timeout: 10_000 });
+    await onceLoaded(page, (t) => expect(page.getByRole('dialog', { name: 'Onboarding setup' })).toBeVisible(t));
 
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible({

@@ -23,11 +23,17 @@
  *
  *   /forge-pane-preview?scenario=registered|unregistered|daemon-offline|queued|queued-member&path=/forge/p/shop/environments/prod
  *   /forge-pane-preview?scenario=asleep&path=/forge/p/shop/environments/staging
+ *   /forge-pane-preview?scenario=status-page-refused&path=/forge/p/shop/observability/status-page%3Fenv%3Dprod
+ *
+ * The status page's states (overlays/statusPage.ts) are scenarios too: the
+ * public demo is read-only, so Publish's answers (the page limit's refusal)
+ * are seen here.
  *
  * `path` is any console URL (or a retired one, to watch it redirect).
  */
 
 import { consoleOverlays } from "@/fixtures/shop/overlays";
+import { statusPageOverlays } from "@/fixtures/shop/overlays/statusPage";
 
 import { ConsoleFixturePreview } from "./ConsoleFixturePreview";
 
@@ -42,7 +48,8 @@ export function ForgePanePreview() {
 
 function ForgePanePreviewCase() {
   const params = new URLSearchParams(window.location.search);
-  const scenario = (params.get("scenario") as Scenario | null) ?? "registered";
+  const scenario = params.get("scenario") ?? "registered";
   const path = params.get("path") || "/forge/p/shop";
-  return <ConsoleFixturePreview path={path} overlay={scenario === "registered" ? null : consoleOverlays[scenario]} />;
+  const overlay = scenario in consoleOverlays ? consoleOverlays[scenario as keyof typeof consoleOverlays] : statusPageOverlays[scenario]?.();
+  return <ConsoleFixturePreview path={path} overlay={overlay ?? null} />;
 }

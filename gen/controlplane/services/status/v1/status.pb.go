@@ -99,8 +99,10 @@
 // message), a claimed org (an unclaimed deploy's org: reason
 // "claimable_ineligible"), and publishing switched on on this control plane
 // (FailedPrecondition, reason "status_publishing_unavailable";
-// GetStatusPage's publication.publishing_available says which). Unpublishing
-// always works. A public page whose environment's release later declares no
+// GetStatusPage's publication.publishing_available says which). A page taken
+// down for abuse ("status_page_taken_down") or whose app moved to another org
+// ("status_page_app_moved") is never published again. Unpublishing always
+// works. A public page whose environment's release later declares no
 // page stays public, built from the last declaration seen while it was
 // public (publication.declaration_missing). ListStatusRevisions is the
 // ledger: every publish, unpublish and written document.
@@ -1458,12 +1460,20 @@ func (x *GetStatusPageResponse) GetPublication() *StatusPagePublication {
 type StatusPagePublication struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Visibility StatusPageVisibility   `protobuf:"varint,1,opt,name=visibility,proto3,enum=controlplane.v1.StatusPageVisibility" json:"visibility,omitempty"`
-	// The page's public address; "" until it has a hostname.
+	// The page's public address; "" until it has a hostname. The hostname is
+	// reserved just BEFORE the page's first write, so the address may still
+	// answer 404 for a few seconds after url is first set: a public page is
+	// live once last_written_at is set.
 	Url string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
-	// The platform hostname, allocated at the first publish and kept across
-	// unpublish; "" before.
+	// The platform hostname, allocated by the publisher when it first writes
+	// the page (seconds after the first publish) and kept across unpublish;
+	// "" before.
 	Hostname string `protobuf:"bytes,3,opt,name=hostname,proto3" json:"hostname,omitempty"`
-	// The custom domains bound to the page.
+	// The custom domains serving the page: bound to the environment's
+	// "@status" target, of the environment's own org, live, and live on that
+	// binding. A domain still being set up, or a live one rebound to the page
+	// while it was not public (it keeps serving its previous target), is not
+	// listed until it serves the page.
 	CustomHostnames []string `protobuf:"bytes,4,rep,name=custom_hostnames,json=customHostnames,proto3" json:"custom_hostnames,omitempty"`
 	// When it was made public, and by whom (a user id); unset while private.
 	PublishedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=published_at,json=publishedAt,proto3" json:"published_at,omitempty"`
@@ -1472,14 +1482,23 @@ type StatusPagePublication struct {
 	// expected_revision; 0 for a page never published.
 	Revision int64 `protobuf:"varint,7,opt,name=revision,proto3" json:"revision,omitempty"`
 	// When the publisher last wrote the page, and why its last pass failed
-	// ("" when it did not).
+	// ("" when it did not). last_written_at is unset from a publish until the
+	// first write, and cleared again when the page's files are removed (an
+	// unpublish, a takedown): a public page with last_written_at set is live
+	// at url, and was written within the last few minutes unless the
+	// publisher is stopped (it then answers "Status unavailable" 12 minutes
+	// after this time).
 	LastWrittenAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_written_at,json=lastWrittenAt,proto3" json:"last_written_at,omitempty"`
 	LastError     string                 `protobuf:"bytes,9,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
 	// The page is public but the environment's current release declares no
 	// page: it stays public, built from the last declaration seen while it was.
 	DeclarationMissing bool `protobuf:"varint,10,opt,name=declaration_missing,json=declarationMissing,proto3" json:"declaration_missing,omitempty"`
 	// Whether this control plane publishes pages. False: PublishStatusPage is
-	// refused (status_publishing_unavailable) and nothing is public.
+	// refused (status_publishing_unavailable) and nothing is written. A page
+	// made public while publishing was on stays public but is no longer
+	// refreshed: 12 minutes after its last write it answers "Status
+	// unavailable" instead of its last words, until publishing is on again.
+	// Unpublishing still takes it down.
 	PublishingAvailable bool `protobuf:"varint,11,opt,name=publishing_available,json=publishingAvailable,proto3" json:"publishing_available,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
