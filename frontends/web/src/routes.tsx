@@ -241,6 +241,8 @@ const WorkflowDetailPage = lazyRoute(
   () => import('./components/workflows/detail/WorkflowDetailPage'), 'WorkflowDetailPage')
 const InboxPage = lazyRoute(
   () => import('./components/inbox/InboxPage'), 'InboxPage')
+const PhonePage = lazyRoute(
+  () => import('./components/Phone/PhonePage'), 'PhonePage')
 // GTM (components/Gtm): org-gated, so its chunks load only on its pages.
 const GtmStrategyPage = lazyRoute(
   () => import('./components/Gtm/Strategy/StrategyPage'), 'StrategyPage')
@@ -304,6 +306,8 @@ const MobileWorkflowCatalog = lazyRoute(
   () => import('./components/Mobile/MobileWorkflowCatalog'), 'MobileWorkflowCatalog')
 const MobileInboxScreen = lazyRoute(
   () => import('./components/Mobile/MobileInboxScreen'), 'MobileInboxScreen')
+const MobilePhoneScreen = lazyRoute(
+  () => import('./components/Phone/PhonePage'), 'MobilePhoneScreen')
 const MobileRunsScreen = lazyRoute(
   () => import('./components/Mobile/MobileRunsScreen'), 'MobileRunsScreen')
 const MobileAutomationRedirect = lazyRoute(
@@ -1127,6 +1131,9 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
+  // Voice calls: start one, and every chat a call began.
+  const phoneRoute = createRoute({ getParentRoute: authParent, path: '/phone', component: PhonePage })
+
   // GTM: the Overview (`/gtm`), sent emails that need a response
   // (`/gtm/inbox`), strategies (with the strategy library,
   // `?view=library`), campaigns, the calendar, channels, positioning and
@@ -1218,7 +1225,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
 
   return {
     app: [indexRoute, projectRoute, chatRoute, threadRoute, newChatRoute] as const,
-    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
+    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, phoneRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
   }
 }
 
@@ -1397,6 +1404,8 @@ const mobileInboxRoute = createRoute({
   component: MobileInboxScreen,
 })
 
+const mobilePhoneRoute = createRoute({ getParentRoute: () => mobileLayoutRoute, path: '/m/phone', component: MobilePhoneScreen })
+
 // The run log, and an automation link resolved to its workflow: so a desktop
 // /workflows/runs or automation link opened on a phone lands on its target
 // (lib/mobileRedirect.ts, mobilePathFor) instead of the chat list.
@@ -1524,6 +1533,7 @@ export const routeTree = rootRoute.addChildren([
       mobileSettingsRoute,
       mobileGitHubRoute,
       mobileInboxRoute,
+      mobilePhoneRoute,
       mobileRunsRoute,
       mobileAutomationRoute,
       mobileDiagnosticsRoute,

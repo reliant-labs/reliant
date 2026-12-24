@@ -21,7 +21,8 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ExternalLink, Info, Unlink, Workflow as WorkflowIcon } from "lucide-react";
+import { ChevronDown, ExternalLink, Info, Unlink } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { useState, type ReactNode } from "react";
 
 import Badge from "@/components/forge-ui/badge";
@@ -134,7 +135,7 @@ export function WorkflowsPanel({ campaign }: { campaign: GtmCampaign }) {
           label="Create a tailored workflow"
           menuClassName="w-96 max-w-[calc(100vw-2rem)]"
           trigger={(props) => (
-            <Button {...props} variant="primary" size="sm" leftIcon={<WorkflowIcon />} rightIcon={<ChevronDown />} loading={starting} disabled={templatesQ.isPending || templates.length === 0}>
+            <Button {...props} variant="primary" size="sm" leftIcon={<WorkflowsIcon />} rightIcon={<ChevronDown />} loading={starting} disabled={templatesQ.isPending || templates.length === 0}>
               Create a tailored workflow
             </Button>
           )}

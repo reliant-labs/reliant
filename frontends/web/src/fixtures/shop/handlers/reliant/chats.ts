@@ -33,7 +33,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 
 import { ApprovalService, ApprovalStatus, ApprovalType } from "@/gen/reliant/v1/approval_pb";
 import { AttachmentService, GetAttachmentResponseSchema } from "@/gen/reliant/v1/attachment_pb";
-import { ChatService, ListMessagesResponseSchema, WorkflowState, WorkflowStopReason, type Message, type WorkflowExecutionSchema } from "@/gen/reliant/v1/chat_pb";
+import { ChatKindFilter, ChatService, ListMessagesResponseSchema, WorkflowState, WorkflowStopReason, type Message, type WorkflowExecutionSchema } from "@/gen/reliant/v1/chat_pb";
 import { QuestionService } from "@/gen/reliant/v1/question_pb";
 import { SharingService } from "@/gen/reliant/v1/sharing_pb";
 import { WaitService } from "@/gen/reliant/v1/wait_pb";
@@ -185,6 +185,8 @@ export function chatHandlers() {
   return {
     ...serve(ChatService, {
       listChats: (req) => {
+        // The shop has no phone chats (the chat-voice overlay has).
+        if (req.kind === ChatKindFilter.PHONE) return { chats: [], total: 0, lastUserUpdateSequence: 10n, mainWorktrees: [] };
         // Honours the project filter, one id or several; none is every project.
         const wanted = new Set([req.projectId, ...req.projectIds].filter(Boolean));
         const list = chats().filter((c) => !wanted.size || wanted.has(c.projectId));

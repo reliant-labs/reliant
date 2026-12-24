@@ -79,6 +79,8 @@ let mockOpenedChat: Record<string, unknown> | undefined;
 // sidebar's effects on every render.
 const NO_MAIN_WORKTREES: never[] = [];
 
+vi.mock("../Phone/PhoneNavItem", () => ({ PhoneNavItem: () => null }));
+vi.mock("../../hooks/phone-queries", () => ({ usePhoneNeedsYou: () => 0 }));
 vi.mock("../../hooks/chat-queries", () => ({
   useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
