@@ -32,11 +32,15 @@ func NewInboxMarks(db orm.Context, pub core.UpdatePublisher) InboxMarks {
 	return InboxMarks{WorktreeExtStore: store.NewWorktreeExtStore(db), db: db, inbox: chatupdates.NewFromORM(db, db, pub)}
 }
 
-// moved announces that worktree id's mark changed, to its project's owner.
-func (m InboxMarks) moved(ctx context.Context, id string) {
+// moved announces that worktree id's mark changed, to its project's owner;
+// archived, that the worktree was archived, if it carries one.
+func (m InboxMarks) moved(ctx context.Context, id string)    { m.announce(ctx, id, false) }
+func (m InboxMarks) archived(ctx context.Context, id string) { m.announce(ctx, id, true) }
+
+func (m InboxMarks) announce(ctx context.Context, id string, onlyMarked bool) {
 	chatupdates.AnnounceInboxOf(ctx, m.inbox, inboxMarked, id, func(ctx context.Context) (string, error) {
 		wt, err := store.GetWorktree(ctx, m.db, id)
-		if err != nil {
+		if err != nil || onlyMarked && !wt.CleanupMetadata.Marked() {
 			return "", err
 		}
 		project, err := store.GetProject(ctx, m.db, wt.ProjectID)
@@ -67,6 +71,24 @@ func (m InboxMarks) ArchiveMarkedWorktree(ctx context.Context, id, markID string
 	ok, err := m.WorktreeExtStore.ArchiveMarkedWorktree(ctx, id, markID)
 	if err == nil && ok {
 		m.moved(ctx, id)
+	}
+	return ok, err
+}
+
+// ArchiveWorktree and ArchiveRecoverableIdleWorktree archive a row that may
+// carry a mark without touching it, so whether it does is read after them.
+func (m InboxMarks) ArchiveWorktree(ctx context.Context, id string) error {
+	if err := m.WorktreeExtStore.ArchiveWorktree(ctx, id); err != nil {
+		return err
+	}
+	m.archived(ctx, id)
+	return nil
+}
+
+func (m InboxMarks) ArchiveRecoverableIdleWorktree(ctx context.Context, id string, quietSince time.Time) (bool, error) {
+	ok, err := m.WorktreeExtStore.ArchiveRecoverableIdleWorktree(ctx, id, quietSince)
+	if err == nil && ok {
+		m.archived(ctx, id)
 	}
 	return ok, err
 }

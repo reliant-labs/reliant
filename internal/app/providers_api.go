@@ -1530,7 +1530,9 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 		return nil, err
 	}
 	o := database
-	worktrees := store.NewWorktreeExtStore(o)
+	// Every write that marks a worktree, or archives a marked one, tells its
+	// owner's Inbox.
+	worktrees := worktreesweep.NewInboxMarks(o, d.Publisher)
 	chats := store.NewChatExtStore(o)
 	return worktreesweep.New(worktreesweep.NewStores(rowreads.Publishing(database, d.Publisher), worktrees), d.Router.NATSDaemonRouter).
 		// The existing explicit rollout setting gates Git recovery too. The
@@ -1547,7 +1549,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 				}
 			}).
 		WithLandedIdle(d.Settings.WorktreeLandedIdle).
-		WithReclaimMarks(worktreesweep.NewInboxMarks(o, d.Publisher), d.Settings.WorktreeReclaimQuiet, d.Settings.WorktreeReclaimGrace).
+		WithReclaimMarks(worktrees, d.Settings.WorktreeReclaimQuiet, d.Settings.WorktreeReclaimGrace).
 		WithLeaderLock(d.Locks), nil
 }
 

@@ -55,6 +55,11 @@ func TestInboxMarksAnnounceWhatTheyChange(t *testing.T) {
 	step("kept", 1, true, func() (bool, error) { return marks.ClearWorktreeMarkForUser(ctx, "test-user", "quiet", "m-1") })
 	step("marked again", 1, true, mark)
 	step("cancelled", 1, true, func() (bool, error) { return marks.ClearWorktreeMark(ctx, "quiet", "m-1") })
+	archive := func() (bool, error) { return true, marks.ArchiveWorktree(ctx, "quiet") }
+	step("archived without a mark", 0, true, archive)
+	require.NoError(t, marks.UnarchiveWorktree(ctx, "quiet"))
+	step("marked once more", 1, true, mark)
+	step("archived with its mark", 1, true, archive)
 }
 
 type fakeJournal struct {
