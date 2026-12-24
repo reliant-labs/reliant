@@ -58,18 +58,26 @@ function CallBar({ chatId }: { chatId?: string | null }) {
   const active = callActive(s.phase);
   const { shared, notes } = useCallFacts(s);
   const onScreen = useOnCallScreen();
+  // Escape, where it may (lib/keyboard/contexts.ts, voice-call).
+  const { hangUp } = s;
+  useEffect(() => {
+    if (!active) return;
+    const end = () => void hangUp();
+    window.addEventListener("hang-up", end);
+    return () => window.removeEventListener("hang-up", end);
+  }, [active, hangUp]);
   const problem = active ? null : problemOf(s);
   const last = s.voice.partial || s.voice.transcript.at(-1)?.text;
 
   if (onScreen) return <div hidden data-testid="voice-call-marker" data-on-call={active} />;
   return (
-    <div className="mb-1 border-b border-border-subtle px-1 pb-2 pt-0.5" data-testid="voice-call-bar" role="region" aria-label="Voice call">
+    <div className="mb-1 border-b border-border-subtle px-1 pb-2 pt-0.5" data-testid="voice-call-bar" data-on-call={active} role="region" aria-label="Voice call">
       <div className="flex min-h-[32px] items-center gap-2 touch:min-h-[44px]">
         {problem ? (
           <CallProblemNotice s={s} problem={problem} />
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-2.5 pl-1.5">
-            {active && <LevelMeter phase={s.phase} muted={s.voice.muted} />}
+            {active && <LevelMeter s={s} />}
             <CallStatus s={s} />
             {active && shared && (
               <span className="shrink-0 rounded-md bg-foreground/5 px-1.5 py-0.5 text-meta text-muted-foreground" title={SHARED_TITLE} data-testid="voice-call-shared">
@@ -80,7 +88,7 @@ function CallBar({ chatId }: { chatId?: string | null }) {
             {active && !s.chatId && last && <span className="min-w-0 flex-1 truncate text-ui text-muted-foreground">{last}</span>}
           </div>
         )}
-        {active ? <CallControls s={s} /> : <DismissCall s={s} />}
+        {active ? <CallControls s={s} escape /> : <DismissCall s={s} />}
       </div>
       {notes.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 pt-1">

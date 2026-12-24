@@ -41,11 +41,14 @@ afterEach(() => act(() => publishLiveTranscript(initialVoiceState(), null)));
 
 const STATES = [
   ["starting", {}, "connecting", "Connecting…"],
+  ["starting", { hearing: true }, "listening", "Go ahead, connecting…"],
   ["live", {}, "listening", "Listening"],
   ["live", { agentThinking: true }, "thinking", "Thinking…"],
   ["live", { agentSpeaking: true, agentThinking: true }, "speaking", "Speaking"],
   ["live", { muted: true }, "muted", "Muted"],
   ["reconnecting", { muted: true }, "connecting", "Reconnecting…"],
+  ["reconnecting", { hearing: true }, "listening", "Go ahead, reconnecting…"],
+  ["reconnecting", { hearing: true, muted: true }, "muted", "Muted"],
 ] as const;
 
 describe("the call screen", () => {

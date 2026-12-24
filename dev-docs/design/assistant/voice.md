@@ -63,7 +63,10 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
    heard is saved). The chat becomes [the call screen](#the-call-screen), with
    the call's state (Listening, Thinking, Speaking, Muted, Reconnecting), the
    time so far (in the last two minutes before the server's limit, the time
-   left), **Mute** and **Hang up**. A short sound says when the call is listening.
+   left), **Mute** and **Hang up**. "Go ahead, connecting…" means it hears you
+   already; "Listening", with a short sound, that it can answer too. Talk from
+   the first of them on; the answer may take a moment more
+   ([below](#the-first-words)).
 4. **Go anywhere.** While the call's chat is not on screen, one slim row shows
    the call's state, says when something needs your approval, has Mute and
    Hang up, and goes back to the chat. It has a row of its own in the page
@@ -116,6 +119,9 @@ call was made from) says why and offers one action:
 | `concurrent_limit` | A call is already live (one live call per user; this app never starts a second, so it is in another tab or device) | Try again |
 | `unavailable` | the server's message | Retry |
 
+When the call had already said it was listening, the notice adds that it did not
+start and nothing said was heard.
+
 The server may also end a live call (`ended`): out of credit, spend cap
 reached, the time limit (`max_session_seconds`, 30 minutes by default), or
 metering lost. It speaks a short notice first; the notice is saved in the
@@ -149,6 +155,9 @@ the chat's own, so nothing that needs the person has a second home.
   waits, with **Show**.
 - **The text box** is always there on desktop. On a phone it is behind
   **Keyboard**, and stays open while it holds text or an attachment.
+- **Escape** hangs up here as everywhere else a composer shows the call: not
+  while something is typed, and an open menu or dialog closes first
+  (`lib/keyboard/contexts.ts`, `voice-call`). On desktop Hang up shows the key.
 - **After the call** it says "Call ended" with **Call again** for six seconds,
   then the page is an ordinary chat. A problem stays until it is dismissed.
 - **Elsewhere:** in a sub-agent's thread the composer shows the call bar, and on
@@ -304,6 +313,7 @@ model finishes.
 | `voiceTools.ts` | Puts the two together with the voice chat's; the app's own five for a server with no list |
 | `frontAgentPrompt.ts` | The front agent's prompt |
 | `transcriptWriter.ts` | Saves spoken turns with `AppendVoiceTranscript` |
+| `heldAudio.ts` | Leaves long silences out of the audio kept before the server is ready |
 | `voiceCallStore.ts`, `voiceCallRuntime.ts` | The app's one call, and its real dependencies |
 | `liveTranscript.ts` | The call's turns as chat messages, until their saved rows arrive |
 | `callTimeline.ts` | What the timeline leaves out (the call's own requests to its chat's agent) and where a call begins |
@@ -312,6 +322,59 @@ model finishes.
 
 The mic opens before anything else: a refused permission ends the attempt
 before the server mints a key or a voice chat is created.
+
+### A new chat does not hold the call up
+
+Creating a chat takes seconds, and nothing the voice is told at the start is
+about it. So a call that makes its chat lists the tools by project and
+organization (`ListLightToolsRequest.project_id`) while `StartChat` runs, and
+sends `settings` when it has them. The organization is read once, when the call
+starts, and named in both requests. A new chat is its owner's alone, so who can
+read it is not asked first; every private lookup still asks. A call in an
+existing chat keeps its order and all its checks.
+
+- **Any error, or no answer in 4 seconds,** and the tools are listed by the chat
+  once it exists, as before. A server older than `project_id` refuses it so.
+- **A tool called before the chat exists** waits for it for 5 seconds, then
+  answers that nothing was done. Work asked for (`spawn`) waits in the app and
+  goes in when the chat exists; `call_status` says nothing has begun.
+- **Every tool is answered within 18 seconds** (the voice server gives up at 20):
+  a lookup as failed, an action as not confirmed.
+- **What is said meanwhile** is saved, in order, once the chat exists.
+- **If the chat cannot be created** the voice says so: nothing is saved and no
+  work can start. "Retry saving" after the call makes a chat for what was said.
+
+### The first words
+
+The voice server takes no audio before it has the call's `settings`, and those
+need the tools (`ListLightTools`), and on a call in an existing chat that chat.
+Audio that reached it earlier would be dropped, so the app keeps it and sends it
+first, in order, on `ready`.
+
+- **Kept from the moment the mic opens.** The call says "Go ahead, connecting…" when the server has taken the call (`session`): by then sign-in,
+  credit and the call limit have been checked. It says "Listening", and sounds,
+  only on `ready`, because the answer waits for the tools.
+- **Silence is not sent** (`heldAudio.ts`). Kept audio is worked through at
+  about the speed it was said, so each second of silence in it made the first
+  answer a second later. What could be speech goes whole, with a third of a
+  second around it; longer silences are cut, and audio with no speech is not
+  sent. Silence is judged against the room. Noise that comes and goes is kept,
+  because it might be speech. Someone who talks at once still waits for their
+  own words to be worked through.
+- **At most 30 seconds.** Then the call says "Connecting…" again and keeps no
+  more, so it never says it listens to what it will not send. The server gives
+  up on `settings` after 15 seconds, so this is a backstop.
+- **In memory only.** Mute and Hang up throw it away at once, and nothing said
+  while muted is kept. It goes to one connection, once.
+- **If the call then fails,** the notice says nothing was heard.
+- **After a drop** the call says "Reconnecting…" and keeps nothing until the
+  server has taken it again ("Go ahead, reconnecting…"); from then on the same
+  rules hold.
+- **Billing:** the server counts the audio bytes it passes on, so kept audio is
+  billed once, like any other. It has no limit on how fast audio may arrive.
+
+What the prompt says of the chat (its view, or a voice chat's earlier turns) is
+read beside the tool list, not after it.
 
 ### Live turns become saved rows
 
@@ -534,7 +597,8 @@ This holds in every phone chat.
 ### Light tools: `LightToolService`
 
 A question one or two lookups can answer should not wait for an agent.
-`ListLightTools(chat_id)` returns the tools a chat's call can use now, with
+`ListLightTools` returns the tools a call can use now, in a chat (`chat_id`) or
+in one about to be started in a project (`project_id`, `org_id`), with
 each one's name, words for the model, JSON Schema, class and runner, plus the
 instructions that go with the list; `RunLightTool(chat_id, name,
 arguments_json)` runs one. The allow-list is `internal/handlers/light_tool/catalog.go`
@@ -861,6 +925,11 @@ still open (#5436).
   the call reconnects. A tool no longer offered is refused when called.
 - **A renamed voice chat is told by its loaded messages.** One long enough that
   no relayed request is loaded is treated as an ordinary chat.
+- **A call in which nothing was said leaves its empty chat in the sidebar.** The
+  chat is made when the mic opens. Archiving an empty one afterwards is not safe
+  from here: archiving stops what runs in a chat, and another tab or device may
+  have started a call in it since the app looked. The plan is to make the chat
+  only once something is said, typed or asked for.
 - **Questions are answered in the chat**, never by voice.
 - **Secret detection is a rule**, not a classifier: a question that asks for a
   secret in other words than the ones listed is read out. The `ask_user`

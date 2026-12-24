@@ -30,7 +30,7 @@ import { QuestionPrompt, type QuestionAnswer } from "../Chat/QuestionPrompt";
 import { TaskPrompt } from "../Chat/TaskPrompt";
 import { CallRings, ringState } from "./CallRings";
 import { SHARED_TITLE, useCallFacts } from "./callFacts";
-import { CallControls, CallProblemNotice, DismissCall, RetrySaving, callStatusLabel, problemOf, useCallClock } from "./callParts";
+import { CallControls, CallProblemNotice, DismissCall, RetrySaving, callStatusLabel, keepsWhatIsSaid, problemOf, useCallClock } from "./callParts";
 import { useLiveTurns } from "./liveTranscript";
 import { VoiceMicButton } from "./VoiceMicButton";
 import { callActive, useVoiceCallStore } from "./voiceCallStore";
@@ -60,7 +60,7 @@ export function useCallScreen({ chatId, possible, lines, composerAsks, questionO
 }) {
   const here = useVoiceCallStore((s) => s.phase !== "idle" && s.chatId !== null && s.chatId === chatId);
   const on = useVoiceCallStore((s) => callActive(s.phase));
-  const working = useVoiceCallStore((s) => s.phase === "live");
+  const hears = useVoiceCallStore((s) => s.phase === "live" || keepsWhatIsSaid(s));
   const shown = here && possible;
   const phone = useSurface() === "mobile";
 
@@ -114,7 +114,7 @@ export function useCallScreen({ chatId, possible, lines, composerAsks, questionO
     slim,
     buttonsInRow,
     size: on ? size : endedSize,
-    live: working,
+    hears,
     areaRef,
     /** Room kept under the newest line, so that on a wide window it is level with the rings. */
     under: shown && wide && !asks ? Math.round(room.height * 0.24) : 0,
@@ -206,7 +206,7 @@ export function CallStage({ layout, projectId }: { layout: CallScreenLayout; pro
                   <Keyboard className="h-4 w-4" aria-hidden />
                 </button>
               )}
-              <CallControls s={s} />
+              <CallControls s={s} escape />
             </span>
           )}
         </div>
@@ -242,7 +242,7 @@ export function CallButtons({ layout }: { layout: CallScreenLayout }) {
   const muted = useVoiceCallStore((s) => s.voice.muted);
   const setMuted = useVoiceCallStore((s) => s.setMuted);
   const hangUp = useVoiceCallStore((s) => s.hangUp);
-  // Empty until the shortcut exists, and when the person unbound it.
+  // Empty when the person unbound it.
   const key = useShortcutLabel("hangUp");
   const mute = { "aria-pressed": muted, onClick: () => setMuted(!muted), "data-testid": "voice-mute" };
   const end = { onClick: () => void hangUp(), "data-testid": "voice-hang-up" };
@@ -293,8 +293,8 @@ export function CallEmpty({ layout }: { layout: CallScreenLayout }) {
   if (!layout.on) return null;
   return (
     <p className={cn("flex h-full px-[var(--chat-gutter)] text-muted-foreground", layout.wide ? "items-center text-xl" : "items-end justify-center pb-[calc(var(--chat-bottom-inset,0px)+1.5rem)] text-center text-copy")} data-testid="call-empty">
-      {/* Not before it is live: words said while it connects may be lost. */}
-      {layout.live && !muted ? "Start talking. What you say appears here." : "What you say appears here."}
+      {/* Not before it hears the person: what is said until then is lost. */}
+      {layout.hears && !muted ? "Start talking. What you say appears here." : "What you say appears here."}
     </p>
   );
 }

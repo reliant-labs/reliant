@@ -54,7 +54,7 @@ const newest = (page: Page) => page.locator('[data-testid="call-line"][data-age=
 const hangUp = (page: Page) => page.getByTestId('voice-hang-up');
 
 /** Calls from the Phone page, and lands on the call's own page. */
-async function call(page: Page, theme: 'light' | 'dark'): Promise<void> {
+async function call(page: Page, theme: 'light' | 'dark', from: (page: Page) => Promise<void> = (p) => p.getByTestId('phone-call').click({ timeout: 60_000 }), chat = /shop-chat-voice/): Promise<void> {
   await page.route('**/config.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: `window.__FORGE_CONFIG__ = ${JSON.stringify(CONFIG)};` }));
   await page.addInitScript((mode) => {
     const w = window as unknown as CallWindow & { __forgeFixtures: object };
@@ -72,8 +72,8 @@ async function call(page: Page, theme: 'light' | 'dark'): Promise<void> {
     });
   }, theme);
   await page.goto('/phone');
-  await page.getByTestId('phone-call').click({ timeout: 60_000 });
-  await expect(page).toHaveURL(/shop-chat-voice/);
+  await from(page);
+  await expect(page).toHaveURL(chat);
   await expect(page.getByTestId('call-screen')).toBeVisible();
   await page.waitForFunction(() => (window as unknown as CallWindow).__call.sockets.length > 0);
 }
@@ -105,12 +105,14 @@ async function fits(page: Page): Promise<void> {
   expect(wrong).toEqual([]);
 }
 
-for (const [name, theme, use] of [
+const SIZES = [
   ['desktop', 'dark', { viewport: { width: 1440, height: 900 } }],
   ['narrow', 'light', { viewport: { width: 900, height: 700 } }],
   ['phone', 'light', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }],
   ['small phone', 'dark', { viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true }],
-] as const) {
+] as const;
+
+for (const [name, theme, use] of SIZES) {
   test.describe(name, () => {
     test.use(use);
     const phone = 'isMobile' in use;
@@ -315,6 +317,128 @@ for (const [name, theme, use] of [
       await row.getByRole('button', { name: 'Retry' }).click();
       await expect(row).toHaveCount(0);
       await fits(page);
+    });
+  });
+}
+
+/** One press, with the repeats a held key sends. */
+async function holdEscape(page: Page): Promise<void> {
+  await page.keyboard.down('Escape');
+  for (let i = 0; i < 6; i++) {
+    await page.waitForTimeout(50);
+    await page.keyboard.down('Escape');
+  }
+  await page.keyboard.up('Escape');
+}
+
+async function live(page: Page): Promise<void> {
+  await session(page);
+  await server(page, { type: 'ready' });
+  await expect(status(page)).toHaveText('Listening');
+}
+
+for (const [name, theme, use] of SIZES) {
+  test.describe(`${name}, more`, () => {
+    test.use(use);
+    const phone = 'isMobile' in use;
+    const shot = async (page: Page, state: string) => {
+      await page.waitForTimeout(450);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name.replace(' ', '-')}-${theme}-${state}.png` });
+    };
+
+    test('Escape hangs up, after what is open and never over typed words; held down it leaves the agent alone', async ({ page }) => {
+      test.setTimeout(120_000);
+      await call(page, theme);
+      await live(page);
+      // As in the call bar: a phone is not told of a key.
+      if (phone) await expect(hangUp(page)).not.toContainText('Esc');
+      else await expect(hangUp(page)).toContainText('Esc');
+      await says(page, 2, 'Write a test for expired codes.');
+      await server(page, { type: 'tool_call', turn_id: 2, id: 'c1', name: 'spawn', arguments: JSON.stringify({ preset: 'general', title: 'Discount codes test', prompt: 'Write a test for expired discount codes.' }) });
+      await expect(page.getByText('Discount codes test').first()).toBeVisible();
+      await shot(page, '21-escape');
+
+      const box = page.getByTestId('chat-input');
+      if (phone) await page.getByTestId('call-keyboard').click();
+      await box.click();
+      await page.keyboard.type('half a line');
+      await holdEscape(page);
+      await page.keyboard.press('Escape');
+      await expect(hangUp(page)).toBeVisible();
+      await expect(box).toHaveValue('half a line');
+
+      await box.fill('');
+      await page.keyboard.type('/');
+      const menu = page.locator('[data-slash-menu-open="true"]');
+      await expect(menu).toHaveCount(1);
+      await holdEscape(page);
+      await expect(menu).toHaveCount(0);
+      await expect(hangUp(page)).toBeVisible();
+      await box.fill('');
+
+      if (!phone) {
+        const dialog = page.locator('[data-modal-open="true"]');
+        await page.getByTestId('nav-find').click();
+        await expect(dialog).toHaveCount(1);
+        await holdEscape(page);
+        await expect(dialog).toHaveCount(0);
+        await expect(hangUp(page)).toBeVisible();
+      }
+
+      await holdEscape(page);
+      await expect(hangUp(page)).toHaveCount(0);
+      await expect(status(page)).toHaveText('Call ended');
+      expect(await page.evaluate(() => (window as unknown as { __paused?: string[] }).__paused ?? []), 'the agent goes on').toEqual([]);
+    });
+
+    test('a call without a project', async ({ page }) => {
+      test.setTimeout(120_000);
+      await call(page, theme, async (p) => {
+        await p.getByTestId('phone-project').click({ timeout: 60_000 });
+        await p.getByTestId('phone-no-project').click();
+        await p.getByTestId('phone-call').click();
+      });
+      await live(page);
+      await says(page, 2, 'What does Stripe take for a card?');
+      await answers(page, 2, 'For most cards, 2.9 percent and 30 cents.');
+      await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
+      await expect(newest(page)).toContainText('2.9 percent');
+      await fits(page);
+      await shot(page, '22-no-project');
+      if (phone) await page.getByTestId('call-keyboard').click();
+      const box = page.getByTestId('chat-input');
+      await box.fill('And abroad?');
+      await box.press('Enter');
+      await expect(newest(page)).toContainText('And abroad?');
+      await expect(box).toHaveValue('');
+      await page.keyboard.press('Escape');
+      await expect(status(page)).toHaveText('Call ended');
+      await shot(page, '23-no-project-ended');
+      await page.getByTestId('call-screen').getByRole('button', { name: 'Call again' }).click();
+      await expect(hangUp(page)).toBeVisible();
+    });
+
+    test('a call in a chat the organization can read', async ({ page }) => {
+      test.setTimeout(120_000);
+      await call(page, theme, async (p) => {
+        await p.getByTestId('phone-chats').getByRole('link', { name: /Nov 2/ }).click({ timeout: 60_000 });
+        await p.getByRole('button', { name: 'Call again' }).click();
+        await expect(p.getByText('Members can read everything said in the call.')).toBeVisible();
+        await p.getByTestId('voice-start-shared').click();
+      }, /shop-call-old/);
+      await live(page);
+      await expect(page.getByTestId('voice-call-shared')).toBeVisible();
+      await says(page, 2, 'Does checkout handle an expired discount code?');
+      await answers(page, 2, 'Yes. It rejects the code and keeps the cart total as it was.');
+      await expect(status(page)).toHaveText('Listening', { timeout: 10_000 });
+      await expect(newest(page)).toContainText('It rejects the code');
+      await fits(page);
+      await shot(page, '24-shared');
+      await page.keyboard.press('Escape');
+      await expect(status(page)).toHaveText('Call ended');
+      await page.getByTestId('call-screen').getByRole('button', { name: 'Call again' }).click();
+      await expect(page.getByTestId('voice-start-shared'), 'it asks again').toBeVisible();
+      await shot(page, '25-shared-asks');
     });
   });
 }

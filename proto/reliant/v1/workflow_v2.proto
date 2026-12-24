@@ -2262,6 +2262,35 @@ message CallLLMOutput {
   // was already nudged for a premature stop gets no second one. A loop that
   // ignores this field behaves as it did before the field existed.
   string continuation = 23 [(reliant) = {visibility_contexts: "advanced"}];
+
+  // GroupFolder is what this turn's prompt said about the group chat's folder
+  // of its projects: the folder it works from, or (empty path) that its
+  // machine could not make one. Recorded so a later turn whose machine does
+  // not answer for a moment states the same prompt again, on whichever worker
+  // it lands. Unset in any other chat, and on a turn that had no answer to
+  // state.
+  GroupFolderStatement group_folder = 24 [(reliant) = {visibility_contexts: "advanced"}];
+}
+
+// GroupFolderStatement is a machine's answer about a group chat's folder, as
+// one turn's prompt stated it.
+message GroupFolderStatement {
+  // Path is the folder on the machine; empty when it could not be the turn's
+  // working directory.
+  string path = 1;
+  // DaemonId is the machine that answered.
+  string daemon_id = 2;
+  // Links are the links the machine was asked for, in the chat's order. The
+  // statement holds only for the same links on the same machine.
+  repeated GroupFolderLink links = 3;
+}
+
+// GroupFolderLink is one project's link in a group chat's folder.
+message GroupFolderLink {
+  string name = 1;
+  string target = 2;
+  // Ready says the link was in the folder.
+  bool ready = 3;
 }
 
 // ToolCapabilities is one agent turn's tool capability set: resolved once by

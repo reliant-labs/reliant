@@ -11,6 +11,7 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import { MicOff, PhoneOff } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { BrandMark } from "../icons/BrandMark";
+import { keepsWhatIsSaid } from "./callParts";
 import { callActive, callLevel, type VoiceCallState } from "./voiceCallStore";
 
 export type RingState = "connecting" | "listening" | "thinking" | "speaking" | "muted" | "over";
@@ -18,6 +19,8 @@ export type RingState = "connecting" | "listening" | "thinking" | "speaking" | "
 /** The same order as the words (callParts.tsx callStatusLabel), so shape and word never disagree. */
 export function ringState(s: Pick<VoiceCallState, "phase" | "voice">): RingState {
   if (!callActive(s.phase)) return "over";
+  // It hears the person already (or is muted), and says it is connecting in words.
+  if (keepsWhatIsSaid(s)) return s.voice.muted ? "muted" : "listening";
   if (s.phase !== "live") return "connecting";
   if (s.voice.agentSpeaking) return "speaking";
   if (s.voice.agentThinking) return "thinking";
