@@ -33,6 +33,9 @@ func installBackgroundJournal(ctx context.Context, dataDir string, restartsInPla
 	journal := shell.NewBackgroundJournal(filepath.Join(dataDir, backgroundJournalDirName))
 	mgr := shell.GetBackgroundManager()
 	hotswap.SetOwner(hotswap.KindBackground, mgr)
+	if restartsInPlace {
+		mgr.EnableHandOver() // needs no journal
+	}
 	restored, err := journal.Install(mgr, time.Now())
 	if err != nil {
 		logging.WarnContext(ctx, logPrefix+" Background process journal unavailable; processes will not survive a restart", "error", err)
@@ -40,8 +43,5 @@ func installBackgroundJournal(ctx context.Context, dataDir string, restartsInPla
 	}
 	if restored > 0 {
 		logging.InfoContext(ctx, logPrefix+" Restored background process records", "count", restored)
-	}
-	if restartsInPlace {
-		mgr.EnableHandOver()
 	}
 }

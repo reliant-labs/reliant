@@ -35,6 +35,7 @@ import {
   mobileInboxPath,
   mobileMachinesPath,
   mobileNewChatPath,
+  mobilePhonePath,
   mobileRunsPath,
   mobileSettingsPath,
   mobileWorkflowPath,
@@ -218,6 +219,7 @@ function decodeSegment(segment: string): string {
 /** The mobile twin of an org-free desktop path, before the scope is carried. */
 function mobileTwinOf(path: string, query: URLSearchParams): string {
   if (path === "/inbox" || path.startsWith("/inbox/")) return mobileInboxPath();
+  if (path === "/phone") return mobilePhonePath();
 
   // A chat (a thread of it opens as the chat: the phone picks threads in its own sheet), and a draft.
   const chat = /^\/c\/([^/]+)/.exec(path);

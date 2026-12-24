@@ -148,20 +148,20 @@ func (s *Service) readableChats(ctx context.Context, filters db.ChatFilters) ([]
 		if len(chats) == len(rows) || filters.Orgs != nil {
 			return chats, nil
 		}
-		if filters.Orgs, err = s.readableOrgs(ctx, filters); err != nil {
+		if filters.Orgs, err = s.readableOrgs(ctx, filters.UserID, filters.Org); err != nil {
 			return nil, err
 		}
 	}
 }
 
-// readableOrgs is which orgs of the owner's chats, within the list's, the owner
-// may read chats of.
+// readableOrgs is which orgs of the owner's chats, within scope, the owner may
+// read chats of.
 //
 // When an org's membership cannot be checked the list fails, as one that names
 // the org does (listScope). Leaving the org out would make the list look whole,
 // and the pages after it would never come back to the chats left out.
-func (s *Service) readableOrgs(ctx context.Context, filters db.ChatFilters) (*core.ChatOrgs, error) {
-	orgIDs, err := s.chatLists().ListChatOrgs(ctx, filters.UserID, maxListedOrgs+1)
+func (s *Service) readableOrgs(ctx context.Context, userID string, scope *core.OrgScope) (*core.ChatOrgs, error) {
+	orgIDs, err := s.chatLists().ListChatOrgs(ctx, userID, maxListedOrgs+1)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list chats"))
 	}
@@ -169,10 +169,10 @@ func (s *Service) readableOrgs(ctx context.Context, filters db.ChatFilters) (*co
 		return nil, svcerr.FailedPrecondition(fmt.Sprintf("your chats are in more than %d organizations; list one at a time with org_id", maxListedOrgs))
 	}
 	readable := func(orgID *string) (bool, error) {
-		if !filters.Org.Includes(orgID) {
+		if !scope.Includes(orgID) {
 			return false, nil
 		}
-		_, err := authz.ReadChatAccess(ctx, filters.UserID, &db.Chat{UserID: filters.UserID, OrgID: orgID})
+		_, err := authz.ReadChatAccess(ctx, userID, &db.Chat{UserID: userID, OrgID: orgID})
 		if errors.Is(err, authz.ErrMembershipUnavailable) {
 			return false, orgs.LookupFailed(ctx, "could not verify the organization; try again", err)
 		}
