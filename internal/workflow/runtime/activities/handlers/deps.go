@@ -268,6 +268,13 @@ type ThreadCacheStore interface {
 	MarkThreadExtendedCache(ctx context.Context, chatID, threadID string, at time.Time) error
 }
 
+// GroupFolderStatements reads what the recent turns recorded under workflowID
+// stated about their chat's group folder (CallLLMOutput.group_folder, as
+// JSON), newest first. store.StepExecutionExtStore satisfies it.
+type GroupFolderStatements interface {
+	RecentGroupFolderStatements(ctx context.Context, workflowID string) ([]string, error)
+}
+
 // CallLLMStore is what CallLLMActivity reads and writes. It forwards the store
 // to the local-model directory, threads.Service, the tool bindings, the mailbox
 // drain, history loading and the tool-call status writer.

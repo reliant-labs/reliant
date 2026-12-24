@@ -17,13 +17,19 @@ import { useSurface } from "../../lib/surfaceContext";
 import { cn } from "../../lib/utils";
 import { resolveChat } from "../../hooks/chat-queries";
 import { openChat } from "../../store/openChat";
+import { useShortcutLabel } from "../../store/shortcutsStore";
 import { callProblem, formatClock, remainingNearLimit, type CallProblem } from "./callProblem";
 import { callActive, callLevel, useVoiceCallStore, type VoiceCallState } from "./voiceCallStore";
 
 const isMac = () => typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
-/** One word for where the call is. */
+/** Not live yet, but the person can talk: what they say is kept until it is. */
+const keepsWhatIsSaid = (s: Pick<VoiceCallState, "phase" | "voice">) => (s.phase === "starting" || s.phase === "reconnecting") && s.voice.hearing;
+
+/** Where the call is, in a word or a few. */
 export function callStatusLabel(s: Pick<VoiceCallState, "phase" | "voice" | "saving">): string {
+  // Not "Listening": the answer to what is said now waits for the connection.
+  if (keepsWhatIsSaid(s)) return s.voice.muted ? "Muted" : s.phase === "starting" ? "Go ahead, connecting…" : "Go ahead, reconnecting…";
   if (s.phase === "starting") return "Connecting…";
   if (s.phase === "reconnecting") return "Reconnecting…";
   if (s.phase === "live") {
@@ -97,13 +103,17 @@ export function LevelBars({ live, pulse, level: levelNow }: { live: boolean; pul
   );
 }
 
-export function LevelMeter({ phase, muted }: { phase: VoiceCallState["phase"]; muted: boolean }) {
-  return <LevelBars live={phase === "live" && !muted} pulse={phase !== "live" && callActive(phase)} level={callLevel} />;
+/** Moves too while a call that is still connecting keeps what is said. */
+export function LevelMeter({ s }: { s: Pick<VoiceCallState, "phase" | "voice"> }) {
+  const open = s.phase === "live" || keepsWhatIsSaid(s);
+  return <LevelBars live={open && !s.voice.muted} pulse={!open && callActive(s.phase)} level={callLevel} />;
 }
 
-/** Mute and Hang up. */
-export function CallControls({ s }: { s: VoiceCallState }) {
+/** Mute and Hang up; `escape`: here the shortcut hangs up too. */
+export function CallControls({ s, escape }: { s: VoiceCallState; escape?: boolean }) {
   const { muted } = s.voice;
+  const hangUpKey = useShortcutLabel("hangUp");
+  const desktop = useSurface() !== "mobile";
   return (
     <div className="flex shrink-0 items-center gap-1">
       <Tooltip content={muted ? "Unmute" : "Mute"} side="top" delay={300} triggerClassName="inline-flex">
@@ -118,7 +128,7 @@ export function CallControls({ s }: { s: VoiceCallState }) {
           {muted ? <MicOff className="h-4 w-4" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
         </button>
       </Tooltip>
-      <Tooltip content="Hang up" side="top" delay={300} triggerClassName="inline-flex">
+      <Tooltip content="Hang up" shortcut={escape && desktop && hangUpKey ? hangUpKey : undefined} side="top" delay={300} triggerClassName="inline-flex">
         <button
           type="button"
           onClick={() => void s.hangUp()}
@@ -137,8 +147,9 @@ export function CallControls({ s }: { s: VoiceCallState }) {
 export function CallStatus({ s }: { s: VoiceCallState }) {
   const clock = useCallClock(s);
   return (
-    <span className="flex min-w-0 items-baseline gap-2">
-      <span role="status" className="truncate text-ui font-medium text-foreground" data-testid="voice-call-status">
+    // Wraps rather than cuts: on a narrow phone the clock goes under the words.
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span role="status" className="min-w-0 text-ui font-medium text-foreground" data-testid="voice-call-status">
         {callStatusLabel(s)}
       </span>
       {clock && (

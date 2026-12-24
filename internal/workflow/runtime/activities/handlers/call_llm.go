@@ -180,6 +180,9 @@ type CallLLMDeps struct {
 	// ThreadCache holds which prompt cache a thread is on (threadCacheTTL);
 	// nil leaves every thread on the 5-minute one.
 	ThreadCache ThreadCacheStore
+	// GroupFolders reads what the chat's earlier turns stated about its
+	// group folder (turnGroupFolder); nil remembers nothing.
+	GroupFolders GroupFolderStatements
 	// Waits reads the wait a drained WAIT_RESULT row reports on, for its
 	// envelope (DrainAgentMessagesDeps.Waits); nil attributes it without.
 	Waits WaitResults
@@ -201,7 +204,11 @@ type CallLLMActivity struct {
 	mcpBinder      toolexec.MCPContextBinder
 	memoryRepos    ThreadMemoryRepos
 	threadCache    ThreadCacheStore
-	waits          WaitResults
+	groupFolders   GroupFolderStatements
+	// folderClock times the waits for a group chat's folder
+	// (sendGroupFolderEnsure); zero is the real clock. Only tests set it.
+	folderClock folderClock
+	waits       WaitResults
 	// localRelay carries local-model HTTP to the daemon that serves it; nil
 	// where no daemon router exists, in which case local models are unavailable.
 	localRelay toolexec.LocalModelRelay
@@ -345,6 +352,7 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 		mcpBinder:      deps.MCPBinder,
 		memoryRepos:    deps.MemoryRepos,
 		threadCache:    deps.ThreadCache,
+		groupFolders:   deps.GroupFolders,
 		waits:          deps.Waits,
 		trackerFor:     analytics.ForUser,
 	}
@@ -1857,6 +1865,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	projects := homedAt(chatProjects(ctx, a.chatProjects, a.repo, chat, chatPrimary), project.ID)
 	var projectCheckouts []callCheckout
 	var folder *groupFolder
+	var folderStatement *reliantv1.GroupFolderStatement
 	var scope groupScope
 	promptWorktreePath := worktreePath
 	if !chat.GeneralChat && len(projects) > 1 {
@@ -1871,7 +1880,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		inChatWorkspace := !worktreeThreadBound && !threadBoundToMain && (chatRoot == "" || samePath(turnCheckout.path(runPath, worktreePath), chatRoot))
 		inPrimaryMain := inChatWorkspace && worktreePath == ""
 		if inChatWorkspace && chatRoot != "" {
-			folder = ensureGroupFolder(ctx, a.machines, chat, project.UserID, turnCheckout.pin(turnSelector), projects, projectCheckouts)
+			folder, folderStatement = a.turnGroupFolder(ctx, chat, project.UserID, turnCheckout.pin(turnSelector), turnCheckout.daemonID, projects, projectCheckouts)
 		}
 		if folder != nil {
 			promptWorktreePath = folder.path
@@ -2782,6 +2791,7 @@ streamLoop:
 		ProviderAccountId:   accountID,
 		MessageId:           streamState.messageID,
 		LastStreamSeq:       streamState.streamSeq,
+		GroupFolder:         folderStatement,
 	}
 
 	// The explanation goes to ResponseText and NOT to Message.Text. That split
