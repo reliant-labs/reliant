@@ -152,7 +152,8 @@ the chat's own, so nothing that needs the person has a second home.
 - **After the call** it says "Call ended" with **Call again** for six seconds,
   then the page is an ordinary chat. A problem stays until it is dismissed.
 - **Elsewhere:** in a sub-agent's thread the composer shows the call bar, and on
-  any other page the away bar shows.
+  any other page the away bar shows. It also shows while a loading screen lies
+  over the call's page, so the call can always be hung up.
 
 ## Dictation
 

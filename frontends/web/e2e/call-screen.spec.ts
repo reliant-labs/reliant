@@ -298,6 +298,7 @@ for (const [name, theme, use] of [
       await shot('17-earlier-not-saved');
 
       // With as little room as there is: a card, and on a phone the keyboard too.
+      await says(page, 3, 'Write a test for that.');
       await server(page, { type: 'tool_call', turn_id: 3, id: 'c1', name: 'spawn', arguments: JSON.stringify({ preset: 'general', title: 'Discount codes test', prompt: 'Write a test for expired discount codes.' }) });
       await expect(page.getByText('Discount codes test').first()).toBeVisible();
       await says(page, 4, 'Push it when it passes.');

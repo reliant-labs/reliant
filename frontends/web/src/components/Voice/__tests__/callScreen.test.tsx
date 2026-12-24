@@ -2,14 +2,15 @@
 
 /** The call screen's own rules: which state the rings show, how old a line is, what the page leaves out, and its buttons in every state. e2e/call-screen.spec.ts has the layout. */
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { Suspense, use, type ReactNode } from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContentBlockType, DisplayStyle, MessageRole, MessageSchema } from "../../../gen/reliant/v1/chat_pb";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
 import type { Message } from "../../../types/chat";
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), useRouterState: () => "/chat/c1" }));
 vi.mock("../voiceCallRuntime", () => ({}));
 vi.mock("../../../hooks/approval-queries", () => ({ usePendingApprovals: () => ({ data: { approvals: [] } }) }));
 vi.mock("../../../hooks/question-queries", () => ({ usePendingQuestions: () => ({ data: { questions: [] } }), answerQuestion: vi.fn() }));
@@ -21,6 +22,8 @@ const { ringState } = await import("../CallRings");
 const { lineAges } = await import("../CallLine");
 const { ComposerCallBar } = await import("../ComposerCallBar");
 const { CallScreenContext } = await import("../callScreenContext");
+const { AwayCallBar } = await import("../AwayCallBar");
+const { LoadingSpinner } = await import("../../Layout/LoadingSpinner");
 const { withoutCallPlumbing } = await import("../callTimeline");
 const { RELAY_PREFIX } = await import("../voiceChat");
 const { initialVoiceState } = await import("../voiceSession");
@@ -72,6 +75,38 @@ describe("the call screen", () => {
     expect(screen.queryByRole("button", { name: "Hang up" })).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent("You're out of Reliant credit.");
     expect(screen.getByRole("button", { name: "Add credit" })).toBeInTheDocument();
+  });
+
+  const never = new Promise<void>(() => undefined);
+  const Waits = () => {
+    use(never);
+    return null;
+  };
+  it.each([
+    ["lies over the page", <LoadingSpinner key="over" />],
+    ["stands in for a page React has put aside", <Waits key="instead" />],
+  ])("a loading screen that %s: the call's row has Hang up, and goes again with it", async (_, loading) => {
+    const hangUp = vi.fn(async () => undefined);
+    setCall("live");
+    act(() => useVoiceCallStore.setState({ hangUp, arrived: true }));
+    const page = (over: ReactNode) => (
+      <SurfaceProvider surface="desktop">
+        <Suspense fallback={<p>Loading</p>}>
+          <CallScreenContext.Provider value={true}>
+            <ComposerCallBar chatId="c1" />
+          </CallScreenContext.Provider>
+          {over}
+        </Suspense>
+        <AwayCallBar />
+      </SurfaceProvider>
+    );
+    const view = render(page(null));
+    expect(screen.queryByTestId("voice-away-bar")).toBeNull();
+    view.rerender(page(loading));
+    fireEvent.click(within(screen.getByTestId("voice-away-bar")).getByRole("button", { name: "Hang up" }));
+    expect(hangUp).toHaveBeenCalledTimes(1);
+    view.rerender(page(null));
+    await waitFor(() => expect(screen.queryByTestId("voice-away-bar")).toBeNull());
   });
 
   it("the composer's bar draws nothing here, but still says the call is on screen", () => {

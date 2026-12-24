@@ -103,6 +103,8 @@ export function useCallScreen({ chatId, possible, lines, composerAsks, questionO
   const buttonsInRow = slim && (typing || room.height < SHORT_PX);
   const cap = room.height * 0.36;
   const size = wide ? Math.min(330, room.height * 0.42) : slim ? 56 : Math.min(cap || 200, lines === 0 ? 270 : lines <= 3 ? 200 : 128);
+  // Over, it only says so; on a short screen the words need the room.
+  const endedSize = Math.min(size, !wide && room.height < SHORT_PX ? 72 : 200);
 
   return {
     shown,
@@ -111,7 +113,7 @@ export function useCallScreen({ chatId, possible, lines, composerAsks, questionO
     phone,
     slim,
     buttonsInRow,
-    size,
+    size: on ? size : endedSize,
     live: working,
     areaRef,
     /** Room kept under the newest line, so that on a wide window it is level with the rings. */
@@ -210,7 +212,7 @@ export function CallStage({ layout, projectId }: { layout: CallScreenLayout; pro
         </div>
       ) : (
         <div className={cn("flex flex-col items-center gap-1", wide ? "min-h-0 flex-1 justify-center" : on ? "px-4 pb-2" : "px-4 pb-5")}>
-          <CallRings state={ringState(s)} size={on ? size : Math.min(size, 200)} />
+          <CallRings state={ringState(s)} size={size} />
           <span className={cn("flex flex-col items-center text-center", wide && "mt-4")}>{state}</span>
           {facts}
           {!on && (
