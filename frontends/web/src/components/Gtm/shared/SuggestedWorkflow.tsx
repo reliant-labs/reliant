@@ -14,7 +14,8 @@
  * sends.
  */
 
-import { ExternalLink, Workflow } from "lucide-react";
+import { ExternalLink } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 
 import { AskAgentButton } from "./AskAgentButton";
 import { workflowDraftPrompt } from "./askAgent";
@@ -34,7 +35,7 @@ export function SuggestedWorkflow({ text, title = "Suggested workflow" }: { text
         {text}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <AskAgentButton slug="workflow" label="Create this workflow" icon={<Workflow />} variant="outline" prompt={workflowDraftPrompt(text)} startedToast={WORKFLOW_CHAT_OPENED} preferWorkspace={false} />
+        <AskAgentButton slug="workflow" label="Create this workflow" icon={<WorkflowsIcon />} variant="outline" prompt={workflowDraftPrompt(text)} startedToast={WORKFLOW_CHAT_OPENED} preferWorkspace={false} />
         <OutboundLink url={AUTOMATE_GUIDE_URL} className="inline-flex items-center gap-1 text-xs text-ink-muted underline underline-offset-2 hover:text-ink">
           How to automate this
           <ExternalLink className="size-3" aria-hidden="true" />

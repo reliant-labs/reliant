@@ -182,6 +182,9 @@ interface ChatInit {
   triggerId?: string;
   unread?: boolean;
   appName?: string;
+  phoneChat?: boolean;
+  generalChat?: boolean;
+  workingThreads?: number;
 }
 
 export function chat(o: ChatInit): Chat {
@@ -196,6 +199,7 @@ export function chat(o: ChatInit): Chat {
     createdAt: isoAgo(o.ago + HOUR), updatedAt: at, lastActive: at, lastMessageAt: at,
     ...(o.triggerId ? { triggerId: o.triggerId } : {}),
     ...(o.appName ? { appName: o.appName } : {}),
+    phoneChat: o.phoneChat ?? false, generalChat: o.generalChat ?? false, workingThreads: o.workingThreads ?? 0,
   });
 }
 
