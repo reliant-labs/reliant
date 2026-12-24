@@ -71,6 +71,7 @@ import { isCloudDaemon } from "@/components/Projects/picker/format";
 import { useProjectCatalog } from "@/hooks/project-catalog-queries";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
+import { useDaemonList } from "@/hooks/useOnboardingQueries";
 import { appPath, projectChatsPath, projectPath, projectsPath } from "@/lib/paths";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import { cn } from "@/lib/utils";
@@ -111,7 +112,7 @@ import { BulkDeleteDialog } from "./BulkDeleteDialog";
 import { MergeProjectsDialog } from "./MergeProjectsDialog";
 import { RecentlyDeletedSection, SectionFoldHeading } from "./ProjectsFolds";
 import { ProjectRowSummary } from "./ProjectRowSummary";
-import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, NO_CHECKOUT_PROJECT_COPY, NO_CHECKOUT_PROJECT_LABEL, OPEN_FOLDER_LABEL, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
+import { ADD_PROJECT_LABEL, CHECK_MACHINE_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, NO_CHECKOUT_PROJECT_COPY, NO_CHECKOUT_PROJECT_LABEL, OPEN_FOLDER_LABEL, PROJECT_MACHINE_NOT_READY_COPY, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
 
 export function ProjectsPage() {
   // The Home is a dashboard, as wide as the console's Overview; the list keeps the reading width.
@@ -187,6 +188,9 @@ export function ProjectsBody() {
   const claimed = useClaimedApp(appNames, isLoading || !catalog);
   // A person who cannot run a chat yet lands here (the daemonless home, U6).
   const setup = useChatSetup();
+  // Chats cannot run, but there is a machine (it failed, or never connected): say check it, not connect one.
+  const machineCount = useDaemonList().data?.length ?? 0;
+  const hasMachine = setup === "connect-machine" && machineCount > 0;
   const startBuilding = useStartBuildingApp();
 
   const listed = useMemo(
@@ -265,7 +269,7 @@ export function ProjectsBody() {
   const needsMachine = chatSetupNeeded(setup);
   const addProjectIcon = <Plus className="h-4 w-4" aria-hidden="true" />;
   const actions: PageHeaderAction[] = needsMachine
-    ? [{ label: CONNECT_MACHINE_LABEL, href: chatSetupPath(setup), variant: "primary", icon: <Laptop className="h-4 w-4" aria-hidden="true" /> }]
+    ? [{ label: hasMachine ? CHECK_MACHINE_LABEL : CONNECT_MACHINE_LABEL, href: chatSetupPath(setup), variant: "primary", icon: <Laptop className="h-4 w-4" aria-hidden="true" /> }]
     : setup === "checking"
       ? []
       : [{ label: ADD_PROJECT_LABEL, onClick: () => openAddProject(), variant: "primary", icon: addProjectIcon }];
@@ -356,7 +360,7 @@ export function ProjectsBody() {
         className="mb-0"
       />
 
-      {chatSetupNeeded(setup) && <SetUpChatsCard setup={setup} variant="page" onNavigate={(href) => void navigate({ href })} />}
+      {chatSetupNeeded(setup) && <SetUpChatsCard setup={setup} hasMachine={hasMachine} variant="page" onNavigate={(href) => void navigate({ href })} />}
 
       <TourOfferCard />
 
@@ -376,7 +380,7 @@ export function ProjectsBody() {
         />
       ) : empty ? (
         needsMachine ? (
-          <NoProjectsNoMachine setup={setup} />
+          <NoProjectsNoMachine setup={setup} hasMachine={hasMachine} />
         ) : (
           <NoProjects />
         )
@@ -542,7 +546,7 @@ function NoProjects() {
  * connecting a machine; Clone and Open stay, saying they need one (their
  * dialog offers the same step). Start without a repo needs no machine.
  */
-function NoProjectsNoMachine({ setup }: { setup: "onboard" | "connect-machine" }) {
+function NoProjectsNoMachine({ setup, hasMachine }: { setup: "onboard" | "connect-machine"; hasMachine: boolean }) {
   return (
     <div className="flex flex-col gap-4" data-testid="projects-empty" data-machine="none">
       <ForgeFirstRun testId="projects-deploy-first-app" />
@@ -557,11 +561,11 @@ function NoProjectsNoMachine({ setup }: { setup: "onboard" | "connect-machine" }
           <h2 id="projects-empty-title" className="text-section text-foreground">
             No projects yet
           </h2>
-          <p className="text-ui text-muted-foreground">{PROJECT_NEEDS_MACHINE_COPY}</p>
+          <p className="text-ui text-muted-foreground">{hasMachine ? PROJECT_MACHINE_NOT_READY_COPY : PROJECT_NEEDS_MACHINE_COPY}</p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="secondary" size="sm" href={chatSetupPath(setup)} leftIcon={<Laptop className="h-4 w-4" />} data-testid="projects-empty-connect-machine">
-            {CONNECT_MACHINE_LABEL}
+            {hasMachine ? CHECK_MACHINE_LABEL : CONNECT_MACHINE_LABEL}
           </Button>
           <Button variant="ghost" size="sm" leftIcon={<Download className="h-4 w-4" />} onClick={() => openAddProject("clone")} aria-describedby="projects-empty-needs-machine">
             {CLONE_REPOSITORY_LABEL}

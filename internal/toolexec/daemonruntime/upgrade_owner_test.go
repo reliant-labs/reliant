@@ -58,7 +58,7 @@ func TestOwnerRestartDrainsThenExits(t *testing.T) {
 	assert.Equal(t, toolexec.ErrorCodeDaemonUpdating, sentToolResponse(t, s).GetErrorCode())
 	assert.False(t, d.upgrade.beginCommand("exec.run"), "a daemon command that starts work is refused too")
 	require.True(t, d.upgrade.beginCommand("terminal.create"), "a terminal still opens during a drain")
-	d.upgrade.endCommand()
+	d.upgrade.endCommand("terminal.create")
 
 	probe.waitForPolls(t, 5)
 	assert.False(t, d.upgrade.exitRequested(), "a running call holds the restart until the deadline")
@@ -255,7 +255,8 @@ func TestWatchRestartRequestsBareSignalDrainsWithItsOwnLimit(t *testing.T) {
 
 	before := time.Now().Truncate(time.Millisecond)
 	signals <- os.Interrupt
-	require.Eventually(t, d.upgrade.refusing, 5*time.Second, time.Millisecond)
+	// The status, not refusing: the drain is marked before its status is published.
+	waitForUpgradeState(t, d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_UPDATING)
 	after := time.Now()
 	deadline := time.UnixMilli(d.upgrade.heartbeatStatus(1).GetDeadlineUnixMs())
 	assert.False(t, deadline.Before(before.Add(time.Hour)), "deadline %s is before the daemon's own limit from the send (%s)", deadline, before.Add(time.Hour))
