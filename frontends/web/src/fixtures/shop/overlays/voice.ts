@@ -14,6 +14,7 @@
  * `spawn_send` makes that sub-agent ask for approval of a push.
  */
 import { create, toJson, type MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
 import { ApprovalService, ApprovalStatus, ApprovalType } from "@/gen/reliant/v1/approval_pb";
@@ -160,6 +161,8 @@ export function voiceChatPack() {
         return { chatId: VOICE_CHAT_ID };
       },
       appendVoiceTranscript: (req) => {
+        // A page that sets this plays a server that cannot save.
+        if ((window as { __saveDown?: boolean }).__saveDown) throw new ConnectError("the server is unreachable", Code.Unavailable);
         for (const t of req.turns) {
           const person = t.speaker === VoiceSpeaker.PERSON;
           if (!mine(req)) {
