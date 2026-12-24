@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/orgs"
 )
 
 // ListChats lists the caller's non-archived chats: in one project, in the
@@ -84,27 +85,13 @@ func (s *Service) ListChats(
 
 	filters.Before, filters.Since = page.before, page.since
 
-	// Fill the page with visible rows, keeping denied rows' scan positions
-	// server-side. Neither the cursor nor the first page's high-water mark
-	// may disclose a chat of an org the caller has left.
-	var chats []*db.Chat
-	for {
-		rows, err := s.chatLists().ListChats(ctx, filters)
-		if err != nil {
-			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list chats"))
-		}
-		chats = append(chats, authz.Visible(ctx, userID, rows, authz.CanReadChat[*db.Chat])...)
-		if len(chats) > limit || len(rows) < filters.Limit {
-			break
-		}
-		last := rows[len(rows)-1]
-		cursor := &core.ChatCursor{LastActive: last.LastActive, ChatID: last.ID}
-		if page.since != nil {
-			filters.Since = cursor
-		} else {
-			filters.Before = cursor
-		}
+	ctx = authz.WithMembershipOnce(ctx)
+	chats, err := s.readableChats(ctx, filters)
+	if err != nil {
+		return nil, err
 	}
+	// The page and its token are cut from chats the caller may read: neither
+	// may tell of another, such as one of an org they have left.
 	more := len(chats) > limit
 	if more {
 		chats = chats[:limit]
@@ -142,6 +129,69 @@ func (s *Service) ListChats(
 		MainWorktrees:          mainWorktrees,
 		NextPageToken:          next,
 	}), nil
+}
+
+// maxListedOrgs bounds the orgs one list asks membership of.
+const maxListedOrgs = 100
+
+// readableChats lists the chats of filters that their owner may read, up to its
+// limit. Whether an owner may read a chat follows from its org alone (authz), so
+// when a read holds a denied chat, the list is read once more from the orgs that
+// are not denied: two reads at most, however many chats are denied.
+func (s *Service) readableChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error) {
+	for {
+		rows, err := s.chatLists().ListChats(ctx, filters)
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list chats"))
+		}
+		chats := authz.Visible(ctx, filters.UserID, rows, authz.CanReadChat[*db.Chat])
+		if len(chats) == len(rows) || filters.Orgs != nil {
+			return chats, nil
+		}
+		if filters.Orgs, err = s.readableOrgs(ctx, filters); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// readableOrgs is which orgs of the owner's chats, within the list's, the owner
+// may read chats of.
+//
+// When an org's membership cannot be checked the list fails, as one that names
+// the org does (listScope). Leaving the org out would make the list look whole,
+// and the pages after it would never come back to the chats left out.
+func (s *Service) readableOrgs(ctx context.Context, filters db.ChatFilters) (*core.ChatOrgs, error) {
+	orgIDs, err := s.chatLists().ListChatOrgs(ctx, filters.UserID, maxListedOrgs+1)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list chats"))
+	}
+	if len(orgIDs) > maxListedOrgs {
+		return nil, svcerr.FailedPrecondition(fmt.Sprintf("your chats are in more than %d organizations; list one at a time with org_id", maxListedOrgs))
+	}
+	readable := func(orgID *string) (bool, error) {
+		if !filters.Org.Includes(orgID) {
+			return false, nil
+		}
+		_, err := authz.ReadChatAccess(ctx, filters.UserID, &db.Chat{UserID: filters.UserID, OrgID: orgID})
+		if errors.Is(err, authz.ErrMembershipUnavailable) {
+			return false, orgs.LookupFailed(ctx, "could not verify the organization; try again", err)
+		}
+		return err == nil, nil
+	}
+	out := &core.ChatOrgs{}
+	if out.Unassigned, err = readable(nil); err != nil {
+		return nil, err
+	}
+	for _, id := range orgIDs {
+		ok, err := readable(&id)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out.IDs = append(out.IDs, id)
+		}
+	}
+	return out, nil
 }
 
 // chatPageOverlap is how far below the first page's newest chat the pages of

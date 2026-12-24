@@ -74,6 +74,7 @@ const INTEGRATION_NAMES: Record<string, string> = {
   github: "GitHub",
   gmail: "Gmail",
   google_calendar: "Google Calendar",
+  reliant_cloud: "Reliant Cloud",
   slack: "Slack",
 };
 
@@ -159,7 +160,7 @@ export function DailyBriefSettings() {
     <div className="space-y-8">
       <SettingsPageHeader
         title="Daily brief"
-        description="One message each morning with what needs you: failed and waiting runs, your pull requests, unread email and today's calendar. Reply in it to ask about an item or start a fix. Each brief bills your account like any chat."
+        description="One message each morning with what needs you: failed and waiting runs, your forge projects' errors and alerts, your pull requests, unread email and today's calendar. Reply in it to ask about an item or start a fix. Each brief bills your account like any chat."
       />
 
       <section className="space-y-3 rounded-lg border border-border bg-card px-4 py-4">
@@ -424,7 +425,13 @@ function BriefSources({
       <ul className="divide-y divide-border rounded-lg border border-border bg-card">
         {BRIEF_SECTIONS.map((section) => {
           const on = sections.includes(section.id);
-          const state = section.integration ? briefConnectionState(connections.data ?? [], section.integration) : "connected";
+          const state = section.integration
+            ? briefConnectionState(
+                connections.data ?? [],
+                section.integration,
+                integrations.data?.find((i) => i.id === section.integration),
+              )
+            : "connected";
           return (
             <li key={section.id} className="flex items-center justify-between gap-4 px-4 py-3" data-testid={`brief-source-${section.id}`}>
               <ToggleSwitch
@@ -437,7 +444,9 @@ function BriefSources({
               {section.integration &&
                 (state === "connected" ? (
                   <span className="shrink-0 text-xs text-muted-foreground">Connected</span>
-                ) : connections.isLoading ? null : (
+                ) : state === "delegated" ? (
+                  <span className="shrink-0 text-xs text-muted-foreground">Provided by Reliant</span>
+                ) : connections.isLoading || integrations.isLoading ? null : (
                   <Button
                     variant="outline"
                     size="sm"

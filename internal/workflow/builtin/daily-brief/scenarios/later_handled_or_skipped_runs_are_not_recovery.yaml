@@ -1,0 +1,43 @@
+name: later_handled_or_skipped_runs_are_not_recovery
+description: >-
+  The read-only investigator checks later completed runs with get_run. A later
+  failure_handled outcome for the import and a skipped outcome for the backup
+  are not succeeded recoveries. Both failures remain actionable, not resolved.
+inputs:
+  sections: [work]
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}
+          - {run_id: backup, title: "Nightly backup", state: failed, ended_at: "2026-12-15T21:10:00Z", last_active_at: "2026-12-15T21:10:00Z", failure: "backup volume unavailable"}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: probe
+    black_box: true
+    output:
+      completed: true
+      response:
+        findings:
+          - {item_key: "run:imp", status: open, cause: "Disk full; the later 23:00 completed run had outcome failure_handled, not succeeded."}
+          - {item_key: "run:backup", status: unclear, cause: "Backup volume unavailable; the later 23:30 completed run had outcome skipped, not succeeded."}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    facts: {handled: []}
+    order: {keys: ["run:imp", "run:backup"]}
+  messages:
+    save_brief:
+      content_contains: ["1. ❌ Nightly import", "failure_handled, not succeeded", "2. ❌ Nightly backup", "skipped, not succeeded"]
+      content_not_contains: ["Already resolved"]

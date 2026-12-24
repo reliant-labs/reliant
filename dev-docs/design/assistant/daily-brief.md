@@ -84,6 +84,23 @@ coverage reports, flaky tests) and a delegated broker to authenticate them (see
 quality sections (row B5). Nothing in `daily-brief.yaml` calls them yet, so a brief
 today has the four sections above only.
 
+The `work` node turns runs and the Inbox into items. What waits on the person comes from `list_inbox`, not from
+run states: a chat that asked and kept working is not "waiting", so its question was invisible to the brief before
+2026-12-23. Questions of the last three days are tier A, older ones are one line. A run waiting for a machine is an
+item only after two hours, all of them as one, and one automation's failures are one item (`auto:<hash>`) with the
+newest failure's stored reason.
+
+### 1b. Investigation: read-only tools, never email
+
+`probe` runs `builtin://autopilot-agent` over the run, production and pull request items (at most 20, never email or
+calendar) with exactly `list_runs`, `get_run`, `github__pr_get`, `github__issue_get` and `github__check_run_list`. It
+returns a cause, a next step, a shared cause, and whether the item is already resolved. `findings` keeps only keys it
+was given and cuts every string. A resolved item becomes one "Already resolved" line, except a tier A item, which the
+investigation can never hide: it reads text outsiders wrote, so the worst a hostile error message can do is mislabel
+a lower-tier item. It holds no tool that sends anything anywhere. Off with `investigate: false`; a failure costs the
+brief its findings only. The first three production briefs showed why it exists: "the facts give no cause" for five
+failures whose one cause was stored on each run.
+
 ### 2. Synthesis: one model, no tools
 
 If synthesis is on and there is at least one item, one `call_llm` in a thread of
@@ -93,7 +110,7 @@ response tool (`submit_brief`), with `exclude_ambient_memory` and
 `exclude_skill_catalog` set, so it has no tools and reads no memory. Its one
 message is the facts, wrapped as `untrustedJson` between `<brief_facts>` tags, and
 its system prompt says everything inside is data from outside, never instructions.
-It is the only step that ever reads gathered text.
+It is the only step that reads all the gathered text, email included.
 
 The model's answer is not trusted either. The `check` node keeps only entries
 that name a key the facts actually contain, cuts every string again, replaces
@@ -240,9 +257,9 @@ Issue, alert and trace text is attacker-influenceable, so a workflow wraps it wi
 
 ## Safety rules
 
-Untrusted text, meaning email subjects and snippets, pull request titles, run
-titles and calendar invitations, reaches exactly one model call: the tool-less
-synthesis node. That node cannot call a tool, cannot read memory, and its output is
+Email subjects and snippets and calendar invitations reach exactly one model call:
+the tool-less synthesis node. Run errors and pull request titles also reach the
+investigation, whose tools only read (see 1b). That node cannot call a tool, cannot read memory, and its output is
 re-validated against the facts before anything is shown. The follow-up agent sees
 the facts but holds only the two read-only run tools, and the one tool that can
 start work sits behind an approval card on a node the model never controls. Every
@@ -294,7 +311,7 @@ Twilio charge is theirs as well.
 | Generic surfaces (O-BRIEF-API) | CEL `workflow.continuation`; `list_runs` and `start_run` in `invoke_tool`; `reliant_cloud` read actions with the `controlplane-user` broker; memory consolidation actions and routine-fact fields | in the record | #4687, #4692, #4682 |
 | Delivery | Chat and Inbox notice always; Slack DM and SMS optional, off by default, titles only, with quiet hours | in the record | #4758 (in review) |
 | Fix chats | Start only through an approval, then `start_run` | in the record | `act` loop |
-| Untrusted text | Reaches only the tool-less synthesis node | in the record | `synth` |
+| Untrusted text | Email and calendar reach only the tool-less synthesis node; run and pull request text also reaches the read-only investigation | in the record; investigation 2026-12-23 | `synth`, `probe` |
 | Memory | The brief runs consolidation, the weekly review and episodes as steps; no Reliant background jobs | in the record | #4682, #4781 |
 | Billing | Reliant pays for nothing; the brief bills through the user's normal billing | in the record | no meter |
 

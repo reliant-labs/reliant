@@ -89,7 +89,7 @@ var serverSafeTools = map[string]struct{}{
 	ToolListTasks: {}, ToolAddTask: {}, ToolUpdateTask: {}, ToolCreateSubtask: {},
 	ToolAddDependency: {}, ToolRemoveDependency: {}, ToolListReadyTasks: {},
 	ToolSpawnStatus: {}, ToolSpawnSend: {}, ToolSpawnStop: {},
-	ToolStartRun: {}, ToolListRuns: {}, ToolGetRun: {}, ToolControlRun: {}, ToolSendToRun: {},
+	ToolStartRun: {}, ToolListRuns: {}, ToolListInbox: {}, ToolGetRun: {}, ToolControlRun: {}, ToolSendToRun: {},
 	ToolSkill: {}, ToolLoadTool: {}, ToolAskUser: {},
 	ToolListPendingQuestions: {}, ToolWithdrawQuestion: {},
 	ToolCreateWorkflow: {}, ToolEditWorkflow: {}, ToolWriteWorkflow: {},

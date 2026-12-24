@@ -107,6 +107,9 @@ func ListChats(ctx context.Context, db orm.Context, f core.ChatFilters) ([]*core
 	if f.Org != nil {
 		opts = append(opts, whereOrg(ChatsWithActivityFieldOrgID, f.Org))
 	}
+	if f.Orgs != nil {
+		opts = append(opts, whereChatOrgs(f.Orgs))
+	}
 	if f.AppName != nil {
 		opts = append(opts, orm.WhereEq(ChatsWithActivityFieldAppName, *f.AppName))
 	}
@@ -141,6 +144,40 @@ func ListChats(ctx context.Context, db orm.Context, f core.ChatFilters) ([]*core
 		return nil, fmt.Errorf("failed to list chats: %w", err)
 	}
 	return chatsFromView(rows), nil
+}
+
+// listChatOrgsSQL steps through idx_chats_user_org from one org to the next, so
+// it costs a lookup per org and not per chat.
+const listChatOrgsSQL = `
+WITH RECURSIVE found AS (
+    (SELECT org_id FROM chats WHERE user_id = ?0 AND org_id IS NOT NULL ORDER BY org_id LIMIT 1)
+    UNION ALL
+    SELECT (SELECT c.org_id FROM chats c WHERE c.user_id = ?0 AND c.org_id > found.org_id ORDER BY c.org_id LIMIT 1)
+    FROM found WHERE found.org_id IS NOT NULL
+)
+SELECT org_id FROM found WHERE org_id IS NOT NULL LIMIT ?1`
+
+// ListChatOrgs returns up to limit orgs a user has chats in, each once.
+func ListChatOrgs(ctx context.Context, db orm.Context, userID string, limit int) ([]string, error) {
+	var orgs []string
+	if err := db.Bun().NewRaw(listChatOrgsSQL, userID, limit).Scan(ctx, &orgs); err != nil {
+		return nil, fmt.Errorf("failed to list the orgs of a user's chats: %w", err)
+	}
+	return orgs, nil
+}
+
+// whereChatOrgs narrows a list to the chats of orgs; an empty set lists none.
+func whereChatOrgs(orgs *core.ChatOrgs) orm.QueryOption {
+	return func(q *bun.SelectQuery) {
+		org := bun.Ident(ChatsWithActivityFieldOrgID)
+		q.WhereGroup(" AND ", func(sq *bun.SelectQuery) *bun.SelectQuery {
+			sq = sq.Where("? = ANY(?::text[])", org, pgdialect.Array(orgs.IDs))
+			if orgs.Unassigned {
+				sq = sq.WhereOr("? IS NULL", org)
+			}
+			return sq
+		})
+	}
 }
 
 // whereChatKind narrows a list to phone or text chats. The column stands alone,

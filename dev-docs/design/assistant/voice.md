@@ -51,7 +51,9 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
      listens before that. It asks too when it cannot find out who can read the
      chat within 3 seconds.
    - A new call can start while the last one's words are still being saved;
-     each one's go to its own chat.
+     each one's go to its own chat. Until they are, a row on every page
+     (`AwayCallBar.tsx`) says so and to keep the page open; when saving fails
+     it offers Retry, and the app goes on trying by itself.
 2. **Talk.** Ask a question, or ask for work: "start a sub-agent to fix the
    flaky test in the billing package". Talk over the agent to interrupt it.
    Ask "how's it going?" for a digest.
@@ -410,7 +412,9 @@ text chats.
 - **`ListChats` pages** with `page_token`: from the most recently active chat to
   the least, then the chats active since the first page was read, oldest activity
   first. A chat that moves while the list is read is therefore never missed, and
-  can come twice: keep the later copy. There is no total count.
+  can come twice: keep the later copy. There is no total count. A token names
+  only chats the caller may read. When the membership of an organization cannot be
+  checked, the page fails as unavailable: ask for the same page again.
 
 #### Marking rollout check and recovery
 

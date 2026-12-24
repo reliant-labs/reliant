@@ -86,7 +86,7 @@ function PhoneView() {
         <div role="alert" className="flex flex-col items-center gap-3 text-center text-ui">
           <p className="text-foreground">Couldn't load your phone chats. You can still call.</p>
           <Button variant="outline" size="sm" onClick={() => void refetch()}>
-            Retry
+            Try again
           </Button>
         </div>
       ) : !data.known ? (
@@ -103,6 +103,7 @@ function PhoneView() {
               <PhoneChatRow key={chat.id} chat={chat} />
             ))}
           </ul>
+          {!data.complete && <p className="px-1 py-3 text-meta text-muted-foreground">Older phone chats aren't listed here. Search finds them.</p>}
         </section>
       )}
     </>

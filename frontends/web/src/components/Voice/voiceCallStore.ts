@@ -106,6 +106,8 @@ export interface VoiceCallState {
   saving: boolean;
   /** Earlier calls whose last words are still being saved, while the page stays open. */
   earlierUnsaved: number;
+  /** Saving one of them has failed so far; it is tried again (AwayCallBar says so). */
+  earlierFailed: boolean;
   /** The chat whose composer started the call: it shows the call until the call's own chat is open. */
   originChatId: string | null;
   /** The call's chat has been on screen, or the person went elsewhere first: the origin composer is done with the call, and nothing opens the chat by itself. */
@@ -115,6 +117,8 @@ export interface VoiceCallState {
   hangUp(): Promise<void>;
   /** Retry saving retained turns without starting another call. */
   retrySave(): Promise<void>;
+  /** Try to save the earlier calls' words again now. */
+  retryEarlier(): void;
   /** Start the last call again (a retryable failure). */
   retry(): Promise<void>;
   /** Clear an ended or failed call. */
@@ -192,6 +196,9 @@ interface Call {
   saved: Promise<void> | null;
   /** The account that called. */
   owner: SessionOwner;
+  /** Ends the wait before its words are saved again. */
+  saveNow: () => void;
+  saveFailed: boolean;
   unwatch: (() => void) | null;
   /** Undoes what the call holds on the page (listeners, the screen lock). */
   release: Array<() => void>;
@@ -282,7 +289,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
    */
   async function saveBehind(call: Call): Promise<void> {
     earlier.add(call);
-    set({ earlierUnsaved: earlier.size });
+    tellEarlier();
     await finishOnce(call);
     for (let wait = SAVE_AGAIN_MS; call.writer.pending() && isCurrentSessionOwner(call.owner); wait = Math.min(wait * 2, SAVE_AGAIN_AT_MOST_MS)) {
       try {
@@ -291,10 +298,18 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       } catch {
         // Tried again below.
       }
-      if (call.writer.pending()) await new Promise((resolve) => setTimeout(resolve, wait));
+      if (!call.writer.pending()) break;
+      call.saveFailed = true;
+      tellEarlier();
+      await new Promise<void>((resolve) => {
+        call.saveNow = resolve;
+        setTimeout(resolve, wait);
+      });
     }
-    if (earlier.delete(call)) set({ earlierUnsaved: earlier.size });
+    if (earlier.delete(call)) tellEarlier();
   }
+
+  const tellEarlier = () => set({ earlierUnsaved: earlier.size, earlierFailed: [...earlier].some((c) => c.saveFailed) });
 
   return {
     phase: "idle",
@@ -308,6 +323,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     saveError: null,
     saving: false,
     earlierUnsaved: 0,
+    earlierFailed: false,
     originChatId: null,
     arrived: false,
 
@@ -391,7 +407,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
         if (!isCurrentSessionOwner(owner)) return false;
         try { return d.generalOrg() === generalOrgId; } catch { return false; }
       };
-      const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, chatId: opts.continueChatId ?? null, after, saved: null, owner, unwatch: null, release: [], finishing: null, opts, canAutoOpen };
+      const call: Call = { session: null as unknown as VoiceSession, audio, now: d.now ?? (() => performance.now()), voiceChat, writer, chatReady: null, chatId: opts.continueChatId ?? null, after, saved: null, owner, saveNow: () => {}, saveFailed: false, unwatch: null, release: [], finishing: null, opts, canAutoOpen };
       session = new VoiceSession({
         url,
         protocols: () => d.protocols(),
@@ -483,6 +499,10 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       }
     },
 
+    retryEarlier() {
+      earlier.forEach((call) => call.saveNow());
+    },
+
     async retry() {
       const call = current;
       if (!call) {
@@ -515,6 +535,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
 /** Tests: forget the current call and reset the store. */
 export function resetVoiceCallForTests(): void {
   current = null;
+  earlier.clear();
   failedStart = null;
   publishLiveTranscript(initialVoiceState(), null);
   useVoiceCallStore.setState({
@@ -528,6 +549,8 @@ export function resetVoiceCallForTests(): void {
     chatError: null,
     saveError: null,
     saving: false,
+    earlierUnsaved: 0,
+    earlierFailed: false,
     originChatId: null,
     arrived: false,
   });
