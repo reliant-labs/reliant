@@ -312,25 +312,48 @@ func (d *daemon) silent() string {
 	return id
 }
 
-// A credentials-none background process runs on across a good swap in the same
-// sandbox, and still dies with the daemon when the daemon is killed.
+// requireSandboxedCross runs several credentials-none background processes,
+// calls during, and checks each ran on in its own process and sandbox, and
+// that such processes still die with the daemon.
+func (d *daemon) requireSandboxedCross(during func()) {
+	d.t.Helper()
+	silent := d.silent()
+	type running struct {
+		counter
+		process string
+		child   journaled
+		lines   int
+	}
+	var all []running
+	for i := range 4 {
+		c := d.counter(fmt.Sprintf("none-%d", i))
+		all = append(all, running{counter: c, process: c.sandboxedCounter()})
+	}
+	for i := range all {
+		r := &all[i]
+		d.waitOutput(r.process, 5)
+		out, _ := d.output(r.process)
+		r.child, r.lines = d.journaled(r.process), lineCount(out)
+	}
+
+	during()
+	for _, r := range all {
+		if after := d.journaled(r.process); after != r.child || !after.running() {
+			d.t.Fatalf("the process was %+v and is %+v", r.child, after)
+		}
+		d.waitOutput(r.process, r.lines+20)
+		r.requireFinishes(r.process)
+	}
+	d.requireDiesWithTheDaemon(silent)
+}
+
+// Credentials-none background processes run on across a good swap in the same
+// sandbox, and still die with the daemon when it is killed.
 func TestCredentialsNoneBackgroundProcessCrossesASwap(t *testing.T) {
 	slow(t)
 	requireSandbox(t)
 	d := startDaemon(t, daemonOpts{})
-	c, silent := d.counter("none"), d.silent()
-	process := c.sandboxedCounter()
-	d.waitOutput(process, 5)
-	child := d.journaled(process)
-	before, _ := d.output(process)
-
-	d.swap()
-	if after := d.journaled(process); after != child || !after.running() {
-		t.Fatalf("the process was %+v and is %+v", child, after)
-	}
-	d.waitOutput(process, lineCount(before)+20)
-	c.requireFinishes(process)
-	d.requireDiesWithTheDaemon(silent)
+	d.requireSandboxedCross(d.swap)
 }
 
 // So it does across a swap that is reverted.
@@ -338,23 +361,13 @@ func TestCredentialsNoneBackgroundProcessCrossesARevert(t *testing.T) {
 	slow(t)
 	requireSandbox(t)
 	d := startDaemon(t, daemonOpts{confirmWithin: 3 * time.Second})
-	c, silent := d.counter("none"), d.silent()
-	process := c.sandboxedCounter()
-	d.waitOutput(process, 5)
-	child := d.journaled(process)
-	before, _ := d.output(process)
-
-	d.publish(hang)
-	d.requireImage(2, oldVersion)
-	if !strings.Contains(d.logs(), newVersion+" did not confirm within its deadline") {
-		t.Fatal("the watchdog did not revert the new build")
-	}
-	if after := d.journaled(process); after != child || !after.running() {
-		t.Fatalf("the process was %+v and is %+v", child, after)
-	}
-	d.waitOutput(process, lineCount(before)+20)
-	c.requireFinishes(process)
-	d.requireDiesWithTheDaemon(silent)
+	d.requireSandboxedCross(func() {
+		d.publish(hang)
+		d.requireImage(2, oldVersion)
+		if !strings.Contains(d.logs(), newVersion+" did not confirm within its deadline") {
+			t.Fatal("the watchdog did not revert the new build")
+		}
+	})
 }
 
 // What a build that crashes at its start does. Nothing restarts an

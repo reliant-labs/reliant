@@ -245,6 +245,22 @@ func (d *daemon) cleanup() {
 		}
 		return len(left) == 0
 	})
+	d.openRunDirs()
+}
+
+// openRunDirs makes what a killed sandbox leaves removable: the work directory
+// of an overlay has no permissions. The next daemon removes it (credsandbox's
+// sweepRunDirs); a test's daemon has none.
+func (d *daemon) openRunDirs() {
+	work, err := filepath.Glob(filepath.Join(d.root, "tmp", "*", "o*", "w*", "work"))
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	for _, dir := range work {
+		if err := os.Chmod(dir, 0o700); err != nil && !errors.Is(err, os.ErrNotExist) {
+			d.t.Error(err)
+		}
+	}
 }
 
 // processes are the live processes with this daemon's HOME in their
