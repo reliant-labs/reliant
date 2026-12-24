@@ -177,6 +177,7 @@ describe("voice tools", () => {
     const prompt = frontAgentPrompt({ project: "landing", instructions: "<how>", context: "<rules>" });
     expect(prompt).toContain("<how>\n\n<rules>\n\nWhat you never do yourself:");
     for (const p of [prompt, frontAgentPrompt({ project: null, ordinary: true })]) expect(p).not.toMatch(/to add to work/i);
+    expect(prompt).toContain("Looking something up hands nothing over");
   });
 
   it("the prompt of a continued call carries its earlier turns", () => {

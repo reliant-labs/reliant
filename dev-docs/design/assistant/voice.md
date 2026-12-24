@@ -647,8 +647,9 @@ holds on calls too. It is what their agents get, read the same way: the global
 others are named, for `read_file`), without forge's framework guide, then the
 core memory facts. The files are the ones their own machine synced, else the
 project's record without its global file, which may be another member's. The
-rule files are cut at `maxRuleChars`, since the model reads them again before
-each reply. In a chat others can see, the global file and personal facts are
+rule files are cut at `maxRuleChars` (0 leaves them out), since the model reads
+them again before each reply. The facts are given as information, not
+instructions. In a chat others can see, the global file and personal facts are
 left out; a chat whose agent excludes ambient memory gets nothing. A general
 conversation gets the facts and no files. What cannot be read in 2 seconds is
 left out, and the call starts. The prompt puts it before what the voice never

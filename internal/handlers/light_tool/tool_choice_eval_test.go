@@ -371,7 +371,7 @@ func newEvaluator(t *testing.T) *evaluator {
 		raw, err := os.ReadFile(path)
 		require.NoError(t, err)
 		rules := string(raw)
-		about = contextRules + "\n\n" + spokenRules(&store.ProjectRuleFiles{Project: &rules}, false)
+		about = contextRules + "\n\n" + spokenRules(&store.ProjectRuleFiles{Project: &rules}, false, maxRuleChars)
 	}
 	// Read before the conversations start: only the test's own goroutine may
 	// fail it.
