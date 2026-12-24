@@ -46,6 +46,35 @@ func TestRecordAttentionDurableFailureAndIdentity(t *testing.T) {
 	require.Equal(t, 1, calls)
 }
 
+// The owner's clients are told to read their Inbox when an update moved the
+// incident they see there, and only then.
+func TestRecordAttentionTellsTheInboxWhenTheIncidentMoved(t *testing.T) {
+	t.Parallel()
+	store := withChatWorkflowStatus{GetChatFunc: func(context.Context, string) (*db.Chat, error) {
+		return &db.Chat{ID: "chat", UserID: "owner", LaunchKind: string(core.TriggerEventKindSchedule)}, nil
+	}, MockWorkflowStatusStore: &MockWorkflowStatusStore{}}
+	for _, moved := range []bool{true, false} {
+		attention := &MockAttentionRecorder{ApplyAttentionUpdateFunc: func(context.Context, core.AttentionUpdate) (core.AttentionResult, error) {
+			return core.AttentionResult{Managed: true, Moved: moved}, nil
+		}}
+		inbox := &MockUserRefetcher{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error {
+			return errors.New("not delivered")
+		}}
+		a := NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: store, Triggers: &MockStatusTriggers{}, Attention: attention, Inbox: inbox})
+		result, err := a.recordAttention(context.Background(), WorkflowStatusInput{ChatID: "chat", Status: "failed", LaunchRun: true, Attention: &core.AttentionUpdate{}})
+		require.NoError(t, err, "the incident stands when its event is lost")
+		require.True(t, result.Managed)
+		calls := inbox.Calls("EmitUserRefetch")
+		if !moved {
+			require.Empty(t, calls)
+			continue
+		}
+		require.Len(t, calls, 1)
+		require.Equal(t, "owner", calls[0].Args[1])
+		require.Equal(t, core.RefetchInbox, calls[0].Args[2])
+	}
+}
+
 type unavailableReceiptStore struct{ RunRecords }
 
 func (s unavailableReceiptStore) SetLaunchEventRunStatus(context.Context, string, string) error {
