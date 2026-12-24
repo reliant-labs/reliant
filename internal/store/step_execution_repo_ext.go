@@ -205,7 +205,8 @@ ORDER BY se.created_at DESC, se.id DESC`, workflowID, limit).Scan(ctx, &rows)
 // no answer, so it must be quick on the largest chat with nothing cached: one
 // backward range of idx_step_executions_chat_read, cut at 400 entries whatever
 // they are, then at most 60 outputs by primary key (a subquery per output, not
-// a join, which the planner may turn into a scan).
+// a join, which the planner may turn into a scan; OFFSET 0 keeps the filter on
+// the statement from reading each output a second time).
 //
 // It never looks at the chat's other workflows: a spawned sub-agent runs in
 // its chat's Temporal execution, so its steps are recorded under that
@@ -228,7 +229,7 @@ const GroupFolderStatementsSQL = `SELECT s.statement FROM (
    ) newest
    WHERE newest.activity_name = 'CallLLM' AND newest.success = 1
    ORDER BY newest.created_at DESC LIMIT 60
- ) calls
+ ) calls OFFSET 0
 ) s WHERE s.statement IS NOT NULL
 ORDER BY s.created_at DESC`
 

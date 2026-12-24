@@ -674,7 +674,7 @@ func TestRecentGroupFolderStatementsReadsABoundedNumberOfRows(t *testing.T) {
 	measure := func(what string) {
 		t.Helper()
 		mustExec(t, env, `ANALYZE workflows, step_executions`)
-		for _, workflow := range []string{"wf-s1", "wf-s2"} {
+		for _, workflow := range []string{"wf-s1", "wf-s2", "wf-other"} {
 			var lines []string
 			if err := env.ORM.Bun().NewRaw(`EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) `+store.GroupFolderStatementsSQL, workflow).Scan(ctx, &lines); err != nil {
 				t.Fatal(err)
@@ -692,6 +692,10 @@ func TestRecentGroupFolderStatementsReadsABoundedNumberOfRows(t *testing.T) {
 
 	steps("wf-s1", "CallLLM", 1, 3000)
 	steps("wf-s2", "SaveMessage", 1, 3000)
+	// 60 calls among 400 steps, one of them seedSteps' own: the most that both
+	// limits let it read.
+	steps("wf-other", "CallLLM", 1, 60)
+	steps("wf-other", "SaveMessage", 61, 399)
 	measure("two workflows")
 	mustExec(t, env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, created_at, state)
 		SELECT 'sub-' || n, 'chat-steps', 'wf', 'sub-' || n, now(), 2 FROM generate_series(1, 300) n`)
