@@ -1,0 +1,344 @@
+# Native sign-in on a real iOS simulator and a real Android emulator.
+#
+# forge's own tests prove the sign-in handoff, the login broker and the Expo
+# scaffold in isolation (a fake IdP, jest, `expo export`). None of them runs a
+# Debug dev client on a device, where the failures that mattered lived: the
+# system auth prompt, iOS's "Save Password?" sheet over the consent page, the
+# Android Custom Tab outliving a force-stop, a broker origin the device's
+# browser cannot reach. This workflow scaffolds a fresh mobile-only project from
+# the forge built at this commit, brings its dev stack up, builds the app, and
+# drives the sign-in flows in scripts/mobile-device/flows with Maestro:
+#
+#   1  sign in through the built-in page and consent: "Signed in as <email>"
+#   2  kill and relaunch: the session is still there
+#   3  sign out, then sign in again: the page asks for credentials again
+#   4  (Android) force-stop with the Custom Tab open, then sign in again
+#
+# scripts/mobile-device/run.sh is the whole driver and runs the same on a
+# laptop (`scripts/mobile-device/run.sh ios|android` with a booted device).
+#
+# WARN-FIRST, NOT A REQUIRED CHECK. Per this repository's rollout practice (a new
+# lane warns before it gates: docs/ci.md, "CI: what runs where"), nothing waits
+# on these jobs: forge's `main` ruleset requires only `Reliant review`, and the
+# pull request check is control-plane's `pr` workflow, not this one. A red run
+# is read by whoever opened the pull request or the nightly issue. Gating
+# arrives only after a run of green nightlies, as an owner's call.
+#
+# WHEN IT RUNS. The iOS job runs nightly and on demand (workflow_dispatch, any
+# branch), never on a pull request: a cold macOS run takes ~55 minutes. The
+# Android job runs on those two and on a pull request that touches what the
+# device flows exercise: the Expo scaffold, the dev IdP and handoff, the login
+# broker, the env render, or this lane. A change anywhere else cannot move a
+# device result, and these jobs are the slowest and scarcest runners the
+# repository uses.
+#
+# WHAT THE RUNNERS NEED. Nothing is provisioned beyond GitHub-hosted images.
+#   macos-latest   arm64, Xcode and iOS simulators, Node, CocoaPods, Java. No
+#                  Docker, which forge does not need here: Zitadel (the dev IdP)
+#                  and Postgres run as host processes, and ClickStack, the
+#                  profiles collector and alertmanager are declared optional, so
+#                  `forge env up` skips them with one warning. What it fetches
+#                  and caches: Zitadel and Mailpit binaries (~/Library/Caches/
+#                  forge), the embedded Postgres archive (embedded-postgres-
+#                  cache), CocoaPods' Pods, Metro's transform cache.
+#   ubuntu-latest  x64 with /dev/kvm (the emulator runs on KVM, so a hardware-
+#                  accelerated x86_64 image, not the arm64 one a Mac uses), an
+#                  Android SDK, Java. Docker is there and unused, for the same
+#                  reason.
+#
+# CACHES. Go build and module caches (restore-go-caches), embedded Postgres,
+# the forge-owned tool cache (Zitadel, Mailpit), the Gradle wrapper and
+# dependency caches, CocoaPods' downloads and the scaffolded project's Pods, and
+# Metro's transform cache. Only the nightly on main saves them: restore-only
+# elsewhere, like every other lane in this repository.
+#
+# ARTIFACTS. Logs of every forge process, the Maestro report and screenshots of
+# every step, the app's final screen, the api's auth events. Uploaded on failure
+# and on success: a green run's screenshots are the evidence it ran.
+name: Mobile device
+
+on:
+  schedule:
+    # 08:47 UTC, after the nightly tier (07:17), off the top of the hour.
+    - cron: "47 8 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "internal/templates/frontend/react-native/**"
+      - "pkg/devidp/**"
+      - "internal/templates/project/app-login-broker.go.tmpl"
+      - "kcl/render.k"
+      - "internal/cli/mobile_consumer_conformance_e2e_test.go"
+      - "scripts/mobile-device/**"
+      - ".github/workflows/mobile-device.yml"
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request supersedes a run in progress; a
+# schedule or dispatch always finishes.
+concurrency:
+  group: mobile-device-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # CocoaPods refuses to run under a non-UTF-8 locale.
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
+  EXPO_NO_TELEMETRY: "1"
+  # Pinned: a Maestro release changes selectors and timing. Bump it on purpose,
+  # with the sha256 of the release's maestro.zip.
+  MAESTRO_VERSION: "2.14.0"
+  MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+
+jobs:
+  ios:
+    name: iOS simulator
+    # Nightly and on demand only: a cold macOS run is ~55 minutes on the scarcest
+    # runner, too slow for every pull request. The Android job carries the
+    # pull request path filter.
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: macos-latest
+    # A cold run is ~55 minutes on this 3-core runner (the Xcode build alone is
+    # ~35); a warm one far less. Without a bound a hung simulator holds a macOS
+    # runner for GitHub's 6-hour default.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: gocache
+        uses: ./.github/actions/restore-go-caches
+        with:
+          scope: tools
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # `forge project new` runs buf and the protoc plugins.
+      - name: Install buf
+        run: brew install bufbuild/buf/buf
+
+      # The IdP's Postgres: pkg/pgtest downloads it from Maven Central on a
+      # cold cache, which rate-limits.
+      - uses: ./.github/actions/embedded-postgres-cache
+
+      - name: Cache forge's downloaded host tools (Zitadel, Mailpit)
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/forge
+          key: forge-host-tools-${{ runner.os }}-${{ hashFiles('internal/hostinfra/zitadel.go', 'internal/hostinfra/mailpit.go') }}
+          restore-keys: forge-host-tools-${{ runner.os }}-
+
+      # Metro keeps its transform cache in $TMPDIR/metro-cache; the driver step
+      # points TMPDIR at the runner's temp dir so this path is where it lands.
+      - name: Cache Metro's transform cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/metro-cache
+          key: metro-${{ runner.os }}-${{ hashFiles('internal/templates/frontend/react-native/package.json.tmpl') }}
+          restore-keys: metro-${{ runner.os }}-
+
+      # The Debug build of React Native is ~35 minutes cold. The project lives at
+      # the same path every run, so DerivedData is reusable.
+      - name: Cache Xcode's DerivedData
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: derived-data-${{ runner.os }}-${{ hashFiles('internal/templates/frontend/react-native/package.json.tmpl') }}
+          restore-keys: derived-data-${{ runner.os }}-
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: cocoapods-${{ runner.os }}-${{ hashFiles('internal/templates/frontend/react-native/package.json.tmpl') }}
+          restore-keys: cocoapods-${{ runner.os }}-
+
+      - name: Install Maestro
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          echo "${MAESTRO_SHA256}  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$HOME/.maestro-install"
+          echo "$HOME/.maestro-install/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Boot an iPhone simulator
+        run: |
+          set -euo pipefail
+          udid="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          for runtime, devs in sorted(json.load(sys.stdin)["devices"].items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if d["name"].startswith("iPhone") and "Pro" not in d["name"] and "Air" not in d["name"] and "e" != d["name"][-1]:
+                      print(d["udid"]); sys.exit(0)
+          sys.exit("no iPhone simulator")')"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "DEVICE=$udid" >> "$GITHUB_ENV"
+          xcrun simctl list devices booted
+
+      - name: Sign-in flows on the simulator
+        env:
+          ARTIFACTS_DIR: ${{ runner.temp }}/mobile-device-artifacts
+          WORK_DIR: ${{ runner.temp }}/mobile-device-work
+          TMPDIR: ${{ runner.temp }}
+        run: scripts/mobile-device/run.sh ios
+
+      - name: Upload artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mobile-device-ios
+          path: ${{ runner.temp }}/mobile-device-artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Save the Go caches (nightly on main only)
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        uses: ./.github/actions/save-go-caches
+        with:
+          build-key: ${{ steps.gocache.outputs.build-key }}
+          build-hit: ${{ steps.gocache.outputs.build-hit }}
+          mod-key: ${{ steps.gocache.outputs.mod-key }}
+          mod-hit: ${{ steps.gocache.outputs.mod-hit }}
+      - name: Save the embedded postgres archives (nightly on main only)
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        uses: ./.github/actions/embedded-postgres-cache-save
+
+  android:
+    name: Android emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: gocache
+        uses: ./.github/actions/restore-go-caches
+        with:
+          scope: tools
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install buf
+        uses: ./.github/actions/install-release-tool
+        with:
+          tool: buf
+
+      - uses: ./.github/actions/embedded-postgres-cache
+
+      # AGP 9 and the Expo SDK's Gradle plugins want JDK 17+; the image's
+      # default (21) is fine, pinned here so an image change cannot move it.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache forge's downloaded host tools (Zitadel, Mailpit)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/forge
+          key: forge-host-tools-${{ runner.os }}-${{ hashFiles('internal/hostinfra/zitadel.go', 'internal/hostinfra/mailpit.go') }}
+          restore-keys: forge-host-tools-${{ runner.os }}-
+
+      # Metro keeps its transform cache in $TMPDIR/metro-cache; the driver step
+      # points TMPDIR at the runner's temp dir so this path is where it lands.
+      - name: Cache Metro's transform cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/metro-cache
+          key: metro-${{ runner.os }}-${{ hashFiles('internal/templates/frontend/react-native/package.json.tmpl') }}
+          restore-keys: metro-${{ runner.os }}-
+
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('internal/templates/frontend/react-native/package.json.tmpl') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Install Maestro
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          echo "${MAESTRO_SHA256}  $RUNNER_TEMP/maestro.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$HOME/.maestro-install"
+          echo "$HOME/.maestro-install/maestro/bin" >> "$GITHUB_PATH"
+
+      # The emulator needs KVM. A hosted Linux runner has /dev/kvm but not
+      # world-writable until this rule is added.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The emulator-runner action boots the AVD, runs the script, and shuts
+      # the emulator down. The script runs each line as its own shell, so the
+      # driver is one line.
+      - name: Sign-in flows on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          ARTIFACTS_DIR: ${{ runner.temp }}/mobile-device-artifacts
+          WORK_DIR: ${{ runner.temp }}/mobile-device-work
+          TMPDIR: ${{ runner.temp }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 3
+          ram-size: 4096M
+          heap-size: 1024M
+          disk-size: 8G
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: scripts/mobile-device/run.sh android
+
+      - name: Upload artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mobile-device-android
+          path: ${{ runner.temp }}/mobile-device-artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Save the Go caches (nightly on main only)
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        uses: ./.github/actions/save-go-caches
+        with:
+          build-key: ${{ steps.gocache.outputs.build-key }}
+          build-hit: ${{ steps.gocache.outputs.build-hit }}
+          mod-key: ${{ steps.gocache.outputs.mod-key }}
+          mod-hit: ${{ steps.gocache.outputs.mod-hit }}
+      - name: Save the embedded postgres archives (nightly on main only)
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        uses: ./.github/actions/embedded-postgres-cache-save
