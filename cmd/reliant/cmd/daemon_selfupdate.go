@@ -12,14 +12,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonruntime"
+	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
 )
 
 // swappedDaemon is a start of the binary this very process just updated to.
 // The zero value is any other start.
 type swappedDaemon struct {
 	pending *selfupdate.Pending
-	// stopping reports that somebody asked the daemon to stop.
-	stopping func() bool
 }
 
 // bootSwappedDaemon arms the revert watchdog before anything can fail, when
@@ -41,7 +40,7 @@ func bootSwappedDaemon() *swappedDaemon {
 // Only in the process that swapped: a second `daemon start` that is refused
 // because the updated daemon runs must not revert that daemon's binary.
 func (s *swappedDaemon) revertOn(startErr error) {
-	if s.pending == nil || startErr == nil || errors.Is(startErr, daemonruntime.ErrUpgradeExit) || (s.stopping != nil && s.stopping()) {
+	if s.pending == nil || startErr == nil || errors.Is(startErr, daemonruntime.ErrUpgradeExit) || hotswap.StopAsked() {
 		return
 	}
 	_ = s.pending.Revert("it did not start: " + startErr.Error())
@@ -104,8 +103,9 @@ type selfUpdateExec interface {
 // with no daemon (D6).
 //
 // The running commands are handed over inside that exec, and taken back when
-// it fails (hotswap.SwapExec).
-func runSelfUpdating(start func() error, su selfUpdateExec) error {
+// it fails (hotswap.SwapExec). A daemon told to stop meanwhile stops: its
+// record in dataDir no longer says it comes back.
+func runSelfUpdating(dataDir string, start func() error, su selfUpdateExec) error {
 	for {
 		err := start()
 		if su == nil {
@@ -118,6 +118,13 @@ func runSelfUpdating(start func() error, su selfUpdateExec) error {
 		execErr := su.ExecPending()
 		if execErr == nil {
 			return err // only a stand-in exec returns
+		}
+		if errors.Is(execErr, hotswap.ErrStopping) {
+			logging.Info("Told to stop during an update: the next start runs the new version")
+			if err := daemonstate.Clear(dataDir); err != nil {
+				logging.Warn("Could not clear the daemon's runtime state", "error", err)
+			}
+			return nil
 		}
 		logging.Error("The update could not be installed; the daemon keeps running the version it has", "error", execErr)
 		su.Disable(execErr)

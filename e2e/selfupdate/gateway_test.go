@@ -304,6 +304,14 @@ func (g gap) String() string {
 		g.toRegistration.Round(time.Millisecond), g.toAnswer.Round(time.Millisecond))
 }
 
+// hasEnded reports whether stream n was registered and is over.
+func (g *gateway) hasEnded(n int) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, ended := g.ended[n]
+	return ended
+}
+
 // gapBefore measures the gap between stream n-1 and stream n.
 func (d *daemon) gapBefore(n int) gap {
 	d.t.Helper()

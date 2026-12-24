@@ -186,9 +186,16 @@ Windows), the runtime:
    handing the running tool calls, background processes and terminals over
    (`hotswap.SwapExec`). If the exec fails, forge puts the old binary back, the
    handoff is undone and the runtime starts again on it with auto-update off
-   for that process (`Disable`). An unsupervised daemon is never left down. A
-   daemon told to stop while the binary is being copied waits for that to end
-   (`Settle`), and the next start runs the new version.
+   for that process (`Disable`). An unsupervised daemon is never left down.
+
+**A stop wins over an install** (2026-12-24). A daemon told to stop while the
+binary is being copied waits for that to end (`Settle`). One told to stop after
+it, up to the exec itself, does not exec (`hotswap.ErrStopping`) and stops as it
+always does. Either way the next start runs the new version. The signal used to
+be lost with the old image, and the new one served on. The new image listens
+from the start of `main` (`hotswap.Receive`). In the tenth of a second between
+the exec and that, a signal kills it, which leaves what a crash leaves
+(`TestAStopDuringAnInstallIsKept`).
 
 **What a swap costs**: the old stream's end to the new image's registration.
 `e2e/selfupdate` logs it as `gap:`. A tool call that arrives from the drain on

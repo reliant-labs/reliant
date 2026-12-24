@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -24,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/daemon/configloader"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/instanceid"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -1058,14 +1058,8 @@ keeps running.
 
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			sigCh := make(chan os.Signal, 2)
-			signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-			defer signal.Stop(sigCh)
 			started := time.Now()
-			var stopAsked atomic.Bool
-			swap.stopping = stopAsked.Load
-			stop := func() { stopAsked.Store(true); cancel() }
-			go watchShutdownSignals(sigCh, cmd.ErrOrStderr(), stop, daemonShutdownGrace, os.Exit, func(sig os.Signal) string {
+			go watchShutdownSignals(hotswap.StopSignals(), cmd.ErrOrStderr(), cancel, daemonShutdownGrace, os.Exit, func(sig os.Signal) string {
 				return stopcause.Capture(sig, "/proc", os.Getpid(), started, time.Now()).String()
 			})
 			// Its owner's `reliant daemon restart` (daemon_restart.go), and
@@ -1181,7 +1175,7 @@ keeps running.
 				logging.Info("Starting tools-daemon in server mode",
 					"listen_port", listenPort, "data_dir", dataDir)
 
-				err = runSelfUpdating(func() error {
+				err = runSelfUpdating(dataDir, func() error {
 					return daemonruntime.Start(ctx, daemonruntime.StartOptions{
 						DataDirClaim:    claim,
 						StorageReaper:   storageReaperConfig(base, host.Managed()),
@@ -1247,7 +1241,7 @@ keeps running.
 			logging.Info("Starting tools-daemon", "port", port, "tls_mode", string(parsedTLSMode), "gateway_url", daemonGRPCURL, "data_dir", dataDir)
 
 			startDaemon := func(c *auth.DaemonCredentials) error {
-				return runSelfUpdating(func() error {
+				return runSelfUpdating(dataDir, func() error {
 					return daemonruntime.Start(ctx, daemonruntime.StartOptions{
 						DataDirClaim:    claim,
 						StorageReaper:   storageReaperConfig(base, host.Managed()),

@@ -5,12 +5,15 @@ package selfupdate
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -21,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
 )
 
 func slow(t *testing.T) {
@@ -508,6 +512,47 @@ func TestABusyDaemonUpdatesWithoutWaiting(t *testing.T) {
 			t.Fatalf("the calls ran %v, want each of %d once, in order", lines, len(want))
 		}
 	})
+}
+
+// A daemon told to stop at any point of an install stops, instead of coming
+// back as the new build. The next start runs that build. Until the new image
+// has begun to listen for the signal, a tenth of a second after the exec, the
+// signal kills it, and what a crash leaves is left; at any other moment the
+// stop is a clean one.
+func TestAStopDuringAnInstallIsKept(t *testing.T) {
+	for name, at := range map[string]func(*daemon) bool{
+		"while the binary is copied": func(d *daemon) bool { return strings.Contains(d.logs(), "swap armed") },
+		"as the runtime stops":       func(d *daemon) bool { return strings.Contains(d.logs(), "swapped; restarting") },
+		"off the gateway":            func(d *daemon) bool { return d.gateway.hasEnded(1) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			slow(t)
+			d := startDaemon(t, daemonOpts{})
+			child := d.journaled(d.background(`trap '' TERM; exec sleep 3600`, nil))
+			d.publish(good)
+			for end := time.Now().Add(swapWait); !at(d) && time.Now().Before(end); time.Sleep(100 * time.Microsecond) {
+			}
+			if err := d.run.process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			code := d.waitExit()
+			replaced := strings.Contains(d.logs(), "Replacing the daemon's image")
+			t.Logf("exit code %d, image replaced: %t", code, replaced)
+			if code != 0 && !(code == -1 && replaced) {
+				t.Fatalf("the daemon exited %d", code)
+			}
+			if code == 0 {
+				if child.running() {
+					t.Fatal("a background process outlived a stopped daemon")
+				}
+				if _, err := daemonstate.Read(d.dataDir); !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("a stopped daemon left its runtime record (%v)", err)
+				}
+			}
+			d.start()
+			d.requireImage(2, newVersion)
+		})
+	}
 }
 
 // And back in the previous image, when the new one is reverted.

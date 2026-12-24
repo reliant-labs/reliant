@@ -116,6 +116,7 @@ type swap struct {
 	placed   chan struct{} // closed once the new binary is in place and recorded
 	tornDown chan struct{} // closed by ExecPending
 	once     sync.Once
+	stopped  chan struct{} // closed when the exec was not made because the daemon is stopping
 	done     chan struct{} // closed when the exec failed; err is why
 	err      error
 }
@@ -289,7 +290,7 @@ func (d *Daemon) Apply(ctx context.Context, req ApplyRequest) error {
 	if err := ctx.Err(); err != nil {
 		return err // told to stop as the drain ended: nothing is swapped
 	}
-	s := &swap{shutdown: req.Shutdown, placed: make(chan struct{}), tornDown: make(chan struct{}), done: make(chan struct{})}
+	s := &swap{shutdown: req.Shutdown, placed: make(chan struct{}), tornDown: make(chan struct{}), stopped: make(chan struct{}), done: make(chan struct{})}
 	d.mu.Lock()
 	d.swap = s
 	d.mu.Unlock()
@@ -320,7 +321,14 @@ func (d *Daemon) exec(path string, argv, env []string) error {
 		s.shutdown()
 	}
 	<-s.tornDown
-	return d.execBinary(path, argv, env)
+	err := d.execBinary(path, argv, env)
+	if errors.Is(err, hotswap.ErrStopping) {
+		// Not a failure of the release, which forge would put back and never
+		// offer again: it stays in place, and the next start runs it.
+		close(s.stopped)
+		select {} // the process is exiting
+	}
+	return err
 }
 
 // Settle waits, on a stop, for an install that is putting the new binary in
@@ -349,7 +357,8 @@ func (d *Daemon) Armed() bool {
 
 // ExecPending says the runtime is torn down, so that the armed swap execs the
 // new binary; it returns nil at once when none is armed, and otherwise only on
-// failure, with the old binary in place.
+// failure, with the old binary in place, or with hotswap.ErrStopping, with the
+// new one in place for the next start.
 func (d *Daemon) ExecPending() error {
 	d.mu.Lock()
 	s := d.swap
@@ -358,7 +367,11 @@ func (d *Daemon) ExecPending() error {
 		return nil
 	}
 	s.once.Do(func() { close(s.tornDown) })
-	<-s.done
+	select {
+	case <-s.done:
+	case <-s.stopped:
+		return hotswap.ErrStopping
+	}
 	d.mu.Lock()
 	d.swap = nil
 	d.mu.Unlock()

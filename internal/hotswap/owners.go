@@ -72,6 +72,9 @@ func RevertExec(path string, argv, env []string) error {
 func takes() []string { return append(slices.Clone(kinds), kindSandboxInit) }
 
 func swap(path string, argv, env []string, version int, next []string) error {
+	if StopAsked() {
+		return ErrStopping
+	}
 	remaining := Remaining()
 	owners.mu.Lock()
 	defer owners.mu.Unlock()

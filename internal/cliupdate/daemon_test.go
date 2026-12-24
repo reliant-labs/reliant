@@ -23,6 +23,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/selfupdate"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/hotswap"
 )
 
 // fakeRelease serves a manifest naming tag on latest, and that release's
@@ -195,6 +197,26 @@ func TestDaemonApplyShutsDownWithTheNewBinaryInPlace(t *testing.T) {
 	require.ErrorIs(t, testkit.Receive(t, "Apply's end", applied), noExec)
 	require.False(t, d.Armed())
 	require.NoError(t, d.ExecPending(), "nothing is armed any more")
+}
+
+// A daemon told to stop once its runtime is down stops with the new binary in
+// place: forge hears of no failed exec, for which it would put the old one back
+// and never offer the release again.
+func TestDaemonExecPendingKeepsAStop(t *testing.T) {
+	plainHost(t)
+	d, _ := testDaemon(t, "v1.26.0", true, selfOwnedInstall)
+	_, err := d.Stage(context.Background())
+	require.NoError(t, err)
+	d.installPending = func() error {
+		err := d.exec("new", nil, nil)
+		t.Errorf("forge was told the exec failed: %v", err)
+		return err
+	}
+	d.execBinary = func(string, []string, []string) error { return hotswap.ErrStopping }
+	stopped := make(chan struct{})
+	go func() { _ = d.Apply(context.Background(), ApplyRequest{Shutdown: func() { close(stopped) }}) }()
+	testkit.Receive(t, "the runtime's shutdown", stopped)
+	require.ErrorIs(t, d.ExecPending(), hotswap.ErrStopping)
 }
 
 // A daemon told to stop as its drain ends installs nothing.
