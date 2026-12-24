@@ -411,6 +411,13 @@ message GetIdentityStatusResponse {
   // sentence a console or CLI can show as it stands. Empty when the identity
   // names no sender, or mail_sending_domain is in use.
   string mail_sending_note = 30;
+  // The mobile apps this identity's broker signs in, as recorded from the
+  // environment's declaration. Empty when it declares none.
+  repeated IdentityClientApp client_apps = 31;
+  // The broker sign-in page the control plane resolved for them
+  // (login_origin_workload's origin + "/auth/sign-in"). Empty when none was
+  // needed.
+  string client_app_sign_in_url = 32;
 }
 
 message ListIdentityUsersRequest {

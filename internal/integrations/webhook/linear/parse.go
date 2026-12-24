@@ -43,6 +43,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/provenance"
 )
 
 const (
@@ -86,6 +87,10 @@ type Event struct {
 	Attributes map[string]string
 	Data       map[string]any
 	Sender     *core.TriggerSender
+	// Echo is what the event says about itself, for attributing it to a
+	// write a run of Reliant's made (internal/triggers' origin enricher). It
+	// is computed from the raw payload, never from the trimmed Data.
+	Echo *provenance.Echo
 }
 
 // Parsed is what one delivery means.
@@ -249,7 +254,7 @@ type parser struct {
 	out  *Parsed
 }
 
-func (p *parser) emit(typ, team, suffix string, attrs map[string]string, data map[string]any) {
+func (p *parser) emit(typ, team, suffix string, attrs map[string]string, data map[string]any, echo *provenance.Echo) {
 	id := p.hash + ":" + typ
 	if suffix != "" {
 		id += ":" + suffix
@@ -261,7 +266,7 @@ func (p *parser) emit(typ, team, suffix string, attrs map[string]string, data ma
 	fit(data)
 	p.out.Events = append(p.out.Events, Event{
 		Type: typ, AccountKey: p.out.OrganizationID, ResourceKey: team, DeliveryID: id,
-		OccurredAt: at, Attributes: attrs, Data: data, Sender: p.sender(),
+		OccurredAt: at, Attributes: attrs, Data: data, Sender: p.sender(), Echo: echo,
 	})
 }
 
@@ -314,6 +319,17 @@ func (p *parser) issue() error {
 	}
 	base := issueAttributes(is, teamID)
 	data := issueData(is, teamID)
+	// Each event's echo carries only the one value its event reports (the
+	// label added, the state now, the new assignee), so it is matched on that
+	// alone: one update that adds a label and moves the state is two events,
+	// each judged on its own.
+	echo := func(typ string) *provenance.Echo {
+		scope := provenance.LinearScope(is.ID)
+		return &provenance.Echo{
+			EventType: typ, Scope: scope, AltScope: provenance.LinearScope(is.Identifier), Target: scope,
+			Correlation: provenance.Correlation{ObjectKind: provenance.KindIssue},
+		}
+	}
 	with := func(extra map[string]any) map[string]any {
 		d := map[string]any{"issue": data}
 		for k, v := range extra {
@@ -330,11 +346,13 @@ func (p *parser) issue() error {
 		}
 		attrs := copyAttrs(base)
 		attrs["label"] = name
-		p.emit("issue.labeled", teamID, labelID, attrs, with(map[string]any{"label": map[string]any{"id": labelID, "name": name}}))
+		e := echo("issue.labeled")
+		e.Label = labelID
+		p.emit("issue.labeled", teamID, labelID, attrs, with(map[string]any{"label": map[string]any{"id": labelID, "name": name}}), e)
 	}
 
 	if p.env.Action == "create" {
-		p.emit("issue.created", teamID, "", base, with(nil))
+		p.emit("issue.created", teamID, "", base, with(nil), echo("issue.created"))
 		for _, id := range capLabels(dedupe(is.LabelIDs)) {
 			labelEvent(id)
 		}
@@ -356,10 +374,17 @@ func (p *parser) issue() error {
 		}
 	}
 	if prev, ok := from["stateId"]; ok {
-		p.emit("issue.state_changed", teamID, "", base, with(map[string]any{"previous_state_id": rawString(prev)}))
+		e := echo("issue.state_changed")
+		e.State = is.StateID
+		if e.State == "" && is.State != nil {
+			e.State = is.State.ID
+		}
+		p.emit("issue.state_changed", teamID, "", base, with(map[string]any{"previous_state_id": rawString(prev)}), e)
 	}
 	if prev, ok := from["assigneeId"]; ok && is.AssigneeID != nil && *is.AssigneeID != "" {
-		p.emit("issue.assigned", teamID, "", base, with(map[string]any{"previous_assignee_id": rawString(prev)}))
+		e := echo("issue.assigned")
+		e.Assignees = []string{*is.AssigneeID}
+		p.emit("issue.assigned", teamID, "", base, with(map[string]any{"previous_assignee_id": rawString(prev)}), e)
 	}
 	var changed []any
 	for _, f := range updatedFields {
@@ -368,7 +393,7 @@ func (p *parser) issue() error {
 		}
 	}
 	if len(changed) != 0 {
-		p.emit("issue.updated", teamID, "", base, with(map[string]any{"changed": changed}))
+		p.emit("issue.updated", teamID, "", base, with(map[string]any{"changed": changed}), echo("issue.updated"))
 	}
 	return nil
 }
@@ -410,10 +435,20 @@ func (p *parser) comment() error {
 	if parent != "" {
 		cm["parent_id"] = parent
 	}
+	scope := provenance.LinearScope(c.Issue.ID)
+	echo := &provenance.Echo{
+		EventType: "comment.created", Scope: scope, AltScope: provenance.LinearScope(c.Issue.Identifier), Target: scope,
+		ObjectID: c.ID,
+		Correlation: provenance.Correlation{
+			// Over the raw body, before Data cuts it, so a long comment still
+			// matches the digest of what was written.
+			ObjectKind: provenance.KindComment, BodySHA256: provenance.BodyDigest(c.Body),
+		},
+	}
 	p.emit("comment.created", teamID, "", map[string]string{"team": teamKey, "team_id": teamID, "is_reply": isReply},
 		map[string]any{"comment": cm, "issue": map[string]any{
 			"id": c.Issue.ID, "identifier": c.Issue.Identifier, "title": cut(c.Issue.Title, MaxText), "url": c.Issue.URL,
-		}})
+		}}, echo)
 	return nil
 }
 

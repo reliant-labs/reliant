@@ -480,6 +480,8 @@ const SURFACES: Surface[] = [
       await expect(page.getByText(FAILURE_FIRST_LINE).first()).toBeVisible({ timeout: 20_000 })
       await settle(page)
       await transcript(page).getByRole('button', { name: /^Activity/ }).first().click()
+      // Finished tool groups stay folded even when a call failed.
+      await transcript(page).getByRole('button', { name: /Upgrade stripe and 1 other tool, 1 failed/ }).click()
       await transcript(page).getByRole('button', { name: /Toggle tool details for shell/ }).last().click()
       await transcript(page).getByRole('button', { name: /Click for details/ }).first().click()
       // The click leaves focus on the error row, which reveals its Copy: blur

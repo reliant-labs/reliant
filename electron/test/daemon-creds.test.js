@@ -14,6 +14,7 @@ const {
   mintDaemonPAT,
   sessionNeedsRefresh,
   refreshSupabaseSession,
+  daemonPATIsSettled,
   ensureDaemonPATForOrigin,
   ENSURE_MINTED,
   ENSURE_ALREADY_CURRENT,
@@ -1771,4 +1772,42 @@ test('ensureDaemonPATForOrigin: a forge sign-in session mints with the broker co
     assert.equal(seen[0].headers.Authorization, undefined);
     assert.equal(readEntry({ apiUrl: 'https://reliantapi.com', sub: 'user-9' })?.pat, minted);
   });
+});
+
+test('daemonPATIsSettled is true exactly when ensureDaemonPATForOrigin would change nothing', async () => {
+  const apiUrl = 'https://reliantapi.com';
+  const signedIn = { access_token: 'jwt', user: { id: 'user-1' } };
+  const pat = `rlat_${'0'.repeat(32)}`;
+  for (const [name, { session, entry, settled }] of Object.entries({
+    'signed in, PAT current': { session: signedIn, entry: { pat, sub: 'user-1' }, settled: true },
+    'signed out, nothing stored': { session: null, settled: true },
+    'signed in, no PAT': { session: signedIn, settled: false },
+    'signed in, legacy PAT': { session: signedIn, entry: { pat: 'legacy-pat', sub: 'user-1' }, settled: false },
+    'signed out, legacy PAT': { session: null, entry: { pat: 'legacy-pat', sub: '' }, settled: false },
+    'signed in, PAT with no owner': { session: signedIn, entry: { pat, sub: '' }, settled: false },
+    'forge sign-in, no PAT': { session: { cookie: 'c=1', user: { id: 'user-1' } }, settled: false },
+  })) {
+    await withFakeHome(async (home) => {
+      const file = path.join(home, '.reliant', 'daemon.json');
+      const account = session?.user.id || '_default';
+      if (entry) {
+        writeDaemonStore({ origins: { [apiUrl]: { [account]: entry } }, default_accounts: { [apiUrl]: account } }, { filePath: file });
+      }
+      const read = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+      const before = read();
+      const authStorage = { loadStoredAuth: () => session };
+      assert.equal(daemonPATIsSettled({ authStorage, apiUrl }), settled, name);
+      assert.equal(read(), before, `${name}: the question itself writes nothing`);
+
+      let requests = 0;
+      await withFetchStub(
+        async () => {
+          requests += 1;
+          return jsonResponse(200, { token: `rlat_${'1'.repeat(32)}`, info: { id: 'tok' } });
+        },
+        async () => ensureDaemonPATForOrigin({ authStorage, apiUrl })
+      );
+      assert.equal(requests === 0 && read() === before, settled, `${name}: what the mint did`);
+    });
+  }
 });

@@ -16,7 +16,6 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/daemonactivity"
 	"github.com/reliant-labs/reliant/internal/daemonevents"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/daemonquery"
@@ -115,10 +114,7 @@ func NewDaemonListener(d DaemonListenerDeps) (*grpcserver.DaemonListener, error)
 // and answers its lookups on.
 type PreviewTunnelsDeps struct {
 	Gateway *config.GatewayConfig
-	// InternalSecret is INTERNAL_SERVICE_SECRET, which workspace-proxy's
-	// requests are verified against; empty refuses every request.
-	InternalSecret string
-	NATS           *NATSConn
+	NATS    *NATSConn
 }
 
 // NewPreviewTunnels is the registry of the preview tunnels self-hosted
@@ -131,10 +127,17 @@ func NewPreviewTunnels(d PreviewTunnelsDeps) (*previewtunnel.Registry, error) {
 		return nil, err
 	}
 	return previewtunnel.NewRegistry(previewtunnel.Config{
-		Endpoint:          endpoint,
-		InternalSecret:    d.InternalSecret,
+		Endpoint: endpoint,
+		// Every request carries a preview grant for its machine and port,
+		// verified against these public keys; none refuses every request.
+		Grants: previewtunnel.GrantConfig{
+			Keys:     d.Gateway.GetPreviewGrantKeys(),
+			Issuer:   d.Gateway.GetPreviewGrantIssuer(),
+			Audience: d.Gateway.GetPreviewGrantAudience(),
+		},
 		MaxConnections:    int(d.Gateway.GetPreviewTunnelMaxConnections()),
 		MaxBytesPerSecond: d.Gateway.GetPreviewTunnelMaxBytesPerSecond(),
+		MaxConnectionAge:  d.Gateway.GetPreviewTunnelMaxConnectionAge().AsDuration(),
 	}, d.NATS.Conn)
 }
 
@@ -147,7 +150,8 @@ type PreviewTunnelListenerDeps struct {
 
 // NewPreviewTunnelListener is the tunnel listener (PREVIEW_TUNNEL_PORT on
 // BIND_ADDRESS): plain HTTP that workspace-proxy forwards self-hosted
-// machines' preview requests to. Cluster-internal; never exposed.
+// machines' preview requests to, each with its preview grant.
+// Cluster-internal; never exposed.
 func NewPreviewTunnelListener(d PreviewTunnelListenerDeps) (*previewtunnel.Listener, error) {
 	addr := net.JoinHostPort(d.Gateway.GetBindAddress(), strconv.Itoa(int(d.Gateway.GetPreviewTunnelPort())))
 	return previewtunnel.NewListener(addr, d.Tunnels), nil
@@ -372,35 +376,6 @@ func registerConnectionListeners(reg connectionRegistrar, nc *nats.Conn, src dae
 		"subjectPattern", daemonquery.SubjectQueryPrefix+"user.<userID>.any-live",
 	)
 	return out
-}
-
-// ActivitySubscriber is the cross-process activity ping subscriber: the
-// control-plane LLM proxy publishes to daemon.v1.activity.user.<userID> when
-// forwarding a call, and it bumps lastActivity for that user's daemons so the
-// status query reflects real usage between heartbeats.
-type ActivitySubscriber struct{ s *daemonactivity.Subscriber }
-
-// ActivitySubscriberDeps is the connection it subscribes on and the service
-// whose daemons it bumps.
-type ActivitySubscriberDeps struct {
-	NATS        *NATSConn
-	ToolsDaemon *tools_daemon.Service
-}
-
-// NewActivitySubscriber builds and starts the subscriber.
-func NewActivitySubscriber(d ActivitySubscriberDeps) (*ActivitySubscriber, error) {
-	s := daemonactivity.NewSubscriber()
-	if err := s.Start(d.NATS.Conn, d.ToolsDaemon); err != nil {
-		return nil, fmt.Errorf("failed to start daemon activity subscriber: %w", err)
-	}
-	logging.Info("Daemon activity subscriber started", "subjectPattern", daemonactivity.SubjectWildcard)
-	return &ActivitySubscriber{s: s}, nil
-}
-
-// Close unsubscribes.
-func (a *ActivitySubscriber) Close(context.Context) error {
-	a.s.Stop()
-	return nil
 }
 
 // DisconnectSubscriber is the control plane's disconnect command, received:

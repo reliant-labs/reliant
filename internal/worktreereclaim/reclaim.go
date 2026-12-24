@@ -400,6 +400,14 @@ func held(w Worktree, reason HeldReason, detail string) Result {
 	return Result{ID: w.ID, Outcome: OutcomeHeld, Reason: reason, Detail: detail}
 }
 
+// DetailOutsideRoot and DetailRootUnavailable are why a result is foreign. The
+// first is a fact about the path, which this machine can never hold; the
+// second says nothing about it.
+const (
+	DetailOutsideRoot     = "path is outside this machine's worktree root"
+	DetailRootUnavailable = "this machine's worktree root is not available"
+)
+
 // rootOK reports whether the worktree root exists as a directory. A missing
 // root is an unmounted volume or a fresh pod, not evidence that anything is
 // gone.
@@ -410,8 +418,12 @@ func (r *Reclaimer) rootOK() bool {
 
 func (r *Reclaimer) settle(ctx context.Context, w Worktree, confirmed bool) Result {
 	res := Result{ID: w.ID}
-	if w.Path == "" || !within(r.Root, w.Path) || !r.rootOK() {
-		res.Outcome, res.Detail = OutcomeForeign, "path is outside this machine's worktree root, or the root is not available"
+	if !r.rootOK() {
+		res.Outcome, res.Detail = OutcomeForeign, DetailRootUnavailable
+		return res
+	}
+	if w.Path == "" || !within(r.Root, w.Path) {
+		res.Outcome, res.Detail = OutcomeForeign, DetailOutsideRoot
 		return res
 	}
 	// Both locks give up when ctx does: a worktree another request is still

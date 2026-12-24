@@ -32,6 +32,7 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `project-groups-new-chat` | the same, as a new chat sees it: every project checked out on the cloud machine, each project's main workspace in the chat list, and a group the editor creates answered and listed |
 | `project-groups-default-scope` | the same, with "Always open in" set to a project (Settings → Navigation & scope) |
 | `projects-page` | the pins, plus a second app with no code here (`ledger-worker`) |
+| `projects-apps-cleanup`, `projects-apps-cleanup-member` | the Projects page with 16 live apps, 45 with no live environment and 2 scheduled for deletion, as an admin and as an invited member. No surface captures it yet |
 | `app-code-card` | shop deployed from two repositories, also held by a fork and a teammate's project |
 | `setup-guide-expanded`, `setup-guide-collapsed` | the Setup Guide shown, six of eight done (saved settings) |
 | `project-pickers` | both projects on the cloud machine, and the ListChats/StartChat requests noted for `mobile-project-pickers.visual.ts` (StartChat still refused) |
@@ -45,6 +46,7 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `chat-image-scroll` | two long chats opened by URL, never listed: one where most turns carry an image (generated, presented, markdown) served slowly as real PNGs, and a text-only control. Used by `chat-image-scroll.measure.ts` only, not by a screenshot |
 | `chart-hover` | a dashboard opened by URL (a figure and a two-series line) for the chart hover surfaces |
 | `sandboxes-dashboard` | the platform's Sandboxes dashboard, opened by URL, every panel answered |
+| `mcp-attention` | Connectors' MCP tab with postgres, linear and zen flagged as needing attention, beside context7 and shop-docs. No surface captures it yet |
 | `pending:reliant.v1.ChatService/ListChats` | the harness's own self-test: the chat list never answers |
 
 A new surface gets its data the same way: from the pack, or from a named

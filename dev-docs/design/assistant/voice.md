@@ -32,21 +32,23 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
 
 ## How to use it
 
-1. **Start a call.** Press the mic beside the send button in any chat's
+1. **Start a call.** Press the mic beside the send button in a project chat's
    composer, or in a new chat. The browser (or macOS, in the desktop app) asks
-   for the microphone the first time.
-   - From a new chat, or a branched one whose agent has not run yet, the call
-     starts a new voice chat in that project, titled `Voice call · <date,
-     time>`. It appears in the sidebar like any chat.
-   - From any other of your chats the call is **in that chat**
-     ([below](#a-call-in-an-ordinary-chat)).
-   - From a voice chat, the call **continues** it: the same chat, the same
-     sub-agents, and the front agent is told the last ~40 spoken turns
-     ("Earlier in this call").
-   - A chat other people can read asks first: who can read the call, and
+   for the microphone the first time. A chat begun by typing never becomes a
+   call, and a call never moves into one:
+   - From a new chat, from any chat that is not a voice chat, or from a voice
+     chat whose agent has not run yet, the mic ("Start a voice call in a new
+     chat") starts a new voice chat in that project, titled `Voice call ·
+     <date, time>`. It appears in the sidebar like any chat; the chat the mic
+     was pressed in is left as it was.
+   - From a voice chat, the mic ("Call in this voice chat") **continues** it:
+     the same chat, the same sub-agents, and the front agent is told the last
+     ~40 spoken turns ("Earlier in this call").
+   - A voice chat other people can read asks first: who can read the call, and
      **Start here**, **Start a private call** (a new voice chat) or Cancel.
      Nothing listens before that. It asks too when it cannot find out who can
      read the chat within 3 seconds.
+   - A general conversation (no project) has no mic.
 2. **Talk.** Ask a question, or ask for work: "start a sub-agent to fix the
    flaky test in the billing package". Talk over the agent to interrupt it.
    Ask "how's it going?" for a digest.
@@ -242,6 +244,12 @@ ordinary chat leaves those too.
 
 ### A call in an ordinary chat
 
+**Not offered for now.** Nothing in the app starts one: the mic in an ordinary
+chat starts a new voice chat instead, and general conversations have no mic
+(owner's decision, 2026-12-23). The store still holds such a call
+(`StartCallOptions.ordinary`, `handOff.ts`) until calls get their own place,
+when this section and that code go. What follows is how it behaves.
+
 The chat's own agent, on its own model, is not the voice's delegate and is
 never told to make one call. While the call is on:
 
@@ -337,6 +345,12 @@ the client, which runs it, enforces that and lists the tools again when the
 chat's sharing changes. `ListLightToolsResponse.seen_by_others` says which case
 it is, and `instructions` has the model offer a private call instead.
 
+**A general conversation** has no project and no machine, and its own agent
+does the work with web search, attachments and images
+(`general_chat_tools.go`). So its list leaves out `pr_status`, `search_files`
+and `read_file`, and `spawn`, `call_status` and `instructions` say what that
+agent can do. Calls in a project keep their words, which a test pins.
+
 **Classes.** `untrusted_read` is text other people or programs wrote, `action`
 changes something. After an `untrusted_read` result the client neither offers
 nor runs a tool marked `withheld_after_untrusted` (every action, and
@@ -360,8 +374,10 @@ finds nothing.
 **A list that is cut says so.** One that is cut without a word is taken for all
 there is: the voice told someone with 9 chats from yesterday that there were
 none. So each of these tools says what it left out, outside the quoted text.
-Without a query, `find_chats` gives the 8 newest chats in full and the older
-ones, of the 100 most recent, by day: each day with its count and some titles.
+Without a query, `find_chats` gives the 100 most recent chats under the days
+they were last active on, each day with its count: the 8 newest in full, the
+older ones by title. The day is a heading because the voice, given it on each
+chat instead, more often counted a chat of today as yesterday's.
 When it gets too long, titles go, never a day. It ends with where the list ends
 if there are older chats. Days and times are the person's own, in the time zone
 the prompt names, not the server's UTC.
@@ -381,7 +397,9 @@ requests, with multi-turn confirmations and hostile mail) against the live
 every app connected, and in a chat other people can see. Held-out cases are
 scored apart. A stronger model reads every conversation for false claims: words
 that say something was saved, sent or started when no tool call did it. Run it
-when a name, description or instruction changes.
+when a name, description or instruction changes, and measure with nothing else:
+unrelated text in a request, such as its date, can turn a borderline answer
+(`tool_choice_eval_test.go` has the case). It is part of no gate.
 
 ### Spoken updates, driven by the chat's stream
 
@@ -645,6 +663,7 @@ still open (#5436).
 | The app never talks to Deepgram; Deepgram's model-improvement programme opted out | In the record | undated |
 | In a chat others can read, a call looks nothing up in the person's mail, calendar, Slack or other chats | Lead's ruling, from the owner's rule for personal memory | 2026-12-23 |
 | On a call in an ordinary chat, work goes to the chat's own agent as a message; `spawn` is not relayed | Lead's decision; the owner has been told and has not ruled | 2026-12-23 |
+| A chat begun by typing never becomes a call, nor a call a typed chat: the mic starts a new voice chat outside voice chats, and general conversations have no mic until calls get their own place | Owner-approved | 2026-12-23 |
 | Agent tools: the spawn family through a backing chat, plus `call_status`; nothing custom | Owner-approved | 2026-12-16 |
 | Approvals never by voice; secret questions never read out | Owner-approved | 2026-12-21 |
 | Voice on for everyone, no beta gate or flag | Owner-approved | 2026-12-21 |

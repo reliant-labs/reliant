@@ -287,9 +287,8 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 
 func (g *Graph) newPreviewTunnels() (*previewtunnel.Registry, error) {
 	return NewPreviewTunnels(PreviewTunnelsDeps{
-		Gateway:        g.GatewayConfig,
-		InternalSecret: g.ServerProcessConfig.GetControlPlane().GetInternalServiceSecret(),
-		NATS:           g.NATSConn(),
+		Gateway: g.GatewayConfig,
+		NATS:    g.NATSConn(),
 	})
 }
 
@@ -384,13 +383,6 @@ func (g *Graph) newConnectionListeners() (*ConnectionListeners, error) {
 		ToolsDaemon: g.ToolsDaemon(),
 		Bridge:      g.ToolBridge(),
 		Events:      g.DaemonEventPublisher(),
-	})
-}
-
-func (g *Graph) newActivitySubscriber() (*ActivitySubscriber, error) {
-	return NewActivitySubscriber(ActivitySubscriberDeps{
-		NATS:        g.NATSConn(),
-		ToolsDaemon: g.ToolsDaemon(),
 	})
 }
 

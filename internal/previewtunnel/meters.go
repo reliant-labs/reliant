@@ -21,7 +21,8 @@ const (
 	// RequestsMetric counts requests forwarded through a tunnel.
 	RequestsMetric = "reliant.preview_tunnel.requests"
 	// RefusalsMetric counts requests the listener refused itself, by
-	// reason: unauthorized, bad_request, no_tunnel, limit.
+	// reason: unauthorized and forbidden (the preview grant), bad_request,
+	// no_tunnel, limit.
 	RefusalsMetric = "reliant.preview_tunnel.refusals"
 	// BytesMetric counts the bytes carried, by direction: to_machine
 	// (request bodies, WebSocket frames from the browser) and from_machine.
@@ -34,6 +35,7 @@ type refusal string
 
 const (
 	refusalUnauthorized refusal = "unauthorized"
+	refusalForbidden    refusal = "forbidden"
 	refusalBadRequest   refusal = "bad_request"
 	refusalNoTunnel     refusal = "no_tunnel"
 	refusalLimit        refusal = "limit"
