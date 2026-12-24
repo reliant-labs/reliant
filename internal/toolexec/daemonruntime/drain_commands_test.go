@@ -47,7 +47,7 @@ func TestDrainHoldsWorkAndAdmitsTheRest(t *testing.T) {
 	}
 	for _, admitted := range []string{"terminal.create", "fs.read_file", "fs.get_tree", "worktree.git_status", "forge.project_name", "project.code_presence", "exec.bg_kill"} {
 		assert.True(t, u.beginCommand(admitted), "%s is admitted during a drain", admitted)
-		u.endCommand()
+		u.endCommand(admitted)
 	}
 	assert.False(t, u.beginCommand("test.unclassified"), "an unknown command is held: the safe side")
 }
@@ -60,8 +60,8 @@ func TestSealWaitsForAdmittedCommands(t *testing.T) {
 	require.True(t, u.beginCommand("fs.read_file"))
 	assert.False(t, u.seal(false), "a command is running: not sealed")
 	assert.True(t, u.beginCommand("fs.stat"), "still admitting")
-	u.endCommand()
-	u.endCommand()
+	u.endCommand("fs.read_file")
+	u.endCommand("fs.read_file")
 	assert.True(t, u.seal(false), "nothing running: sealed")
 	assert.False(t, u.beginCommand("fs.read_file"), "sealed: nothing is admitted until the exit")
 
@@ -80,7 +80,7 @@ func TestDrainWaitsForACommandAdmittedMidPoll(t *testing.T) {
 	u.onPoll = func() {
 		polls++
 		if polls == 3 {
-			u.endCommand()
+			u.endCommand("fs.read_file")
 		}
 	}
 	u.poll = time.Millisecond

@@ -7,7 +7,7 @@ import { OrgArrivalNotice } from './components/Orgs/OrgArrivalNotice'
 import { followActiveOrg } from './components/Orgs/followActiveOrg'
 import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, redirect, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
 import { DEMO_BUILT_PATH, demoLayer } from './lib/demoLayer'
-import { AwayCallBar } from './components/Voice/AwayCallBar'
+import { RootCallRow } from './components/Voice/CallRow'
 import { appMovesTo } from './components/Voice/callPage'
 import { SurfaceProvider } from './lib/surfaceContext'
 import { surfaceForPath } from './lib/surface'
@@ -46,7 +46,7 @@ import {
   upgradeSearchSchema,
   workflowSearchSchema,
 } from './routeSchemas'
-import { reportCaughtError, RouteErrorFallback } from './components/ErrorBoundary'
+import ErrorBoundary, { reportCaughtError, RouteErrorFallback } from './components/ErrorBoundary'
 import { lazyRoute } from './lib/lazyRoute'
 import { watchRoutedChatOpens } from './lib/routedChatOpen'
 import { listenForOpenRouteLinks } from './lib/openRouteLink'
@@ -407,7 +407,7 @@ function RootShell() {
       <ShortcutHost overlays={APP_OVERLAYS}>
         {/* The one shell: one nav around every app page, above the outlet so
             moving between pages never remounts it (Layout/shell/AppShell.tsx). */}
-        <AppShellFrame nav={AppNav} guide={demo?.guide ?? AppSetupGuide} footer={surfaceForPath(pathname) === 'mobile' ? null : <AwayCallBar />}>
+        <AppShellFrame nav={AppNav} guide={demo?.guide ?? AppSetupGuide} footer={<RootCallRow />}>
           <Outlet />
         </AppShellFrame>
       </ShortcutHost>
@@ -497,7 +497,16 @@ const rootRoute = createRootRoute({
   // console showed, and Back brings back the scope each entry had.
   search: { middlewares: [retainTourParam as never, retainSearchParams([...PROJECTS_CARRIED]) as never] },
   notFoundComponent: () => <Navigate to={homePath()} search={{}} />,
-  errorComponent: RouteErrorFallback,
+  // It takes the place of everything the root draws, a call's row included.
+  errorComponent: (props) => (
+    <>
+      <RouteErrorFallback {...props} />
+      {/* If the row is what failed, the error page must still stand. */}
+      <ErrorBoundary fallback={<></>}>
+        <RootCallRow />
+      </ErrorBoundary>
+    </>
+  ),
 })
 
 const authRoute = createRoute({

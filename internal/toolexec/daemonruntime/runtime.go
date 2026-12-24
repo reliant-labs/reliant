@@ -2011,7 +2011,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 		fail(toolexec.RestartRefusal(req.CommandType))
 		return
 	}
-	defer d.upgrade.endCommand()
+	defer d.upgrade.endCommand(req.CommandType)
 
 	// Refuse everything while $HOME is not the directory the daemon started
 	// with: whatever the command touches would be the wrong disk.
