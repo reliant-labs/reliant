@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"gopkg.in/yaml.v3"
@@ -47,6 +48,14 @@ func (t *MetadataWriterTool) Execute(rctx *rctx.ToolContext, params MetadataWrit
 	}
 
 	path := filepath.Join(rctx.Project.Checkout, ".reliant", "project-meta.yaml")
+
+	check := credsandbox.CheckFileRead
+	if params.Action == "write" || params.Action == "update" {
+		check = credsandbox.CheckFileWrite
+	}
+	if err := check(rctx.Context, path); err != nil {
+		return nil, err
+	}
 
 	switch params.Action {
 	case "write":

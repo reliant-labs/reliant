@@ -817,7 +817,7 @@ type worktreeCopyPathsResponse struct {
 	Error string            `json:"error,omitempty"`
 }
 
-func handleWorktreeCopyPaths(_ context.Context, payload []byte) ([]byte, error) {
+func handleWorktreeCopyPaths(ctx context.Context, payload []byte) ([]byte, error) {
 	var req worktreeCopyPathsRequest
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("invalid payload: %w", err)
@@ -832,9 +832,11 @@ func handleWorktreeCopyPaths(_ context.Context, payload []byte) ([]byte, error) 
 		return json.Marshal(worktreeCopyPathsResponse{Error: err.Error()})
 	}
 
+	paths, refused := scopedCopyPaths(ctx, req.SourceRoot, paths)
+
 	start := time.Now()
 	result := copypath.Copy(req.SourceRoot, req.DestRoot, paths)
-	resp := worktreeCopyPathsResponse{Copied: result.Copied, Missing: result.Missing}
+	resp := worktreeCopyPathsResponse{Copied: result.Copied, Missing: result.Missing, Failed: refused}
 	for _, failure := range result.Failed {
 		if resp.Failed == nil {
 			resp.Failed = make(map[string]string, len(result.Failed))
