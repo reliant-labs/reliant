@@ -65,7 +65,7 @@ Until then, two things work today:
 | What | Kept | Notes |
 |---|---|---|
 | Managed Postgres, point-in-time restore | **7 days** | Continuous WAL archiving plus a daily base backup. You can restore to any moment in the window. A per-database window of 1 to 35 days (`spec = {backup = {retentionDays = 14}}` on the `forge.ManagedDatabase`) is rolling out. `forge env deploy` checks first: if the platform does not offer it to your organization yet, the deploy is refused and says so, never run with 7 days instead. |
-| A deleted database's backups | **14 days** after deletion | Delete an environment by mistake and support can restore its data for two weeks. `--keep-data` keeps the database itself. |
+| A deleted database's backups | **14 days** after deletion | If you delete an environment by mistake, contact support within two weeks. Our team restores the data by hand from these backups; there is no self-service restore and no guaranteed time for it. `--keep-data` keeps the database itself. |
 | Platform safety net | 7 more days | Deleted backup objects stay recoverable by Reliant for 7 days (storage soft delete). Not part of your window, and not billed. |
 | No-account (`--claimable`) databases | None | A deploy with no account has no backups. Claim it before you put real data in it. |
 | Key-value stores | **Not backed up** | [Managed key-value stores](/hosting/managed-key-value-store) are rolling out. A durable store survives restarts on its volume, but nothing copies it elsewhere or restores it to an earlier point. Keep data you cannot rebuild in Postgres. |
