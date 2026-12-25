@@ -335,8 +335,7 @@ export function MCPSetupWizard({
               showRememberChoice={true}
               rememberChoice={rememberScope}
               onRememberChoiceChange={setRememberScope}
-              label="Install scope"
-              helpText="Choose where this MCP configuration should be stored"
+              label="Where it works"
             />
           </Card>
         )}
@@ -455,7 +454,7 @@ export function MCPSetupWizard({
           {!replacing && (
             <div className="rounded-md border border-border/50 bg-background/50 p-3 text-xs text-muted-foreground">
               {mode === "install"
-                ? `Scope: ${getScopeLabel(scope)}`
+                ? `Works in: ${getScopeLabel(scope)}`
                 : "Updating existing server configuration"}
             </div>
           )}

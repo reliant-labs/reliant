@@ -7,6 +7,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -138,6 +139,9 @@ type Stores struct {
 	TriggerStores
 	rowreads.Reads
 	rowreads.Workflows
+	// inbox is told of the writes that move an automation in its owner's
+	// Inbox (stores_inbox.go).
+	inbox chatupdates.UserRefetcher
 }
 
 // NewStores joins the test database's handle with the generated trigger stores,
@@ -169,6 +173,7 @@ func NewStoresPublishing(repo orm.Context, pub core.UpdatePublisher) Stores {
 		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(repo), connections: store.NewConnectionExtStore(repo)},
 		Reads:           rowreads.New(repo),
 		Workflows:       rowreads.WorkflowsPublishing(repo, pub),
+		inbox:           chatupdates.NewFromORM(repo, repo, pub),
 	}
 }
 

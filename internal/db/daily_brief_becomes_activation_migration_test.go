@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 20261224055335_daily_brief_becomes_activation turns the schedules the server
+// 20261225070200_daily_brief_becomes_activation turns the schedules the server
 // created for the daily brief into activations of the workflow's declared
 // trigger, keeps what each person decided, and repoints the old notices.
-const beforeDailyBriefBecomesActivation = 20261224044343 // memory_source_workflow, the newest before it
+const beforeDailyBriefBecomesActivation = 20261225070100 // memory_source_workflow, the newest before it
 
 func TestMigrate_DailyBriefBecomesActivation(t *testing.T) {
 	testkit.Slow(t, "builds a database through every migration, then migrates it")

@@ -76,6 +76,7 @@ export function inboxHandlers() {
       return {
         items: items.slice(0, limit), blockingCount: items.filter(blocks).length, hasInformational: items.some((item) => !blocks(item)),
         truncated: items.length > limit && limit > 0, otherProjectsCount: req.projectId ? all.length - items.length : 0,
+        otherProjectsBlockingCount: req.projectId ? all.filter(blocks).length - items.filter(blocks).length : 0,
       };
     },
   });

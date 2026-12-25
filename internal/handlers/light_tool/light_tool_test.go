@@ -36,6 +36,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
@@ -220,9 +221,12 @@ func newEnv(t *testing.T) *env {
 	broker, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{Tokens: e.cp, ControlPlaneURL: cpSrv.URL, HTTPClient: cpSrv.Client()})
 	require.NoError(t, err)
 
+	mem, err := memory.New(memory.Deps{DB: repo.ORM()})
+	require.NoError(t, err)
 	e.svc, err = New(Deps{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Config: &config.Config{},
 		Chats: store.NewChatExtStore(repo.ORM()), Rows: rowreads.Of(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Orgs: e.f.Membership, ChatAudience: store.NewMemoryScopeExtStore(repo.ORM()),
+		RuleFiles: store.NewProjectConfigExtStore(repo.ORM()), Memory: mem,
 		Executor: executor, Connections: factory, Forge: mcpserver.NewForgeReader(broker),
 	})
 	require.NoError(t, err)
@@ -348,6 +352,31 @@ func TestLightTools_FollowTheConnection(t *testing.T) {
 	assert.NotContains(t, e.list(e.f.Owner), "github_search")
 	res = e.mustRun(e.f.Owner, "github_search", searchLogin)
 	assert.Contains(t, res.GetContent(), "GitHub is not connected")
+}
+
+// A connection that is there but cannot be used is not called missing, neither
+// in the list's instructions nor by a tool the client still holds.
+func TestLightTools_SayWhyAConnectionCannotBeUsed(t *testing.T) {
+	e := newEnv(t)
+	conn := e.connectGitHub()
+	instructions := func() string {
+		res, err := e.svc.ListLightTools(e.f.Owner, connect.NewRequest(&pb.ListLightToolsRequest{ChatId: e.f.ChatID}))
+		require.NoError(t, err)
+		return res.Msg.GetInstructions()
+	}
+	assert.NotContains(t, instructions(), "GitHub")
+
+	e.sql(`UPDATE connections SET status = 'needs_reauth' WHERE id = ?`, conn.ID)
+	assert.NotContains(t, e.list(e.f.Owner), "github_search")
+	assert.Contains(t, instructions(), "GitHub issues: connected, but its access expired")
+	assert.Contains(t, e.mustRun(e.f.Owner, "github_search", searchLogin).GetContent(), "GitHub is connected, but its access expired")
+
+	e.svc.deps.Connections = &StubConnections{IntegrationAccessFunc: func(context.Context, string, string, []string) (map[string]httpaction.Access, error) {
+		return nil, errors.New("control plane down")
+	}}
+	assert.NotContains(t, e.list(e.f.Owner), "github_search")
+	assert.Contains(t, instructions(), "GitHub issues: Reliant could not check its connection")
+	assert.NotContains(t, instructions(), "Not connected")
 }
 
 type policySource struct{ allowed []string }
@@ -477,6 +506,10 @@ func TestLightTools_ListedForAChatNotStartedYet(t *testing.T) {
 	conn := e.connectGitHub()
 	e.gh.set(func(g *fakeGitHub) { g.seen = nil })
 	same(e.f.Owner, true, "GitHub connected")
+	e.sql(`UPDATE connections SET status = 'needs_reauth' WHERE id = ?`, conn.ID)
+	same(e.f.Owner, false, "GitHub needs reconnecting")
+	assert.Contains(t, list(e.f.Owner, &pb.ListLightToolsRequest{ProjectId: e.f.ProjectID}).GetInstructions(), "GitHub issues: connected, but its access expired")
+	e.sql(`UPDATE connections SET status = 'active' WHERE id = ?`, conn.ID)
 
 	prev := orgpolicy.EnforcementOf(orgpolicy.PointIntegrations)
 	orgpolicy.SetProcessEnforcement(orgpolicy.PointIntegrations, orgpolicy.EnforcementEnforce)
@@ -580,12 +613,8 @@ func TestLightTools_NothingPersonalInAChatOthersSee(t *testing.T) {
 	e := newEnv(t)
 	// Every app is connected, and answers.
 	ran, whileRunning := 0, func() {}
-	e.svc.deps.Connections = &StubConnections{UsableIntegrationsFunc: func(_ context.Context, _, _ string, ids []string) (map[string]bool, error) {
-		out := map[string]bool{}
-		for _, id := range ids {
-			out[id] = true
-		}
-		return out, nil
+	e.svc.deps.Connections = &StubConnections{IntegrationAccessFunc: func(context.Context, string, string, []string) (map[string]httpaction.Access, error) {
+		return offeredFor(connectedApps), nil
 	}}
 	e.svc.deps.Executor = &StubExecutor{ExecuteToolFunc: func(context.Context, *toolexec.ToolRequest) (*toolexec.ToolResult, error) {
 		ran++
@@ -602,14 +631,14 @@ func TestLightTools_NothingPersonalInAChatOthersSee(t *testing.T) {
 		return res.Msg, names
 	}
 	const mail = `{"query":"bank"}`
-	refused := func(how string) {
+	refused := func(how, why string) {
 		t.Helper()
 		before := ran
 		for name, args := range map[string]string{"gmail_search": mail, "gmail_read": `{"thread_id":"t-1"}`, "calendar_events": `{}`, "slack_read": `{"channel":"releases"}`} {
 			res := e.mustRun(e.f.Owner, name, args)
 			assert.True(t, res.GetIsError(), "%s: %s", how, name)
 			assert.Equal(t, classRead, res.GetClass())
-			assert.Contains(t, res.GetContent(), "Other people can see this chat", "%s: %s", how, name)
+			assert.Contains(t, res.GetContent(), why, "%s: %s", how, name)
 		}
 		assert.Equal(t, before, ran, "%s: nothing personal was read", how)
 	}
@@ -632,7 +661,7 @@ func TestLightTools_NothingPersonalInAChatOthersSee(t *testing.T) {
 		set(e)
 		// Shared between list and run: refused though the client still holds
 		// the private chat's list.
-		refused(how)
+		refused(how, "Other people can see this chat")
 		res, names = list()
 		assert.True(t, res.GetSeenByOthers(), how)
 		for _, name := range personal {
@@ -660,9 +689,9 @@ func TestLightTools_NothingPersonalInAChatOthersSee(t *testing.T) {
 	assert.True(t, got.GetIsError())
 	assert.NotContains(t, got.GetContent(), "bank")
 
-	// Who sees the chat cannot be told: as if everyone did.
+	// Who sees the chat cannot be told: as if everyone did, but not said to be.
 	e.onlyOwner()
 	whileRunning = func() {}
 	e.svc.deps.ChatAudience = &StubChatAudience{}
-	refused("unreadable")
+	refused("unreadable", "could not check who else can see this chat")
 }

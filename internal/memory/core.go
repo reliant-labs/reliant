@@ -137,15 +137,9 @@ func (s *service) CoreBlock(ctx context.Context, req CoreRequest) (*CoreBlock, e
 		if before.IsZero() {
 			before = s.now()
 		}
-		hits, err := store.SearchMemoryItems(ctx, s.deps.DB, scope, store.MemorySearch{
-			Statuses: []string{string(StatusActive)}, Before: &before, Limit: coreCandidates,
-		})
+		candidates, err := s.coreCandidates(ctx, scope, before)
 		if err != nil {
 			return nil, err
-		}
-		candidates := make([]*Memory, 0, len(hits))
-		for _, h := range hits {
-			candidates = append(candidates, toMemory(&h.MemoryItem))
 		}
 		chosen = selectCore(candidates, pol, coreBudgetChars(req.ContextTokens), s.now())
 		ids := memoryIDs(chosen)
@@ -156,6 +150,45 @@ func (s *service) CoreBlock(ctx context.Context, req CoreRequest) (*CoreBlock, e
 		}
 	}
 	return &CoreBlock{Text: renderCore(chosen, pol), MemoryIDs: memoryIDs(chosen)}, nil
+}
+
+// CoreFacts is what CoreBlock would choose now for req's chat or project, for a
+// reader that is no turn of an agent: a voice call. It belongs to no context
+// window, so nothing is recorded, and one with no chat yet names its project.
+// "" is nothing to show, or memory turned off.
+func (s *service) CoreFacts(ctx context.Context, req ScopeRequest) (string, error) {
+	if s.deps.DB == nil {
+		return "", ErrUnavailable
+	}
+	pol, err := s.policyFor(ctx, req.ChatID, req.ThreadID)
+	if err != nil {
+		return "", err
+	}
+	req.Namespaces = pol.Read
+	scope, err := s.ScopeFor(ctx, req)
+	if err != nil || scope.Empty() {
+		return "", err
+	}
+	candidates, err := s.coreCandidates(ctx, scope, s.now())
+	if err != nil {
+		return "", err
+	}
+	return renderCore(selectCore(candidates, pol, coreBudgetChars(0), s.now()), pol), nil
+}
+
+// coreCandidates are the facts in scope from before `before`, for selectCore.
+func (s *service) coreCandidates(ctx context.Context, scope ReadScope, before time.Time) ([]*Memory, error) {
+	hits, err := store.SearchMemoryItems(ctx, s.deps.DB, scope, store.MemorySearch{
+		Statuses: []string{string(StatusActive)}, Before: &before, Limit: coreCandidates,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*Memory, 0, len(hits))
+	for _, h := range hits {
+		out = append(out, toMemory(&h.MemoryItem))
+	}
+	return out, nil
 }
 
 func (s *service) logger() *slog.Logger {

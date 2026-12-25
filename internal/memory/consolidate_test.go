@@ -90,6 +90,25 @@ func TestDatedRoutineNotesKeepOnePerKey(t *testing.T) {
 	require.Equal(t, 2, w.count(`SELECT count(*) FROM memory_items WHERE body = 'Nothing new'`))
 }
 
+// Workflows people saved or forked still send daily_note: one note per date
+// for two weeks, under the tag and key they had, and a retry changes nothing.
+func TestSavedWorkflowsDailyNoteKeepsWorking(t *testing.T) {
+	w := newWorld(t)
+	write := func(body string) string {
+		return w.apply("ada", memory.ApplyConsolidationRequest{DailyNote: &memory.DailyNote{
+			LocalDate: briefDay, Subject: "Daily brief", Body: body, Tags: []string{"mine"},
+		}}).DailyNoteID
+	}
+	first := write("Nothing new")
+	require.NotEmpty(t, first)
+	require.Equal(t, first, write("Changed on retry"))
+	require.Equal(t, 1, w.count(`SELECT count(*) FROM memory_items WHERE owner_user_id = 'ada' AND body = 'Nothing new' AND idempotency_key = 'brief:ada:2026-12-17'`))
+	routine := w.prepare("ada").Routine
+	require.Len(t, routine, 1)
+	require.ElementsMatch(t, []string{"brief:daily", "mine"}, routine[0].Tags)
+	require.WithinDuration(t, w.clock.now().Add(memory.DailyNoteTTL), *routine[0].ExpiresAt, time.Second)
+}
+
 func TestPrepareConsolidationSelectsTheOwnersThreads(t *testing.T) {
 	w := newWorld(t)
 	w.project("pc", "ada", "", false, "")

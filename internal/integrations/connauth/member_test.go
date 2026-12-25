@@ -43,3 +43,30 @@ func TestMemberSourceUsesTheMembersOrgConnectionAndAllowsWrites(t *testing.T) {
 	_, err = connauth.NewMemberSource(e.resolver, "alice", orgA).Credential(ctx, daemon)
 	assert.ErrorIs(t, err, connections.ErrDaemonPlacement)
 }
+
+// NewMemberReads resolves what NewMemberSource does, for reads only.
+func TestMemberReadsUseTheMembersOrgConnectionAndRefuseWrites(t *testing.T) {
+	e := newEnv(t)
+	ctx := authz.WithMembership(context.Background(), members{"alice@" + orgA: true})
+	read := githubSpec(t)
+	read.ConnectionID = e.orgGitHubConnection(orgA, orgAKey)
+
+	cred, err := connauth.NewMemberReads(e.resolver, "alice", orgA).Credential(ctx, read)
+	require.NoError(t, err)
+	assert.Equal(t, read.ConnectionID, cred.ConnectionID())
+
+	_, err = connauth.NewMemberReads(e.resolver, "mallory", orgA).Credential(ctx, read)
+	require.Error(t, err)
+	assert.Equal(t, httpaction.CodeFailedPrecondition, credErr(t, err).Code, "a non-member")
+
+	unnamed := read
+	unnamed.ConnectionID = ""
+	_, err = connauth.NewMemberReads(e.resolver, "alice", orgA).Credential(ctx, unnamed)
+	require.Error(t, err, "an org's connection is used only by naming it")
+
+	write := read
+	write.Mutates = true
+	_, err = connauth.NewMemberReads(e.resolver, "alice", orgA).Credential(ctx, write)
+	require.Error(t, err)
+	assert.Equal(t, httpaction.CodeInvalidArgument, credErr(t, err).Code)
+}

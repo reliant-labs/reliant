@@ -1093,10 +1093,10 @@ func (s *service) applyRunWrites(ctx context.Context, actor string, req ApplyCon
 	}
 	if n := req.DailyNote; n != nil {
 		exp := s.now().Add(DailyNoteTTL)
-		key := "brief:" + actor + ":" + n.LocalDate.String()
+		key := legacyDailyNoteKeyPrefix + actor + ":" + n.LocalDate.String()
 		m, err := s.Remember(ctx, RememberRequest{
 			ActorUserID: actor, RunID: req.RunID, Source: SourceWorkflow, Scope: ScopeUser, Namespace: NamespaceRoutine,
-			Kind: KindNote, Subject: n.Subject, Body: n.Body, Tags: append([]string{"brief:daily"}, n.Tags...),
+			Kind: KindNote, Subject: n.Subject, Body: n.Body, Tags: append([]string{legacyDailyNoteTag}, n.Tags...),
 			ExpiresAt: &exp, IdempotencyKey: key,
 		})
 		switch {

@@ -27,6 +27,7 @@ import { cn } from "../../lib/utils";
 import { NewChatView } from "../Chat/NewChatView";
 import type { ComposerPrefill } from "../Chat/ChatInput";
 import { ChatContainer } from "../Chat/ChatContainer";
+import { MARKED_SELECTOR, useGuideClearance } from "../Onboarding/guideClearance";
 import { BuilderChatEmptyState } from "./BuilderChatEmptyState";
 import { useRunRoute } from "../runs/RunRouteLoader";
 import { LoadingSpinner } from "../Layout/LoadingSpinner";
@@ -34,6 +35,9 @@ import { useProjectStore } from "../../store/projectStore";
 import { useWorkspaceStateStore } from "../../store/workspaceStateStore";
 
 export type PanelSize = "normal" | "maximized";
+
+/** The panel's and its button's distance from the window's edges. */
+const EDGE_PX = 24;
 
 const WORKFLOW_REFERENCE_PATTERN = /^Workflow `[^`]*`: $/;
 
@@ -71,6 +75,8 @@ export function WorkflowEditorChatPanel({
   isConfigPanelOpen = false,
   turnOn,
 }: WorkflowEditorChatPanelProps) {
+  // Above a call's card, never the composer: that is the panel's own.
+  const bottom = useGuideClearance(true, { edge: EDGE_PX, width: Infinity, clear: MARKED_SELECTOR });
   if (!isOpen) {
     return (
       <button
@@ -79,7 +85,7 @@ export function WorkflowEditorChatPanel({
           onPanelSizeChange("normal");
         }}
         className={cn(
-          "fixed bottom-6 z-50",
+          "fixed z-50",
           isConfigPanelOpen ? "right-[440px] px-4 py-3" : "right-6 px-6 py-4 gap-3",
           "flex items-center gap-2",
           // A raised neutral pill carrying the two-color mark: the mark is
@@ -88,6 +94,7 @@ export function WorkflowEditorChatPanel({
           "bg-popover border border-border text-foreground rounded-full shadow-lg",
           "hover:bg-muted transition-colors",
         )}
+        style={{ bottom }}
         title="Chat"
       >
         <ReliantIcon className="w-5 h-5" />
@@ -99,11 +106,13 @@ export function WorkflowEditorChatPanel({
   return (
     <div
       className={cn(
-        "fixed bottom-6 right-6 z-50 flex flex-col",
+        "fixed right-6 z-50 flex flex-col",
         "bg-background border border-border rounded-xl shadow-2xl overflow-hidden",
         "transition-all duration-200",
-        panelSize === "maximized" ? "h-[80vh] w-[600px]" : "h-[500px] w-[400px]",
+        panelSize === "maximized" ? "w-[600px]" : "w-[400px]",
       )}
+      // Lifted, it is that much shorter: its top stays clear of the config panel.
+      style={{ bottom, height: `calc(${panelSize === "maximized" ? "80vh" : "500px"} - ${bottom - EDGE_PX}px)` }}
     >
       <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-muted/30">
         <div className="flex items-center gap-2">

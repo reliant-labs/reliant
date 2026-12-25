@@ -273,7 +273,7 @@ func TestRecoveryLeaseRejectsForeignAndForgedOwners(t *testing.T) {
 }
 
 func TestRecoveryCommandExecAndTerminalAreScopedByTheirHandlers(t *testing.T) {
-	for _, name := range []string{"exec.run", "exec.bg_start", "terminal.create"} {
+	for _, name := range []string{"exec.run", "exec.bg_start", "terminal.create", "exec.prepare"} {
 		if !selfAdmittedCommand(name) {
 			t.Fatalf("%s would be admitted with unknown scope by the dispatcher", name)
 		}

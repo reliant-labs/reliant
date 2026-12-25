@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rulefiles"
 )
 
 func injectedChars(msgs []message.Message) int {
@@ -100,7 +101,7 @@ func guideText(version string, sections ...string) string {
 	for _, s := range sections {
 		sb.WriteString("## " + s + "\n\n" + strings.Repeat(s+" rule. ", 60) + "\n\n")
 	}
-	sb.WriteString("## Project Notes\n\n" + legacyGuideEnd)
+	sb.WriteString("## Project Notes\n\n" + rulefiles.LegacyGuideEnd)
 	return sb.String()
 }
 
@@ -116,7 +117,7 @@ func messagesText(msgs []message.Message) []string {
 // first, a pointer line with the second.
 func markedTwoForgeRepos(guide string) map[string]string {
 	return map[string]string{
-		"control-plane": forgeGuideOpen + "\n" + guide + "\n" + forgeGuideClose + "\n\ncontrol-plane notes",
+		"control-plane": rulefiles.ForgeGuideOpen + "\n" + guide + "\n" + rulefiles.ForgeGuideClose + "\n\ncontrol-plane notes",
 		"reliant":       guidePointerPrefix + "control-plane" + guidePointerSuffix + "\n\nreliant notes",
 	}
 }
@@ -187,12 +188,12 @@ func TestFormatScopedRepoMemoryMessages_ActiveRepoFullOthersIndexed(t *testing.T
 	t.Parallel()
 	cpGuide := guideText("v1.14", "Critical rules", "Where logic goes", "Shipping")
 	memories := map[string]string{
-		"control-plane": forgeGuideOpen + "\n" + cpGuide + "\n" + forgeGuideClose + "\n\n" + strings.Repeat("cp notes. ", 2000) +
+		"control-plane": rulefiles.ForgeGuideOpen + "\n" + cpGuide + "\n" + rulefiles.ForgeGuideClose + "\n\n" + strings.Repeat("cp notes. ", 2000) +
 			"\n<!-- reliant:always -->\nNever touch prod without the owner.\n<!-- /reliant:always -->\n",
-		"forge":        forgeGuideOpen + "\n" + guideText("v0.1", "Critical rules", "Where logic goes", "Shipping v0") + "\n" + forgeGuideClose + "\n\n" + strings.Repeat("forge notes. ", 2000),
-		"landing-page": forgeGuideOpen + "\n" + guideText("v1.0", "Static site", "Ship it") + "\n" + forgeGuideClose + "\n\nlanding notes",
+		"forge":        rulefiles.ForgeGuideOpen + "\n" + guideText("v0.1", "Critical rules", "Where logic goes", "Shipping v0") + "\n" + rulefiles.ForgeGuideClose + "\n\n" + strings.Repeat("forge notes. ", 2000),
+		"landing-page": rulefiles.ForgeGuideOpen + "\n" + guideText("v1.0", "Static site", "Ship it") + "\n" + rulefiles.ForgeGuideClose + "\n\nlanding notes",
 		"reliant":      guidePointerPrefix + "control-plane" + guidePointerSuffix + "\n\n" + strings.Repeat("reliant notes. ", 1000),
-		"status":       forgeGuideOpen + "\n" + guideText("v1.10", "Static site", "Ship it v1.10") + "\n" + forgeGuideClose,
+		"status":       rulefiles.ForgeGuideOpen + "\n" + guideText("v1.10", "Static site", "Ship it v1.10") + "\n" + rulefiles.ForgeGuideClose,
 	}
 	require.True(t, indexesRepoMemories(memories))
 

@@ -150,8 +150,8 @@ const sectionGroups: SectionGroup[] = [
   {
     label: "Connections",
     items: [
-      // The connections automations and workflow steps act through (Slack,
-      // Gmail, Twilio, HTTP, GitHub's integration), to find, test or revoke.
+      // Integrations and Tools (MCP) both open the Connectors page
+      // (SETTINGS_SECTIONS_ON_CONNECTORS): the accounts and tools agents use.
       { id: "integrations", label: "Integrations", icon: Plug },
       { id: "git-connections", label: "GitHub", icon: Github },
       // Cloud-only: the GitHub App installations linked to the organization.
@@ -220,7 +220,10 @@ export { showDeveloperSettings };
  * again (settingsDestination.ts). The nav tests check this list against the
  * nav config, so a section that moves under another area must be added here.
  */
-export const SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME: readonly SettingsSection[] = ["machines"];
+export const SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME: readonly SettingsSection[] = ["machines", "integrations", "mcp"];
+
+/** The sections whose entries open the Connectors page rather than a page of Settings. */
+export const SETTINGS_SECTIONS_ON_CONNECTORS: readonly SettingsSection[] = ["integrations", "mcp"];
 
 /** Whether `section`'s page is in another nav area, not Settings' (see SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME). */
 export function settingsSectionHasOtherNavHome(section: SettingsSection): boolean {
