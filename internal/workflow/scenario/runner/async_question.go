@@ -45,6 +45,9 @@ func scenarioAsyncQuestionState(id string, mock map[string]interface{}) (map[str
 		"status":      status,
 		"answered_at": str("answered_at"),
 	}
+	if dismissed, _ := mock["dismissed"].(bool); dismissed && status == handlers.AsyncQuestionStatusPending {
+		state["dismissed"] = true
+	}
 	if status != handlers.AsyncQuestionStatusAnswered {
 		return state, nil
 	}

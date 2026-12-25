@@ -121,16 +121,21 @@ func (d *daemonClient) refuseOwnerRestart(ctx context.Context, req daemonstate.R
 		"`reliant daemon restart --interrupting-chats` restarts anyway", len(others), calls)
 	logging.WarnContext(ctx, logPrefix+" Refused the owner's restart: other chats have tool calls running",
 		"request_id", req.ID, "from_chat", req.FromChat, "chats", len(others), "calls", calls)
-	if d.upgrade.record == nil {
+	u := &d.upgrade
+	u.mu.Lock()
+	if u.record == nil {
+		u.mu.Unlock()
 		return
 	}
-	d.upgrade.record(&daemonstate.Upgrade{
+	written := u.recordLocked(&daemonstate.Upgrade{
 		State:     daemonstate.UpgradeRefused,
 		RequestID: req.ID,
 		Detail:    detail,
 		Running:   calls,
 		Chats:     others,
 	})
+	u.mu.Unlock()
+	awaitRecord(written)
 }
 
 // ownerStatus is the status the owner's drain reports, with the current

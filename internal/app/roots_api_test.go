@@ -45,6 +45,7 @@ func TestAPIStopsTakingCallsFirst(t *testing.T) {
 		"sign_in_sessions",
 		"llm_usage_retention",
 		"connection_event_retention",
+		"notifications",
 		"org_credential_sweep",
 		"chat_update_heads_backfill",
 		"phone_chat_marking",
@@ -65,7 +66,7 @@ func TestAPIStopsTakingCallsFirst(t *testing.T) {
 	loops := []string{
 		"trigger_redriver", "trigger_reconciler", "trigger_schedule_sync", "worktree_sweeper", "queued_delivery",
 		"daemon_events_consumer", "github_access_loop", "linear_access_loop", "workflow_reconciler", "reliant_key_sweep", "payload_gc", "sign_in_sessions", "llm_usage_retention",
-		"chat_update_heads_backfill", "phone_chat_marking", "gtm_asset_sweep",
+		"chat_update_heads_backfill", "phone_chat_marking", "gtm_asset_sweep", "notifications",
 	}
 	for _, n := range plan {
 		switch {
