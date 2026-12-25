@@ -16,6 +16,10 @@
       "reason": "Package test harness needs the nine required mocked dependencies; forge emits an empty Deps literal and fails the architecture guard",
       "disowned_at": "2026-11-26T17:43:38Z"
     },
+    "internal/notify/pushchannel/helpers_gen_test.go": {
+      "reason": "Package test harness needs the two required mocked dependencies (Devices, Sender); forge emits a Deps literal without them and fails the required-dependencies architecture guard",
+      "disowned_at": "2026-12-25T01:59:41Z"
+    },
     "internal/retention/helpers_gen_test.go": {
       "reason": "Package test harness needs the six required mocked stores; forge emits an empty Deps literal and fails the required-dependencies architecture guard",
       "disowned_at": "2026-12-15T11:31:03Z"
