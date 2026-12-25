@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
@@ -395,7 +396,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		runSources = store.NewWorkflowExtStore(deps.Repo)
 		runRecords = handlers.NewRunRecords(deps.Repo)
 		attention = handlers.NewAttentionRecorder(deps.Repo)
-		pauser = store.NewTriggerWritesExtStore(deps.Repo)
+		pauser = triggers.NewPauser(deps.Repo, deps.Publisher)
 		checkpoints = store.NewWorkflowCheckpointExtStore(deps.Repo)
 		chatRows = store.NewChatExtStore(deps.Repo)
 	}

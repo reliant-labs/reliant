@@ -36,7 +36,7 @@ func TestPGStoreFollowUps(t *testing.T) {
 		sent = append(sent, msg)
 		return SendResult{MessageID: fmt.Sprintf("gmail-%d", n), ThreadID: "thread-1"}, nil
 	}}
-	threads := &MockThreads{MessageRFC822IDFunc: func(_ context.Context, _, _, messageID string) (string, error) {
+	threads := &MockThreads{MessageRFC822IDFunc: func(_ context.Context, _ Actor, _, messageID string) (string, error) {
 		return "<" + messageID + "@mail.gmail.com>", nil
 	}}
 	svc := New(Deps{Store: st, Gate: allowGate(orgA, orgB), Clock: clock, Email: em, Threads: threads})

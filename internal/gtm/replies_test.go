@@ -58,9 +58,9 @@ func newReplyFixture(t *testing.T) *replyFixture {
 		{ID: annMsg, ThreadID: replyThread, LabelIDs: []string{"INBOX"}, From: "Ann <ann@example.com>", Subject: "Re: News",
 			Body: "Yes, tell me more.", ReceivedAt: reply},
 	}}
-	f.threads.GetThreadFunc = func(_ context.Context, userID, conn, threadID string) (GmailThread, error) {
+	f.threads.GetThreadFunc = func(_ context.Context, who Actor, conn, threadID string) (GmailThread, error) {
 		f.gets++
-		f.reads = append(f.reads, [2]string{userID, conn})
+		f.reads = append(f.reads, [2]string{who.UserID, conn})
 		assert.Equal(t, replyThread, threadID)
 		return f.thread, nil
 	}
@@ -156,7 +156,7 @@ func TestRecordReply_NeverMovesAContactBack(t *testing.T) {
 func TestRecordReply_Failures(t *testing.T) {
 	t.Run("a Gmail failure stores nothing and says why, not how", func(t *testing.T) {
 		f := newReplyFixture(t)
-		f.threads.GetThreadFunc = func(context.Context, string, string, string) (GmailThread, error) {
+		f.threads.GetThreadFunc = func(context.Context, Actor, string, string) (GmailThread, error) {
 			return GmailThread{}, errors.New("401 from 10.0.0.7")
 		}
 		_, err := f.record(agent, annMsg)
