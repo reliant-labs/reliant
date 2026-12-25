@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
@@ -91,6 +92,42 @@ func TestAShellsExitIsNotAnError(t *testing.T) {
 	require.Equal(t, 3, s.ExitCode())
 	_, open := m.GetSession(s.ID)
 	require.False(t, open)
+}
+
+// bufferedOutput models output still in the PTY after the shell has exited.
+type bufferedOutput struct {
+	device
+	*strings.Reader
+}
+
+func (d *bufferedOutput) Read(b []byte) (int, error)      { return d.Reader.Read(b) }
+func (d *bufferedOutput) SetReadDeadline(time.Time) error { return nil }
+
+func TestSlowSendDoesNotSpendTheExitDrainBudget(t *testing.T) {
+	want := strings.Repeat("x", 2*readBufSize) + "last output"
+	s := &Session{
+		dev:    &bufferedOutput{Reader: strings.NewReader(want)},
+		exited: make(chan struct{}),
+	}
+	close(s.exited)
+	r := &reader{stopped: make(chan struct{})}
+	var got strings.Builder
+	chunks := 0
+	over, err := s.read(r, func(b []byte) error {
+		chunks++
+		if chunks == 1 {
+			// A healthy send may take longer than the entire read budget.
+			timer := time.NewTimer(exitDrain + 10*time.Millisecond)
+			defer timer.Stop()
+			<-timer.C
+		}
+		got.Write(b)
+		return nil
+	})
+	require.NoError(t, err)
+	require.True(t, over)
+	require.Equal(t, want, got.String())
+	require.Equal(t, 3, chunks)
 }
 
 // A process the shell left behind keeps the terminal open. The session ends

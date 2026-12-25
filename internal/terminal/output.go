@@ -151,6 +151,7 @@ func (s *Session) read(r *reader, send func([]byte) error) (over bool, err error
 		}
 		began := time.Now()
 		n, err := s.dev.Read(buf)
+		readTime := time.Since(began)
 		if n > 0 {
 			s.touch()
 			if r.isStopped() || send(buf[:n]) != nil {
@@ -159,7 +160,7 @@ func (s *Session) read(r *reader, send func([]byte) error) (over bool, err error
 			}
 		}
 		if exited {
-			wait, left = wait-time.Since(began), left-n
+			wait, left = wait-readTime, left-n
 			if err == nil && (wait <= 0 || left <= 0) {
 				return true, nil
 			}
