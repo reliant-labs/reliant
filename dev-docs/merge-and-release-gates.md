@@ -504,10 +504,11 @@ timing out on a loaded runner. Now `test-go` (`test_go` in
   floor. The record is red on `test-go`, never on a coverage drop.
 
 A package that really needs more than 300s declares its own budget in
-`scripts/go-test-budgets.txt` (import path, seconds, why), and `test-go` runs
-it alone under that `-timeout` (`task test TEST_LANE=unit -- -timeout <s>s
-<pkg>`), recorded as lane `unit` of a run beside the step's
-(`<run>-budget-<n>`; a rerun's is `<run>-rerun-<n>`). Lanes are stable: a
+`scripts/go-test-budgets.txt` (import path, seconds, why). `test-go` runs these
+packages together after the others, under the largest of their budgets
+(`task test TEST_LANE=unit -- -timeout <s>s <pkg>...`), and reruns one that
+timed out alone, under its own. They are recorded as lane `unit` of a run
+beside the step's (`<run>-budget-1`; a rerun's is `<run>-rerun-<n>`). Lanes are stable: a
 budgeted package is a shard of lane `unit` and a rerun an attempt of it, never
 a lane of its own, because a commit's merged coverage grows with its lanes
 (control-plane#5335), and a rerun recorded as `unit` that passes is the

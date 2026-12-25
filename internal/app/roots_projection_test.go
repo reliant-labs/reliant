@@ -103,7 +103,8 @@ func TestKCLRootsDeployedCredentials(t *testing.T) {
 	want := map[string][]string{
 		// IDP_BROKER_TOKEN and IDP_LOGIN_POLICY: the login broker's sensitive
 		// managed-identity credentials (ApiServerConfig, served on /auth/*).
-		"api":     append(append([]string{"JWT_JWKS_SNAPSHOT", "AUTH_API_KEY", "AUTH_DEV_JWT_SECRET", "IDP_BROKER_TOKEN", "IDP_LOGIN_POLICY"}, base...), append(integrations, gtm...)...),
+		// RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY: signs push notifications.
+		"api":     append(append([]string{"JWT_JWKS_SNAPSHOT", "AUTH_API_KEY", "AUTH_DEV_JWT_SECRET", "IDP_BROKER_TOKEN", "IDP_LOGIN_POLICY", "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY"}, base...), append(integrations, gtm...)...),
 		"gateway": base,
 		// GITHUB_QUEUE_APP_CALLER_SECRET: the merge queue's proof to
 		// control-plane that it is the worker (Queue App tokens).

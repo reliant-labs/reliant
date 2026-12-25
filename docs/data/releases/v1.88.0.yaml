@@ -1,0 +1,23 @@
+version: "v1.88.0"
+date: "2026-12-24"
+title: "1 new feature, 4 fixes and 1 other change"
+summary: "Every pull request merged since v1.87.0 (set v1.78.0-rc.2, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "chat: mark phone chats, list them apart, and page ListChats"
+        description: "[#5083](https://github.com/reliant-labs/reliant/pull/5083)"
+  - title: "Changed"
+    items:
+      - title: "flake: delete overdue quarantined flaky TestReconcile_RepliesAtTheDeadlineWithWhatFinished (internal/worktreereclaim)"
+        description: "[#5107](https://github.com/reliant-labs/reliant/pull/5107)"
+  - title: "Fixed"
+    items:
+      - title: "daemon: a browser tab reconnecting its terminals no longer cancels an auto-update"
+        description: "[#5101](https://github.com/reliant-labs/reliant/pull/5101)"
+      - title: "web: an offline machine no longer hides your chats from home"
+        description: "[#5085](https://github.com/reliant-labs/reliant/pull/5085)"
+      - title: "voice: the call's state and Hang up stay in sight on error and loading pages"
+        description: "[#5106](https://github.com/reliant-labs/reliant/pull/5106)"
+      - title: "voice: dictation and calls no longer lose words to a late microphone reader or a busy page at Stop"
+        description: "[#5098](https://github.com/reliant-labs/reliant/pull/5098)"

@@ -438,7 +438,10 @@ type target struct{ userID, daemonID string }
 // Sweep reconciles every reclaim candidate against the daemon that owns it,
 // with at most sweepWorkers daemons in flight.
 func (s *Sweeper) Sweep(ctx context.Context) error {
-	ctx = chatupdates.WithInboxBudget(ctx)
+	// The leader lock is held throughout, but nobody waits for it: a replica
+	// that does not get it skips its pass.
+	ctx, done := chatupdates.WithInboxPassBudget(ctx)
+	defer done()
 	s.idleDone.Store(0)
 	s.blockedByChat.Store(0)
 	s.archiveErrors.Store(0)

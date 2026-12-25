@@ -8,6 +8,7 @@ import (
 
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/reliant-labs/reliant/internal/chatmarkers"
 	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 )
@@ -15,7 +16,8 @@ import (
 // A chat-wide capacity wake (CapacityWakeSignalName) is how a chat whose
 // provider ran out goes on as a whole, with one user action, once there is
 // capacity again: an account was added, re-authed or un-paused, the chat's
-// model or provider was switched, or the user pressed Resume or "Retry now".
+// model or provider was switched, the user added Reliant credit, or the user
+// pressed Resume or "Retry now".
 //
 // Every thread of a chat runs in its one execution, and before this each kind
 // of blocked thread woke on something different:
@@ -55,9 +57,41 @@ import (
 // (frozen/2026-10-23-capacity-wake-ignored).
 const capacityWakeChangeID = "capacity-wake-resumes-chat"
 
+// reliantCreditWakeChangeID gates a capacity wake retrying a turn that stopped
+// on spent Reliant credit (workflow.GetVersion). It is consulted only at such a
+// failure, where the old and new shapes first differ. A run that had already
+// met one before the gate keeps treating it as a failure no wake retries, for
+// the rest of that run (frozen/2026-12-25-reliant-credit-pause-ignores-wake).
+const reliantCreditWakeChangeID = "capacity-wake-resumes-spent-reliant-credit"
+
+// capacityWakeRetries reports whether a capacity wake is to retry what failed
+// with err: a provider-capacity failure, or spent Reliant credit, which adding
+// credit fixes.
+func capacityWakeRetries(ctx workflow.Context, err error) bool {
+	if providerCapacityError(err) {
+		return true
+	}
+	return spentReliantCredit(err) &&
+		workflow.GetVersion(ctx, reliantCreditWakeChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion
+}
+
+// spentReliantCredit reports whether err is the Reliant gateway refusing a
+// request because the wallet is empty, known by the marker the Reliant driver
+// puts on it. It is not drivererrors.IsProviderCreditExhaustion, whose summary
+// speaks of a provider's own billing.
+func spentReliantCredit(err error) bool {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if kind, _, ok := chatmarkers.Extract(err.Error()); ok && kind == chatmarkers.KindReliantManagedQuotaExhausted {
+			return true
+		}
+	}
+	return false
+}
+
 // providerCapacityError reports whether err is a failure that capacity can
-// fix — another account, another provider, a re-auth, more credit — rather than
-// a failure of the request itself. Those are what a capacity wake retries.
+// fix — another account, another provider, a re-auth, more credit with the
+// provider — rather than a failure of the request itself. Those, and spent
+// Reliant credit, are what a capacity wake retries (capacityWakeRetries).
 //
 // Every error in the chain is read: a stopped sub-agent's error
 // (subAgentFailedError) says the cause in one summarized line, and the

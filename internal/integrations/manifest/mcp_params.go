@@ -98,6 +98,32 @@ func ParseMcpParamPath(path string) ([]McpParamStep, error) {
 	return steps, nil
 }
 
+// McpAttachmentParamPaths lists, sorted, where action a of m takes attachment
+// ids as an agent sees its params: each from_attachment override's path with
+// its last name replaced by the agent-facing param ("attachments[].content"
+// becomes "attachments[].attachment_id"). None for an action that is not
+// derived from an MCP tool or takes no attachment.
+func McpAttachmentParamPaths(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec) []string {
+	if a.GetMcpTool() == "" {
+		return nil
+	}
+	params := m.GetMcp().GetTools()[a.GetMcpTool()].GetParams()
+	var paths []string
+	for _, path := range slices.Sorted(maps.Keys(params)) {
+		fa := params[path].GetFromAttachment()
+		if fa == nil {
+			continue
+		}
+		param := McpAttachmentParamName(fa)
+		if i := strings.LastIndex(path, "."); i >= 0 {
+			paths = append(paths, path[:i+1]+param)
+		} else {
+			paths = append(paths, param)
+		}
+	}
+	return paths
+}
+
 // mcpInputSchema is the derived action's copy of t's input schema: its refs
 // inlined (inlineSchemaRefs), or an empty object schema when it has none.
 // The snapshot is never modified, so a rewrite may edit the copy in place.
@@ -299,7 +325,7 @@ func replaceWithAttachmentParam(parent *structpb.Struct, vendor, param string, f
 // attachmentParamDescription tells the agent what an attachment param
 // takes, and that the bytes never pass through it.
 func attachmentParamDescription(vendor string, fa *reliantv1.McpAttachmentParam) string {
-	d := fmt.Sprintf("Id of a chat attachment (the user's upload, or one from attachment.get, generate_image, …). Reliant reads its bytes and sends them as `%s`; never paste file contents here.", vendor)
+	d := fmt.Sprintf("Id of a chat attachment (the user's upload; a file on the machine, via attach_file; or one from attachment.get, generate_image, …). Reliant reads its bytes and sends them as `%s`; never paste file contents here.", vendor)
 	if pp := fa.GetPathParam(); pp != "" {
 		d += fmt.Sprintf(" Pass this or `%s`, not both.", pp)
 	}

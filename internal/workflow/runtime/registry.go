@@ -211,6 +211,13 @@ func classifyError(err error) error {
 		return temporal.NewNonRetryableApplicationError(err.Error(), "ProviderUsageLimit", err)
 	}
 
+	// Spent Reliant credit: no retry fills the wallet, so the turn fails at
+	// once and the run pauses. Adding credit wakes it (capacity_wake.go), and
+	// with the wallet still empty that costs one refused request, not a ladder.
+	if spentReliantCredit(err) {
+		return temporal.NewNonRetryableApplicationError(err.Error(), "ProviderCreditExhaustion", err)
+	}
+
 	// An org policy's verdict (control-plane docs/design/org-policies.md
 	// §5.1): never retried. A run a person is behind pauses on it, resumable
 	// by another model or a policy change; an unattended run ends with it
@@ -1075,7 +1082,7 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 		}
 		execErr = cause // Let the existing shutdown and heartbeat-RPC retry handling run.
 	} else {
-		result, execErr = w.activity(ctx, input)
+		result, execErr = w.activity(ctx, withLiveTranscript(input))
 		execErr = markTextOnlyUserError(execErr)
 	}
 

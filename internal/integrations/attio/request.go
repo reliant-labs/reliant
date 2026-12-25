@@ -21,6 +21,7 @@ package attio
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -127,7 +128,22 @@ func run(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result,
 		},
 		Output: &reliantv1.OutputSpec{Select: `{"status": status, "json": response}`},
 	}
-	return call.Do(ctx, sub, map[string]any{"query": q, "body": body})
+	params := map[string]any{"query": q, "body": body}
+	res, err := call.Do(ctx, sub, params)
+	if err != nil || res.StatusCode != http.StatusUnauthorized {
+		return res, err
+	}
+	// Attio refused the token itself (a missing scope is a 403), so tell
+	// the connection: a signed-in token has no expiry and no refresh token,
+	// and this is how it is learned to be dead. With nothing to replace it,
+	// the connection is marked for reconnecting and Attio's answer stands.
+	if rc, ok := call.Credential.(httpaction.RejectableCredential); ok {
+		if next, rerr := rc.Rejected(ctx); rerr == nil {
+			call.Credential = next
+			return call.Do(ctx, sub, params)
+		}
+	}
+	return res, nil
 }
 
 // errorRules are the attio manifest's own error rules, read from its

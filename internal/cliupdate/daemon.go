@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/selfupdate"
+
+	"github.com/reliant-labs/reliant/internal/hotswap"
 )
 
 // The daemon's half: a daemon on a person's machine started with
@@ -49,7 +51,7 @@ func Boot(stateDir string, log *slog.Logger) *selfupdate.Pending {
 		}
 		stateDir = dir
 	}
-	return selfupdate.Boot(selfupdate.BootOptions{Binary: Binary, StateDir: stateDir, Logger: log})
+	return selfupdate.Boot(selfupdate.BootOptions{Binary: Binary, StateDir: stateDir, Logger: log, Exec: hotswap.RevertExec})
 }
 
 // DaemonOptions configures a daemon's updater.
@@ -97,10 +99,19 @@ type Daemon struct {
 	apply *ApplyRequest
 }
 
+// daemonTestHook edits NewDaemon's options. It is nil in every build but the
+// one e2e/selfupdate makes with the selfupdate_e2e tag (selfupdate_e2e.go):
+// only that build can be pointed at another channel or verifier.
+// TestNormalBuildHasNoSelfUpdateTestHook holds this.
+var daemonTestHook func(*DaemonOptions)
+
 // NewDaemon builds a daemon's updater. A daemon that may not update itself
 // still gets one: it confirms a swap `reliant update` made and names how its
 // owner updates it (Advice).
 func NewDaemon(o DaemonOptions) (*Daemon, error) {
+	if daemonTestHook != nil {
+		daemonTestHook(&o)
+	}
 	log := o.Logger
 	if log == nil {
 		log = slog.Default()
@@ -132,6 +143,7 @@ func NewDaemon(o DaemonOptions) (*Daemon, error) {
 	d.channel = cfg.Channel
 	cfg.Drainer = drainerFunc(d.drain)
 	cfg.Shutdown = d.shutdown
+	cfg.Exec = hotswap.SwapExec // the running commands cross with it
 	updater, err := selfupdate.New(cfg)
 	if err != nil {
 		return nil, err

@@ -210,7 +210,7 @@ describe("Connectors: adding an account", () => {
     await screen.findByTestId("add-account:twilio");
     expect(screen.queryByTestId("add-account:gmail")).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole("searchbox"), "gmail");
-    expect(screen.getByTestId("unavailable-account:gmail")).toHaveTextContent("Not available on this deployment yet.");
+    expect(screen.getByTestId("unavailable-account:gmail")).toHaveTextContent("Not available to connect yet.");
     expect(screen.queryByRole("button", { name: "Connect Gmail" })).not.toBeInTheDocument();
   });
 

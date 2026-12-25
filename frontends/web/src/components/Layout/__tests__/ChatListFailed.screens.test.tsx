@@ -58,7 +58,7 @@ beforeEach(() => {
     mockTransport({
       "ProjectService.ListProjects": () => {
         if (projectsDown) throw new ConnectError("no", Code.PermissionDenied);
-        return { projects: [{ ...projectRow(project), tags: ["mobile"] }, projectRow({ id: "p2", name: "docs" })], total: 2 };
+        return { projects: [{ ...projectRow(project), tags: ["team:mobile"] }, projectRow({ id: "p2", name: "docs" })], total: 2 };
       },
       "ChatService.ListChats": (request) => {
         listed.push((request as { projectId?: string }).projectId ?? "");
@@ -112,7 +112,7 @@ describe("a chat list that could not be read", () => {
   ])("%s says so when a tag's projects could not be read, and Retry reads them again", async (_name, element, emptyText) => {
     down = false;
     projectsDown = true;
-    url.search = { tag: "mobile" };
+    url.search = { tag: "team:mobile" };
     // The project list is read only when signed in.
     useAuthStore.setState({ session: { access_token: "t" } as never });
     render(

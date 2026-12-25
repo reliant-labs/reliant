@@ -235,7 +235,7 @@ describe("IntegrationActionConfig", () => {
       getCatalogEntry.mockResolvedValue(catalogEntry([{ kind: ConnectionAuthKind.OAUTH2, available: false }]));
       renderConfig();
 
-      expect(await screen.findByText("GitHub can't be connected on this deployment yet.")).toBeInTheDocument();
+      expect(await screen.findByText("GitHub isn't available to connect yet.")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Connect GitHub/ })).not.toBeInTheDocument();
     });
 
