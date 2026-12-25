@@ -10,6 +10,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/reliant-labs/forge/pkg/observe"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
@@ -84,6 +85,7 @@ func NewRedriver(repo EventFireRepo, starter RedriveStarter, taskQueue string) *
 // RedriveOnce runs one pass. Every replica may run it concurrently: a start
 // names the event's fire id, so racing starts collapse into one execution.
 func (r *Redriver) RedriveOnce(ctx context.Context) error {
+	ctx = chatupdates.WithInboxBudget(ctx)
 	now := r.now()
 	var errs []error
 	// Every event this pass settles is a trigger.fire span of its own,

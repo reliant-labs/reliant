@@ -17,6 +17,8 @@ type AttentionUpdate struct {
 type AttentionResult struct {
 	Managed bool
 	Notify  bool
+	// Moved says the update changed the incident as its owner's Inbox shows it.
+	Moved bool
 }
 
 // AttentionIncident is an open episode. Recovering leases expire on reads,
