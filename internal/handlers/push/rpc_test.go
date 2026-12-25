@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -36,6 +37,8 @@ type fakes struct {
 	sender   *push.MockSender
 	channel  *push.MockChannel
 	sessions *push.MockSessions
+	settings *push.MockSettings
+	config   *configv1.NotificationsConfig
 }
 
 func newService(t *testing.T) (*push.Service, fakes) {
@@ -50,10 +53,13 @@ func newService(t *testing.T) (*push.Service, fakes) {
 		},
 		channel:  &push.MockChannel{},
 		sessions: &push.MockSessions{},
+		settings: &push.MockSettings{},
+		config:   &configv1.NotificationsConfig{Enabled: true},
 	}
 	return push.NewTestPush(t, push.WithPushDeps(push.Deps{
 		Logger: testkit.Logger(t), Config: &config.Config{},
 		Devices: f.devices, Sender: f.sender, Channel: f.channel, Sessions: f.sessions,
+		Settings: f.settings, Notifications: f.config,
 		Now: func() time.Time { return at },
 	})), f
 }
@@ -227,6 +233,32 @@ func TestSendTest(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, want, resp.Msg.GetOutcome(), status)
 	}
+}
+
+// The switch that stops all notifications stops a test too.
+func TestSendTest_SendingIsStopped(t *testing.T) {
+	t.Parallel()
+	svc, f := newService(t)
+	f.config.Enabled = false
+	_, err := svc.SendTestPush(person(), connect.NewRequest(&pb.SendTestPushRequest{DeviceId: "d1"}))
+	require.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+	require.Zero(t, f.devices.CallCount("ClaimPushTest")+f.channel.CallCount("SendToDevice"))
+}
+
+// A new device is where push that had none can send again; a failure to say so
+// costs a wait, not the device.
+func TestRegister_WakesPush(t *testing.T) {
+	t.Parallel()
+	svc, f := newService(t)
+	f.settings.WakeNotificationChannelFunc = func(_ context.Context, user, channel string, now time.Time) error {
+		require.Equal(t, "user-1", user)
+		require.Equal(t, string(notify.ChannelPush), channel)
+		require.Equal(t, at, now)
+		return errors.New("down")
+	}
+	_, err := svc.RegisterPushDevice(person(), connect.NewRequest(registration()))
+	require.NoError(t, err)
+	require.Equal(t, 1, f.settings.CallCount("WakeNotificationChannel"))
 }
 
 func TestSendTest_NotTheirsOrTooSoon(t *testing.T) {

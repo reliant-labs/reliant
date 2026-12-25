@@ -33,6 +33,9 @@ const (
 	NotificationChannel_NOTIFICATION_CHANNEL_UNSPECIFIED NotificationChannel = 0
 	// A direct message from the Reliant bot in Slack.
 	NotificationChannel_NOTIFICATION_CHANNEL_SLACK NotificationChannel = 1
+	// A push notification to every device the person registered (PushService). A
+	// server with no push key does not have this channel.
+	NotificationChannel_NOTIFICATION_CHANNEL_PUSH NotificationChannel = 2
 )
 
 // Enum value maps for NotificationChannel.
@@ -40,10 +43,12 @@ var (
 	NotificationChannel_name = map[int32]string{
 		0: "NOTIFICATION_CHANNEL_UNSPECIFIED",
 		1: "NOTIFICATION_CHANNEL_SLACK",
+		2: "NOTIFICATION_CHANNEL_PUSH",
 	}
 	NotificationChannel_value = map[string]int32{
 		"NOTIFICATION_CHANNEL_UNSPECIFIED": 0,
 		"NOTIFICATION_CHANNEL_SLACK":       1,
+		"NOTIFICATION_CHANNEL_PUSH":        2,
 	}
 )
 
@@ -259,8 +264,8 @@ type NotificationSettings struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Channel NotificationChannel    `protobuf:"varint,1,opt,name=channel,proto3,enum=reliant.v1.NotificationChannel" json:"channel,omitempty"`
 	Enabled bool                   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	// The saved connection to send with, for a channel that needs one. Required to
-	// turn it on.
+	// The saved connection to send with, for a channel that needs one (Slack).
+	// Required to turn it on.
 	ConnectionId string `protobuf:"bytes,3,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
 	// An agent is stopped until the person acts.
 	Blocked NotificationDelivery `protobuf:"varint,4,opt,name=blocked,proto3,enum=reliant.v1.NotificationDelivery" json:"blocked,omitempty"`
@@ -282,7 +287,7 @@ type NotificationSettings struct {
 	// When the daily summary is sent.
 	DigestMinute int32 `protobuf:"varint,13,opt,name=digest_minute,json=digestMinute,proto3" json:"digest_minute,omitempty"`
 	// Names the chat in messages. Off by default: a title can hold the start of
-	// the person's own first message.
+	// the person's own first message. A push notification never names one.
 	IncludeChatTitles bool `protobuf:"varint,14,opt,name=include_chat_titles,json=includeChatTitles,proto3" json:"include_chat_titles,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -918,10 +923,11 @@ const file_reliant_v1_notification_proto_rawDesc = "" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\achannel\"\x94\x01\n" +
 	"\x1cSendTestNotificationResponse\x129\n" +
 	"\aoutcome\x18\x01 \x01(\x0e2\x1f.reliant.v1.NotificationOutcomeR\aoutcome\x129\n" +
-	"\aproblem\x18\x02 \x01(\x0e2\x1f.reliant.v1.NotificationProblemR\aproblem*[\n" +
+	"\aproblem\x18\x02 \x01(\x0e2\x1f.reliant.v1.NotificationProblemR\aproblem*z\n" +
 	"\x13NotificationChannel\x12$\n" +
 	" NOTIFICATION_CHANNEL_UNSPECIFIED\x10\x00\x12\x1e\n" +
-	"\x1aNOTIFICATION_CHANNEL_SLACK\x10\x01*\x9d\x01\n" +
+	"\x1aNOTIFICATION_CHANNEL_SLACK\x10\x01\x12\x1d\n" +
+	"\x19NOTIFICATION_CHANNEL_PUSH\x10\x02*\x9d\x01\n" +
 	"\x14NotificationDelivery\x12%\n" +
 	"!NOTIFICATION_DELIVERY_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19NOTIFICATION_DELIVERY_OFF\x10\x01\x12\x1d\n" +

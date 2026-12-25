@@ -30,6 +30,9 @@ func (s *Service) SendTestPush(
 	if s.deps.Sender.PublicKey() == "" {
 		return nil, svcerr.Wrap(svcerr.FailedPrecondition("push notifications are not available on this server"))
 	}
+	if !s.deps.Notifications.GetEnabled() {
+		return nil, svcerr.Wrap(svcerr.FailedPrecondition("this server is not sending notifications right now"))
+	}
 	now := s.now().UTC()
 	d, found, err := s.deps.Devices.ClaimPushTest(ctx, userID, req.Msg.GetDeviceId(), now.Add(-testInterval), now)
 	if err != nil {

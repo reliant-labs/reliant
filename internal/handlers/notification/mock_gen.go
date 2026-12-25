@@ -251,6 +251,111 @@ func (m *MockConnections) ListOrgCalls() []MockConnectionsListOrgCall {
 // Compile-time check.
 var _ Connections = (*MockConnections)(nil)
 
+// forge:section MockPush
+// forge:hash=2dc5fb942441e0613bfc7ad3b847a911588c2e0c66d2fcc7ef802e8d2bb21e07
+
+// MockPush is a test mock for the Push interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockPush.<Method>Func not set" error.
+type MockPush struct {
+	contractkit.Recorder
+	AvailableFunc func() bool
+	HasDeviceFunc func(context.Context, string) (bool, error)
+	SendFunc      func(context.Context, notify.Recipient, notify.Message) error
+}
+
+// Available records the call and delegates to AvailableFunc when set.
+func (m *MockPush) Available() bool {
+	m.Recorder.Record("Available")
+	if m.AvailableFunc != nil {
+		return m.AvailableFunc()
+	}
+	return false
+}
+
+// HasDevice records the call and delegates to HasDeviceFunc when set.
+func (m *MockPush) HasDevice(ctx context.Context, userID string) (bool, error) {
+	m.Recorder.Record("HasDevice", ctx, userID)
+	if m.HasDeviceFunc != nil {
+		return m.HasDeviceFunc(ctx, userID)
+	}
+	return false, contractkit.MockNotSet("MockPush", "HasDevice")
+}
+
+// Send records the call and delegates to SendFunc when set.
+func (m *MockPush) Send(ctx context.Context, to notify.Recipient, p2 notify.Message) error {
+	m.Recorder.Record("Send", ctx, to, p2)
+	if m.SendFunc != nil {
+		return m.SendFunc(ctx, to, p2)
+	}
+	return contractkit.MockNotSet("MockPush", "Send")
+}
+
+// MockPushAvailableCall is one recorded call of MockPush.Available, one
+// field per parameter.
+type MockPushAvailableCall struct {
+}
+
+// AvailableCalls returns every recorded Available call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Available").
+func (m *MockPush) AvailableCalls() []MockPushAvailableCall {
+	var out []MockPushAvailableCall
+	for range m.Recorder.Calls("Available") {
+		var r MockPushAvailableCall
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPushHasDeviceCall is one recorded call of MockPush.HasDevice, one
+// field per parameter.
+type MockPushHasDeviceCall struct {
+	Ctx    context.Context
+	UserID string
+}
+
+// HasDeviceCalls returns every recorded HasDevice call, oldest first, with
+// its arguments typed. It reads the same log as Calls("HasDevice").
+func (m *MockPush) HasDeviceCalls() []MockPushHasDeviceCall {
+	var out []MockPushHasDeviceCall
+	for _, c := range m.Recorder.Calls("HasDevice") {
+		var r MockPushHasDeviceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPushSendCall is one recorded call of MockPush.Send, one
+// field per parameter.
+type MockPushSendCall struct {
+	Ctx context.Context
+	To  notify.Recipient
+	M   notify.Message
+}
+
+// SendCalls returns every recorded Send call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Send").
+func (m *MockPush) SendCalls() []MockPushSendCall {
+	var out []MockPushSendCall
+	for _, c := range m.Recorder.Calls("Send") {
+		var r MockPushSendCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.To, _ = c.Args[1].(notify.Recipient)
+		r.M, _ = c.Args[2].(notify.Message)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Push = (*MockPush)(nil)
+
 // forge:section MockSlack
 // forge:hash=a4268aa2e92f4322067e0c078d5561fa25b7ca1de6a37f6abee4e180bd54d90f
 
