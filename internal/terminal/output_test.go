@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
@@ -102,6 +103,31 @@ func TestAProcessLeftBehindDoesNotKeepTheSession(t *testing.T) {
 	typeLine(t, m, s, "trap '' HUP; sleep 30 & exit 4")
 	require.NoError(t, testkit.Receive(t, "the end of the session", on.ended))
 	require.Equal(t, 4, s.ExitCode())
+}
+
+// The limit on reading after the exit counts waiting for output, not for the
+// subscriber: one whose stream is slow gets all that is left too.
+func TestASlowSubscriberGetsTheOutputLeftAtTheExit(t *testing.T) {
+	if !stoppableReads {
+		t.Skip("a session is closed exitDrain after the exit here")
+	}
+	m, s := startSession(t)
+	const last = 1000 // more than one read takes, less than the terminal holds
+	typeLine(t, m, s, fmt.Sprintf("stty -echo; PS1=; i=0; while [ $i -lt %d ]; do i=$((i+1)); echo n$i; done; exit 0", last))
+	testkit.Receive(t, "the shell's exit", s.exited)
+
+	on := newScreen()
+	_, err := m.Subscribe(s.ID, func(b []byte) error {
+		if on.String() == "" {
+			<-time.After(exitDrain + exitDrain/10)
+		}
+		return on.send(b)
+	}, on.over)
+	require.NoError(t, err)
+	require.NoError(t, testkit.Receive(t, "the end of the session", on.ended))
+	got := on.String()
+	require.True(t, strings.HasSuffix(got, numbers(1, last)), "output lost; its end: %q", got[max(0, len(got)-200):])
+	require.Greater(t, on.chunks, 1, "it came in one read, which does not show the limit")
 }
 
 // A subscriber that is stopped, or whose stream refuses a chunk, costs nothing:
