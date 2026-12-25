@@ -58,7 +58,7 @@ const firstTokenTimeoutSummary = "Reliant stopped this model call because no out
 // isFirstTokenTimeout reports whether Reliant's own first-token limit ended
 // the call.
 func isFirstTokenTimeout(errLower string) bool {
-	return strings.Contains(errLower, drivererrors.StreamFirstTokenTimeoutText)
+	return strings.Contains(errLower, drivererrors.StreamNoOutputTimeoutText)
 }
 
 // networkFailureSummary is what we tell a user whose transport never reached the

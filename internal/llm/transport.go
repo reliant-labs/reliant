@@ -413,7 +413,7 @@ func StreamProgressTimeout() time.Duration {
 //
 // The chat shows its own sentence for it (runtime.firstTokenTimeoutSummary):
 // the limit is ours, so the text must not blame the provider.
-var ErrStreamFirstTokenTimeout = errors.New(drivererrors.StreamFirstTokenTimeoutText + ": no output token before the first-token deadline")
+var ErrStreamFirstTokenTimeout = errors.New(drivererrors.StreamNoOutputTimeoutText + ": no output token before the first-token deadline")
 
 // DefaultStreamFirstTokenTimeout bounds how long a request may run before its
 // first output token.
