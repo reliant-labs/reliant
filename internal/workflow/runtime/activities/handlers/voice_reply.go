@@ -192,7 +192,13 @@ func (v *VoiceReplier) reply(ctx context.Context, req VoiceReplyRequest, emit fu
 		}
 
 		var limit *types.UsageLimitFailure
-		if errors.As(err, &limit) && !spoke {
+		switch limited := errors.As(err, &limit); {
+		case limited && spoke:
+			// This reply ends here, and the fallback serves the next one:
+			// voiceFailure reads it to tell a call that goes on from one that
+			// cannot.
+			limit.Facts.FallbackModel = v.fallbackModel(ctx, spec, limit.Facts)
+		case limited:
 			// What a chat does on a limit: another account of the provider,
 			// else the person's fallback, else wait.
 			if limit.Facts.AlternativeAccount && switches < voiceMaxAccountSwitches {

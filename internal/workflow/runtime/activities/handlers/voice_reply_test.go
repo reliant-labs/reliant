@@ -181,6 +181,8 @@ func TestVoiceReply_LedgerIdentity(t *testing.T) {
 // here.
 func TestVoiceReply_SaysWhenCreditsServe(t *testing.T) {
 	reliantFirst := map[string]string{modelprefs.ProviderPreferenceKey: `{"providers":["reliant"]}`}
+	// A call reaches no local model, so a preference for one gives way.
+	localModerate := map[string]string{modelprefs.KeyPrefix + voiceReplyTag: `{"model_id":"qwen3:latest@local"}`}
 	for name, tc := range map[string]struct {
 		accounts    []models.AccountConfig
 		settings    map[string]string
@@ -190,6 +192,7 @@ func TestVoiceReply_SaysWhenCreditsServe(t *testing.T) {
 		"Reliant is their default":       {accounts: []models.AccountConfig{voiceClaude(), managedAccount()}, settings: reliantFirst},
 		"the tier ranks Reliant's first": {accounts: []models.AccountConfig{voiceCodex(), managedAccount()}},
 		"a token for credits only":       {accounts: []models.AccountConfig{voiceClaude(), managedAccount()}, creditsOnly: true},
+		"credits only, local preferred":  {accounts: []models.AccountConfig{managedAccount()}, settings: localModerate, creditsOnly: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			withAvailableDrivers(t, driversWith(tc.accounts...))
@@ -294,6 +297,28 @@ func TestVoiceReply_LimitFollowsTheCallersPolicy(t *testing.T) {
 			assert.Equal(t, tc.last, last)
 			assert.Equal(t, tc.called, env.called)
 			assert.Equal(t, []string{"a"}, env.recorder.benched, "the next reply does not meet the limit again")
+		})
+	}
+}
+
+// A limit met after part of the reply was spoken ends that reply. The call
+// hears "limited" only when nothing can serve the next one.
+func TestVoiceReply_LimitAfterSpeakingKeepsTheFallbackForTheNextReply(t *testing.T) {
+	spoken := llm.DriverEvent{Type: llm.EventContentDelta, Content: "Two chats "}
+	for name, tc := range map[string]struct {
+		settings map[string]string
+		code     string
+	}{
+		"a fallback": {map[string]string{launch.ProviderPolicyDefaultsKey: `{"claude":{"on_limit":"fallback","fallback_model":"gpt-6.1-terra@codex"}}`}, VoiceFailInterrupted},
+		"wait":       {nil, VoiceFailLimited},
+	} {
+		t.Run(name, func(t *testing.T) {
+			withAvailableDrivers(t, driversWith(voiceClaude(), voiceCodex()))
+			env := newVoiceEnv(t, tc.settings, map[string]voiceScript{"a": fails(sevenDayLimit(time.Now().Add(time.Hour)), spoken), "cx": says("Hi.")})
+			text, last, _ := env.reply(t, voiceRequest())
+			assert.Equal(t, "Two chats ", text, "nothing is repeated on the fallback")
+			assert.Equal(t, VoiceReplyEvent{Type: "error", Code: tc.code, ProviderName: models.ProviderDisplayName("claude")}, last)
+			assert.Equal(t, []string{"a"}, env.called)
 		})
 	}
 }
