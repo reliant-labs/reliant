@@ -572,14 +572,19 @@ ON CONFLICT (org_id, app_name) DO UPDATE SET hosted_app_id = EXCLUDED.hosted_app
 }
 
 // insertAppLinkIfAbsent writes the app's link (with no app id: the v1 route
-// has none) unless one stands.
-func insertAppLinkIfAbsent(ctx context.Context, db orm.Context, orgID, appName, projectID, by string, created bool) error {
-	if _, err := db.Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project)
+// has none) unless one stands, and reports whether it wrote it.
+func insertAppLinkIfAbsent(ctx context.Context, db orm.Context, orgID, appName, projectID, by string, created bool) (bool, error) {
+	res, err := db.Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project)
 VALUES (?0, ?1, ?2, ?3, ?4) ON CONFLICT (org_id, app_name) DO NOTHING`,
-		orgID, appName, projectID, by, created).Exec(ctx); err != nil {
-		return fmt.Errorf("link the app to its project: %w", err)
+		orgID, appName, projectID, by, created).Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("link the app to its project: %w", err)
 	}
-	return nil
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("link the app to its project: %w", err)
+	}
+	return n > 0, nil
 }
 
 // projectOwnRepoID is the project's own repository (ownRepoLateral); "" when

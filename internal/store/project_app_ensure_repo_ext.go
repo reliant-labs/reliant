@@ -192,7 +192,10 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 			if !own {
 				return nil
 			}
-			if err := insertAppLinkIfAbsent(ctx, db, in.OrgID, in.AppName, c.ProjectID, AppLinkedByRemote, false); err != nil {
+			// A link that already stood carries no hide: the person may have
+			// shown the project since.
+			linked, err := insertAppLinkIfAbsent(ctx, db, in.OrgID, in.AppName, c.ProjectID, AppLinkedByRemote, false)
+			if err != nil || !linked {
 				return err
 			}
 			return carryHiddenAppToProject(ctx, db, in.OrgID, in.AppName, c.ProjectID, false)
@@ -203,7 +206,8 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 			return err
 		}
 		out = EnsureProjectForAppResult{ProjectID: projectID, Created: true}
-		if err := insertAppLinkIfAbsent(ctx, db, in.OrgID, in.AppName, projectID, AppLinkedByCreated, true); err != nil {
+		linked, err := insertAppLinkIfAbsent(ctx, db, in.OrgID, in.AppName, projectID, AppLinkedByCreated, true)
+		if err != nil || !linked {
 			return err
 		}
 		return carryHiddenAppToProject(ctx, db, in.OrgID, in.AppName, projectID, true)

@@ -126,6 +126,48 @@ func TestEnsureProjectForApp_CreatedProjectInheritsHide(t *testing.T) {
 	assert.Equal(t, []string{"app:blog", res.ProjectID}, w.hiddenIn(linkOwner, linkOrg))
 }
 
+// The next v1 deploy of an app finds its link standing, and does not hide a
+// project the person has shown again.
+func TestEnsureProjectForApp_RepeatDoesNotReHide(t *testing.T) {
+	w := newLinkWorld(t)
+	w.sidebar(linkOwner, `{"org-a":{"hidden":["app:blog"]}}`)
+	in := store.EnsureProjectForAppInput{OrgID: linkOrg, UserID: linkOwner, AppName: "blog", Remote: "github.com/acme/blog"}
+	first, err := store.EnsureProjectForApp(context.Background(), w.env.ORM, in)
+	require.NoError(t, err)
+	require.Equal(t, []string{"app:blog", first.ProjectID}, w.hiddenIn(linkOwner, linkOrg))
+	w.exec(`UPDATE settings SET value = '{"org-a":{"hidden":["app:blog"]}}' WHERE user_id = $1`, linkOwner)
+
+	again, err := store.EnsureProjectForApp(context.Background(), w.env.ORM, in)
+	require.NoError(t, err)
+	require.Equal(t, store.EnsureProjectForAppResult{ProjectID: first.ProjectID}, again)
+	assert.Equal(t, []string{"app:blog"}, w.hiddenIn(linkOwner, linkOrg))
+}
+
+// An app that is linked to one project hides no other project that a v1
+// deploy from another remote finds or creates.
+func TestEnsureProjectForApp_LinkedElsewhereCarriesNoHide(t *testing.T) {
+	w := newLinkWorld(t)
+	blog := w.linkApp(store.LinkAppToProjectInput{OrgID: linkOrg, AppID: "app-blog", AppName: "blog", OwnerUserID: linkOwner,
+		Remote: "github.com/acme/blog"})
+	require.Equal(t, store.AppLinkCreated, blog.Outcome)
+	cart := w.linkApp(store.LinkAppToProjectInput{OrgID: linkOrg, AppID: "app-cart", AppName: "cart", OwnerUserID: linkOwner,
+		Remote: "github.com/acme/cart"})
+	require.Equal(t, store.AppLinkCreated, cart.Outcome)
+	w.sidebar(linkOwner, `{"org-a":{"hidden":["app:cart"]}}`)
+
+	found, err := store.EnsureProjectForApp(context.Background(), w.env.ORM, store.EnsureProjectForAppInput{
+		OrgID: linkOrg, UserID: linkOwner, AppName: "cart", Remote: "github.com/acme/blog"})
+	require.NoError(t, err)
+	require.Equal(t, store.EnsureProjectForAppResult{ProjectID: blog.ProjectID}, found)
+	created, err := store.EnsureProjectForApp(context.Background(), w.env.ORM, store.EnsureProjectForAppInput{
+		OrgID: linkOrg, UserID: linkOwner, AppName: "cart", Remote: "github.com/acme/cart-next"})
+	require.NoError(t, err)
+	require.True(t, created.Created)
+
+	assert.Equal(t, []string{"app:cart"}, w.hiddenIn(linkOwner, linkOrg))
+	assert.Equal(t, cart.ProjectID, w.link("cart").ProjectID, "the app's link stays where it was")
+}
+
 // A setting that is not the expected shape is left as it was and never fails
 // the link.
 func TestLinkAppToProject_UnreadableSettingIsLeftAlone(t *testing.T) {
