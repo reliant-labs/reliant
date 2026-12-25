@@ -700,6 +700,8 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		SecretExecResolver: g.SecretExecResolver(),
 		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
 		Publisher:          g.UpdatePublisher(),
+		WaitGitHub:         g.WaitReader(),
+		WaitLimits:         WaitLimits(g.WorkerConfig),
 	})
 }
 
