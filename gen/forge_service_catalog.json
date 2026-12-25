@@ -11518,6 +11518,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.Chat"
+            },
+            {
+              "Name": "start_error",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "CancelQueuedAgentMessageRequest": [
@@ -13016,6 +13021,11 @@
               "name": "chat",
               "kind": "message",
               "type_name": "reliant.v1.Chat"
+            },
+            {
+              "name": "start_error",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.BranchInfo": [

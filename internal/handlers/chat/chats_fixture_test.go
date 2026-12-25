@@ -208,6 +208,10 @@ func (b *boundReads) SetChatPausedForMachine(context.Context, string, bool) (boo
 	return false, fmt.Errorf("chat fixture: SetChatPausedForMachine not programmed")
 }
 
+func (b *boundReads) FindNoMachineBranch(context.Context, string, []string) (string, error) {
+	return "", fmt.Errorf("chat fixture: FindNoMachineBranch not programmed")
+}
+
 func (b *boundReads) UpdateChatActiveDaemon(context.Context, string, *string) error {
 	return fmt.Errorf("chat fixture: UpdateChatActiveDaemon not programmed")
 }
@@ -236,6 +240,10 @@ func BindChatReads[R any](repo R, view func(context.Context, string) (*db.Chat, 
 // MockChatReads answers every read as not programmed, so an unprogrammed fixture
 // is loud.
 type MockChatReads struct{}
+
+func (*MockChatReads) FindNoMachineBranch(context.Context, string, []string) (string, error) {
+	return "", fmt.Errorf("chat fixture: FindNoMachineBranch not programmed")
+}
 
 func (*MockChatReads) SetChatPausedForMachine(context.Context, string, bool) (bool, error) {
 	return false, fmt.Errorf("chat fixture: SetChatPausedForMachine not programmed")

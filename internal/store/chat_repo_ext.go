@@ -45,6 +45,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/crud"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -691,6 +692,33 @@ WHERE id = $2
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+// findNoMachineBranchSQL is the oldest live chat of ?1 with no machine whose
+// root thread forks another thread at one of the messages ?0.
+const findNoMachineBranchSQL = `
+SELECT c.id
+FROM threads t
+JOIN chats c ON c.id = t.chat_id AND c.workflow_id = t.id
+WHERE t.fork_at_message_id = ANY(?0::text[])
+  AND c.user_id = ?1
+  AND c.no_machine
+  AND c.state IS DISTINCT FROM ?2
+ORDER BY c.created_at, c.id
+LIMIT 1`
+
+// FindNoMachineBranch returns the id of userID's branch with no machine forked
+// at one of forkPointIDs, "" when there is none. An archived branch does not
+// count: its owner put it away.
+func FindNoMachineBranch(ctx context.Context, db orm.Context, userID string, forkPointIDs []string) (string, error) {
+	var ids []string
+	if err := db.Bun().NewRaw(findNoMachineBranchSQL, pgdialect.Array(forkPointIDs), userID, core.ChatStateArchived).Scan(ctx, &ids); err != nil {
+		return "", fmt.Errorf("failed to find the chat's branch with no machine: %w", err)
+	}
+	if len(ids) == 0 {
+		return "", nil
+	}
+	return ids[0], nil
 }
 
 // setChatQueuedForMachineSQL sets or clears the queued-for-machine marker,
