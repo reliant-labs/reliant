@@ -386,7 +386,7 @@ func TestContinueAsNewWaits_RootWaitsDue(t *testing.T) {
 	assert.False(t, tracker.spawnWaitsDue(), "nobody can hand off")
 
 	alone := &ChildWorkflowTracker{handoffCapable: 1, handoffRequested: true}
-	assert.True(t, alone.rootWaitsDue(), "with no live spawn only the root holds the handoff")
+	assert.False(t, alone.rootWaitsDue(), "with no live spawn nobody is idle: the wait is not worth a turn to cut")
 }
 
 // ── Histories recorded before the release existed ────────────────────────────
@@ -440,12 +440,22 @@ func TestContinueAsNewWaits_InFlightRunReleasesOnDeploy(t *testing.T) {
 	replayer := worker.NewWorkflowReplayer()
 	replayer.RegisterWorkflowWithOptions(waitProbe(true), workflow.RegisterOptions{Name: waitProbeName})
 
+	// parked blocks until the run's first workflow task has completed: the
+	// batch is then in flight in its history, which signals sent any earlier
+	// could race.
+	parked := func(run client.WorkflowRun) {
+		require.Eventually(t, func() bool {
+			return closeEvent(s.history(run.GetID(), run.GetRunID())) == enumspb.EVENT_TYPE_WORKFLOW_TASK_COMPLETED
+		}, 30*time.Second, 50*time.Millisecond)
+	}
+
 	old := startWorker(false)
 	ctx := context.Background()
 	finished, err := s.client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID: "wait-release-finished", TaskQueue: queue, WorkflowExecutionTimeout: time.Minute,
 	}, waitProbeName)
 	require.NoError(t, err)
+	parked(finished)
 	for _, signal := range []string{"poke", "done"} {
 		require.NoError(t, s.client.SignalWorkflow(ctx, finished.GetID(), finished.GetRunID(), signal, nil))
 	}
@@ -456,9 +466,7 @@ func TestContinueAsNewWaits_InFlightRunReleasesOnDeploy(t *testing.T) {
 		ID: "wait-release-deploy", TaskQueue: queue, WorkflowExecutionTimeout: time.Minute,
 	}, waitProbeName)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool {
-		return closeEvent(s.history(run.GetID(), run.GetRunID())) == enumspb.EVENT_TYPE_WORKFLOW_TASK_COMPLETED
-	}, 30*time.Second, 50*time.Millisecond)
+	parked(run)
 	old.Stop()
 
 	upgraded := startWorker(true)
