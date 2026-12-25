@@ -50,9 +50,6 @@ const (
 	// TriggerServiceDeleteTriggerProcedure is the fully-qualified name of the TriggerService's
 	// DeleteTrigger RPC.
 	TriggerServiceDeleteTriggerProcedure = "/reliant.v1.TriggerService/DeleteTrigger"
-	// TriggerServiceChooseDailyBriefProcedure is the fully-qualified name of the TriggerService's
-	// ChooseDailyBrief RPC.
-	TriggerServiceChooseDailyBriefProcedure = "/reliant.v1.TriggerService/ChooseDailyBrief"
 	// TriggerServiceSetTriggerEnabledProcedure is the fully-qualified name of the TriggerService's
 	// SetTriggerEnabled RPC.
 	TriggerServiceSetTriggerEnabledProcedure = "/reliant.v1.TriggerService/SetTriggerEnabled"
@@ -118,12 +115,6 @@ type TriggerServiceClient interface {
 	// survives, with trigger_id cleared — the runs it started still exist.
 	// forge:custom — also removes the schedule and releases the trigger's automation credential
 	DeleteTrigger(context.Context, *connect.Request[v1.DeleteTriggerRequest]) (*connect.Response[v1.DeleteTriggerResponse], error)
-	// ChooseDailyBrief is the compatibility entry point for released clients.
-	// Deprecated: use workflow activations and their enabled state instead.
-	// forge:custom — translates a legacy brief choice to an activation/default decision
-	//
-	// Deprecated: do not use.
-	ChooseDailyBrief(context.Context, *connect.Request[v1.ChooseDailyBriefRequest]) (*connect.Response[v1.ChooseDailyBriefResponse], error)
 	// SetTriggerEnabled pauses or resumes a trigger. Disabling pauses the
 	// schedule rather than deleting it, so re-enabling needs no re-derivation.
 	SetTriggerEnabled(context.Context, *connect.Request[v1.SetTriggerEnabledRequest]) (*connect.Response[v1.SetTriggerEnabledResponse], error)
@@ -279,12 +270,6 @@ func NewTriggerServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(triggerServiceMethods.ByName("DeleteTrigger")),
 			connect.WithClientOptions(opts...),
 		),
-		chooseDailyBrief: connect.NewClient[v1.ChooseDailyBriefRequest, v1.ChooseDailyBriefResponse](
-			httpClient,
-			baseURL+TriggerServiceChooseDailyBriefProcedure,
-			connect.WithSchema(triggerServiceMethods.ByName("ChooseDailyBrief")),
-			connect.WithClientOptions(opts...),
-		),
 		setTriggerEnabled: connect.NewClient[v1.SetTriggerEnabledRequest, v1.SetTriggerEnabledResponse](
 			httpClient,
 			baseURL+TriggerServiceSetTriggerEnabledProcedure,
@@ -386,7 +371,6 @@ type triggerServiceClient struct {
 	listTriggers          *connect.Client[v1.ListTriggersRequest, v1.ListTriggersResponse]
 	updateTrigger         *connect.Client[v1.UpdateTriggerRequest, v1.UpdateTriggerResponse]
 	deleteTrigger         *connect.Client[v1.DeleteTriggerRequest, v1.DeleteTriggerResponse]
-	chooseDailyBrief      *connect.Client[v1.ChooseDailyBriefRequest, v1.ChooseDailyBriefResponse]
 	setTriggerEnabled     *connect.Client[v1.SetTriggerEnabledRequest, v1.SetTriggerEnabledResponse]
 	fireTrigger           *connect.Client[v1.FireTriggerRequest, v1.FireTriggerResponse]
 	listTriggerEvents     *connect.Client[v1.ListTriggerEventsRequest, v1.ListTriggerEventsResponse]
@@ -426,13 +410,6 @@ func (c *triggerServiceClient) UpdateTrigger(ctx context.Context, req *connect.R
 // DeleteTrigger calls reliant.v1.TriggerService.DeleteTrigger.
 func (c *triggerServiceClient) DeleteTrigger(ctx context.Context, req *connect.Request[v1.DeleteTriggerRequest]) (*connect.Response[v1.DeleteTriggerResponse], error) {
 	return c.deleteTrigger.CallUnary(ctx, req)
-}
-
-// ChooseDailyBrief calls reliant.v1.TriggerService.ChooseDailyBrief.
-//
-// Deprecated: do not use.
-func (c *triggerServiceClient) ChooseDailyBrief(ctx context.Context, req *connect.Request[v1.ChooseDailyBriefRequest]) (*connect.Response[v1.ChooseDailyBriefResponse], error) {
-	return c.chooseDailyBrief.CallUnary(ctx, req)
 }
 
 // SetTriggerEnabled calls reliant.v1.TriggerService.SetTriggerEnabled.
@@ -526,12 +503,6 @@ type TriggerServiceHandler interface {
 	// survives, with trigger_id cleared — the runs it started still exist.
 	// forge:custom — also removes the schedule and releases the trigger's automation credential
 	DeleteTrigger(context.Context, *connect.Request[v1.DeleteTriggerRequest]) (*connect.Response[v1.DeleteTriggerResponse], error)
-	// ChooseDailyBrief is the compatibility entry point for released clients.
-	// Deprecated: use workflow activations and their enabled state instead.
-	// forge:custom — translates a legacy brief choice to an activation/default decision
-	//
-	// Deprecated: do not use.
-	ChooseDailyBrief(context.Context, *connect.Request[v1.ChooseDailyBriefRequest]) (*connect.Response[v1.ChooseDailyBriefResponse], error)
 	// SetTriggerEnabled pauses or resumes a trigger. Disabling pauses the
 	// schedule rather than deleting it, so re-enabling needs no re-derivation.
 	SetTriggerEnabled(context.Context, *connect.Request[v1.SetTriggerEnabledRequest]) (*connect.Response[v1.SetTriggerEnabledResponse], error)
@@ -683,12 +654,6 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 		connect.WithSchema(triggerServiceMethods.ByName("DeleteTrigger")),
 		connect.WithHandlerOptions(opts...),
 	)
-	triggerServiceChooseDailyBriefHandler := connect.NewUnaryHandler(
-		TriggerServiceChooseDailyBriefProcedure,
-		svc.ChooseDailyBrief,
-		connect.WithSchema(triggerServiceMethods.ByName("ChooseDailyBrief")),
-		connect.WithHandlerOptions(opts...),
-	)
 	triggerServiceSetTriggerEnabledHandler := connect.NewUnaryHandler(
 		TriggerServiceSetTriggerEnabledProcedure,
 		svc.SetTriggerEnabled,
@@ -792,8 +757,6 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 			triggerServiceUpdateTriggerHandler.ServeHTTP(w, r)
 		case TriggerServiceDeleteTriggerProcedure:
 			triggerServiceDeleteTriggerHandler.ServeHTTP(w, r)
-		case TriggerServiceChooseDailyBriefProcedure:
-			triggerServiceChooseDailyBriefHandler.ServeHTTP(w, r)
 		case TriggerServiceSetTriggerEnabledProcedure:
 			triggerServiceSetTriggerEnabledHandler.ServeHTTP(w, r)
 		case TriggerServiceFireTriggerProcedure:
@@ -849,10 +812,6 @@ func (UnimplementedTriggerServiceHandler) UpdateTrigger(context.Context, *connec
 
 func (UnimplementedTriggerServiceHandler) DeleteTrigger(context.Context, *connect.Request[v1.DeleteTriggerRequest]) (*connect.Response[v1.DeleteTriggerResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.DeleteTrigger is not implemented"))
-}
-
-func (UnimplementedTriggerServiceHandler) ChooseDailyBrief(context.Context, *connect.Request[v1.ChooseDailyBriefRequest]) (*connect.Response[v1.ChooseDailyBriefResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.ChooseDailyBrief is not implemented"))
 }
 
 func (UnimplementedTriggerServiceHandler) SetTriggerEnabled(context.Context, *connect.Request[v1.SetTriggerEnabledRequest]) (*connect.Response[v1.SetTriggerEnabledResponse], error) {
