@@ -353,6 +353,8 @@ ci:
               reason: MPL-2.0, imported unmodified (artifact fetching)
             - module: github.com/hashicorp/aws-sdk-go-base/v2
               reason: MPL-2.0, imported unmodified, transitive of go-getter
+            - module: github.com/hashicorp/yamux
+              reason: MPL-2.0, imported unmodified (preview tunnel stream multiplexing)
             - module: github.com/cyphar/filepath-securejoin
               reason: >-
                 Dual-licensed per file (`SPDX-License-Identifier: BSD-3-Clause
