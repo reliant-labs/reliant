@@ -116,24 +116,35 @@ WHERE state = 'sending' AND created_at < ?0 RETURNING id`, before, now).Scan(ctx
 }
 
 // NotificationHistories is, by org, what the channel last sent userID, or may
-// have sent.
+// have sent, and when the org's policy last refused it.
 func NotificationHistories(ctx context.Context, db orm.Context, userID, channel string) (map[string]core.NotificationHistory, error) {
 	var rows []struct {
-		OrgID string    `bun:"org_id"`
-		At    time.Time `bun:"at"`
-		Day   string    `bun:"day"`
+		OrgID   string     `bun:"org_id"`
+		At      *time.Time `bun:"at"`
+		Day     string     `bun:"day"`
+		Refused *time.Time `bun:"refused"`
 	}
 	err := db.Bun().NewRaw(`
-SELECT org_id, max(created_at) AS at, COALESCE(to_char(max(digest_day), 'YYYY-MM-DD'), '') AS day
+SELECT org_id,
+    max(created_at) FILTER (WHERE state <> 'not_sent') AS at,
+    COALESCE(to_char(max(digest_day) FILTER (WHERE state <> 'not_sent'), 'YYYY-MM-DD'), '') AS day,
+    max(created_at) FILTER (WHERE state = 'not_sent' AND problem = 'not_allowed') AS refused
 FROM notification_messages
-WHERE user_id = ?0 AND channel = ?1 AND state <> 'not_sent'
+WHERE user_id = ?0 AND channel = ?1
 GROUP BY org_id`, userID, channel).Scan(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read a notification channel's history: %w", err)
 	}
 	out := make(map[string]core.NotificationHistory, len(rows))
 	for _, r := range rows {
-		out[r.OrgID] = core.NotificationHistory{LastMessageAt: r.At, LastDigestDay: r.Day}
+		h := core.NotificationHistory{LastDigestDay: r.Day}
+		if r.At != nil {
+			h.LastMessageAt = *r.At
+		}
+		if r.Refused != nil {
+			h.RefusedAt = *r.Refused
+		}
+		out[r.OrgID] = h
 	}
 	return out, nil
 }

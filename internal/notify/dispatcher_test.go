@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -394,6 +395,84 @@ func TestPass_ChangedSettingsWin(t *testing.T) {
 	assert.Equal(t, 1, w.pass(d, 3*time.Minute))
 	assert.Len(t, w.channel.sent, 1, "the second org's message was not claimed")
 	assert.Zero(t, w.pass(d, time.Hour))
+}
+
+// One org's policy refuses Slack: it waits an hour, and the others are served.
+func TestPass_AnOrgThatRefusesHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	allowed := false
+	d := w.server(&policyChannel{fakeChannel: w.channel, refuses: func(orgID string) bool { return orgID == "acme" && !allowed }})
+	w.save(w.settings())
+	w.pass(d, 0)
+	problem := func() string {
+		s, err := store.GetNotificationChannelSettings(t.Context(), w.env.ORM, "ada", "slack")
+		require.NoError(t, err)
+		return s.Problem
+	}
+
+	w.open = []notify.OpenItem{w.approval("1", "acme"), w.approval("2", "globex")}
+	w.pass(d, time.Minute)
+	assert.Equal(t, 1, w.pass(d, 3*time.Minute))
+	require.Len(t, w.channel.sent, 1)
+	assert.Equal(t, "globex", w.channel.sent[0].OrgID)
+	assert.Equal(t, string(notify.ProblemNotAllowed), problem(), "shown although the other org's went out")
+
+	w.open = append(w.open, w.approval("3", "globex"))
+	w.pass(d, 10*time.Minute)
+	assert.Equal(t, 1, w.pass(d, 10*time.Minute))
+	assert.Equal(t, "globex", w.channel.sent[1].OrgID)
+	assert.Equal(t, string(notify.ProblemNotAllowed), problem())
+
+	allowed = true
+	assert.Equal(t, 1, w.pass(d, time.Hour), "asked again after an hour")
+	assert.Equal(t, "acme", w.channel.sent[2].OrgID)
+	assert.Empty(t, problem())
+}
+
+// policyChannel refuses an org's messages, as its integrations policy does.
+type policyChannel struct {
+	*fakeChannel
+	refuses func(orgID string) bool
+}
+
+func (c *policyChannel) Send(ctx context.Context, to notify.Recipient, m notify.Message) error {
+	if c.refuses(m.OrgID) {
+		return &notify.NotSent{Problem: notify.ProblemNotAllowed}
+	}
+	return c.fakeChannel.Send(ctx, to, m)
+}
+
+// Of several requests for a test, one sends it.
+func TestClaimNotificationTest(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.save(w.settings())
+	s, err := store.GetNotificationChannelSettings(t.Context(), w.env.ORM, "ada", "slack")
+	require.NoError(t, err)
+	claim := func(after time.Duration) bool {
+		now := w.now.Add(after)
+		ok, err := store.ClaimNotificationTest(context.Background(), w.env.ORM, s, now.Add(-10*time.Second), now)
+		assert.NoError(t, err)
+		return ok
+	}
+	var won atomic.Int32
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if claim(0) {
+				won.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	assert.EqualValues(t, 1, won.Load())
+	assert.False(t, claim(9*time.Second))
+	assert.True(t, claim(10*time.Second))
+
+	w.now = w.now.Add(time.Minute)
+	w.save(w.settings())
+	assert.False(t, claim(time.Hour), "the settings changed since they were read")
 }
 
 func TestPass_AnOrgsConnectionCarriesOnlyItsItems(t *testing.T) {
