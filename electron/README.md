@@ -67,7 +67,8 @@ The Electron app automatically handles port allocation, backend URL configuratio
 
 The Electron app ships the same Go binary (`./cmd/reliant/`) as both the
 embedded backend (spawned by the GUI) and the `reliant` CLI users invoke from
-a terminal. There is only one copy on disk per architecture; the CLI is either
+a terminal. Each installer carries only its own architecture's backend
+(`build/one-backend.js` removes the other before signing); the CLI is either
 a symlink to it (macOS/Linux) or a stable copy of it (Windows, where symlinks
 need admin).
 
