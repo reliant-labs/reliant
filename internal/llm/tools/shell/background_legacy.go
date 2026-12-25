@@ -2,6 +2,7 @@
 package shell
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -227,8 +228,8 @@ func reapAdopted(proc *os.Process) func() error {
 // already exited and been reaped here: there is nothing to hand off or stop.
 // One this image is reaping that does not end within KillGraceTimeout (its
 // exit could not be seen without reaping it, so it may still run) is stopped
-// instead, and so is one whose handoff cannot be journaled, since the next
-// image could not adopt it.
+// instead, and so is one whose handoff cannot be journaled in that time, since
+// the next image could not adopt it.
 func (m *BackgroundManager) handOff(process *BackgroundProcess, cb *PersistenceCallback) (handedOff, ended bool) {
 	if !process.handoff.begin() {
 		select {
@@ -239,16 +240,28 @@ func (m *BackgroundManager) handOff(process *BackgroundProcess, cb *PersistenceC
 		}
 	}
 	offsets := process.fileOut.pause()
-	m.flushProcessOutput(process)
-	if err := cb.OnHandOff(process.ID, offsets); err != nil {
+	journaled := make(chan error, 1)
+	go func() {
+		m.flushProcessOutput(process)
+		journaled <- cb.OnHandOff(process.ID, offsets)
+	}()
+	var err error
+	select {
+	case err = <-journaled:
+	case <-time.After(KillGraceTimeout):
+		err = errors.New("the journal did not take it in time")
+	}
+	if err != nil {
 		// Undone first, and only then stopped: the stop then meets a
 		// process with one reaper, its waiter, whose done it waits on.
 		if exited := m.undoHandOff(process); exited {
 			// It exited during the handoff: its restarted waiter reaps it
 			// now, with its own exit status. There is nothing to stop, and
 			// it must not join the stop list: the waiter is collecting a
-			// process that has already exited, so done always closes.
-			<-process.done
+			// process that has already exited.
+			ending, stopWaiting := context.WithTimeout(context.Background(), KillGraceTimeout)
+			defer stopWaiting()
+			process.awaitEnd(ending)
 			return false, true
 		}
 		logging.Warn("Background process could not be handed off to the next daemon image; it is stopped", "id", process.ID, "error", err)
@@ -304,7 +317,7 @@ func (m *BackgroundManager) adopt(rec journalRecord, a *adoption, lines []Output
 	proc := a.proc
 	process.cancelFunc = func() { _ = proc.Kill() }
 	process.identity = a.identity
-	process.flushedSeq = seq
+	process.flushedSeq.Store(seq)
 	process.fileOut = a.out
 	a.out.bind(process)
 

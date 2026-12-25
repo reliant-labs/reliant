@@ -1260,6 +1260,15 @@ func (g *Graph) newConnectionEventRetention() (*ConnectionEventRetention, error)
 	})
 }
 
+func (g *Graph) newNotifications() (*Notifications, error) {
+	return NewNotifications(NotificationsDeps{
+		DB:     g.ORM(),
+		Inbox:  g.Inbox(),
+		Orgs:   g.OrgResolver(),
+		Config: g.ApiServerConfig.GetNotifications(),
+	})
+}
+
 func (g *Graph) newPayloadGC() (*PayloadGC, error) {
 	return NewPayloadGC(PayloadGCDeps{
 		Store:    g.PayloadStore(),

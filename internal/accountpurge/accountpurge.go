@@ -438,6 +438,11 @@ var purgeSteps = []step{
 	{"inbox_notice_nudges", `DELETE FROM inbox_notice_nudges WHERE user_id = $1`},
 	// The browsers and phones the person gets push notifications on.
 	{"push_subscriptions", `DELETE FROM push_subscriptions WHERE user_id = $1`},
+	// What the person was told outside the app. Their settings go first: the
+	// sender writes no message or item without them.
+	{"notification_channels", `DELETE FROM notification_channels WHERE user_id = $1`},
+	{"notification_messages", `DELETE FROM notification_messages WHERE user_id = $1`},
+	{"notification_items", `DELETE FROM notification_items WHERE user_id = $1`},
 	// The GitHub checks the person's automations posted (workflowcheck):
 	// where each was written, and the run's check output. Their firings
 	// cascade them too; this covers a firing kept.
