@@ -116,15 +116,15 @@ const METHOD_LABEL: Record<AuthMethod["kind"], string> = {
 export function unavailableMethodMessage(kind: AuthMethod["kind"], displayName: string): string {
   switch (kind) {
     case "oauth2":
-      return `${displayName} sign-in isn't available on this deployment yet.`;
+      return `${displayName} sign-in isn't available yet.`;
     case "api_key":
-      return "Connecting with an API key isn't available on this deployment yet.";
+      return "Connecting with an API key isn't available yet.";
     case "basic":
-      return "Connecting with a username and password isn't available on this deployment yet.";
+      return "Connecting with a username and password isn't available yet.";
     case "delegated":
-      return `Connecting ${displayName} through your Reliant account isn't available on this deployment yet.`;
+      return `Connecting ${displayName} through your Reliant account isn't available yet.`;
     default:
-      return "This way of connecting isn't available on this deployment yet.";
+      return "This way of connecting isn't available yet.";
   }
 }
 
@@ -223,7 +223,7 @@ function ConnectBody({
       setRedirecting(false);
       if (isOrgConnectionsDisabled(err)) {
         onOrgConnectionsDisabled?.();
-        setError(`Adding connections for ${owner?.orgName ?? "an organization"} isn't enabled on this deployment yet.`);
+        setError(`Adding connections for ${owner?.orgName ?? "an organization"} isn't available yet.`);
       } else {
         setError(connectionErrorMessage(err));
       }
@@ -320,7 +320,7 @@ function ConnectBody({
     } catch (err) {
       if (isOrgConnectionsDisabled(err)) {
         onOrgConnectionsDisabled?.();
-        setError(`Adding connections for ${owner?.orgName ?? "an organization"} isn't enabled on this deployment yet.`);
+        setError(`Adding connections for ${owner?.orgName ?? "an organization"} isn't available yet.`);
       } else if (pinned && SERVER_HOSTS_ERROR.test(connectionErrorMessage(err))) {
         // The server's word on the list (it applies rules this form doesn't).
         setHostError(connectionErrorMessage(err));
@@ -359,7 +359,7 @@ function ConnectBody({
       return "on";
     } catch (err) {
       if (err instanceof ConnectError && err.code === Code.Unimplemented) {
-        return "Agent chats can't be given this key on this deployment yet. The connection is saved without it.";
+        return "Agent chats can't be given this key yet. The connection is saved without it.";
       }
       return `The connection is saved, but agent chats weren't given it: ${connectionErrorMessage(err)}`;
     }
@@ -420,10 +420,9 @@ function ConnectBody({
       ) : !active ? (
         <div className="space-y-4">
           <div role="alert" className="space-y-1 text-sm">
-            <p className="font-medium text-foreground">{target.displayName} can't be connected on this deployment yet.</p>
+            <p className="font-medium text-foreground">{target.displayName} isn't available to connect yet.</p>
             <p className="text-muted-foreground">
-              None of the ways to connect it are set up here. Whoever runs this Reliant deployment can turn one on; until then, steps that use{" "}
-              {target.displayName} can be built but won't run.
+              You can still build steps that use {target.displayName}, but they won't run until it's available.
             </p>
           </div>
           <OperatorReasons methods={operatorReasons} />

@@ -1,0 +1,148 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// PushService manages the browsers and phones a person gets push notifications
+// on (Web Push), which reach them with no Reliant page open.
+//
+// It holds where a person can be reached, never what they are told: which
+// events notify, quiet hours and the like are not here. The caller's own
+// devices only, and only a person signed in to the app: a device is a place
+// their notifications are sent to, so an agent's token can neither add one nor
+// list them.
+service PushService {
+  // ListPushDevices returns the caller's devices, newest first, and what a
+  // browser needs to become one.
+  //
+  // forge:custom — the caller's own rows, without their secrets, and the server's key
+  rpc ListPushDevices(ListPushDevicesRequest) returns (ListPushDevicesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // RegisterPushDevice stores the subscription this browser's push service gave
+  // it. Registering the same browser again updates it, and moves it to the
+  // caller if someone else had it. The device is dropped when the sign-in it
+  // was registered from ends. FAILED_PRECONDITION when push is unavailable
+  // here, or the browser subscribed with a key that is not the server's;
+  // RESOURCE_EXHAUSTED past 20 devices.
+  //
+  // forge:custom — an upsert on the endpoint, bound to the caller's sign-in session
+  rpc RegisterPushDevice(RegisterPushDeviceRequest) returns (RegisterPushDeviceResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "the caller's own notification device; it changes nothing others can see"}
+    };
+  }
+
+  // RemovePushDevice stops notifications to one of the caller's devices.
+  // Removing one that is already gone is a no-op.
+  //
+  // forge:custom — scoped to the caller; a missing device is not an error
+  rpc RemovePushDevice(RemovePushDeviceRequest) returns (RemovePushDeviceResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "the caller's own notification device; it changes nothing others can see"}
+    };
+  }
+
+  // SendTestPush sends a fixed test notification to one of the caller's own
+  // devices. NOT_FOUND for a device that is not theirs; RESOURCE_EXHAUSTED when
+  // one was sent to it in the last few seconds. How the push service answered
+  // is the response's outcome, not an error.
+  //
+  // forge:custom — an outbound send, not a row
+  rpc SendTestPush(SendTestPushRequest) returns (SendTestPushResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "a notification the caller sends to their own device"}
+    };
+  }
+}
+
+// PushDevice is one browser, or one installed web app, that gets the caller's
+// notifications. Its push address and keys are never returned.
+message PushDevice {
+  string id = 1;
+  // What the person knows it by: "Safari on iPhone".
+  string label = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // When a push service last accepted a notification for it.
+  google.protobuf.Timestamp last_sent_at = 4;
+}
+
+message ListPushDevicesRequest {}
+
+message ListPushDevicesResponse {
+  // Whether this server can send push notifications at all.
+  bool available = 1;
+  // The key a browser subscribes with (PushManager.subscribe's
+  // applicationServerKey), unpadded base64url. Empty when not available.
+  string vapid_public_key = 2;
+  repeated PushDevice devices = 3;
+}
+
+message RegisterPushDeviceRequest {
+  // PushSubscription.endpoint: an https URL at the browser's push service.
+  string endpoint = 1 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 2048
+    },
+    debug_redact = true
+  ];
+  // PushSubscription.getKey("p256dh") and getKey("auth"), unpadded base64url.
+  string p256dh = 2 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 128
+    },
+    debug_redact = true
+  ];
+  string auth = 3 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    },
+    debug_redact = true
+  ];
+  // The key the browser subscribed with, as ListPushDevices returned it.
+  string vapid_public_key = 4 [(buf.validate.field).string.min_len = 1];
+  string label = 5 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+}
+
+message RegisterPushDeviceResponse {
+  PushDevice device = 1;
+}
+
+message RemovePushDeviceRequest {
+  string device_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message RemovePushDeviceResponse {}
+
+message SendTestPushRequest {
+  string device_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+// PushOutcome is how a push service answered a notification.
+enum PushOutcome {
+  PUSH_OUTCOME_UNSPECIFIED = 0;
+  // Accepted: the push service will deliver it when the device is reachable.
+  // Whether the device showed it is not known.
+  PUSH_OUTCOME_ACCEPTED = 1;
+  // The browser's subscription has ended. The device was removed.
+  PUSH_OUTCOME_GONE = 2;
+  // The push service refused it, did not answer, or asked us to slow down.
+  PUSH_OUTCOME_FAILED = 3;
+}
+
+message SendTestPushResponse {
+  PushOutcome outcome = 1;
+}
