@@ -163,3 +163,55 @@ func staticFieldOf(ident ast.NavigableExpr) (string, bool) {
 	}
 	return "", false
 }
+
+// dispatchNamespaces are the namespaces a save_message reads whose values are
+// fixed when its node is dispatched: the request carries them, and trigger,
+// failure and run are read from its inputs.
+var dispatchNamespaces = map[string]bool{
+	string(CELInputs):   true,
+	string(CELWorkflow): true,
+	string(CELIter):     true,
+	string(CELTrigger):  true,
+	string(CELFailure):  true,
+	string(CELRun):      true,
+}
+
+// settledFunctions are the named functions whose result depends on their
+// arguments alone. now() is the counterexample; a function not listed here is
+// taken to be like it.
+var settledFunctions = map[string]bool{
+	"size": true, "contains": true, "startsWith": true, "endsWith": true, "matches": true,
+}
+
+// SettledAtDispatch reports whether every expression has the same value when
+// its node is dispatched as when the node's save_message is evaluated: it names
+// only dispatchNamespaces and calls only operators and settledFunctions.
+// Anything else, a comprehension's variables included, is not settled. An
+// expression that does not parse is an error, never a "yes".
+func SettledAtDispatch(exprs []string) (bool, error) {
+	env, err := parseEnv()
+	if err != nil {
+		return false, err
+	}
+	for _, expr := range exprs {
+		parsed, issues := env.Parse(expr)
+		if issues != nil && issues.Err() != nil {
+			return false, fmt.Errorf("parsing %q: %w", expr, issues.Err())
+		}
+		unsettled := ast.MatchDescendants(ast.NavigateAST(parsed.NativeRep()), func(e ast.NavigableExpr) bool {
+			switch e.Kind() {
+			case ast.IdentKind:
+				return !dispatchNamespaces[e.AsIdent()]
+			case ast.CallKind:
+				name := e.AsCall().FunctionName()
+				_, operator := operators.FindReverse(name)
+				return !operator && !settledFunctions[name]
+			}
+			return false
+		})
+		if len(unsettled) > 0 {
+			return false, nil
+		}
+	}
+	return true, nil
+}

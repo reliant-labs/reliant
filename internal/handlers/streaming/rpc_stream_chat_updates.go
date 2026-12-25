@@ -226,7 +226,7 @@ func (s *Service) StreamChatUpdates(
 				deltaCh = nil
 				continue
 			}
-			batch, open := drainDeltas(delta, deltaCh)
+			batch, open := drainDeltas(delta, deltaCh, viewer)
 			if !open {
 				deltaCh = nil
 			}
@@ -466,7 +466,7 @@ type chatSender interface {
 // docs/design/org-sharing.md §5.1): the snapshot's transcript without tool
 // results and its runs without outputs, and each update through
 // messageproto.ViewerChatUpdate, the same rule the viewer's reads apply.
-// Streaming deltas are the model's own output and pass as they are.
+// Which streaming deltas reach it is decided before it, in drainDeltas.
 type viewerChatSender struct{ out chatSender }
 
 func (v viewerChatSender) Send(ev *reliantv1.ChatStreamEvent) error {
@@ -501,7 +501,10 @@ const maxDeltaBatch = 500
 
 // drainDeltas returns first plus every delta already waiting on ch, up to
 // maxDeltaBatch, without blocking, with adjacent text of one block merged.
-// open is false when ch was closed while draining.
+// open is false when ch was closed while draining. For a viewer only the deltas
+// of replies declared part of the transcript are kept
+// (streaming.TranscriptDeltas), so the batch may be empty; any other reply
+// reaches them when it is saved.
 //
 // A chat open replays the chat's last five minutes of deltas from the
 // deltas buffer, and they are all waiting by the time the snapshot has been
@@ -510,20 +513,29 @@ const maxDeltaBatch = 500
 // streams that opened in about 0.2s server-side took over 10s to settle in
 // the browser. Live streaming is unchanged: a delta that arrives on an idle
 // channel goes out alone, at once.
-func drainDeltas(first streaming.StreamingDelta, ch <-chan streaming.StreamingDelta) (_ []streaming.StreamingDelta, open bool) {
+func drainDeltas(first streaming.StreamingDelta, ch <-chan streaming.StreamingDelta, viewer bool) (_ []streaming.StreamingDelta, open bool) {
+	batch, open := takeDeltas(first, ch)
+	if viewer {
+		batch = streaming.TranscriptDeltas(batch)
+	}
+	return streaming.CoalesceDeltas(batch), open
+}
+
+// takeDeltas is first and what ch already holds, up to maxDeltaBatch.
+func takeDeltas(first streaming.StreamingDelta, ch <-chan streaming.StreamingDelta) (_ []streaming.StreamingDelta, open bool) {
 	batch := []streaming.StreamingDelta{first}
 	for len(batch) < maxDeltaBatch {
 		select {
 		case d, ok := <-ch:
 			if !ok {
-				return streaming.CoalesceDeltas(batch), false
+				return batch, false
 			}
 			batch = append(batch, d)
 		default:
-			return streaming.CoalesceDeltas(batch), true
+			return batch, true
 		}
 	}
-	return streaming.CoalesceDeltas(batch), true
+	return batch, true
 }
 
 // sendStreamingDeltas sends ephemeral streaming deltas, in order, as one
@@ -532,6 +544,7 @@ func (s *Service) sendStreamingDeltas(chatID string, deltas []streaming.Streamin
 	now := time.Now().Format(time.RFC3339Nano)
 	updates := make([]*reliantv1.ChatUpdateData, 0, len(deltas))
 	for _, delta := range deltas {
+		delta.Transcript = false // the server's own mark
 		deltaJSON, err := json.Marshal(delta)
 		if err != nil {
 			// Don't break the stream for one unencodable delta.
