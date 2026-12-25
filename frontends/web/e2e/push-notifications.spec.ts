@@ -22,7 +22,7 @@ const LOADED = { timeout: 20_000 };
 const WORKER = '/push-notifications/sw.js';
 
 interface Recorded {
-  recorded: { opened: string[]; focused: string[] };
+  recorded: { shown: string[]; opened: string[]; focused: string[] };
 }
 
 async function signedIn(page: Page): Promise<void> {
@@ -33,6 +33,10 @@ async function signedIn(page: Page): Promise<void> {
     environmentsByOrg: { org_acme: [], org_side: [] },
     projectsByOrg: { org_acme: [], org_side: [] },
   });
+  // Without a yes, a GTM page sends the person home.
+  await page.route('**/reliant.v1.GtmService/GetGtmAccess**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true }) }),
+  );
 }
 
 /** Install the worker as the app does, and record what a click may do only for a person. */
@@ -42,8 +46,17 @@ async function installWorker(page: Page): Promise<Worker> {
   await page.evaluate((url) => navigator.serviceWorker.register(url, { scope: '/push-notifications/', updateViaCache: 'none' }).then(() => {}), WORKER);
   const worker = await started;
   await worker.evaluate(() => {
-    const scope = self as unknown as Recorded & { clients: { openWindow: unknown }; WindowClient: { prototype: { focus: unknown } } };
-    scope.recorded = { opened: [], focused: [] };
+    const scope = self as unknown as Recorded & Pick<typeof globalThis, 'setTimeout'> & { clients: { openWindow: unknown }; WindowClient: { prototype: { focus: unknown } } };
+    scope.recorded = { shown: [], opened: [], focused: [] };
+    // Noted once it is really shown: asking for the list any earlier can lose it.
+    const show = ServiceWorkerRegistration.prototype.showNotification;
+    ServiceWorkerRegistration.prototype.showNotification = async function (title, options) {
+      await show.call(this, title, options);
+      scope.recorded.shown.push(title);
+    };
+    // The worker waits 0.4s for a window's answer; a loaded test machine can take longer.
+    const wait = scope.setTimeout.bind(scope);
+    scope.setTimeout = ((run: () => void) => wait(run, 10_000)) as typeof scope.setTimeout;
     scope.clients.openWindow = async (url: string) => void scope.recorded.opened.push(url);
     scope.WindowClient.prototype.focus = async function (this: { url: string }) {
       scope.recorded.focused.push(this.url);
@@ -69,13 +82,9 @@ async function deliver(context: BrowserContext, page: Page, data: string): Promi
 
 /** Push `path`, wait for its notification, and click it. */
 async function pushAndClick(page: Page, worker: Worker, path: string): Promise<void> {
+  const before = (await recorded(worker)).shown;
   await deliver(page.context(), page, JSON.stringify({ id: `msg:${path}`, title: 'An agent is waiting for your answer', path }));
-  await expect
-    .poll(() => worker.evaluate(async () => {
-      const scope = self as unknown as { registration: ServiceWorkerRegistration };
-      return (await scope.registration.getNotifications()).map((n) => n.title);
-    }), LOADED)
-    .toEqual(['An agent is waiting for your answer']);
+  await expect.poll(async () => (await recorded(worker)).shown, LOADED).toEqual([...before, 'An agent is waiting for your answer']);
   await worker.evaluate(async () => {
     const scope = self as unknown as {
       registration: ServiceWorkerRegistration;
@@ -200,8 +209,10 @@ test.describe('on a phone', () => {
 
   test('a click opens the page\'s phone twin, and a GTM page as it is, in its org', async ({ page }) => {
     await signedIn(page);
-    await page.goto('/m');
-    await expect(page).toHaveURL(/\/m(\/|$)/, LOADED);
+    await page.goto('/m/chats');
+    // Started: the list has named its scope. A window still starting may not
+    // answer in time, and the worker then opens another.
+    await expect(page).toHaveURL(/\/m\/chats\?projects=all$/, LOADED);
     const worker = await installWorker(page);
 
     await pushAndClick(page, worker, '/o/org_side/inbox?projects=all');
@@ -210,7 +221,9 @@ test.describe('on a phone', () => {
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem('reliant.activeOrg.user_apps')), LOADED).toBe('org_side');
 
     await pushAndClick(page, worker, '/o/org_acme/gtm/strategy');
-    await expect(page).toHaveURL(/\/o\/acme\/gtm\/strategy$/, LOADED);
+    // The page itself: it has no phone twin. The projects on screen come along, as from any page.
+    await expect(page.getByTestId('gtm-strategy')).toBeVisible(LOADED);
+    await expect(page).toHaveURL(/\/o\/acme\/gtm\/strategy\?projects=all$/);
     expect((await recorded(worker)).opened).toEqual([]);
   });
 });

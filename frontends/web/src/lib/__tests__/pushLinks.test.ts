@@ -72,6 +72,11 @@ describe("answerPushLink", () => {
     expect(answerPushLink(link, at("/o/acme/inbox"))).toBe("free");
     expect(answerPushLink(link, at("/o/acme/inbox", "?projects=p1"))).toBe("free");
     expect(answerPushLink("/o/org-1/inbox?projects=a,b&focus=a", at("/o/acme/inbox", "?focus=a&projects=a%2Cb"))).toBe("showing");
+    // A link that names no projects leaves the window's as they are.
+    env.unsaved = true;
+    expect(answerPushLink("/o/org-1/c/1", at("/o/acme/c/1", "?projects=p1&focus=p1"))).toBe("showing");
+    expect(answerPushLink("/o/org-1/c/1", at("/o/acme/c/1", "?projects=p1&view=detailed"))).toBe("busy");
+    env.unsaved = false;
     env.phone = true;
     env.org = null;
     expect(answerPushLink(link, at("/m/inbox", "?projects=all"))).toBe("showing");
