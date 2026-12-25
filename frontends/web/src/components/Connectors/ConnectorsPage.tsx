@@ -337,7 +337,7 @@ export function ConnectorsView() {
                       <p className="text-ui font-medium text-foreground">
                         <Highlight text={entry.name} query={query} />
                       </p>
-                      <p className="text-meta text-muted-foreground">Not available on this deployment yet.</p>
+                      <p className="text-meta text-muted-foreground">Not available to connect yet.</p>
                     </div>
                   </li>
                 ))}
@@ -364,7 +364,7 @@ export function ConnectorsView() {
 
           {account.orgDisabled && org && (
             <p role="status" className="rounded-xl border border-border px-4 py-3 text-ui text-muted-foreground" data-testid="org-connections-disabled">
-              Adding accounts for {org.name} isn’t enabled on this deployment yet. {org.name}’s existing accounts still work and are listed here.
+              Adding accounts for {org.name} isn’t available yet. {org.name}’s existing accounts still work and are listed here.
             </p>
           )}
 

@@ -10,6 +10,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/webhook/github"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -19,8 +20,10 @@ import (
 // running run ends. With cancel_running the firing stops that run instead:
 // on_new_key_event for any newer firing of the key, on_new_head only when the
 // firing's pull request head differs from the one the running run was fired
-// for. The pr workflow uses on_new_head, so a push stops the review of the
-// head it replaced rather than queueing behind it.
+// for. The pipeline-pr workflow uses on_new_head, so a push stops the check of
+// the head it replaced rather than queueing behind it. on_author_push narrows
+// on_new_head to someone else's push (authorPushHead), for a workflow whose
+// runs push to the pull request themselves.
 //
 // Where: in prepareCapacity, after the firing is enrolled and before the
 // occupied slots are reconciled. So a run that stops within the cancel's wait
@@ -69,14 +72,23 @@ func newCapacityCancel(policy *reliantv1.WorkflowConcurrency, runs RunCanceller)
 func (c capacityCancel) enabled() bool {
 	switch c.mode {
 	case reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT,
-		reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD:
+		reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD,
+		reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH:
 		return true
 	}
 	return false
 }
 
-func (c capacityCancel) onNewHead() bool {
-	return c.mode == reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD
+// headOf is the pull request head whose firing cancels an older head's run,
+// under the modes that compare heads (compares). "": this firing cancels none.
+func (c capacityCancel) headOf(ev *core.TriggerEvent) (head string, compares bool) {
+	switch c.mode {
+	case reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD:
+		return pullRequestHead(ev.Payload), true
+	case reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH:
+		return authorPushHead(ev), true
+	}
+	return "", false
 }
 
 // supersede cancels the running runs of enrolled's key that enrolled before
@@ -91,11 +103,9 @@ func (c capacityCancel) supersede(ctx context.Context, repo CapacityStore, descr
 			"event_id", enrolled.ID)
 		return
 	}
-	head := ""
-	if c.onNewHead() {
-		if head = pullRequestHead(enrolled.Payload); head == "" {
-			return // no head to compare: a comment, a schedule
-		}
+	head, compares := c.headOf(enrolled)
+	if compares && head == "" {
+		return // no head to compare: a comment, a schedule, or no author's push
 	}
 	running, err := repo.ListTriggerCapacityKeyRuns(ctx, scope, *enrolled.CapacityRunningKey, *enrolled.CapacityOrder)
 	if err != nil {
@@ -104,7 +114,7 @@ func (c capacityCancel) supersede(ctx context.Context, repo CapacityStore, descr
 	}
 	for _, run := range running {
 		// A run fired for no head, or for this one, is not stale.
-		if c.onNewHead() && (run.HeadSHA == "" || run.HeadSHA == head) {
+		if compares && (run.HeadSHA == "" || run.HeadSHA == head) {
 			continue
 		}
 		c.cancel(ctx, repo, descriptions, run, enrolled.ID)
@@ -171,6 +181,26 @@ func capacityRunState(ctx context.Context, descriptions capacityDescriptions, ru
 		matched = payload != nil && converter.GetDefaultDataConverter().FromPayload(payload, &memoEvent) == nil && memoEvent == run.EventID
 	}
 	return info.GetExecution().GetRunId(), matched, info.GetStatus() == enums.WORKFLOW_EXECUTION_STATUS_RUNNING
+}
+
+// pullRequestPushEvent is GitHub's event for a push to a pull request's branch.
+const pullRequestPushEvent = "pull_request.synchronize"
+
+// authorPushHead is the head of a firing that on_author_push lets stop an older
+// head's run, or "" when this firing stops none. Only a push does: a label or a
+// comment that arrives after a run pushed carries the run's own new head. And
+// not a push by Reliant's own App, which is how a run pushes its fix: the run
+// would be stopped by its own work. A sender GitHub did not attest cannot be
+// told from the App, so it stops nothing. A firing that stops no run waits for
+// it, as it would without cancel_running.
+func authorPushHead(ev *core.TriggerEvent) string {
+	if name, _ := ev.Payload["event"].(string); name != pullRequestPushEvent {
+		return ""
+	}
+	if ev.Sender == nil || !ev.Sender.Verified || ev.Sender.Kind != core.TriggerSenderKindGitHub || github.IsOurBotSender(ev.Sender) {
+		return ""
+	}
+	return pullRequestHead(ev.Payload)
 }
 
 // pullRequestHead is the GitHub pull request head a firing carries

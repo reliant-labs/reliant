@@ -906,7 +906,7 @@ export class VoiceSession {
         this.sessionId = ev.session_id || null;
         this.resumed = ev.resumed === true;
         this.state.canType = typeof ev.resumed === "boolean";
-        this.state.model = `${ev.think_model} (tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
+        this.state.model = `${ev.think_model ? `${ev.think_model} ` : ""}(tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
         this.state.maxSessionSeconds = typeof ev.max_session_seconds === "number" && ev.max_session_seconds > 0 ? ev.max_session_seconds : null;
         this.state.hearing = !this.heldFull();
         this.promised ||= this.state.hearing;

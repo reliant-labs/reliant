@@ -29,6 +29,9 @@ export interface CallProblem {
  */
 export const TOP_UP_PATH = settingsPath("billing");
 
+/** Where the person's own AI provider accounts are: Settings › Personal accounts. */
+export const PROVIDERS_PATH = settingsPath("ai");
+
 export interface ProblemContext {
   /** Running in the desktop app. */
   electron: boolean;
@@ -101,6 +104,10 @@ function problemFor(voice: ProblemState, ctx: ProblemContext): CallProblem | nul
     if (reason === "max_duration") return { title: message || "The call reached its time limit.", detail: "Start a new call to keep going." };
     if (reason === "metering_lost") return { title: message || "The call ended: its usage could not be recorded.", action: { kind: "retry", label: "Call again" } };
     if (reason === "recognition_lost") return { title: message || "The call ended: speech recognition stopped working.", action: { kind: "retry", label: "Call again" } };
+    if (reason === "provider_unavailable") return { title: message || "The call ended: the AI provider stopped answering.", action: { kind: "retry", label: "Call again" } };
+    if (reason === "provider_limited" || reason === "provider_signed_out" || reason === "provider_refused") {
+      return { title: message || "The call ended: your AI provider could not answer.", action: { kind: "link", label: "Open Personal accounts", href: PROVIDERS_PATH } };
+    }
     return { title: message || "The call ended.", ...billingHint(reason) };
   }
   if (voice.lost) return { title: "The call dropped.", detail: voice.unheard ? `${UNHEARD_SINCE_DROP} What was said before is in the chat.` : "What was said is in the chat.", action: { kind: "retry", label: "Call again" } };

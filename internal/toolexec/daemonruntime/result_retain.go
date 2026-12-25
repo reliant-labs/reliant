@@ -79,7 +79,7 @@ func (o *resultOutbox) expireRetainedLocked(now time.Time) {
 		if now.Sub(h.heldAt) > resultRetainTTL {
 			delete(o.retained, id)
 			o.retainedBytes -= h.size
-			o.store.removeRetained(id)
+			o.later(func() { o.store.removeRetained(id) })
 		}
 	}
 	for o.retainedBytes > resultRetainBudget && len(o.retained) > 0 {
@@ -91,7 +91,7 @@ func (o *resultOutbox) expireRetainedLocked(now time.Time) {
 		}
 		delete(o.retained, oldest.requestID)
 		o.retainedBytes -= oldest.size
-		o.store.removeRetained(oldest.requestID)
+		o.later(func() { o.store.removeRetained(oldest.requestID) })
 	}
 }
 
@@ -102,7 +102,7 @@ func (o *resultOutbox) restoreRetainedLocked(retained []*heldResult, now time.Ti
 	for _, h := range retained {
 		if _, held := o.held[h.requestID]; held {
 			// Held again (its rename was lost): the held result answers.
-			o.store.removeRetained(h.requestID)
+			o.later(func() { o.store.removeRetained(h.requestID) })
 			continue
 		}
 		if o.retained == nil {
@@ -121,7 +121,7 @@ func (o *resultOutbox) restoreRetainedLocked(retained []*heldResult, now time.Ti
 // retainedResult returns requestID's retained result, if it still has one.
 func (o *resultOutbox) retainedResult(requestID string) *heldResult {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	o.expireLocked(o.now())
 	return o.retained[requestID]
 }

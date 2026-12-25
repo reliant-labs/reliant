@@ -106,10 +106,13 @@ var inheritableEnvVars = map[string]bool{
 	"NODE_EXTRA_CA_CERTS": true,
 
 	// forge's heavy-slot pool, so a `task test` inside the shell queues on
-	// the machine's slots like every other one (forge/pkg/hostslot).
-	"FORGE_SLOTS_DIR":   true,
-	"FORGE_SLOT_HELD":   true,
-	"FORGE_HEAVY_SLOTS": true,
+	// the machine's slots like every other one (forge/pkg/hostslot): in the
+	// lane its operator chose, and short of the slots kept for express work.
+	"FORGE_SLOTS_DIR":           true,
+	"FORGE_SLOT_HELD":           true,
+	"FORGE_SLOT_LANE":           true,
+	"FORGE_HEAVY_SLOTS":         true,
+	"FORGE_HEAVY_EXPRESS_SLOTS": true,
 
 	// Marks the process as machine-driven, which makes many tools drop
 	// interactive prompts and color codes.

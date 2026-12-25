@@ -269,7 +269,7 @@ func (r *renderer) inline(n ast.Node, depth int) (string, string, error) {
 		value := n.Segment.Value(r.src)
 		s := string(value)
 		if !n.IsRaw() {
-			s = resolveText(value)
+			s = ResolveText(value)
 		}
 		h, t := esc(s), s
 		if n.HardLineBreak() || n.SoftLineBreak() {
@@ -279,7 +279,7 @@ func (r *renderer) inline(n ast.Node, depth int) (string, string, error) {
 	case *ast.String:
 		s := string(n.Value)
 		if !n.IsCode() && !n.IsRaw() {
-			s = resolveText(n.Value)
+			s = ResolveText(n.Value)
 		}
 		return esc(s), s, nil
 	case *ast.CodeSpan:
@@ -317,7 +317,7 @@ func (r *renderer) inline(n ast.Node, depth int) (string, string, error) {
 		if err != nil {
 			return "", "", err
 		}
-		dest, ok := safeURL(string(util.URLEscape(n.Destination, true)))
+		dest, ok := SafeURL(string(util.URLEscape(n.Destination, true)))
 		if !ok {
 			r.dropped++
 			return ch, ct, nil
@@ -329,7 +329,7 @@ func (r *renderer) inline(n ast.Node, depth int) (string, string, error) {
 		if n.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(dest), "mailto:") {
 			dest = "mailto:" + dest
 		}
-		dest, ok := safeURL(dest)
+		dest, ok := SafeURL(dest)
 		if !ok {
 			r.dropped++
 			return esc(label), label, nil
@@ -358,11 +358,11 @@ func (r *renderer) link(dest, ch, ct string) (string, string, error) {
 	return h, ct + " (" + dest + ")", nil
 }
 
-// resolveText is a text node's characters: backslash escapes and character
+// ResolveText is a text node's characters: backslash escapes and character
 // references resolved, as CommonMark reads them. goldmark's own writer does
 // the resolving (it HTML-escapes what it writes, so one unescape undoes
 // exactly that and no more).
-func resolveText(value []byte) string {
+func ResolveText(value []byte) string {
 	var buf bytes.Buffer
 	w := bufio.NewWriter(&buf)
 	htmlrenderer.DefaultWriter.Write(w, value)
@@ -370,11 +370,11 @@ func resolveText(value []byte) string {
 	return html.UnescapeString(buf.String())
 }
 
-// safeURL normalizes an allowed destination once for both the HTML anchor
+// SafeURL normalizes an allowed destination once for both the HTML anchor
 // and the plain-text approval card. Controls and white space are forbidden
 // even when percent-encoded; unescaping here is for validation only, never
 // to turn escaped URL delimiters into structural characters.
-func safeURL(dest string) (string, bool) {
+func SafeURL(dest string) (string, bool) {
 	decoded, err := url.PathUnescape(dest)
 	if err != nil || decoded == "" || strings.IndexFunc(decoded, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
 		return "", false

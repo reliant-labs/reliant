@@ -3,10 +3,14 @@ package shell
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os/exec"
 	"sync"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/hotswap"
@@ -25,8 +29,7 @@ import (
 //  1. Hand off (HandOff, inside the exec itself): this image stops reading
 //     and waiting for it, and journals the lines it read. Its pipes, pid and
 //     unterminated last lines go into the handoff. What cannot cross is
-//     stopped, as at any restart: a credentials-none command and a foreground
-//     command moved to the background.
+//     stopped, as at any restart: a credentials-none command.
 //  2. Take over (BackgroundJournal.Install, in the next image): it keeps its
 //     id, output and sequence numbers, is read on from the same pipes, reaped
 //     for its real exit status, and can be killed.
@@ -86,10 +89,10 @@ func (p *BackgroundProcess) bindOutput() {
 func (m *BackgroundManager) flushProcessOutput(process *BackgroundProcess) bool {
 	process.flushMu.Lock()
 	defer process.flushMu.Unlock()
-	process.flushedSeq = m.flushNewOutputLines(process, process.flushedSeq)
+	process.flushedSeq.Store(m.flushNewOutputLines(process, process.flushedSeq.Load()))
 	process.outputMu.RLock()
 	defer process.outputMu.RUnlock()
-	return process.flushedSeq >= process.outputSeq
+	return process.flushedSeq.Load() >= process.outputSeq
 }
 
 // ErrRestartingForUpdate refuses a background process while the daemon hands
@@ -138,7 +141,13 @@ func (g *startGate) done() {
 	}
 }
 
-// close refuses new starts and waits for the admitted ones to finish.
+// startGateWait bounds how long close waits: a start stuck in the kernel must
+// not hold an update back for good. A variable for the tests.
+var startGateWait = 30 * time.Second
+
+// close refuses new starts and waits for the admitted ones to finish. One that
+// does not within startGateWait is left behind, as a crash would leave it: if
+// the exec comes first, its caller is gone and its output has no reader.
 func (g *startGate) close() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -147,8 +156,18 @@ func (g *startGate) close() {
 		g.closed = true
 		close(g.closedC)
 	}
-	for g.inFlight > 0 {
+	expired := false
+	defer time.AfterFunc(startGateWait, func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		expired = true
+		g.cond.Broadcast()
+	}).Stop()
+	for g.inFlight > 0 && !expired {
 		g.cond.Wait()
+	}
+	if g.inFlight > 0 {
+		logging.Warn("A background process start did not finish; the update does not wait for it", "starts", g.inFlight)
 	}
 }
 
@@ -189,7 +208,9 @@ const fileLines = "lines"
 // HandOff is hotswap.Owner: it hands every running process that can cross to
 // the next image and stops the others. New processes are refused from here on
 // (ErrRestartingForUpdate): the exec leaves the gate closed, and takeBack
-// reopens it.
+// reopens it. HandOff does not wait for the journal without a limit; what the
+// journal has not taken by then may be lost. The exec itself still waits for a
+// thread the kernel cannot interrupt, such as one stuck in a disk write.
 func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, takeBack func()) {
 	// Before the snapshot, so no process can be registered after it.
 	m.starts.close()
@@ -230,16 +251,28 @@ func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, take
 	}
 	m.killConcurrently(stop, updateStopNote, "Failed to stop background process before a self-update")
 
+	// One that has just ended may still be journaling its end, which the exec
+	// would cut off. One that survived its kill never gets there.
+	ending, stopWaiting := context.WithTimeout(context.Background(), KillGraceTimeout)
+	defer stopWaiting()
+	for _, process := range candidates {
+		if process.StatusSafe() != "running" {
+			process.awaitEnd(ending)
+		}
+	}
+
+	// Time of its own: the wait above may have been for one that never ends.
+	freezing, stopFreezing := context.WithTimeout(context.Background(), KillGraceTimeout)
+	defer stopFreezing()
 	var frozen []*BackgroundProcess
 	for _, process := range cross {
 		p, ok := process.child.Freeze()
 		if !ok {
 			// It just ended: its waiter reports it before this image goes.
-			<-process.done
-			m.flushProcessOutput(process)
+			process.awaitEnd(freezing)
 			continue
 		}
-		m.describe(process, &p)
+		m.describe(freezing, process, &p)
 		frozen = append(frozen, process)
 		procs = append(procs, p)
 	}
@@ -261,20 +294,49 @@ func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, take
 	}
 }
 
-// describe journals a frozen process's lines and fills in its handoff.
-func (m *BackgroundManager) describe(process *BackgroundProcess, p *hotswap.Process) {
-	m.flushProcessOutput(process)
-	process.flushMu.Lock()
+// closedBy reports whether ch closes before ctx ends.
+func closedBy(ctx context.Context, ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	case <-ctx.Done():
+	}
+	select {
+	case <-ch: // both, and select picks either
+		return true
+	default:
+		return false
+	}
+}
+
+// awaitEnd waits until ctx ends for a process that is over to be journaled.
+func (p *BackgroundProcess) awaitEnd(ctx context.Context) {
+	if !closedBy(ctx, p.done) {
+		logging.WarnContext(ctx, "A background process did not finish ending before a self-update: "+
+			"it may be reported lost after it, without its last output", "id", p.ID)
+	}
+}
+
+// describe journals a frozen process's lines, until ctx ends, and fills in its
+// handoff, which has every line whatever the journal took.
+func (m *BackgroundManager) describe(ctx context.Context, process *BackgroundProcess, p *hotswap.Process) {
+	journaled := make(chan struct{})
+	go func() {
+		defer close(journaled)
+		m.flushProcessOutput(process)
+	}()
+	if !closedBy(ctx, journaled) {
+		logging.WarnContext(ctx, "The last output of a background process was not journaled before a self-update; the next daemon image is given it", "id", process.ID)
+	}
 	meta := handoffMeta{
 		Record:     recordOf(process),
 		Partial:    [2][]byte{process.outputs[0].partial, process.outputs[1].partial},
-		FlushedSeq: process.flushedSeq,
+		FlushedSeq: process.flushedSeq.Load(),
 	}
-	process.flushMu.Unlock()
 	var err error
 	p.Kind, p.ID = hotswap.KindBackground, process.ID
 	if p.Meta, err = json.Marshal(meta); err != nil {
-		logging.Warn("Background process handed off without its record", "id", process.ID, "error", err)
+		logging.WarnContext(ctx, "Background process handed off without its record", "id", process.ID, "error", err)
 	}
 	var buf bytes.Buffer
 	process.outputMu.RLock()
@@ -285,7 +347,7 @@ func (m *BackgroundManager) describe(process *BackgroundProcess, p *hotswap.Proc
 	}
 	if err != nil {
 		delete(p.Files, fileLines)
-		logging.Warn("Background process handed off with its journaled output only", "id", process.ID, "error", err)
+		logging.WarnContext(ctx, "Background process handed off with its journaled output only", "id", process.ID, "error", err)
 	}
 }
 
@@ -312,7 +374,7 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 		seq = lines[n-1].Sequence
 	}
 	process := m.runningProcess(meta.Record, lines, seq)
-	process.flushedSeq = min(meta.FlushedSeq, seq)
+	process.flushedSeq.Store(min(meta.FlushedSeq, seq))
 	process.bindOutput()
 	for i, partial := range meta.Partial {
 		process.outputs[i].partial = partial
@@ -330,6 +392,81 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 	m.processes[process.ID] = process
 	m.adopted = append(m.adopted, process)
 	return process, nil
+}
+
+// AdoptChildOptions is a running foreground command to go on as a background
+// process.
+type AdoptChildOptions struct {
+	Child *hotswap.Child
+	Cmd   *exec.Cmd
+	Tree  *proctree.Tree
+	// Stdout and Stderr are the child's sinks, holding its output so far.
+	Stdout, Stderr *bytes.Buffer
+	Activity       *OutputActivity
+	StartTime      time.Time
+
+	Command, WorkingDir string
+	ChatID, ThreadID    string
+	KeepAlive           bool
+}
+
+// AdoptChild makes a foreground command that runs as a hotswap.Child a
+// background process, which crosses a self-update like one started as such. On
+// an error the command is still the caller's, and its Child as it was.
+//
+// Otherwise the caller must call record, once: it journals the process, and
+// takes as long as the disk does. So not under a lock that a drain or a handoff
+// needs. A process the journal does not take is a background process all the
+// same; only a restarted daemon will not know it.
+func (m *BackgroundManager) AdoptChild(opts AdoptChildOptions) (process *BackgroundProcess, record func(), err error) {
+	if !m.starts.admit() {
+		return nil, nil, ErrRestartingForUpdate
+	}
+	// Held until record is through: a handoff waits for it, but not for ever
+	// (startGateWait), and has the process either way.
+	if _, ok := opts.Child.Freeze(); !ok {
+		m.starts.done()
+		return nil, nil, errors.New("the command has just ended")
+	}
+	pid := opts.Child.PID()
+	process = &BackgroundProcess{
+		ID:             uuid.New().String(),
+		Command:        opts.Command,
+		Status:         "running",
+		StartTime:      opts.StartTime,
+		WorkingDir:     opts.WorkingDir,
+		ChatID:         opts.ChatID,
+		ThreadID:       opts.ThreadID,
+		KeepAlive:      opts.KeepAlive,
+		activity:       opts.Activity,
+		cmd:            opts.Cmd,
+		tree:           opts.Tree,
+		stdout:         &bytes.Buffer{},
+		stderr:         &bytes.Buffer{},
+		combinedOutput: make([]OutputLineWithSeq, 0),
+		done:           make(chan struct{}),
+		subscribers:    make(map[string]chan OutputLineWithSeq),
+		cancelFunc: func() {
+			if err := terminateProcessGroup(pid); err != nil {
+				_ = opts.Child.Process().Kill()
+			}
+		},
+		crosses: true,
+	}
+	process.oomSnap = bgMemReader.SnapshotOOMKills()
+	process.identity, _ = osutil.IdentifyProcess(pid)
+	process.bindOutput()
+	_, _ = process.outputs[0].Write(opts.Stdout.Bytes())
+	_, _ = process.outputs[1].Write(opts.Stderr.Bytes())
+	process.child = opts.Child.Thaw(process.outputs[0], process.outputs[1])
+	process.recording.Add(1)
+	m.register(process)
+	go m.waitForProcess(process, process.child.Wait)
+	return process, func() {
+		defer m.starts.done()
+		defer process.recording.Done()
+		m.recordAdopted(process)
+	}, nil
 }
 
 // resumeAdopted starts waiting for and journaling the processes taken over
@@ -378,7 +515,8 @@ const updateStopNote = "[reliant] Stopped this background process: the daemon is
 	"Its work did not finish; re-run it once the machine is back if you still need its result."
 
 // killConcurrently kills ids at once, each noting why (StopProcess): each kill
-// waits up to KillGraceTimeout, and they are independent (KillAllRunning).
+// waits up to KillGraceTimeout, and they are independent (KillAllRunning). One
+// that is still journaling its kill long after that is not waited for.
 func (m *BackgroundManager) killConcurrently(ids []string, note, failure string) {
 	var wg sync.WaitGroup
 	for _, id := range ids {
@@ -390,5 +528,14 @@ func (m *BackgroundManager) killConcurrently(ids []string, note, failure string)
 			}
 		}()
 	}
-	wg.Wait()
+	killed := make(chan struct{})
+	go func() {
+		defer close(killed)
+		wg.Wait()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*(KillGraceTimeout+killSettleTimeout))
+	defer cancel()
+	if !closedBy(ctx, killed) {
+		logging.Warn(failure, "ids", ids, "error", ctx.Err())
+	}
 }
