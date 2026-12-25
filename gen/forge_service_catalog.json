@@ -86921,6 +86921,10 @@
             {
               "name": "repository_id",
               "kind": "string"
+            },
+            {
+              "name": "component",
+              "kind": "string"
             }
           ],
           "reliant.v1.TimeAtCondition": [
