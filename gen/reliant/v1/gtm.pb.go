@@ -3752,8 +3752,11 @@ type GtmItem struct {
 	// everyone while it has none, is refused until it is assigned to them. A
 	// reviewer who has left the org counts as none.
 	ReviewerUserId string `protobuf:"bytes,46,opt,name=reviewer_user_id,json=reviewerUserId,proto3" json:"reviewer_user_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Sticky opt-in to reviewer-only email approval and sending. False retains
+	// v1 legacy authorization; assigning (including clearing) a reviewer opts in.
+	ReviewerEnforced bool `protobuf:"varint,47,opt,name=reviewer_enforced,json=reviewerEnforced,proto3" json:"reviewer_enforced,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GtmItem) Reset() {
@@ -4065,6 +4068,13 @@ func (x *GtmItem) GetReviewerUserId() string {
 		return x.ReviewerUserId
 	}
 	return ""
+}
+
+func (x *GtmItem) GetReviewerEnforced() bool {
+	if x != nil {
+		return x.ReviewerEnforced
+	}
+	return false
 }
 
 // GtmUnfinishedMarker is one piece of template text left in an item
@@ -14569,7 +14579,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06format\x18\x02 \x01(\x0e2\x19.reliant.v1.GtmItemFormatR\x06format\x12\x18\n" +
 	"\aplanned\x18\x03 \x01(\bR\aplanned\x126\n" +
 	"\x06counts\x18\x04 \x03(\v2\x1e.reliant.v1.GtmItemStatusCountR\x06counts\x12\x14\n" +
-	"\x05total\x18\x05 \x01(\x05R\x05total\"\x9b\r\n" +
+	"\x05total\x18\x05 \x01(\x05R\x05total\"\xc8\r\n" +
 	"\aGtmItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x1f\n" +
@@ -14617,7 +14627,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\ftagged_links\x18+ \x01(\x05R\vtaggedLinks\x12\x1b\n" +
 	"\tlink_note\x18, \x01(\tR\blinkNote\x12N\n" +
 	"\x12unfinished_markers\x18- \x03(\v2\x1f.reliant.v1.GtmUnfinishedMarkerR\x11unfinishedMarkers\x12(\n" +
-	"\x10reviewer_user_id\x18. \x01(\tR\x0ereviewerUserId\"\x8c\x01\n" +
+	"\x10reviewer_user_id\x18. \x01(\tR\x0ereviewerUserId\x12+\n" +
+	"\x11reviewer_enforced\x18/ \x01(\bR\x10reviewerEnforced\"\x8c\x01\n" +
 	"\x13GtmUnfinishedMarker\x127\n" +
 	"\x04kind\x18\x01 \x01(\x0e2#.reliant.v1.GtmUnfinishedMarkerKindR\x04kind\x12\x14\n" +
 	"\x05field\x18\x02 \x01(\tR\x05field\x12\x12\n" +

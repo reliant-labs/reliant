@@ -89,6 +89,24 @@ const reads = {
 };
 
 describe("ItemDialog", () => {
+  it.each([false, true])("never exposes seeded email mailto before a successful caller read (failed %s)", async (failed) => {
+    const item = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, reviewerUserId: "u-alice", reviewerEnforced: true });
+    let answer!: (value: unknown) => void;
+    const pending = new Promise((resolve) => { answer = resolve; });
+    renderGtm(<ItemDialog item={item} onClose={() => {}} />, {
+      ...reads,
+      "GtmService.GetItem": failed ? { error: new ConnectError("boom", Code.Unavailable) } : () => pending,
+    });
+    expect(await screen.findByText("Beta invite")).toBeInTheDocument();
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+    if (failed) {
+      await screen.findByTestId("gtm-item-read-error");
+    } else {
+      answer({ item, caller: { userId: "u-bob" } });
+      await screen.findByText(/Only its reviewer approves and sends it/);
+    }
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+  });
   it("approves on the revision on screen, as a person", async () => {
     const update = vi.fn(() => ({ item: { ...post, status: GtmItemStatus.APPROVED, revision: 4 } }));
     renderGtm(<ItemDialog item={post} onClose={() => {}} />, { ...reads, "GtmService.UpdateItem": update });
@@ -218,7 +236,7 @@ describe("ItemDialog", () => {
   });
 
   it.each([GtmItemStatus.REVIEW, GtmItemStatus.APPROVED])("offers someone who is not an email's reviewer only to take it over (status %s)", async (status) => {
-    const item = create(GtmItemSchema, { ...email, status, reviewerUserId: "u-alice" });
+    const item = create(GtmItemSchema, { ...email, status, reviewerUserId: "u-alice", reviewerEnforced: true });
     const caller = create(GtmItemCallerSchema, { userId: "u-bob", sendsFrom: "bob@example.com" });
     const view = (reviewerUserId: string) => ({ ...reads, "GtmService.GetItem": { response: { item: { ...item, reviewerUserId }, caller } } });
     renderGtm(<ItemDialog item={item} onClose={() => {}} />, view("u-alice"));

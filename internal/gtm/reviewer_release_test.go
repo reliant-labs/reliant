@@ -18,7 +18,9 @@ func releaseFixture(t *testing.T) (*fixture, *orgPeople, Item) {
 	f := newFixture(t)
 	people := &orgPeople{live: []string{alice.UserID, bob.UserID}}
 	f.svc.(*service).members = people
-	it := mustCreate(t, f.svc, alice, emailInput("mail"))
+	in := emailInput("mail")
+	in.ReviewerUserID = &alice.UserID
+	it := mustCreate(t, f.svc, alice, in)
 	it, err := f.svc.UpdateItem(ctx(), alice, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
 	require.NoError(t, err)
 	return f, people, it

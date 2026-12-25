@@ -681,7 +681,7 @@ func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *s
 		return "the rule does not cover this campaign", nil
 	case ItemStatus(row.Status) == ItemReview && !rule.SendFromReview:
 		return "the email is in review and the rule sends approved emails only (send drafts without item review is off)", nil
-	case ItemStatus(row.Status) == ItemReview && rule.UpdatedBy != deref(row.ReviewerUserID):
+	case row.ReviewerEnforced && ItemStatus(row.Status) == ItemReview && rule.UpdatedBy != deref(row.ReviewerUserID):
 		// Sending from review, the rule is the approval: its setter's.
 		return "the email is in review and the rule was set by someone other than its reviewer", nil
 	case ItemStatus(row.Status) != ItemApproved && ItemStatus(row.Status) != ItemReview:

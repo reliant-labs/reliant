@@ -67,7 +67,7 @@ export function ItemReviewer({ item, disabled }: { item: GtmItem; disabled: bool
  * someone else's to review, or no one's (GtmItem.reviewer_user_id). `caller`
  * is GetItem's; until it is read the server still decides.
  */
-export const mayRelease = (item: GtmItem, caller: GtmItemCaller | undefined): boolean => !isEmailItem(item) || !caller || caller.userId === item.reviewerUserId;
+export const mayRelease = (item: GtmItem, caller: GtmItemCaller | undefined): boolean => !isEmailItem(item) || (!!caller?.userId && (!item.reviewerEnforced || (!!item.reviewerUserId && caller.userId === item.reviewerUserId)));
 
 /**
  * On an email that is not the person's to review: who reviews it, and

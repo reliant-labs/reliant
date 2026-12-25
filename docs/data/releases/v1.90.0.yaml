@@ -1,0 +1,19 @@
+version: "v1.90.0"
+date: "2026-12-25"
+title: "3 new features and 2 fixes"
+summary: "Every pull request merged since v1.89.0 (set v1.80.0-rc.1, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "integrations: create Linear issues from a workflow"
+        description: "[#5147](https://github.com/reliant-labs/reliant/pull/5147)"
+      - title: "llm: a thread that resumes after 5 to 60 minutes moves to the 1-hour prompt cache"
+        description: "[#5103](https://github.com/reliant-labs/reliant/pull/5103)"
+      - title: "approvals: expired cards say so, and the Inbox badge counts what holds up an agent in every project"
+        description: "[#5087](https://github.com/reliant-labs/reliant/pull/5087)"
+  - title: "Fixed"
+    items:
+      - title: "approvals: a live connection request shows Connect, not an Approve that is refused"
+        description: "[#5143](https://github.com/reliant-labs/reliant/pull/5143)"
+      - title: "web: a running chat's last message keeps copy and branch once it is written"
+        description: "[#5144](https://github.com/reliant-labs/reliant/pull/5144)"

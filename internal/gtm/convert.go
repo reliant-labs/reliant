@@ -128,6 +128,7 @@ func itemFromRow(r *store.GtmItem) Item {
 		UTMTagging:          utmTaggingOf(r),
 		EventID:             deref(r.EventID),
 		ReviewerUserID:      deref(r.ReviewerUserID),
+		ReviewerEnforced:    r.ReviewerEnforced,
 		UnfinishedMarkers:   UnfinishedMarkers(r.Title, r.EmailSubject, r.BodyMd),
 	}
 }

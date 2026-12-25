@@ -3147,6 +3147,9 @@ message GtmItem {
   // everyone while it has none, is refused until it is assigned to them. A
   // reviewer who has left the org counts as none.
   string reviewer_user_id = 46;
+  // Sticky opt-in to reviewer-only email approval and sending. False retains
+  // v1 legacy authorization; assigning (including clearing) a reviewer opts in.
+  bool reviewer_enforced = 47;
 }
 
 // GtmUnfinishedMarker is one piece of template text left in an item

@@ -202,7 +202,8 @@ type Item struct {
 	EventID string
 	// ReviewerUserID is the member who reviews it, as stored: it may name
 	// one who has left, who counts as none; "" for none. Not content.
-	ReviewerUserID string
+	ReviewerUserID   string
+	ReviewerEnforced bool
 	// ContactNote, on a save's result only (never stored), says why the
 	// save did not move the contact's campaign status (the contact is not
 	// one of the recipients); "" otherwise.

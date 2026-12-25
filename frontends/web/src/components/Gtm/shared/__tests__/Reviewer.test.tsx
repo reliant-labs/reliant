@@ -19,7 +19,7 @@ vi.mock("@/components/Settings/cloud/orgUsage/useMemberNames", () => ({
 afterEach(() => cleanup());
 
 const item = (reviewerUserId: string, status = GtmItemStatus.REVIEW) =>
-  create(GtmItemSchema, { id: "i1", orgId: TEST_ORG, title: "Mail", format: GtmItemFormat.EMAIL, status, reviewerUserId, revision: 4 });
+  create(GtmItemSchema, { id: "i1", orgId: TEST_ORG, title: "Mail", format: GtmItemFormat.EMAIL, status, reviewerUserId, reviewerEnforced: true, revision: 4 });
 
 describe("ItemReviewer", () => {
   it("assigns a member on the revision shown, and takes the reviewer off", async () => {

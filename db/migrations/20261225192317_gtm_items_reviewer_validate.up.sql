@@ -1,4 +1,4 @@
--- forge:backward-compatible — validates existing rows against the CHECK 20261225095002_gtm_items_reviewer added NOT VALID; every existing row holds NULL, which it admits, and nothing is written.
+-- forge:backward-compatible — validates existing rows against the CHECK 20261225192316_gtm_items_reviewer added NOT VALID; every existing row holds NULL, which it admits, and nothing is written.
 
 -- Migration: gtm_items_reviewer_validate
 -- Created: 2026-12-25T07:36:59Z
