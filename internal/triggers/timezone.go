@@ -53,22 +53,22 @@ type TimezoneClaimer interface {
 	ClaimSetting(ctx context.Context, s *core.Setting) (bool, error)
 }
 
-// OwnerTriggers lists one person's triggers. store.TriggerExtStore satisfies
-// it.
-type OwnerTriggers interface {
+// TimezoneTriggers lists one person's triggers. store.TriggerExtStore
+// satisfies it.
+type TimezoneTriggers interface {
 	ListTriggersForUser(ctx context.Context, f core.TriggerFilters) ([]*core.Trigger, error)
 }
 
 // Timezones keeps a person's schedules in their time zone.
 type Timezones struct {
 	settings TimezoneClaimer
-	triggers OwnerTriggers
+	triggers TimezoneTriggers
 	syncer   ProjectionSyncer
 }
 
 // NewTimezones builds a Timezones. syncer may be nil (not a nil pointer) in a
 // deployment with no schedule backend: there is then nothing to reschedule.
-func NewTimezones(settings TimezoneClaimer, triggers OwnerTriggers, syncer ProjectionSyncer) *Timezones {
+func NewTimezones(settings TimezoneClaimer, triggers TimezoneTriggers, syncer ProjectionSyncer) *Timezones {
 	return &Timezones{settings: settings, triggers: triggers, syncer: syncer}
 }
 
