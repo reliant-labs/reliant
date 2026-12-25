@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -41,5 +42,9 @@ func (a *WorkflowStatusActivity) recordAttention(ctx context.Context, input Work
 	default:
 		return core.AttentionResult{}, nil
 	}
-	return a.attention.ApplyAttentionUpdate(ctx, update)
+	result, err := a.attention.ApplyAttentionUpdate(ctx, update)
+	if err == nil && result.Moved {
+		chatupdates.AnnounceInbox(ctx, a.inbox, chat.UserID, "attention incident", input.ChatID)
+	}
+	return result, err
 }

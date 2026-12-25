@@ -693,6 +693,10 @@ that say something was saved, sent or started when no tool call did it. Run it
 when a name, description or instruction changes, and measure with nothing else:
 unrelated text in a request, such as its date, can turn a borderline answer
 (`tool_choice_eval_test.go` has the case). It is part of no gate.
+The dev gateway draws on prod's Google quota, so a run keeps to the limits in
+`eval_limits_test.go`: few conversations at once, one run at a time on a
+machine, a daily budget over all runs, and an end at repeated 429s. A
+conversation that was not run is reported as that, never as a miss.
 
 ### Spoken updates, driven by the chat's stream
 
