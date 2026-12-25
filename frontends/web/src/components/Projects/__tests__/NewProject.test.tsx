@@ -262,6 +262,29 @@ describe("several machines", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("choose another machine");
     expect(createButton()).toBeDisabled();
   });
+
+  it("creates nothing on another machine when the chosen one leaves the list", async () => {
+    useCurrentMachineStore.setState({ daemonId: "laptop" });
+    const view = open();
+    await waitFor(() => expect(location()).toHaveTextContent("~/Projects/my-app"));
+    fireEvent.click(screen.getByTestId("new-project-change"));
+    fireEvent.change(screen.getByTestId("new-project-path"), { target: { value: "/Users/sam/work/site" } });
+    await waitFor(() => expect(createButton()).toBeEnabled());
+
+    state.daemons = [machine("box", { daemonType: "managed" })];
+    view.rerender(<AddProjectDialog />);
+    expect(screen.getByRole("alert")).toHaveTextContent("laptop-box is no longer in your machines");
+    expect(createButton()).toBeDisabled();
+    await submit();
+    expect(state.create).not.toHaveBeenCalled();
+
+    // Choosing the other machine starts over on its own disk.
+    fireEvent.change(screen.getByTestId("machine-select"), { target: { value: "box" } });
+    await waitFor(() => expect(location()).toHaveTextContent("~/projects/my-app"));
+    await submit();
+    await waitFor(() => expect(sent().daemon_id).toBe("box"));
+    expect(sent().path).not.toContain("/Users/sam");
+  });
 });
 
 describe("no machine", () => {

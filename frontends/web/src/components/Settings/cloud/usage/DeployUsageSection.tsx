@@ -291,7 +291,7 @@ export function DeployUsageSection({
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Monthly hosting budget">
           <p className="text-sm">Your organization’s budget is set on the Reliant Cloud billing card above, where any owner or admin can change it.</p>
-          <p className="mt-2 text-xs text-muted-foreground">New deployments pause when measured usage reaches the budget. It isn’t a hard limit on your bill: usage already running can keep adding charges for a short while. Stored data is never deleted.</p>
+          <p className="mt-2 text-xs text-muted-foreground">New deployments pause when measured usage reaches the budget. It isn’t a hard limit on your bill: apps already running keep running and keep adding charges. Reaching the budget never deletes stored data.</p>
         </Panel>
         <Panel title="Enforcement">
           <EnforcementPanel dimensions={summary.dimensions} />
