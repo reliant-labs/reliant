@@ -124,8 +124,65 @@ func memberMessageID(sender, clientID string) string {
 	return uuid.NewSHA1(memberClientIDSpace, []byte(sender+"\x00"+clientID)).String()
 }
 
+// lockMemberAdmission takes the chat's run-control lock for a member's send,
+// or refuses the send when it cannot be had (runs.TryLockRunControl). The
+// bound on a member's queue (requireMemberQueueRoom) holds only while the
+// count and the insert it admits are one step for every send of theirs, on
+// SendMessage and SendAgentMessage alike, so both take this one lock around
+// them; a send admitted without it could exceed the bound.
+func (s *Service) lockMemberAdmission(ctx context.Context, chatID string) (func(), error) {
+	if s.runs == nil {
+		return nil, svcerr.Unavailable("this chat cannot take a member's message right now; try again")
+	}
+	release, err := s.runs.TryLockRunControl(ctx, chatID)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Unavailable("this chat cannot take a member's message right now; try again"))
+	}
+	return release, nil
+}
+
+// queueMemberMessage queues msg, a member's message to one thread
+// (SendAgentMessage), within the member's bound: under the chat's
+// run-control lock, a retry of a message already queued under its client id
+// finds its row and is never refused for the bound; anything else is
+// counted, and queued only with room. The lock is let go before it returns,
+// so nothing the caller does next (resuming a paused run or a stopped agent,
+// which take the lock themselves) waits on it.
+func (s *Service) queueMemberMessage(ctx context.Context, chatID, sender string, msg *db.AgentMessage, named bool) (*db.AgentMessage, bool, error) {
+	release, err := s.lockMemberAdmission(ctx, chatID)
+	if err != nil {
+		return nil, false, err
+	}
+	defer release()
+	if err := s.memberQueueRoomFor(ctx, chatID, sender, msg.ID, named); err != nil {
+		return nil, false, err
+	}
+	return s.enqueueHumanMessage(ctx, msg, named)
+}
+
+// memberQueueRoomFor refuses a member's message id while they hold
+// maxQueuedPerMember undelivered messages in the chat, unless it is a retry:
+// a named id already queued is a message accepted before, and re-sending it
+// queues nothing more (§6.3, §7). Only under the run-control lock is its
+// answer the bound (queueMemberMessage); outside it, it is an early refusal
+// that spares a send the work before it is queued.
+func (s *Service) memberQueueRoomFor(ctx context.Context, chatID, sender, id string, named bool) error {
+	if named {
+		prior, err := s.deps.AgentMessages.GetAgentMessage(ctx, id)
+		if err != nil {
+			return svcerr.WrapOr(err, svcerr.Internal("failed to check for an earlier send"))
+		}
+		if prior != nil && prior.Status == core.AgentMessageStatusQueued {
+			return nil
+		}
+	}
+	return s.requireMemberQueueRoom(ctx, chatID, sender)
+}
+
 // requireMemberQueueRoom refuses a member's send while they already hold
-// maxQueuedPerMember undelivered messages in the chat (§7).
+// maxQueuedPerMember undelivered messages in the chat (§7). Callers hold the
+// chat's run-control lock from the count through the insert it admits
+// (lockMemberAdmission).
 func (s *Service) requireMemberQueueRoom(ctx context.Context, chatID, sender string) error {
 	n, err := s.deps.AgentMessages.CountQueuedHumanMessagesByAuthor(ctx, chatID, sender)
 	if err != nil {

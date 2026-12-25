@@ -78,17 +78,16 @@ func (s *Service) SendAgentMessage(
 		return nil, svcerr.NotFound("chat")
 	}
 	runUser := chat.UserID
-	if sender != runUser {
+	member := sender != runUser
+	if member {
 		// Text is all a member's message to one thread carries, to a chat
-		// on the org's accounts, within their queue, under ids of their own
+		// on the org's accounts, under ids of their own, and within their
+		// queue, which is counted where it is queued, below
 		// (chat-collaboration.md §5.3, §6.3, §6.4, §7).
 		if err := refuseMemberAttachments(req.Msg.Attachments); err != nil {
 			return nil, err
 		}
 		if err := s.refusePersonallyFunded(ctx, chat); err != nil {
-			return nil, err
-		}
-		if err := s.requireMemberQueueRoom(ctx, chat.ID, sender); err != nil {
 			return nil, err
 		}
 		clientID = memberMessageID(sender, clientID)
@@ -133,6 +132,15 @@ func (s *Service) SendAgentMessage(
 					Message: queuedReceipt,
 				}), nil
 			}
+		}
+	}
+
+	// A member already at their bound is refused here, before a thread is
+	// revived or a run looked up for a message that will not be queued. The
+	// bound itself is enforced where the row is queued (queueMemberMessage).
+	if member {
+		if err := s.memberQueueRoomFor(ctx, chat.ID, sender, queuedMessageID(clientID), clientID != ""); err != nil {
+			return nil, err
 		}
 	}
 
@@ -287,7 +295,15 @@ func (s *Service) SendAgentMessage(
 	// row and finishes around it, so what the first attempt may not have
 	// reached (the wake, the run to start) still happens, and nothing is
 	// queued twice.
-	queued, inserted, err := s.enqueueHumanMessage(ctx, msg, clientID != "")
+	// A member's is counted against their bound and queued in one step with
+	// every other send of theirs (queueMemberMessage).
+	var queued *db.AgentMessage
+	var inserted bool
+	if member {
+		queued, inserted, err = s.queueMemberMessage(ctx, chat.ID, sender, msg, clientID != "")
+	} else {
+		queued, inserted, err = s.enqueueHumanMessage(ctx, msg, clientID != "")
+	}
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to queue message"))
 	}
