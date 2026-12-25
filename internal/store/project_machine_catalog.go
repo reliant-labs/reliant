@@ -31,6 +31,10 @@ type ProjectMachineCatalog struct {
 	RemovedJSON   *string   `bun:"removed_json"`
 	PushedAt      time.Time `bun:"pushed_at"`
 	UpdatedAt     time.Time `bun:"updated_at"`
+	// CatalogChangedAt is when the content of the workflows or presets last
+	// changed, by the server's clock; nil when unknown (a row last written
+	// before the column).
+	CatalogChangedAt *time.Time `bun:"catalog_changed_at"`
 	// RepoStatesJSON is read by GetProjectMachineCatalog only, in the same
 	// row read as the catalog (SetProjectMachineRepoStates writes it).
 	RepoStatesJSON *string `bun:"repo_states_json"`
@@ -48,7 +52,7 @@ func LockProjectCatalog(ctx context.Context, db orm.Context, projectID string) e
 	return nil
 }
 
-const projectMachineCatalogColumns = `project_id, daemon_id, workflows_json, presets_json, removed_json, pushed_at, updated_at`
+const projectMachineCatalogColumns = `project_id, daemon_id, workflows_json, presets_json, removed_json, pushed_at, updated_at, catalog_changed_at`
 
 // GetProjectMachineCatalog reads one machine's catalog of a project, with the
 // git state it was synced from, nil with no error when that machine has
@@ -226,14 +230,15 @@ func ListProjectMachineCatalogs(ctx context.Context, db orm.Context, projectID s
 func UpsertProjectMachineCatalog(ctx context.Context, db orm.Context, row *ProjectMachineCatalog) error {
 	_, err := db.Exec(ctx, `
 INSERT INTO project_machine_catalogs (`+projectMachineCatalogColumns+`)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (project_id, daemon_id) DO UPDATE SET
     workflows_json = EXCLUDED.workflows_json,
     presets_json = EXCLUDED.presets_json,
     removed_json = EXCLUDED.removed_json,
     pushed_at = EXCLUDED.pushed_at,
-    updated_at = EXCLUDED.updated_at`,
-		row.ProjectID, row.DaemonID, row.WorkflowsJSON, row.PresetsJSON, row.RemovedJSON, row.PushedAt, row.UpdatedAt)
+    updated_at = EXCLUDED.updated_at,
+    catalog_changed_at = EXCLUDED.catalog_changed_at`,
+		row.ProjectID, row.DaemonID, row.WorkflowsJSON, row.PresetsJSON, row.RemovedJSON, row.PushedAt, row.UpdatedAt, row.CatalogChangedAt)
 	if err != nil {
 		return fmt.Errorf("failed to store machine %s's catalog of project %s: %w", row.DaemonID, row.ProjectID, err)
 	}

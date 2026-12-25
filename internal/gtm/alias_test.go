@@ -64,13 +64,14 @@ func (f *fixture) withReadBack(from string) *readBackEmail {
 
 // recordingSendAs is a gtm.SendAs that records whose connection it read.
 type recordingSendAs struct {
-	userID, connectionID string
-	calls                int
+	actor        Actor
+	connectionID string
+	calls        int
 }
 
-func (r *recordingSendAs) ListSendAs(_ context.Context, userID, connectionID string) ([]SendAsAddress, error) {
+func (r *recordingSendAs) ListSendAs(_ context.Context, actor Actor, connectionID string) ([]SendAsAddress, error) {
 	r.calls++
-	r.userID, r.connectionID = userID, connectionID
+	r.actor, r.connectionID = actor, connectionID
 	return []SendAsAddress{
 		{Email: autoSender, IsPrimary: true, VerificationStatus: "accepted", Sendable: true},
 		{Email: "pending@reliant.test", VerificationStatus: "pending"},
@@ -240,7 +241,8 @@ func TestListGmailSendAs(t *testing.T) {
 	list, err := f.svc.ListGmailSendAs(ctx(), person, ListGmailSendAsInput{ConnectionID: "conn-9"})
 	require.NoError(t, err)
 	assert.True(t, list.AliasesEnabled)
-	assert.Equal(t, [2]string{person.UserID, "conn-9"}, [2]string{rec.userID, rec.connectionID}, "the caller's own credential")
+	assert.Equal(t, person, rec.actor, "read as the caller, in their org")
+	assert.Equal(t, "conn-9", rec.connectionID)
 	got := list.Addresses
 	require.Len(t, got, 2)
 	assert.False(t, got[1].Sendable, "a pending alias is listed, not sendable")
@@ -249,7 +251,7 @@ func TestListGmailSendAs(t *testing.T) {
 	ch := f.aliasChannel(t, "conn-ch", "")
 	_, err = f.svc.ListGmailSendAs(ctx(), person, ListGmailSendAsInput{ChannelID: ch.ID, ConnectionID: "conn-9"})
 	require.NoError(t, err)
-	assert.Equal(t, [2]string{person.UserID, "conn-ch"}, [2]string{rec.userID, rec.connectionID})
+	assert.Equal(t, "conn-ch", rec.connectionID)
 
 	blog := f.channel(t, "blog")
 	_, err = f.svc.ListGmailSendAs(ctx(), person, ListGmailSendAsInput{ChannelID: blog.ID})

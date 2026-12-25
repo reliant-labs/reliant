@@ -1,7 +1,7 @@
 -- forge:backward-compatible — new tables only; the previous release never names them.
 
 -- Migration: notification_delivery
--- Created: 2026-12-24T20:41:34Z
+-- Created: 2026-12-25T08:11:00Z
 --
 -- Telling a person outside the app what waits in their Inbox (internal/notify):
 -- a direct message in Slack, later a push message. The Inbox stays the only

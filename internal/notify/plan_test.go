@@ -200,8 +200,9 @@ func TestGroups(t *testing.T) {
 	item := func(kind reliantv1.InboxItemKind, category reliantv1.InboxCategory) OpenItem {
 		return OpenItem{Item: &reliantv1.InboxItem{Kind: kind, Category: category}}
 	}
-	assert.Equal(t, groupBlocked, approval("a", time.Now()).group())
-	assert.Equal(t, groupNeedsYou, asyncQuestion("q", time.Now()).group())
+	since := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	assert.Equal(t, groupBlocked, approval("a", since).group())
+	assert.Equal(t, groupNeedsYou, asyncQuestion("q", since).group())
 	assert.Equal(t, groupAutomations, item(reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING, reliantv1.InboxCategory_INBOX_CATEGORY_AUTOMATION).group())
 	assert.Equal(t, groupNotices, item(reliantv1.InboxItemKind_INBOX_ITEM_KIND_NOTICE, reliantv1.InboxCategory_INBOX_CATEGORY_AUTOMATION).group())
 	assert.Equal(t, groupNone, item(reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE, reliantv1.InboxCategory_INBOX_CATEGORY_HOUSEKEEPING).group())

@@ -316,7 +316,13 @@ type ListLightToolsResponse struct {
 	// Someone other than its owner can see the chat (shared with the
 	// organization, or a member added), so its personal tools are not listed.
 	// List again when the chat's sharing changes during a call.
-	SeenByOthers  bool `protobuf:"varint,4,opt,name=seen_by_others,json=seenByOthers,proto3" json:"seen_by_others,omitempty"`
+	SeenByOthers bool `protobuf:"varint,4,opt,name=seen_by_others,json=seenByOthers,proto3" json:"seen_by_others,omitempty"`
+	// For the model's prompt, as it is: the person's own rule files (reliant.md)
+	// and what Reliant remembers for them, as their agents in a project are given
+	// them, shortened for a call. A general conversation has no rule files. "" when there is none, the chat's agent works
+	// without them, or they could not be read in time. In a chat other people can
+	// see, nothing personal is in it.
+	Context       string `protobuf:"bytes,5,opt,name=context,proto3" json:"context,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -377,6 +383,13 @@ func (x *ListLightToolsResponse) GetSeenByOthers() bool {
 		return x.SeenByOthers
 	}
 	return false
+}
+
+func (x *ListLightToolsResponse) GetContext() string {
+	if x != nil {
+		return x.Context
+	}
+	return ""
 }
 
 type RunLightToolRequest struct {
@@ -534,12 +547,13 @@ const file_reliant_v1_light_tool_proto_rawDesc = "" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x1a\n" +
 	"\x06org_id\x18\x03 \x01(\tH\x00R\x05orgId\x88\x01\x01:v\xbaHs\x1aq\n" +
 	"\x17list_light_tools_of_one\x12%exactly one of chat_id and project_id\x1a/(this.chat_id == '') != (this.project_id == '')B\t\n" +
-	"\a_org_id\"\xba\x01\n" +
+	"\a_org_id\"\xd4\x01\n" +
 	"\x16ListLightToolsResponse\x12+\n" +
 	"\x05tools\x18\x01 \x03(\v2\x15.reliant.v1.LightToolR\x05tools\x12\"\n" +
 	"\finstructions\x18\x02 \x01(\tR\finstructions\x12)\n" +
 	"\x10untrusted_notice\x18\x03 \x01(\tR\x0funtrustedNotice\x12$\n" +
-	"\x0eseen_by_others\x18\x04 \x01(\bR\fseenByOthers\"\x87\x01\n" +
+	"\x0eseen_by_others\x18\x04 \x01(\bR\fseenByOthers\x12\x18\n" +
+	"\acontext\x18\x05 \x01(\tR\acontext\"\x87\x01\n" +
 	"\x13RunLightToolRequest\x12 \n" +
 	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x04name\x12/\n" +
