@@ -270,6 +270,20 @@ func (r *FileRules) CheckReadTree(path string) error {
 	return nil
 }
 
+// CheckRewrite refuses a file that exists and that Target and Open would.
+func (r *FileRules) CheckRewrite(path string) error {
+	t, err := r.Target(path)
+	if err != nil {
+		return err
+	}
+	defer t.Close()
+	f, err := t.Open()
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
 // CheckWrite refuses a path the call may not write.
 func (r *FileRules) CheckWrite(path string) error {
 	if real := realOf(path); r.writableRoot(chainOf(real)) == "" {
@@ -419,8 +433,9 @@ func (t *WriteTarget) open(flag int) (*os.File, error) {
 	if err == nil && !fi.Mode().IsRegular() {
 		err = fmt.Errorf("%s is not a regular file", t.path)
 	}
-	if err == nil && hasOtherLinks(fi) {
-		err = fmt.Errorf("%w: %s may have other hard links", ErrFileScope, t.path)
+	if err == nil && hasOtherLinks(f) {
+		err = fmt.Errorf("%w: %s is hard-linked, so a write to it could change a file somewhere else. "+
+			"To edit it, first replace it with a copy of its own in the shell (cp it to a new name, then mv that over it)", ErrFileScope, t.path)
 	}
 	if err == nil {
 		var real string

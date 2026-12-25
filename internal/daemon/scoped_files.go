@@ -344,7 +344,7 @@ func (s *ScopedFiles) FindReplace(_ context.Context, pattern, replacement string
 			continue
 		}
 		if !opts.Preview {
-			if err := s.rules.CheckWrite(path); err != nil {
+			if err := s.rules.CheckRewrite(path); err != nil {
 				return nil, fmt.Errorf("nothing was replaced: %w", err)
 			}
 		}

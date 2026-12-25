@@ -163,6 +163,20 @@ func TestFileScope_FindReplaceIsAllOrNothing(t *testing.T) {
 			res, err = c.FindReplace(ctx, "SECRET", "x", &daemon.FindReplaceOpts{BaseDir: f.worktree, FileGlob: "key", Preview: true})
 			require.NoError(t, err)
 			assert.Zero(t, res.FilesChanged, "a credential file is no match, by a link either")
+
+			// a.go sorts first, so it would be written before the hard link
+			// is found.
+			linked := filepath.Join(f.worktree, "linked.go")
+			require.NoError(t, os.WriteFile(a, []byte("old\n"), 0o600))
+			require.NoError(t, os.Link(filepath.Join(f.other, "x.go"), linked))
+			defer os.Remove(linked)
+			_, err = c.FindReplace(ctx, "old", "new", &daemon.FindReplaceOpts{BaseDir: f.worktree, FileGlob: "*.go"})
+			requireRefused(t, err, "a file with another name")
+			for _, path := range []string{a, filepath.Join(f.other, "x.go")} {
+				got, err := os.ReadFile(path)
+				require.NoError(t, err)
+				assert.Equal(t, "old\n", string(got), path)
+			}
 		})
 	}
 }
