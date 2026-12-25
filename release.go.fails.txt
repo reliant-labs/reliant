@@ -1,0 +1,9 @@
+--- FAIL: TestForegroundCommandCrossesARevert
+--- FAIL: TestAHungBuildIsReverted
+--- FAIL: TestShellWaitCrossesASwap
+--- FAIL: TestACrashingBuildTakesTheDaemonDown
+--- FAIL: TestBackgroundProcessCrossesASwap
+--- FAIL: TestAFailedExecKeepsServing
+--- FAIL: TestForegroundCommandCrossesASwap
+--- FAIL: TestWithoutASwap
+FAIL github.com/reliant-labs/reliant/e2e/selfupdate
