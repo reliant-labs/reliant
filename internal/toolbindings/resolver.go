@@ -264,6 +264,16 @@ func EncodeBindings(bindings tools.Bindings) (string, error) {
 	return string(encoded), nil
 }
 
+// bindEach applies bindings one at a time, leaving out those tool refuses.
+func bindEach(tool tools.Tool, bindings tools.Bindings) tools.Tool {
+	for _, name := range bindings.Names() {
+		if bound, err := tools.BindTool(tool, tools.Bindings{name: bindings[name]}); err == nil && bound != nil {
+			tool = bound
+		}
+	}
+	return tool
+}
+
 // Recorded is what a turn's capability set carries for the bindings Apply put
 // on its tool array: for each bound tool, every configured parameter that took
 // effect, with its value — except one whose value is the run owner's global
@@ -346,6 +356,8 @@ func Apply(toolsList []tools.Tool, scopes Scopes) ([]tools.Tool, []error) {
 		boundTool, err := tools.BindTool(tool, bindings)
 		if err != nil {
 			problems = append(problems, fmt.Errorf("binding %v on %s: %w", bindings.Names(), tool.Name(), err))
+			// One binding the tool cannot take does not cost it the others.
+			boundTool = bindEach(tool, bindings)
 		}
 		if boundTool == nil {
 			boundTool = tool

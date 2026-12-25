@@ -4,7 +4,9 @@
 package credsandbox
 
 import (
+	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +16,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 )
 
 // TestMain lets this test binary stand in for the reliant binary as the sandbox
@@ -423,4 +427,161 @@ func TestSandbox_ReleaseClosesTheParentsCopiesOfTheHelpersDescriptors(t *testing
 	// The caller's own ExtraFiles are the caller's: never closed.
 	_, err = own.Stat()
 	require.NoError(t, err)
+}
+
+func TestPlanFor_KeepsOnlyWhatACommandNeedsUnderRun(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{"user/1000", "dbus", "snapd", "systemd/private", "systemd/resolve", "systemd/journal", "lock", "udev"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(root, d), 0o755))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(root, "snapd.socket"), nil, 0o600))
+	old := runtimeRoot
+	runtimeRoot = root
+	t.Cleanup(func() { runtimeRoot = old })
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	p := PlanFor(home, []string{"HOME=" + home, "PATH=/usr/bin"}, Writable{})
+
+	for _, hidden := range []string{"user", "dbus", "snapd", "snapd.socket", "systemd/private"} {
+		assert.Contains(t, p.Hide, filepath.Join(root, hidden))
+	}
+	for _, kept := range []string{"systemd", "systemd/resolve", "systemd/journal", "lock", "udev"} {
+		assert.NotContains(t, p.Hide, filepath.Join(root, kept))
+	}
+}
+
+func TestPlanFor_WhatLaterCommandsRunIsPrivateAndUpdateStateReadOnly(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	trusted, policy := filepath.Join(home, "trusted"), filepath.Join(home, "policy.json")
+	for _, d := range []string{trusted, filepath.Join(home, ".local", "bin"), filepath.Join(home, ".local", "share", "kcl"), filepath.Join(home, ".kube", "cache")} {
+		require.NoError(t, os.MkdirAll(d, 0o755))
+	}
+	require.NoError(t, os.WriteFile(policy, []byte("{}"), 0o600))
+
+	p := PlanFor(filepath.Join(home, "work"), []string{
+		"HOME=" + home, "PATH=/usr/bin", "GOCACHEPROG=/usr/bin/true cache prog --trusted " + trusted, "FORGE_STORAGE_POLICY=" + policy,
+	}, Writable{})
+
+	var private []string
+	for _, o := range p.Overlay {
+		private = append(private, o.Path)
+	}
+	for _, rel := range []string{"trusted", ".npm", ".local/bin", ".local/share/kcl", ".kube/cache"} {
+		assert.Contains(t, private, filepath.Join(home, rel))
+	}
+	assert.Contains(t, p.ReadOnly, policy)
+	assert.Contains(t, p.ReadOnly, filepath.Join(home, ".reliant", "upgrade"))
+	assert.Contains(t, p.Seal, filepath.Join(home, ".reliant", "upgrade"), "nor can a command be the one to make it")
+}
+
+// Later commands run with the daemon's environment: what it names is protected
+// from a command whose own, filtered as a real one's is, does not name it.
+func TestPlanFor_WhatTheDaemonsEnvironmentNamesIsProtected(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	shared := t.TempDir()
+	policy := filepath.Join(shared, "storage.json")
+	for _, d := range []string{"npm", "trusted", "trusted-prog", "go-build", "pnpm"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(shared, d), 0o755))
+	}
+	t.Setenv("npm_config_cache", filepath.Join(shared, "npm"))
+	t.Setenv("FORGE_GO_TRUSTED_CACHE", filepath.Join(shared, "trusted"))
+	t.Setenv("GOCACHEPROG", "/usr/bin/true cache prog --trusted "+filepath.Join(shared, "trusted-prog"))
+	t.Setenv("GOCACHE", filepath.Join(shared, "go-build"))
+	t.Setenv("pnpm_config_store_dir", filepath.Join(shared, "pnpm"))
+	t.Setenv("FORGE_STORAGE_POLICY", policy)
+	own := filepath.Join(home, "own-go-build")
+	env := daemonpolicy.ChildEnv(context.Background(), map[string]string{"GOCACHE": own}, daemonpolicy.CredentialsNone)
+	for _, name := range []string{"npm_config_cache", "FORGE_GO_TRUSTED_CACHE", "GOCACHEPROG", "pnpm_config_store_dir", "FORGE_STORAGE_POLICY"} {
+		require.Empty(t, envValue(env, name), "%s does not reach the command", name)
+	}
+
+	p := PlanFor(filepath.Join(home, "work"), env, Writable{})
+
+	private := map[string]string{}
+	for _, o := range p.Overlay {
+		private[o.Path] = o.Env
+	}
+	for _, d := range []string{"npm", "trusted", "trusted-prog", "go-build", "pnpm"} {
+		name, ok := private[canonicalDir(filepath.Join(shared, d))]
+		assert.True(t, ok, d)
+		assert.Empty(t, name, "%s is not where the command's own tools look", d)
+	}
+	assert.Equal(t, "GOCACHE", private[canonicalDir(own)])
+	assert.Contains(t, p.ReadOnly, policy)
+	assert.Contains(t, p.Seal, policy, "nor can a command be the one to make it")
+}
+
+// A store of a credentialed command's, inside the hidden scratch directory, is
+// left hidden: nothing is mounted there.
+func TestPlanFor_AHiddenStoreTheDaemonNamesStaysHidden(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	store := filepath.Join(home, CredScratchRel, "pnpm", "copy-store")
+	require.NoError(t, os.MkdirAll(store, 0o755))
+	t.Setenv("pnpm_config_store_dir", store)
+
+	p := PlanFor(filepath.Join(home, "work"), []string{"HOME=" + home, "PATH=/usr/bin"}, Writable{})
+
+	assert.Contains(t, p.Hide, filepath.Join(home, CredScratchRel))
+	for _, o := range p.Overlay {
+		assert.NotEqual(t, canonicalDir(store), o.Path)
+	}
+}
+
+// Under the runtime directory the command sees what is kept and nothing else
+// that was there when it started.
+func TestSandbox_SeesOnlyWhatIsKeptUnderTheRuntimeDirectory(t *testing.T) {
+	requireSandbox(t)
+	home := fakeHome(t)
+	root := filepath.Join(home, "run")
+	for _, d := range []string{"user", "systemd/resolve", "systemd/other"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(root, d), 0o755))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(root, "systemd", "resolve", "stub"), []byte("ns"), 0o644))
+
+	out, code := run(t, Plan{Hide: runtimeHidden(root)}, `cd "`+root+`" && cat systemd/resolve/stub; echo; ls; ls systemd`)
+
+	assert.Equal(t, 0, code, out)
+	assert.Contains(t, out, "ns")
+	assert.NotContains(t, out, "user")
+	assert.NotContains(t, out, "other")
+}
+
+// A service listening in a hidden directory cannot be reached from inside.
+func TestSandbox_CannotReachASocketInAHiddenDirectory(t *testing.T) {
+	requireSandbox(t)
+	home := fakeHome(t)
+	dir := filepath.Join(home, "s")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	t.Chdir(dir) // a socket's path is limited to about 100 bytes
+	l, err := net.Listen("unix", "bus")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = l.Close() })
+	probe := `test -S "` + filepath.Join(dir, "bus") + `" && echo VISIBLE; echo done`
+
+	out, code := run(t, Plan{}, probe)
+	require.Equal(t, 0, code, out)
+	require.Contains(t, out, "VISIBLE", "the control: without hiding, the socket is there")
+
+	out, code = run(t, Plan{Hide: []string{dir}}, probe)
+	assert.Equal(t, 0, code, out)
+	assert.NotContains(t, out, "VISIBLE")
+}
+
+// On this machine's own /run: name resolution still works, and the user's and
+// the system's service directories are empty.
+func TestSandbox_TheMachinesRunDirectory(t *testing.T) {
+	requireSandbox(t)
+	home := fakeHome(t)
+	p := Plan{Hide: runtimeHidden("/run")}
+
+	out, code := run(t, p, `ls -A /run/user /run/dbus 2>/dev/null | grep -v ':$' | grep . && echo SERVICE; getent hosts localhost >/dev/null && echo RESOLVES; test ! -e /etc/resolv.conf || test -r /etc/resolv.conf && echo CONF; cd "`+home+`" && echo done`)
+
+	assert.Equal(t, 0, code, out)
+	assert.NotContains(t, out, "SERVICE")
+	assert.Contains(t, out, "RESOLVES")
+	assert.Contains(t, out, "CONF")
 }

@@ -851,7 +851,11 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	}
 	// credentials: none runs where the daemon's credential files are absent; see
 	// credsandbox. Outside the heavy-slot rewrite above.
-	if refusal := credsandbox.Wrap(cmd, credentials, req.SandboxWritable()); refusal != "" {
+	wrap := credsandbox.Wrap
+	if req.NoNetwork {
+		wrap = credsandbox.WrapNoNetwork
+	}
+	if refusal := wrap(cmd, credentials, req.SandboxWritable()); refusal != "" {
 		return &CommandResult{ExitCode: credsandbox.RefusedExitCode, Stderr: refusal, Combined: refusal}, nil
 	}
 	// A return before Start must not keep the sandbox's descriptors open.
@@ -1046,6 +1050,7 @@ func (c *LocalClient) StartBackground(ctx context.Context, req *RunCommandReques
 		Env:         req.Env,
 		Credentials: credentials,
 		Writable:    req.SandboxWritable(),
+		NoNetwork:   req.NoNetwork,
 		HeavyGate:   c.heavy,
 		Heavy:       req.Heavy,
 		AgentID:     req.ChatID,

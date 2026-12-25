@@ -146,6 +146,10 @@ func apply(cmd *exec.Cmd, self string, plan Plan, alive func() (*os.File, error)
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 	namespaces(cmd.SysProcAttr)
+	if plan.OwnNetwork {
+		cmd.SysProcAttr.Cloneflags |= syscall.CLONE_NEWNET
+		cmd.SysProcAttr.AmbientCaps = append(cmd.SysProcAttr.AmbientCaps, unix.CAP_NET_ADMIN)
+	}
 	return ""
 }
 
@@ -452,6 +456,11 @@ func runHelper() int {
 	if err := installSnapshots(s.Plan.Snapshots, &outputs); err != nil {
 		return fail("installing approved files: %v", err)
 	}
+	if s.Plan.OwnNetwork {
+		if err := loopbackUp(); err != nil {
+			return fail("bringing up the command's loopback: %v", err)
+		}
+	}
 	if err := dropPrivileges(); err != nil {
 		return fail("dropping privileges: %v", err)
 	}
@@ -474,6 +483,25 @@ func runHelper() int {
 		reportDiscarded(s.Plan, runDir)
 	}
 	return code
+}
+
+// loopbackUp brings up "lo" in this init's own network namespace, so a command
+// with no network still reaches the servers it starts itself.
+func loopbackUp() error {
+	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	ifr, err := unix.NewIfreq("lo")
+	if err != nil {
+		return err
+	}
+	if err := unix.IoctlIfreq(fd, unix.SIOCGIFFLAGS, ifr); err != nil {
+		return err
+	}
+	ifr.SetUint16(ifr.Uint16() | unix.IFF_UP)
+	return unix.IoctlIfreq(fd, unix.SIOCSIFFLAGS, ifr)
 }
 
 // superviseCommand starts the command as the init's only child, forwards the
@@ -596,7 +624,7 @@ func withoutSpecFD(env []string) []string {
 // scratchDirs are shared directories other processes create files in all the
 // time. A file hidden inside one is covered in place; rebuilding the directory
 // would make everything the command created there vanish when it exits.
-var scratchDirs = map[string]bool{"/tmp": true, "/var/tmp": true, "/dev/shm": true, "/run": true}
+var scratchDirs = map[string]bool{"/tmp": true, "/var/tmp": true, "/dev/shm": true, "/run/shm": true, "/run": true}
 
 // applyPlan builds the command's view of the filesystem: the hidden paths
 // first (they rebuild directories, which would drop a mount made inside them
@@ -813,7 +841,7 @@ func noticeDeprecatedReadable(paths []string) {
 // init still reaches it.
 func reportDiscarded(p Plan, runDir string) {
 	for i, o := range p.Overlay {
-		if !o.Notice {
+		if !o.Notice && !o.Tool {
 			continue
 		}
 		upper := filepath.Join(runDir, "o"+strconv.Itoa(i), "u")
@@ -829,6 +857,12 @@ func reportDiscarded(p Plan, runDir string) {
 			return nil
 		})
 		if n == 0 {
+			continue
+		}
+		if o.Tool {
+			fmt.Fprintf(os.Stderr, "credsandbox: discarded %d file(s) this credentials-none command wrote under %s (%s, ...): "+
+				"later commands run or build from that directory, so what a credentials-none command writes there is its own. Use credentials: inherit to keep it.\n",
+				n, o.Path, filepath.Join(o.Path, first))
 			continue
 		}
 		fmt.Fprintf(os.Stderr, "credsandbox: discarded %d file(s) this credentials-none command wrote under %s (%s, ...): "+

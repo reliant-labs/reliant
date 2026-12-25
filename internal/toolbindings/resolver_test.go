@@ -557,3 +557,18 @@ func TestScopes_ToolNames(t *testing.T) {
 		t.Errorf("want [a b], got %v", got)
 	}
 }
+
+// A parameter a tool does not have costs it that binding, not the others on it.
+func TestApply_UnknownParamLeavesTheToolsOtherBindings(t *testing.T) {
+	bound, problems := Apply([]tools.Tool{tools.NewShellTool(tools.ShellPlatformUnknown)}, Scopes{Workflow: ByTool{"shell": tools.Bindings{
+		"credentials":   tools.LiteralBinding("none"),
+		"no_such_param": tools.LiteralBinding("x"),
+	}}})
+
+	if len(problems) != 1 || !errors.Is(problems[0], tools.ErrUnknownBoundParam) {
+		t.Fatalf("problems = %v", problems)
+	}
+	if got := bound[0].(tools.BindableTool).Bindings().Names(); len(got) != 1 || got[0] != "credentials" {
+		t.Fatalf("bound = %v, want credentials", got)
+	}
+}

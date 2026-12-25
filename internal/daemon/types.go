@@ -237,6 +237,10 @@ type RunCommandRequest struct {
 	// own environment. It is a seatbelt for what Reliant hands out, not a
 	// sandbox: the daemon user's files stay readable.
 	Credentials string `json:"credentials,omitempty"`
+	// NoNetwork runs a credentials-none command with no network but its own
+	// loopback (daemonpolicy.NetworkNone). Only an in-process client can: the
+	// daemon wire does not carry it, and RemoteClient refuses it.
+	NoNetwork bool `json:"-"`
 	// WritableCheckouts are the shared project checkouts, or directories
 	// inside one, that a credentials-none command may write, and the
 	// hand-off directories inside the user's cache directory it writes for
