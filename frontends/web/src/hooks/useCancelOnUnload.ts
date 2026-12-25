@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import { useChatStore } from "../store/chatStore";
 import { useIsChatRunning } from "../store/activityStore";
 
-// Best-effort cancel when the browser tab/window is closed or navigated away
+// Best-effort cancel when the browser tab/window is closed or navigated away.
+// Not on beforeunload: the person may still be asked, and stay.
 export function useCancelOnUnload() {
   const activeChatId = useChatStore((state) => state.activeChatId);
   const chatId = activeChatId;
@@ -45,11 +46,7 @@ export function useCancelOnUnload() {
       }
     };
 
-    window.addEventListener("beforeunload", handler);
-    window.addEventListener("pagehide", handler as EventListener);
-    return () => {
-      window.removeEventListener("beforeunload", handler);
-      window.removeEventListener("pagehide", handler as EventListener);
-    };
+    window.addEventListener("pagehide", handler);
+    return () => window.removeEventListener("pagehide", handler);
   }, [chatId, isChatBusy]);
 }

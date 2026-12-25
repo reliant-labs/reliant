@@ -32,20 +32,19 @@ type ThreadDeps struct {
 	// Runner runs the catalog actions. *httpaction.Runner satisfies it.
 	// Required.
 	Runner writeledger.Runner
-	// Credentials authenticates the read as the person asking (connauth's
-	// ForUser). Required.
-	Credentials UserCredentials
+	// Credentials authenticates the read as the person asking. Required.
+	Credentials MemberReads
 	// Catalog resolves ThreadAction and GetAction; nil is the builtin
 	// catalog.
 	Catalog ActionCatalog
 }
 
-// ThreadReader reads a sent email's Gmail thread through a person's own
-// connection (gmail/thread.get@1, gmail/message.get@1), read-only. It
-// implements gtm.Threads.
+// ThreadReader reads a sent email's Gmail thread through a person's
+// connection, their own or their org's (gmail/thread.get@1,
+// gmail/message.get@1), read-only. It implements gtm.Threads.
 type ThreadReader struct {
 	runner writeledger.Runner
-	creds  UserCredentials
+	creds  MemberReads
 	thread *catalog.Action
 	get    *catalog.Action
 }
@@ -78,10 +77,10 @@ func NewThreadReader(deps ThreadDeps) (*ThreadReader, error) {
 }
 
 // GetThread implements gtm.Threads: threadID through connectionID ("" the
-// default) as userID's own connection, read-only.
-func (r *ThreadReader) GetThread(ctx context.Context, userID, connectionID, threadID string) (gtm.GmailThread, error) {
+// actor's default), read-only.
+func (r *ThreadReader) GetThread(ctx context.Context, actor gtm.Actor, connectionID, threadID string) (gtm.GmailThread, error) {
 	params := map[string]any{"id": threadID, "format": "full", "max_body_chars": gtm.MaxThreadBodyChars, "max_total_chars": maxThreadChars}
-	data, err := r.run(ctx, r.thread, userID, connectionID, threadID, params)
+	data, err := r.run(ctx, r.thread, actor, connectionID, threadID, params)
 	if err != nil {
 		return gtm.GmailThread{}, err
 	}
@@ -99,8 +98,8 @@ func (r *ThreadReader) GetThread(ctx context.Context, userID, connectionID, thre
 
 // MessageThreadID implements gtm.Threads: messageID's thread, from its
 // metadata.
-func (r *ThreadReader) MessageThreadID(ctx context.Context, userID, connectionID, messageID string) (string, error) {
-	data, err := r.run(ctx, r.get, userID, connectionID, messageID, map[string]any{"id": messageID, "format": "metadata"})
+func (r *ThreadReader) MessageThreadID(ctx context.Context, actor gtm.Actor, connectionID, messageID string) (string, error) {
+	data, err := r.run(ctx, r.get, actor, connectionID, messageID, map[string]any{"id": messageID, "format": "metadata"})
 	if err != nil {
 		return "", err
 	}
@@ -109,18 +108,18 @@ func (r *ThreadReader) MessageThreadID(ctx context.Context, userID, connectionID
 
 // MessageRFC822ID implements gtm.Threads: messageID's Message-ID header,
 // from its metadata.
-func (r *ThreadReader) MessageRFC822ID(ctx context.Context, userID, connectionID, messageID string) (string, error) {
-	data, err := r.run(ctx, r.get, userID, connectionID, messageID, map[string]any{"id": messageID, "format": "metadata"})
+func (r *ThreadReader) MessageRFC822ID(ctx context.Context, actor gtm.Actor, connectionID, messageID string) (string, error) {
+	data, err := r.run(ctx, r.get, actor, connectionID, messageID, map[string]any{"id": messageID, "format": "metadata"})
 	if err != nil {
 		return "", err
 	}
 	return str(data["message_id"]), nil
 }
 
-// run runs action as userID's own connection and returns its data. A
+// run runs action through actor's connection and returns its data. A
 // credential that is not usable is ErrNoGmailAccount.
-func (r *ThreadReader) run(ctx context.Context, action *catalog.Action, userID, connectionID, id string, params map[string]any) (map[string]any, error) {
-	if userID == "" {
+func (r *ThreadReader) run(ctx context.Context, action *catalog.Action, actor gtm.Actor, connectionID, id string, params map[string]any) (map[string]any, error) {
+	if actor.UserID == "" {
 		return nil, ErrNoGmailAccount
 	}
 	if strings.TrimSpace(id) == "" {
@@ -129,7 +128,7 @@ func (r *ThreadReader) run(ctx context.Context, action *catalog.Action, userID, 
 	if connectionID != "" {
 		params[httpaction.ConnectionParam] = connectionID
 	}
-	res, err := r.runner.RunAuthenticated(ctx, action.Manifest, action.Spec, params, r.creds.ForUser(userID), httpaction.CallSite{})
+	res, err := r.runner.RunAuthenticated(ctx, action.Manifest, action.Spec, params, r.creds(actor.UserID, actor.OrgID), httpaction.CallSite{})
 	if err != nil {
 		var ce *httpaction.CredentialError
 		if errors.As(err, &ce) {

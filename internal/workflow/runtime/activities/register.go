@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
@@ -259,12 +260,15 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// The repos each thread works in, whose memory it carries in full; nil
 	// without a database, which reads them from each turn's history alone.
 	var memoryRepos handlers.ThreadMemoryRepos
+	// Which prompt cache each thread is on; nil keeps all on the 5-minute one.
+	var threadCache handlers.ThreadCacheStore
 	// What a group chat's earlier turns stated about its folder; nil without
 	// a database, which remembers nothing.
 	var groupFolders handlers.GroupFolderStatements
 	if deps.Repo != nil {
 		memoryRepos = store.NewThreadExtStore(deps.Repo)
 		groupFolders = store.NewStepExecutionExtStore(deps.Repo)
+		threadCache = store.NewThreadExtStore(deps.Repo)
 	}
 	var chatProjects handlers.ChatProjectLister
 	// The waits a drained WAIT_RESULT row reports on; nil without a database,
@@ -274,7 +278,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		chatProjects = store.NewChatProjectExtStore(deps.Repo)
 		waitResults = store.NewWaitExtStore(deps.Repo)
 	}
-	v2.RegisterActivity(registry, handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: repoRows, Triggers: attendanceTriggers, Spawns: spawnTree, Threads: deps.Threads, ToolResults: toolCalls, Mailbox: mailboxStore.queue, Hub: deps.StreamingHub, ToolsFactory: deps.ToolsFactory, ConfigProvider: deps.ConfigProvider, DriverResolver: deps.DriverResolver, MCPBinder: deps.MCPBinder, MemoryRepos: memoryRepos, GroupFolders: groupFolders, Waits: waitResults}).WithModelEndpoints(modelEndpoints).WithDaemonRouter(deps.DaemonRouter).WithPrivateEgress(deps.AllowPrivateEgress).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderBackoff(deps.ProviderBackoff).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate).WithCoreMemory(deps.CoreMemory))
+	v2.RegisterActivity(registry, handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: repoRows, Triggers: attendanceTriggers, Spawns: spawnTree, Threads: deps.Threads, ToolResults: toolCalls, Mailbox: mailboxStore.queue, Hub: deps.StreamingHub, ToolsFactory: deps.ToolsFactory, ConfigProvider: deps.ConfigProvider, DriverResolver: deps.DriverResolver, MCPBinder: deps.MCPBinder, MemoryRepos: memoryRepos, ThreadCache: threadCache, GroupFolders: groupFolders, Waits: waitResults}).WithModelEndpoints(modelEndpoints).WithDaemonRouter(deps.DaemonRouter).WithPrivateEgress(deps.AllowPrivateEgress).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderBackoff(deps.ProviderBackoff).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate).WithCoreMemory(deps.CoreMemory))
 
 	// ========================================================================
 	// TOOL EXECUTION ACTIVITIES
@@ -392,7 +396,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		runSources = store.NewWorkflowExtStore(deps.Repo)
 		runRecords = handlers.NewRunRecords(deps.Repo)
 		attention = handlers.NewAttentionRecorder(deps.Repo)
-		pauser = store.NewTriggerWritesExtStore(deps.Repo)
+		pauser = triggers.NewPauser(deps.Repo, deps.Publisher)
 		checkpoints = store.NewWorkflowCheckpointExtStore(deps.Repo)
 		chatRows = store.NewChatExtStore(deps.Repo)
 	}

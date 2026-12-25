@@ -31,8 +31,20 @@ schema ApiServerConfigChatCollaboration:
     # Let chat owners and managers grant people view, reply or manage on a chat
     enabled: bool = False
 
+# forge:section schema ApiServerConfigNotifications
+# forge:hash=b352b0e19e28eb0140850e88639717bb16198c6151891342bcb7ba7f75ca1d01
+# ApiServerConfigNotifications is the notifications block (NotificationsConfig) — author its values in config.k as `notifications.<field> = ...`.
+schema ApiServerConfigNotifications:
+    # Send people the Inbox notifications they turned on (default true; false sends none)
+    enabled: bool = True
+    # Origin of the web app that links in notifications open (https://<host>, no path)
+    app_url: str = "https://app.reliantlabs.io"
+
+    check:
+        app_url != "", "app_url = \"\" cannot reach the process: an empty NOTIFICATIONS_APP_URL counts as unset, so it would load the default \"https://app.reliantlabs.io\" — set a value, or change its default in the proto"
+
 # forge:section schema ApiServerConfig
-# forge:hash=897954105beb96f3e4682eb0f1a4279e5096728f45bd206cd2c2fe74f1993ff2
+# forge:hash=71d6243ab27daf5096704d45e1083b03be07f08c0b4e3f45859e422d927e8105
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -158,6 +170,8 @@ schema ApiServerConfig:
     orgs: ApiServerConfigOrgs = ApiServerConfigOrgs {}
     # chat_collaboration config block (ChatCollaborationConfig). Set its fields as `chat_collaboration.<field> = ...`.
     chat_collaboration: ApiServerConfigChatCollaboration = ApiServerConfigChatCollaboration {}
+    # notifications config block (NotificationsConfig). Set its fields as `notifications.<field> = ...`.
+    notifications: ApiServerConfigNotifications = ApiServerConfigNotifications {}
 
     check:
         jwt_signing_method != "", "jwt_signing_method = \"\" cannot reach the process: an empty JWT_SIGNING_METHOD counts as unset, so it would load the default \"RS256\" — set a value, or pass --jwt-signing-method= in the workload's args to make it empty"
@@ -311,6 +325,11 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         # forge:section apiServerConfigEnvMap values chat_collaboration
         # forge:hash=9d5a48d18189f5ffa38880550f528bbddb25a42a614391c2accb388a02181435
         "RELIANT_CHAT_COLLABORATION_ENABLED" = "true" if c.chat_collaboration.enabled else "false"
+
+        # forge:section apiServerConfigEnvMap values notifications
+        # forge:hash=31c164c2bc882b0183d509bdc1d3fd833b2232569f02eda0f05ad61f81aaac54
+        "NOTIFICATIONS_ENABLED" = "true" if c.notifications.enabled else "false"
+        "NOTIFICATIONS_APP_URL" = c.notifications.app_url
 
         # forge:section apiServerConfigEnvMap values (root) #2
         # forge:hash=7d6c8837d2757c2f8208c6cb9c8097ed25a4ed813af8966a631671515270614f
@@ -1652,7 +1671,7 @@ schema ServerProcessConfigAnalytics:
     disabled: bool = False
 
 # forge:section schema ServerProcessConfigLLM
-# forge:hash=a835a5739e99e33d2c064b2e85b1afd0a0d1b0a76ba9cce9d9208df619d35ff0
+# forge:hash=1bb046ec447afaada450960b695d7e5626b3a8c08b1628543b8debee04957973
 # ServerProcessConfigLLM is the llm block (LLMConfig) — author its values in config.k as `llm.<field> = ...`.
 schema ServerProcessConfigLLM:
     # Reliant LLM gateway base URL
@@ -1673,12 +1692,15 @@ schema ServerProcessConfigLLM:
     debug_openai_responses_input: bool = False
     # Log each OpenAI function tool schema as sent
     debug_openai_tool_schemas: bool = False
+    # A Claude subscription's thread that resumes after 5 to 60 minutes moves to Anthropic's 1-hour prompt cache (on), or every thread stays on the 5-minute one (off)
+    idle_cache_upgrade: str = "on"
 
     check:
         vertexai_location != "", "vertexai_location = \"\" cannot reach the process: an empty VERTEXAI_LOCATION counts as unset, so it would load the default \"us-central1\" — set a value, or change its default in the proto"
         stream_idle_timeout != "", "stream_idle_timeout = \"\" cannot reach the process: an empty RELIANT_LLM_STREAM_IDLE_TIMEOUT counts as unset, so it would load the default \"90s\" — set a value"
         stream_content_stall_timeout != "", "stream_content_stall_timeout = \"\" cannot reach the process: an empty RELIANT_LLM_STREAM_CONTENT_STALL_TIMEOUT counts as unset, so it would load the default \"5m\" — set a value"
         stream_progress_timeout != "", "stream_progress_timeout = \"\" cannot reach the process: an empty RELIANT_LLM_STREAM_PROGRESS_TIMEOUT counts as unset, so it would load the default \"10m\" — set a value"
+        idle_cache_upgrade != "", "idle_cache_upgrade = \"\" cannot reach the process: an empty RELIANT_LLM_IDLE_CACHE_UPGRADE counts as unset, so it would load the default \"on\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigPreview
 # forge:hash=43bc82941f38a4b31437b6aaaab68d97d89457841a64212badd3f4618f8bc260
@@ -2071,7 +2093,7 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "RELIANT_ANALYTICS_DISABLED" = "true" if c.analytics.disabled else "false"
 
         # forge:section serverProcessConfigEnvMap values llm
-        # forge:hash=6f8aceb596a9e53896d1365d9a7b72dab91f833d2037192155773273aac20eed
+        # forge:hash=30f1b28d78e40919b48e631746840c145bdf0491734f9160dea94710c8b6da9f
         "RELIANT_API_BASE_URL" = c.llm.reliant_api_base_url
         "VERTEXAI_PROJECT" = c.llm.vertexai_project
         "VERTEXAI_LOCATION" = c.llm.vertexai_location
@@ -2081,6 +2103,7 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT" = c.llm.stream_mid_block_stall_timeout
         "RELIANT_DEBUG_OPENAI_RESPONSES_INPUT" = "true" if c.llm.debug_openai_responses_input else "false"
         "RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS" = "true" if c.llm.debug_openai_tool_schemas else "false"
+        "RELIANT_LLM_IDLE_CACHE_UPGRADE" = c.llm.idle_cache_upgrade
 
         # forge:section serverProcessConfigEnvMap values preview
         # forge:hash=c54e1edbe538b84bc3dacd949d2f9bdcfe8db733b864ccc06270084cc57750e0
@@ -2586,6 +2609,11 @@ ROOTS: {str: Root} = {
             # forge:hash=cbc82a94dea7cbff8d8b3de9ad7fb7a6194ab045a3e50a62e4a4fa13b35eabf7
             "RELIANT_CHAT_COLLABORATION_ENABLED",
 
+            # forge:section root api env notifications
+            # forge:hash=785dc1b124720140614f315f26b5495b85c7e68507249db0d26b0d8df5ea1c70
+            "NOTIFICATIONS_ENABLED",
+            "NOTIFICATIONS_APP_URL",
+
             # forge:section root api env (root) #2
             # forge:hash=9c4e6907220dd4614b7cfd8936341edbfc3d4ca3fae1254eb701a9a87e16f1ca
             "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE",
@@ -2646,7 +2674,7 @@ ROOTS: {str: Root} = {
             "RELIANT_ANALYTICS_DISABLED",
 
             # forge:section root api env llm
-            # forge:hash=5aae59ca293ac18a340a9f8480dd797d172362c0b488bc7df3dae56903a77199
+            # forge:hash=6b269afbd9020b5b42e049c3e53dcce3e3c7a031f986a0544fe1917aab2fd7e5
             "RELIANT_API_BASE_URL",
             "VERTEXAI_PROJECT",
             "VERTEXAI_LOCATION",
@@ -2656,6 +2684,7 @@ ROOTS: {str: Root} = {
             "RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT",
             "RELIANT_DEBUG_OPENAI_RESPONSES_INPUT",
             "RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS",
+            "RELIANT_LLM_IDLE_CACHE_UPGRADE",
 
             # forge:section root api env preview
             # forge:hash=3a387a13449fb50de1c9ce705a09131ba5d7cb1689e3b3df9ad57d66cd1dcb53
@@ -3040,7 +3069,7 @@ ROOTS: {str: Root} = {
             "RELIANT_ANALYTICS_DISABLED",
 
             # forge:section root worker env llm
-            # forge:hash=22a677bf9bd3eb41ea1ed3605e196eec1a2fa81774bcc280f30c9542d118cb20
+            # forge:hash=a7c3203e811c7cabd421b75e92b85f5c0eb8d33126fc45fcc597d2a10c8a0dc4
             "RELIANT_API_BASE_URL",
             "VERTEXAI_PROJECT",
             "VERTEXAI_LOCATION",
@@ -3050,6 +3079,7 @@ ROOTS: {str: Root} = {
             "RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT",
             "RELIANT_DEBUG_OPENAI_RESPONSES_INPUT",
             "RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS",
+            "RELIANT_LLM_IDLE_CACHE_UPGRADE",
 
             # forge:section root worker env preview
             # forge:hash=7ffdb75b8dc99628eead43a085c240f490ae9ed58812f79e201aacd04dbf06d8

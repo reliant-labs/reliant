@@ -25,9 +25,9 @@ const (
 )
 
 // LLMConfig is how the API server and the worker call models: where the
-// Reliant LLM gateway and Vertex AI are, the stream guards' deadlines, and
-// two debug switches. The rules every config here follows are in
-// config.proto's header.
+// Reliant LLM gateway and Vertex AI are, the stream guards' deadlines, two
+// debug switches and the prompt-cache kill switch. The rules every config here
+// follows are in config.proto's header.
 type LLMConfig struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The Reliant LLM gateway (control-plane's LLM proxy). Unset is a
@@ -48,8 +48,13 @@ type LLMConfig struct {
 	StreamMidBlockStallTimeout *durationpb.Duration `protobuf:"bytes,7,opt,name=stream_mid_block_stall_timeout,json=streamMidBlockStallTimeout,proto3" json:"stream_mid_block_stall_timeout,omitempty"`
 	DebugOpenaiResponsesInput  bool                 `protobuf:"varint,8,opt,name=debug_openai_responses_input,json=debugOpenaiResponsesInput,proto3" json:"debug_openai_responses_input,omitempty"`
 	DebugOpenaiToolSchemas     bool                 `protobuf:"varint,9,opt,name=debug_openai_tool_schemas,json=debugOpenaiToolSchemas,proto3" json:"debug_openai_tool_schemas,omitempty"`
-	unknownFields              protoimpl.UnknownFields
-	sizeCache                  protoimpl.SizeCache
+	// The kill switch for moving a Claude subscription's thread to Anthropic's
+	// 1-hour prompt cache after its first 5 to 60 minute gap: off sends every request on the
+	// 5-minute cache, threads already moved included, and moves no more. Only
+	// on and off: a kill switch must not fail open on a typo.
+	IdleCacheUpgrade string `protobuf:"bytes,10,opt,name=idle_cache_upgrade,json=idleCacheUpgrade,proto3" json:"idle_cache_upgrade,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *LLMConfig) Reset() {
@@ -145,11 +150,18 @@ func (x *LLMConfig) GetDebugOpenaiToolSchemas() bool {
 	return false
 }
 
+func (x *LLMConfig) GetIdleCacheUpgrade() string {
+	if x != nil {
+		return x.IdleCacheUpgrade
+	}
+	return ""
+}
+
 var File_reliant_config_v1_llm_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_llm_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/llm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\x9f\f\n" +
+	"\"reliant/config/v1/llm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xa6\x0e\n" +
 	"\tLLMConfig\x12i\n" +
 	"\x14reliant_api_base_url\x18\x01 \x01(\tB8\x82\xce\x184\n" +
 	"\x14RELIANT_API_BASE_URL*\x1cReliant LLM gateway base URLR\x11reliantApiBaseUrl\x12\x9e\x01\n" +
@@ -168,7 +180,10 @@ const file_reliant_config_v1_llm_config_proto_rawDesc = "" +
 	"\x1cdebug_openai_responses_input\x18\b \x01(\bBP\x82\xce\x18L\n" +
 	"$RELIANT_DEBUG_OPENAI_RESPONSES_INPUT*$Log each OpenAI Responses input itemR\x19debugOpenaiResponsesInput\x12\x90\x01\n" +
 	"\x19debug_openai_tool_schemas\x18\t \x01(\bBU\x82\xce\x18Q\n" +
-	"!RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS*,Log each OpenAI function tool schema as sentR\x16debugOpenaiToolSchemasB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
+	"!RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS*,Log each OpenAI function tool schema as sentR\x16debugOpenaiToolSchemas\x12\x84\x02\n" +
+	"\x12idle_cache_upgrade\x18\n" +
+	" \x01(\tB\xd5\x01\x82\xce\x18\xd0\x01\n" +
+	"\x1eRELIANT_LLM_IDLE_CACHE_UPGRADE\x1a\x02on*\xa0\x01A Claude subscription's thread that resumes after 5 to 60 minutes moves to Anthropic's 1-hour prompt cache (on), or every thread stays on the 5-minute one (off)J\x02onJ\x03offR\x10idleCacheUpgradeB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 
 var (
 	file_reliant_config_v1_llm_config_proto_rawDescOnce sync.Once

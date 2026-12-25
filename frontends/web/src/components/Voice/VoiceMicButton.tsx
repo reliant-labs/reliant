@@ -21,10 +21,12 @@ import { WorkflowState } from "../../gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "../../gen/reliant/v1/common_pb";
 import { cn } from "../../lib/utils";
 import { useOpenCallChat } from "./callParts";
+import Button from "../forge-ui/button";
 import { useComposerOnCall } from "./ComposerCallBar";
+import { useOnCallScreen } from "./callScreenContext";
 import { SharedCallNotice, type NoticeAudience } from "./SharedCallNotice";
 import { fetchMicrophone, prepareMicrophone } from "./microphone";
-import { callActive, chatAudience, useVoiceCallStore, voiceAvailable } from "./voiceCallStore";
+import { callActive, chatAudience, holdEndedNotice, useVoiceCallStore, voiceAvailable } from "./voiceCallStore";
 import "./voiceCallRuntime";
 
 export interface VoiceMicButtonProps {
@@ -33,14 +35,17 @@ export interface VoiceMicButtonProps {
   /** The chat's project; none in a general one. */
   projectId?: string | null;
   projectName?: string | null;
+  /** The call screen's own, with its words; the composer's round one steps aside for it. */
+  labelled?: boolean;
 }
 
 /** How long the tap waits to learn who reads the chat. Past it the person is told it is not known, and decides. */
 const AUDIENCE_WAIT_MS = 3_000;
 
-export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButtonProps) {
+export function VoiceMicButton({ chatId, projectId, projectName, labelled = false }: VoiceMicButtonProps) {
   const onCall = useVoiceCallStore((s) => callActive(s.phase));
   const here = useComposerOnCall(chatId);
+  const onScreen = useOnCallScreen();
   const start = useVoiceCallStore((s) => s.start);
   const openCallChat = useOpenCallChat();
   const [asking, setAsking] = useState(false);
@@ -55,12 +60,15 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
       composerOf.current = null;
     };
   }, [chatId]);
+  // The call screen's button is gone once "Call ended" is, and the press with it.
+  const answering = labelled && (asking || notice !== null);
+  useEffect(() => (answering ? holdEndedNotice() : undefined), [answering]);
   const { data: chat } = useChat(chatId ?? undefined);
   const canCall = !!chat?.phoneChat && voiceAvailable();
   useEffect(() => {
     if (canCall && !onCall) fetchMicrophone();
   }, [canCall, onCall]);
-  if (here || !canCall) return null;
+  if (here || !canCall || (onScreen && !labelled)) return null;
 
   /** An agent that has not run yet has nowhere to save what is said. */
   const inThisChat = chat?.workflowState !== WorkflowState.PENDING;
@@ -97,18 +105,19 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
     if (!onCall) prepareMicrophone();
   };
 
+  const press = { onClick: () => void onClick(), onPointerEnter: aboutToCall, onPointerDown: aboutToCall, onFocus: aboutToCall, "aria-busy": asking, "data-testid": "voice-mic-button" };
   return (
     <>
+      {labelled ? (
+        <Button {...press} variant="primary" className="touch:min-h-[44px]" leftIcon={<Phone className={cn(asking && "animate-pulse")} aria-hidden />}>
+          {label}
+        </Button>
+      ) : (
       <Tooltip content={label} side="top" delay={300} triggerClassName="inline-flex">
         <button
           type="button"
-          onClick={() => void onClick()}
-          onPointerEnter={aboutToCall}
-          onPointerDown={aboutToCall}
-          onFocus={aboutToCall}
-          aria-busy={asking}
+          {...press}
           aria-label={label}
-          data-testid="voice-mic-button"
           className={cn(
             COMPOSER_ROUND_BUTTON,
             onCall
@@ -120,6 +129,7 @@ export function VoiceMicButton({ chatId, projectId, projectName }: VoiceMicButto
           {onCall && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-info" aria-hidden />}
         </button>
       </Tooltip>
+      )}
       {notice && chatId && (
         <SharedCallNotice
           chatId={chatId}

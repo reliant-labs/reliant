@@ -429,6 +429,28 @@ func LaunchRunMovesInbox(ctx context.Context, db orm.Context, chatID string) (us
 	return userID, moves, nil
 }
 
+// LaunchEndsFailures returns the owner of the launched event id when the
+// firing of its trigger before it, skips aside, had failed to launch: the
+// launch then takes the trigger's "launch failed" item out of the Inbox. ""
+// when it takes none.
+func LaunchEndsFailures(ctx context.Context, db orm.Context, id string) (userID string, err error) {
+	err = db.QueryRow(ctx, `
+SELECT me.user_id FROM trigger_events me
+WHERE me.id = $1 AND (
+	SELECT x.outcome FROM trigger_events x
+	WHERE x.trigger_id = me.trigger_id AND (x.occurred_at, x.id) < (me.occurred_at, me.id)
+	  AND x.outcome <> 'skipped' AND x.outcome IN ('failed', 'launched')
+	ORDER BY x.occurred_at DESC, x.id DESC
+	LIMIT 1) = 'failed'`, id).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to read whether a launch ends its trigger's failures: %w", err)
+	}
+	return userID, nil
+}
+
 // The pending-event statements below spell `outcome = 'pending'` into the SQL
 // rather than binding it: it is idx_trigger_events_pending's partial-index
 // predicate, which the planner must see at plan time, and for the claim and
