@@ -83,7 +83,8 @@ type branchContinueEnv struct {
 }
 
 // newBranchContinueEnv is a chat on a machine whose only message, "hello", is
-// unanswered.
+// unanswered. Its tests are not parallel: newStartDaemonEnv sets test-user's
+// session for the whole process, and parallel tests expect there to be none.
 func newBranchContinueEnv(t *testing.T, mutate ...func(*startDaemonEnv, *reliantv1.StartChatRequest)) *branchContinueEnv {
 	t.Helper()
 	e := newStartDaemonEnv(t)
@@ -166,7 +167,6 @@ func (e *branchContinueEnv) queuedInSource(t *testing.T) []*db.AgentMessage {
 }
 
 func TestContinueWithoutMachineAnswersTheUnansweredMessageOnce(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 	e.waitForMachine(t)
 	question := e.lastMessageID(t)
@@ -195,7 +195,6 @@ func TestContinueWithoutMachineAnswersTheUnansweredMessageOnce(t *testing.T) {
 }
 
 func TestContinueWithoutMachineDoubleClickStartsOneRun(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 	question := e.lastMessageID(t)
 
@@ -217,7 +216,6 @@ func TestContinueWithoutMachineDoubleClickStartsOneRun(t *testing.T) {
 }
 
 func TestContinueWithoutMachineCarriesAttachments(t *testing.T) {
-	t.Parallel()
 	attachmentID := uuid.NewString()
 	e := newBranchContinueEnv(t, func(env *startDaemonEnv, r *reliantv1.StartChatRequest) {
 		require.NoError(t, rowreads.Of(env.repo).CreateAttachment(env.ctx, &db.Attachment{
@@ -246,7 +244,6 @@ func TestContinueWithoutMachineCarriesAttachments(t *testing.T) {
 // A message sent while the run waits for its machine sits in the mailbox, not
 // the transcript. The branch has to take it too.
 func TestContinueWithoutMachineAnswersAQueuedMessage(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 	e.waitForMachine(t)
 	_, err := e.svc.deps.Writer.SaveMessageToThread(e.ctx, e.sourceID, e.sourceID,
@@ -273,7 +270,6 @@ func TestContinueWithoutMachineAnswersAQueuedMessage(t *testing.T) {
 }
 
 func TestContinueWithoutMachineLeavesAnAnsweredChatIdle(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 	question := e.lastMessageID(t)
 	_, err := e.svc.deps.Writer.SaveMessageToThread(e.ctx, e.sourceID, e.sourceID,
@@ -290,7 +286,6 @@ func TestContinueWithoutMachineLeavesAnAnsweredChatIdle(t *testing.T) {
 }
 
 func TestOrdinaryBranchStaysIdle(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 
 	resp, err := e.svc.BranchChat(e.ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
@@ -305,7 +300,6 @@ func TestOrdinaryBranchStaysIdle(t *testing.T) {
 // A branch that cannot start says so, and the original keeps the question: it
 // is still answered when the machine returns. Asking again starts the branch.
 func TestContinueWithoutMachineFailedStartKeepsTheQuestionAndRetries(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 	e.waitForMachine(t)
 	question := e.lastMessageID(t)
@@ -336,7 +330,6 @@ func TestContinueWithoutMachineFailedStartKeepsTheQuestionAndRetries(t *testing.
 }
 
 func TestContinueWithoutMachineRefusesSomeoneElse(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 	question := e.lastMessageID(t)
 	stranger := context.WithValue(e.ctx, auth.UserIDContextKey, "someone-else")
@@ -351,7 +344,6 @@ func TestContinueWithoutMachineRefusesSomeoneElse(t *testing.T) {
 
 // A branch its owner archived is not the answer to a new request.
 func TestContinueWithoutMachineAfterArchivingTheBranchMakesANewOne(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 	question := e.lastMessageID(t)
 	first, err := e.continueWithoutMachine(e.ctx, question)
@@ -369,7 +361,6 @@ func TestContinueWithoutMachineAfterArchivingTheBranchMakesANewOne(t *testing.T)
 // has to start it, on the question it holds. The queued message stays with the
 // original until a branch has started on it.
 func TestContinueWithoutMachineFailedStartThenSendingStartsTheBranch(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 	e.waitForMachine(t)
 	question := e.lastMessageID(t)
@@ -396,7 +387,6 @@ func TestContinueWithoutMachineFailedStartThenSendingStartsTheBranch(t *testing.
 // A branch that is refused is never made, so the original keeps its question
 // and goes on waiting.
 func TestContinueWithoutMachineRefusedWorkflowLeavesTheOriginalAlone(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 	e.waitForMachine(t)
 	question := e.lastMessageID(t)
@@ -423,7 +413,6 @@ func TestContinueWithoutMachineRefusedWorkflowLeavesTheOriginalAlone(t *testing.
 // A client that branched from a stale transcript does not hold the newer
 // question, so the original keeps it.
 func TestContinueWithoutMachineFromAStalePointKeepsTheNewerQuestion(t *testing.T) {
-	t.Parallel()
 	e := newBranchContinueEnv(t)
 	e.waitForMachine(t)
 	_, err := e.svc.deps.Writer.SaveMessageToThread(e.ctx, e.sourceID, e.sourceID,
@@ -443,7 +432,6 @@ func TestContinueWithoutMachineFromAStalePointKeepsTheNewerQuestion(t *testing.T
 
 // What counts as a message the person is still owed a reply to.
 func TestUnansweredForkPoints(t *testing.T) {
-	t.Parallel()
 	message := func(id string, role reliantv1.MessageRole) *db.Message { return &db.Message{ID: id, Role: role} }
 	person := message("u", reliantv1.MessageRole_MESSAGE_ROLE_USER)
 	reply := message("a", reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT)
