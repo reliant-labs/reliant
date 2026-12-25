@@ -139,3 +139,23 @@ describe("the indicator states a real quantity", () => {
     );
   });
 });
+
+describe("a free trial's credit", () => {
+  const trial = 300;
+
+  it("does not warn after the first messages, whatever the burn rate", () => {
+    // $2 of $3 left, spending fast: the usual rule would warn twice over.
+    expect(assessCredit(usd(2), 30, 7).urgency).toBe("low");
+    expect(assessCredit(usd(2), 30, 7, trial)).toEqual({ urgency: "healthy", runwayDays: null });
+  });
+
+  it("warns at a fifth of what was given, and is still empty at zero", () => {
+    expect(assessCredit(usd(0.61), 0, 0, trial).urgency).toBe("healthy");
+    expect(assessCredit(usd(0.6), 0, 0, trial).urgency).toBe("low");
+    expect(assessCredit(BigInt(0), 0, 0, trial).urgency).toBe("empty");
+  });
+
+  it("never raises the usual line for a larger grant", () => {
+    expect(assessCredit(usd(3), 0, 0, 10_000).urgency).toBe("healthy");
+  });
+});

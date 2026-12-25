@@ -40,6 +40,14 @@ export function isCloudCompute(
   );
 }
 
+/**
+ * A free sandbox trial just claimed (StartTrialButton): it goes straight to a
+ * chat, through the finish step, with no brief offer and no "what first".
+ */
+export function isTrialStart(plan: Partial<LaunchPlan>): boolean {
+  return plan.compute === "cloud_free_trial" && plan.intent === "chat";
+}
+
 export type CodeSource =
   | "new_project"
   | "github_repo"
