@@ -9,9 +9,9 @@ import "google/protobuf/duration.proto";
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1";
 
 // LLMConfig is how the API server and the worker call models: where the
-// Reliant LLM gateway and Vertex AI are, the stream guards' deadlines, and
-// two debug switches. The rules every config here follows are in
-// config.proto's header.
+// Reliant LLM gateway and Vertex AI are, the stream guards' deadlines, two
+// debug switches and the prompt-cache kill switch. The rules every config here
+// follows are in config.proto's header.
 message LLMConfig {
   // The Reliant LLM gateway (control-plane's LLM proxy). Unset is a
   // misconfigured server: it falls back to loopback, never to production.
@@ -76,5 +76,19 @@ message LLMConfig {
   bool debug_openai_tool_schemas = 9 [(forge.v1.config) = {
     env_var: "RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS"
     description: "Log each OpenAI function tool schema as sent"
+  }];
+
+  // The kill switch for moving a Claude subscription's thread to Anthropic's
+  // 1-hour prompt cache after its first 5 to 60 minute gap: off sends every request on the
+  // 5-minute cache, threads already moved included, and moves no more. Only
+  // on and off: a kill switch must not fail open on a typo.
+  string idle_cache_upgrade = 10 [(forge.v1.config) = {
+    env_var: "RELIANT_LLM_IDLE_CACHE_UPGRADE"
+    default_value: "on"
+    allowed_values: [
+      "on",
+      "off"
+    ]
+    description: "A Claude subscription's thread that resumes after 5 to 60 minutes moves to Anthropic's 1-hour prompt cache (on), or every thread stays on the 5-minute one (off)"
   }];
 }

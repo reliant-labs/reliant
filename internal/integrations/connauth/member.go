@@ -4,6 +4,7 @@ package connauth
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
@@ -19,9 +20,17 @@ func NewMemberSource(r *connections.Resolver, userID, orgID string) httpaction.C
 	return memberSource{r: r, userID: userID, orgID: orgID}
 }
 
+// NewMemberReads is NewMemberSource for a person's own reads (their org's
+// mailbox a GTM email went out from): the same connections, and a write is
+// refused, as ForUser's is.
+func NewMemberReads(r *connections.Resolver, userID, orgID string) httpaction.CredentialSource {
+	return memberSource{r: r, userID: userID, orgID: orgID, readOnly: true}
+}
+
 type memberSource struct {
 	r             *connections.Resolver
 	userID, orgID string
+	readOnly      bool
 }
 
 func (m memberSource) Credential(ctx context.Context, req httpaction.CredentialRequest) (httpaction.Credential, error) {
@@ -33,6 +42,9 @@ func (m memberSource) Credential(ctx context.Context, req httpaction.CredentialR
 	}
 	if !req.ServerPlaced {
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition, Message: connections.ErrDaemonPlacement.Error(), Err: connections.ErrDaemonPlacement}
+	}
+	if m.readOnly && req.Mutates {
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeInvalidArgument, Message: fmt.Sprintf("%s/%s changes external state, which a read never does", req.IntegrationID, req.ActionID)}
 	}
 	resolved, err := m.r.ForMember(ctx, m.userID, m.orgID, refFor(req.ConnectionID, req.IntegrationID, req.Connection))
 	if err != nil {

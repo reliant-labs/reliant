@@ -115,6 +115,10 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 		if err != nil {
 			return err
 		}
+		changedAt, err := catalogChangedAt(prevRow, record, now)
+		if err != nil {
+			return err
+		}
 		if err := st.UpsertProjectMachineCatalog(txCtx, &store.ProjectMachineCatalog{
 			ProjectID:     record.ProjectID,
 			DaemonID:      record.DaemonID,
@@ -123,6 +127,8 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 			RemovedJSON:   removedJSON,
 			PushedAt:      record.PushedAt,
 			UpdatedAt:     now,
+
+			CatalogChangedAt: &changedAt,
 		}); err != nil {
 			return err
 		}
@@ -188,6 +194,33 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 		return false, err
 	}
 	return stored, nil
+}
+
+// catalogChangedAt is when the workflows and presets record carries reached
+// this machine: now when they differ from the ones it synced before (prev, its
+// row) or it had synced none, else when those did. A row with no such time was
+// last written by a release that did not keep it; its files are at least as
+// old as its last push. "Differ" is config.CatalogDigest's, which is how a
+// pool compares its members.
+func catalogChangedAt(prev *store.ProjectMachineCatalog, record *core.ProjectConfigRecord, now time.Time) (time.Time, error) {
+	if prev == nil {
+		return now, nil
+	}
+	before, err := config.CatalogDigest(prev.WorkflowsJSON, prev.PresetsJSON)
+	if err != nil {
+		return time.Time{}, err
+	}
+	after, err := config.CatalogDigest(record.ProjectWorkflowsJSON, record.ProjectPresetsJSON)
+	if err != nil {
+		return time.Time{}, err
+	}
+	switch {
+	case before != after:
+		return now, nil
+	case prev.CatalogChangedAt != nil:
+		return *prev.CatalogChangedAt, nil
+	}
+	return prev.PushedAt, nil
 }
 
 // lockProjectInScope takes the project's catalog lock, then its row FOR

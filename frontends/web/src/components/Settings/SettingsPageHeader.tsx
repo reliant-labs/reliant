@@ -1,13 +1,6 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { LearnLink, type LearnSection } from "@/lib/learnLinks";
 import { cn } from "@/lib/utils";
-
-/**
- * The rung a section's title takes: the page's (1) in Settings, or a
- * section's (2) where a page embeds the section under its own title (the
- * Connectors page's tabs, components/Connectors/ConnectorsPage.tsx).
- */
-export const SettingsHeadingLevelContext = createContext<1 | 2>(1);
 
 /**
  * SettingsPageHeader — the title block every settings section opens with.
@@ -48,7 +41,6 @@ export function SettingsPageHeader({
   learn,
   className,
 }: SettingsPageHeaderProps) {
-  const Heading = useContext(SettingsHeadingLevelContext) === 2 ? "h2" : "h1";
   return (
     <header
       className={cn(
@@ -57,9 +49,9 @@ export function SettingsPageHeader({
       )}
     >
       <div className="min-w-0">
-        <Heading className="text-xl font-semibold tracking-tight text-foreground text-balance">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground text-balance">
           {title}
-        </Heading>
+        </h1>
         <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground text-pretty">
           {description}
           {learn && (

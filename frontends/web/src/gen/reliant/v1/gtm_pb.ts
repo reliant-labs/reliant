@@ -1340,8 +1340,9 @@ export type GtmItem = Message<"reliant.v1.GtmItem"> & {
    * goes out (review notes, the investor update's Sources section, an
    * unfilled [FOUNDER] placeholder), in field and line order. While any is
    * left, approving or scheduling the item, sending it (card or auto-send),
-   * activating a share link of it, recording a compose publication and
-   * publishing it to the blog are refused (FailedPrecondition, naming each).
+   * activating a share link of it, recording a compose publication,
+   * publishing it to the blog and creating its ad are refused
+   * (FailedPrecondition, naming each).
    *
    * @generated from field: repeated reliant.v1.GtmUnfinishedMarker unfinished_markers = 45;
    */
@@ -7919,8 +7920,9 @@ export enum GtmUnfinishedMarkerKind {
   UNSPECIFIED = 0,
 
   /**
-   * A "Review notes (delete this … )" heading: which model wrote,
-   * critiqued and edited the draft.
+   * A note to the reviewer: a template's "Review notes (delete this … )"
+   * heading, or a line in an agent's own words that names the reviewer or
+   * says to delete it before the item goes out.
    *
    * @generated from enum value: GTM_UNFINISHED_MARKER_KIND_REVIEW_NOTES = 1;
    */

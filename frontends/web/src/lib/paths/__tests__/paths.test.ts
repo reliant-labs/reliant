@@ -324,11 +324,6 @@ describe("lib/paths", () => {
     expect(paths.projectsHref("sites")).toBe("/projects?show=sites");
   });
 
-  it("opens Connectors on a tab, Integrations by default", () => {
-    expect(paths.connectorsPath("integrations")).toBe("/connectors");
-    expect(paths.connectorsPath("mcp")).toBe(hrefOf({ to: "/connectors", search: { tab: "mcp" } } as never));
-  });
-
   it("joins a search the way the router writes one", () => {
     expect(paths.withSearch(paths.runsPath(), { project: "p-1", allProjects: true, empty: "" })).toBe(
       hrefOf({ to: "/workflows/runs", search: { project: "p-1", allProjects: true } } as never),

@@ -188,11 +188,14 @@ service GtmService {
   // ListChannels lists the org's channels by key. An allowlisted org with no
   // channel yet is given the default set on its first List or Get (blog,
   // email, hacker-news, reddit, linkedin, x, youtube), each with a small
-  // generic channel_types set. connection_state is computed per caller
-  // (whether that caller can reach the integration), so one caller's answer is not
+  // generic channel_types set. Declared NO_SIDE_EFFECTS though that first
+  // read seeds the defaults: the seed is idempotent (ON CONFLICT DO NOTHING)
+  // and no reliant client enables Connect's useHttpGet, so nothing caches or
+  // replays it. connection_state is computed per caller (whether that
+  // caller can reach the integration), so one caller's answer is not
   // another's.
-  // forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default channels on first read
   rpc ListChannels(ListChannelsRequest) returns (ListChannelsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only (the first read seeds the default channels, idempotently)"}
@@ -200,8 +203,8 @@ service GtmService {
   }
 
   // GetChannel returns one channel (seeding the defaults as ListChannels does).
-  // forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default channels on first read
   rpc GetChannel(GetChannelRequest) returns (GetChannelResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only (the first read seeds the default channels, idempotently)"}
@@ -961,9 +964,10 @@ service GtmService {
 
   // ListCampaignTemplates lists the org's campaign templates by key. An org
   // with none of the seeded ones (outreach, blog-post) is given them on its
-  // first template read or use.
-  // forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default campaign templates on first read
+  // first template read or use. Declared NO_SIDE_EFFECTS though that read
+  // seeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'.
   rpc ListCampaignTemplates(ListCampaignTemplatesRequest) returns (ListCampaignTemplatesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only (the first read seeds the default templates, idempotently)"}
@@ -3120,8 +3124,9 @@ message GtmItem {
   // goes out (review notes, the investor update's Sources section, an
   // unfilled [FOUNDER] placeholder), in field and line order. While any is
   // left, approving or scheduling the item, sending it (card or auto-send),
-  // activating a share link of it, recording a compose publication and
-  // publishing it to the blog are refused (FailedPrecondition, naming each).
+  // activating a share link of it, recording a compose publication,
+  // publishing it to the blog and creating its ad are refused
+  // (FailedPrecondition, naming each).
   repeated GtmUnfinishedMarker unfinished_markers = 45;
 }
 
@@ -3140,8 +3145,9 @@ message GtmUnfinishedMarker {
 // GtmUnfinishedMarkerKind is what a GtmUnfinishedMarker is.
 enum GtmUnfinishedMarkerKind {
   GTM_UNFINISHED_MARKER_KIND_UNSPECIFIED = 0;
-  // A "Review notes (delete this … )" heading: which model wrote,
-  // critiqued and edited the draft.
+  // A note to the reviewer: a template's "Review notes (delete this … )"
+  // heading, or a line in an agent's own words that names the reviewer or
+  // says to delete it before the item goes out.
   GTM_UNFINISHED_MARKER_KIND_REVIEW_NOTES = 1;
   // The investor update's "Sources (delete this section before sending)"
   // heading.

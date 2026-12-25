@@ -17,6 +17,7 @@ import (
 	_ "github.com/reliant-labs/reliant/internal/integrations/ghmerge"
 	"github.com/reliant-labs/reliant/internal/integrations/gmail"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	_ "github.com/reliant-labs/reliant/internal/integrations/linearissue" // linear/issue.create@1's executor
 	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/triggers"

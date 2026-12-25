@@ -74,7 +74,7 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  *
  *   MCPService/ListServers         each server's config headers and env as
  *                                  stored (reliant#3466); the Connectors
- *                                  page's MCP tab reads it. The fixture's one
+ *                                  page reads it. The fixture's one
  *                                  server has an `.invalid` URL and a header
  *                                  that says it is not a secret
  *

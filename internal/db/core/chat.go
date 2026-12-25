@@ -47,6 +47,51 @@ const (
 // such a start for a phone chat, so the two must stay the same text.
 const PhoneChatOpening = "A voice call started in this chat. Wait for voice call requests."
 
+// PhoneChatTitlePrefix starts the title every app gives a phone chat until it is
+// named (VOICE_CHAT_TITLE_PREFIX in the same file).
+const PhoneChatTitlePrefix = "Voice call"
+
+// PhoneChatRequestPrefix starts the messages a call's voice agent sends to the
+// chat's own agent (RELAY_PREFIX in frontends/web/src/components/Voice/relayAnswer.ts).
+// They are not the person's words.
+const PhoneChatRequestPrefix = "Voice call request:"
+
+// TitlePhoneChatWorkflowName is the workflow that names a phone chat; it takes a
+// PhoneChatTitleJob.
+const TitlePhoneChatWorkflowName = "TitlePhoneChatWorkflow"
+
+// PhoneChatTitleJob is the phone chat to name, and the title the app started it
+// with: the only one the job replaces.
+type PhoneChatTitleJob struct {
+	ChatID      string `json:"chat_id"`
+	Placeholder string `json:"placeholder"`
+}
+
+// PhoneChatTitleTries is how often the model was asked to name a phone chat, and
+// how much had been said, in characters, when it last answered that there was no
+// topic yet.
+type PhoneChatTitleTries struct {
+	Asks int `bun:"asks"`
+	Read int `bun:"read"`
+}
+
+// MaxPhoneChatTitleAsks is how often the model is asked to name one phone chat,
+// over all its calls and counting the times it failed to answer. After that the
+// chat keeps the title the app gave it.
+const MaxPhoneChatTitleAsks = 6
+
+// The chat.start payload keys of a phone chat's naming.
+const (
+	// PayloadPhoneTitle is the title an app gave the chat until it can be
+	// named. Only a chat still titled exactly that is given a generated title;
+	// one without the key keeps the title it has.
+	PayloadPhoneTitle = "phone_title"
+	// PayloadPhoneTitleAsks and PayloadPhoneTitleRead are its
+	// PhoneChatTitleTries (store.GetPhoneChatTitleTries); absent: none.
+	PayloadPhoneTitleAsks = "phone_title_asks"
+	PayloadPhoneTitleRead = "phone_title_read"
+)
+
 // ChatKind narrows a chat list by chats.phone_chat.
 type ChatKind = reliantv1.ChatKindFilter
 

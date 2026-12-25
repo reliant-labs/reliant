@@ -460,6 +460,37 @@ func TestCommandCgroupBoundsAndKillsTheTree(t *testing.T) {
 	tree.Release()
 }
 
+// Info.Stop ends the command, one that ignores SIGTERM and one that left its
+// process group included, and LimitNote then says why, also after Release.
+func TestInfoStopEndsTheTreeAndSaysWhy(t *testing.T) {
+	testkit.Slow(t, "waits out the grace a stopped command has after SIGTERM")
+	l := cgroupLimiter(t, 100, 1000)
+	ready := filepath.Join(t.TempDir(), "ready")
+	cmd := exec.Command("sh", "-c", `trap '' TERM; setsid sleep 300 & : >"$0"; while :; do sleep 1; done`, ready)
+	tree := l.Prepare(cmd, Owner{ChatID: "chat"})
+	if err := cmd.Start(); err != nil {
+		tree.Started(0)
+		t.Fatal(err)
+	}
+	tree.Started(cmd.Process.Pid)
+	testkit.Eventually(t, "the command to ignore SIGTERM", func() bool { _, err := os.Stat(ready); return err == nil })
+	if tree.Stopped() {
+		t.Fatal("stopped before Stop")
+	}
+	for _, info := range Live() {
+		if info.Pgid == cmd.Process.Pid {
+			info.Stop("[reliant] it was stuck")
+		}
+	}
+	_ = cmd.Wait()
+	testkit.Eventually(t, "the whole tree to end", func() bool { return !tree.Populated() }, testkit.Within(2*stopGrace))
+	tree.Release()
+	if note := tree.LimitNote(); !tree.Stopped() || note != "[reliant] it was stuck" {
+		t.Fatalf("stopped %v, note %q", tree.Stopped(), note)
+	}
+	Info{}.Stop("no tree: nothing to stop")
+}
+
 // Before Linux 5.14 there is no cgroup.kill: Kill freezes the cgroup and
 // SIGKILLs every process in it, a member that left the process group with
 // setsid included, and thaws it.

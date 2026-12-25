@@ -107,6 +107,11 @@ export function voiceChatPack() {
     id: "appr-voice", chatId: VOICE_CHAT_ID, approvalType: ApprovalType.WORKFLOW_STEP, entityId: "evt-voice", status: ApprovalStatus.PENDING, title: "Approve tool execution?",
     createdAt: new Date(demoNow()).toISOString(), workflowId: AGENT, threadId: AGENT,
   });
+  let multipleQuestions = false;
+  const questions = () => multipleQuestions ? Array.from({ length: 3 }, (_, i) => ({
+    ...question(), questionId: `q-voice-${i}`, threadId: `${AGENT}-${i}`,
+    metadata: JSON.stringify({ type: "ask_user", questions: [{ question: `Question ${i + 1}: which rule should the agent use?`, options: Array.from({ length: 12 }, (_, j) => ({ label: `Rule ${j + 1}`, description: "Check the date, the cart total, and the checkout result before continuing." })) }] }),
+  })) : [question()];
   const question = () => ({
     questionId: "q-voice", chatId: VOICE_CHAT_ID, workflowId: AGENT, threadId: AGENT, stepId: "agent", status: "pending", createdAt: new Date(demoNow()).toISOString(), async: false, toolCallId: "vo-ask",
     metadata: JSON.stringify({ type: "ask_user", questions: [{ question: "When does a code stop working?", options: [{ label: "At the end of its last day" }, { label: "At the start of its last day" }] }] }),
@@ -168,8 +173,10 @@ export function voiceChatPack() {
             { type: ContentBlockType.TOOL_CALL, toolCallId: "vo3", toolName: "spawn_send", input: "{}" },
             { type: ContentBlockType.TOOL_RESULT, toolCallId: "vo3", toolName: "spawn_send", content: "Sent.", isError: false },
           ]);
-          const q = question();
-          emit(ChatUpdateType.QUESTION, q.questionId, { question_id: q.questionId, chat_id: q.chatId, workflow_id: q.workflowId, thread_id: q.threadId, step_id: q.stepId, status: q.status, metadata: q.metadata, async: false, tool_call_id: q.toolCallId });
+          multipleQuestions = content.includes("multiple large questions");
+          for (const q of questions()) {
+            emit(ChatUpdateType.QUESTION, q.questionId, { question_id: q.questionId, chat_id: q.chatId, workflow_id: q.workflowId, thread_id: q.threadId, step_id: q.stepId, status: q.status, metadata: q.metadata, async: false, tool_call_id: q.toolCallId });
+          }
         } else if (content.includes("`spawn_send`")) {
           approving = true;
           emit(ChatUpdateType.REFETCH, VOICE_CHAT_ID, {});
@@ -201,7 +208,11 @@ export function voiceChatPack() {
         return { messageIds: req.turns.map((t) => t.clientTurnId) };
       },
       getChat: async (req) => {
-        if (mine(req)) return { chat: voiceChat() };
+        if (mine(req)) {
+          // A server slow to say what the call's chat is.
+          if ((window as { __chatHeld?: boolean }).__chatHeld) await new Promise(() => undefined);
+          return { chat: voiceChat() };
+        }
         const earlier = earlierCalls().find((c) => c.id === req.chatId);
         if (earlier) return { chat: earlier };
         const res = (await other(chatRpc("GetChat"), req)) as GetChatResponse;
@@ -230,7 +241,7 @@ export function voiceChatPack() {
       runLightTool: () => ({ content: "One message.", class: LightToolClass.UNTRUSTED_READ }),
     }),
     ...serve(QuestionService, {
-      listPendingQuestions: (req) => (req.chatId === VOICE_CHAT_ID ? { questions: asking ? [question()] : [] } : other(`${QuestionService.typeName}/ListPendingQuestions`, req)),
+      listPendingQuestions: (req) => (req.chatId === VOICE_CHAT_ID ? { questions: asking ? questions() : [] } : other(`${QuestionService.typeName}/ListPendingQuestions`, req)),
       resolveQuestion: () => {
         asking = false;
         return {};

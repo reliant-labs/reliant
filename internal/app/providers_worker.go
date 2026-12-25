@@ -405,7 +405,7 @@ func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
 		Worktrees:      store.NewWorktreeExtStore(d.DB),
 		Installs:       daemonplacement.NewRecords(d.DB),
 		ProjectRows:    store.NewProjectExtStore(d.DB),
-		TriggerEvents:  store.NewTriggerEventExtStore(d.DB),
+		TriggerEvents:  triggers.NewLaunchLedger(d.DB, d.Publisher),
 		Projects:       d.Projects,
 		Selections:     store.NewChatSelectionExtStore(d.DB),
 		Threads:        threads.New(threads.Deps{Repo: rowreads.Publishing(d.DB, d.Publisher)}),
@@ -640,7 +640,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Repo:             catalogpin.Publishing(repo, d.CatalogPins, d.Publisher),
 		Chats:            store.NewChatExtStore(repo),
 		Firings:          store.NewTriggerEventExtStore(repo),
-		WebhookSecrets:   store.NewTriggerExtStore(repo), TriggerWrites: store.NewTriggerWritesExtStore(repo), Carries: store.NewWorkflowCarryExtStore(repo), Triggers: store.NewTriggerExtStore(repo), FiringReads: store.NewTriggerEventExtStore(repo), Registrations: store.NewTriggerRegistrationExtStore(repo),
+		WebhookSecrets:   store.NewTriggerExtStore(repo), TriggerWrites: triggers.NewOwnerWrites(repo, d.Publisher), Carries: store.NewWorkflowCarryExtStore(repo), Triggers: triggers.NewOwnerTriggers(repo, d.Publisher), FiringReads: store.NewTriggerEventExtStore(repo), Registrations: store.NewTriggerRegistrationExtStore(repo),
 		Owners:         d.Owners,
 		Projects:       projectaccess.NewFromORM(repo),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(repo),
@@ -1443,7 +1443,7 @@ func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay,
 	if d.Membership != nil {
 		membership = d.Membership
 	}
-	relay := webhook.NewRelay(webhook.NewStores(repo), intake, d.ConnectionVault, triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo), nil))
+	relay := webhook.NewRelay(webhook.NewStores(repo), intake, d.ConnectionVault, triggers.NewAutoPause(triggers.NewPauser(repo, d.Publisher), nil))
 	records := prrecords.Deps{Store: store.NewPrRecordExtStore(repo), Scope: prrecords.NewScope(d.Integrations.PRRecordRepositories)}
 	if d.Pipeline.GetEnabled() {
 		// A base-branch push only leaves pipeline.yaml pending here: the

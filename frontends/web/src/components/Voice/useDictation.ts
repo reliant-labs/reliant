@@ -56,6 +56,7 @@ export function useDictation({ textarea, value, setValue, keepDraft, submit }: U
     return () => window.removeEventListener("cancel-dictation", cancel);
   }, [dictation]);
 
+  const dictating = useStore(dictation.store, (s) => s.phase !== "idle");
   /** The box shows text, though the composer may not have it yet. */
   const hasWords = useStore(dictation.store, (s) => !!s.dictated?.text.trim());
 
@@ -88,7 +89,7 @@ export function useDictation({ textarea, value, setValue, keepDraft, submit }: U
     return true;
   }, [dictation]);
 
-  return { dictation, hasWords, submitAfter, waiting };
+  return { dictation, dictating, hasWords, submitAfter, waiting };
 }
 
 const NONE = new Dictation(

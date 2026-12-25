@@ -43,6 +43,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/reliant/internal/rulefiles"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolbindings"
@@ -177,6 +178,9 @@ type CallLLMDeps struct {
 	// MemoryRepos records the repos whose memory a thread carries in full
 	// (fullMemoryRepos); nil reads them from the turn's history alone.
 	MemoryRepos ThreadMemoryRepos
+	// ThreadCache holds which prompt cache a thread is on (threadCacheTTL);
+	// nil leaves every thread on the 5-minute one.
+	ThreadCache ThreadCacheStore
 	// GroupFolders reads what the chat's earlier turns stated about its
 	// group folder (turnGroupFolder); nil remembers nothing.
 	GroupFolders GroupFolderStatements
@@ -200,6 +204,7 @@ type CallLLMActivity struct {
 	driverResolver drivers.DriverResolver
 	mcpBinder      toolexec.MCPContextBinder
 	memoryRepos    ThreadMemoryRepos
+	threadCache    ThreadCacheStore
 	groupFolders   GroupFolderStatements
 	// folderClock times the waits for a group chat's folder
 	// (sendGroupFolderEnsure); zero is the real clock. Only tests set it.
@@ -226,6 +231,9 @@ type CallLLMActivity struct {
 	// firstTokenNow is the first-token guard's clock; nil is time.Now. Tests
 	// set it to decide exactly when the deadline passes.
 	firstTokenNow func() time.Time
+	// cacheNow is threadCacheTTL's clock; nil is time.Now. Tests set it to
+	// decide a thread's gap.
+	cacheNow func() time.Time
 	// usage records each model request in the usage ledger; nil records
 	// nothing.
 	usage LLMUsageRecorder
@@ -344,6 +352,7 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 		driverResolver: deps.DriverResolver,
 		mcpBinder:      deps.MCPBinder,
 		memoryRepos:    deps.MemoryRepos,
+		threadCache:    deps.ThreadCache,
 		groupFolders:   deps.GroupFolders,
 		waits:          deps.Waits,
 		trackerFor:     analytics.ForUser,
@@ -1618,6 +1627,13 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		WorkingDir:          workingDir,
 		TagPrefsReader:      a.repo,
 		Local:               a.localModelSpec(worktreeDaemonID, chat.NoMachine),
+		CacheTTL: func(ctx context.Context, provider string) string {
+			now := time.Now
+			if a.cacheNow != nil {
+				now = a.cacheNow
+			}
+			return a.threadCacheTTL(ctx, chat.ID, thread, provider, now())
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -2239,8 +2255,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	shapeDiff := callLLMShapes.observe(chat.ID+"|"+thread, shape)
 
 	// Stream response with cancellation support. The transport reports on
-	// liveness the keepalives it reads inside an open content block, which
-	// the progress guard below needs and no driver event carries.
+	// liveness what it reads inside an open content block: the keepalives,
+	// which the progress guard below needs, and every frame, which the
+	// first-token guard needs. No driver event carries either.
 	llmCallStart := time.Now()
 	streamState.retries = newDriverRetries()
 	liveness := llm.NewStreamLiveness()
@@ -2274,10 +2291,15 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// First-token guard: the progress guard measures the gap between events,
 	// so a stream trickling non-output events never trips it. This one bounds
 	// the total time to the first output token (see ErrStreamFirstTokenTimeout
-	// and firstTokenGuard for the one keepalive exception).
+	// and firstTokenGuard for the one exception, a block being generated
+	// without output).
 	firstToken := newFirstTokenGuard(llm.StreamFirstTokenTimeout(), llm.StreamIdleTimeout(), llm.StreamFirstTokenHoldCap(), a.firstTokenNow)
 	defer firstToken.stop()
+	holdLogged := false
 	cutForFirstToken := func() {
+		// What the stream did send, by name and count and never its content:
+		// without it a cut cannot say why the stream was not held.
+		frames, lastFrame := liveness.Frames()
 		activity.GetLogger(ctx).Warn("[CallLLM] Stream produced no output token; cutting the turn for retry",
 			"chatID", chat.ID,
 			"thread", thread,
@@ -2285,6 +2307,8 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			"model", resolvedModelID,
 			"firstTokenTimeout", firstToken.timeout,
 			"heldOnKeepalives", firstToken.held,
+			"frames", frames,
+			"lastFrame", lastFrame,
 			"elapsed", time.Since(llmCallStart))
 		streamErr = llm.ErrStreamFirstTokenTimeout
 		cancelStream()
@@ -2375,20 +2399,34 @@ streamLoop:
 			}
 			// Not an interrupt: the turn failed and must be retried, so
 			// streamInterrupted stays false and the error surfaces below.
+			frames, lastFrame := liveness.Frames()
 			activity.GetLogger(ctx).Warn("[CallLLM] Stream produced no events; cutting the turn for retry",
 				"chatID", chat.ID,
 				"thread", thread,
 				"provider", resolved.ProviderDriver,
 				"model", resolvedModelID,
-				"progressTimeout", progressTimeout)
+				"progressTimeout", progressTimeout,
+				"frames", frames,
+				"lastFrame", lastFrame)
 			streamErr = llm.ErrStreamProgressTimeout
 			cancelStream()
 			break streamLoop
 
 		case <-firstToken.C():
-			// The deadline, or the end of a keepalive hold (see
-			// firstTokenGuard for the rule).
+			// The deadline, or the end of a hold (see firstTokenGuard for
+			// the rule).
 			if !firstToken.fire(liveness) {
+				if firstToken.held && !holdLogged {
+					holdLogged = true
+					frames, lastFrame := liveness.Frames()
+					activity.GetLogger(ctx).Info("[CallLLM] No output token yet, but a content block is open and streaming; holding the turn",
+						"chatID", chat.ID,
+						"thread", thread,
+						"provider", resolved.ProviderDriver,
+						"model", resolvedModelID,
+						"frames", frames,
+						"lastFrame", lastFrame)
+				}
 				continue
 			}
 			cutForFirstToken()
@@ -2493,7 +2531,7 @@ streamLoop:
 		usageErr = nil
 	}
 	a.recordLLMCallUsage(ctx, chat, usageProvider(resolved, driver), resolvedModelID, resolved, llmLatencyMs, streamState.usage, streamState.upstreamRequestID, streamErr, streamInterrupted, streamState.retries)
-	a.logLLMUsage(ctx, chat, driver, llmLatencyMs, streamState.usage, usageErr, shape, shapeDiff)
+	a.logLLMUsage(ctx, chat, driver, llmLatencyMs, streamState.usage, usageErr, resolved.CacheTTL, shape, shapeDiff)
 	a.trackLLMCallCompleted(ctx, chat, driver, rtx.WorkflowID, rtx.StepID, llmLatencyMs, streamState.usage, usageErr)
 
 	if streamState.upstreamRequestID != "" || streamState.upstreamProxymanID != "" {
@@ -3849,7 +3887,7 @@ func (a *CallLLMActivity) handleComplete(ctx context.Context, event llm.DriverEv
 }
 
 // logLLMUsage logs per-call usage next to the latency that produced it.
-func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver llm.Driver, latencyMs int64, usage llm.TokenUsage, streamErr error, shape promptShape, diff shapeDiff) {
+func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver llm.Driver, latencyMs int64, usage llm.TokenUsage, streamErr error, cacheTTL string, shape promptShape, diff shapeDiff) {
 	model := driver.Model()
 
 	// Per-call usage, logged next to the latency that produced it. This is the
@@ -3887,6 +3925,11 @@ func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver
 		"cacheCreationTokens", usage.CacheCreationInputTokens,
 		"cacheReadPct", cacheReadPct,
 		"totalTokens", usage.TokenCount,
+	}
+	// The TTL the request's cache breakpoints were sent with, on the providers
+	// that choose one (extendedCacheProviders).
+	if cacheTTL != "" {
+		usageFields = append(usageFields, "cacheTTL", cacheTTL)
 	}
 	logging.InfoContext(ctx, "[CallLLM] Usage", append(usageFields, shape.logFields(diff)...)...)
 }
@@ -4030,7 +4073,7 @@ func formatStoredMemories(projectCfg *cfgpkg.Config) string {
 	}
 	// A reliant.md scaffolded before the routing guide moved into the system
 	// prompt still carries a copy of it; the live one is the only one sent.
-	if projectMemory := withoutScaffoldedCapabilities(projectCfg.ProjectMemoryMD); strings.TrimSpace(projectMemory) != "" {
+	if projectMemory := rulefiles.WithoutCapabilities(projectCfg.ProjectMemoryMD); strings.TrimSpace(projectMemory) != "" {
 		memories = append(memories, "## Project Context\n\n"+projectMemory)
 	}
 

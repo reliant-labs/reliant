@@ -227,6 +227,10 @@ shown during a call or when the server has no dictation.
   still being recognised change in place; words the person has edited are theirs.
 - **Cancel** (or Escape) takes out only the dictated words. Undo and redo do the
   same after a stop, until the text is changed by hand.
+- **The row under the text has two controls** while a dictation is on: Done, the
+  mic's own button with a check mark, which keeps the words, and Send (Queue
+  while the agent runs). The agent's Stop and a phone chat's Call again come
+  back when it is over.
 - **Send while recording** stops, waits for the last words (3 s at most, usually
   well under one) and sends. A second press sends at once.
 - **It stops** when the person leaves the chat or page, starts a call, or
@@ -481,6 +485,22 @@ text chats.
   for text and the Phone page for phone (`hooks/phone-queries.ts`); search finds
   both. A server from before `kind` answers the Phone page with every chat: the
   page then says it can't list calls, and still calls.
+- **A phone chat is named by what is said in it** (`titlePhoneChat`,
+  `TitlePhoneChatWorkflow`), on the server, so also when the app is closed. The
+  person's first line, spoken or typed, starts one job for the chat. Once there
+  are two lines with 40 characters between them the model is asked for a title,
+  and may answer that there is no topic yet: a call often begins with small talk.
+  It is asked again when as much again has been said, and three minutes on by
+  whatever there is, since no one tells the server that a call ended. The next
+  line after that starts another job. One chat asks the model six times at most
+  (`MaxPhoneChatTitleAsks`), over all its calls and counting failures; the count
+  is kept with the chat's start. If no topic comes, "Voice call" and the date stay.
+  Only the person's own lines are used, with the model and the billing of any
+  other chat's title. The model is not told that it was a call, or it titles the
+  chat by that. The title replaces the exact one the app started the chat with
+  (recorded with the start) and no other, so a rename always stays, also one made
+  meanwhile, and a chat that changes topic keeps its first title. Chats started
+  before this was recorded keep their titles.
 - **`ListChats` pages** with `page_token`: from the most recently active chat to
   the least, then the chats active since the first page was read, oldest activity
   first. A chat that moves while the list is read is therefore never missed, and
@@ -654,6 +674,21 @@ holds after a spoken update, which quotes sub-agents, questions and approvals,
 and from the start of a call until the person's first words, because the prompt
 may hold what was said or written before.
 
+**What the voice is told of the person** (`context`, `context.go`): their rule
+files and what Reliant remembers, so that a preference written or saved once
+holds on calls too. It is what their agents get, read the same way: the global
+`reliant.md` and the project's, then each repository's that fits whole (the
+others are named, for `read_file`), without forge's framework guide, then the
+core memory facts. The files are the ones their own machine synced, else the
+project's record without its global file, which may be another member's. The
+rule files are cut at `maxRuleChars` (0 leaves them out), since the model reads
+them again before each reply. The facts are given as information, not
+instructions. In a chat others can see, the global file and personal facts are
+left out; a chat whose agent excludes ambient memory gets nothing. A general
+conversation gets the facts and no files. What cannot be read in 2 seconds is
+left out, and the call starts. The prompt puts it before what the voice never
+does itself, which no rule file lifts.
+
 The voice server refuses such a call too, when it knows the classes the app
 sends with the tools. The app does not rely on that (`lightTools.ts`).
 
@@ -692,6 +727,10 @@ that say something was saved, sent or started when no tool call did it. Run it
 when a name, description or instruction changes, and measure with nothing else:
 unrelated text in a request, such as its date, can turn a borderline answer
 (`tool_choice_eval_test.go` has the case). It is part of no gate.
+The dev gateway draws on prod's Google quota, so a run keeps to the limits in
+`eval_limits_test.go`: few conversations at once, one run at a time on a
+machine, a daily budget over all runs, and an end at repeated 429s. A
+conversation that was not run is reported as that, never as a miss.
 
 ### Spoken updates, driven by the chat's stream
 
@@ -945,10 +984,10 @@ still open (#5436).
   at call start so the wait usually overlaps the first exchange, and a spawn not
   confirmed within ~15 s returns `pending` (Reliant has it) rather than
   failing.
-- **Memory is only used on request.** The voice can `recall` and `remember`,
-  but nothing is learned from a call by itself: memory's `voice` source kind is
-  still unwritten ([memory](memory.md)), and the brief's
-  `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
+- **Nothing is learned from a call by itself.** The voice is told what Reliant
+  remembers and can `recall` and `remember`, but saves only what it is asked to:
+  memory's `voice` source kind is still unwritten ([memory](memory.md)), and the
+  brief's `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
 - **Not in scope, by ruling:** no subscription voice, no phone calls or
   Twilio, in-app only, no fallback vendors.
 
