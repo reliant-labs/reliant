@@ -312,7 +312,7 @@ func closedBy(ctx context.Context, ch <-chan struct{}) bool {
 // awaitEnd waits until ctx ends for a process that is over to be journaled.
 func (p *BackgroundProcess) awaitEnd(ctx context.Context) {
 	if !closedBy(ctx, p.done) {
-		logging.Warn("A background process did not finish ending before a self-update: "+
+		logging.WarnContext(ctx, "A background process did not finish ending before a self-update: "+
 			"it may be reported lost after it, without its last output", "id", p.ID)
 	}
 }
@@ -326,7 +326,7 @@ func (m *BackgroundManager) describe(ctx context.Context, process *BackgroundPro
 		m.flushProcessOutput(process)
 	}()
 	if !closedBy(ctx, journaled) {
-		logging.Warn("The last output of a background process was not journaled before a self-update; the next daemon image is given it", "id", process.ID)
+		logging.WarnContext(ctx, "The last output of a background process was not journaled before a self-update; the next daemon image is given it", "id", process.ID)
 	}
 	meta := handoffMeta{
 		Record:     recordOf(process),
@@ -336,7 +336,7 @@ func (m *BackgroundManager) describe(ctx context.Context, process *BackgroundPro
 	var err error
 	p.Kind, p.ID = hotswap.KindBackground, process.ID
 	if p.Meta, err = json.Marshal(meta); err != nil {
-		logging.Warn("Background process handed off without its record", "id", process.ID, "error", err)
+		logging.WarnContext(ctx, "Background process handed off without its record", "id", process.ID, "error", err)
 	}
 	var buf bytes.Buffer
 	process.outputMu.RLock()
@@ -347,7 +347,7 @@ func (m *BackgroundManager) describe(ctx context.Context, process *BackgroundPro
 	}
 	if err != nil {
 		delete(p.Files, fileLines)
-		logging.Warn("Background process handed off with its journaled output only", "id", process.ID, "error", err)
+		logging.WarnContext(ctx, "Background process handed off with its journaled output only", "id", process.ID, "error", err)
 	}
 }
 
