@@ -209,6 +209,27 @@ func TestFileRules_ASwappedLinkIsNotRead(t *testing.T) {
 	assert.True(t, err != nil || r.hides(chainOf(real)), "got %s", real)
 }
 
+func TestFileRules_OpenReadRefusesHardLinks(t *testing.T) {
+	m := newFilesMachine(t)
+	r := m.rules(t, daemonpolicy.FileScope{Dir: m.worktree})
+	for _, source := range []string{filepath.Join(m.home, ".ssh", "id_rsa"), filepath.Join(m.shared, "main.go")} {
+		t.Run(filepath.Base(source), func(t *testing.T) {
+			path := filepath.Join(m.worktree, filepath.Base(source))
+			require.NoError(t, os.Link(source, path))
+			f, err := r.OpenRead(path)
+			if f != nil {
+				_ = f.Close()
+			}
+			require.ErrorIs(t, err, ErrFileScope)
+			require.Nil(t, f)
+		})
+	}
+	// Directory link counts include child directories; those remain readable.
+	f, err := r.OpenRead(m.worktree)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+}
+
 func TestFileRules_WriteTargetRefusesHardLinks(t *testing.T) {
 	m := newFilesMachine(t)
 	r := m.rules(t, daemonpolicy.FileScope{Dir: m.worktree, ChatID: "chat-1"})

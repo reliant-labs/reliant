@@ -297,6 +297,40 @@ func TestFileScope_CopyPathsRechecksOpenedSources(t *testing.T) {
 	}
 }
 
+func TestFileScope_HardLinksBringNoCredentials(t *testing.T) {
+	f := newScopeFixture(t)
+	tree := filepath.Join(f.worktree, "tree")
+	require.NoError(t, os.Mkdir(tree, 0o700))
+	linked := filepath.Join(tree, "notes.txt")
+	require.NoError(t, os.Link(f.key, linked))
+	for name, c := range f.clients("chat-links") {
+		t.Run(name, func(t *testing.T) {
+			_, err := c.ReadFile(t.Context(), linked, nil)
+			requireRefused(t, err, "read a hard-linked credential")
+			_, err = c.ReadBinaryFile(t.Context(), linked, 0)
+			requireRefused(t, err, "read a binary hard-linked credential")
+			got, err := c.ReadFile(t.Context(), filepath.Join(f.worktree, "a.go"), nil)
+			require.NoError(t, err)
+			require.Equal(t, "old\n", got.Content)
+		})
+	}
+	ctx := daemonpolicy.WithFileScope(t.Context(), &daemonpolicy.FileScope{Dir: f.worktree})
+	for _, entry := range []string{"tree/notes.txt", "tree"} {
+		t.Run("copy "+entry, func(t *testing.T) {
+			paths, refused := scopedCopyPaths(ctx, f.worktree, []string{entry, "a.go"})
+			require.Empty(t, refused)
+			dest := t.TempDir()
+			result := copyPathsWithScope(ctx, f.worktree, dest, paths)
+			require.Len(t, result.Failed, 1)
+			require.Equal(t, []string{"a.go"}, result.Copied)
+			require.NoFileExists(t, filepath.Join(dest, "tree", "notes.txt"))
+			data, err := os.ReadFile(filepath.Join(dest, "a.go"))
+			require.NoError(t, err)
+			require.Equal(t, "old\n", string(data))
+		})
+	}
+}
+
 func TestFileScope_CopyPathsBringsNoCredentials(t *testing.T) {
 	f := newScopeFixture(t)
 	dest := t.TempDir()

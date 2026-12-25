@@ -83,6 +83,7 @@ func TestWorkflowConcurrencyPriorityAndPerKeyCapForProtoCallers(t *testing.T) {
 
 func TestWorkflowConcurrencyCancelRunningForProtoCallers(t *testing.T) {
 	onHead := reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD
+	onPush := reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH
 	onKey := reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT
 	never := reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_NEVER
 	pr := "{{ trigger.payload.data.pull_request.number }}"
@@ -97,6 +98,9 @@ func TestWorkflowConcurrencyCancelRunningForProtoCallers(t *testing.T) {
 	}{
 		{"on_new_head with a github trigger", &reliantv1.WorkflowConcurrency{MaxRunningPerKey: 1, Key: pr, CancelRunning: onHead}, github, false, false},
 		{"on_new_head without one", &reliantv1.WorkflowConcurrency{MaxRunningPerKey: 1, Key: pr, CancelRunning: onHead}, slack, false, true},
+		{"on_author_push with a github trigger", &reliantv1.WorkflowConcurrency{MaxRunningPerKey: 1, Key: pr, CancelRunning: onPush}, github, false, false},
+		{"on_author_push without one", &reliantv1.WorkflowConcurrency{MaxRunningPerKey: 1, Key: pr, CancelRunning: onPush}, slack, false, true},
+		{"on_author_push with two per key", &reliantv1.WorkflowConcurrency{MaxRunningPerKey: 2, Key: pr, CancelRunning: onPush}, github, true, false},
 		{"on_new_key_event on any source", &reliantv1.WorkflowConcurrency{MaxRunningPerKey: 1, Key: pr, CancelRunning: onKey}, slack, false, false},
 		{"never needs nothing", &reliantv1.WorkflowConcurrency{MaxRunning: 1, CancelRunning: never}, nil, false, false},
 		{"no key", &reliantv1.WorkflowConcurrency{MaxRunning: 1, CancelRunning: onKey}, nil, true, false},

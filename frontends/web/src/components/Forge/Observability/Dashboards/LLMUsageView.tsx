@@ -107,7 +107,7 @@ export function LLMUsageView({ orgId, nowMs: fixedNow }: LLMUsageViewProps) {
           <OwnBody own={own}>{(u) => <CallsAndErrors usage={u} />}</OwnBody>
         </UsagePanel>
       </div>
-      <UsagePanel title="Calls by purpose" description="Why your calls were made: chat turns, context compaction, chat titles and automation drafts." testId="llm-by-purpose">
+      <UsagePanel title="Calls by purpose" description="Why your calls were made: chat turns, context compaction, chat titles, automation drafts and voice call replies." testId="llm-by-purpose">
         <OwnBody own={own}>{(u) => <PurposeTable buckets={u.byPurpose} />}</OwnBody>
       </UsagePanel>
       <UsagePanel title="By model" description="Your calls and tokens per model. Your keys and subscriptions are billed by your provider; list-price estimates are not available yet." testId="llm-by-model">

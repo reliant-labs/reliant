@@ -333,6 +333,15 @@ func (r *FileRules) OpenRead(path string) (*os.File, error) {
 	if err == nil && r.hides(chainOf(real)) {
 		err = readRefusal(path)
 	}
+	if err == nil {
+		var info os.FileInfo
+		info, err = f.Stat()
+		// A regular file's other name may be inside a hidden directory.
+		// Judge the held file, not just its allowed pathname.
+		if err == nil && info.Mode().IsRegular() && hasOtherLinks(f) {
+			err = fmt.Errorf("%w: %s is hard-linked, so another name could be inside a credential store", ErrFileScope, path)
+		}
+	}
 	if err != nil {
 		_ = f.Close()
 		return nil, err
