@@ -420,6 +420,9 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     validateSearch: forgeConsoleRunbookSearchSchema,
     component: components.runbook,
   })
+  // Typed as the route alone: with its children, this function's inferred type is too long to write
+  // into a declaration (TS7056), which `tsc -b` refuses and `tsgo -b` does not report.
+  const runbooksTree = runbooksRoute.addChildren([runbooksIndexRoute, runbookRoute]) as unknown as typeof runbooksRoute
   // Observability › Uptime & Status page (components/Forge/Observability/StatusPage). Static, so it
   // wins over observability/$view; its nav row registers into Observability (registerStatusPageNav).
   const statusPageRoute = createRoute({
@@ -717,7 +720,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       observabilityViewRoute,
       dashboardsRoute,
       dashboardRoute,
-      runbooksRoute.addChildren([runbooksIndexRoute, runbookRoute]),
+      runbooksTree,
       statusPageRoute,
       storageRoute,
       dataRoute,
