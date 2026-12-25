@@ -16,9 +16,8 @@ import { projectsFolderIn } from "@/components/Projects/newProjectPath";
 import { CLOUD_PROJECT_ROOT } from "@/lib/cloudProjectPath";
 import { logger } from "@/lib/logger";
 import { joinPath } from "@/lib/pathUtils";
+import { DEFAULT_PROJECT_NAME } from "@/lib/starterProject";
 import type { Project } from "@/store/projectStore";
-
-const DEFAULT_PROJECT_NAME = "my-project";
 
 export const HOME_UNREADABLE_MESSAGE =
   "Reliant couldn't read your computer's home folder. Check that it's on and connected, then try again.";

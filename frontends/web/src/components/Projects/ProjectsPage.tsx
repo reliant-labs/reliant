@@ -112,8 +112,9 @@ import { SetUpChatsCard } from "../OnboardingFlow/SetUpChatsCard";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import { TourOfferCard } from "../Onboarding/TourOffer";
 import { useAnnounceWelcome } from "../Onboarding/welcomeOnScreen";
+import { useOnboardingChecklistStore } from "@/store/onboardingChecklistStore";
 import { WelcomePanel } from "../Onboarding/WelcomePanel";
-import { nothingMadeYet, useWelcome } from "../Onboarding/welcomeState";
+import { hasMadeSomething, nothingMadeYet, useWelcome } from "../Onboarding/welcomeState";
 import { ProjectShareStateButton, useShareProjectDialog } from "../Sharing/ProjectShareState";
 import { canShareProject } from "../Sharing/shareTargets";
 import { AppChip } from "./AppChip";
@@ -202,7 +203,11 @@ export function ProjectsBody() {
   const hasMachine = setup === "connect-machine" && machineCount > 0;
   const startBuilding = useStartBuildingApp();
   // The first-run welcome. A claim that just landed is not a first run, even before its app is listed.
-  const welcome = useWelcome(!!catalog && nothingMadeYet(catalog) && !claimed.name, !!catalog && catalog.rows.length > 0);
+  const chatted = useOnboardingChecklistStore((s) => (s.isInitialized ? s.completedItems.has("start-chat") : undefined));
+  const welcome = useWelcome(
+    !!catalog && nothingMadeYet(catalog, chatted) && !claimed.name,
+    !!catalog && hasMadeSomething(catalog, chatted),
+  );
   const welcomeState = welcome.state === "show" && setup === "checking" ? "pending" : welcome.state;
   const welcomed = welcomeState === "show";
   // The cards the welcome replaces wait until it is known not to show, so they never flash first.

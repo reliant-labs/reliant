@@ -92,6 +92,7 @@ import { ProjectsBody } from "../../Projects/ProjectsPage";
 import { memoryTourStorage, setTourStorage } from "../tourShell";
 import { useWelcomeOnScreen } from "../welcomeOnScreen";
 import { WELCOME_DISMISSED_SETTING, welcomeDismissedLocalKey } from "../welcomeState";
+import { useOnboardingChecklistStore } from "@/store/onboardingChecklistStore";
 import { useTourStore } from "@/store/tourStore";
 
 function hosted(name: string, over: Partial<WireHostedApp> = {}): WireHostedApp {
@@ -122,6 +123,17 @@ function liveApp(name: string, over: Partial<AppSummary> = {}): AppSummary {
   } as AppSummary;
 }
 
+/** The project the wizard makes for a person who has none. */
+function starterCatalog(over: Record<string, unknown> = {}): ProjectCatalog {
+  const project = { id: "p1", name: "my-project", path: "/Users/alice/Projects/my-project", ...over };
+  return catalogFromResponse({
+    orgId: "org-1",
+    hostedAppsState: HostedAppsState.OK,
+    projects: [{ project, repos: [], apps: [], checkouts: [] }],
+    unlinkedApps: [],
+  } as never);
+}
+
 /** Render and let the dismissal read answer. */
 async function renderPage() {
   const view = render(<ProjectsBody />);
@@ -147,6 +159,7 @@ beforeEach(async () => {
   state.setting = { status: "missing" };
   state.readSetting.mockImplementation(async () => state.setting);
   state.writeSetting.mockResolvedValue(undefined);
+  useOnboardingChecklistStore.setState({ isInitialized: true, completedItems: new Set() });
   setTourStorage(memoryTourStorage());
   useTourStore.getState().reset();
   await useTourStore.getState().loadState();
@@ -167,6 +180,34 @@ describe("the welcome for a new account", () => {
     expect(screen.queryByRole("link", { name: "Connect a machine" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Add project" })).toBeNull();
     expect(events()).toEqual(["welcome_shown"]);
+  });
+
+  it("greets a person who finished the wizard, with its project listed under the welcome", async () => {
+    state.catalog = starterCatalog();
+    await renderPage();
+    expect(screen.getByTestId("welcome")).toBeInTheDocument();
+    expect(screen.getByText("my-project")).toBeInTheDocument();
+    expect(localStorage.getItem(welcomeDismissedLocalKey("u1"))).toBeNull();
+  });
+
+  it.each([
+    ["they have chatted", () => useOnboardingChecklistStore.setState({ completedItems: new Set(["start-chat"]) })],
+    ["it is a project of their own naming", () => { state.catalog = starterCatalog({ name: "shop" }); }],
+    ["it has a repository", () => { state.catalog = starterCatalog({ remoteKey: "github.com/acme/my-project" }); }],
+  ])("does not greet them once %s, now or after deleting it", async (_when, arrange) => {
+    state.catalog = starterCatalog();
+    arrange();
+    await renderPage();
+    expect(screen.queryByTestId("welcome")).toBeNull();
+    expect(localStorage.getItem(welcomeDismissedLocalKey("u1"))).toBe("true");
+  });
+
+  it("decides nothing about the wizard's project until it is known whether they chatted", async () => {
+    useOnboardingChecklistStore.setState({ isInitialized: false });
+    state.catalog = starterCatalog();
+    await renderPage();
+    expect(screen.queryByTestId("welcome")).toBeNull();
+    expect(localStorage.getItem(welcomeDismissedLocalKey("u1"))).toBeNull();
   });
 
   it("leads with Build an app, and offers existing code, a sample app and a chat", async () => {
